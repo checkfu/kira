@@ -3,6 +3,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { nextWanted } from "../CodeKeys.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
 import { BOT_ACTS, BOT_NUMBERS, BotAct, onPageActAsked } from "../PageActs.ts"
@@ -20,7 +21,7 @@ import type { BotListed } from "./Sidebar.ts"
  * Puts the caret in the box of the bot that is open, after what is written there. The box is another
  * component's, and a ref finds only its own component's elements, so it is looked for in the page.
  */
-const FocusComposer = Command.make("FocusBotComposer", { args: {} }, () =>
+const FocusComposer = AppCommand.make("FocusBotComposer", { args: {} }, () =>
 	Effect.sync(() => {
 		document.querySelector<HTMLTextAreaElement>("main textarea")?.focus()
 	}),

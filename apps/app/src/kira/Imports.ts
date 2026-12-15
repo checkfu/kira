@@ -6,7 +6,8 @@ import { Effect, Option, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { bytesOf, makeUpload } from "./Messages.ts"
 import { KiraClient, withClient, Failure, Settled, together, held, refreshed } from "./Client.ts"
 import { RowsOf } from "./Tables.ts"
@@ -37,7 +38,7 @@ export class ImportsOf extends UiRpc.QueryService<ImportsOf>()("kira/Imports", {
  * its own request, never in an RPC, and the board keeps it only while the
  * import runs. Answers with the board's words when it refuses.
  */
-export class StartImport extends Command.Service<StartImport>()("kira/StartImport", {
+export class StartImport extends AppCommand.Service<StartImport>()("kira/StartImport", {
 	args: {
 		key: Schema.Redacted(Schema.String),
 		/** where it reads from: another tracker (the default), or GitHub's issues */
@@ -79,7 +80,7 @@ export class StartImport extends Command.Service<StartImport>()("kira/StartImpor
  * the import starts reading it, holding the upload while it runs. Answers with the board's
  * words when it refuses.
  */
-export class StartExportImport extends Command.Service<StartExportImport>()(
+export class StartExportImport extends AppCommand.Service<StartExportImport>()(
 	"kira/StartExportImport",
 	{
 		args: {
@@ -126,7 +127,7 @@ export class StartExportImport extends Command.Service<StartExportImport>()(
  * import writes them a thousand at a time. The workspace checks every row first and refuses the
  * whole lot naming the first bad one. Answers with its words when it refuses.
  */
-export class StartRowsImport extends Command.Service<StartRowsImport>()("kira/StartRowsImport", {
+export class StartRowsImport extends AppCommand.Service<StartRowsImport>()("kira/StartRowsImport", {
 	args: { table: Schema.String, rows: Schema.Array(Cells) },
 	/** `id`: the import, whose rows an undo can take back; null when it did not begin */
 	success: Schema.Struct({ error: Schema.NullOr(Schema.String), id: Schema.NullOr(Schema.String) }),
@@ -173,7 +174,7 @@ export class StartRowsImport extends Command.Service<StartRowsImport>()("kira/St
  * wrote that still stands is put back as one group. A row someone changed since is left as it is,
  * and counted.
  */
-export class UndoRowsImport extends Command.Service<UndoRowsImport>()("kira/UndoRowsImport", {
+export class UndoRowsImport extends AppCommand.Service<UndoRowsImport>()("kira/UndoRowsImport", {
 	args: { table: Id, id: Id },
 	success: Schema.Struct({ undone: Schema.Int, left: Schema.Int }),
 	error: Failure,

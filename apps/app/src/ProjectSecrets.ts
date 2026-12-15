@@ -5,6 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { AppCommand } from "./AppCommand.ts"
 import { call } from "./CodeRun.ts"
 import { ProjectGet } from "./Kira.ts"
 import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
@@ -76,7 +77,7 @@ export class SecretsOf extends Query.Service<SecretsOf>()("kira/SecretsOf", {
 }
 
 /** Gives a project's repository access a token, or a new one. */
-export class SetRepoAccess extends Command.Service<SetRepoAccess>()("kira/SetRepoAccess", {
+export class SetRepoAccess extends AppCommand.Service<SetRepoAccess>()("kira/SetRepoAccess", {
 	args: { id: Schema.String, value: Schema.Redacted(Schema.String) },
 	success: Schema.Void,
 	/** the server's words for why not */
@@ -100,12 +101,15 @@ export class SetRepoAccess extends Command.Service<SetRepoAccess>()("kira/SetRep
 }
 
 /** Takes a project's repository access away. */
-export class RemoveRepoAccess extends Command.Service<RemoveRepoAccess>()("kira/RemoveRepoAccess", {
-	args: { id: Schema.String },
-	success: Schema.Void,
-	error: Schema.String,
-	invalidates: ({ id }) => [RepoAccessOf.entry({ id })],
-}) {
+export class RemoveRepoAccess extends AppCommand.Service<RemoveRepoAccess>()(
+	"kira/RemoveRepoAccess",
+	{
+		args: { id: Schema.String },
+		success: Schema.Void,
+		error: Schema.String,
+		invalidates: ({ id }) => [RepoAccessOf.entry({ id })],
+	},
+) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
@@ -121,7 +125,7 @@ export class RemoveRepoAccess extends Command.Service<RemoveRepoAccess>()("kira/
 }
 
 /** Sets a secret, or replaces the one of that name. */
-export class SetSecret extends Command.Service<SetSecret>()("kira/SetSecret", {
+export class SetSecret extends AppCommand.Service<SetSecret>()("kira/SetSecret", {
 	args: {
 		id: Schema.String,
 		name: Schema.String,
@@ -149,7 +153,7 @@ export class SetSecret extends Command.Service<SetSecret>()("kira/SetSecret", {
 }
 
 /** Takes a secret away. (An automation's own is another command: kira/AutomationSecrets.ts.) */
-export class RemoveSecret extends Command.Service<RemoveSecret>()("kira/RemoveProjectSecret", {
+export class RemoveSecret extends AppCommand.Service<RemoveSecret>()("kira/RemoveProjectSecret", {
 	args: { id: Schema.String, name: Schema.String },
 	success: Schema.Void,
 	error: Schema.String,

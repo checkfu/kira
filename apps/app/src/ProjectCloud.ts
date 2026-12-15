@@ -5,6 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { SecureRandom } from "effect/crypto"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { AppCommand } from "./AppCommand.ts"
 import { call } from "./CodeRun.ts"
 import { ProjectGet, Projects } from "./Kira.ts"
 import {
@@ -33,7 +34,7 @@ import { color, family, font, space } from "./ui/uicontext/components/tokens.sty
 // so, in the server's words. The script is shown and sent, never logged.
 
 /** Sets or takes away a project's cloud environment: the server makes the host's environment, then sets it. */
-export class SaveCloud extends Command.Service<SaveCloud>()("kira/SaveCloud", {
+export class SaveCloud extends AppCommand.Service<SaveCloud>()("kira/SaveCloud", {
 	args: {
 		id: Schema.String,
 		/** the environment, or null to take it away */

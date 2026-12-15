@@ -2,7 +2,8 @@ import { Api } from "@kira/board/Api"
 import { NewSecret, SecretName, SecretValue } from "@kira/board/SecretRefs"
 import { Effect, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { AutomationOf, AutomationsOf } from "./Automations.ts"
 import { held, KiraClient, problemOf, refreshed, Settled, together } from "./Client.ts"
 
@@ -41,7 +42,7 @@ export class SecretAsksOf extends UiRpc.QueryService<SecretAsksOf>()("kira/Secre
  * Gives what a bot asked for, by the ask's id: the server keeps it as the ask named it, so only
  * the value goes. Answers why it was not kept, or null.
  */
-export class GiveAsked extends Command.Service<GiveAsked>()("kira/GiveAsked", {
+export class GiveAsked extends AppCommand.Service<GiveAsked>()("kira/GiveAsked", {
 	args: { id: Schema.String, bot: Schema.String, value: Schema.Redacted(SecretValue) },
 	success: Settled,
 	invalidates: ({ bot }) => [AutomationSecretsOf, SecretAsksOf.entry({ bot })],
@@ -67,7 +68,7 @@ export class DeclineAsked extends UiRpc.CommandService<DeclineAsked>()("kira/Dec
 }) {}
 
 /** Adds a secret, or gives one a new value. */
-export class KeepSecret extends Command.Service<KeepSecret>()("kira/KeepSecret", {
+export class KeepSecret extends AppCommand.Service<KeepSecret>()("kira/KeepSecret", {
 	args: {
 		to: Schema.Union([
 			Schema.TaggedStruct("Add", { secret: NewSecret }),

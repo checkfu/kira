@@ -1,7 +1,7 @@
 import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { runCardOf } from "@kira/board/ConversationRuns"
 import { Schema } from "effect"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import type { Turn } from "../CodeRun.ts"
 import { saveFile } from "../Download.ts"
 
@@ -68,7 +68,7 @@ export const conversationText = (title: string, bot: string, turns: ReadonlyArra
 		.join("\n\n") + "\n"
 
 /** Hands the person the file. */
-export const ExportConversation = Command.make(
+export const ExportConversation = AppCommand.make(
 	"kira/ExportConversation",
 	{ args: { name: Schema.String, text: Schema.String } },
 	({ name, text }) => saveFile(name, "text/markdown", text),

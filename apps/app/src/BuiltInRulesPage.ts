@@ -11,6 +11,7 @@ import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { keptDrawn } from "./Drawn.ts"
 import { statusLabel } from "./Issue.ts"
 import { SlaRules } from "./SlaRules.ts"
 import { StaleRuleRows } from "./StaleRuleRows.ts"
@@ -129,7 +130,7 @@ export const BuiltInRulesPage = Html.component({
 		})
 	},
 	head: () => [Head.title("Built-in automations")],
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const unread = readFailed(h.queries.rules)
 		const shown = AsyncResult.getOrElse(h.queries.rules, (): RulesShown | null => null)
 		const projects = AsyncResult.getOrElse(h.queries.projects, () => []).filter(
@@ -232,5 +233,5 @@ export const BuiltInRulesPage = Html.component({
 				SlaRules(h, { key: "slas", props: {} }),
 			),
 		)
-	},
+	}),
 })

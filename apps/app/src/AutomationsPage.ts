@@ -1,3 +1,4 @@
+import { keptDrawn } from "./Drawn.ts"
 import { ENDED, ringOf, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
@@ -324,7 +325,7 @@ export const AutomationsPage = Html.component({
 				),
 		}),
 	head: () => [Head.title("Automations")],
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const failed = readFailed(h.queries.automations)
 		const glances = new Map(
 			AsyncResult.getOrElse(h.queries.glances, () => []).map((glance) => [glance.id, glance]),
@@ -481,5 +482,5 @@ export const AutomationsPage = Html.component({
 				}),
 			),
 		)
-	},
+	}),
 })

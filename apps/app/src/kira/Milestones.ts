@@ -4,7 +4,8 @@ import type { MilestoneListed } from "@kira/board/Milestones"
 import { Day, Id } from "@kira/board/Values"
 import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { IssueCounts, IssueGet, IssuePlace, Issues } from "./Issues.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
@@ -21,7 +22,7 @@ export class MilestonesOf extends UiRpc.QueryService<MilestonesOf>()("kira/Miles
 }) {}
 
 /** Makes a milestone, last among its project's. */
-export class CreateMilestone extends Command.Service<CreateMilestone>()("kira/CreateMilestone", {
+export class CreateMilestone extends AppCommand.Service<CreateMilestone>()("kira/CreateMilestone", {
 	args: { project: Id, name: MilestoneName, target: Schema.optional(Schema.NullOr(Day)) },
 	success: Milestone,
 	error: Failure,
@@ -51,7 +52,7 @@ export class CreateMilestone extends Command.Service<CreateMilestone>()("kira/Cr
  * against what the page shows it as. One moved to another place is drawn there at once. Deleting
  * or restoring changes what its issues show, so lists read again.
  */
-export class EditMilestone extends Command.Service<EditMilestone>()("kira/EditMilestone", {
+export class EditMilestone extends AppCommand.Service<EditMilestone>()("kira/EditMilestone", {
 	args: { id: Id, field: MilestoneField, was: Value, to: Value },
 	success: Milestone,
 	error: Failure,

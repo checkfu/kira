@@ -1,12 +1,12 @@
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { fileSrc } from "./Pictures.ts"
 
 /**
  * Downloads a stored file, as a click on a link marked so does. Its address is the server's and no
  * page of the app: followed as a link, it would open the app's own "There's no such page".
  */
-export const SaveFile = Command.make(
+export const SaveFile = AppCommand.make(
 	"doc/SaveFile",
 	{ args: { file: Schema.String } },
 	({ file }) =>

@@ -1,8 +1,9 @@
 import { SecureRandom } from "effect/crypto"
-import { Command, Query } from "effect/ui"
+import { Query } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { call, FeedHeard, feedHeard } from "../CodeRun.ts"
 import { BotChatGet, BotChats, BotChatsMine } from "../Kira.ts"
 import { picturesOf } from "./Pictures.ts"
@@ -111,7 +112,7 @@ const tooBig = (files: ReadonlyArray<globalThis.File>) => {
  * the chat's first message can say where they are. Answers with the id to start the chat with
  * and the message to start it with. Pictures go as files too: a first message is words alone.
  */
-export class HoldForNewChat extends Command.Service<HoldForNewChat>()("kira/HoldForNewChat", {
+export class HoldForNewChat extends AppCommand.Service<HoldForNewChat>()("kira/HoldForNewChat", {
 	args: { text: Schema.String, files: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	success: Schema.Struct({ id: Schema.String, text: Schema.String }),
 	/** the server's words for why not */
@@ -150,7 +151,7 @@ export class HoldForNewChat extends Command.Service<HoldForNewChat>()("kira/Hold
  * message, for the bot to see; any other file is given to the bot to read first, and the message
  * says where it is.
  */
-export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
+export class SendToBot extends AppCommand.Service<SendToBot>()("kira/SendToBot", {
 	args: {
 		id: Schema.String,
 		text: Schema.NullOr(Schema.String),

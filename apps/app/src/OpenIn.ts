@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 import { buttonStyle } from "./ui/uicontext/components/Button.ts"
@@ -49,7 +50,7 @@ const EDITOR: KeptValue<Editor, null> = {
 	otherwise: null,
 }
 
-export class ReadEditor extends Command.Service<ReadEditor>()("code/ReadEditor", {
+export class ReadEditor extends AppCommand.Service<ReadEditor>()("code/ReadEditor", {
 	args: {},
 	success: Schema.NullOr(Editor),
 }) {
@@ -59,7 +60,7 @@ export class ReadEditor extends Command.Service<ReadEditor>()("code/ReadEditor",
 }
 
 /** Keeps the editor for next time, and opens the folder in it. */
-export class OpenInEditor extends Command.Service<OpenInEditor>()("code/OpenInEditor", {
+export class OpenInEditor extends AppCommand.Service<OpenInEditor>()("code/OpenInEditor", {
 	args: { editor: Editor, path: Schema.String },
 }) {
 	static readonly layer = this.toLayer(

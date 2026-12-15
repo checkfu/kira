@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { AttachFiles, failureText } from "../Kira.ts"
 import { SHEET } from "../ui/uicontext/components/canvas/Color.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
@@ -60,7 +61,7 @@ export const storePicture = (
 	)
 
 /** Opens a picture to learn its own size. */
-export const MeasurePicture = Command.make(
+export const MeasurePicture = AppCommand.make(
 	"whiteboard/MeasurePicture",
 	{ args: { file: Schema.instanceOf(globalThis.File) } },
 	({ file }) =>
@@ -86,7 +87,7 @@ export const MeasurePicture = Command.make(
 )
 
 /** Lets the browser forget a picture it held for the canvas, once nothing draws it from there. */
-export const LetPictureGo = Command.make(
+export const LetPictureGo = AppCommand.make(
 	"whiteboard/LetPictureGo",
 	{ args: { preview: Schema.String } },
 	({ preview }) =>
@@ -152,7 +153,7 @@ export const Snapshot = {
 }
 
 /** Saves the picture as a PNG or an SVG file. */
-export const SavePicture = Command.make(
+export const SavePicture = AppCommand.make(
 	"whiteboard/SavePicture",
 	{
 		args: { ...Snapshot, format: Schema.Literals(["png", "svg"]), file: Schema.String },
@@ -169,7 +170,7 @@ export const SavePicture = Command.make(
 )
 
 /** Puts the picture on the clipboard as a PNG. */
-export const CopyPicture = Command.make(
+export const CopyPicture = AppCommand.make(
 	"whiteboard/CopyPicture",
 	{ args: Snapshot, mode: "switch" },
 	(args) =>
@@ -183,7 +184,7 @@ export const CopyPicture = Command.make(
 )
 
 /** Puts the drawing on the clipboard as an SVG's text, which drawing apps and editors paste. */
-export const CopySvg = Command.make(
+export const CopySvg = AppCommand.make(
 	"whiteboard/CopySvg",
 	{ args: { svg: Schema.String }, mode: "switch" },
 	({ svg }) =>

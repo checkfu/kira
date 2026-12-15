@@ -1,5 +1,7 @@
 import { reworded, Run, RUN_PROPS, sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
+import { keptDrawn } from "../Drawn.ts"
+import { AppCommand } from "../AppCommand.ts"
 import { divided, DrawText, marked, shownAs, typedIn, wordsTypedIn } from "./TextParts.ts"
 import type { TextMark } from "./TextMarks.ts"
 import { whenHidden } from "../WhenHidden.ts"
@@ -372,46 +374,46 @@ const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
  * two pages on one design then never make the same id. A server runs no Command, so the
  * browser picks it; Back, forward and a reload pick it again.
  */
-const PickMint = Command.make("DesignPage.PickMint", {}, () =>
+const PickMint = AppCommand.make("DesignPage.PickMint", {}, () =>
 	Random.nextIntBetween(0, 36 ** 8).pipe(
 		Effect.map((n) => DesignPageMessage.PickedMint({ mint: n.toString(36) })),
 	),
 )
 
-const ReadDeep = Command.make("DesignPage.ReadDeepPick", {}, () =>
+const ReadDeep = AppCommand.make("DesignPage.ReadDeepPick", {}, () =>
 	Effect.map(readDeepPick, (on) => DesignPageMessage.ReadDeepPick({ on })),
 )
 
-const ReadCalm = Command.make("DesignPage.ReadCalmBots", {}, () =>
+const ReadCalm = AppCommand.make("DesignPage.ReadCalmBots", {}, () =>
 	Effect.map(readCalmBots, (on) => DesignPageMessage.ReadCalmBots({ on })),
 )
 
 /** One list, so a design with none folded is seen not to change. */
 const NONE_FOLDED: ReadonlyArray<string> = []
 
-const ReadFolded = Command.make(
+const ReadFolded = AppCommand.make(
 	"DesignPage.ReadFolds",
 	{ args: { design: Schema.String } },
 	({ design }) =>
 		Effect.map(readFolds(design), (folded) => DesignPageMessage.ReadFolds({ folded })),
 )
 
-const ReadPreset = Command.make("DesignPage.ReadPreset", {}, () =>
+const ReadPreset = AppCommand.make("DesignPage.ReadPreset", {}, () =>
 	Effect.map(readPreset, (name) => DesignPageMessage.ReadPreset({ name })),
 )
-const ReadDigits = Command.make("DesignPage.ReadNumberZoom", {}, () =>
+const ReadDigits = AppCommand.make("DesignPage.ReadNumberZoom", {}, () =>
 	Effect.map(readNumberZoom, (on) => DesignPageMessage.ReadNumberZoom({ on })),
 )
 
-const ReadPixels = Command.make("DesignPage.ReadPixels", {}, () =>
+const ReadPixels = AppCommand.make("DesignPage.ReadPixels", {}, () =>
 	Effect.map(readPixelsOff, (off) => DesignPageMessage.ReadPixels({ off })),
 )
 
-const ReadNudge = Command.make("DesignPage.ReadFarNudge", {}, () =>
+const ReadNudge = AppCommand.make("DesignPage.ReadFarNudge", {}, () =>
 	Effect.map(readFarNudge, (px) => DesignPageMessage.ReadFarNudge({ px })),
 )
 
-const ReadFormats = Command.make("DesignPage.ReadFormats", {}, () =>
+const ReadFormats = AppCommand.make("DesignPage.ReadFormats", {}, () =>
 	Effect.map(formatsMade, (made) => DesignPageMessage.ReadFormats({ made })),
 )
 
@@ -4625,7 +4627,7 @@ const DesignPageMade = Html.component({
 			}),
 		),
 	],
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const file = readFile(h.queries)
 		const canvas = readCanvas(h.queries)
 		const missing = unread(h.queries.file, h.queries.canvas)
@@ -5674,7 +5676,7 @@ const DesignPageMade = Html.component({
 									}),
 					),
 		)
-	},
+	}),
 })
 
 /** The design page, with the clipboard its copies go to. */

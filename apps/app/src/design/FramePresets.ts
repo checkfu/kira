@@ -1,7 +1,8 @@
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -273,7 +274,7 @@ export const readPreset = Effect.sync(() => {
 })
 
 /** Keeps it for every design opened in this browser. */
-export const KeepPreset = Command.make(
+export const KeepPreset = AppCommand.make(
 	"design/KeepPreset",
 	{ args: { name: Schema.String } },
 	({ name }) =>

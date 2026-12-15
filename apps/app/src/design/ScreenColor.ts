@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { colorFromScreen } from "../ui/uicontext/components/canvas/Eyedropper.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { paintedOver, readFills, writeFills } from "./Fills.ts"
@@ -17,7 +18,7 @@ export const ScreenColorPicked = UiSchema.TaggedEnum({
 	PutAway: {},
 })
 
-export class PickScreenColor extends Command.Service<PickScreenColor>()(
+export class PickScreenColor extends AppCommand.Service<PickScreenColor>()(
 	"kira/design/PickScreenColor",
 	{ args: {}, success: ScreenColorPicked },
 ) {

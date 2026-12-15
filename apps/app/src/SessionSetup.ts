@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { ALLOW_SETUP } from "./CodeConnect.ts"
 import { call } from "./CodeRun.ts"
 import { CodeGet } from "./Kira.ts"
@@ -49,7 +50,7 @@ export class CodeSetupOf extends Query.Service<CodeSetupOf>()("kira/CodeSetupOf"
 }
 
 /** The machine's owner says no, again or anyway. A yes is said on the machine. */
-export class AnswerSetup extends Command.Service<AnswerSetup>()("kira/AnswerSetup", {
+export class AnswerSetup extends AppCommand.Service<AnswerSetup>()("kira/AnswerSetup", {
 	args: { id: Schema.String, answer: SetupAnswer },
 	success: Schema.Void,
 	error: Schema.String,

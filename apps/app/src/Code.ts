@@ -1,4 +1,4 @@
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { MachineHarness } from "@kira/board/CodeSessions"
@@ -6,6 +6,7 @@ import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId, MachineName } from "@kira/board/Machines"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import { SecureRandom } from "effect/crypto"
+import { AppCommand } from "./AppCommand.ts"
 import { CodeSessions, KiraClient, Machines, TeamCodeSessions, Thread } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
 
@@ -35,7 +36,7 @@ export const titleOf = (prompt: string) => {
 }
 
 /** Start a session in a terminal on one of your machines. Its first words go to its coding agent. */
-export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
+export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode", {
 	args: {
 		prompt: Schema.String,
 		project: Schema.NullOr(Schema.String),
@@ -83,7 +84,7 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 }
 
 /** Disconnect one of your machines: its sign-in ends, and its sessions close to everyone. */
-export class RevokeMachine extends Command.Service<RevokeMachine>()("kira/RevokeMachine", {
+export class RevokeMachine extends AppCommand.Service<RevokeMachine>()("kira/RevokeMachine", {
 	args: { id: MachineId },
 	success: Schema.Void,
 	error: Failure,
@@ -100,7 +101,7 @@ export class RevokeMachine extends Command.Service<RevokeMachine>()("kira/Revoke
 }
 
 /** Give one of your machines another name: what its sessions say they run on. */
-export class RenameMachine extends Command.Service<RenameMachine>()("kira/RenameMachine", {
+export class RenameMachine extends AppCommand.Service<RenameMachine>()("kira/RenameMachine", {
 	args: { id: MachineId, name: MachineName },
 	success: Schema.Void,
 	error: Failure,

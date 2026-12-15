@@ -4,7 +4,7 @@ import type { PlaceInList } from "@kira/board/IssuePlace"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { Kept } from "../Kept.ts"
 import type { KeptValue } from "../Kept.ts"
 import type { Html } from "effect/ui/html"
@@ -207,7 +207,7 @@ const WALK: KeptValue<IssueWalk, IssueWalk> = {
 }
 
 /** The walk this tab is on, if it is on one. */
-export class ReadWalk extends Command.Service<ReadWalk>()("kira/IssueWalk/Read", {
+export class ReadWalk extends AppCommand.Service<ReadWalk>()("kira/IssueWalk/Read", {
 	args: {},
 	success: IssueWalk,
 }) {
@@ -217,7 +217,7 @@ export class ReadWalk extends Command.Service<ReadWalk>()("kira/IssueWalk/Read",
 }
 
 /** Keeps the walk this tab is on, in place of the one before. */
-export class KeepWalk extends Command.Service<KeepWalk>()("kira/IssueWalk/Keep", {
+export class KeepWalk extends AppCommand.Service<KeepWalk>()("kira/IssueWalk/Keep", {
 	args: { walk: IssueWalk },
 }) {
 	static readonly layer = this.toLayer(

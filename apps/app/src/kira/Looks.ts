@@ -1,7 +1,7 @@
 import { LOOK_PATH } from "@kira/board/Looks"
 import { Effect, Schema } from "effect"
 import { HttpClient } from "effect/http"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { held } from "./Client.ts"
 
 /**
@@ -9,7 +9,7 @@ import { held } from "./Client.ts"
  * layer's or the board's picture, where layers are drawn, or what is selected. The server waits for it; a page that cannot says so, so
  * that another is asked at once. The person is told nothing: a look changes nothing of theirs.
  */
-export class DrawLook extends Command.Service<DrawLook>()("kira/DrawLook", {
+export class DrawLook extends AppCommand.Service<DrawLook>()("kira/DrawLook", {
 	args: {
 		look: Schema.String,
 		/** the layers selected here now */

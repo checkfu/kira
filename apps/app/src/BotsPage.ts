@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -41,7 +42,7 @@ export const BotsPage = Html.component({
 	// a screen with reads of its own names itself
 	head: ({ props }) => (props.shows._tag === "Connected" ? [Head.title("Connected apps")] : []),
 	update: ($) => $.model,
-	view: (h) => {
+	view: keptDrawn((h) => {
 		const shows = h.props.shows
 		switch (shows._tag) {
 			case "Sessions":
@@ -69,5 +70,5 @@ export const BotsPage = Html.component({
 				// keyed by what it shows: a different session starts with nothing confirmed or run
 				return Changes(h, { key: `changes:${JSON.stringify(shows)}`, props: { shows } })
 		}
-	},
+	}),
 })

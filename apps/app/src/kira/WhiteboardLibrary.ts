@@ -1,7 +1,8 @@
 import { Api } from "@kira/board/Api"
 import { NewWhiteboardItem } from "@kira/board/WhiteboardItems"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { Failure, held, KiraClient, refreshed, together, withClient } from "./Client.ts"
 
 // The whiteboard library: shapes put aside to use again, the same for everyone in the workspace.
@@ -15,7 +16,7 @@ export class LibraryItems extends UiRpc.QueryService<LibraryItems>()("kira/Libra
 }) {}
 
 /** Puts shapes in the library under a name. */
-export class AddLibraryItem extends Command.Service<AddLibraryItem>()("kira/AddLibraryItem", {
+export class AddLibraryItem extends AppCommand.Service<AddLibraryItem>()("kira/AddLibraryItem", {
 	args: { name: NewWhiteboardItem.fields.name, shapes: NewWhiteboardItem.fields.shapes },
 	success: Schema.Void,
 	error: Failure,

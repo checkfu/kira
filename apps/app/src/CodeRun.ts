@@ -1,4 +1,4 @@
-import { Command, Query, UiRpc } from "effect/ui"
+import { Query, UiRpc } from "effect/ui"
 import { Data, Effect, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
@@ -21,6 +21,7 @@ import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
 import { FilePatch, MachineTool, SessionWork } from "@kira/board/MachineWords"
 import { SecureRandom } from "effect/crypto"
+import { AppCommand } from "./AppCommand.ts"
 import { WhileRunning } from "./EnterKept.ts"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
@@ -116,7 +117,7 @@ export const call = <S extends Schema.Top & { readonly DecodingServices: never }
 	)
 
 /** Start a session on the agents' host: it is recorded as yours, then the server asks the host to run it. */
-export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
+export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 	args: {
 		/** the session's id, when the page chose it ahead (files were given to it first); else made here */
 		id: Schema.optional(Schema.String),
@@ -203,7 +204,7 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
  * Send a message to a session, with pictures when some were picked, or (with no text) stop its
  * turn. A message with none goes as words alone, as it always has.
  */
-export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
+export class SendCode extends AppCommand.Service<SendCode>()("kira/SendCode", {
 	args: {
 		id: Schema.String,
 		text: Schema.NullOr(Schema.String),
@@ -252,7 +253,7 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
  * Send comments on a session's changes to its agent, as one message. One whose arrival is not known
  * is sent again under its own name first, so pressing twice says nothing twice.
  */
-export class SendComments extends Command.Service<SendComments>()("kira/SendComments", {
+export class SendComments extends AppCommand.Service<SendComments>()("kira/SendComments", {
 	args: {
 		id: Schema.String,
 		comments: Schema.Array(Schema.String),
@@ -296,13 +297,16 @@ export class SendComments extends Command.Service<SendComments>()("kira/SendComm
  * Send what was written on a session's pull request to its agent. One whose arrival is not known is
  * sent again under its own name, so pressing twice says nothing twice.
  */
-export class SendPullComments extends Command.Service<SendPullComments>()("kira/SendPullComments", {
-	args: { id: Schema.String, comments: Schema.Array(Schema.String) },
-	success: Schema.Void,
-	/** the server's words for why not */
-	error: Schema.String,
-	invalidates: () => [PullCommentsOf],
-}) {
+export class SendPullComments extends AppCommand.Service<SendPullComments>()(
+	"kira/SendPullComments",
+	{
+		args: { id: Schema.String, comments: Schema.Array(Schema.String) },
+		success: Schema.Void,
+		/** the server's words for why not */
+		error: Schema.String,
+		invalidates: () => [PullCommentsOf],
+	},
+) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
@@ -329,7 +333,7 @@ export class SendPullComments extends Command.Service<SendPullComments>()("kira/
 }
 
 /** A session's pull request as the code host says it stands now, read for the question before merging. */
-export class LookAtPull extends Command.Service<LookAtPull>()("kira/LookAtPull", {
+export class LookAtPull extends AppCommand.Service<LookAtPull>()("kira/LookAtPull", {
 	args: { id: Schema.String, pull: Schema.String },
 	success: PullNow,
 	/** the server's words for why not */
@@ -367,7 +371,7 @@ export class LookAtPull extends Command.Service<LookAtPull>()("kira/LookAtPull",
 export const Pushed = Schema.Struct({ url: Schema.NullOr(Schema.String), left: Schema.Int })
 
 /** Have a session's machine push its branch and open its pull request. */
-export class PushWork extends Command.Service<PushWork>()("kira/PushWork", {
+export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
 	args: { id: Schema.String },
 	success: Pushed,
 	/** the server's words for why not */
@@ -404,7 +408,7 @@ export const PushedToPull = Schema.Struct({ left: Schema.Int })
  * Have a session's machine push its commits onto the branch of the pull request it started from.
  * The server and the machine both check it is that pull request, in its own repository, never a fork's.
  */
-export class PushToPull extends Command.Service<PushToPull>()("kira/PushToPull", {
+export class PushToPull extends AppCommand.Service<PushToPull>()("kira/PushToPull", {
 	args: { id: Schema.String },
 	success: PushedToPull,
 	/** the server's words for why not */
@@ -435,7 +439,7 @@ export class PushToPull extends Command.Service<PushToPull>()("kira/PushToPull",
 }
 
 /** Merge a session's pull request, by its agent or its machine, at the commit its owner was shown. */
-export class MergePull extends Command.Service<MergePull>()("kira/MergePull", {
+export class MergePull extends AppCommand.Service<MergePull>()("kira/MergePull", {
 	args: {
 		id: Schema.String,
 		pull: Schema.String,
@@ -478,7 +482,7 @@ export class MergePull extends Command.Service<MergePull>()("kira/MergePull", {
 const SaidOutcome = Schema.Literals(["sent", "steered", "queued"])
 
 /** Say something to the agent of a session on your machine: typed into its terminal, as it can be. */
-export class SayOnMachine extends Command.Service<SayOnMachine>()("kira/SayOnMachine", {
+export class SayOnMachine extends AppCommand.Service<SayOnMachine>()("kira/SayOnMachine", {
 	args: {
 		id: Schema.String,
 		text: Schema.String,
@@ -517,7 +521,7 @@ export class SayOnMachine extends Command.Service<SayOnMachine>()("kira/SayOnMac
  * Open another terminal in a session on your machine: your shell where it works (`tool` null), or
  * another agent there. Its machine starts it.
  */
-export class OpenTerminal extends Command.Service<OpenTerminal>()("kira/OpenTerminal", {
+export class OpenTerminal extends AppCommand.Service<OpenTerminal>()("kira/OpenTerminal", {
 	args: { session: Schema.String, tool: Schema.NullOr(MachineTool) },
 	/** the new terminal's id */
 	success: Schema.String,
@@ -546,7 +550,7 @@ export class OpenTerminal extends Command.Service<OpenTerminal>()("kira/OpenTerm
 }
 
 /** Close one of them: what runs in it is stopped on its machine. */
-export class CloseTerminal extends Command.Service<CloseTerminal>()("kira/CloseTerminal", {
+export class CloseTerminal extends AppCommand.Service<CloseTerminal>()("kira/CloseTerminal", {
 	args: { session: Schema.String, terminal: Schema.String },
 	success: Schema.Void,
 	/** the server's words for why not */
@@ -570,7 +574,7 @@ export class CloseTerminal extends Command.Service<CloseTerminal>()("kira/CloseT
 }
 
 /** End a session's run on the host, for good. */
-export class EndCode extends Command.Service<EndCode>()("kira/EndCode", {
+export class EndCode extends AppCommand.Service<EndCode>()("kira/EndCode", {
 	args: { id: Schema.String },
 	success: Schema.Void,
 	/** the server's words for why not */
@@ -643,7 +647,7 @@ export class CodeAsks extends Query.Service<CodeAsks>()("kira/CodeAsks", {
 }
 
 /** A session's owner allows or denies one thing its turn waits on; a no may say why. */
-export class AnswerCodeAsk extends Command.Service<AnswerCodeAsk>()("kira/AnswerCodeAsk", {
+export class AnswerCodeAsk extends AppCommand.Service<AnswerCodeAsk>()("kira/AnswerCodeAsk", {
 	args: {
 		id: Schema.String,
 		ask: Schema.String,
@@ -677,7 +681,7 @@ export class AnswerCodeAsk extends Command.Service<AnswerCodeAsk>()("kira/Answer
  * note says them), or turns it down (the note may say why). The server gives the session its tools
  * before the agent is told, so a failure leaves the plan waiting.
  */
-export class AnswerCodePlan extends Command.Service<AnswerCodePlan>()("kira/AnswerCodePlan", {
+export class AnswerCodePlan extends AppCommand.Service<AnswerCodePlan>()("kira/AnswerCodePlan", {
 	args: {
 		id: Schema.String,
 		ask: Schema.String,
@@ -706,7 +710,7 @@ export class AnswerCodePlan extends Command.Service<AnswerCodePlan>()("kira/Answ
 }
 
 /** A session's owner answers the question its agent asked: the words are the agent's to read. */
-export class AnswerCodeQuestion extends Command.Service<AnswerCodeQuestion>()(
+export class AnswerCodeQuestion extends AppCommand.Service<AnswerCodeQuestion>()(
 	"kira/AnswerCodeQuestion",
 	{
 		args: { id: Schema.String, ask: Schema.String, answer: Schema.String },
@@ -738,7 +742,7 @@ export class AnswerCodeQuestion extends Command.Service<AnswerCodeQuestion>()(
  * session and machine it is: its text where the session's branch began, and its text now.
  * Asked for each time it is opened, and kept nowhere.
  */
-export class ReadPatch extends Command.Service<ReadPatch>()("kira/ReadPatch", {
+export class ReadPatch extends AppCommand.Service<ReadPatch>()("kira/ReadPatch", {
 	args: {
 		id: Schema.String,
 		path: Schema.String,
@@ -791,7 +795,7 @@ export const endingWords = (on: {
 		: `Ends when ${on.machine} is back.`
 
 /** Start a session's run again after a failed start. */
-export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
+export class RetryCode extends AppCommand.Service<RetryCode>()("kira/RetryCode", {
 	args: { id: Schema.String },
 	success: Schema.Void,
 	error: Failure,
@@ -835,7 +839,7 @@ export class ForkOffered extends Query.Service<ForkOffered>()("kira/ForkOffered"
 }
 
 /** Makes a session of yours from the turn of another that ended at `at`, with what to do from there. */
-export class ForkCode extends Command.Service<ForkCode>()("kira/ForkCode", {
+export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
 	args: { from: Schema.String, at: Schema.Int, prompt: Schema.String },
 	success: CodeStarted,
 	/** the server's words for why not */

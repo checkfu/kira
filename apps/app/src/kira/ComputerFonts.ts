@@ -1,5 +1,6 @@
 import { Data, Effect, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 
 // The fonts on this computer, where the browser shows them to a page (Chromium does, others
 // don't). It asks the person the first time, and only from a press or a key of their own.
@@ -57,7 +58,7 @@ export const ComputerFontsTold = UiSchema.TaggedEnum({
 	Refused: {},
 })
 
-export class ListComputerFonts extends Command.Service<ListComputerFonts>()(
+export class ListComputerFonts extends AppCommand.Service<ListComputerFonts>()(
 	"kira/ListComputerFonts",
 	{ args: {}, success: ComputerFontsTold },
 ) {

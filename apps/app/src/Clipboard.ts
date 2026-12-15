@@ -1,5 +1,5 @@
-import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 
 export const CopySettled = Schema.TaggedStruct("CopySettled", {
 	title: Schema.String,
@@ -12,7 +12,7 @@ export const NOT_COPIED = "Couldn't copy to the clipboard"
 /** What a copied link's toast says, wherever it was copied: whose link it is. */
 export const linkCopied = (of: string): string => `Copied the link to ${of}`
 
-export class CopyText extends Command.Service<CopyText>()("kira/CopyText", {
+export class CopyText extends AppCommand.Service<CopyText>()("kira/CopyText", {
 	args: {
 		text: Schema.String,
 		title: Schema.String,

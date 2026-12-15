@@ -1,5 +1,5 @@
-import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 import { KeptTab, ProjectTab } from "./routes.ts"
@@ -28,7 +28,7 @@ const FOLD: KeptValue<"shut" | "open", "open"> = {
 }
 
 /** Reads what this browser kept, as the sidebar is drawn. */
-export class ReadFavorites extends Command.Service<ReadFavorites>()("kira/Favorites/Read", {
+export class ReadFavorites extends AppCommand.Service<ReadFavorites>()("kira/Favorites/Read", {
 	args: {},
 	success: Schema.Struct({ shelf: Shelf, tabs: TabsKept }),
 }) {
@@ -45,7 +45,7 @@ export class ReadFavorites extends Command.Service<ReadFavorites>()("kira/Favori
 }
 
 /** Keeps the section folded, or open. */
-export class KeepFold extends Command.Service<KeepFold>()("favorites/KeepFold", {
+export class KeepFold extends AppCommand.Service<KeepFold>()("favorites/KeepFold", {
 	args: { shelf: Shelf },
 }) {
 	static readonly layer = this.toLayer(
@@ -59,7 +59,7 @@ export class KeepFold extends Command.Service<KeepFold>()("favorites/KeepFold", 
 }
 
 /** Keeps the tab a project is open on, beside the others' as another window may have left them. */
-export class KeepTab extends Command.Service<KeepTab>()("favorites/KeepTab", {
+export class KeepTab extends AppCommand.Service<KeepTab>()("favorites/KeepTab", {
 	args: { project: Schema.String, tab: ProjectTab },
 }) {
 	static readonly layer = this.toLayer(

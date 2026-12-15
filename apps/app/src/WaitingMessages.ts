@@ -5,6 +5,7 @@ import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { AppCommand } from "./AppCommand.ts"
 import { call } from "./CodeRun.ts"
 import { CodeSessions, TeamCodeSessions } from "./Kira.ts"
 import { CodeGet } from "./kira/Code.ts"
@@ -72,7 +73,7 @@ export class CodeWaitingList extends Query.Service<CodeWaitingList>()("kira/Code
 }
 
 /** Its owner takes one back. Once the agent has it, it says so. */
-export class TakeBackWaiting extends Command.Service<TakeBackWaiting>()("kira/TakeBackWaiting", {
+export class TakeBackWaiting extends AppCommand.Service<TakeBackWaiting>()("kira/TakeBackWaiting", {
 	args: { id: Schema.String, waiting: Schema.String, kind: Schema.optional(WaitingKind) },
 	success: Schema.Void,
 	error: Schema.String,
@@ -93,7 +94,7 @@ export class TakeBackWaiting extends Command.Service<TakeBackWaiting>()("kira/Ta
 }
 
 /** Its owner sends one now: one that may have been sent already goes again, under its own name. */
-export class SendWaitingNow extends Command.Service<SendWaitingNow>()("kira/SendWaitingNow", {
+export class SendWaitingNow extends AppCommand.Service<SendWaitingNow>()("kira/SendWaitingNow", {
 	args: { id: Schema.String, waiting: Schema.String, kind: Schema.optional(WaitingKind) },
 	success: Schema.Void,
 	error: Schema.String,

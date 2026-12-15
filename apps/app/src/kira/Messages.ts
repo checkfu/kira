@@ -9,7 +9,8 @@ import { Effect, Queue, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { sendBytes } from "./SendBytes.ts"
 import type { Sent } from "./SendBytes.ts"
 import { KiraClient, withClient, Failure, together, held, problemOf, refreshed } from "./Client.ts"
@@ -65,7 +66,7 @@ export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
  * Reads one home's thread again now: what the workspace's nudge asks of the pages on that home,
  * so a message someone else saved shows without waiting for the pulse's paced reading of all.
  */
-export class RereadThread extends Command.Service<RereadThread>()("kira/RereadThread", {
+export class RereadThread extends AppCommand.Service<RereadThread>()("kira/RereadThread", {
 	args: { homeType: HomeType, home: Id },
 }) {
 	static readonly layer = this.toLayer(Effect.succeed((args) => Thread.invalidate(args)))
@@ -75,7 +76,7 @@ export class RereadThread extends Command.Service<RereadThread>()("kira/RereadTh
  * Posts a message with the files picked for it: each goes up first, then
  * one post names them all, so the message and its files arrive together.
  */
-export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessage", {
+export class PostMessage extends AppCommand.Service<PostMessage>()("kira/PostMessage", {
 	args: {
 		message: NewMessage.mapFields(({ id: _, ...fields }) => fields),
 		uploads: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
@@ -130,7 +131,7 @@ export class ChannelPinsOf extends UiRpc.QueryService<ChannelPinsOf>()("kira/Cha
 }) {}
 
 /** Pins a message to its channel, or takes its pin off. */
-export class SetPin extends Command.Service<SetPin>()("kira/SetPin", {
+export class SetPin extends AppCommand.Service<SetPin>()("kira/SetPin", {
 	args: { message: Id, channel: Id, on: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
@@ -148,7 +149,7 @@ export class SetPin extends Command.Service<SetPin>()("kira/SetPin", {
 	)
 }
 
-export class EditMessage extends Command.Service<EditMessage>()("kira/EditMessage", {
+export class EditMessage extends AppCommand.Service<EditMessage>()("kira/EditMessage", {
 	args: {
 		id: Id,
 		homeType: HomeType,
@@ -253,7 +254,7 @@ export const bytesOf = (file: globalThis.File) =>
  * Sends a picture up under no record, for a text not filed yet: the board attaches it to the issue
  * whose description names it, as that is filed. Answers the id the text names it by.
  */
-export class UploadPasted extends Command.Service<UploadPasted>()("kira/UploadPasted", {
+export class UploadPasted extends AppCommand.Service<UploadPasted>()("kira/UploadPasted", {
 	args: { file: Schema.instanceOf(globalThis.File) },
 	success: Schema.String,
 	error: Failure,
@@ -287,7 +288,7 @@ export type GivenFile = typeof GivenFile.Type
  * Uploads files and attaches each to an issue or a project: the bytes go up
  * first, under a new id, then the board attaches them.
  */
-export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFiles", {
+export class AttachFiles extends AppCommand.Service<AttachFiles>()("kira/AttachFiles", {
 	args: {
 		homeType: FileHome,
 		home: Schema.String,
@@ -335,7 +336,7 @@ export const Storing = Schema.Union([
  * Uploads one file and attaches it, saying how far it has got. `block` is whose it is on the page:
  * `Command.interrupt` with it stops that file and no other.
  */
-export class StoreFile extends Command.Service<StoreFile>()("kira/StoreFile", {
+export class StoreFile extends AppCommand.Service<StoreFile>()("kira/StoreFile", {
 	args: { block: Schema.String, homeType: FileHome, home: Schema.String, file: HeldFile },
 	stream: true,
 	group: ["block"],
@@ -371,7 +372,7 @@ export class StoreFile extends Command.Service<StoreFile>()("kira/StoreFile", {
 }
 
 /** Takes a file off what it is on, or puts it back: it stays in history either way. */
-export class ArchiveFile extends Command.Service<ArchiveFile>()("kira/ArchiveFile", {
+export class ArchiveFile extends AppCommand.Service<ArchiveFile>()("kira/ArchiveFile", {
 	args: { id: Schema.String, homeType: FileHome, home: Schema.String, archived: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
@@ -397,7 +398,7 @@ export class AttachmentsOf extends UiRpc.QueryService<AttachmentsOf>()("kira/Att
 }) {}
 
 /** Attaches a web address to an issue or a project. */
-export class AttachLink extends Command.Service<AttachLink>()("kira/AttachLink", {
+export class AttachLink extends AppCommand.Service<AttachLink>()("kira/AttachLink", {
 	args: { attachment: NewAttachment.mapFields(({ id: _, ...fields }) => fields) },
 	success: Schema.Void,
 	error: Failure,
@@ -419,7 +420,7 @@ export class AttachLink extends Command.Service<AttachLink>()("kira/AttachLink",
 }
 
 /** Detaches an address, or puts it back. */
-export class DetachLink extends Command.Service<DetachLink>()("kira/DetachLink", {
+export class DetachLink extends AppCommand.Service<DetachLink>()("kira/DetachLink", {
 	args: { id: Id, homeType: AttachmentHome, home: Id, archived: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,

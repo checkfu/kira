@@ -1,5 +1,6 @@
 import { Effect, Schema, Stream } from "effect"
-import { Command, Mount } from "effect/ui"
+import { Mount } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import type { Layer } from "./Stage.ts"
 import { around } from "./Walk.ts"
 
@@ -84,7 +85,7 @@ export const readFolds = (design: string) =>
 		Effect.orElseSucceed((): ReadonlyArray<string> => []),
 	)
 
-export const KeepFolds = Command.make(
+export const KeepFolds = AppCommand.make(
 	"design/KeepFolds",
 	{ args: { design: Schema.String, folded: Schema.Array(Schema.String) } },
 	({ design, folded }) =>
