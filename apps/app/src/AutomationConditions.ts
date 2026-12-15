@@ -217,7 +217,7 @@ const askedOfChange = (
 export const ConditionsPart = <M>(
 	h: Html.H<M>,
 	trigger: Pick<FormTrigger, "on" | "conditions"> &
-		Partial<Pick<FormTrigger, "kind" | "when" | "whenField">>,
+		Partial<Pick<FormTrigger, "kind" | "when" | "whenField" | "table">>,
 	conditions: ReadonlyArray<FormCondition>,
 	group: ConditionGroup,
 	names: Names,

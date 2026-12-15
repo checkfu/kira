@@ -15,7 +15,7 @@ import {
 	fieldChoices,
 	isWaiting,
 } from "./AutomationEventPick.ts"
-import type { Form, FormEdit, FormKind, FormStep, Within } from "./AutomationForm.ts"
+import type { Form, FormEdit, FormKind, FormStep, FormTrigger, Within } from "./AutomationForm.ts"
 import {
 	ADDABLE,
 	caretKey,

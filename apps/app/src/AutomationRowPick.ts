@@ -14,6 +14,9 @@ export const ANY_COLUMN = "cells"
 const isTable = (condition: FormCondition): boolean =>
 	condition.field === "table_id" && condition.op === "is"
 
+/** A start, with the table it names when it is one on rows: an SLA's or a triage rule's names none. */
+type MayNameTable = Pick<FormTrigger, "on"> & Partial<Pick<FormTrigger, "table">>
+
 /** A saved trigger's conditions as the form keeps them: its one table apart from the rest. */
 export const tableApart = (
 	on: FormTrigger["on"],
@@ -38,8 +41,8 @@ const ofColumn = (condition: FormCondition): boolean =>
 	columnIn(condition.field.replace(/^was\./u, "")) !== undefined
 
 /** The table a row's start is in, "" for any; null for a start that is not on a row. */
-export const tablePicked = (trigger: Pick<FormTrigger, "on" | "table">): string | null =>
-	trigger.on === "row" ? trigger.table : null
+export const tablePicked = (trigger: MayNameTable): string | null =>
+	trigger.on === "row" ? (trigger.table ?? "") : null
 
 /** The condition that keeps the table picked; undefined while any will do. */
 export const tablePickedBy = (
@@ -48,10 +51,8 @@ export const tablePickedBy = (
 	(tablePicked(trigger) ?? "") === "" ? undefined : trigger.conditions.find(isTable)
 
 /** The columns of the table picked, in words; none until one is. */
-export const columnsIn = (
-	trigger: Pick<FormTrigger, "on" | "table">,
-	names: Names,
-): ReadonlyArray<ColumnWords> => columnsFor(names, tablePicked(trigger) ?? "")
+export const columnsIn = (trigger: MayNameTable, names: Names): ReadonlyArray<ColumnWords> =>
+	columnsFor(names, tablePicked(trigger) ?? "")
 
 /** The trigger with another table picked: what it asked of the last one's columns goes with it. */
 export const pickTable = (trigger: FormTrigger, id: string): FormTrigger => {
