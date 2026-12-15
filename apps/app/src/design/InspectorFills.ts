@@ -500,7 +500,8 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 
 	return Section(
 		h,
-		"Fill",
+		// a drawing has a fill of its own, in its Vector group: this one is what is behind it
+		layer.kind === "vector" ? "Background" : "Fill",
 		!locked &&
 			h.div
 				.attrs(sx(styles.icons))
