@@ -13,6 +13,12 @@ export const FIELD_NAMES: Readonly<Record<Field, string>> = {
 	project: "project",
 }
 
+/**
+ * The keys of an issue list itself, beside its rows' keys (j, k, x and the field keys): the list
+ * binds each row and the keys sheet lists each row's words.
+ */
+export const ISSUE_LIST_KEYS = [{ key: "f", does: "Filter the list" }] as const
+
 /** What an issue in Triage can become, each with its key, in the order its bar offers them. */
 export const TRIAGE_MOVES = [
 	{

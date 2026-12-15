@@ -5,7 +5,7 @@ import { Schema } from "effect"
 import { DESCRIPTION_MARKS } from "./DescriptionOn.ts"
 import { DESIGN_PARTS } from "./design/Keys.ts"
 import { ISSUE_KEYS } from "./fields.ts"
-import { FIELD_NAMES, ISSUE_PAGE_KEYS } from "./issue/Keys.ts"
+import { FIELD_NAMES, ISSUE_LIST_KEYS, ISSUE_PAGE_KEYS } from "./issue/Keys.ts"
 import { IN_SEARCH } from "./Search.ts"
 import type { Mark } from "./ui/uicontext/components/Blocks.ts"
 import { SHELL_KEYS } from "./ui/uicontext/components/AppShell.ts"
@@ -147,10 +147,14 @@ const hasSheet = (page: string): page is keyof typeof SHEETS => Object.hasOwn(SH
 export const keysFor = (page: string): Parts => (hasSheet(page) ? SHEETS[page]() : anywhere())
 
 /** What works in an issue list. */
-export const IN_A_LIST: ReadonlyArray<KeymapEntry> = collectionKeymap(
-	ISSUE_KEYS.map((shortcut) => ({ ...shortcut, label: FIELD_NAMES[shortcut.field] })),
-	{ one: "issue", other: "issues" },
-)
+export const IN_A_LIST: ReadonlyArray<KeymapEntry> = [
+	...collectionKeymap(
+		ISSUE_KEYS.map((shortcut) => ({ ...shortcut, label: FIELD_NAMES[shortcut.field] })),
+		{ one: "issue", other: "issues" },
+	),
+	// the list's own keys, read from the table the list binds them from
+	...ISSUE_LIST_KEYS.map(({ key, does }) => ({ keys: [key], does })),
+]
 
 /** What works on an issue's page, read from the table the page binds them from. */
 export const ON_AN_ISSUE: ReadonlyArray<KeymapEntry> = ISSUE_PAGE_KEYS.map(({ key, does }) => ({
