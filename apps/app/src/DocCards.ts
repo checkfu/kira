@@ -3,7 +3,13 @@ import { Schema } from "effect"
 import { storedFileOf } from "./DescriptionBlocks.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Status } from "./Issue.ts"
-import { asWritten, CARD, frameSrc, pageOnLine } from "./ui/uicontext/components/Blocks.ts"
+import {
+	asWritten,
+	CARD,
+	frameSrc,
+	pageOnLine,
+	withOwnPaths,
+} from "./ui/uicontext/components/Blocks.ts"
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 import type { LinkChoice } from "./ui/uicontext/components/Editor.core.ts"
 
@@ -219,10 +225,6 @@ export const cardIssueOf = (block: Block, origin: string): number | undefined =>
 	return found?.kind === "issue" ? found.number : undefined
 }
 
-/** A link to this workspace's own page, kept as its path: the doc means the same under any address. */
-const ownPath = (href: string, origin: string) =>
-	href.startsWith(`${origin}/`) ? href.slice(origin.length) : href
-
 /**
  * The blocks to keep from what the editor hands back: in a block the person just changed, a whole
  * address of this app (pasted, say) becomes its path. A block nobody touched is kept as it is, so
@@ -235,22 +237,7 @@ export const ownPaths = (
 ): ReadonlyArray<Block> => {
 	const before = new Map(kept.map((block) => [block.id, JSON.stringify(block)]))
 	return edited.map((block) =>
-		before.get(block.id) === JSON.stringify(block) ||
-		!block.content.some((inline) => inline.href?.startsWith(`${origin}/`) === true)
-			? block
-			: {
-					...block,
-					content: block.content.map((inline) =>
-						inline.href === undefined
-							? inline
-							: {
-									...inline,
-									href: ownPath(inline.href, origin),
-									// a pasted address is its own words: they become the path too
-									text: inline.text === inline.href ? ownPath(inline.text, origin) : inline.text,
-								},
-					),
-				},
+		before.get(block.id) === JSON.stringify(block) ? block : withOwnPaths(block, origin),
 	)
 }
 
