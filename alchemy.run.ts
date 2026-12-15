@@ -12,6 +12,7 @@ import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
+import { LIMITS } from "./apps/door/src/Limits.ts"
 
 export default Alchemy.Stack(
 	"Kira",
@@ -98,7 +99,14 @@ export default Alchemy.Stack(
 		const door = yield* Cloudflare.Worker("Door", {
 			name: app.workerName.pipe(Output.map((name) => name.replace(/^kira-app-/u, "kira-door-"))),
 			main: "apps/door/src/Door.worker.ts",
-			env: { KIRA: server, OAUTH_KV: oauth, APP_URL: app.url.as<string>() },
+			env: {
+				KIRA: server,
+				OAUTH_KV: oauth,
+				APP_URL: app.url.as<string>(),
+				SIGN_IN_LIMIT: Cloudflare.RateLimit("SIGN_IN_LIMIT", LIMITS.SIGN_IN_LIMIT),
+				CALL_LIMIT: Cloudflare.RateLimit("CALL_LIMIT", LIMITS.CALL_LIMIT),
+				HOOK_LIMIT: Cloudflare.RateLimit("HOOK_LIMIT", LIMITS.HOOK_LIMIT),
+			},
 			compatibility: { flags: ["global_fetch_strictly_public"] },
 			// the door is outside Access: only the version deployed now answers, never an older one
 			// at its preview address
