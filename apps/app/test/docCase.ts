@@ -80,6 +80,7 @@ export const typing = (
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
 				known: typed.known ?? [doc?.body ?? ""],
+				folded: null,
 				asked: 0,
 				met: false,
 				sync: UNSENT,
