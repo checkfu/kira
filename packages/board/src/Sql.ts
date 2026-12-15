@@ -42,15 +42,20 @@ export const rows = <A>(
 export const any = (sql: Sql, query: string, ...binds: ReadonlyArray<Bind>): boolean =>
 	sql.all(query, ...binds).length > 0
 
-/** Statements run once each, in order, and never edited after they ship: add a new one. */
-export const migrate = (sql: Sql, migrations: ReadonlyArray<string>) => {
+/** How many of its migrations a database has run: 0 for one that is new. */
+export const stepsDone = (sql: Sql): number => {
 	sql.run("CREATE TABLE IF NOT EXISTS migrations (step INTEGER PRIMARY KEY)")
 	const [done] = rows(
 		sql,
 		Schema.Struct({ step: Schema.NullOr(Schema.Int) }),
 		"SELECT MAX(step) AS step FROM migrations",
 	)
-	for (let step = (done?.step ?? -1) + 1; step < migrations.length; step++) {
+	return (done?.step ?? -1) + 1
+}
+
+/** Statements run once each, in order, and never edited after they ship: add a new one. */
+export const migrate = (sql: Sql, migrations: ReadonlyArray<string>) => {
+	for (let step = stepsDone(sql); step < migrations.length; step++) {
 		sql.atomically(() => {
 			for (const statement of splitStatements(migrations[step] ?? "")) {
 				sql.run(statement)

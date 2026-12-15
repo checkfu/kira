@@ -49,6 +49,7 @@ export {
 	JoinWorkspace,
 	RestoreBackup,
 	DownloadBackup,
+	WorkspaceSizeOf,
 	People,
 	Bots,
 	BotNames,

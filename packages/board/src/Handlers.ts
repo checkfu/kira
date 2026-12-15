@@ -603,6 +603,7 @@ export const handlers = (
 		TableDiscard: ({ id, key }, { headers }) =>
 			change("TableDiscard", headers, (actor) => board.tables.discard(id, actor, key)),
 
+		WorkspaceSizeGet: (_, { headers }) => read("WorkspaceSizeGet", headers, () => board.size()),
 		BackupTake: (_, { headers }) =>
 			read("BackupTake", headers, (actor) => {
 				personOnly("TakeBackup", actor)

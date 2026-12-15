@@ -1,6 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
+import { stepsDone } from "@kira/board/Sql"
+import { MIGRATIONS } from "@kira/board/Tables"
 import type { VersionSeen } from "@kira/board/Deploys"
 import type { Seen } from "@kira/board/Errors"
 import { digestOf } from "@kira/board/HookSecret"
@@ -30,6 +32,7 @@ import { sqlOf } from "./BoardSql.ts"
 import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { makeMachineTending } from "./MachineTending.ts"
+import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
@@ -124,12 +127,23 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const say = Effect.runForkWith(yield* Effect.context<never>())
 				// what reads a file's bytes for the door runs where the bucket is
 				const runtime = yield* Effect.context<RuntimeContext>()
+				const sql = sqlOf(state.raw.storage)
+				// before the board is put together, which runs the migrations it has still to run
+				yield* keepBookmark(
+					{ from: stepsDone(sql), to: MIGRATIONS.length },
+					{
+						current: () => state.raw.storage.getCurrentBookmark(),
+						put: (key, text) => Effect.asVoid(bucket.put(key, text)),
+					},
+				)
+				const bytes = () => state.raw.storage.sql.databaseSize
+				yield* warnOfSize(bytes())
 				const board = makeBoard(
-					sqlOf(state.raw.storage),
+					sql,
 					(line) => {
 						say(Effect.logError(line))
 					},
-					{ agentService: checkfu !== undefined },
+					{ agentService: checkfu !== undefined, bytes },
 				)
 				const files = makeFileRoutes(board, {
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
