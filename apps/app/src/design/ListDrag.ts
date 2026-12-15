@@ -7,6 +7,8 @@ export interface ListDrop {
 	readonly to: number
 }
 
+const indexOf = (row: HTMLElement) => Number(row.dataset["item"])
+
 /**
  * Carrying the rows of a short list, such as a layer's fills. A row is an element with its index
  * as `data-item`, and is carried by the element in it with `data-grip`. The place it would take is
@@ -27,7 +29,6 @@ export const ListDrag = Mount.makeStream("DesignInspector.ListDrag", {}, (node: 
 					const row = target instanceof Element ? target.closest<HTMLElement>("[data-item]") : null
 					return row !== null && node.contains(row) ? row : null
 				}
-				const indexOf = (row: HTMLElement) => Number(row.dataset["item"])
 				const onDown = (event: PointerEvent) => {
 					const grip = event.target instanceof Element ? event.target.closest("[data-grip]") : null
 					const row = rowOf(grip)

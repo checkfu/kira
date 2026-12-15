@@ -194,8 +194,9 @@ describe("a new issue in Triage", () => {
 	})
 })
 
+const all = () => true
+
 describe("who is on triage", () => {
-	const all = () => true
 	it("takes a week each, Monday to Sunday, and goes round", () => {
 		const rota = { people: [ADA, BOB], from: NOW }
 		const sunday = Date.UTC(2026, 11, 20, 23, 59)

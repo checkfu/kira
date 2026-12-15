@@ -1,6 +1,10 @@
 import { assert, describe, it } from "vitest"
 import { kindOfBytes, leftOut, picturesIn, webAddress, withFiles } from "../src/FromWeb.ts"
 
+const of = (...bytes: ReadonlyArray<number>) => new Uint8Array(bytes)
+
+const text = (words: string) => new TextEncoder().encode(words)
+
 describe("pictures and fonts named by a web address", () => {
 	it("only https addresses of named hosts on the web are read", () => {
 		assert.isDefined(webAddress("https://images.example.com/a.png?w=2"))
@@ -50,8 +54,6 @@ describe("pictures and fonts named by a web address", () => {
 	})
 
 	it("goes by a file's first bytes, not its name", () => {
-		const of = (...bytes: ReadonlyArray<number>) => new Uint8Array(bytes)
-		const text = (words: string) => new TextEncoder().encode(words)
 		assert.strictEqual(kindOfBytes(of(0xff, 0xd8, 0xff, 0xe0), "picture"), "image/jpeg")
 		assert.strictEqual(kindOfBytes(text("wOF2...."), "font"), "font/woff2")
 		assert.strictEqual(kindOfBytes(of(0, 1, 0, 0, 0), "font"), "font/ttf")

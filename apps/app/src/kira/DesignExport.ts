@@ -118,6 +118,29 @@ export const ExportFile = Schema.Struct({
 })
 export type ExportFile = typeof ExportFile.Type
 
+const bytesOf = (blob: Blob) =>
+	Effect.tryPromise({
+		try: async () => new Uint8Array(await blob.arrayBuffer()),
+		catch: () => "undrawn" as const,
+	})
+
+/** A page drawn as a picture, with the pictures and fonts it names read first. */
+const drawn = (
+	http: HttpClient.HttpClient,
+	fonts: Parameters<typeof carriedBy>[2],
+	page: typeof Drawn.Type,
+	scale: number,
+	type: string,
+) =>
+	Effect.gen(function* () {
+		const carried = yield* carriedBy(http, page.html, fonts)
+		const picture = pictureOf(page.html, page, new Map(carried.files), carried.faces)
+		return yield* Effect.tryPromise({
+			try: () => asPicture(picture, page, scale, type),
+			catch: () => "undrawn" as const,
+		})
+	})
+
 /**
  * Saves layers as files: pictures at their drawn size times a scale, a PDF of a page each, a
  * drawing's own SVG, or a page of HTML and CSS of its own. The stored pictures they draw and the
@@ -138,20 +161,6 @@ export class ExportLayers extends Command.Service<ExportLayers>()("kira/ExportLa
 		Effect.map(HttpClient.HttpClient, (http) => {
 			return ({ name, files, fonts }) =>
 				Effect.gen(function* () {
-					const drawn = (page: typeof Drawn.Type, scale: number, type: string) =>
-						Effect.gen(function* () {
-							const carried = yield* carriedBy(http, page.html, fonts)
-							const picture = pictureOf(page.html, page, new Map(carried.files), carried.faces)
-							return yield* Effect.tryPromise({
-								try: () => asPicture(picture, page, scale, type),
-								catch: () => "undrawn" as const,
-							})
-						})
-					const bytesOf = (blob: Blob) =>
-						Effect.tryPromise({
-							try: async () => new Uint8Array(await blob.arrayBuffer()),
-							catch: () => "undrawn" as const,
-						})
 					const written = (file: ExportFile) =>
 						Effect.gen(function* () {
 							const [first] = file.pages
@@ -180,7 +189,7 @@ export class ExportLayers extends Command.Service<ExportLayers>()("kira/ExportLa
 								case "pdf": {
 									const pages = yield* Effect.forEach(file.pages, (page) =>
 										Effect.gen(function* () {
-											const { blob, pixels } = yield* drawn(page, file.scale, MIME.jpg)
+											const { blob, pixels } = yield* drawn(http, fonts, page, file.scale, MIME.jpg)
 											return {
 												jpeg: yield* bytesOf(blob),
 												pixels,
@@ -192,7 +201,7 @@ export class ExportLayers extends Command.Service<ExportLayers>()("kira/ExportLa
 									return new Blob([picturesPdf(pages)], { type: MIME.pdf })
 								}
 								default:
-									return (yield* drawn(first, file.scale, MIME[file.as])).blob
+									return (yield* drawn(http, fonts, first, file.scale, MIME[file.as])).blob
 							}
 						})
 					const made = yield* Effect.forEach(files, (file) =>

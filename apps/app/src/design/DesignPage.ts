@@ -450,6 +450,14 @@ export const stepToast = (
 // layer's styles at the right. Every change is sent to the board as ops; the canvas shown is
 // what the board answers.
 
+/** What was sized, as the board keeps it: only what differs from what each layer held. */
+const changesOf = (sized: ReadonlyArray<Sized>) =>
+	sized.flatMap(({ layer, styles, was }) =>
+		Object.entries(styles).flatMap(([prop, value]) =>
+			value === was[prop] ? [] : [{ _tag: "SetStyle" as const, layer, prop, value }],
+		),
+	)
+
 const DesignPageMade = Html.component({
 	name: "DesignPage",
 	reads: { locale: localeSource },
@@ -1219,13 +1227,6 @@ const DesignPageMade = Html.component({
 					: { selected: first, also: { with: first, layers: copies.slice(1) } }),
 			})
 		}
-		/** What was sized, as the board keeps it: only what differs from what each layer held. */
-		const changesOf = (sized: ReadonlyArray<Sized>) =>
-			sized.flatMap(({ layer, styles, was }) =>
-				Object.entries(styles).flatMap(([prop, value]) =>
-					value === was[prop] ? [] : [{ _tag: "SetStyle" as const, layer, prop, value }],
-				),
-			)
 		/** Several picked together, the first the one the inspector shows; none changes nothing. */
 		const pickAll = (found: ReadonlyArray<string>) => {
 			const [first] = found

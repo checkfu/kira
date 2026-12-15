@@ -62,6 +62,15 @@ const refusedAs = (work: () => unknown) => {
 	return "answered"
 }
 
+const as = (form?: "html" | "outline" | "react" | "tailwind") => {
+	const answer = readDesign(
+		CANVAS,
+		{ what: "layer", layer: "card", ...(form === undefined ? {} : { as: form }) },
+		"https://kira.example",
+	)
+	return answer.what === "layer" ? answer.text : ""
+}
+
 describe("narrow reads of a design", () => {
 	it("an overview lists pages, top frames, components, tokens and the fonts used", () => {
 		assert.deepStrictEqual(readDesign(CANVAS, { what: "overview" }, ""), {
@@ -84,14 +93,6 @@ describe("narrow reads of a design", () => {
 	})
 
 	it("one layer comes as html, as an outline or as a component, without what is around it", () => {
-		const as = (form?: "html" | "outline" | "react" | "tailwind") => {
-			const answer = readDesign(
-				CANVAS,
-				{ what: "layer", layer: "card", ...(form === undefined ? {} : { as: form }) },
-				"https://kira.example",
-			)
-			return answer.what === "layer" ? answer.text : ""
-		}
 		assert.isTrue(as().startsWith('<div data-layer="card"'))
 		assert.notInclude(as(), "screen")
 		assert.strictEqual(as("outline").split("\n").length, 2)

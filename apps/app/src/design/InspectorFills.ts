@@ -76,6 +76,8 @@ export interface FillsTo<M> {
 	}) => M
 }
 
+const given = (next: Gradient): Paint => ({ _tag: "Gradient", gradient: next })
+
 export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	h: Html.H<M>,
 	options: {
@@ -156,7 +158,6 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		name: string,
 	): View.Children<M, never> => {
 		const { shape, space } = gradient
-		const given = (next: Gradient): Paint => ({ _tag: "Gradient", gradient: next })
 		const keepGradient = (next: Gradient) => repaint(index, given(next))
 		const current = gradient.stops.findIndex((_, at) => picking === `fill:${index}:stop:${at}`)
 		// what the choice offers, and any other space it was written with

@@ -131,10 +131,11 @@ export const handlesOf = ({ shape, stops }: Gradient, size: Size): Handles => {
 	}
 }
 
+const near = (value: number, length: number) =>
+	[0, length / 2, length].find((line) => Math.abs(line - value) <= SNAP_REACH) ?? value
+
 /** A point on the layer's edges, middle or corners when it is near one, each way by itself. */
 const snappedTo = (point: Point, size: Size): Point => {
-	const near = (value: number, length: number) =>
-		[0, length / 2, length].find((line) => Math.abs(line - value) <= SNAP_REACH) ?? value
 	return { x: near(point.x, size.width), y: near(point.y, size.height) }
 }
 
@@ -158,6 +159,9 @@ const stretched = (
 
 /** The least a radial gradient reaches, in percent: less is a hard edge no one can take hold of. */
 const LEAST_REACH = 1
+
+const reach = (far: number, length: number) =>
+	Math.max(LEAST_REACH, tenth((Math.abs(far) / Math.max(1, length)) * 100))
 
 /** The gradient with one of its handles carried to a point; the same one when that says nothing. */
 export const pulled = (gradient: Gradient, pull: Pull, to: Point, size: Size): Gradient => {
@@ -203,8 +207,6 @@ export const pulled = (gradient: Gradient, pull: Pull, to: Point, size: Size): G
 			? { ...gradient, shape: { ...shape, angle: angleTo(center, point) } }
 			: gradient
 	}
-	const reach = (far: number, length: number) =>
-		Math.max(LEAST_REACH, tenth((Math.abs(far) / Math.max(1, length)) * 100))
 	return pull === "radius-x"
 		? {
 				...gradient,

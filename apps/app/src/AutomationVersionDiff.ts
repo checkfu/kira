@@ -162,21 +162,24 @@ const toldWords = (definition: Definition): string => {
 		: `${on.map((end) => end.replace("_", " ")).join(", ")}, in ${to.kind === "inbox" ? "the inbox" : `channel ${to.channel}`}`
 }
 
+const differs = (label: string, before: string, after: string): ReadonlyArray<Differs> =>
+	before === after ? [] : [{ label, was: before, now: after }]
+
+const first = (definition: Definition) => capitalized(stepCalled(definition, definition.start))
+
+const limit = (definition: Definition) =>
+	definition.errorLimit === undefined
+		? "The usual number of failed runs in a row"
+		: `${definition.errorLimit} failed ${definition.errorLimit === 1 ? "run" : "runs"} in a row`
+
 /** What is different in `now` from `was`. */
 export const versionDiffers = (
 	was: Definition,
 	now: Definition,
 	words: DefinitionWords,
 ): VersionDiffers => {
-	const differs = (label: string, before: string, after: string): ReadonlyArray<Differs> =>
-		before === after ? [] : [{ label, was: before, now: after }]
 	const [startsWas, startsNow] = [words.trigger(was.trigger), words.trigger(now.trigger)]
 	const [rawWas, rawNow] = [canonical(was.trigger, 2), canonical(now.trigger, 2)]
-	const limit = (definition: Definition) =>
-		definition.errorLimit === undefined
-			? "The usual number of failed runs in a row"
-			: `${definition.errorLimit} failed ${definition.errorLimit === 1 ? "run" : "runs"} in a row`
-	const first = (definition: Definition) => capitalized(stepCalled(definition, definition.start))
 	const names = [...new Set([...Object.keys(now.steps), ...Object.keys(was.steps)])]
 	return {
 		about: [

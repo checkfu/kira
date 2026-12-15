@@ -44,6 +44,17 @@ const pull = (over: Partial<PullRequestSeen> = {}): PullRequestSeen => ({
 const statusOf = (made: ReturnType<typeof board>, id: string) => made.issues.get(id)?.status
 const checksOn = (made: ReturnType<typeof board>) => made.pullRequests.fixing("i1")[0]?.checks
 
+const move = (to: "in_review" | "todo") => ({ _tag: "Move" as const, to })
+
+const tag = (work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+	return "ran"
+}
+
 describe("pull requests from the code host", () => {
 	it("reads the issues a body says it fixes, under the workspace's prefix only", () => {
 		assert.deepStrictEqual(
@@ -141,7 +152,6 @@ describe("pull requests from the code host", () => {
 
 	it("does as a person set the rules: for everywhere, and for one project in its place", () => {
 		const made = board()
-		const move = (to: "in_review" | "todo") => ({ _tag: "Move" as const, to })
 		made.rules.set("pr_opened", null, { _tag: "Off" }, ada(10), "r1")
 		made.pullRequests.seen(pull(), 100)
 		assert.strictEqual(statusOf(made, "i1"), "todo")
@@ -184,14 +194,6 @@ describe("pull requests from the code host", () => {
 
 	it("refuses a status a rule can't move to, and a project that isn't here", () => {
 		const made = board()
-		const tag = (work: () => void) => {
-			try {
-				work()
-			} catch (error) {
-				return isRefused(error) ? error.tag : String(error)
-			}
-			return "ran"
-		}
 		assert.strictEqual(
 			tag(() => made.rules.set("pr_opened", null, { _tag: "Move", to: "canceled" }, ada(1), "a")),
 			"BadInput",

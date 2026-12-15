@@ -271,6 +271,9 @@ const parentOn = (board: ReturnType<typeof setUp>["board"]) => {
 	board.automations.turnOn("a1", 2, parent.digest, {}, person(ADA, 9), "p-on")
 }
 
+const on = (board: ReturnType<typeof setUp>["board"]) =>
+	board.automations.list().find((each) => each.id === "a3")?.on
+
 describe("running automations on Checkfu", () => {
 	// The workspace's one alarm asks each clock when it is due and tends those due by now. A run
 	// that is going is read again FOLLOW_EVERY after the last pass, not after whenever it is asked:
@@ -486,8 +489,6 @@ describe("running automations on Checkfu", () => {
 			)
 			return { ...made, MAX }
 		}
-		const on = (board: ReturnType<typeof setUp>["board"]) =>
-			board.automations.list().find((each) => each.id === "a3")?.on
 
 		it.effect("is given the one credential for its server's address, and the host is asked", () =>
 			Effect.gen(function* () {

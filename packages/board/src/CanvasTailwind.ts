@@ -413,6 +413,19 @@ const sides = (
 
 const SIDES = ["top", "right", "bottom", "left"]
 
+const width = (prefix: string, value: string) =>
+	value === "1px"
+		? prefix
+		: /^[0-9]+px$/u.test(value)
+			? `${prefix}-${value.slice(0, -2)}`
+			: other(prefix, value, "length")
+
+/** A side's width or color under the name its class has. */
+const sideNamed =
+	(prefix: string, as: (name: string, value: string) => string | undefined) =>
+	(each: string, value: string) =>
+		as(each === prefix ? "border" : `border-${each.slice(prefix.length)}`, value)
+
 /**
  * A layer's edges. A width's class draws its edge solid unless a style's class says otherwise, so
  * they are used only where every drawn edge has one style; any other mix is written plainly.
@@ -442,24 +455,30 @@ const edges = (left: Left): void => {
 	if (look !== "solid") {
 		left.classes.push(`border-${look}`)
 	}
-	const width = (prefix: string, value: string) =>
-		value === "1px"
-			? prefix
-			: /^[0-9]+px$/u.test(value)
-				? `${prefix}-${value.slice(0, -2)}`
-				: other(prefix, value, "length")
-	const named =
-		(prefix: string, as: (name: string, value: string) => string | undefined) =>
-		(each: string, value: string) =>
-			as(each === prefix ? "border" : `border-${each.slice(prefix.length)}`, value)
-	sides(left, (side) => `border-${side}-width`, "e", named("e", width))
+	sides(left, (side) => `border-${side}-width`, "e", sideNamed("e", width))
 	sides(
 		left,
 		(side) => `border-${side}-color`,
 		"e",
-		named("e", (name, value) => color(left, name)(value)),
+		sideNamed("e", (name, value) => color(left, name)(value)),
 	)
 }
+
+const at = (place: string) => `border-${place}-radius`
+
+const inset = (prefix: string, value: string) => length(prefix, value, SIZES, PARTS)
+
+const spill = (prefix: string) => (value: string) =>
+	["visible", "hidden", "clip", "auto", "scroll"].includes(value) ? `${prefix}-${value}` : undefined
+
+const whole =
+	(prefix: string) =>
+	(value: string): string | undefined =>
+		/^[0-9]+$/u.test(value)
+			? `${prefix}-${value}`
+			: /^-[0-9]+$/u.test(value)
+				? `-${prefix}-${value.slice(1)}`
+				: other(prefix, value)
 
 /** The classes a layer's styles are, and the styles no class can say. */
 export const classesOf = (
@@ -468,18 +487,9 @@ export const classesOf = (
 ): { readonly classes: ReadonlyArray<string>; readonly styles: ReadonlyMap<string, string> } => {
 	const left: Left = { styles: new Map(styles), classes: [], theme }
 	const word = (prop: string) => one(left, prop, (value) => NAMED.get(prop)?.[value])
-	const whole =
-		(prefix: string) =>
-		(value: string): string | undefined =>
-			/^[0-9]+$/u.test(value)
-				? `${prefix}-${value}`
-				: /^-[0-9]+$/u.test(value)
-					? `-${prefix}-${value.slice(1)}`
-					: other(prefix, value)
 
 	// where it is, and how it lays out what is in it
 	word("position")
-	const inset = (prefix: string, value: string) => length(prefix, value, SIZES, PARTS)
 	same(left, SIDES, (value) => inset("inset", value))
 	same(left, ["left", "right"], (value) => inset("inset-x", value))
 	same(left, ["top", "bottom"], (value) => inset("inset-y", value))
@@ -575,10 +585,6 @@ export const classesOf = (
 		"m",
 		(prefix, value) => length(prefix, value, new Map([["auto", "auto"]])),
 	)
-	const spill = (prefix: string) => (value: string) =>
-		["visible", "hidden", "clip", "auto", "scroll"].includes(value)
-			? `${prefix}-${value}`
-			: undefined
 	same(left, ["overflow-x", "overflow-y"], spill("overflow"))
 	one(left, "overflow-x", spill("overflow-x"))
 	one(left, "overflow-y", spill("overflow-y"))
@@ -604,7 +610,6 @@ export const classesOf = (
 				? `${prefix}-${RADII.get(value)}`
 				: other(prefix, value)
 	}
-	const at = (place: string) => `border-${place}-radius`
 	same(left, ["top-left", "top-right", "bottom-right", "bottom-left"].map(at), corner("rounded"))
 	for (const [edge, ...places] of [
 		["t", "top-left", "top-right"],

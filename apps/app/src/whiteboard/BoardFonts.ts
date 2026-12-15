@@ -30,26 +30,26 @@ export const inBoardFonts = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape>
  * Asks for the board's fonts, and says each time one has arrived. Words are measured in whatever
  * stood in for a font until then, so what was measured is forgotten first.
  */
-export const fontsArrive = Stream.callback<void>((queue) =>
-	Effect.acquireRelease(
+export const fontsArrive = Stream.callback<void>((queue) => {
+	const arrived = () => {
+		forgetMeasures()
+		Queue.offerUnsafe(queue, undefined)
+	}
+	return Effect.acquireRelease(
 		Effect.sync(() => {
 			// a browser without the font list, and a test's page, draw in what they have
 			const fonts: FontFaceSet | undefined =
 				typeof document === "undefined" ? undefined : document.fonts
-			const arrived = () => {
-				forgetMeasures()
-				Queue.offerUnsafe(queue, undefined)
-			}
 			fonts?.addEventListener("loadingdone", arrived)
 			for (const family of Object.values(sketchFonts)) {
 				// one that can't be fetched leaves the next in its stack: nothing to say
 				void fonts?.load(`400 16px ${family}`).catch(() => undefined)
 			}
-			return { fonts, arrived }
+			return fonts
 		}),
-		({ fonts, arrived }) => Effect.sync(() => fonts?.removeEventListener("loadingdone", arrived)),
-	),
-)
+		(fonts) => Effect.sync(() => fonts?.removeEventListener("loadingdone", arrived)),
+	)
+})
 
 /** One of the page's `@font-face` rules: the letters it has, and where its file is. */
 export interface Face {

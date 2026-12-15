@@ -97,6 +97,54 @@ const Found = Schema.Struct({ id: Schema.String, status: Status })
 const closedWords = (months: number): string =>
 	`Closed: nobody changed this or wrote here for ${months === 1 ? "a month" : `${months} months`}. A built-in rule, “Close stale issues” in Automations, does that. Reopen it and it stays open for that long again.`
 
+const mayBe = (rule: StaleRule, does: StaleAfter): void => {
+	if (!does.statuses.every((status) => STALE_STATUSES[rule].includes(status))) {
+		throw refusal("BadInput", "That rule isn't for issues in one of those statuses.")
+	}
+}
+
+/** Each rule that is on, and where. */
+const on = (set: ReadonlyArray<StaleSet>) =>
+	set.flatMap(({ rule, project, does }) => (does._tag === "After" ? [{ rule, project, does }] : []))
+
+/**
+ * What a rule's issues are, as a condition and its values: in one project, or for everywhere, in
+ * none or in one with no answer of its own. One with a sub-issue still there is left until that
+ * one is finished, or, to be archived, put away: archiving takes what is below with it. One due
+ * on a day still ahead is not closed, someone plans it; a day is over once it is everywhere.
+ */
+const where = (
+	set: ReadonlyArray<StaleSet>,
+	rule: StaleRule,
+	project: string | null,
+	does: StaleAfter,
+	now: number,
+) => {
+	const before = monthsBefore(now, does.months)
+	const own = set.flatMap((each) =>
+		each.rule === rule && each.project !== null ? [each.project] : [],
+	)
+	return {
+		clause: `archived = 0 AND status IN (SELECT value FROM json_each(?)) AND updated_at <= ?
+			AND ${
+				project === null
+					? "(project IS NULL OR project NOT IN (SELECT value FROM json_each(?)))"
+					: "project = ?"
+			}
+			AND NOT EXISTS (SELECT 1 FROM messages WHERE home_type = 'issue' AND home = issues.id AND created_at > ?)
+			AND NOT EXISTS (SELECT 1 FROM issues AS below WHERE below.parent = issues.id AND below.archived = 0
+				${rule === "close_stale" ? "AND below.status NOT IN ('done', 'canceled', 'duplicate')" : ""})
+			${rule === "close_stale" ? "AND (due IS NULL OR due < ?)" : ""}`,
+		binds: [
+			JSON.stringify(does.statuses),
+			before,
+			project ?? JSON.stringify(own),
+			before,
+			...(rule === "close_stale" ? [dayNumber(now - DAY)] : []),
+		],
+	}
+}
+
 export const makeStaleRules = (
 	sql: Sql,
 	records: Pick<Records, "once" | "beat">,
@@ -121,53 +169,6 @@ export const makeStaleRules = (
 			Schema.Struct({ value: Schema.String }),
 			`SELECT value FROM settings WHERE name LIKE '${KEPT}%' ORDER BY name`,
 		).flatMap(({ value }) => Option.toArray(readSet(value)))
-	/**
-	 * What a rule's issues are, as a condition and its values: in one project, or for everywhere, in
-	 * none or in one with no answer of its own. One with a sub-issue still there is left until that
-	 * one is finished, or, to be archived, put away: archiving takes what is below with it. One due
-	 * on a day still ahead is not closed, someone plans it; a day is over once it is everywhere.
-	 */
-	const where = (
-		set: ReadonlyArray<StaleSet>,
-		rule: StaleRule,
-		project: string | null,
-		does: StaleAfter,
-		now: number,
-	) => {
-		const before = monthsBefore(now, does.months)
-		const own = set.flatMap((each) =>
-			each.rule === rule && each.project !== null ? [each.project] : [],
-		)
-		return {
-			clause: `archived = 0 AND status IN (SELECT value FROM json_each(?)) AND updated_at <= ?
-				AND ${
-					project === null
-						? "(project IS NULL OR project NOT IN (SELECT value FROM json_each(?)))"
-						: "project = ?"
-				}
-				AND NOT EXISTS (SELECT 1 FROM messages WHERE home_type = 'issue' AND home = issues.id AND created_at > ?)
-				AND NOT EXISTS (SELECT 1 FROM issues AS below WHERE below.parent = issues.id AND below.archived = 0
-					${rule === "close_stale" ? "AND below.status NOT IN ('done', 'canceled', 'duplicate')" : ""})
-				${rule === "close_stale" ? "AND (due IS NULL OR due < ?)" : ""}`,
-			binds: [
-				JSON.stringify(does.statuses),
-				before,
-				project ?? JSON.stringify(own),
-				before,
-				...(rule === "close_stale" ? [dayNumber(now - DAY)] : []),
-			],
-		}
-	}
-	const mayBe = (rule: StaleRule, does: StaleAfter): void => {
-		if (!does.statuses.every((status) => STALE_STATUSES[rule].includes(status))) {
-			throw refusal("BadInput", "That rule isn't for issues in one of those statuses.")
-		}
-	}
-	/** Each rule that is on, and where. */
-	const on = (set: ReadonlyArray<StaleSet>) =>
-		set.flatMap(({ rule, project, does }) =>
-			does._tag === "After" ? [{ rule, project, does }] : [],
-		)
 	const keep = (name: string, value: string) =>
 		sql.run(
 			"INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",

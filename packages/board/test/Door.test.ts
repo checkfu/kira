@@ -88,6 +88,8 @@ const batch = (from: number, count: number) => ({
 	})),
 })
 
+const why = (work: () => unknown) => refusedBy(work)
+
 describe("the door", () => {
 	// A bot that lives in Kira sent its person to the inbox with an id and a link, for a yes its chat
 	// shows under its answer; an agent outside Kira has only the link. The door knows which asks.
@@ -1822,7 +1824,6 @@ describe("the door", () => {
 			act({ command, input: { design: id, ...input }, key }, call)
 		const layers = () => board.designs.edit(id, 0, [], person(ADA, 9)).layers
 		const named = (name: string) => layers().find((layer) => layer.name === name)?.id ?? ""
-		const why = (work: () => unknown) => refusedBy(work)
 
 		const drew = run(
 			"DesignDraw",
