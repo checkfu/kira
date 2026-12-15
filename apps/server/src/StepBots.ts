@@ -3,12 +3,10 @@ import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import type { CheckfuError } from "./Checkfu.ts"
+import { isRecord } from "@kira/board/JsonValues"
 
 type Node = Graph["nodes"][string]
 type Versions = { readonly agentVersion: (agent: string) => Effect.Effect<number, CheckfuError> }
-
-const isRecord = (value: unknown): value is { readonly [key: string]: unknown } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** The bot a node's own agent names, when its agent is a placeholder. */
 const botOf = (node: Node): string | undefined => {

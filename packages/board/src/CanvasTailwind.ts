@@ -396,12 +396,10 @@ const sides = (
 	prefix: string,
 	as: (prefix: string, value: string) => string | undefined,
 ): void => {
-	const [top, right, bottom, far] = ["top", "right", "bottom", "left"].map(prop) as [
-		string,
-		string,
-		string,
-		string,
-	]
+	const top = prop("top")
+	const right = prop("right")
+	const bottom = prop("bottom")
+	const far = prop("left")
 	same(left, [top, right, bottom, far], (value) => as(prefix, value))
 	same(left, [far, right], (value) => as(`${prefix}x`, value))
 	same(left, [top, bottom], (value) => as(`${prefix}y`, value))

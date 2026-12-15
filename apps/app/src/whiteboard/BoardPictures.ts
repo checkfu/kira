@@ -170,7 +170,10 @@ export const CopySvg = Command.make(
 	"whiteboard/CopySvg",
 	{ args: { svg: Schema.String }, mode: "switch" },
 	({ svg }) =>
-		Effect.tryPromise(() => navigator.clipboard.writeText(svg)).pipe(
+		Effect.tryPromise({
+			try: () => navigator.clipboard.writeText(svg),
+			catch: () => "clipboard refused" as const,
+		}).pipe(
 			Effect.match({
 				onSuccess: () => BoardMessage.Pictured({ how: "copied", ok: true }),
 				onFailure: () => BoardMessage.Pictured({ how: "copied", ok: false }),

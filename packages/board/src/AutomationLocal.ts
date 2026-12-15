@@ -3,6 +3,7 @@ import { fillText } from "./AutomationFill.ts"
 import type { Definition, Step } from "./Automations.ts"
 import { comparisonsOf } from "./RuleTests.ts"
 import type { RuleComparison, RuleTest } from "./RuleTests.ts"
+import { isList } from "./JsonValues.ts"
 
 // A run Kira drives itself, with no agent service: the steps that need no model and no outside
 // call, read here as pure decisions. What a step does next is decided from the trigger's body and
@@ -56,7 +57,7 @@ export const fillInput = (input: Json, scope: Scope): Json => {
 	if (typeof input === "string") {
 		return fillAll(input, scope)
 	}
-	if (Array.isArray(input)) {
+	if (isList(input)) {
 		return input.map((each) => fillInput(each, scope))
 	}
 	if (typeof input === "object" && input !== null) {

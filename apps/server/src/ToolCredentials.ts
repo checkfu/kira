@@ -5,6 +5,7 @@ import type { Connection } from "@kira/board/Connections"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import type { CheckfuError } from "./Checkfu.ts"
+import { isRecord } from "@kira/board/JsonValues"
 
 type Node = Graph["nodes"][string]
 
@@ -30,9 +31,6 @@ interface Host {
 		CheckfuError
 	>
 }
-
-const isRecord = (value: unknown): value is { readonly [key: string]: unknown } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** The connection a tool node's target names by placeholder. */
 const connectionOf = (node: Node): string | undefined => {
@@ -134,8 +132,8 @@ export const checkTool = (
 			? null
 			: `The agent service did not check ${tool} on ${connection.server}, so it is not confirmed.`
 	}).pipe(
-		Effect.catch(() =>
-			Effect.succeed("The agent service couldn't be reached just now, so the tool wasn't checked."),
+		Effect.orElseSucceed(
+			() => "The agent service couldn't be reached just now, so the tool wasn't checked.",
 		),
 	)
 

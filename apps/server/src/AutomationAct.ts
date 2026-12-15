@@ -146,8 +146,11 @@ const decoded = (part: string): string | undefined => {
 	}
 }
 
-const json = (status: number, body: Json) =>
-	HttpServerResponse.text(JSON.stringify(body), { status, contentType: "application/json" })
+/** An answer whose body is JSON text already. */
+const written = (status: number, body: string) =>
+	HttpServerResponse.text(body, { status, contentType: "application/json" })
+
+const json = (status: number, body: Json) => written(status, JSON.stringify(body))
 
 export const makeAutomationAct = (board: Board, actKey: string) => {
 	const door = makeDoor(board, true)
@@ -206,7 +209,7 @@ export const makeAutomationAct = (board: Board, actKey: string) => {
 			const acted = actedIn(board, door, run, acting, input, key, at, seed)
 			switch (acted._tag) {
 				case "Done":
-					return json(200, JSON.parse(JSON.stringify(acted.answer)))
+					return written(200, JSON.stringify(acted.answer))
 				// held for a person's yes: it runs when they answer, so the step says it waits and the run
 				// goes on, rather than failing a step whose command may still be done
 				case "Held":

@@ -75,9 +75,7 @@ export const answerDesign = (
 				const styles = asked.styles ?? []
 				const unknown = unknownStyles(styles)
 				if (unknown.length > 0) {
-					return yield* Effect.fail(
-						refusal("BadInput", `A layer has no such styles: ${unknown.join(", ")}.`),
-					)
+					return yield* refusal("BadInput", `A layer has no such styles: ${unknown.join(", ")}.`)
 				}
 				return {
 					what: "info" as const,
