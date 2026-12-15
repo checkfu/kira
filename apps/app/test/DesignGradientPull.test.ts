@@ -77,8 +77,18 @@ describe("a gradient's handles on the canvas", () => {
 		assert.include(css(conic, "angle", 100, 20), "from 0deg at 50% 50%")
 	})
 
+	it("carries a circle's one reach in pixels, as far one way as another", () => {
+		const circle = runAs(FIRST_GRADIENT, "Circle")
+		// to the farthest corner of 200 by 100
+		assert.deepStrictEqual(placesOf(circle), ["center 100,50", "reach 212,50"])
+		assert.include(css(circle, "reach", 130, 90), "circle 50px at 50% 50%")
+		// on the edge when it is near it
+		assert.include(css(circle, "reach", 197, 50), "circle 100px at 50% 50%")
+		assert.include(css(circle, "center", 50, 25), "circle farthest-corner at 25% 25%")
+	})
+
 	it("makes only gradients that read back as they are", () => {
-		for (const kind of ["Linear", "Radial", "Conic"] as const) {
+		for (const kind of ["Linear", "Radial", "Circle", "Conic"] as const) {
 			const gradient = runAs(three, kind)
 			for (const { pull } of handlesOf(gradient, size).pulls) {
 				for (const [x, y] of [

@@ -19,7 +19,7 @@ import {
 	writeFills,
 } from "./Fills.ts"
 import type { Fill, Paint } from "./Fills.ts"
-import { recolored, writeGradient } from "./Gradient.ts"
+import { CIRCLE_SIZES, recolored, writeGradient } from "./Gradient.ts"
 import type { Gradient } from "./Gradient.ts"
 import { barred, GradientBar } from "./GradientBar.ts"
 import {
@@ -45,8 +45,20 @@ const KIND_WORDS = {
 	Solid: "Solid",
 	Linear: "Linear gradient",
 	Radial: "Radial gradient",
+	Circle: "Circle gradient",
 	Conic: "Conic gradient",
 } as const satisfies Record<(typeof FILL_KINDS)[number], string>
+
+/** How far a circle reaches, as a person is told it. */
+const REACH_WORDS = {
+	"farthest-corner": "Farthest corner",
+	"farthest-side": "Farthest side",
+	"closest-corner": "Closest corner",
+	"closest-side": "Closest side",
+	pixels: "Pixels",
+} as const satisfies Record<(typeof CIRCLE_SIZES)[number] | "pixels", string>
+/** How many pixels a circle reaches when it is first given them. */
+const FIRST_REACH = 100
 
 /** The color spaces a gradient is offered to mix in, by what CSS calls each. */
 const SPACES = { oklab: "OKLab", oklch: "OKLCH" } as const
@@ -135,11 +147,17 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				),
 		)
 
-	/** A number in percent; what is typed that is not one writes the number kept again. */
-	const percentField = (label: string, caption: string, now: number, kept: (value: number) => M) =>
+	/** A number in a unit; what is typed that is not one writes the number kept again. */
+	const numberField = (
+		label: string,
+		caption: string,
+		unit: string,
+		now: number,
+		kept: (value: number) => M,
+	) =>
 		InputGroup(
 			h,
-			{ quiet: true, start: caption, end: "%", style: styles.frame },
+			{ quiet: true, start: caption, end: unit, style: styles.frame },
 			Input(h, { size: "sm", style: styles.control })
 				.key(`${layer.id}:${label}:${now}`)
 				.attrs({ "aria-label": label, title: label, value: `${now}`, inputmode: "decimal" })
@@ -148,6 +166,9 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					return kept(Number.isFinite(typed) ? typed : now)
 				}),
 		)
+
+	const percentField = (label: string, caption: string, now: number, kept: (value: number) => M) =>
+		numberField(label, caption, "%", now, kept)
 
 	/** A gradient's own fields: its bar, its stops, how it lies and how its colors are mixed. */
 	const gradientFields = (
@@ -185,6 +206,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				.attrs(sx(styles.tinted))
 				.children(
 					shape._tag !== "Radial" &&
+						shape._tag !== "Circle" &&
 						h.label.attrs({ title: "Angle", ...sx(styles.field, styles.grow) }).children(
 							InputGroup(
 								h,
@@ -245,6 +267,46 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								shape: { ...shape, radius: { ...shape.radius, y: Math.max(1, y) } },
 							}),
 						),
+					),
+			shape._tag === "Circle" &&
+				h.div
+					.key("reach")
+					.attrs(sx(styles.pair))
+					.children(
+						InputGroup(
+							h,
+							{ quiet: true, start: "Reach", style: styles.frame },
+							Select(h, { size: "sm", style: styles.control })
+								.key(`${layer.id}:fill:${index}:reach:${shape.reach}`)
+								.attrs({ "aria-label": `${name} reach` })
+								.on("change", ({ value }) =>
+									keepGradient({
+										...gradient,
+										shape: {
+											...shape,
+											reach: CIRCLE_SIZES.find((size) => size === value) ?? FIRST_REACH,
+										},
+									}),
+								)
+								.children(
+									[...CIRCLE_SIZES, "pixels" as const].map((size) =>
+										h.option
+											.key(size)
+											.attrs({
+												value: size,
+												selected:
+													(typeof shape.reach === "number" ? "pixels" : shape.reach) === size
+														? ""
+														: undefined,
+											})
+											.children(REACH_WORDS[size]),
+									),
+								),
+						),
+						typeof shape.reach === "number" &&
+							numberField(`${name} reach in pixels`, "", "px", shape.reach, (reach) =>
+								keepGradient({ ...gradient, shape: { ...shape, reach: Math.max(1, reach) } }),
+							),
 					),
 			InputGroup(
 				h,
