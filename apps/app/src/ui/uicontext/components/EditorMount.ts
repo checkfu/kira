@@ -218,7 +218,7 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	}),
 	/** files on their way in: how far each got (0 to 1) in words, or why it stopped */
 	uploads: Schema.Array(Schema.Struct({ block: Schema.String, fraction: Schema.Number, status: Schema.String, failed: Schema.Boolean })),
-	/** the PageTitle above the body (its `id`): ArrowUp on the first line goes into its title */
+	/** the title above the body (its `data-page-title`): the caret goes between the two as between lines */
 	pageTitle: Schema.optional(Schema.String),
 })
 export type EditorArgs = typeof EditorArgs.Type
@@ -2892,6 +2892,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 						document.getSelection()?.removeAllRanges()
 						return selectBlocks([card.id], card.id)
 					}
+					if (backIntoTitle(block)) return
 					return apply(backspaceAtStart(doc, block.id), "join")
 				}
 				if (block !== undefined && !backward && sel.anchor.offset >= contentLength(block.content)) {
@@ -3077,21 +3078,85 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		return false
 	}
 
-	/** ArrowUp on the first line of the first block: up into the page's title, caret at its end. */
+	/** The page's title, when the caret may go between it and the text. */
+	const titleField = () =>
+		args.pageTitle === undefined ? null : document.querySelector<HTMLTextAreaElement>(`textarea[data-page-title="${CSS.escape(args.pageTitle)}"]`)
+
+	/** Puts the caret at the end of the page's title; false when there is none. */
+	const toTitle = () => {
+		const title = titleField()
+		if (title === null) return false
+		title.focus()
+		title.setSelectionRange(title.value.length, title.value.length)
+		return true
+	}
+
+	/**
+	 * Backspace at the start of the page's first line of text: the caret goes up to the title's end. An
+	 * empty line goes away; words stay where they are, as the title is not this editor's to write.
+	 */
+	const backIntoTitle = (block: Block) => {
+		if (block.id !== doc[0]?.id || block.type !== "paragraph" || indentOf(block) > 0 || block.column !== undefined || titleField() === null) return false
+		const next = doc[1]
+		if (contentLength(block.content) === 0 && next !== undefined) apply({ blocks: doc.slice(1), caret: { block: next.id, offset: 0 } }, "join", false)
+		return toTitle()
+	}
+
+	/** Puts the caret at the start of the text, coming from the title. */
+	const intoText = () => {
+		const first = doc[0]
+		if (first === undefined) return
+		root.focus({ preventScroll: true })
+		const start = { block: first.id, offset: 0 }
+		write({ anchor: start, focus: start })
+		reveal()
+	}
+
+	/**
+	 * The title's keys: Enter begins a line at the top of the text. The title keeps all its words, those
+	 * after the caret too: an undo here could not put them back in it. ArrowDown on its last line and
+	 * ArrowRight at its end go to the start of the text.
+	 */
+	on<KeyboardEvent>(document, "keydown", (event) => {
+		const title = titleField()
+		if (title === null || event.target !== title || event.defaultPrevented || event.isComposing) return
+		if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return
+		const { selectionStart: from, selectionEnd: to, value } = title
+		const atEnd = from === to && to === value.length
+		if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+			const oneLine = title.clientHeight < Number.parseFloat(getComputedStyle(title).lineHeight) * 1.9
+			if (!atEnd && !(event.key === "ArrowDown" && oneLine)) return
+			event.preventDefault()
+			return intoText()
+		}
+		if (event.key !== "Enter") return
+		// a title has one line, whatever comes of the press
+		event.preventDefault()
+		if (!root.isContentEditable) return
+		const first = doc[0]
+		if (first?.type === "paragraph" && contentLength(first.content) === 0) return intoText()
+		const line: Block = { id: newBlockId(), type: "paragraph", content: [] }
+		root.focus({ preventScroll: true })
+		apply({ blocks: [line, ...doc], caret: { block: line.id, offset: 0 } }, "structure")
+	})
+
+	/** ArrowUp on the first line of the first block, or ArrowLeft at its start: up into the page's title, caret at its end. */
 	const upIntoTitle = (event: KeyboardEvent) => {
-		if (args.pageTitle === undefined || event.key !== "ArrowUp" || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false
+		if (args.pageTitle === undefined || (event.key !== "ArrowUp" && event.key !== "ArrowLeft") || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false
 		const sel = read()
 		const first = doc[0]
 		if (sel === null || !isCollapsed(sel) || first === undefined || sel.focus.block !== first.id || blockSel.length > 0) return false
+		if (event.key === "ArrowLeft") {
+			if (sel.focus.offset > 0 || !toTitle()) return false
+			event.preventDefault()
+			return true
+		}
 		const caret = caretRect(sel)
 		const box = (containerOf(first.id) ?? nodes.get(first.id)?.el)?.getBoundingClientRect()
 		// the caret is on the block's first line when it sits within one line of the block's top
 		if (caret === null || box === undefined || caret.top - box.top > caret.height * 0.75) return false
-		const title = document.querySelector<HTMLTextAreaElement>(`textarea[data-page-title="${CSS.escape(args.pageTitle)}"]`)
-		if (title === null) return false
+		if (!toTitle()) return false
 		event.preventDefault()
-		title.focus()
-		title.setSelectionRange(title.value.length, title.value.length)
 		return true
 	}
 
