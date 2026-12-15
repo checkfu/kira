@@ -85,9 +85,7 @@ const seeded = () => {
 
 const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-		Effect.provide(
-			served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
-		),
+		Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { hosted: true })))),
 	)
 
 /** The tag a call was refused with, or "ran". */

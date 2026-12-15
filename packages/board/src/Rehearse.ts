@@ -765,9 +765,7 @@ export const rehearse = (
 		}
 		const held = heldBy(sql)
 		const api = yield* RpcTest.makeClient(Api).pipe(
-			Effect.provide(
-				served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
-			),
+			Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { hosted: true })))),
 		)
 		const plan: { readonly [name: string]: ReadonlyArray<Read> } = readsOf(
 			api,

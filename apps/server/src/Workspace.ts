@@ -446,11 +446,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.provide([
 						served(
 							Effect.sync(() =>
-								handlers(
-									board,
-									names,
-									nudge,
-									(ids) =>
+								handlers(board, names, {
+									importMoved: nudge,
+									linesUp: (ids) =>
 										// asked of each machine's own object, which alone knows; one that cannot answer is not up
 										Effect.map(
 											Effect.forEach(
@@ -464,8 +462,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											),
 											(up) => new Set(ids.filter((_, at) => up[at] === true)),
 										),
-									checkfu !== undefined,
-									(checkfuRun) =>
+									hosted: checkfu !== undefined,
+									stepsOf: (checkfuRun) =>
 										checkfu === undefined
 											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
 											: checkfu.automationRun(checkfuRun).pipe(
@@ -481,11 +479,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 															),
 													}),
 												),
-									(connection, tool) =>
+									checkTool: (connection, tool) =>
 										checkfu === undefined
 											? Effect.succeed("Tools can't be checked here: there is no agent service.")
 											: checkTool(board, checkfu, connection, tool),
-								),
+								}),
 							),
 						),
 						RpcSerialization.layerNdjson,

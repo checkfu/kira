@@ -55,9 +55,7 @@ afterEach(() => {
 const app = (at: string, board: Board, hosted: boolean) =>
 	servicesOver(
 		Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
-			Layer.provide(
-				served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, hosted))),
-			),
+			Layer.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { hosted })))),
 			Layer.provideMerge(
 				Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 			),

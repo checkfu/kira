@@ -36,9 +36,7 @@ describe("a design two people and a bot work on", () => {
 
 		await Effect.gen(function* () {
 			const api = yield* RpcTest.makeClient(Api).pipe(
-				Effect.provide(
-					served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
-				),
+				Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { hosted: true })))),
 			)
 			// Ada starts a design: it is in the list, with one page and nothing on it
 			const made = yield* api.DocCreate(

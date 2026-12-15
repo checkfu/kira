@@ -60,9 +60,7 @@ describe("a whiteboard two people and a bot draw on", () => {
 
 		await Effect.gen(function* () {
 			const api = yield* RpcTest.makeClient(Api).pipe(
-				Effect.provide(
-					served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
-				),
+				Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { hosted: true })))),
 			)
 			// Ada starts a whiteboard: it is in the list, with nothing on it
 			const made = yield* api.DocCreate(

@@ -157,15 +157,15 @@ export const world = (
 		Layer.provide(
 			served(
 				Effect.sync(() => {
-					const answers = handlers(
-						board,
-						PLAIN_HEADERS,
-						undefined,
-						(machines) => Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
+					const answers = handlers(board, PLAIN_HEADERS, {
+						linesUp: (machines) =>
+							Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
 						// with a host, a session waits for a run that nothing here starts: it stays starting
-						models.length > 0,
-						steps === null ? undefined : (run) => Effect.sync(() => steps(run).map(ranStep)),
-					)
+						hosted: models.length > 0,
+						...(steps === null
+							? {}
+							: { stepsOf: (run: string) => Effect.sync(() => steps(run).map(ranStep)) }),
+					})
 					return {
 						...answers,
 						...(designEdits !== null && {
