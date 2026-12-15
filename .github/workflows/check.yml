@@ -65,6 +65,14 @@ jobs:
         run: GOMEMLIMIT=12GiB GOGC=40 bun x effect-tsgo tsc --noEmit -p apps/app
       - if: matrix.part == 'test app'
         run: bun run --cwd apps/app test
+      # The connector's tests run against herdr-core itself: without it they fail here. The version
+      # is fixed, so a new release of it never turns main red by itself.
+      - if: matrix.part == 'test the rest'
+        run: |
+          curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        env:
+          HC_VERSION: 0.1.23
       - if: matrix.part == 'test the rest'
         run: |
           failed=0

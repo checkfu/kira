@@ -2,12 +2,20 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { join } from "node:path"
 
-/** The tests that use it run against herdr-core itself, so they need it on this machine. */
+/**
+ * The tests that use it run against herdr-core itself, so they need it on this machine. Without it
+ * they are skipped for a person at work, and fail in CI, where a skipped test would go unseen.
+ */
 export const installed = (() => {
 	try {
 		execFileSync("herdr-core", ["--version"], { stdio: "ignore" })
 		return true
-	} catch {
+	} catch (error) {
+		if (process.env["CI"] !== undefined) {
+			throw new Error("herdr-core is not installed, and CI must run the tests that need it", {
+				cause: error,
+			})
+		}
 		return false
 	}
 })()
