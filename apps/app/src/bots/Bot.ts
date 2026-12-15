@@ -173,6 +173,9 @@ const styles = stylex.create({
 	// a form's row under what it holds: as far below as a row of actions
 	below: { marginBlockStart: 8 },
 	composer: { marginBlockStart: 8 },
+	// what is looked at now and then, folded: the page is short until it is asked for more
+	more: { marginBlockStart: 24 },
+	moreTitle: { fontSize: font.base, fontWeight: 600, cursor: "pointer" },
 	// the words, then the button, with room between: the button is as wide as its words
 	opening: {
 		marginBlockStart: 8,
@@ -884,7 +887,7 @@ const BotHomeShown = Html.component({
 					// "No chats yet" only once the read says so: while it is being read, that is not known
 					notRead(h, h.queries.chats) ??
 						(earlier.length === 0
-							? h.p.attrs(sx(part.empty)).children(`No earlier conversations with ${bot.name}.`)
+							? h.p.attrs(sx(part.hint)).children(`No earlier conversations with ${bot.name}.`)
 							: found.length === 0
 								? h.p
 										.attrs(sx(part.empty))
@@ -940,77 +943,83 @@ const BotHomeShown = Html.component({
 							h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
 							Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						),
-				!teammate &&
-					h.section.attrs({ "aria-label": "Skills", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("Skills"),
-						BotSkills(h, {
-							key: `skills:${bot.id}`,
-							props: { bot: bot.id, name: bot.name, has: bot.skills },
+				// what is looked at now and then, folded: a bot's page is short until it is asked for more
+				h.details.attrs({ "aria-label": `More about ${bot.name}`, ...sx(styles.more) }).children(
+					h.summary
+						.attrs(sx(styles.moreTitle))
+						.children(`More about ${bot.name}: skills, sharing, memory, chat app`),
+					!teammate &&
+						h.section.attrs({ "aria-label": "Skills", ...sx(styles.section) }).children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("Skills"),
+							BotSkills(h, {
+								key: `skills:${bot.id}`,
+								props: { bot: bot.id, name: bot.name, has: bot.skills },
+							}),
+						),
+					!teammate &&
+						h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
+							// a row as Settings draws one: what it is and means at the left, its switch at the end
+							h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
+								row(
+									h,
+									"Share with teammates",
+									h.span
+										.attrs(sx(settings.hint, settings.hintWrap))
+										.children(
+											`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
+										),
+									Switch(h, {
+										key: "shared",
+										checked: bot.shared,
+										ariaLabel: "Share with teammates",
+										onToggle: (shared) => BotMessage.ClickedShare({ shared }),
+									}),
+								),
+							),
+						),
+					!teammate &&
+						h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
+							h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
+								row(
+									h,
+									"Offer as a template",
+									h.span
+										.attrs(sx(settings.hint, settings.hintWrap))
+										.children(
+											bot.offered
+												? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
+												: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
+										),
+									Switch(h, {
+										key: "offered",
+										checked: bot.offered,
+										ariaLabel: "Offer as a template",
+										onToggle: (offered) => BotMessage.ClickedOffer({ offered }),
+									}),
+								),
+							),
+						),
+					!teammate &&
+						h.section
+							.attrs({ "aria-label": "Memory", ...sx(styles.section) })
+							.children(
+								h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
+								Memory(h, { key: `memory:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+							),
+					// a member's own private conversation in the team's chat app: theirs, owner or teammate
+					h.section.attrs({ "aria-label": "Chat app", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),
+						ChatApp(h, {
+							key: `chat-app:${bot.id}`,
+							props: {
+								where: `/api/bots/${encodeURIComponent(bot.id)}`,
+								name: bot.name,
+								kind: "bot",
+							},
 						}),
 					),
-				!teammate &&
-					h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
-						// a row as Settings draws one: what it is and means at the left, its switch at the end
-						h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
-							row(
-								h,
-								"Share with teammates",
-								h.span
-									.attrs(sx(settings.hint, settings.hintWrap))
-									.children(
-										`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
-									),
-								Switch(h, {
-									key: "shared",
-									checked: bot.shared,
-									ariaLabel: "Share with teammates",
-									onToggle: (shared) => BotMessage.ClickedShare({ shared }),
-								}),
-							),
-						),
-					),
-				!teammate &&
-					h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
-						h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
-							row(
-								h,
-								"Offer as a template",
-								h.span
-									.attrs(sx(settings.hint, settings.hintWrap))
-									.children(
-										bot.offered
-											? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
-											: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
-									),
-								Switch(h, {
-									key: "offered",
-									checked: bot.offered,
-									ariaLabel: "Offer as a template",
-									onToggle: (offered) => BotMessage.ClickedOffer({ offered }),
-								}),
-							),
-						),
-					),
-				!teammate &&
-					h.section
-						.attrs({ "aria-label": "Memory", ...sx(styles.section) })
-						.children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
-							Memory(h, { key: `memory:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-						),
-				// a member's own private conversation in the team's chat app: theirs, owner or teammate
-				h.section.attrs({ "aria-label": "Chat app", ...sx(styles.section) }).children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),
-					ChatApp(h, {
-						key: `chat-app:${bot.id}`,
-						props: {
-							where: `/api/bots/${encodeURIComponent(bot.id)}`,
-							name: bot.name,
-							kind: "bot",
-						},
-					}),
 				),
 				ConfirmDialog(h, {
 					key: "retire-bot",
