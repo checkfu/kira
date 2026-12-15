@@ -8,7 +8,14 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { NowProvider } from "../src/Now.ts"
-import { COULD_NOT_REACH, endedWith, failedAt, STEP_FAILED, stepRows } from "../src/RunSteps.ts"
+import {
+	COULD_NOT_REACH,
+	endedWith,
+	failedAt,
+	STEP_FAILED,
+	stepRows,
+	tryingAgain,
+} from "../src/RunSteps.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -113,6 +120,24 @@ describe("a run's steps on its automation's page", () => {
 			yield* page.expect(Locator.inside(steps, Locator.text("A bug.", { exact: false }))).toExist()
 			yield* page.expect(Locator.text("Failed at", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("Didn't run", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: a Web request step that couldn't reach its address said "Failed at …" in red beside Stop,
+	// while the run was still trying it again: read as failed and over
+	it("says a step that failed is being tried again while its run still goes, and never Failed at", async () => {
+		const { layer } = withRun([
+			ranStep({ step: "read", output: { text: "A bug." } }),
+			ranStep({ step: "file", failed: "fetch failed: getaddrinfo ENOTFOUND unreachable.invalid" }),
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			const region = HtmlLocator.role("region", { name: "Steps" })
+			yield* page
+				.expect(Locator.inside(region, Locator.text("File failed. Trying again…")))
+				.toExist()
+			yield* page.expect(Locator.text("Failed at", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -249,6 +274,17 @@ describe("a run's steps as rows", () => {
 			])?.words,
 			"Failed at Post.",
 		)
+	})
+
+	it("says the step a going run tries again, the last that failed, or none", () => {
+		assert.strictEqual(
+			tryingAgain([
+				ranStep({ step: "a", failed: "first" }),
+				ranStep({ step: "ping", kind: "web", failed: "then" }),
+			]),
+			"Ping failed. Trying again…",
+		)
+		assert.isUndefined(tryingAgain([ranStep({ step: "a" })]))
 	})
 
 	it("names a step never named by its kind, as the page's step rows do", () => {
