@@ -111,7 +111,7 @@ const Line = Schema.Struct({
 
 /** What a card reads of each kind of record, by its id. */
 interface Reads {
-	readonly hosted: Pick<HostedBots, "ownChat">
+	readonly hosted: Pick<HostedBots, "readChat">
 	readonly tasks: Pick<BotTasks, "of">
 	readonly watches: Pick<BotWatches, "of">
 	readonly issue: (id: string) =>
@@ -144,7 +144,7 @@ export const makeChatMade =
 	(sql: Sql, reads: Reads) =>
 	(chat: string, given: MadeAsked, actor: Actor): ReadonlyArray<Made> => {
 		// refused when it isn't the caller's own chat, as the chat itself is
-		const { bot, person } = reads.hosted.ownChat(chat, actor)
+		const { bot, person } = reads.hosted.readChat(chat, actor)
 		const found = rows(
 			sql,
 			Line,

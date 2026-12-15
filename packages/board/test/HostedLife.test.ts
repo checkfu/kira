@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
-import type { HostedLife } from "../src/HostedBots.ts"
+import type { BotLife } from "../src/HostedBots.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -18,7 +18,7 @@ const ada = (at: number) => person(ADA, at)
 const HOST = { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }
 
 /** A state in words: a failed bot says whether it was ever made, a ready one what it is now. */
-const named = (life: HostedLife) => {
+const named = (life: BotLife) => {
 	if (life._tag === "Failed") {
 		return life.made ? "Failed, made before" : "Failed, never made"
 	}
@@ -43,6 +43,15 @@ const REACH = {
 		hosted.made(MAX, HOST, 20)
 		bots.set(MAX, "paused", true, ada(21))
 	},
+	Retired: (board) => {
+		board.hosted.made(MAX, HOST, 20)
+		board.disconnectBot(MAX, ada(21))
+	},
+	Gone: (board) => {
+		board.hosted.made(MAX, HOST, 20)
+		board.disconnectBot(MAX, ada(21))
+		board.deleteBot(MAX, ada(22))
+	},
 } satisfies { readonly [Each in State]: (board: Board) => void }
 
 /** The moves that may change a bot's life, each made once on a bot in some state. */
@@ -59,7 +68,9 @@ const MOVES = {
 	"retry: its person tries again": ({ hosted }) => hosted.retry(MAX, ada(30)),
 	"its person pauses it": ({ bots }) => void bots.set(MAX, "paused", true, ada(30)),
 	"its person resumes it": ({ bots }) => void bots.set(MAX, "paused", false, ada(30)),
-	"its person disconnects it": ({ bots }) => void bots.disconnect(MAX, ada(30)),
+	"its person retires it": (board) => void board.disconnectBot(MAX, ada(30)),
+	"its person restores it": (board) => void board.restoreBot(MAX, ada(30)),
+	"its person deletes it for good": (board) => board.deleteBot(MAX, ada(30)),
 	"hostLost: the host forgot its agent": ({ hosted }) => void hosted.hostLost(MAX, HOST.agent, 30),
 	"nudge: what its agent should hold moved": ({ hosted }) => hosted.nudge(MAX, 30),
 	"setInstructions: it writes its own": ({ hosted }) =>
@@ -70,7 +81,8 @@ type Move = keyof typeof MOVES
 /**
  * Every method the board's hosted bots have may move a bot's life and is in the table, or is
  * here for not doing so. A new method fails to compile at `EVERY_METHOD` until it is placed.
- * (Pausing and disconnecting are moves of any bot, on the board's bots: they are in the table.)
+ * (Pausing is a move of any bot, and retiring, restoring and deleting reach other records: they are
+ * the board's, and in the table.)
  */
 const MOVED_BY = [
 	"make",
@@ -82,10 +94,18 @@ const MOVED_BY = [
 	"hostLost",
 	"nudge",
 	"setInstructions",
+	"letGo",
 ] as const
 const NOT_MOVES = {
 	get: "a read",
 	life: "a read: where a bot is",
+	nameOf: "a read: a bot's name, whatever became of it",
+	retired: "a read: the bots no longer here that a person can still read",
+	retiredAt: "a read: when its person retired it",
+	atWorkNow: "a read: the turns retiring it stops",
+	readChat: "a read of the caller's chat, whatever became of its bot",
+	agentsGone: "a read: host agents of bots deleted for good",
+	agentArchived: "a chore done on the host",
 	own: "a check that a bot is the caller's",
 	of: "a read: a person's bots",
 	templates: "a read: the bots teammates offer to copy",
@@ -140,9 +160,10 @@ const withBot = () => {
 	return board
 }
 
-const stateOf = (board: Board): State | "gone" => {
+const stateOf = (board: Board): State => {
 	const life = board.hosted.life(MAX)
-	return life === undefined ? "gone" : named(life)
+	assert.isDefined(life)
+	return named(life ?? { _tag: "Gone" })
 }
 
 /** A bot in a state, after a move: what became of the move, and the board. */
@@ -173,7 +194,8 @@ const moved = (state: State, move: Move) => {
  * - Paused wins over Updating: a paused bot reads Paused whatever is yet to be heard, and is
  *   Updating or Live again when resumed.
  * - Pausing or resuming a bot that is not Ready changes nothing a person sees until it is.
- * - Disconnected, it is gone from here.
+ * - Retired, it stays so whatever the host says, and only its person moves it: restored, it is as it
+ *   was; deleted for good, it is Gone, which nothing leaves. A bot is deleted only once retired.
  * - The host forgetting the agent it made (a host replaced) makes a bot Making again, its failure
  *   gone, whatever it was: it is made there again as new. One never made holds no agent to forget.
  * - Writing its own instructions is as its person changing them: a live bot is Updating.
@@ -193,7 +215,9 @@ const TABLE = {
 		"retry: its person tries again": "Making",
 		"its person pauses it": "Making",
 		"its person resumes it": "Making",
-		"its person disconnects it": "gone",
+		"its person retires it": "Retired",
+		"its person restores it": "Making",
+		"its person deletes it for good": "refused: NotFound",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Making",
 		"setInstructions: it writes its own": "Making",
@@ -209,7 +233,9 @@ const TABLE = {
 		"retry: its person tries again": "Making",
 		"its person pauses it": "Failed, never made",
 		"its person resumes it": "Failed, never made",
-		"its person disconnects it": "gone",
+		"its person retires it": "Retired",
+		"its person restores it": "Failed, never made",
+		"its person deletes it for good": "refused: NotFound",
 		"hostLost: the host forgot its agent": "Failed, never made",
 		"nudge: what its agent should hold moved": "Failed, never made",
 		"setInstructions: it writes its own": "Failed, never made",
@@ -225,7 +251,9 @@ const TABLE = {
 		"retry: its person tries again": "Ready: Live",
 		"its person pauses it": "Failed, made before",
 		"its person resumes it": "Failed, made before",
-		"its person disconnects it": "gone",
+		"its person retires it": "Retired",
+		"its person restores it": "Failed, made before",
+		"its person deletes it for good": "refused: NotFound",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Failed, made before",
 		"setInstructions: it writes its own": "Failed, made before",
@@ -241,7 +269,9 @@ const TABLE = {
 		"retry: its person tries again": "Ready: Live",
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Live",
-		"its person disconnects it": "gone",
+		"its person retires it": "Retired",
+		"its person restores it": "Ready: Live",
+		"its person deletes it for good": "refused: NotFound",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Live",
 		"setInstructions: it writes its own": "Ready: Updating",
@@ -257,7 +287,9 @@ const TABLE = {
 		"retry: its person tries again": "Ready: Updating",
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Updating",
-		"its person disconnects it": "gone",
+		"its person retires it": "Retired",
+		"its person restores it": "Ready: Updating",
+		"its person deletes it for good": "refused: NotFound",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Updating",
 		"setInstructions: it writes its own": "Ready: Updating",
@@ -273,13 +305,51 @@ const TABLE = {
 		"retry: its person tries again": "Ready: Paused",
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Live",
-		"its person disconnects it": "gone",
+		"its person retires it": "Retired",
+		"its person restores it": "Ready: Paused",
+		"its person deletes it for good": "refused: NotFound",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Paused",
 		"setInstructions: it writes its own": "Ready: Paused",
 	},
+	Retired: {
+		"make again": "Retired",
+		"edit: its instructions": "refused: NotFound",
+		"edit: only its look": "refused: NotFound",
+		"made: the host made it": "Retired",
+		"heard: the host has its latest": "Retired",
+		"heard: the host has what it was before": "Retired",
+		"failed: the host said no": "Retired",
+		"retry: its person tries again": "refused: NotFound",
+		"its person pauses it": "Retired",
+		"its person resumes it": "Retired",
+		"its person retires it": "Retired",
+		"its person restores it": "Ready: Live",
+		"its person deletes it for good": "Gone",
+		"hostLost: the host forgot its agent": "Retired",
+		"nudge: what its agent should hold moved": "Retired",
+		"setInstructions: it writes its own": "refused: NotFound",
+	},
+	Gone: {
+		"make again": "Gone",
+		"edit: its instructions": "refused: NotFound",
+		"edit: only its look": "refused: NotFound",
+		"made: the host made it": "Gone",
+		"heard: the host has its latest": "Gone",
+		"heard: the host has what it was before": "Gone",
+		"failed: the host said no": "Gone",
+		"retry: its person tries again": "refused: NotFound",
+		"its person pauses it": "Gone",
+		"its person resumes it": "Gone",
+		"its person retires it": "Gone",
+		"its person restores it": "refused: NotFound",
+		"its person deletes it for good": "refused: NotFound",
+		"hostLost: the host forgot its agent": "Gone",
+		"nudge: what its agent should hold moved": "Gone",
+		"setInstructions: it writes its own": "refused: NotFound",
+	},
 } satisfies {
-	readonly [S in State]: { readonly [M in Move]: State | "gone" | `refused: ${string}` }
+	readonly [S in State]: { readonly [M in Move]: State | `refused: ${string}` }
 }
 
 describe("the life of a bot that lives here", () => {
@@ -304,7 +374,10 @@ describe("the life of a bot that lives here", () => {
 			for (const move of MOVE_NAMES) {
 				const { board } = moved(state, move)
 				const now = stateOf(board)
-				if (now === "gone") {
+				if (now === "Retired" || now === "Gone") {
+					assert.throws(() =>
+						board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello" }, ada(40)),
+					)
 					continue
 				}
 				board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello" }, ada(40))
@@ -349,6 +422,77 @@ describe("the life of a bot that lives here", () => {
 			["Ready: Live", "ready"],
 			["Ready: Updating", "ready"],
 			["Ready: Paused", "ready"],
+			// no longer here, it is in no list of bots that are
+			["Retired", undefined],
+			["Gone", undefined],
 		])
+	})
+
+	it("is retired and restored as lines its person can undo, with its work back", () => {
+		const board = withBot()
+		board.hosted.made(MAX, HOST, 20)
+		board.issues.file({ id: "i1", title: "One" }, ada(21), "k1")
+		board.issues.file({ id: "i2", title: "Two" }, ada(22), "k2")
+		for (const id of ["i1", "i2"]) {
+			board.issues.edit(id, "delegate", null, MAX, ada(23), `give:${id}`)
+		}
+		const delegates = () => ["i1", "i2"].map((id) => board.issues.get(id)?.delegate)
+		board.disconnectBot(MAX, ada(30))
+		assert.deepStrictEqual([stateOf(board), delegates()], ["Retired", [null, null]])
+		assert.isUndefined(board.hosted.byKey("d1"), "its key opens nothing")
+		// Ctrl+Z is the same as Restore, and can itself be put back
+		board.undoLast(ada(31), 0, "u1")
+		assert.deepStrictEqual([stateOf(board), delegates()], ["Ready: Live", [MAX, MAX]])
+		assert.strictEqual(board.hosted.byKey("d1")?.bot, MAX)
+		board.disconnectBot(MAX, ada(32))
+		// one was archived since: only the other comes back
+		board.issues.edit("i2", "archived", false, true, ada(33), "away")
+		board.restoreBot(MAX, ada(34))
+		assert.deepStrictEqual([stateOf(board), delegates()], ["Ready: Live", [MAX, null]])
+		const restored = board.lastLine()
+		board.undo(restored, ada(35), "u2")
+		assert.strictEqual(stateOf(board), "Retired")
+	})
+
+	it("deleted for good, leaves its name and what was said, and nothing of it on the host", () => {
+		const board = withBot()
+		board.hosted.made(MAX, HOST, 20)
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello" }, ada(21))
+		board.hosted.attach(CHAT, "run_1", 22)
+		board.botNotes.save(MAX, "people/ada.md", "Likes tea", "", ada(23))
+		const retired = (() => {
+			board.disconnectBot(MAX, ada(30))
+			return board.lastLine()
+		})()
+		assert.deepStrictEqual(board.hosted.agentsGone(5), [], "retired, the host keeps its agent")
+		assert.deepStrictEqual(board.hosted.vaultsGone(5), [])
+		board.deleteBot(MAX, ada(31))
+		assert.deepStrictEqual(board.hosted.agentsGone(5), [HOST.agent])
+		assert.deepStrictEqual(board.hosted.vaultsGone(5), [HOST.vault])
+		board.hosted.agentArchived(HOST.agent)
+		assert.deepStrictEqual(board.hosted.agentsGone(5), [])
+		assert.strictEqual(board.hosted.nameOf(MAX), "Max")
+		assert.strictEqual(board.hosted.readChat(CHAT, ada(32)).id, CHAT)
+		assert.throws(() => board.hosted.ownChat(CHAT, ada(32)), "read and not changed")
+		assert.deepStrictEqual(
+			board.hosted.retired(ADA).map(({ id, stay, chats }) => [id, stay, chats]),
+			[[MAX, "gone", 1]],
+		)
+		// nothing brings it back: not the line that retired it, nor Ctrl+Z
+		assert.throws(() => board.undo(retired, ada(33), "u1"))
+		assert.throws(() => board.undoLast(ada(33), 0, "u2"))
+		assert.strictEqual(stateOf(board), "Gone")
+	})
+
+	it("deleted while the host was making it, leaves nothing there", () => {
+		const board = withBot()
+		board.disconnectBot(MAX, ada(10))
+		board.deleteBot(MAX, ada(11))
+		board.hosted.made(MAX, HOST, 20)
+		assert.strictEqual(stateOf(board), "Gone")
+		assert.deepStrictEqual(
+			[board.hosted.agentsGone(5), board.hosted.vaultsGone(5)],
+			[[HOST.agent], [HOST.vault]],
+		)
 	})
 })

@@ -180,6 +180,32 @@ describe("a shared bot's keys", () => {
 		assert.deepStrictEqual(wanted(board, 10), [])
 	})
 
+	it("drops teammates' keys as it is retired, and keeps their chats for them to read, deleted too", () => {
+		const board = sharing()
+		board.disconnectBot(MAX, ada(10))
+		assert.isUndefined(board.hosted.byKey("digest_ben"))
+		// only Ben's vault: the bot's own is kept, so its person can bring it back
+		assert.deepStrictEqual(board.hosted.vaultsGone(5), ["vlt_ben"])
+		const reads = () => {
+			assert.strictEqual(board.hosted.readChat(CHAT, ben(11)).id, CHAT)
+			assert.deepStrictEqual(
+				board.hosted.chats(MAX, BEN).map((each) => each.id),
+				[CHAT],
+			)
+			assert.deepStrictEqual(
+				board.hosted.retired(BEN).map((each) => each.id),
+				[MAX],
+			)
+			assert.throws(() => board.hosted.readChat(CHAT, ada(11)), "", "never anyone else's")
+		}
+		reads()
+		// only its person brings it back or deletes it
+		assert.throws(() => board.restoreBot(MAX, ben(12)))
+		assert.throws(() => board.deleteBot(MAX, ben(12)))
+		board.deleteBot(MAX, ada(13))
+		reads()
+	})
+
 	it("gives a teammate back a new key at their next chat, never the old one", () => {
 		const board = sharing()
 		board.removePerson(BEN, ada(10), "gone")

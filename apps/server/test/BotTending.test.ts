@@ -82,6 +82,8 @@ const setUp = (
 		readonly start?: (
 			chat: Parameters<Checkfu["startChat"]>[0],
 		) => Effect.Effect<string, CheckfuError>
+		/** How the host answers being asked to archive an agent: by default, it does. */
+		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 	} = {},
 ) => {
 	const board = makeBoard(memory())
@@ -97,6 +99,7 @@ const setUp = (
 	const held: Array<Effect.Effect<void>> = []
 	const teammates: Array<{ bot: string; life: string; key: string }> = []
 	const dropped: Array<string> = []
+	const archived: Array<string> = []
 	/** what the host's vault of the bot holds, and what its agent was told of connections */
 	const creds: Array<{
 		readonly id: string
@@ -133,6 +136,11 @@ const setUp = (
 			return options.teammateKey?.() ?? Effect.succeed(`vlt_${life}`)
 		},
 		dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
+		archiveAgent: (agent: string) =>
+			Effect.andThen(
+				options.archiving?.() ?? Effect.void,
+				Effect.sync(() => void archived.push(agent)),
+			),
 	}
 	const tend = makeBotTending(options.given?.(board) ?? board, checkfu, (work) =>
 		Effect.sync(() => void held.push(work)),
@@ -146,7 +154,7 @@ const setUp = (
 					land,
 				),
 	)
-	return { board, keys, updated, started, teammates, dropped, tend, land, creds, apps }
+	return { board, keys, updated, started, teammates, dropped, archived, tend, land, creds, apps }
 }
 
 describe("tending bots that live in Kira", () => {
@@ -368,6 +376,35 @@ describe("tending a bot its person shares", () => {
 			yield* land
 			assert.deepStrictEqual(dropped, [`vlt_${teammates[0]?.life}`])
 			assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
+		}),
+	)
+
+	it.effect("archives a deleted bot's agent on the host, asked again until it answers", () =>
+		Effect.gen(function* () {
+			let down = true
+			const { board, archived, dropped, tend, land } = setUp({
+				archiving: () =>
+					down
+						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+						: Effect.void,
+			})
+			yield* tend
+			yield* land
+			const held = board.hosted.onHost(MAX)
+			board.disconnectBot(MAX, person(ADA, 10))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual([archived, dropped], [[], []], "retired, the host keeps both")
+			board.deleteBot(MAX, person(ADA, 11))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual([archived, dropped], [[], [held?.vault]])
+			assert.deepStrictEqual(board.hosted.agentsGone(5), [held?.agent])
+			down = false
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(archived, [held?.agent])
+			assert.deepStrictEqual(board.hosted.agentsGone(5), [])
 		}),
 	)
 

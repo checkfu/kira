@@ -2433,6 +2433,20 @@ export const makeCheckfu = (
 			)
 
 		/**
+		 * Archives the agent of a bot deleted for good: it starts nothing more, and what was said with
+		 * it stays readable. The host answers the same for one already archived; one it does not know
+		 * is done too.
+		 */
+		const archiveAgent = (agent: string) =>
+			send(HttpClientRequest.post(`/v1/agents/${agent}/archive`)).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.void,
+				),
+			)
+
+		/**
 		 * Keeps an automation's secret in a vault of its own, bound to its address and its header. No
 		 * session is ever given that vault: only a workflow's request names it, and the host writes
 		 * the header as the request goes out. The value is in this one request and nowhere else.
@@ -2828,6 +2842,7 @@ export const makeCheckfu = (
 			makeBot,
 			makeTeammateKey,
 			dropVault,
+			archiveAgent,
 			makeSecret,
 			replaceSecret,
 			addKey,

@@ -177,7 +177,7 @@ export const makeBotHandoffs = (
 				}
 				const before = one(chat)
 				if (before !== undefined) {
-					return { chat, to: before.to, name: hosted.get(before.to)?.name ?? before.to }
+					return { chat, to: before.to, name: hosted.nameOf(before.to) ?? before.to }
 				}
 				const { to, depth } = plan(from, person, named, at)
 				const owner = emailOf(person)

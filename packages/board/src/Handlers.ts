@@ -313,6 +313,12 @@ export const handlers = (
 				board.hosted.own(id, actor)
 				return board.disconnectBot(id, actor)
 			}),
+		HostedBotsRetired: (_, { headers }) =>
+			read("HostedBotsRetired", headers, (actor) => board.hosted.retired(actor.for ?? actor.by)),
+		HostedBotRestore: ({ id }, { headers }) =>
+			change("HostedBotRestore", headers, (actor) => board.restoreBot(id, actor)),
+		HostedBotDelete: ({ id }, { headers }) =>
+			change("HostedBotDelete", headers, (actor) => board.deleteBot(id, actor)),
 		HostedBotRetry: ({ id }, { headers }) =>
 			change("HostedBotRetry", headers, (actor) => board.hosted.retry(id, actor)),
 		BotChatsMine: (_, { headers }) =>
@@ -320,12 +326,12 @@ export const handlers = (
 		BotChats: ({ bot }, { headers }) =>
 			read("BotChats", headers, (actor) => board.hosted.chats(bot, actor.for ?? actor.by)),
 		BotChatGet: ({ id }, { headers }) =>
-			read("BotChatGet", headers, (actor) => board.hosted.ownChat(id, actor)),
+			read("BotChatGet", headers, (actor) => board.hosted.readChat(id, actor)),
 		BotChatMade: ({ id, asked }, { headers }) =>
 			read("BotChatMade", headers, (actor) => board.chatMade(id, asked, actor)),
 		BotChatHandoffs: ({ id }, { headers }) =>
 			read("BotChatHandoffs", headers, (actor) => {
-				board.hosted.ownChat(id, actor)
+				board.hosted.readChat(id, actor)
 				return board.handoffs.ofChat(id)
 			}),
 		BotChatStart: ({ chat }, { headers }) =>

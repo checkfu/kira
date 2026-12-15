@@ -2535,4 +2535,11 @@ CREATE INDEX bot_note_proposals_bot ON bot_note_proposals (bot, state, at);
 ALTER TABLE code_sessions ADD COLUMN forked_from TEXT;
 ALTER TABLE code_sessions ADD COLUMN forked_at INTEGER;
 `,
+	// a bot its person retired (HostedBots.ts): when, cleared when it is restored. Deleted for good,
+	// its agent waits in hosted_agents_gone until the host has archived it, as its vault waits in
+	// hosted_vaults_gone until the host has dropped it.
+	`
+ALTER TABLE hosted_bots ADD COLUMN retired_at INTEGER;
+CREATE TABLE hosted_agents_gone (agent TEXT PRIMARY KEY) STRICT;
+`,
 ]
