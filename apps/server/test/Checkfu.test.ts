@@ -877,6 +877,64 @@ describe("sending an automation to the host", () => {
 	)
 })
 
+describe("what a session's runs saved, as the host answers", () => {
+	it.effect("is read newest first, ten runs a page, the most the host gives", () =>
+		Effect.gen(function* () {
+			const asked: Array<string> = []
+			const checkfu = yield* client(
+				slow((path, request) =>
+					Effect.sync(() => {
+						asked.push(`${path}?${UrlParams.toString(request.urlParams)}`)
+						return Response.json({
+							data: [
+								{
+									type: "session_output_capture",
+									session_id: "sesn_1",
+									turn: 2,
+									status: "saved",
+									reason: null,
+									files: [
+										{
+											id: "file_1",
+											type: "file",
+											filename: "report.csv",
+											content_type: "text/csv",
+											size: 12,
+											sha256: "ab",
+											created_at: "2026-01-01T00:00:00.000Z",
+											expires_at: null,
+										},
+									],
+									skipped: [{ path: "film.mov", reason: "Too large." }],
+									recorded_at: "2026-01-01T00:00:00.000Z",
+								},
+							],
+							next_page: "2",
+						})
+					}),
+				),
+			)
+			assert.deepStrictEqual(yield* checkfu.outputHistory("sesn_1", null), {
+				data: [
+					{
+						turn: 2,
+						at: Date.parse("2026-01-01T00:00:00Z"),
+						reason: null,
+						files: [{ id: "file_1", name: "report.csv", size: 12, hash: "ab" }],
+						skipped: [{ path: "film.mov", reason: "Too large." }],
+					},
+				],
+				next_page: "2",
+			})
+			yield* checkfu.outputHistory("sesn_1", "2")
+			assert.deepStrictEqual(asked, [
+				"/v1/sessions/sesn_1/outputs/history?order=desc&limit=10",
+				"/v1/sessions/sesn_1/outputs/history?order=desc&limit=10&page=2",
+			])
+		}),
+	)
+})
+
 describe("a session's saved files, as the host answers", () => {
 	/** what the host was asked, as "path?query" */
 	const asked: Array<string> = []

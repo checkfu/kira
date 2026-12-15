@@ -1,0 +1,131 @@
+import type { BotLibrary } from "@kira/board/BotLibrary"
+import { Effect, Layer, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { BotLibraryOf, LibraryPanel } from "../src/bots/Library.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { StageMessage, world } from "./world.ts"
+
+// A bot's Library: what it saved for its person over their conversations, each a download with the
+// run it came from; and what could not be read or saved, said rather than left out.
+
+const HERE = "chat_00000001"
+const EARLIER = "chat_00000002"
+
+const Stage = Html.component({
+	name: "LibraryStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () => LibraryPanel(h, { key: "library", props: { chat: HERE, turns: 1 } }),
+		}),
+})
+
+const NONE: BotLibrary = { files: [], skipped: [], unread: [], next: null }
+const answering = (read: (from: number) => Effect.Effect<BotLibrary, string>) =>
+	Layer.merge(
+		world().layer,
+		BotLibraryOf.toLayer(Effect.succeed(({ from }: { readonly from: number }) => read(from))),
+	)
+
+describe("a bot's Library", () => {
+	it("lists each file with its download and its run, and goes on to earlier conversations", async () => {
+		const asked: Array<number> = []
+		const layer = answering((from) =>
+			Effect.sync(() => {
+				asked.push(from)
+				return from === 0
+					? {
+							...NONE,
+							files: [
+								{
+									chat: HERE,
+									title: "Max",
+									id: "file_1",
+									name: "report.csv",
+									size: 2048,
+									turn: 3,
+									at: 2,
+								},
+							],
+							next: 10,
+						}
+					: {
+							...NONE,
+							files: [
+								{
+									chat: EARLIER,
+									title: "Plans",
+									id: "file_2",
+									name: "plan.md",
+									size: 12,
+									turn: 1,
+									at: 1,
+								},
+							],
+						}
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Download report.csv, 2 KB" }))
+				.toHaveAttribute("href", `/api/bots/chats/${HERE}/files/file_1`)
+			yield* page.expect(HtmlLocator.role("link", { name: "this conversation" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Show earlier conversations" }))
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Download plan.md, 12 B" }))
+				.toHaveAttribute("href", `/api/bots/chats/${EARLIER}/files/file_2`)
+			yield* page.expect(HtmlLocator.role("link", { name: "Plans" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Show earlier conversations" }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(asked, [0, 10])
+	})
+
+	it("says what could not be read or saved, and never that nothing was", async () => {
+		const nothing = Locator.text("Nothing saved yet")
+		const part = answering(() =>
+			Effect.succeed({
+				...NONE,
+				unread: [{ chat: EARLIER, title: "Plans", why: "starting up" }],
+				skipped: [{ chat: HERE, title: "Max", path: "film.mov", reason: "Too large.", turn: 2 }],
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("could be listed. starting up", { exact: false })).toExist()
+			yield* page.expect(Locator.text("film.mov")).toExist()
+			yield* page.expect(nothing).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(part), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("Couldn't read the library just now. The server answered 502."))
+				.toExist()
+			yield* page.expect(nothing).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(answering(() => Effect.fail("The server answered 502."))),
+			Effect.runPromise,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(nothing).toExist()
+		}).pipe(Effect.scoped, Effect.provide(answering(() => Effect.succeed(NONE))), Effect.runPromise)
+	})
+})
