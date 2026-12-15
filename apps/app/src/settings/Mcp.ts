@@ -18,22 +18,42 @@ export const DOOR_UNKNOWN =
  * Where an AI app connects, as far as the page knows: still reading; the read failed; the door's
  * MCP address; or this Kira does not say (the door answered no address).
  */
-type Address =
+export type Address =
 	| { readonly _tag: "Reading" }
 	| { readonly _tag: "Unread" }
 	| { readonly _tag: "Known"; readonly mcp: string }
 	| { readonly _tag: "Unknown" }
+	/** a run on this machine that was not told its door: its person is whoever started it */
+	| { readonly _tag: "Local" }
 
 export const addressOf = (
-	door: AsyncResult.AsyncResult<{ readonly url: string | null }, unknown>,
+	door: AsyncResult.AsyncResult<
+		{ readonly url: string | null; readonly local?: boolean | undefined },
+		unknown
+	>,
 ): Address =>
 	AsyncResult.isFailure(door)
 		? { _tag: "Unread" }
 		: Option.match(AsyncResult.value(door), {
 				onNone: () => ({ _tag: "Reading" }),
-				onSome: ({ url }) =>
-					url === null ? { _tag: "Unknown" } : { _tag: "Known", mcp: `${url}/mcp` },
+				onSome: ({ url, local }) =>
+					url !== null
+						? { _tag: "Known", mcp: `${url}/mcp` }
+						: local === true
+							? { _tag: "Local" }
+							: { _tag: "Unknown" },
 			})
+
+/**
+ * What a run on this machine says where it was not told its door: the address is in what it printed
+ * as it started, and a setting makes this page say it from then on. The command has a gap where the
+ * address goes, which is the person's to fill.
+ */
+export const DOOR_LOCAL_PRINTED =
+	"This Kira runs on this machine. `bun run dev` printed a line with `app` and `door`: the door address in it is where AI apps connect."
+export const DOOR_LOCAL_COMMAND = "claude mcp add --transport http kira <door address>/mcp"
+export const DOOR_LOCAL_SETS =
+	"Set KIRA_DOOR_URL to that address and start `bun run dev` again, and this page shows it from then on."
 
 /** The command that adds the door to Claude Code. */
 export const connectCommand = (mcp: string): string => `claude mcp add --transport http kira ${mcp}`
@@ -85,6 +105,13 @@ export const Mcp = Html.component({
 					}
 					case "Unknown": {
 						return said(DOOR_UNKNOWN)
+					}
+					case "Local": {
+						return [
+							said(DOOR_LOCAL_PRINTED),
+							h.p.attrs(sx(part.code)).children(DOOR_LOCAL_COMMAND),
+							said(DOOR_LOCAL_SETS),
+						]
 					}
 					case "Known": {
 						const command = connectCommand(at.mcp)
