@@ -1,0 +1,241 @@
+import { FIRST_PAGE } from "@kira/board/Designs"
+import { SAID_LIMIT } from "@kira/board/LiveLine"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { DesignPage } from "../src/design/DesignPage.ts"
+import { fitting, followedNow, ledTo, pointsHeard, viewSaid } from "../src/design/Follow.ts"
+import { FIRST_VIEW, Track } from "../src/design/Stage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// Going where someone else on the design goes, and a few words said at the pointer.
+
+const ADA = "ada@example.com"
+const STAGE = { width: 1000, height: 600 }
+
+const File = Html.component({
+	name: "File",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, { children: [DesignPage(h, { key: "page", props: { id: "f" } })] }),
+				}),
+		}),
+})
+
+const seeded = () =>
+	world((board) => {
+		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o1",
+					_tag: "AddLayer",
+					layer: "card",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "i",
+					name: "Card",
+				},
+			],
+			person(BEA, 4),
+		)
+	})
+
+type Seeded = ReturnType<typeof seeded>
+const start = () => HtmlPlay.make(File, {})
+
+/** The design open here and to Ada, the stage measured. */
+const together = (
+	seed: Seeded,
+	work: (
+		page: Effect.Success<ReturnType<typeof start>>,
+		ada: (at: unknown) => Effect.Effect<unknown>,
+	) => Effect.Effect<void, unknown, TestHost.TestHost>,
+) =>
+	Effect.gen(function* () {
+		const page = yield* start()
+		yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+		yield* page.mounted(Track, { _tag: "Viewed", ...STAGE, all: null })
+		yield* seed.here("f", [ADA, BEA])
+		yield* TestHost.settle
+		yield* work(page, (at) =>
+			seed.points("f", { from: ADA, tab: 1, at }).pipe(Effect.andThen(TestHost.settle)),
+		)
+	}).pipe(Effect.scoped, Effect.provide(seed.layer), Effect.runPromise)
+
+const point = { page: FIRST_PAGE, x: 10, y: 20, layer: null }
+/** What this page last told the others. */
+const told = (seed: Seeded) => seed.sent.at(-1)?.at
+
+describe("where someone leads", () => {
+	it("is all of what they see, about the same middle, at this stage's own size", () => {
+		const points = pointsHeard([], { from: ADA, tab: 1 }, { ...point, view: [100, 50, 2000, 600] })
+		assert.deepStrictEqual(ledTo(points, ADA, STAGE), {
+			page: FIRST_PAGE,
+			camera: { x: 100, y: -250, zoom: 0.5 },
+		})
+		assert.isUndefined(ledTo(points, BEA, STAGE))
+		assert.isUndefined(ledTo(points, ADA, null))
+	})
+
+	it("stands while a page leaves it out, until that page shows another of the design's", () => {
+		const seen = { ...point, view: [0, 0, 10, 10] as const }
+		const points = pointsHeard([], { from: ADA, tab: 1 }, seen)
+		assert.deepStrictEqual(
+			pointsHeard(points, { from: ADA, tab: 1 }, point)[0]?.view,
+			[0, 0, 10, 10],
+		)
+		assert.isUndefined(
+			pointsHeard(points, { from: ADA, tab: 1 }, { ...point, page: "two" })[0]?.view,
+		)
+		assert.deepStrictEqual(pointsHeard(points, { from: ADA, tab: 1 }, null), [])
+	})
+
+	it("is followed only while the view is where it was led", () => {
+		const camera = { x: 1, y: 2, zoom: 1 }
+		const following = { person: ADA, page: "one", camera }
+		assert.strictEqual(followedNow(following, { page: "one", camera }), ADA)
+		assert.isNull(followedNow(following, { page: "two", camera }))
+		assert.isNull(followedNow(following, { page: "one", camera: { ...camera, x: 3 } }))
+		assert.isNull(followedNow(null, { page: "one", camera }))
+	})
+
+	it("is told within one message's room: what is shown goes first, the point never", () => {
+		const view = viewSaid({ x: 0.123, y: 0, zoom: 1 }, STAGE) ?? [0, 0, 0, 0]
+		assert.deepStrictEqual(view, [0.1, 0, 1000, 600])
+		const gesture = { layer: "card", styles: { width: "x".repeat(120) } }
+		const full = { ...point, view, words: "hello", gesture }
+		assert.strictEqual(fitting(full), full)
+		const long = { ...full, words: "w".repeat(60) }
+		assert.isUndefined(fitting(long).view)
+		assert.deepStrictEqual(fitting(long).gesture, gesture)
+		const longest = fitting({
+			...full,
+			gesture: { layer: "card", styles: { width: "x".repeat(400) } },
+		})
+		assert.isNull(longest.gesture)
+		assert.strictEqual(longest.words, "hello")
+		assert.isAtMost(JSON.stringify({ at: longest }).length, SAID_LIMIT)
+	})
+})
+
+describe("following someone on a design", () => {
+	const follow = HtmlLocator.role("button", { name: `Follow ${ADA}` })
+	const card = HtmlLocator.role("button", { name: "Card" })
+
+	it("goes where they go, until the view is moved", async () => {
+		const seed = seeded()
+		await together(seed, (page, ada) =>
+			Effect.gen(function* () {
+				yield* ada({ ...point, view: [100, 50, 2000, 600] })
+				yield* page.click(follow)
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "true")
+				yield* page.expect(HtmlLocator.role("button", { name: /50%/u })).toExist()
+				yield* ada({ ...point, view: [0, 0, 4000, 600] })
+				yield* page.expect(HtmlLocator.role("button", { name: /25%/u })).toExist()
+				yield* page.mounted(Track, { _tag: "ScrolledWheel", dx: 10, dy: 0 })
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "false")
+				yield* ada({ ...point, view: [0, 0, 1000, 600] })
+				yield* page.expect(HtmlLocator.role("button", { name: /25%/u })).toExist()
+			}),
+		)
+	})
+
+	it("stops at Escape, with what is picked left picked", async () => {
+		const seed = seeded()
+		await together(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.click(card)
+				yield* page.click(follow)
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "true")
+				yield* page.mounted(Track, {
+					_tag: "PressedStageKey",
+					key: "Escape",
+					code: "Escape",
+					mod: false,
+					shift: false,
+					alt: false,
+				})
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "false")
+				yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Card")
+			}),
+		)
+	})
+
+	it("tells the others what this page shows, and not while someone leads it", async () => {
+		const seed = seeded()
+		await together(seed, (page, ada) =>
+			Effect.gen(function* () {
+				assert.deepInclude(told(seed), { page: FIRST_PAGE, x: null })
+				assert.property(told(seed), "view")
+				yield* ada({ ...point, view: [100, 50, 2000, 600] })
+				yield* page.click(follow)
+				yield* TestHost.settle
+				assert.isNull(told(seed))
+			}),
+		)
+	})
+})
+
+describe("a few words at the pointer", () => {
+	const field = HtmlLocator.label("Say something at your pointer")
+
+	it("are told as they are typed, and gone at Escape", async () => {
+		const seed = seeded()
+		await together(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.press("/")
+				yield* page.type(field, "Look here")
+				yield* TestHost.settle
+				// the pointer is off the stage: they are said in its middle
+				assert.deepInclude(told(seed), {
+					words: "Look here",
+					x: FIRST_VIEW.x + 500,
+					y: FIRST_VIEW.y + 300,
+				})
+				yield* page.press(field, "Escape")
+				yield* page.expect(field).toBeAbsent()
+				yield* TestHost.settle
+				assert.notProperty(told(seed), "words")
+			}),
+		)
+	})
+
+	it("show beside someone else's pointer, and go with it when pointers are hidden", async () => {
+		const seed = seeded()
+		await together(seed, (page, ada) =>
+			Effect.gen(function* () {
+				yield* ada({ ...point, words: "Over here" })
+				yield* page.expect(Locator.text("Over here")).toExist()
+				yield* page.mounted(Track, {
+					_tag: "PressedStageKey",
+					key: "M",
+					code: "KeyM",
+					mod: false,
+					shift: true,
+					alt: false,
+				})
+				yield* page.expect(Locator.text("Over here")).toBeAbsent()
+			}),
+		)
+	})
+})
