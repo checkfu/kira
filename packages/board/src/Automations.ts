@@ -19,6 +19,7 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Description, Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import { credentialWritten, WebHeaders, writtenOutWords } from "./WebHeaders.ts"
 
 // Automations: a trigger and steps that Checkfu runs, while Kira keeps the record and decides.
 // An automation is a record at the top of the workspace (it may name a project). What it does
@@ -74,11 +75,12 @@ export const Step = Schema.Union([
 		next: Next,
 		failed: Schema.optional(Next),
 	}),
-	/** A web request. Its host is named outright; only the path and body may be filled in. */
+	/** A web request. Its host is named outright; only the path, headers and body may be filled in. */
 	Schema.Struct({
 		kind: Schema.Literal("web"),
 		method: Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE"]),
 		url: Text,
+		headers: Schema.optional(WebHeaders),
 		body: Schema.optional(Text),
 		next: Next,
 		failed: Schema.optional(Next),
@@ -1619,6 +1621,11 @@ export const makeAutomations = (
 		}
 		if (was !== automation.latest) {
 			throw refusal("Changed")
+		}
+		// what is saved is read by everyone here and kept in backups: a credential never gets that far
+		const secret = credentialWritten(asked.steps)
+		if (secret !== undefined) {
+			throw refusal("BadInput", `At ${secret.step}: ${writtenOutWords(secret.header)}`)
 		}
 		// it acts and spends as its bot's person: a bot of someone else's would act as them
 		const owner = whose.ownerOf(asked.bot)

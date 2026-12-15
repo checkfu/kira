@@ -1,6 +1,13 @@
 import type { Definition, Policies, Problem, Step } from "./Automations.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
+import {
+	hiddenHeader,
+	requestWords,
+	SECRET_HEADER,
+	SECRET_PATH,
+	SECRET_SHOWN,
+} from "./WebHeaders.ts"
 
 /**
  * An automation's version as the workflow Checkfu runs: one node per step, under the step's own id.
@@ -137,16 +144,9 @@ export const graphOf = (
 	return { graph: { start: gated.get(definition.start) ?? definition.start, nodes } }
 }
 
-/**
- * What a dry run shows in place of a secret: a dry run's answer is kept in its run, where anyone in
- * the workspace reads it.
- */
-export const SECRET_SHOWN = "‹secret›"
-/** A header that carries a credential, by its name. */
-const SECRET_HEADER =
-	/^(authorization|proxy-authorization|cookie|set-cookie|x-api-key)$|token|secret/iu
-/** A filled-in value read from a secret, a credential or a connection, by its path. */
-const SECRET_PATH = /secret|credential|connection|vault|token|password|api_?key/iu
+// what a dry run shows in place of a secret: a dry run's answer is kept in its run, where anyone in
+// the workspace reads it
+export { SECRET_SHOWN }
 
 /**
  * Fills a step's texts the way Checkfu fills them, inside a code step, from what the trigger sent
@@ -171,7 +171,9 @@ const wouldSend = (node: Node) => {
 				.map(
 					([name, value]) =>
 						`${JSON.stringify(name)}: ${
-							SECRET_HEADER.test(name) ? JSON.stringify(SECRET_SHOWN) : filled(value)
+							typeof value === "string" && hiddenHeader(name, value)
+								? JSON.stringify(SECRET_SHOWN)
+								: filled(value)
 						}`,
 				)
 				.join(", ")} }`
@@ -209,9 +211,7 @@ export const OFF = "__off"
 /** What a person is shown before an outward step runs: its request as Checkfu will send it. */
 const askedOf = (step: Step, definition: Definition): string | undefined => {
 	if (step.kind === "web") {
-		return step.body === undefined
-			? `${step.method} ${step.url}`
-			: `${step.method} ${step.url}\n\n${step.body}`
+		return requestWords(step)
 	}
 	if (step.kind === "loop") {
 		const each = definition.steps[step.each]
@@ -295,8 +295,7 @@ const nodeOf = (
 		case "web":
 			return {
 				node: {
-					...webOf(step),
-					...keyedOf(step, id),
+					...webOf(step, keyOf(step, id)),
 					then: { out: step.next, error: step.failed ?? null },
 				},
 			}
@@ -391,18 +390,29 @@ const nodeOf = (
 	return { why: `${id} is a step of no known kind.` }
 }
 
-const webOf = (step: Extract<Step, { readonly kind: "web" }>): Node =>
-	step.body === undefined
-		? { type: "http", method: step.method, url: step.url }
-		: { type: "http", method: step.method, url: step.url, body: step.body }
+type Web = Extract<Step, { readonly kind: "web" }>
+
+/** A request as Checkfu sends it: its own headers, then Kira's key unless it names one itself. */
+const webOf = (step: Web, key?: string): Node => {
+	const own = step.headers ?? {}
+	const keyed = Object.keys(own).some((name) => name.toLowerCase() === "idempotency-key")
+	const headers = key === undefined || keyed ? own : { ...own, "Idempotency-Key": key }
+	return {
+		type: "http",
+		method: step.method,
+		url: step.url,
+		...(Object.keys(headers).length === 0 ? {} : { headers }),
+		...(step.body === undefined ? {} : { body: step.body }),
+	}
+}
 
 /**
  * A web request that changes something carries one idempotency key for its run and step. A retry
  * runs again with the delivery its run had, the run's id among it, so the key is the same and a
  * request that went already is not sent twice by a receiver that honours it.
  */
-const keyedOf = (step: Extract<Step, { readonly kind: "web" }>, id: string) =>
-	step.method === "GET" ? {} : { headers: { "Idempotency-Key": `kira-{{trigger.body.run}}-${id}` } }
+const keyOf = (step: Web, id: string): string | undefined =>
+	step.method === "GET" ? undefined : `kira-{{trigger.body.run}}-${id}`
 
 /** Yes and no as Checkfu's yes-or-no question; any other answers as a choice among them. */
 const decideOf = (step: Extract<Step, { readonly kind: "decide" }>): Made => {
