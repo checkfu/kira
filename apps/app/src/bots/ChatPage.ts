@@ -1,5 +1,6 @@
 import { CodeEvent } from "@kira/board/CodeFeed"
 import { keptAs } from "../Drafts.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { ShowSidebarButton } from "../ui/uicontext/components/AppShell.ts"
 import { factLook } from "../HeaderFacts.ts"
@@ -656,9 +657,9 @@ export const BotChatPage = Html.component({
 						key: `asks:${chat.id}`,
 						props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
 						// the bot hears its person's answer in the chat, as if they had said it
-						onEmit: {
+						onEmit: only({
 							Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
-						},
+						}),
 					}),
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					Composer(h, {
