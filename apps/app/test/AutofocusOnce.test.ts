@@ -25,6 +25,10 @@ const HONOURED = new Map<string, string>([
 	["Welcome.ts", "the first field of a page loaded fresh"],
 	["table/ViewTabs.ts", "naming a view is a dialog the browser opens"],
 	["bots/Yours.ts", "the make-a-bot form is a dialog the browser opens"],
+	[
+		"bots/Groups.ts",
+		"the make-a-group form is the same dialog: the caret was in its name three times running",
+	],
 	["bots/Look.ts", "a bot's name and face are changed in the same dialog as it is made in"],
 	["doc/RowActions.ts", "renaming a doc from its row is a dialog the browser opens"],
 	["table/ViewTabs.ts", "naming a view is a dialog the browser opens"],
