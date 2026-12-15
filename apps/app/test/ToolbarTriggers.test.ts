@@ -5,7 +5,7 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuesPage } from "../src/IssuesPage.ts"
-import { toolbarTrigger } from "../src/ListToolbar.ts"
+import { roundButton, toolbarTrigger } from "../src/ListToolbar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { buttonStyle } from "../src/ui/uicontext/components/Button.ts"
 import { menuTriggerStyle } from "../src/ui/uicontext/components/Menu.ts"
@@ -56,17 +56,25 @@ const trigger = String(
 	.split(/\s+/u)
 	.filter((one) => one !== "")
 
-/** The toolbar's button whose words are `name`. */
+/** The toolbar's button named `name`: by its words, or by its name where it is a mark alone. */
 const buttonOf = (name: string) =>
 	Locator.make(`the ${name} button`, (root) =>
 		Locator.elements(root).filter(
-			(node) => node.tag === "button" && Locator.textOf(node).trim() === name,
+			(node) =>
+				node.tag === "button" &&
+				(Locator.textOf(node).trim() === name || node.attrs?.["aria-label"] === name),
 		),
 	)
 
+/** The classes a round toolbar button carries at rest. */
+const round = String(sx(roundButton.base).class ?? "")
+	.split(/\s+/u)
+	.filter((one) => one !== "")
+
 describe("the issue list's toolbar", () => {
-	it("draws Views, Filter and Display as the same kind of trigger, dim at rest", async () => {
+	it("draws Views as the one quiet trigger, and Filter and Display as the same round button", async () => {
 		assert.isAbove(trigger.length, 0)
+		assert.isAbove(round.length, 0)
 		const found = new Map<string, Locator.Node>()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
@@ -84,9 +92,10 @@ describe("the issue list's toolbar", () => {
 		}).pipe(Effect.scoped, Effect.provide(world(() => {}).layer), Effect.runPromise)
 		const named = ["Views", "Filter", "Display"].map((name) => {
 			const node = found.get(name)
+			const wanted = name === "Views" ? trigger : round
 			return {
 				name,
-				missing: node === undefined ? trigger : trigger.filter((one) => !classesOf(node).has(one)),
+				missing: node === undefined ? wanted : wanted.filter((one) => !classesOf(node).has(one)),
 			}
 		})
 		assert.deepEqual(named, [

@@ -15,7 +15,6 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { Chosen } from "./FilterBar.ts"
-import { DisplayChoice, displayEntries } from "./ListDisplay.ts"
 import { toolbarTrigger } from "./ListToolbar.ts"
 import {
 	DeleteView,
@@ -72,7 +71,6 @@ const Naming = Schema.NullOr(
 const SavedViewsMessage = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String },
 	/** a Display choice, where this menu is Display too */
-	PickedDisplay: { choice: DisplayChoice, value: Schema.String },
 	ChangedNaming: { open: Schema.Boolean },
 	TypedName: { name: Schema.String },
 	Submitted: {},
@@ -130,15 +128,9 @@ export const differences = (
 ]
 
 /** The list toolbar's Views menu, and the small dialog that names a view. */
-/** What the list is asked to change, where this menu is Display too: its layout, grouping or order. */
-export const SavedViewsEvents = UiSchema.TaggedEnum({
-	ChoseDisplay: { choice: DisplayChoice, value: Schema.String },
-})
-
 /**
  * The list's saved views, as one menu: "Views", or the view's name on a saved view's page. On a
- * narrow frame (`display`) it is the toolbar's Display too, its icon alone: the views at the top,
- * then the layout, the grouping and the order, so the toolbar keeps to the tabs' one row.
+ * narrow frame (`iconOnly`) it is its icon alone, so the toolbar keeps to the tabs' one row.
  */
 export const SavedViews = Html.component({
 	name: "SavedViews",
@@ -154,8 +146,8 @@ export const SavedViews = Html.component({
 		layout: Schema.Literals(["list", "board"]),
 		grouping: Schema.NullOr(ViewGrouping),
 		ordering: Schema.NullOr(ViewOrdering),
-		/** a narrow frame: this is Display too; `groups` is false on a board, whose columns are its groups */
-		display: Schema.optional(Schema.Struct({ groups: Schema.Boolean })),
+		/** a narrow frame: its icon alone */
+		iconOnly: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
 		naming: Naming,
@@ -163,7 +155,6 @@ export const SavedViews = Html.component({
 		asked: Asked,
 	}),
 	message: SavedViewsMessage,
-	events: SavedViewsEvents,
 	queries: {
 		views: { query: ViewsOf, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
@@ -254,8 +245,6 @@ export const SavedViews = Html.component({
 						return $.run(go(AppRoute.View({ params: { id: value } })))
 				}
 			},
-			PickedDisplay: ({ choice, value }) =>
-				$.emit(SavedViewsEvents.ChoseDisplay({ choice, value })),
 			ChangedNaming: ({ open }) =>
 				open ? $.model : $.evolve({ naming: null, asked: withoutFailure }),
 			TypedName: ({ name }) =>
@@ -327,20 +316,16 @@ export const SavedViews = Html.component({
 			Menu(h, {
 				key: "menu",
 				props: {
-					...(props.display === undefined
-						? { label: current?.name ?? "Views", icon: "chevron", iconOnly: false }
-						: { label: "Display", icon: "sliders", iconOnly: true }),
-					// wide, bright while a saved view is chosen; narrow, the Display icon stays as it was
-					...toolbarTrigger(props.display !== undefined || current !== undefined),
+					...(props.iconOnly === true
+						? { label: current?.name ?? "Views", icon: "layers", iconOnly: true }
+						: { label: current?.name ?? "Views", icon: "chevron", iconOnly: false }),
+					// bright while a saved view is chosen
+					...toolbarTrigger(current !== undefined),
 					entries: [
-						// as Display, the views are its first part, under "View" even before one is saved
-						...(props.display === undefined ? [] : [{ _tag: "Label" as const, label: "View" }]),
 						...(here.length === 0
 							? []
 							: [
-									...(props.display === undefined
-										? [{ _tag: "Label" as const, label: "Saved views" }]
-										: []),
+									{ _tag: "Label" as const, label: "Saved views" },
 									...here.map((view) => ({
 										_tag: "Item" as const,
 										value: view.id,
@@ -386,26 +371,10 @@ export const SavedViews = Html.component({
 											]
 										: []),
 								]),
-						// Display's own, under the views
-						...(props.display === undefined
-							? []
-							: [
-									{ _tag: "Separator" as const },
-									...displayEntries(
-										{ layout: props.layout, grouping: props.grouping, ordering: props.ordering },
-										props.display.groups,
-									),
-								]),
 					],
 				},
 				onEmit: only({
 					RequestedPick: ({ value }) => SavedViewsMessage.Picked({ value }),
-					RequestedPickRadio: ({ group, value }) => {
-						const choice = DisplayChoice.literals.find((each) => each === group)
-						return choice === undefined
-							? undefined
-							: SavedViewsMessage.PickedDisplay({ choice, value })
-					},
 				}),
 			}),
 			Dialog(h, {

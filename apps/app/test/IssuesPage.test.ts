@@ -472,10 +472,46 @@ describe("the issue board's Display", () => {
 			// the board's own order: by priority, the newest first
 			assert.deepStrictEqual(shown(), ["Filed second", "Filed first"])
 			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
-			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "No grouping" })).toBeAbsent()
+			// a board's columns are its groups: no Grouping row
+			yield* page.expect(HtmlLocator.role("group", { name: "Grouping" })).toBeAbsent()
+			yield* page.click(
+				Locator.inside(HtmlLocator.role("group", { name: "Ordering" }), HtmlLocator.role("button")),
+			)
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Oldest" }))
 			yield* TestHost.settle
 			assert.deepStrictEqual(shown(), ["Filed first", "Filed second"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the issue list's Display panel", () => {
+	it("holds the layout, grouping, order and properties, and a dot says it is not the list's own", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "a", title: "Filed first" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Filed first")).toExist()
+			const display = HtmlLocator.role("button", { name: "Display" })
+			const changed = Locator.make("Display's dot", (root) =>
+				Locator.elements(root).filter((node) => node.attrs?.["data-changed"] !== undefined),
+			)
+			yield* page.expect(changed).toBeAbsent()
+			yield* page.click(display)
+			yield* page.expect(HtmlLocator.role("radiogroup", { name: "Layout" })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Grouping" })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Ordering" })).toExist()
+			const created = Locator.inside(
+				HtmlLocator.role("group", { name: "Display properties" }),
+				HtmlLocator.role("button", { name: "Created" }),
+			)
+			yield* page.expect(created).toHaveAttribute("aria-pressed", "true")
+			yield* page.click(created)
+			yield* page.expect(created).toHaveAttribute("aria-pressed", "false")
+			yield* page.expect(changed).toExist()
+			yield* page.click(created)
+			yield* page.expect(created).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(changed).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

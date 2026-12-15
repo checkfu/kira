@@ -74,7 +74,8 @@ import {
 } from "./ActionsPalette.ts"
 import { CopyText } from "./Clipboard.ts"
 import { searchOf } from "./ListAddress.ts"
-import { DisplayMenu, groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
+import { DisplayPanel, DisplayPanelEvents, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
+import { groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import { AppRoute, projectHref } from "./routes.ts"
 import type { ListSearch } from "./routes.ts"
@@ -110,7 +111,6 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
-import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
@@ -165,6 +165,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseLayout: { layout: Schema.Literals(["list", "board"]) },
 	ChoseGrouping: { value: Schema.String },
 	ChoseOrdering: { value: Schema.String },
+	/** a property pressed off or on in Display: the rows show it or leave it out */
+	ToggledProperty: { key: Schema.String },
 	Went: {},
 	/** the window turned as narrow as the frame's phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
@@ -359,7 +361,9 @@ const IssuesPageShown = Html.component({
 		/** how the rows show: null is the list's own (by status; by priority, then number) */
 		grouping: Schema.NullOr(ViewGrouping),
 		ordering: Schema.NullOr(ViewOrdering),
-		/** the frame is narrow: the toolbar's Filter and Display are icons, and Display holds the layout (Narrow.ts) */
+		/** the properties pressed off in Display, on this page only */
+		hidden: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** the frame is narrow: the toolbar's Filter and Display are icons (Narrow.ts) */
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: IssuesPageMessage,
@@ -415,6 +419,7 @@ const IssuesPageShown = Html.component({
 		filterMenu: null,
 		grouping: $.props.view?.grouping ?? null,
 		ordering: $.props.view?.ordering ?? null,
+		hidden: [],
 		narrow: false,
 	}),
 	subscriptions: ($) => [
@@ -493,6 +498,11 @@ const IssuesPageShown = Html.component({
 			ChoseLayout: ({ layout }) => readdress(layout, $.model.chosen),
 			ChoseGrouping: ({ value }) => $.evolve({ grouping: groupingOf(value) ?? null }),
 			ChoseOrdering: ({ value }) => $.evolve({ ordering: orderingOf(value) ?? null }),
+			ToggledProperty: ({ key }) =>
+				$.evolve({
+					hidden: (hidden) =>
+						hidden.includes(key) ? hidden.filter((each) => each !== key) : [...hidden, key],
+				}),
 			Went: () => $.model,
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			FreshFaded: () => $.evolve({ fresh: [] }),
@@ -686,7 +696,7 @@ const IssuesPageShown = Html.component({
 				: projectsOf(h.queries.projects).find((p) => p.id === inProject)
 		const projects = liveProjectsOf(h.queries.projects)
 		const boardFilter = listFilter(h.props, h.queries.me, model.chosen)
-		// the list's saved views: on a narrow frame Display too, its icon at the toolbar's end
+		// the list's saved views: on a narrow frame its icon alone
 		const savedViews = () =>
 			SavedViews(h, {
 				key: "saved-views",
@@ -698,14 +708,8 @@ const IssuesPageShown = Html.component({
 					layout: h.props.layout,
 					grouping: model.grouping,
 					ordering: model.ordering,
-					...(model.narrow && { display: { groups: !onBoard(h.props.list, h.props.layout) } }),
+					...(model.narrow && { iconOnly: true }),
 				},
-				onEmit: ({ choice, value }) =>
-					choice === "layout"
-						? IssuesPageMessage.ChoseLayout({ layout: value === "board" ? "board" : "list" })
-						: choice === "grouping"
-							? IssuesPageMessage.ChoseGrouping({ value })
-							: IssuesPageMessage.ChoseOrdering({ value }),
 			})
 		// "Only archived" is narrowed here: the board answers archived ones too, or none
 		const issues = keptBy(model.chosen.archived, loadedIssues(h.queries.issues))
@@ -798,7 +802,6 @@ const IssuesPageShown = Html.component({
 					FilterBar(h, {
 						...filterData,
 						menu: model.filterMenu,
-						iconOnly: model.narrow,
 						messages: {
 							opened: IssuesPageMessage.OpenedFilter(),
 							closed: IssuesPageMessage.ClosedFilter(),
@@ -807,34 +810,32 @@ const IssuesPageShown = Html.component({
 							removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
 						},
 					}),
-					// narrow, the saved views' menu is Display, with the layout in it
+					// narrow, the saved views' menu is its icon alone, here
 					h.props.list !== "triage" && model.narrow && savedViews(),
-					// on the board the columns are the groups: Display offers the order alone
+					// Display: the layout first, then grouping (a board's columns are its groups), the
+					// order and the properties each row shows
 					h.props.list !== "triage" &&
-						!model.narrow &&
-						DisplayMenu(
-							h,
-							{ grouping: model.grouping, ordering: model.ordering },
-							{
-								...(onBoard(h.props.list, h.props.layout)
-									? {}
-									: { grouping: (value: string) => IssuesPageMessage.ChoseGrouping({ value }) }),
-								ordering: (value) => IssuesPageMessage.ChoseOrdering({ value }),
+						DisplayPanel(h, {
+							key: "display",
+							props: {
+								layout: h.props.layout,
+								grouping: model.grouping,
+								ordering: model.ordering,
+								groups: !onBoard(h.props.list, h.props.layout),
+								properties: ISSUE_PROPERTIES,
+								hidden: model.hidden,
 							},
-						),
-					h.props.list !== "triage" &&
-						!model.narrow &&
-						SegmentedControl(h, {
-							key: "layout",
-							label: "Layout",
-							size: "sm",
-							value: h.props.layout,
-							options: [
-								{ value: "list", label: "List" },
-								{ value: "board", label: "Board" },
-							],
-							onChange: (value) =>
-								IssuesPageMessage.ChoseLayout({ layout: value === "board" ? "board" : "list" }),
+							onEmit: only({
+								ChoseDisplay: ({ choice, value }) =>
+									choice === "layout"
+										? IssuesPageMessage.ChoseLayout({
+												layout: value === "board" ? "board" : "list",
+											})
+										: choice === "grouping"
+											? IssuesPageMessage.ChoseGrouping({ value })
+											: IssuesPageMessage.ChoseOrdering({ value }),
+								ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
+							}),
 						}),
 				),
 			),
@@ -903,7 +904,7 @@ const IssuesPageShown = Html.component({
 									// the day it was filed ends the row, beside the assignee; on a phone only where
 									// there is no due day
 									{ key: "created", trail: true, narrowYieldsTo: "due" },
-								],
+								].filter((column) => !model.hidden.includes(column.key)),
 								shortcuts: ISSUE_KEYS,
 								actions: [{ id: "actions", label: "Actions" }],
 								barFields: false,

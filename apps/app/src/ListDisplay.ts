@@ -11,14 +11,14 @@ import { toolbarTrigger } from "./ListToolbar.ts"
 // list's own: grouped by status, by priority then number. The board reads in the same order, so
 // a group's rows come in together as the reader scrolls.
 
-const GROUPINGS: ReadonlyArray<{ readonly value: ViewGrouping; readonly label: string }> = [
+export const GROUPINGS: ReadonlyArray<{ readonly value: ViewGrouping; readonly label: string }> = [
 	{ value: "none", label: "No grouping" },
 	{ value: "status", label: "Status" },
 	{ value: "project", label: "Project" },
 	{ value: "assignee", label: "Assignee" },
 	{ value: "priority", label: "Priority" },
 ]
-const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: string }> = [
+export const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: string }> = [
 	{ value: "priority", label: "Priority" },
 	{ value: "newest", label: "Newest" },
 	{ value: "oldest", label: "Oldest" },
@@ -28,7 +28,7 @@ const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: s
 
 /** A list's two layouts: rows, or a column per status. */
 export type Layout = "list" | "board"
-const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }> = [
+export const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }> = [
 	{ value: "list", label: "List" },
 	{ value: "board", label: "Board" },
 ]
