@@ -20,6 +20,7 @@ import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
+import { MachineSetup } from "./MachineSetup.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -356,6 +357,10 @@ export const CodeMachinesPage = Html.component({
 												.children("Disconnect"),
 										),
 								),
+								// its owner's alone, and read from the machine: only while it is there to answer
+								machine.owner === me?.email &&
+									up &&
+									MachineSetup(h, { key: `setup:${machine.id}`, props: { id: machine.id } }),
 								here.length === 0
 									? h.p.attrs(sx(styles.note)).children("No sessions here.")
 									: h.ul.attrs(sx(styles.sessions)).children(

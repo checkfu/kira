@@ -4,7 +4,9 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import type { ArrangeChange, Arrangement } from "@kira/board/MachineArranging"
 import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
+import { ArrangeMachine, MachineSetupOf } from "../src/MachineSetup.ts"
 import { DOOR_UNREAD, GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -300,5 +302,143 @@ describe("The Machines screen", () => {
 			board.machines.of(BEA).map((machine) => machine.name),
 			["Desk"],
 		)
+	})
+
+	/** A machine held in memory: it keeps folders and models as the connector does, and knows one that is gone. */
+	const arranged = () => {
+		const folders = new Map<string, string>()
+		const models = new Map<string, string>()
+		const read = (): Arrangement => ({
+			start: "/work",
+			folders: [...folders].map(([id, path]) => ({
+				project: { id, title: id },
+				path,
+				fault: null,
+			})),
+			offered: ["/work/web", "/work/api"],
+			tools: [
+				{
+					tool: "claude-code",
+					installed: true,
+					model: models.get("claude-code") ?? null,
+					usual: "small",
+				},
+				{ tool: "codex", installed: false, model: null, usual: null },
+			],
+		})
+		const keep = (kept: Map<string, string>, key: string, value: string | null) =>
+			value === null ? kept.delete(key) : kept.set(key, value)
+		const change = (asked: ArrangeChange) => {
+			if (asked._tag === "Folder" && asked.path === "/gone") {
+				return { _tag: "Refused", why: "missing" } as const
+			}
+			if (asked._tag === "Folder") {
+				keep(folders, asked.project, asked.path)
+			} else {
+				keep(models, asked.tool, asked.model)
+			}
+			return { _tag: "Stands", arrangement: read() } as const
+		}
+		return {
+			folders,
+			models,
+			layers: [
+				MachineSetupOf.toLayer(
+					Effect.succeed(() =>
+						Effect.sync(() => ({ _tag: "Stands", arrangement: read() }) as const),
+					),
+				),
+				ArrangeMachine.toLayer(
+					Effect.succeed(({ change: asked }) => Effect.sync(() => change(asked))),
+				),
+			] as const,
+		}
+	}
+
+	/** The reader's machine and someone else's, both up. */
+	const twoUp = () =>
+		world(
+			(board) => {
+				board.people.invite(ADA, person(BEA, 1))
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				board.machines.connect({ id: BOX, name: "Ada's laptop" }, person(ADA, 2))
+				board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 3), "k1")
+			},
+			[],
+			undefined,
+			undefined,
+			[STUDIO, BOX],
+		)
+
+	it("keeps a project's folder on the reader's own machine, says why one won't do, and undoes", async () => {
+		const machine = arranged()
+		const { layer } = twoUp()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			// one machine's setup: the reader's own
+			yield* page.expect(HtmlLocator.role("group", { name: "Setup" })).toHaveCount(1)
+			yield* page.click(HtmlLocator.role("button", { name: "Add a folder" }))
+			yield* page.fire(HtmlLocator.role("combobox", { name: "Project" }), "change", { value: "p1" })
+			const path = HtmlLocator.role("textbox", { name: "Folder" })
+			yield* page.type(path, "web")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text("A folder starts with / or ~/.")).toExist()
+			yield* page.type(path, "/gone")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text("There is no such folder on this machine.")).toExist()
+			assert.strictEqual(machine.folders.size, 0)
+			// picked from what the machine offers
+			yield* page.fire(HtmlLocator.role("combobox", { name: "A repository there" }), "change", {
+				value: "/work/web",
+			})
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Change the folder of Launch" }))
+				.toExist()
+			assert.strictEqual(machine.folders.get("p1"), "/work/web")
+			yield* page.click(HtmlLocator.role("button", { name: "Remove the folder of Launch" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Change the folder of Launch" }))
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Change the folder of Launch" }))
+				.toExist()
+			assert.strictEqual(machine.folders.get("p1"), "/work/web")
+			// and the undo can itself be undone
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Change the folder of Launch" }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
+	})
+
+	it("sets a tool's model, leaves it to the tool again when emptied, and offers none for a tool that isn't there", async () => {
+		const machine = arranged()
+		const { layer } = twoUp()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("small, as the connector was started")).toExist()
+			yield* page.expect(Locator.text("Not on this machine")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Change the model of Codex" }))
+				.toBeAbsent()
+			const change = HtmlLocator.role("button", { name: "Change the model of Claude Code" })
+			const field = HtmlLocator.role("textbox", { name: "Model of Claude Code" })
+			yield* page.click(change)
+			yield* page.type(field, "--yolo")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text("doesn't start with a dash", { exact: false })).toExist()
+			assert.strictEqual(machine.models.size, 0)
+			yield* page.type(field, "large")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text("large")).toExist()
+			yield* page.click(change)
+			yield* page.type(field, "")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(Locator.text("small, as the connector was started")).toExist()
+			assert.strictEqual(machine.models.size, 0)
+		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
 	})
 })
