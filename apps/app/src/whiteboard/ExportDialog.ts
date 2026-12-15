@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { svgDataUrl } from "../ui/uicontext/components/canvas/Export.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
-import { Dialog } from "../ui/uicontext/components/Dialog.ts"
+import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -117,38 +117,41 @@ export const ExportDialog = Html.component({
 			onOpenChange: (open) => (open ? undefined : ExportMessage.Closed()),
 			title: "Export image",
 			size: "md",
-			children: h.div.attrs(sx(styles.body)).children(
-				h.div.attrs(sx(styles.preview)).children(
-					drawing === null
-						? "Nothing to draw"
-						: h.img.attrs({
-								alt: "What will be exported",
-								src: model.drawn?.svg === drawing.svg ? model.drawn.src : svgDataUrl(drawing.svg),
-								...sx(styles.picture),
-							}),
-				),
-				h.props.selection.length > 0 && choice("only", "Only what is selected"),
-				choice("background", "Background"),
-				choice("dark", "Dark"),
-				h.div.attrs(sx(styles.row)).children(
-					SegmentedControl(h, {
-						key: "scale",
-						label: "Scale",
-						size: "sm",
-						value: String(look.scale),
-						options: ([1, 2, 3] as const).map((scale) => ({
-							value: String(scale),
-							label: `${scale}x`,
-						})),
-						onChange: (value) =>
-							ExportMessage.Chose({
-								look: { ...look, scale: value === "1" ? 1 : value === "3" ? 3 : 2 },
-							}),
-					}),
-					drawing !== null &&
-						h.p
-							.attrs(sx(styles.size))
-							.children(`${pixels(drawing.w)} by ${pixels(drawing.h)} pixels`),
+			children: DialogBody(
+				h,
+				h.div.attrs(sx(styles.body)).children(
+					h.div.attrs(sx(styles.preview)).children(
+						drawing === null
+							? "Nothing to draw"
+							: h.img.attrs({
+									alt: "What will be exported",
+									src: model.drawn?.svg === drawing.svg ? model.drawn.src : svgDataUrl(drawing.svg),
+									...sx(styles.picture),
+								}),
+					),
+					h.props.selection.length > 0 && choice("only", "Only what is selected"),
+					choice("background", "Background"),
+					choice("dark", "Dark"),
+					h.div.attrs(sx(styles.row)).children(
+						SegmentedControl(h, {
+							key: "scale",
+							label: "Scale",
+							size: "sm",
+							value: String(look.scale),
+							options: ([1, 2, 3] as const).map((scale) => ({
+								value: String(scale),
+								label: `${scale}x`,
+							})),
+							onChange: (value) =>
+								ExportMessage.Chose({
+									look: { ...look, scale: value === "1" ? 1 : value === "3" ? 3 : 2 },
+								}),
+						}),
+						drawing !== null &&
+							h.p
+								.attrs(sx(styles.size))
+								.children(`${pixels(drawing.w)} by ${pixels(drawing.h)} pixels`),
+					),
 				),
 			),
 			footer: [
