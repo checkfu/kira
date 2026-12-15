@@ -20,6 +20,8 @@ import {
 	MACHINE_PROTOCOL,
 	protocolToken,
 } from "@kira/wire/Machine"
+import { tooOften } from "./Limits.ts"
+import type { Limiters } from "./Limits.ts"
 import {
 	CONSENT_PATH,
 	newWaitingId,
@@ -46,7 +48,7 @@ import type { WaitingStore } from "./Waiting.ts"
  * terminals are; it reads nothing of the board.
  */
 
-export interface Env {
+export interface Env extends Limiters {
 	/** The sign-in library's store; the door itself reads and writes only who is waiting. */
 	readonly OAUTH_KV: WaitingStore & { readonly delete: (key: string) => Promise<void> }
 	readonly KIRA: { readonly fetch: (request: Request) => Promise<Response> }
@@ -381,6 +383,12 @@ const delivered = (request: Request, path: string, env: Env) => {
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		const url = new URL(request.url)
+		if (await tooOften(request, env)) {
+			return new Response("Too many requests. Wait a minute, then try again.", {
+				status: 429,
+				headers: { "Retry-After": "60" },
+			})
+		}
 		const { auth, mcp, machine } = rolesFor(url.origin)
 		// Nothing a caller sends may claim to be a person or an agent.
 		const clean = new Request(request)
