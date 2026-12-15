@@ -757,7 +757,7 @@ export const BotChatPage = Html.component({
 						Menu(h, {
 							key: "chat-more",
 							props: {
-								label: "More",
+								label: "More about this conversation",
 								iconOnly: true,
 								emphasis: "ghost",
 								size: "sm",
