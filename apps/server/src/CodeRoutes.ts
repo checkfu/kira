@@ -333,7 +333,8 @@ export const makeCodeRoutes = (
 			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 			return HttpServerResponse.stream(
 				feedBody(
-					`code: the feed of ${id}`,
+					"code: the feed",
+					id,
 					kept(
 						id,
 						checkfu.follow(run, Number.isSafeInteger(after) ? after : 0).pipe(
@@ -349,7 +350,8 @@ export const makeCodeRoutes = (
 										settleReview(board, checkfu, session, run, at),
 									).pipe(
 										Effect.flatMap((taken) => (taken ? told : Effect.void)),
-										recovering(`code: the findings of ${id} could not be taken yet`, undefined),
+										recovering("code: a review's findings could not be taken yet", undefined),
+										Effect.annotateLogs({ session: id }),
 									)
 								}
 								if (item.event.tool !== PLAN_TOOL) {
@@ -1002,7 +1004,7 @@ export const makeCodeRoutes = (
 						return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
 					},
 				}),
-				answeringFault(`code: ${method} ${path} failed`, "Code couldn't do that."),
+				answeringFault("code: a request failed", "Code couldn't do that.", { method, path }),
 			),
 		)
 }

@@ -24,9 +24,10 @@ export const receiptsIn = (
 					Effect.map((answers) => answers.flatMap(receiptsOf)),
 					Effect.catch((error) =>
 						Effect.as(
-							Effect.logWarning(
-								`automations: what session ${session} changed could not be read: ${error.message}`,
-							),
+							Effect.logWarning("automations: what a session changed could not be read", {
+								session,
+								why: error.message,
+							}),
 							[],
 						),
 					),

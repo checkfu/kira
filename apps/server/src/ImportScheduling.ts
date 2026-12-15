@@ -125,7 +125,8 @@ export const makeImportScheduling = (
 				yield* tell
 				if (next._tag !== "Idle") {
 					yield* again(payload.id, next._tag === "Now" ? 0 : next.ms, at).pipe(
-						orRedelivered(`imports: the next step of ${payload.id} could not be scheduled`),
+						orRedelivered("imports: the next step could not be scheduled"),
+						Effect.annotateLogs({ import: payload.id }),
 					)
 				}
 			}),
@@ -141,7 +142,8 @@ export const makeImportScheduling = (
 		const nudge = (id: string) =>
 			Effect.flatMap(Clock.currentTimeMillis, (at) =>
 				again(id, 0, at).pipe(
-					orSaid(`imports: ${id} could not be nudged`),
+					orSaid("imports: an import could not be nudged"),
+					Effect.annotateLogs({ import: id }),
 					Effect.provideContext(runtime),
 				),
 			)
@@ -156,7 +158,8 @@ export const makeImportScheduling = (
 					expiry
 						.schedule(id, { after: `${CONFIRM_WITHIN + 1000} millis`, payload: { id } })
 						.pipe(
-							orSaid(`imports: the end of ${id}, if nobody confirms it, could not be scheduled`),
+							orSaid("imports: an import's end, if nobody confirms it, could not be scheduled"),
+							Effect.annotateLogs({ import: id }),
 							Effect.provideContext(runtime),
 							Effect.andThen(rearm),
 						),

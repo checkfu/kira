@@ -143,9 +143,11 @@ export const makeBotClocks = (
 						Effect.sync(() => board.conversationRuns.sent(run.id, where.chat, now)),
 					),
 					Effect.catch((error) =>
-						Effect.logWarning(
-							`bots: a run could not be sent to its conversation: ${error.message}`,
-						).pipe(
+						Effect.logWarning("bots: a run could not be sent to its conversation", {
+							run: run.id,
+							conversation: where.chat,
+							why: error.message,
+						}).pipe(
 							Effect.andThen(
 								now - run.slot > SEND_GIVE_UP
 									? Effect.sync(() => {
@@ -421,9 +423,10 @@ export const makeBotClocks = (
 						work.pipe(
 							Effect.catch((error) =>
 								Effect.andThen(
-									Effect.logWarning(
-										`bots: the coding session ${follow.code} could not be followed: ${error.message}`,
-									),
+									Effect.logWarning("bots: the coding session could not be followed", {
+										session: follow.code,
+										why: error.message,
+									}),
 									isGone(error) || waited > CODE_WAIT_MOST ? stopWaiting : Effect.void,
 								),
 							),
@@ -460,7 +463,8 @@ export const makeBotClocks = (
 					)
 					// one follow that dies is said, and leaves the others to be asked after
 				}).pipe(
-					recovering(`bots: following the coding session ${follow.code} failed`, undefined, "Warn"),
+					recovering("bots: following the coding session failed", undefined, "Warn"),
+					Effect.annotateLogs({ session: follow.code }),
 				),
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(started))
@@ -497,9 +501,11 @@ export const makeBotClocks = (
 						checkfu.interrupt(run).pipe(
 							// the run is released either way: a host that would not stop it is said, not asked again
 							Effect.catch((error) =>
-								Effect.logWarning(
-									`bots: a run for an issue taken away could not be stopped: ${error.message}`,
-								),
+								Effect.logWarning("bots: a run for an issue taken away could not be stopped", {
+									chat,
+									run,
+									why: error.message,
+								}),
 							),
 							Effect.andThen(Effect.sync(() => board.delegations.release(chat))),
 						),

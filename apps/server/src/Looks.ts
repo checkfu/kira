@@ -277,7 +277,7 @@ export const makeLooks = (
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
 					),
-					answeringFault(`looks: ${method} failed`, "Kira couldn't take that answer."),
+					answeringFault("looks: a request failed", "Kira couldn't take that answer.", { method }),
 				),
 			)
 		},

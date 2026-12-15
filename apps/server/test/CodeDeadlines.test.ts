@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import * as Logger from "effect/Logger"
+import * as References from "effect/References"
 import { atOf, CheckfuError } from "../src/Checkfu.ts"
 import type { HostTurn } from "../src/Checkfu.ts"
 import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
@@ -70,13 +71,20 @@ const setUp = (
 	return { board, clock, ended, stopped, session, told: () => told }
 }
 
-/** Runs `work` and answers what it logged, as text. */
+/** Runs `work` and answers what it logged, as text, with the fields beside it. */
 const logsOf = (work: Effect.Effect<unknown>) => {
 	const logged: Array<string> = []
 	return Effect.as(
 		work.pipe(
 			Effect.provide(
-				Logger.layer([Logger.make(({ message }) => void logged.push(JSON.stringify(message)))]),
+				Logger.layer([
+					Logger.make(
+						({ message, fiber }) =>
+							void logged.push(
+								JSON.stringify([message, fiber.getRef(References.CurrentLogAnnotations)]),
+							),
+					),
+				]),
 			),
 		),
 		logged,

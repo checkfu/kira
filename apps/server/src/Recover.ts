@@ -6,6 +6,9 @@ import type { Cause } from "effect"
 // one session the host won't answer for must not stop the rest. Going on silently never is:
 // a failure nobody recorded is one nobody can find. So every "recover and carry on" in the
 // server is this one thing: it logs what failed and why, then answers with the fallback.
+//
+// `what` is the same words every time, so the same failure can be counted. Which session, bot or
+// run it was goes beside it as a field (`Effect.annotateLogs({ session })`), never into the words.
 
 /**
  * Carries on after `work` fails or dies: logs it under `what` (with the cause), then answers
@@ -25,8 +28,13 @@ export const recovering =
 
 /**
  * For a route's last resort: a fault of ours answers 500 with `words` and nothing else. What
- * went wrong is logged under `what`, where the operator reads. It is never sent to the browser:
+ * went wrong is logged under `what`, with the call it was, where the operator reads. It is never sent to the browser:
  * a cause can carry a query, a path or a stored value.
  */
-export const answeringFault = (what: string, words: string) =>
-	recovering(what, HttpServerResponse.jsonUnsafe({ error: words }, { status: 500 }))
+export const answeringFault =
+	(what: string, words: string, call: { readonly method?: string; readonly path?: string } = {}) =>
+	<A, E, R>(work: Effect.Effect<A, E, R>) =>
+		work.pipe(
+			recovering(what, HttpServerResponse.jsonUnsafe({ error: words }, { status: 500 })),
+			Effect.annotateLogs(call),
+		)

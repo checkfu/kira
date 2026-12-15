@@ -60,9 +60,11 @@ export const spendsOf = (
 				? checkfu.sessionSpend(session).pipe(
 						Effect.catch((error) =>
 							Effect.as(
-								Effect.logWarning(
-									`automations: what ${step.node} of ${run.id} spent could not be read: ${error.message}`,
-								),
+								Effect.logWarning("automations: what a step spent could not be read", {
+									run: run.id,
+									step: step.node,
+									why: error.message,
+								}),
 								NOTHING,
 							),
 						),
