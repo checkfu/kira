@@ -4,7 +4,7 @@ import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
 import { Value } from "@kira/board/Sql"
 import {
-	NewIssue,
+	IssueToFile,
 	Issue,
 	IssueField,
 	IssueFilter,
@@ -115,7 +115,7 @@ export class Projects extends Query.Service<Projects>()("kira/Projects", {
 }
 
 export class FileIssue extends Command.Service<FileIssue>()("kira/FileIssue", {
-	args: { issue: NewIssue.mapFields(({ id: _, ...fields }) => fields) },
+	args: { issue: IssueToFile.mapFields(({ id: _, ...fields }) => fields) },
 	success: Issue,
 	error: Failure,
 	// a sub-issue shows on its parent's page

@@ -54,7 +54,9 @@ import { SelectionBar } from "./SelectionBar.ts"
 import {
 	ChoicePicker,
 	choicePickerStyle,
+	alsoItems,
 	digitPick,
+	menuPick,
 	NEW_CHOICE,
 	newChoiceItem,
 } from "./ChoicePicker.ts"
@@ -385,26 +387,33 @@ const holds = (value: Value, choice: string) =>
 // --- update helpers ----------------------------------------------------------------------------------
 
 /**
- * A picker's choices for a field's value: "No …" first (the digit 0) whenever it can be emptied, the
+ * A picker's choices for what a record holds: "No …" first (the digit 0) whenever it can be emptied, the
  * current one checked. As an issue's own menu (Detail.core's choiceItems), "No …" is offered while
  * the field holds nothing too, ticked, so the menu says what it has; for several rows at once none
- * is ticked.
+ * is ticked. The choices of the field it offers beside its own (`Property.also`) come last.
  */
 export const pickerItems = (
 	property: Property,
-	value: Value,
+	held: (key: string) => Value,
 	bulk: number,
 	noLabel: string,
 ): ReadonlyArray<ChoicePickerItem> => [
 	...(!picksMany(property) && property.kind !== "rating" && property.empty !== undefined
-		? [{ value: NONE, label: property.empty ?? noLabel, checked: bulk <= 1 && isEmpty(value) }]
+		? [
+				{
+					value: NONE,
+					label: property.empty ?? noLabel,
+					checked: bulk <= 1 && isEmpty(held(property.key)),
+				},
+			]
 		: []),
 	...choicesOf(property).map((o) => ({
 		value: o.value,
 		label: o.label,
-		checked: holds(value, o.value),
+		checked: holds(held(property.key), o.value),
 		glyph: o.glyph,
 	})),
+	...alsoItems(property, held),
 ]
 
 const Cell = /* @__PURE__ */ Html.ref("RecordList.cell", "div")
@@ -1895,7 +1904,10 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				// keep the menu open for more choices
 				return step.evolve({ editing: model.editing, targets: model.targets })
 			}
-			const next = value === NONE ? null : choiceValue(property, value)
+			const picked = menuPick(value, NONE)
+			// a choice of the field offered beside this one sets that field, and leaves this one
+			if (picked._tag === "Also") return commitMany(picked.key, rows, () => picked.value, true)
+			const next = picked._tag === "None" ? null : choiceValue(property, picked.value)
 			return commitMany(key, rows, () => next, true)
 		}
 
@@ -2184,7 +2196,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				const value = digitPick(
 					pickerItems(
 						property,
-						shownValue(model, props, item, property.key),
+						(key) => shownValue(model, props, item, key),
 						model.targets.length,
 						"",
 					),
@@ -2381,17 +2393,13 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			editorOf(editingProperty) === "menu"
 		/** the menu hangs from the title when the row doesn't show the field (a shortcut to a hidden field) */
 		const menuOnTitle = menuOpen && !layout.cells.includes(editingProperty.key)
-		const editingValue =
-			editingItem === undefined || editingProperty === undefined
-				? null
-				: shownValue(model, props, editingItem, editingProperty.key)
 		const multi = editingProperty !== undefined && picksMany(editingProperty)
 		const bulk = model.targets.length
 		const menuItems = menuOpen
 			? [
 					...pickerItems(
 						editingProperty,
-						editingValue,
+						(key) => shownValue(model, props, editingItem, key),
 						bulk,
 						t(h, "recordList.noLabel", { label: editingProperty.label.toLowerCase() }),
 					),

@@ -161,7 +161,7 @@ import { Value } from "./Sql.ts"
 import { PlaceInList } from "./IssuePlace.ts"
 import {
 	ImportedIssue,
-	NewIssue,
+	IssueToFile,
 	Issue,
 	IssueField,
 	IssueFilter,
@@ -638,7 +638,7 @@ export class IssueGet extends Rpc.make("IssueGet", {
 }) {}
 
 export class IssueFile extends Rpc.make("IssueFile", {
-	payload: { issue: NewIssue, key: Key },
+	payload: { issue: IssueToFile, key: Key },
 	success: Issue,
 	error: Refused,
 }) {}

@@ -346,7 +346,14 @@ export const personGlyph = (person: Person) => ({
 	agent: false,
 })
 
-export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
+/**
+ * The assignee: whose the issue is. With `bots`, its menu offers the connected ones after the
+ * people: picking one gives it the work and leaves the assignee as they are.
+ */
+export const assigneeField = (
+	people: ReadonlyArray<Person>,
+	bots: ReadonlyArray<BotChoice> = [],
+): Property => ({
 	key: "assignee",
 	label: "Assignee",
 	kind: "person",
@@ -359,7 +366,20 @@ export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
 		glyph: personGlyph(person),
 		offered: isMember(person),
 	})),
+	...(bots.some((bot) => bot.connected)
+		? {
+				also: {
+					key: "delegate",
+					heading: "Bots",
+					empty: NO_BOT,
+					options: delegateField(bots).options ?? [],
+				},
+			}
+		: {}),
 })
+
+/** What an issue no bot is doing reads as. */
+const NO_BOT = "No bot"
 
 /**
  * What each of a person's bots is called where they are listed together, by id. A name no other
@@ -408,7 +428,7 @@ export const delegateField = (
 		key: "delegate",
 		label: "Delegate",
 		kind: "person",
-		empty: "No bot",
+		empty: NO_BOT,
 		emptyAs: "dash",
 		options: listed.map((bot) => {
 			const name = names.get(bot.id) ?? bot.client
@@ -508,7 +528,7 @@ export const listFields = (
 	milestones: ReadonlyArray<MilestoneListed> = [],
 ): ReadonlyArray<Property> => [
 	...issueFields,
-	assigneeField(people),
+	assigneeField(people, bots),
 	// in a list an issue with no bot shows nothing there, not a dash
 	{ ...delegateField(bots, "all"), emptyAs: "blank" },
 	labelsField(labels),

@@ -5,16 +5,17 @@ import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { NamedBotFace } from "./bots/NamedFace.ts"
 import { IssueDelegationOf } from "./Kira.ts"
+import { quiet } from "./QuietRow.ts"
 import { botChatHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// Under an issue's delegate: where the work stands, when the bot works on it in a chat of its own.
+// Under an issue's description: where the work stands, when the bot given it works on it in a chat of
+// its own. A line of its own, as its sessions and pull requests are.
 
 const styles = stylex.create({
 	line: {
 		margin: 0,
-		paddingInline: 8,
 		fontSize: font.sm,
 		color: color.muted,
 		overflowWrap: "anywhere",
@@ -57,7 +58,7 @@ export const IssueDelegateState = Html.component({
 			return h.div
 		}
 		return h.p
-			.attrs({ role: "status", ...sx(styles.line) })
+			.attrs({ role: "status", ...sx(styles.line, quiet.full) })
 			.children(
 				h.props.bot !== null &&
 					NamedBotFace(h, { key: "face", props: { bot: h.props.bot, work: state.state } }),

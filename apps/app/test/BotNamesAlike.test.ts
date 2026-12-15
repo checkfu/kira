@@ -113,11 +113,9 @@ describe("bots that share a name", () => {
 			const router = yield* Router.Router
 			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			// a bot waits behind Add until one is set
-			const add = HtmlLocator.role("button", { name: "Add a property" })
-			yield* page.expect(add).toExist()
-			yield* page.click(add)
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Delegate to a bot" }))
+			const assign = HtmlLocator.role("button", { name: "Assign" })
+			yield* page.expect(assign).toExist()
+			yield* page.click(assign)
 			yield* page.expect(choice(`Rex · connected ${fullDay(on(3))}`)).toExist()
 			yield* page.expect(choice(`Rex · connected ${fullDay(on(4))}`)).toExist()
 			yield* page.expect(choice("Claude")).toExist()
