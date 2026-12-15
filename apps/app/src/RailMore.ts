@@ -116,22 +116,22 @@ export const RailMore = Html.component({
 			key: "more",
 			open: model.open,
 			side: "bottom",
-			title: "More",
+			title: "More places",
 			onOpenChange: (open) => RailMoreMessage.ChangedOpen({ open }),
 			trigger: (sheet) =>
 				sheet
 					.trigger(
 						h.button.attrs({
 							type: "button",
-							"aria-label": "More",
-							title: "More",
+							"aria-label": "More places",
+							title: "More places",
 							"aria-current": inHere ? "page" : undefined,
 							...sx(styles.more, inHere && styles.current),
 						}),
 					)
 					.children(FrameIcon(h, "more", 16)),
 			children: [
-				h.nav.attrs({ "aria-label": "More" }).children(
+				h.nav.attrs({ "aria-label": "More places" }).children(
 					h.ul.attrs(sx(styles.list)).children(
 						rest.map((section) =>
 							row(

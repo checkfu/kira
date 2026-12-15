@@ -26,8 +26,8 @@ const InDocs = Html.component({
 		}),
 })
 
-const more = HtmlLocator.role("button", { name: "More" })
-const sheet = HtmlLocator.role("navigation", { name: "More" })
+const more = HtmlLocator.role("button", { name: "More places" })
+const sheet = HtmlLocator.role("navigation", { name: "More places" })
 
 describe("a phone's More", () => {
 	it("lists the sections the bar has no room for, then Settings and the account", async () => {
