@@ -16,7 +16,7 @@ export const EARLY_INPUT = "__editorEarlyInput"
  */
 export function catchEarlyInput() {
 	const KEY = "__editorEarlyInput"
-	const w = globalThis as unknown as Record<string, EarlyInput | undefined>
+	const w = globalThis as typeof globalThis & Record<string, EarlyInput | undefined>
 	const copyOf = (node: Node | null): HTMLElement | null => {
 		const el = node === null ? null : node.nodeType === 1 ? (node as Element) : node.parentElement
 		return el?.closest<HTMLElement>("[data-editor-static]") ?? null

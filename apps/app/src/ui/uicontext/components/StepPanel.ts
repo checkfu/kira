@@ -1577,7 +1577,7 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				if (all.length === 0) {
 					return m
 				}
-				const at = Math.max(0, all.indexOf(active))
+				const at = Math.max(0, active === undefined ? -1 : all.indexOf(active))
 				const next = all[(at + (message.key === "ArrowUp" ? -1 : 1) + all.length) % all.length]!
 				return $.evolve({ pickActive: next }).run(
 					HtmlCommand.scrollIntoView(DataOptionRef.at(next), silent, { block: "nearest" }),

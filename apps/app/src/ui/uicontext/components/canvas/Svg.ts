@@ -98,6 +98,7 @@ const len = (s: string | undefined, of: number, fallback = 0) =>
 
 export type Matrix = readonly [number, number, number, number, number, number]
 const identity: Matrix = [1, 0, 0, 1, 0, 0]
+const isMatrix = (v: ReadonlyArray<number>): v is Matrix => v.length === 6
 const times = (m: Matrix, n: Matrix): Matrix => [
 	m[0] * n[0] + m[2] * n[1],
 	m[1] * n[0] + m[3] * n[1],
@@ -126,8 +127,8 @@ export const transformOf = (s: string | undefined): Matrix => {
 		const rad = ((v[0] ?? 0) * Math.PI) / 180
 		switch (t[1]!.toLowerCase()) {
 			case "matrix":
-				if (v.length === 6) {
-					m = times(m, v as unknown as Matrix)
+				if (isMatrix(v)) {
+					m = times(m, v)
 				}
 				break
 			case "translate":

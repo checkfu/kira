@@ -549,17 +549,13 @@ export const htmlToShapes = (
 		const fills = paint(`${prefix}-${n + 1}-f`, st["background-color"])
 		const borderW = px(st["border-width"], 0) ?? 0
 		const strokes = borderW > 0 ? paint(`${prefix}-${n + 1}-s`, st["border-color"]) : []
+		const [top, right, bottom, left] = sides(st["padding"], width)
 		const padding = [
-			px(st["padding-top"], width, size),
-			px(st["padding-right"], width, size),
-			px(st["padding-bottom"], width, size),
-			px(st["padding-left"], width, size),
-		].map((p, i) => p ?? sides(st["padding"], width)[i]!) as unknown as readonly [
-			number,
-			number,
-			number,
-			number,
-		]
+			px(st["padding-top"], width, size) ?? top,
+			px(st["padding-right"], width, size) ?? right,
+			px(st["padding-bottom"], width, size) ?? bottom,
+			px(st["padding-left"], width, size) ?? left,
+		] as const
 		const radius = px(st["border-radius"]?.split(/\s+/u)[0], 0, size)
 		const effects = shadows(`${prefix}-${n + 1}`, st["box-shadow"])
 		const boxed =
@@ -632,11 +628,11 @@ export const htmlToShapes = (
 									),
 								)),
 				),
-				padding: padding.map((p) => Math.round(p + borderW)) as unknown as readonly [
-					number,
-					number,
-					number,
-					number,
+				padding: [
+					Math.round(padding[0] + borderW),
+					Math.round(padding[1] + borderW),
+					Math.round(padding[2] + borderW),
+					Math.round(padding[3] + borderW),
 				],
 				alignX: row
 					? along(justify)
