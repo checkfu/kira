@@ -250,6 +250,19 @@ export const conditionsOf = (trigger: {
 	...(trigger.conditions ?? []),
 ]
 
+/** What a trigger judges a record by: every condition, and a group of which one must hold. */
+interface Conditioned {
+	readonly fields?: Readonly<Record<string, typeof EventValue.Type>> | undefined
+	readonly conditions?: ReadonlyArray<EventCondition> | undefined
+	readonly any?: ReadonlyArray<EventCondition> | undefined
+}
+
+/** Every condition of a trigger and of its "any of these" group, to be checked as written. */
+export const allConditionsOf = (trigger: Conditioned): ReadonlyArray<EventCondition> => [
+	...conditionsOf(trigger),
+	...(trigger.any ?? []),
+]
+
 /** A record's row as an event trigger reads it: each field's text, number or nothing. */
 export type EventRow = Readonly<Record<string, string | number | null>>
 
@@ -272,6 +285,29 @@ export const holds = (
 	condition: EventCondition,
 	was?: EventRow,
 ): boolean => holdsCondition(record, condition, was)
+
+/**
+ * Whether a record, as it is after a change, holds what a trigger asks: every one of its conditions,
+ * and, when it names an "any of these" group, at least one of that group.
+ */
+export const holdsAll = (
+	trigger: Conditioned,
+	record: EventRow | undefined,
+	was?: EventRow,
+): boolean =>
+	conditionsOf(trigger).every((condition) => holds(record, condition, was)) &&
+	(trigger.any === undefined ||
+		trigger.any.length === 0 ||
+		trigger.any.some((condition) => holds(record, condition, was)))
+
+/** The trigger's conditions that a stored record can answer, leaving what a change or an event says. */
+const ofRecordOnly = (
+	trigger: Conditioned,
+	says: (field: string) => boolean,
+): Pick<Conditioned, "conditions" | "any"> => ({
+	conditions: conditionsOf(trigger).filter(({ field }) => !says(field)),
+	any: (trigger.any ?? []).filter(({ field }) => !says(field)),
+})
 
 /**
  * Whether a change of this field ("created" for a record being made) is one that starts its run.
@@ -318,6 +354,8 @@ export const Trigger = Schema.Union([
 		conditions: Schema.optional(
 			Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST)),
 		),
+		/** "Any of these": with it, one of these must hold besides every condition above. */
+		any: Schema.optional(Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST))),
 	}),
 	/**
 	 * A queue: the records a lake view's filters match. It is asked again at most once a minute
@@ -343,6 +381,8 @@ export const Trigger = Schema.Union([
 		conditions: Schema.optional(
 			Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST)),
 		),
+		/** "Any of these": with it, one of these must hold besides every condition above. */
+		any: Schema.optional(Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST))),
 	}),
 	/** A webhook: an address holding a long random secret. */
 	Schema.Struct({ kind: Schema.Literal("webhook") }),
@@ -471,7 +511,7 @@ export const NO_APPS =
 const eventProblems = (
 	trigger: Pick<
 		Extract<Trigger, { readonly kind: "event" }>,
-		"on" | "when" | "fields" | "conditions"
+		"on" | "when" | "fields" | "conditions" | "any"
 	>,
 	checking: Checking,
 	/** a date's trigger is not a change: nothing says what a record was or who made it */
@@ -499,7 +539,7 @@ const eventProblems = (
 			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(noun)} has.`)
 		}
 	}
-	for (const condition of conditionsOf(trigger)) {
+	for (const condition of allConditionsOf(trigger)) {
 		const { field } = condition
 		const operator = operatorOf(condition)
 		const words = OPERATOR_WORDS[operator]
@@ -588,10 +628,10 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		})
 	}
 	if (definition.trigger.kind === "date") {
-		const { on, conditions } = definition.trigger
+		const { on, conditions, any } = definition.trigger
 		problems.push(
 			...dateProblems(definition.trigger).map((why) => ({ step: null, why })),
-			...eventProblems({ on, conditions }, checking, true),
+			...eventProblems({ on, conditions, any }, checking, true),
 		)
 	}
 	if (definition.bot === "") {
@@ -2348,8 +2388,9 @@ export const makeAutomations = (
 		const { table, type, came, about } = EVENT_RECORDS[trigger.on]
 		// a record in its table cannot say what it was, who changed it or what happened to it: those
 		// are left to a real run
-		const conditions = conditionsOf(trigger).filter(
-			({ field }) => !aboutChange(field) && about?.includes(field) !== true,
+		const asked = ofRecordOnly(
+			trigger,
+			(field) => aboutChange(field) || about?.includes(field) === true,
 		)
 		// a date's try is given a record that has the date
 		const dateOf = trigger.kind === "date" ? trigger.field : null
@@ -2361,7 +2402,7 @@ export const makeAutomations = (
 			(each) =>
 				isOn(trigger.on, each) &&
 				(dateOf === null || (each[dateOf] ?? null) !== null) &&
-				conditions.every((condition) => holds(each, condition)) &&
+				holdsAll(asked, each) &&
 				// a direct conversation is no sample either
 				heardOf(type, String(each["id"])),
 		)
@@ -2388,11 +2429,11 @@ export const makeAutomations = (
 		if (
 			(trigger.kind !== "event" && trigger.kind !== "date") ||
 			trigger.on !== "issue" ||
-			trigger.conditions === undefined
+			(trigger.conditions === undefined && trigger.any === undefined)
 		) {
 			return definition
 		}
-		const conditions = trigger.conditions.map((condition) => {
+		const named = (condition: EventCondition): EventCondition => {
 			if (condition.field !== "labels") {
 				return condition
 			}
@@ -2403,8 +2444,15 @@ export const makeAutomations = (
 				return { field: condition.field, hasNot: labelIdOf(condition.hasNot) ?? condition.hasNot }
 			}
 			return condition
-		})
-		return { ...definition, trigger: { ...trigger, conditions } }
+		}
+		return {
+			...definition,
+			trigger: {
+				...trigger,
+				...(trigger.conditions === undefined ? {} : { conditions: trigger.conditions.map(named) }),
+				...(trigger.any === undefined ? {} : { any: trigger.any.map(named) }),
+			},
+		}
 	}
 	/**
 	 * A run ends: when, how, and that it has. Every way a run ends comes through here, inside its
@@ -2771,24 +2819,23 @@ export const makeAutomations = (
 				if (!isOn(trigger.on, record) || !startsOn(trigger.when, line.field)) {
 					return []
 				}
-				const conditions = conditionsOf(trigger)
 				// the record as it is, with who made the change; and as it was, by rebuilding the one
 				// field the change line says it was
 				const facts = { ...record, by: line.actor.by, by_kind: line.actor.kind }
 				const was = { ...facts, [line.field]: asKept(line.was) }
-				if (!conditions.every((condition) => holds(facts, condition, was))) {
+				if (!holdsAll(trigger, facts, was)) {
 					return []
 				}
 				// a change of the field it waits on starts it only when that change makes it hold: a
 				// label taken off an issue that keeps the one asked for is no new reason to run. What
 				// held before is judged on the record, not on what it was before that.
-				const ofRecord = conditions.filter((condition) => !aboutChange(condition.field))
+				const ofRecord = ofRecordOnly(trigger, aboutChange)
 				if (
 					trigger.when?.kind === "changed" &&
 					trigger.when.field === line.field &&
-					ofRecord.some((condition) => condition.field === line.field)
+					allConditionsOf(ofRecord).some((condition) => condition.field === line.field)
 				) {
-					if (ofRecord.every((condition) => holds(was, condition))) {
+					if (holdsAll(ofRecord, was)) {
 						return []
 					}
 				}
@@ -2841,7 +2888,7 @@ export const makeAutomations = (
 			return listening.flatMap(({ id, trigger }) =>
 				isOn(trigger.on, record) &&
 				(trigger.project === undefined || isIn(place.type, place.record, trigger.project)) &&
-				conditionsOf(trigger).every((condition) => holds(facts, condition))
+				holdsAll(trigger, facts)
 					? [
 							admit(
 								id,
@@ -2972,7 +3019,6 @@ export const makeAutomations = (
 				return []
 			}
 			return dated().flatMap(({ id, trigger, looked }) => {
-				const conditions = conditionsOf(trigger)
 				const admitted: Array<Admitted> = []
 				// looked all the way to now, unless it stops at the cap
 				let upToHere = now
@@ -2981,7 +3027,7 @@ export const makeAutomations = (
 						continue
 					}
 					const record = rowOf(trigger.on, come.id)
-					if (!conditions.every((condition) => holds(record, condition))) {
+					if (!holdsAll(trigger, record)) {
 						continue
 					}
 					const key = dateKey(trigger, come)

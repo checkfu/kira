@@ -13,7 +13,15 @@ import {
 	eventPicked,
 	fieldChoices,
 } from "./AutomationEventPick.ts"
-import type { Form, FormCondition, FormEdit, FormKind, FormStep, Within } from "./AutomationForm.ts"
+import type {
+	Form,
+	FormCondition,
+	FormEdit,
+	FormKind,
+	FormStep,
+	FormTrigger,
+	Within,
+} from "./AutomationForm.ts"
 import {
 	ADDABLE,
 	cronAt,
@@ -211,14 +219,19 @@ const options = <M>(
 			.children(words),
 	)
 
+/** Which list of conditions an edit is of: the ones that all hold, or the "Any of these" group. */
+type Group = { readonly group?: "any" }
+
 const conditionValue = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
 	condition: FormCondition,
 	at: number,
+	group: Group,
+	name: string,
 ): View.Content<M> => {
 	const set = (value: string) =>
-		options_.edit({ _tag: "SetCondition", index: at, field: "value", value })
+		options_.edit({ _tag: "SetCondition", ...group, index: at, field: "value", value })
 	if (!takesValue(condition.op)) {
 		// "is empty" compares with nothing: no value to type
 		return h.span.attrs({ hidden: "" })
@@ -227,7 +240,7 @@ const conditionValue = <M>(
 		const picked = String(condition.value ?? "")
 		const known = options_.labels.filter((label) => !label.archived || label.id === picked)
 		return Select(h, { style: styles.fit })
-			.attrs({ "aria-label": `Label for condition ${at + 1}` })
+			.attrs({ "aria-label": `Label for ${name} ${at + 1}` })
 			.on("change", ({ value }) => set(value))
 			.children(
 				h.option
@@ -243,7 +256,7 @@ const conditionValue = <M>(
 	}
 	if (typeof condition.value === "boolean") {
 		return Select(h, { style: styles.fit })
-			.attrs({ "aria-label": `Value for condition ${at + 1}` })
+			.attrs({ "aria-label": `Value for ${name} ${at + 1}` })
 			.on("change", ({ value }) => set(value))
 			.children(
 				options(
@@ -258,11 +271,70 @@ const conditionValue = <M>(
 	}
 	return Input(h, { style: styles.grow })
 		.attrs({
-			"aria-label": `Value for condition ${at + 1}`,
+			"aria-label": `Value for ${name} ${at + 1}`,
 			placeholder: condition.op === "in" ? "one, two, three" : "empty",
 		})
 		.value(condition.value === null ? "" : String(condition.value))
 		.on("input", ({ value }) => set(value))
+}
+
+/** A list of conditions, each its field, how it compares and what with: the ones that all hold, or the "Any of these" group. */
+const conditionList = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	trigger: FormTrigger,
+	conditions: ReadonlyArray<FormCondition>,
+	group: Group,
+): View.Content<M> => {
+	const name = group.group === "any" ? "any-of condition" : "condition"
+	return h.ul
+		.attrs({
+			"aria-label": group.group === "any" ? "Any of these" : "Only if",
+			...sx(styles.conditions),
+		})
+		.children(
+			conditions.map((condition, at) =>
+				h.li
+					.key(String(at))
+					.attrs(sx(styles.condition))
+					.children(
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": `Field for ${name} ${at + 1}` })
+							.on("change", ({ value }) =>
+								options_.edit({ _tag: "SetCondition", ...group, index: at, field: "field", value }),
+							)
+							.children(
+								options(
+									h,
+									[
+										...(fieldsOf(trigger.on).includes(condition.field)
+											? []
+											: [
+													[
+														condition.field,
+														condition.field === "" ? "Pick a field" : condition.field,
+													] as const,
+												]),
+										...fieldsOf(trigger.on).map((field) => [field, `its ${field}`] as const),
+									],
+									condition.field,
+								),
+							),
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": `How ${name} ${at + 1} compares` })
+							.on("change", ({ value }) =>
+								options_.edit({ _tag: "SetCondition", ...group, index: at, field: "op", value }),
+							)
+							.children(options(h, opsFor(condition.field, condition.op), condition.op)),
+						conditionValue(h, options_, condition, at, group, name),
+						iconButton(h, {
+							label: `Remove ${name} ${at + 1}`,
+							icon: "trash",
+							press: options_.edit({ _tag: "RemoveCondition", ...group, index: at }),
+						}),
+					),
+			),
+		)
 }
 
 /** The time zone of the person at the screen. */
@@ -419,54 +491,24 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				.children(trigger.kind === "date" ? "Only if, by then:" : "Only if, after the change:"),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.conditions.length > 0 &&
-			h.ul.attrs({ "aria-label": "Only if", ...sx(styles.conditions) }).children(
-				trigger.conditions.map((condition, at) =>
-					h.li
-						.key(String(at))
-						.attrs(sx(styles.condition))
-						.children(
-							Select(h, { style: styles.fit })
-								.attrs({ "aria-label": `Field for condition ${at + 1}` })
-								.on("change", ({ value }) =>
-									options_.edit({ _tag: "SetCondition", index: at, field: "field", value }),
-								)
-								.children(
-									options(
-										h,
-										[
-											...(fieldsOf(trigger.on).includes(condition.field)
-												? []
-												: [
-														[
-															condition.field,
-															condition.field === "" ? "Pick a field" : condition.field,
-														] as const,
-													]),
-											...fieldsOf(trigger.on).map((field) => [field, `its ${field}`] as const),
-										],
-										condition.field,
-									),
-								),
-							Select(h, { style: styles.fit })
-								.attrs({ "aria-label": `How condition ${at + 1} compares` })
-								.on("change", ({ value }) =>
-									options_.edit({ _tag: "SetCondition", index: at, field: "op", value }),
-								)
-								.children(options(h, opsFor(condition.field, condition.op), condition.op)),
-							conditionValue(h, options_, condition, at),
-							iconButton(h, {
-								label: `Remove condition ${at + 1}`,
-								icon: "trash",
-								press: options_.edit({ _tag: "RemoveCondition", index: at }),
-							}),
-						),
-				),
-			),
+			conditionList(h, options_, trigger, trigger.conditions, {}),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			h.div.attrs(sx(styles.row)).children(
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", options_.edit({ _tag: "AddCondition" }))
 					.children(trigger.conditions.length === 0 ? "Only if…" : "And only if…"),
+			),
+		(trigger.kind === "event" || trigger.kind === "date") &&
+			trigger.any.length > 0 &&
+			h.p.attrs(sx(styles.note)).children("And one of these:"),
+		(trigger.kind === "event" || trigger.kind === "date") &&
+			trigger.any.length > 0 &&
+			conditionList(h, options_, trigger, trigger.any, { group: "any" }),
+		(trigger.kind === "event" || trigger.kind === "date") &&
+			h.div.attrs(sx(styles.row)).children(
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", options_.edit({ _tag: "AddCondition", group: "any" }))
+					.children(trigger.any.length === 0 ? "Any of these…" : "Or this…"),
 			),
 		trigger.kind === "webhook" &&
 			h.p
