@@ -540,7 +540,7 @@ describe("A hosted session's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Start a new session" }))
 				.toHaveAttribute("href", "/code")
-			yield* page.expect(HtmlLocator.role("textbox", { name: "Message the agent" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Message the agent" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
@@ -1061,6 +1061,88 @@ describe("which turns a bot asked for", () => {
 		)
 	})
 
+	it("names its files with @: those its agent changed, a folder at a time, and those with the words", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const entry = (kind: "file" | "folder", path: string) => ({
+			kind,
+			name: path.slice(path.lastIndexOf("/") + 1),
+			path,
+			size: null,
+		})
+		const folders = new Map([
+			["/workspace", [entry("folder", "/workspace/src"), entry("file", "/workspace/README.md")]],
+			["/workspace/src", [entry("file", "/workspace/src/app.ts")]],
+		])
+		const searched: Array<string> = []
+		const reads = Layer.mergeAll(
+			HostWork.toLayer(
+				Effect.succeed(() =>
+					Effect.succeed({
+						files: [
+							{ path: "/workspace/src/login.ts", kind: "changed" as const, lines: null },
+							{ path: "/workspace/src/old.ts", kind: "removed" as const, lines: null },
+						],
+						more: 0,
+					}),
+				),
+			),
+			FolderOf.toLayer(
+				Effect.succeed(({ path }) =>
+					Effect.succeed({
+						entries: folders.get(path) ?? [],
+						next: null,
+						hidden: 0,
+						saved: true,
+					}),
+				),
+			),
+			FoundIn.toLayer(
+				Effect.succeed(({ query }) =>
+					Effect.sync(() => {
+						searched.push(query)
+						return {
+							matches: [{ path: "/workspace/lib/session.ts", line: 3, text: "  const token = 1" }],
+							truncated: false,
+						}
+					}),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* TestHost.settle
+			const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+			const option = (name: RegExp) => HtmlLocator.role("option", { name })
+			yield* page.type(box, "Look at @")
+			yield* TestHost.settle
+			yield* page.expect(option(/^src\/login\.ts/u)).toExist()
+			yield* page.expect(option(/^README\.md/u)).toExist()
+			yield* page.expect(option(/old\.ts/u)).toBeAbsent()
+			// a folder picked is still being named: what is in it comes next
+			yield* page.type(box, "Look at @sr")
+			yield* TestHost.settle
+			yield* page.keydown(box, "ArrowDown")
+			yield* page.keydown(box, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(box).toHaveValue("Look at @src/")
+			yield* page.expect(option(/^README\.md/u)).toBeAbsent()
+			yield* page.type(box, "Look at @src/ap")
+			yield* TestHost.settle
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(box).toHaveValue("Look at /workspace/src/app.ts ")
+			// the words a file holds find it too
+			yield* page.type(box, "Look at @token")
+			yield* TestHost.settle
+			yield* page.expect(option(/^lib\/session\.ts/u)).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, reads, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+		// one or two letters, and a path, are not searched for inside files
+		assert.deepStrictEqual(searched, ["token"])
+	})
+
 	it("opens its saved files or its commands beside the conversation in place of its changes, one panel at a time, for a hosted session only", async () => {
 		const { layer } = hosted(BEA, false, "running")
 		const reads = Layer.mergeAll(
@@ -1470,7 +1552,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			// the box says whose session it is, and nothing of answering: that is not theirs to do
 			yield* page.expect(Locator.text("Allow or deny what it asks")).toBeAbsent()
 			yield* page
-				.expect(HtmlLocator.role("textbox", { name: "Message the agent" }))
+				.expect(HtmlLocator.role("combobox", { name: "Message the agent" }))
 				.toHaveAttribute("placeholder", "")
 			assert.deepStrictEqual(answers, [])
 		}).pipe(
@@ -2433,7 +2515,7 @@ describe("a message that could not be sent", () => {
 	it("stays in the field with why, and goes once a send is taken", async () => {
 		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
 		const { client } = rested()
-		const field = HtmlLocator.role("textbox", { name: "Message the agent" })
+		const field = HtmlLocator.role("combobox", { name: "Message the agent" })
 		// refused the first time (the connection dropped), taken the second
 		let asked = 0
 		const sends = SendCode.toLayer(
@@ -2478,7 +2560,7 @@ describe("a message sent while the agent works", () => {
 		)
 		return { posted, layer }
 	}
-	const field = HtmlLocator.role("textbox", { name: "Message the agent" })
+	const field = HtmlLocator.role("combobox", { name: "Message the agent" })
 	/** A feed of a turn begun and not over: the agent works. */
 	const working = () =>
 		serving([
@@ -2619,7 +2701,7 @@ describe("pictures with a message to its running agent", () => {
 	it("go with the words, or alone, and are let go of once the message is taken", async () => {
 		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
 		const { client } = rested()
-		const field = HtmlLocator.role("textbox", { name: "Message the agent" })
+		const field = HtmlLocator.role("combobox", { name: "Message the agent" })
 		const posted: Array<{ readonly text: string | null; readonly files: ReadonlyArray<string> }> =
 			[]
 		const sends = SendCode.toLayer(
@@ -2658,7 +2740,7 @@ describe("pictures with a message to its running agent", () => {
 	it("are sent to the server as the bot chat sends them; words alone as before", async () => {
 		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
 		const { client } = rested()
-		const field = HtmlLocator.role("textbox", { name: "Message the agent" })
+		const field = HtmlLocator.role("combobox", { name: "Message the agent" })
 		const bodies: Array<unknown> = []
 		// the server as the page's sends meet it: each message's body kept, each taken
 		const server = HttpClient.make((request) =>

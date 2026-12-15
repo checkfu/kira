@@ -220,6 +220,37 @@ describe("A session on a machine, on the session page", () => {
 		}
 	})
 
+	it("names the files its work changed with @", async () => {
+		const { layer } = onStudio(
+			BEA,
+			(board) => {
+				standing("idle")(board)
+				board.code.worked(
+					"code_one",
+					{
+						files: [
+							{ path: "src/login.ts", kind: "changed", lines: null },
+							{ path: "src/gone.ts", kind: "removed", lines: null },
+						],
+						more: 0,
+					},
+					person(BEA, 5),
+				)
+			},
+			true,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+			yield* page.type(box, "Test @log")
+			yield* page.expect(HtmlLocator.role("option", { name: /src\/login\.ts/u })).toExist()
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(box).toHaveValue("Test src/login.ts ")
+			yield* page.type(box, "Test @gone")
+			yield* page.expect(HtmlLocator.role("option", { name: /gone/u })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("takes messages for its agent from its owner, says when one waits for it to rest, and why one was not sent", async () => {
 		const { layer } = onStudio(BEA, standing("working"), true)
 		const said: Array<string> = []
@@ -233,7 +264,7 @@ describe("A session on a machine, on the session page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			const box = HtmlLocator.role("textbox", { name: "Message the agent" })
+			const box = HtmlLocator.role("combobox", { name: "Message the agent" })
 			yield* page.type(box, "and the logout one")
 			yield* page.keydown(box, "Enter")
 			yield* page
@@ -254,7 +285,7 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("takes no message while its agent waits on an answer, while its machine is away, or from a teammate", async () => {
-		const box = HtmlLocator.role("textbox", { name: "Message the agent" })
+		const box = HtmlLocator.role("combobox", { name: "Message the agent" })
 		const asks = onStudio(BEA, running, true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})

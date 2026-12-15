@@ -14,7 +14,7 @@ import { color, corner, elevation, font, space } from "./tokens.stylex.ts"
 // words; rows of one group stand together under its name. Whoever owns the field hears its keys.
 
 /** The marks a thing that is not a person is drawn with. */
-export const NameIcon = /* @__PURE__ */ Schema.Literals(["issues", "cube", "doc"])
+export const NameIcon = /* @__PURE__ */ Schema.Literals(["issues", "cube", "doc", "folder"])
 export type NameIcon = typeof NameIcon.Type
 
 /** One thing offered: who or what it is, and the words that take the place of what was typed. */

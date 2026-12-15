@@ -5,7 +5,7 @@ import type { Actor } from "./domain/Actor.ts"
 // "@query" being typed at the caret, offer matches, put a picked name in, and read back who a text
 // mentions and where, so a view can draw each mention as a chip.
 
-const NAMING_BEFORE_CARET = /(?:^|\s)([@#])([\p{L}\p{N}_.-]*)$/u
+const NAMING_BEFORE_CARET = /(?:^|\s)([@#])([\p{L}\p{N}_./-]*)$/u
 
 /** A name being typed: the mark it began with, the letters after it, and where the mark stands. */
 export interface Naming {
@@ -23,11 +23,14 @@ export const namingAt = (draft: string, caret?: number | null): Naming | null =>
 		: { mark: mark === "#" ? "#" : "@", query, from: before.length - query.length - 1 }
 }
 
-/** The draft with what is being typed at the caret replaced by `text` and a space, and the caret after it. */
+/**
+ * The draft with what is being typed at the caret replaced by `text` and a space, and the caret
+ * after it. A text that ends in "/" is a folder: no space, so what is in it is named next.
+ */
 export const insertNamed = (draft: string, caret: number | null | undefined, text: string) => {
 	const at = Math.min(caret ?? draft.length, draft.length)
 	const naming = namingAt(draft, at)
-	const before = `${draft.slice(0, naming?.from ?? at)}${text} `
+	const before = `${draft.slice(0, naming?.from ?? at)}${text}${text.endsWith("/") ? "" : " "}`
 	const after = draft.slice(at)
 	return { text: before + (after.startsWith(" ") ? after.slice(1) : after), caret: before.length }
 }
