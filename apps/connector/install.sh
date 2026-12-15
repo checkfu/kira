@@ -58,7 +58,8 @@ from_copy() {
   else
     git clone -q --depth 1 https://github.com/checkfu/kira "$copy" || fail "could not copy the repository"
   fi
-  (cd "$copy" && bun install --frozen-lockfile >/dev/null) || fail "could not install what the connector needs"
+  # what the connector needs, not all of Kira
+  (cd "$copy" && bun install --frozen-lockfile --ignore-scripts --filter @kira/connector --omit dev >/dev/null) || fail "could not install what the connector needs"
   printf '#!/bin/sh\nexec bun "%s/apps/connector/src/main.ts" "$@"\n' "$copy" > "$tmp/kira-connector"
   put "$tmp/kira-connector"
 }

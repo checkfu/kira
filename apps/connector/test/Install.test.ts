@@ -159,7 +159,7 @@ describe("installing the connector", () => {
 			assert.isTrue(done, said)
 			assert.include(
 				mine.called(),
-				`git clone -q --depth 1 https://github.com/checkfu/kira ${mine.home}/.kira/connector\nbun install --frozen-lockfile\n`,
+				`git clone -q --depth 1 https://github.com/checkfu/kira ${mine.home}/.kira/connector\nbun install --frozen-lockfile --ignore-scripts --filter @kira/connector --omit dev\n`,
 			)
 			// and what is typed after it reaches the connector as it was typed
 			assert.include(
