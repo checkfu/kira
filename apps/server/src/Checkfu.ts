@@ -40,6 +40,7 @@ import { serversOf, toolsetsOf } from "./AgentConnections.ts"
 import type { AgentConnection } from "./AgentConnections.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { Spend } from "./AutomationSpend.ts"
+import type { TurnCost } from "@kira/board/Costs"
 import { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "./HostWork.ts"
 
 /**
@@ -904,6 +905,14 @@ const RequestSpent = Schema.Struct({
 	cost: Schema.Struct({ micro_usd: Schema.NullOr(Schema.Finite) }),
 })
 
+/** A model request's receipt: its turn, when it was sent and settled (null while it still goes), and its price if it has one. */
+const Receipt = Schema.Struct({
+	turn: Schema.Int,
+	started_at: Schema.String,
+	settled_at: Schema.NullOr(Schema.String),
+	cost: Schema.Struct({ micro_usd: Schema.NullOr(Schema.Finite) }),
+})
+
 /** How a hosted session's turn stands, and its agent's latest reply, as the host last said. */
 /** A status that says the run rests on its person's yes: at rest, stopped for a tool to be allowed. */
 const restsOnAYes = (status: typeof StoredEvent.Type | undefined): boolean =>
@@ -1658,6 +1667,55 @@ export const makeCheckfu = (
 					() => Effect.succeed([]),
 				),
 			)
+
+		/**
+		 * What each turn of a session cost, oldest first, from the host's receipts: all of its turns, or
+		 * those from `from` on. A request with no price is counted as one, never given a rate, and so is
+		 * one that has not settled. A session the host does not have fails with its 404.
+		 */
+		const turnCosts = (
+			session: string,
+			from: number | null,
+		): Effect.Effect<ReadonlyArray<TurnCost>, CheckfuError> =>
+			Effect.gen(function* () {
+				const turns = new Map<number, TurnCost>()
+				let page: string | null = null
+				let pages = 0
+				let older = false
+				do {
+					pages += 1
+					const request = HttpClientRequest.get(`/v1/sessions/${session}/usage/requests`).pipe(
+						HttpClientRequest.setUrlParams({ order: "desc", limit: "100" }),
+						page === null ? (r) => r : HttpClientRequest.setUrlParam("page", page),
+					)
+					const receipts: {
+						readonly data: ReadonlyArray<typeof Receipt.Type>
+						readonly next_page: string | null
+					} = yield* json(Page(Receipt), request)
+					for (const { turn, started_at, settled_at, cost } of receipts.data) {
+						if (from !== null && turn < from) {
+							older = true
+						} else {
+							const sum = turns.get(turn)
+							turns.set(turn, {
+								turn,
+								micros:
+									cost.micro_usd === null
+										? (sum?.micros ?? null)
+										: (sum?.micros ?? 0) + Math.round(cost.micro_usd),
+								unpriced: (sum?.unpriced ?? 0) + (cost.micro_usd === null ? 1 : 0),
+								at: Math.max(sum?.at ?? 0, Date.parse(settled_at ?? started_at)),
+							})
+						}
+					}
+					page = receipts.next_page
+				} while (page !== null && !older && pages < PAGES_MOST)
+				const read = [...turns.values()].toSorted((one, other) => one.turn - other.turn)
+				// more than is read at once: the oldest turn read came to at least this
+				return page === null || older
+					? read
+					: read.map((turn, at) => (at === 0 ? { ...turn, unpriced: turn.unpriced + 1 } : turn))
+			})
 
 		/**
 		 * What a session spent on its model, as the host priced each request. Where it had no price
@@ -2530,6 +2588,7 @@ export const makeCheckfu = (
 			carryOn,
 			used,
 			sessionSpend,
+			turnCosts,
 			actAnswers,
 			calls,
 			message: (

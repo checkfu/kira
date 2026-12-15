@@ -62,6 +62,7 @@ type Checkfu = Pick<
 	| "outputHistory"
 	| "fileBytes"
 	| "used"
+	| "turnCosts"
 	| "asks"
 	| "confirm"
 	| "workspaceFile"

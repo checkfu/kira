@@ -7,11 +7,13 @@ import { enterKept, KeepEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
+import { costWhy, costWords } from "./CostWords.ts"
 import { factLook } from "./HeaderFacts.ts"
 import {
 	HOSTED_SLOTS,
 	isAsleep,
 	isLive,
+	runIn,
 	standingIn,
 	startFailedWords,
 } from "@kira/board/CodeSessions"
@@ -1450,6 +1452,16 @@ export const CodeSessionPage = Html.component({
 				})
 			/** what its machine is at for its owner, or did and this page doesn't show yet */
 			const onItsMachine = landingBy(model.action)
+			// on a machine nothing prices it; one at work for the first time has nothing to say yet
+			const cost =
+				card === undefined ||
+				onMachine ||
+				detail === undefined ||
+				runIn(card.life) === null ||
+				(detail.cost?._tag === "NotKnown" &&
+					(card.life._tag === "Started" || card.life._tag === "Working"))
+					? null
+					: detail.cost
 			const step = nextStep(
 				landing,
 				{
@@ -1627,6 +1639,14 @@ export const CodeSessionPage = Html.component({
 								card.mode === "plans_first" &&
 								!ended &&
 								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "target", 12), "Planning"),
+							// what it cost so far, once a turn of it has ended: its first one has no price yet
+							cost !== null &&
+								h.span
+									.attrs({
+										title: costWhy(cost) ?? "What its model requests cost so far",
+										...sx(...factLook()),
+									})
+									.children(`Cost ${costWords(cost)}`),
 							// said only when it asks: a session that doesn't looks as every one did before
 							card !== undefined &&
 								card.asks !== "never" &&

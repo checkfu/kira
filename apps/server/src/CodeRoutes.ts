@@ -17,6 +17,7 @@ import { CheckfuError, feedBody, hostSaid, passedOn } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
 import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
+import { keepCosts } from "./SessionCosts.ts"
 import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
 import type { pullFromHost } from "./PullFromHost.ts"
@@ -90,6 +91,7 @@ type Checkfu = Pick<
 	| "answerQuestion"
 	| "restoreTools"
 	| "limitTools"
+	| "turnCosts"
 >
 
 // pictures only once its agent is running: a session's first words go with its start, as text
@@ -191,6 +193,8 @@ export const keepingEnd =
 		told: Effect.Effect<void> = Effect.void,
 		/** the session's agent came to rest, by the host's word: what waits for it can go */
 		atRest: (id: string) => Effect.Effect<void> = () => Effect.void,
+		/** its turn ended, or stopped to ask its person: what it cost so far can be read */
+		stopped: (id: string) => Effect.Effect<void> = () => Effect.void,
 	) =>
 	<E extends { readonly _tag: string }, R>(id: string, feed: Stream.Stream<CodeFeedItem, E, R>) => {
 		// the host's word that the run is over: it finished; a run the host no longer has failed
@@ -222,7 +226,10 @@ export const keepingEnd =
 								: Effect.andThen(
 										Effect.sync(() => stand(board, id, standing, at)),
 										told,
-									).pipe(Effect.andThen(standing === "idle" ? atRest(id) : Effect.void)),
+									).pipe(
+										Effect.andThen(standing === "working" ? Effect.void : stopped(id)),
+										Effect.andThen(standing === "idle" ? atRest(id) : Effect.void),
+									),
 						)
 			}),
 			Stream.tapError((error) => (isGone(error) ? ended("failed") : Effect.void)),
@@ -261,7 +268,18 @@ export const makeCodeRoutes = (
 				Effect.logWarning("Code: a waiting message was not sent", cause),
 			),
 		)
-	const kept = keepingEnd(board, told, atRest)
+	/** A turn of a session ended, or stopped to ask: what it cost is kept, and its page reads it. */
+	const stopped = (id: string) =>
+		Effect.suspend(() => {
+			const session = board.code.get(id)
+			const run = session === undefined ? null : runIn(session.life)
+			return run === null
+				? Effect.void
+				: Effect.flatMap(keepCosts(checkfu, board, id, run), (changed) =>
+						changed ? told : Effect.void,
+					)
+		})
+	const kept = keepingEnd(board, told, atRest, stopped)
 	/** The member calling: the gate named them, and the board knows them. */
 	const caller = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
