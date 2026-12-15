@@ -20,6 +20,7 @@ import { DatePicker, datePickerTrigger } from "./ui/uicontext/components/DatePic
 import type { Day } from "@kira/board/Values"
 import { dayLabel, todayIso } from "./Dates.ts"
 import { dayFromIso, dayToIso } from "./Project.ts"
+import { record } from "./RecordPage.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -81,13 +82,19 @@ export interface PickerRow<K extends string> {
 	readonly tip?: string
 	/** what its open menu says, dim, while it has no choices at all and nothing is typed */
 	readonly nothing?: string
+	/** the icon its trigger shows for a value, where that is not the value's own mark (a project's) */
+	readonly icon?: FrameIconName
+	/** the heading it stands under in rows, apart from the others: "Labels". Left out, with the rest */
+	readonly under?: string
 }
 
 // a record's page too narrow for a column of properties: they read as chips, in a wrapping line
 const NARROW_PAGE = "@container page (max-width: 759px)"
 
 const styles = stylex.create({
-	pills: { display: "flex", flexWrap: "wrap", gap: space.xs, minWidth: 0 },
+	pills: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.xs, minWidth: 0 },
+	// the + after the pills, set off from the last of them and wrapping with them
+	more: { marginInlineStart: space.xs },
 	chips: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
 	rows: {
 		display: "flex",
@@ -96,6 +103,10 @@ const styles = stylex.create({
 		alignItems: { default: "stretch", [NARROW_PAGE]: "center" },
 		gap: { default: 0, [NARROW_PAGE]: 6 },
 	},
+	// a property under a heading of its own; a narrow page's chips stay one wrapping line, with
+	// no heading among them
+	under: { display: { default: "block", [NARROW_PAGE]: "contents" }, marginBlockStart: 28 },
+	heading: { display: { default: "block", [NARROW_PAGE]: "none" } },
 	button: {
 		display: "inline-flex",
 		alignItems: "center",
@@ -129,6 +140,8 @@ const styles = stylex.create({
 		textAlign: "start",
 		fontSize: text.base,
 	},
+	// pills on more than one line make their row as tall as they need
+	pillRow: { height: "auto", minHeight: { default: 32, [NARROW_PAGE]: 28 }, paddingBlock: 4 },
 	/** a fact among the triggers: drawn as one, but nothing opens from it */
 	fact: { cursor: "default", backgroundColor: "transparent" },
 	// a property's words keep to one line, so a long one (a parent's title) ends in an ellipsis
@@ -368,7 +381,15 @@ export const PropertyPickers = <K extends string, M>(
 				})
 				const content = [
 					pills.length > 0
-						? h.span.attrs(sx(styles.pills)).children(...pills.map((each) => Pill(h, each)))
+						? h.span.attrs(sx(styles.pills)).children(
+								...pills.map((each) => Pill(h, each)),
+								// the trigger takes another as well as showing these
+								look === "rows" &&
+									!reads &&
+									h.span
+										.attrs(sx(styles.empty, styles.icon, styles.more))
+										.children(FrameIcon(h, "plus", 14)),
+							)
 						: false,
 					pills.length === 0 &&
 						(option?.glyph === undefined
@@ -383,7 +404,9 @@ export const PropertyPickers = <K extends string, M>(
 												.attrs(sx(styles.empty, styles.icon))
 												.children(FrameIcon(h, row.unset.name, 14))
 										: h.span.attrs(sx(styles.empty)).children("---")
-							: GlyphView(h, option.glyph, 14)),
+							: row.icon === undefined
+								? GlyphView(h, option.glyph, 14)
+								: h.span.attrs(sx(styles.icon)).children(FrameIcon(h, row.icon, 14))),
 					// the whole of the words on hover, for when they end in an ellipsis
 					pills.length === 0 &&
 						h.span
@@ -402,13 +425,17 @@ export const PropertyPickers = <K extends string, M>(
 					row.lead === undefined && option === undefined && several.length === 0 && row.set !== true
 						? unsetHeard(row.field, words)
 						: `${row.lead ?? row.field.label}: ${words}`
+				const shape = [
+					look === "chips" ? styles.chip : styles.row,
+					look === "rows" && pills.length > 0 && styles.pillRow,
+				]
 				if (reads) {
 					// read, not changed: the same look, as a fact among the others
 					return h.div
 						.key(row.key)
 						.attrs({
 							title: named,
-							...sx(styles.button, look === "chips" ? styles.chip : styles.row, styles.fact),
+							...sx(styles.button, ...shape, styles.fact),
 						})
 						.children(...content)
 				}
@@ -418,7 +445,7 @@ export const PropertyPickers = <K extends string, M>(
 					"aria-label": named,
 					title: row.tip,
 					id: state?.key === row.key ? triggerId : undefined,
-					...sx(styles.button, look === "chips" ? styles.chip : styles.row),
+					...sx(styles.button, ...shape),
 				})
 				const opened =
 					state?.key === row.key
@@ -433,6 +460,8 @@ export const PropertyPickers = <K extends string, M>(
 				look === "chips" ||
 				isSet(row) ||
 				state?.key === row.key
+			// chips are one line, with no headings
+			const heading = (row: PickerRow<K>) => (look === "rows" ? row.under : undefined)
 			const addKey = options.add
 			const addButton = h.button.attrs({
 				type: "button",
@@ -442,7 +471,7 @@ export const PropertyPickers = <K extends string, M>(
 				...sx(styles.button, styles.row),
 			})
 			return h.div.attrs(sx(look === "chips" ? styles.chips : styles.rows)).children(
-				...rows.map((row) => shown(row) && trigger(row)),
+				...rows.map((row) => heading(row) === undefined && shown(row) && trigger(row)),
 				...(options.after ?? []),
 				look === "rows" &&
 					!reads &&
@@ -455,6 +484,20 @@ export const PropertyPickers = <K extends string, M>(
 						h.span.attrs(sx(styles.empty, styles.icon)).children(FrameIcon(h, "plus", 14)),
 						h.span.attrs(sx(styles.empty)).children("Add"),
 					),
+				...rows.map((row) => {
+					const under = heading(row)
+					return (
+						under !== undefined &&
+						shown(row) &&
+						h.div
+							.key(`under:${row.key}`)
+							.attrs({ role: "group", "aria-label": under, ...sx(styles.under) })
+							.children(
+								h.h2.attrs(sx(record.sideLabel, styles.heading)).children(under),
+								trigger(row),
+							)
+					)
+				}),
 				menu
 					.positioner(h.div)
 					.attrs(sx(styles.positioner))

@@ -14,7 +14,7 @@ export const shrinkMark = "M4 14h6v6M20 10h-6V4M10 14l-6 6M14 10l6-6"
 
 export const iconPaths = {
 	sliders: slidersMark,
-	issues: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+	issues: "M4 8V6a2 2 0 0 1 2-2h2m8 0h2a2 2 0 0 1 2 2v2m0 8v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2m10-4a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
 	board: "M4 5h5v14H4zm5 0h11v14H9m6-14v14",
 	timeline: "M4 6h9m-5 6h11M6 18h8",
 	person: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
@@ -32,8 +32,8 @@ export const iconPaths = {
 	thread: "M3 4h12v9H7l-4 3V4Zm12 4h6v12l-4-3h-7v-4",
 	sun: "M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2m-17.1 7.1 1.4-1.4M17.7 6.3l1.4-1.4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z",
 	settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z",
-	doc: "M14 3H6v18h12V7l-4-4Zm0 0v4h4M9 13h6m-6 4h4",
-	inbox: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6l2-8Z",
+	doc: "M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 0v5h5",
+	inbox: "M4 13V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6M4 13v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M4 13h4l1.5 2.5h5L16 13h4",
 	terminal: "m5 8 4 4-4 4m6 0h8M3 4h18v16H3z",
 	bot: "M12 3v3m-6 3h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Zm3 5h.01M15 14h.01M9 17h6",
 	spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Zm7 11 .8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14Z",
@@ -85,7 +85,13 @@ export const iconPaths = {
 	send: "M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z",
 	archive: "M3 4h18v4H3zm2 4v12h14V8M10 12h4",
 	alert: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",
+	// a cube in outline: a project, a body of work with sides
+	cube: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9",
+	// two layers: a saved view, the same issues seen another way
+	layers: "M12 4 3.5 8.5 12 13l8.5-4.5L12 4ZM3.5 12.5 12 17l8.5-4.5",
 	pencil: "M4 20h4L19 9l-4-4L4 16v4Zm11-15 4 4",
+	// a painter's palette with its thumb notch and four daubs: what a design is made with
+	palette: "M12 3C7 3 3 7 3 12s4 9 9 9c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2s-.5-.7-.5-1.2c0-1 .8-1.8 1.8-1.8h1.7A4.5 4.5 0 0 0 21 11c0-4.4-4-8-9-8ZM7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01",
 	bag: "M5 8h14l-1 13H6L5 8Zm4 0V7a3 3 0 0 1 6 0v1",
 	image: "M4 5h16v14H4zm0 11 5-5 4 4 2-2 5 5M15.5 9.5h.01",
 	attach: "m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.1-8.1a3.3 3.3 0 0 1 4.7 4.7l-8.1 8.1a1.7 1.7 0 0 1-2.4-2.4L15 7",

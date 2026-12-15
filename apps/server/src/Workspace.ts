@@ -31,6 +31,7 @@ import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
+import type { RuntimeContext } from "alchemy/RuntimeContext"
 import { doorMcp } from "./DoorTools.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
@@ -116,6 +117,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const checkfu = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
 				const say = Effect.runForkWith(yield* Effect.context<never>())
+				// what reads a file's bytes for the door runs where the bucket is
+				const runtime = yield* Effect.context<RuntimeContext>()
 				const board = makeBoard(sqlOf(state.raw.storage), (line) => {
 					say(Effect.logError(line))
 				})
@@ -430,7 +433,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					]),
 				)
 				const door = yield* HttpRouter.toHttpEffect(
-					doorMcp(board, names, checkfu !== undefined, checkfu),
+					doorMcp(board, names, checkfu !== undefined, checkfu, (blob) =>
+						Effect.flatMap(bucket.get(blob), (found) =>
+							found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
+						).pipe(
+							// a picture that can't be read is left out: the issue's words still answer
+							Effect.orElseSucceed(() => null),
+							Effect.provideContext(runtime),
+						),
+					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)

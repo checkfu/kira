@@ -283,13 +283,17 @@ export const IssuePickers = <M>(
 			empty: "Add label",
 			unset: { _tag: "Icon", name: "tag" },
 			nothing: "No labels yet. Type to make one.",
+			under: "Labels",
 		},
 		{
 			key: "project",
 			field: projectField(options.projects),
 			value: options.project ?? "",
-			empty: "Project",
-			unset: { _tag: "Icon", name: "target" },
+			// under its own heading the word alone would say it twice
+			empty: options.look === "rows" ? "Add to project" : "Project",
+			unset: { _tag: "Icon", name: "cube" },
+			...(options.look === "rows" ? { icon: "cube" } : {}),
+			under: "Project",
 		},
 		related && {
 			key: "parent",

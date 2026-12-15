@@ -2,9 +2,8 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { Command, Router, UiSchema } from "effect/ui"
-import { only } from "./ui/uicontext/components/Emit.ts"
-import { uploaded, withoutUploading, withUploading } from "./PastedPictures.ts"
+import { Command, Mount, Router } from "effect/ui"
+import { PastePictures } from "./PastePictures.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -13,9 +12,11 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
+import { peopleFor } from "./MentionPeople.ts"
+import { insertMention } from "./ui/uicontext/components/Mention.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Label } from "./Kira.ts"
-import { CreateLabel, failureText, SetIssueLabels, UploadPictures } from "./Kira.ts"
+import { CreateLabel, failureText, SetIssueLabels } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
 import { AppRoute } from "./routes.ts"
@@ -231,126 +232,6 @@ export const newIssueOf = (draft: Writing) => ({
 export const NewIssueTitle = Html.ref("NewIssue.title", "input")
 const DescriptionField = Html.ref("NewIssue.description", "textarea")
 
-const BoxMessage = UiSchema.TaggedEnum({
-	Typed: { value: Schema.String, caret: Schema.NullOr(Schema.Int) },
-	MovedCaret: { caret: Schema.NullOr(Schema.Int) },
-	/** pictures pasted: named at the caret at once, and sent up */
-	Pasted: { files: Schema.Array(Schema.instanceOf(globalThis.File)) },
-	Uploaded: {
-		request: Schema.String,
-		files: Schema.Array(
-			Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String }),
-		),
-	},
-	NotUploaded: { request: Schema.String, why: Schema.String },
-})
-
-/** What the description box tells the dialog: the words are now these. */
-const BoxEvents = UiSchema.TaggedEnum({ Changed: { value: Schema.String } })
-
-/** A pasted screenshot has no name of its own. */
-const nameOf = (file: File) =>
-	file.name === "" || file.name === "image.png" ? "Pasted image.png" : file.name
-
-const boxStyles = stylex.create({
-	problem: { margin: 0, fontSize: text.base, color: color.danger },
-})
-
-/**
- * The description's field. A picture pasted into it is named at the caret at once, as a line that
- * says it is uploading, and sent up; the line becomes the picture once it is stored (the board
- * attaches it to the issue when it is filed). One that cannot be sent goes, with why.
- */
-const DescriptionBox = Html.component({
-	name: "NewIssueDescription",
-	props: Schema.Struct({ value: Schema.String, readOnly: Schema.Boolean }),
-	model: Schema.Struct({
-		caret: Schema.NullOr(Schema.Int),
-		/** how many pastes there have been: each one's lines are named by it */
-		pasted: Schema.Int,
-		problem: Schema.NullOr(Schema.String),
-	}),
-	message: BoxMessage,
-	events: BoxEvents,
-}).make({
-	init: () => ({ caret: null, pasted: 0, problem: null }),
-	update: ($, message) =>
-		BoxMessage.match(message, {
-			Typed: ({ value, caret }) => $.evolve({ caret }).emit(BoxEvents.Changed({ value })),
-			MovedCaret: ({ caret }) => $.evolve({ caret }),
-			Pasted: ({ files }) => {
-				if (files.length === 0 || $.props.readOnly) {
-					return $.model
-				}
-				const request = `paste${$.model.pasted + 1}`
-				const named = files.map((file) => ({ file, name: nameOf(file) }))
-				const next = withUploading(
-					$.props.value,
-					$.model.caret ?? $.props.value.length,
-					request,
-					named.map(({ name }, index) => ({ index, name })),
-				)
-				return $.evolve({ pasted: $.model.pasted + 1, caret: next.caret, problem: null })
-					.emit(BoxEvents.Changed({ value: next.text }))
-					.run(
-						UploadPictures.make({
-							uploads: named.map(({ file, name }) =>
-								name === file.name ? file : new File([file], name, { type: file.type }),
-							),
-						}).pipe(
-							Command.match({
-								onSuccess: (stored) => BoxMessage.Uploaded({ request, files: stored }),
-								onFailure: (failure) =>
-									BoxMessage.NotUploaded({ request, why: failureText(failure) }),
-							}),
-						),
-					)
-			},
-			Uploaded: ({ request, files }) => {
-				const next = files.reduce(
-					(words, file, index) => uploaded(words, request, index, file),
-					$.props.value,
-				)
-				return next === $.props.value ? $.model : $.emit(BoxEvents.Changed({ value: next }))
-			},
-			NotUploaded: ({ request, why }) => {
-				const next = withoutUploading($.props.value, request)
-				const told = $.evolve({ problem: why })
-				return next === $.props.value ? told : told.emit(BoxEvents.Changed({ value: next }))
-			},
-		}),
-	view: (h, model) =>
-		h.div.children(
-			h.textarea
-				.ref(DescriptionField)
-				.attrs({
-					name: "description",
-					placeholder: "Add description…",
-					"aria-label": "Description",
-					...sx(styles.description),
-				})
-				.attrs({ readonly: h.props.readOnly ? "" : undefined })
-				.value(h.props.value)
-				.on("input", ({ value, selectionStart }) =>
-					BoxMessage.Typed({ value, caret: selectionStart }),
-				)
-				.on("selectionchange", ({ selectionStart }) =>
-					BoxMessage.MovedCaret({ caret: selectionStart }),
-				)
-				// a picture on the clipboard is taken here; words on it are pasted as ever
-				.on(
-					"paste",
-					({ files }) => {
-						const pictures = files.filter((file) => file.type.startsWith("image/"))
-						return pictures.length === 0 ? undefined : BoxMessage.Pasted({ files: pictures })
-					},
-					{ preventDefault: true },
-				),
-			model.problem !== null &&
-				h.p.attrs({ role: "alert", ...sx(boxStyles.problem) }).children(model.problem),
-		),
-})
-
 /**
  * Puts the caret in the form's description: what its owner runs when Enter is pressed in the
  * title. One rule with an issue's own page: Enter goes on from the title to the description,
@@ -509,6 +390,26 @@ const styles = stylex.create({
 		fontWeight: 500,
 		padding: 0,
 	},
+	// the people an "@" offers, under the description
+	people: {
+		display: "flex",
+		flexDirection: "column",
+		padding: 4,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.overlay,
+		maxInlineSize: 320,
+	},
+	person: {
+		paddingInline: space.sm,
+		paddingBlock: space.xs,
+		borderRadius: 6,
+		color: color.fg,
+		cursor: "pointer",
+	},
+	personFirst: { backgroundColor: color.hover },
 	description: {
 		borderWidth: 0,
 		borderStyle: "none",
@@ -537,6 +438,8 @@ export const NewIssueDialog = <M>(
 ) => {
 	const form = draftShown(draft) ? draft : writing()
 	const saving = draft._tag === "Saving"
+	// the people an "@name" at the end of the description offers; Enter or Tab takes the first
+	const offered = saving ? [] : peopleFor(people, form.description, null)
 	return Dialog(h, {
 		key: "new-issue",
 		open: draftShown(draft),
@@ -573,11 +476,53 @@ export const NewIssueDialog = <M>(
 								: messages.enteredTitle,
 					{ preventDefault: true },
 				),
-			DescriptionBox(h, {
-				key: "description",
-				props: { value: form.description, readOnly: saving },
-				onEmit: only({ Changed: ({ value }) => messages.typedDescription(value) }),
-			}),
+			h.textarea
+				.ref(DescriptionField)
+				.attrs({
+					name: "description",
+					placeholder: "Add description…",
+					"aria-label": "Description",
+					...sx(styles.description),
+				})
+				.attrs({ readonly: saving ? "" : undefined })
+				.value(form.description)
+				.on("input", ({ value }) => messages.typedDescription(value))
+				// a picture pasted is named at the caret at once, then is the picture
+				.onMount(PastePictures().pipe(Mount.map((words) => messages.typedDescription(words))))
+				// a name is picked with Enter or Tab while people are offered; this field's handler is
+				// the one that hears its keys, so Cmd/Ctrl+Enter that files is answered here too
+				.on(
+					"keydown",
+					({ key, composing, meta, ctrl }) => {
+						if (key === "Enter" && (meta || ctrl)) {
+							return messages.submitted
+						}
+						const first = offered[0]
+						return first !== undefined && (key === "Enter" || key === "Tab") && !composing
+							? messages.typedDescription(insertMention(form.description, null, first).text)
+							: undefined
+					},
+					{ preventDefault: true },
+				),
+			offered.length > 0 &&
+				h.div.attrs({ role: "listbox", "aria-label": "People", ...sx(styles.people) }).children(
+					offered.map((actor, at) =>
+						h.div
+							.key(actor.id)
+							.attrs({
+								role: "option",
+								"aria-selected": at === 0 ? "true" : "false",
+								...sx(styles.person, at === 0 && styles.personFirst),
+							})
+							// the field keeps the caret: pressing a name does not take it away
+							.on(
+								"mousedown",
+								messages.typedDescription(insertMention(form.description, null, actor).text),
+								{ preventDefault: true },
+							)
+							.children(actor.name),
+					),
+				),
 			h.div.attrs(sx(styles.footer)).children(
 				h.div.attrs(sx(styles.pills)).children(
 					IssuePickers(h, {

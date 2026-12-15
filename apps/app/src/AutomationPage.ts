@@ -1687,7 +1687,7 @@ export const AutomationPage = Html.component({
 							{
 								label: "Spends at most",
 								words: `At most ${money(latest.definition.budget)} a run`,
-								icon: "target" as const,
+								icon: "cube" as const,
 							},
 						]),
 				{

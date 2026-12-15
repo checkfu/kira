@@ -474,7 +474,7 @@ export const SavedViewLinks = Html.component({
 							href: AppRoute.print(AppRoute.View({ params: { id: view.id } })),
 							current: h.props.current === view.id,
 							// a shared view shows it is everyone's
-							icon: view.shared === true ? "people" : "filter",
+							icon: view.shared === true ? "people" : "layers",
 							label: view.name,
 						}).key(view.id),
 					),

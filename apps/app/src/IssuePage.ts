@@ -84,7 +84,7 @@ import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { activityLines } from "./ActivityFeed.ts"
-import { AppRoute, issueBranchName, issueHref } from "./routes.ts"
+import { AppRoute, issueBranchName, issueHref, projectIssuesHref } from "./routes.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -252,7 +252,7 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		gap: 4,
-		marginBlockStart: 16,
+		marginBlockStart: 28,
 		fontSize: text.base,
 	},
 })
@@ -594,6 +594,18 @@ export const IssuePage = Html.component({
 					titleBelow: true,
 					trail: [
 						{ label: "Issues", href: AppRoute.print(AppRoute.Issues()) },
+						// where it lives: the project it is in, back to that project's issues
+						...Option.match(issue, {
+							onNone: () => [],
+							onSome: (loaded) => {
+								const project = projectsOf(h.queries.projects).find(
+									(each) => each.id === loaded.project,
+								)
+								return project === undefined
+									? []
+									: [{ label: project.title, href: projectIssuesHref(project.id) }]
+							},
+						}),
 						{
 							label: Option.match(issue, {
 								onNone: () =>

@@ -273,3 +273,40 @@ describe("C, from any page", () => {
 		)
 	})
 })
+
+// SEEN on live: an @ typed in the new issue dialog's description offered nobody, as one in an issue's
+// own description does. The people an "@name" at its end names are offered, Enter or Tab takes the
+// first, and a press takes the one pressed; the name stays in the text the issue is filed with.
+describe("an @ in the new issue dialog's description", () => {
+	it("offers the people, and Enter puts the first one's name in the filed description", async () => {
+		const { layer, board } = world((made) => {
+			made.people.invite("ben@example.com", person(BEA, 3))
+			made.people.join("ben@example.com", "Ben", person("ben@example.com", 4))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.press("c")
+			yield* page.type(HtmlLocator.label("Issue title"), "Fix the login")
+			const description = HtmlLocator.label("Description")
+			const people = HtmlLocator.role("listbox", { name: "People" })
+			yield* page.type(description, "Over to @Ben")
+			yield* TestHost.settle
+			yield* page.expect(people).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Ben" })).toExist()
+			// no name matches, or no @ at the end: nothing is offered
+			yield* page.type(description, "Over to @Zz")
+			yield* TestHost.settle
+			yield* page.expect(people).toBeAbsent()
+			yield* page.type(description, "Over to @Ben")
+			yield* TestHost.settle
+			yield* page.focus(description)
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			yield* page.expect(description).toHaveValue("Over to @Ben ")
+			yield* page.expect(people).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.byNumber(1)?.description, "Over to @Ben ")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

@@ -57,6 +57,10 @@ export const uploaded = (
 	)
 }
 
+/** The text with a picture's line said as unsent: a plain line to read, or to delete. */
+export const notSent = (text: string, request: string, index: number, name: string): string =>
+	text.replace(lineOf(request, index), `Couldn't send ${said(name)}.`)
+
 /** The text with every line of a paste's pictures gone: none of them went up. */
 export const withoutUploading = (text: string, request: string): string =>
 	text.replaceAll(

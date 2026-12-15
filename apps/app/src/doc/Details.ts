@@ -622,7 +622,7 @@ export const Details = Html.component({
 							),
 							value: props.projectId ?? "",
 							empty: "No project",
-							unset: { _tag: "Icon" as const, name: "target" as const },
+							unset: { _tag: "Icon" as const, name: "cube" as const },
 						},
 						parent,
 					])

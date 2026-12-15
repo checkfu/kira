@@ -21,6 +21,7 @@ import {
 	anyChosen,
 	Chosen,
 	FilterBar,
+	FilterChips,
 	FilterField,
 	FilterMenu,
 	filterOf,
@@ -108,6 +109,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
@@ -707,6 +709,25 @@ const IssuesPageShown = Html.component({
 			})
 		// "Only archived" is narrowed here: the board answers archived ones too, or none
 		const issues = keptBy(model.chosen.archived, loadedIssues(h.queries.issues))
+		// what the filter reads its fields and values from: the menu and the chips both
+		const filterData = {
+			chosen: model.chosen,
+			people: peopleOf(h.queries.people),
+			projects: projectsOf(h.queries.projects),
+			bots: botsOf(h.queries.bots),
+			labels: AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+			parents: issues
+				.filter((issue) => issue.subIssues > 0)
+				.map((issue) => ({
+					value: issue.id,
+					label: `${issueKey(prefixShown(h.queries.me), issue)} ${issue.title}`,
+				})),
+			fixed: [
+				...(h.props.list === "triage" ? (["status"] as const) : []),
+				...(h.props.list === "mine" ? (["assignee"] as const) : []),
+				...(h.props.project === null ? [] : (["project"] as const)),
+			],
+		}
 		const empty = emptyOf(h.props.list, inProject, model.chosen)
 		return Page(
 			h,
@@ -761,10 +782,9 @@ const IssuesPageShown = Html.component({
 				h.props.list !== "triage" &&
 					h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
 						// one Tab stop: the arrow keys move between the views and pick one
-						SegmentedControl(h, {
+						PillRow(h, {
 							key: "views",
 							label: "Views",
-							size: "sm",
 							value: model.tab,
 							options: TABS.map(({ tab, label }) => ({ value: tab, label })),
 							onChange: (value) =>
@@ -776,24 +796,9 @@ const IssuesPageShown = Html.component({
 					),
 				h.div.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow)).children(
 					FilterBar(h, {
-						chosen: model.chosen,
+						...filterData,
 						menu: model.filterMenu,
-						people: peopleOf(h.queries.people),
-						projects: projectsOf(h.queries.projects),
-						bots: botsOf(h.queries.bots),
-						labels: AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
-						parents: issues
-							.filter((issue) => issue.subIssues > 0)
-							.map((issue) => ({
-								value: issue.id,
-								label: `${issueKey(prefixShown(h.queries.me), issue)} ${issue.title}`,
-							})),
 						iconOnly: model.narrow,
-						fixed: [
-							...(h.props.list === "triage" ? (["status"] as const) : []),
-							...(h.props.list === "mine" ? (["assignee"] as const) : []),
-							...(h.props.project === null ? [] : (["project"] as const)),
-						],
 						messages: {
 							opened: IssuesPageMessage.OpenedFilter(),
 							closed: IssuesPageMessage.ClosedFilter(),
@@ -833,6 +838,11 @@ const IssuesPageShown = Html.component({
 						}),
 				),
 			),
+			// what is chosen, in a row of its own under the toolbar
+			FilterChips(h, {
+				...filterData,
+				removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
+			}),
 			onBoard(h.props.list, h.props.layout)
 				? boardFilter === undefined
 					? null
