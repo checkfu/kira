@@ -82,7 +82,8 @@ export const DelegateName = Schema.NullOr(Schema.String).annotate({
 		'"me" (this agent), an agent\'s id, or its name among connected agents; null for none',
 })
 export const Assignee = Schema.NullOr(Schema.String).annotate({
-	description: '"me", a person\'s email or name, or null for nobody',
+	description:
+		'"me", a person\'s email or name, "on triage" for whoever is on triage this week, or null for nobody',
 })
 
 /** A day the calendar has: 2027-02-30 is refused, not rolled over into March. */
@@ -846,6 +847,9 @@ export const Acts = {
 			issue: Key,
 			labels: Schema.Array(Schema.String),
 			was: Schema.optional(Schema.Array(Schema.String)),
+			keep: Schema.optional(Schema.Boolean).annotate({
+				description: "true puts these on beside the labels it has, and takes none off.",
+			}),
 		}),
 	},
 	LabelCreate: {

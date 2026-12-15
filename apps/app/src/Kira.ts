@@ -20,6 +20,7 @@ import { ConnectionsData } from "./kira/Connections.ts"
 import { ErrorsData } from "./kira/Errors.ts"
 import { DashboardsData } from "./kira/Dashboards.ts"
 import { AutomationsData } from "./kira/Automations.ts"
+import { TriageData } from "./kira/Triage.ts"
 import { HostedBotsData } from "./kira/HostedBots.ts"
 import { LabelsData } from "./kira/Labels.ts"
 
@@ -378,7 +379,7 @@ const everything = pipe(
 	and(TablesData),
 	and(ErrorsData),
 	and(DashboardsData),
-	and(AutomationsData),
+	and(pipe(AutomationsData, and(TriageData))),
 	and(HostedBotsData),
 	and(ConnectionsData),
 	and(LabelsData),

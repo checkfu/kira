@@ -9,6 +9,7 @@ import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { DoorCall, RunsAsLine } from "./DoorSchemas.ts"
 import { runsAutomations } from "./HostedBots.ts"
+import { ON_TRIAGE } from "./TriageOrder.ts"
 
 /** How many channels a refusal for a name it can't find names. */
 const CHANNELS_NAMED = 10
@@ -158,10 +159,20 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		}
 		return only
 	}
-	/** The person an agent names: "me", or a member's email or name, any case. */
+	/** The person an agent names: "me", "on triage" (whoever is, this week), or a member's email or name, any case. */
 	const personNamed = (value: string, call: DoorCall): string => {
 		if (value === "me") {
 			return call.actor.for ?? call.actor.by
+		}
+		if (value.trim().toLowerCase() === ON_TRIAGE) {
+			const person = board.triage.onTriage(call.actor.at)
+			if (person === null) {
+				throw refusal(
+					"NotFound",
+					"Nobody is on triage this week. A person says who takes turns in Triage, under Rules.",
+				)
+			}
+			return person
 		}
 		const people = board.people.list()
 		const wanted = value.trim().toLowerCase()

@@ -787,6 +787,16 @@ export const handlers = (
 				paused: board.automations.pause(paused, actor, key),
 			})),
 		BuiltInRules: (_, { headers }) => read("BuiltInRules", headers, () => board.rules.shown()),
+		TriageRules: (_, { headers }) =>
+			read("TriageRules", headers, (actor) => board.triage.shown(actor.at)),
+		TriageRuleAdd: ({ rule, key }, { headers }) =>
+			change("TriageRuleAdd", headers, (actor) => board.triage.add(rule, actor, key)),
+		TriageRulesArrange: ({ rules, key }, { headers }) =>
+			change("TriageRulesArrange", headers, (actor) => board.triage.arrange(rules, actor, key)),
+		TriageRuleRemove: ({ automation, key }, { headers }) =>
+			change("TriageRuleRemove", headers, (actor) => board.triage.remove(automation, actor, key)),
+		TriageTurns: ({ people, key }, { headers }) =>
+			change("TriageTurns", headers, (actor) => board.triage.takeTurns(people, actor, key)),
 		BuiltInRuleSet: ({ rule, project, does, key }, { headers }) =>
 			change("BuiltInRuleSet", headers, (actor) =>
 				board.rules.set(rule, project, does, actor, key),
