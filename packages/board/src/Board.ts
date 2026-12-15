@@ -1,5 +1,6 @@
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
+import { makeCodeSetup } from "./CodeSetup.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
@@ -327,6 +328,13 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
+	const codeSetup = makeCodeSetup(
+		sql,
+		records,
+		code,
+		projects,
+		(machine, actor) => machines.open(machine, actor).steer,
+	)
 	const codeComments = makeCodeComments(sql, records, code.get)
 	// a bot's chat is a session too: what is written to it while its bot works waits the same way
 	const codeWaiting = makeCodeWaiting(sql, (id) => {
@@ -1072,6 +1080,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		pullComments,
 		codeWaiting,
 		codeTerminals,
+		codeSetup,
 		pins,
 		/** The project an update from before was on (Updates.ts). */
 		projectOfUpdate: (id: string) => projectOfUpdate(sql, id),

@@ -61,6 +61,9 @@ const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): Pu
 })
 
 const ISSUES_IN_A_PROJECT = 100
+/** The fields of a project whose text is too long to say in a line of what changed. */
+const LONG_FIELDS: ReadonlyArray<string> = ["prompts", "setup_script", "copy_files"]
+const isLong = (field: string): boolean => LONG_FIELDS.includes(field)
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
 	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), code (a coding session's id), automation (an automation's id), mentions: true (the messages that name you), library: true (the whiteboard library) or reviews: true (the pull requests waiting on a review)"
@@ -246,7 +249,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 						? `changed a ${line.type}'s ${line.field}`
 						: (SAID.get(line.field) ?? `changed ${line.field}`)
 		const plain = (value: Schema.Json): string | null =>
-			kind === null || value === null || typeof value === "object" || line.field === "prompts"
+			kind === null || value === null || typeof value === "object" || isLong(line.field)
 				? null
 				: String(value)
 		const bare = line.field === "created" || line.field === "archived"
@@ -265,8 +268,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		const who = actors()
 		const projectNames = new Map<string, string>()
 		const shown = (field: string, value: Schema.Json): string | null => {
-			// the saved prompts are one long list: that they changed is said, not what they were
-			if (value === null || typeof value === "object" || field === "prompts") {
+			// a long text: that it changed is said, not what it was
+			if (value === null || typeof value === "object" || isLong(field)) {
 				return null
 			}
 			if (field === "project" && typeof value === "string") {

@@ -2212,4 +2212,13 @@ CREATE INDEX code_changes_tell ON code_changes (tell_at) WHERE tell_at IS NOT NU
 ALTER TABLE projects ADD COLUMN review_tells TEXT;
 ALTER TABLE projects ADD COLUMN review_bots TEXT;
 `,
+	// what makes a new worktree of a project's repository ready on a person's machine (SetupWords.ts):
+	// its script and the files to copy, null for none; and on a session, as JSON, what its machine last
+	// said of it and what the machine's owner answered
+	`
+ALTER TABLE projects ADD COLUMN setup_script TEXT;
+ALTER TABLE projects ADD COLUMN copy_files TEXT;
+ALTER TABLE code_sessions ADD COLUMN setup TEXT;
+ALTER TABLE code_sessions ADD COLUMN setup_answer TEXT;
+`,
 ]

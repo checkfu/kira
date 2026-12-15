@@ -81,6 +81,10 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 		// a list of names and texts: the section says what it holds now
 		case "prompts":
 			return ["changed the saved prompts"]
+		case "setup_script":
+			return [line.now === null ? "removed the setup script" : "changed the setup script"]
+		case "copy_files":
+			return ["changed the files to copy"]
 	}
 	const field = record.fields.find((each) => each.key === line.field)
 	const label = (field?.label ?? line.field).toLowerCase()

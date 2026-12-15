@@ -18,6 +18,7 @@ import {
 	StartFailed,
 	TerminalAddress,
 } from "@kira/board/MachineWords"
+import { SetupState, SetupWanted } from "@kira/board/SetupWords"
 
 /**
  * What a person's machine asks Kira, declared once: the server answers from
@@ -27,6 +28,8 @@ import {
  * The paths, methods and bodies are the ones machines have always used: a
  * connector built before this was declared keeps working.
  */
+
+export * from "@kira/board/SetupWords"
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
 export {
@@ -68,6 +71,8 @@ export const MachineSession = Schema.Struct({
 	ending: Schema.optionalKey(Schema.Boolean),
 	/** The terminals wanted besides its agent's. A Kira built before them says nothing, and none is closed. */
 	terminals: Schema.optionalKey(Schema.Array(ExtraTerminal)),
+	/** What makes its worktree ready, only until its terminal has started. A Kira built before it says nothing. */
+	setup: Schema.optionalKey(SetupWanted),
 })
 export type MachineSession = typeof MachineSession.Type
 
@@ -162,6 +167,15 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 				restarted: Schema.optional(Schema.Literal(true)),
 			}),
 			success: Schema.Struct({ state: Schema.NullOr(SessionState) }),
+			error: MachineRefused,
+		}),
+		/**
+		 * How far making a session's worktree ready is. A call of its own, so a machine built before it
+		 * says nothing, and a Kira built before it answers 404 to one that does.
+		 */
+		HttpApiEndpoint.post("setup", "/setup", {
+			payload: Schema.Struct({ session: Schema.String, state: SetupState }),
+			success: Schema.Struct({ session: Schema.String }),
 			error: MachineRefused,
 		}),
 		/**
