@@ -65,12 +65,21 @@ const CHOICE_COLUMN = {
 	mayStartCode: "may_start_code",
 } as const
 
+/**
+ * How a bot's person stands on trusting its sign-in, as the column keeps it. An app the person
+ * connected through the consent page is the person working through a tool, so trusted is where it
+ * starts: `Unsaid` (a sign-in from before this was the rule, never asked) reads as trusted, and
+ * only `Withheld`, the person's own "do not trust it" in Connected apps, reads as not.
+ */
+const TRUST = { unsaid: 0, trusted: 1, withheld: 2 } as const
+const Trust = Schema.Literals([TRUST.unsaid, TRUST.trusted, TRUST.withheld])
+
 const Row = Schema.Struct({
 	...Bot.fields,
 	connected: Flag,
 	paused: Flag,
 	mayWrite: Flag,
-	trusted: Flag,
+	trusted: Trust,
 	mayStartCode: Flag,
 })
 const shown = (row: typeof Row.Type): Bot => ({
@@ -78,7 +87,7 @@ const shown = (row: typeof Row.Type): Bot => ({
 	connected: row.connected === 1,
 	paused: row.paused === 1,
 	mayWrite: row.mayWrite === 1,
-	trusted: row.trusted === 1,
+	trusted: row.trusted !== TRUST.withheld,
 	mayStartCode: row.mayStartCode === 1,
 })
 const SELECT =
@@ -201,7 +210,7 @@ export const makeBots = (sql: Sql, people: People) => {
 			id: string,
 			client: string,
 			actor: Actor,
-			/** What the person chose on the consent page: by default it may write and isn't trusted. */
+			/** What the person chose on the consent page: by default it may write and is trusted. */
 			choices: { readonly mayWrite?: boolean; readonly trusted?: boolean } = {},
 		): Bot => {
 			personOnly("ConnectBot", actor)
@@ -228,7 +237,7 @@ export const makeBots = (sql: Sql, people: People) => {
 				emailOf(actor.by),
 				actor.at,
 				choices.mayWrite === false ? 0 : 1,
-				choices.trusted === true ? 1 : 0,
+				choices.trusted === false ? TRUST.withheld : TRUST.trusted,
 			)
 			const connected = get(id)
 			if (connected === undefined) {
@@ -262,7 +271,10 @@ export const makeBots = (sql: Sql, people: People) => {
 		set: (id: string, choice: BotChoice, to: boolean, actor: Actor): Bot => {
 			personOnly("ChangeBot", actor)
 			const bot = own(id, actor)
-			sql.run(`UPDATE bots SET ${CHOICE_COLUMN[choice]} = ? WHERE id = ?`, to ? 1 : 0, id)
+			// trust has a third value: not trusting is the person's word, which reading `unsaid` as
+			// trusted must not undo
+			const stored = choice === "trusted" ? (to ? TRUST.trusted : TRUST.withheld) : to ? 1 : 0
+			sql.run(`UPDATE bots SET ${CHOICE_COLUMN[choice]} = ? WHERE id = ?`, stored, id)
 			return get(id) ?? bot
 		},
 
@@ -359,7 +371,8 @@ export const makeBots = (sql: Sql, people: People) => {
 			if (bot === null) {
 				return actor
 			}
-			if (get(bot)?.trusted !== true) {
+			// a teammate on a key of their own (a bot its person shares) is not its person: untrusted
+			if (get(bot)?.trusted !== true || get(bot)?.owner !== emailOf(member)) {
 				return { ...actor, outside: true, untrusted: true }
 			}
 			return marked(bot, at) === undefined ? actor : { ...actor, outside: true }

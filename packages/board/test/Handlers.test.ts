@@ -27,7 +27,7 @@ const CLAUDE = { headers: { [ACTOR_HEADER]: "ada@example.com", [AGENT_HEADER]: A
 const joined = () => {
 	const board = makeBoard(memory())
 	board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
-	board.bots.connect(AGENT, "Claude", person("ada@example.com", 2))
+	board.bots.connect(AGENT, "Claude", person("ada@example.com", 2), { trusted: false })
 	return board
 }
 /** The same, on a workspace with an agents' host: there a session can start. */
@@ -282,7 +282,7 @@ describe("the server's answers", () => {
 			)
 			assert.strictEqual(stranger.tag, "NotAMember")
 			yield* api.Join({ name: "Ada" }, ADA)
-			board.bots.connect(AGENT, "Claude", person("ada@example.com", 2))
+			board.bots.connect(AGENT, "Claude", person("ada@example.com", 2), { trusted: false })
 			yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			yield* api.IssueEdit({ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" }, ADA)
 			const stale = yield* Effect.flip(
