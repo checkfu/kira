@@ -34,7 +34,7 @@ describe("the switches on a bot's page", () => {
 })
 
 describe("the picked look, making a bot", () => {
-	const file = source("Yours.ts")
+	const file = source("Face.ts")
 
 	it("is filled with the selected color, not ringed", () => {
 		const picked = style(file, "markPicked")
