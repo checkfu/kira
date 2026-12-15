@@ -1046,7 +1046,11 @@ export const makeCodeRoutes = (
 							actor,
 						),
 					)
-					yield* checkfu.approvePlan(run, ask)
+					yield* checkfu.approvePlan(
+						run,
+						ask,
+						board.people.get(session.owner)?.name || session.owner,
+					)
 				}
 			} else if (asked.tool === ASK_TOOL) {
 				// the agent's question: its answer is the call's result, sent once

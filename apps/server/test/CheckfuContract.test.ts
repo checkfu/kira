@@ -485,7 +485,7 @@ const calls = (host: Checkfu) =>
 		tellContext: [host.tellContext(SESSION, "Your files were put back.", "files-1")],
 		restoreTools: [host.restoreTools(SESSION)],
 		limitTools: [host.limitTools(SESSION)],
-		approvePlan: [host.approvePlan(SESSION, "sevt_1")],
+		approvePlan: [host.approvePlan(SESSION, "sevt_1", "Ada")],
 		answerQuestion: [host.answerQuestion(SESSION, "sevt_1", "Blue")],
 		runs: [host.runs(SESSION)],
 		runDiff: [host.runDiff(SESSION, "run_1")],

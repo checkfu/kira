@@ -308,9 +308,9 @@ const setUp = (
 						1,
 					)
 				}),
-			approvePlan: (run, ask) =>
+			approvePlan: (run, ask, by) =>
 				Effect.sync(() => {
-					sent.push(`${run}: plan ${ask} approved`)
+					sent.push(`${run}: plan ${ask} approved by ${by}`)
 					waiting.splice(
 						waiting.findIndex((each) => each.id === ask),
 						1,
@@ -910,7 +910,7 @@ describe("Code's routes", () => {
 					const { board, sent, ask } = planning()
 					assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 					assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
-					assert.deepStrictEqual(sent, ["cf_1: tools back", "cf_1: plan sevt_p approved"])
+					assert.deepStrictEqual(sent, ["cf_1: tools back", "cf_1: plan sevt_p approved by Ada"])
 					assert.notStrictEqual(board.code.get(SESSION)?.mode, "plans_first")
 				}),
 		)
@@ -1027,7 +1027,7 @@ describe("Code's routes", () => {
 				const { board, sent, ask } = planning()
 				board.code.planApproved(SESSION, 10)
 				assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
-				assert.deepStrictEqual(sent, ["cf_1: plan sevt_p approved"])
+				assert.deepStrictEqual(sent, ["cf_1: plan sevt_p approved by Ada"])
 			}),
 		)
 

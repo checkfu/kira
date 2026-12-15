@@ -10,7 +10,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
-import { CantAsk, CheckfuError, failureOf } from "../src/Checkfu.ts"
+import { AFTER_A_YES, CantAsk, CheckfuError, failureOf } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 import {
 	attemptOf,
@@ -309,6 +309,7 @@ describe("starting a run", () => {
 				)
 				for (const each of starts) {
 					assert.isTrue(each.about?.startsWith(PLAN_FIRST_BRIEF))
+					assert.include(each.about, AFTER_A_YES)
 					assert.strictEqual(each.text, "Fix the form")
 				}
 				assert.strictEqual(board.code.get("s1")?.mode, "plans_first")
