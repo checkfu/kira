@@ -1010,16 +1010,17 @@ const IssuesPageShown = Html.component({
 									// each label a dot and its name, as wide as they are; on a phone, as many as fit
 									// the second line's start, then "+N"
 									{ key: "labels", own: true },
-									// the cells a row often leaves empty come before the project, so the project, the
-									// assignee and the day it was filed end a wide row together, one gap between each
+									// the cells a row often leaves empty come before the project, so what ends a wide row
+									// is the same four things in the same order: label(s), the project (left out in a
+									// project's own list), the assignee, the dates
 									{ key: "subIssues" },
-									// a calendar tells the due day from the day it was filed; on a phone both dates end
-									// the second line, just before the people
-									{ key: "due", glyph: "calendar", trail: true },
 									{ key: "delegate", iconOnly: true },
 									...(inProject === null ? [{ key: "project", own: true }] : []),
 									{ key: "assignee", iconOnly: true },
-									// the day it was filed ends the row, beside the assignee; on a phone only where
+									// a calendar tells the due day from the day it was filed; on a phone both dates end
+									// the second line, just before the people
+									{ key: "due", glyph: "calendar", trail: true },
+									// the day it was filed ends the row, beside the due day; on a phone only where
 									// there is no due day
 									{ key: "created", trail: true, narrowYieldsTo: "due" },
 								]),
