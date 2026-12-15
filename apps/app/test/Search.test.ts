@@ -98,6 +98,38 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// an issue is found by its key, by its title and by its description, and something else may carry
+	// its words: an automation named after it, a comment that quotes it. Its own row is there once,
+	// and so is what Enter opens
+	it("shows an issue once, however many ways the words find it", async () => {
+		const { layer } = world((board) => {
+			const title = "Fix 1: the export stops"
+			board.issues.file({ id: "i1", title, description: `${title} halfway` }, person(BEA, 2), "k1")
+			board.automations.create({ id: "a1", title: `Repeat: ${title}` }, person(BEA, 3), "k2")
+			board.messages.post(
+				{ id: "m1", homeType: "issue", home: "i1", body: title },
+				person(BEA, 4),
+				"k3",
+			)
+		})
+		const rows = HtmlLocator.role("option")
+		const own = Locator.make("the issue's own rows", (root) =>
+			Locator.all(root, rows).filter((node) =>
+				/^\/issue\/KIR-1(\/[^#]*)?$/u.test(String(node.attrs?.["href"])),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			for (const words of ["Fix 1: the export stops", "KIR-1", "1"]) {
+				yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), words)
+				yield* TestClock.adjust("200 millis")
+				yield* TestHost.settle
+				yield* page.expect(own).toHaveCount(1)
+			}
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// SEEN: the field asked to search issues, projects, docs and messages, while it finds rows and
 	// automations too
 	it("asks to search everything, as it does", async () => {
