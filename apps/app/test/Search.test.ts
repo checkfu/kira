@@ -344,6 +344,40 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// archived things stay findable and say so: a message said in an archived channel is found, below
+	// what stands, and is marked Archived as an archived issue or doc is
+	it("finds a message said in an archived channel, below the rest, and says it is archived", async () => {
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			board.channels.create({ id: "c1", title: "launch" }, bea, "c1")
+			board.channels.create({ id: "c2", title: "general" }, bea, "c2")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "roadmap is final" },
+				bea,
+				"m1",
+			)
+			board.messages.post(
+				{ id: "m2", homeType: "channel", home: "c2", body: "roadmap is open" },
+				bea,
+				"m2",
+			)
+			board.channels.edit("c1", "archived", false, true, person(BEA, 5), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "roadmap")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			const shown = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
+			const final = shown.findIndex((each) => each.includes("roadmap is final"))
+			const open = shown.findIndex((each) => each.includes("roadmap is open"))
+			assert.isAbove(final, open)
+			assert.match(shown[final] ?? "", /Archived$/u)
+			assert.notMatch(shown[open] ?? "", /Archived$/u)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("shows a message's mention by the person's name, not their address", async () => {
 		const { layer } = world((board) => {
 			const bea = person(BEA, 2)

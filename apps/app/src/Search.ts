@@ -373,9 +373,10 @@ const groupsOf = (
 									: message.homeType === "project"
 										? `on ${message.homeTitle}`
 										: `in ${message.homeTitle}`,
-						archived: false,
+						// on an archived record: found, said to be archived, and below what stands
+						archived: message.homeArchived,
 						// found by its words, never by a title
-						rank: BY_WORDS,
+						rank: message.homeArchived ? BY_WORDS + 3 : BY_WORDS,
 					},
 					message.id,
 				),

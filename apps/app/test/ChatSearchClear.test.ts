@@ -42,6 +42,31 @@ describe("Chat's search box", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN on live: after a channel was archived, the sidebar's message search said "No messages with
+	// those words" for what was said in it, while archived docs and issues stay in Search, marked.
+	// One rule: archived things stay findable, and say they are archived.
+	it("finds a message said in an archived channel, and says the channel is archived", async () => {
+		const { layer } = world((board) => {
+			board.channels.create({ id: "c1", title: "launch" }, person(BEA, 2), "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "The deploy key rotates on Friday" },
+				person(BEA, 3),
+				"m1",
+			)
+			board.channels.edit("c1", "archived", false, true, person(BEA, 4), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Search messages" }), "rotates")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			const found = HtmlLocator.role("navigation", { name: "Messages found" })
+			yield* page.expect(found).toExist()
+			yield* page.expect(Locator.text("No messages with those words")).toBeAbsent()
+			yield* page.expect(Locator.text("Archived").pipe(Locator.inside(found))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// SEEN in a browser: words typed and Enter pressed did nothing, nor did Down; only Tab reached
 	// what was found. Enter or Down takes the caret to the first message found, where Enter opens it
 	// at the message, as its link does.
