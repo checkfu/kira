@@ -313,6 +313,27 @@ export const keepingEnd =
 const isGone = (error: { readonly _tag: string }) =>
 	error instanceof CheckfuError && (error.status === 404 || error.status === 410)
 
+/** What a route answers with: a refusal in its words, the host's fault as the host's, any other fault plainly. */
+const answering = (answer: Answer) =>
+	Effect.flatMap(HttpServerRequest, (request) =>
+		answer.pipe(
+			Effect.catchTags({
+				Answered: (refused) =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+					),
+				CheckfuError: (failed) => {
+					const { status, body } = passedOn(failed)
+					return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
+				},
+			}),
+			answeringFault("code: a request failed", "Code couldn't do that.", {
+				method: request.method,
+				path: new URL(request.url, "http://localhost").pathname,
+			}),
+		),
+	)
+
 export const makeCodeRoutes = (
 	board: Board,
 	checkfu: Checkfu,
@@ -1108,26 +1129,6 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.jsonUnsafe({ id: made.id })
 		})
 
-	/** What a route answers with: a refusal in its words, the host's fault as the host's, any other fault plainly. */
-	const answering = (answer: Answer) =>
-		Effect.flatMap(HttpServerRequest, (request) =>
-			answer.pipe(
-				Effect.catchTags({
-					Answered: (refused) =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-						),
-					CheckfuError: (failed) => {
-						const { status, body } = passedOn(failed)
-						return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
-					},
-				}),
-				answeringFault("code: a request failed", "Code couldn't do that.", {
-					method: request.method,
-					path: new URL(request.url, "http://localhost").pathname,
-				}),
-			),
-		)
 	const ofSession = (answer: (id: string) => Answer) =>
 		partsOf(OfSession).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 	const ofWaiting = (answer: (id: string, waited: string) => Answer) =>
