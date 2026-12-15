@@ -355,7 +355,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 					h.span.attrs({ "aria-hidden": "true", ...sx(styles.toolIcon) }).children(ToolIcon(h)),
 					h.div.attrs(sx(styles.heading)).children(
 						h.h3.attrs(sx(styles.title)).children(title),
-						h.div.attrs(sx(styles.asker)).children(
+						h.props.askedAbove !== true && h.div.attrs(sx(styles.asker)).children(
 							Avatar(h, { id: actor.id, name: actor.name, agent: actor.kind !== "person" }, 16),
 							h.span.children(h.props.tool === undefined ? t(h, "approval.askedBy", { name: actor.name }) : t(h, "approval.nameWantsTo", { name: actor.name })),
 							h.props.tool !== undefined && h.code.attrs(sx(styles.tool)).children(h.props.tool),
