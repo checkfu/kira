@@ -199,6 +199,61 @@ describe("what markdown can't say of a block", () => {
 		assert.deepStrictEqual(loaded(typedNote), typedNote)
 	})
 
+	/** A block as a save keeps it and an opened doc reads it, which the board holds as one item. */
+	const saved = (block: Block) => {
+		const item = kept([block]).trimEnd()
+		assert.strictEqual(blocksOf(item).length, 1, item)
+		return fromMarkdown(item, () => block.id)
+	}
+	const line = (type: BlockType, ...content: ReadonlyArray<Inline>): Block => ({
+		id: "a",
+		type,
+		content,
+	})
+
+	it("is never made of words that begin as another block's sign", () => {
+		// a shortcut undone leaves its sign as words, and Shift+Enter lets one begin any line
+		const signs = ["-", "- milk", "+ one", "1.", "1. one", "12) twelve", "---", "# a"]
+		for (const words of [...signs, ...signs.map((sign) => `List:\n${sign}\nend`)]) {
+			const block = line("paragraph", { text: words })
+			assert.deepStrictEqual(saved(block), [block])
+		}
+		for (const type of ["bulleted", "numbered", "heading2", "quote"] as const) {
+			const block = line(type, { text: "List:\n- milk\n1. one" })
+			assert.deepStrictEqual(saved(block), [block])
+		}
+	})
+
+	it("a line break after the last word is let go, never read back as a backslash", () => {
+		for (const type of ["paragraph", "bulleted", "numbered", "heading1", "quote"] as const) {
+			assert.deepStrictEqual(saved(line(type, { text: "one\n\n" })), [line(type, { text: "one" })])
+		}
+		assert.deepStrictEqual(
+			saved(line("paragraph", { text: "a " }, { text: "b\n", marks: ["code"] })),
+			[line("paragraph", { text: "a " }, { text: "b", marks: ["code"] })],
+		)
+	})
+
+	it("a line break inside code or a link stays inside its block", () => {
+		const code = line("bulleted", { text: "one\ntwo", marks: ["code"] })
+		assert.deepStrictEqual(saved(code), [
+			line(
+				"bulleted",
+				{ text: "one", marks: ["code"] },
+				{ text: "\n" },
+				{ text: "two", marks: ["code"] },
+			),
+		])
+		const link = line("paragraph", { text: "one\ntwo", href: "https://example.com" })
+		assert.deepStrictEqual(saved(link), [link])
+	})
+
+	it("code that shows a fence of its own is one block", () => {
+		const code = line("code", { text: "```js\nlet a\n```\n\nafter" })
+		assert.deepStrictEqual(saved(code), [code])
+		assert.strictEqual(blocksOf("``` `` ``` is code in a line\n\nnext").length, 2)
+	})
+
 	it("a block with no words yet, or with a line break in it, comes back as that block", () => {
 		const all = blocks([
 			{ type: "bulleted", content: [] },
