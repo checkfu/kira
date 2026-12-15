@@ -255,6 +255,25 @@ describe("writing in a table in a doc", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("adds a column after the last, where the table is", async () => {
+		const { board, layer } = inADoc(1)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			const name = HtmlLocator.role("textbox", { name: "Column name" })
+			const columns = () => board.tables.get("t1")?.fields.map((field) => field.name)
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(name, "Owner")
+			yield* page.change(HtmlLocator.label("Type"), "person")
+			yield* page.submit(name)
+			yield* TestHost.settle
+			assert.deepStrictEqual(columns(), ["Name", "Note", "Size", "Owner"])
+			assert.strictEqual(board.tables.get("t1")?.fields.at(-1)?.kind, "person")
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Owner/u })).toExist()
+			// the form is shut again
+			yield* page.expect(HtmlLocator.role("dialog")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("opens the table's own page from its heading", async () => {
 		const { layer } = inADoc(1)
 		await Effect.gen(function* () {
