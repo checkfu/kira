@@ -117,7 +117,7 @@ describe("one of your bots", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			const run = HtmlLocator.role("button", { name: "Run now: What is due?" })
+			const run = HtmlLocator.role("button", { name: "Try it: What is due?" })
 			yield* page.expect(Locator.text("Ready")).toExist()
 			// SEEN: a switch's row said what it does only while it was off the usual. Each says it
 			// steadily, as a row in Settings does
@@ -127,7 +127,7 @@ describe("one of your bots", () => {
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text(CHOICE_HINTS.pausedHere)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, true)
-			// SEEN: the page went on saying Ready, inviting a message and offering Run now. Paused,
+			// SEEN: the page went on saying Ready, inviting a message and offering to run it. Paused,
 			// its header says so, and its task says it waits and is not run by hand
 			yield* page.expect(Locator.text("Paused")).toExist()
 			yield* page.expect(Locator.text("Ready")).toBeAbsent()
