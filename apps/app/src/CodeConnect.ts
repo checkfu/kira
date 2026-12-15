@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { CONNECTOR, INSTALL_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
@@ -46,23 +47,12 @@ const styles = stylex.create({
 	grow: { flexGrow: 1 },
 })
 
-/** Where herdr-core, which keeps the terminals on a machine, is installed from. */
-const INSTALL_CORE = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
-
-/**
- * Where the connector is kept on a machine, and the one line that puts it there: a copy of this
- * repository, until the connector has a release of its own. Kept in one place so the commands
- * below run from any folder.
- */
-const CONNECTOR_HOME = "~/.kira/connector"
-const GET_CONNECTOR = `git clone --depth 1 https://github.com/checkfu/kira ${CONNECTOR_HOME} && (cd ${CONNECTOR_HOME} && bun install)`
-const CONNECTOR = `bun ${CONNECTOR_HOME}/apps/connector/src/main.ts`
 /** Run on a machine to read what a project's setup would run there, and allow it. */
 export const ALLOW_SETUP = `${CONNECTOR} setup`
 
 /** The step that connects: the one the others lead to. */
 const CONNECT_STEP =
-	"3. In the folder your sessions should start in, connect, then approve it in the browser."
+	"2. In the folder your sessions should start in, connect, then approve it in the browser."
 
 /** The commands that connect a computer, in the order they are run, and what connecting one means. */
 export const ConnectMachine = Html.component({
@@ -106,20 +96,15 @@ export const ConnectMachine = Html.component({
 			h.p
 				.attrs(sx(styles.note))
 				.children(
-					"On the computer that should run your sessions, with git and Bun on it. Your coding tools stay signed in there; Kira is given none of those sign-ins.",
+					"On the computer that should run your sessions, with git on it. Your coding tools stay signed in there; Kira is given none of those sign-ins.",
 				),
 			...step(
-				"copy-core",
-				"1. Install the terminal keeper: it keeps each session's terminal running on this machine when you close the page or the connection drops.",
-				INSTALL_CORE,
-			),
-			...step(
 				"copy-get",
-				"2. Get the connector, the small program that links this machine to Kira. Once is enough.",
-				GET_CONNECTOR,
+				"1. Install the connector, the small program that links this machine to Kira. With it comes herdr-core, which keeps each session's terminal running when you close the page or the connection drops.",
+				INSTALL_CONNECTOR,
 			),
 			// The command is shown once the door's address is known, so what is copied is what runs.
-			// Until then the step is still said: without it the steps read as two, and neither connects.
+			// Until then the step is still said: without it the steps read as one, and it does not connect.
 			...(connect === null
 				? [
 						h.p.attrs(sx(styles.note)).children(CONNECT_STEP),

@@ -8,6 +8,8 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import {
 	Kind,
 	closeFrame,
@@ -172,13 +174,15 @@ export const connectCore = (
 	Effect.gen(function* () {
 		const spawner = yield* ChildProcessSpawner
 		const [program, ...args] = command
-		const child = yield* spawner
-			.spawn(ChildProcess.make(program, args))
-			.pipe(
-				Effect.mapError(() =>
-					lost(`Could not start ${program}: is herdr-core installed on this machine?`),
-				),
-			)
+		const child = yield* spawner.spawn(ChildProcess.make(program, args)).pipe(
+			// where its installer puts it, which a new terminal may not look in
+			Effect.catch(() =>
+				spawner.spawn(ChildProcess.make(join(homedir(), ".local", "bin", program), args)),
+			),
+			Effect.mapError(() =>
+				lost(`Could not start ${program}: is herdr-core installed on this machine?`),
+			),
+		)
 
 		const outbox = yield* Queue.unbounded<Uint8Array>()
 		const send = (bytes: Uint8Array) => Effect.asVoid(Queue.offer(outbox, bytes))

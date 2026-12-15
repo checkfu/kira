@@ -26,6 +26,8 @@ export interface Doing<E, R> {
 	readonly run: (going: Going) => Effect.Effect<void, E, R>
 	readonly folder: (project: string, folder: string) => Effect.Effect<void, E, R>
 	readonly setup: Effect.Effect<void, E, R>
+	/** Puts the newest version in place of this one. */
+	readonly update: Effect.Effect<void, E, R>
 }
 
 const going = {
@@ -90,9 +92,12 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			"Read what your projects would run and copy on this machine, and say whether they may.",
 		),
 	)
+	const update = Command.make("update", {}, () => doing.update).pipe(
+		Command.withDescription("Put the newest version of this program in place of this one."),
+	)
 	const all = Command.make("kira-connector").pipe(
 		Command.withDescription("Lets Kira show and steer the coding sessions on this computer."),
-		Command.withSubcommands([connect, run, folder, setup]),
+		Command.withSubcommands([connect, run, folder, setup, update]),
 	)
 	return Command.runWith(all, { version: VERSION })
 }
