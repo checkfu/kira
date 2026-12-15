@@ -8,6 +8,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, UiRpc } from "effect/ui"
 import { makeUpload, uploadRefused } from "./Messages.ts"
 import { KiraClient, withClient, Failure, Settled, together, held, refreshed } from "./Client.ts"
+import { RowsOf } from "./Tables.ts"
 
 /** Every import, newest first. People only. */
 export class ImportsOf extends UiRpc.QueryService<ImportsOf>()("kira/Imports", {
@@ -124,7 +125,8 @@ export class StartExportImport extends Command.Service<StartExportImport>()(
  */
 export class StartRowsImport extends Command.Service<StartRowsImport>()("kira/StartRowsImport", {
 	args: { table: Schema.String, rows: Schema.Array(Cells) },
-	success: Settled,
+	/** `id`: the import, whose rows an undo can take back; null when it did not begin */
+	success: Schema.Struct({ error: Schema.NullOr(Schema.String), id: Schema.NullOr(Schema.String) }),
 	invalidates: () => [ImportsOf],
 }) {
 	static readonly layer = this.toLayer(
@@ -143,17 +145,50 @@ export class StartRowsImport extends Command.Service<StartRowsImport>()("kira/St
 						),
 					)
 					if (answer.status < 300) {
-						return { error: null }
+						return { error: null, id }
 					}
 					const words = yield* Effect.orElseSucceed(answer.text, () => "")
 					return {
 						error: words.length > 0 && words.length < 300 ? words : "Those rows couldn't go in.",
+						id: null,
 					}
 				}).pipe(
-					Effect.catchTag("Refused", (refused) => Effect.succeed({ error: refused.message })),
-					Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
+					Effect.catchTag("Refused", (refused) =>
+						Effect.succeed({ error: refused.message, id: null }),
+					),
+					Effect.orElseSucceed(() => ({
+						error: "Couldn't reach the workspace. Try again.",
+						id: null,
+					})),
 				)
 		}),
+	)
+}
+
+/**
+ * Takes back what a rows import brought in: it is stopped, so no more come, then each row it
+ * wrote that still stands is put back as one group. A row someone changed since is left as it is,
+ * and counted.
+ */
+export class UndoRowsImport extends Command.Service<UndoRowsImport>()("kira/UndoRowsImport", {
+	args: { table: Id, id: Id },
+	success: Schema.Struct({ undone: Schema.Int, left: Schema.Int }),
+	error: Failure,
+	invalidates: ({ table }) => [RowsOf.entry({ table }), ImportsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					Effect.gen(function* () {
+						// already done or stopped is as good: what it wrote is what is undone
+						yield* Effect.ignore(client.ImportStop({ id }))
+						const run = yield* UiRpc.wrap(
+							keyed((key) => client.GroupUndo({ group: { import: id }, key })),
+						)
+						return { undone: run.undone, left: run.left }
+					}),
+		),
 	)
 }
 
@@ -196,6 +231,7 @@ export const ImportsData = together(
 	// the rest: commands
 	held(RefreshImports),
 	held(StartRowsImport),
+	held(UndoRowsImport),
 	held(StartImport),
 	held(StartExportImport),
 	held(ConfirmImport),
