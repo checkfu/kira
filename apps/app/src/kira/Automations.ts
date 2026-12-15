@@ -256,6 +256,8 @@ export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/
 		policies: Policies,
 		/** a queue: work what it matches already too, or only new matches */
 		backlog: Schema.optional(Backlog),
+		/** a bot of the reader's, for a version that runs as someone else */
+		as: Schema.optional(Schema.String),
 	},
 	success: Automation,
 	error: Failure,
@@ -269,7 +271,7 @@ export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id, was, digest, policies, backlog }) =>
+				({ id, was, digest, policies, backlog, as }) =>
 					UiRpc.wrap(
 						keyed((key) =>
 							client.AutomationTurnOn({
@@ -279,9 +281,24 @@ export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/
 								policies,
 								key,
 								...(backlog === undefined ? {} : { backlog }),
+								...(as === undefined ? {} : { as }),
 							}),
 						),
 					),
+		),
+	)
+}
+
+/** Asks a member to take an automation over; it is theirs once they turn it on. */
+export class HandOverAutomation extends Command.Service<HandOverAutomation>()(
+	"kira/HandOverAutomation",
+	{ args: { id: Id, to: Schema.String }, success: Schema.Struct({}), error: Failure },
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, to }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationHandOver({ id, to, key }))),
 		),
 	)
 }
@@ -625,6 +642,7 @@ export const AutomationsData = together(
 	held(SaveAutomationDraft),
 	held(TurnOnAutomation),
 	held(TurnOffAutomation),
+	held(HandOverAutomation),
 	held(MakeAutomationHook),
 	held(PauseAutomations),
 	refreshed(BuiltInRulesOf),

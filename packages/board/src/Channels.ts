@@ -240,12 +240,15 @@ export const mayReadChange = (sql: Sql, seq: number, reader: string): boolean =>
 /**
  * The reader of a call, as the rule asks it: the person, or the person their own agent acts for.
  * A bot hosted in Kira is the workspace's (its chats, tasks, watches and automation runs show to
- * others), so it reads as itself, and no bot is in a direct conversation.
+ * others), so it reads as itself, and no bot is in a direct conversation. Nor is an
+ * automation's run, whoever it runs as: every member reads what its steps took in and gave back.
  */
 export const readerOf = (sql: Sql, actor: Actor): string =>
-	actor.kind === "agent" && any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ?", actor.by)
-		? actor.by
-		: (actor.for ?? actor.by)
+	actor.run !== undefined
+		? `run:${actor.run}`
+		: actor.kind === "agent" && any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ?", actor.by)
+			? actor.by
+			: (actor.for ?? actor.by)
 
 /** The most people one direct conversation holds, its starter among them. */
 export const DIRECT_MOST = 9

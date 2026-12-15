@@ -77,3 +77,26 @@ export const madeFrom = (
 	}
 	return null
 }
+
+/**
+ * What may be done with a run that is over, as the board has it: gone on with ("retry"), while the
+ * automation runs as the person it was for, or only had again from the start. A try of a version
+ * that is not on is for that version's person alone.
+ */
+export const goesOn = (
+	run: { readonly dry: boolean; readonly forPerson: string; readonly version: number },
+	me: string | undefined,
+	detail: {
+		readonly automation: { readonly live: number | null }
+		readonly runsAs: string | null
+	},
+): "retry" | "again" | "none" => {
+	const ranFor = run.forPerson.toLowerCase()
+	return run.dry && run.version !== detail.automation.live
+		? ranFor === me
+			? "retry"
+			: "none"
+		: ranFor === detail.runsAs?.toLowerCase()
+			? "retry"
+			: "again"
+}

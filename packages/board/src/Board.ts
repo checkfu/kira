@@ -723,10 +723,6 @@ export const makeBoard = (
 			if (line !== undefined && !mayReadChange(sql, seq, readerOf(sql, actor))) {
 				throw refusal("NotFound")
 			}
-			// an automation's change is put back only by the person it runs as, as it is made
-			if (line?.type === "automation") {
-				automations.mustRunAs(line.record, actor)
-			}
 			if (
 				line?.type === "doc" &&
 				line.field === "body" &&
@@ -1694,14 +1690,27 @@ export const makeBoard = (
 		 * are disconnected (and the questions those left open withdrawn), their
 		 * machines are revoked, the
 		 * issues assigned to them are unassigned and lose those bots as
-		 * delegates, and the projects they lead have no lead. Each is a change in
-		 * history by whoever removed them, and can be put back. Their direct
+		 * delegates, the projects they lead have no lead, and the automations
+		 * that run as them turn off and are offered to someone. Each is a change in
+		 * history by whoever removed them, and can be put back, but for an automation, which
+		 * someone turns on as theirs. Their direct
 		 * conversations keep them: what was said there is theirs too.
 		 */
-		removePerson: (email: string, actor: Actor, key: string): void =>
+		removePerson: (
+			email: string,
+			actor: Actor,
+			key: string,
+			/**
+			 * who is asked to take over the automations that ran as them; left out, whoever removes
+			 * them, or nobody when they leave by themself
+			 */
+			automationsTo: string | null = emailOf(actor.by) === emailOf(email) ? null : actor.by,
+		): void =>
 			sql.atomically(() => {
-				people.remove(email, actor)
 				const gone = emailOf(email)
+				const name = nameOfPerson(gone)
+				people.remove(email, actor)
+				automations.personGone({ email: gone, name }, automationsTo, actor, key)
 				const theirs = bots.of(gone)
 				sql.run(
 					"UPDATE bots SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",

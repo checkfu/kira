@@ -133,6 +133,8 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		assigned: `${who}${via} assigned it to you`,
 		regressed: "It came back after it was resolved",
 		automation_off: "It turned itself off",
+		automation_offered: "You are asked to take it over",
+		automation_taken: "Someone took it over from you",
 		triggers_dropped: "It let triggers go",
 		run_failed: "One of its runs failed",
 		run_over_budget: "One of its runs went over its budget",

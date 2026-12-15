@@ -91,7 +91,7 @@ describe("an email to an automation", () => {
 			assert.isEmpty(more)
 			assert.isTrue(run?.outside)
 			assert.deepStrictEqual(run?.cause, { kind: "email" })
-			const { started } = board.automations.runRead(run?.id ?? "", person(ADA, 7))
+			const { started } = board.automations.runRead(run?.id ?? "")
 			assert.deepStrictEqual(started.kind === "input" ? JSON.parse(started.words) : started, {
 				from: "zoe@example.net",
 				name: "Zoë",

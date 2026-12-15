@@ -4,7 +4,9 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CopyText } from "../Clipboard.ts"
 import { ago, DAY } from "../Dates.ts"
+import { PersonSelect } from "../AutomationHandOver.ts"
 import {
+	AutomationsOf,
 	failureText,
 	GetMe,
 	InvitePerson,
@@ -32,6 +34,8 @@ const MembersMessage = UiSchema.TaggedEnum({
 	SubmittedInvite: {},
 	ClickedWithdraw: { email: Schema.String },
 	ClickedRemove: { email: Schema.String },
+	/** who is asked to take over the automations that run as the one being removed */
+	PickedHeir: { email: Schema.String },
 	CanceledRemove: {},
 	ConfirmedRemove: {},
 	PeopleChanged: { reason: Schema.NullOr(Schema.String), invited: Schema.Boolean },
@@ -68,6 +72,12 @@ export const SIGN_IN_REFUSED =
 export const INVITE_NEXT =
 	"Kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
 
+/** What stops when someone is removed, by name: the automations that act as them. */
+export const stoppingWords = (automations: ReadonlyArray<{ readonly title: string }>): string =>
+	automations.length === 1
+		? `${automations[0]?.title ?? "One automation"} runs as them and turns off. It stays off until someone takes it over with a bot of their own.`
+		: `${automations.length} automations run as them and turn off: ${automations.map(({ title }) => title).join(", ")}. Each stays off until someone takes it over with a bot of their own.`
+
 const MembersShown = Html.component({
 	name: "SettingsMembers",
 	// the pieces' words: Kira's, from the shell
@@ -77,6 +87,8 @@ const MembersShown = Html.component({
 		invite: Schema.String,
 		/** the member a confirmation asks to remove */
 		removing: Schema.NullOr(Schema.String),
+		/** the member picked to be asked to take their automations over; null for the reader */
+		heir: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: MembersMessage,
@@ -84,9 +96,11 @@ const MembersShown = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		directory: { query: People, args: () => ({}) },
+		// those that run as a member stop when they are removed
+		automations: { query: AutomationsOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ invite: "", removing: null, error: null }),
+	init: () => ({ invite: "", removing: null, heir: null, error: null }),
 	update: ($, message) => {
 		const changed = Command.match({
 			onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: false }),
@@ -112,13 +126,17 @@ const MembersShown = Html.component({
 						),
 			ClickedWithdraw: ({ email }) =>
 				$.evolve({ error: null }).run(WithdrawInvite.make({ email }).pipe(changed)),
-			ClickedRemove: ({ email }) => $.evolve({ removing: email, error: null }),
+			ClickedRemove: ({ email }) => $.evolve({ removing: email, heir: null, error: null }),
+			PickedHeir: ({ email }) => $.evolve({ heir: email }),
 			CanceledRemove: () => $.evolve({ removing: null }),
 			ConfirmedRemove: () =>
 				$.model.removing === null
 					? $.model
 					: $.evolve({ removing: null }).run(
-							RemovePerson.make({ email: $.model.removing }).pipe(changed),
+							RemovePerson.make({
+								email: $.model.removing,
+								...($.model.heir === null ? {} : { automationsTo: $.model.heir }),
+							}).pipe(changed),
 						),
 			PeopleChanged: ({ reason, invited }) =>
 				$.evolve(invited ? { error: reason, invite: "" } : { error: reason }),
@@ -143,6 +161,13 @@ const MembersShown = Html.component({
 		const inviterOf = (email: string | null) =>
 			email === null ? "someone" : nameOf(everyone, email)
 		const removing = everyone.find((person) => person.email === model.removing)
+		const stopping = AsyncResult.getOrElse(h.queries.automations, () => []).filter(
+			(each) =>
+				each.on &&
+				removing !== undefined &&
+				each.turnedOnBy?.toLowerCase() === removing.email.toLowerCase(),
+		)
+		const heirs = members.filter((person) => person.email !== removing?.email)
 		const personRow = (
 			person: (typeof everyone)[number],
 			end: ReturnType<typeof Button<MembersMessage>> | null,
@@ -240,6 +265,7 @@ const MembersShown = Html.component({
 									person.email === me?.email
 										? null
 										: Button(h, { size: "sm", emphasis: "outline" })
+												.attrs({ "aria-label": `Remove ${person.name}` })
 												.on("click", MembersMessage.ClickedRemove({ email: person.email }))
 												.children("Remove"),
 									person.email === me?.email ? `${person.email} · you` : person.email,
@@ -252,6 +278,20 @@ const MembersShown = Html.component({
 				title: `Remove ${removing?.name ?? "this member"}?`,
 				description:
 					"Their bots are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
+				...(stopping.length === 0
+					? {}
+					: {
+							body: [
+								h.p.attrs(sx(part.noteText)).children(stoppingWords(stopping)),
+								PersonSelect(h, {
+									id: "automations-to",
+									label: "Ask to take them over",
+									people: heirs,
+									picked: model.heir ?? me?.email ?? "",
+									onPick: (email) => MembersMessage.PickedHeir({ email }),
+								}),
+							],
+						}),
 				confirmLabel: "Remove",
 				onCancel: MembersMessage.CanceledRemove(),
 				onConfirm: MembersMessage.ConfirmedRemove(),
