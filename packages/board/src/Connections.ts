@@ -579,7 +579,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							toolId(id, name),
 							id,
 							name,
-							"Named by a person; the agent service found it through this connection's credential.",
+							"Named by a person, and found when it was confirmed.",
 							startingPolicy("call", { readOnly: false }),
 							actor.at,
 							actor.at,
