@@ -1,4 +1,4 @@
-import type { Definition, Policies, Problem, Step } from "./Automations.ts"
+import type { Definition, Policies, Problem, Retries, Step } from "./Automations.ts"
 import { serviceWhen } from "./RuleTests.ts"
 import {
 	ACT_ADDRESS_AT,
@@ -481,6 +481,7 @@ const actRequestOf = (
 					: `kira-{{trigger.body.run}}-${id}`,
 			},
 			body: bodyOf(ACT_BOUNDARY_AT, templated),
+			...retryOf(step.retries),
 		},
 	}
 }
@@ -510,8 +511,15 @@ const webOf = (step: Web, key?: string): Node => {
 		url: step.url,
 		...(Object.keys(headers).length === 0 ? {} : { headers }),
 		...(step.body === undefined ? {} : { body: step.body }),
+		...retryOf(step.retries),
 	}
 }
+
+/** A request's retries as the agent service takes them: attempts in all, and the pause between. */
+const retryOf = (retries: Retries | undefined) =>
+	retries === undefined
+		? {}
+		: { retry: { max_attempts: retries.times + 1, backoff_seconds: retries.backoffSeconds } }
 
 /**
  * A web request that changes something carries one idempotency key for its run and step. A retry

@@ -359,6 +359,12 @@ export const stepSentenceParts = (
 			: [{ words: stepSentence(definition, step), filled: false }]
 
 /** ", using what step 1, Work, wrote": what a step fills in that its sentence doesn't show. */
+/** What is said of a step's retries: nothing without any. */
+const retrying = (step: Step): string =>
+	(step.kind === "web" || step.kind === "act") && step.retries !== undefined
+		? `; tried ${step.retries.times === 1 ? "once more" : `${step.retries.times} more times`} if it fails, ${step.retries.backoffSeconds} ${step.retries.backoffSeconds === 1 ? "second" : "seconds"} apart`
+		: ""
+
 const using = (definition: Definition, step: Step): string => {
 	const words = [...new Set(filledIn(step).map((path) => filledWords(definition, path)))]
 	return words.length === 0 ? "" : `, using ${listed(words)}`
@@ -378,9 +384,9 @@ export const stepSentence = (definition: Definition, step: Step): string => {
 		case "tool":
 			return `Calls ${step.tool ?? "a tool picked when it runs"} in ${step.connection ?? "an app picked when it runs"}${using(definition, step)}`
 		case "act":
-			return `Does ${step.command} in Kira${using(definition, step)}`
+			return `Does ${step.command} in Kira${using(definition, step)}${retrying(step)}`
 		case "web":
-			return `Sends a ${step.method} request to ${hostOf(step.url) ?? "an address filled in when it runs"}${using(definition, step)}`
+			return `Sends a ${step.method} request to ${hostOf(step.url) ?? "an address filled in when it runs"}${using(definition, step)}${retrying(step)}`
 		case "code":
 			return `Runs a script${step.tools.length === 0 ? "" : ` that calls ${listed(step.tools.map((tool) => tool.tool))}`}${using(definition, step)}`
 		case "if":

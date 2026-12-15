@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { Retries } from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
@@ -232,5 +233,46 @@ describe("an act step in a loop", () => {
 			made.automations.saveDraft("a1", 0, looping, person(ADA, 4), "d1").problems,
 			[],
 		)
+	})
+})
+
+const retried: Definition = {
+	...issuing,
+	steps: {
+		file: {
+			kind: "act",
+			command: "IssueFile",
+			input: { title: "Re: {{trigger.body.title}}" },
+			retries: { times: 2, backoffSeconds: 5 },
+			next: "post",
+			failed: null,
+		},
+		post: {
+			kind: "web",
+			method: "POST",
+			url: "https://hooks.example.com/x",
+			retries: { times: 1, backoffSeconds: 10 },
+			next: null,
+		},
+	},
+}
+
+describe("a request that is tried again", () => {
+	it("goes to the agent service with its attempts and its pause, the same request each time", () => {
+		const translated = graphOf(retried, () => undefined)
+		const nodes = "graph" in translated ? translated.graph.nodes : {}
+		// attempts in all: the first and the retries
+		assert.deepStrictEqual(nodes["file"]?.["retry"], { max_attempts: 3, backoff_seconds: 5 })
+		assert.deepStrictEqual(nodes["post"]?.["retry"], { max_attempts: 2, backoff_seconds: 10 })
+		// a step with no retries asks for none
+		const plain = graphOf(issuing, () => undefined)
+		assert.isUndefined("graph" in plain ? plain.graph.nodes["file"]?.["retry"] : 0)
+	})
+
+	it("is refused for more than the agent service takes, and kept for what it takes", () => {
+		assert.isTrue(Schema.is(Retries)({ times: 2, backoffSeconds: 30 }))
+		assert.isFalse(Schema.is(Retries)({ times: 3, backoffSeconds: 5 }))
+		assert.isFalse(Schema.is(Retries)({ times: 0, backoffSeconds: 5 }))
+		assert.isFalse(Schema.is(Retries)({ times: 1, backoffSeconds: 31 }))
 	})
 })
