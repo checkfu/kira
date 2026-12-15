@@ -111,14 +111,16 @@ describe("what typing makes in a doc", () => {
 	})
 })
 
+const loaded = (all: ReadonlyArray<Block>) => {
+	let made = -1
+	return fromMarkdown(kept(all), () => String((made += 1)))
+}
+
+const blocks = (all: ReadonlyArray<Omit<Block, "id">>) =>
+	all.map((block, index): Block => ({ id: String(index), ...block }))
+
 describe("what markdown can't say of a block", () => {
 	const words = [{ text: "words" }]
-	const blocks = (all: ReadonlyArray<Omit<Block, "id">>) =>
-		all.map((block, index): Block => ({ id: String(index), ...block }))
-	const loaded = (all: ReadonlyArray<Block>) => {
-		let made = -1
-		return fromMarkdown(kept(all), () => String((made += 1)))
-	}
 
 	it("comes back after a save: what folds, its depth, its column and its color", () => {
 		const table = {

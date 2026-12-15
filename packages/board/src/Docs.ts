@@ -754,7 +754,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			...inside.map((doc, at) => [doc.id, `${to}-${at + 1}`] as const),
 		])
 		const relinked = (text: string) =>
-			text.replace(DOC_LINK, (_, id: string) => `/doc/${copies.get(id) ?? id}`)
+			text.replaceAll(DOC_LINK, (_, id: string) => `/doc/${copies.get(id) ?? id}`)
 		return {
 			relinked,
 			docs: inside.map((doc): NewDoc => ({

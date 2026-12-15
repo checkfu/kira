@@ -57,12 +57,13 @@ const paragraph = (id: string, words: string): Block => ({
 })
 const retyped = (block: Block, words: string): Block => ({ ...block, content: [{ text: words }] })
 
+/** The blocks with the first of them folded. */
+const fold = (blocks: ReadonlyArray<Block>) =>
+	blocks.map((block, index) => (index === 0 ? { ...block, collapsed: true } : block))
+
 /** A toggle the reader folded, and what another person does to it. */
 describe("a folded toggle", () => {
 	const board = boardOf("- more <!-- block: toggle -->\n\ninside <!-- block: indent=1 -->\n")
-	const fold = (blocks: ReadonlyArray<Block>) =>
-		blocks.map((block, index) => (index === 0 ? { ...block, collapsed: true } : block))
-
 	it("is no edit of the doc, and stays folded when someone else changes its words", () => {
 		const held = heldOf(board)
 		const page = drawn(held.items)

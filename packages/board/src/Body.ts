@@ -404,7 +404,8 @@ const NOTE = /[ \t]*(?<!\\)<!-- block: [a-z0-9= ]+ -->/u
 const TAGS = /(?<!\\)<(?:\/(?:u|span|mark)|u|(?:span|mark) data-color="[a-z]+")>/gu
 
 /** A block's markdown as a person reads it: without the note or the tags. */
-export const withoutNote = (content: string): string => content.replace(NOTE, "").replace(TAGS, "")
+export const withoutNote = (content: string): string =>
+	content.replace(NOTE, "").replaceAll(TAGS, "")
 
 const kindOf = (chunk: string): Kind => {
 	const said = chunk.replace(NOTE, "")
