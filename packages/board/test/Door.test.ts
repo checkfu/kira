@@ -2425,6 +2425,60 @@ describe("the door", () => {
 		assert.deepStrictEqual(read()["points"], [])
 	})
 
+	// SEEN: the words on an agent's arrow were in a plain font on the board, and by hand in its picture
+	it("whiteboards: the words on an arrow are written by hand, as the screen writes them", () => {
+		const { act, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const id =
+			act({ command: "WhiteboardCreate", input: { title: "Words" }, key: "c" }, call).doc?.id ?? ""
+		const [from, to] = [
+			{ x: 0, y: 0 },
+			{ x: 200, y: 0 },
+		]
+		act(
+			{
+				command: "WhiteboardDraw",
+				input: {
+					whiteboard: id,
+					shapes: [
+						{ id: "yes", kind: "arrow", from, to, text: "yes" },
+						{ id: "code", kind: "arrow", from, to, text: "no", font: "code", fontSize: 16 },
+						{ id: "bare", kind: "arrow", from, to },
+					],
+				},
+				key: "d",
+			},
+			call,
+		)
+		const font = (shape: string) => board.whiteboards.shape(id, shape)?.["font"]
+		const byHand = {
+			family:
+				'"Comic Neue", "Chalkboard SE", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive',
+			size: 20,
+			weight: 400,
+			lineHeight: 1.25,
+			letterSpacing: 0,
+			align: "center",
+		}
+		assert.deepStrictEqual(font("yes"), byHand)
+		assert.deepStrictEqual(font("code"), {
+			...byHand,
+			family: '"Comic Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+			size: 16,
+		})
+		assert.isUndefined(font("bare"))
+		// words given to one that had none
+		act(
+			{
+				command: "WhiteboardEdit",
+				input: { whiteboard: id, shape: "bare", set: { text: "later" } },
+				key: "e",
+			},
+			call,
+		)
+		assert.deepStrictEqual(font("bare"), byHand)
+	})
+
 	it("whiteboards: a shape drawn without w or h takes the size a click gives it; one without x or y is refused", () => {
 		const { act, get, board, call } = door()
 		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
