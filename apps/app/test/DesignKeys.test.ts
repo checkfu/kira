@@ -95,7 +95,6 @@ describe("a design's keys", () => {
 			["t", "KeyT"],
 			["r", "KeyR"],
 			["o", "KeyO"],
-			["s", "KeyS"],
 		] as const) {
 			assert.isFalse(heardOnRow(press(key, code)), key)
 		}
@@ -247,7 +246,6 @@ describe("a design's keys", () => {
 		assert.strictEqual(actionOf(press("t", "KeyT")), "addText")
 		assert.strictEqual(actionOf(press("r", "KeyR")), "addBox")
 		assert.strictEqual(actionOf(press("o", "KeyO")), "addEllipse")
-		assert.strictEqual(actionOf(press("s", "KeyS")), "addShader")
 		assert.strictEqual(actionOf(press("r", "KeyR", { mod: true })), "rename")
 		assert.isUndefined(actionOf(press("o", "KeyO", { mod: true })))
 		assert.strictEqual(actionOf(press("¬", "KeyL", { alt: true })), "foldAll")

@@ -2,16 +2,6 @@ import { CANVAS_WORDS, PROPERTIES, STYLE_LIMIT } from "./Canvas.ts"
 import { DEPTH_LIMIT, NODE_LIMIT } from "./CanvasHtml.ts"
 import { CANVAS_OPS, HTML_LIMIT } from "./Designs.ts"
 import { BROUGHT, BROUGHT_BYTES } from "./FromWeb.ts"
-import {
-	COLORS_LEAST,
-	COLORS_MOST,
-	EFFECTS,
-	FIRST_SHADER,
-	SCALE,
-	shaderText,
-	SPEED,
-	STRENGTH,
-} from "./Shader.ts"
 
 /**
  * How to design in Kira, for an agent that is about to: read with describe, before the first
@@ -75,7 +65,6 @@ To change what is there, change it: DesignChange takes many layers at once, Desi
 - Only the style attribute is read, with data-name, alt, and an img's src, width and height. Classes, style sheets, scripts and events are dropped.
 - A style that isn't kept is left out, and the answer names it. Read the answer.
 - Pictures: an img's src, or a background-image, at an https address is read once and kept with the design: ${BROUGHT} in a call, ${BROUGHT_BYTES / 1024 / 1024} MB each, as PNG, JPEG, GIF, WebP or AVIF. Nothing else loads from another site.
-- A shader, a box filled with a moving effect: <div data-kind="shader" data-shader='${shaderText(FIRST_SHADER)}' style="width: 320px; height: 200px"></div>. effect is ${list(EFFECTS)}; colors are ${COLORS_LEAST} to ${COLORS_MOST}, each written #rrggbb; speed ${SPEED.min} (still) to ${SPEED.max}, scale ${SCALE.min} to ${SCALE.max}, strength ${STRENGTH.min} to ${STRENGTH.max}. Where it can't be drawn it is a gradient of its colors.
 - Shorthands are written out as single properties: ${list(SHORTHANDS.map(name))}. The font shorthand is not read: write font-size, font-weight and line-height.
 - These take only these words: ${[...CANVAS_WORDS].map(([prop, words]) => `${prop} (${list(words)})`).join("; ")}.
 - The properties kept: ${list([...PROPERTIES].filter((prop) => !CANVAS_WORDS.has(prop)))}.

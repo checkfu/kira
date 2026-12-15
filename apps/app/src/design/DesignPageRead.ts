@@ -2,7 +2,6 @@ import { shifted } from "./Constraints.ts"
 import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
 import { LayerTold } from "@kira/board/Designs"
 import { fromHtml } from "@kira/board/CanvasHtml"
-import { FIRST_SHADER, shaderText } from "@kira/board/Shader"
 import type { Doc } from "@kira/board/Docs"
 import { Command } from "effect/ui"
 import { Option, Schema } from "effect"
@@ -141,12 +140,6 @@ export const STARTS = {
 			"border-bottom-right-radius": "50%",
 			"border-bottom-left-radius": "50%",
 		},
-	},
-	shader: {
-		kind: "shader",
-		name: "Shader",
-		content: shaderText(FIRST_SHADER),
-		styles: { width: "120px", height: "120px", "flex-shrink": "0", "box-sizing": "border-box" },
 	},
 } as const
 
@@ -396,7 +389,6 @@ export const TOOL_KEYS = [
 	{ key: "t", kind: "text" },
 	{ key: "r", kind: "box" },
 	{ key: "o", kind: "ellipse" },
-	{ key: "s", kind: "shader" },
 ] as const
 
 /**
