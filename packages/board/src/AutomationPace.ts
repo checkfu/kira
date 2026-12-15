@@ -88,12 +88,15 @@ export const arriving = (definition: Paced, at: Arrival): "in" | "skip" | "drop"
  * SQL that a queued `automation_runs AS run` of `automations` answers when it may start: fewer are
  * going, or wait before it, than its live version lets go at once. A dry run also waits for every
  * dry run before it to end: the host holds one dry graph of an automation, the one being tried.
+ * The states are named, never "not ended", so it reads the runs not over by their index and none of
+ * the thousands that are; the + keeps it from the index on numbers, which would read them all.
  */
 export const ROOM = `(SELECT COUNT(*) FROM automation_runs AS ahead
 		WHERE ahead.automation = run.automation
-			AND (ahead.state IN ('running', 'waiting') OR (ahead.state = 'queued' AND ahead.number < run.number)))
+			AND ahead.state IN ('running', 'waiting', 'queued')
+			AND (ahead.state != 'queued' OR ahead.number < run.number))
 		< COALESCE((SELECT json_extract(paced.definition, '$.concurrency') FROM automation_versions AS paced
 			WHERE paced.automation = run.automation AND paced.number = automations.live), 1)
 	AND (run.dry = 0 OR NOT EXISTS (SELECT 1 FROM automation_runs AS tried
-		WHERE tried.automation = run.automation AND tried.dry = 1 AND tried.number < run.number
-			AND tried.state != 'ended'))`
+		WHERE tried.automation = run.automation AND tried.dry = 1 AND +tried.number < run.number
+			AND tried.state IN ('running', 'waiting', 'queued')))`

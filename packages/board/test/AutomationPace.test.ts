@@ -1,8 +1,11 @@
 import { assert, describe, it } from "vitest"
-import { WAITING_MOST } from "../src/AutomationPace.ts"
+import { Schema } from "effect"
+import { ROOM, WAITING_MOST } from "../src/AutomationPace.ts"
+import { Definition as DefinitionSchema } from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
+import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -88,6 +91,82 @@ describe("an automation's pace", () => {
 		assert.deepStrictEqual(starting(made), [])
 		made.automations.ended("a1.1", "done", 0, 31)
 		assert.deepStrictEqual(starting(made), ["a1.2"])
+	})
+
+	it("gives a test one of the places, and lets a run that is no test have another", () => {
+		const made = on({ concurrency: 2 })
+		made.automations.runNow("a1", ada(20), "t1", { dry: true })
+		made.automations.runNow("a1", ada(21), "r1")
+		made.automations.runNow("a1", ada(22), "r2")
+		const [twin] = made.automations.work().drySend
+		made.automations.drySent("a1", "dry_1", twin?.digest ?? "")
+		assert.deepStrictEqual(starting(made), ["a1.1", "a1.2"])
+		made.automations.started("a1.1", "run_1", 30)
+		made.automations.started("a1.2", "run_2", 31)
+		assert.deepStrictEqual(starting(made), [])
+		made.automations.ended("a1.1", "done", 0, 32)
+		assert.deepStrictEqual(starting(made), ["a1.3"])
+	})
+
+	it("counts the same for runs Kira runs itself", () => {
+		const made = on({ concurrency: 3 })
+		const waits: Definition = {
+			...definition,
+			trigger: { kind: "manual" },
+			start: "rest",
+			steps: { rest: { kind: "wait", seconds: 3600, next: null } },
+			concurrency: 3,
+		}
+		const saved = made.automations.saveDraft("a1", 1, waits, ada(13), "d2")
+		made.automations.turnOn("a1", 2, saved.digest, {}, ada(14), "on2")
+		for (const n of [1, 2, 3, 4]) {
+			made.automations.runNow("a1", ada(20 + n), `k${n}`)
+		}
+		const fresh = () =>
+			made.automations
+				.work()
+				.local.filter((each) => each.fresh)
+				.map((each) => each.run.number)
+		assert.deepStrictEqual(fresh(), [1, 2, 3])
+		for (const n of [1, 2, 3]) {
+			made.automations.startedHere(`a1.${n}`, 30)
+		}
+		assert.deepStrictEqual(fresh(), [])
+		made.automations.ended("a1.2", "done", 0, 40)
+		assert.deepStrictEqual(fresh(), [4])
+	})
+
+	it("reads the runs not over by their index, never every run there was", () => {
+		const db = memory()
+		makeBoard(db)
+		const plan = rows(
+			db,
+			Schema.Struct({ detail: Schema.String }),
+			`EXPLAIN QUERY PLAN SELECT run.id FROM automation_runs AS run
+			JOIN automations ON automations.id = run.automation
+			WHERE run.state = 'queued' AND ${ROOM}`,
+		).map((each) => each.detail)
+		for (const table of ["ahead", "tried"]) {
+			assert.include(
+				plan.find((detail) => detail.includes(` ${table} `)) ?? "",
+				"automation_runs_state (state=? AND automation=?)",
+				table,
+			)
+		}
+	})
+
+	it("takes one to five at once, and twenty to five hundred waiting", () => {
+		const takes = (pace: object) => Schema.is(DefinitionSchema)({ ...definition, ...pace })
+		assert.isTrue(takes({ concurrency: 5, queueMost: 500, whenBusy: "drop" }))
+		for (const pace of [
+			{ concurrency: 0 },
+			{ concurrency: 6 },
+			{ queueMost: 19 },
+			{ queueMost: 501 },
+			{ whenBusy: "wait" },
+		]) {
+			assert.isFalse(takes(pace), JSON.stringify(pace))
+		}
 	})
 
 	it("retries only when none of its runs go, however many may", () => {
