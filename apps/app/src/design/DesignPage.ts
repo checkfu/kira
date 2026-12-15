@@ -1099,7 +1099,6 @@ const DesignPageMade = Html.component({
 			)
 		}
 		// the layers picked, put in a new frame where the first of them stood
-		/** The picked layers lined up by their edges or middles, or spread evenly. */
 		/** Every layer picked given the styles `of` says for it; "" clears one. */
 		const restyledAll = (of: (layer: Layer) => ReadonlyArray<readonly [string, string]>) =>
 			selected === undefined
@@ -1113,6 +1112,7 @@ const DesignPageMade = Html.component({
 							value: value === "" ? null : value,
 						}))
 					})
+		/** The picked layers lined up by their edges or middles, or spread evenly. */
 		const alignTo = (how: Alignment | Spread) => {
 			const box = $.model.box
 			if (selected === undefined || box === null || readFile($.queries)?.archived === true) {
