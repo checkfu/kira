@@ -1,3 +1,4 @@
+import { WRONG_SIGNING } from "@kira/board/SecretRefs"
 import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -11,7 +12,7 @@ import {
 	linkWords,
 	UnlinkChatApp,
 	WRONG_ID,
-	WRONG_SECRET,
+	WRONG_TOKEN,
 } from "../src/bots/ChatApp.ts"
 import type { LinkState } from "../src/bots/ChatApp.ts"
 import { StageMessage, world } from "./world.ts"
@@ -160,8 +161,15 @@ describe("a member's chat app linked to a bot", () => {
 			yield* page.submit(HtmlLocator.label("Bot token"))
 			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [])
-			yield* page.expect(Locator.text(WRONG_SECRET)).toExist()
+			yield* page.expect(Locator.text(WRONG_TOKEN)).toExist()
 			yield* page.type(HtmlLocator.label("Bot token"), TOKEN)
+			// as long as a token may be, and too short for a signing secret: said here, not by the service
+			yield* page.type(HtmlLocator.label("Signing secret"), "fifteen-letters")
+			yield* page.submit(HtmlLocator.label("Bot token"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, [])
+			yield* page.expect(Locator.text(WRONG_SIGNING)).toExist()
+			yield* page.type(HtmlLocator.label("Signing secret"), SIGNING)
 			yield* page.type(HtmlLocator.label("App ID"), "A 0")
 			yield* page.submit(HtmlLocator.label("Bot token"))
 			yield* TestHost.settle

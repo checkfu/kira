@@ -1,7 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { emailOf } from "@kira/board/People"
-import { SecretValue } from "@kira/board/SecretRefs"
+import { SecretValue, SigningSecret, WRONG_SIGNING } from "@kira/board/SecretRefs"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -50,11 +50,18 @@ const Given = Schema.Struct({
 	/** their own private conversation with the app's bot */
 	space: Id,
 	token: SecretValue,
-	signing: SecretValue,
+	/** read by `signingOf`, which says what is wrong with one */
+	signing: Schema.String,
 })
 
 const UNREAD =
 	"That isn't a link. Give the app's ID, the workspace's ID, your own private conversation's ID, the bot's token and the app's signing secret."
+
+/** The app's signing secret as it was sent, or what is wrong with it: the service's own rule. */
+export const signingOf = (sent: string): Effect.Effect<Redacted.Redacted, Answered> =>
+	Schema.is(SigningSecret)(sent)
+		? Effect.succeed(Redacted.make(sent))
+		: Effect.fail(new Answered({ status: 400, message: WRONG_SIGNING }))
 
 const unkept = (failed: CheckfuError): Answered =>
 	new Answered({
@@ -148,6 +155,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(Given)),
 				() => new Answered({ status: 400, message: UNREAD }),
 			)
+			const signing = yield* signingOf(body.signing)
 			if (board.chatChannels.of(bot, actor.by) !== undefined) {
 				return yield* new Answered({
 					status: 409,
@@ -190,7 +198,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 					space: body.space,
 					application: body.application,
 					team: body.team,
-					signing: Redacted.make(body.signing),
+					signing,
 				}),
 				unkept,
 			).pipe(

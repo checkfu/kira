@@ -14,6 +14,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
+import { signingOf } from "./ChatAppRoutes.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 
@@ -53,7 +54,8 @@ const Given = Schema.Struct({
 	/** their own private conversation with the app's bot */
 	space: Id,
 	token: SecretValue,
-	signing: SecretValue,
+	/** read by `signingOf`, which says what is wrong with one */
+	signing: Schema.String,
 })
 
 const UNREAD =
@@ -140,6 +142,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(Given)),
 				() => new Answered({ status: 400, message: UNREAD }),
 			)
+			const signing = yield* signingOf(body.signing)
 			if (board.projectChat.of(id, actor.by) !== undefined) {
 				return yield* new Answered({
 					status: 409,
@@ -205,7 +208,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 					space: body.space,
 					application: body.application,
 					team: body.team,
-					signing: Redacted.make(body.signing),
+					signing,
 				}),
 				// the project's agent can't be made on the host: said, with nothing bound
 				(failed) =>
