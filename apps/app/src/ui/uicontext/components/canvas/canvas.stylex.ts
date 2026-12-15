@@ -12,6 +12,8 @@ import * as stylex from "@stylexjs/stylex"
 export const canvasColor = stylex.defineVars({
 	/** behind the frames */
 	stage: "light-dark(#f3f3f4, #1c1c1f)",
+	/** a whiteboard's surface: SHEET in Color.ts */
+	sheet: "light-dark(#ffffff, #121212)",
 	dot: "light-dark(rgb(24 24 27 / 0.16), rgb(250 250 250 / 0.12))",
 	pixel: "light-dark(rgb(24 24 27 / 0.08), rgb(250 250 250 / 0.08))",
 	selection: "light-dark(#0b84f3, #3d9cff)",
