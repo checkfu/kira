@@ -258,15 +258,41 @@ const retried: Definition = {
 }
 
 describe("a request that is tried again", () => {
-	it("goes to the agent service with its attempts and its pause, the same request each time", () => {
-		const translated = graphOf(retried, () => undefined)
+	it("goes to the agent service with its attempts and its pause only when it is a GET", () => {
+		const get: Definition = {
+			...retried,
+			steps: {
+				file: {
+					kind: "web",
+					method: "GET",
+					url: "https://hooks.example.com/x",
+					retries: { times: 2, backoffSeconds: 5 },
+					next: null,
+				},
+			},
+			start: "file",
+		}
+		const translated = graphOf(get, () => undefined)
 		const nodes = "graph" in translated ? translated.graph.nodes : {}
 		// attempts in all: the first and the retries
 		assert.deepStrictEqual(nodes["file"]?.["retry"], { max_attempts: 3, backoff_seconds: 5 })
-		assert.deepStrictEqual(nodes["post"]?.["retry"], { max_attempts: 2, backoff_seconds: 10 })
-		// a step with no retries asks for none
-		const plain = graphOf(issuing, () => undefined)
-		assert.isUndefined("graph" in plain ? plain.graph.nodes["file"]?.["retry"] : 0)
+		// the host refuses a graph that retries anything but a GET: none is sent for any other
+		const other = graphOf(retried, () => undefined)
+		const sent = "graph" in other ? other.graph.nodes : {}
+		assert.isUndefined(sent["file"]?.["retry"])
+		assert.isUndefined(sent["post"]?.["retry"])
+	})
+
+	it("is a problem on an action or a request that is not a GET, said at save", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.bots.connect(BOT, "Claude", person(ADA, 2))
+		made.automations.create({ id: "a1", title: "Tries" }, person(ADA, 3), "a1")
+		const problems = made.automations.saveDraft("a1", 0, retried, person(ADA, 4), "d1").problems
+		assert.deepStrictEqual(
+			problems.filter((each) => /tried again/u.test(each.why)).map((each) => each.step),
+			["file", "post"],
+		)
 	})
 
 	it("is refused for more than the agent service takes, and kept for what it takes", () => {
