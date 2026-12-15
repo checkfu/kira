@@ -2,8 +2,8 @@ import type { Cells, CellValue, TableField } from "@kira/board/DataTables"
 
 // Rows pasted from a spreadsheet: lines of cells split by tabs. When the first line names the
 // table's fields, it says which column is which, in any order; otherwise the columns are the live
-// fields in their order. Each cell is read as its field's kind takes it, and a cell that can't be
-// is passed on as written, so the board refuses the whole paste naming the row, before any goes in.
+// fields in their order. Each cell is read as its field's kind takes it; a cell that can't be is
+// left empty and counted, so the rest of the paste goes in and the page says which were left out.
 
 /** What a paste holds: its rows, and the fields its columns fill, in order. */
 export interface Pasted {
@@ -11,22 +11,42 @@ export interface Pasted {
 	readonly columns: ReadonlyArray<TableField>
 	/** column names the table has no field for: left out */
 	readonly unknown: ReadonlyArray<string>
+	/** cells their field could not read, by the row's place in the paste (from 1): left empty */
+	readonly unread: ReadonlyArray<Unread>
+}
+
+/** A pasted cell its field's kind could not read. */
+export interface Unread {
+	readonly row: number
+	readonly field: string
+	readonly kind: TableField["kind"]
 }
 
 /** The fields a paste can fill: live ones, of a kind words can say. */
 const pastable = (fields: ReadonlyArray<TableField>) =>
 	fields.filter((field) => !field.retired && field.kind !== "link")
 
-const cellOf = (field: TableField, text: string): CellValue => {
+/** What a cell says as its field's kind takes it, or undefined when the kind can't read it. */
+const cellOf = (field: TableField, text: string): CellValue | undefined => {
 	const trimmed = text.trim()
 	if (trimmed === "") {
 		return null
 	}
-	if (field.kind === "number") {
-		const number = Number(trimmed.replaceAll(",", ""))
-		return Number.isFinite(number) ? number : trimmed
+	switch (field.kind) {
+		case "number": {
+			const number = Number(trimmed.replaceAll(",", ""))
+			return Number.isFinite(number) ? number : undefined
+		}
+		case "date":
+			return /^\d{4}-\d{2}-\d{2}$/u.test(trimmed) && !Number.isNaN(Date.parse(trimmed))
+				? trimmed
+				: undefined
+		case "choice":
+		case "status":
+			return field.choices.some((choice) => choice.name === trimmed) ? trimmed : undefined
+		default:
+			return trimmed
 	}
-	return trimmed
 }
 
 const lineCells = (line: string) => line.replace(/\r$/u, "").split("\t")
@@ -41,18 +61,69 @@ export const pastedRows = (text: string, fields: ReadonlyArray<TableField>): Pas
 	const headed = named.some((field) => field !== undefined)
 	const columns: ReadonlyArray<TableField | undefined> = headed ? named : live
 	const body = headed ? lines.slice(1) : lines
+	const unread: Array<Unread> = []
+	const rows = body.map((line, row) =>
+		Object.fromEntries(
+			lineCells(line).flatMap((text, at) => {
+				const field = columns[at]
+				if (field === undefined) {
+					return []
+				}
+				const cell = cellOf(field, text)
+				if (cell === undefined) {
+					unread.push({ row: row + 1, field: field.name, kind: field.kind })
+					return [[field.id, null]]
+				}
+				return [[field.id, cell]]
+			}),
+		),
+	)
 	return {
 		columns: columns.filter((field): field is TableField => field !== undefined),
 		unknown: headed
 			? first.filter((_, at) => named[at] === undefined).map((name) => name.trim())
 			: [],
-		rows: body.map((line) =>
-			Object.fromEntries(
-				lineCells(line).flatMap((text, at) => {
-					const field = columns[at]
-					return field === undefined ? [] : [[field.id, cellOf(field, text)]]
-				}),
-			),
-		),
+		rows,
+		unread,
 	}
+}
+
+/** What each kind could not read is, said of one cell and of several. */
+const SAID_OF: Partial<Record<TableField["kind"], readonly [string, string]>> = {
+	number: ["a number", "numbers"],
+	date: ["a date", "dates"],
+	choice: ["a choice", "choices"],
+	status: ["a choice", "choices"],
+}
+
+/** The first rows named, then how many more: "3 and 7", "1, 2, 3, 4, 5 and 2 more". */
+const rowsSaid = (rows: ReadonlyArray<number>) => {
+	const named = rows.slice(0, 5).map(String)
+	const rest = rows.length - named.length
+	if (rest > 0) {
+		return `${named.join(", ")} and ${rest} more`
+	}
+	return named.length > 1
+		? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`
+		: (named[0] ?? "")
+}
+
+/** One line for the cells a paste left empty: how many, in which rows, and what they were not. */
+export const leftOutNote = (unread: ReadonlyArray<Unread>): string => {
+	const said = (each: Unread) => SAID_OF[each.kind] ?? ["a readable value", "readable values"]
+	// by what they were not: a choice field and a status field both wanted a choice
+	const nouns = [...new Set(unread.map((each) => said(each)[1]))]
+	const parts = nouns.map((noun) => {
+		const mine = unread.filter((each) => said(each)[1] === noun)
+		const rows = [...new Set(mine.map((each) => each.row))]
+		const single = mine.length === 1
+		const one = mine[0] === undefined ? "" : said(mine[0])[0]
+		return `${mine.length} ${single ? "cell" : "cells"} in ${rows.length === 1 ? "row" : "rows"} ${rowsSaid(rows)} ${single ? `wasn't ${one}` : `weren't ${noun}`}`
+	})
+	if (parts.length === 0) {
+		return ""
+	}
+	return parts.length === 1
+		? `${parts[0]}, and ${unread.length === 1 ? "was" : "were"} left empty.`
+		: `${parts.join("; ")}. They were left empty.`
 }
