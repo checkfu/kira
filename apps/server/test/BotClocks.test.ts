@@ -82,7 +82,7 @@ const setUp = (
 		readonly why: string | null
 	}> = []
 	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
-	const [tasks, heard, code, named, said, rest, delegated] = makeBotClocks(
+	const [tasks, heard, code, named, said, rest, delegated, checks] = makeBotClocks(
 		board,
 		{
 			latest: (run: string) => {
@@ -119,7 +119,8 @@ const setUp = (
 		named === undefined ||
 		said === undefined ||
 		rest === undefined ||
-		delegated === undefined
+		delegated === undefined ||
+		checks === undefined
 	) {
 		throw new Error("no clocks")
 	}
@@ -132,6 +133,7 @@ const setUp = (
 		said,
 		rest,
 		delegated,
+		checks,
 		asked,
 		told,
 		stopped,
@@ -778,5 +780,28 @@ describe("an issue given to a bot", () => {
 			yield* delegated.tend(NINE + 12)
 			assert.deepStrictEqual(stopped, ["sess_d"])
 		}),
+	)
+})
+
+describe("a connection being checked", () => {
+	it.effect(
+		"is broken, and says so, once its time is up, and the clock asks for a real time only",
+		() =>
+			Effect.gen(function* () {
+				const { board, checks } = setUp()
+				assert.isNull(yield* checks.nextDue(NINE))
+				board.connections.start(
+					{ id: "c1", owner: MAX, server: "https://mcp.example.com/v1" },
+					person(ADA, NINE),
+					"k1",
+				)
+				board.connections.checked("c1", { attempt: 0, ok: true, tools: [] }, NINE + 1)
+				const due = yield* checks.nextDue(NINE + 10)
+				assert.isAbove(due ?? 0, NINE)
+				assert.strictEqual(board.connections.get("c1")?.state, "checking")
+				yield* checks.tend(due ?? 0)
+				assert.strictEqual(board.connections.get("c1")?.state, "broken")
+				assert.isNull(yield* checks.nextDue(due ?? 0))
+			}),
 	)
 })

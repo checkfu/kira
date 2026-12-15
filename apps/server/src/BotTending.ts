@@ -6,10 +6,15 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { forgets } from "./Checkfu.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
+import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
 import { recovering } from "./Recover.ts"
+import { credentialCovers } from "./ToolCredentials.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
 export const BOTS_A_TEND = 5
+
+/** How long what a bot's vault holds is believed, unless the bot's row moved (a key was set or taken). */
+const KEYS_KEPT = 60_000
 
 /** How long the host may take to make a bot, or start a chat, before it counts as unreachable. */
 const ASK_FOR = Duration.seconds(45)
@@ -63,7 +68,10 @@ const orRecorded =
 export const makeBotTending = (
 	board: Board,
 	checkfu:
-		| Pick<Checkfu, "makeBot" | "updateBot" | "startChat" | "makeTeammateKey" | "dropVault">
+		| Pick<
+				Checkfu,
+				"makeBot" | "updateBot" | "startChat" | "makeTeammateKey" | "dropVault" | "credentials"
+		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => void,
 	after: Effect.Effect<void> = Effect.void,
@@ -171,8 +179,94 @@ export const makeBotTending = (
 			),
 		)
 
+	/**
+	 * What each bot's agent last held of its connections, as a value to tell a change by: nothing
+	 * is held until it is pushed, which is also what a bot with none has. Kept here, not stored:
+	 * after a restart the agents of bots that have connections are told again, once.
+	 */
+	const pushed = new Map<string, string>()
+	/** What the host's vault of a bot held, read a minute ago at most, unless its row moved since. */
+	const held = new Map<
+		string,
+		{
+			readonly asOf: number
+			readonly at: number
+			readonly auths: ReadonlyArray<{ readonly auth: Parameters<typeof credentialCovers>[0] }>
+		}
+	>()
+
+	/**
+	 * Keeps a bot's agent holding the connections the board has for it: each working one that has a
+	 * key on the host (one without is left off, and its card says it needs a key), with the tools a
+	 * person confirmed and their policies. Asked about the host's keys only for a bot that has a
+	 * working connection. Answers whether the agent was told.
+	 */
+	const tendConnections = (work: HostedBotWork): Effect.Effect<boolean> =>
+		Effect.gen(function* () {
+			const id = work.bot.id
+			if (work.agent === null || work.vault === null || work.door === null) {
+				return false
+			}
+			const agent = work.agent
+			const door = work.door
+			const working = board.connections.list(id).filter((each) => each.state === "working")
+			const now = yield* Clock.currentTimeMillis
+			const known = held.get(id)
+			const credentials =
+				working.length === 0
+					? []
+					: known !== undefined && known.asOf === work.asOf && now - known.at < KEYS_KEPT
+						? known.auths
+						: yield* checkfu.credentials(work.vault).pipe(
+								Effect.timeout(ASK_FOR),
+								Effect.tap((read) =>
+									Effect.sync(() => held.set(id, { asOf: work.asOf, at: now, auths: read })),
+								),
+							)
+			const keyed = new Set(
+				credentials.flatMap((credential) =>
+					working
+						.filter((connection) => credentialCovers(credential.auth, connection.server))
+						.map((connection) => connection.id),
+				),
+			)
+			const wanted = agentConnections(working, keyed)
+			const digest = digestOfConnections(wanted)
+			if ((pushed.get(id) ?? digestOfConnections([])) === digest) {
+				return false
+			}
+			yield* checkfu
+				.updateBot(agent, onHost(work), { door, connections: wanted })
+				.pipe(Effect.timeout(ASK_FOR))
+			pushed.set(id, digest)
+			return true
+		}).pipe(
+			// a host that is down is asked again at the next change: its bot is not failed for it
+			Effect.catch((error) =>
+				Effect.as(
+					Effect.logWarning(
+						`bots: a bot's connections could not be told to the host: ${failureOf(error)}`,
+					),
+					false,
+				),
+			),
+			Effect.catchCause((cause) =>
+				Effect.as(
+					Effect.logError(`bots: telling ${work.bot.id} its connections died`, cause),
+					false,
+				),
+			),
+		)
+
 	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> =>
 		Effect.gen(function* () {
+			// a teammate's session holds the door alone: with no door known it is not started on the
+			// bot's agent, which may hold its owner's connections
+			if (waiting.teammate && waiting.door === null) {
+				const at = yield* Clock.currentTimeMillis
+				board.hosted.failChat(waiting.chat.id, NO_DOOR, at)
+				return
+			}
 			const run = yield* checkfu
 				.startChat({
 					kiraId: waiting.chat.id,
@@ -183,6 +277,9 @@ export const makeBotTending = (
 					title: waiting.chat.title,
 					text: waiting.first,
 					files: waiting.files,
+					...(waiting.teammate && waiting.door !== null
+						? { teammate: { door: waiting.door } }
+						: {}),
 				})
 				.pipe(Effect.timeout(ASK_FOR))
 			const at = yield* Clock.currentTimeMillis
@@ -221,6 +318,15 @@ export const makeBotTending = (
 			...board.hosted
 				.vaultsGone(BOTS_A_TEND)
 				.map((vault) => [`vault:${vault}`, dropVault(vault)] as const),
+			// bots with connections, or that had some pushed: the rest have nothing to keep in step
+			...board.hosted
+				.onTheHost()
+				.filter(
+					(work) =>
+						pushed.has(work.bot.id) ||
+						board.connections.list(work.bot.id).some((each) => each.state === "working"),
+				)
+				.map((work) => [`apps:${work.bot.id}`, tendConnections(work)] as const),
 		]
 			.filter(([key]) => !busy.has(key))
 			.slice(0, Math.max(0, BOTS_A_TEND - busy.size))
