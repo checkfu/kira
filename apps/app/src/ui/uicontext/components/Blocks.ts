@@ -1547,6 +1547,64 @@ const readsAs = (written: string, pieces: ReadonlyArray<Piece>) => {
 	return chars(parseInline(written)).join("\n") === chars(wanted).join("\n")
 }
 
+// Underline and the two colors have no delimiters in Markdown. Where they are kept they are written
+// as the HTML a Markdown text may hold: `<u>`, and `<span>` and `<mark>` with the color's name.
+const isColor = Schema.is(OptionTone)
+const TAG = /^<(u|span|mark)(?: data-color="([a-z]+)")?>/u
+
+/** Where the tag opened before `from` closes: past escapes and code, in which the same letters are text. */
+const closingAt = (source: string, from: number, close: string): number => {
+	let i = from
+	while (i < source.length) {
+		if (source.startsWith(close, i)) return i
+		if (source[i] === "`") {
+			const ticks = /^`+/u.exec(source.slice(i))![0]
+			const end = Array.from(source.slice(i + ticks.length).matchAll(/`+/gu)).find((run) => run[0].length === ticks.length)
+			i += ticks.length + (end === undefined ? 0 : end.index + ticks.length)
+		} else i += source[i] === "\\" ? 2 : 1
+	}
+	return -1
+}
+
+/** What a tag at the start of `source` says of the runs inside it, and how much of `source` it takes. */
+const readTag = (source: string): { readonly content: ReadonlyArray<Inline>; readonly length: number } | null => {
+	const [opening, name, tone] = TAG.exec(source) ?? []
+	if (opening === undefined || name === undefined || (name === "u") !== (tone === undefined)) return null
+	const close = `</${name}>`
+	const end = closingAt(source, opening.length, close)
+	if (end < 0) return null
+	const inside = parseInline(source.slice(opening.length, end))
+	const content = inside.map((inline): Inline =>
+		name === "u"
+			? { ...inline, marks: [...(inline.marks ?? []), "underline"] }
+			: !isColor(tone)
+				? inline
+				: name === "span"
+					? { ...inline, color: tone }
+					: { ...inline, highlight: tone },
+	)
+	return { content, length: end + close.length }
+}
+
+/** A line's runs as Markdown with nothing left out: each stretch alike in underline and colors, in its tags. */
+const taggedMarkdown = (line: ReadonlyArray<Inline>): string => {
+	const tagsOf = (inline: Inline) => [
+		...((inline.marks ?? []).includes("underline") ? [["<u>", "</u>"] as const] : []),
+		...(inline.color === undefined ? [] : [[`<span data-color="${inline.color}">`, "</span>"] as const]),
+		...(inline.highlight === undefined ? [] : [[`<mark data-color="${inline.highlight}">`, "</mark>"] as const]),
+	]
+	const stretches: Array<{ readonly tags: ReturnType<typeof tagsOf>; readonly runs: Array<Inline> }> = []
+	for (const inline of line) {
+		const tags = tagsOf(inline)
+		const last = stretches.at(-1)
+		if (last !== undefined && last.tags.join() === tags.join()) last.runs.push(inline)
+		else stretches.push({ tags, runs: [inline] })
+	}
+	return stretches
+		.map(({ tags, runs }) => tags.reduceRight((inside, [open, close]) => `${open}${inside}${close}`, inlineMarkdown(runs)))
+		.join("")
+}
+
 /** A line's runs as Markdown: one writer for every mark, so that what it writes reads back the same. */
 const inlineMarkdown = (line: ReadonlyArray<Inline>): string => {
 	// what Markdown can't say (a color, underline) is left out first, so runs it can't tell apart
@@ -1624,8 +1682,6 @@ const withNote = (written: string, block: Block): string => {
 	return written.trim() === "" ? note : `${written} ${note}`
 }
 
-const isColor = Schema.is(OptionTone)
-
 /** What a note says, as the fields of the block it is on; a word it doesn't know is nothing. */
 const notedFields = (note: string | undefined): Partial<Block> => {
 	const fields: Draft<Partial<Block>> = {}
@@ -1657,11 +1713,12 @@ const noted = (block: Block, note: string | undefined): Block => {
  */
 export const toMarkdown = (blocks: ReadonlyArray<Block>, options: { readonly lossless?: boolean } = {}): string => {
 	const numbers = numbering(blocks)
+	const inlineText = options.lossless === true ? taggedMarkdown : inlineMarkdown
 	const lines: Array<string> = []
 	let previous: Block | undefined
 	for (const block of blocks) {
 		const pad = "  ".repeat(indentOf(block))
-		const text = inlineMarkdown(block.content)
+		const text = inlineText(block.content)
 		const tight = previous !== undefined && isListLike(previous.type) && isListLike(block.type)
 		if (previous !== undefined) lines.push(tight ? "\n" : "\n\n")
 		switch (block.type) {
@@ -1706,7 +1763,7 @@ export const toMarkdown = (blocks: ReadonlyArray<Block>, options: { readonly los
 				lines.push(`${pad}${text}`)
 				break
 			case "table": {
-				const rows = tableRows(block).map((r) => `| ${r.map((c) => inlineMarkdown(c).replaceAll("\\\n", "<br>") || " ").join(" | ")} |`)
+				const rows = tableRows(block).map((r) => `| ${r.map((c) => inlineText(c).replaceAll("\\\n", "<br>") || " ").join(" | ")} |`)
 				const rule = `|${tableRows(block)[0]!.map(() => " --- ").join("|")}|`
 				// Markdown tables always have a header: without one, an empty row names the columns
 				// A header row nobody has named yet is still a row of the table: it is written with a mark
@@ -1891,6 +1948,13 @@ export const parseInline = (source: string, marks: ReadonlyArray<Mark> = []): Re
 			const trim = value.startsWith(" ") && value.endsWith(" ") && /[^ ]/u.test(value)
 			parts.push({ _tag: "Read", content: [{ text: trim ? value.slice(1, -1) : value, marks: ["code"] }], added: [] })
 			i += opening.length + closing.index + closing[0].length
+			continue
+		}
+		const tag = ch === "<" ? readTag(rest) : null
+		if (tag !== null) {
+			flush()
+			parts.push({ _tag: "Read", content: tag.content, added: [] })
+			i += tag.length
 			continue
 		}
 		const link = /^\[((?:\\.|[^\]\\])*)\]\(([^)\s]+)\)/u.exec(rest)
