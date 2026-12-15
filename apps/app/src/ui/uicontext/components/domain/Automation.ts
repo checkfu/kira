@@ -10,7 +10,11 @@ import type { Item, Property, Value } from "./Record.ts"
 /** What starts an automation: a record added, or `key` changed (to `to`, when given). */
 export const AutomationTrigger = /* @__PURE__ */ Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("added") }),
-	Schema.Struct({ kind: Schema.Literal("set"), key: Schema.String, to: Schema.optional(Schema.String) }),
+	Schema.Struct({
+		kind: Schema.Literal("set"),
+		key: Schema.String,
+		to: Schema.optional(Schema.String),
+	}),
 ])
 export type AutomationTrigger = typeof AutomationTrigger.Type
 
@@ -37,9 +41,11 @@ export const Automation = /* @__PURE__ */ Schema.Struct({
 })
 export type Automation = typeof Automation.Type
 
-const same = (a: Value | undefined, b: Value | undefined) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const same = (a: Value | undefined, b: Value | undefined) =>
+	JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
-const holds = (value: Value | undefined, to: string) => (Array.isArray(value) ? value.includes(to) : value === to)
+const holds = (value: Value | undefined, to: string) =>
+	Array.isArray(value) ? value.includes(to) : value === to
 
 /** Whether the change from `before` (null: just added) to `after` starts the automation. */
 export const starts = (automation: Automation, before: Item | null, after: Item): boolean => {
@@ -55,14 +61,18 @@ export const FieldMatch = /* @__PURE__ */ Schema.Struct({ key: Schema.String, to
 export type FieldMatch = typeof FieldMatch.Type
 
 /** Whether the record meets every condition; no conditions is always met. */
-export const meets = (record: Item, conditions: ReadonlyArray<FieldMatch>): boolean => conditions.every((c) => holds(record.values[c.key], c.to))
+export const meets = (record: Item, conditions: ReadonlyArray<FieldMatch>): boolean =>
+	conditions.every((c) => holds(record.values[c.key], c.to))
 
 /**
  * Whether the change from `before` (null: just added) makes the record start meeting the conditions:
  * it meets them now and didn't before. An edit while it already matches starts nothing.
  */
-export const startsMeeting = (conditions: ReadonlyArray<FieldMatch>, before: Item | null, after: Item): boolean =>
-	meets(after, conditions) && (before === null || !meets(before, conditions))
+export const startsMeeting = (
+	conditions: ReadonlyArray<FieldMatch>,
+	before: Item | null,
+	after: Item,
+): boolean => meets(after, conditions) && (before === null || !meets(before, conditions))
 
 /** Who changes a record and when: what "today" and "the person" stand for. */
 export interface SetContext {
@@ -71,7 +81,11 @@ export interface SetContext {
 }
 
 /** The value `to` stands for in `field`. */
-export const fieldValue = (field: Property | undefined, to: AutomationValue, context: SetContext): Value => {
+export const fieldValue = (
+	field: Property | undefined,
+	to: AutomationValue,
+	context: SetContext,
+): Value => {
 	switch (to.kind) {
 		case "today":
 			return context.today
@@ -80,7 +94,11 @@ export const fieldValue = (field: Property | undefined, to: AutomationValue, con
 		case "empty":
 			return null
 		case "value":
-			return field?.kind === "number" ? Number(to.value) : field?.kind === "checkbox" ? to.value === "true" : to.value
+			return field?.kind === "number"
+				? Number(to.value)
+				: field?.kind === "checkbox"
+					? to.value === "true"
+					: to.value
 	}
 }
 
@@ -103,22 +121,53 @@ export const runAutomations = (
 }
 
 /** The values `sets` give their fields, in order. */
-export const setValues = (fields: ReadonlyArray<Property>, sets: ReadonlyArray<FieldSet>, context: SetContext): Record<string, Value> =>
-	Object.fromEntries(sets.map((set) => [set.key, fieldValue(fields.find((f) => f.key === set.key), set.to, context)]))
+export const setValues = (
+	fields: ReadonlyArray<Property>,
+	sets: ReadonlyArray<FieldSet>,
+	context: SetContext,
+): Record<string, Value> =>
+	Object.fromEntries(
+		sets.map((set) => [
+			set.key,
+			fieldValue(
+				fields.find((f) => f.key === set.key),
+				set.to,
+				context,
+			),
+		]),
+	)
 
 /** The fields an automation or a button can set: dates, choices, people and checkboxes. */
-export const settable = (field: Property) => field.kind === "date" || field.kind === "select" || field.kind === "person" || field.kind === "checkbox"
+export const settable = (field: Property) =>
+	field.kind === "date" ||
+	field.kind === "select" ||
+	field.kind === "person" ||
+	field.kind === "checkbox"
 
 /** What `field` can be set to, each with a key for a picker and a label. */
-export const fieldTargets = (field: Property | undefined, person = "The person"): ReadonlyArray<{ readonly value: string; readonly label: string; readonly to: AutomationValue }> => {
+export const fieldTargets = (
+	field: Property | undefined,
+	person = "The person",
+): ReadonlyArray<{
+	readonly value: string
+	readonly label: string
+	readonly to: AutomationValue
+}> => {
 	if (field === undefined) return []
 	const empty = { value: "empty", label: "Nothing", to: { kind: "empty" as const } }
-	const options = (field.options ?? []).map((o) => ({ value: `v:${o.value}`, label: o.label, to: { kind: "value" as const, value: o.value } }))
+	const options = (field.options ?? []).map((o) => ({
+		value: `v:${o.value}`,
+		label: o.label,
+		to: { kind: "value" as const, value: o.value },
+	}))
 	switch (field.kind) {
 		case "date":
 			return [{ value: "today", label: "Today", to: { kind: "today" } }, empty]
 		case "checkbox":
-			return [{ value: "true", label: "Checked", to: { kind: "value", value: "true" } }, { value: "false", label: "Unchecked", to: { kind: "value", value: "false" } }]
+			return [
+				{ value: "true", label: "Checked", to: { kind: "value", value: "true" } },
+				{ value: "false", label: "Unchecked", to: { kind: "value", value: "false" } },
+			]
 		case "person":
 			return [{ value: "me", label: person, to: { kind: "me" } }, ...options, empty]
 		default:
@@ -130,7 +179,8 @@ export const fieldTargets = (field: Property | undefined, person = "The person")
 export const targetKey = (field: Property | undefined, to: AutomationValue) =>
 	to.kind !== "value" ? to.kind : field?.kind === "checkbox" ? to.value : `v:${to.value}`
 
-const labelOf = (fields: ReadonlyArray<Property>, key: string) => fields.find((f) => f.key === key)?.label ?? key
+const labelOf = (fields: ReadonlyArray<Property>, key: string) =>
+	fields.find((f) => f.key === key)?.label ?? key
 const choiceOf = (fields: ReadonlyArray<Property>, key: string, value: string) =>
 	fields.find((f) => f.key === key)?.options?.find((o) => o.value === value)?.label ?? value
 
@@ -139,7 +189,12 @@ export const noticeText = (notify: { readonly message: string }, record: Pick<It
 	notify.message.replaceAll("{title}", record.title || "Untitled")
 
 /** An automation in plain words: "When Status is set to In progress, set Start to today and notify Ana". */
-export const automationText = (automation: Automation, fields: ReadonlyArray<Property>, noun = "record", nameOf: (person: string) => string = (person) => person): string => {
+export const automationText = (
+	automation: Automation,
+	fields: ReadonlyArray<Property>,
+	noun = "record",
+	nameOf: (person: string) => string = (person) => person,
+): string => {
 	const when = automation.when
 	const start =
 		when.kind === "added"
@@ -148,9 +203,16 @@ export const automationText = (automation: Automation, fields: ReadonlyArray<Pro
 				? `When ${labelOf(fields, when.key)} changes`
 				: `When ${labelOf(fields, when.key)} is set to ${choiceOf(fields, when.key, when.to)}`
 	const steps = automation.then.map(({ key, to }) =>
-		to.kind === "empty" ? `clear ${labelOf(fields, key)}` : `set ${labelOf(fields, key)} to ${to.kind === "value" ? choiceOf(fields, key, to.value) : to.kind === "today" ? "today" : "the person who changed it"}`,
+		to.kind === "empty"
+			? `clear ${labelOf(fields, key)}`
+			: `set ${labelOf(fields, key)} to ${to.kind === "value" ? choiceOf(fields, key, to.value) : to.kind === "today" ? "today" : "the person who changed it"}`,
 	)
-	const notify = automation.notify === undefined ? [] : [`notify ${nameOf(automation.notify.person)}${automation.notify.message.trim() === "" ? "" : `: “${automation.notify.message.trim()}”`}`]
+	const notify =
+		automation.notify === undefined
+			? []
+			: [
+					`notify ${nameOf(automation.notify.person)}${automation.notify.message.trim() === "" ? "" : `: “${automation.notify.message.trim()}”`}`,
+				]
 	return `${start}, ${[...steps, ...notify].join(" and ") || "do nothing"}`
 }
 
@@ -166,24 +228,51 @@ export const AutomationDraft = /* @__PURE__ */ Schema.Struct({
 	message: Schema.String,
 })
 export type AutomationDraft = typeof AutomationDraft.Type
-export const DraftPart = /* @__PURE__ */ Schema.Literals(["when", "to", "field", "value", "notify", "message"])
+export const DraftPart = /* @__PURE__ */ Schema.Literals([
+	"when",
+	"to",
+	"field",
+	"value",
+	"notify",
+	"message",
+])
 export type DraftPart = typeof DraftPart.Type
 
 const PERSON = "The person who changed it"
-const targetsIn = (fields: ReadonlyArray<Property>, key: string) => fieldTargets(fields.find((f) => f.key === key), PERSON)
+const targetsIn = (fields: ReadonlyArray<Property>, key: string) =>
+	fieldTargets(
+		fields.find((f) => f.key === key),
+		PERSON,
+	)
 
 /** A draft to start from: when the first choice field is set to its first option, set the first field a person can. */
 export const newDraft = (fields: ReadonlyArray<Property>): AutomationDraft => {
 	const choice = fields.find((f) => f.kind === "select")
 	const field = fields.find(settable)
-	return { when: choice?.key ?? "added", to: choice?.options?.[0]?.value ?? "", field: field?.key ?? "", value: targetsIn(fields, field?.key ?? "")[0]?.value ?? "", notify: "", message: "" }
+	return {
+		when: choice?.key ?? "added",
+		to: choice?.options?.[0]?.value ?? "",
+		field: field?.key ?? "",
+		value: targetsIn(fields, field?.key ?? "")[0]?.value ?? "",
+		notify: "",
+		message: "",
+	}
 }
 
 /** The draft with one part picked; picking what starts it or what it sets starts its value over. */
-export const pickedDraft = (draft: AutomationDraft, part: DraftPart, value: string, fields: ReadonlyArray<Property>): AutomationDraft => {
+export const pickedDraft = (
+	draft: AutomationDraft,
+	part: DraftPart,
+	value: string,
+	fields: ReadonlyArray<Property>,
+): AutomationDraft => {
 	switch (part) {
 		case "when":
-			return { ...draft, when: value, to: fields.find((f) => f.key === value)?.options?.[0]?.value ?? "" }
+			return {
+				...draft,
+				when: value,
+				to: fields.find((f) => f.key === value)?.options?.[0]?.value ?? "",
+			}
 		case "field":
 			return { ...draft, field: value, value: targetsIn(fields, value)[0]?.value ?? "" }
 		default:
@@ -192,23 +281,45 @@ export const pickedDraft = (draft: AutomationDraft, part: DraftPart, value: stri
 }
 
 /** The builder's choices for each part a person picks from. */
-export const draftChoices = (draft: AutomationDraft, fields: ReadonlyArray<Property>, noun: string, people: ReadonlyArray<{ readonly id: string; readonly name: string }>) => ({
-	when: [{ value: "added", label: `a ${noun} is added` }, ...fields.filter((f) => f.kind === "select").map((f) => ({ value: f.key, label: f.label }))],
-	to: (fields.find((f) => f.key === draft.when)?.options ?? []).map((o) => ({ value: o.value, label: o.label })),
-	field: [...fields.filter(settable).map((f) => ({ value: f.key, label: f.label })), { value: "", label: "nothing" }],
+export const draftChoices = (
+	draft: AutomationDraft,
+	fields: ReadonlyArray<Property>,
+	noun: string,
+	people: ReadonlyArray<{ readonly id: string; readonly name: string }>,
+) => ({
+	when: [
+		{ value: "added", label: `a ${noun} is added` },
+		...fields.filter((f) => f.kind === "select").map((f) => ({ value: f.key, label: f.label })),
+	],
+	to: (fields.find((f) => f.key === draft.when)?.options ?? []).map((o) => ({
+		value: o.value,
+		label: o.label,
+	})),
+	field: [
+		...fields.filter(settable).map((f) => ({ value: f.key, label: f.label })),
+		{ value: "", label: "nothing" },
+	],
 	value: targetsIn(fields, draft.field).map(({ value, label }) => ({ value, label })),
 	notify: [{ value: "", label: "no one" }, ...people.map((p) => ({ value: p.id, label: p.name }))],
 })
 
 /** The automation the draft makes, or null while it does nothing. */
-export const draftAutomation = (draft: AutomationDraft, fields: ReadonlyArray<Property>, id: string): Automation | null => {
+export const draftAutomation = (
+	draft: AutomationDraft,
+	fields: ReadonlyArray<Property>,
+	id: string,
+): Automation | null => {
 	const target = targetsIn(fields, draft.field).find((t) => t.value === draft.value)
-	if ((draft.field !== "" && target === undefined) || (draft.field === "" && draft.notify === "")) return null
+	if ((draft.field !== "" && target === undefined) || (draft.field === "" && draft.notify === ""))
+		return null
 	return {
 		id,
 		on: true,
-		when: draft.when === "added" ? { kind: "added" } : { kind: "set", key: draft.when, to: draft.to },
+		when:
+			draft.when === "added" ? { kind: "added" } : { kind: "set", key: draft.when, to: draft.to },
 		then: target === undefined ? [] : [{ key: draft.field, to: target.to }],
-		...(draft.notify === "" ? {} : { notify: { person: draft.notify, message: draft.message.trim() } }),
+		...(draft.notify === ""
+			? {}
+			: { notify: { person: draft.notify, message: draft.message.trim() } }),
 	}
 }

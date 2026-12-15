@@ -5,7 +5,13 @@ import { Schema } from "effect"
 // The field that holds it is always `actor`; an agent acting for a person also carries
 // `onBehalfOf`, another Actor.
 
-export const ActorKind = /* @__PURE__ */ Schema.Literals(["person", "agent", "routine", "integration", "system"])
+export const ActorKind = /* @__PURE__ */ Schema.Literals([
+	"person",
+	"agent",
+	"routine",
+	"integration",
+	"system",
+])
 export type ActorKind = typeof ActorKind.Type
 
 export const Actor = /* @__PURE__ */ Schema.Struct({

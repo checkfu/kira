@@ -23,7 +23,10 @@ export const touch = stylex.create({
 	},
 	fieldFrame: {
 		boxSizing: "border-box",
-		minBlockSize: { default: density.field, "@media (pointer: coarse)": `calc(${density.field} + 2 * ${stroke.control})` },
+		minBlockSize: {
+			default: density.field,
+			"@media (pointer: coarse)": `calc(${density.field} + 2 * ${stroke.control})`,
+		},
 		borderWidth: stroke.control,
 		borderStyle: "solid",
 	},

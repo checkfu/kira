@@ -83,10 +83,17 @@ export const statusTone: Record<WorkspaceStatus, StatusTone> = {
 }
 
 /** A status group's name: its words, or "Idle" for one with none. */
-export const statusGroupName = (status: WorkspaceStatus): string => statusWords[status] === "" ? "Idle" : statusWords[status]
+export const statusGroupName = (status: WorkspaceStatus): string =>
+	statusWords[status] === "" ? "Idle" : statusWords[status]
 
 /** A row's facts a person can hide. */
-export const WorkspaceFact = /* @__PURE__ */ Schema.Literals(["activity", "branch", "change", "age", "owner"])
+export const WorkspaceFact = /* @__PURE__ */ Schema.Literals([
+	"activity",
+	"branch",
+	"change",
+	"age",
+	"owner",
+])
 export type WorkspaceFact = typeof WorkspaceFact.Type
 export const WORKSPACE_FACTS: ReadonlyArray<WorkspaceFact> = WorkspaceFact.literals
 
@@ -106,7 +113,13 @@ export const WorkspaceDisplay = /* @__PURE__ */ Schema.Struct({
 })
 export type WorkspaceDisplay = typeof WorkspaceDisplay.Type
 
-export const defaultWorkspaceDisplay: WorkspaceDisplay = { grouping: "repository", ordering: "activity", foldWorking: false, archiveAfter: null, facts: WORKSPACE_FACTS }
+export const defaultWorkspaceDisplay: WorkspaceDisplay = {
+	grouping: "repository",
+	ordering: "activity",
+	foldWorking: false,
+	archiveAfter: null,
+	facts: WORKSPACE_FACTS,
+}
 
 /** The archive delays the Display menu offers, in hours: an hour, a day, three days, a week. */
 export const ARCHIVE_AFTER = [1, 24, 72, 168] as const
@@ -150,7 +163,9 @@ export const WorkspaceListEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 })
 
 /** What a row offers, with the old `archivable` read as "archive". */
-export const actionsOf = (props: Pick<WorkspaceListProps, "can" | "archivable">): ReadonlyArray<WorkspaceAction> => props.can ?? (props.archivable === true ? ["archive"] : [])
+export const actionsOf = (
+	props: Pick<WorkspaceListProps, "can" | "archivable">,
+): ReadonlyArray<WorkspaceAction> => props.can ?? (props.archivable === true ? ["archive"] : [])
 
 /** What a row needs to be arranged: the repository it belongs to and when it was last and first active. */
 export interface Arrangeable extends WorkspaceRow {
@@ -169,50 +184,103 @@ const WORKING: ReadonlySet<WorkspaceStatus> = new Set(["setup", "running", "chec
 export const isWorking = (status: WorkspaceStatus): boolean => WORKING.has(status)
 
 /** Status groups in the order a person deals with them: what waits on them first, finished last. */
-export const STATUS_ORDER: ReadonlyArray<WorkspaceStatus> = ["waiting", "failed", "conflicts", "rested", "ready", "checks", "running", "setup", "queued", "idle", "done", "stopped", "merged"]
+export const STATUS_ORDER: ReadonlyArray<WorkspaceStatus> = [
+	"waiting",
+	"failed",
+	"conflicts",
+	"rested",
+	"ready",
+	"checks",
+	"running",
+	"setup",
+	"queued",
+	"idle",
+	"done",
+	"stopped",
+	"merged",
+]
 
-const finished = (row: Pick<Arrangeable, "status" | "done">) => row.done === true || row.status === "merged" || row.status === "stopped" || row.status === "done"
+const finished = (row: Pick<Arrangeable, "status" | "done">) =>
+	row.done === true || row.status === "merged" || row.status === "stopped" || row.status === "done"
 
 /** Finished workspaces (done, merged or stopped) left untouched longer than `hours`: the ones to archive now. */
-export const dueToArchive = (rows: ReadonlyArray<Pick<Arrangeable, "id" | "status" | "done" | "activeAt">>, hours: number | null, now: string): ReadonlyArray<string> => {
+export const dueToArchive = (
+	rows: ReadonlyArray<Pick<Arrangeable, "id" | "status" | "done" | "activeAt">>,
+	hours: number | null,
+	now: string,
+): ReadonlyArray<string> => {
 	if (hours === null) return []
 	const cutoff = Date.parse(now) - hours * 3_600_000
 	return rows.filter((r) => finished(r) && Date.parse(r.activeAt) <= cutoff).map((r) => r.id)
 }
 
-const compare = (ordering: WorkspaceDisplay["ordering"]) => (a: Arrangeable, b: Arrangeable): number =>
-	ordering === "title" ? a.title.localeCompare(b.title)
-		: ordering === "created" ? Date.parse(b.createdAt ?? b.activeAt) - Date.parse(a.createdAt ?? a.activeAt)
-			: Date.parse(b.activeAt) - Date.parse(a.activeAt)
+const compare =
+	(ordering: WorkspaceDisplay["ordering"]) =>
+	(a: Arrangeable, b: Arrangeable): number =>
+		ordering === "title"
+			? a.title.localeCompare(b.title)
+			: ordering === "created"
+				? Date.parse(b.createdAt ?? b.activeAt) - Date.parse(a.createdAt ?? a.activeAt)
+				: Date.parse(b.activeAt) - Date.parse(a.activeAt)
 
-const plain = ({ repo: _r, repoName: _n, activeAt: _a, createdAt: _c, done: _d, ...row }: Arrangeable): WorkspaceRow => row
+const plain = ({
+	repo: _r,
+	repoName: _n,
+	activeAt: _a,
+	createdAt: _c,
+	done: _d,
+	...row
+}: Arrangeable): WorkspaceRow => row
 
 /**
  * The groups a list shows for a display: rows sorted, then one group per repository (in first-seen
  * order), per status (in STATUS_ORDER, each named by `statusName`), or one group named `allName`.
  * Group ids are the repository's id, `status:<status>`, or "all"; `collapsed` lists the folded ones.
  */
-export const arrangeWorkspaces = (rows: ReadonlyArray<Arrangeable>, display: Pick<WorkspaceDisplay, "grouping" | "ordering">, o: {
-	readonly statusName: (status: WorkspaceStatus) => string
-	readonly allName: string
-	readonly collapsed?: ReadonlySet<string> | undefined
-}): ReadonlyArray<WorkspaceGroup> => {
+export const arrangeWorkspaces = (
+	rows: ReadonlyArray<Arrangeable>,
+	display: Pick<WorkspaceDisplay, "grouping" | "ordering">,
+	o: {
+		readonly statusName: (status: WorkspaceStatus) => string
+		readonly allName: string
+		readonly collapsed?: ReadonlySet<string> | undefined
+	},
+): ReadonlyArray<WorkspaceGroup> => {
 	const sorted = [...rows].sort(compare(display.ordering))
 	const folded = (id: string) => (o.collapsed?.has(id) === true ? { collapsed: true } : {})
-	if (display.grouping === "none") return [{ id: "all", name: o.allName, workspaces: sorted.map(plain), ...folded("all") }]
+	if (display.grouping === "none")
+		return [{ id: "all", name: o.allName, workspaces: sorted.map(plain), ...folded("all") }]
 	if (display.grouping === "status") {
 		return STATUS_ORDER.flatMap((status) => {
 			const these = sorted.filter((r) => r.status === status)
 			const id = `status:${status}`
-			return these.length === 0 ? [] : [{ id, name: o.statusName(status), readOnly: true, workspaces: these.map(plain), ...folded(id) }]
+			return these.length === 0
+				? []
+				: [
+						{
+							id,
+							name: o.statusName(status),
+							readOnly: true,
+							workspaces: these.map(plain),
+							...folded(id),
+						},
+					]
 		})
 	}
 	const repos = [...new Map(rows.map((r) => [r.repo, r.repoName])).entries()]
-	return repos.map(([id, name]) => ({ id, name, workspaces: sorted.filter((r) => r.repo === id).map(plain), ...folded(id) }))
+	return repos.map(([id, name]) => ({
+		id,
+		name,
+		workspaces: sorted.filter((r) => r.repo === id).map(plain),
+		...folded(id),
+	}))
 }
 
 /** A group's rows with its working agents folded away (the open one and unread ones stay), and how many folded. */
-export const foldWorking = (rows: ReadonlyArray<WorkspaceRow>, current: string | undefined): { readonly rows: ReadonlyArray<WorkspaceRow>; readonly folded: number } => {
+export const foldWorking = (
+	rows: ReadonlyArray<WorkspaceRow>,
+	current: string | undefined,
+): { readonly rows: ReadonlyArray<WorkspaceRow>; readonly folded: number } => {
 	const keep = (r: WorkspaceRow) => !isWorking(r.status) || r.id === current || r.unread === true
 	const shown = rows.filter(keep)
 	return { rows: shown, folded: rows.length - shown.length }
@@ -221,19 +289,50 @@ export const foldWorking = (rows: ReadonlyArray<WorkspaceRow>, current: string |
 export type WorkspaceListKey = keyof typeof workspaceListLabels
 type Say = (key: WorkspaceListKey, vars?: Readonly<Record<string, string>>) => string
 
-const factKey = { activity: "workspaceList.factActivity", branch: "workspaceList.factBranch", change: "workspaceList.factChange", age: "workspaceList.factAge", owner: "workspaceList.factOwner" } as const
-const orderKey = { activity: "workspaceList.orderActivity", created: "workspaceList.orderCreated", title: "workspaceList.orderTitle" } as const
-const whoseKey = { mine: "workspaceList.whoseMine", everyone: "workspaceList.whoseEveryone" } as const
-const groupKey = { repository: "workspaceList.groupRepository", status: "workspaceList.groupStatus", none: "workspaceList.groupNone" } as const
+const factKey = {
+	activity: "workspaceList.factActivity",
+	branch: "workspaceList.factBranch",
+	change: "workspaceList.factChange",
+	age: "workspaceList.factAge",
+	owner: "workspaceList.factOwner",
+} as const
+const orderKey = {
+	activity: "workspaceList.orderActivity",
+	created: "workspaceList.orderCreated",
+	title: "workspaceList.orderTitle",
+} as const
+const whoseKey = {
+	mine: "workspaceList.whoseMine",
+	everyone: "workspaceList.whoseEveryone",
+} as const
+const groupKey = {
+	repository: "workspaceList.groupRepository",
+	status: "workspaceList.groupStatus",
+	none: "workspaceList.groupNone",
+} as const
 
 /** "1 hour", "1 day", "3 days", "1 week": an archive delay in the reader's words. */
-export const archiveAfterWords = (hours: (typeof ARCHIVE_AFTER)[number], say: Say): string => say(`workspaceList.after${hours}`)
+export const archiveAfterWords = (hours: (typeof ARCHIVE_AFTER)[number], say: Say): string =>
+	say(`workspaceList.after${hours}`)
 
 const NEVER = "never"
 
 /** The parts of a Display menu a list can offer: a list leaves out what it doesn't honor. */
-export type DisplaySection = "whose" | "grouping" | "ordering" | "foldWorking" | "archiveAfter" | "facts"
-export const DISPLAY_SECTIONS: ReadonlyArray<DisplaySection> = ["whose", "grouping", "ordering", "foldWorking", "archiveAfter", "facts"]
+export type DisplaySection =
+	| "whose"
+	| "grouping"
+	| "ordering"
+	| "foldWorking"
+	| "archiveAfter"
+	| "facts"
+export const DISPLAY_SECTIONS: ReadonlyArray<DisplaySection> = [
+	"whose",
+	"grouping",
+	"ordering",
+	"foldWorking",
+	"archiveAfter",
+	"facts",
+]
 
 /** What a list's Grouping offers when it is not every way: the ways, and what it calls grouping by repository ("Project"). */
 export interface GroupingOffers {
@@ -246,53 +345,145 @@ export interface GroupingOffers {
  * finished ones, and the facts rows show; only the `sections` given. "Whose" shows only when the
  * display has one.
  */
-export const displayEntries = (display: WorkspaceDisplay, say: Say, sections: ReadonlyArray<DisplaySection> = DISPLAY_SECTIONS, grouped: GroupingOffers = {}): ReadonlyArray<MenuEntry> => {
+export const displayEntries = (
+	display: WorkspaceDisplay,
+	say: Say,
+	sections: ReadonlyArray<DisplaySection> = DISPLAY_SECTIONS,
+	grouped: GroupingOffers = {},
+): ReadonlyArray<MenuEntry> => {
 	const offers = (section: DisplaySection) => sections.includes(section)
 	const clusters: ReadonlyArray<ReadonlyArray<MenuEntry | false>> = [
 		[
-			offers("whose") && display.whose !== undefined && {
-				_tag: "Radio", group: "whose", label: say("workspaceList.whose"), value: display.whose,
-				options: (["mine", "everyone"] as const).map((w) => ({ value: w, label: say(whoseKey[w]) })),
+			offers("whose") &&
+				display.whose !== undefined && {
+					_tag: "Radio",
+					group: "whose",
+					label: say("workspaceList.whose"),
+					value: display.whose,
+					options: (["mine", "everyone"] as const).map((w) => ({
+						value: w,
+						label: say(whoseKey[w]),
+					})),
+				},
+		],
+		[
+			offers("grouping") && {
+				_tag: "Radio",
+				group: "grouping",
+				label: say("workspaceList.grouping"),
+				value: display.grouping,
+				options: (grouped.groupings ?? (["repository", "status", "none"] as const)).map((g) => ({
+					value: g,
+					label:
+						g === "repository" && grouped.repositoryWord !== undefined
+							? grouped.repositoryWord
+							: say(groupKey[g]),
+				})),
+			},
+			offers("ordering") && {
+				_tag: "Radio",
+				group: "ordering",
+				label: say("workspaceList.ordering"),
+				value: display.ordering,
+				options: (["activity", "created", "title"] as const).map((g) => ({
+					value: g,
+					label: say(orderKey[g]),
+				})),
 			},
 		],
 		[
-			offers("grouping") && { _tag: "Radio", group: "grouping", label: say("workspaceList.grouping"), value: display.grouping, options: (grouped.groupings ?? (["repository", "status", "none"] as const)).map((g) => ({ value: g, label: g === "repository" && grouped.repositoryWord !== undefined ? grouped.repositoryWord : say(groupKey[g]) })) },
-			offers("ordering") && { _tag: "Radio", group: "ordering", label: say("workspaceList.ordering"), value: display.ordering, options: (["activity", "created", "title"] as const).map((g) => ({ value: g, label: say(orderKey[g]) })) },
-		],
-		[
-			offers("foldWorking") && { _tag: "Checkbox", value: "foldWorking", label: say("workspaceList.foldWorking"), checked: display.foldWorking },
+			offers("foldWorking") && {
+				_tag: "Checkbox",
+				value: "foldWorking",
+				label: say("workspaceList.foldWorking"),
+				checked: display.foldWorking,
+			},
 			offers("archiveAfter") && {
-				_tag: "Submenu", value: "archiveAfter", label: say("workspaceList.archiveAfter"),
-				entries: [{
-					_tag: "Radio", group: "archiveAfter", label: say("workspaceList.archiveAfter"), value: display.archiveAfter === null ? NEVER : String(display.archiveAfter),
-					options: [{ value: NEVER, label: say("workspaceList.never") }, ...ARCHIVE_AFTER.map((h) => ({ value: String(h), label: archiveAfterWords(h, say) }))],
-				}],
+				_tag: "Submenu",
+				value: "archiveAfter",
+				label: say("workspaceList.archiveAfter"),
+				entries: [
+					{
+						_tag: "Radio",
+						group: "archiveAfter",
+						label: say("workspaceList.archiveAfter"),
+						value: display.archiveAfter === null ? NEVER : String(display.archiveAfter),
+						options: [
+							{ value: NEVER, label: say("workspaceList.never") },
+							...ARCHIVE_AFTER.map((h) => ({ value: String(h), label: archiveAfterWords(h, say) })),
+						],
+					},
+				],
 			},
 		],
 		offers("facts")
-			? [{ _tag: "Label", label: say("workspaceList.facts") }, ...WORKSPACE_FACTS.map((f) => ({ _tag: "Checkbox" as const, value: `fact:${f}`, label: say(factKey[f]), checked: display.facts.includes(f) }))]
+			? [
+					{ _tag: "Label", label: say("workspaceList.facts") },
+					...WORKSPACE_FACTS.map((f) => ({
+						_tag: "Checkbox" as const,
+						value: `fact:${f}`,
+						label: say(factKey[f]),
+						checked: display.facts.includes(f),
+					})),
+				]
 			: [],
 	]
-	const kept = clusters.map((cluster) => cluster.filter((entry): entry is MenuEntry => entry !== false)).filter((cluster) => cluster.length > 0)
-	return kept.flatMap((cluster, i) => (i === 0 ? cluster : [{ _tag: "Separator" } as const, ...cluster]))
+	const kept = clusters
+		.map((cluster) => cluster.filter((entry): entry is MenuEntry => entry !== false))
+		.filter((cluster) => cluster.length > 0)
+	return kept.flatMap((cluster, i) =>
+		i === 0 ? cluster : [{ _tag: "Separator" } as const, ...cluster],
+	)
 }
 
 /** The display a Display menu pick asks for, or undefined when it changes nothing. */
-export const displayPicked = (display: WorkspaceDisplay, pick: { readonly _tag: "RequestedPickRadio"; readonly group: string; readonly value: string } | { readonly _tag: "RequestedToggle"; readonly value: string; readonly checked: boolean }): WorkspaceDisplay | undefined => {
+export const displayPicked = (
+	display: WorkspaceDisplay,
+	pick:
+		| { readonly _tag: "RequestedPickRadio"; readonly group: string; readonly value: string }
+		| { readonly _tag: "RequestedToggle"; readonly value: string; readonly checked: boolean },
+): WorkspaceDisplay | undefined => {
 	if (pick._tag === "RequestedToggle") {
-		if (pick.value === "foldWorking") return pick.checked === display.foldWorking ? undefined : { ...display, foldWorking: pick.checked }
+		if (pick.value === "foldWorking")
+			return pick.checked === display.foldWorking
+				? undefined
+				: { ...display, foldWorking: pick.checked }
 		const fact = WORKSPACE_FACTS.find((f) => `fact:${f}` === pick.value)
 		if (fact === undefined || display.facts.includes(fact) === pick.checked) return undefined
-		return { ...display, facts: WORKSPACE_FACTS.filter((f) => (f === fact ? pick.checked : display.facts.includes(f))) }
+		return {
+			...display,
+			facts: WORKSPACE_FACTS.filter((f) => (f === fact ? pick.checked : display.facts.includes(f))),
+		}
 	}
 	switch (pick.group) {
-		case "whose": return (pick.value === "mine" || pick.value === "everyone") && display.whose !== undefined && pick.value !== display.whose ? { ...display, whose: pick.value } : undefined
-		case "grouping": return pick.value === "repository" || pick.value === "status" || pick.value === "none" ? (pick.value === display.grouping ? undefined : { ...display, grouping: pick.value }) : undefined
-		case "ordering": return pick.value === "activity" || pick.value === "created" || pick.value === "title" ? (pick.value === display.ordering ? undefined : { ...display, ordering: pick.value }) : undefined
+		case "whose":
+			return (pick.value === "mine" || pick.value === "everyone") &&
+				display.whose !== undefined &&
+				pick.value !== display.whose
+				? { ...display, whose: pick.value }
+				: undefined
+		case "grouping":
+			return pick.value === "repository" || pick.value === "status" || pick.value === "none"
+				? pick.value === display.grouping
+					? undefined
+					: { ...display, grouping: pick.value }
+				: undefined
+		case "ordering":
+			return pick.value === "activity" || pick.value === "created" || pick.value === "title"
+				? pick.value === display.ordering
+					? undefined
+					: { ...display, ordering: pick.value }
+				: undefined
 		case "archiveAfter": {
-			const hours = pick.value === NEVER ? null : ARCHIVE_AFTER.find((h) => String(h) === pick.value) ?? undefined
-			return hours === undefined || hours === display.archiveAfter ? undefined : { ...display, archiveAfter: hours }
+			const hours =
+				pick.value === NEVER
+					? null
+					: (ARCHIVE_AFTER.find((h) => String(h) === pick.value) ?? undefined)
+			return hours === undefined || hours === display.archiveAfter
+				? undefined
+				: { ...display, archiveAfter: hours }
 		}
-		default: return undefined
+		default:
+			return undefined
 	}
 }

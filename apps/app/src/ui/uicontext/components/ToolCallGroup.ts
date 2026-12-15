@@ -4,11 +4,32 @@ import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { formatNumber } from "./domain/Format.ts"
 import type { ToolCall, ToolCallKind } from "./domain/ToolCall.ts"
-import { callWords, isOpen, live, shortTarget, ToolCallGroupLogic, ToolCallGroupMessage, type ToolCallGroupModel, type ToolCallGroupProps, toolCallSummary } from "./ToolCallGroup.core.ts"
+import {
+	callWords,
+	isOpen,
+	live,
+	shortTarget,
+	ToolCallGroupLogic,
+	ToolCallGroupMessage,
+	type ToolCallGroupModel,
+	type ToolCallGroupProps,
+	toolCallSummary,
+} from "./ToolCallGroup.core.ts"
 import { formatElapsed } from "./domain/Time.ts"
 import { spinning } from "./Loop.ts"
 import { type Style, sx } from "./Sx.ts"
-import { color, corner, font, leading, motion, space, stroke, density, weight, family } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	font,
+	leading,
+	motion,
+	space,
+	stroke,
+	density,
+	weight,
+	family,
+} from "./tokens.stylex.ts"
 import { DiffStat } from "./DiffStat.ts"
 import { iconStroke } from "./IconStroke.ts"
 import { given, labels, localeOf } from "./Locale.ts"
@@ -24,22 +45,37 @@ const { t } = labels(toolCallGroupLabels)
 //
 //   ToolCallGroup(h, { key: item.id, props: { id: item.id, calls } })
 
-export { callWords, ToolCall, ToolCallGroupLogic, ToolCallGroupProps, ToolCallKind, toolCallSummary } from "./ToolCallGroup.core.ts"
+export {
+	callWords,
+	ToolCall,
+	ToolCallGroupLogic,
+	ToolCallGroupProps,
+	ToolCallKind,
+	toolCallSummary,
+} from "./ToolCallGroup.core.ts"
 export { formatElapsed }
 
 const ToolCallGroupAgent = Agent.contract({
 	component: "ToolCallGroup",
 	message: ToolCallGroupMessage,
 	id: (props: ToolCallGroupProps) => props.agentId ?? `tool-calls:${props.id}`,
-	label: (_model: ToolCallGroupModel, props) => toolCallSummary(props.calls, props.locale) || "Tool calls",
+	label: (_model: ToolCallGroupModel, props) =>
+		toolCallSummary(props.calls, props.locale) || "Tool calls",
 	snapshot: {
 		schema: Schema.Struct({
 			open: Schema.Boolean,
-			calls: Schema.Array(Schema.Struct({ kind: Schema.String, target: Schema.String, status: Schema.String })),
+			calls: Schema.Array(
+				Schema.Struct({ kind: Schema.String, target: Schema.String, status: Schema.String }),
+			),
 		}),
-		from: (model, props) => ({ open: isOpen(model, props), calls: props.calls.map((c) => ({ kind: c.kind, target: c.target, status: c.status })) }),
+		from: (model, props) => ({
+			open: isOpen(model, props),
+			calls: props.calls.map((c) => ({ kind: c.kind, target: c.target, status: c.status })),
+		}),
 	},
-	actions: { ClickedHeader: { description: "Open or fold the list of tool calls", consequential: false } },
+	actions: {
+		ClickedHeader: { description: "Open or fold the list of tool calls", consequential: false },
+	},
 })
 
 const styles = stylex.create({
@@ -56,8 +92,17 @@ const styles = stylex.create({
 		marginInlineStart: `calc(-1 * ${space.sm})`,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
-		color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
+		color: {
+			default: color.muted,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg },
+		},
 		fontFamily: "inherit",
 		fontSize: font.sm,
 		textAlign: "start",
@@ -69,7 +114,13 @@ const styles = stylex.create({
 		transitionTimingFunction: motion.easeOut,
 	},
 	summary: { minWidth: 0, overflowWrap: "anywhere" },
-	chevron: { flexShrink: 0, color: color.faint, transitionProperty: "transform", transitionDuration: motion.fast, transitionTimingFunction: motion.easeOut },
+	chevron: {
+		flexShrink: 0,
+		color: color.faint,
+		transitionProperty: "transform",
+		transitionDuration: motion.fast,
+		transitionTimingFunction: motion.easeOut,
+	},
 	chevronOpen: { transform: "rotate(90deg)" },
 	count: { flexShrink: 0, color: color.faint, fontVariantNumeric: "tabular-nums" },
 	list: {
@@ -86,7 +137,15 @@ const styles = stylex.create({
 		borderInlineStartColor: color.line,
 		marginInlineStart: space.xs,
 	},
-	row: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0, minBlockSize: 26, fontSize: font.sm, color: color.muted },
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		minWidth: 0,
+		minBlockSize: 26,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	verb: { flexShrink: 0, color: color.fg, fontWeight: weight.medium },
 	target: {
 		flexGrow: 0,
@@ -101,7 +160,13 @@ const styles = stylex.create({
 		borderRadius: corner.tag,
 		backgroundColor: color.raised,
 	},
-	meta: { flexShrink: 0, marginInlineStart: "auto", color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums" },
+	meta: {
+		flexShrink: 0,
+		marginInlineStart: "auto",
+		color: color.faint,
+		fontSize: font.xs,
+		fontVariantNumeric: "tabular-nums",
+	},
 	failed: { color: color.danger },
 	queued: { color: color.faint, fontWeight: weight.regular },
 	icon: { flexShrink: 0, color: color.faint },
@@ -142,60 +207,179 @@ const kindIcons: Record<ToolCallKind, string> = {
 }
 
 const Icon = <M>(h: Html.H<M>, d: string, ...style: ReadonlyArray<Style>) =>
-	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(...(style.length === 0 ? [styles.icon] : style)) })
-		.children(h.path.attrs({ d, stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round", ...sx(iconStroke.w140) }))
+	h.svg
+		.attrs({
+			width: "14",
+			height: "14",
+			viewBox: "0 0 16 16",
+			fill: "none",
+			"aria-hidden": "true",
+			...sx(...(style.length === 0 ? [styles.icon] : style)),
+		})
+		.children(
+			h.path.attrs({
+				d,
+				stroke: "currentColor",
+				"stroke-width": "1.4",
+				"stroke-linecap": "round",
+				"stroke-linejoin": "round",
+				...sx(iconStroke.w140),
+			}),
+		)
 
 /** A small turning arc, still when the reader asks for less motion. */
 export const Spinner = <M>(h: Html.H<M>, label = "Working") =>
-	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", role: "img", "aria-label": label, ...sx(styles.spinner, spinning) }).children(
-		h.circle.attrs({ cx: "8", cy: "8", r: "6", stroke: "currentColor", "stroke-opacity": "0.25", "stroke-width": "1.75", ...sx(iconStroke.w175) }),
-		h.path.attrs({ d: "M14 8a6 6 0 0 0-6-6", stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round", ...sx(iconStroke.w175) }),
-	)
+	h.svg
+		.attrs({
+			width: "14",
+			height: "14",
+			viewBox: "0 0 16 16",
+			fill: "none",
+			role: "img",
+			"aria-label": label,
+			...sx(styles.spinner, spinning),
+		})
+		.children(
+			h.circle.attrs({
+				cx: "8",
+				cy: "8",
+				r: "6",
+				stroke: "currentColor",
+				"stroke-opacity": "0.25",
+				"stroke-width": "1.75",
+				...sx(iconStroke.w175),
+			}),
+			h.path.attrs({
+				d: "M14 8a6 6 0 0 0-6-6",
+				stroke: "currentColor",
+				"stroke-width": "1.75",
+				"stroke-linecap": "round",
+				...sx(iconStroke.w175),
+			}),
+		)
 
 export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).make({
 	subscriptions: ($) => [ToolCallGroupAgent($)],
 	view: (h, model) => {
 		const props = h.props
 		const open = isOpen(model, props)
-		const current = props.calls.find((c) => c.status === "running") ?? props.calls.find((c) => live(c.status))
+		const current =
+			props.calls.find((c) => c.status === "running") ?? props.calls.find((c) => live(c.status))
 		// nothing runs, and the session waits on its ask: the header says what it wants, with no spinner.
 		// A call Kira held for approval is said in the summary ("1 waits for approval"), never as
 		// failed. SEEN: a bot's held command read "· 1 failed" in red
-		const waiting = current === undefined ? props.calls.find((c) => c.status === "waiting") : undefined
+		const waiting =
+			current === undefined ? props.calls.find((c) => c.status === "waiting") : undefined
 		const failed = props.calls.filter((c) => c.status === "failed").length
 		const listId = h.id("calls")
 		return h.div.attrs(sx(styles.root)).children(
-			h.button.attrs({ type: "button", "aria-expanded": `${open}`, "aria-controls": listId, ...sx(styles.header) })
+			h.button
+				.attrs({
+					type: "button",
+					"aria-expanded": `${open}`,
+					"aria-controls": listId,
+					...sx(styles.header),
+				})
 				.on("click", ToolCallGroupMessage.ClickedHeader())
 				.children(
-					current !== undefined ? Spinner(h, "Running") : Icon(h, "m6 4 4 4-4 4", styles.chevron, open && styles.chevronOpen),
-					h.span.attrs(sx(styles.summary)).children(
-						current !== undefined
-							? `${callWords(current)} ${shortTarget(current)}`
-							: waiting !== undefined
-								? `${callWords(waiting)} ${shortTarget(waiting)}`
-								: toolCallSummary(props.calls, localeOf(h, props.locale), h),
-					),
-					failed > 0 && h.span.attrs(sx(styles.count, styles.failed)).children(t(h, "toolCallGroup.formatnumberFailed", { formatNumber: formatNumber(failed, localeOf(h, props.locale)) })),
-					current !== undefined && props.calls.length > 1 && h.span.attrs(sx(styles.count)).children(t(h, "toolCallGroup.formatnumberCalls", { formatNumber: formatNumber(props.calls.length, localeOf(h, props.locale)) })),
-				),
-			open && h.ol.attrs({ id: listId, "aria-label": t(h, "toolCallGroup.toolCalls"), ...sx(styles.list) }).children(
-				props.calls.map((call) => {
-					const hasStat = call.additions !== undefined || call.deletions !== undefined
-					return h.li.key(call.id).children(
-						h.div.attrs(sx(styles.row)).children(
-							call.status === "running" ? Spinner(h, "Running") : Icon(h, kindIcons[call.kind], styles.icon, call.status === "failed" && styles.failed),
-							h.span.attrs(sx(styles.verb, call.status === "failed" && styles.failed, call.status === "queued" && styles.queued)).children(callWords(call)),
-							call.target !== "" && h.code.attrs({ title: call.target, ...sx(styles.target) }).children(shortTarget(call)),
-							hasStat && DiffStat(h, { additions: call.additions ?? 0, deletions: call.deletions ?? 0, hideZero: true, ...given("locale", localeOf(h, props.locale)) }),
-							h.span.attrs(sx(styles.meta)).children(
-								call.status === "failed" ? t(h, "toolCallGroup.failed") : call.status === "refused" ? t(h, "toolCallGroup.denied") : call.status === "skipped" ? t(h, "toolCallGroup.notRun") : (call.status === "waiting" ? t(h, "toolCallGroup.waitingForYou") : call.status === "held" ? t(h, "toolCallGroup.waitsForApproval") : (call.status === "queued" ? t(h, "toolCallGroup.next") : (call.status === "stopped" ? t(h, "toolCallGroup.stopped") : (call.duration !== undefined ? formatElapsed(call.duration) : "")))),
-							),
+					current !== undefined
+						? Spinner(h, "Running")
+						: Icon(h, "m6 4 4 4-4 4", styles.chevron, open && styles.chevronOpen),
+					h.span
+						.attrs(sx(styles.summary))
+						.children(
+							current !== undefined
+								? `${callWords(current)} ${shortTarget(current)}`
+								: waiting !== undefined
+									? `${callWords(waiting)} ${shortTarget(waiting)}`
+									: toolCallSummary(props.calls, localeOf(h, props.locale), h),
 						),
-						(call.status === "failed" || call.status === "refused") && call.output !== undefined && h.pre.attrs(sx(styles.output)).children(call.output),
-					)
-				}),
-			),
+					failed > 0 &&
+						h.span
+							.attrs(sx(styles.count, styles.failed))
+							.children(
+								t(h, "toolCallGroup.formatnumberFailed", {
+									formatNumber: formatNumber(failed, localeOf(h, props.locale)),
+								}),
+							),
+					current !== undefined &&
+						props.calls.length > 1 &&
+						h.span
+							.attrs(sx(styles.count))
+							.children(
+								t(h, "toolCallGroup.formatnumberCalls", {
+									formatNumber: formatNumber(props.calls.length, localeOf(h, props.locale)),
+								}),
+							),
+				),
+			open &&
+				h.ol
+					.attrs({ id: listId, "aria-label": t(h, "toolCallGroup.toolCalls"), ...sx(styles.list) })
+					.children(
+						props.calls.map((call) => {
+							const hasStat = call.additions !== undefined || call.deletions !== undefined
+							return h.li
+								.key(call.id)
+								.children(
+									h.div
+										.attrs(sx(styles.row))
+										.children(
+											call.status === "running"
+												? Spinner(h, "Running")
+												: Icon(
+														h,
+														kindIcons[call.kind],
+														styles.icon,
+														call.status === "failed" && styles.failed,
+													),
+											h.span
+												.attrs(
+													sx(
+														styles.verb,
+														call.status === "failed" && styles.failed,
+														call.status === "queued" && styles.queued,
+													),
+												)
+												.children(callWords(call)),
+											call.target !== "" &&
+												h.code
+													.attrs({ title: call.target, ...sx(styles.target) })
+													.children(shortTarget(call)),
+											hasStat &&
+												DiffStat(h, {
+													additions: call.additions ?? 0,
+													deletions: call.deletions ?? 0,
+													hideZero: true,
+													...given("locale", localeOf(h, props.locale)),
+												}),
+											h.span
+												.attrs(sx(styles.meta))
+												.children(
+													call.status === "failed"
+														? t(h, "toolCallGroup.failed")
+														: call.status === "refused"
+															? t(h, "toolCallGroup.denied")
+															: call.status === "skipped"
+																? t(h, "toolCallGroup.notRun")
+																: call.status === "waiting"
+																	? t(h, "toolCallGroup.waitingForYou")
+																	: call.status === "held"
+																		? t(h, "toolCallGroup.waitsForApproval")
+																		: call.status === "queued"
+																			? t(h, "toolCallGroup.next")
+																			: call.status === "stopped"
+																				? t(h, "toolCallGroup.stopped")
+																				: call.duration !== undefined
+																					? formatElapsed(call.duration)
+																					: "",
+												),
+										),
+									(call.status === "failed" || call.status === "refused") &&
+										call.output !== undefined &&
+										h.pre.attrs(sx(styles.output)).children(call.output),
+								)
+						}),
+					),
 		)
 	},
 })

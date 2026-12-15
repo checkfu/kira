@@ -28,18 +28,40 @@ const styles = stylex.create({
 	},
 	// the level keeps one width from 10% to 999%, so the buttons beside it stay under a pointer
 	// that presses them again and again
-	zoomLevel: { display: "flex", justifyContent: "center", minInlineSize: "4.5rem", fontVariantNumeric: "tabular-nums" },
-	zoomReset: { display: "grid", width: "4.5rem", fontSize: font.sm, fontVariantNumeric: "tabular-nums" },
+	zoomLevel: {
+		display: "flex",
+		justifyContent: "center",
+		minInlineSize: "4.5rem",
+		fontVariantNumeric: "tabular-nums",
+	},
+	zoomReset: {
+		display: "grid",
+		width: "4.5rem",
+		fontSize: font.sm,
+		fontVariantNumeric: "tabular-nums",
+	},
 	// on a canvas as narrow as a phone the level's menu zooms, and fingers pinch: the steps go
 	zoomButton: {
 		display: { default: "grid", "@container (max-width: 560px)": "none" },
 		placeItems: "center",
-		width: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
-		height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		width: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
+		height: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
 		color: color.muted,
 		fontSize: font.base,
 		cursor: "pointer",
@@ -68,32 +90,104 @@ export interface ZoomControlOptions<M> {
 
 /** A canvas's zoom: −, the level with its menu, +. */
 export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) =>
-	h.div.key("zoom").attrs({ role: "group", "aria-label": t(h, "viewport.zoom"), ...sx(styles.zoom) }).children(
-		h.button.attrs({ type: "button", "aria-label": t(h, "viewport.zoomOut"), title: t(h, "viewport.zoomOut"), ...sx(styles.zoomButton) }).on("click", options.onZoomOut).children("−"),
-		options.levelResets === true
-			? h.button.key("level").attrs({ type: "button", "aria-label": `${zoomLabel(options.zoom)}, ${t(h, "viewport.zoomReset")}`, title: t(h, "viewport.zoomReset"), ...sx(styles.zoomButton, styles.zoomReset) }).on("click", options.onPick("1")).children(zoomLabel(options.zoom))
-			: h.div.key("level").attrs(sx(styles.zoomLevel)).children(Menu(h, {
-			props: {
-				label: zoomLabel(options.zoom),
-				emphasis: "ghost",
-				size: "sm",
-				align: "end",
-				entries: [
-					{ _tag: "Item", value: "in", label: t(h, "viewport.zoomIn"), shortcut: "mod+=" },
-					{ _tag: "Item", value: "out", label: t(h, "viewport.zoomOut"), shortcut: "mod+-" },
-					{ _tag: "Separator" },
-					{ _tag: "Item", value: "fit", label: t(h, "viewport.zoomToFit"), shortcut: "shift+1" },
-					{ _tag: "Item", value: "selection", label: t(h, "viewport.zoomToSelection"), shortcut: "shift+2", disabled: !options.selection },
-					{ _tag: "Separator" },
-					{ _tag: "Item", value: "0.5", label: "50%" },
-					{ _tag: "Item", value: "1", label: "100%", ...(options.actualSizeKey === null ? {} : { shortcut: options.actualSizeKey ?? "shift+0" }) },
-					{ _tag: "Item", value: "2", label: "200%" },
-					...(options.grid !== undefined
-						? [{ _tag: "Separator" as const }, { _tag: "Item" as const, value: "grid", label: options.grid.shown ? t(h, "viewport.hideGrid") : t(h, "viewport.showGrid"), shortcut: "mod+'" }]
-						: []),
-				],
-			},
-			onEmit: (event) => (event._tag === "RequestedPick" ? options.onPick(event.value) : undefined),
-		})),
-		h.button.attrs({ type: "button", "aria-label": t(h, "viewport.zoomIn"), title: t(h, "viewport.zoomIn"), ...sx(styles.zoomButton) }).on("click", options.onZoomIn).children("+"),
-	)
+	h.div
+		.key("zoom")
+		.attrs({ role: "group", "aria-label": t(h, "viewport.zoom"), ...sx(styles.zoom) })
+		.children(
+			h.button
+				.attrs({
+					type: "button",
+					"aria-label": t(h, "viewport.zoomOut"),
+					title: t(h, "viewport.zoomOut"),
+					...sx(styles.zoomButton),
+				})
+				.on("click", options.onZoomOut)
+				.children("−"),
+			options.levelResets === true
+				? h.button
+						.key("level")
+						.attrs({
+							type: "button",
+							"aria-label": `${zoomLabel(options.zoom)}, ${t(h, "viewport.zoomReset")}`,
+							title: t(h, "viewport.zoomReset"),
+							...sx(styles.zoomButton, styles.zoomReset),
+						})
+						.on("click", options.onPick("1"))
+						.children(zoomLabel(options.zoom))
+				: h.div
+						.key("level")
+						.attrs(sx(styles.zoomLevel))
+						.children(
+							Menu(h, {
+								props: {
+									label: zoomLabel(options.zoom),
+									emphasis: "ghost",
+									size: "sm",
+									align: "end",
+									entries: [
+										{
+											_tag: "Item",
+											value: "in",
+											label: t(h, "viewport.zoomIn"),
+											shortcut: "mod+=",
+										},
+										{
+											_tag: "Item",
+											value: "out",
+											label: t(h, "viewport.zoomOut"),
+											shortcut: "mod+-",
+										},
+										{ _tag: "Separator" },
+										{
+											_tag: "Item",
+											value: "fit",
+											label: t(h, "viewport.zoomToFit"),
+											shortcut: "shift+1",
+										},
+										{
+											_tag: "Item",
+											value: "selection",
+											label: t(h, "viewport.zoomToSelection"),
+											shortcut: "shift+2",
+											disabled: !options.selection,
+										},
+										{ _tag: "Separator" },
+										{ _tag: "Item", value: "0.5", label: "50%" },
+										{
+											_tag: "Item",
+											value: "1",
+											label: "100%",
+											...(options.actualSizeKey === null
+												? {}
+												: { shortcut: options.actualSizeKey ?? "shift+0" }),
+										},
+										{ _tag: "Item", value: "2", label: "200%" },
+										...(options.grid !== undefined
+											? [
+													{ _tag: "Separator" as const },
+													{
+														_tag: "Item" as const,
+														value: "grid",
+														label: options.grid.shown
+															? t(h, "viewport.hideGrid")
+															: t(h, "viewport.showGrid"),
+														shortcut: "mod+'",
+													},
+												]
+											: []),
+									],
+								},
+								onEmit: (event) =>
+									event._tag === "RequestedPick" ? options.onPick(event.value) : undefined,
+							}),
+						),
+			h.button
+				.attrs({
+					type: "button",
+					"aria-label": t(h, "viewport.zoomIn"),
+					title: t(h, "viewport.zoomIn"),
+					...sx(styles.zoomButton),
+				})
+				.on("click", options.onZoomIn)
+				.children("+"),
+		)

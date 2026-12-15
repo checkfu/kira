@@ -4,7 +4,19 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { sx, visuallyHidden } from "../Sx.ts"
 import type { Style } from "../Sx.ts"
-import { color, corner, density, elevation, font, leading, motion, space, stroke, weight, family } from "../tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	leading,
+	motion,
+	space,
+	stroke,
+	weight,
+	family,
+} from "../tokens.stylex.ts"
 import { chart, series } from "./chart.stylex.ts"
 import { quietTheme, slotThemes } from "./slots.ts"
 import type { ChartColor, ChartStatus } from "./Data.ts"
@@ -32,70 +44,85 @@ export type PlotEvent = typeof PlotEvent.Type
  * Watch the plot: its size through a ResizeObserver, and the pointer's position inside it, at most
  * once a frame. A touch keeps its tooltip after the finger lifts; a mouse leaving clears it.
  */
-export const TrackPlot = /* @__PURE__ */ Mount.makeStream("Chart.TrackPlot", { args: {} }, (node: HTMLElement) =>
-	Stream.callback<PlotEvent>(Effect.fnUntraced(function* (queue) {
-		yield* Effect.acquireRelease(
-			Effect.sync(() => {
-				let frame = 0
-				let latest: PointerEvent | null = null
-				const send = () => {
-					frame = 0
-					if (latest === null) return
-					const box = node.getBoundingClientRect()
-					Queue.offerUnsafe(queue, { _tag: "Moved", x: latest.clientX - box.left, y: latest.clientY - box.top, touch: latest.pointerType === "touch" })
-					latest = null
-				}
-				const move = (event: PointerEvent) => {
-					latest = event
-					if (frame === 0) frame = requestAnimationFrame(send)
-				}
-				const leave = (event: PointerEvent) => {
-					if (event.pointerType === "touch") return
-					if (frame !== 0) cancelAnimationFrame(frame)
-					frame = 0
-					latest = null
-					Queue.offerUnsafe(queue, { _tag: "Left" })
-				}
-				let last = { width: -1, height: -1 }
-				const resize = new ResizeObserver(([entry]) => {
-					if (entry === undefined) return
-					const width = Math.round(entry.contentRect.width)
-					const height = Math.round(entry.contentRect.height)
-					if (width === last.width && height === last.height) return
-					last = { width, height }
-					Queue.offerUnsafe(queue, { _tag: "Resized", width, height })
-				})
-				resize.observe(node)
-				node.addEventListener("pointermove", move)
-				node.addEventListener("pointerdown", move)
-				node.addEventListener("pointerleave", leave)
-				return () => {
-					resize.disconnect()
-					if (frame !== 0) cancelAnimationFrame(frame)
-					node.removeEventListener("pointermove", move)
-					node.removeEventListener("pointerdown", move)
-					node.removeEventListener("pointerleave", leave)
-				}
+export const TrackPlot = /* @__PURE__ */ Mount.makeStream(
+	"Chart.TrackPlot",
+	{ args: {} },
+	(node: HTMLElement) =>
+		Stream.callback<PlotEvent>(
+			Effect.fnUntraced(function* (queue) {
+				yield* Effect.acquireRelease(
+					Effect.sync(() => {
+						let frame = 0
+						let latest: PointerEvent | null = null
+						const send = () => {
+							frame = 0
+							if (latest === null) return
+							const box = node.getBoundingClientRect()
+							Queue.offerUnsafe(queue, {
+								_tag: "Moved",
+								x: latest.clientX - box.left,
+								y: latest.clientY - box.top,
+								touch: latest.pointerType === "touch",
+							})
+							latest = null
+						}
+						const move = (event: PointerEvent) => {
+							latest = event
+							if (frame === 0) frame = requestAnimationFrame(send)
+						}
+						const leave = (event: PointerEvent) => {
+							if (event.pointerType === "touch") return
+							if (frame !== 0) cancelAnimationFrame(frame)
+							frame = 0
+							latest = null
+							Queue.offerUnsafe(queue, { _tag: "Left" })
+						}
+						let last = { width: -1, height: -1 }
+						const resize = new ResizeObserver(([entry]) => {
+							if (entry === undefined) return
+							const width = Math.round(entry.contentRect.width)
+							const height = Math.round(entry.contentRect.height)
+							if (width === last.width && height === last.height) return
+							last = { width, height }
+							Queue.offerUnsafe(queue, { _tag: "Resized", width, height })
+						})
+						resize.observe(node)
+						node.addEventListener("pointermove", move)
+						node.addEventListener("pointerdown", move)
+						node.addEventListener("pointerleave", leave)
+						return () => {
+							resize.disconnect()
+							if (frame !== 0) cancelAnimationFrame(frame)
+							node.removeEventListener("pointermove", move)
+							node.removeEventListener("pointerdown", move)
+							node.removeEventListener("pointerleave", leave)
+						}
+					}),
+					(stop) => Effect.sync(stop),
+				)
 			}),
-			(stop) => Effect.sync(stop),
-		)
-	})),
+		),
 )
 
 /** Measure a box once it's drawn and whenever it changes size. */
-export const MeasureBox = /* @__PURE__ */ Mount.makeStream("Chart.MeasureBox", { args: {} }, (node: HTMLElement) =>
-	Stream.callback<number>(Effect.fnUntraced(function* (queue) {
-		yield* Effect.acquireRelease(
-			Effect.sync(() => {
-				const resize = new ResizeObserver(([entry]) => {
-					if (entry !== undefined) Queue.offerUnsafe(queue, Math.round(entry.contentRect.width))
-				})
-				resize.observe(node)
-				return resize
+export const MeasureBox = /* @__PURE__ */ Mount.makeStream(
+	"Chart.MeasureBox",
+	{ args: {} },
+	(node: HTMLElement) =>
+		Stream.callback<number>(
+			Effect.fnUntraced(function* (queue) {
+				yield* Effect.acquireRelease(
+					Effect.sync(() => {
+						const resize = new ResizeObserver(([entry]) => {
+							if (entry !== undefined) Queue.offerUnsafe(queue, Math.round(entry.contentRect.width))
+						})
+						resize.observe(node)
+						return resize
+					}),
+					(resize) => Effect.sync(() => resize.disconnect()),
+				)
 			}),
-			(resize) => Effect.sync(() => resize.disconnect()),
-		)
-	})),
+		),
 )
 
 /** The width a chart draws at before it has measured itself: on the server, and for one frame. */
@@ -109,14 +136,19 @@ const slots = slotThemes
 
 /** The slot theme for a series: its own color, or its place in the list, never its rank among what's shown. */
 export const slotOf = (chosen: ChartColor | undefined, index: number) =>
-	chosen === "quiet" ? quietTheme : slots[((chosen ?? index + 1) - 1) % slots.length] ?? slots[0]
+	chosen === "quiet" ? quietTheme : (slots[((chosen ?? index + 1) - 1) % slots.length] ?? slots[0])
 
 // ---------------------------------------------------------------------------
 // Keyboard
 // ---------------------------------------------------------------------------
 
 /** The next point for a key, or undefined when the key doesn't move. Page keys jump a tenth. */
-export const stepFor = (key: string, at: number | null, count: number, axis: "x" | "y" = "x"): number | undefined => {
+export const stepFor = (
+	key: string,
+	at: number | null,
+	count: number,
+	axis: "x" | "y" = "x",
+): number | undefined => {
 	if (count === 0) return undefined
 	const current = at ?? -1
 	const page = Math.max(1, Math.round(count / 10))
@@ -141,13 +173,25 @@ export const stepFor = (key: string, at: number | null, count: number, axis: "x"
 	}
 }
 
-export const navigationKeys = new Set(["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"])
+export const navigationKeys = new Set([
+	"ArrowRight",
+	"ArrowLeft",
+	"ArrowUp",
+	"ArrowDown",
+	"Home",
+	"End",
+	"PageUp",
+	"PageDown",
+])
 
 // ---------------------------------------------------------------------------
 // Styles
 // ---------------------------------------------------------------------------
 
-const draw = stylex.keyframes({ from: { clipPath: "inset(0 100% 0 0)" }, to: { clipPath: "inset(0 0 0 0)" } })
+const draw = stylex.keyframes({
+	from: { clipPath: "inset(0 100% 0 0)" },
+	to: { clipPath: "inset(0 0 0 0)" },
+})
 const fade = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } })
 const pulse = stylex.keyframes({ "0%, 100%": { opacity: 0.5 }, "50%": { opacity: 1 } })
 
@@ -165,7 +209,13 @@ export const frameStyles = stylex.create({
 		fontFamily: family.sans,
 		fontSize: font.sm,
 	},
-	top: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: space.md, minWidth: 0 },
+	top: {
+		display: "flex",
+		alignItems: "flex-start",
+		justifyContent: "space-between",
+		gap: space.md,
+		minWidth: 0,
+	},
 	plot: {
 		position: "relative",
 		minWidth: 0,
@@ -184,7 +234,10 @@ export const frameStyles = stylex.create({
 	/** a line or area revealing left to right; reduced motion fades it in instead */
 	enterDraw: {
 		animationName: { default: draw, "@media (prefers-reduced-motion: reduce)": fade },
-		animationDuration: { default: motion.slow, "@media (prefers-reduced-motion: reduce)": motion.slow },
+		animationDuration: {
+			default: motion.slow,
+			"@media (prefers-reduced-motion: reduce)": motion.slow,
+		},
 		animationTimingFunction: motion.easeOut,
 		animationFillMode: "both",
 	},
@@ -196,12 +249,29 @@ export const frameStyles = stylex.create({
 	},
 	grid: { stroke: chart.grid, strokeWidth: 1, shapeRendering: "crispEdges" },
 	axis: { stroke: chart.axis, strokeWidth: 1, shapeRendering: "crispEdges" },
-	tick: { fill: color.muted, fontSize: font.xs, fontVariantNumeric: "tabular-nums", fontFamily: family.sans },
+	tick: {
+		fill: color.muted,
+		fontSize: font.xs,
+		fontVariantNumeric: "tabular-nums",
+		fontFamily: family.sans,
+	},
 	tickStrong: { fill: color.fg },
 	// the cursor line sits behind the marks it crosses
-	cursor: { stroke: color.muted, strokeWidth: 1, opacity: 0.5, shapeRendering: "crispEdges", pointerEvents: "none" },
+	cursor: {
+		stroke: color.muted,
+		strokeWidth: 1,
+		opacity: 0.5,
+		shapeRendering: "crispEdges",
+		pointerEvents: "none",
+	},
 	band: { fill: color.hover, pointerEvents: "none" },
-	line: { fill: "none", stroke: series.color, strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" },
+	line: {
+		fill: "none",
+		stroke: series.color,
+		strokeWidth: 2,
+		strokeLinejoin: "round",
+		strokeLinecap: "round",
+	},
 	lineThin: { strokeWidth: 1.5 },
 	dashed: { strokeDasharray: "5 4" },
 	area: { fill: series.color, fillOpacity: 0.12, stroke: "none" },
@@ -229,26 +299,75 @@ export const frameStyles = stylex.create({
 	},
 	tipAfter: { transform: "translate(12px, 0)" },
 	tipBefore: { transform: "translate(calc(-100% - 12px), 0)" },
-	tipTitle: { margin: 0, color: color.muted, fontSize: font.xs, fontWeight: weight.medium, overflow: "hidden", textOverflow: "ellipsis" },
-	tipRows: { display: "grid", gridTemplateColumns: "auto auto auto", columnGap: space.md, rowGap: space.xxs, alignItems: "center", margin: 0, padding: 0 },
+	tipTitle: {
+		margin: 0,
+		color: color.muted,
+		fontSize: font.xs,
+		fontWeight: weight.medium,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+	},
+	tipRows: {
+		display: "grid",
+		gridTemplateColumns: "auto auto auto",
+		columnGap: space.md,
+		rowGap: space.xxs,
+		alignItems: "center",
+		margin: 0,
+		padding: 0,
+	},
 	tipValue: { fontWeight: weight.semibold, fontVariantNumeric: "tabular-nums", textAlign: "end" },
 	tipName: { color: color.muted, overflow: "hidden", textOverflow: "ellipsis" },
-	tipTotal: { borderTopWidth: stroke.hairline, borderTopStyle: "solid", borderTopColor: color.line, paddingTop: space.xs, marginTop: space.xxs },
-	key: { display: "block", inlineSize: 12, blockSize: 2, borderRadius: `calc(${corner.tag} - 5px)`, backgroundColor: series.color, flexShrink: 0 },
-	keyDashed: { backgroundColor: "transparent", backgroundImage: `linear-gradient(to right, ${series.color} 0 4px, transparent 4px 6px, ${series.color} 6px)` },
+	tipTotal: {
+		borderTopWidth: stroke.hairline,
+		borderTopStyle: "solid",
+		borderTopColor: color.line,
+		paddingTop: space.xs,
+		marginTop: space.xxs,
+	},
+	key: {
+		display: "block",
+		inlineSize: 12,
+		blockSize: 2,
+		borderRadius: `calc(${corner.tag} - 5px)`,
+		backgroundColor: series.color,
+		flexShrink: 0,
+	},
+	keyDashed: {
+		backgroundColor: "transparent",
+		backgroundImage: `linear-gradient(to right, ${series.color} 0 4px, transparent 4px 6px, ${series.color} 6px)`,
+	},
 	keyEmpty: { backgroundColor: "transparent" },
-	legend: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.xxs, margin: 0, padding: 0, listStyle: "none", minWidth: 0 },
+	legend: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: space.xxs,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+		minWidth: 0,
+	},
 	legendItem: {
 		minWidth: 0,
 		display: "inline-flex",
 		alignItems: "center",
 		gap: space.sm,
-		minBlockSize: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		minBlockSize: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		maxInlineSize: "100%",
 		paddingInline: space.sm,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
 		color: color.fg,
 		fontFamily: "inherit",
 		fontSize: font.sm,
@@ -264,18 +383,39 @@ export const frameStyles = stylex.create({
 	legendOff: { color: color.faint },
 	legendLabel: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	legendValue: { color: color.muted, fontVariantNumeric: "tabular-nums" },
-	swatch: { inlineSize: 10, blockSize: 10, borderRadius: `calc(${corner.tag} - 3px)`, backgroundColor: series.color, flexShrink: 0, transitionProperty: "opacity", transitionDuration: motion.fast },
+	swatch: {
+		inlineSize: 10,
+		blockSize: 10,
+		borderRadius: `calc(${corner.tag} - 3px)`,
+		backgroundColor: series.color,
+		flexShrink: 0,
+		transitionProperty: "opacity",
+		transitionDuration: motion.fast,
+	},
 	swatchLine: { inlineSize: 14, blockSize: 2, borderRadius: `calc(${corner.tag} - 5px)` },
-	swatchOff: { backgroundColor: "transparent", boxShadow: `inset 0 0 0 1.5px ${series.color}`, opacity: 0.7 },
+	swatchOff: {
+		backgroundColor: "transparent",
+		boxShadow: `inset 0 0 0 1.5px ${series.color}`,
+		opacity: 0.7,
+	},
 	swatchLineOff: { opacity: 0.35 },
 	tableToggle: {
 		marginInlineStart: "auto",
 		flexShrink: 0,
-		minBlockSize: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		minBlockSize: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		paddingInline: space.sm,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
 		color: color.muted,
 		fontFamily: "inherit",
 		fontSize: font.xs,
@@ -287,9 +427,28 @@ export const frameStyles = stylex.create({
 		transitionDuration: motion.fast,
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
-	tableWrap: { overflow: "auto", overscrollBehavior: "contain", maxBlockSize: 360, borderWidth: stroke.hairline, borderStyle: "solid", borderColor: color.line, borderRadius: corner.control },
-	table: { inlineSize: "100%", borderCollapse: "collapse", fontSize: font.sm, fontVariantNumeric: "tabular-nums" },
-	caption: { textAlign: "start", paddingBlock: space.sm, paddingInline: space.md, color: color.muted, fontSize: font.xs },
+	tableWrap: {
+		overflow: "auto",
+		overscrollBehavior: "contain",
+		maxBlockSize: 360,
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: corner.control,
+	},
+	table: {
+		inlineSize: "100%",
+		borderCollapse: "collapse",
+		fontSize: font.sm,
+		fontVariantNumeric: "tabular-nums",
+	},
+	caption: {
+		textAlign: "start",
+		paddingBlock: space.sm,
+		paddingInline: space.md,
+		color: color.muted,
+		fontSize: font.xs,
+	},
 	th: {
 		position: "sticky",
 		top: 0,
@@ -305,8 +464,23 @@ export const frameStyles = stylex.create({
 		borderBottomColor: color.line,
 	},
 	thFirst: { textAlign: "start" },
-	td: { paddingBlock: space.xs, paddingInline: space.md, textAlign: "end", whiteSpace: "nowrap", borderBottomWidth: stroke.hairline, borderBottomStyle: "solid", borderBottomColor: color.line },
-	rowHead: { textAlign: "start", fontWeight: weight.regular, color: color.fg, whiteSpace: "normal", overflowWrap: "anywhere", minInlineSize: 120 },
+	td: {
+		paddingBlock: space.xs,
+		paddingInline: space.md,
+		textAlign: "end",
+		whiteSpace: "nowrap",
+		borderBottomWidth: stroke.hairline,
+		borderBottomStyle: "solid",
+		borderBottomColor: color.line,
+	},
+	rowHead: {
+		textAlign: "start",
+		fontWeight: weight.regular,
+		color: color.fg,
+		whiteSpace: "normal",
+		overflowWrap: "anywhere",
+		minInlineSize: 120,
+	},
 	state: {
 		display: "grid",
 		placeItems: "center",
@@ -332,13 +506,19 @@ export const frameStyles = stylex.create({
 		animationTimingFunction: motion.easeInOut,
 	},
 	stateButton: {
-		minBlockSize: { default: `calc(${density.control} - 2px)`, "@media (pointer: coarse)": density.control },
+		minBlockSize: {
+			default: `calc(${density.control} - 2px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		paddingInline: space.lg,
 		borderWidth: stroke.control,
 		borderStyle: "solid",
 		borderColor: color.lineStrong,
 		borderRadius: corner.control,
-		backgroundColor: { default: color.panel, "@media (hover: hover) and (pointer: fine)": { default: color.panel, ":hover": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			"@media (hover: hover) and (pointer: fine)": { default: color.panel, ":hover": color.hover },
+		},
 		color: color.fg,
 		fontFamily: "inherit",
 		fontSize: font.sm,
@@ -379,12 +559,15 @@ export interface LegendEntry {
  * The series, each a toggle: pressing one hides or shows it, and the rest keep their colors. With
  * `toggle` left out the legend only names them.
  */
-export const Legend = <M>(h: Html.H<M>, options: {
-	readonly label: string
-	readonly entries: ReadonlyArray<LegendEntry>
-	readonly toggle?: ((id: string) => M) | undefined
-	readonly style?: Style
-}) =>
+export const Legend = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly label: string
+		readonly entries: ReadonlyArray<LegendEntry>
+		readonly toggle?: ((id: string) => M) | undefined
+		readonly style?: Style
+	},
+) =>
 	h.ul.attrs({ "aria-label": options.label, ...sx(frameStyles.legend, options.style) }).children(
 		...options.entries.map((entry) => {
 			const swatch = h.span.attrs({
@@ -394,23 +577,37 @@ export const Legend = <M>(h: Html.H<M>, options: {
 					frameStyles.swatch,
 					entry.shape !== "box" && frameStyles.swatchLine,
 					entry.shape === "dashed" && frameStyles.keyDashed,
-					entry.hidden && (entry.shape === "box" ? frameStyles.swatchOff : frameStyles.swatchLineOff),
+					entry.hidden &&
+						(entry.shape === "box" ? frameStyles.swatchOff : frameStyles.swatchLineOff),
 				),
 			})
 			const content = [
 				swatch,
 				h.span.attrs(sx(frameStyles.legendLabel)).children(entry.label),
-				entry.value !== undefined && h.span.attrs(sx(frameStyles.legendValue)).children(entry.value),
+				entry.value !== undefined &&
+					h.span.attrs(sx(frameStyles.legendValue)).children(entry.value),
 			]
 			const toggle = options.toggle
-			return h.li.key(entry.id).attrs(sx(frameStyles.legendEntry)).children(
-				toggle === undefined
-					? h.span.attrs(sx(frameStyles.legendItem, frameStyles.legendStatic)).children(...content)
-					: h.button
-						.attrs({ type: "button", "aria-pressed": `${!entry.hidden}`, title: entry.hidden ? t(h, "frame.showLabel", { label: entry.label }) : t(h, "frame.hideLabel", { label: entry.label }), ...sx(frameStyles.legendItem, entry.hidden && frameStyles.legendOff) })
-						.on("click", toggle(entry.id))
-						.children(...content),
-			)
+			return h.li
+				.key(entry.id)
+				.attrs(sx(frameStyles.legendEntry))
+				.children(
+					toggle === undefined
+						? h.span
+								.attrs(sx(frameStyles.legendItem, frameStyles.legendStatic))
+								.children(...content)
+						: h.button
+								.attrs({
+									type: "button",
+									"aria-pressed": `${!entry.hidden}`,
+									title: entry.hidden
+										? t(h, "frame.showLabel", { label: entry.label })
+										: t(h, "frame.hideLabel", { label: entry.label }),
+									...sx(frameStyles.legendItem, entry.hidden && frameStyles.legendOff),
+								})
+								.on("click", toggle(entry.id))
+								.children(...content),
+				)
 		}),
 	)
 
@@ -431,33 +628,64 @@ export interface TipRow {
  * The values at one point, next to it: the value leads and the series name follows, each keyed by a
  * short stroke of its color. It sits beside the point, on whichever side has room.
  */
-export const Tooltip = <M>(h: Html.H<M>, options: {
-	readonly x: number
-	readonly y: number
-	readonly width: number
-	readonly title: string
-	readonly rows: ReadonlyArray<TipRow>
-	readonly total?: string | undefined
-}) =>
-	h.div.attrs({ "aria-hidden": "true", ...sx(frameStyles.tipLayer) }).children(
-		h.div.attrs(sx(frameStyles.tip, options.x > options.width / 2 ? frameStyles.tipBefore : frameStyles.tipAfter, placeStyles.at(px(options.x), px(options.y)))).children(
-			h.p.attrs(sx(frameStyles.tipTitle)).children(options.title),
-			h.div.attrs(sx(frameStyles.tipRows)).children(
-				...options.rows.flatMap((row) => [
-					h.span.key(`${row.id}-key`).attrs(sx(slotOf(row.color, row.index), frameStyles.key, row.shape === "dashed" && frameStyles.keyDashed)),
-					h.span.key(`${row.id}-value`).attrs(sx(frameStyles.tipValue)).children(row.value),
-					h.span.key(`${row.id}-name`).attrs(sx(frameStyles.tipName)).children(row.label),
-				]),
-				...(options.total === undefined
-					? []
-					: [
-						h.span.key("total-key").attrs(sx(frameStyles.key, frameStyles.keyEmpty, frameStyles.tipTotal)),
-						h.span.key("total-value").attrs(sx(frameStyles.tipValue, frameStyles.tipTotal)).children(options.total),
-						h.span.key("total-name").attrs(sx(frameStyles.tipName, frameStyles.tipTotal)).children(t(h, "frame.total")),
-					]),
-			),
-		),
-	)
+export const Tooltip = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly x: number
+		readonly y: number
+		readonly width: number
+		readonly title: string
+		readonly rows: ReadonlyArray<TipRow>
+		readonly total?: string | undefined
+	},
+) =>
+	h.div
+		.attrs({ "aria-hidden": "true", ...sx(frameStyles.tipLayer) })
+		.children(
+			h.div
+				.attrs(
+					sx(
+						frameStyles.tip,
+						options.x > options.width / 2 ? frameStyles.tipBefore : frameStyles.tipAfter,
+						placeStyles.at(px(options.x), px(options.y)),
+					),
+				)
+				.children(
+					h.p.attrs(sx(frameStyles.tipTitle)).children(options.title),
+					h.div
+						.attrs(sx(frameStyles.tipRows))
+						.children(
+							...options.rows.flatMap((row) => [
+								h.span
+									.key(`${row.id}-key`)
+									.attrs(
+										sx(
+											slotOf(row.color, row.index),
+											frameStyles.key,
+											row.shape === "dashed" && frameStyles.keyDashed,
+										),
+									),
+								h.span.key(`${row.id}-value`).attrs(sx(frameStyles.tipValue)).children(row.value),
+								h.span.key(`${row.id}-name`).attrs(sx(frameStyles.tipName)).children(row.label),
+							]),
+							...(options.total === undefined
+								? []
+								: [
+										h.span
+											.key("total-key")
+											.attrs(sx(frameStyles.key, frameStyles.keyEmpty, frameStyles.tipTotal)),
+										h.span
+											.key("total-value")
+											.attrs(sx(frameStyles.tipValue, frameStyles.tipTotal))
+											.children(options.total),
+										h.span
+											.key("total-name")
+											.attrs(sx(frameStyles.tipName, frameStyles.tipTotal))
+											.children(t(h, "frame.total")),
+									]),
+						),
+				),
+		)
 
 // ---------------------------------------------------------------------------
 // The table twin
@@ -467,7 +695,11 @@ export interface TableData {
 	readonly caption: string
 	/** the first column's header, then one per value column */
 	readonly columns: ReadonlyArray<string>
-	readonly rows: ReadonlyArray<{ readonly key: string; readonly head: string; readonly cells: ReadonlyArray<string> }>
+	readonly rows: ReadonlyArray<{
+		readonly key: string
+		readonly head: string
+		readonly cells: ReadonlyArray<string>
+	}>
 }
 
 /**
@@ -477,15 +709,41 @@ export interface TableData {
 export const DataTable = <M>(h: Html.H<M>, data: TableData, visible: boolean) => {
 	const table = h.table.attrs(sx(frameStyles.table)).children(
 		h.caption.attrs(sx(visible ? frameStyles.caption : visuallyHidden)).children(data.caption),
-		h.thead.children(h.tr.children(...data.columns.map((column, i) => h.th.key(String(i)).attrs({ scope: "col", ...sx(frameStyles.th, i === 0 && frameStyles.thFirst) }).children(column)))),
-		h.tbody.children(...data.rows.map((row) =>
-			h.tr.key(row.key).children(
-				h.th.attrs({ scope: "row", ...sx(frameStyles.td, frameStyles.rowHead) }).children(row.head),
-				...row.cells.map((cell, i) => h.td.key(String(i)).attrs(sx(frameStyles.td)).children(cell)),
+		h.thead.children(
+			h.tr.children(
+				...data.columns.map((column, i) =>
+					h.th
+						.key(String(i))
+						.attrs({ scope: "col", ...sx(frameStyles.th, i === 0 && frameStyles.thFirst) })
+						.children(column),
+				),
 			),
-		)),
+		),
+		h.tbody.children(
+			...data.rows.map((row) =>
+				h.tr
+					.key(row.key)
+					.children(
+						h.th
+							.attrs({ scope: "row", ...sx(frameStyles.td, frameStyles.rowHead) })
+							.children(row.head),
+						...row.cells.map((cell, i) =>
+							h.td.key(String(i)).attrs(sx(frameStyles.td)).children(cell),
+						),
+					),
+			),
+		),
 	)
-	return visible ? h.div.attrs({ tabindex: "0", role: "region", "aria-label": data.caption, ...sx(frameStyles.tableWrap) }).children(table) : h.div.attrs(sx(visuallyHidden)).children(table)
+	return visible
+		? h.div
+				.attrs({
+					tabindex: "0",
+					role: "region",
+					"aria-label": data.caption,
+					...sx(frameStyles.tableWrap),
+				})
+				.children(table)
+		: h.div.attrs(sx(visuallyHidden)).children(table)
 }
 
 /** Up to `limit` rows for a hidden table: a screen reader doesn't need 10,000, the visible table and the keyboard reach them all. */
@@ -511,31 +769,49 @@ export interface StateOptions<M> {
 export const ChartState = <M>(h: Html.H<M>, options: StateOptions<M>) => {
 	const box = placeStyles.box(px(options.height))
 	if (options.status === "loading") {
-		return h.div.attrs({ role: "status", "aria-label": t(h, "frame.loadingChart"), ...sx(frameStyles.plot, box) }).children(h.div.attrs(sx(frameStyles.skeleton)))
+		return h.div
+			.attrs({
+				role: "status",
+				"aria-label": t(h, "frame.loadingChart"),
+				...sx(frameStyles.plot, box),
+			})
+			.children(h.div.attrs(sx(frameStyles.skeleton)))
 	}
 	if (options.status === "error") {
 		return h.div.attrs({ role: "alert", ...sx(frameStyles.state, box) }).children(
-			h.p.attrs(sx(frameStyles.stateTitle, frameStyles.stateDanger)).children(t(h, "frame.couldnTLoadThis")),
+			h.p
+				.attrs(sx(frameStyles.stateTitle, frameStyles.stateDanger))
+				.children(t(h, "frame.couldnTLoadThis")),
 			options.error !== undefined && h.p.attrs(sx(frameStyles.stateText)).children(options.error),
-			options.retry !== undefined && h.button.attrs({ type: "button", ...sx(frameStyles.stateButton) }).on("click", options.retry).children(t(h, "frame.retry")),
+			options.retry !== undefined &&
+				h.button
+					.attrs({ type: "button", ...sx(frameStyles.stateButton) })
+					.on("click", options.retry)
+					.children(t(h, "frame.retry")),
 		)
 	}
 	if (options.allHidden !== undefined) {
 		return h.div.attrs({ role: "status", ...sx(frameStyles.state, box) }).children(
 			h.p.attrs(sx(frameStyles.stateText)).children(t(h, "frame.everySeriesIsHidden")),
-			h.button.attrs({ type: "button", ...sx(frameStyles.stateButton) }).on("click", options.allHidden).children(t(h, "frame.showAll")),
+			h.button
+				.attrs({ type: "button", ...sx(frameStyles.stateButton) })
+				.on("click", options.allHidden)
+				.children(t(h, "frame.showAll")),
 		)
 	}
 	if (options.empty) {
-		return h.div.attrs({ role: "status", ...sx(frameStyles.state, box) }).children(h.p.attrs(sx(frameStyles.stateText)).children(options.emptyText))
+		return h.div
+			.attrs({ role: "status", ...sx(frameStyles.state, box) })
+			.children(h.p.attrs(sx(frameStyles.stateText)).children(options.emptyText))
 	}
 	return undefined
 }
 
 /** The point being read, announced as the keyboard moves. Pointer moves stay quiet. */
 export const Announce = <M>(h: Html.H<M>, text: string) =>
-	h.div.attrs({ "aria-live": "polite", "aria-atomic": "true", ...sx(visuallyHidden) }).children(text)
+	h.div
+		.attrs({ "aria-live": "polite", "aria-atomic": "true", ...sx(visuallyHidden) })
+		.children(text)
 
 /** The instructions a chart's focusable plot reads out. */
 export const keyHelp = "Use the arrow keys to read each value, Home and End for the ends."
-

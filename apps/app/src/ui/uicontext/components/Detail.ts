@@ -10,7 +10,18 @@ import { sx, liveRegion, visuallyHidden } from "./Sx.ts"
 import { motionStyles } from "./Motion.ts"
 import { showToast, ToastProvider } from "./Toast.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, density, elevation, font, motion, space, stroke, weight, state } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	motion,
+	space,
+	stroke,
+	weight,
+	state,
+} from "./tokens.stylex.ts"
 import {
 	BusyMark,
 	CellMarks,
@@ -31,13 +42,37 @@ import {
 	ValueView,
 } from "./Property.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
-import { NONE_IN_EDITOR, recordName, RefusalToasts, refusalToasts, untoasted } from "./RecordKeys.ts"
+import {
+	NONE_IN_EDITOR,
+	recordName,
+	RefusalToasts,
+	refusalToasts,
+	untoasted,
+} from "./RecordKeys.ts"
 import { makeRequestNonce } from "./RequestNonce.ts"
 import { pageKeys } from "./PageKeys.ts"
 import { only } from "./Emit.ts"
 import { labels, localeOf, localeSource } from "./Locale.ts"
-import { ChoicePicker, type ChoicePickerItem, choicePickerStyle, digitPick, NEW_CHOICE, newChoiceItem } from "./ChoicePicker.ts"
-import { choiceItems, DetailEvents, DetailProps, lockedReason, menuKind, NONE, panelOf, pickedValue, propertyOf, shownValue } from "./Detail.core.ts"
+import {
+	ChoicePicker,
+	type ChoicePickerItem,
+	choicePickerStyle,
+	digitPick,
+	NEW_CHOICE,
+	newChoiceItem,
+} from "./ChoicePicker.ts"
+import {
+	choiceItems,
+	DetailEvents,
+	DetailProps,
+	lockedReason,
+	menuKind,
+	NONE,
+	panelOf,
+	pickedValue,
+	propertyOf,
+	shownValue,
+} from "./Detail.core.ts"
 import { detailLabels } from "./locale/en/detail.ts"
 
 const { t } = labels(detailLabels)
@@ -147,17 +182,22 @@ const DetailAgent = Agent.contract({
 					}),
 				),
 				banner: props.banner?.text ?? null,
-				refused: refusals(model.pending, [props.record], props.outcomes).map(({ key, message }) => ({ key, message })),
+				refused: refusals(model.pending, [props.record], props.outcomes).map(
+					({ key, message }) => ({ key, message }),
+				),
 			}
 		},
 	},
 	actions: {
 		ClickedStep: {
-			description: "Open the previous (by -1) or next (by 1) record of the list this one was opened from",
+			description:
+				"Open the previous (by -1) or next (by 1) record of the list this one was opened from",
 			enabled: (_model, props) => props.position !== undefined,
 			check: (_model, props, message: { readonly by: 1 | -1 }) =>
 				((message.by === 1 ? props.position?.next : props.position?.previous) ?? null) === null
-					? message.by === 1 ? "This is the last record." : "This is the first record."
+					? message.by === 1
+						? "This is the last record."
+						: "This is the first record."
 					: undefined,
 		},
 		CommittedEdit: {
@@ -193,7 +233,6 @@ const DetailAgent = Agent.contract({
 
 // --- styles ----------------------------------------------------------------------------------------------
 
-
 // too narrow for the body and the properties side by side
 const stacked = "@container (max-width: 820px)"
 
@@ -207,32 +246,72 @@ const styles = stylex.create({
 		alignItems: { default: "flex-start", [stacked]: "stretch" },
 		gap: { default: space.xxl, [stacked]: space.lg },
 	},
-	main: { display: { default: "flex", [stacked]: "contents" }, flexDirection: "column", gap: space.lg, flexGrow: 1, flexBasis: 480, minWidth: 0 },
+	main: {
+		display: { default: "flex", [stacked]: "contents" },
+		flexDirection: "column",
+		gap: space.lg,
+		flexGrow: 1,
+		flexBasis: 480,
+		minWidth: 0,
+	},
 	// what the page is shows before its properties
 	lead: { order: { default: 0, [stacked]: -2 } },
-	trail: { display: "flex", alignItems: "center", gap: space.sm, color: color.faint, fontSize: font.sm },
+	trail: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		color: color.faint,
+		fontSize: font.sm,
+	},
 	trailSep: { color: color.faint },
 	headerRow: { display: "flex", alignItems: "flex-start", gap: space.md },
-	stepper: { display: "flex", alignItems: "center", gap: space.xxs, flexShrink: 0, marginTop: space.xs },
-	stepCount: { color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums", paddingInline: space.xs },
+	stepper: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.xxs,
+		flexShrink: 0,
+		marginTop: space.xs,
+	},
+	stepCount: {
+		color: color.faint,
+		fontSize: font.xs,
+		fontVariantNumeric: "tabular-nums",
+		paddingInline: space.xs,
+	},
 	stepButton: {
 		display: "grid",
 		placeItems: "center",
-		width: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
-		height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		width: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
+		height: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		padding: 0,
 		borderWidth: stroke.control,
 		borderStyle: "solid",
 		borderColor: color.line,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover:not(:disabled)": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.hover,
+			},
+		},
 		color: { default: color.muted, ":disabled": color.faint },
 		fontSize: font.sm,
 		cursor: { default: "pointer", ":disabled": "default" },
 		opacity: { default: 1, ":disabled": state.disabled },
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
-	activity: { display: { default: "flex", ":empty": "none" }, flexDirection: "column", gap: space.md },
+	activity: {
+		display: { default: "flex", ":empty": "none" },
+		flexDirection: "column",
+		gap: space.md,
+	},
 	title: {
 		flexGrow: 1,
 		minWidth: 0,
@@ -251,7 +330,10 @@ const styles = stylex.create({
 		paddingInline: space.xs,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: "inherit",
 		font: "inherit",
 		textAlign: "start",
@@ -305,7 +387,10 @@ const styles = stylex.create({
 	aside: {
 		// one column beside the body; spanning a tablet-wide row, two
 		display: "grid",
-		gridTemplateColumns: { default: "minmax(0, 1fr)", "@container (min-width: 600px) and (max-width: 820px)": "repeat(2, minmax(0, 1fr))" },
+		gridTemplateColumns: {
+			default: "minmax(0, 1fr)",
+			"@container (min-width: 600px) and (max-width: 820px)": "repeat(2, minmax(0, 1fr))",
+		},
 		columnGap: space.lg,
 		rowGap: space.xxs,
 		flexGrow: 0,
@@ -341,7 +426,13 @@ const styles = stylex.create({
 		paddingInline: space.sm,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
 		color: "inherit",
 		font: "inherit",
 		textAlign: "start",
@@ -376,14 +467,20 @@ const styles = stylex.create({
 		alignItems: "center",
 		gap: space.sm,
 		minWidth: 0,
-		minHeight: { default: `calc(${density.control} - 2px)`, "@media (pointer: coarse)": density.control },
+		minHeight: {
+			default: `calc(${density.control} - 2px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		boxSizing: "border-box",
 		paddingInline: space.sm,
 		paddingBlock: space.xxs,
 		overflow: "hidden",
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.fg,
 		font: "inherit",
 		textAlign: "start",
@@ -392,7 +489,13 @@ const styles = stylex.create({
 		transitionProperty: "background-color, opacity",
 		transitionDuration: motion.fast,
 	},
-	fieldLocked: { backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "transparent" } }, color: color.muted },
+	fieldLocked: {
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "transparent" },
+		},
+		color: color.muted,
+	},
 	fieldPending: { opacity: 0.6 },
 	fieldRefused: { boxShadow: `inset 0 0 0 ${stroke.hairline} ${color.danger}` },
 	fieldOpen: { backgroundColor: color.hover },
@@ -436,12 +539,27 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
-	skeletonTitle: { height: 28, width: "60%", borderRadius: corner.control, backgroundColor: color.hover },
+	skeletonTitle: {
+		height: 28,
+		width: "60%",
+		borderRadius: corner.control,
+		backgroundColor: color.hover,
+	},
 	skeletonLine: { height: 12, borderRadius: corner.tag, backgroundColor: color.hover },
-	positioner: { margin: 0, padding: 0, borderWidth: 0, backgroundColor: "transparent", outline: { default: "none", ":focus": "2px solid transparent" } },
+	positioner: {
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		outline: { default: "none", ":focus": "2px solid transparent" },
+	},
 })
 
-const bannerTone = { neutral: styles.bannerNeutral, warning: styles.bannerWarning, danger: styles.bannerDanger }
+const bannerTone = {
+	neutral: styles.bannerNeutral,
+	warning: styles.bannerWarning,
+	danger: styles.bannerDanger,
+}
 
 // --- the component ---------------------------------------------------------------------------------------
 
@@ -453,7 +571,13 @@ export const Detail = /* @__PURE__ */ Html.component({
 	events: DetailEvents,
 	slots: ["body", "activity", "footer"],
 	reads: { locale: localeSource, toast: { provider: ToastProvider, optional: true } },
-	restore: (model) => ({ ...model, nonce: makeRequestNonce(), editing: null, draft: "", query: "" }),
+	restore: (model) => ({
+		...model,
+		nonce: makeRequestNonce(),
+		editing: null,
+		draft: "",
+		query: "",
+	}),
 }).make({
 	init: () => ({
 		nonce: makeRequestNonce(),
@@ -467,10 +591,17 @@ export const Detail = /* @__PURE__ */ Html.component({
 	}),
 	subscriptions: ($) => [
 		DetailAgent($),
-		($.props.shortcuts ?? []).length > 0 && $.model.editing === null &&
-			pageKeys(($.props.shortcuts ?? []).map((s) => ({ key: s.key, message: DetailMessage.ClickedProperty({ key: s.field }) }))),
-		RefusalToasts(untoasted($.model.pending, [$.props.record], $.props.outcomes, $.model.toasted), (requests) =>
-			DetailMessage.RefusedEdits({ requests }),
+		($.props.shortcuts ?? []).length > 0 &&
+			$.model.editing === null &&
+			pageKeys(
+				($.props.shortcuts ?? []).map((s) => ({
+					key: s.key,
+					message: DetailMessage.ClickedProperty({ key: s.field }),
+				})),
+			),
+		RefusalToasts(
+			untoasted($.model.pending, [$.props.record], $.props.outcomes, $.model.toasted),
+			(requests) => DetailMessage.RefusedEdits({ requests }),
 		),
 	],
 	update: ($, message) => {
@@ -479,9 +610,16 @@ export const Detail = /* @__PURE__ */ Html.component({
 		const pending = prunePending(model.pending, [props.record], props.outcomes, model.dismissed)
 		const closed = { editing: null, draft: "", query: "" }
 		const back = (key: string) =>
-			key === TITLE ? HtmlCommand.focus(TitleEditor, silent) : HtmlCommand.focus(Field.at(key), silent)
+			key === TITLE
+				? HtmlCommand.focus(TitleEditor, silent)
+				: HtmlCommand.focus(Field.at(key), silent)
 
-		const commit = (key: string, value: Value, keepOpen = false, history?: { readonly undo: ReadonlyArray<Change>; readonly redo: ReadonlyArray<Change> }) => {
+		const commit = (
+			key: string,
+			value: Value,
+			keepOpen = false,
+			history?: { readonly undo: ReadonlyArray<Change>; readonly redo: ReadonlyArray<Change> },
+		) => {
 			const property = propertyOf(props, key)
 			if (property === undefined || lockedReason(props, key) !== undefined) return $.evolve(closed)
 			const before = shownValue(model, props, key)
@@ -490,7 +628,9 @@ export const Detail = /* @__PURE__ */ Html.component({
 			}
 			const request = `${model.nonce}.${model.seq}`
 			// a new edit starts a new future; an undo or redo passes the history it leaves
-			const undo = history?.undo ?? [...(model.undo ?? []), { key, before: before ?? null, after: value }].slice(-50)
+			const undo =
+				history?.undo ??
+				[...(model.undo ?? []), { key, before: before ?? null, after: value }].slice(-50)
 			const redo = history?.redo ?? []
 			const step = $.evolve({
 				editing: keepOpen ? model.editing : null,
@@ -500,15 +640,19 @@ export const Detail = /* @__PURE__ */ Html.component({
 				pending: [...pending, { request, item: props.record.id, key, value }],
 				undo,
 				redo,
-				undone: history === undefined ? "" : model.undone ?? "",
+				undone: history === undefined ? "" : (model.undone ?? ""),
 			}).emit(DetailEvents.RequestedEdit({ request, item: props.record.id, key, value }))
 			if (props.undoToast !== true || history !== undefined) return step
-			const shown = (v: Value | undefined) => formatValue(property, v, localeOf($, props.locale)) || "empty"
-			return step.send(ToastProvider, showToast({
-				id: `edited:${request}`,
-				title: t($, "detail.labelChanged", { label: property.label }),
-				description: `${shown(before)} → ${shown(value)}`,
-			}))
+			const shown = (v: Value | undefined) =>
+				formatValue(property, v, localeOf($, props.locale)) || "empty"
+			return step.send(
+				ToastProvider,
+				showToast({
+					id: `edited:${request}`,
+					title: t($, "detail.labelChanged", { label: property.label }),
+					description: `${shown(before)} → ${shown(value)}`,
+				}),
+			)
 		}
 
 		/** a choice picked in the open picker */
@@ -522,12 +666,17 @@ export const Detail = /* @__PURE__ */ Html.component({
 				const label = model.query.trim()
 				if (label === "") return $.model
 				const ask = DetailEvents.RequestedNewChoice({ key, label, items: [props.record.id] })
-				return picksMany(property) ? $.evolve({ query: "" }).emit(ask) : $.evolve(closed).emit(ask).run(back(key))
+				return picksMany(property)
+					? $.evolve({ query: "" }).emit(ask)
+					: $.evolve(closed).emit(ask).run(back(key))
 			}
 			if (picksMany(property)) {
 				const current = shownValue(model, props, key)
 				const list = Array.isArray(current) ? current : []
-				const next = checked === false ? list.filter((v) => v !== value) : [...list.filter((v) => v !== value), value]
+				const next =
+					checked === false
+						? list.filter((v) => v !== value)
+						: [...list.filter((v) => v !== value), value]
 				return commit(key, next, true)
 			}
 			return commit(key, pickedValue(property, value === NONE ? null : value)).run(back(key))
@@ -538,7 +687,8 @@ export const Detail = /* @__PURE__ */ Html.component({
 				const property = propertyOf(props, key)
 				if (property === undefined || lockedReason(props, key) !== undefined) return $.model
 				if (editorOf(property) === "none") return $.model
-				if (editorOf(property) === "toggle") return commit(key, shownValue(model, props, key) !== true)
+				if (editorOf(property) === "toggle")
+					return commit(key, shownValue(model, props, key) !== true)
 				if (menuKind(property)) return $.evolve({ editing: key, query: "" })
 				return $.evolve({ editing: key, draft: inputText(shownValue(model, props, key)) }).run(
 					HtmlCommand.focus(Editor, silent),
@@ -556,37 +706,50 @@ export const Detail = /* @__PURE__ */ Html.component({
 				if (model.editing === null) return $.model
 				const property = propertyOf(props, model.editing)
 				if (property === undefined) return $.evolve(closed)
-				const value = model.editing === TITLE ? model.draft.trim() : parseInput(property, model.draft)
+				const value =
+					model.editing === TITLE ? model.draft.trim() : parseInput(property, model.draft)
 				return model.editing === TITLE && value === ""
 					? $.evolve(closed)
 					: commit(model.editing, value).run(
-							model.editing === TITLE ? HtmlCommand.focus(Field.at(TITLE), silent) : back(model.editing),
+							model.editing === TITLE
+								? HtmlCommand.focus(Field.at(TITLE), silent)
+								: back(model.editing),
 						)
 			},
 			PressedEditorEscape: () =>
 				model.editing === null
 					? $.model
 					: $.evolve(closed).run(
-							model.editing === TITLE ? HtmlCommand.focus(Field.at(TITLE), silent) : back(model.editing),
+							model.editing === TITLE
+								? HtmlCommand.focus(Field.at(TITLE), silent)
+								: back(model.editing),
 						),
 			BlurredEditor: () => {
 				if (model.editing === null) return $.model
 				const property = propertyOf(props, model.editing)
 				if (property === undefined || menuKind(property)) return $.model
-				const value = model.editing === TITLE ? model.draft.trim() : parseInput(property, model.draft)
-				return model.editing === TITLE && value === "" ? $.evolve(closed) : commit(model.editing, value)
+				const value =
+					model.editing === TITLE ? model.draft.trim() : parseInput(property, model.draft)
+				return model.editing === TITLE && value === ""
+					? $.evolve(closed)
+					: commit(model.editing, value)
 			},
-			RequestedCloseEditor: () => (model.editing === null ? $.model : $.evolve(closed).run(back(model.editing))),
+			RequestedCloseEditor: () =>
+				model.editing === null ? $.model : $.evolve(closed).run(back(model.editing)),
 			PickedEditorOption: ({ value, checked }) => pickOption(value, checked),
 			RequestedEditorQuery: ({ query }) => {
 				// a digit typed into the empty search picks that choice: 1 is the first, 0 the empty one
 				const property = model.editing === null ? undefined : propertyOf(props, model.editing)
-				if (model.editing === null || property === undefined || !menuKind(property)) return $.evolve({ query })
+				if (model.editing === null || property === undefined || !menuKind(property))
+					return $.evolve({ query })
 				const current = shownValue(model, props, model.editing)
 				const value = digitPick(choiceItems(property, current, NONE), NONE, model.query, query)
 				if (value === undefined) return $.evolve({ query })
 				// a digit on a field that holds several ticks or unticks its choice
-				return pickOption(value, picksMany(property) ? !(Array.isArray(current) && current.includes(value)) : undefined)
+				return pickOption(
+					value,
+					picksMany(property) ? !(Array.isArray(current) && current.includes(value)) : undefined,
+				)
 			},
 			ClickedDismissRefusal: ({ request }) =>
 				$.evolve({
@@ -599,7 +762,9 @@ export const Detail = /* @__PURE__ */ Html.component({
 					: $.model,
 			ClickedStep: ({ by }) => {
 				const to = by === 1 ? props.position?.next : props.position?.previous
-				return to === null || to === undefined ? $.model : $.emit(DetailEvents.RequestedOpen({ item: to }))
+				return to === null || to === undefined
+					? $.model
+					: $.emit(DetailEvents.RequestedOpen({ item: to }))
 			},
 			ToggledPanel: () => $.evolve({ panelClosed: model.panelClosed !== true }),
 			PressedUndo: ({ redo }) => {
@@ -618,7 +783,8 @@ export const Detail = /* @__PURE__ */ Html.component({
 					: commit(change.key, target, false, history).evolve({ undone })
 			},
 			PressedKey: ({ key }) => {
-				const to = key === "j" ? props.position?.next : key === "k" ? props.position?.previous : undefined
+				const to =
+					key === "j" ? props.position?.next : key === "k" ? props.position?.previous : undefined
 				return model.editing !== null || to === null || to === undefined
 					? $.model
 					: $.emit(DetailEvents.RequestedOpen({ item: to }))
@@ -626,12 +792,26 @@ export const Detail = /* @__PURE__ */ Html.component({
 			ClickedBannerAction: () =>
 				props.banner?.action === undefined
 					? $.model
-					: $.emit(DetailEvents.RequestedAction({ action: props.banner.action.id, items: [props.record.id] })),
+					: $.emit(
+							DetailEvents.RequestedAction({
+								action: props.banner.action.id,
+								items: [props.record.id],
+							}),
+						),
 			RefusedEdits: ({ requests }) => {
 				const base = $.evolve({
-					toasted: [...model.toasted, ...requests.filter((r) => !model.toasted.includes(r))].slice(-50),
+					toasted: [...model.toasted, ...requests.filter((r) => !model.toasted.includes(r))].slice(
+						-50,
+					),
 				})
-				const [first, ...rest] = refusalToasts(requests, model.pending, [props.record], props.fields, props.outcomes, NONE_IN_EDITOR)
+				const [first, ...rest] = refusalToasts(
+					requests,
+					model.pending,
+					[props.record],
+					props.fields,
+					props.outcomes,
+					NONE_IN_EDITOR,
+				)
 				if (first === undefined) return base
 				let step = base.send(ToastProvider, first)
 				for (const toast of rest) step = step.send(ToastProvider, toast)
@@ -644,29 +824,42 @@ export const Detail = /* @__PURE__ */ Html.component({
 		const item = props.record
 		const panel = panelOf(props)
 		const editorTriggerId = h.id("editor")
-		const refused = refusals(model.pending, [item], props.outcomes).filter((r) => !model.dismissed.includes(r.request))
+		const refused = refusals(model.pending, [item], props.outcomes).filter(
+			(r) => !model.dismissed.includes(r.request),
+		)
 		const editingProperty = model.editing === null ? undefined : propertyOf(props, model.editing)
 		const menuOpen = editingProperty !== undefined && menuKind(editingProperty)
 		const editingValue = model.editing === null ? null : shownValue(model, props, model.editing)
 		const multi = editingProperty !== undefined && picksMany(editingProperty)
 		const menuOptions = menuOpen ? choicesOf(editingProperty) : []
-		const menuItems: ReadonlyArray<ChoicePickerItem> = menuOpen ? [...choiceItems(editingProperty, editingValue, NONE), ...newChoiceItem(editingProperty, model.query)] : []
+		const menuItems: ReadonlyArray<ChoicePickerItem> = menuOpen
+			? [
+					...choiceItems(editingProperty, editingValue, NONE),
+					...newChoiceItem(editingProperty, model.query),
+				]
+			: []
 
 		if (props.loading === true) {
 			return h.div
 				.attrs({ "aria-busy": "true", ...sx(styles.root) })
 				.children(
-					h.div.attrs(sx(styles.layout)).children(
-						h.div
-							.attrs(sx(styles.main))
-							.children(
-								h.div.attrs(sx(styles.skeletonTitle, styles.lead)),
-								...[0, 1, 2].map((i) => h.div.key(String(i)).attrs(sx(styles.skeletonLine))),
-							),
-						h.div
-							.attrs(sx(styles.aside))
-							.children(...[0, 1, 2, 3].map((i) => h.div.key(String(i)).attrs(sx(styles.row, styles.skeletonLine)))),
-					),
+					h.div
+						.attrs(sx(styles.layout))
+						.children(
+							h.div
+								.attrs(sx(styles.main))
+								.children(
+									h.div.attrs(sx(styles.skeletonTitle, styles.lead)),
+									...[0, 1, 2].map((i) => h.div.key(String(i)).attrs(sx(styles.skeletonLine))),
+								),
+							h.div
+								.attrs(sx(styles.aside))
+								.children(
+									...[0, 1, 2, 3].map((i) =>
+										h.div.key(String(i)).attrs(sx(styles.row, styles.skeletonLine)),
+									),
+								),
+						),
 				)
 		}
 
@@ -677,7 +870,11 @@ export const Detail = /* @__PURE__ */ Html.component({
 			model.editing === TITLE
 				? h.textarea
 						.ref(TitleEditor)
-						.attrs({ rows: "1", "aria-label": t(h, "detail.title"), ...sx(styles.title, styles.titleInput) })
+						.attrs({
+							rows: "1",
+							"aria-label": t(h, "detail.title"),
+							...sx(styles.title, styles.titleInput),
+						})
 						.value(model.draft)
 						.on("input", ({ value }) => DetailMessage.UpdatedDraft({ text: value }))
 						.on(
@@ -722,33 +919,35 @@ export const Detail = /* @__PURE__ */ Html.component({
 		const position = props.position
 		const stepper =
 			position !== undefined &&
-			h.div.attrs({ role: "group", "aria-label": t(h, "detail.records"), ...sx(styles.stepper) }).children(
-				h.span
-					.attrs({ "aria-live": "polite", ...sx(styles.stepCount) })
-					.children(t(h, "detail.nOfCount", { n: position.index + 1, count: position.count })),
-				h.button
-					.attrs({
-						type: "button",
-						"aria-label": t(h, "detail.previousRecord"),
-						"aria-keyshortcuts": "K",
-						title: t(h, "detail.previousK"),
-						disabled: position.previous === null ? "" : undefined,
-						...sx(styles.stepButton),
-					})
-					.on("click", DetailMessage.ClickedStep({ by: -1 }))
-					.children(h.span.attrs({ "aria-hidden": "true" }).children("↑")),
-				h.button
-					.attrs({
-						type: "button",
-						"aria-label": t(h, "detail.nextRecord"),
-						"aria-keyshortcuts": "J",
-						title: t(h, "detail.nextJ"),
-						disabled: position.next === null ? "" : undefined,
-						...sx(styles.stepButton),
-					})
-					.on("click", DetailMessage.ClickedStep({ by: 1 }))
-					.children(h.span.attrs({ "aria-hidden": "true" }).children("↓")),
-			)
+			h.div
+				.attrs({ role: "group", "aria-label": t(h, "detail.records"), ...sx(styles.stepper) })
+				.children(
+					h.span
+						.attrs({ "aria-live": "polite", ...sx(styles.stepCount) })
+						.children(t(h, "detail.nOfCount", { n: position.index + 1, count: position.count })),
+					h.button
+						.attrs({
+							type: "button",
+							"aria-label": t(h, "detail.previousRecord"),
+							"aria-keyshortcuts": "K",
+							title: t(h, "detail.previousK"),
+							disabled: position.previous === null ? "" : undefined,
+							...sx(styles.stepButton),
+						})
+						.on("click", DetailMessage.ClickedStep({ by: -1 }))
+						.children(h.span.attrs({ "aria-hidden": "true" }).children("↑")),
+					h.button
+						.attrs({
+							type: "button",
+							"aria-label": t(h, "detail.nextRecord"),
+							"aria-keyshortcuts": "J",
+							title: t(h, "detail.nextJ"),
+							disabled: position.next === null ? "" : undefined,
+							...sx(styles.stepButton),
+						})
+						.on("click", DetailMessage.ClickedStep({ by: 1 }))
+						.children(h.span.attrs({ "aria-hidden": "true" }).children("↓")),
+				)
 
 		return h.div
 			.attrs(sx(styles.root))
@@ -756,245 +955,338 @@ export const Detail = /* @__PURE__ */ Html.component({
 				// Mod+Z takes back the last edit made here, Mod+Shift+Z puts it back; a text field keeps its own
 				props.undoKeys !== false && !editable && (ctrl || meta) && !alt && key.toLowerCase() === "z"
 					? DetailMessage.PressedUndo({ redo: shift })
-					: position !== undefined && !editable && !ctrl && !meta && !alt && !shift && (key === "j" || key === "k")
+					: position !== undefined &&
+						  !editable &&
+						  !ctrl &&
+						  !meta &&
+						  !alt &&
+						  !shift &&
+						  (key === "j" || key === "k")
 						? DetailMessage.PressedKey({ key })
 						: undefined,
 			)
 			.children(
-			h.div
-				.attrs({ "aria-live": "polite", ...sx(visuallyHidden) })
-				.children(
-					refused.length === 0
-						? model.undone ?? ""
-						: `${propertyOf(props, refused.at(-1)!.key)?.label ?? ""}: ${refused.at(-1)!.message}`,
-				),
-			h.div.attrs(sx(styles.layout)).children(
-			h.div.attrs(sx(styles.main)).children(
-				props.trail !== undefined &&
-					props.trail.length > 0 &&
-					h.nav.attrs({ "aria-label": t(h, "detail.trail"), ...sx(styles.trail, styles.lead) }).children(
-						...props.trail.flatMap((part, i) => [
-							i > 0 &&
-								h.span
-									.key(`s${i}`)
-									.attrs({ "aria-hidden": "true", ...sx(styles.trailSep) })
-									.children("›"),
-							h.span.key(`p${i}`).children(part),
-						]),
+				h.div
+					.attrs({ "aria-live": "polite", ...sx(visuallyHidden) })
+					.children(
+						refused.length === 0
+							? (model.undone ?? "")
+							: `${propertyOf(props, refused.at(-1)!.key)?.label ?? ""}: ${refused.at(-1)!.message}`,
 					),
-				h.div.attrs(sx(styles.headerRow, styles.lead)).children(
-					title,
-					item.busy !== undefined && BusyMark(h, item.busy),
-					stepper,
-					(props.actions ?? []).length > 0 &&
-						h.div.attrs(sx(styles.actions)).children(
-							...(props.actions ?? []).map((a) =>
+				h.div.attrs(sx(styles.layout)).children(
+					h.div.attrs(sx(styles.main)).children(
+						props.trail !== undefined &&
+							props.trail.length > 0 &&
+							h.nav
+								.attrs({ "aria-label": t(h, "detail.trail"), ...sx(styles.trail, styles.lead) })
+								.children(
+									...props.trail.flatMap((part, i) => [
+										i > 0 &&
+											h.span
+												.key(`s${i}`)
+												.attrs({ "aria-hidden": "true", ...sx(styles.trailSep) })
+												.children("›"),
+										h.span.key(`p${i}`).children(part),
+									]),
+								),
+						h.div.attrs(sx(styles.headerRow, styles.lead)).children(
+							title,
+							item.busy !== undefined && BusyMark(h, item.busy),
+							stepper,
+							(props.actions ?? []).length > 0 &&
+								h.div.attrs(sx(styles.actions)).children(
+									...(props.actions ?? []).map((a) =>
+										h.button
+											.key(a.id)
+											.attrs({
+												type: "button",
+												...sx(
+													...buttonStyle({
+														size: "sm",
+														tone: a.tone ?? "neutral",
+														emphasis: a.tone === "danger" ? "soft" : "outline",
+													}),
+												),
+											})
+											.on("click", DetailMessage.ClickedAction({ action: a.id }))
+											.children(a.label),
+									),
+								),
+						),
+						titleShown._tag === "Refused" &&
+							h.div.attrs(sx(styles.refusal, styles.lead)).children(
+								h.span.children(titleShown.message),
 								h.button
-									.key(a.id)
 									.attrs({
 										type: "button",
-										...sx(
-											...buttonStyle({
-												size: "sm",
-												tone: a.tone ?? "neutral",
-												emphasis: a.tone === "danger" ? "soft" : "outline",
-											}),
-										),
+										"aria-label": t(h, "detail.dismiss"),
+										...sx(styles.dismiss),
 									})
-									.on("click", DetailMessage.ClickedAction({ action: a.id }))
-									.children(a.label),
+									.on("click", DetailMessage.ClickedDismissRefusal({ request: titleShown.request }))
+									.children("×"),
 							),
-						),
-				),
-				titleShown._tag === "Refused" &&
-					h.div.attrs(sx(styles.refusal, styles.lead)).children(
-						h.span.children(titleShown.message),
-						h.button
-							.attrs({ type: "button", "aria-label": t(h, "detail.dismiss"), ...sx(styles.dismiss) })
-							.on("click", DetailMessage.ClickedDismissRefusal({ request: titleShown.request }))
-							.children("×"),
+						h.div
+							.attrs({
+								role: "status",
+								...sx(
+									liveRegion.quiet,
+									styles.banner,
+									styles.lead,
+									props.banner != null && bannerTone[props.banner.tone],
+								),
+							})
+							.children(
+								props.banner !== null && props.banner !== undefined
+									? [
+											h.span.attrs(sx(styles.bannerText)).children(props.banner.text),
+											props.banner.action !== undefined &&
+												h.button
+													.attrs({
+														type: "button",
+														...sx(
+															...buttonStyle({
+																size: "sm",
+																tone: props.banner.action.tone ?? "neutral",
+																emphasis: "outline",
+															}),
+														),
+													})
+													.on("click", DetailMessage.ClickedBannerAction())
+													.children(props.banner.action.label),
+										]
+									: null,
+							),
+						h.slots.body,
+						h.div.attrs(sx(styles.activity)).children(h.slots.activity),
+						h.slots.footer,
 					),
-				h.div.attrs({ role: "status", ...sx(liveRegion.quiet, styles.banner, styles.lead, props.banner != null && bannerTone[props.banner.tone]) }).children(
-						(props.banner !== null &&
-					props.banner !== undefined) ? [h.span.attrs(sx(styles.bannerText)).children(props.banner.text),
-						props.banner.action !== undefined &&
-							h.button
-								.attrs({
-									type: "button",
-									...sx(
-										...buttonStyle({ size: "sm", tone: props.banner.action.tone ?? "neutral", emphasis: "outline" }),
-									),
-								})
-								.on("click", DetailMessage.ClickedBannerAction())
-								.children(props.banner.action.label)] : null,
-					),
-				h.slots.body,
-				h.div.attrs(sx(styles.activity)).children(h.slots.activity),
-				h.slots.footer,
-			),
-			Menu(h, {
-				props: {
-					open: menuOpen,
-					triggerId: menuOpen ? editorTriggerId : null,
-					items: menuItems,
-					query: model.query,
-					autoHighlight: "always",
-					side: "bottom",
-					align: "start",
-					sideOffset: 4,
-				},
-				onEmit: only({
-					RequestedClose: () => DetailMessage.RequestedCloseEditor(),
-					RequestedQuery: ({ query }) => DetailMessage.RequestedEditorQuery({ query }),
-					Picked: ({ value, checked }) => DetailMessage.PickedEditorOption({ value, checked }),
-				}),
-				view: (menu) => {
-					const fieldView = (property: Property) => {
-						const key = property.key
-						const value = shownValue(model, props, key)
-						const shown = shownEdit(model.pending, props.outcomes, item, key)
-						const locked = lockedReason(props, key)
-						const editing = model.editing === key
-						const state = item.cells?.[key]
-						const name = `${property.label}: ${formatValue(property, value, localeOf(h, props.locale)) || "empty"}`
-						const display = [
-							property.kind === "checkbox"
-								? h.input
-										.attrs({
-											type: "checkbox",
-											tabindex: "-1",
-											"aria-hidden": "true",
-											disabled: locked === undefined ? undefined : "",
-											...sx(styles.check),
-										})
-										.checked(value === true)
-								: Array.isArray(value) &&
-									  value.length > 1 &&
-									  (property.kind === "relation" || property.kind === "attachment" || property.kind === "multiSelect")
-									? // a panel has room for every linked record and file: one chip each, wrapping
-										h.span.attrs(sx(styles.chips)).children(
-											...value.map((one) =>
-												h.span
-													.key(one)
-													.attrs(sx(styles.chipCell))
-													.children(ValueView(h, { property, value: [one], locale: localeOf(h, props.locale) })),
-											),
-										)
-									: ValueView(h, { property, value, locale: localeOf(h, props.locale), labelEmpty: true }),
-							CellMarks(h, state),
-							props.showLocks === true &&
-								locked !== undefined &&
-								locked !== props.readOnly &&
-								h.span.attrs({ "aria-hidden": "true", ...sx(styles.lock) }).children("🔒︎"),
-						]
-						// why it can't change, or a note on its value, where keyboard and touch reach it
-						const note =
-							locked ?? state?.note ?? (state?.setBy === undefined ? undefined : `Set by ${state.setBy.label}`)
-						const hint = note === undefined || editing ? undefined : cellHintId(hintPrefix, key)
-						const fieldStyle = sx(
-							...cellHintHost,
-							styles.field,
-							locked !== undefined && styles.fieldLocked,
-							shown._tag === "Pending" && styles.fieldPending,
-							shown._tag === "Refused" && styles.fieldRefused,
-							editing && styles.fieldOpen,
-						)
-						const field =
-							editing && editorOf(property) === "input"
-								? h.form
-										.attrs(sx(styles.form))
-										.on("submit", DetailMessage.SubmittedDraft())
-										.children(
-											h.input
-												.ref(Editor)
+					Menu(h, {
+						props: {
+							open: menuOpen,
+							triggerId: menuOpen ? editorTriggerId : null,
+							items: menuItems,
+							query: model.query,
+							autoHighlight: "always",
+							side: "bottom",
+							align: "start",
+							sideOffset: 4,
+						},
+						onEmit: only({
+							RequestedClose: () => DetailMessage.RequestedCloseEditor(),
+							RequestedQuery: ({ query }) => DetailMessage.RequestedEditorQuery({ query }),
+							Picked: ({ value, checked }) => DetailMessage.PickedEditorOption({ value, checked }),
+						}),
+						view: (menu) => {
+							const fieldView = (property: Property) => {
+								const key = property.key
+								const value = shownValue(model, props, key)
+								const shown = shownEdit(model.pending, props.outcomes, item, key)
+								const locked = lockedReason(props, key)
+								const editing = model.editing === key
+								const state = item.cells?.[key]
+								const name = `${property.label}: ${formatValue(property, value, localeOf(h, props.locale)) || "empty"}`
+								const display = [
+									property.kind === "checkbox"
+										? h.input
 												.attrs({
-													type: inputType(property),
-													inputmode: property.kind === "number" ? "decimal" : undefined,
-													placeholder: property.kind === "attachment" ? t(h, "detail.fileUrlsSeparatedBy") : undefined,
-													"aria-label": property.label,
-													...sx(styles.input),
+													type: "checkbox",
+													tabindex: "-1",
+													"aria-hidden": "true",
+													disabled: locked === undefined ? undefined : "",
+													...sx(styles.check),
 												})
-												.value(model.draft)
-												.on("input", ({ value: text }) => DetailMessage.UpdatedDraft({ text }))
-												.on(
-													"keydown",
-													({ key: pressed }) =>
-														pressed === "Escape" ? DetailMessage.PressedEditorEscape() : undefined,
-													{
-														preventDefault: true,
-													},
+												.checked(value === true)
+										: Array.isArray(value) &&
+											  value.length > 1 &&
+											  (property.kind === "relation" ||
+													property.kind === "attachment" ||
+													property.kind === "multiSelect")
+											? // a panel has room for every linked record and file: one chip each, wrapping
+												h.span.attrs(sx(styles.chips)).children(
+													...value.map((one) =>
+														h.span
+															.key(one)
+															.attrs(sx(styles.chipCell))
+															.children(
+																ValueView(h, {
+																	property,
+																	value: [one],
+																	locale: localeOf(h, props.locale),
+																}),
+															),
+													),
 												)
-												.on("blur", DetailMessage.BlurredEditor()),
-										)
-								: editing && menuOpen
-									? menu
-											// the id goes on the element passed in: Menu reads it there to match `triggerId`
-											.trigger({ element: triggerButton(key, name, fieldStyle) })
-											.children(...display)
-									: triggerButton(key, name, fieldStyle)
-											.attrs({
-												"aria-disabled": locked === undefined ? undefined : "true",
-												"aria-busy": shown._tag === "Pending" ? "true" : undefined,
-												"aria-haspopup": menuKind(property) && locked === undefined ? "menu" : undefined,
-												"aria-pressed": editorOf(property) === "toggle" ? `${value === true}` : undefined,
-												"aria-describedby": hint,
-											})
-											.on("click", DetailMessage.ClickedProperty({ key }))
-											.children(...display, hint !== undefined && note !== undefined && CellHint(h, hint, note))
-						const refusal = refused.find((r) => r.key === key)
-						return h.div
-							.key(key)
-							.attrs({ role: "group", "aria-label": property.label, ...sx(styles.row) })
-							.children(
-								h.span.attrs({ "aria-hidden": "true", ...sx(styles.label) }).children(property.label),
-								field,
-								property.error !== undefined &&
-									h.div
-										.attrs({ "aria-hidden": "true", ...sx(styles.refusal, styles.computedError) })
-										.children(h.span.children(property.error)),
-								refusal !== undefined &&
-									h.div.attrs(sx(styles.refusal)).children(
-										h.span.children(refusal.message),
-										h.button
-											.attrs({ type: "button", "aria-label": t(h, "detail.dismiss"), ...sx(styles.dismiss) })
-											.on("click", DetailMessage.ClickedDismissRefusal({ request: refusal.request }))
-											.children("×"),
-									),
-							)
-					}
-
-					const open = model.panelClosed !== true
-					return h.aside.attrs({ "aria-label": props.panelLabel ?? t(h, "detail.properties"), ...sx(styles.aside) }).children(
-						h.h2.attrs(sx(styles.asideTitle)).children(
-							h.button
-								.attrs({ type: "button", "aria-expanded": `${open}`, ...sx(styles.asideToggle) })
-								.on("click", DetailMessage.ToggledPanel())
-								.children(props.panelLabel ?? t(h, "detail.properties"), h.span.attrs({ "aria-hidden": "true", ...sx(styles.asideChevron, !open && styles.asideChevronClosed) }).children("⌄")),
-						),
-						...(open ? panel.map((property) => fieldView(property)) : []),
-						menu
-							.positioner(h.div)
-							.attrs(sx(styles.positioner))
-							.children(
-								menu
-									.popup(h.div)
-									.attrs(sx(motionStyles.popup, choicePickerStyle.popup))
+											: ValueView(h, {
+													property,
+													value,
+													locale: localeOf(h, props.locale),
+													labelEmpty: true,
+												}),
+									CellMarks(h, state),
+									props.showLocks === true &&
+										locked !== undefined &&
+										locked !== props.readOnly &&
+										h.span.attrs({ "aria-hidden": "true", ...sx(styles.lock) }).children("🔒︎"),
+								]
+								// why it can't change, or a note on its value, where keyboard and touch reach it
+								const note =
+									locked ??
+									state?.note ??
+									(state?.setBy === undefined ? undefined : `Set by ${state.setBy.label}`)
+								const hint = note === undefined || editing ? undefined : cellHintId(hintPrefix, key)
+								const fieldStyle = sx(
+									...cellHintHost,
+									styles.field,
+									locked !== undefined && styles.fieldLocked,
+									shown._tag === "Pending" && styles.fieldPending,
+									shown._tag === "Refused" && styles.fieldRefused,
+									editing && styles.fieldOpen,
+								)
+								const field =
+									editing && editorOf(property) === "input"
+										? h.form
+												.attrs(sx(styles.form))
+												.on("submit", DetailMessage.SubmittedDraft())
+												.children(
+													h.input
+														.ref(Editor)
+														.attrs({
+															type: inputType(property),
+															inputmode: property.kind === "number" ? "decimal" : undefined,
+															placeholder:
+																property.kind === "attachment"
+																	? t(h, "detail.fileUrlsSeparatedBy")
+																	: undefined,
+															"aria-label": property.label,
+															...sx(styles.input),
+														})
+														.value(model.draft)
+														.on("input", ({ value: text }) => DetailMessage.UpdatedDraft({ text }))
+														.on(
+															"keydown",
+															({ key: pressed }) =>
+																pressed === "Escape"
+																	? DetailMessage.PressedEditorEscape()
+																	: undefined,
+															{
+																preventDefault: true,
+															},
+														)
+														.on("blur", DetailMessage.BlurredEditor()),
+												)
+										: editing && menuOpen
+											? menu
+													// the id goes on the element passed in: Menu reads it there to match `triggerId`
+													.trigger({ element: triggerButton(key, name, fieldStyle) })
+													.children(...display)
+											: triggerButton(key, name, fieldStyle)
+													.attrs({
+														"aria-disabled": locked === undefined ? undefined : "true",
+														"aria-busy": shown._tag === "Pending" ? "true" : undefined,
+														"aria-haspopup":
+															menuKind(property) && locked === undefined ? "menu" : undefined,
+														"aria-pressed":
+															editorOf(property) === "toggle" ? `${value === true}` : undefined,
+														"aria-describedby": hint,
+													})
+													.on("click", DetailMessage.ClickedProperty({ key }))
+													.children(
+														...display,
+														hint !== undefined && note !== undefined && CellHint(h, hint, note),
+													)
+								const refusal = refused.find((r) => r.key === key)
+								return h.div
+									.key(key)
+									.attrs({ role: "group", "aria-label": property.label, ...sx(styles.row) })
 									.children(
-										...ChoicePicker(h, menu, {
-											label: editingProperty?.label ?? t(h, "detail.filter"),
-											placeholder: editingProperty === undefined ? "" : t(h, "detail.changeLabel", { label: editingProperty.label.toLowerCase() }),
-											shortcut: props.shortcuts?.find((sc) => sc.field === editingProperty?.key)?.key,
-											items: menuItems.map((mi) => ({ ...mi, glyph: menuOptions.find((o) => o.value === mi.value)?.glyph })),
-											none: NONE,
-											multi,
-											empty: t(h, "detail.noMatches"),
-										}),
+										h.span
+											.attrs({ "aria-hidden": "true", ...sx(styles.label) })
+											.children(property.label),
+										field,
+										property.error !== undefined &&
+											h.div
+												.attrs({
+													"aria-hidden": "true",
+													...sx(styles.refusal, styles.computedError),
+												})
+												.children(h.span.children(property.error)),
+										refusal !== undefined &&
+											h.div.attrs(sx(styles.refusal)).children(
+												h.span.children(refusal.message),
+												h.button
+													.attrs({
+														type: "button",
+														"aria-label": t(h, "detail.dismiss"),
+														...sx(styles.dismiss),
+													})
+													.on(
+														"click",
+														DetailMessage.ClickedDismissRefusal({ request: refusal.request }),
+													)
+													.children("×"),
+											),
+									)
+							}
+
+							const open = model.panelClosed !== true
+							return h.aside
+								.attrs({
+									"aria-label": props.panelLabel ?? t(h, "detail.properties"),
+									...sx(styles.aside),
+								})
+								.children(
+									h.h2.attrs(sx(styles.asideTitle)).children(
+										h.button
+											.attrs({
+												type: "button",
+												"aria-expanded": `${open}`,
+												...sx(styles.asideToggle),
+											})
+											.on("click", DetailMessage.ToggledPanel())
+											.children(
+												props.panelLabel ?? t(h, "detail.properties"),
+												h.span
+													.attrs({
+														"aria-hidden": "true",
+														...sx(styles.asideChevron, !open && styles.asideChevronClosed),
+													})
+													.children("⌄"),
+											),
 									),
-							),
-					)
-				},
-			}),
-			),
-		)
+									...(open ? panel.map((property) => fieldView(property)) : []),
+									menu
+										.positioner(h.div)
+										.attrs(sx(styles.positioner))
+										.children(
+											menu
+												.popup(h.div)
+												.attrs(sx(motionStyles.popup, choicePickerStyle.popup))
+												.children(
+													...ChoicePicker(h, menu, {
+														label: editingProperty?.label ?? t(h, "detail.filter"),
+														placeholder:
+															editingProperty === undefined
+																? ""
+																: t(h, "detail.changeLabel", {
+																		label: editingProperty.label.toLowerCase(),
+																	}),
+														shortcut: props.shortcuts?.find(
+															(sc) => sc.field === editingProperty?.key,
+														)?.key,
+														items: menuItems.map((mi) => ({
+															...mi,
+															glyph: menuOptions.find((o) => o.value === mi.value)?.glyph,
+														})),
+														none: NONE,
+														multi,
+														empty: t(h, "detail.noMatches"),
+													}),
+												),
+										),
+								)
+						},
+					}),
+				),
+			)
 	},
 })

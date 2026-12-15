@@ -75,7 +75,13 @@ const styles = stylex.create({
 		fontSize: font.xs,
 	},
 	hint: { display: "inline-flex", alignItems: "center", gap: space.xs },
-	group: { paddingInline: space.sm, paddingBlock: space.xs, color: color.faint, fontSize: font.xs, fontWeight: 500 },
+	group: {
+		paddingInline: space.sm,
+		paddingBlock: space.xs,
+		color: color.faint,
+		fontSize: font.xs,
+		fontWeight: 500,
+	},
 	row: {
 		display: "flex",
 		alignItems: "center",
@@ -89,23 +95,65 @@ const styles = stylex.create({
 		userSelect: "none",
 	},
 	rowActive: { backgroundColor: { default: color.selected, ":hover": color.selected } },
-	figure: { display: "grid", placeItems: "center", flexShrink: 0, width: 22, height: 22, color: color.muted },
-	icon: { width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 1.65, strokeLinecap: "round", strokeLinejoin: "round" },
-	label: { flexGrow: 1, minWidth: 0, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	detail: { flexShrink: 0, maxWidth: "50%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: color.faint, fontSize: font.xs },
+	figure: {
+		display: "grid",
+		placeItems: "center",
+		flexShrink: 0,
+		width: 22,
+		height: 22,
+		color: color.muted,
+	},
+	icon: {
+		width: 16,
+		height: 16,
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: 1.65,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
+	label: {
+		flexGrow: 1,
+		minWidth: 0,
+		fontWeight: 500,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	detail: {
+		flexShrink: 0,
+		maxWidth: "50%",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.faint,
+		fontSize: font.xs,
+	},
 })
 
 /** What a row holds: its figure, its name and its dim words. */
-export const nameRow = <M>(h: Html.H<M>, offered: Pick<NameOffered, "id" | "label" | "detail" | "figure">) => [
-	offered.figure._tag === "Face"
-		? // its name is beside it: the face is not read out as well
-			h.span.attrs({ "aria-hidden": "true", ...sx(styles.figure) }).children(Avatar(h, { id: offered.id, name: offered.label, agent: offered.figure.agent }, 22))
-		: h.span.attrs({ "aria-hidden": "true", ...sx(styles.figure) }).children(
-				h.svg.attrs({ viewBox: "0 0 24 24", ...sx(styles.icon) }).children(h.path.attr("d", iconPaths[offered.figure.name])),
-			),
-	h.span.attrs({ title: offered.label, ...sx(styles.label) }).children(offered.label),
-	offered.detail !== undefined && h.span.attrs(sx(styles.detail)).children(offered.detail),
-] as const
+export const nameRow = <M>(
+	h: Html.H<M>,
+	offered: Pick<NameOffered, "id" | "label" | "detail" | "figure">,
+) =>
+	[
+		offered.figure._tag === "Face"
+			? // its name is beside it: the face is not read out as well
+				h.span
+					.attrs({ "aria-hidden": "true", ...sx(styles.figure) })
+					.children(
+						Avatar(h, { id: offered.id, name: offered.label, agent: offered.figure.agent }, 22),
+					)
+			: h.span
+					.attrs({ "aria-hidden": "true", ...sx(styles.figure) })
+					.children(
+						h.svg
+							.attrs({ viewBox: "0 0 24 24", ...sx(styles.icon) })
+							.children(h.path.attr("d", iconPaths[offered.figure.name])),
+					),
+		h.span.attrs({ title: offered.label, ...sx(styles.label) }).children(offered.label),
+		offered.detail !== undefined && h.span.attrs(sx(styles.detail)).children(offered.detail),
+	] as const
 
 /** A listbox's lit row is in sight: the list scrolls to it as the keys move past its edge. */
 export const LitInSight = /* @__PURE__ */ Mount.make(
@@ -147,23 +195,47 @@ export const nameRows = <M>(
 			.children(...nameRow(h, offered))
 		return offered.group === options.items[at - 1]?.group
 			? [row]
-			: [h.div.key(`group:${offered.group}`).attrs({ role: "presentation", ...sx(styles.group) }).children(offered.group), row]
+			: [
+					h.div
+						.key(`group:${offered.group}`)
+						.attrs({ role: "presentation", ...sx(styles.group) })
+						.children(offered.group),
+					row,
+				]
 	})
 
 /** The keys that answer the list, said under its rows. */
 export const nameKeys = <M>(h: Html.H<M>) =>
-	h.div.attrs({ "aria-hidden": "true", ...sx(styles.foot) }).children(
-		h.span.attrs(sx(styles.hint)).children(Kbd(h, ["up"], { size: "sm" }), Kbd(h, ["down"], { size: "sm" }), "to choose"),
-		h.span.attrs(sx(styles.hint)).children(Kbd(h, "enter", { size: "sm" }), "to pick"),
-		h.span.attrs(sx(styles.hint)).children(Kbd(h, "esc", { size: "sm" }), "to dismiss"),
-	)
+	h.div
+		.attrs({ "aria-hidden": "true", ...sx(styles.foot) })
+		.children(
+			h.span
+				.attrs(sx(styles.hint))
+				.children(Kbd(h, ["up"], { size: "sm" }), Kbd(h, ["down"], { size: "sm" }), "to choose"),
+			h.span.attrs(sx(styles.hint)).children(Kbd(h, "enter", { size: "sm" }), "to pick"),
+			h.span.attrs(sx(styles.hint)).children(Kbd(h, "esc", { size: "sm" }), "to dismiss"),
+		)
 
 /** Where a letter of a field stands on the screen: the field's words laid out again, unseen, up to it. */
 const letterAt = (field: HTMLTextAreaElement, index: number) => {
 	const page = field.ownerDocument
 	const looks = getComputedStyle(field)
 	const copy = page.createElement("div")
-	for (const name of ["box-sizing", "width", "padding", "border-width", "border-style", "font", "letter-spacing", "line-height", "text-align", "text-indent", "text-transform", "direction", "tab-size"]) {
+	for (const name of [
+		"box-sizing",
+		"width",
+		"padding",
+		"border-width",
+		"border-style",
+		"font",
+		"letter-spacing",
+		"line-height",
+		"text-align",
+		"text-indent",
+		"text-transform",
+		"direction",
+		"tab-size",
+	]) {
 		copy.style.setProperty(name, looks.getPropertyValue(name))
 	}
 	copy.style.position = "fixed"

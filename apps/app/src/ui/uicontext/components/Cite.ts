@@ -60,7 +60,12 @@ const DismissCard = Mount.makeStream("Cite.DismissCard", {}, (node: HTMLElement)
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const keydown = (event: KeyboardEvent) => {
-					if (event.key !== "Escape" || event.defaultPrevented || node.hasAttribute("data-dismissed")) return
+					if (
+						event.key !== "Escape" ||
+						event.defaultPrevented ||
+						node.hasAttribute("data-dismissed")
+					)
+						return
 					if (!node.matches(":hover, :focus-within")) return
 					node.setAttribute("data-dismissed", "")
 					event.preventDefault()
@@ -71,7 +76,8 @@ const DismissCard = Mount.makeStream("Cite.DismissCard", {}, (node: HTMLElement)
 				const place = () => {
 					let edge = window.innerWidth
 					for (let up = node.parentElement; up !== null; up = up.parentElement) {
-						if (getComputedStyle(up).overflowX !== "visible") edge = Math.min(edge, up.getBoundingClientRect().right)
+						if (getComputedStyle(up).overflowX !== "visible")
+							edge = Math.min(edge, up.getBoundingClientRect().right)
 					}
 					const room = edge - node.getBoundingClientRect().left
 					node.toggleAttribute("data-end", window.innerWidth > 480 && room < 300 + 8)
@@ -132,15 +138,28 @@ const styles = stylex.create({
 	},
 	number: { minWidth: 18, justifyContent: "center", paddingInline: space.xxs },
 	// the chip and its source card
-	frame: { position: "relative", display: "inline-block", verticalAlign: "baseline", textIndent: 0 },
+	frame: {
+		position: "relative",
+		display: "inline-block",
+		verticalAlign: "baseline",
+		textIndent: 0,
+	},
 	// above its chip; on a phone, where a card beside a chip runs off the screen, a strip along the
 	// bottom of the screen
 	card: {
 		position: { default: "absolute", "@media (max-width: 480px)": "fixed" },
 		zIndex: 20,
 		bottom: { default: "calc(100% + 6px)", "@media (max-width: 480px)": space.sm },
-		insetInlineStart: { default: 0, [stylex.when.ancestor(nearEnd, citeHost)]: "auto", "@media (max-width: 480px)": space.sm },
-		insetInlineEnd: { default: "auto", [stylex.when.ancestor(nearEnd, citeHost)]: 0, "@media (max-width: 480px)": space.sm },
+		insetInlineStart: {
+			default: 0,
+			[stylex.when.ancestor(nearEnd, citeHost)]: "auto",
+			"@media (max-width: 480px)": space.sm,
+		},
+		insetInlineEnd: {
+			default: "auto",
+			[stylex.when.ancestor(nearEnd, citeHost)]: 0,
+			"@media (max-width: 480px)": space.sm,
+		},
 		boxSizing: "border-box",
 		width: { default: "max-content", "@media (max-width: 480px)": "auto" },
 		maxWidth: { default: "min(300px, calc(100vw - 16px))", "@media (max-width: 480px)": "none" },
@@ -161,7 +180,11 @@ const styles = stylex.create({
 		pointerEvents: "none",
 		// shown while its chip is hovered or focused, unless Escape dismissed it (`DismissCard`)
 		// hidden, it takes no room, so a card near the edge never makes its container scroll sideways
-		display: { default: "none", [stylex.when.ancestor(shownHover, citeHost)]: "block", [stylex.when.ancestor(shownFocus, citeHost)]: "block" },
+		display: {
+			default: "none",
+			[stylex.when.ancestor(shownHover, citeHost)]: "block",
+			[stylex.when.ancestor(shownFocus, citeHost)]: "block",
+		},
 		opacity: {
 			default: 0,
 			[stylex.when.ancestor(shownHover, citeHost)]: { default: 1, "@starting-style": 0 },
@@ -209,8 +232,21 @@ const styles = stylex.create({
 		paddingInlineStart: 0,
 		listStyle: "none",
 	},
-	item: { display: "flex", alignItems: "baseline", gap: space.sm, fontSize: font.sm, color: color.muted, minWidth: 0 },
-	itemTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: color.fg, minWidth: 0 },
+	item: {
+		display: "flex",
+		alignItems: "baseline",
+		gap: space.sm,
+		fontSize: font.sm,
+		color: color.muted,
+		minWidth: 0,
+	},
+	itemTitle: {
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.fg,
+		minWidth: 0,
+	},
 	itemSource: { flexShrink: 0, color: color.faint },
 })
 
@@ -236,7 +272,9 @@ export const CiteChip = <M>(h: Html.H<M>, citation: Citation, options: CiteOptio
 	const content = [
 		variant === "chip" &&
 			citation.kind !== undefined &&
-			h.span.attrs({ "aria-hidden": "true", ...sx(styles.kind) }).children(KIND_MARK.get(citation.kind) ?? "•"),
+			h.span
+				.attrs({ "aria-hidden": "true", ...sx(styles.kind) })
+				.children(KIND_MARK.get(citation.kind) ?? "•"),
 		h.span.attrs(sx(styles.text)).children(citation.label),
 	]
 	// the snippet is the chip's description; the card shows it to sighted people on hover and focus
@@ -252,7 +290,8 @@ export const CiteChip = <M>(h: Html.H<M>, citation: Citation, options: CiteOptio
 				.on("click", options.onOpen(citation.id))
 				.children(...content)
 		}
-		if (citation.href !== undefined) return h.a.attrs({ href: citation.href, ...common, ...style }).children(...content)
+		if (citation.href !== undefined)
+			return h.a.attrs({ href: citation.href, ...common, ...style }).children(...content)
 		return h.span.attrs({ role: "img", tabindex: "0", ...common, ...style }).children(...content)
 	})()
 	return h.span
@@ -272,7 +311,8 @@ export const CiteChip = <M>(h: Html.H<M>, citation: Citation, options: CiteOptio
 									? `${citation.source === undefined ? "" : `${citation.source} · `}No longer available`
 									: citation.source!,
 							),
-					citation.snippet !== undefined && h.span.attrs(sx(styles.cardSnippet)).children(`“${citation.snippet}”`),
+					citation.snippet !== undefined &&
+						h.span.attrs(sx(styles.cardSnippet)).children(`“${citation.snippet}”`),
 				),
 		)
 }
@@ -305,7 +345,10 @@ export const CiteList = <M>(
 const MARKER = /\[(\d+)\]/gu
 
 /** Splits text on `[n]` markers, where n is a citation's label. */
-export const splitCitations = (text: string, citations: ReadonlyArray<Citation>): ReadonlyArray<string | Citation> => {
+export const splitCitations = (
+	text: string,
+	citations: ReadonlyArray<Citation>,
+): ReadonlyArray<string | Citation> => {
 	const parts: Array<string | Citation> = []
 	let last = 0
 	for (const match of text.matchAll(MARKER)) {
@@ -339,7 +382,14 @@ export const CitedProse = <M>(
 }
 
 const sourceStyles = stylex.create({
-	list: { display: "flex", flexDirection: "column", gap: space.xs, margin: 0, padding: 0, listStyle: "none" },
+	list: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
 	item: {
 		display: "grid",
 		gridTemplateColumns: "20px minmax(0, 1fr)",
@@ -350,23 +400,72 @@ const sourceStyles = stylex.create({
 		borderRadius: corner.control,
 		color: color.fg,
 		textDecoration: "none",
-		backgroundColor: { default: "transparent", "@media (hover: hover)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover)": { default: "transparent", ":hover": color.hover },
+		},
 		transitionProperty: "background-color",
 		transitionDuration: motion.fast,
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		outlineOffset: -2,
 	},
 	gone: { opacity: 0.6 },
-	number: { gridRowStart: "1", gridRowEnd: "span 3", alignSelf: "start", paddingTop: 1, color: color.faint, fontSize: font.xs, fontWeight: 600, fontVariantNumeric: "tabular-nums", textAlign: "end" },
-	host: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0, color: color.muted, fontSize: font.xs },
-	mark: { display: "grid", placeItems: "center", flexShrink: 0, width: 16, height: 16, borderRadius: corner.pill, backgroundColor: color.selected, fontSize: 9, fontWeight: 700, textTransform: "uppercase" },
+	number: {
+		gridRowStart: "1",
+		gridRowEnd: "span 3",
+		alignSelf: "start",
+		paddingTop: 1,
+		color: color.faint,
+		fontSize: font.xs,
+		fontWeight: 600,
+		fontVariantNumeric: "tabular-nums",
+		textAlign: "end",
+	},
+	host: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		minWidth: 0,
+		color: color.muted,
+		fontSize: font.xs,
+	},
+	mark: {
+		display: "grid",
+		placeItems: "center",
+		flexShrink: 0,
+		width: 16,
+		height: 16,
+		borderRadius: corner.pill,
+		backgroundColor: color.selected,
+		fontSize: 9,
+		fontWeight: 700,
+		textTransform: "uppercase",
+	},
 	hostName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	title: { fontSize: font.sm, fontWeight: 600, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" },
-	snippet: { margin: 0, color: color.muted, fontSize: font.sm, lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" },
+	title: {
+		fontSize: font.sm,
+		fontWeight: 600,
+		lineHeight: 1.4,
+		display: "-webkit-box",
+		WebkitLineClamp: 2,
+		WebkitBoxOrient: "vertical",
+		overflow: "hidden",
+	},
+	snippet: {
+		margin: 0,
+		color: color.muted,
+		fontSize: font.sm,
+		lineHeight: 1.5,
+		display: "-webkit-box",
+		WebkitLineClamp: 3,
+		WebkitBoxOrient: "vertical",
+		overflow: "hidden",
+	},
 })
 
 /** Where a source lives, for its line: its `source`, or its link's host ("docs.example.dev"). */
-export const sourceHost = (c: Citation) => c.source ?? /^https?:\/\/(?:www\.)?([^/?#]+)/iu.exec(c.href ?? "")?.[1]
+export const sourceHost = (c: Citation) =>
+	c.source ?? /^https?:\/\/(?:www\.)?([^/?#]+)/iu.exec(c.href ?? "")?.[1]
 
 /**
  * An answer's sources in full, for a panel beside it: each one's number, where it lives, its title
@@ -385,17 +484,36 @@ export const SourceList = <M>(
 			const host = sourceHost(c)
 			const inner = [
 				h.span.attrs({ "aria-hidden": "true", ...sx(sourceStyles.number) }).children(c.label),
-				h.span.attrs(sx(sourceStyles.host)).children(
-					h.span.attrs({ "aria-hidden": "true", ...sx(sourceStyles.mark) }).children((host ?? c.title).slice(0, 1)),
-					h.span.attrs(sx(sourceStyles.hostName)).children(c.unavailable === true ? `${host ?? ""} · No longer available` : (host ?? "")),
-				),
+				h.span
+					.attrs(sx(sourceStyles.host))
+					.children(
+						h.span
+							.attrs({ "aria-hidden": "true", ...sx(sourceStyles.mark) })
+							.children((host ?? c.title).slice(0, 1)),
+						h.span
+							.attrs(sx(sourceStyles.hostName))
+							.children(
+								c.unavailable === true ? `${host ?? ""} · No longer available` : (host ?? ""),
+							),
+					),
 				h.span.attrs(sx(sourceStyles.title)).children(c.title),
 				c.snippet !== undefined && h.p.attrs(sx(sourceStyles.snippet)).children(c.snippet),
 			]
-			return h.li.key(c.id).children(
-				c.href === undefined || c.unavailable === true
-					? h.div.attrs(sx(sourceStyles.item, c.unavailable === true && sourceStyles.gone)).children(...inner)
-					: h.a.attrs({ href: c.href, target: "_blank", rel: "noopener noreferrer", ...sx(sourceStyles.item) }).children(...inner),
-			)
+			return h.li
+				.key(c.id)
+				.children(
+					c.href === undefined || c.unavailable === true
+						? h.div
+								.attrs(sx(sourceStyles.item, c.unavailable === true && sourceStyles.gone))
+								.children(...inner)
+						: h.a
+								.attrs({
+									href: c.href,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									...sx(sourceStyles.item),
+								})
+								.children(...inner),
+				)
 		}),
 	)

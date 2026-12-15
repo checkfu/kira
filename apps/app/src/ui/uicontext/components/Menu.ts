@@ -9,10 +9,48 @@ import { Grip } from "./Grip.ts"
 import { sx } from "./Sx.ts"
 import { iconPaths, slidersMark } from "./icons/paths.ts"
 import { motionStyles } from "./Motion.ts"
-import { color, corner, density, elevation, font, icon, leading, space, stroke, tracking, weight, state } from "./tokens.stylex.ts"
-import { type FlatEntry, type MenuEntry, MenuLogic, MenuMessage, type MenuSubmenu, radioValue, searchEntries, searchFound } from "./Menu.core.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	icon,
+	leading,
+	space,
+	stroke,
+	tracking,
+	weight,
+	state,
+} from "./tokens.stylex.ts"
+import {
+	type FlatEntry,
+	type MenuEntry,
+	MenuLogic,
+	MenuMessage,
+	type MenuSubmenu,
+	radioValue,
+	searchEntries,
+	searchFound,
+} from "./Menu.core.ts"
 
-export { eventOf, searchEntries, searchFound, searchMatches, MenuAction, MenuCheckbox, MenuEntry, MenuEvents, MenuLabel, MenuLogic, MenuMessage, MenuProps, MenuRadio, MenuSeparator, MenuSubmenu } from "./Menu.core.ts"
+export {
+	eventOf,
+	searchEntries,
+	searchFound,
+	searchMatches,
+	MenuAction,
+	MenuCheckbox,
+	MenuEntry,
+	MenuEvents,
+	MenuLabel,
+	MenuLogic,
+	MenuMessage,
+	MenuProps,
+	MenuRadio,
+	MenuSeparator,
+	MenuSubmenu,
+} from "./Menu.core.ts"
 
 // Menu: a button that opens a list of actions: plain items, checkbox items, a radio group, labels,
 // separators, shortcuts and one level of submenus. The arrow keys move through it, typing jumps to an
@@ -40,7 +78,14 @@ export const itemsOf = (entries: ReadonlyArray<MenuEntry>): ReadonlyArray<KitMen
 			case "Submenu":
 				return [{ value: entry.value, label: entry.label, disabled: entry.disabled === true }]
 			case "Checkbox":
-				return [{ value: entry.value, label: entry.label, disabled: entry.disabled === true, checked: entry.checked }]
+				return [
+					{
+						value: entry.value,
+						label: entry.label,
+						disabled: entry.disabled === true,
+						checked: entry.checked,
+					},
+				]
 			case "Radio":
 				return entry.options.map((option) => ({
 					value: radioValue(entry.group, option.value),
@@ -53,20 +98,39 @@ export const itemsOf = (entries: ReadonlyArray<MenuEntry>): ReadonlyArray<KitMen
 		}
 	})
 
-
 /** What the kit's menu lists while a search is typed: every item a search can find, by its search words. */
 const searchItems = (entries: ReadonlyArray<MenuEntry>): ReadonlyArray<KitMenuItem> =>
 	searchEntries(entries).flatMap(({ entry, label }): ReadonlyArray<KitMenuItem> =>
 		entry._tag === "Radio"
-			? entry.options.map((o) => ({ value: radioValue(entry.group, o.value), label: label(o.label), disabled: o.disabled === true, checked: o.value === entry.value }))
+			? entry.options.map((o) => ({
+					value: radioValue(entry.group, o.value),
+					label: label(o.label),
+					disabled: o.disabled === true,
+					checked: o.value === entry.value,
+				}))
 			: itemsOf([entry]).map((item) => ({ ...item, label: label() })),
 	)
 
 const styles = stylex.create({
-	chevron: { width: 12, height: 12, flexShrink: 0, marginInlineEnd: `calc(-1 * ${space.xxs})`, color: color.faint },
+	chevron: {
+		width: 12,
+		height: 12,
+		flexShrink: 0,
+		marginInlineEnd: `calc(-1 * ${space.xxs})`,
+		color: color.faint,
+	},
 	// an icon-only trigger that opens more of what the button beside it does: Send ▾
 	chevronIcon: { width: 14, height: 14, flexShrink: 0 },
-	markIcon: { width: icon.size, height: icon.size, flexShrink: 0, fill: "none", stroke: "currentColor", strokeWidth: `calc(${icon.stroke} * 1.5)`, strokeLinecap: "round", strokeLinejoin: "round" },
+	markIcon: {
+		width: icon.size,
+		height: icon.size,
+		flexShrink: 0,
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: `calc(${icon.stroke} * 1.5)`,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
 	triggerOpen: { backgroundColor: color.hover },
 	// a quiet trigger (`quiet`): dim at rest, the text colour once it's pointed at, focused or open
 	triggerQuiet: { color: { default: color.muted, ":hover": color.fg, ":focus-visible": color.fg } },
@@ -74,7 +138,14 @@ const styles = stylex.create({
 	// a menu button with words is a full touch target on a phone
 	touchTarget: { minHeight: { default: null, "@media (pointer: coarse)": density.control } },
 	// a chip's height (24px) by pointer, a control's by touch
-	xs: { height: { default: density.chip, "@media (pointer: coarse)": density.control }, minWidth: { default: density.chip, "@media (pointer: coarse)": density.control }, paddingInline: 0, borderRadius: corner.tag, fontSize: font.sm, color: color.faint },
+	xs: {
+		height: { default: density.chip, "@media (pointer: coarse)": density.control },
+		minWidth: { default: density.chip, "@media (pointer: coarse)": density.control },
+		paddingInline: 0,
+		borderRadius: corner.tag,
+		fontSize: font.sm,
+		color: color.faint,
+	},
 	// the browser's popover box, reset: the popup inside carries the look
 	positioner: {
 		margin: 0,
@@ -109,7 +180,14 @@ const styles = stylex.create({
 		borderWidth: 0,
 		backgroundColor: color.line,
 	},
-	label: { paddingInline: space.md, paddingTop: space.sm, paddingBottom: space.xs, fontSize: font.meta, fontWeight: weight.medium, color: color.muted },
+	label: {
+		paddingInline: space.md,
+		paddingTop: space.sm,
+		paddingBottom: space.xs,
+		fontSize: font.meta,
+		fontWeight: weight.medium,
+		color: color.muted,
+	},
 	entry: {
 		boxSizing: "border-box",
 		display: "flex",
@@ -121,7 +199,11 @@ const styles = stylex.create({
 		paddingInline: space.md,
 		borderWidth: 0,
 		borderRadius: `calc(${corner.control} - 2px)`,
-		backgroundColor: { default: "transparent", ":is([data-highlighted])": color.hover, ":is([data-popup-open])": color.hover },
+		backgroundColor: {
+			default: "transparent",
+			":is([data-highlighted])": color.hover,
+			":is([data-popup-open])": color.hover,
+		},
 		color: color.fg,
 		fontFamily: "inherit",
 		fontSize: font.sm,
@@ -132,21 +214,67 @@ const styles = stylex.create({
 		userSelect: "none",
 	},
 	danger: { color: color.danger },
-	gutter: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, flexShrink: 0, color: color.fg },
+	gutter: {
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
+		width: 16,
+		flexShrink: 0,
+		color: color.fg,
+	},
 	// a row's mark: a status ring, a face; the label after it says what it is
-	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, flexShrink: 0 },
-	entryLabel: { flexGrow: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	glyph: {
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
+		width: 16,
+		flexShrink: 0,
+	},
+	entryLabel: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	// a row with a description grows to two lines
-	entryTall: { height: "auto", minHeight: density.control, alignItems: "flex-start", paddingBlock: space.sm },
+	entryTall: {
+		height: "auto",
+		minHeight: density.control,
+		alignItems: "flex-start",
+		paddingBlock: space.sm,
+	},
 	entryText: { display: "flex", flexDirection: "column", gap: 1, flexGrow: 1, minWidth: 0 },
-	description: { color: color.muted, fontSize: font.sm, lineHeight: leading.label, whiteSpace: "normal" },
-	shortcut: { flexShrink: 0, color: color.faint, fontFamily: "inherit", fontSize: font.xs, letterSpacing: tracking.caps },
+	description: {
+		color: color.muted,
+		fontSize: font.sm,
+		lineHeight: leading.label,
+		whiteSpace: "normal",
+	},
+	shortcut: {
+		flexShrink: 0,
+		color: color.faint,
+		fontFamily: "inherit",
+		fontSize: font.xs,
+		letterSpacing: tracking.caps,
+	},
 	more: { flexShrink: 0, color: color.faint, fontSize: font.base, lineHeight: leading.solid },
 	mark: { width: 12, height: 12 },
-	stroke: { fill: "none", stroke: "currentColor", strokeWidth: `calc(${icon.stroke} * 1.75 / 1.5)`, strokeLinecap: "round", strokeLinejoin: "round" },
+	stroke: {
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: `calc(${icon.stroke} * 1.75 / 1.5)`,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
 	dot: { width: 6, height: 6, borderRadius: corner.pill, backgroundColor: "currentColor" },
 	// a preview: drawn in place, at rest
-	still: { transitionProperty: "none", width: "max-content", maxHeight: "none", overflowY: "visible" },
+	still: {
+		transitionProperty: "none",
+		width: "max-content",
+		maxHeight: "none",
+		overflowY: "visible",
+	},
 	stillEntry: { cursor: "default" },
 	// the search field, edge to edge across the top of the popup
 	search: {
@@ -206,32 +334,37 @@ const ignoreRestingPointer = (view: Window) => {
 		else event.stopPropagation()
 	}
 	// the window hears the capture phase before the document, where the host hands items their handlers
-	for (const type of ["pointerenter", "pointerleave", "mouseenter", "mouseleave"] as const) view.addEventListener(type, drop, { capture: true })
+	for (const type of ["pointerenter", "pointerleave", "mouseenter", "mouseleave"] as const)
+		view.addEventListener(type, drop, { capture: true })
 }
 if (typeof window !== "undefined") ignoreRestingPointer(window)
 
 /** Whether any row needs the indicator column, so every label lines up with it. */
-const checkable = (entries: ReadonlyArray<MenuEntry>) => entries.some((e) => e._tag === "Checkbox" || e._tag === "Radio")
+const checkable = (entries: ReadonlyArray<MenuEntry>) =>
+	entries.some((e) => e._tag === "Checkbox" || e._tag === "Radio")
 
 type KitMenuParts<M> = Parameters<Parameters<typeof KitMenu<M>>[1]["view"]>[0]
 
 const Tick = <M>(h: Html.H<M>) =>
-	h.svg.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.mark) }).children(
-		h.path.attrs({ d: "M2.25 6.25l2.5 2.5 5-5.5", ...sx(styles.stroke) }),
-	)
+	h.svg
+		.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.mark) })
+		.children(h.path.attrs({ d: "M2.25 6.25l2.5 2.5 5-5.5", ...sx(styles.stroke) }))
 
 /** A row's mark, hidden from assistive technology: its label says the same. */
 const GlyphMark = <M>(h: Html.H<M>, glyph: Glyph | undefined) =>
-	glyph !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.glyph) }).children(GlyphView(h, glyph, 16))
+	glyph !== undefined &&
+	h.span.attrs({ "aria-hidden": "true", ...sx(styles.glyph) }).children(GlyphView(h, glyph, 16))
 
 /** A row's label, with its description under it when it has one. */
 const EntryLabel = <M>(h: Html.H<M>, label: string, description: string | undefined) =>
 	description === undefined
 		? h.span.attrs(sx(styles.entryLabel)).children(label)
-		: h.span.attrs(sx(styles.entryText)).children(
-			h.span.attrs(sx(styles.entryLabel)).children(label),
-			h.span.attrs(sx(styles.description)).children(description),
-		)
+		: h.span
+				.attrs(sx(styles.entryText))
+				.children(
+					h.span.attrs(sx(styles.entryLabel)).children(label),
+					h.span.attrs(sx(styles.description)).children(description),
+				)
 
 /** The rows of one menu, drawn with that menu's parts. */
 const Rows = <M>(
@@ -242,33 +375,59 @@ const Rows = <M>(
 	submenu?: (entry: typeof MenuSubmenu.Type) => ReturnType<typeof KitMenu<M>>,
 ) => {
 	const shortcut = (keys: string | undefined) =>
-		keys !== undefined && h.kbd.attrs({ "aria-hidden": "true", dir: "ltr", ...sx(styles.shortcut) }).children(formatKeys(keys))
+		keys !== undefined &&
+		h.kbd
+			.attrs({ "aria-hidden": "true", dir: "ltr", ...sx(styles.shortcut) })
+			.children(formatKeys(keys))
 	const blank = gutter && h.span.attrs({ "aria-hidden": "true", ...sx(styles.gutter) })
 	return (entries as ReadonlyArray<MenuEntry>).map((entry, index) => {
 		switch (entry._tag) {
 			case "Separator":
 				return menu.separator(h.div.key(`separator-${index}`)).attrs(sx(styles.separator))
 			case "Label":
-				return h.div.key(`label-${index}`).attrs({ role: "presentation", ...sx(styles.label) }).children(entry.label)
+				return h.div
+					.key(`label-${index}`)
+					.attrs({ role: "presentation", ...sx(styles.label) })
+					.children(entry.label)
 			case "Item":
 				return menu
 					.item({ element: h.div, value: entry.value })
 					.attrs({
-						"aria-keyshortcuts": entry.shortcut === undefined ? undefined : ariaShortcut(entry.shortcut),
-						...sx(motionStyles.highlightFade, styles.entry, entry.description !== undefined && styles.entryTall, entry.tone === "danger" && styles.danger),
+						"aria-keyshortcuts":
+							entry.shortcut === undefined ? undefined : ariaShortcut(entry.shortcut),
+						...sx(
+							motionStyles.highlightFade,
+							styles.entry,
+							entry.description !== undefined && styles.entryTall,
+							entry.tone === "danger" && styles.danger,
+						),
 					})
-					.children(blank, GlyphMark(h, entry.glyph), EntryLabel(h, entry.label, entry.description), shortcut(entry.shortcut))
+					.children(
+						blank,
+						GlyphMark(h, entry.glyph),
+						EntryLabel(h, entry.label, entry.description),
+						shortcut(entry.shortcut),
+					)
 			case "Checkbox":
 				return menu
 					.checkboxItem({ element: h.div, value: entry.value })
 					.attrs({
-						"aria-keyshortcuts": entry.shortcut === undefined ? undefined : ariaShortcut(entry.shortcut),
-						...sx(motionStyles.highlightFade, styles.entry, entry.description !== undefined && styles.entryTall),
+						"aria-keyshortcuts":
+							entry.shortcut === undefined ? undefined : ariaShortcut(entry.shortcut),
+						...sx(
+							motionStyles.highlightFade,
+							styles.entry,
+							entry.description !== undefined && styles.entryTall,
+						),
 					})
 					.children(
-						h.span.attrs({ "aria-hidden": "true", ...sx(styles.gutter) }).children(
-							menu.checkboxItemIndicator({ element: h.span, value: entry.value })?.children(Tick(h)),
-						),
+						h.span
+							.attrs({ "aria-hidden": "true", ...sx(styles.gutter) })
+							.children(
+								menu
+									.checkboxItemIndicator({ element: h.span, value: entry.value })
+									?.children(Tick(h)),
+							),
 						GlyphMark(h, entry.glyph),
 						EntryLabel(h, entry.label, entry.description),
 						shortcut(entry.shortcut),
@@ -284,11 +443,19 @@ const Rows = <M>(
 							const value = radioValue(entry.group, option.value)
 							return menu
 								.radioItem({ element: h.div, value })
-								.attrs(sx(motionStyles.highlightFade, styles.entry, option.description !== undefined && styles.entryTall))
-								.children(
-									h.span.attrs({ "aria-hidden": "true", ...sx(styles.gutter) }).children(
-										menu.radioItemIndicator({ element: h.span, value })?.attrs(sx(styles.dot)),
+								.attrs(
+									sx(
+										motionStyles.highlightFade,
+										styles.entry,
+										option.description !== undefined && styles.entryTall,
 									),
+								)
+								.children(
+									h.span
+										.attrs({ "aria-hidden": "true", ...sx(styles.gutter) })
+										.children(
+											menu.radioItemIndicator({ element: h.span, value })?.attrs(sx(styles.dot)),
+										),
 									GlyphMark(h, option.glyph),
 									EntryLabel(h, option.label, option.description),
 									shortcut(option.shortcut),
@@ -317,10 +484,21 @@ export interface MenuRowsOptions<M> {
  * Every row of a menu, submenus included, drawn with a kit menu's parts. Menu draws its popup with
  * it, and so does anything else that opens the same entries: a context menu.
  */
-export const menuRows = <M>(h: Html.H<M>, menu: KitMenuParts<M>, entries: ReadonlyArray<MenuEntry>, options: MenuRowsOptions<M>) => {
+export const menuRows = <M>(
+	h: Html.H<M>,
+	menu: KitMenuParts<M>,
+	entries: ReadonlyArray<MenuEntry>,
+	options: MenuRowsOptions<M>,
+) => {
 	const gutter = checkable(entries)
 	const onEmit = {
-		Picked: ({ value, checked }: { readonly value: string; readonly checked?: boolean | undefined }) => options.pick(value, checked),
+		Picked: ({
+			value,
+			checked,
+		}: {
+			readonly value: string
+			readonly checked?: boolean | undefined
+		}) => options.pick(value, checked),
 		Highlighted: () => undefined,
 		RequestedQuery: () => undefined,
 		Settled: () => undefined,
@@ -338,7 +516,11 @@ export const menuRows = <M>(h: Html.H<M>, menu: KitMenuParts<M>, entries: Readon
 			onEmit: {
 				...onEmit,
 				RequestedOpen: () => options.openSubmenu(entry.value),
-				RequestedClose: ({ reason }) => options.closeSubmenu(entry.value, reason === "item-press" || reason === "outside-press" ? "menu" : "submenu"),
+				RequestedClose: ({ reason }) =>
+					options.closeSubmenu(
+						entry.value,
+						reason === "item-press" || reason === "outside-press" ? "menu" : "submenu",
+					),
 			},
 			view: (submenu) =>
 				h.div.key(`submenu-${entry.value}`).children(
@@ -349,8 +531,13 @@ export const menuRows = <M>(h: Html.H<M>, menu: KitMenuParts<M>, entries: Readon
 							gutter && h.span.attrs({ "aria-hidden": "true", ...sx(styles.gutter) }),
 							GlyphMark(h, entry.glyph),
 							h.span.attrs(sx(styles.entryLabel)).children(entry.label),
-							entry.shortcut !== undefined && h.kbd.attrs({ "aria-hidden": "true", dir: "ltr", ...sx(styles.shortcut) }).children(formatKeys(entry.shortcut)),
-							h.span.attrs({ "aria-hidden": "true", ...sx(styles.more, mirrorInRtl) }).children("›"),
+							entry.shortcut !== undefined &&
+								h.kbd
+									.attrs({ "aria-hidden": "true", dir: "ltr", ...sx(styles.shortcut) })
+									.children(formatKeys(entry.shortcut)),
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.more, mirrorInRtl) })
+								.children("›"),
 						),
 					submenu
 						.positioner(h.div)
@@ -359,7 +546,11 @@ export const menuRows = <M>(h: Html.H<M>, menu: KitMenuParts<M>, entries: Readon
 							submenu
 								.popup(h.div)
 								.attrs(sx(motionStyles.popup, styles.popup))
-								.children(...(submenu.mounted || options.submenu === entry.value ? Rows(h, submenu, entry.entries, checkable(entry.entries)) : [])),
+								.children(
+									...(submenu.mounted || options.submenu === entry.value
+										? Rows(h, submenu, entry.entries, checkable(entry.entries))
+										: []),
+								),
 						),
 				),
 		}),
@@ -376,7 +567,10 @@ export const menuTriggerStyle = { quiet: styles.triggerQuiet, open: styles.trigg
 export const ariaShortcut = (keys: string) =>
 	formatKeys(keys, { mac: false })
 		.split("+")
-		.map((key) => ({ Ctrl: "Control", "⌘": "Meta", Win: "Meta", Esc: "Escape", "↵": "Enter" })[key] ?? key)
+		.map(
+			(key) =>
+				({ Ctrl: "Control", "⌘": "Meta", Win: "Meta", Esc: "Escape", "↵": "Enter" })[key] ?? key,
+		)
 		.join("+")
 
 /**
@@ -387,10 +581,16 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 	view: (h, model) => {
 		const props = h.props
 		const events = {
-			Picked: ({ value, checked }: { readonly value: string; readonly checked?: boolean | undefined }) =>
-				MenuMessage.PickedMenuItem({ value, checked }),
+			Picked: ({
+				value,
+				checked,
+			}: {
+				readonly value: string
+				readonly checked?: boolean | undefined
+			}) => MenuMessage.PickedMenuItem({ value, checked }),
 			Highlighted: () => undefined,
-			RequestedQuery: ({ query }: { readonly query: string }) => (props.search === undefined ? undefined : MenuMessage.TypedMenuQuery({ query })),
+			RequestedQuery: ({ query }: { readonly query: string }) =>
+				props.search === undefined ? undefined : MenuMessage.TypedMenuQuery({ query }),
 			Settled: () => undefined,
 		}
 		// with a search typed, one flat list of what it finds
@@ -407,7 +607,15 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 				align: props.align ?? "start",
 				sideOffset: 4,
 				// beside the button it stays beside it: it slides along to fit, never over the button's row
-				...(props.side === "inline-start" ? { collisionAvoidance: { side: "none", align: "shift", fallbackAxisSide: "none" } as const } : {}),
+				...(props.side === "inline-start"
+					? {
+							collisionAvoidance: {
+								side: "none",
+								align: "shift",
+								fallbackAxisSide: "none",
+							} as const,
+						}
+					: {}),
 			},
 			onEmit: {
 				...events,
@@ -436,16 +644,45 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 						})
 						.children(
 							...(props.iconOnly === true
-								? [props.icon === "chevron"
-									? h.svg.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.chevronIcon) }).children(h.path.attrs({ d: "M3 4.75l3 3 3-3", ...sx(styles.stroke) }))
-									: props.icon === "grip"
-										? Grip(h, styles.chevronIcon)
-										: props.icon === "sliders"
-											? h.svg.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.markIcon) }).children(h.path.attrs({ d: slidersMark }))
-											: props.icon !== undefined && props.icon in iconPaths
-												? h.svg.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.markIcon) }).children(h.path.attrs({ d: iconPaths[props.icon as keyof typeof iconPaths] }))
-												: h.span.attrs({ "aria-hidden": "true" }).children(props.icon ?? "⋯")]
-								: [props.label, h.svg.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.chevron) }).children(h.path.attrs({ d: "M3 4.75l3 3 3-3", ...sx(styles.stroke) }))]),
+								? [
+										props.icon === "chevron"
+											? h.svg
+													.attrs({
+														viewBox: "0 0 12 12",
+														"aria-hidden": "true",
+														...sx(styles.chevronIcon),
+													})
+													.children(h.path.attrs({ d: "M3 4.75l3 3 3-3", ...sx(styles.stroke) }))
+											: props.icon === "grip"
+												? Grip(h, styles.chevronIcon)
+												: props.icon === "sliders"
+													? h.svg
+															.attrs({
+																viewBox: "0 0 24 24",
+																"aria-hidden": "true",
+																...sx(styles.markIcon),
+															})
+															.children(h.path.attrs({ d: slidersMark }))
+													: props.icon !== undefined && props.icon in iconPaths
+														? h.svg
+																.attrs({
+																	viewBox: "0 0 24 24",
+																	"aria-hidden": "true",
+																	...sx(styles.markIcon),
+																})
+																.children(
+																	h.path.attrs({
+																		d: iconPaths[props.icon as keyof typeof iconPaths],
+																	}),
+																)
+														: h.span.attrs({ "aria-hidden": "true" }).children(props.icon ?? "⋯"),
+									]
+								: [
+										props.label,
+										h.svg
+											.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.chevron) })
+											.children(h.path.attrs({ d: "M3 4.75l3 3 3-3", ...sx(styles.stroke) })),
+									]),
 						),
 					menu
 						.positioner(h.div)
@@ -460,11 +697,18 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 										// right after opening reaches the menu
 										const rows =
 											found !== null
-												? [...Rows(h, menu, found, checkable(found)), menu.empty(h.div)?.attrs(sx(styles.empty)).children(props.search?.empty)]
+												? [
+														...Rows(h, menu, found, checkable(found)),
+														menu
+															.empty(h.div)
+															?.attrs(sx(styles.empty))
+															.children(props.search?.empty),
+													]
 												: menu.mounted || model.open
 													? menuRows(h, menu, props.entries, {
 															submenu: model.submenu,
-															pick: (value, checked) => MenuMessage.PickedMenuItem({ value, checked }),
+															pick: (value, checked) =>
+																MenuMessage.PickedMenuItem({ value, checked }),
 															openSubmenu: (value) => MenuMessage.RequestedOpenSubmenu({ value }),
 															closeSubmenu: (value) => MenuMessage.RequestedCloseSubmenu({ value }),
 														})
@@ -472,7 +716,15 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 										return props.search === undefined
 											? rows
 											: [
-													menu.input(h.input).attrs({ placeholder: props.search.placeholder, "aria-label": props.search.placeholder, autocomplete: "off", spellcheck: "false", ...sx(styles.search) }),
+													menu
+														.input(h.input)
+														.attrs({
+															placeholder: props.search.placeholder,
+															"aria-label": props.search.placeholder,
+															autocomplete: "off",
+															spellcheck: "false",
+															...sx(styles.search),
+														}),
 													menu.list(h.div).children(...rows),
 												]
 									})(),
@@ -499,10 +751,18 @@ export const MenuPreview = <M>(
 ) => {
 	const gutter = checkable(options.entries)
 	const blank = () => gutter && h.span.attrs(sx(styles.gutter))
-	const shortcut = (keys: string | undefined) => keys !== undefined && h.kbd.attrs({ dir: "ltr", ...sx(styles.shortcut) }).children(formatKeys(keys))
-	const highlight = (value: string) => (value === options.highlighted ? { "data-highlighted": "" } : {})
+	const shortcut = (keys: string | undefined) =>
+		keys !== undefined &&
+		h.kbd.attrs({ dir: "ltr", ...sx(styles.shortcut) }).children(formatKeys(keys))
+	const highlight = (value: string) =>
+		value === options.highlighted ? { "data-highlighted": "" } : {}
 	return h.div
-		.attrs({ "aria-hidden": "true", inert: "", "data-still": "", ...sx(motionStyles.popup, styles.popup, styles.still) })
+		.attrs({
+			"aria-hidden": "true",
+			inert: "",
+			"data-still": "",
+			...sx(motionStyles.popup, styles.popup, styles.still),
+		})
 		.children(
 			...options.entries.flatMap((entry, index) => {
 				switch (entry._tag) {
@@ -517,15 +777,27 @@ export const MenuPreview = <M>(
 								.attrs({
 									...highlight(entry.value),
 									...(entry.disabled === true ? { "data-disabled": "" } : {}),
-									...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry, entry.tone === "danger" && styles.danger),
+									...sx(
+										motionStyles.highlightFade,
+										styles.entry,
+										styles.stillEntry,
+										entry.tone === "danger" && styles.danger,
+									),
 								})
-								.children(blank(), h.span.attrs(sx(styles.entryLabel)).children(entry.label), shortcut(entry.shortcut)),
+								.children(
+									blank(),
+									h.span.attrs(sx(styles.entryLabel)).children(entry.label),
+									shortcut(entry.shortcut),
+								),
 						]
 					case "Checkbox":
 						return [
 							h.div
 								.key(entry.value)
-								.attrs({ ...highlight(entry.value), ...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry) })
+								.attrs({
+									...highlight(entry.value),
+									...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
+								})
 								.children(
 									h.span.attrs(sx(styles.gutter)).children(entry.checked && Tick(h)),
 									h.span.attrs(sx(styles.entryLabel)).children(entry.label),
@@ -534,13 +806,22 @@ export const MenuPreview = <M>(
 						]
 					case "Radio":
 						return [
-							entry.label !== undefined && h.div.key(`radio-label-${entry.group}`).attrs(sx(styles.label)).children(entry.label),
+							entry.label !== undefined &&
+								h.div
+									.key(`radio-label-${entry.group}`)
+									.attrs(sx(styles.label))
+									.children(entry.label),
 							...entry.options.map((option) =>
 								h.div
 									.key(`radio-${entry.group}-${option.value}`)
-									.attrs({ ...highlight(option.value), ...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry) })
+									.attrs({
+										...highlight(option.value),
+										...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
+									})
 									.children(
-										h.span.attrs(sx(styles.gutter)).children(option.value === entry.value && h.span.attrs(sx(styles.dot))),
+										h.span
+											.attrs(sx(styles.gutter))
+											.children(option.value === entry.value && h.span.attrs(sx(styles.dot))),
 										h.span.attrs(sx(styles.entryLabel)).children(option.label),
 									),
 							),
@@ -549,7 +830,10 @@ export const MenuPreview = <M>(
 						return [
 							h.div
 								.key(entry.value)
-								.attrs({ ...highlight(entry.value), ...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry) })
+								.attrs({
+									...highlight(entry.value),
+									...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
+								})
 								.children(
 									blank(),
 									h.span.attrs(sx(styles.entryLabel)).children(entry.label),

@@ -30,7 +30,9 @@ export interface Tool {
 
 /** Whether this page can offer tools to a browser agent: WebMCP is present and the context is secure. */
 export const available = (): boolean =>
-	typeof document !== "undefined" && "modelContext" in document && document.modelContext !== undefined
+	typeof document !== "undefined" &&
+	"modelContext" in document &&
+	document.modelContext !== undefined
 
 /**
  * Runs one of the page's registered tools as a browser agent would (getTools, then executeTool),

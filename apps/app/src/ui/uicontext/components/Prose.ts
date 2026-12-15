@@ -11,7 +11,13 @@ import { color, font, motion, space, corner, elevation } from "./tokens.stylex.t
 
 const styles = stylex.create({
 	// isolated: what a link in it lifts over its neighbours for a finger stays inside the text
-	prose: { isolation: "isolate", color: color.fg, fontSize: font.base, lineHeight: 1.6, overflowWrap: "anywhere" },
+	prose: {
+		isolation: "isolate",
+		color: color.fg,
+		fontSize: font.base,
+		lineHeight: 1.6,
+		overflowWrap: "anywhere",
+	},
 	// the rhythm between blocks is a gap, not margins, so a page's own margin reset can't erase it
 	flow: { display: "flex", flexDirection: "column", gap: "0.7em" },
 	// a comfortable line: about 65 characters, however wide the column
@@ -63,13 +69,43 @@ const styles = stylex.create({
 	heading1: { fontSize: "1.3em" },
 	heading2: { fontSize: "1.15em" },
 	heading4: { fontSize: "1em" },
-	list: { margin: 0, paddingInlineStart: space.xxl, display: "flex", flexDirection: "column", gap: "0.25em" },
+	list: {
+		margin: 0,
+		paddingInlineStart: space.xxl,
+		display: "flex",
+		flexDirection: "column",
+		gap: "0.25em",
+	},
 	listItem: { paddingInlineStart: space.xxs, "::marker": { color: color.faint } },
-	rule: { width: "100%", margin: 0, borderWidth: 0, borderTopWidth: 1, borderTopStyle: "solid", borderTopColor: color.line },
-	image: { display: "block", maxWidth: "100%", height: "auto", borderRadius: corner.control, boxShadow: `0 0 0 1px ${color.line}` },
+	rule: {
+		width: "100%",
+		margin: 0,
+		borderWidth: 0,
+		borderTopWidth: 1,
+		borderTopStyle: "solid",
+		borderTopColor: color.line,
+	},
+	image: {
+		display: "block",
+		maxWidth: "100%",
+		height: "auto",
+		borderRadius: corner.control,
+		boxShadow: `0 0 0 1px ${color.line}`,
+	},
 	// a wide table scrolls inside its own frame instead of widening the page
-	tableFrame: { maxWidth: "100%", overflowX: "auto", borderRadius: corner.control, boxShadow: `inset 0 0 0 1px ${color.line}` },
-	table: { width: "100%", borderCollapse: "collapse", fontSize: "0.93em", fontVariantNumeric: "tabular-nums", overflowWrap: "normal" },
+	tableFrame: {
+		maxWidth: "100%",
+		overflowX: "auto",
+		borderRadius: corner.control,
+		boxShadow: `inset 0 0 0 1px ${color.line}`,
+	},
+	table: {
+		width: "100%",
+		borderCollapse: "collapse",
+		fontSize: "0.93em",
+		fontVariantNumeric: "tabular-nums",
+		overflowWrap: "normal",
+	},
 	cell: {
 		paddingBlock: space.sm,
 		paddingInline: space.lg,
@@ -80,7 +116,12 @@ const styles = stylex.create({
 		verticalAlign: "top",
 		minWidth: 80,
 	},
-	headCell: { backgroundColor: color.raised, color: color.muted, fontWeight: 600, whiteSpace: "nowrap" },
+	headCell: {
+		backgroundColor: color.raised,
+		color: color.muted,
+		fontWeight: 600,
+		whiteSpace: "nowrap",
+	},
 	alignLeft: { textAlign: "start" },
 	alignCenter: { textAlign: "center" },
 	alignRight: { textAlign: "end" },
@@ -116,14 +157,35 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 	// every level is an h3, so text from people and agents never outranks the page's own headings
 	Heading: (h, heading, content) =>
 		h.h3
-			.attrs({ dir: "auto", ...sx(styles.heading, heading.level === 1 && styles.heading1, heading.level === 2 && styles.heading2, heading.level >= 4 && styles.heading4) })
+			.attrs({
+				dir: "auto",
+				...sx(
+					styles.heading,
+					heading.level === 1 && styles.heading1,
+					heading.level === 2 && styles.heading2,
+					heading.level >= 4 && styles.heading4,
+				),
+			})
 			.children(...content),
 	InlineCode: (h, code) => h.code.attrs(sx(styles.code)).children(code.value),
 	CodeBlock: (h, block) =>
 		h.pre
 			// it scrolls sideways, so it takes focus for the arrow keys, named for what it holds
-			.attrs({ dir: "ltr", tabindex: "0", role: "region", "aria-label": Option.match(block.language, { onNone: () => "Code", onSome: (language) => `${language} code` }), ...sx(styles.pre) })
-			.children(h.code.attrs({ "data-language": Option.getOrUndefined(block.language) }).children(block.value)),
+			.attrs({
+				dir: "ltr",
+				tabindex: "0",
+				role: "region",
+				"aria-label": Option.match(block.language, {
+					onNone: () => "Code",
+					onSome: (language) => `${language} code`,
+				}),
+				...sx(styles.pre),
+			})
+			.children(
+				h.code
+					.attrs({ "data-language": Option.getOrUndefined(block.language) })
+					.children(block.value),
+			),
 	Link: (h, link, content) =>
 		h.a
 			.attrs({ href: link.url, target: "_blank", rel: "noopener noreferrer", ...sx(styles.link) })
@@ -131,10 +193,17 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 	// an ordered list keeps the number it starts from: "3. Deploy" stays 3
 	List: (h, list, items) =>
 		list.isOrdered
-			? h.ol.attrs({ start: Option.getOrUndefined(Option.map(list.startNumber, String)), ...sx(styles.list) }).children(...items)
+			? h.ol
+					.attrs({
+						start: Option.getOrUndefined(Option.map(list.startNumber, String)),
+						...sx(styles.list),
+					})
+					.children(...items)
 			: h.ul.attrs(sx(styles.list)).children(...items),
-	ListItem: (h, _item, blocks) => h.li.attrs({ dir: "auto", ...sx(styles.listItem) }).children(...blocks),
-	Blockquote: (h, _q, content) => h.blockquote.attrs({ dir: "auto", ...sx(styles.quote) }).children(...content),
+	ListItem: (h, _item, blocks) =>
+		h.li.attrs({ dir: "auto", ...sx(styles.listItem) }).children(...blocks),
+	Blockquote: (h, _q, content) =>
+		h.blockquote.attrs({ dir: "auto", ...sx(styles.quote) }).children(...content),
 	ThematicBreak: (h) => h.hr.attrs(sx(styles.rule)),
 	Image: (h, image) =>
 		h.img.attrs({
@@ -148,17 +217,21 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 	Table: (h, _table, head, rows) =>
 		h.div
 			.attrs({ role: "region", "aria-label": "Table", tabindex: "0", ...sx(styles.tableFrame) })
-			.children(h.table.attrs(sx(styles.table)).children(h.thead.children(head), h.tbody.children(...rows))),
-	TableCell: (h, _cell, content, alignment, isHeader) =>
-		(isHeader ? h.th.attrs({ scope: "col" }) : h.td).attrs(
-			sx(
-				styles.cell,
-				isHeader && styles.headCell,
-				alignment === "Left" && styles.alignLeft,
-				alignment === "Center" && styles.alignCenter,
-				alignment === "Right" && styles.alignRight,
+			.children(
+				h.table.attrs(sx(styles.table)).children(h.thead.children(head), h.tbody.children(...rows)),
 			),
-		).children(...content),
+	TableCell: (h, _cell, content, alignment, isHeader) =>
+		(isHeader ? h.th.attrs({ scope: "col" }) : h.td)
+			.attrs(
+				sx(
+					styles.cell,
+					isHeader && styles.headCell,
+					alignment === "Left" && styles.alignLeft,
+					alignment === "Center" && styles.alignCenter,
+					alignment === "Right" && styles.alignRight,
+				),
+			)
+			.children(...content),
 })
 
 // A long conversation renders every message on each streamed token, so parsed documents are kept by
@@ -170,7 +243,8 @@ const PARSED_LIMIT = 400
  * Code as it was typed, a fence not closed yet too, or a link or image to a scheme Markdown refuses
  * (`javascript:`, `data:`), with its words. Code comes first, so such a link in it is left alone.
  */
-const CODE_OR_REFUSED_LINK = /(^ {0,3}(```+|~~~+)[\s\S]*?(?:^ {0,3}\2|$(?![\s\S]))|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\3(?!`))|!?\[([^\]]*)\]\(\s*<?(?!(?:https?|mailto|tel):)[a-z][a-z0-9+.-]*:(?:[^()\s>]|\([^()\s]*\))*>?(?:\s+"[^"]*")?\s*\)/gimu
+const CODE_OR_REFUSED_LINK =
+	/(^ {0,3}(```+|~~~+)[\s\S]*?(?:^ {0,3}\2|$(?![\s\S]))|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\3(?!`))|!?\[([^\]]*)\]\(\s*<?(?!(?:https?|mailto|tel):)[a-z][a-z0-9+.-]*:(?:[^()\s>]|\([^()\s]*\))*>?(?:\s+"[^"]*")?\s*\)/gimu
 
 /**
  * The text as a document, with every word kept. What the parser can't read (raw HTML, a reference
@@ -181,7 +255,10 @@ const CODE_OR_REFUSED_LINK = /(^ {0,3}(```+|~~~+)[\s\S]*?(?:^ {0,3}\2|$(?![\s\S]
 const parse = (text: string): Markdown.Document => {
 	const known = parsed.get(text)
 	if (known !== undefined) return known
-	const safe = text.replaceAll(CODE_OR_REFUSED_LINK, (_, code?: string, _fence?: string, _tick?: string, words?: string) => code ?? words ?? "")
+	const safe = text.replaceAll(
+		CODE_OR_REFUSED_LINK,
+		(_, code?: string, _fence?: string, _tick?: string, words?: string) => code ?? words ?? "",
+	)
 	const { document } = MarkdownParser.parseMarkdownLenient(safe, { islands: {}, inlineIslands: {} })
 	if (parsed.size >= PARSED_LIMIT) parsed.delete(parsed.keys().next().value!)
 	parsed.set(text, document)
@@ -195,4 +272,8 @@ const parse = (text: string): Markdown.Document => {
 export const Prose = <M, R = never>(h: Html.H<M>, text: string, options: ProseOptions<M, R> = {}) =>
 	h.div
 		.attrs(sx(styles.prose, styles.flow, options.style))
-		.children(...Markdown.viewBlocks<M, R>(h, parse(text), { views: { ...proseViews<M, R>(), ...options.views } }))
+		.children(
+			...Markdown.viewBlocks<M, R>(h, parse(text), {
+				views: { ...proseViews<M, R>(), ...options.views },
+			}),
+		)

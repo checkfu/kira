@@ -128,7 +128,10 @@ export const SignedInMember = /* @__PURE__ */ Schema.Struct({
 })
 export type SignedInMember = typeof SignedInMember.Type
 
-export const MeResult = /* @__PURE__ */ Schema.Struct({ claimed: Schema.Boolean, member: Schema.NullOr(SignedInMember) })
+export const MeResult = /* @__PURE__ */ Schema.Struct({
+	claimed: Schema.Boolean,
+	member: Schema.NullOr(SignedInMember),
+})
 export type MeResult = typeof MeResult.Type
 
 /** Who is signed in (from the session cookie), and whether the deployment has an owner yet. */
@@ -158,7 +161,10 @@ export class SignOut extends Command.Service<SignOut>()("session/SignOut", {
 		Effect.gen(function* () {
 			const http = yield* HttpClient.HttpClient
 			const paths = yield* AuthPaths
-			return () => http.execute(HttpClientRequest.post(paths.signOut)).pipe(Effect.ignore, Effect.as(Component.noop))
+			return () =>
+				http
+					.execute(HttpClientRequest.post(paths.signOut))
+					.pipe(Effect.ignore, Effect.as(Component.noop))
 		}),
 	)
 }
@@ -173,7 +179,7 @@ export type Arrival = typeof Arrival.Type
 
 type RouteCode = string | Redacted.Redacted<string>
 
-const protectCode = (code: RouteCode) => typeof code === "string" ? Redacted.make(code) : code
+const protectCode = (code: RouteCode) => (typeof code === "string" ? Redacted.make(code) : code)
 
 /** The arrival a route's claim or invitation link stands for. Accepts raw or already protected route codes. */
 export const arrivalOf = (link: {
@@ -187,7 +193,11 @@ export const arrivalOf = (link: {
 			: { _tag: "SignIn" }
 
 export const InvitationPreview = /* @__PURE__ */ Schema.Union([
-	Schema.Struct({ valid: Schema.Literal(true), email: Schema.NullOr(Schema.String), role: Schema.String }),
+	Schema.Struct({
+		valid: Schema.Literal(true),
+		email: Schema.NullOr(Schema.String),
+		role: Schema.String,
+	}),
 	Schema.Struct({ valid: Schema.Literal(false) }),
 ])
 export type InvitationPreview = typeof InvitationPreview.Type
@@ -195,7 +205,11 @@ export type InvitationPreview = typeof InvitationPreview.Type
 /** What an invitation link offers: the email it was sent to (if any) and the role. */
 export class Invitation extends Query.Service<Invitation>()("session/Invitation", {
 	/** `path`: the screen's own invitation route, over the provided `AuthPaths` */
-	args: { id: Schema.String, code: Schema.Redacted(Schema.String), path: Schema.optional(Schema.String) },
+	args: {
+		id: Schema.String,
+		code: Schema.Redacted(Schema.String),
+		path: Schema.optional(Schema.String),
+	},
 	success: InvitationPreview,
 	staleTime: "5 minutes",
 }) {
@@ -207,7 +221,9 @@ export class Invitation extends Query.Service<Invitation>()("session/Invitation"
 				id === ""
 					? Effect.succeed({ valid: false as const })
 					: http
-							.get(`${path ?? paths.invitation}?id=${encodeURIComponent(id)}&code=${encodeURIComponent(Redacted.value(code))}`)
+							.get(
+								`${path ?? paths.invitation}?id=${encodeURIComponent(id)}&code=${encodeURIComponent(Redacted.value(code))}`,
+							)
 							.pipe(
 								Effect.flatMap(HttpClientResponse.schemaBodyJson(InvitationPreview)),
 								// can't tell: let them try, and the sign-up says what's wrong
@@ -242,26 +258,36 @@ const ErrorBody = /* @__PURE__ */ Schema.Struct({ error: Schema.String })
 /** "Too many attempts. Try again in 5 minutes." from a 429's `Retry-After`, in seconds. */
 export const rateLimitReason = (retryAfter: string | undefined) => {
 	const seconds = Number(retryAfter)
-	if (!Number.isFinite(seconds) || seconds <= 0) return "Too many attempts. Wait a few minutes, then try again."
+	if (!Number.isFinite(seconds) || seconds <= 0)
+		return "Too many attempts. Wait a few minutes, then try again."
 	const minutes = Math.ceil(seconds / 60)
 	return seconds < 60
 		? `Too many attempts. Try again in ${formatCount(Math.ceil(seconds), "second")}.`
 		: `Too many attempts. Try again in ${formatCount(minutes, "minute")}.`
 }
 
-const post = (path: string, body: unknown, ok: typeof AuthMessage.Type = AuthMessage.SucceededAuth()) =>
+const post = (
+	path: string,
+	body: unknown,
+	ok: typeof AuthMessage.Type = AuthMessage.SucceededAuth(),
+) =>
 	Effect.gen(function* () {
 		const http = yield* HttpClient.HttpClient
-		const response = yield* http.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)))
+		const response = yield* http.execute(
+			HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
+		)
 		if (response.status < 300) return ok
-		if (response.status === 429) return AuthMessage.FailedAuth({ reason: rateLimitReason(response.headers["retry-after"]) })
+		if (response.status === 429)
+			return AuthMessage.FailedAuth({ reason: rateLimitReason(response.headers["retry-after"]) })
 		const error = yield* HttpClientResponse.schemaBodyJson(ErrorBody)(response).pipe(
 			Effect.map((e) => e.error),
 			Effect.orElseSucceed(() => "Something went wrong. Try again."),
 		)
 		return AuthMessage.FailedAuth({ reason: error })
 	}).pipe(
-		Effect.orElseSucceed(() => AuthMessage.FailedAuth({ reason: "Can't reach the server. Check your connection." })),
+		Effect.orElseSucceed(() =>
+			AuthMessage.FailedAuth({ reason: "Can't reach the server. Check your connection." }),
+		),
 	)
 
 /** Sign in, or make an account with a claim or invitation link. A success refreshes the session. */
@@ -288,7 +314,12 @@ export class Authenticate extends Command.Service<Authenticate>()("session/Authe
 					arrival._tag === "SignIn"
 						? post(paths.signIn, { email, password: secret })
 						: arrival._tag === "Claim"
-							? post(paths.signUp, { email, name, password: secret, claimCode: Redacted.value(arrival.code) })
+							? post(paths.signUp, {
+									email,
+									name,
+									password: secret,
+									claimCode: Redacted.value(arrival.code),
+								})
 							: post(paths.signUp, {
 									email,
 									name,
@@ -311,9 +342,11 @@ export class SendSignInLink extends Command.Service<SendSignInLink>()("session/S
 			const http = yield* HttpClient.HttpClient
 			const provided = yield* AuthPaths
 			return ({ email, paths }) =>
-				post(resolveAuthPaths(paths, provided).signInLink, { email }, AuthMessage.SucceededSendLink({ email })).pipe(
-					Effect.provideService(HttpClient.HttpClient, http),
-				)
+				post(
+					resolveAuthPaths(paths, provided).signInLink,
+					{ email },
+					AuthMessage.SucceededSendLink({ email }),
+				).pipe(Effect.provideService(HttpClient.HttpClient, http))
 		}),
 	)
 }
@@ -322,19 +355,35 @@ const PasskeyOptions = /* @__PURE__ */ Schema.Struct({
 	challenge: Schema.String,
 	rpId: Schema.optional(Schema.String),
 	timeout: Schema.optional(Schema.Number),
-	allowCredentials: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.Literal("public-key") }))),
+	allowCredentials: Schema.optional(
+		Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.Literal("public-key") })),
+	),
 })
 const fromBase64Url = (text: string) =>
-	Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/").padEnd(Math.ceil(text.length / 4) * 4, "=")), (c) => c.charCodeAt(0))
+	Uint8Array.from(
+		atob(
+			text
+				.replaceAll("-", "+")
+				.replaceAll("_", "/")
+				.padEnd(Math.ceil(text.length / 4) * 4, "="),
+		),
+		(c) => c.charCodeAt(0),
+	)
 const toBase64Url = (buffer: ArrayBuffer) =>
-	btoa(String.fromCharCode(...new Uint8Array(buffer))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "")
+	btoa(String.fromCharCode(...new Uint8Array(buffer)))
+		.replaceAll("+", "-")
+		.replaceAll("/", "_")
+		.replace(/=+$/u, "")
 
 /** Signs in with a passkey: asks the server for a challenge, the device signs it, the server checks it. */
-export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("session/SignInWithPasskey", {
-	args: { paths: Schema.optional(AuthPathOverrides) },
-	success: AuthMessage,
-	invalidates: () => [SessionTag],
-}) {
+export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()(
+	"session/SignInWithPasskey",
+	{
+		args: { paths: Schema.optional(AuthPathOverrides) },
+		success: AuthMessage,
+		invalidates: () => [SessionTag],
+	},
+) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const http = yield* HttpClient.HttpClient
@@ -342,12 +391,24 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("ses
 			return ({ paths }) => {
 				const path = resolveAuthPaths(paths, provided).passkey
 				return Effect.gen(function* () {
-					if (typeof navigator === "undefined" || navigator.credentials === undefined || typeof PublicKeyCredential === "undefined") {
-						return AuthMessage.FailedAuth({ reason: "This browser can't use passkeys. Sign in another way." })
+					if (
+						typeof navigator === "undefined" ||
+						navigator.credentials === undefined ||
+						typeof PublicKeyCredential === "undefined"
+					) {
+						return AuthMessage.FailedAuth({
+							reason: "This browser can't use passkeys. Sign in another way.",
+						})
 					}
 					const offered = yield* http.get(path)
-					if (offered.status === 429) return AuthMessage.FailedAuth({ reason: rateLimitReason(offered.headers["retry-after"]) })
-					if (offered.status >= 300) return AuthMessage.FailedAuth({ reason: "Passkeys aren’t set up for this account. Sign in with your email." })
+					if (offered.status === 429)
+						return AuthMessage.FailedAuth({
+							reason: rateLimitReason(offered.headers["retry-after"]),
+						})
+					if (offered.status >= 300)
+						return AuthMessage.FailedAuth({
+							reason: "Passkeys aren’t set up for this account. Sign in with your email.",
+						})
 					const options = yield* HttpClientResponse.schemaBodyJson(PasskeyOptions)(offered)
 					const credential = yield* Effect.tryPromise(() =>
 						navigator.credentials.get({
@@ -356,11 +417,15 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("ses
 								...(options.rpId === undefined ? {} : { rpId: options.rpId }),
 								...(options.timeout === undefined ? {} : { timeout: options.timeout }),
 								userVerification: "preferred",
-								allowCredentials: (options.allowCredentials ?? []).map((c) => ({ type: c.type, id: fromBase64Url(c.id) })),
+								allowCredentials: (options.allowCredentials ?? []).map((c) => ({
+									type: c.type,
+									id: fromBase64Url(c.id),
+								})),
 							},
 						}),
 					).pipe(Effect.mapError(() => "cancelled" as const))
-					if (!(credential instanceof PublicKeyCredential)) return AuthMessage.FailedAuth({ reason: "No passkey was chosen." })
+					if (!(credential instanceof PublicKeyCredential))
+						return AuthMessage.FailedAuth({ reason: "No passkey was chosen." })
 					const response = credential.response as AuthenticatorAssertionResponse
 					return yield* post(path, {
 						id: credential.id,
@@ -373,7 +438,10 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("ses
 					Effect.catch((error) =>
 						Effect.succeed(
 							AuthMessage.FailedAuth({
-								reason: error === "cancelled" ? "Passkey sign-in was cancelled or timed out. Try again, or use your email." : "Can't reach the server. Check your connection.",
+								reason:
+									error === "cancelled"
+										? "Passkey sign-in was cancelled or timed out. Try again, or use your email."
+										: "Can't reach the server. Check your connection.",
 							}),
 						),
 					),
@@ -385,7 +453,10 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("ses
 }
 
 /** A heading and the line under it. */
-const Words = /* @__PURE__ */ Schema.Struct({ title: Schema.optional(Schema.String), lede: Schema.optional(Schema.String) })
+const Words = /* @__PURE__ */ Schema.Struct({
+	title: Schema.optional(Schema.String),
+	lede: Schema.optional(Schema.String),
+})
 
 /** The screen's words per arrival; each falls back to the neutral default. */
 export const AuthCopy = /* @__PURE__ */ Schema.Struct({
@@ -426,7 +497,9 @@ export const authWords = (props: AuthScreenProps) => {
 		case "Claim":
 			return {
 				title: copy.claim?.title ?? "Claim this workspace",
-				lede: copy.claim?.lede ?? "You're setting up this workspace. The account you make now is its owner.",
+				lede:
+					copy.claim?.lede ??
+					"You're setting up this workspace. The account you make now is its owner.",
 			}
 		case "Join":
 			return {
@@ -438,16 +511,35 @@ export const authWords = (props: AuthScreenProps) => {
 				title: copy.signIn?.title ?? "Log in",
 				lede: props.claimed
 					? (copy.signIn?.lede ?? "Sign in to continue.")
-					: (copy.signIn?.unclaimed ?? "This workspace has no owner yet. Whoever deployed it has a claim link."),
+					: (copy.signIn?.unclaimed ??
+						"This workspace has no owner yet. Whoever deployed it has a claim link."),
 			}
 	}
 }
 
 const styles = stylex.create({
-	screen: { display: "flex", height: "100%", alignItems: "center", justifyContent: "center", backgroundColor: color.app },
-	form: { display: "flex", width: 320, maxWidth: "calc(100% - 32px)", flexDirection: "column", gap: space.xl },
+	screen: {
+		display: "flex",
+		height: "100%",
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: color.app,
+	},
+	form: {
+		display: "flex",
+		width: 320,
+		maxWidth: "calc(100% - 32px)",
+		flexDirection: "column",
+		gap: space.xl,
+	},
 	intro: { display: "flex", flexDirection: "column", gap: space.xs },
-	title: { margin: 0, fontSize: font.xl, fontWeight: weight.semibold, color: color.fg, letterSpacing: "-0.01em" },
+	title: {
+		margin: 0,
+		fontSize: font.xl,
+		fontWeight: weight.semibold,
+		color: color.fg,
+		letterSpacing: "-0.01em",
+	},
 	lede: { margin: 0, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 	full: { width: "100%" },
 	passwordRow: { position: "relative", display: "flex" },
@@ -460,14 +552,25 @@ const styles = stylex.create({
 		paddingInline: space.sm,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		fontFamily: "inherit",
 		fontSize: font.sm,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
-	or: { display: "flex", alignItems: "center", gap: space.md, fontSize: font.sm, color: color.faint, "::before": { content: '""', flexGrow: 1, height: 1, backgroundColor: color.line }, "::after": { content: '""', flexGrow: 1, height: 1, backgroundColor: color.line } },
+	or: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.md,
+		fontSize: font.sm,
+		color: color.faint,
+		"::before": { content: '""', flexGrow: 1, height: 1, backgroundColor: color.line },
+		"::after": { content: '""', flexGrow: 1, height: 1, backgroundColor: color.line },
+	},
 	alt: { display: "flex", flexDirection: "column", gap: space.sm },
 	sent: { display: "flex", flexDirection: "column", gap: space.md },
 	link: {
@@ -490,7 +593,8 @@ const noInvitation = { id: "", code: Redacted.make("") }
 
 /** The invitation route a screen's own paths name, if they name one (directly or by `base`). */
 const invitationPath = (paths: AuthPathOverrides | undefined) =>
-	paths?.invitation ?? (paths?.base === undefined ? undefined : authPathsUnder(paths.base).invitation)
+	paths?.invitation ??
+	(paths?.base === undefined ? undefined : authPathsUnder(paths.base).invitation)
 
 /**
  * Sign-in: sign in, or make an account from the owner's claim link or an invitation. One form with
@@ -531,13 +635,22 @@ export const AuthScreenNoDeps = /* @__PURE__ */ Html.component({
 }).make({
 	// email is null until the person types, so an invitation's email can fill it in
 	init: ($) => ({
-		email: null, name: "", password: "", error: null, showPassword: false, sent: null,
-		mode: ($.props.methods ?? ["password"]).find((m) => m !== "passkey") === "link" ? "link" : "password",
+		email: null,
+		name: "",
+		password: "",
+		error: null,
+		showPassword: false,
+		sent: null,
+		mode:
+			($.props.methods ?? ["password"]).find((m) => m !== "passkey") === "link"
+				? "link"
+				: "password",
 	}),
 	update: {
 		UpdatedEmail: ($, { email }) => $.evolve({ email, error: null }),
 		ChangedName: ($, { name }) => $.evolve({ name, error: null }),
-		ChangedPassword: ($, { password }) => $.evolve({ password: Redacted.value(password), error: null }),
+		ChangedPassword: ($, { password }) =>
+			$.evolve({ password: Redacted.value(password), error: null }),
 		ToggledShowPassword: ($) => $.evolve({ showPassword: (s) => !s }),
 		ClickedUseLink: ($) => $.evolve({ mode: "link", error: null }),
 		ClickedUsePassword: ($) => $.evolve({ mode: "password", error: null }),
@@ -545,22 +658,34 @@ export const AuthScreenNoDeps = /* @__PURE__ */ Html.component({
 		ClickedSendAgain: ($) =>
 			$.model.sent === null
 				? $.model
-				: $.run(SendSignInLink.make({ email: $.model.sent, ...($.props.paths === undefined ? {} : { paths: $.props.paths }) })),
+				: $.run(
+						SendSignInLink.make({
+							email: $.model.sent,
+							...($.props.paths === undefined ? {} : { paths: $.props.paths }),
+						}),
+					),
 		ClickedPasskey: ($) =>
-			$.evolve({ error: null }).run(SignInWithPasskey.make($.props.paths === undefined ? {} : { paths: $.props.paths })),
+			$.evolve({ error: null }).run(
+				SignInWithPasskey.make($.props.paths === undefined ? {} : { paths: $.props.paths }),
+			),
 		SucceededSendLink: ($, { email }) => $.evolve({ sent: email, error: null }),
 		SubmittedForm: ($) =>
 			$.props.arrival._tag === "SignIn" && $.model.mode === "link"
-				? $.run(SendSignInLink.make({ email: $.model.email ?? "", ...($.props.paths === undefined ? {} : { paths: $.props.paths }) }))
+				? $.run(
+						SendSignInLink.make({
+							email: $.model.email ?? "",
+							...($.props.paths === undefined ? {} : { paths: $.props.paths }),
+						}),
+					)
 				: $.run(
-				Authenticate.make({
-					arrival: $.props.arrival,
-					email: $.model.email ?? invitedEmail($.queries.invitation) ?? "",
-					name: $.model.name,
-					password: Redacted.make($.model.password),
-					...($.props.paths === undefined ? {} : { paths: $.props.paths }),
-				}),
-			),
+						Authenticate.make({
+							arrival: $.props.arrival,
+							email: $.model.email ?? invitedEmail($.queries.invitation) ?? "",
+							name: $.model.name,
+							password: Redacted.make($.model.password),
+							...($.props.paths === undefined ? {} : { paths: $.props.paths }),
+						}),
+					),
 		SucceededAuth: ($) => $.evolve({ error: null }),
 		FailedAuth: ($, { reason }) => $.evolve({ error: reason }),
 	},
@@ -568,30 +693,53 @@ export const AuthScreenNoDeps = /* @__PURE__ */ Html.component({
 		const props = h.props
 		const signingUp = props.arrival._tag !== "SignIn"
 		const { title, lede } = authWords(props)
-		const preview = props.arrival._tag === "Join" ? Option.getOrNull(AsyncResult.value(h.queries.invitation)) : null
+		const preview =
+			props.arrival._tag === "Join"
+				? Option.getOrNull(AsyncResult.value(h.queries.invitation))
+				: null
 		const expired = preview !== null && !preview.valid
 		const email = model.email ?? invitedEmail(h.queries.invitation) ?? ""
-		const busy = h.isRunning(Authenticate) || h.isRunning(SendSignInLink) || h.isRunning(SignInWithPasskey)
+		const busy =
+			h.isRunning(Authenticate) || h.isRunning(SendSignInLink) || h.isRunning(SignInWithPasskey)
 		const methods = props.methods ?? ["password"]
 		const byLink = !signingUp && model.mode === "link"
 		const other = !signingUp && methods.includes("password") && methods.includes("link")
 		if (!signingUp && model.sent !== null) {
 			return h.main.attrs(sx(styles.screen)).children(
-				h.div.attrs({ role: "region", "aria-label": t(h, "session.checkYourEmail"), ...sx(styles.form) }).children(
-					h.div.attrs(sx(styles.intro)).children(
-						h.h1.attrs(sx(styles.title)).children(t(h, "session.checkYourEmail")),
-						h.p.attrs({ role: "status", ...sx(styles.lede) }).children(t(h, "session.ifSentHasAn", { sent: model.sent })),
+				h.div
+					.attrs({
+						role: "region",
+						"aria-label": t(h, "session.checkYourEmail"),
+						...sx(styles.form),
+					})
+					.children(
+						h.div
+							.attrs(sx(styles.intro))
+							.children(
+								h.h1.attrs(sx(styles.title)).children(t(h, "session.checkYourEmail")),
+								h.p
+									.attrs({ role: "status", ...sx(styles.lede) })
+									.children(t(h, "session.ifSentHasAn", { sent: model.sent })),
+							),
+						model.error !== null &&
+							h.p.attrs({ role: "alert", ...sx(field.error) }).children(model.error),
+						h.div.attrs(sx(styles.sent)).children(
+							h.button
+								.attrs({
+									type: "button",
+									...sx(...buttonStyle({ emphasis: "outline", style: styles.full })),
+								})
+								.disabled(busy)
+								.on("click", AuthMessage.ClickedSendAgain())
+								.children(
+									ButtonLabel(h, busy, t(h, "session.sendTheLinkAgain"), t(h, "session.sending")),
+								),
+							h.button
+								.attrs({ type: "button", ...sx(styles.link) })
+								.on("click", AuthMessage.ClickedChangeEmail())
+								.children(t(h, "session.useADifferentEmail")),
+						),
 					),
-					model.error !== null && h.p.attrs({ role: "alert", ...sx(field.error) }).children(model.error),
-					h.div.attrs(sx(styles.sent)).children(
-						h.button
-							.attrs({ type: "button", ...sx(...buttonStyle({ emphasis: "outline", style: styles.full })) })
-							.disabled(busy)
-							.on("click", AuthMessage.ClickedSendAgain())
-							.children(ButtonLabel(h, busy, t(h, "session.sendTheLinkAgain"), t(h, "session.sending"))),
-						h.button.attrs({ type: "button", ...sx(styles.link) }).on("click", AuthMessage.ClickedChangeEmail()).children(t(h, "session.useADifferentEmail")),
-					),
-				),
 			)
 		}
 		return h.main.attrs(sx(styles.screen)).children(
@@ -605,56 +753,63 @@ export const AuthScreenNoDeps = /* @__PURE__ */ Html.component({
 							h.h1.attrs(sx(styles.title)).children(title),
 							h.p
 								.attrs(sx(styles.lede))
-								.children(
-									expired ? t(h, "session.thisInvitationLinkHas") : lede,
-								),
+								.children(expired ? t(h, "session.thisInvitationLinkHas") : lede),
 						),
 					signingUp &&
 						h.label.attrs(sx(field.label)).children(
 							t(h, "session.name"),
-								h.input
-									.attrs({ name: "name", autocomplete: "name", required: "", ...sx(field.input) })
-									.value(model.name)
-									.on("input", ({ value }) => AuthMessage.ChangedName({ name: value })),
+							h.input
+								.attrs({ name: "name", autocomplete: "name", required: "", ...sx(field.input) })
+								.value(model.name)
+								.on("input", ({ value }) => AuthMessage.ChangedName({ name: value })),
 						),
 					h.label.attrs(sx(field.label)).children(
 						t(h, "session.email"),
-							h.input
-								.attrs({
-									type: "email",
-									name: "email",
-									autocomplete: "email",
-									placeholder: props.copy?.emailPlaceholder ?? t(h, "session.youCompanyCom"),
-									required: "",
-									...sx(field.input),
-								})
-								.value(email)
-								.on("input", ({ value }) => AuthMessage.UpdatedEmail({ email: value })),
+						h.input
+							.attrs({
+								type: "email",
+								name: "email",
+								autocomplete: "email",
+								placeholder: props.copy?.emailPlaceholder ?? t(h, "session.youCompanyCom"),
+								required: "",
+								...sx(field.input),
+							})
+							.value(email)
+							.on("input", ({ value }) => AuthMessage.UpdatedEmail({ email: value })),
 					),
 					!byLink &&
 						// the show button sits outside the label, so the field is named "Password" alone
 						h.div.attrs(sx(field.label)).children(
-							h.label.attrs({ for: `auth-password-${props.arrival._tag}` }).children(t(h, "session.password")),
-								h.span.attrs(sx(styles.passwordRow)).children(
-									h.input
-										.attrs({
-											id: `auth-password-${props.arrival._tag}`,
-											type: model.showPassword ? "text" : "password",
-											name: "password",
-											autocomplete: signingUp ? "new-password" : "current-password",
-											required: "",
-											minlength: "8",
-											...sx(field.input, styles.passwordInput),
-										})
-										.value(model.password)
-										.on("input", ({ value }) => AuthMessage.ChangedPassword({ password: Redacted.make(value) })),
-									h.button
-										.attrs({ type: "button", "aria-controls": `auth-password-${props.arrival._tag}`, ...sx(styles.show) })
-										.on("click", AuthMessage.ToggledShowPassword())
-										.children(model.showPassword ? t(h, "session.hide") : t(h, "session.show")),
-								),
+							h.label
+								.attrs({ for: `auth-password-${props.arrival._tag}` })
+								.children(t(h, "session.password")),
+							h.span.attrs(sx(styles.passwordRow)).children(
+								h.input
+									.attrs({
+										id: `auth-password-${props.arrival._tag}`,
+										type: model.showPassword ? "text" : "password",
+										name: "password",
+										autocomplete: signingUp ? "new-password" : "current-password",
+										required: "",
+										minlength: "8",
+										...sx(field.input, styles.passwordInput),
+									})
+									.value(model.password)
+									.on("input", ({ value }) =>
+										AuthMessage.ChangedPassword({ password: Redacted.make(value) }),
+									),
+								h.button
+									.attrs({
+										type: "button",
+										"aria-controls": `auth-password-${props.arrival._tag}`,
+										...sx(styles.show),
+									})
+									.on("click", AuthMessage.ToggledShowPassword())
+									.children(model.showPassword ? t(h, "session.hide") : t(h, "session.show")),
+							),
 						),
-					model.error !== null && h.p.attrs({ role: "alert", ...sx(field.error) }).children(model.error),
+					model.error !== null &&
+						h.p.attrs({ role: "alert", ...sx(field.error) }).children(model.error),
 					h.button
 						.attrs({
 							type: "submit",
@@ -667,22 +822,45 @@ export const AuthScreenNoDeps = /* @__PURE__ */ Html.component({
 							),
 						})
 						.disabled(busy || expired)
-						.children(busy ? (byLink ? t(h, "session.sending") : t(h, "session.signingIn")) : (signingUp ? t(h, "session.createAccount") : (byLink ? t(h, "session.emailMeASign") : t(h, "session.continue")))),
+						.children(
+							busy
+								? byLink
+									? t(h, "session.sending")
+									: t(h, "session.signingIn")
+								: signingUp
+									? t(h, "session.createAccount")
+									: byLink
+										? t(h, "session.emailMeASign")
+										: t(h, "session.continue"),
+						),
 					!signingUp &&
 						(other || methods.includes("passkey")) &&
 						h.div.attrs(sx(styles.alt)).children(
-							h.span.attrs({ "aria-hidden": "true", ...sx(styles.or) }).children(t(h, "session.or")),
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.or) })
+								.children(t(h, "session.or")),
 							methods.includes("passkey") &&
 								h.button
-									.attrs({ type: "button", ...sx(...buttonStyle({ emphasis: "outline", style: styles.full })) })
+									.attrs({
+										type: "button",
+										...sx(...buttonStyle({ emphasis: "outline", style: styles.full })),
+									})
 									.disabled(busy)
 									.on("click", AuthMessage.ClickedPasskey())
 									.children(t(h, "session.signInWithA")),
 							other &&
 								h.button
-									.attrs({ type: "button", ...sx(...buttonStyle({ emphasis: "outline", style: styles.full })) })
-									.on("click", byLink ? AuthMessage.ClickedUsePassword() : AuthMessage.ClickedUseLink())
-									.children(byLink ? t(h, "session.useAPasswordInstead") : t(h, "session.emailMeASign2")),
+									.attrs({
+										type: "button",
+										...sx(...buttonStyle({ emphasis: "outline", style: styles.full })),
+									})
+									.on(
+										"click",
+										byLink ? AuthMessage.ClickedUsePassword() : AuthMessage.ClickedUseLink(),
+									)
+									.children(
+										byLink ? t(h, "session.useAPasswordInstead") : t(h, "session.emailMeASign2"),
+									),
 						),
 				),
 		)
@@ -694,4 +872,11 @@ const invitedEmail = (result: AsyncResult.AsyncResult<InvitationPreview, unknown
 	return preview !== null && preview.valid ? preview.email : null
 }
 
-export const AuthScreen = AuthScreenNoDeps.pipe(Component.provide([Authenticate.layer, Invitation.layer, SendSignInLink.layer, SignInWithPasskey.layer]))
+export const AuthScreen = AuthScreenNoDeps.pipe(
+	Component.provide([
+		Authenticate.layer,
+		Invitation.layer,
+		SendSignInLink.layer,
+		SignInWithPasskey.layer,
+	]),
+)

@@ -9,7 +9,17 @@ import type { IconName } from "./icons/paths.ts"
 import { touchArea } from "./touch.stylex.ts"
 import { type Style, sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, density, font, motion, space, stroke, weight, state } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	font,
+	motion,
+	space,
+	stroke,
+	weight,
+	state,
+} from "./tokens.stylex.ts"
 
 // Pill Row: a row of separate round pills, one of which is picked, such as a list's views (All,
 // Active, Backlog) or Assigned, Created and Subscribed. Each pill is outlined on its own; the picked
@@ -33,10 +43,21 @@ export interface Pill {
 }
 
 const styles = stylex.create({
-	root: { display: "inline-flex", alignItems: "center", gap: space.sm, minInlineSize: 0, maxInlineSize: "100%" },
+	root: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.sm,
+		minInlineSize: 0,
+		maxInlineSize: "100%",
+	},
 	// a row that scrolls sideways cuts off what reaches past it, so on a touch screen it is as tall as
 	// the taps its pills take
-	scroll: { minInlineSize: 0, overflowX: "auto", scrollbarWidth: "none", minBlockSize: { default: null, "@media (pointer: coarse)": density.control } },
+	scroll: {
+		minInlineSize: 0,
+		overflowX: "auto",
+		scrollbarWidth: "none",
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
+	},
 	pill: {
 		boxSizing: "border-box",
 		display: "inline-flex",
@@ -49,10 +70,21 @@ const styles = stylex.create({
 		paddingInline: 10,
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
-		borderColor: { default: color.line, ":hover:not(:disabled)": color.lineStrong, ":is([data-checked])": color.lineStrong },
+		borderColor: {
+			default: color.line,
+			":hover:not(:disabled)": color.lineStrong,
+			":is([data-checked])": color.lineStrong,
+		},
 		borderRadius: corner.pill,
 		backgroundColor: { default: "transparent", ":is([data-checked])": tint.fgSoft },
-		color: { default: color.muted, ":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg }, ":is([data-checked])": color.fg },
+		color: {
+			default: color.muted,
+			":hover:not(:disabled)": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.fg,
+			},
+			":is([data-checked])": color.fg,
+		},
 		fontFamily: "inherit",
 		fontSize: font.meta,
 		fontWeight: weight.medium,
@@ -67,7 +99,12 @@ const styles = stylex.create({
 		outlineOffset: stroke.focusGap,
 		// on a touch screen a pill takes taps out past its border, 44px of them
 		position: { default: null, "@media (pointer: coarse)": "relative" },
-		"::after": { content: touchArea.content, position: "absolute", insetInline: 0, insetBlock: touchArea.reach },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: 0,
+			insetBlock: touchArea.reach,
+		},
 	},
 	// a row that fills its place: equal pills, a step taller, as the Display panel's layout is
 	fill: { display: "flex", width: "100%" },
@@ -81,7 +118,13 @@ const styles = stylex.create({
 })
 
 /** The pills' look, for a row of links (a page's tabs) that is not a radio group: `on` marks the current page's. */
-export const pillStyle = { row: styles.root, scroll: styles.scroll, pill: styles.pill, on: styles.on, count: styles.count } as const
+export const pillStyle = {
+	row: styles.root,
+	scroll: styles.scroll,
+	pill: styles.pill,
+	on: styles.on,
+	count: styles.count,
+} as const
 
 /**
  * Where the row is wider than its place (a phone), it scrolls sideways in its own space: the picked
@@ -124,7 +167,10 @@ export const PillRow = <M>(h: Html.H<M>, options: PillRowOptions<M>) =>
 		...(options.key === undefined ? {} : { key: options.key }),
 		props: {
 			value: options.value,
-			items: options.options.map((pill) => ({ value: pill.value, disabled: pill.disabled === true })),
+			items: options.options.map((pill) => ({
+				value: pill.value,
+				disabled: pill.disabled === true,
+			})),
 			disabled: options.disabled === true,
 			readOnly: false,
 		},
@@ -132,7 +178,11 @@ export const PillRow = <M>(h: Html.H<M>, options: PillRowOptions<M>) =>
 		view: (radioGroup) =>
 			radioGroup
 				.root(h.div)
-				.attrs({ "aria-label": options.label, "aria-orientation": "horizontal", ...sx(styles.root, options.fill === true && styles.fill, options.style) })
+				.attrs({
+					"aria-label": options.label,
+					"aria-orientation": "horizontal",
+					...sx(styles.root, options.fill === true && styles.fill, options.style),
+				})
 				.onMount(ShowPicked({}))
 				.children(
 					...options.options.map((pill) =>
@@ -145,7 +195,9 @@ export const PillRow = <M>(h: Html.H<M>, options: PillRowOptions<M>) =>
 							.children(
 								pill.icon !== undefined && FrameIcon(h, pill.icon, 14),
 								h.span.attrs(sx(styles.text)).children(pill.label),
-								pill.count !== undefined && pill.count > 0 && h.span.attrs(sx(styles.count)).children(formatNumber(pill.count)),
+								pill.count !== undefined &&
+									pill.count > 0 &&
+									h.span.attrs(sx(styles.count)).children(formatNumber(pill.count)),
 							),
 					),
 				),

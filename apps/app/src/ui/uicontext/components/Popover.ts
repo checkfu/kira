@@ -45,7 +45,10 @@ const styles = stylex.create({
 		positionTryFallbacks: "flip-block, flip-inline",
 		// grows from its trigger's corner and leaves faster than it came
 		opacity: { default: 0, ":popover-open": { default: 1, "@starting-style": 0 } },
-		transform: { default: `scale(${motion.pop})`, ":popover-open": { default: "none", "@starting-style": `scale(${motion.pop})` } },
+		transform: {
+			default: `scale(${motion.pop})`,
+			":popover-open": { default: "none", "@starting-style": `scale(${motion.pop})` },
+		},
 		transitionProperty: "opacity, transform, display, overlay",
 		transitionDuration: { default: motion.exit, ":popover-open": motion.enter },
 		transitionTimingFunction: motion.easeOut,
@@ -56,15 +59,24 @@ const styles = stylex.create({
 	// `self-start` is the popover's own start, since a top-layer popover's containing block is the
 	// page, whose direction may differ from the region it opened in.
 	bottomStart: {
-		inset: "auto", top: "anchor(bottom)", insetInlineStart: "anchor(self-start)", marginTop: space.xs,
+		inset: "auto",
+		top: "anchor(bottom)",
+		insetInlineStart: "anchor(self-start)",
+		marginTop: space.xs,
 		transformOrigin: { default: "top left", ":dir(rtl)": "top right" },
 	},
 	bottomEnd: {
-		inset: "auto", top: "anchor(bottom)", insetInlineEnd: "anchor(self-end)", marginTop: space.xs,
+		inset: "auto",
+		top: "anchor(bottom)",
+		insetInlineEnd: "anchor(self-end)",
+		marginTop: space.xs,
 		transformOrigin: { default: "top right", ":dir(rtl)": "top left" },
 	},
 	topStart: {
-		inset: "auto", bottom: "anchor(top)", insetInlineStart: "anchor(self-start)", marginBottom: space.xs,
+		inset: "auto",
+		bottom: "anchor(top)",
+		insetInlineStart: "anchor(self-start)",
+		marginBottom: space.xs,
 		transformOrigin: { default: "bottom left", ":dir(rtl)": "bottom right" },
 	},
 	// beside its trigger, on the reading direction's far side: a submenu
@@ -93,41 +105,49 @@ const anchorName = (id: string) => `--popover-${id.replaceAll(/[^a-zA-Z0-9_-]/gu
  * Ties a popover to its `popovertarget` trigger: anchor names through the CSSOM where CSS anchor
  * positioning is supported, otherwise a measured position each time it opens.
  */
-export const Anchor = Mount.makeStream("Popover.Anchor", { args: { id: Schema.String } }, (node: HTMLElement, args) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const trigger = document.querySelector<HTMLElement>(`[popovertarget="${CSS.escape(args.id)}"]`)
-				if (trigger === null) return () => {}
-				if (CSS.supports("anchor-name: --a")) {
-					const name = anchorName(args.id)
-					trigger.style.setProperty("anchor-name", name)
-					node.style.setProperty("position-anchor", name)
-					return () => trigger.style.removeProperty("anchor-name")
-				}
-				const place = (event: Event) => {
-					if ((event as ToggleEvent).newState !== "open") return
-					const rect = trigger.getBoundingClientRect()
-					node.style.setProperty("position", "fixed")
-					node.style.setProperty("inset", "auto")
-					node.style.setProperty("top", `${rect.bottom + 4}px`)
-					// the start edge in the popover's reading direction
-					if (getComputedStyle(node).direction === "rtl") node.style.setProperty("right", `${innerWidth - rect.right}px`)
-					else node.style.setProperty("left", `${rect.left}px`)
-				}
-				node.addEventListener("toggle", place)
-				return () => node.removeEventListener("toggle", place)
-			}),
-			(cleanup) => Effect.sync(cleanup),
+export const Anchor = Mount.makeStream(
+	"Popover.Anchor",
+	{ args: { id: Schema.String } },
+	(node: HTMLElement, args) =>
+		Stream.callback<never>(() =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const trigger = document.querySelector<HTMLElement>(
+						`[popovertarget="${CSS.escape(args.id)}"]`,
+					)
+					if (trigger === null) return () => {}
+					if (CSS.supports("anchor-name: --a")) {
+						const name = anchorName(args.id)
+						trigger.style.setProperty("anchor-name", name)
+						node.style.setProperty("position-anchor", name)
+						return () => trigger.style.removeProperty("anchor-name")
+					}
+					const place = (event: Event) => {
+						if ((event as ToggleEvent).newState !== "open") return
+						const rect = trigger.getBoundingClientRect()
+						node.style.setProperty("position", "fixed")
+						node.style.setProperty("inset", "auto")
+						node.style.setProperty("top", `${rect.bottom + 4}px`)
+						// the start edge in the popover's reading direction
+						if (getComputedStyle(node).direction === "rtl")
+							node.style.setProperty("right", `${innerWidth - rect.right}px`)
+						else node.style.setProperty("left", `${rect.left}px`)
+					}
+					node.addEventListener("toggle", place)
+					return () => node.removeEventListener("toggle", place)
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
 		),
-	),
 )
 
 /** A style list, told apart from one style (a readonly array isn't narrowed by `Array.isArray`). */
-const isStyleList = (style: Style | ReadonlyArray<Style>): style is ReadonlyArray<Style> => Array.isArray(style)
+const isStyleList = (style: Style | ReadonlyArray<Style>): style is ReadonlyArray<Style> =>
+	Array.isArray(style)
 
 /** One style or a list of them, as a list for `sx`. */
-const styleList = (style: Style | ReadonlyArray<Style>): ReadonlyArray<Style> => (isStyleList(style) ? style : [style])
+const styleList = (style: Style | ReadonlyArray<Style>): ReadonlyArray<Style> =>
+	isStyleList(style) ? style : [style]
 
 /** The button that opens the popover with this id. Style it with `buttonStyle` from Button.ts. */
 export const PopoverTrigger = <M>(
@@ -139,7 +159,11 @@ export const PopoverTrigger = <M>(
 		readonly style?: Style | ReadonlyArray<Style>
 	},
 ) =>
-	h.button.attrs({ type: "button", popovertarget: options.target, ...sx(...styleList(options.style)) })
+	h.button.attrs({
+		type: "button",
+		popovertarget: options.target,
+		...sx(...styleList(options.style)),
+	})
 
 export interface PopoverOptions<M, C extends View.Children<M>> {
 	/** The popover's id, which its PopoverTrigger names as `target`. */
@@ -158,7 +182,10 @@ export interface PopoverOptions<M, C extends View.Children<M>> {
 	readonly style?: Style
 }
 
-export const Popover = <M, C extends View.Children<M>>(h: Html.H<M>, options: PopoverOptions<M, C>) =>
+export const Popover = <M, C extends View.Children<M>>(
+	h: Html.H<M>,
+	options: PopoverOptions<M, C>,
+) =>
 	h.div
 		.attrs({
 			id: options.id,

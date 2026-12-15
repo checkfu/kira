@@ -29,14 +29,29 @@ const dateFormat = (locale: string | undefined, options: Intl.DateTimeFormatOpti
 
 const optionsOf = (format: ChartFormat, compact: boolean): Intl.NumberFormatOptions => {
 	const digits = format.digits
-	const shorten: Intl.NumberFormatOptions = compact ? { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: digits ?? 1 } : {}
+	const shorten: Intl.NumberFormatOptions = compact
+		? { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: digits ?? 1 }
+		: {}
 	switch (format.style) {
 		case "currency":
-			return { style: "currency", currency: format.currency ?? "USD", ...(digits === undefined ? {} : { minimumFractionDigits: digits, maximumFractionDigits: digits }), ...shorten }
+			return {
+				style: "currency",
+				currency: format.currency ?? "USD",
+				...(digits === undefined
+					? {}
+					: { minimumFractionDigits: digits, maximumFractionDigits: digits }),
+				...shorten,
+			}
 		case "percent":
 			return { style: "percent", maximumFractionDigits: digits ?? 1 }
 		case "unit":
-			return { style: "unit", unit: format.unit ?? "millisecond", unitDisplay: "short", maximumFractionDigits: digits ?? 1, ...shorten }
+			return {
+				style: "unit",
+				unit: format.unit ?? "millisecond",
+				unitDisplay: "short",
+				maximumFractionDigits: digits ?? 1,
+				...shorten,
+			}
 		case "compact":
 			return { notation: "compact", maximumFractionDigits: digits ?? 1 }
 		case "number":
@@ -47,14 +62,27 @@ const optionsOf = (format: ChartFormat, compact: boolean): Intl.NumberFormatOpti
 export const numberStyle: ChartFormat = { style: "number" }
 
 /** A value in full, for a tooltip or the table: "$48,210", "12.4%", "320 ms". Missing reads "—". */
-export const formatValue = (value: number | null | undefined, format: ChartFormat = numberStyle, locale?: string): string =>
-	value === null || value === undefined || !Number.isFinite(value) ? "—" : numberFormat(locale, optionsOf(format, false)).format(value)
-
-/** A value short enough for a stat or a label: "$48.2K", "1.2M", "12.4%". */
-export const formatShort = (value: number | null | undefined, format: ChartFormat = numberStyle, locale?: string): string =>
+export const formatValue = (
+	value: number | null | undefined,
+	format: ChartFormat = numberStyle,
+	locale?: string,
+): string =>
 	value === null || value === undefined || !Number.isFinite(value)
 		? "—"
-		: numberFormat(locale, optionsOf(format, format.style !== "percent" && Math.abs(value) >= 10_000)).format(value)
+		: numberFormat(locale, optionsOf(format, false)).format(value)
+
+/** A value short enough for a stat or a label: "$48.2K", "1.2M", "12.4%". */
+export const formatShort = (
+	value: number | null | undefined,
+	format: ChartFormat = numberStyle,
+	locale?: string,
+): string =>
+	value === null || value === undefined || !Number.isFinite(value)
+		? "—"
+		: numberFormat(
+				locale,
+				optionsOf(format, format.style !== "percent" && Math.abs(value) >= 10_000),
+			).format(value)
 
 /** The fewest decimals, up to 3, that write `step` exactly: 0.25 needs 2, 500 needs none. */
 const decimalsOf = (step: number) => {
@@ -69,24 +97,46 @@ const decimalsOf = (step: number) => {
  * Tick labels for one axis, in one style for every tick: in full under 10,000 and compact from there
  * ("0, 2,500, 5,000" but "0, 20K, 40K"), with as many decimals as the step between ticks needs.
  */
-export const tickFormatter = (ticks: ReadonlyArray<number>, format: ChartFormat = numberStyle, locale?: string) => {
+export const tickFormatter = (
+	ticks: ReadonlyArray<number>,
+	format: ChartFormat = numberStyle,
+	locale?: string,
+) => {
 	const largest = Math.max(0, ...ticks.map(Math.abs))
 	const step = ticks.length > 1 ? Math.abs((ticks[1] ?? 0) - (ticks[0] ?? 0)) : 1
 	const compact = format.style !== "percent" && largest >= 10_000
-	const scaled = compact ? step / 10 ** (Math.floor(Math.log10(largest) / 3) * 3) : format.style === "percent" ? step * 100 : step
+	const scaled = compact
+		? step / 10 ** (Math.floor(Math.log10(largest) / 3) * 3)
+		: format.style === "percent"
+			? step * 100
+			: step
 	const digits = decimalsOf(scaled)
 	const options = optionsOf({ ...format, digits }, compact)
-	const base: Intl.NumberFormatOptions = format.style === "currency" && !compact ? { ...options, minimumFractionDigits: digits, maximumFractionDigits: digits } : { ...options, maximumFractionDigits: digits }
+	const base: Intl.NumberFormatOptions =
+		format.style === "currency" && !compact
+			? { ...options, minimumFractionDigits: digits, maximumFractionDigits: digits }
+			: { ...options, maximumFractionDigits: digits }
 	const formatter = numberFormat(locale, base)
-	if (format.style !== "unit") return (value: number) => formatter.format(Object.is(value, -0) ? 0 : value)
+	if (format.style !== "unit")
+		return (value: number) => formatter.format(Object.is(value, -0) ? 0 : value)
 	// a unit on every tick is noise: the top tick names it, the rest are numbers
-	const plain = numberFormat(locale, { ...base, style: "decimal", unit: undefined, unitDisplay: undefined })
+	const plain = numberFormat(locale, {
+		...base,
+		style: "decimal",
+		unit: undefined,
+		unitDisplay: undefined,
+	})
 	const top = Math.max(...ticks)
-	return (value: number) => (value === top ? formatter : plain).format(Object.is(value, -0) ? 0 : value)
+	return (value: number) =>
+		(value === top ? formatter : plain).format(Object.is(value, -0) ? 0 : value)
 }
 
 /** A signed change: "+12.4%", "−$1,200". Uses a true minus sign. */
-export const formatDelta = (value: number, format: ChartFormat = { style: "percent" }, locale?: string): string => {
+export const formatDelta = (
+	value: number,
+	format: ChartFormat = { style: "percent" },
+	locale?: string,
+): string => {
 	const text = formatShort(Math.abs(value), format, locale)
 	return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text
 }
@@ -94,7 +144,8 @@ export const formatDelta = (value: number, format: ChartFormat = { style: "perce
 export type TimeUnit = NonNullable<ChartXAxis["unit"]>
 
 /** A time value as epoch milliseconds, from a number or an ISO date. NaN when it isn't one. */
-export const timeOf = (x: ChartX): number => (typeof x === "number" ? x : Date.parse(x.length === 10 ? `${x}T00:00:00Z` : x))
+export const timeOf = (x: ChartX): number =>
+	typeof x === "number" ? x : Date.parse(x.length === 10 ? `${x}T00:00:00Z` : x)
 
 const tickOptions: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
 	hour: { hour: "numeric" },
@@ -116,8 +167,10 @@ const fullOptions: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
 /** A date for an axis tick: "Nov 30", "Dec", "2026". January ticks of a monthly axis add the year. */
 export const formatTick = (ms: number, unit: TimeUnit, locale?: string): string => {
 	const date = new Date(ms)
-	if ((unit === "month" || unit === "quarter") && date.getUTCMonth() === 0) return dateFormat(locale, { month: "short", year: "numeric" }).format(date)
-	if (unit === "hour" && date.getUTCHours() === 0) return dateFormat(locale, { month: "short", day: "numeric" }).format(date)
+	if ((unit === "month" || unit === "quarter") && date.getUTCMonth() === 0)
+		return dateFormat(locale, { month: "short", year: "numeric" }).format(date)
+	if (unit === "hour" && date.getUTCHours() === 0)
+		return dateFormat(locale, { month: "short", day: "numeric" }).format(date)
 	return dateFormat(locale, tickOptions[unit]).format(date)
 }
 
@@ -132,5 +185,9 @@ export const formatTime = (ms: number, unit: TimeUnit, locale?: string): string 
 }
 
 /** How an x value reads in full: a category as given, a time by the axis's unit. */
-export const formatX = (x: ChartX, axis: { readonly kind: "category" | "time" }, unit: TimeUnit, locale?: string): string =>
-	axis.kind === "time" ? formatTime(timeOf(x), unit, locale) : String(x)
+export const formatX = (
+	x: ChartX,
+	axis: { readonly kind: "category" | "time" },
+	unit: TimeUnit,
+	locale?: string,
+): string => (axis.kind === "time" ? formatTime(timeOf(x), unit, locale) : String(x))

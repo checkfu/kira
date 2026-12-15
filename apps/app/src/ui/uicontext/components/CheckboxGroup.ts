@@ -28,19 +28,47 @@ export interface CheckboxChoice {
 }
 
 const styles = stylex.create({
-	fieldset: { display: "grid", gap: space.sm, minInlineSize: 0, margin: 0, padding: 0, borderWidth: 0 },
-	legend: { padding: 0, marginBlockEnd: space.xs, fontSize: font.sm, fontWeight: weight.semibold, color: color.fg },
+	fieldset: {
+		display: "grid",
+		gap: space.sm,
+		minInlineSize: 0,
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+	},
+	legend: {
+		padding: 0,
+		marginBlockEnd: space.xs,
+		fontSize: font.sm,
+		fontWeight: weight.semibold,
+		color: color.fg,
+	},
 	description: { margin: 0, marginBlockEnd: space.xs, fontSize: font.sm, color: color.muted },
 	list: { display: "grid", gap: space.xxs, margin: 0, padding: 0, listStyle: "none" },
-	columns: { gridTemplateColumns: { default: "minmax(0, 1fr)", "@container (min-width: 480px)": "repeat(2, minmax(0, 1fr))" }, columnGap: space.xl },
+	columns: {
+		gridTemplateColumns: {
+			default: "minmax(0, 1fr)",
+			"@container (min-width: 480px)": "repeat(2, minmax(0, 1fr))",
+		},
+		columnGap: space.xl,
+	},
 	container: { containerType: "inline-size" },
-	allRow: { paddingBlockEnd: space.xs, marginBlockEnd: space.xs, borderBlockEndWidth: stroke.hairline, borderBlockEndStyle: "solid", borderBlockEndColor: color.line },
+	allRow: {
+		paddingBlockEnd: space.xs,
+		marginBlockEnd: space.xs,
+		borderBlockEndWidth: stroke.hairline,
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: color.line,
+	},
 	row: {
 		display: "grid",
 		gridTemplateColumns: "auto minmax(0, 1fr)",
 		columnGap: space.md,
 		alignItems: "start",
-		minBlockSize: { default: `calc(${density.row} - 8px)`, "@media (pointer: coarse)": density.row },
+		minBlockSize: {
+			default: `calc(${density.row} - 8px)`,
+			"@media (pointer: coarse)": density.row,
+		},
 		paddingBlock: space.xs,
 		cursor: "pointer",
 		userSelect: "none",
@@ -49,7 +77,11 @@ const styles = stylex.create({
 	// the box sits on the first line of the label
 	box: { marginBlockStart: space.xxs },
 	text: { display: "grid", gap: space.xxs, minInlineSize: 0 },
-	label: { fontSize: font.base, lineHeight: leading.label, color: { default: color.fg, ":is([data-disabled] *)": color.muted } },
+	label: {
+		fontSize: font.base,
+		lineHeight: leading.label,
+		color: { default: color.fg, ":is([data-disabled] *)": color.muted },
+	},
 	allLabel: { fontWeight: weight.medium },
 	hint: { fontSize: font.sm, lineHeight: leading.label, color: color.muted },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
@@ -83,12 +115,19 @@ export interface CheckboxGroupOptions<M> {
 }
 
 /** The values on after turning `value` on or off, in the options' order. */
-export const toggledChoice = (options: ReadonlyArray<CheckboxChoice>, value: ReadonlyArray<string>, choice: string, on: boolean) =>
-	options.map((o) => o.value).filter((v) => (v === choice ? on : value.includes(v)))
+export const toggledChoice = (
+	options: ReadonlyArray<CheckboxChoice>,
+	value: ReadonlyArray<string>,
+	choice: string,
+	on: boolean,
+) => options.map((o) => o.value).filter((v) => (v === choice ? on : value.includes(v)))
 
 /** What the All checkbox turns on: every enabled choice, keeping disabled ones as they are; or none. */
-export const toggledAll = (options: ReadonlyArray<CheckboxChoice>, value: ReadonlyArray<string>, on: boolean) =>
-	options.filter((o) => (o.disabled === true ? value.includes(o.value) : on)).map((o) => o.value)
+export const toggledAll = (
+	options: ReadonlyArray<CheckboxChoice>,
+	value: ReadonlyArray<string>,
+	on: boolean,
+) => options.filter((o) => (o.disabled === true ? value.includes(o.value) : on)).map((o) => o.value)
 
 /** Several choices under one question, any number of them on. */
 export const CheckboxGroup = <M>(h: Html.H<M>, options: CheckboxGroupOptions<M>) => {
@@ -101,48 +140,135 @@ export const CheckboxGroup = <M>(h: Html.H<M>, options: CheckboxGroupOptions<M>)
 		options.showErrors === true && options.min !== undefined && onCount < options.min
 			? `Choose at least ${options.min}.`
 			: undefined
-	const describedBy = [options.description === undefined ? undefined : `${id}-description`, error === undefined ? undefined : `${id}-error`].filter(Boolean).join(" ") || undefined
-	const row = (key: string, checked: boolean, indeterminate: boolean, disabled: boolean, label: string, description: string | undefined, onToggle: (on: boolean) => M, isAll: boolean, choice?: string) =>
-		h.li.key(key).attrs(isAll ? sx(styles.allRow) : {}).children(
-			h.label.attrs({ "data-disabled": disabled ? "" : undefined, ...sx(styles.row, disabled && styles.rowDisabled) }).children(
-				h.span.attrs(sx(styles.box)).children(
-					Checkbox(h, {
-						key,
-						checked,
-						indeterminate,
-						disabled,
-						...(choice === undefined || options.name === undefined ? {} : { name: options.name, value: choice }),
-						field: { id: `${id}-${key}`, "aria-describedby": description === undefined ? undefined : `${id}-${key}-hint`, "aria-invalid": error === undefined ? undefined : "true" },
-						onToggle,
-					}),
-				),
-				h.span.attrs(sx(styles.text)).children(
-					h.span.attrs(sx(styles.label, isAll && styles.allLabel)).children(
-						label,
-						isAll ? h.span.attrs(sx(styles.count)).children(t(h, "checkboxGroup.oncountOfLength", { onCount, length: options.options.length })) : null,
+	const describedBy =
+		[
+			options.description === undefined ? undefined : `${id}-description`,
+			error === undefined ? undefined : `${id}-error`,
+		]
+			.filter(Boolean)
+			.join(" ") || undefined
+	const row = (
+		key: string,
+		checked: boolean,
+		indeterminate: boolean,
+		disabled: boolean,
+		label: string,
+		description: string | undefined,
+		onToggle: (on: boolean) => M,
+		isAll: boolean,
+		choice?: string,
+	) =>
+		h.li
+			.key(key)
+			.attrs(isAll ? sx(styles.allRow) : {})
+			.children(
+				h.label
+					.attrs({
+						"data-disabled": disabled ? "" : undefined,
+						...sx(styles.row, disabled && styles.rowDisabled),
+					})
+					.children(
+						h.span.attrs(sx(styles.box)).children(
+							Checkbox(h, {
+								key,
+								checked,
+								indeterminate,
+								disabled,
+								...(choice === undefined || options.name === undefined
+									? {}
+									: { name: options.name, value: choice }),
+								field: {
+									id: `${id}-${key}`,
+									"aria-describedby": description === undefined ? undefined : `${id}-${key}-hint`,
+									"aria-invalid": error === undefined ? undefined : "true",
+								},
+								onToggle,
+							}),
+						),
+						h.span
+							.attrs(sx(styles.text))
+							.children(
+								h.span
+									.attrs(sx(styles.label, isAll && styles.allLabel))
+									.children(
+										label,
+										isAll
+											? h.span
+													.attrs(sx(styles.count))
+													.children(
+														t(h, "checkboxGroup.oncountOfLength", {
+															onCount,
+															length: options.options.length,
+														}),
+													)
+											: null,
+									),
+								description === undefined
+									? null
+									: h.span
+											.attrs({ id: `${id}-${key}-hint`, ...sx(styles.hint) })
+											.children(description),
+							),
 					),
-					description === undefined ? null : h.span.attrs({ id: `${id}-${key}-hint`, ...sx(styles.hint) }).children(description),
-				),
-			),
-		)
+			)
 	return h.fieldset
-		.attrs({ id, "aria-describedby": describedBy, disabled: options.disabled === true ? "" : undefined, ...sx(styles.fieldset, styles.container, options.style) })
+		.attrs({
+			id,
+			"aria-describedby": describedBy,
+			disabled: options.disabled === true ? "" : undefined,
+			...sx(styles.fieldset, styles.container, options.style),
+		})
 		.children(
 			h.legend.attrs(sx(styles.legend)).children(options.legend),
-			options.description === undefined ? null : h.p.attrs({ id: `${id}-description`, ...sx(styles.description) }).children(options.description),
+			options.description === undefined
+				? null
+				: h.p
+						.attrs({ id: `${id}-description`, ...sx(styles.description) })
+						.children(options.description),
 			options.all === undefined
 				? null
-				: h.ul.attrs(sx(styles.list)).children(
-						row("all", allOn, !allOn && onCount > 0, enabled.length === 0, options.all, undefined, (on) => options.onChange(toggledAll(options.options, value, on && !allOn)), true),
-					),
+				: h.ul
+						.attrs(sx(styles.list))
+						.children(
+							row(
+								"all",
+								allOn,
+								!allOn && onCount > 0,
+								enabled.length === 0,
+								options.all,
+								undefined,
+								(on) => options.onChange(toggledAll(options.options, value, on && !allOn)),
+								true,
+							),
+						),
 			h.ul.attrs(sx(styles.list, options.columns && styles.columns)).children(
 				options.options.map((o) => {
 					const checked = value.includes(o.value)
 					const disabled = options.disabled === true || o.disabled === true || (atMax && !checked)
-					return row(o.value, checked, false, disabled, o.label, o.description, (on) => options.onChange(toggledChoice(options.options, value, o.value, on)), false, o.value)
+					return row(
+						o.value,
+						checked,
+						false,
+						disabled,
+						o.label,
+						o.description,
+						(on) => options.onChange(toggledChoice(options.options, value, o.value, on)),
+						false,
+						o.value,
+					)
 				}),
 			),
-			error === undefined ? null : h.p.attrs({ id: `${id}-error`, role: "alert", ...sx(styles.error) }).children(error),
-			h.p.attrs({ "aria-live": "polite", ...sx(liveRegion.quiet, styles.hint) }).children(!(options.max === undefined) ? atMax ? t(h, "checkboxGroup.thatSMaxThe", { max: options.max }) : t(h, "checkboxGroup.upToMax", { max: options.max }) : null),
+			error === undefined
+				? null
+				: h.p.attrs({ id: `${id}-error`, role: "alert", ...sx(styles.error) }).children(error),
+			h.p
+				.attrs({ "aria-live": "polite", ...sx(liveRegion.quiet, styles.hint) })
+				.children(
+					!(options.max === undefined)
+						? atMax
+							? t(h, "checkboxGroup.thatSMaxThe", { max: options.max })
+							: t(h, "checkboxGroup.upToMax", { max: options.max })
+						: null,
+				),
 		)
 }

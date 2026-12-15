@@ -4,7 +4,17 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { sx, visuallyHidden } from "./Sx.ts"
-import { color, corner, density, font, motion, space, stroke, weight, state } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	font,
+	motion,
+	space,
+	stroke,
+	weight,
+	state,
+} from "./tokens.stylex.ts"
 import { AgentAvatar } from "./AgentEditor.ts"
 import { StepPickerApp, StepPickerEvent, StepPickerEventKind } from "./domain/StepCatalog.ts"
 import { SkeletonList } from "./Skeleton.ts"
@@ -86,17 +96,29 @@ interface Group {
 	readonly options: ReadonlyArray<Option>
 }
 
-const kindWords: Record<StepPickerEventKind, string> = { trigger: "Triggers", action: "Actions", search: "Searches" }
-const eligible = (p: StepPickerProps, e: StepPickerEvent) => (p.for === "trigger" ? e.kind === "trigger" : e.kind !== "trigger")
-const eventsOf = (p: StepPickerProps, app: StepPickerApp) => app.events.filter((e) => eligible(p, e))
+const kindWords: Record<StepPickerEventKind, string> = {
+	trigger: "Triggers",
+	action: "Actions",
+	search: "Searches",
+}
+const eligible = (p: StepPickerProps, e: StepPickerEvent) =>
+	p.for === "trigger" ? e.kind === "trigger" : e.kind !== "trigger"
+const eventsOf = (p: StepPickerProps, app: StepPickerApp) =>
+	app.events.filter((e) => eligible(p, e))
 const offered = (p: StepPickerProps) => p.apps.filter((a) => eventsOf(p, a).length > 0)
 const norm = (text: string) => text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
 const matches = (query: string, ...texts: ReadonlyArray<string | undefined>) => {
-	const words = norm(query).split(/\s+/u).filter((w) => w !== "")
+	const words = norm(query)
+		.split(/\s+/u)
+		.filter((w) => w !== "")
 	const hay = norm(texts.filter((t) => t !== undefined).join(" "))
 	return words.every((w) => hay.includes(w))
 }
-const appOption = (app: StepPickerApp): Option => ({ key: `app:${app.id}`, app, disabled: app.disabled })
+const appOption = (app: StepPickerApp): Option => ({
+	key: `app:${app.id}`,
+	app,
+	disabled: app.disabled,
+})
 const eventOption = (app: StepPickerApp, event: StepPickerEvent): Option => ({
 	key: `event:${app.id}:${event.id}`,
 	app,
@@ -119,9 +141,14 @@ const groupsOf = (m: StepPickerModel, p: StepPickerProps): ReadonlyArray<Group> 
 	const apps = offered(p)
 	const open = m.app === null ? undefined : apps.find((a) => a.id === m.app)
 	if (open !== undefined) {
-		const events = eventsOf(p, open).filter((e) => m.query.trim() === "" || matches(m.query, e.label, e.description))
+		const events = eventsOf(p, open).filter(
+			(e) => m.query.trim() === "" || matches(m.query, e.label, e.description),
+		)
 		return (["trigger", "action", "search"] as const)
-			.map((kind) => ({ label: kindWords[kind], options: events.filter((e) => e.kind === kind).map((e) => eventOption(open, e)) }))
+			.map((kind) => ({
+				label: kindWords[kind],
+				options: events.filter((e) => e.kind === kind).map((e) => eventOption(open, e)),
+			}))
 			.filter((g) => g.options.length > 0)
 	}
 	if (m.query.trim() !== "") {
@@ -131,12 +158,22 @@ const groupsOf = (m: StepPickerModel, p: StepPickerProps): ReadonlyArray<Group> 
 				.filter((e) => matches(m.query, e.label, e.description, a.name))
 				.map((e) => eventOption(a, e)),
 		)
-		const appGroup = { label: "Apps", title: "stepPicker.apps" as const, options: found.map(appOption) }
-		const eventGroup = { label: p.for === "trigger" ? "Triggers" : "Actions", options: events.slice(0, 40) }
+		const appGroup = {
+			label: "Apps",
+			title: "stepPicker.apps" as const,
+			options: found.map(appOption),
+		}
+		const eventGroup = {
+			label: p.for === "trigger" ? "Triggers" : "Actions",
+			options: events.slice(0, 40),
+		}
 		// "send email" names an event: list the events first, so Enter picks it rather than opening the app
-		const namesEvent = apps.some((a) => eventsOf(p, a).some((e) => matches(m.query, e.label)))
-			&& !found.some((a) => matches(m.query, a.name))
-		return (namesEvent ? [eventGroup, appGroup] : [appGroup, eventGroup]).filter((g) => g.options.length > 0)
+		const namesEvent =
+			apps.some((a) => eventsOf(p, a).some((e) => matches(m.query, e.label))) &&
+			!found.some((a) => matches(m.query, a.name))
+		return (namesEvent ? [eventGroup, appGroup] : [appGroup, eventGroup]).filter(
+			(g) => g.options.length > 0,
+		)
 	}
 	const inCategory = m.category === null ? apps : apps.filter((a) => categoryOf(a) === m.category)
 	const recent =
@@ -144,15 +181,28 @@ const groupsOf = (m: StepPickerModel, p: StepPickerProps): ReadonlyArray<Group> 
 			? (p.recent ?? []).flatMap((id) => apps.find((a) => a.id === id) ?? []).slice(0, 4)
 			: []
 	return [
-		...(recent.length > 0 ? [{ label: "Recently used", title: "stepPicker.recentlyUsed" as const, options: recent.map((a) => ({ ...appOption(a), key: `recent:${a.id}` })) }] : []),
+		...(recent.length > 0
+			? [
+					{
+						label: "Recently used",
+						title: "stepPicker.recentlyUsed" as const,
+						options: recent.map((a) => ({ ...appOption(a), key: `recent:${a.id}` })),
+					},
+				]
+			: []),
 		...categoriesOf(p)
 			.filter((c) => m.category === null || c === m.category)
-			.map((c) => ({ label: c, options: inCategory.filter((a) => categoryOf(a) === c).map(appOption) }))
+			.map((c) => ({
+				label: c,
+				options: inCategory.filter((a) => categoryOf(a) === c).map(appOption),
+			}))
 			.filter((g) => g.options.length > 0),
 	]
 }
-const optionsOf = (m: StepPickerModel, p: StepPickerProps) => groupsOf(m, p).flatMap((g) => g.options)
-const enabledOf = (m: StepPickerModel, p: StepPickerProps) => optionsOf(m, p).filter((o) => o.disabled === undefined)
+const optionsOf = (m: StepPickerModel, p: StepPickerProps) =>
+	groupsOf(m, p).flatMap((g) => g.options)
+const enabledOf = (m: StepPickerModel, p: StepPickerProps) =>
+	optionsOf(m, p).filter((o) => o.disabled === undefined)
 /** The highlighted option: the one the person moved to, while it's still listed and enabled, or the first. */
 const activeOf = (m: StepPickerModel, p: StepPickerProps) => {
 	const enabled = enabledOf(m, p)
@@ -160,10 +210,13 @@ const activeOf = (m: StepPickerModel, p: StepPickerProps) => {
 }
 
 /** Focuses the search box as the picker appears. */
-const FocusSearch = /* @__PURE__ */ Mount.make("StepPicker.FocusSearch", { args: { focus: Schema.Boolean } }, (node: HTMLInputElement, args) =>
-	Effect.sync(() => {
-		if (args.focus) node.focus({ preventScroll: true })
-	}).pipe(Effect.as(Component.noop)),
+const FocusSearch = /* @__PURE__ */ Mount.make(
+	"StepPicker.FocusSearch",
+	{ args: { focus: Schema.Boolean } },
+	(node: HTMLInputElement, args) =>
+		Effect.sync(() => {
+			if (args.focus) node.focus({ preventScroll: true })
+		}).pipe(Effect.as(Component.noop)),
 )
 const OptionRef = /* @__PURE__ */ Html.ref("StepPicker.option", "li")
 const SearchRef = /* @__PURE__ */ Html.ref("StepPicker.search", "input")
@@ -175,7 +228,8 @@ const StepPickerAgent = Agent.contract({
 	component: "StepPicker",
 	message: StepPickerMessage,
 	id: (props: StepPickerProps) => props.agentId ?? "step-picker",
-	label: (_m: StepPickerModel, props: StepPickerProps) => (props.for === "trigger" ? "Choose a trigger" : "Choose an action"),
+	label: (_m: StepPickerModel, props: StepPickerProps) =>
+		props.for === "trigger" ? "Choose a trigger" : "Choose an action",
 	snapshot: {
 		schema: Schema.Struct({
 			for: Schema.String,
@@ -190,13 +244,21 @@ const StepPickerAgent = Agent.contract({
 					? `app ${o.app.id}: ${o.app.name}${o.disabled === undefined ? "" : ` (unavailable: ${o.disabled})`}`
 					: `event ${o.app.id}/${o.event.id}: ${o.event.label} in ${o.app.name}${o.disabled === undefined ? "" : ` (unavailable: ${o.disabled})`}`,
 			)
-			return { for: p.for, query: m.query, app: m.app, results: options.slice(0, 25), more: Math.max(0, options.length - 25) }
+			return {
+				for: p.for,
+				query: m.query,
+				app: m.app,
+				results: options.slice(0, 25),
+				more: Math.max(0, options.length - 25),
+			}
 		},
 	},
 	choices: (_m: StepPickerModel, p: StepPickerProps) =>
 		offered(p).flatMap((a) =>
 			eventsOf(p, a).flatMap((e) =>
-				a.disabled === undefined && e.disabled === undefined ? [{ value: `${a.id}/${e.id}`, label: `${a.name}: ${e.label}` }] : [],
+				a.disabled === undefined && e.disabled === undefined
+					? [{ value: `${a.id}/${e.id}`, label: `${a.name}: ${e.label}` }]
+					: [],
 			),
 		),
 	actions: {
@@ -209,11 +271,14 @@ const StepPickerAgent = Agent.contract({
 			},
 		},
 		ClickedEvent: {
-			description: "Pick what the step does, by app id and event id (see page_query choices, app/event)",
+			description:
+				"Pick what the step does, by app id and event id (see page_query choices, app/event)",
 			check: (_m, p, message: { readonly app: string; readonly event: string }) => {
 				const app = offered(p).find((a) => a.id === message.app)
-				const event = app === undefined ? undefined : eventsOf(p, app).find((e) => e.id === message.event)
-				if (app === undefined || event === undefined) return `${message.app}/${message.event} isn't offered here.`
+				const event =
+					app === undefined ? undefined : eventsOf(p, app).find((e) => e.id === message.event)
+				if (app === undefined || event === undefined)
+					return `${message.app}/${message.event} isn't offered here.`
 				return app.disabled ?? event.disabled
 			},
 		},
@@ -250,7 +315,10 @@ const styles = stylex.create({
 		backgroundColor: color.panel,
 		transitionProperty: "border-color",
 		transitionDuration: motion.fast,
-		outline: { default: "none", ":has(:focus-visible)": `${stroke.focus} solid ${color.focusRing}` },
+		outline: {
+			default: "none",
+			":has(:focus-visible)": `${stroke.focus} solid ${color.focusRing}`,
+		},
 		outlineOffset: 0,
 	},
 	searchIcon: { flexShrink: 0, color: color.faint },
@@ -279,7 +347,10 @@ const styles = stylex.create({
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: color.line,
-		backgroundColor: { default: color.panel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.fg,
 		fontFamily: "inherit",
 		fontSize: font.sm,
@@ -307,7 +378,10 @@ const styles = stylex.create({
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: color.line,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		fontFamily: "inherit",
 		fontSize: font.xs,
@@ -317,7 +391,14 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		outlineOffset: stroke.focusGap,
 	},
-	chipOn: { backgroundColor: { default: color.fg, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } }, borderColor: color.fg, color: color.accentFg },
+	chipOn: {
+		backgroundColor: {
+			default: color.fg,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg },
+		},
+		borderColor: color.fg,
+		color: color.accentFg,
+	},
 	appHead: { display: "flex", alignItems: "center", gap: space.md, minWidth: 0, flexShrink: 0 },
 	appHeadText: { display: "flex", flexDirection: "column", minWidth: 0 },
 	appHeadName: { fontWeight: weight.semibold, fontSize: font.base },
@@ -333,7 +414,14 @@ const styles = stylex.create({
 		overflowY: "auto",
 		overscrollBehavior: "contain",
 	},
-	group: { display: "flex", flexDirection: "column", gap: space.xxs, margin: 0, padding: 0, listStyle: "none" },
+	group: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xxs,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
 	groupLabel: {
 		paddingInline: space.sm,
 		paddingBottom: space.xxs,
@@ -353,13 +441,32 @@ const styles = stylex.create({
 		cursor: "pointer",
 		scrollMarginBlock: space.lg,
 	},
-	optionActive: { backgroundColor: color.hover, boxShadow: `inset 0 0 0 ${stroke.hairline} ${color.line}` },
+	optionActive: {
+		backgroundColor: color.hover,
+		boxShadow: `inset 0 0 0 ${stroke.hairline} ${color.line}`,
+	},
 	optionDisabled: { cursor: "not-allowed", opacity: state.disabled },
 	optionText: { display: "flex", flexDirection: "column", minWidth: 0 },
-	optionName: { fontWeight: weight.medium, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	optionHint: { fontSize: font.sm, color: color.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	optionName: {
+		fontWeight: weight.medium,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	optionHint: {
+		fontSize: font.sm,
+		color: color.muted,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	optionReason: { fontSize: font.sm, color: color.danger },
-	meta: { fontSize: font.xs, color: color.faint, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
+	meta: {
+		fontSize: font.xs,
+		color: color.faint,
+		whiteSpace: "nowrap",
+		fontVariantNumeric: "tabular-nums",
+	},
 	chevron: { color: color.faint },
 	kindDot: {
 		display: "inline-flex",
@@ -372,7 +479,14 @@ const styles = stylex.create({
 		color: color.muted,
 		fontSize: font.sm,
 	},
-	empty: { display: "flex", flexDirection: "column", gap: space.xs, paddingBlock: space.xl, paddingInline: space.sm, textAlign: "center" },
+	empty: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		paddingBlock: space.xl,
+		paddingInline: space.sm,
+		textAlign: "center",
+	},
 	emptyTitle: { margin: 0, fontWeight: weight.medium },
 	emptyHint: { margin: 0, fontSize: font.sm, color: color.muted },
 })
@@ -395,7 +509,7 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 }).make({
 	init: () => ({ query: "", category: null, app: null, active: null }),
 	subscriptions: ($) => [StepPickerAgent($)],
-	update: (($, message: StepPickerMessage) => {
+	update: ($, message: StepPickerMessage) => {
 		const p = $.props
 		const openApp = (app: StepPickerApp) => {
 			const events = eventsOf(p, app).filter((e) => e.disabled === undefined)
@@ -403,18 +517,24 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 			if (eventsOf(p, app).length === 1 && events.length === 1) {
 				return $.emit(StepPickerEvents.RequestedChange({ app: app.id, event: events[0]!.id }))
 			}
-			return $.evolve({ app: app.id, query: "", active: null }).run(HtmlCommand.focus(SearchRef, silent))
+			return $.evolve({ app: app.id, query: "", active: null }).run(
+				HtmlCommand.focus(SearchRef, silent),
+			)
 		}
 		const choose = (o: Option | undefined) => {
 			if (o === undefined || o.disabled !== undefined) return $.model
-			return o.event === undefined ? openApp(o.app) : $.emit(StepPickerEvents.RequestedChange({ app: o.app.id, event: o.event.id }))
+			return o.event === undefined
+				? openApp(o.app)
+				: $.emit(StepPickerEvents.RequestedChange({ app: o.app.id, event: o.event.id }))
 		}
 		const move = (by: number) => {
 			const enabled = enabledOf($.model, p)
 			if (enabled.length === 0) return $.model
 			const at = enabled.findIndex((o) => o.key === activeOf($.model, p)?.key)
 			const next = enabled[(Math.max(0, at) + by + enabled.length) % enabled.length]!
-			return $.evolve({ active: next.key }).run(HtmlCommand.scrollIntoView(OptionRef.at(next.key), silent, { block: "nearest" }))
+			return $.evolve({ active: next.key }).run(
+				HtmlCommand.scrollIntoView(OptionRef.at(next.key), silent, { block: "nearest" }),
+			)
 		}
 		switch (message._tag) {
 			case "UpdatedQuery":
@@ -426,10 +546,13 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 				return app === undefined || app.disabled !== undefined ? $.model : openApp(app)
 			}
 			case "ClickedBack":
-				return $.evolve({ app: null, query: "", active: null }).run(HtmlCommand.focus(SearchRef, silent))
+				return $.evolve({ app: null, query: "", active: null }).run(
+					HtmlCommand.focus(SearchRef, silent),
+				)
 			case "ClickedEvent": {
 				const app = offered(p).find((a) => a.id === message.app)
-				const event = app === undefined ? undefined : eventsOf(p, app).find((e) => e.id === message.event)
+				const event =
+					app === undefined ? undefined : eventsOf(p, app).find((e) => e.id === message.event)
 				return app === undefined || event === undefined ? $.model : choose(eventOption(app, event))
 			}
 			case "HoveredOption":
@@ -447,7 +570,9 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 					case "Enter":
 						return choose(activeOf($.model, p))
 					case "Backspace":
-						return $.model.query === "" && $.model.app !== null ? $.evolve({ app: null, active: null }) : $.model
+						return $.model.query === "" && $.model.app !== null
+							? $.evolve({ app: null, active: null })
+							: $.model
 					case "Escape":
 						if ($.model.query !== "") return $.evolve({ query: "", active: null })
 						if ($.model.app !== null) return $.evolve({ app: null, active: null })
@@ -456,13 +581,17 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 						return $.model
 				}
 		}
-	}),
+	},
 	view: (h, model) => {
 		const p = h.props
 		const base = `step-picker-${p.agentId ?? p.for}`.replaceAll(/[^a-zA-Z0-9_-]/gu, "-")
 		const listId = `${base}-results`
 		if (p.status === "loading") {
-			return h.div.attrs(sx(styles.wrap)).children(SkeletonList(h, { label: t(h, "stepPicker.loadingApps"), shape: "rows", count: 6 }))
+			return h.div
+				.attrs(sx(styles.wrap))
+				.children(
+					SkeletonList(h, { label: t(h, "stepPicker.loadingApps"), shape: "rows", count: 6 }),
+				)
 		}
 		const groups = groupsOf(model, p)
 		const active = activeOf(model, p)
@@ -489,9 +618,17 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 					role: "option",
 					"aria-selected": isActive ? "true" : "false",
 					"aria-disabled": o.disabled === undefined ? undefined : "true",
-					...sx(styles.option, isActive && styles.optionActive, o.disabled !== undefined && styles.optionDisabled),
+					...sx(
+						styles.option,
+						isActive && styles.optionActive,
+						o.disabled !== undefined && styles.optionDisabled,
+					),
 				})
-				.on("pointermove", () => (isActive || o.disabled !== undefined ? undefined : StepPickerMessage.HoveredOption({ key: o.key })))
+				.on("pointermove", () =>
+					isActive || o.disabled !== undefined
+						? undefined
+						: StepPickerMessage.HoveredOption({ key: o.key }),
+				)
 				.on("click", () =>
 					event === undefined
 						? StepPickerMessage.ClickedApp({ app: o.app.id })
@@ -500,117 +637,248 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 				.children(
 					event === undefined || open === undefined
 						? AgentAvatar(h, { id: o.app.id, name: o.app.name, picture: o.app.picture }, "md")
-						: h.span.attrs({ "aria-hidden": "true", ...sx(styles.kindDot) }).children(kindGlyph[event.kind]),
-					h.span.attrs(sx(styles.optionText)).children(
-						h.span.attrs(sx(styles.optionName)).children(event === undefined ? o.app.name : event.label),
-						o.disabled !== undefined
-							? h.span.attrs(sx(styles.optionReason)).children(o.disabled)
-							: (event === undefined ? o.app.description : (event.description ?? (open === undefined ? o.app.name : undefined))) !== undefined &&
-									h.span
-										.attrs(sx(styles.optionHint))
-										.children(
-											event === undefined
-												? (o.app.description ?? "")
-												: open === undefined
-													? `${o.app.name}${event.description === undefined ? "" : ` · ${event.description}`}`
-													: (event.description ?? ""),
-										),
-					),
+						: h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.kindDot) })
+								.children(kindGlyph[event.kind]),
+					h.span
+						.attrs(sx(styles.optionText))
+						.children(
+							h.span
+								.attrs(sx(styles.optionName))
+								.children(event === undefined ? o.app.name : event.label),
+							o.disabled !== undefined
+								? h.span.attrs(sx(styles.optionReason)).children(o.disabled)
+								: (event === undefined
+										? o.app.description
+										: (event.description ?? (open === undefined ? o.app.name : undefined))) !==
+										undefined &&
+										h.span
+											.attrs(sx(styles.optionHint))
+											.children(
+												event === undefined
+													? (o.app.description ?? "")
+													: open === undefined
+														? `${o.app.name}${event.description === undefined ? "" : ` · ${event.description}`}`
+														: (event.description ?? ""),
+											),
+						),
 					event === undefined
 						? h.span.attrs({ "aria-hidden": "true", ...sx(styles.chevron) }).children("›")
-						: open === undefined && h.span.attrs(sx(styles.meta)).children(event.kind === "search" ? t(h, "stepPicker.search") : (event.kind === "trigger" ? t(h, "stepPicker.trigger") : t(h, "stepPicker.action"))),
+						: open === undefined &&
+								h.span
+									.attrs(sx(styles.meta))
+									.children(
+										event.kind === "search"
+											? t(h, "stepPicker.search")
+											: event.kind === "trigger"
+												? t(h, "stepPicker.trigger")
+												: t(h, "stepPicker.action"),
+									),
 				)
 		}
 
 		return h.div.attrs(sx(styles.wrap)).children(
-			h.div.key("search").attrs(sx(styles.searchRow)).children(
-				open !== undefined &&
-					h.button
-						.attrs({ type: "button", "aria-label": t(h, "stepPicker.backToAllApps"), ...sx(styles.back) })
-						.on("click", StepPickerMessage.ClickedBack())
-						.children(h.span.attrs({ "aria-hidden": "true" }).children("‹"), t(h, "stepPicker.apps")),
-				h.label.attrs(sx(styles.search)).children(
-					h.svg
-						.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", ...sx(styles.searchIcon) })
-						.children(
-							h.circle.attrs({ cx: "7", cy: "7", r: "4.5", fill: "none", stroke: "currentColor", "stroke-width": "1.5", ...sx(iconStroke.w150) }),
-							h.path.attrs({ d: "M10.5 10.5 14 14", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", ...sx(iconStroke.w150) }),
-						),
-					h.input
-						.ref(SearchRef)
-						.onMount(FocusSearch({ focus: p.autoFocus === true }))
-						.attrs({
-							type: "search",
-							role: "combobox",
-							autocomplete: "off",
-							spellcheck: "false",
-							"aria-label": open === undefined ? (p.label ?? t(h, "stepPicker.searchApps")) : t(h, "stepPicker.searchName", { name: open.name }),
-							"aria-expanded": "true",
-							"aria-controls": listId,
-							"aria-autocomplete": "list",
-							"aria-activedescendant": active === undefined ? undefined : optionId(active.key),
-							placeholder:
-								open !== undefined ? t(h, "stepPicker.searchName", { name: open.name }) : (p.for === "trigger" ? t(h, "stepPicker.searchAppsOrEvents") : t(h, "stepPicker.searchAppsOrActions")),
-							...sx(styles.input),
-						})
-						.value(model.query)
-						.on("input", ({ value }) => StepPickerMessage.UpdatedQuery({ query: value }))
-						.on(
-							"keydown",
-							({ key, composing }) =>
-								!composing && ["ArrowDown", "ArrowUp", "Enter", "Escape", "Home", "End"].includes(key)
-									? StepPickerMessage.PressedKey({ key })
-									: undefined,
-							{ preventDefault: true },
-						)
-						.on("keyup", ({ key }) => (key === "Backspace" ? StepPickerMessage.PressedKey({ key }) : undefined)),
+			h.div
+				.key("search")
+				.attrs(sx(styles.searchRow))
+				.children(
+					open !== undefined &&
+						h.button
+							.attrs({
+								type: "button",
+								"aria-label": t(h, "stepPicker.backToAllApps"),
+								...sx(styles.back),
+							})
+							.on("click", StepPickerMessage.ClickedBack())
+							.children(
+								h.span.attrs({ "aria-hidden": "true" }).children("‹"),
+								t(h, "stepPicker.apps"),
+							),
+					h.label.attrs(sx(styles.search)).children(
+						h.svg
+							.attrs({
+								width: "14",
+								height: "14",
+								viewBox: "0 0 16 16",
+								"aria-hidden": "true",
+								...sx(styles.searchIcon),
+							})
+							.children(
+								h.circle.attrs({
+									cx: "7",
+									cy: "7",
+									r: "4.5",
+									fill: "none",
+									stroke: "currentColor",
+									"stroke-width": "1.5",
+									...sx(iconStroke.w150),
+								}),
+								h.path.attrs({
+									d: "M10.5 10.5 14 14",
+									stroke: "currentColor",
+									"stroke-width": "1.5",
+									"stroke-linecap": "round",
+									...sx(iconStroke.w150),
+								}),
+							),
+						h.input
+							.ref(SearchRef)
+							.onMount(FocusSearch({ focus: p.autoFocus === true }))
+							.attrs({
+								type: "search",
+								role: "combobox",
+								autocomplete: "off",
+								spellcheck: "false",
+								"aria-label":
+									open === undefined
+										? (p.label ?? t(h, "stepPicker.searchApps"))
+										: t(h, "stepPicker.searchName", { name: open.name }),
+								"aria-expanded": "true",
+								"aria-controls": listId,
+								"aria-autocomplete": "list",
+								"aria-activedescendant": active === undefined ? undefined : optionId(active.key),
+								placeholder:
+									open !== undefined
+										? t(h, "stepPicker.searchName", { name: open.name })
+										: p.for === "trigger"
+											? t(h, "stepPicker.searchAppsOrEvents")
+											: t(h, "stepPicker.searchAppsOrActions"),
+								...sx(styles.input),
+							})
+							.value(model.query)
+							.on("input", ({ value }) => StepPickerMessage.UpdatedQuery({ query: value }))
+							.on(
+								"keydown",
+								({ key, composing }) =>
+									!composing &&
+									["ArrowDown", "ArrowUp", "Enter", "Escape", "Home", "End"].includes(key)
+										? StepPickerMessage.PressedKey({ key })
+										: undefined,
+								{ preventDefault: true },
+							)
+							.on("keyup", ({ key }) =>
+								key === "Backspace" ? StepPickerMessage.PressedKey({ key }) : undefined,
+							),
+					),
 				),
-			),
 			open !== undefined
-				? h.div.key("app").attrs(sx(styles.appHead)).children(
-						AgentAvatar(h, { id: open.id, name: open.name, picture: open.picture }, "md"),
-						h.span.attrs(sx(styles.appHeadText)).children(
-							h.span.attrs(sx(styles.appHeadName)).children(open.name),
-							h.span.attrs(sx(styles.appHeadHint)).children(
-								p.for === "trigger" ? t(h, "stepPicker.chooseWhatStartsThe") : t(h, "stepPicker.chooseWhatThisStep"),
-							),
-						),
-					)
+				? h.div
+						.key("app")
+						.attrs(sx(styles.appHead))
+						.children(
+							AgentAvatar(h, { id: open.id, name: open.name, picture: open.picture }, "md"),
+							h.span
+								.attrs(sx(styles.appHeadText))
+								.children(
+									h.span.attrs(sx(styles.appHeadName)).children(open.name),
+									h.span
+										.attrs(sx(styles.appHeadHint))
+										.children(
+											p.for === "trigger"
+												? t(h, "stepPicker.chooseWhatStartsThe")
+												: t(h, "stepPicker.chooseWhatThisStep"),
+										),
+								),
+						)
 				: model.query.trim() === "" &&
-						h.div.key("chips").attrs({ role: "group", "aria-label": t(h, "stepPicker.categories"), ...sx(styles.chips) }).children(
-							h.button
-								.key("all")
-								.attrs({ type: "button", "aria-pressed": model.category === null ? "true" : "false", ...sx(styles.chip, model.category === null && styles.chipOn) })
-								.on("click", StepPickerMessage.ClickedCategory({ category: null }))
-								.children(t(h, "stepPicker.all")),
-							...categoriesOf(p).map((c) =>
+						h.div
+							.key("chips")
+							.attrs({
+								role: "group",
+								"aria-label": t(h, "stepPicker.categories"),
+								...sx(styles.chips),
+							})
+							.children(
 								h.button
-									.key(c)
-									.attrs({ type: "button", "aria-pressed": model.category === c ? "true" : "false", ...sx(styles.chip, model.category === c && styles.chipOn) })
-									.on("click", StepPickerMessage.ClickedCategory({ category: model.category === c ? null : c }))
-									.children(c),
-							),
-						),
-			h.div.key("status").attrs({ role: "status", ...sx(visuallyHidden) }).children(announce),
-			count === 0
-				? h.div.key("empty").attrs(sx(styles.empty)).children(
-						h.p.attrs(sx(styles.emptyTitle)).children(
-							model.query.trim() === "" ? t(h, "stepPicker.nothingToChooseHere") : t(h, "stepPicker.nothingMatchesQuery", { query: model.query.trim() }),
-						),
-						h.p.attrs(sx(styles.emptyHint)).children(
-							open !== undefined ? t(h, "stepPicker.nameHasNoValue", { name: open.name, value: (p.for === "trigger" ? t(h, "stepPicker.triggers") : t(h, "stepPicker.actions")) }) : t(h, "stepPicker.tryTheAppS"),
-						),
-					)
-				: h.ul.key("list").attrs({ id: listId, role: "listbox", "aria-label": open?.name ?? t(h, "stepPicker.apps"), ...sx(styles.list) }).children(
-						...groups.map((g) =>
-							h.li.key(g.label).attrs({ role: "presentation" }).children(
-								h.ul.attrs({ role: "group", "aria-labelledby": `${base}-${domId(g.label)}`, ...sx(styles.group) }).children(
-									h.li.key("label").attrs({ id: `${base}-${domId(g.label)}`, role: "presentation", ...sx(styles.groupLabel) }).children(g.title === undefined ? g.label : t(h, g.title)),
-									...g.options.map(optionView),
+									.key("all")
+									.attrs({
+										type: "button",
+										"aria-pressed": model.category === null ? "true" : "false",
+										...sx(styles.chip, model.category === null && styles.chipOn),
+									})
+									.on("click", StepPickerMessage.ClickedCategory({ category: null }))
+									.children(t(h, "stepPicker.all")),
+								...categoriesOf(p).map((c) =>
+									h.button
+										.key(c)
+										.attrs({
+											type: "button",
+											"aria-pressed": model.category === c ? "true" : "false",
+											...sx(styles.chip, model.category === c && styles.chipOn),
+										})
+										.on(
+											"click",
+											StepPickerMessage.ClickedCategory({
+												category: model.category === c ? null : c,
+											}),
+										)
+										.children(c),
 								),
 							),
+			h.div
+				.key("status")
+				.attrs({ role: "status", ...sx(visuallyHidden) })
+				.children(announce),
+			count === 0
+				? h.div
+						.key("empty")
+						.attrs(sx(styles.empty))
+						.children(
+							h.p
+								.attrs(sx(styles.emptyTitle))
+								.children(
+									model.query.trim() === ""
+										? t(h, "stepPicker.nothingToChooseHere")
+										: t(h, "stepPicker.nothingMatchesQuery", { query: model.query.trim() }),
+								),
+							h.p
+								.attrs(sx(styles.emptyHint))
+								.children(
+									open !== undefined
+										? t(h, "stepPicker.nameHasNoValue", {
+												name: open.name,
+												value:
+													p.for === "trigger"
+														? t(h, "stepPicker.triggers")
+														: t(h, "stepPicker.actions"),
+											})
+										: t(h, "stepPicker.tryTheAppS"),
+								),
+						)
+				: h.ul
+						.key("list")
+						.attrs({
+							id: listId,
+							role: "listbox",
+							"aria-label": open?.name ?? t(h, "stepPicker.apps"),
+							...sx(styles.list),
+						})
+						.children(
+							...groups.map((g) =>
+								h.li
+									.key(g.label)
+									.attrs({ role: "presentation" })
+									.children(
+										h.ul
+											.attrs({
+												role: "group",
+												"aria-labelledby": `${base}-${domId(g.label)}`,
+												...sx(styles.group),
+											})
+											.children(
+												h.li
+													.key("label")
+													.attrs({
+														id: `${base}-${domId(g.label)}`,
+														role: "presentation",
+														...sx(styles.groupLabel),
+													})
+													.children(g.title === undefined ? g.label : t(h, g.title)),
+												...g.options.map(optionView),
+											),
+									),
+							),
 						),
-					),
 		)
 	},
 })

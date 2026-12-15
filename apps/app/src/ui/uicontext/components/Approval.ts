@@ -22,7 +22,20 @@ import { Avatar } from "./Glyph.ts"
 import { Kbd } from "./Kbd.ts"
 import { sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, density, elevation, font, leading, motion, space, stroke, tracking, weight, family } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	leading,
+	motion,
+	space,
+	stroke,
+	tracking,
+	weight,
+	family,
+} from "./tokens.stylex.ts"
 import { labels } from "./Locale.ts"
 import { approvalLabels } from "./locale/en/approval.ts"
 
@@ -77,7 +90,12 @@ const styles = stylex.create({
 		outlineOffset: stroke.focusGap,
 	},
 	pending: { borderColor: color.lineStrong, boxShadow: elevation.raised },
-	header: { display: "flex", alignItems: "flex-start", gap: space.lg, padding: `${space.lg} ${space.xl}` },
+	header: {
+		display: "flex",
+		alignItems: "flex-start",
+		gap: space.lg,
+		padding: `${space.lg} ${space.xl}`,
+	},
 	toolIcon: {
 		display: "grid",
 		placeItems: "center",
@@ -90,15 +108,40 @@ const styles = stylex.create({
 		color: color.fg,
 	},
 	heading: { display: "flex", flexDirection: "column", gap: space.xxs, minWidth: 0 },
-	title: { margin: 0, fontSize: font.base, lineHeight: leading.label, fontWeight: weight.semibold, color: color.fg, letterSpacing: tracking.title },
-	asker: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, rowGap: space.xxs, minWidth: 0, fontSize: font.sm, color: color.muted },
-	tool: { fontFamily: family.mono, fontVariantLigatures: "none", fontSize: font.xs, color: color.faint, overflowWrap: "anywhere" },
+	title: {
+		margin: 0,
+		fontSize: font.base,
+		lineHeight: leading.label,
+		fontWeight: weight.semibold,
+		color: color.fg,
+		letterSpacing: tracking.title,
+	},
+	asker: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		columnGap: space.sm,
+		rowGap: space.xxs,
+		minWidth: 0,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	tool: {
+		fontFamily: family.mono,
+		fontVariantLigatures: "none",
+		fontSize: font.xs,
+		color: color.faint,
+		overflowWrap: "anywhere",
+	},
 	// a value that names a place: the text's own colour, underlined so it reads as a link
 	link: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 	// the arguments: labels and values side by side, no well around them
 	fields: {
 		display: "grid",
-		gridTemplateColumns: { default: "minmax(4.5rem, max-content) minmax(0, 1fr)", [narrow]: "minmax(0, 1fr)" },
+		gridTemplateColumns: {
+			default: "minmax(4.5rem, max-content) minmax(0, 1fr)",
+			[narrow]: "minmax(0, 1fr)",
+		},
 		columnGap: space.xl,
 		rowGap: { default: space.sm, [narrow]: space.xxs },
 		margin: 0,
@@ -108,7 +151,15 @@ const styles = stylex.create({
 		paddingInlineStart: { default: `calc(${space.xl} + 32px + ${space.lg})`, [narrow]: space.xl },
 	},
 	dt: { fontSize: font.sm, lineHeight: leading.body, color: color.faint },
-	dd: { margin: 0, marginBlockEnd: { default: 0, [narrow]: { default: space.sm, ":last-child": 0 } }, fontSize: font.sm, lineHeight: leading.body, color: color.fg, overflowWrap: "anywhere", minWidth: 0 },
+	dd: {
+		margin: 0,
+		marginBlockEnd: { default: 0, [narrow]: { default: space.sm, ":last-child": 0 } },
+		fontSize: font.sm,
+		lineHeight: leading.body,
+		color: color.fg,
+		overflowWrap: "anywhere",
+		minWidth: 0,
+	},
 	code: {
 		margin: 0,
 		paddingBlock: space.sm,
@@ -139,7 +190,10 @@ const styles = stylex.create({
 		transitionProperty: "transform",
 		transitionDuration: motion.move,
 		transitionTimingFunction: motion.easeOut,
-		transform: { default: "rotate(0deg)", [stylex.when.ancestor('[aria-expanded="true"]')]: "rotate(180deg)" },
+		transform: {
+			default: "rotate(0deg)",
+			[stylex.when.ancestor('[aria-expanded="true"]')]: "rotate(180deg)",
+		},
 	},
 	detailsOpen: { marginBlockStart: space.sm },
 	// what to watch for, between the title and the action's details
@@ -157,7 +211,16 @@ const styles = stylex.create({
 		borderRadius: corner.control,
 		backgroundColor: tint.warningWash,
 	},
-	warning: { display: "flex", alignItems: "flex-start", gap: space.sm, fontSize: font.sm, lineHeight: leading.body, color: color.fg, overflowWrap: "anywhere", minWidth: 0 },
+	warning: {
+		display: "flex",
+		alignItems: "flex-start",
+		gap: space.sm,
+		fontSize: font.sm,
+		lineHeight: leading.body,
+		color: color.fg,
+		overflowWrap: "anywhere",
+		minWidth: 0,
+	},
 	warningIcon: { flexShrink: 0, marginBlockStart: 3, color: color.warning },
 	footer: {
 		display: "flex",
@@ -172,15 +235,45 @@ const styles = stylex.create({
 		backgroundColor: color.raised,
 	},
 	note: { fontSize: font.sm, color: color.faint },
-	refusal: { flexBasis: "100%", margin: 0, fontSize: font.sm, color: color.danger, overflowWrap: "anywhere" },
-	outcome: { display: "inline-flex", alignItems: "baseline", gap: space.sm, fontSize: font.sm, color: color.muted },
+	refusal: {
+		flexBasis: "100%",
+		margin: 0,
+		fontSize: font.sm,
+		color: color.danger,
+		overflowWrap: "anywhere",
+	},
+	outcome: {
+		display: "inline-flex",
+		alignItems: "baseline",
+		gap: space.sm,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	// on the first line when the outcome wraps
-	dot: { flexShrink: 0, width: 6, height: 6, borderRadius: corner.pill, backgroundColor: color.faint, transform: "translateY(-1px)" },
+	dot: {
+		flexShrink: 0,
+		width: 6,
+		height: 6,
+		borderRadius: corner.pill,
+		backgroundColor: color.faint,
+		transform: "translateY(-1px)",
+	},
 	approved: { backgroundColor: color.success },
-	buttons: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: space.sm, marginInlineStart: "auto", width: { default: "auto", [narrow]: "100%" } },
+	buttons: {
+		display: "flex",
+		flexWrap: "wrap",
+		justifyContent: "flex-end",
+		alignItems: "center",
+		gap: space.sm,
+		marginInlineStart: "auto",
+		width: { default: "auto", [narrow]: "100%" },
+	},
 	// each button its word's width, at every width: on a narrow card they take a line of their own, at
 	// its right, not a bar across it (SEEN: a full-width filled Approve read as a banner, not a button)
-	choice: { gap: space.sm, minBlockSize: { default: null, "@media (pointer: coarse)": density.control } },
+	choice: {
+		gap: space.sm,
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
+	},
 	// a keycap inside a button: quieter than the label, and gone where there's no keyboard
 	cap: { opacity: 0.75, display: { default: "inline-flex", "@media (hover: none)": "none" } },
 	// a row of a list: a hairline under it, the inline padding of the list's rows (the list pads the
@@ -218,24 +311,56 @@ const styles = stylex.create({
 })
 
 const AlertIcon = <M>(h: Html.H<M>) =>
-	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", ...sx(styles.warningIcon) }).children(
-		h.path.attrs({ d: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }),
-	)
+	h.svg
+		.attrs({
+			width: "14",
+			height: "14",
+			viewBox: "0 0 24 24",
+			fill: "none",
+			"aria-hidden": "true",
+			...sx(styles.warningIcon),
+		})
+		.children(
+			h.path.attrs({
+				d: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",
+				stroke: "currentColor",
+				"stroke-width": "2",
+				"stroke-linecap": "round",
+				"stroke-linejoin": "round",
+			}),
+		)
 
 const Chevron = <M>(h: Html.H<M>) =>
-	h.svg.attrs({ width: "12", height: "12", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.detailsChevron) }).children(
-		h.path.attrs({ d: "M4 6l4 4 4-4", stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round" }),
-	)
+	h.svg
+		.attrs({
+			width: "12",
+			height: "12",
+			viewBox: "0 0 16 16",
+			fill: "none",
+			"aria-hidden": "true",
+			...sx(styles.detailsChevron),
+		})
+		.children(
+			h.path.attrs({
+				d: "M4 6l4 4 4-4",
+				stroke: "currentColor",
+				"stroke-width": "1.4",
+				"stroke-linecap": "round",
+				"stroke-linejoin": "round",
+			}),
+		)
 
 const ToolIcon = <M>(h: Html.H<M>) =>
-	h.svg.attrs({ width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" }).children(
-		h.path.attrs({
-			d: "M10.1 2.6a3.4 3.4 0 0 0-4.3 4.3L2.6 10.1a1.4 1.4 0 0 0 2 2l3.3-3.2a3.4 3.4 0 0 0 4.3-4.3l-2 2-1.7-.4-.4-1.7 2-2Z",
-			stroke: "currentColor",
-			"stroke-width": "1.4",
-			"stroke-linejoin": "round",
-		}),
-	)
+	h.svg
+		.attrs({ width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" })
+		.children(
+			h.path.attrs({
+				d: "M10.1 2.6a3.4 3.4 0 0 0-4.3 4.3L2.6 10.1a1.4 1.4 0 0 0 2 2l3.3-3.2a3.4 3.4 0 0 0 4.3-4.3l-2 2-1.7-.4-.4-1.7 2-2Z",
+				stroke: "currentColor",
+				"stroke-width": "1.4",
+				"stroke-linejoin": "round",
+			}),
+		)
 
 /**
  * Agents may answer an approval only where the app's allow list says so, and always by naming the
@@ -260,7 +385,9 @@ const ApprovalAgent = Agent.contract({
 			title: props.title,
 			state: props.state._tag,
 			choices: props.choices.map((c) => c.id),
-			fields: props.fields.map((f) => `${f.label}: ${f.value.length > 160 ? `${f.value.slice(0, 159)}…` : f.value}`),
+			fields: props.fields.map(
+				(f) => `${f.label}: ${f.value.length > 160 ? `${f.value.slice(0, 159)}…` : f.value}`,
+			),
 			warnings: props.warnings ?? [],
 			sending: sending(props),
 			refused: refusalOf(props),
@@ -320,7 +447,14 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 								...buttonStyle({
 									size: "sm",
 									tone: c.tone ?? (c.primary === true ? "primary" : "neutral"),
-									emphasis: c.primary === true ? "solid" : c.id === dismiss?.id ? (row ? "ghost" : "outline") : "soft",
+									emphasis:
+										c.primary === true
+											? "solid"
+											: c.id === dismiss?.id
+												? row
+													? "ghost"
+													: "outline"
+												: "soft",
 									style: styles.choice,
 								}),
 							),
@@ -328,7 +462,15 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 						.attrs({ "aria-busy": busy && model.chosen === c.id ? "true" : undefined })
 						.disabled(busy)
 						.on("click", ApprovalMessage.ClickedChoice({ choice: c.id }))
-						.children(busy && model.chosen === c.id ? `${c.label}…` : c.label, !busy && shortcut !== null && !listed && h.span.attrs({ "aria-hidden": "true", ...sx(styles.cap) }).children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })))
+						.children(
+							busy && model.chosen === c.id ? `${c.label}…` : c.label,
+							!busy &&
+								shortcut !== null &&
+								!listed &&
+								h.span
+									.attrs({ "aria-hidden": "true", ...sx(styles.cap) })
+									.children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })),
+						)
 				}),
 			)
 		return h.section
@@ -353,64 +495,107 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 			.children(
 				h.header.attrs(sx(styles.header, row && styles.rowHeader)).children(
 					h.span.attrs({ "aria-hidden": "true", ...sx(styles.toolIcon) }).children(ToolIcon(h)),
-					h.div.attrs(sx(styles.heading)).children(
-						h.h3.attrs(sx(styles.title)).children(title),
-						h.props.askedAbove !== true && h.div.attrs(sx(styles.asker)).children(
-							Avatar(h, { id: actor.id, name: actor.name, agent: actor.kind !== "person" }, 16),
-							h.span.children(h.props.tool === undefined ? t(h, "approval.askedBy", { name: actor.name }) : t(h, "approval.nameWantsTo", { name: actor.name })),
-							h.props.tool !== undefined && h.code.attrs(sx(styles.tool)).children(h.props.tool),
+					h.div
+						.attrs(sx(styles.heading))
+						.children(
+							h.h3.attrs(sx(styles.title)).children(title),
+							h.props.askedAbove !== true &&
+								h.div
+									.attrs(sx(styles.asker))
+									.children(
+										Avatar(
+											h,
+											{ id: actor.id, name: actor.name, agent: actor.kind !== "person" },
+											16,
+										),
+										h.span.children(
+											h.props.tool === undefined
+												? t(h, "approval.askedBy", { name: actor.name })
+												: t(h, "approval.nameWantsTo", { name: actor.name }),
+										),
+										h.props.tool !== undefined &&
+											h.code.attrs(sx(styles.tool)).children(h.props.tool),
+									),
 						),
-					),
 					// a row's answers are at its end, on its first line
 					row && buttons,
 				),
 				(h.props.warnings ?? []).length > 0 &&
-					h.ul.attrs({ "aria-label": t(h, "approval.headsUp"), ...sx(styles.warnings, row && styles.rowWarnings) }).children(
-						...(h.props.warnings ?? []).map((w, i) => h.li.key(`${i}`).attrs(sx(styles.warning)).children(AlertIcon(h), h.span.children(w))),
-					),
+					h.ul
+						.attrs({
+							"aria-label": t(h, "approval.headsUp"),
+							...sx(styles.warnings, row && styles.rowWarnings),
+						})
+						.children(
+							...(h.props.warnings ?? []).map((w, i) =>
+								h.li
+									.key(`${i}`)
+									.attrs(sx(styles.warning))
+									.children(AlertIcon(h), h.span.children(w)),
+							),
+						),
 				fields.length > 0 &&
-					h.dl.attrs(sx(styles.fields, row && styles.rowIndent)).children(
-						...fields.flatMap((f) => [
-							h.dt.attrs(sx(styles.dt)).children(f.label),
-							h.dd
-								.attrs(sx(styles.dd))
-								.children(
-									f.kind === "code"
-										? h.pre.attrs({ dir: "auto", ...sx(styles.code) }).children(f.value)
-										: f.href !== undefined
-											? h.a.attrs({ href: f.href, ...sx(styles.link) }).children(f.value)
-											: h.span.attrs(sx(f.kind === "long" && styles.long)).children(f.value),
-								),
-						]),
-					),
+					h.dl
+						.attrs(sx(styles.fields, row && styles.rowIndent))
+						.children(
+							...fields.flatMap((f) => [
+								h.dt.attrs(sx(styles.dt)).children(f.label),
+								h.dd
+									.attrs(sx(styles.dd))
+									.children(
+										f.kind === "code"
+											? h.pre.attrs({ dir: "auto", ...sx(styles.code) }).children(f.value)
+											: f.href !== undefined
+												? h.a.attrs({ href: f.href, ...sx(styles.link) }).children(f.value)
+												: h.span.attrs(sx(f.kind === "long" && styles.long)).children(f.value),
+									),
+							]),
+						),
 				h.props.details !== undefined &&
 					h.div.attrs(sx(styles.details, row && styles.rowIndent)).children(
-						h.props.inFull !== true && h.button
-							.attrs({
-								type: "button",
-								"aria-expanded": detailsOpen ? "true" : "false",
-								"aria-controls": detailsOpen ? detailsId : undefined,
-								...sx(...buttonStyle({ size: "sm", emphasis: "ghost", style: styles.detailsToggle })),
-							})
-							.on("click", ApprovalMessage.ClickedDetails())
-							.children(t(h, "approval.details"), Chevron(h)),
-						(detailsOpen || h.props.inFull === true) && h.pre.attrs({ id: detailsId, dir: "auto", ...sx(styles.code, styles.detailsOpen) }).children(h.props.details),
+						h.props.inFull !== true &&
+							h.button
+								.attrs({
+									type: "button",
+									"aria-expanded": detailsOpen ? "true" : "false",
+									"aria-controls": detailsOpen ? detailsId : undefined,
+									...sx(
+										...buttonStyle({ size: "sm", emphasis: "ghost", style: styles.detailsToggle }),
+									),
+								})
+								.on("click", ApprovalMessage.ClickedDetails())
+								.children(t(h, "approval.details"), Chevron(h)),
+						(detailsOpen || h.props.inFull === true) &&
+							h.pre
+								.attrs({ id: detailsId, dir: "auto", ...sx(styles.code, styles.detailsOpen) })
+								.children(h.props.details),
 					),
-				h.div.attrs({ role: "status", ...sx(styles.footer, row && styles.rowFooter) }).children(
-					pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
-					pending && !canAnswer && h.span.attrs(sx(styles.note)).children(whoMayAnswer ?? t(h, "approval.someoneElseAnswersThis")),
-					state._tag === "Answered" &&
-						h.span
-							.attrs(sx(styles.outcome))
-							.children(
-								h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, state.choice === primary?.id && styles.approved) }),
-								`${answered} · ${state.actor.name}${state.at.trim() === "" ? "" : ` · ${formatTime(state.at, h.props)}`}`,
-							),
-					state._tag === "Expired" && h.span.attrs(sx(styles.outcome)).children(t(h, "approval.expiredWithoutAnAnswer")),
-					state._tag === "Retired" && h.span.attrs(sx(styles.outcome)).children(state.reason),
-					refusal !== null && h.p.attrs({ role: "alert", ...sx(styles.refusal) }).children(refusal),
-					!row && buttons,
-				),
+				h.div
+					.attrs({ role: "status", ...sx(styles.footer, row && styles.rowFooter) })
+					.children(
+						pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
+						pending &&
+							!canAnswer &&
+							h.span
+								.attrs(sx(styles.note))
+								.children(whoMayAnswer ?? t(h, "approval.someoneElseAnswersThis")),
+						state._tag === "Answered" &&
+							h.span
+								.attrs(sx(styles.outcome))
+								.children(
+									h.span.attrs({
+										"aria-hidden": "true",
+										...sx(styles.dot, state.choice === primary?.id && styles.approved),
+									}),
+									`${answered} · ${state.actor.name}${state.at.trim() === "" ? "" : ` · ${formatTime(state.at, h.props)}`}`,
+								),
+						state._tag === "Expired" &&
+							h.span.attrs(sx(styles.outcome)).children(t(h, "approval.expiredWithoutAnAnswer")),
+						state._tag === "Retired" && h.span.attrs(sx(styles.outcome)).children(state.reason),
+						refusal !== null &&
+							h.p.attrs({ role: "alert", ...sx(styles.refusal) }).children(refusal),
+						!row && buttons,
+					),
 			)
 	},
 })

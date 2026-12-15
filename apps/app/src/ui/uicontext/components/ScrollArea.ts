@@ -35,8 +35,10 @@ const styles = stylex.create({
 	fadeX: {
 		// start and end follow reading direction
 		maskImage: {
-			default: "linear-gradient(to right, transparent 0, #000 min(var(--scroll-area-overflow-x-start, 0px), 24px), #000 calc(100% - min(var(--scroll-area-overflow-x-end, 0px), 24px)), transparent 100%)",
-			":dir(rtl)": "linear-gradient(to left, transparent 0, #000 min(var(--scroll-area-overflow-x-start, 0px), 24px), #000 calc(100% - min(var(--scroll-area-overflow-x-end, 0px), 24px)), transparent 100%)",
+			default:
+				"linear-gradient(to right, transparent 0, #000 min(var(--scroll-area-overflow-x-start, 0px), 24px), #000 calc(100% - min(var(--scroll-area-overflow-x-end, 0px), 24px)), transparent 100%)",
+			":dir(rtl)":
+				"linear-gradient(to left, transparent 0, #000 min(var(--scroll-area-overflow-x-start, 0px), 24px), #000 calc(100% - min(var(--scroll-area-overflow-x-end, 0px), 24px)), transparent 100%)",
 		},
 	},
 	bar: {
@@ -47,16 +49,33 @@ const styles = stylex.create({
 		userSelect: "none",
 		opacity: { default: 0, ":is([data-hovering], [data-scrolling])": 1 },
 		transitionProperty: "opacity",
-		transitionDuration: { default: motion.slow, ":is([data-hovering], [data-scrolling])": motion.fast },
+		transitionDuration: {
+			default: motion.slow,
+			":is([data-hovering], [data-scrolling])": motion.fast,
+		},
 		transitionTimingFunction: motion.easeOut,
 		transitionDelay: { default: "400ms", ":is([data-hovering], [data-scrolling])": "0s" },
 	},
-	vertical: { insetBlockStart: 0, insetBlockEnd: "var(--scroll-area-corner-height, 0px)", insetInlineEnd: 0, inlineSize: 10 },
-	horizontal: { insetInlineStart: 0, insetInlineEnd: "var(--scroll-area-corner-width, 0px)", insetBlockEnd: 0, blockSize: 10, flexDirection: "column" },
+	vertical: {
+		insetBlockStart: 0,
+		insetBlockEnd: "var(--scroll-area-corner-height, 0px)",
+		insetInlineEnd: 0,
+		inlineSize: 10,
+	},
+	horizontal: {
+		insetInlineStart: 0,
+		insetInlineEnd: "var(--scroll-area-corner-width, 0px)",
+		insetBlockEnd: 0,
+		blockSize: 10,
+		flexDirection: "column",
+	},
 	thumb: {
 		flexGrow: 1,
 		borderRadius: corner.pill,
-		backgroundColor: { default: tint.fgStrong, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": tint.fgEdge } },
+		backgroundColor: {
+			default: tint.fgStrong,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": tint.fgEdge },
+		},
 	},
 	thumbY: { blockSize: "var(--scroll-area-thumb-height)" },
 	thumbX: { inlineSize: "var(--scroll-area-thumb-width)" },
@@ -77,7 +96,10 @@ export interface ScrollAreaOptions<M, C extends View.Input<M, unknown>> {
 }
 
 /** A box that scrolls, with a themed scrollbar and faded edges. */
-export const ScrollArea = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, options: ScrollAreaOptions<M, C>) => {
+export const ScrollArea = <M, C extends View.Input<M, unknown>>(
+	h: Html.H<M>,
+	options: ScrollAreaOptions<M, C>,
+) => {
 	const orientation = options.orientation ?? "vertical"
 	const y = orientation !== "horizontal"
 	const x = orientation !== "vertical"
@@ -85,13 +107,32 @@ export const ScrollArea = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, op
 	return KitScrollArea(h, {
 		...(options.key === undefined ? {} : { key: options.key }),
 		view: (area) =>
-			area.root(h.div).attrs(sx(styles.root, options.style)).children(
-				area
-					.viewport(h.div)
-					.attrs({ role: options.label === undefined ? undefined : "region", "aria-label": options.label, ...sx(styles.viewport, fade && y && styles.fadeY, fade && x && !y && styles.fadeX) })
-					.children(area.content(h.div).children(options.children)),
-				y ? area.scrollbar({ element: h.div.attrs(sx(styles.bar, styles.vertical)), thumb: h.div.attrs(sx(styles.thumb, styles.thumbY)), orientation: "vertical" }) : null,
-				x ? area.scrollbar({ element: h.div.attrs(sx(styles.bar, styles.horizontal)), thumb: h.div.attrs(sx(styles.thumb, styles.thumbX)), orientation: "horizontal" }) : null,
-			),
+			area
+				.root(h.div)
+				.attrs(sx(styles.root, options.style))
+				.children(
+					area
+						.viewport(h.div)
+						.attrs({
+							role: options.label === undefined ? undefined : "region",
+							"aria-label": options.label,
+							...sx(styles.viewport, fade && y && styles.fadeY, fade && x && !y && styles.fadeX),
+						})
+						.children(area.content(h.div).children(options.children)),
+					y
+						? area.scrollbar({
+								element: h.div.attrs(sx(styles.bar, styles.vertical)),
+								thumb: h.div.attrs(sx(styles.thumb, styles.thumbY)),
+								orientation: "vertical",
+							})
+						: null,
+					x
+						? area.scrollbar({
+								element: h.div.attrs(sx(styles.bar, styles.horizontal)),
+								thumb: h.div.attrs(sx(styles.thumb, styles.thumbX)),
+								orientation: "horizontal",
+							})
+						: null,
+				),
 	})
 }

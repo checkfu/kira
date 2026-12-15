@@ -18,11 +18,18 @@ type Node = Rec
 export type Matrix = readonly [number, number, number, number, number, number]
 
 export const rec = (v: Value | undefined): Rec | undefined =>
-	v !== null && typeof v === "object" && !ArrayBuffer.isView(v) && !Array.isArray(v) ? (v as Rec) : undefined
-export const list = (v: Value | undefined): ReadonlyArray<Value> => (Array.isArray(v) ? (v as ReadonlyArray<Value>) : [])
+	v !== null && typeof v === "object" && !ArrayBuffer.isView(v) && !Array.isArray(v)
+		? (v as Rec)
+		: undefined
+export const list = (v: Value | undefined): ReadonlyArray<Value> =>
+	Array.isArray(v) ? (v as ReadonlyArray<Value>) : []
 /** The records in a list, skipping anything else. */
-export const recs = (v: Value | undefined): ReadonlyArray<Rec> => list(v).map(rec).filter((r): r is Rec => r !== undefined)
-export const num = (v: Value | undefined, fallback = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fallback)
+export const recs = (v: Value | undefined): ReadonlyArray<Rec> =>
+	list(v)
+		.map(rec)
+		.filter((r): r is Rec => r !== undefined)
+export const num = (v: Value | undefined, fallback = 0) =>
+	typeof v === "number" && Number.isFinite(v) ? v : fallback
 export const str = (v: Value | undefined, fallback = "") => (typeof v === "string" ? v : fallback)
 export const r2 = (n: number) => Math.round(n * 100) / 100
 export const guidOf = (v: Value | undefined) => {
@@ -35,7 +42,8 @@ const limit = 2000
 
 const unpack = (bytes: Uint8Array): Uint8Array => {
 	// zstd frames start 28 b5 2f fd; older copies are deflate, raw or with a zlib header
-	if (bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd) return decompress(bytes)
+	if (bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd)
+		return decompress(bytes)
 	try {
 		return inflateSync(bytes)
 	} catch {
@@ -44,7 +52,9 @@ const unpack = (bytes: Uint8Array): Uint8Array => {
 }
 
 /** The nodes and blobs in an archive's bytes. Throws an Error whose message says what was wrong. */
-export const readArchive = (bytes: Uint8Array): { readonly nodes: ReadonlyArray<Node>; readonly blobs: ReadonlyArray<Uint8Array> } => {
+export const readArchive = (
+	bytes: Uint8Array,
+): { readonly nodes: ReadonlyArray<Node>; readonly blobs: ReadonlyArray<Uint8Array> } => {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 	const chunks: Array<Uint8Array> = []
 	for (let at = 12; at + 4 <= bytes.length;) {
@@ -59,37 +69,58 @@ export const readArchive = (bytes: Uint8Array): { readonly nodes: ReadonlyArray<
 		const message = rec(readMessage(readSchema(unpack(chunks[0]!)), "Message", unpack(chunks[1]!)))
 		return {
 			nodes: recs(message?.["nodeChanges"]),
-			blobs: list(message?.["blobs"]).map((b) => rec(b)?.["bytes"]).filter((b): b is Uint8Array => b instanceof Uint8Array),
+			blobs: list(message?.["blobs"])
+				.map((b) => rec(b)?.["bytes"])
+				.filter((b): b is Uint8Array => b instanceof Uint8Array),
 		}
 	} catch (error) {
-		throw new Error(`That paste couldn't be read (${error instanceof Error ? error.message : "unknown"}).`, { cause: error })
+		throw new Error(
+			`That paste couldn't be read (${error instanceof Error ? error.message : "unknown"}).`,
+			{ cause: error },
+		)
 	}
 }
 
 // --- looks ------------------------------------------------------------------------------------------
 
-const hex2 = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 255).toString(16).padStart(2, "0").toUpperCase()
-const hexOf = (c: Rec | undefined) => (c === undefined ? "#000000" : `#${hex2(num(c["r"]))}${hex2(num(c["g"]))}${hex2(num(c["b"]))}`)
+const hex2 = (n: number) =>
+	Math.round(Math.min(1, Math.max(0, n)) * 255)
+		.toString(16)
+		.padStart(2, "0")
+		.toUpperCase()
+const hexOf = (c: Rec | undefined) =>
+	c === undefined ? "#000000" : `#${hex2(num(c["r"]))}${hex2(num(c["g"]))}${hex2(num(c["b"]))}`
 export const hex8 = (c: Rec | undefined, opacity = 1) => {
 	const a = num(c?.["a"], 1) * opacity
 	return a >= 0.999 ? hexOf(c) : `${hexOf(c)}${hex2(a)}`
 }
 
-export const visible = (v: Value | undefined) => list(v).flatMap((p) => {
-	const paint = rec(p)
-	return paint === undefined || paint["visible"] === false ? [] : [paint]
-})
+export const visible = (v: Value | undefined) =>
+	list(v).flatMap((p) => {
+		const paint = rec(p)
+		return paint === undefined || paint["visible"] === false ? [] : [paint]
+	})
 
 const gradientAngle = (p: Rec, w: number, h: number) => {
 	const t = rec(p["transform"])
-	const m00 = num(t?.["m00"], 1), m01 = num(t?.["m01"]), m10 = num(t?.["m10"]), m11 = num(t?.["m11"], 1)
+	const m00 = num(t?.["m00"], 1),
+		m01 = num(t?.["m01"]),
+		m10 = num(t?.["m10"]),
+		m11 = num(t?.["m11"], 1)
 	const det = m00 * m11 - m01 * m10 || 1
 	// the gradient runs along x of its own space: its direction on the layer is the inverse's first column
-	const dx = (m11 / det) * (w || 1), dy = (-m10 / det) * (h || 1)
-	return r2((((Math.atan2(dx, -dy) * 180) / Math.PI) + 360) % 360)
+	const dx = (m11 / det) * (w || 1),
+		dy = (-m10 / det) * (h || 1)
+	return r2(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360)
 }
 
-const paintsOf = (v: Value | undefined, id: string, w: number, h: number, counts: Counts): Array<Paint> =>
+const paintsOf = (
+	v: Value | undefined,
+	id: string,
+	w: number,
+	h: number,
+	counts: Counts,
+): Array<Paint> =>
 	visible(v).flatMap((p, i): Array<Paint> => {
 		const type = str(p["type"])
 		const opacity = num(p["opacity"], 1)
@@ -100,13 +131,28 @@ const paintsOf = (v: Value | undefined, id: string, w: number, h: number, counts
 			return [{ ...base, color: hexOf(c), ...(a * opacity < 1 && { opacity: r2(a * opacity) }) }]
 		}
 		if (type.startsWith("GRADIENT_")) {
-			const stops = recs(p["stops"]).map((s) => ({ color: hex8(rec(s["color"])), at: r2(num(s["position"])) }))
+			const stops = recs(p["stops"]).map((s) => ({
+				color: hex8(rec(s["color"])),
+				at: r2(num(s["position"])),
+			}))
 			if (stops.length === 0) return []
 			// a radial gradient fills the ellipse inside the layer, an angular one turns from where it starts;
 			// a diamond comes in radial
-			const angle = type === "GRADIENT_RADIAL" || type === "GRADIENT_DIAMOND" ? 0 : gradientAngle(p, w, h)
-			const kind = type === "GRADIENT_ANGULAR" ? "angular" as const : type === "GRADIENT_RADIAL" || type === "GRADIENT_DIAMOND" ? "radial" as const : null
-			return [{ ...base, color: stops[0]!.color.slice(0, 7), gradient: { ...(kind !== null && { kind }), angle, stops } }]
+			const angle =
+				type === "GRADIENT_RADIAL" || type === "GRADIENT_DIAMOND" ? 0 : gradientAngle(p, w, h)
+			const kind =
+				type === "GRADIENT_ANGULAR"
+					? ("angular" as const)
+					: type === "GRADIENT_RADIAL" || type === "GRADIENT_DIAMOND"
+						? ("radial" as const)
+						: null
+			return [
+				{
+					...base,
+					color: stops[0]!.color.slice(0, 7),
+					gradient: { ...(kind !== null && { kind }), angle, stops },
+				},
+			]
 		}
 		if (type === "IMAGE") {
 			counts.pictures++
@@ -119,14 +165,37 @@ const effectsOf = (n: Node, id: string): Array<ShapeEffect> =>
 	visible(n["effects"]).flatMap((e, i): Array<ShapeEffect> => {
 		const type = str(e["type"])
 		const offset = rec(e["offset"])
-		const kind = type === "DROP_SHADOW" ? "drop-shadow" : type === "INNER_SHADOW" ? "inner-shadow" : type === "FOREGROUND_BLUR" || type === "LAYER_BLUR" ? "blur" : null
+		const kind =
+			type === "DROP_SHADOW"
+				? "drop-shadow"
+				: type === "INNER_SHADOW"
+					? "inner-shadow"
+					: type === "FOREGROUND_BLUR" || type === "LAYER_BLUR"
+						? "blur"
+						: null
 		if (kind === null) return []
-		return [{ id: `${id}-e${i}`, kind, x: r2(num(offset?.["x"])), y: r2(num(offset?.["y"])), blur: r2(num(e["radius"])), spread: r2(num(e["spread"])), color: kind === "blur" ? "#000000" : hex8(rec(e["color"])) }]
+		return [
+			{
+				id: `${id}-e${i}`,
+				kind,
+				x: r2(num(offset?.["x"])),
+				y: r2(num(offset?.["y"])),
+				blur: r2(num(e["radius"])),
+				spread: r2(num(e["spread"])),
+				color: kind === "blur" ? "#000000" : hex8(rec(e["color"])),
+			},
+		]
 	})
 
 export const weights: ReadonlyArray<readonly [RegExp, number]> = [
-	[/thin|hairline/u, 100], [/extra\s*light|ultra\s*light/u, 200], [/semi\s*bold|demi\s*bold/u, 600], [/extra\s*bold|ultra\s*bold/u, 800],
-	[/light/u, 300], [/medium/u, 500], [/black|heavy/u, 900], [/bold/u, 700],
+	[/thin|hairline/u, 100],
+	[/extra\s*light|ultra\s*light/u, 200],
+	[/semi\s*bold|demi\s*bold/u, 600],
+	[/extra\s*bold|ultra\s*bold/u, 800],
+	[/light/u, 300],
+	[/medium/u, 500],
+	[/black|heavy/u, 900],
+	[/bold/u, 700],
 ]
 
 const fontOf = (n: Node): TextStyle => {
@@ -136,9 +205,17 @@ const fontOf = (n: Node): TextStyle => {
 	const lh = rec(n["lineHeight"])
 	const lhValue = num(lh?.["value"])
 	const lhUnits = str(lh?.["units"], "PERCENT")
-	const lineHeight = lhUnits === "PIXELS" && lhValue > 0 ? lhValue / size : lhUnits === "RAW" && lhValue > 0 ? lhValue : lhUnits === "PERCENT" && lhValue > 0 && lhValue !== 100 ? lhValue / 100 : 1.2
+	const lineHeight =
+		lhUnits === "PIXELS" && lhValue > 0
+			? lhValue / size
+			: lhUnits === "RAW" && lhValue > 0
+				? lhValue
+				: lhUnits === "PERCENT" && lhValue > 0 && lhValue !== 100
+					? lhValue / 100
+					: 1.2
 	const ls = rec(n["letterSpacing"])
-	const letterSpacing = str(ls?.["units"]) === "PIXELS" ? num(ls?.["value"]) : (num(ls?.["value"]) / 100) * size
+	const letterSpacing =
+		str(ls?.["units"]) === "PIXELS" ? num(ls?.["value"]) : (num(ls?.["value"]) / 100) * size
 	const align = str(n["textAlignHorizontal"])
 	const decoration = str(n["textDecoration"])
 	const family = str(font?.["family"]).replaceAll(/["\\;{}<>]/gu, "")
@@ -150,22 +227,34 @@ const fontOf = (n: Node): TextStyle => {
 		letterSpacing: r2(letterSpacing),
 		align: align === "CENTER" ? "center" : align === "RIGHT" ? "right" : "left",
 		...(/italic|oblique/u.test(style) && { italic: true }),
-		...(decoration === "UNDERLINE" ? { decoration: "underline" as const } : decoration === "STRIKETHROUGH" ? { decoration: "strike" as const } : {}),
+		...(decoration === "UNDERLINE"
+			? { decoration: "underline" as const }
+			: decoration === "STRIKETHROUGH"
+				? { decoration: "strike" as const }
+				: {}),
 	}
 }
 
-const alignOf = (v: string): Layout["alignX"] => (v === "CENTER" ? "center" : v === "MAX" ? "end" : "start")
+const alignOf = (v: string): Layout["alignX"] =>
+	v === "CENTER" ? "center" : v === "MAX" ? "end" : "start"
 
 const layoutOf = (n: Node): Layout | undefined => {
 	const mode = str(n["stackMode"])
 	if (mode !== "HORIZONTAL" && mode !== "VERTICAL") return undefined
 	const row = mode === "HORIZONTAL"
-	const px = num(n["stackHorizontalPadding"]), py = num(n["stackVerticalPadding"])
-	const main = alignOf(str(n["stackPrimaryAlignItems"])), cross = alignOf(str(n["stackCounterAlignItems"]))
+	const px = num(n["stackHorizontalPadding"]),
+		py = num(n["stackVerticalPadding"])
+	const main = alignOf(str(n["stackPrimaryAlignItems"])),
+		cross = alignOf(str(n["stackCounterAlignItems"]))
 	return {
 		direction: row ? "row" : "column",
 		gap: r2(num(n["stackSpacing"])),
-		padding: [r2(py), r2(num(n["stackPaddingRight"], px)), r2(num(n["stackPaddingBottom"], py)), r2(px)],
+		padding: [
+			r2(py),
+			r2(num(n["stackPaddingRight"], px)),
+			r2(num(n["stackPaddingBottom"], py)),
+			r2(px),
+		],
 		alignX: row ? main : cross,
 		alignY: row ? cross : main,
 	}
@@ -197,14 +286,27 @@ const sizingOf = (n: Node, parent: Node | null): { sizingW?: Sizing; sizingH?: S
 // --- geometry ---------------------------------------------------------------------------------------
 
 const times = (m: Matrix, n: Matrix): Matrix => [
-	m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
-	m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
-	m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+	m[0] * n[0] + m[2] * n[1],
+	m[1] * n[0] + m[3] * n[1],
+	m[0] * n[2] + m[2] * n[3],
+	m[1] * n[2] + m[3] * n[3],
+	m[0] * n[4] + m[2] * n[5] + m[4],
+	m[1] * n[4] + m[3] * n[5] + m[5],
 ]
-const apply = (m: Matrix, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] })
+const apply = (m: Matrix, x: number, y: number) => ({
+	x: m[0] * x + m[2] * y + m[4],
+	y: m[1] * x + m[3] * y + m[5],
+})
 export const matrixOf = (n: Node): Matrix => {
 	const t = rec(n["transform"])
-	return [num(t?.["m00"], 1), num(t?.["m10"]), num(t?.["m01"]), num(t?.["m11"], 1), num(t?.["m02"]), num(t?.["m12"])]
+	return [
+		num(t?.["m00"], 1),
+		num(t?.["m10"]),
+		num(t?.["m01"]),
+		num(t?.["m11"], 1),
+		num(t?.["m02"]),
+		num(t?.["m12"]),
+	]
 }
 
 /** An outline blob as path data in world units: 0 closes, 1 moves, 2 lines, 3 curves through one handle, 4 through two. */
@@ -234,7 +336,12 @@ type Counts = { pictures: number }
 /** Whether an ellipse is whole: not an arc, and with no hole. */
 export const whole = (n: Node) => {
 	const arc = rec(n["arcData"])
-	return arc === undefined || (Math.abs(num(arc["endingAngle"], Math.PI * 2) - num(arc["startingAngle"]) - Math.PI * 2) < 1e-3 && num(arc["innerRadius"]) === 0)
+	return (
+		arc === undefined ||
+		(Math.abs(num(arc["endingAngle"], Math.PI * 2) - num(arc["startingAngle"]) - Math.PI * 2) <
+			1e-3 &&
+			num(arc["innerRadius"]) === 0)
+	)
 }
 
 // --- layers -----------------------------------------------------------------------------------------
@@ -249,35 +356,48 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 	const byGuid = new Map(nodes.map((n) => [guidOf(n["guid"]), n]))
 	const parentOf = (n: Node) => byGuid.get(guidOf(rec(n["parentIndex"])?.["guid"]))
 	const position = (n: Node) => str(rec(n["parentIndex"])?.["position"])
-	const byPosition = (a: Node, b: Node) => (position(a) < position(b) ? -1 : position(a) > position(b) ? 1 : 0)
+	const byPosition = (a: Node, b: Node) =>
+		position(a) < position(b) ? -1 : position(a) > position(b) ? 1 : 0
 	const kids = new Map<string, Array<Node>>()
 	for (const n of nodes) {
 		const parent = guidOf(rec(n["parentIndex"])?.["guid"])
 		kids.set(parent, [...(kids.get(parent) ?? []), n])
 	}
 	for (const group of kids.values()) group.sort(byPosition)
-	const page = (n: Node | undefined) => n === undefined || ["CANVAS", "DOCUMENT"].includes(str(n["type"]))
+	const page = (n: Node | undefined) =>
+		n === undefined || ["CANVAS", "DOCUMENT"].includes(str(n["type"]))
 	// the copied layers sit on a page; a page only the app sees holds the components they show
-	const tops = nodes.filter((n) => !page(n) && page(parentOf(n)) && parentOf(n)?.["internalOnly"] !== true).sort(byPosition)
+	const tops = nodes
+		.filter((n) => !page(n) && page(parentOf(n)) && parentOf(n)?.["internalOnly"] !== true)
+		.sort(byPosition)
 	const out: Array<Shape> = []
 	const counts: Counts = { pictures: 0 }
 
 	const geometry = (v: Value | undefined, m: Matrix) => {
-		const d = list(v).flatMap((g) => {
-			const blob = blobs[num(rec(g)?.["commandsBlob"], -1)]
-			return blob === undefined ? [] : [pathData(blob, m)]
-		}).join("")
+		const d = list(v)
+			.flatMap((g) => {
+				const blob = blobs[num(rec(g)?.["commandsBlob"], -1)]
+				return blob === undefined ? [] : [pathData(blob, m)]
+			})
+			.join("")
 		const subs = parsePathData(d)
 		return { subs, evenodd: list(v).some((g) => str(rec(g)?.["windingRule"]) === "ODD") }
 	}
 
-	const walk = (n: Node, parentAbs: Matrix, parentNode: Node | null, parent: string | null, seen: ReadonlySet<string>) => {
+	const walk = (
+		n: Node,
+		parentAbs: Matrix,
+		parentNode: Node | null,
+		parent: string | null,
+		seen: ReadonlySet<string>,
+	) => {
 		if (out.length >= limit) return
 		const type = str(n["type"])
 		const local = matrixOf(n)
 		const abs = times(parentAbs, local)
 		const size = rec(n["size"])
-		const w = r2(Math.max(0, num(size?.["x"]))), h = r2(Math.max(0, num(size?.["y"])))
+		const w = r2(Math.max(0, num(size?.["x"]))),
+			h = r2(Math.max(0, num(size?.["y"])))
 		const id = `${prefix}-${out.length + 1}`
 		const c = apply(abs, w / 2, h / 2)
 		const turn = r2((Math.atan2(abs[1], abs[0]) * 180) / Math.PI)
@@ -287,15 +407,35 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 		const strokes = paintsOf(n["strokePaints"], `${id}-s`, w, h, counts)
 		const effects = effectsOf(n, id)
 		const all = num(n["cornerRadius"])
-		const radius = Math.max(all, ...["rectangleTopLeftCornerRadius", "rectangleTopRightCornerRadius", "rectangleBottomRightCornerRadius", "rectangleBottomLeftCornerRadius"].map((k) => num(n[k], all)))
+		const radius = Math.max(
+			all,
+			...[
+				"rectangleTopLeftCornerRadius",
+				"rectangleTopRightCornerRadius",
+				"rectangleBottomRightCornerRadius",
+				"rectangleBottomLeftCornerRadius",
+			].map((k) => num(n[k], all)),
+		)
 		const looks = {
 			...(n["visible"] === false && { hidden: true }),
 			...(opacity < 1 && { opacity: r2(opacity) }),
-			...(strokes.length > 0 && { strokes, strokeWidth: r2(num(n["strokeWeight"], 1)), ...(list(n["dashPattern"]).length > 0 && { dash: "dashed" as const }) }),
+			...(strokes.length > 0 && {
+				strokes,
+				strokeWidth: r2(num(n["strokeWeight"], 1)),
+				...(list(n["dashPattern"]).length > 0 && { dash: "dashed" as const }),
+			}),
 			...(effects.length > 0 && { effects }),
 			...sizingOf(n, parentNode),
 		}
-		const placed = { id, parent, x: r2(c.x - w / 2), y: r2(c.y - h / 2), w, h, ...(Math.abs(turn) >= 0.05 && { rotation: turn }) }
+		const placed = {
+			id,
+			parent,
+			x: r2(c.x - w / 2),
+			y: r2(c.y - h / 2),
+			w,
+			h,
+			...(Math.abs(turn) >= 0.05 && { rotation: turn }),
+		}
 		const children = (from: Node, into: string, seenNow: ReadonlySet<string>) => {
 			for (const k of kids.get(guidOf(from["guid"])) ?? []) walk(k, abs, from, into, seenNow)
 		}
@@ -315,36 +455,78 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 			})
 			children(n, id, seen)
 			// an instance shows its component's layers, when the paste carries the component
-			const symbol = type === "INSTANCE" ? byGuid.get(guidOf(rec(n["symbolData"])?.["symbolID"])) : undefined
+			const symbol =
+				type === "INSTANCE" ? byGuid.get(guidOf(rec(n["symbolData"])?.["symbolID"])) : undefined
 			const key = guidOf(symbol?.["guid"])
-			if (symbol !== undefined && (kids.get(guidOf(n["guid"])) ?? []).length === 0 && !seen.has(key)) children(symbol, id, new Set([...seen, key]))
+			if (
+				symbol !== undefined &&
+				(kids.get(guidOf(n["guid"])) ?? []).length === 0 &&
+				!seen.has(key)
+			)
+				children(symbol, id, new Set([...seen, key]))
 			return
 		}
 		if (type === "RECTANGLE" || type === "ROUNDED_RECTANGLE" || (type === "ELLIPSE" && whole(n))) {
-			out.push({ ...placed, kind: type === "ELLIPSE" ? "ellipse" : "rect", name: name || (type === "ELLIPSE" ? "Ellipse" : "Rectangle"), fills, ...(radius > 0 && type !== "ELLIPSE" && { radius: r2(radius) }), ...looks })
+			out.push({
+				...placed,
+				kind: type === "ELLIPSE" ? "ellipse" : "rect",
+				name: name || (type === "ELLIPSE" ? "Ellipse" : "Rectangle"),
+				fills,
+				...(radius > 0 && type !== "ELLIPSE" && { radius: r2(radius) }),
+				...looks,
+			})
 			return
 		}
 		if (type === "TEXT") {
 			const text = str(rec(n["textData"])?.["characters"], str(n["characters"]))
-			out.push({ ...placed, kind: "text", name: name || text.slice(0, 40) || "Text", text, font: fontOf(n), fills: fills.length > 0 ? fills : [{ id: `${id}-f`, color: "#000000" }], ...looks })
+			out.push({
+				...placed,
+				kind: "text",
+				name: name || text.slice(0, 40) || "Text",
+				text,
+				font: fontOf(n),
+				fills: fills.length > 0 ? fills : [{ id: `${id}-f`, color: "#000000" }],
+				...looks,
+			})
 			return
 		}
 		if (type === "STICKY" || type === "SHAPE_WITH_TEXT") {
 			const text = str(rec(n["textData"])?.["characters"])
-			out.push({ ...placed, kind: type === "STICKY" ? "sticky" : "rect", name: name || "Note", text, fills, ...looks })
+			out.push({
+				...placed,
+				kind: type === "STICKY" ? "sticky" : "rect",
+				name: name || "Note",
+				text,
+				fills,
+				...looks,
+			})
 			return
 		}
-		if (["VECTOR", "STAR", "REGULAR_POLYGON", "BOOLEAN_OPERATION", "LINE", "ELLIPSE"].includes(type)) {
+		if (
+			["VECTOR", "STAR", "REGULAR_POLYGON", "BOOLEAN_OPERATION", "LINE", "ELLIPSE"].includes(type)
+		) {
 			const filled = geometry(n["fillGeometry"], abs)
 			// an open outline has only its stroke's outline: drawn as a shape filled with the stroke
-			const outline = filled.subs.length === 0 && strokes.length > 0 ? geometry(n["strokeGeometry"], abs) : null
+			const outline =
+				filled.subs.length === 0 && strokes.length > 0 ? geometry(n["strokeGeometry"], abs) : null
 			const line = filled.subs.length === 0 && outline?.subs.length === 0 && type === "LINE"
-			const subs = line ? parsePathData(`M${r2(abs[4])} ${r2(abs[5])}L${r2(apply(abs, w, 0).x)} ${r2(apply(abs, w, 0).y)}`) : (outline ?? filled).subs
+			const subs = line
+				? parsePathData(
+						`M${r2(abs[4])} ${r2(abs[5])}L${r2(apply(abs, w, 0).x)} ${r2(apply(abs, w, 0).y)}`,
+					)
+				: (outline ?? filled).subs
 			if (subs.length === 0) return
-			const { path, more, ...box } = placeOutlines(subs.map((s) => ({ closed: s.closed, nodes: s.nodes })))
+			const { path, more, ...box } = placeOutlines(
+				subs.map((s) => ({ closed: s.closed, nodes: s.nodes })),
+			)
 			const { strokes: _s, strokeWidth: _w, dash: _d, ...plain } = looks
 			out.push({
-				id, parent, ...box, kind: "path", name: name || "Vector", path,
+				id,
+				parent,
+				...box,
+				kind: "path",
+				name: name || "Vector",
+				path,
 				...(more.length > 0 && { subpaths: more }),
 				...((outline ?? filled).evenodd && { fillRule: "evenodd" as const }),
 				...(outline === null || line ? { fills, ...looks } : { fills: strokes, ...plain }),

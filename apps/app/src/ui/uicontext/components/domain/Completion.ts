@@ -33,7 +33,8 @@ const dayOf = (item: Item, completion: Completion): IsoDate | null => {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0")
-const deviceToday = (now = new Date()): IsoDate => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+const deviceToday = (now = new Date()): IsoDate =>
+	`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 
 /** The first day a window keeps: a day, a week or a month before today. */
 export const windowStart = (span: "day" | "week" | "month", today: IsoDate): IsoDate =>
@@ -72,7 +73,9 @@ export const completedByRecency = (
 	if (completion === undefined || view.completedByRecency !== true) return sorted
 	const done = sorted.filter((item) => isCompleted(completion, item))
 	if (done.length < 2) return sorted
-	const latest = [...done].sort((a, b) => (dayOf(b, completion) ?? "").localeCompare(dayOf(a, completion) ?? ""))
+	const latest = [...done].sort((a, b) =>
+		(dayOf(b, completion) ?? "").localeCompare(dayOf(a, completion) ?? ""),
+	)
 	let next = 0
 	return sorted.map((item) => (isCompleted(completion, item) ? latest[next++]! : item))
 }

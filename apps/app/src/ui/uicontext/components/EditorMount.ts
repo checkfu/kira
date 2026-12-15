@@ -140,7 +140,8 @@ export { EditorChangeToken, EditorSync, Trigger }
 const sameJson = (a: unknown, b: unknown): boolean => {
 	if (a === b) return true
 	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false
-	if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]))
+	if (Array.isArray(a))
+		return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]))
 	if (Array.isArray(b)) return false
 	const x = a as Record<string, unknown>
 	const y = b as Record<string, unknown>
@@ -153,7 +154,8 @@ const sameJson = (a: unknown, b: unknown): boolean => {
  * Two block lists alike, compared cheaply: the Mount compares its args on every render, and a
  * long page's blocks compared field by field through the schema cost more than a frame per key.
  */
-const sameBlocks = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>) => a === b || (a.length === b.length && a.every((x, i) => sameJson(x, b[i])))
+const sameBlocks = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>) =>
+	a === b || (a.length === b.length && a.every((x, i) => sameJson(x, b[i])))
 
 /**
  * An edit the component made for the reader (a block picked from `/`, bold from the toolbar): its
@@ -161,7 +163,10 @@ const sameBlocks = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>) => a === b
  * Mount's own typing, as someone else's change does; by this the Mount tells them apart, and takes
  * it as a step to undo only while the document says that and no more.
  */
-export const OwnEdit = /* @__PURE__ */ Schema.Struct({ number: Schema.Number, words: Schema.String })
+export const OwnEdit = /* @__PURE__ */ Schema.Struct({
+	number: Schema.Number,
+	words: Schema.String,
+})
 export type OwnEdit = typeof OwnEdit.Type
 
 export const EditorArgs = /* @__PURE__ */ Schema.Struct({
@@ -183,7 +188,14 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	/** the last edit the component made for the reader: see `OwnEdit` */
 	own: Schema.NullOr(OwnEdit),
 	/** a selection to put back, once per nonce (after a menu or toolbar edit); `slash` opens the block menu at it */
-	select: Schema.NullOr(Schema.Struct({ range: Range, nonce: Schema.Number, slash: Schema.optional(Schema.Boolean), cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })) })),
+	select: Schema.NullOr(
+		Schema.Struct({
+			range: Range,
+			nonce: Schema.Number,
+			slash: Schema.optional(Schema.Boolean),
+			cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })),
+		}),
+	),
 	/** opens the system's file picker for this line, once per nonce */
 	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Number })),
 	/** a range kept highlighted while focus is elsewhere */
@@ -202,9 +214,15 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	/** the line that shows where a dragged block lands */
 	dropId: Schema.String,
 	/** ranges people commented on: highlighted, each with a bubble in the margin */
-	comments: Schema.Array(Schema.Struct({ id: Schema.String, range: Range, active: Schema.Boolean })),
+	comments: Schema.Array(
+		Schema.Struct({ id: Schema.String, range: Range, active: Schema.Boolean }),
+	),
 	/** where other people are in the text: a bar at each one's caret in their color, named, and a wash over what they selected */
-	carets: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, range: Range, color: Schema.String, name: Schema.String }))),
+	carets: Schema.optional(
+		Schema.Array(
+			Schema.Struct({ id: Schema.String, range: Range, color: Schema.String, name: Schema.String }),
+		),
+	),
 	/** where the comment bubbles are: buttons with `data-comment-bubble` */
 	bubblesId: Schema.String,
 	/** where the app's database views are: elements with `data-database-for`, placed over their blocks */
@@ -226,7 +244,14 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 		remove: Schema.String,
 	}),
 	/** files on their way in: how far each got (0 to 1) in words, or why it stopped */
-	uploads: Schema.Array(Schema.Struct({ block: Schema.String, fraction: Schema.Number, status: Schema.String, failed: Schema.Boolean })),
+	uploads: Schema.Array(
+		Schema.Struct({
+			block: Schema.String,
+			fraction: Schema.Number,
+			status: Schema.String,
+			failed: Schema.Boolean,
+		}),
+	),
 	/** the title above the body (its `data-page-title`): the caret goes between the two as between lines */
 	pageTitle: Schema.optional(Schema.String),
 })
@@ -245,14 +270,26 @@ export type EditorReport =
 	| { readonly _tag: "Selected"; readonly selection: Range | null }
 	| { readonly _tag: "Triggered"; readonly trigger: Trigger | null }
 	/** with the document as the person sees it, which the app may not have sent back yet */
-	| { readonly _tag: "PressedMenuKey"; readonly key: MenuKey; readonly blocks: ReadonlyArray<Block> }
-	| { readonly _tag: "PressedShortcut"; readonly shortcut: "link" | "toolbar" | "escape" | "comment" }
+	| {
+			readonly _tag: "PressedMenuKey"
+			readonly key: MenuKey
+			readonly blocks: ReadonlyArray<Block>
+	  }
+	| {
+			readonly _tag: "PressedShortcut"
+			readonly shortcut: "link" | "toolbar" | "escape" | "comment"
+	  }
 	| { readonly _tag: "OpenedLink"; readonly href: string }
 	| { readonly _tag: "OpenedMention"; readonly mention: MentionRef }
 	/** the block the gutter is beside now */
 	| { readonly _tag: "Hovered"; readonly block: string }
 	/** the table cell written in last: the block menu acts on its row and column */
-	| { readonly _tag: "FocusedCell"; readonly block: string; readonly row: number; readonly column: number }
+	| {
+			readonly _tag: "FocusedCell"
+			readonly block: string
+			readonly row: number
+			readonly column: number
+	  }
 	/** whether the page leaves room left of the gutter for the block menu; without it, the menu opens below */
 	| { readonly _tag: "PlacedGutter"; readonly roomBeside: boolean }
 	/** whole blocks chosen with Escape, Shift+click or the handle; empty when back to text */
@@ -462,9 +499,22 @@ const storedPictures = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block
 		if (b.image?.uploading !== true && b.embed?.uploading !== true) continue
 		now ??= new Map(after.map((a) => [a.id, a]))
 		const { image, embed } = now.get(b.id) ?? {}
-		if (b.image?.uploading === true && image !== undefined && image.uploading !== true && image.src !== b.image.src) stored.set(b.image.src, { image })
+		if (
+			b.image?.uploading === true &&
+			image !== undefined &&
+			image.uploading !== true &&
+			image.src !== b.image.src
+		)
+			stored.set(b.image.src, { image })
 		const preview = b.embed?.href
-		if (b.embed?.uploading === true && preview !== undefined && embed !== undefined && embed.uploading !== true && embed.href !== preview) stored.set(preview, { embed })
+		if (
+			b.embed?.uploading === true &&
+			preview !== undefined &&
+			embed !== undefined &&
+			embed.uploading !== true &&
+			embed.href !== preview
+		)
+			stored.set(preview, { embed })
 	}
 	return stored
 }
@@ -474,7 +524,10 @@ const swapPictures = (blocks: ReadonlyArray<Block>, stored: ReadonlyMap<string, 
 	blocks.map((b) => {
 		const image = b.image === undefined ? undefined : stored.get(b.image.src)?.image
 		if (image !== undefined) return { ...b, image }
-		const embed = b.embed?.uploading !== true || b.embed.href === undefined ? undefined : stored.get(b.embed.href)?.embed
+		const embed =
+			b.embed?.uploading !== true || b.embed.href === undefined
+				? undefined
+				: stored.get(b.embed.href)?.embed
 		return embed === undefined ? b : { ...b, embed }
 	})
 
@@ -529,7 +582,10 @@ const fillInline = (container: HTMLElement, content: ReadonlyArray<Inline>) => {
 		if (inline.mention !== undefined && isMath(inline.mention)) {
 			const m = inline.mention
 			const tex = parseTex(m.label)
-			const chip = el("span", classOf(blockStyles.mathInline, ...(tex === undefined ? [blockStyles.mathSource] : [])))
+			const chip = el(
+				"span",
+				classOf(blockStyles.mathInline, ...(tex === undefined ? [blockStyles.mathSource] : [])),
+			)
 			chip.contentEditable = "false"
 			chip.dataset.mention = m.kind
 			chip.dataset.id = m.id
@@ -579,7 +635,13 @@ const fillInline = (container: HTMLElement, content: ReadonlyArray<Inline>) => {
 		const marks = inline.marks ?? []
 		let node: Node = document.createTextNode(inline.text)
 		if (marks.length > 0) {
-			const tag = marks.includes("code") ? "code" : marks.includes("bold") ? "strong" : marks.includes("italic") ? "em" : "span"
+			const tag = marks.includes("code")
+				? "code"
+				: marks.includes("bold")
+					? "strong"
+					: marks.includes("italic")
+						? "em"
+						: "span"
 			const run = el(tag, classOf(...marks.map((mark) => markStyle[mark])))
 			run.dataset.marks = marks.join(" ")
 			run.append(node)
@@ -654,7 +716,12 @@ const textContainer = (block: Block) => {
 
 /** Sets the block's own reading direction from its text, or lets it follow the page. */
 const readsIn = (node: HTMLElement, block: Block) => {
-	const dir = block.type === "code" ? "ltr" : isTextBlock(block) ? textDirection(plainText(block.content)) : undefined
+	const dir =
+		block.type === "code"
+			? "ltr"
+			: isTextBlock(block)
+				? textDirection(plainText(block.content))
+				: undefined
 	if (dir === undefined) node.removeAttribute("dir")
 	else node.dir = dir
 }
@@ -671,7 +738,12 @@ interface Drop {
 	readonly column: number | null
 	/** how deep the first block lands */
 	readonly depth: number
-	readonly line: { readonly y: number; readonly left: number; readonly width: number; readonly height?: number } | null
+	readonly line: {
+		readonly y: number
+		readonly left: number
+		readonly width: number
+		readonly height?: number
+	} | null
 	/** a drop on a block's left or right edge, which puts the blocks in a column beside it */
 	readonly beside?: { readonly target: string; readonly side: "left" | "right" }
 }
@@ -719,11 +791,16 @@ const uploadRow = (words: EditorArgs["words"]) => {
 }
 
 /** Shows a file's progress, or why it stopped, in its `uploadRow`. */
-const paintUpload = (row: HTMLElement, upload: EditorArgs["uploads"][number] | undefined, words: EditorArgs["words"]) => {
+const paintUpload = (
+	row: HTMLElement,
+	upload: EditorArgs["uploads"][number] | undefined,
+	words: EditorArgs["words"],
+) => {
 	const failed = upload?.failed === true
 	row.toggleAttribute("data-failed", failed)
 	const fill = row.querySelector<HTMLElement>("[data-fill]")
-	if (fill !== null) fill.style.transform = `scaleX(${failed ? 0 : Math.min(1, Math.max(0, upload?.fraction ?? 0))})`
+	if (fill !== null)
+		fill.style.transform = `scaleX(${failed ? 0 : Math.min(1, Math.max(0, upload?.fraction ?? 0))})`
 	const status = row.querySelector<HTMLElement>("[data-status]")
 	const text = upload?.status ?? words.uploading
 	if (status !== null && status.textContent !== text) status.textContent = text
@@ -741,7 +818,10 @@ const drawBlock = (
 	headings: ReadonlyArray<Heading> = [],
 	words: EditorArgs["words"] = englishWords,
 ): HTMLElement => {
-	const node = el(isTextBlock(block) ? (blockTag(block) as keyof HTMLElementTagNameMap) : "div", classOf(...blockStyle(block, first, hidden)))
+	const node = el(
+		isTextBlock(block) ? (blockTag(block) as keyof HTMLElementTagNameMap) : "div",
+		classOf(...blockStyle(block, first, hidden)),
+	)
 	node.dataset.block = block.id
 	node.dataset.type = block.type
 	readsIn(node, block)
@@ -817,7 +897,13 @@ const drawBlock = (
 			table.append(body)
 			scroll.append(table)
 			const add = (action: "add-row" | "add-column", label: string) => {
-				const button = el("button", classOf(blockStyles.tableAdd, action === "add-row" ? blockStyles.tableAddRow : blockStyles.tableAddColumn))
+				const button = el(
+					"button",
+					classOf(
+						blockStyles.tableAdd,
+						action === "add-row" ? blockStyles.tableAddRow : blockStyles.tableAddColumn,
+					),
+				)
 				button.type = "button"
 				button.tabIndex = -1
 				button.dataset.action = action
@@ -847,7 +933,10 @@ const drawBlock = (
 				const tex = parseTex(source)
 				node.setAttribute("role", "math")
 				node.setAttribute("aria-label", source)
-				const box = el(tex === undefined ? "code" : "div", classOf(blockStyles.math, ...(tex === undefined ? [blockStyles.mathSource] : [])))
+				const box = el(
+					tex === undefined ? "code" : "div",
+					classOf(blockStyles.math, ...(tex === undefined ? [blockStyles.mathSource] : [])),
+				)
 				if (tex === undefined) box.textContent = source
 				else {
 					box.setAttribute("aria-hidden", "true")
@@ -857,7 +946,12 @@ const drawBlock = (
 				return node
 			}
 			// a video, a recording, a PDF or a web page plays or opens in the page, above its card; a file still uploading only shows its card
-			const media = e.media === undefined || e.href === undefined || e.uploading === true ? undefined : e.media === "frame" ? frameSrc(e.src ?? e.href) : mediaSrc(e.src ?? e.href)
+			const media =
+				e.media === undefined || e.href === undefined || e.uploading === true
+					? undefined
+					: e.media === "frame"
+						? frameSrc(e.src ?? e.href)
+						: mediaSrc(e.src ?? e.href)
 			if (e.media !== undefined && media !== undefined) {
 				if (e.media === "frame") {
 					const page = el("iframe", classOf(blockStyles.media, blockStyles.mediaFrame))
@@ -891,7 +985,10 @@ const drawBlock = (
 			card.dataset.embed = ""
 			const kind = e.line === true ? pageGlyph() : el("span", classOf(blockStyles.embedKind))
 			if (e.line !== true) kind.textContent = e.kind
-			const title = el("span", classOf(blockStyles.embedTitle, e.line === true && blockStyles.embedLineTitle))
+			const title = el(
+				"span",
+				classOf(blockStyles.embedTitle, e.line === true && blockStyles.embedLineTitle),
+			)
 			title.textContent = e.title
 			card.append(kind, title)
 			if (e.detail !== undefined) {
@@ -937,11 +1034,17 @@ const drawBlock = (
 			// a heading that folds gets a toggle's button; other headings have no marker
 			if (!folds(block)) break
 			const box = marker(block)
-			const button = el("button", classOf(blockStyles.toggleButton, block.collapsed !== true && blockStyles.toggleOpen))
+			const button = el(
+				"button",
+				classOf(blockStyles.toggleButton, block.collapsed !== true && blockStyles.toggleOpen),
+			)
 			button.type = "button"
 			button.dataset.action = "toggle"
 			button.setAttribute("aria-expanded", block.collapsed === true ? "false" : "true")
-			button.setAttribute("aria-label", block.collapsed === true ? "Show what's inside" : "Hide what's inside")
+			button.setAttribute(
+				"aria-label",
+				block.collapsed === true ? "Show what's inside" : "Hide what's inside",
+			)
 			button.textContent = "▶"
 			box.append(button)
 			node.append(box)
@@ -965,7 +1068,10 @@ const drawBlock = (
 				pick.append(button, hint)
 				frame.append(pick)
 			} else {
-				const img = el("img", classOf(blockStyles.picture, block.image.uploading === true && blockStyles.uploading))
+				const img = el(
+					"img",
+					classOf(blockStyles.picture, block.image.uploading === true && blockStyles.uploading),
+				)
 				img.src = src
 				img.alt = block.image.alt ?? plainText(block.content)
 				img.draggable = false
@@ -1001,7 +1107,9 @@ const drawBlock = (
 			select.setAttribute("aria-label", "Code language")
 			const known = codeLanguages.some(([value]) => value === block.language)
 			const options: ReadonlyArray<readonly [string, string]> =
-				block.language === undefined || known ? codeLanguages : [...codeLanguages, [block.language, block.language]]
+				block.language === undefined || known
+					? codeLanguages
+					: [...codeLanguages, [block.language, block.language]]
 			for (const [value, name] of options) {
 				const option = el("option")
 				option.value = value
@@ -1028,12 +1136,19 @@ const isElement = (node: Node): node is HTMLElement => node.nodeType === 1
 const isText = (node: Node): node is Text => node.nodeType === 3
 /** The table cell a node is in, if any. */
 const cellOf = (node: Node | null): HTMLElement | null =>
-	node === null ? null : ((isElement(node) ? node : node.parentElement)?.closest<HTMLElement>("[data-cell]") ?? null)
+	node === null
+		? null
+		: ((isElement(node) ? node : node.parentElement)?.closest<HTMLElement>("[data-cell]") ?? null)
 
 /** Reads a text container's inline content: text, marks, links and mentions. */
 const readInline = (container: HTMLElement): ReadonlyArray<Inline> => {
 	const out: Array<Inline & { br?: true }> = []
-	const walk = (node: Node, marks: ReadonlyArray<Mark>, href: string | undefined, tone: Pick<Inline, "color" | "highlight">) => {
+	const walk = (
+		node: Node,
+		marks: ReadonlyArray<Mark>,
+		href: string | undefined,
+		tone: Pick<Inline, "color" | "highlight">,
+	) => {
 		for (const child of Array.from(node.childNodes)) {
 			if (isText(child)) {
 				const text = child.data.replaceAll("\u200B", "")
@@ -1044,15 +1159,24 @@ const readInline = (container: HTMLElement): ReadonlyArray<Inline> => {
 					const link = child.getAttribute("href")
 					out.push({
 						text: label,
-						mention: mentionRef(child.dataset.mention, child.dataset.id ?? "", label, link, child.dataset.icon),
+						mention: mentionRef(
+							child.dataset.mention,
+							child.dataset.id ?? "",
+							label,
+							link,
+							child.dataset.icon,
+						),
 					})
 				} else if (child.tagName === "BR") {
 					out.push({ text: "\n", br: true })
 				} else if (child.contentEditable !== "false") {
 					const own = child.dataset.marks
 					const added: ReadonlyArray<Mark> =
-						own !== undefined ? (own.split(" ").filter(Boolean) as ReadonlyArray<Mark>) : [markTags.get(child.tagName)].filter((m) => m !== undefined)
-					const link = child.tagName === "A" ? (safeHref(child.getAttribute("href") ?? "") ?? href) : href
+						own !== undefined
+							? (own.split(" ").filter(Boolean) as ReadonlyArray<Mark>)
+							: [markTags.get(child.tagName)].filter((m) => m !== undefined)
+					const link =
+						child.tagName === "A" ? (safeHref(child.getAttribute("href") ?? "") ?? href) : href
 					const color = child.dataset.color
 					const highlight = child.dataset.highlight
 					walk(child, [...marks, ...added], link, {
@@ -1080,7 +1204,8 @@ const unitsOf = (container: HTMLElement): ReadonlyArray<Unit> => {
 			if (isText(child)) out.push({ node: child, length: child.data.length })
 			else if (isElement(child)) {
 				if (child.dataset.mention !== undefined) out.push({ node: child, length: 1 })
-				else if (child.tagName === "BR") out.push({ node: child, length: child.dataset.trailing === undefined ? 1 : 0 })
+				else if (child.tagName === "BR")
+					out.push({ node: child, length: child.dataset.trailing === undefined ? 1 : 0 })
 				else if (child.contentEditable !== "false") walk(child)
 			}
 		}
@@ -1088,19 +1213,25 @@ const unitsOf = (container: HTMLElement): ReadonlyArray<Unit> => {
 	walk(container)
 	// a trailing break the browser left counts for nothing
 	const last = out.at(-1)
-	if (last !== undefined && isElement(last.node) && last.node.tagName === "BR") out[out.length - 1] = { node: last.node, length: 0 }
+	if (last !== undefined && isElement(last.node) && last.node.tagName === "BR")
+		out[out.length - 1] = { node: last.node, length: 0 }
 	return out
 }
 
-const precedes = (a: Node, b: Node) => !b.contains(a) && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+const precedes = (a: Node, b: Node) =>
+	!b.contains(a) && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 
 const offsetBefore = (units: ReadonlyArray<Unit>, target: Node) =>
-	units.reduce((sum, unit) => (unit.node !== target && precedes(unit.node, target) ? sum + unit.length : sum), 0)
+	units.reduce(
+		(sum, unit) => (unit.node !== target && precedes(unit.node, target) ? sum + unit.length : sum),
+		0,
+	)
 
 const offsetInContainer = (container: HTMLElement, node: Node, offset: number) => {
 	const units = unitsOf(container)
 	if (isText(node)) return offsetBefore(units, node) + Math.min(offset, node.data.length)
-	if (node === container && offset >= node.childNodes.length) return units.reduce((s, u) => s + u.length, 0)
+	if (node === container && offset >= node.childNodes.length)
+		return units.reduce((s, u) => s + u.length, 0)
 	const child = node.childNodes[offset]
 	if (child !== undefined) return offsetBefore(units, child)
 	const inside = units.filter((u) => node.contains(u.node)).reduce((s, u) => s + u.length, 0)
@@ -1119,7 +1250,8 @@ const domPointIn = (container: HTMLElement, offset: number): readonly [Node, num
 		at += unit.length
 	}
 	const last = container.lastChild
-	if (last !== null && isElement(last) && last.tagName === "BR") return [container, container.childNodes.length - 1]
+	if (last !== null && isElement(last) && last.tagName === "BR")
+		return [container, container.childNodes.length - 1]
 	return [container, container.childNodes.length]
 }
 
@@ -1137,7 +1269,8 @@ type HeldKey = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "s
  * reload, find, the frame's keys) other than the Mod keys that place uses itself (`own`).
  */
 export const goesToPage = (event: HeldKey, mod: boolean, own: ReadonlySet<string>): boolean =>
-	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && own.has(event.key.toLowerCase())))
+	/^F\d{1,2}$/u.test(event.key) ||
+	((event.ctrlKey || event.metaKey) && !(mod && own.has(event.key.toLowerCase())))
 
 /** The mark a key held with Mod puts on the selection: Mod+B bold, Mod+I italic, Mod+U, Mod+E, Mod+Shift+S or X. */
 export const MARK_KEYS: ReadonlyArray<readonly [key: string, shift: boolean, mark: Mark]> = [
@@ -1176,7 +1309,8 @@ export const caretAtChange = (
 ): Range | null => {
 	const ids = new Set(after.map((block) => block.id))
 	if (was !== null && ids.has(was.anchor.block) && ids.has(was.focus.block)) return was
-	const differs = (block: Block, at: number) => before[at]?.id !== block.id || JSON.stringify(before[at]) !== JSON.stringify(block)
+	const differs = (block: Block, at: number) =>
+		before[at]?.id !== block.id || JSON.stringify(before[at]) !== JSON.stringify(block)
 	const at = after.findIndex(differs)
 	const index = at >= 0 ? at : before.length > after.length ? after.length - 1 : -1
 	const block = after[index]
@@ -1262,7 +1396,9 @@ export const arrivalOf = (
 ): "picked" | "own" | "replace" =>
 	next.own !== null && next.own.number > taken.own && next.own.words === wordsOf(next.blocks)
 		? "picked"
-		: next.placed !== undefined && next.placed > taken.placed && (placedOnly(doc, next.blocks) || reshownOnly(doc, next.blocks))
+		: next.placed !== undefined &&
+			  next.placed > taken.placed &&
+			  (placedOnly(doc, next.blocks) || reshownOnly(doc, next.blocks))
 			? "own"
 			: "replace"
 
@@ -1283,7 +1419,9 @@ export const CELL_KEYS: ReadonlySet<string> = new Set(["z", "y", "/"])
  * pass over it instead; a plain key typed in a cell still stops. Focus moving in and out is everyone's.
  */
 export const stopsAtTable = (type: string, key: HeldKey | null, mod: boolean): boolean =>
-	type === "keydown" ? key === null || !goesToPage(key, mod, CELL_KEYS) : type !== "focusin" && type !== "focusout"
+	type === "keydown"
+		? key === null || !goesToPage(key, mod, CELL_KEYS)
+		: type !== "focusin" && type !== "focusout"
 
 const unsent = new WeakMap<Element, () => ReadonlyArray<Block> | null>()
 
@@ -1292,7 +1430,8 @@ const unsent = new WeakMap<Element, () => ReadonlyArray<Block> | null>()
  * component may never see when the page leaves first. Null when there's none, or the editor uses
  * `sync`. A page saving as the person leaves reads it from the element with `data-editor`.
  */
-export const unsentBlocks = (root: Element): ReadonlyArray<Block> | null => unsent.get(root)?.() ?? null
+export const unsentBlocks = (root: Element): ReadonlyArray<Block> | null =>
+	unsent.get(root)?.() ?? null
 
 /** How many blocks a long page draws before it shows, and then in each step until all are drawn. */
 const FIRST_BLOCKS = 150
@@ -1302,7 +1441,22 @@ const MORE_BLOCKS = 1000
  * and the scrollbar are a keydown or a press), not a scroll event: the browser scrolls to keep the
  * view in place as blocks are drawn, and that mustn't draw them all at once.
  */
-const DRAWS_REST = /* @__PURE__ */ new Set(["keydown", "beforeinput", "mousedown", "pointerdown", "click", "focus", "selectstart", "copy", "cut", "paste", "dragover", "drop", "wheel", "touchmove"])
+const DRAWS_REST = /* @__PURE__ */ new Set([
+	"keydown",
+	"beforeinput",
+	"mousedown",
+	"pointerdown",
+	"click",
+	"focus",
+	"selectstart",
+	"copy",
+	"cut",
+	"paste",
+	"dragover",
+	"drop",
+	"wheel",
+	"touchmove",
+])
 
 const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorReport) => void) => {
 	let args = first
@@ -1345,8 +1499,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const rest = tab === null ? "" : held.slice(tab.index + 1)
 		const replay = () => {
 			if (tab === null) return
-			const at = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement : root
-			at.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: tab[0] === BACK_TAB, bubbles: true, cancelable: true }))
+			const at =
+				document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
+					? document.activeElement
+					: root
+			at.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Tab",
+					shiftKey: tab[0] === BACK_TAB,
+					bubbles: true,
+					cancelable: true,
+				}),
+			)
 			if (rest !== "") {
 				picking = { typed: rest, timer: setTimeout(() => {}, 0) }
 				flushPicked()
@@ -1359,7 +1523,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		const at = read()
 		// after a picked mention's own space, a space typed out of habit isn't doubled
-		const text = at !== null && isCollapsed(at) && typed.startsWith(" ") && afterMentionSpace(doc, at.anchor) ? typed.slice(1) : typed
+		const text =
+			at !== null && isCollapsed(at) && typed.startsWith(" ") && afterMentionSpace(doc, at.anchor)
+				? typed.slice(1)
+				: typed
 		if (text !== "" && at !== null) apply(insertText(doc, at, text), "typing")
 		replay()
 	}
@@ -1436,12 +1603,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			else drawLater()
 		}, 0)
 	}
-	const on = <E extends Event>(target: EventTarget, type: string, handler: (event: E) => void, options?: AddEventListenerOptions) => {
+	const on = <E extends Event>(
+		target: EventTarget,
+		type: string,
+		handler: (event: E) => void,
+		options?: AddEventListenerOptions,
+	) => {
 		const listener: EventListener = DRAWS_REST.has(type)
 			? (event) => {
-				drawRest()
-				handler(event as E)
-			}
+					drawRest()
+					handler(event as E)
+				}
 			: (handler as EventListener)
 		target.addEventListener(type, listener, options)
 		cleanup.push(() => target.removeEventListener(type, listener, options))
@@ -1454,7 +1626,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		numbers: ReadonlyMap<string, number>,
 		hidden: ReadonlySet<string>,
 		headings: ReadonlyArray<Heading>,
-	) => JSON.stringify([block, numbers.get(block.id) ?? 0, hidden.has(block.id), index === 0, block.type === "toc" ? headings : 0])
+	) =>
+		JSON.stringify([
+			block,
+			numbers.get(block.id) ?? 0,
+			hidden.has(block.id),
+			index === 0,
+			block.type === "toc" ? headings : 0,
+		])
 
 	/** file blocks the app is still storing */
 	let uploadingBlocks: ReadonlyArray<string> = []
@@ -1466,7 +1645,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const draw = () => {
 		const inCell = cellCaret()
 		drawBlocks()
-		if (inCell !== null && !inCell.cell.isConnected) focusCell(inCell.block, inCell.row, inCell.column, inCell.offset)
+		if (inCell !== null && !inCell.cell.isConnected)
+			focusCell(inCell.block, inCell.row, inCell.column, inCell.offset)
 	}
 	const drawBlocks = () => {
 		const numbers = numbering(doc)
@@ -1481,7 +1661,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			let entry = nodes.get(block.id)
 			if (entry === undefined || entry.key !== key || seen.has(block.id)) {
 				const old = !inPlace || seen.has(block.id) ? undefined : entry?.el
-				entry = { el: drawBlock(block, index === 0, numbers.get(block.id), hidden.has(block.id), headings, args.words), key }
+				entry = {
+					el: drawBlock(
+						block,
+						index === 0,
+						numbers.get(block.id),
+						hidden.has(block.id),
+						headings,
+						args.words,
+					),
+					key,
+				}
 				nodes.set(block.id, entry)
 				if (shown) entry.el.id = blockElementId(block.id)
 				// a block drawn again takes its old element's place, so the blocks after it stay where they are
@@ -1555,7 +1745,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	/** Each uploading file's card shows how far it got, from the app's `uploads`. */
 	const paintUploads = () => {
-		const byBlock = args.uploads.length === 0 ? undefined : new Map(args.uploads.map((u) => [u.block, u]))
+		const byBlock =
+			args.uploads.length === 0 ? undefined : new Map(args.uploads.map((u) => [u.block, u]))
 		for (const id of uploadingBlocks) {
 			const row = nodes.get(id)?.el.querySelector<HTMLElement>("[data-upload]")
 			if (row !== null && row !== undefined) paintUpload(row, byBlock?.get(id), args.words)
@@ -1567,7 +1758,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const visibleBlocks = () =>
 		doc.flatMap((block) => {
 			const node = nodes.get(block.id)?.el
-			return node !== undefined && node.isConnected && node.offsetParent !== null ? [{ block, el: node }] : []
+			return node !== undefined && node.isConnected && node.offsetParent !== null
+				? [{ block, el: node }]
+				: []
 		})
 
 	const markSelected = () => {
@@ -1590,7 +1783,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 	const gutterBusy = () => {
 		const g = gutter()
-		return g !== null && (g.contains(document.activeElement) || g.querySelector("[data-popup-open]") !== null)
+		return (
+			g !== null &&
+			(g.contains(document.activeElement) || g.querySelector("[data-popup-open]") !== null)
+		)
 	}
 
 	/**
@@ -1607,7 +1803,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		const text = block.querySelector<HTMLElement>("[data-text]")
 		if (text === null) return box.top + Math.min(box.height, 28) / 2
-		const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, { acceptNode: (n) => ((n.nodeValue ?? "").trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT) })
+		const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, {
+			acceptNode: (n) =>
+				(n.nodeValue ?? "").trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT,
+		})
 		const first = walker.nextNode()
 		if (first !== null) {
 			const range = document.createRange()
@@ -1621,20 +1820,27 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const size = parseFloat(style.fontSize)
 		const resolved = parseFloat(style.lineHeight)
 		const line = Number.isFinite(resolved) ? resolved : size * 1.2
-		return text.getBoundingClientRect().top + parseFloat(style.paddingTop || "0") + parseFloat(style.borderTopWidth || "0") + line / 2
+		return (
+			text.getBoundingClientRect().top +
+			parseFloat(style.paddingTop || "0") +
+			parseFloat(style.borderTopWidth || "0") +
+			line / 2
+		)
 	}
 
 	/** Puts the gutter beside the hovered block's first line. */
 	/** The left edge `el` can show at: the page's, or that of the nearest box around it that clips. */
 	const clipLeft = (el: HTMLElement) => {
 		for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-			if (getComputedStyle(at).overflowX !== "visible") return Math.max(0, at.getBoundingClientRect().left)
+			if (getComputedStyle(at).overflowX !== "visible")
+				return Math.max(0, at.getBoundingClientRect().left)
 		}
 		return 0
 	}
 	const clipRight = (el: HTMLElement) => {
 		for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-			if (getComputedStyle(at).overflowX !== "visible") return Math.min(window.innerWidth, at.getBoundingClientRect().right)
+			if (getComputedStyle(at).overflowX !== "visible")
+				return Math.min(window.innerWidth, at.getBoundingClientRect().right)
 		}
 		return window.innerWidth
 	}
@@ -1660,7 +1866,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			roomBeside = room
 			report({ _tag: "PlacedGutter", roomBeside: room })
 		}
-		g.style.setProperty("left", `${Math.round((inside ? box.right - g.offsetWidth : outside) - origin.left)}px`)
+		g.style.setProperty(
+			"left",
+			`${Math.round((inside ? box.right - g.offsetWidth : outside) - origin.left)}px`,
+		)
 	}
 
 	const setHovered = (id: string | null) => {
@@ -1684,16 +1893,23 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (distance > nearest) continue
 			if (distance < nearest) level.length = 0
 			nearest = distance
-			const box = block.column === undefined ? r : (node.parentElement?.getBoundingClientRect() ?? r)
+			const box =
+				block.column === undefined ? r : (node.parentElement?.getBoundingClientRect() ?? r)
 			level.push({ id: block.id, left: box.left, right: box.right })
 		}
 		if (x === undefined || level.length < 2) return level[0]?.id ?? null
 		const within = level.find((c) => x >= c.left && x <= c.right)
-		const ahead = level.filter((c) => c.left > x && c.left - x <= 64).sort((a, b) => a.left - b.left)[0]
+		const ahead = level
+			.filter((c) => c.left > x && c.left - x <= 64)
+			.sort((a, b) => a.left - b.left)[0]
 		return (within ?? ahead ?? level[0])!.id
 	}
 
-	const selectBlocks = (ids: ReadonlyArray<string>, anchor: string | null, focus: string | null = anchor) => {
+	const selectBlocks = (
+		ids: ReadonlyArray<string>,
+		anchor: string | null,
+		focus: string | null = anchor,
+	) => {
 		resting = []
 		blockSel = ids
 		blockAnchor = anchor
@@ -1740,7 +1956,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (!isCollapsed(keep) || block === undefined || isTextBlock(block)) return keep
 		const at = doc.findIndex((b) => b.id === block.id)
 		const after = doc.slice(at + 1).find(isTextBlock)
-		if (after !== undefined) return { anchor: { block: after.id, offset: 0 }, focus: { block: after.id, offset: 0 } }
+		if (after !== undefined)
+			return { anchor: { block: after.id, offset: 0 }, focus: { block: after.id, offset: 0 } }
 		const before = doc.slice(0, at).findLast(isTextBlock)
 		if (before === undefined) return keep
 		const offset = contentLength(before.content)
@@ -1761,7 +1978,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (first !== undefined) nodes.get(first)?.el.scrollIntoView({ block: "nearest" })
 	}
 
-	const blockMenuTrigger = () => gutter()?.querySelector<HTMLElement>("[data-block-handle] button") ?? null
+	const blockMenuTrigger = () =>
+		gutter()?.querySelector<HTMLElement>("[data-block-handle] button") ?? null
 	/** Opens the block menu from its handle, as a press on it would. */
 	const openBlockMenu = (id: string) => {
 		setHovered(id)
@@ -1774,7 +1992,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// then into the menu, on its first item, as opening it from the keyboard would
 		let frames = 0
 		const land = () => {
-			const item = gutter()?.querySelector<HTMLElement>('[data-menu-popup] input, [role="menu"] [role^="menuitem"]') ?? null
+			const item =
+				gutter()?.querySelector<HTMLElement>(
+					'[data-menu-popup] input, [role="menu"] [role^="menuitem"]',
+				) ?? null
 			if (item === null) {
 				if (frames++ < 30) requestAnimationFrame(land)
 				return
@@ -1831,7 +2052,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (host !== undefined) {
 			const rtl = getComputedStyle(box).direction === "rtl"
 			const margin = rtl ? host.left - clipLeft(box) : clipRight(box) - host.right
-			const widest = Math.max(0, ...Array.from(box.querySelectorAll<HTMLElement>("[data-comment-bubble]"), (b) => b.offsetWidth))
+			const widest = Math.max(
+				0,
+				...Array.from(
+					box.querySelectorAll<HTMLElement>("[data-comment-bubble]"),
+					(b) => b.offsetWidth,
+				),
+			)
 			const gap = Math.max(BUBBLE_ROOM / 3, Math.min(BUBBLE_GAP, margin - widest - BUBBLE_ROOM))
 			box.style.setProperty("inset-inline-start", `calc(100% + ${Math.round(gap)}px)`)
 		}
@@ -1841,7 +2068,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			.map((bubble) => {
 				const comment = args.comments.find((c) => c.id === bubble.dataset.commentBubble)
 				const first = comment === undefined ? undefined : commentRects(comment.range)[0]
-				return { bubble, top: first === undefined ? null : first.top - origin.top + (first.height - 24) / 2 }
+				return {
+					bubble,
+					top: first === undefined ? null : first.top - origin.top + (first.height - 24) / 2,
+				}
 			})
 			.sort((a, b) => (a.top ?? 0) - (b.top ?? 0))
 		for (const { bubble, top } of placed) {
@@ -1885,10 +2115,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 	cleanup.push(() => added.disconnect())
 
-	const containerOf = (id: string) => nodes.get(id)?.el.querySelector<HTMLElement>("[data-text]") ?? null
+	const containerOf = (id: string) =>
+		nodes.get(id)?.el.querySelector<HTMLElement>("[data-text]") ?? null
 
 	/** The root, or a column: the elements whose children are blocks. */
-	const holdsBlocks = (node: Node | null) => node === root || (node !== null && isElement(node) && node.dataset.column !== undefined && node.parentElement?.parentNode === root)
+	const holdsBlocks = (node: Node | null) =>
+		node === root ||
+		(node !== null &&
+			isElement(node) &&
+			node.dataset.column !== undefined &&
+			node.parentElement?.parentNode === root)
 
 	const blockElementOf = (node: Node): HTMLElement | null => {
 		let at: Node | null = node
@@ -1915,11 +2151,21 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const toPoint = (node: Node | null, offset: number) => {
 		if (node === null || !root.contains(node)) return null
-		if (node === root || (isElement(node) && (node.dataset.columns !== undefined || node.dataset.column !== undefined) && node.dataset.block === undefined)) {
+		if (
+			node === root ||
+			(isElement(node) &&
+				(node.dataset.columns !== undefined || node.dataset.column !== undefined) &&
+				node.dataset.block === undefined)
+		) {
 			// between blocks (or columns): the block there, at its start, or the last one at its end
 			const end = offset >= node.childNodes.length
 			let child: Node | undefined = node.childNodes[Math.min(offset, node.childNodes.length - 1)]
-			while (child !== undefined && isElement(child) && child.dataset.block === undefined && (child.dataset.column !== undefined || child.dataset.columns !== undefined)) {
+			while (
+				child !== undefined &&
+				isElement(child) &&
+				child.dataset.block === undefined &&
+				(child.dataset.column !== undefined || child.dataset.columns !== undefined)
+			) {
 				child = (end ? child.lastChild : child.firstChild) ?? undefined
 			}
 			const id = child !== undefined && isElement(child) ? child.dataset.block : undefined
@@ -1934,9 +2180,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (!isTextBlock(block)) return { block: id, offset: 0 }
 		const container = blockEl.querySelector<HTMLElement>("[data-text]")
 		if (container === null) return { block: id, offset: 0 }
-		if (container.contains(node)) return { block: id, offset: offsetInContainer(container, node, offset) }
+		if (container.contains(node))
+			return { block: id, offset: offsetInContainer(container, node, offset) }
 		// in a marker, or beside the text: before it or after it
-		const after = node === blockEl ? offset > Array.prototype.indexOf.call(blockEl.childNodes, container) : precedes(container, node)
+		const after =
+			node === blockEl
+				? offset > Array.prototype.indexOf.call(blockEl.childNodes, container)
+				: precedes(container, node)
 		return { block: id, offset: after ? contentLength(block.content) : 0 }
 	}
 
@@ -1995,8 +2245,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let withPlaceholder = new Set<string>()
 	const placeholders = () => {
 		const only = doc.length === 1 ? doc[0] : undefined
-		const empty = only !== undefined && only.type === "paragraph" && contentLength(only.content) === 0
-		const caret = focused && selection !== null && isCollapsed(selection) ? selection.anchor.block : null
+		const empty =
+			only !== undefined && only.type === "paragraph" && contentLength(only.content) === 0
+		const caret =
+			focused && selection !== null && isCollapsed(selection) ? selection.anchor.block : null
 		// this runs whenever the caret moves: only empty blocks get a placeholder, so only they and the
 		// ones that had one are looked at, never every block of a long page
 		const wanted = new Map<string, string>()
@@ -2004,10 +2256,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const block = byId.get(id)
 			if (block === undefined || contentLength(block.content) !== 0) continue
 			// a page's empty body is quiet until the caret is in it; a field's (a comment box) always says what goes there
-			const text = empty ? (!args.handles || id === caret ? args.emptyPlaceholder : undefined)
-				: block.type === "paragraph" ? (id === caret ? args.placeholder : undefined)
-				: block.type === "image" ? (id === caret && block.image !== undefined ? "Add a caption" : undefined)
-				: typePlaceholder[block.type]
+			const text = empty
+				? !args.handles || id === caret
+					? args.emptyPlaceholder
+					: undefined
+				: block.type === "paragraph"
+					? id === caret
+						? args.placeholder
+						: undefined
+					: block.type === "image"
+						? id === caret && block.image !== undefined
+							? "Add a caption"
+							: undefined
+						: typePlaceholder[block.type]
 			if (text !== undefined && text !== "") wanted.set(id, text)
 		}
 		for (const id of withPlaceholder) {
@@ -2017,7 +2278,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		for (const [id, text] of wanted) {
 			const container = containerOf(id)
-			if (container !== null && container.dataset.placeholder !== text) container.dataset.placeholder = text
+			if (container !== null && container.dataset.placeholder !== text)
+				container.dataset.placeholder = text
 		}
 		withPlaceholder = new Set(wanted.keys())
 	}
@@ -2103,7 +2365,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const top = Math.max(area?.top ?? 0, 0)
 		const bottom = Math.min(area?.bottom ?? innerHeight, innerHeight)
 		const room = Math.min(48, (bottom - top) / 4)
-		const by = rect.bottom > bottom - room ? rect.bottom - (bottom - room) : rect.top < top + room ? rect.top - (top + room) : 0
+		const by =
+			rect.bottom > bottom - room
+				? rect.bottom - (bottom - room)
+				: rect.top < top + room
+					? rect.top - (top + room)
+					: 0
 		if (by === 0) return
 		if (box === null) scrollBy(0, by)
 		else box.scrollTop += by
@@ -2120,7 +2387,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (taken.length === 0) return false
 		let blocks = doc
 		let after = at
-		const added: Array<{ readonly block: string; readonly file: File; readonly preview: string }> = []
+		const added: Array<{ readonly block: string; readonly file: File; readonly preview: string }> =
+			[]
 		for (const file of taken) {
 			const preview = URL.createObjectURL(file)
 			if (file.type.startsWith("image/")) {
@@ -2144,7 +2412,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// the caret goes on below the files, not into a caption
 		apply(lineAfter(blocks, after), "paste")
 		for (const { block, file, preview } of added) {
-			report({ _tag: "AddedFile", block, file: { name: file.name, size: file.size, type: file.type, preview } })
+			report({
+				_tag: "AddedFile",
+				block,
+				file: { name: file.name, size: file.size, type: file.type, preview },
+			})
 		}
 		return true
 	}
@@ -2187,7 +2459,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const table = inCell === null ? undefined : byId.get(inCell.block)
 		if (inCell !== null && table?.type === "table" && cellOf(document.activeElement) === null) {
 			const rows = tableRows(table)
-			focusCell(inCell.block, Math.min(inCell.row, rows.length - 1), Math.min(inCell.column, rows[0]!.length - 1), "end")
+			focusCell(
+				inCell.block,
+				Math.min(inCell.row, rows.length - 1),
+				Math.min(inCell.column, rows[0]!.length - 1),
+				"end",
+			)
 		}
 		lastKind = "history"
 		emit()
@@ -2210,16 +2487,28 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (trigger === null) return
 		const block = byId.get(trigger.block)
 		const sel = selection
-		if (block === undefined || sel === null || !isCollapsed(sel) || sel.anchor.block !== trigger.block) return setTrigger(null)
+		if (
+			block === undefined ||
+			sel === null ||
+			!isCollapsed(sel) ||
+			sel.anchor.block !== trigger.block
+		)
+			return setTrigger(null)
 		const text = offsetText(block.content)
 		const caret = sel.anchor.offset
 		// how a pasted address shows is asked while the caret is at its end; typing on keeps the link
-		if (trigger.kind === "link") return pageOnLine(block) === undefined || caret !== text.length ? setTrigger(null) : undefined
+		if (trigger.kind === "link")
+			return pageOnLine(block) === undefined || caret !== text.length ? setTrigger(null) : undefined
 		const mark = trigger.kind === "slash" ? "/" : trigger.kind === "mention" ? "@" : "["
 		if (text[trigger.from] !== mark || caret <= trigger.from) return setTrigger(null)
 		if (trigger.kind === "page" && text[trigger.from - 1] !== "[") return setTrigger(null)
 		const query = text.slice(trigger.from + 1, caret)
-		if (query.includes("\n") || query.includes(MENTION_CHAR) || query.length > 40 || /^\s|\s{2}/u.test(query)) {
+		if (
+			query.includes("\n") ||
+			query.includes(MENTION_CHAR) ||
+			query.length > 40 ||
+			/^\s|\s{2}/u.test(query)
+		) {
 			return setTrigger(null)
 		}
 		setTrigger({ ...trigger, query })
@@ -2235,10 +2524,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// `[[` opens the page menu: the first `[` follows a space or starts the line
 		if (data === "[" && args.mentions && text[from - 1] === "[") {
 			const before = text[from - 2]
-			if (before === undefined || /\s/u.test(before)) setTrigger({ kind: "page", block: block.id, from, query: "" })
+			if (before === undefined || /\s/u.test(before))
+				setTrigger({ kind: "page", block: block.id, from, query: "" })
 			return
 		}
-		const kind = data === "/" && args.slash ? "slash" : data === "@" && args.mentions ? "mention" : null
+		const kind =
+			data === "/" && args.slash ? "slash" : data === "@" && args.mentions ? "mention" : null
 		if (kind === null) return
 		const before = text[from - 1]
 		if (before !== undefined && !/\s/u.test(before)) return
@@ -2261,9 +2552,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 
 	// a part above or below the text it's for, kept 8px inside the window; `stretch` spans the editor
-	const position = (node: HTMLElement, rect: DOMRect, side: "above" | "below", stretch: boolean) => {
+	const position = (
+		node: HTMLElement,
+		rect: DOMRect,
+		side: "above" | "below",
+		stretch: boolean,
+	) => {
 		const box = root.getBoundingClientRect()
-		const anchor = stretch ? { x: box.left, y: rect.top, width: box.width, height: rect.height } : { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+		const anchor = stretch
+			? { x: box.left, y: rect.top, width: box.width, height: rect.height }
+			: { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
 		const seen = seenNow()
 		const viewport = { x: 0, y: seen.top, width: innerWidth, height: seen.bottom - seen.top }
 		const at = Positioning.place({
@@ -2274,7 +2572,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			anchorClip: viewport,
 			rtl: false,
 			options: Positioning.resolveOptions(
-				{ align: "start", sideOffset: side === "above" ? 8 : 6, collisionPadding: 8, collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "none" } },
+				{
+					align: "start",
+					sideOffset: side === "above" ? 8 : 6,
+					collisionPadding: 8,
+					collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "none" },
+				},
 				{ side: side === "above" ? "top" : "bottom" },
 			),
 		})
@@ -2324,7 +2627,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 							? "below"
 							: toolbarSide({
 									lines: Array.from(range.getClientRects()).filter((r) => r.height > 0),
-									textTop: (first === undefined ? root : (containerOf(first.block.id) ?? first.el)).getBoundingClientRect().top,
+									textTop: (first === undefined
+										? root
+										: (containerOf(first.block.id) ?? first.el)
+									).getBoundingClientRect().top,
 									editorTop: root.getBoundingClientRect().top,
 									height: toolbar.offsetHeight,
 									screenBottom: seenNow().bottom,
@@ -2339,7 +2645,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (aside !== null && anchor !== null) {
 			const r = domRange(anchor)
 			const rects = r?.getClientRects()
-			const last = (rects === undefined ? undefined : Array.from(rects).at(-1)) ?? r?.getBoundingClientRect()
+			const last =
+				(rects === undefined ? undefined : Array.from(rects).at(-1)) ?? r?.getBoundingClientRect()
 			if (last !== undefined) position(aside, last, "below", true)
 		}
 	}
@@ -2351,20 +2658,42 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const held = range === null ? [] : Array.from(range.getClientRects()).filter((r) => r.width > 1)
 		const marks = [
 			...args.comments.flatMap((c) =>
-				commentRects(c.range).map((rect) => ({ rect, look: classOf(styles.comment, c.active && styles.commentActive) })),
+				commentRects(c.range).map((rect) => ({
+					rect,
+					look: classOf(styles.comment, c.active && styles.commentActive),
+				})),
 			),
 			...held.map((rect) => ({ rect, look: classOf(styles.held) })),
 			...(args.carets ?? []).flatMap((caret) => {
-				const at = domRange({ anchor: caret.range.focus, focus: caret.range.focus })?.getBoundingClientRect()
+				const at = domRange({
+					anchor: caret.range.focus,
+					focus: caret.range.focus,
+				})?.getBoundingClientRect()
 				return [
-					...commentRects(caret.range).map((rect) => ({ rect, look: classOf(styles.caretWash), paint: caret.color })),
+					...commentRects(caret.range).map((rect) => ({
+						rect,
+						look: classOf(styles.caretWash),
+						paint: caret.color,
+					})),
 					// a bar two pixels wide where they are; nothing when that place is not on the page
 					...(at === undefined || at.height === 0
 						? []
-						: [{ rect: new DOMRect(at.left - 1, at.top, 2, at.height), look: classOf(styles.caretBar), paint: caret.color, name: caret.name }]),
+						: [
+								{
+									rect: new DOMRect(at.left - 1, at.top, 2, at.height),
+									look: classOf(styles.caretBar),
+									paint: caret.color,
+									name: caret.name,
+								},
+							]),
 				]
 			}),
-		] as ReadonlyArray<{ readonly rect: DOMRect; readonly look: string; readonly paint?: string; readonly name?: string }>
+		] as ReadonlyArray<{
+			readonly rect: DOMRect
+			readonly look: string
+			readonly paint?: string
+			readonly name?: string
+		}>
 		const origin = layer.getBoundingClientRect()
 		while (layer.childElementCount > marks.length) layer.lastElementChild?.remove()
 		marks.forEach(({ rect, look, paint, name }, i) => {
@@ -2418,18 +2747,27 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		let looseColumn: number | undefined
 		const flushLoose = () => {
 			if (loose.length > 0) {
-				out.push({ id: newBlockId(), type: "paragraph", content: loose, ...(looseColumn === undefined ? {} : { column: looseColumn }) })
+				out.push({
+					id: newBlockId(),
+					type: "paragraph",
+					content: loose,
+					...(looseColumn === undefined ? {} : { column: looseColumn }),
+				})
 			}
 			loose = []
 		}
 		// a row of columns holds its blocks one column after another
-		const children = Array.from(root.childNodes).flatMap((child): ReadonlyArray<readonly [ChildNode, number | undefined]> =>
-			isElement(child) && child.dataset.columns !== undefined
-				? Array.from(child.childNodes).flatMap((column) => {
-						const at = isElement(column) ? Number(column.dataset.column) : Number.NaN
-						return Array.from(column.childNodes, (node) => [node, Number.isNaN(at) ? undefined : at] as const)
-					})
-				: [[child, undefined] as const],
+		const children = Array.from(root.childNodes).flatMap(
+			(child): ReadonlyArray<readonly [ChildNode, number | undefined]> =>
+				isElement(child) && child.dataset.columns !== undefined
+					? Array.from(child.childNodes).flatMap((column) => {
+							const at = isElement(column) ? Number(column.dataset.column) : Number.NaN
+							return Array.from(
+								column.childNodes,
+								(node) => [node, Number.isNaN(at) ? undefined : at] as const,
+							)
+						})
+					: [[child, undefined] as const],
 		)
 		for (const [child, column] of children) {
 			if (column !== looseColumn) flushLoose()
@@ -2470,7 +2808,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const structural =
 			placed.length !== nodes.size ||
 			placed.some((child) => !drawn.has(child)) ||
-			Array.from(root.childNodes).some((child) => isElement(child) && child.dataset.columns !== undefined && !Array.from(rows.values()).includes(child))
+			Array.from(root.childNodes).some(
+				(child) =>
+					isElement(child) &&
+					child.dataset.columns !== undefined &&
+					!Array.from(rows.values()).includes(child),
+			)
 		if (structural) {
 			doc = ensureLine(readAll())
 		} else {
@@ -2523,7 +2866,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			})
 			// a heading typed into changes the table of contents, which the browser didn't draw
 			const tocStale = doc.some(
-				(block, index) => block.type === "toc" && nodes.get(block.id)?.key !== drawnKey(block, index, numbers, hidden, headings),
+				(block, index) =>
+					block.type === "toc" &&
+					nodes.get(block.id)?.key !== drawnKey(block, index, numbers, hidden, headings),
 			)
 			if (tocStale) draw()
 		}
@@ -2532,14 +2877,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (inputType === "insertText" && data !== null && caret !== null) {
 			const blockEdit =
 				data === " " || data === "`" || data === "-"
-					? blockShortcut(doc, caret, undefined, args.blockTypes === undefined ? undefined : new Set(args.blockTypes))
+					? blockShortcut(
+							doc,
+							caret,
+							undefined,
+							args.blockTypes === undefined ? undefined : new Set(args.blockTypes),
+						)
 					: null
-			const inlineEdit = blockEdit === null && "*_~`$)".includes(data) ? inlineShortcut(doc, caret) : null
+			const inlineEdit =
+				blockEdit === null && "*_~`$)".includes(data) ? inlineShortcut(doc, caret) : null
 			const shortcut = blockEdit ?? inlineEdit
 			if (shortcut !== null) {
 				// undo goes back to the text as typed
 				undo.push({ blocks: doc, selection })
-				const ruled = blockEdit !== null && opensRule(blockEdit.blocks, { anchor: blockEdit.caret, focus: blockEdit.caret })
+				const ruled =
+					blockEdit !== null &&
+					opensRule(blockEdit.blocks, { anchor: blockEdit.caret, focus: blockEdit.caret })
 				lastKind = ruled ? "rule" : "shortcut"
 				doc = ensureLine(shortcut.blocks)
 				draw()
@@ -2566,7 +2919,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (sel === null) return
 		if (isCollapsed(sel)) {
 			const block = byId.get(sel.anchor.block)
-			const current = pendingMarks ?? (block === undefined ? [] : marksAt(block.content, sel.anchor.offset))
+			const current =
+				pendingMarks ?? (block === undefined ? [] : marksAt(block.content, sel.anchor.offset))
 			pendingMarks = current.includes(mark) ? current.filter((m) => m !== mark) : [...current, mark]
 			return
 		}
@@ -2596,13 +2950,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// edit, and adds rows and columns.
 
 	/** The cell the caret was last in, where it goes back to. */
-	let lastCell: { readonly block: string; readonly row: number; readonly column: number } | null = null
+	let lastCell: { readonly block: string; readonly row: number; readonly column: number } | null =
+		null
 	const placeOf = (cell: HTMLElement) => {
 		const id = blockElementOf(cell)?.dataset.block
-		return id === undefined ? null : { block: id, row: Number(cell.dataset.row), column: Number(cell.dataset.column) }
+		return id === undefined
+			? null
+			: { block: id, row: Number(cell.dataset.row), column: Number(cell.dataset.column) }
 	}
 	const cellEl = (block: string, row: number, column: number) =>
-		nodes.get(block)?.el.querySelector<HTMLElement>(`[data-cell][data-row="${row}"][data-column="${column}"]`) ?? null
+		nodes
+			.get(block)
+			?.el.querySelector<HTMLElement>(`[data-cell][data-row="${row}"][data-column="${column}"]`) ??
+		null
 	/** Where the caret is in a cell, to put it back after the table is drawn again. */
 	const cellCaret = () => {
 		const sel = document.getSelection()
@@ -2627,21 +2987,32 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		byId = new Map(doc.map((b) => [b.id, b]))
 		const index = doc.findIndex((b) => b.id === id)
 		const entry = nodes.get(id)
-		if (entry !== undefined && index >= 0) nodes.set(id, { el: entry.el, key: drawnKey(doc[index]!, index, numbering(doc), hiddenBlocks(doc), headingsOf(doc)) })
+		if (entry !== undefined && index >= 0)
+			nodes.set(id, {
+				el: entry.el,
+				key: drawnKey(doc[index]!, index, numbering(doc), hiddenBlocks(doc), headingsOf(doc)),
+			})
 	}
 	const editCell = (cell: HTMLElement) => {
 		const at = placeOf(cell)
 		const block = at === null ? undefined : byId.get(at.block)
 		if (at === null || block?.type !== "table") return
 		const content = readInline(cell)
-		if (JSON.stringify(tableRows(block)[at.row]?.[at.column] ?? []) === JSON.stringify(content)) return
+		if (JSON.stringify(tableRows(block)[at.row]?.[at.column] ?? []) === JSON.stringify(content))
+			return
 		record("typing")
 		doc = setCell(doc, at.block, at.row, at.column, content)
 		keepTable(at.block)
 		emit()
 	}
 	/** A change to the table's shape: drawn again, with the caret in `row`, `column`. */
-	const reshape = (blocks: ReadonlyArray<Block>, id: string, row: number, column: number, offset: number | "end" = 0) => {
+	const reshape = (
+		blocks: ReadonlyArray<Block>,
+		id: string,
+		row: number,
+		column: number,
+		offset: number | "end" = 0,
+	) => {
 		if (blocks === doc) return
 		record("format")
 		doc = blocks
@@ -2671,7 +3042,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const caret = sel.getRangeAt(0).getClientRects()[0]
 		if (caret === undefined || caret.height === 0) return true
 		const box = cell.getBoundingClientRect()
-		return up ? caret.top - box.top < caret.height * 0.75 : box.bottom - caret.bottom < caret.height * 0.75
+		return up
+			? caret.top - box.top < caret.height * 0.75
+			: box.bottom - caret.bottom < caret.height * 0.75
 	}
 	const cellKey = (event: KeyboardEvent, cell: HTMLElement, block: Block) => {
 		const at = placeOf(cell)
@@ -2680,7 +3053,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const rows = tableRows(block)
 		const width = rows[0]!.length
 		const key = event.key
-		if (mod && !event.altKey && (key.toLowerCase() === "z" || (key.toLowerCase() === "y" && !isMac()))) {
+		if (
+			mod &&
+			!event.altKey &&
+			(key.toLowerCase() === "z" || (key.toLowerCase() === "y" && !isMac()))
+		) {
 			event.preventDefault()
 			editCell(cell)
 			return key.toLowerCase() === "y" || event.shiftKey ? restore(redo, undo) : restore(undo, redo)
@@ -2690,7 +3067,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.preventDefault()
 			const index = at.row * width + at.column + (event.shiftKey ? -1 : 1)
 			if (index < 0) return
-			if (index >= rows.length * width) return reshape(addTableRow(doc, block.id), block.id, rows.length, 0)
+			if (index >= rows.length * width)
+				return reshape(addTableRow(doc, block.id), block.id, rows.length, 0)
 			return focusCell(block.id, Math.floor(index / width), index % width, "end")
 		}
 		if (key === "Enter" && !event.shiftKey && !mod && !event.altKey) {
@@ -2714,17 +3092,31 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const offset = offsetInContainer(cell, sel.focusNode, sel.focusOffset)
 			const length = unitsOf(cell).reduce((sum, unit) => sum + unit.length, 0)
 			// the cell's own direction: a right-to-left cell reads Left as onward
-			const back = inlineKey(key, { direction: getComputedStyle(cell).direction === "rtl" ? "rtl" : "ltr" }) === "ArrowLeft"
+			const back =
+				inlineKey(key, {
+					direction: getComputedStyle(cell).direction === "rtl" ? "rtl" : "ltr",
+				}) === "ArrowLeft"
 			if (back ? offset > 0 : offset < length) return
 			const index = at.row * width + at.column + (back ? -1 : 1)
 			if (index < 0 || index >= rows.length * width) return
 			event.preventDefault()
 			return focusCell(block.id, Math.floor(index / width), index % width, back ? "end" : 0)
 		}
-		if (key === "Backspace" && !mod && !event.altKey && rows.length > 1 && rows[at.row]!.every((c) => plainText(c) === "")) {
+		if (
+			key === "Backspace" &&
+			!mod &&
+			!event.altKey &&
+			rows.length > 1 &&
+			rows[at.row]!.every((c) => plainText(c) === "")
+		) {
 			// Backspace in a row with nothing written takes the row away, as on an empty line
 			event.preventDefault()
-			return reshape(removeTableRow(doc, block.id, at.row), block.id, Math.max(0, at.row - 1), at.column)
+			return reshape(
+				removeTableRow(doc, block.id, at.row),
+				block.id,
+				Math.max(0, at.row - 1),
+				at.column,
+			)
 		}
 		if (mod && key === "/" && !event.altKey && args.handles) {
 			event.preventDefault()
@@ -2740,7 +3132,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (args.handles) selectBlocks([block.id], block.id)
 		}
 	}
-	const cellMenuLayer = () => (args.cellMenuId === undefined ? null : document.getElementById(args.cellMenuId))
+	const cellMenuLayer = () =>
+		args.cellMenuId === undefined ? null : document.getElementById(args.cellMenuId)
 	/** The ⋯ at the written-in cell's top end; hidden while no cell has focus. */
 	const placeCellMenu = (cell: HTMLElement | null) => {
 		const layer = cellMenuLayer()
@@ -2790,7 +3183,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (event.type === "keydown" && (event as KeyboardEvent).key === "Escape") {
 			const from = menuFrom
 			requestAnimationFrame(() => {
-				if (from !== null && layer.contains(document.activeElement)) focusCell(from.block, from.row, from.column, from.offset)
+				if (from !== null && layer.contains(document.activeElement))
+					focusCell(from.block, from.row, from.column, from.offset)
 			})
 			return
 		}
@@ -2817,8 +3211,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (event.type !== "click") return
 			const rows = tableRows(block)
 			const from = lastCell?.block === id ? lastCell : { row: 0, column: 0 }
-			if (action.dataset.action === "add-row") reshape(addTableRow(doc, id), id, rows.length, from.column)
-			else if (action.dataset.action === "add-column") reshape(addTableColumn(doc, id), id, from.row, rows[0]!.length)
+			if (action.dataset.action === "add-row")
+				reshape(addTableRow(doc, id), id, rows.length, from.column)
+			else if (action.dataset.action === "add-column")
+				reshape(addTableColumn(doc, id), id, from.row, rows[0]!.length)
 			return
 		}
 		if (cell === null) return
@@ -2857,7 +3253,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				if (cells !== null && at !== null) {
 					editCell(cell)
 					const last = cells.length - 1
-					return reshape(pasteCells(doc, at.block, at.row, at.column, cells), at.block, at.row + last, at.column + cells[last]!.length - 1, "end")
+					return reshape(
+						pasteCells(doc, at.block, at.row, at.column, cells),
+						at.block,
+						at.row + last,
+						at.column + cells[last]!.length - 1,
+						"end",
+					)
 				}
 				// otherwise a cell takes text: its lines run together
 				document.execCommand("insertText", false, text.replaceAll(/\s*\r?\n\s*/gu, " "))
@@ -2870,22 +3272,41 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 	}
 	/** Whether an event is a table's: one the listener below gives the table, and the text's handlers leave alone. */
-	const inTable = (event: Event) => (event.target as Element | null)?.closest?.("[data-table]") != null
-	for (const type of ["beforeinput", "input", "keydown", "keyup", "paste", "copy", "cut", "drop", "dragstart", "compositionstart", "compositionend", "mousedown", "click", "focusin", "focusout"]) {
+	const inTable = (event: Event) =>
+		(event.target as Element | null)?.closest?.("[data-table]") != null
+	for (const type of [
+		"beforeinput",
+		"input",
+		"keydown",
+		"keyup",
+		"paste",
+		"copy",
+		"cut",
+		"drop",
+		"dragstart",
+		"compositionstart",
+		"compositionend",
+		"mousedown",
+		"click",
+		"focusin",
+		"focusout",
+	]) {
 		on(
 			root,
 			type,
 			(event) => {
 				if (!inTable(event)) return
 				const key = event instanceof KeyboardEvent ? event : null
-				if (stopsAtTable(type, key, key !== null && (isMac() ? key.metaKey : key.ctrlKey))) event.stopPropagation()
+				if (stopsAtTable(type, key, key !== null && (isMac() ? key.metaKey : key.ctrlKey)))
+					event.stopPropagation()
 				tableEvent(event)
 			},
 			{ capture: true },
 		)
 	}
 
-	for (const type of ["mousedown", "keydown", "focusout"]) on(document, type, cellMenuEvent, { capture: true })
+	for (const type of ["mousedown", "keydown", "focusout"])
+		on(document, type, cellMenuEvent, { capture: true })
 
 	// ---- events ----
 
@@ -2979,11 +3400,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				const block = byId.get(sel.anchor.block)
 				if (block !== undefined && backward && sel.anchor.offset === 0) {
 					cancel()
-					const card = block.type === "paragraph" && indentOf(block) === 0 ? cardBefore(doc, block.id) : undefined
+					const card =
+						block.type === "paragraph" && indentOf(block) === 0
+							? cardBefore(doc, block.id)
+							: undefined
 					if (card !== undefined && args.handles) {
 						// a database or an embed above is chosen first (a second Backspace takes it away);
 						// an empty line before it goes
-						if (contentLength(block.content) === 0) apply({ blocks: doc.filter((b) => b.id !== block.id), caret: { block: card.id, offset: 0 } }, "join", false)
+						if (contentLength(block.content) === 0)
+							apply(
+								{
+									blocks: doc.filter((b) => b.id !== block.id),
+									caret: { block: card.id, offset: 0 },
+								},
+								"join",
+								false,
+							)
 						document.getSelection()?.removeAllRanges()
 						return selectBlocks([card.id], card.id)
 					}
@@ -3002,8 +3434,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const data = event.data ?? event.dataTransfer?.getData("text/plain") ?? ""
 			if (onCard) {
 				cancel()
-				const opened = pressEnter(doc, { anchor: { block: startBlock.id, offset: 0 }, focus: { block: startBlock.id, offset: 0 } })
-				return apply(insertText(opened.blocks, { anchor: opened.caret, focus: opened.caret }, data), "typing")
+				const opened = pressEnter(doc, {
+					anchor: { block: startBlock.id, offset: 0 },
+					focus: { block: startBlock.id, offset: 0 },
+				})
+				return apply(
+					insertText(opened.blocks, { anchor: opened.caret, focus: opened.caret }, data),
+					"typing",
+				)
 			}
 			if (multi || (pendingMarks !== null && collapsed)) {
 				cancel()
@@ -3055,7 +3493,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const key = event.key
 		const was = resting.filter((id) => byId.has(id))
 		// Tab leaves; undo and redo work; a modifier alone waits for its key
-		if (key === "Tab" || key === "Shift" || key === "Alt" || key === "Meta" || key === "Control" || (mod && (key === "z" || key === "Z" || key === "y"))) return false
+		if (
+			key === "Tab" ||
+			key === "Shift" ||
+			key === "Alt" ||
+			key === "Meta" ||
+			key === "Control" ||
+			(mod && (key === "z" || key === "Z" || key === "y"))
+		)
+			return false
 		// handled by leaving it alone: the page's and the browser's keys work here too
 		if (goesToPage(event, mod, RESTING_KEYS)) return true
 		event.preventDefault()
@@ -3110,9 +3556,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if ((key === "ArrowUp" || key === "ArrowDown") && !mod && !event.altKey) {
 			const from = blockFocus ?? chosen[0] ?? null
 			const at = from === null ? -1 : visible.indexOf(from)
-			const next = visible[Math.max(0, Math.min(visible.length - 1, at + (key === "ArrowUp" ? -1 : 1)))]
+			const next =
+				visible[Math.max(0, Math.min(visible.length - 1, at + (key === "ArrowUp" ? -1 : 1)))]
 			if (next === undefined) return stop()
-			if (event.shiftKey && blockAnchor !== null) selectBlocks(blocksBetween(blockAnchor, next), blockAnchor, next)
+			if (event.shiftKey && blockAnchor !== null)
+				selectBlocks(blocksBetween(blockAnchor, next), blockAnchor, next)
 			else selectBlocks([next], next)
 			return stop()
 		}
@@ -3175,7 +3623,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	/** The page's title, when the caret may go between it and the text. */
 	const titleField = () =>
-		args.pageTitle === undefined ? null : document.querySelector<HTMLTextAreaElement>(`textarea[data-page-title="${CSS.escape(args.pageTitle)}"]`)
+		args.pageTitle === undefined
+			? null
+			: document.querySelector<HTMLTextAreaElement>(
+					`textarea[data-page-title="${CSS.escape(args.pageTitle)}"]`,
+				)
 
 	/** Puts the caret at the end of the page's title; false when there is none. */
 	const toTitle = () => {
@@ -3191,9 +3643,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	 * empty line goes away; words stay where they are, as the title is not this editor's to write.
 	 */
 	const backIntoTitle = (block: Block) => {
-		if (block.id !== doc[0]?.id || block.type !== "paragraph" || indentOf(block) > 0 || block.column !== undefined || titleField() === null) return false
+		if (
+			block.id !== doc[0]?.id ||
+			block.type !== "paragraph" ||
+			indentOf(block) > 0 ||
+			block.column !== undefined ||
+			titleField() === null
+		)
+			return false
 		const next = doc[1]
-		if (contentLength(block.content) === 0 && next !== undefined) apply({ blocks: doc.slice(1), caret: { block: next.id, offset: 0 } }, "join", false)
+		if (contentLength(block.content) === 0 && next !== undefined)
+			apply({ blocks: doc.slice(1), caret: { block: next.id, offset: 0 } }, "join", false)
 		return toTitle()
 	}
 
@@ -3214,12 +3674,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	 */
 	on<KeyboardEvent>(document, "keydown", (event) => {
 		const title = titleField()
-		if (title === null || event.target !== title || event.defaultPrevented || event.isComposing) return
+		if (title === null || event.target !== title || event.defaultPrevented || event.isComposing)
+			return
 		if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return
 		const { selectionStart: from, selectionEnd: to, value } = title
 		const atEnd = from === to && to === value.length
 		if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-			const oneLine = title.clientHeight < Number.parseFloat(getComputedStyle(title).lineHeight) * 1.9
+			const oneLine =
+				title.clientHeight < Number.parseFloat(getComputedStyle(title).lineHeight) * 1.9
 			if (!atEnd && !(event.key === "ArrowDown" && oneLine)) return
 			event.preventDefault()
 			return intoText()
@@ -3237,10 +3699,25 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	/** ArrowUp on the first line of the first block, or ArrowLeft at its start: up into the page's title, caret at its end. */
 	const upIntoTitle = (event: KeyboardEvent) => {
-		if (args.pageTitle === undefined || (event.key !== "ArrowUp" && event.key !== "ArrowLeft") || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false
+		if (
+			args.pageTitle === undefined ||
+			(event.key !== "ArrowUp" && event.key !== "ArrowLeft") ||
+			event.shiftKey ||
+			event.altKey ||
+			event.metaKey ||
+			event.ctrlKey
+		)
+			return false
 		const sel = read()
 		const first = doc[0]
-		if (sel === null || !isCollapsed(sel) || first === undefined || sel.focus.block !== first.id || blockSel.length > 0) return false
+		if (
+			sel === null ||
+			!isCollapsed(sel) ||
+			first === undefined ||
+			sel.focus.block !== first.id ||
+			blockSel.length > 0
+		)
+			return false
 		if (event.key === "ArrowLeft") {
 			if (sel.focus.offset > 0 || !toTitle()) return false
 			event.preventDefault()
@@ -3249,7 +3726,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const caret = caretRect(sel)
 		const box = (containerOf(first.id) ?? nodes.get(first.id)?.el)?.getBoundingClientRect()
 		// the caret is on the block's first line when it sits within one line of the block's top
-		if (caret === null || box === undefined || caret.top - box.top > caret.height * 0.75) return false
+		if (caret === null || box === undefined || caret.top - box.top > caret.height * 0.75)
+			return false
 		if (!toTitle()) return false
 		event.preventDefault()
 		return true
@@ -3292,7 +3770,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	 * on the first line below them goes into the last line of the column nearest the caret.
 	 */
 	const acrossColumns = (event: KeyboardEvent) => {
-		if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || blockSel.length > 0) return false
+		if (
+			(event.key !== "ArrowDown" && event.key !== "ArrowUp") ||
+			event.shiftKey ||
+			event.altKey ||
+			event.metaKey ||
+			event.ctrlKey ||
+			blockSel.length > 0
+		)
+			return false
 		const sel = read()
 		if (sel === null || !isCollapsed(sel)) return false
 		const up = event.key === "ArrowUp"
@@ -3300,7 +3786,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const runs = columnRuns(doc)
 		const shown = (i: number) => nodes.get(doc[i]!.id)?.el.offsetParent != null
 		const caret = caretRect(sel)
-		const box = (containerOf(sel.focus.block) ?? nodes.get(sel.focus.block)?.el)?.getBoundingClientRect()
+		const box = (
+			containerOf(sel.focus.block) ?? nodes.get(sel.focus.block)?.el
+		)?.getBoundingClientRect()
 		if (caret === null || box === undefined) return false
 		const go = (id: string, line: "first" | "last") => {
 			const target = byId.get(id)
@@ -3329,14 +3817,29 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			return true
 		}
 		const run = runs.find((r) => r.end === index)
-		if (run === undefined || doc[index]!.column !== undefined || caret.top - box.top > caret.height * 0.75) return false
+		if (
+			run === undefined ||
+			doc[index]!.column !== undefined ||
+			caret.top - box.top > caret.height * 0.75
+		)
+			return false
 		// the column whose span is nearest the caret
 		const spans = run.columns.flatMap((column) => {
 			const last = column.filter(shown).at(-1)
 			const el = last === undefined ? undefined : nodes.get(doc[last]!.id)?.el.parentElement
 			if (last === undefined || el == null) return []
 			const r = el.getBoundingClientRect()
-			return [{ last, gap: caret.left < r.left ? r.left - caret.left : caret.left > r.right ? caret.left - r.right : 0 }]
+			return [
+				{
+					last,
+					gap:
+						caret.left < r.left
+							? r.left - caret.left
+							: caret.left > r.right
+								? caret.left - r.right
+								: 0,
+				},
+			]
 		})
 		const nearest = spans.sort((a, b) => a.gap - b.gap)[0]
 		return nearest === undefined ? false : go(doc[nearest.last]!.id, "last")
@@ -3344,7 +3847,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	/** ArrowDown on a block's last line into the table below it, ArrowUp on its first line into the table above. */
 	const intoTable = (event: KeyboardEvent) => {
-		if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || blockSel.length > 0) return false
+		if (
+			(event.key !== "ArrowDown" && event.key !== "ArrowUp") ||
+			event.shiftKey ||
+			event.altKey ||
+			event.metaKey ||
+			event.ctrlKey ||
+			blockSel.length > 0
+		)
+			return false
 		const sel = read()
 		if (sel === null || !isCollapsed(sel)) return false
 		const up = event.key === "ArrowUp"
@@ -3352,9 +3863,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const table = doc[index + (up ? -1 : 1)]
 		if (table?.type !== "table" || table.column !== doc[index]!.column) return false
 		const caret = caretRect(sel)
-		const box = (containerOf(sel.focus.block) ?? nodes.get(sel.focus.block)?.el)?.getBoundingClientRect()
+		const box = (
+			containerOf(sel.focus.block) ?? nodes.get(sel.focus.block)?.el
+		)?.getBoundingClientRect()
 		if (caret === null || box === undefined) return false
-		if (up ? caret.top - box.top > caret.height * 0.75 : box.bottom - caret.bottom > caret.height * 0.75) return false
+		if (
+			up
+				? caret.top - box.top > caret.height * 0.75
+				: box.bottom - caret.bottom > caret.height * 0.75
+		)
+			return false
 		event.preventDefault()
 		const rows = tableRows(table)
 		focusCell(table.id, up ? rows.length - 1 : 0, 0)
@@ -3362,15 +3880,26 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 
 	const downPastEnd = (event: KeyboardEvent) => {
-		if (event.key !== "ArrowDown" || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || blockSel.length > 0) return false
+		if (
+			event.key !== "ArrowDown" ||
+			event.shiftKey ||
+			event.altKey ||
+			event.metaKey ||
+			event.ctrlKey ||
+			blockSel.length > 0
+		)
+			return false
 		const sel = read()
 		const last = doc.at(-1)
-		if (sel === null || !isCollapsed(sel) || last === undefined || sel.focus.block !== last.id) return false
-		if (last.type === "paragraph" && (last.indent ?? 0) === 0 && last.column === undefined) return false
+		if (sel === null || !isCollapsed(sel) || last === undefined || sel.focus.block !== last.id)
+			return false
+		if (last.type === "paragraph" && (last.indent ?? 0) === 0 && last.column === undefined)
+			return false
 		const caret = caretRect(sel)
 		const box = (containerOf(last.id) ?? nodes.get(last.id)?.el)?.getBoundingClientRect()
 		// the caret is on the block's last line when it sits within one line of the text's bottom
-		if (caret === null || box === undefined || box.bottom - caret.bottom > caret.height * 0.75) return false
+		if (caret === null || box === undefined || box.bottom - caret.bottom > caret.height * 0.75)
+			return false
 		event.preventDefault()
 		writeAtEnd()
 		return true
@@ -3386,7 +3915,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		pressedAt = event.timeStamp
 		if (event.isComposing || composing) return
 		// a button inside the page (a button block's) takes its own Enter and Space
-		if (event.target instanceof HTMLButtonElement && event.target !== root && (event.key === "Enter" || event.key === " ")) return
+		if (
+			event.target instanceof HTMLButtonElement &&
+			event.target !== root &&
+			(event.key === "Enter" || event.key === " ")
+		)
+			return
 		if (upIntoTitle(event)) return
 		if (intoTable(event)) return
 		if (acrossColumns(event)) return
@@ -3404,12 +3938,23 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			picking.typed += event.shiftKey ? BACK_TAB : "\t"
 			return
 		}
-		const menuShown = trigger !== null && (args.menuOpen || JSON.stringify(args.trigger) !== JSON.stringify(trigger))
-		if (menuShown && !mod && (key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === "Tab" || key === "Escape")) {
+		const menuShown =
+			trigger !== null &&
+			(args.menuOpen || JSON.stringify(args.trigger) !== JSON.stringify(trigger))
+		if (
+			menuShown &&
+			!mod &&
+			(key === "ArrowDown" ||
+				key === "ArrowUp" ||
+				key === "Enter" ||
+				key === "Tab" ||
+				key === "Escape")
+		) {
 			event.preventDefault()
 			if (key === "Escape") setTrigger(null)
 			// if the component never answers (nothing to pick), what was typed still lands
-			if ((key === "Enter" || key === "Tab") && picking === null) picking = { typed: "", timer: setTimeout(flushPicked, 600) }
+			if ((key === "Enter" || key === "Tab") && picking === null)
+				picking = { typed: "", timer: setTimeout(flushPicked, 600) }
 			report({ _tag: "PressedMenuKey", key, blocks: doc })
 			return
 		}
@@ -3432,7 +3977,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			return
 		}
 		// Mod+Shift (or Alt+Shift) with Up or Down moves the blocks the caret is in, past their neighbour
-		if (args.handles && (event.altKey !== mod) && event.shiftKey && (key === "ArrowUp" || key === "ArrowDown")) {
+		if (
+			args.handles &&
+			event.altKey !== mod &&
+			event.shiftKey &&
+			(key === "ArrowUp" || key === "ArrowDown")
+		) {
 			event.preventDefault()
 			const sel = selection ?? read()
 			if (sel === null) return
@@ -3465,7 +4015,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const sel = selection ?? read()
 			if (sel === null) return
 			const block = byId.get(sel.anchor.block)
-			if (block?.type === "code" && !event.shiftKey) return apply(insertText(doc, sel, "  "), "typing")
+			if (block?.type === "code" && !event.shiftKey)
+				return apply(insertText(doc, sel, "  "), "typing")
 			record("indent")
 			doc = indentBlocks(doc, withChildren(doc, idsIn(doc, sel)), event.shiftKey ? -1 : 1)
 			draw()
@@ -3489,9 +4040,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (sel === null || block === undefined) return
 			event.preventDefault()
 			const length = isTextBlock(block) ? contentLength(block.content) : 0
-			const whole = sel.anchor.block === block.id && Math.min(sel.anchor.offset, sel.focus.offset) === 0 && Math.max(sel.anchor.offset, sel.focus.offset) === length
+			const whole =
+				sel.anchor.block === block.id &&
+				Math.min(sel.anchor.offset, sel.focus.offset) === 0 &&
+				Math.max(sel.anchor.offset, sel.focus.offset) === length
 			if (length > 0 && (sel.anchor.block !== sel.focus.block || !whole)) {
-				write({ anchor: { block: block.id, offset: 0 }, focus: { block: block.id, offset: length } })
+				write({
+					anchor: { block: block.id, offset: 0 },
+					focus: { block: block.id, offset: length },
+				})
 				syncSelection()
 				return
 			}
@@ -3509,7 +4066,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		const keyed = event.altKey ? typeByDigit.get(event.code) : undefined
 		// a block this editor can't hold (a toggle in a doc kept as markdown) is no key's to make
-		const digit = keyed !== undefined && (args.blockTypes === undefined || args.blockTypes.includes(keyed)) ? keyed : undefined
+		const digit =
+			keyed !== undefined && (args.blockTypes === undefined || args.blockTypes.includes(keyed))
+				? keyed
+				: undefined
 		if (digit !== undefined) {
 			event.preventDefault()
 			return turnInto(digit)
@@ -3557,7 +4117,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			}
 			if (block !== undefined && (block.type === "todo" || folds(block))) {
 				event.preventDefault()
-				const change = block.type === "todo" ? { checked: block.checked !== true } : { collapsed: block.collapsed !== true }
+				const change =
+					block.type === "todo"
+						? { checked: block.checked !== true }
+						: { collapsed: block.collapsed !== true }
 				record("format")
 				doc = updateBlock(doc, block.id, change)
 				draw()
@@ -3591,7 +4154,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (id !== undefined && (isMac() ? event.metaKey : event.altKey)) {
 				event.preventDefault()
 				const ids = visibleBlocks().map((v) => v.block.id)
-				const next = blockSel.includes(id) ? blockSel.filter((b) => b !== id) : ids.filter((b) => b === id || blockSel.includes(b))
+				const next = blockSel.includes(id)
+					? blockSel.filter((b) => b !== id)
+					: ids.filter((b) => b === id || blockSel.includes(b))
 				if (next.length === 0) clearBlocks()
 				else selectBlocks(next, blockAnchor ?? next[0] ?? null, id)
 			} else if (id !== undefined && blockAnchor !== null) {
@@ -3616,7 +4181,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const id = blockElementOf(select)?.dataset.block
 		if (id === undefined || !byId.has(id)) return
 		const language = select.value === "" ? undefined : select.value
-		apply({ blocks: updateBlock(doc, id, { language }), caret: { block: id, offset: 0 } }, "format", false)
+		apply(
+			{ blocks: updateBlock(doc, id, { language }), caret: { block: id, offset: 0 } },
+			"format",
+			false,
+		)
 	})
 
 	// a line picked with a triple-click ends in its own words: what is typed over it, and a Backspace,
@@ -3640,19 +4209,33 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (target === null) return
 		const comment = args.comments.find((c) =>
 			commentRects(c.range).some(
-				(r) => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom,
+				(r) =>
+					event.clientX >= r.left &&
+					event.clientX <= r.right &&
+					event.clientY >= r.top &&
+					event.clientY <= r.bottom,
 			),
 		)
-		if (comment !== undefined && target.closest("[data-mention], a[href], [data-action]") === null) {
+		if (
+			comment !== undefined &&
+			target.closest("[data-mention], a[href], [data-action]") === null
+		) {
 			report({ _tag: "OpenedComment", comment: comment.id })
 		}
 		const action = target.closest<HTMLElement>("[data-action]")
 		// the language list answers in `change`
 		if (action?.dataset.action === "language") return
-		if ((action?.dataset.action === "press-button" || action?.dataset.action === "edit-button") && root.contains(action)) {
+		if (
+			(action?.dataset.action === "press-button" || action?.dataset.action === "edit-button") &&
+			root.contains(action)
+		) {
 			event.preventDefault()
 			const id = blockElementOf(action)?.dataset.block
-			if (id !== undefined) report({ _tag: action.dataset.action === "press-button" ? "PressedButton" : "OpenedButton", block: id })
+			if (id !== undefined)
+				report({
+					_tag: action.dataset.action === "press-button" ? "PressedButton" : "OpenedButton",
+					block: id,
+				})
 			return
 		}
 		if (action?.dataset.action === "embed-action" && root.contains(action)) {
@@ -3660,29 +4243,45 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			// a finger's press asks for no keyboard
 			pressedCard = (event as Partial<PointerEvent>).pointerType !== "touch"
 			const id = blockElementOf(action)?.dataset.block
-			if (id !== undefined && action.dataset.id !== undefined) report({ _tag: "PressedEmbedAction", block: id, action: action.dataset.id })
+			if (id !== undefined && action.dataset.id !== undefined)
+				report({ _tag: "PressedEmbedAction", block: id, action: action.dataset.id })
 			return
 		}
-		if ((action?.dataset.action === "cancel-upload" || action?.dataset.action === "retry-upload") && root.contains(action)) {
+		if (
+			(action?.dataset.action === "cancel-upload" || action?.dataset.action === "retry-upload") &&
+			root.contains(action)
+		) {
 			event.preventDefault()
 			const id = blockElementOf(action)?.dataset.block
 			if (id === undefined || !byId.has(id)) return
-			if (action.dataset.action === "retry-upload") return report({ _tag: "RetriedUpload", block: id })
+			if (action.dataset.action === "retry-upload")
+				return report({ _tag: "RetriedUpload", block: id })
 			// the file goes from the page; the caret goes where it was
 			const index = doc.findIndex((b) => b.id === id)
 			const blocks = deleteBlocks(doc, [id])
 			const near = blocks[Math.min(index, blocks.length - 1)]!
-			apply({ blocks, caret: { block: near.id, offset: 0 } }, "delete", document.activeElement === root)
+			apply(
+				{ blocks, caret: { block: near.id, offset: 0 } },
+				"delete",
+				document.activeElement === root,
+			)
 			return report({ _tag: "CanceledUpload", block: id })
 		}
 		if (action?.dataset.action === "toc" && root.contains(action)) {
 			// a heading in the table of contents: scroll to it and put the caret at its start
 			event.preventDefault()
-			const heading = action.dataset.target === undefined ? undefined : nodes.get(action.dataset.target)
+			const heading =
+				action.dataset.target === undefined ? undefined : nodes.get(action.dataset.target)
 			if (heading === undefined) return
-			heading.el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+			heading.el.scrollIntoView({
+				block: "start",
+				behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+			})
 			root.focus({ preventScroll: true })
-			write({ anchor: { block: action.dataset.target!, offset: 0 }, focus: { block: action.dataset.target!, offset: 0 } })
+			write({
+				anchor: { block: action.dataset.target!, offset: 0 },
+				focus: { block: action.dataset.target!, offset: 0 },
+			})
 			return
 		}
 		if (action !== null && root.contains(action)) {
@@ -3690,8 +4289,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const block = id === undefined ? undefined : byId.get(id)
 			if (block === undefined) return
 			if (action.dataset.action === "toggle") event.preventDefault()
-			const change = action.dataset.action === "check" ? { checked: (action as HTMLInputElement).checked } : { collapsed: block.collapsed !== true }
-			return apply({ blocks: updateBlock(doc, block.id, change), caret: { block: block.id, offset: 0 } }, "format", false)
+			const change =
+				action.dataset.action === "check"
+					? { checked: (action as HTMLInputElement).checked }
+					: { collapsed: block.collapsed !== true }
+			return apply(
+				{ blocks: updateBlock(doc, block.id, change), caret: { block: block.id, offset: 0 } },
+				"format",
+				false,
+			)
 		}
 		const mention = target.closest<HTMLElement>("[data-mention]")
 		if (mention !== null && root.contains(mention)) {
@@ -3700,7 +4306,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const href = mention.getAttribute("href")
 			report({
 				_tag: "OpenedMention",
-				mention: mentionRef(mention.dataset.mention ?? "", mention.dataset.id ?? "", label, href, mention.dataset.icon),
+				mention: mentionRef(
+					mention.dataset.mention ?? "",
+					mention.dataset.id ?? "",
+					label,
+					href,
+					mention.dataset.icon,
+				),
 			})
 			return
 		}
@@ -3709,7 +4321,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.preventDefault()
 			const mod = isMac() ? event.metaKey : event.ctrlKey
 			// a card opens on click; a link in text opens with Mod+click (a click puts the caret there)
-			if (mod || link.dataset.embed !== undefined) report({ _tag: "OpenedLink", href: link.getAttribute("href") ?? "" })
+			if (mod || link.dataset.embed !== undefined)
+				report({ _tag: "OpenedLink", href: link.getAttribute("href") ?? "" })
 		}
 	})
 
@@ -3742,7 +4355,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (fragment.length === 0) return
 		// a web address pasted over selected text links it
 		const url = text.trim()
-		if (!isCollapsed(sel) && sel.anchor.block === sel.focus.block && /^https?:\/\/\S+$/u.test(url)) {
+		if (
+			!isCollapsed(sel) &&
+			sel.anchor.block === sel.focus.block &&
+			/^https?:\/\/\S+$/u.test(url)
+		) {
 			return apply({ blocks: setLink(doc, sel, url), caret: sel.focus }, "format")
 		}
 		// a web address pasted on its own lands as a link to it
@@ -3750,7 +4367,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const words = only === undefined ? "" : plainText(only.content)
 		if (only !== undefined && /^https?:\/\/\S+$/u.test(url) && words.trim() === url) {
 			const at = words.indexOf(url)
-			const around = [{ text: words.slice(0, at) }, { text: url, href: url }, { text: words.slice(at + url.length) }]
+			const around = [
+				{ text: words.slice(0, at) },
+				{ text: url, href: url },
+				{ text: words.slice(at + url.length) },
+			]
 			fragment = [{ ...only, content: around.filter((part) => part.text !== "") }]
 		}
 		apply(replaceRange(doc, sel, fragment), "paste")
@@ -3758,7 +4379,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const line = byId.get(selection.focus.block)
 		const page = pageOnLine(line)
 		// the app's own pages are never shown in a frame of it
-		if (line !== undefined && page === url && new URL(page).origin !== location.origin) setTrigger({ kind: "link", block: line.id, from: 0, query: page })
+		if (line !== undefined && page === url && new URL(page).origin !== location.origin)
+			setTrigger({ kind: "link", block: line.id, from: 0, query: page })
 	})
 
 	const copy = (event: ClipboardEvent, cut: boolean) => {
@@ -3766,7 +4388,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (sel === null || isCollapsed(sel) || event.clipboardData === null) return
 		event.preventDefault()
 		const part = blocksIn(doc, sel)
-		event.clipboardData.setData("text/plain", part.length === 1 ? textIn(doc, sel) : toMarkdown(part))
+		event.clipboardData.setData(
+			"text/plain",
+			part.length === 1 ? textIn(doc, sel) : toMarkdown(part),
+		)
 		// other apps (mail, other documents) take the formatting from HTML
 		event.clipboardData.setData("text/html", toHtml(part))
 		event.clipboardData.setData(BLOCKS_MIME, JSON.stringify(part))
@@ -3784,7 +4409,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const files = Array.from(event.dataTransfer?.files ?? [])
 		if (files.length > 0) {
 			const over = event.target as Node | null
-			const target = (over === null ? null : blockElementOf(over))?.dataset.block ?? read()?.focus.block ?? doc.at(-1)?.id
+			const target =
+				(over === null ? null : blockElementOf(over))?.dataset.block ??
+				read()?.focus.block ??
+				doc.at(-1)?.id
 			if (target !== undefined) addFiles(files, target)
 			return
 		}
@@ -3825,7 +4453,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let pointerAt: { readonly x: number; readonly y: number } | null = null
 	/** Puts the gutter beside the block now under the pointer: after a drop, an undo or a redo moves the blocks under it. */
 	const followPointer = () => {
-		if (!args.handles || drag !== null || pointerAt === null || !inBand(pointerAt.x, pointerAt.y)) return placeGutter()
+		if (!args.handles || drag !== null || pointerAt === null || !inBand(pointerAt.x, pointerAt.y))
+			return placeGutter()
 		const id = blockAt(pointerAt.y, pointerAt.x)
 		if (id === null) placeGutter()
 		else setHovered(id)
@@ -3840,7 +4469,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// on the gutter itself, it stays with its block
 		const target = event.target as Node | null
 		const g = gutter()
-		if (g !== null && target !== null && g.contains(target) && g.hasAttribute("data-visible")) return
+		if (g !== null && target !== null && g.contains(target) && g.hasAttribute("data-visible"))
+			return
 		const id = blockAt(event.clientY, event.clientX)
 		if (id === null) return
 		setHovered(id)
@@ -3849,7 +4479,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// typing puts the gutter away; the next move of the pointer brings it back
 	on<KeyboardEvent>(root, "keydown", (event) => {
 		if (inTable(event)) return
-		if (!args.handles || event.metaKey || event.ctrlKey || event.key === "Shift" || event.key === "Alt" || event.key === "Escape") return
+		if (
+			!args.handles ||
+			event.metaKey ||
+			event.ctrlKey ||
+			event.key === "Shift" ||
+			event.key === "Alt" ||
+			event.key === "Escape"
+		)
+			return
 		if (drag !== null || blockSel.length > 0 || gutterBusy()) return
 		cancelHide()
 		showGutter(false)
@@ -3870,17 +4508,30 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	/** How far one level of nesting moves a block, in pixels. */
 	const indentStep = () => 1.625 * (parseFloat(getComputedStyle(root).fontSize) || 16)
 	/** Where a block's text would start at no nesting. */
-	const baseLeft = (node: HTMLElement) => node.getBoundingClientRect().left - (parseFloat(getComputedStyle(node).getPropertyValue("margin-inline-start")) || 0)
+	const baseLeft = (node: HTMLElement) =>
+		node.getBoundingClientRect().left -
+		(parseFloat(getComputedStyle(node).getPropertyValue("margin-inline-start")) || 0)
 	/**
 	 * Where a drag at (`x`, `y`) lands: before a block (or at the end, `null`), in the column under
 	 * the pointer (`null` outside columns), at a depth, with where to draw the line. Dragging right
 	 * nests under the block above (into a toggle or a list); dragging left steps out. Undefined:
 	 * where it is now.
 	 */
-	const dropAt = (x: number, y: number, ids: ReadonlyArray<string>, start: { readonly x: number; readonly base: number }): Drop | undefined => {
+	const dropAt = (
+		x: number,
+		y: number,
+		ids: ReadonlyArray<string>,
+		start: { readonly x: number; readonly base: number },
+	): Drop | undefined => {
 		const step = indentStep()
 		/** the slot before `before`, measured from the element `node` the line is drawn along */
-		const slot = (before: string | null, column: number | null, node: HTMLElement, lineY: number, right: number): Drop | undefined => {
+		const slot = (
+			before: string | null,
+			column: number | null,
+			node: HTMLElement,
+			lineY: number,
+			right: number,
+		): Drop | undefined => {
 			const below = before === null ? undefined : byId.get(before)
 			const range = dropDepths(doc, ids, before)
 			// the slot takes the depth of the block below it; how far the pointer has moved across
@@ -3889,21 +4540,46 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			// a whole step across, not half of one, so a hand that drifts while dragging doesn't nest
 			const across = x - start.x - (base - start.base)
 			const shift = Math.sign(across) * Math.floor(Math.abs(across) / step)
-			const level = Math.max(range.min, Math.min(range.max, (below === undefined ? 0 : indentOf(below)) + shift))
+			const level = Math.max(
+				range.min,
+				Math.min(range.max, (below === undefined ? 0 : indentOf(below)) + shift),
+			)
 			const left = base + level * step
 			const next = moveBlocksTo(doc, ids, before, column, level)
 			if (next === doc) return undefined
-			return { before, column, depth: level, line: { y: lineY, left, width: Math.max(24, right - left) } }
+			return {
+				before,
+				column,
+				depth: level,
+				line: { y: lineY, left, width: Math.max(24, right - left) },
+			}
 		}
 		const visible = visibleBlocks()
 		/** A drop on a top-level block's left or right edge: a column beside it. */
 		const edge = (block: Block, r: DOMRect): Drop | undefined => {
-			if (y < r.top || y > r.bottom || indentOf(block) > 0 || ids.includes(block.id)) return undefined
+			if (y < r.top || y > r.bottom || indentOf(block) > 0 || ids.includes(block.id))
+				return undefined
 			// the right edge is the block's last stretch and just past it; the left, the margin past its +
 			// (nearer, a move across nests). Between two columns, the left one's right edge serves.
-			const side = x >= r.right - 48 && x <= r.right + 24 ? "right" : (block.column ?? 0) === 0 && x <= r.left - 48 && x >= r.left - 160 ? "left" : null
+			const side =
+				x >= r.right - 48 && x <= r.right + 24
+					? "right"
+					: (block.column ?? 0) === 0 && x <= r.left - 48 && x >= r.left - 160
+						? "left"
+						: null
 			if (side === null || dropBeside(doc, ids, block.id, side) === doc) return undefined
-			return { before: null, column: null, depth: 0, beside: { target: block.id, side }, line: { y: r.top, left: side === "right" ? r.right + 4 : r.left - 7, width: 3, height: r.height } }
+			return {
+				before: null,
+				column: null,
+				depth: 0,
+				beside: { target: block.id, side },
+				line: {
+					y: r.top,
+					left: side === "right" ? r.right + 4 : r.left - 7,
+					width: 3,
+					height: r.height,
+				},
+			}
 		}
 		for (let k = 0; k < visible.length; k++) {
 			const { block, el: node } = visible[k]!
@@ -3933,20 +4609,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const end = tail.el.getBoundingClientRect()
 		return slot(null, null, tail.el, end.bottom + 1, end.right)
 	}
-	const scroller = (() => {
+	const scroller = () => {
 		let at: HTMLElement | null = root.parentElement
 		while (at !== null) {
 			const overflow = getComputedStyle(at).overflowY
-			if ((overflow === "auto" || overflow === "scroll") && at.scrollHeight > at.clientHeight) return at
+			if ((overflow === "auto" || overflow === "scroll") && at.scrollHeight > at.clientHeight)
+				return at
 			at = at.parentElement
 		}
 		return null
-	})
+	}
 	/** How fast the page scrolls with the pointer at `y`: faster the nearer it is to an edge. */
 	const edgeSpeed = (y: number) => {
 		const box = scroller()
 		const top = box === null ? 0 : Math.max(0, box.getBoundingClientRect().top)
-		const bottom = box === null ? innerHeight : Math.min(innerHeight, box.getBoundingClientRect().bottom)
+		const bottom =
+			box === null ? innerHeight : Math.min(innerHeight, box.getBoundingClientRect().bottom)
 		const edge = Math.min(64, (bottom - top) / 4)
 		if (y < top + edge) return -Math.ceil(18 * Math.min(1, (top + edge - y) / edge))
 		if (y > bottom - edge) return Math.ceil(18 * Math.min(1, (y - (bottom - edge)) / edge))
@@ -3954,7 +4632,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 	/** While the pointer rests near an edge during a drag, the page keeps scrolling. */
 	let scrollFrame = 0
-	const keepScrolling = (pointer: () => { readonly x: number; readonly y: number } | null, moved: () => void) => {
+	const keepScrolling = (
+		pointer: () => { readonly x: number; readonly y: number } | null,
+		moved: () => void,
+	) => {
 		if (scrollFrame !== 0) return
 		const tick = () => {
 			scrollFrame = 0
@@ -3995,7 +4676,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			delete copy.dataset.selected
 			copy.removeAttribute("id")
 			for (const part of Array.from(copy.querySelectorAll("[id]"))) part.removeAttribute("id")
-			for (const part of Array.from(copy.querySelectorAll("[contenteditable]"))) part.removeAttribute("contenteditable")
+			for (const part of Array.from(copy.querySelectorAll("[contenteditable]")))
+				part.removeAttribute("contenteditable")
 			box.append(copy)
 			shown++
 		}
@@ -4010,7 +4692,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const moveGhost = (x: number, y: number, grab: { readonly x: number; readonly y: number }) => {
 		if (ghost === null) return
 		const origin = wrap.getBoundingClientRect()
-		ghost.style.setProperty("transform", `translate3d(${Math.round(x - origin.left - grab.x)}px, ${Math.round(y - origin.top - grab.y)}px, 0)`)
+		ghost.style.setProperty(
+			"transform",
+			`translate3d(${Math.round(x - origin.left - grab.x)}px, ${Math.round(y - origin.top - grab.y)}px, 0)`,
+		)
 	}
 	const dropGhost = () => {
 		ghost?.remove()
@@ -4018,13 +4703,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 
 	/** Blocks that changed place slide from where they were, so a move reads as one. */
-	const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+	const reduced = () =>
+		typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 	/** Blocks on screen or a screen away: the only ones a slide is seen on. */
 	const nearView = (r: DOMRect) => r.bottom > -innerHeight && r.top < innerHeight * 2
-	const placesBefore = () => new Map(visibleBlocks().flatMap(({ block, el: node }) => {
-		const r = node.getBoundingClientRect()
-		return nearView(r) ? [[block.id, r] as const] : []
-	}))
+	const placesBefore = () =>
+		new Map(
+			visibleBlocks().flatMap(({ block, el: node }) => {
+				const r = node.getBoundingClientRect()
+				return nearView(r) ? [[block.id, r] as const] : []
+			}),
+		)
 	// slides still running: putting the editor away stops them, so none moves the handles of a page
 	// shown after it (another editor can hold the same ids)
 	const slides = new Set<Animation>()
@@ -4045,9 +4734,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			return Math.abs(dx) < 1 && Math.abs(dy) < 1 ? [] : [{ node, dx, dy }]
 		})
 		for (const { node, dx, dy } of moves) {
-			const moving = node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" })
+			const moving = node.animate(
+				[{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+				{ duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+			)
 			slides.add(moving)
-			void moving.finished.then(() => slides.delete(moving), () => slides.delete(moving))
+			void moving.finished.then(
+				() => slides.delete(moving),
+				() => slides.delete(moving),
+			)
 			slide = moving
 		}
 		// the gutter was measured mid-slide: once the blocks come to rest it goes beside the one under the pointer
@@ -4088,18 +4783,30 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const origin = wrap.getBoundingClientRect()
 		// a line that turns (across to down an edge) jumps rather than glides
 		const vertical = drop.line.height !== undefined
-		const first = line.dataset.shown === undefined || (line.dataset.vertical !== undefined) !== vertical
+		const first =
+			line.dataset.shown === undefined || (line.dataset.vertical !== undefined) !== vertical
 		if (vertical) line.dataset.vertical = ""
 		else delete line.dataset.vertical
 		line.style.setProperty("display", "block")
 		line.style.setProperty("top", "0px")
 		line.style.setProperty("left", "0px")
 		// the line glides from slot to slot; where it first appears, it just appears
-		line.style.setProperty("transition", first || reduced() ? "none" : "transform 90ms cubic-bezier(0.23, 1, 0.32, 1), width 90ms cubic-bezier(0.23, 1, 0.32, 1)")
-		line.style.setProperty("transform", `translate3d(${Math.round(drop.line.left - origin.left)}px, ${Math.round(drop.line.y - origin.top - 1)}px, 0)`)
+		line.style.setProperty(
+			"transition",
+			first || reduced()
+				? "none"
+				: "transform 90ms cubic-bezier(0.23, 1, 0.32, 1), width 90ms cubic-bezier(0.23, 1, 0.32, 1)",
+		)
+		line.style.setProperty(
+			"transform",
+			`translate3d(${Math.round(drop.line.left - origin.left)}px, ${Math.round(drop.line.y - origin.top - 1)}px, 0)`,
+		)
 		line.style.setProperty("width", `${Math.round(drop.line.width)}px`)
 		// across between blocks, or down a block's edge
-		line.style.setProperty("height", drop.line.height === undefined ? "" : `${Math.round(drop.line.height)}px`)
+		line.style.setProperty(
+			"height",
+			drop.line.height === undefined ? "" : `${Math.round(drop.line.height)}px`,
+		)
 		line.dataset.shown = ""
 	}
 
@@ -4112,7 +4819,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const target = event.target as Element | null
 			const g = gutter()
 			// the handle itself, not the block menu that opens inside it
-			const handle = target?.closest?.("[data-menu-popup]") == null ? (target?.closest?.("[data-block-handle]") ?? null) : null
+			const handle =
+				target?.closest?.("[data-menu-popup]") == null
+					? (target?.closest?.("[data-block-handle]") ?? null)
+					: null
 			if (handle !== null && g !== null && g.contains(handle) && event.button === 0) {
 				event.preventDefault()
 				event.stopPropagation()
@@ -4127,8 +4837,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const target = event.target as Element | null
 			const g = gutter()
 			// the handle itself, not the block menu that opens inside it
-			const handle = target?.closest?.("[data-menu-popup]") == null ? (target?.closest?.("[data-block-handle]") ?? null) : null
-			if (handle === null || g === null || !g.contains(handle) || event.button !== 0 || hovered === null || !event.isPrimary) return
+			const handle =
+				target?.closest?.("[data-menu-popup]") == null
+					? (target?.closest?.("[data-block-handle]") ?? null)
+					: null
+			if (
+				handle === null ||
+				g === null ||
+				!g.contains(handle) ||
+				event.button !== 0 ||
+				hovered === null ||
+				!event.isPrimary
+			)
+				return
 			// the handle drags on a press; its menu opens on a click without a drag
 			const ids = blockSel.includes(hovered) ? blockSel : [hovered]
 			const node = nodes.get(hovered)?.el
@@ -4143,7 +4864,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				pointer: event.pointerId,
 				base: node === undefined ? event.clientX : baseLeft(node),
 				at: null,
-				grab: { x: box === undefined ? 12 : Math.max(0, Math.min(40, event.clientX - box.left)), y: box === undefined ? 12 : Math.max(0, Math.min(24, event.clientY - box.top)) },
+				grab: {
+					x: box === undefined ? 12 : Math.max(0, Math.min(40, event.clientX - box.left)),
+					y: box === undefined ? 12 : Math.max(0, Math.min(24, event.clientY - box.top)),
+				},
 			}
 		},
 		{ capture: true },
@@ -4187,7 +4911,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		event.preventDefault()
 		if (before === undefined || event.type === "pointercancel") return
 		const was = placesBefore()
-		rearrange(before.beside === undefined ? moveBlocksTo(doc, ids, before.before, before.column, before.depth) : dropBeside(doc, ids, before.beside.target, before.beside.side), "move")
+		rearrange(
+			before.beside === undefined
+				? moveBlocksTo(doc, ids, before.before, before.column, before.depth)
+				: dropBeside(doc, ids, before.beside.target, before.beside.side),
+			"move",
+		)
 		// what moved stays chosen, so the next key (a move, a delete, Escape) acts on it
 		const moved = ids.filter((x) => byId.has(x))
 		if (moved.length > 0) {
@@ -4208,7 +4937,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const target = event.target as Element | null
 			const g = gutter()
 			// the handle itself, not the block menu that opens inside it
-			const handle = target?.closest?.("[data-menu-popup]") == null ? (target?.closest?.("[data-block-handle]") ?? null) : null
+			const handle =
+				target?.closest?.("[data-menu-popup]") == null
+					? (target?.closest?.("[data-block-handle]") ?? null)
+					: null
 			if (handle !== null && g !== null && g.contains(handle) && event.detail > 0) {
 				event.preventDefault()
 				event.stopPropagation()
@@ -4225,7 +4957,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		"keydown",
 		(event) => {
 			const target = event.target as Element | null
-			if (event.key !== "Escape" || blockSel.length === 0 || target?.closest?.("[data-menu-popup]") == null || !(gutter()?.contains(target) ?? false)) return
+			if (
+				event.key !== "Escape" ||
+				blockSel.length === 0 ||
+				target?.closest?.("[data-menu-popup]") == null ||
+				!(gutter()?.contains(target) ?? false)
+			)
+				return
 			requestAnimationFrame(() => {
 				if (document.activeElement !== blockMenuTrigger() || blockSel.length === 0) return
 				root.focus({ preventScroll: true })
@@ -4237,7 +4975,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	// ---- choosing blocks with a rectangle dragged from the margin ----
 
-	let marquee: { readonly x: number; readonly y: number; readonly scrollY: number; readonly pointer: number; box: HTMLElement | null; at: { x: number; y: number } | null } | null = null
+	let marquee: {
+		readonly x: number
+		readonly y: number
+		readonly scrollY: number
+		readonly pointer: number
+		box: HTMLElement | null
+		at: { x: number; y: number } | null
+	} | null = null
 	const scrollTopOf = () => (scroller() ?? document.scrollingElement)?.scrollTop ?? 0
 	const interactive =
 		"button, a, input, textarea, select, label, [role=button], [role=link], [role=menu], [role=menuitem], [role=dialog], [role=tab], [role=option], [role=textbox], [role=slider], [contenteditable='true'], [data-database-for], [data-comment-bubble]"
@@ -4256,7 +5001,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			marquee.box.style.setProperty("left", "0px")
 			wrap.append(marquee.box)
 		}
-		marquee.box.style.setProperty("transform", `translate3d(${Math.round(left - origin.left)}px, ${Math.round(top - origin.top)}px, 0)`)
+		marquee.box.style.setProperty(
+			"transform",
+			`translate3d(${Math.round(left - origin.left)}px, ${Math.round(top - origin.top)}px, 0)`,
+		)
 		marquee.box.style.setProperty("width", `${Math.round(right - left)}px`)
 		marquee.box.style.setProperty("height", `${Math.round(bottom - top)}px`)
 		// every block the rectangle's rows cross, the way a column of text is chosen
@@ -4278,19 +5026,48 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 	}
 	on<PointerEvent>(document, "pointerdown", (event) => {
-		if (!args.handles || event.button !== 0 || event.pointerType === "touch" || !event.isPrimary || drag !== null) return
+		if (
+			!args.handles ||
+			event.button !== 0 ||
+			event.pointerType === "touch" ||
+			!event.isPrimary ||
+			drag !== null
+		)
+			return
 		const target = event.target as Element | null
-		if (target === null || target.closest?.(interactive) !== null || gutter()?.contains(target) === true) return
+		if (
+			target === null ||
+			target.closest?.(interactive) !== null ||
+			gutter()?.contains(target) === true
+		)
+			return
 		const page = root.getBoundingClientRect()
 		const area = scroller()?.getBoundingClientRect() ?? { left: 0, right: innerWidth }
 		// beside the text, in the page's margin (not as far as a panel beside it), within the rows the document spans
-		const inMargin = (event.clientX < page.left && event.clientX > page.left - 200) || (event.clientX > page.right && event.clientX < page.right + 200)
-		if (!inMargin || event.clientX < area.left || event.clientX > area.right || event.clientY < page.top - 24 || event.clientY > page.bottom + 48) return
-		marquee = { x: event.clientX, y: event.clientY, scrollY: scrollTopOf(), pointer: event.pointerId, box: null, at: null }
+		const inMargin =
+			(event.clientX < page.left && event.clientX > page.left - 200) ||
+			(event.clientX > page.right && event.clientX < page.right + 200)
+		if (
+			!inMargin ||
+			event.clientX < area.left ||
+			event.clientX > area.right ||
+			event.clientY < page.top - 24 ||
+			event.clientY > page.bottom + 48
+		)
+			return
+		marquee = {
+			x: event.clientX,
+			y: event.clientY,
+			scrollY: scrollTopOf(),
+			pointer: event.pointerId,
+			box: null,
+			at: null,
+		}
 	})
 	on<PointerEvent>(document, "pointermove", (event) => {
 		if (marquee === null || event.pointerId !== marquee.pointer) return
-		if (marquee.at === null && Math.hypot(event.clientX - marquee.x, event.clientY - marquee.y) < 4) return
+		if (marquee.at === null && Math.hypot(event.clientX - marquee.x, event.clientY - marquee.y) < 4)
+			return
 		event.preventDefault()
 		if (marquee.at === null) {
 			document.getSelection()?.removeAllRanges()
@@ -4324,10 +5101,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	on<MouseEvent>(document, "mousedown", (event) => {
 		// a press on the page below the last block writes after it, on a new line when it needs one
 		const under = event.target as Node | null
-		if (event.button === 0 && under !== null && root.isContentEditable && (under === root || (isElement(under) && under.contains(root)))) {
+		if (
+			event.button === 0 &&
+			under !== null &&
+			root.isContentEditable &&
+			(under === root || (isElement(under) && under.contains(root)))
+		) {
 			const page = root.getBoundingClientRect()
 			// below every column's foot, too
-			const foot = Math.max(...visibleBlocks().map(({ el: node }) => node.getBoundingClientRect().bottom))
+			const foot = Math.max(
+				...visibleBlocks().map(({ el: node }) => node.getBoundingClientRect().bottom),
+			)
 			if (event.clientY > foot && event.clientX >= page.left && event.clientX <= page.right) {
 				event.preventDefault()
 				writeAtEnd()
@@ -4368,7 +5152,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (isCollapsed(sel) && anchor !== null && root.contains(anchor)) {
 			const container = containerOf(sel.anchor.block)
 			const block = byId.get(sel.anchor.block)
-			if (container !== null && block !== undefined && isTextBlock(block) && !container.contains(anchor)) write(sel)
+			if (
+				container !== null &&
+				block !== undefined &&
+				isTextBlock(block) &&
+				!container.contains(anchor)
+			)
+				write(sel)
 		}
 		if (JSON.stringify(sel) === JSON.stringify(selection) && focused) return
 		if (JSON.stringify(sel) !== JSON.stringify(selection)) pendingMarks = null
@@ -4378,7 +5168,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 	on(document, "selectionchange", () => {
 		// a caret put in the text (by a click, a tap or a script) ends the rest after a second Escape
-		const range = resting.length > 0 && (document.getSelection()?.rangeCount ?? 0) > 0 ? document.getSelection()!.getRangeAt(0) : null
+		const range =
+			resting.length > 0 && (document.getSelection()?.rangeCount ?? 0) > 0
+				? document.getSelection()!.getRangeAt(0)
+				: null
 		if (range !== null && root.contains(range.startContainer)) resting = []
 		if (frame !== 0) return
 		frame = requestAnimationFrame(() => {
@@ -4392,7 +5185,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		"toggle",
 		(event) => {
 			const id = (event.target as Element | null)?.id
-			if (event.newState === "open" && (id === args.menuId || id === args.toolbarId || id === args.asideId)) place()
+			if (
+				event.newState === "open" &&
+				(id === args.menuId || id === args.toolbarId || id === args.asideId)
+			)
+				place()
 		},
 		{ capture: true },
 	)
@@ -4414,29 +5211,41 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// ---- the component's args ----
 
 	const documentChange = (next: EditorArgs, json: string): Arrival | undefined => {
-		if (revision === undefined) return json === lastArgsJson ? undefined : echoes.includes(json) ? "echo" : "replace"
+		if (revision === undefined)
+			return json === lastArgsJson ? undefined : echoes.includes(json) ? "echo" : "replace"
 		const state = next.sync
 		if (state === undefined) return undefined
 		const token = state.acknowledged
 		if (state.revision > revision) return token === undefined ? "replace" : undefined
-		return token?.session === session && token.revision === revision && token.sequence === sequence && sequence > 0
+		return token?.session === session &&
+			token.revision === revision &&
+			token.sequence === sequence &&
+			sequence > 0
 			? "acknowledge"
 			: undefined
 	}
 
 	const update = (next: EditorArgs, discardComposition = false) => {
 		const incomingRevision = next.sync?.revision
-		if (revision !== undefined && incomingRevision !== undefined && incomingRevision < revision) return
+		if (revision !== undefined && incomingRevision !== undefined && incomingRevision < revision)
+			return
 		args = next
 		const json = JSON.stringify(next.blocks)
 		const change = documentChange(next, json)
-		if ((change !== undefined && change !== "echo") || (next.select !== null && next.select.nonce !== lastNonce)) drawRest()
+		if (
+			(change !== undefined && change !== "echo") ||
+			(next.select !== null && next.select.nonce !== lastNonce)
+		)
+			drawRest()
 		if (composing) {
 			pendingArgs = next
 			if (revision === undefined && json === JSON.stringify(doc)) {
 				lastArgsJson = json
 				pendingReplacement = null
-			} else if (change === "replace" && (incomingRevision ?? 0) >= (pendingReplacement?.sync?.revision ?? 0)) {
+			} else if (
+				change === "replace" &&
+				(incomingRevision ?? 0) >= (pendingReplacement?.sync?.revision ?? 0)
+			) {
 				pendingReplacement = next
 			}
 			return
@@ -4445,23 +5254,36 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			lastArgsJson = json
 			echoes.splice(0, echoes.indexOf(json) + 1)
 		} else if (change !== undefined) {
-			const arrival = change === "replace" ? arrivalOf(doc, next, { own: lastOwn, placed: lastPlaced }) : change
+			const arrival =
+				change === "replace" ? arrivalOf(doc, next, { own: lastOwn, placed: lastPlaced }) : change
 			if (arrival === "picked") lastOwn = next.own?.number ?? lastOwn
 			if (next.placed !== undefined) lastPlaced = Math.max(lastPlaced, next.placed)
 			lastArgsJson = json
 			echoes.length = 0
-			if (revision !== undefined && incomingRevision !== undefined && change === "replace") revision = incomingRevision
+			if (revision !== undefined && incomingRevision !== undefined && change === "replace")
+				revision = incomingRevision
 			const changed = json !== JSON.stringify(doc)
 			if (changed || discardComposition) {
 				// a stored picture takes its preview's place everywhere, undo and redo too, so going back
 				// never shows the preview again; that swap alone isn't a step to undo
 				const stored = storedPictures(doc, next.blocks)
 				if (stored.size > 0) {
-					for (const stack of [undo, redo]) stack.splice(0, stack.length, ...stack.map((snapshot) => ({ ...snapshot, blocks: swapPictures(snapshot.blocks, stored) })))
+					for (const stack of [undo, redo])
+						stack.splice(
+							0,
+							stack.length,
+							...stack.map((snapshot) => ({
+								...snapshot,
+								blocks: swapPictures(snapshot.blocks, stored),
+							})),
+						)
 				}
 				// a save's echo, saying what the editor says, is no step to undo: one history across saves.
 				// Someone else's words arriving clear undo and redo: see historyOnArrival
-				const wordsChanged = changed && !sameWords(doc, next.blocks) && (stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)
+				const wordsChanged =
+					changed &&
+					!sameWords(doc, next.blocks) &&
+					(stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)
 				// a menu can change what words do not say (a color): a step of the reader's all the same
 				if (stepOnArrival(arrival, arrival === "picked" ? changed : wordsChanged) === "Push") {
 					undo.push({ blocks: doc, selection })
@@ -4479,7 +5301,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				if (changed) doc = ensureLine(next.blocks)
 				if (discardComposition) nodes.clear()
 				draw()
-				if (keep !== null && keep.anchor.block !== "" && byId.has(keep.anchor.block) && byId.has(keep.focus.block)) {
+				if (
+					keep !== null &&
+					keep.anchor.block !== "" &&
+					byId.has(keep.anchor.block) &&
+					byId.has(keep.focus.block)
+				) {
 					write(caretBeside(keep))
 				} else if (keep !== null) {
 					// the caret's block went: it goes to the change, not to the top of the page
@@ -4501,7 +5328,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			lastNonce = next.select.nonce
 			clearBlocks()
 			root.focus({ preventScroll: true })
-			if (next.select.cell !== undefined) lastCell = { block: next.select.range.focus.block, ...next.select.cell }
+			if (next.select.cell !== undefined)
+				lastCell = { block: next.select.range.focus.block, ...next.select.cell }
 			write(next.select.range)
 			// the link was kept as it is: nothing in its line changed to close the menu by
 			if (trigger?.kind === "link" && next.trigger === null) setTrigger(null)
@@ -4594,14 +5422,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
  * Attaches the editor to its contenteditable root. Reports each edit, selection change, trigger
  * (a typed `/` or `@`) and the keys a menu needs, for as long as the element lives.
  */
-export const AttachEditor = /* @__PURE__ */ Mount.makeStream("Editor.Attach", { args: EditorArgs }, (root: HTMLElement, initial, changes) =>
-	Stream.callback<EditorReport>(
-		Effect.fnUntraced(function* (queue) {
-			const session = yield* Effect.acquireRelease(
-				Effect.sync(() => createSession(root, initial, (r) => Queue.offerUnsafe(queue, r))),
-				(s) => Effect.sync(() => s.destroy()),
-			)
-			yield* Stream.runForEach(changes, (args) => Effect.sync(() => session.update(args))).pipe(Effect.forkScoped)
-		}),
-	),
+export const AttachEditor = /* @__PURE__ */ Mount.makeStream(
+	"Editor.Attach",
+	{ args: EditorArgs },
+	(root: HTMLElement, initial, changes) =>
+		Stream.callback<EditorReport>(
+			Effect.fnUntraced(function* (queue) {
+				const session = yield* Effect.acquireRelease(
+					Effect.sync(() => createSession(root, initial, (r) => Queue.offerUnsafe(queue, r))),
+					(s) => Effect.sync(() => s.destroy()),
+				)
+				yield* Stream.runForEach(changes, (args) => Effect.sync(() => session.update(args))).pipe(
+					Effect.forkScoped,
+				)
+			}),
+		),
 )

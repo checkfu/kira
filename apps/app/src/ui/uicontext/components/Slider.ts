@@ -4,7 +4,18 @@ import * as stylex from "@stylexjs/stylex"
 import { formatNumber } from "./domain/Format.ts"
 import { type Style, sx, visuallyHidden } from "./Sx.ts"
 import { touchArea } from "./touch.stylex.ts"
-import { color, corner, density, elevation, font, motion, space, weight, stroke, state } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	motion,
+	space,
+	weight,
+	stroke,
+	state,
+} from "./tokens.stylex.ts"
 
 // Slider: pick a number, or a range, by dragging along a track. The kit's `Slider` owns the pointer,
 // the keys and the hidden range inputs; this draws the track, the thumbs, the marks and a bubble with
@@ -20,16 +31,36 @@ import { color, corner, density, elevation, font, motion, space, weight, stroke,
 
 const styles = stylex.create({
 	root: { display: "grid", gap: space.sm, minInlineSize: 0, inlineSize: "100%" },
-	head: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: space.lg, minInlineSize: 0 },
-	label: { minInlineSize: 0, overflowWrap: "anywhere", fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
-	value: { flexShrink: 0, fontSize: font.sm, color: color.muted, fontVariantNumeric: "tabular-nums" },
+	head: {
+		display: "flex",
+		alignItems: "baseline",
+		justifyContent: "space-between",
+		gap: space.lg,
+		minInlineSize: 0,
+	},
+	label: {
+		minInlineSize: 0,
+		overflowWrap: "anywhere",
+		fontSize: font.sm,
+		fontWeight: weight.medium,
+		color: color.fg,
+	},
+	value: {
+		flexShrink: 0,
+		fontSize: font.sm,
+		color: color.muted,
+		fontVariantNumeric: "tabular-nums",
+	},
 	disabled: { opacity: state.disabled },
 	control: {
 		position: "relative",
 		display: "flex",
 		alignItems: "center",
 		// the press area is taller than the track, and taller still for a finger
-		blockSize: { default: `calc(${density.control} - 8px)`, "@media (pointer: coarse)": density.control },
+		blockSize: {
+			default: `calc(${density.control} - 8px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		// a vertical swipe still scrolls the page; a sideways one drags
 		touchAction: "pan-y",
 		cursor: { default: "pointer", ":is([data-disabled])": "not-allowed" },
@@ -70,16 +101,28 @@ const styles = stylex.create({
 		borderColor: color.accent,
 		backgroundColor: color.panel,
 		boxShadow: elevation.control,
-		cursor: { default: "grab", ":is([data-dragging])": "grabbing", ":is([data-disabled])": "not-allowed" },
+		cursor: {
+			default: "grab",
+			":is([data-dragging])": "grabbing",
+			":is([data-disabled])": "not-allowed",
+		},
 		// grows a touch while held, so the finger or pointer feels it caught
 		transform: { default: "none", ":is([data-dragging])": "scale(1.15)" },
 		transitionProperty: "transform, box-shadow",
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.easeOut,
-		outline: { default: "none", ":has(input:focus-visible)": `${stroke.focus} solid ${color.focusRing}` },
+		outline: {
+			default: "none",
+			":has(input:focus-visible)": `${stroke.focus} solid ${color.focusRing}`,
+		},
 		outlineOffset: stroke.focusGap,
 		// a bigger target than the thumb you see
-		"::before": { content: '""', position: "absolute", inset: `min(-10px, ${touchArea.reach})`, borderRadius: corner.pill },
+		"::before": {
+			content: '""',
+			position: "absolute",
+			inset: `min(-10px, ${touchArea.reach})`,
+			borderRadius: corner.pill,
+		},
 	},
 	// the value over the thumb: shown while it's held, focused from the keyboard, or hovered
 	bubble: {
@@ -107,7 +150,10 @@ const styles = stylex.create({
 		opacity: {
 			default: 0,
 			":is([data-show] > *, :has(> input:focus-visible) > *)": 1,
-			"@media (hover: hover) and (pointer: fine)": { default: 0, ":is([data-show] > *, :has(> input:focus-visible) > *, :hover > *)": 1 },
+			"@media (hover: hover) and (pointer: fine)": {
+				default: 0,
+				":is([data-show] > *, :has(> input:focus-visible) > *, :hover > *)": 1,
+			},
 		},
 		transform: {
 			default: `translateX(-50%) scale(${motion.pop})`,
@@ -118,7 +164,13 @@ const styles = stylex.create({
 			},
 		},
 	},
-	marks: { position: "relative", blockSize: "1.4em", marginInline: 0, fontSize: font.xs, color: color.muted },
+	marks: {
+		position: "relative",
+		blockSize: "1.4em",
+		marginInline: 0,
+		fontSize: font.xs,
+		color: color.muted,
+	},
 	tick: {
 		position: "absolute",
 		insetBlockStart: "50%",
@@ -131,7 +183,13 @@ const styles = stylex.create({
 		pointerEvents: "none",
 	},
 	tickIn: { backgroundColor: color.accentFg, opacity: 0.7 },
-	markLabel: { position: "absolute", insetBlockStart: 0, transform: "translateX(-50%)", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
+	markLabel: {
+		position: "absolute",
+		insetBlockStart: 0,
+		transform: "translateX(-50%)",
+		whiteSpace: "nowrap",
+		fontVariantNumeric: "tabular-nums",
+	},
 	markFirst: { transform: "none" },
 	markLast: { transform: { default: "translateX(-100%)", ":dir(rtl)": "translateX(100%)" } },
 })
@@ -185,7 +243,8 @@ export interface SliderOptions<M, V extends number | Range> {
 	readonly style?: Style
 }
 
-const percent = (value: number, min: number, max: number) => (max === min ? 0 : ((value - min) / (max - min)) * 100)
+const percent = (value: number, min: number, max: number) =>
+	max === min ? 0 : ((value - min) / (max - min)) * 100
 
 export const Slider = <M, V extends number | Range>(h: Html.H<M>, options: SliderOptions<M, V>) => {
 	const min = options.min ?? 0
@@ -204,12 +263,15 @@ export const Slider = <M, V extends number | Range>(h: Html.H<M>, options: Slide
 			max,
 			step,
 			largeStep: options.largeStep ?? step * 10,
-			...(options.minStepsBetween === undefined ? {} : { minStepsBetweenValues: options.minStepsBetween }),
+			...(options.minStepsBetween === undefined
+				? {}
+				: { minStepsBetweenValues: options.minStepsBetween }),
 			disabled: options.disabled === true,
 		},
 		onEmit: {
 			Moved: ({ value }) => options.onMove(asValue(value)),
-			Committed: ({ value }) => (options.onCommit === undefined ? undefined : options.onCommit(asValue(value))),
+			Committed: ({ value }) =>
+				options.onCommit === undefined ? undefined : options.onCommit(asValue(value)),
 		},
 		view: (slider) => {
 			const values = slider.values
@@ -220,49 +282,100 @@ export const Slider = <M, V extends number | Range>(h: Html.H<M>, options: Slide
 			const thumb = (index: number) => {
 				const value = values[index] ?? min
 				const name = range ? `${options.label}, ${index === 0 ? "minimum" : "maximum"}` : undefined
-				return slider.thumb({
-					index,
-					element: h.span.key(String(index)).attrs({
-						"data-show": slider.dragging && slider.activeThumbIndex === index ? "" : undefined,
-						...sx(styles.thumb),
-					}),
-					input: h.input.attrs({
-						name: options.name,
-						"aria-label": name,
-						"aria-labelledby": name === undefined ? labelId : undefined,
-						"aria-valuetext": format(value),
-					}),
-				}).children(
-					options.bubble === "never" ? null : h.span.attrs({ "aria-hidden": "true", ...sx(styles.bubble, styles.bubbleShown) }).children(format(value)),
-				)
+				return slider
+					.thumb({
+						index,
+						element: h.span.key(String(index)).attrs({
+							"data-show": slider.dragging && slider.activeThumbIndex === index ? "" : undefined,
+							...sx(styles.thumb),
+						}),
+						input: h.input.attrs({
+							name: options.name,
+							"aria-label": name,
+							"aria-labelledby": name === undefined ? labelId : undefined,
+							"aria-valuetext": format(value),
+						}),
+					})
+					.children(
+						options.bubble === "never"
+							? null
+							: h.span
+									.attrs({ "aria-hidden": "true", ...sx(styles.bubble, styles.bubbleShown) })
+									.children(format(value)),
+					)
 			}
 			// a disabled slider says so to assistive technology, and is exempt from contrast as an inactive control
-			return slider.root(h.div).attrs({ "aria-disabled": slider.disabled ? "true" : undefined, ...sx(styles.root, slider.disabled && styles.disabled, options.style) }).children(
-				h.div.attrs(sx(options.hideLabel === true && options.showValue === false ? visuallyHidden : styles.head)).children(
-					h.span.attrs({ id: labelId, ...sx(options.hideLabel === true ? visuallyHidden : styles.label) }).children(options.label),
-					options.showValue === false ? null : slider.value(h.output).attrs(sx(styles.value)).children(shown),
-				),
-				slider.control(h.div).attrs(sx(styles.control)).children(
-					slider.track(h.div).attrs(sx(styles.track)).children(
-						slider.indicator(h.div).attrs(sx(styles.indicator)),
-						marks.map((mark) => {
-							const inside = mark.value >= (range ? low : min) && mark.value <= high
-							return h.span.key(`tick-${mark.value}`).attrs(sx(styles.tick, inside && styles.tickIn, place.at(`${percent(mark.value, min, max)}%`)))
-						}),
-						values.map((_, index) => thumb(index)),
-					),
-				),
-				marks.some((mark) => mark.label !== undefined)
-					? h.div.attrs({ "aria-hidden": "true", ...sx(styles.marks) }).children(
-							marks.map((mark) => {
-								const at = percent(mark.value, min, max)
-								return mark.label === undefined
-									? null
-									: h.span.key(`label-${mark.value}`).attrs(sx(styles.markLabel, at <= 0 && styles.markFirst, at >= 100 && styles.markLast, place.at(`${at}%`))).children(mark.label)
-							}),
+			return slider
+				.root(h.div)
+				.attrs({
+					"aria-disabled": slider.disabled ? "true" : undefined,
+					...sx(styles.root, slider.disabled && styles.disabled, options.style),
+				})
+				.children(
+					h.div
+						.attrs(
+							sx(
+								options.hideLabel === true && options.showValue === false
+									? visuallyHidden
+									: styles.head,
+							),
 						)
-					: null,
-			)
+						.children(
+							h.span
+								.attrs({
+									id: labelId,
+									...sx(options.hideLabel === true ? visuallyHidden : styles.label),
+								})
+								.children(options.label),
+							options.showValue === false
+								? null
+								: slider.value(h.output).attrs(sx(styles.value)).children(shown),
+						),
+					slider
+						.control(h.div)
+						.attrs(sx(styles.control))
+						.children(
+							slider
+								.track(h.div)
+								.attrs(sx(styles.track))
+								.children(
+									slider.indicator(h.div).attrs(sx(styles.indicator)),
+									marks.map((mark) => {
+										const inside = mark.value >= (range ? low : min) && mark.value <= high
+										return h.span
+											.key(`tick-${mark.value}`)
+											.attrs(
+												sx(
+													styles.tick,
+													inside && styles.tickIn,
+													place.at(`${percent(mark.value, min, max)}%`),
+												),
+											)
+									}),
+									values.map((_, index) => thumb(index)),
+								),
+						),
+					marks.some((mark) => mark.label !== undefined)
+						? h.div.attrs({ "aria-hidden": "true", ...sx(styles.marks) }).children(
+								marks.map((mark) => {
+									const at = percent(mark.value, min, max)
+									return mark.label === undefined
+										? null
+										: h.span
+												.key(`label-${mark.value}`)
+												.attrs(
+													sx(
+														styles.markLabel,
+														at <= 0 && styles.markFirst,
+														at >= 100 && styles.markLast,
+														place.at(`${at}%`),
+													),
+												)
+												.children(mark.label)
+								}),
+							)
+						: null,
+				)
 		},
 	})
 }

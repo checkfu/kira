@@ -31,12 +31,33 @@ import { labels, localeOf, localeSource } from "./Locale.ts"
 import { propertyLabels } from "./locale/en/property.ts"
 import { shimmer } from "./Motion.ts"
 import { spinning } from "./Loop.ts"
-import { dialable, fileExtension, fileName, formatValue, isEmpty, listOf, optionOf, ratingMax, valueKind } from "./domain/RecordQuery.ts"
+import {
+	dialable,
+	fileExtension,
+	fileName,
+	formatValue,
+	isEmpty,
+	listOf,
+	optionOf,
+	ratingMax,
+	valueKind,
+} from "./domain/RecordQuery.ts"
 
 const { t } = labels(propertyLabels)
 
 // The schemas live in the domain; these names stay for code written against this module.
-export { CellState, Item, OptionTone, Outcome, Property, PropertyKind, PropertyOption, Provenance, Sort, Value }
+export {
+	CellState,
+	Item,
+	OptionTone,
+	Outcome,
+	Property,
+	PropertyKind,
+	PropertyOption,
+	Provenance,
+	Sort,
+	Value,
+}
 
 // Reading, formatting, checking, sorting and grouping values live in the domain, with no host.
 export {
@@ -92,9 +113,18 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	empty: { color: color.faint },
-	chips: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0, maxWidth: "100%", overflow: "hidden" },
+	chips: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		minWidth: 0,
+		maxWidth: "100%",
+		overflow: "hidden",
+	},
 	/** chips that open their records: as `link`, room is left beside them to press the cell */
-	chipsLinked: { maxWidth: { default: "100%", "@media (pointer: coarse)": `calc(100% - ${density.control})` } },
+	chipsLinked: {
+		maxWidth: { default: "100%", "@media (pointer: coarse)": `calc(100% - ${density.control})` },
+	},
 	// a fitted chip keeps its width; no display here, so `hidden` takes it out of the line
 	fitItem: { flexShrink: 0 },
 	chipWhole: { flexShrink: 0 },
@@ -128,10 +158,20 @@ const styles = stylex.create({
 	// a long address ends in an ellipsis inside its cell; the title holds the whole of it
 	link: {
 		// a finger's press on a link opens it, so beside it there is always room to press the cell itself
-		display: "inline-block", maxWidth: { default: "100%", "@media (pointer: coarse)": `calc(100% - ${density.control})` }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom",
+		display: "inline-block",
+		maxWidth: { default: "100%", "@media (pointer: coarse)": `calc(100% - ${density.control})` },
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		verticalAlign: "bottom",
 		// an address, a number or a link in a field is a whole row to a finger
 		lineHeight: { default: null, "@media (pointer: coarse)": density.control },
-		color: color.accent, textDecoration: { default: "none", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" } },
+		color: color.accent,
+		textDecoration: {
+			default: "none",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" },
+		},
 	},
 	label: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	agent: { color: color.agent, fontSize: font.xs, flexShrink: 0 },
@@ -152,7 +192,13 @@ const styles = stylex.create({
 		height: 10,
 		borderRadius: corner.tag,
 	},
-	outdated: { width: 6, height: 6, flexShrink: 0, borderRadius: corner.pill, backgroundColor: color.warning },
+	outdated: {
+		width: 6,
+		height: 6,
+		flexShrink: 0,
+		borderRadius: corner.pill,
+		backgroundColor: color.warning,
+	},
 	error: { color: color.danger, fontSize: font.xs },
 
 	pill: {
@@ -188,14 +234,33 @@ const styles = stylex.create({
 	blue: { backgroundColor: color.info },
 	indigo: { backgroundColor: color.done },
 	purple: { backgroundColor: color.agent },
-	failed: { color: color.danger, fontSize: font.xs, fontWeight: weight.semibold, letterSpacing: "0.02em", fontVariantNumeric: "tabular-nums" },
+	failed: {
+		color: color.danger,
+		fontSize: font.xs,
+		fontWeight: weight.semibold,
+		letterSpacing: "0.02em",
+		fontVariantNumeric: "tabular-nums",
+	},
 	computed: { color: color.muted },
-	stars: { display: "inline-flex", alignItems: "center", gap: 1, fontSize: font.sm, lineHeight: 1, letterSpacing: 0 },
+	stars: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: 1,
+		fontSize: font.sm,
+		lineHeight: 1,
+		letterSpacing: 0,
+	},
 	star: { color: color.lineStrong },
 	starOn: { color: color.caution },
 	record: { maxWidth: 180, color: color.fg, textDecoration: "none" },
 	recordMark: { color: color.faint, fontSize: font.xxs },
-	file: { maxWidth: 160, minBlockSize: { default: null, "@media (pointer: coarse)": density.control }, textDecoration: "none", color: color.fg, borderRadius: corner.tag },
+	file: {
+		maxWidth: 160,
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
+		textDecoration: "none",
+		color: color.fg,
+		borderRadius: corner.tag,
+	},
 	fileMark: {
 		paddingInline: 3,
 		borderRadius: `calc(${corner.tag} - 3px)`,
@@ -206,7 +271,14 @@ const styles = stylex.create({
 		letterSpacing: "0.04em",
 	},
 	more: { color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums" },
-	writer: { width: 5, height: 5, flexShrink: 0, borderRadius: corner.pill, backgroundColor: color.faint, opacity: 0.7 },
+	writer: {
+		width: 5,
+		height: 5,
+		flexShrink: 0,
+		borderRadius: corner.pill,
+		backgroundColor: color.faint,
+		opacity: 0.7,
+	},
 })
 
 /**
@@ -232,7 +304,16 @@ const fitLines = () => {
 	waitingLines.clear()
 	const jobs = lines.flatMap((node) => {
 		const more = node.querySelector<HTMLElement>(":scope > [data-chip-more]")
-		return more === null ? [] : [{ node, more, label: more.firstElementChild as HTMLElement | null, items: [...node.querySelectorAll<HTMLElement>(":scope > [data-chip]")] }]
+		return more === null
+			? []
+			: [
+					{
+						node,
+						more,
+						label: more.firstElementChild as HTMLElement | null,
+						items: [...node.querySelectorAll<HTMLElement>(":scope > [data-chip]")],
+					},
+				]
 	})
 	// write: everything in and whole, and "+N" at its widest
 	for (const { items, more, label } of jobs) {
@@ -253,7 +334,10 @@ const fitLines = () => {
 		return {
 			...job,
 			fits: node.scrollWidth <= node.clientWidth + 1,
-			room: node.clientWidth - (parseFloat(style.paddingInlineStart) || 0) - (parseFloat(style.paddingInlineEnd) || 0),
+			room:
+				node.clientWidth -
+				(parseFloat(style.paddingInlineStart) || 0) -
+				(parseFloat(style.paddingInlineEnd) || 0),
 			gap: parseFloat(style.columnGap) || 0,
 			widths: items.map(width),
 			moreWidth: width(more),
@@ -268,7 +352,9 @@ const fitLines = () => {
 			shown = 1
 			squeeze(items[0], true)
 		}
-		items.forEach((item, index) => { item.hidden = index >= shown })
+		items.forEach((item, index) => {
+			item.hidden = index >= shown
+		})
 		more.hidden = shown === items.length
 		if (shown === items.length) {
 			more.removeAttribute("title")
@@ -299,50 +385,59 @@ const fitSoon = (node: HTMLElement) => {
 	if (fitFrame === 0) fitFrame = requestAnimationFrame(fitLines)
 }
 
-
 /**
  * How a property with no value reads: as its column says, or else a ring for a person and nothing
  * for anything else. The cell draws by it, and a list leaves a cell that draws nothing out of a
  * phone's second line.
  */
-export const emptyLook = (property: Pick<Property, "emptyAs" | "kind">): "blank" | "ring" | "dash" | "label" =>
+export const emptyLook = (
+	property: Pick<Property, "emptyAs" | "kind">,
+): "blank" | "ring" | "dash" | "label" =>
 	property.emptyAs ?? (property.kind === "person" ? "ring" : "blank")
 
-export const FitChips = /* @__PURE__ */ Mount.makeStream("Property.FitChips", {}, (node: HTMLElement) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const schedule = () => fitSoon(node)
-				schedule()
-				const resize = new ResizeObserver(schedule)
-				if (node.parentElement !== null) resize.observe(node.parentElement)
-				// a folded line is as small as what it shows, so its cell never tells when there is room
-				// again: the row it stands in does
-				const row = node.closest("[role='row']")
-				if (row !== null) resize.observe(row)
-				// the chips themselves changing; the "+N" text is a grandchild, so writing it doesn't come back here
-				const mutation = new MutationObserver(schedule)
-				mutation.observe(node, { childList: true })
-				return () => {
-					waitingLines.delete(node)
-					resize.disconnect()
-					mutation.disconnect()
-				}
-			}),
-			(cleanup) => Effect.sync(cleanup),
+export const FitChips = /* @__PURE__ */ Mount.makeStream(
+	"Property.FitChips",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<never>(() =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const schedule = () => fitSoon(node)
+					schedule()
+					const resize = new ResizeObserver(schedule)
+					if (node.parentElement !== null) resize.observe(node.parentElement)
+					// a folded line is as small as what it shows, so its cell never tells when there is room
+					// again: the row it stands in does
+					const row = node.closest("[role='row']")
+					if (row !== null) resize.observe(row)
+					// the chips themselves changing; the "+N" text is a grandchild, so writing it doesn't come back here
+					const mutation = new MutationObserver(schedule)
+					mutation.observe(node, { childList: true })
+					return () => {
+						waitingLines.delete(node)
+						resize.disconnect()
+						mutation.disconnect()
+					}
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
 		),
-	),
 )
 
 export const Pill = <M>(h: Html.H<M>, option: PropertyOption) =>
 	h.span
-		.attrs({ title: option.chip?.note ?? option.label, "data-tone": option.tone, ...sx(styles.pill) })
+		.attrs({
+			title: option.chip?.note ?? option.label,
+			"data-tone": option.tone,
+			...sx(styles.pill),
+		})
 		.children(
 			option.chip !== undefined
 				? GlyphView(h, option.chip.glyph)
 				: option.glyph !== undefined && option.glyph._tag !== "Swatch"
-				? GlyphView(h, option.glyph)
-				: option.tone !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, styles[option.tone]) }),
+					? GlyphView(h, option.glyph)
+					: option.tone !== undefined &&
+						h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, styles[option.tone]) }),
 			h.span.attrs(sx(styles.chipText)).children(option.label),
 		)
 
@@ -375,33 +470,41 @@ export const ValueView = <M>(
 	const locale = localeOf(h, options.locale)
 	if (isComputedKind(property.kind) && property.error !== undefined) {
 		return h.span
-			.attrs({ title: property.error, "aria-label": t(h, "property.errorError", { error: property.error }), ...sx(styles.value, styles.failed) })
+			.attrs({
+				title: property.error,
+				"aria-label": t(h, "property.errorError", { error: property.error }),
+				...sx(styles.value, styles.failed),
+			})
 			.children(t(h, "property.error"))
 	}
 	if (property.kind === "rating") {
 		const max = ratingMax(property)
 		const n = typeof value === "number" ? Math.max(0, Math.min(max, Math.round(value))) : 0
 		return h.span
-			.attrs({ role: "img", "aria-label": formatValue(property, value, locale) || t(h, "property.noRating"), ...sx(styles.stars) })
+			.attrs({
+				role: "img",
+				"aria-label": formatValue(property, value, locale) || t(h, "property.noRating"),
+				...sx(styles.stars),
+			})
 			.children(
 				...Array.from({ length: max }, (_, i) =>
-					h.span.key(String(i)).attrs(sx(styles.star, i < n && styles.starOn)).children("★"),
+					h.span
+						.key(String(i))
+						.attrs(sx(styles.star, i < n && styles.starOn))
+						.children("★"),
 				),
 			)
 	}
 	if (isEmpty(value) && property.kind !== "checkbox") {
 		const words = property.empty ?? `No ${property.label.toLowerCase()}`
-		const look =
-			options.labelEmpty === true ? "label" : emptyLook(property)
+		const look = options.labelEmpty === true ? "label" : emptyLook(property)
 		switch (look) {
 			case "label":
 				return h.span.attrs(sx(styles.value, styles.empty)).children(words)
 			case "dash":
 				return h.span.attrs({ title: words, ...sx(styles.value, styles.empty) }).children("–")
 			case "ring":
-				return h.span
-					.attrs({ title: words, ...sx(styles.value) })
-					.children(NoOne(h, words))
+				return h.span.attrs({ title: words, ...sx(styles.value) }).children(NoOne(h, words))
 			default:
 				return h.span.attrs({ title: words, ...sx(styles.value) })
 		}
@@ -412,12 +515,26 @@ export const ValueView = <M>(
 			const option = optionOf(property, String(value))
 			const label = option?.label ?? String(value)
 			// a toned choice in a tight spot keeps its color and gives the room to the title
-			if (option?.tone !== undefined && compact === true && (option.glyph === undefined || option.glyph._tag === "Swatch")) {
-				return h.span.attrs({ title: label, ...sx(styles.value) }).children(h.span.attrs({ role: "img", "aria-label": label, ...sx(styles.dot, styles[option.tone]) }))
+			if (
+				option?.tone !== undefined &&
+				compact === true &&
+				(option.glyph === undefined || option.glyph._tag === "Swatch")
+			) {
+				return h.span
+					.attrs({ title: label, ...sx(styles.value) })
+					.children(
+						h.span.attrs({
+							role: "img",
+							"aria-label": label,
+							...sx(styles.dot, styles[option.tone]),
+						}),
+					)
 			}
 			if (option?.tone !== undefined || option?.chip !== undefined) return Pill(h, option)
 			if (option?.glyph !== undefined && compact === true) {
-				return h.span.attrs({ title: label, ...sx(styles.value) }).children(GlyphView(h, option.glyph))
+				return h.span
+					.attrs({ title: label, ...sx(styles.value) })
+					.children(GlyphView(h, option.glyph))
 			}
 			return h.span
 				.attrs(sx(styles.value))
@@ -428,28 +545,55 @@ export const ValueView = <M>(
 		}
 		case "multiSelect":
 			// one line of whole chips: the ones that fit, then "+N" with the rest in its tooltip
-			return h.span.attrs({ "data-chips-whole": options.wholeChips === true ? "" : undefined, ...sx(styles.chips) }).onMount(FitChips()).children(
-				...(value as ReadonlyArray<string>).map((v) => {
-					const option = optionOf(property, v)
-					const label = option?.label ?? v
-					const chip = option?.tone !== undefined
-						? Pill(h, option)
-						: compact === true && option?.glyph !== undefined
-							? h.span.attrs({ title: option.label }).children(GlyphView(h, option.glyph))
-							: h.span.attrs(sx(styles.chip, styles.chipWhole)).children(option?.glyph !== undefined && GlyphView(h, option.glyph), h.span.attrs(sx(styles.chipText)).children(label))
-					return h.span.key(v).attrs({ "data-chip": label, ...sx(styles.fitItem) }).children(chip)
-				}),
-				h.span.key(":more").attrs({ "data-chip-more": "", hidden: "", ...sx(styles.fitItem) }).children(h.span.attrs(sx(styles.chip, styles.chipWhole, styles.moreChip))),
-			)
+			return h.span
+				.attrs({
+					"data-chips-whole": options.wholeChips === true ? "" : undefined,
+					...sx(styles.chips),
+				})
+				.onMount(FitChips())
+				.children(
+					...(value as ReadonlyArray<string>).map((v) => {
+						const option = optionOf(property, v)
+						const label = option?.label ?? v
+						const chip =
+							option?.tone !== undefined
+								? Pill(h, option)
+								: compact === true && option?.glyph !== undefined
+									? h.span.attrs({ title: option.label }).children(GlyphView(h, option.glyph))
+									: h.span
+											.attrs(sx(styles.chip, styles.chipWhole))
+											.children(
+												option?.glyph !== undefined && GlyphView(h, option.glyph),
+												h.span.attrs(sx(styles.chipText)).children(label),
+											)
+						return h.span
+							.key(v)
+							.attrs({ "data-chip": label, ...sx(styles.fitItem) })
+							.children(chip)
+					}),
+					h.span
+						.key(":more")
+						.attrs({ "data-chip-more": "", hidden: "", ...sx(styles.fitItem) })
+						.children(h.span.attrs(sx(styles.chip, styles.chipWhole, styles.moreChip))),
+				)
 		case "checkbox":
 			return h.span.attrs(sx(styles.value)).children(value === true ? "✓" : "")
 		case "number": {
 			const words = formatValue(property, value, locale)
-			return property.format?.style === "percent" && property.format.ring === true && typeof value === "number"
-				? h.span.attrs(sx(styles.value, styles.number, styles.meter)).children(
-						GlyphView(h, { _tag: "Ring", color: value >= 1 ? signal.success : color.muted, progress: Math.max(0, Math.min(1, value)), label: words }),
-						words,
-					)
+			return property.format?.style === "percent" &&
+				property.format.ring === true &&
+				typeof value === "number"
+				? h.span
+						.attrs(sx(styles.value, styles.number, styles.meter))
+						.children(
+							GlyphView(h, {
+								_tag: "Ring",
+								color: value >= 1 ? signal.success : color.muted,
+								progress: Math.max(0, Math.min(1, value)),
+								label: words,
+							}),
+							words,
+						)
 				: h.span.attrs(sx(styles.value, styles.number)).children(words)
 		}
 		case "url":
@@ -465,28 +609,47 @@ export const ValueView = <M>(
 				.children(String(value).replace(/^https?:\/\//u, ""))
 		case "email":
 			return h.a
-				.attrs({ href: `mailto:${String(value)}`, tabindex: "-1", title: String(value), ...sx(styles.link) })
+				.attrs({
+					href: `mailto:${String(value)}`,
+					tabindex: "-1",
+					title: String(value),
+					...sx(styles.link),
+				})
 				.children(String(value))
 		case "phone":
 			return h.a
-				.attrs({ href: `tel:${dialable(String(value))}`, tabindex: "-1", ...sx(styles.link, styles.number) })
+				.attrs({
+					href: `tel:${dialable(String(value))}`,
+					tabindex: "-1",
+					...sx(styles.link, styles.number),
+				})
 				.children(String(value))
 		case "relation":
-			return h.span.attrs(sx(styles.chips, listOf(value).some((id) => optionOf(property, id)?.href !== undefined) && styles.chipsLinked)).children(
-				...listOf(value).map((id) =>
-					(optionOf(property, id)?.href === undefined ? h.span : h.a)
-						.key(id)
-						.attrs({
-							title: optionOf(property, id)?.label ?? id,
-							...(optionOf(property, id)?.href === undefined ? {} : { href: optionOf(property, id)?.href, tabindex: "-1" }),
-							...sx(styles.chip, styles.record),
-						})
-						.children(
-							h.span.attrs({ "aria-hidden": "true", ...sx(styles.recordMark) }).children("↗"),
-							h.span.attrs(sx(styles.label)).children(optionOf(property, id)?.label ?? id),
-						),
-				),
-			)
+			return h.span
+				.attrs(
+					sx(
+						styles.chips,
+						listOf(value).some((id) => optionOf(property, id)?.href !== undefined) &&
+							styles.chipsLinked,
+					),
+				)
+				.children(
+					...listOf(value).map((id) =>
+						(optionOf(property, id)?.href === undefined ? h.span : h.a)
+							.key(id)
+							.attrs({
+								title: optionOf(property, id)?.label ?? id,
+								...(optionOf(property, id)?.href === undefined
+									? {}
+									: { href: optionOf(property, id)?.href, tabindex: "-1" }),
+								...sx(styles.chip, styles.record),
+							})
+							.children(
+								h.span.attrs({ "aria-hidden": "true", ...sx(styles.recordMark) }).children("↗"),
+								h.span.attrs(sx(styles.label)).children(optionOf(property, id)?.label ?? id),
+							),
+					),
+				)
 		case "attachment": {
 			const files = listOf(value)
 			return h.span.attrs(sx(styles.chips)).children(
@@ -502,7 +665,9 @@ export const ValueView = <M>(
 							...sx(styles.chip, styles.file),
 						})
 						.children(
-							h.span.attrs({ "aria-hidden": "true", ...sx(styles.fileMark) }).children(fileExtension(url)),
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.fileMark) })
+								.children(fileExtension(url)),
 							h.span.attrs(sx(styles.label)).children(fileName(url)),
 						),
 				),
@@ -514,7 +679,10 @@ export const ValueView = <M>(
 			// a long value ends in an ellipsis inside its cell; the title holds the whole of it
 			const words = formatValue(property, value, locale)
 			return h.span
-				.attrs({ title: words, ...sx(styles.value, styles.words, isComputedKind(property.kind) && styles.computed) })
+				.attrs({
+					title: words,
+					...sx(styles.value, styles.words, isComputedKind(property.kind) && styles.computed),
+				})
 				.children(words)
 		}
 	}
@@ -528,7 +696,11 @@ export const CellMarks = <M>(h: Html.H<M>, state: CellState | undefined) =>
 		? null
 		: [
 				state.status === "generating" &&
-					h.span.attrs({ role: "img", "aria-label": t(h, "property.beingFilled"), ...sx(shimmer, styles.shimmer) }),
+					h.span.attrs({
+						role: "img",
+						"aria-label": t(h, "property.beingFilled"),
+						...sx(shimmer, styles.shimmer),
+					}),
 				state.status === "outdated" &&
 					h.span.attrs({
 						role: "img",
@@ -537,7 +709,9 @@ export const CellMarks = <M>(h: Html.H<M>, state: CellState | undefined) =>
 						...sx(styles.outdated),
 					}),
 				state.status === "error" &&
-					h.span.attrs({ title: state.note, ...sx(styles.error) }).children(state.note ?? t(h, "property.failed")),
+					h.span
+						.attrs({ title: state.note, ...sx(styles.error) })
+						.children(state.note ?? t(h, "property.failed")),
 				state.setBy?.agent === false &&
 					h.span.attrs({
 						role: "img",

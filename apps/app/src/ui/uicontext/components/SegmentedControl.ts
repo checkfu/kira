@@ -5,7 +5,18 @@ import { formatNumber } from "./domain/Format.ts"
 import { touchArea } from "./touch.stylex.ts"
 import type { FieldControlAttrs } from "./FormControls.ts"
 import { type Style, sx } from "./Sx.ts"
-import { color, corner, density, elevation, font, motion, space, stroke, weight, state } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	motion,
+	space,
+	stroke,
+	weight,
+	state,
+} from "./tokens.stylex.ts"
 
 // Segmented Control: a compact row of two to eight mutually exclusive choices, such as List and
 // Board, or Day, Week and Month, with a raised indicator that slides to the picked one. It is a
@@ -51,7 +62,12 @@ const styles = stylex.create({
 	},
 	full: { display: "grid", inlineSize: "100%", flexShrink: 1 },
 	md: { height: density.control },
-	sm: { height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control } },
+	sm: {
+		height: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
+	},
 	indicator: {
 		position: "absolute",
 		zIndex: -1,
@@ -82,7 +98,14 @@ const styles = stylex.create({
 		borderWidth: 0,
 		borderRadius: `calc(${corner.control} - 2px)`,
 		backgroundColor: "transparent",
-		color: { default: color.muted, ":hover:not(:disabled, [data-readonly])": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg }, ":is([data-checked])": color.fg },
+		color: {
+			default: color.muted,
+			":hover:not(:disabled, [data-readonly])": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.fg,
+			},
+			":is([data-checked])": color.fg,
+		},
 		fontFamily: "inherit",
 		fontSize: font.sm,
 		fontWeight: weight.medium,
@@ -93,7 +116,10 @@ const styles = stylex.create({
 		transitionProperty: "color, transform",
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.easeOut,
-		transform: { default: null, ":active:not(:disabled, [data-readonly])": `scale(${motion.press})` },
+		transform: {
+			default: null,
+			":active:not(:disabled, [data-readonly])": `scale(${motion.press})`,
+		},
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
 		// on a touch screen a segment takes taps out to the control's edge, past the inset and border
@@ -135,7 +161,10 @@ const places = stylex.create({
 export const MAX_SEGMENTS = 8
 
 /** Where the indicator sits: the picked segment's place, or nowhere when nothing is picked. */
-export const indicatorPlace = (segments: ReadonlyArray<{ readonly value: string }>, value: string | null) => {
+export const indicatorPlace = (
+	segments: ReadonlyArray<{ readonly value: string }>,
+	value: string | null,
+) => {
 	const index = value === null ? -1 : segments.findIndex((segment) => segment.value === value)
 	return index < 0 || index >= MAX_SEGMENTS ? undefined : index
 }
@@ -176,7 +205,10 @@ export const SegmentedControl = <M>(h: Html.H<M>, options: SegmentedControlOptio
 		...(options.key === undefined ? {} : { key: options.key }),
 		props: {
 			value: options.value,
-			items: segments.map((segment) => ({ value: segment.value, disabled: segment.disabled === true })),
+			items: segments.map((segment) => ({
+				value: segment.value,
+				disabled: segment.disabled === true,
+			})),
 			disabled: options.disabled === true,
 			readOnly: options.readOnly === true,
 			...(options.name === undefined ? {} : { name: options.name }),
@@ -202,12 +234,23 @@ export const SegmentedControl = <M>(h: Html.H<M>, options: SegmentedControlOptio
 					...segments.map((segment) =>
 						radioGroup
 							.radio({ element: h.button, value: segment.value })
-							.attrs({ title: segment.title ?? segment.label, ...sx(styles.segment, size === "sm" && styles.segmentSm, size === "sm" && options.fullWidth === true && styles.segmentShared) })
+							.attrs({
+								title: segment.title ?? segment.label,
+								...sx(
+									styles.segment,
+									size === "sm" && styles.segmentSm,
+									size === "sm" && options.fullWidth === true && styles.segmentShared,
+								),
+							})
 							.children(
 								segment.icon !== undefined &&
-									h.span.attrs({ "aria-hidden": "true", ...sx(styles.icon) }).children(segment.icon),
+									h.span
+										.attrs({ "aria-hidden": "true", ...sx(styles.icon) })
+										.children(segment.icon),
 								h.span.attrs(sx(styles.text)).children(segment.label),
-								segment.count !== undefined && segment.count > 0 && h.span.attrs(sx(styles.count)).children(formatNumber(segment.count)),
+								segment.count !== undefined &&
+									segment.count > 0 &&
+									h.span.attrs(sx(styles.count)).children(formatNumber(segment.count)),
 							),
 					),
 				),

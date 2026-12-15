@@ -16,7 +16,17 @@ import { color, font, space } from "./tokens.stylex.ts"
 //   InlineNotice(h, { tone: "danger", text: "Couldn't save. Check your connection and try again." })
 
 const styles = stylex.create({
-	root: { display: "flex", alignItems: "flex-start", gap: space.xs, minBlockSize: "1.45em", margin: 0, fontSize: font.sm, lineHeight: 1.45, color: color.muted, textWrap: "pretty" },
+	root: {
+		display: "flex",
+		alignItems: "flex-start",
+		gap: space.xs,
+		minBlockSize: "1.45em",
+		margin: 0,
+		fontSize: font.sm,
+		lineHeight: 1.45,
+		color: color.muted,
+		textWrap: "pretty",
+	},
 	sm: { fontSize: font.xs },
 	icon: { flexShrink: 0, marginBlockStart: "0.18em" },
 	neutral: { color: color.muted },
@@ -36,7 +46,8 @@ type Tone = "neutral" | "info" | "success" | "warning" | "danger"
 const paths: Record<Exclude<Tone, "neutral">, string> = {
 	info: "M8 7.2v3.6M8 5.2v.01M14 8A6 6 0 112 8a6 6 0 0112 0z",
 	success: "M5.2 8.2l1.9 1.9 3.7-4M14 8A6 6 0 112 8a6 6 0 0112 0z",
-	warning: "M8 6v3M8 11.2v.01M7.1 2.6L1.7 12a1 1 0 00.9 1.5h10.8a1 1 0 00.9-1.5L8.9 2.6a1 1 0 00-1.8 0z",
+	warning:
+		"M8 6v3M8 11.2v.01M7.1 2.6L1.7 12a1 1 0 00.9 1.5h10.8a1 1 0 00.9-1.5L8.9 2.6a1 1 0 00-1.8 0z",
 	danger: "M8 4.8v3.8M8 11v.01M14 8A6 6 0 112 8a6 6 0 0112 0z",
 }
 
@@ -62,15 +73,47 @@ export const InlineNotice = <M>(h: Html.H<M>, options: InlineNoticeOptions<M>): 
 		.attrs({
 			...(options.id === undefined ? {} : { id: options.id }),
 			role: tone === "danger" ? "alert" : "status",
-			...sx(styles.root, options.size === "sm" && styles.sm, styles[tone], options.oneLine === true && styles.oneLine, options.style),
+			...sx(
+				styles.root,
+				options.size === "sm" && styles.sm,
+				styles[tone],
+				options.oneLine === true && styles.oneLine,
+				options.style,
+			),
 		})
 		.children(
 			options.text === "" || tone === "neutral"
 				? null
 				: h.svg
-					.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.icon) })
-					.children(h.path.attrs({ d: paths[tone], stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round", ...sx(iconStroke.w150) })),
-			options.text === "" ? null : h.span.attrs({ dir: "auto", ...sx(tone === "neutral" ? styles.quiet : styles.text, options.oneLine === true && styles.cut) }).children(options.text),
+						.attrs({
+							width: "14",
+							height: "14",
+							viewBox: "0 0 16 16",
+							fill: "none",
+							"aria-hidden": "true",
+							...sx(styles.icon),
+						})
+						.children(
+							h.path.attrs({
+								d: paths[tone],
+								stroke: "currentColor",
+								"stroke-width": "1.5",
+								"stroke-linecap": "round",
+								"stroke-linejoin": "round",
+								...sx(iconStroke.w150),
+							}),
+						),
+			options.text === ""
+				? null
+				: h.span
+						.attrs({
+							dir: "auto",
+							...sx(
+								tone === "neutral" ? styles.quiet : styles.text,
+								options.oneLine === true && styles.cut,
+							),
+						})
+						.children(options.text),
 			options.text === "" || options.action === undefined ? null : options.action,
 		)
 }

@@ -68,11 +68,20 @@ export const collectionIntent = (
 export const someoneElses = (
 	press: { readonly key: string; readonly ctrl: boolean; readonly meta: boolean },
 	own: ReadonlySet<string>,
-): boolean => (press.ctrl || press.meta) && press.key.length === 1 && !own.has(press.key.toLowerCase())
+): boolean =>
+	(press.ctrl || press.meta) && press.key.length === 1 && !own.has(press.key.toLowerCase())
 
 /** Every key a record view's keydown handler should take for the shared keymap. */
 export const collectionKeys = (shortcuts: ReadonlyArray<FieldShortcut> = []): ReadonlySet<string> =>
-	new Set(["j", "k", "J", "K", "x", " ", ...shortcuts.flatMap((s) => [s.key.toLowerCase(), s.key.toUpperCase()])])
+	new Set([
+		"j",
+		"k",
+		"J",
+		"K",
+		"x",
+		" ",
+		...shortcuts.flatMap((s) => [s.key.toLowerCase(), s.key.toUpperCase()]),
+	])
 
 /** The shortcuts that name a field a person can change here, so a key never opens a dead picker. */
 export const usableShortcuts = (
@@ -84,8 +93,10 @@ export const usableShortcuts = (
 	)
 
 /** The records a shortcut applies to: the selection when the focused record is in it, else the focused one. */
-export const shortcutTargets = (focused: string, selected: ReadonlyArray<string>): ReadonlyArray<string> =>
-	selected.includes(focused) ? selected : [focused]
+export const shortcutTargets = (
+	focused: string,
+	selected: ReadonlyArray<string>,
+): ReadonlyArray<string> => (selected.includes(focused) ? selected : [focused])
 
 // --- refusals as toasts ------------------------------------------------------------------------------
 
@@ -180,15 +191,27 @@ export const collectionKeymap = (
 	{ keys: ["x"], does: "Select or unselect" },
 	{ keys: ["space"], does: `Peek at the ${noun.one}; Escape closes it` },
 	{ keys: ["enter"], does: `Open the ${noun.one}` },
-	...shortcuts.map((s) => ({ keys: [s.key], does: `Change ${s.label ?? s.field} on the focused or selected ${noun.other}` })),
+	...shortcuts.map((s) => ({
+		keys: [s.key],
+		does: `Change ${s.label ?? s.field} on the focused or selected ${noun.other}`,
+	})),
 	{ keys: ["escape"], does: "Clear the selection" },
 ]
 
 /** The Data Grid's own keys, beside the shared ones. */
-export const gridKeymap: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonly does: string }> = [
-	{ keys: ["enter", "f2"], does: "Edit the cell, or type to replace it; Escape cancels and Tab saves and moves" },
+export const gridKeymap: ReadonlyArray<{
+	readonly keys: ReadonlyArray<string>
+	readonly does: string
+}> = [
+	{
+		keys: ["enter", "f2"],
+		does: "Edit the cell, or type to replace it; Escape cancels and Tab saves and moves",
+	},
 	{ keys: ["shift+↓", "shift+→"], does: "Stretch a range of cells; Shift+click or drag does too" },
-	{ keys: ["mod+c", "mod+v"], does: "Copy or paste cells as tab-separated text; one value pasted fills the range" },
+	{
+		keys: ["mod+c", "mod+v"],
+		does: "Copy or paste cells as tab-separated text; one value pasted fills the range",
+	},
 	{ keys: ["mod+d"], does: "Fill down from the range's top row, or from the row above" },
 	{ keys: ["delete"], does: "Clear the cell or the range" },
 	{ keys: ["mod+z", "mod+shift+z"], does: "Undo or redo your last change" },
@@ -230,7 +253,11 @@ export const KeymapLegend = <M>(
 				.attrs(sx(styles.keys))
 				.children(
 					...entry.keys.flatMap((keys, i) => [
-						i > 0 && h.span.key(`or${i}`).attrs({ "aria-hidden": "true", ...sx(styles.or) }).children("/"),
+						i > 0 &&
+							h.span
+								.key(`or${i}`)
+								.attrs({ "aria-hidden": "true", ...sx(styles.or) })
+								.children("/"),
 						Kbd(h, keys),
 					]),
 				),

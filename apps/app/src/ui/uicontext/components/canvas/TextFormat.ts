@@ -7,7 +7,11 @@ import type { Shape, ShapePatch, TextStyle } from "./Scene.ts"
 // same values.
 
 /** The families a bar offers: a sans, a serif and a monospace. */
-export const textFamilies = [{ value: "Inter" }, { value: "Georgia" }, { value: "monospace" }] as const
+export const textFamilies = [
+	{ value: "Inter" },
+	{ value: "Georgia" },
+	{ value: "monospace" },
+] as const
 
 export const textSwatches = [
 	{ value: "#1E1E1E", name: "black" },
@@ -33,7 +37,14 @@ export const TextFormatAction = /* @__PURE__ */ Schema.Union([
 ])
 export type TextFormatAction = typeof TextFormatAction.Type
 
-const fallback: TextStyle = { family: "Inter", size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, align: "left" }
+const fallback: TextStyle = {
+	family: "Inter",
+	size: 16,
+	weight: 400,
+	lineHeight: 1.4,
+	letterSpacing: 0,
+	align: "left",
+}
 
 /** A layer's text style, with the design defaults where it has none. */
 export const fontOf = (shape: Shape): TextStyle => shape.font ?? fallback
@@ -42,7 +53,9 @@ export const fontOf = (shape: Shape): TextStyle => shape.font ?? fallback
 export const textFormatOf = (shape: Shape) => {
 	const font = fontOf(shape)
 	return {
-		family: textFamilies.find((f) => font.family.toLowerCase().startsWith(f.value.toLowerCase()))?.value ?? null,
+		family:
+			textFamilies.find((f) => font.family.toLowerCase().startsWith(f.value.toLowerCase()))
+				?.value ?? null,
 		size: font.size,
 		bold: font.weight >= 600,
 		italic: font.italic === true,
@@ -58,7 +71,10 @@ const ladder = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56
 
 /** The next size up (`by` > 0) or down from `size`. */
 export const stepSize = (size: number, by: number) => {
-	const next = by > 0 ? ladder.find((s) => s > size) ?? size + 32 : [...ladder].reverse().find((s) => s < size) ?? size - 1
+	const next =
+		by > 0
+			? (ladder.find((s) => s > size) ?? size + 32)
+			: ([...ladder].reverse().find((s) => s < size) ?? size - 1)
 	return Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, next))
 }
 
@@ -68,7 +84,9 @@ export const textFormatPatch = (shape: Shape, action: TextFormatAction): ShapePa
 	const now = textFormatOf(shape)
 	const withFont = (next: Partial<TextStyle>): ShapePatch | null => {
 		const merged = { ...font, ...next }
-		return (Object.keys(next) as Array<keyof TextStyle>).every((k) => font[k] === merged[k]) ? null : { font: merged }
+		return (Object.keys(next) as Array<keyof TextStyle>).every((k) => font[k] === merged[k])
+			? null
+			: { font: merged }
 	}
 	switch (action._tag) {
 		case "Family":
@@ -89,14 +107,15 @@ export const textFormatPatch = (shape: Shape, action: TextFormatAction): ShapePa
 			const top = fills.filter((p) => p.visible !== false).at(-1)
 			// the paint on top takes the color; a layer with none gets one
 			return {
-				fills: top === undefined
-					? [...fills, { id: `${shape.id}-fill`, color: action.color }]
-					// a picked color replaces the variable the paint came from
-					: fills.map((p) => {
-						if (p.id !== top.id) return p
-						const { token: _token, ...rest } = p
-						return { ...rest, color: action.color }
-					}),
+				fills:
+					top === undefined
+						? [...fills, { id: `${shape.id}-fill`, color: action.color }]
+						: // a picked color replaces the variable the paint came from
+							fills.map((p) => {
+								if (p.id !== top.id) return p
+								const { token: _token, ...rest } = p
+								return { ...rest, color: action.color }
+							}),
 			}
 		}
 	}

@@ -35,7 +35,13 @@ import { color, corner, density, elevation, font, space, stroke, weight } from "
 //   const value = digitPick(items, ":none", model.query, query)
 //   value === undefined ? $.evolve({ query }) : pick(value)
 
-export { type ChoicePickerItem, choiceDigits, digitPick, NEW_CHOICE, newChoiceItem } from "./ChoicePicker.core.ts"
+export {
+	type ChoicePickerItem,
+	choiceDigits,
+	digitPick,
+	NEW_CHOICE,
+	newChoiceItem,
+} from "./ChoicePicker.core.ts"
 
 type KitMenuParts<M> = Parameters<Parameters<typeof KitMenu<M>>[1]["view"]>[0]
 
@@ -111,12 +117,31 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus": "2px solid transparent" },
 		backgroundColor: { default: "transparent", ":is([data-highlighted])": color.hover },
 	},
-	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, flexShrink: 0 },
-	text: { flexGrow: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	glyph: {
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
+		width: 16,
+		flexShrink: 0,
+	},
+	text: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	check: { width: 14, flexShrink: 0, textAlign: "center", color: color.fg, fontSize: font.sm },
 	// dim words after the label that tell like-named choices apart
 	hint: { flexShrink: 0, color: color.faint, fontSize: font.xs, whiteSpace: "nowrap" },
-	digit: { width: 12, flexShrink: 0, textAlign: "end", color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums" },
+	digit: {
+		width: 12,
+		flexShrink: 0,
+		textAlign: "end",
+		color: color.faint,
+		fontSize: font.xs,
+		fontVariantNumeric: "tabular-nums",
+	},
 	// a choice in a field that holds several: a box, filled when the record has it
 	box: {
 		boxSizing: "border-box",
@@ -138,7 +163,13 @@ const styles = stylex.create({
 	empty: { padding: space.md, color: color.faint, fontSize: font.sm },
 	// where a choice that opens something leads, at the row's end
 	chevron: { width: 12, height: 12, flexShrink: 0, color: color.faint },
-	stroke: { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" },
+	stroke: {
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: 1.5,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
 	plus: { width: 16, flexShrink: 0, textAlign: "center", color: color.muted },
 	lead: { flexShrink: 0, color: color.muted },
 	name: { fontWeight: weight.medium },
@@ -161,25 +192,40 @@ export const rowEnterPresses = <Row>(
 	)
 }
 
-export const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream("ChoicePicker.EnterAddsChoice", {}, (node: HTMLElement) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const keydown = (event: KeyboardEvent) => {
-					if (event.key !== "Enter" || event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
-					const popup = node.parentElement
-					if (popup === null) return
-					const row = rowEnterPresses<HTMLElement>(popup, (node.querySelector("input")?.value ?? "").trim() !== "")
-					if (row === null) return
-					event.preventDefault()
-					row.click()
-				}
-				node.addEventListener("keydown", keydown)
-				return () => node.removeEventListener("keydown", keydown)
-			}),
-			(cleanup) => Effect.sync(cleanup),
+export const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream(
+	"ChoicePicker.EnterAddsChoice",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<never>(() =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const keydown = (event: KeyboardEvent) => {
+						if (
+							event.key !== "Enter" ||
+							event.defaultPrevented ||
+							event.isComposing ||
+							event.shiftKey ||
+							event.altKey ||
+							event.ctrlKey ||
+							event.metaKey
+						)
+							return
+						const popup = node.parentElement
+						if (popup === null) return
+						const row = rowEnterPresses<HTMLElement>(
+							popup,
+							(node.querySelector("input")?.value ?? "").trim() !== "",
+						)
+						if (row === null) return
+						event.preventDefault()
+						row.click()
+					}
+					node.addEventListener("keydown", keydown)
+					return () => node.removeEventListener("keydown", keydown)
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
 		),
-	),
 )
 
 /**
@@ -190,89 +236,133 @@ export const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream("ChoicePicker.En
  * as it leaves. The kit gives focus to the menu's final-focus mark first, so the last trigger keeps
  * that mark: one rule here, and no caller can draw its buttons in a way that loses it.
  */
-export const LastTriggerTakesFocusBack = /* @__PURE__ */ Mount.makeStream("ChoicePicker.LastTriggerTakesFocusBack", {}, (node: HTMLElement) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const doc = node.ownerDocument
-				const view = doc.defaultView
-				const popup = node.closest<HTMLElement>("[data-menu-popup]")
-				if (view === null || popup === null || popup.id === "") return () => {}
-				const id = view.CSS.escape(popup.id)
-				// the menu's trigger now, if it has one, is the one mark; with none (the closing render), the last keeps it
-				const mark = () => {
-					const trigger = doc.querySelector<HTMLElement>(`[data-menu-trigger="${id}"]`)
-					if (trigger === null) return
-					for (const other of doc.querySelectorAll(`[data-final-focus="${id}"]`)) {
-						if (other !== trigger) other.removeAttribute("data-final-focus")
+export const LastTriggerTakesFocusBack = /* @__PURE__ */ Mount.makeStream(
+	"ChoicePicker.LastTriggerTakesFocusBack",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<never>(() =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const doc = node.ownerDocument
+					const view = doc.defaultView
+					const popup = node.closest<HTMLElement>("[data-menu-popup]")
+					if (view === null || popup === null || popup.id === "") return () => {}
+					const id = view.CSS.escape(popup.id)
+					// the menu's trigger now, if it has one, is the one mark; with none (the closing render), the last keeps it
+					const mark = () => {
+						const trigger = doc.querySelector<HTMLElement>(`[data-menu-trigger="${id}"]`)
+						if (trigger === null) return
+						for (const other of doc.querySelectorAll(`[data-final-focus="${id}"]`)) {
+							if (other !== trigger) other.removeAttribute("data-final-focus")
+						}
+						if (trigger.getAttribute("data-final-focus") !== popup.id)
+							trigger.setAttribute("data-final-focus", popup.id)
 					}
-					if (trigger.getAttribute("data-final-focus") !== popup.id) trigger.setAttribute("data-final-focus", popup.id)
-				}
-				mark()
-				const observer = new view.MutationObserver(mark)
-				observer.observe(doc.documentElement, { subtree: true, attributes: true, attributeFilter: ["data-menu-trigger"] })
-				return () => observer.disconnect()
-			}),
-			(cleanup) => Effect.sync(cleanup),
+					mark()
+					const observer = new view.MutationObserver(mark)
+					observer.observe(doc.documentElement, {
+						subtree: true,
+						attributes: true,
+						attributeFilter: ["data-menu-trigger"],
+					})
+					return () => observer.disconnect()
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
 		),
-	),
 )
 
 /** The popup's look, for the Menu's `popup` part. */
 export const choicePickerStyle = { popup: styles.popup } as const
 
 /** The search field and the choices, drawn with a kit Menu's parts. */
-export const ChoicePicker = <M>(h: Html.H<M>, menu: KitMenuParts<M>, options: ChoicePickerOptions) => {
+export const ChoicePicker = <M>(
+	h: Html.H<M>,
+	menu: KitMenuParts<M>,
+	options: ChoicePickerOptions,
+) => {
 	const digits = choiceDigits(options.items, options.none)
-	const mark = (glyph: Glyph | undefined) => glyph !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.glyph) }).children(GlyphView(h, glyph))
-	const hint = (words: string | undefined) => words !== undefined && words !== "" && h.span.attrs(sx(styles.hint)).children(words)
-	const digit = (value: string) => h.span.attrs({ "aria-hidden": "true", ...sx(styles.digit) }).children(digits.get(value) ?? "")
+	const mark = (glyph: Glyph | undefined) =>
+		glyph !== undefined &&
+		h.span.attrs({ "aria-hidden": "true", ...sx(styles.glyph) }).children(GlyphView(h, glyph))
+	const hint = (words: string | undefined) =>
+		words !== undefined && words !== "" && h.span.attrs(sx(styles.hint)).children(words)
+	const digit = (value: string) =>
+		h.span.attrs({ "aria-hidden": "true", ...sx(styles.digit) }).children(digits.get(value) ?? "")
 	return [
-		h.div.attrs(sx(styles.search)).onMount(EnterAddsChoice({})).children(
-			(options.field === undefined ? menu.input(h.input) : menu.input(h.input).ref(options.field)).attrs({
-				placeholder: options.placeholder,
-				"aria-label": options.placeholder,
-				autocomplete: "off",
-				spellcheck: "false",
-				...sx(styles.input),
-			}),
-			options.shortcut !== undefined && Kbd(h, options.shortcut, { size: "sm" }),
-		),
-		menu.list(h.div).attrs(sx(styles.list)).onMount(LastTriggerTakesFocusBack({})).children(
-			...options.items.map((item) =>
-				item.create !== undefined
-					? menu
-							.item({ element: h.div, value: item.value })
-							.attrs({ "data-new-choice": "", ...sx(motionStyles.highlightFade, styles.item) })
-							.children(
-								h.span.attrs({ "aria-hidden": "true", ...sx(styles.plus) }).children("+"),
-								h.span.attrs(sx(styles.lead)).children(item.create),
-								h.span.attrs(sx(styles.text, styles.name)).children(item.label),
-							)
-					: options.multi === true
-					? menu
-							.checkboxItem({ element: h.div, value: item.value })
-							.attrs(sx(motionStyles.highlightFade, styles.item))
-							.children(
-								options.marks !== false && h.span.attrs({ "aria-hidden": "true", ...sx(styles.box, item.checked === true && styles.boxOn) }).children("✓"),
-								mark(item.glyph),
-								h.span.attrs(sx(styles.text)).children(item.label),
-								hint(item.hint),
-								digit(item.value),
-								options.marks === false && h.svg.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.chevron) }).children(h.path.attrs({ d: "M4.75 3l3 3-3 3", ...sx(styles.stroke) })),
-							)
-					: menu
-							.item({ element: h.div, value: item.value })
-							.attrs({ "aria-current": item.checked === true ? "true" : undefined, ...sx(motionStyles.highlightFade, styles.item) })
-							.children(
-								mark(item.glyph),
-								h.span.attrs(sx(styles.text)).children(item.label),
-								hint(item.hint),
-								h.span.attrs({ "aria-hidden": "true", ...sx(styles.check) }).children(item.checked === true ? "✓" : ""),
-								digit(item.value),
-							),
+		h.div
+			.attrs(sx(styles.search))
+			.onMount(EnterAddsChoice({}))
+			.children(
+				(options.field === undefined
+					? menu.input(h.input)
+					: menu.input(h.input).ref(options.field)
+				).attrs({
+					placeholder: options.placeholder,
+					"aria-label": options.placeholder,
+					autocomplete: "off",
+					spellcheck: "false",
+					...sx(styles.input),
+				}),
+				options.shortcut !== undefined && Kbd(h, options.shortcut, { size: "sm" }),
 			),
-			menu.empty(h.div)?.attrs(sx(styles.empty)).children(options.empty),
-		),
+		menu
+			.list(h.div)
+			.attrs(sx(styles.list))
+			.onMount(LastTriggerTakesFocusBack({}))
+			.children(
+				...options.items.map((item) =>
+					item.create !== undefined
+						? menu
+								.item({ element: h.div, value: item.value })
+								.attrs({ "data-new-choice": "", ...sx(motionStyles.highlightFade, styles.item) })
+								.children(
+									h.span.attrs({ "aria-hidden": "true", ...sx(styles.plus) }).children("+"),
+									h.span.attrs(sx(styles.lead)).children(item.create),
+									h.span.attrs(sx(styles.text, styles.name)).children(item.label),
+								)
+						: options.multi === true
+							? menu
+									.checkboxItem({ element: h.div, value: item.value })
+									.attrs(sx(motionStyles.highlightFade, styles.item))
+									.children(
+										options.marks !== false &&
+											h.span
+												.attrs({
+													"aria-hidden": "true",
+													...sx(styles.box, item.checked === true && styles.boxOn),
+												})
+												.children("✓"),
+										mark(item.glyph),
+										h.span.attrs(sx(styles.text)).children(item.label),
+										hint(item.hint),
+										digit(item.value),
+										options.marks === false &&
+											h.svg
+												.attrs({
+													viewBox: "0 0 12 12",
+													"aria-hidden": "true",
+													...sx(styles.chevron),
+												})
+												.children(h.path.attrs({ d: "M4.75 3l3 3-3 3", ...sx(styles.stroke) })),
+									)
+							: menu
+									.item({ element: h.div, value: item.value })
+									.attrs({
+										"aria-current": item.checked === true ? "true" : undefined,
+										...sx(motionStyles.highlightFade, styles.item),
+									})
+									.children(
+										mark(item.glyph),
+										h.span.attrs(sx(styles.text)).children(item.label),
+										hint(item.hint),
+										h.span
+											.attrs({ "aria-hidden": "true", ...sx(styles.check) })
+											.children(item.checked === true ? "✓" : ""),
+										digit(item.value),
+									),
+				),
+				menu.empty(h.div)?.attrs(sx(styles.empty)).children(options.empty),
+			),
 	]
 }

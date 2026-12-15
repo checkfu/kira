@@ -55,7 +55,9 @@ const appMessage = <Route>(route: Schema.Codec<Route>) =>
 	})
 
 /** The root's messages, with the app's route as `ChangedRoute`'s. */
-export type AppMessage<Route = { readonly _tag: string }> = ReturnType<typeof appMessage<Route>>["Type"]
+export type AppMessage<Route = { readonly _tag: string }> = ReturnType<
+	typeof appMessage<Route>
+>["Type"]
 
 /** What a page and the shell are drawn from: the route, and who is signed in. */
 export interface AppContext<Route> {
@@ -103,7 +105,10 @@ export interface CreateAppOptions<
 	/** the app's route union, with a `/*` catch-all */
 	readonly routes: Routes
 	/** what the current route shows; key each page by `routes.printPath(route)` */
-	readonly page: (h: Html.H<AppMessage<Routes["Type"]>>, context: Context<Routes["Type"], Auth>) => P
+	readonly page: (
+		h: Html.H<AppMessage<Routes["Type"]>>,
+		context: Context<Routes["Type"], Auth>,
+	) => P
 	/** the frame around every page, such as `AppShell` with the page in its `main` slot */
 	readonly shell?: (
 		h: Html.H<AppMessage<Routes["Type"]>>,
@@ -150,9 +155,13 @@ export const arrivalFromRoute = (route: {
 }): Arrival => {
 	const { _tag, params, search } = route
 	const code = search?.code
-	const raw = typeof code === "string" || Redacted.isRedacted(code) ? (code as string | Redacted.Redacted<string>) : undefined
+	const raw =
+		typeof code === "string" || Redacted.isRedacted(code)
+			? (code as string | Redacted.Redacted<string>)
+			: undefined
 	if (_tag === "Claim" && raw !== undefined) return arrivalOf({ claim: raw })
-	if (_tag === "Join" && typeof params?.id === "string") return arrivalOf({ join: { id: params.id, code: raw } })
+	if (_tag === "Join" && typeof params?.id === "string")
+		return arrivalOf({ join: { id: params.id, code: raw } })
 	return { _tag: "SignIn" }
 }
 
@@ -169,7 +178,8 @@ const applySavedScheme = () => {
 }
 
 // `Array.isArray` doesn't narrow a readonly array out of a union
-const isStyleList = (theme: AppTheme | ReadonlyArray<Style>): theme is ReadonlyArray<Style> => Array.isArray(theme)
+const isStyleList = (theme: AppTheme | ReadonlyArray<Style>): theme is ReadonlyArray<Style> =>
+	Array.isArray(theme)
 
 /** Builds the app's root component and its browser entry. */
 export const createApp = <
@@ -224,30 +234,41 @@ export const createApp = <
 			// a link to a #hash lands on its element once that renders, not only if it is there already
 			hashTargets(),
 		],
-		head: () => [Head.titleTemplate(options.title ?? ((title) => title)), HtmlHead.lang(options.lang ?? options.locale?.locale ?? "en")],
+		head: () => [
+			Head.titleTemplate(options.title ?? ((title) => title)),
+			HtmlHead.lang(options.lang ?? options.locale?.locale ?? "en"),
+		],
 		view: (h, model) => {
-			const body = () => [
-				auth === false
-					? draw(h, { route: model.route } as Context<Route, Auth>)
-					: AuthGate(h, {
-							session: h.queries.me,
-							arrival: (auth.arrival ?? arrivalFromRoute)(model.route),
-							copy: auth.copy,
-							tone: auth.tone,
-							// signing out unmounts the app, so the next person starts it fresh
-							signedIn: (me) => draw(h, { route: model.route, me } as Context<Route, Auth>),
-						}),
-				offline !== false && ConnectionNotice(h, model.connection, offline),
-				agent !== undefined && AgentConfirm(h, {}),
-			] as const
+			const body = () =>
+				[
+					auth === false
+						? draw(h, { route: model.route } as Context<Route, Auth>)
+						: AuthGate(h, {
+								session: h.queries.me,
+								arrival: (auth.arrival ?? arrivalFromRoute)(model.route),
+								copy: auth.copy,
+								tone: auth.tone,
+								// signing out unmounts the app, so the next person starts it fresh
+								signedIn: (me) => draw(h, { route: model.route, me } as Context<Route, Auth>),
+							}),
+					offline !== false && ConnectionNotice(h, model.connection, offline),
+					agent !== undefined && AgentConfirm(h, {}),
+				] as const
 			// inside the root, so toasts take its theme
 			const app = (dir?: "ltr" | "rtl") => {
 				const root = h.div.attrs({ ...rootAttrs, ...(dir === undefined ? {} : { dir }) })
 				return options.toaster === false
 					? root.children(...body())
-					: root.children(Toaster(h, { children: [h.div.attrs(sx(styles.toaster)).children(...body())], style: styles.toaster }))
+					: root.children(
+							Toaster(h, {
+								children: [h.div.attrs(sx(styles.toaster)).children(...body())],
+								style: styles.toaster,
+							}),
+						)
 			}
-			return options.locale === undefined ? app() : LocaleProvider(h, { props: options.locale, view: (locale) => app(locale.direction) })
+			return options.locale === undefined
+				? app()
+				: LocaleProvider(h, { props: options.locale, view: (locale) => app(locale.direction) })
 		},
 	})
 
@@ -276,15 +297,29 @@ export const createApp = <
 	const layer = (root: Element): Layer.Layer<never, never, Needs> => {
 		// the root's own type cannot carry the pages' needs through the sign-in gate, so they are
 		// named above from what `page` and `shell` return
-		const mounted = BrowserHost.mount(App, Router.props(routes), root) as Layer.Layer<never, never, any>
+		const mounted = BrowserHost.mount(App, Router.props(routes), root) as Layer.Layer<
+			never,
+			never,
+			any
+		>
 		const platform = mounted.pipe(
 			Layer.provide([FollowLink.layer, BackOr.layer]),
 			Layer.provide([BrowserRouter.layer({ routes }), FetchHttpClient.layer]),
 		)
 		if (agent === undefined) return platform as Layer.Layer<never, never, Needs>
 		return platform.pipe(
-			Layer.provide(agentPageLayer(agent.tasks === undefined ? { allow: agent.allow } : { allow: agent.allow, tasks: agent.tasks })),
-			Layer.provide(agentConfirmLayer(agent.confirmTimeout === undefined ? {} : { timeout: agent.confirmTimeout })),
+			Layer.provide(
+				agentPageLayer(
+					agent.tasks === undefined
+						? { allow: agent.allow }
+						: { allow: agent.allow, tasks: agent.tasks },
+				),
+			),
+			Layer.provide(
+				agentConfirmLayer(
+					agent.confirmTimeout === undefined ? {} : { timeout: agent.confirmTimeout },
+				),
+			),
 		) as Layer.Layer<never, never, Needs>
 	}
 
@@ -294,7 +329,8 @@ export const createApp = <
 	 */
 	const run = (services: Layer.Layer<Needs>, root: Element | string = "#app") => {
 		const element = typeof root === "string" ? document.querySelector(root) : root
-		if (element === null) throw new Error(`createApp: nothing matches ${String(root)} to mount the app into.`)
+		if (element === null)
+			throw new Error(`createApp: nothing matches ${String(root)} to mount the app into.`)
 		applySavedScheme()
 		return Layer.launch(layer(element).pipe(Layer.provide(services))).pipe(Effect.runFork)
 	}

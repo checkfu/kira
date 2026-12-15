@@ -57,7 +57,6 @@ export interface FrameAccount<M> {
 	readonly switched?: ((id: string) => M | undefined) | undefined
 }
 
-
 /** The sidebar's create button: "New issue", the message it sends and the key that does the same. */
 export interface FrameCreate<M> {
 	readonly label: string

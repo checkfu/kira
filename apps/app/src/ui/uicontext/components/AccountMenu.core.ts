@@ -93,8 +93,19 @@ export const workspacesOf = (props: AccountMenuProps): ReadonlyArray<AccountWork
 export const markOf = (w: AccountWorkspace) => w.mark ?? w.name.slice(0, 1).toUpperCase()
 
 /** The menu's entries in drawing order, for the arrow keys and typeahead: workspaces, items, then sign out. */
-export const entriesOf = (from: object, props: AccountMenuProps): ReadonlyArray<{ readonly value: string; readonly label: string; readonly checked?: boolean }> => [
-	...workspacesOf(props).map((w) => ({ value: WORKSPACE + w.id, label: w.name, checked: w.id === props.workspace?.id })),
+export const entriesOf = (
+	from: object,
+	props: AccountMenuProps,
+): ReadonlyArray<{
+	readonly value: string
+	readonly label: string
+	readonly checked?: boolean
+}> => [
+	...workspacesOf(props).map((w) => ({
+		value: WORKSPACE + w.id,
+		label: w.name,
+		checked: w.id === props.workspace?.id,
+	})),
 	...(props.items ?? []).map((i) => ({ value: i.id, label: i.label })),
 	...(props.signOut === false ? [] : [{ value: SIGN_OUT, label: t(from, "accountMenu.signOut") }]),
 ]
@@ -109,8 +120,10 @@ const AccountMenuDefinition = /* @__PURE__ */ Component.define({
 	reads: { locale: localeSource, theme: themeSource },
 })
 
-const hasItem = (props: AccountMenuProps, id: string) => (props.items ?? []).some((i) => i.id === id)
-const hasWorkspace = (props: AccountMenuProps, id: string) => (props.workspaces ?? []).some((w) => w.id === id)
+const hasItem = (props: AccountMenuProps, id: string) =>
+	(props.items ?? []).some((i) => i.id === id)
+const hasWorkspace = (props: AccountMenuProps, id: string) =>
+	(props.workspaces ?? []).some((w) => w.id === id)
 
 /** The account menu with no view; hosts finish it with their own. */
 export const AccountMenuLogic = AccountMenuDefinition.logic({
@@ -120,16 +133,32 @@ export const AccountMenuLogic = AccountMenuDefinition.logic({
 			RequestedOpenMenu: () => ($.model.open ? $.model : $.evolve({ open: true })),
 			RequestedCloseMenu: () => ($.model.open ? $.evolve({ open: false }) : $.model),
 			PickedMenuEntry: ({ value }) => {
-				if (value === SIGN_OUT) return $.props.signOut === false ? $.model : $.evolve({ open: false }).emit(AccountMenuEvents.RequestedSignOut())
+				if (value === SIGN_OUT)
+					return $.props.signOut === false
+						? $.model
+						: $.evolve({ open: false }).emit(AccountMenuEvents.RequestedSignOut())
 				if (value.startsWith(WORKSPACE)) {
 					const id = value.slice(WORKSPACE.length)
-					return hasWorkspace($.props, id) ? $.evolve({ open: false }).emit(AccountMenuEvents.RequestedWorkspace({ id })) : $.model
+					return hasWorkspace($.props, id)
+						? $.evolve({ open: false }).emit(AccountMenuEvents.RequestedWorkspace({ id }))
+						: $.model
 				}
 				// a link navigates on its own; the app still hears which item it was
-				return hasItem($.props, value) ? $.evolve({ open: false }).emit(AccountMenuEvents.RequestedItem({ id: value })) : $.model
+				return hasItem($.props, value)
+					? $.evolve({ open: false }).emit(AccountMenuEvents.RequestedItem({ id: value }))
+					: $.model
 			},
-			ClickedItem: ({ id }) => (hasItem($.props, id) ? $.evolve({ open: false }).emit(AccountMenuEvents.RequestedItem({ id })) : $.model),
-			ClickedWorkspace: ({ id }) => (hasWorkspace($.props, id) ? $.evolve({ open: false }).emit(AccountMenuEvents.RequestedWorkspace({ id })) : $.model),
-			ClickedSignOut: () => ($.props.signOut === false ? $.model : $.evolve({ open: false }).emit(AccountMenuEvents.RequestedSignOut())),
+			ClickedItem: ({ id }) =>
+				hasItem($.props, id)
+					? $.evolve({ open: false }).emit(AccountMenuEvents.RequestedItem({ id }))
+					: $.model,
+			ClickedWorkspace: ({ id }) =>
+				hasWorkspace($.props, id)
+					? $.evolve({ open: false }).emit(AccountMenuEvents.RequestedWorkspace({ id }))
+					: $.model,
+			ClickedSignOut: () =>
+				$.props.signOut === false
+					? $.model
+					: $.evolve({ open: false }).emit(AccountMenuEvents.RequestedSignOut()),
 		}),
 })

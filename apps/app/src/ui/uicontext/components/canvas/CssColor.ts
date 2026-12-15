@@ -81,8 +81,16 @@ const decode = (n: number) => {
 	return Math.sign(n) * (size <= 0.04045 ? size / 12.92 : ((size + 0.055) / 1.055) ** 2.4)
 }
 
-const oklabOf = (linear: Vector): Vector => times(LMS_TO_OKLAB, each(times(XYZ_TO_LMS, times(SRGB_TO_XYZ, linear)), Math.cbrt))
-const fromOklab = (lab: Vector): Vector => times(XYZ_TO_SRGB, times(LMS_TO_XYZ, each(times(OKLAB_TO_LMS, lab), (n) => n ** 3)))
+const oklabOf = (linear: Vector): Vector =>
+	times(LMS_TO_OKLAB, each(times(XYZ_TO_LMS, times(SRGB_TO_XYZ, linear)), Math.cbrt))
+const fromOklab = (lab: Vector): Vector =>
+	times(
+		XYZ_TO_SRGB,
+		times(
+			LMS_TO_XYZ,
+			each(times(OKLAB_TO_LMS, lab), (n) => n ** 3),
+		),
+	)
 
 /** Less chroma than this is a grey, whose hue is only rounding. */
 const GREY = 0.00005
@@ -90,7 +98,11 @@ const polar = ([l, a, b]: Vector): Vector => {
 	const chroma = Math.hypot(a, b)
 	return chroma < GREY ? [l, 0, 0] : [l, chroma, ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360]
 }
-const unpolar = ([l, chroma, hue]: Vector): Vector => [l, chroma * Math.cos((hue * Math.PI) / 180), chroma * Math.sin((hue * Math.PI) / 180)]
+const unpolar = ([l, chroma, hue]: Vector): Vector => [
+	l,
+	chroma * Math.cos((hue * Math.PI) / 180),
+	chroma * Math.sin((hue * Math.PI) / 180),
+]
 
 /** The color's red, green and blue in a gamut, 0 to 1 when it is inside it. */
 const inGamutOf = (linear: Vector, gamut: ColorGamut): Vector =>
@@ -106,7 +118,8 @@ const inside = (rgb: Vector) => rgb.every((n) => n >= -EDGE && n <= 1 + EDGE)
 const clamped = (rgb: Vector) => each(rgb, (n) => Math.min(1, Math.max(0, n)))
 
 /** The narrowest gamut that holds a color; P3 for one past both. */
-export const gamutOf = (css: CssColor): ColorGamut => (inside(inGamutOf(css.linear, "srgb")) ? "srgb" : "p3")
+export const gamutOf = (css: CssColor): ColorGamut =>
+	inside(inGamutOf(css.linear, "srgb")) ? "srgb" : "p3"
 
 /**
  * The color's red, green and blue in a gamut, each 0 to 1. One outside it is brought in by taking
@@ -190,9 +203,19 @@ export const inNotation = (css: CssColor, notation: ColorNotation): CssColor =>
 	css.notation === notation ? css : colorOf(notation, channelsIn(css, notation), css.alpha)
 
 /** A color picked by its red, green and blue in a gamut, written as another was. Where that can't hold it, as P3. */
-export const pickedIn = (gamut: ColorGamut, rgb: Vector, alpha: number, notation: ColorNotation): CssColor => {
+export const pickedIn = (
+	gamut: ColorGamut,
+	rgb: Vector,
+	alpha: number,
+	notation: ColorNotation,
+): CssColor => {
 	const linear = fromGamut(rgb, gamut)
-	const picked: CssColor = { notation: "p3", linear, alpha, channels: clamped(inGamutOf(linear, "p3")) }
+	const picked: CssColor = {
+		notation: "p3",
+		linear,
+		alpha,
+		channels: clamped(inGamutOf(linear, "p3")),
+	}
 	const narrow = notation === "hex" || notation === "rgb" || notation === "hsl"
 	return narrow && gamutOf(picked) === "p3" ? picked : inNotation(picked, notation)
 }
@@ -210,7 +233,10 @@ const DIGITS: Readonly<Record<ColorNotation, Vector>> = {
 }
 
 /** The numbers of a notation, as its fields show them. */
-export const channelTexts = (css: CssColor, notation: ColorNotation): readonly [string, string, string] => {
+export const channelTexts = (
+	css: CssColor,
+	notation: ColorNotation,
+): readonly [string, string, string] => {
 	const [x, y, z] = channelsIn(css, notation)
 	const [dx, dy, dz] = DIGITS[notation]
 	return [rounded(x, dx), rounded(y, dy), rounded(z, dz)]
@@ -248,7 +274,9 @@ const numberOf = (text: string, whole: number): number | null => {
 	const unit = read[2]
 	if (unit === undefined) return value
 	if (unit === "%") return (value / 100) * whole
-	return unit === "deg" || unit === "grad" || unit === "rad" || unit === "turn" ? value * TURNS[unit] : null
+	return unit === "deg" || unit === "grad" || unit === "rad" || unit === "turn"
+		? value * TURNS[unit]
+		: null
 }
 
 /** CIE Lab, white at 100, as linear sRGB. */
@@ -256,7 +284,11 @@ const fromLab = ([l, a, b]: Vector): Vector => {
 	const y = (l + 16) / 116
 	const cube = (t: number) => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27))
 	const white: Vector = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585]
-	const xyz: Vector = [cube(y + a / 500) * white[0], l > 8 ? y ** 3 : l / (24389 / 27), cube(y - b / 200) * white[2]]
+	const xyz: Vector = [
+		cube(y + a / 500) * white[0],
+		l > 8 ? y ** 3 : l / (24389 / 27),
+		cube(y - b / 200) * white[2],
+	]
 	return times(XYZ_TO_SRGB, times(D50_TO_D65, xyz))
 }
 
@@ -274,15 +306,32 @@ export const parseColor = (css: string): CssColor | null => {
 	// the older way has the alpha as a fourth number
 	const [first = "", second = "", third = "", fourth, ...rest] = words
 	const alpha = numberOf(slashed ?? fourth ?? "1", 1)
-	if (more.length > 0 || rest.length > 0 || (slashed !== undefined && fourth !== undefined) || alpha === null) return null
+	if (
+		more.length > 0 ||
+		rest.length > 0 ||
+		(slashed !== undefined && fourth !== undefined) ||
+		alpha === null
+	)
+		return null
 	const numbers = (x: number, y: number, z: number): Vector | null => {
 		const [one, two, three] = [numberOf(first, x), numberOf(second, y), numberOf(third, z)]
 		return one === null || two === null || three === null ? null : [one, two, three]
 	}
-	const as = (notation: ColorNotation, channels: Vector | null) => (channels === null ? null : colorOf(notation, channels, alpha))
+	const as = (notation: ColorNotation, channels: Vector | null) =>
+		channels === null ? null : colorOf(notation, channels, alpha)
 	/** One written in a notation that isn't offered, as the nearest that is. */
 	const near = (notation: ColorNotation, linear: Vector | null) =>
-		linear === null ? null : inNotation({ notation: notation === "p3" ? "oklab" : "p3", linear, alpha: Math.min(1, Math.max(0, alpha)), channels: linear }, notation)
+		linear === null
+			? null
+			: inNotation(
+					{
+						notation: notation === "p3" ? "oklab" : "p3",
+						linear,
+						alpha: Math.min(1, Math.max(0, alpha)),
+						channels: linear,
+					},
+					notation,
+				)
 	switch (name) {
 		case "rgb":
 			return as("rgb", numbers(255, 255, 255))

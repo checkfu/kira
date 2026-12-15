@@ -1,8 +1,27 @@
 import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { Outcome } from "./domain/Outcome.ts"
-import { FieldShortcut, Item, NewChoice, Property, RecordViewEvents, type Value } from "./domain/Record.ts"
-import { choicesOf, choiceValue, type Edit, editorOf, fieldLocked, isEmpty, ItemAction, picksMany, readValue, shownEdit, TITLE } from "./domain/RecordQuery.ts"
+import {
+	FieldShortcut,
+	Item,
+	NewChoice,
+	Property,
+	RecordViewEvents,
+	type Value,
+} from "./domain/Record.ts"
+import {
+	choicesOf,
+	choiceValue,
+	type Edit,
+	editorOf,
+	fieldLocked,
+	isEmpty,
+	ItemAction,
+	picksMany,
+	readValue,
+	shownEdit,
+	TITLE,
+} from "./domain/RecordQuery.ts"
 
 // What a record's detail page is, on any host: its props, the edits and actions it asks for, and
 // the rules for which field can change and what it shows meanwhile. The browser's view is
@@ -87,11 +106,14 @@ export type DetailEvents = typeof DetailEvents.Type
 export const NONE = ":none"
 
 export const propertyOf = (props: DetailProps, key: string): Property | undefined =>
-	key === TITLE ? { key: TITLE, label: "Title", kind: "text" } : props.fields.find((p) => p.key === key)
+	key === TITLE
+		? { key: TITLE, label: "Title", kind: "text" }
+		: props.fields.find((p) => p.key === key)
 
 export const lockedReason = (props: DetailProps, key: string): string | undefined => {
 	if (props.readOnly !== undefined) return props.readOnly
-	if (key === TITLE) return props.titleEditable === true ? props.record.locked : "The title can't be edited here."
+	if (key === TITLE)
+		return props.titleEditable === true ? props.record.locked : "The title can't be edited here."
 	const property = propertyOf(props, key)
 	if (property === undefined) return `There's no field ${key}.`
 	return fieldLocked(property) ?? props.record.locked ?? props.record.cells?.[key]?.locked
@@ -101,23 +123,42 @@ export const menuKind = (property: Property) => editorOf(property) === "menu"
 
 /** A picked choice as the field's value: a relation is always a list of records. */
 export const pickedValue = (field: Property, choice: string | null): Value =>
-	field.kind === "relation" ? (choice === null ? [] : [choice]) : choice === null ? null : choiceValue(field, choice)
+	field.kind === "relation"
+		? choice === null
+			? []
+			: [choice]
+		: choice === null
+			? null
+			: choiceValue(field, choice)
 
 /** The items a field's menu offers, with the current value checked; "No …" first to clear a single choice. */
 export const choiceItems = (
 	field: Property,
 	value: Value,
 	none: string,
-): ReadonlyArray<{ readonly value: string; readonly label: string; readonly checked?: boolean }> => {
+): ReadonlyArray<{
+	readonly value: string
+	readonly label: string
+	readonly checked?: boolean
+}> => {
 	const many = picksMany(field)
 	const list = Array.isArray(value) ? value : []
 	return [
 		// a field that may hold nothing offers nothing first, always: ticked while it holds nothing,
 		// so the menu says what it has, and picked to clear it while it holds something
 		...(!many && field.kind !== "rating" && field.required !== true
-			? [{ value: none, label: field.empty ?? `No ${field.label.toLowerCase()}`, checked: isEmpty(value) }]
+			? [
+					{
+						value: none,
+						label: field.empty ?? `No ${field.label.toLowerCase()}`,
+						checked: isEmpty(value),
+					},
+				]
 			: []),
-		...choicesOf(field, typeof value === "string" ? [value] : list.filter((each) => typeof each === "string")).map((o) => ({
+		...choicesOf(
+			field,
+			typeof value === "string" ? [value] : list.filter((each) => typeof each === "string"),
+		).map((o) => ({
 			value: o.value,
 			label: o.label,
 			checked:
@@ -131,7 +172,11 @@ export const choiceItems = (
 }
 
 /** A field's value as shown: the pending edit's while it waits, else the record's. */
-export const shownValue = (model: { readonly pending: ReadonlyArray<Edit> }, props: DetailProps, key: string): Value => {
+export const shownValue = (
+	model: { readonly pending: ReadonlyArray<Edit> },
+	props: DetailProps,
+	key: string,
+): Value => {
 	const shown = shownEdit(model.pending, props.outcomes, props.record, key)
 	return shown._tag === "Pending" ? shown.value : readValue(props.record, key)
 }

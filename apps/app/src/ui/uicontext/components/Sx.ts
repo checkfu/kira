@@ -5,7 +5,11 @@ import type { StyleXStyles, Theme, VarGroup } from "@stylexjs/stylex"
  * What `sx` takes: styles, themes and dynamic styles, `false`, `null` or `undefined`, and lists of
  * them, nested. `cond && styles.x` needs `cond` to be a boolean: `""` or `0` would leak through.
  */
-export type Style = StyleInput | StyleXStyles | Theme<VarGroup<Record<never, never>>> | ReadonlyArray<Style>
+export type Style =
+	| StyleInput
+	| StyleXStyles
+	| Theme<VarGroup<Record<never, never>>>
+	| ReadonlyArray<Style>
 
 type StyleInput = Parameters<typeof stylex.attrs>[number]
 
@@ -25,8 +29,14 @@ export const varName = (variable: string) => /var\((--[^,)\s]+)/u.exec(variable)
 /** Apply StyleX styles and themes to Effect UI's HTML builder. Later styles take precedence. */
 export const sx = (...styles: ReadonlyArray<Style>): SxAttrs => {
 	// every Style is a StyleInput at run time; the types differ only in how themes are written
-	const { class: className, style, "data-style-src": source } = stylex.attrs(...(styles as ReadonlyArray<StyleInput>))
-	return source === undefined ? { class: className, style } : { class: className, style, "data-style-src": source }
+	const {
+		class: className,
+		style,
+		"data-style-src": source,
+	} = stylex.attrs(...(styles as ReadonlyArray<StyleInput>))
+	return source === undefined
+		? { class: className, style }
+		: { class: className, style, "data-style-src": source }
 }
 
 /**
@@ -37,7 +47,14 @@ export const sx = (...styles: ReadonlyArray<Style>): SxAttrs => {
  */
 export const visuallyHidden = stylex.create({
 	// eslint-disable-next-line no-restricted-syntax -- the one style that hides text this way
-	text: { position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
+	text: {
+		position: "absolute",
+		width: 1,
+		height: 1,
+		overflow: "hidden",
+		clipPath: "inset(50%)",
+		whiteSpace: "nowrap",
+	},
 }).text
 
 /**
@@ -47,5 +64,8 @@ export const visuallyHidden = stylex.create({
  *   h.p.attrs({ role: "status", ...sx(liveRegion.quiet, styles.saved) }).children(saved ? t(h, "form.saved") : null)
  */
 export const liveRegion = stylex.create({
-	quiet: { position: { default: null, ":empty": "absolute" }, clipPath: { default: null, ":empty": "inset(50%)" } },
+	quiet: {
+		position: { default: null, ":empty": "absolute" },
+		clipPath: { default: null, ":empty": "inset(50%)" },
+	},
 })

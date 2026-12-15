@@ -38,7 +38,14 @@ const styles = stylex.create({
 	// a refusal is a hairline card with a red edge, never a red-filled box
 	danger: { backgroundColor: color.panel, borderColor: tint.dangerEdge },
 	// centered on the first line: half of what the line height leaves around the 6px dot
-	dot: { flexShrink: 0, inlineSize: 6, blockSize: 6, marginBlockStart: "calc((1.45em - 6px) / 2)", marginInlineEnd: `calc(-1 * ${space.xxs})`, borderRadius: corner.pill },
+	dot: {
+		flexShrink: 0,
+		inlineSize: 6,
+		blockSize: 6,
+		marginBlockStart: "calc((1.45em - 6px) / 2)",
+		marginInlineEnd: `calc(-1 * ${space.xxs})`,
+		borderRadius: corner.pill,
+	},
 	text: { flexGrow: 1, minInlineSize: 0 },
 	title: { display: "block", fontWeight: weight.semibold, marginBlockEnd: space.xxs },
 	link: {
@@ -76,13 +83,23 @@ export const Callout = <M, C extends View.Input<M, unknown>>(
 	content: C,
 ) => {
 	const tone = options.tone ?? "neutral"
-	return h.div.attrs({ role: tone === "danger" ? "alert" : "status", ...sx(styles.base, tone === "danger" && styles.danger, options.style) }).children(
-		tone !== "neutral" && h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, dots[tone]) }),
-		h.span.attrs(sx(styles.text)).children(
-			options.title !== undefined && h.strong.attrs(sx(styles.title)).children(options.title),
-			content,
-			options.href !== undefined && " ",
-			options.href !== undefined && h.a.attrs({ href: options.href, ...sx(styles.link) }).children(options.linkLabel ?? t(h, "callout.learnMore")),
-		),
-	)
+	return h.div
+		.attrs({
+			role: tone === "danger" ? "alert" : "status",
+			...sx(styles.base, tone === "danger" && styles.danger, options.style),
+		})
+		.children(
+			tone !== "neutral" && h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, dots[tone]) }),
+			h.span
+				.attrs(sx(styles.text))
+				.children(
+					options.title !== undefined && h.strong.attrs(sx(styles.title)).children(options.title),
+					content,
+					options.href !== undefined && " ",
+					options.href !== undefined &&
+						h.a
+							.attrs({ href: options.href, ...sx(styles.link) })
+							.children(options.linkLabel ?? t(h, "callout.learnMore")),
+				),
+		)
 }

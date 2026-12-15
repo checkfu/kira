@@ -1,7 +1,8 @@
 export const agentConfirmLabels = {
 	"agentConfirm.allow": "Allow",
 	"agentConfirm.anAgentIsAsking": "An agent is asking",
-	"agentConfirm.deniedInMinutesandsecondsWithout": "Denied in {minutesAndSeconds} without an answer",
+	"agentConfirm.deniedInMinutesandsecondsWithout":
+		"Denied in {minutesAndSeconds} without an answer",
 	"agentConfirm.deny": "Deny",
 	"agentConfirm.donTAskAgain": "Don't ask again for this on {label} until you reload",
 	"agentConfirm.moreMoreStepsAre": "{more} more steps are waiting.",

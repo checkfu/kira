@@ -31,25 +31,60 @@ const styles = stylex.create({
 	},
 	agentMark: { display: "block", flexShrink: 0 },
 	initials: { "::before": { content: "attr(data-initials)" } },
-	box: (size: string, fontSize: string, borderRadius: string) => ({ width: size, height: size, fontSize, borderRadius }),
+	box: (size: string, fontSize: string, borderRadius: string) => ({
+		width: size,
+		height: size,
+		fontSize,
+		borderRadius,
+	}),
 	tint: (backgroundColor: string, color: string) => ({ backgroundColor, color }),
 	swatchColor: (backgroundColor: string) => ({ backgroundColor }),
-	image: { display: "block", width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" },
+	image: {
+		display: "block",
+		width: "100%",
+		height: "100%",
+		objectFit: "cover",
+		borderRadius: "inherit",
+	},
 	face: { position: "relative", display: "inline-grid", flexShrink: 0 },
-	presence: { position: "absolute", insetInlineEnd: -2, insetBlockEnd: -2, width: 8, height: 8, borderRadius: corner.pill, boxShadow: `0 0 0 2px ${color.overlay}` },
+	presence: {
+		position: "absolute",
+		insetInlineEnd: -2,
+		insetBlockEnd: -2,
+		width: 8,
+		height: 8,
+		borderRadius: corner.pill,
+		boxShadow: `0 0 0 2px ${color.overlay}`,
+	},
 	active: { backgroundColor: color.success },
-	away: { backgroundColor: color.overlay, boxShadow: `inset 0 0 0 1.5px ${color.faint}, 0 0 0 2px ${color.overlay}` },
+	away: {
+		backgroundColor: color.overlay,
+		boxShadow: `inset 0 0 0 1.5px ${color.faint}, 0 0 0 2px ${color.overlay}`,
+	},
 	dnd: { backgroundColor: color.danger },
-	offline: { backgroundColor: color.overlay, boxShadow: `inset 0 0 0 1.5px ${color.lineStrong}, 0 0 0 2px ${color.overlay}` },
+	offline: {
+		backgroundColor: color.overlay,
+		boxShadow: `inset 0 0 0 1.5px ${color.lineStrong}, 0 0 0 2px ${color.overlay}`,
+	},
 	swatch: { flexShrink: 0, width: 8, height: 8, margin: 3, borderRadius: corner.pill },
 	/** a face beside a name, large enough that its shape and eyes read: a pill is half as tall as wide */
 	persona: { width: 24, height: 24, marginBlock: -2 },
 	/** 16px in the room of a 14px mark, so the words after it line up with the rows around */
 	personaSmall: { margin: -1 },
 	/** an icon in its color's tile */
-	tile: { flexShrink: 0, display: "inline-grid", placeItems: "center", width: 20, height: 20, borderRadius: corner.control },
+	tile: {
+		flexShrink: 0,
+		display: "inline-grid",
+		placeItems: "center",
+		width: 20,
+		height: 20,
+		borderRadius: corner.control,
+	},
 	tileIcon: { color: "inherit" },
-	tileTint: (tint: string) => ({ color: tint, backgroundColor: `color-mix(in srgb, ${tint} 12%, transparent)` }),
+	tileTint: (tint: string) => ({
+		color: tint,
+		backgroundColor: `color-mix(in srgb, ${tint} 12%, transparent)`,
+	}),
 	text: { flexShrink: 0, width: 14, textAlign: "center", fontSize: font.sm, color: color.faint },
 	mark: {
 		display: "inline-flex",
@@ -66,8 +101,15 @@ const styles = stylex.create({
 // the schema is host-free, so shared component logic can carry marks; this file draws them
 export { Glyph }
 
-const svg =<M>(h: Html.H<M>, label: string) =>
-	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 14 14", role: "img", "aria-label": label, ...sx(styles.icon) })
+const svg = <M>(h: Html.H<M>, label: string) =>
+	h.svg.attrs({
+		width: "14",
+		height: "14",
+		viewBox: "0 0 14 14",
+		role: "img",
+		"aria-label": label,
+		...sx(styles.icon),
+	})
 
 const MARKS = {
 	check: "M4.4 7.2l1.8 1.8 3.4-3.6",
@@ -144,7 +186,14 @@ export const Bars = <M>(h: Html.H<M>, bars: Extract<Glyph, { _tag: "Bars" }>) =>
 	if (bars.level <= 0) {
 		return svg(h, bars.label).children(
 			...[2.5, 6, 9.5].map((x) =>
-				h.rect.attrs({ x: String(x), y: "6.4", width: "2", height: "1.2", rx: "0.6", fill: color.faint }),
+				h.rect.attrs({
+					x: String(x),
+					y: "6.4",
+					width: "2",
+					height: "1.2",
+					rx: "0.6",
+					fill: color.faint,
+				}),
 			),
 		)
 	}
@@ -173,15 +222,39 @@ const AGENT_SPARK = agentSpark
 /** The agent mark on its own, at `size` px: for an avatar, an empty state or a button. */
 export const AgentMark = <M>(h: Html.H<M>, size = 16) =>
 	h.svg
-		.attrs({ width: String(size), height: String(size), viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.agentMark) })
-		.children(h.path.attrs({ d: AGENT_MARK, fill: "currentColor" }), h.path.attrs({ d: AGENT_SPARK, fill: "currentColor", opacity: "0.5" }))
+		.attrs({
+			width: String(size),
+			height: String(size),
+			viewBox: "0 0 24 24",
+			"aria-hidden": "true",
+			...sx(styles.agentMark),
+		})
+		.children(
+			h.path.attrs({ d: AGENT_MARK, fill: "currentColor" }),
+			h.path.attrs({ d: AGENT_SPARK, fill: "currentColor", opacity: "0.5" }),
+		)
 
 /** No one: a dashed circle with a figure in it, where an avatar would be. */
 export const NoOne = <M>(h: Html.H<M>, label: string, size = 14) =>
 	h.svg
-		.attrs({ width: String(size), height: String(size), viewBox: "0 0 14 14", role: "img", "aria-label": label, ...sx(styles.noOne) })
+		.attrs({
+			width: String(size),
+			height: String(size),
+			viewBox: "0 0 14 14",
+			role: "img",
+			"aria-label": label,
+			...sx(styles.noOne),
+		})
 		.children(
-			h.circle.attrs({ cx: "7", cy: "7", r: "6.25", fill: "none", stroke: "currentColor", "stroke-width": "1.2", "stroke-dasharray": "2.2 1.7" }),
+			h.circle.attrs({
+				cx: "7",
+				cy: "7",
+				r: "6.25",
+				fill: "none",
+				stroke: "currentColor",
+				"stroke-width": "1.2",
+				"stroke-dasharray": "2.2 1.7",
+			}),
 			h.circle.attrs({ cx: "7", cy: "5.5", r: "1.7", fill: "currentColor" }),
 			h.path.attrs({ d: "M4.2 10.3c.6-1.4 1.6-2.1 2.8-2.1s2.2.7 2.8 2.1z", fill: "currentColor" }),
 		)
@@ -211,10 +284,19 @@ export const Avatar = <M>(
 	const agent = who.agent === true
 	const hue = HUES[hash % HUES.length]
 	const letters = initials(who.name)
-	const box = styles.box(`${size}px`, `${Math.max(8, size * 0.42)}px`, `${agent || who.app === true ? Math.round(size * 0.3) : size}px`)
+	const box = styles.box(
+		`${size}px`,
+		`${Math.max(8, size * 0.42)}px`,
+		`${agent || who.app === true ? Math.round(size * 0.3) : size}px`,
+	)
 	// a pale tint with ink of the same hue: people stay distinguishable without loud discs
-	const tint = !agent && who.image === undefined
-		&& styles.tint(`light-dark(hsl(${hue} 70% 93%), hsl(${hue} 30% 22%))`, `light-dark(hsl(${hue} 45% 30%), hsl(${hue} 70% 82%))`)
+	const tint =
+		!agent &&
+		who.image === undefined &&
+		styles.tint(
+			`light-dark(hsl(${hue} 70% 93%), hsl(${hue} 30% 22%))`,
+			`light-dark(hsl(${hue} 45% 30%), hsl(${hue} 70% 82%))`,
+		)
 	// the initials are drawn, not text: the avatar is a picture named by the whole name, so a control
 	// it sits in reads "Assignee: Grace Hopper", not "GH"
 	const drawn = who.image === undefined && !agent
@@ -228,7 +310,13 @@ export const Avatar = <M>(
 		})
 		.children(
 			who.image !== undefined
-				? h.img.attrs({ src: who.image, alt: "", width: String(size), height: String(size), ...sx(styles.image) })
+				? h.img.attrs({
+						src: who.image,
+						alt: "",
+						width: String(size),
+						height: String(size),
+						...sx(styles.image),
+					})
 				: agent
 					? AgentMark(h, Math.max(10, Math.round(size * 0.66)))
 					: null,
@@ -240,7 +328,8 @@ const TEXT_ICONS = {
 	mail: "M2.5 4h11v8h-11zm0 0L8 8.5 13.5 4",
 	chat: "M3 3.5h10v7H7.5L4.5 13v-2.5H3z",
 	form: "M4 2.5h8v11H4zM6 5.5h4M6 8h4M6 10.5h2",
-	phone: "M4.5 2.5h2l1 3-1.5 1a7 7 0 0 0 3.5 3.5l1-1.5 3 1v2a1.5 1.5 0 0 1-1.5 1.5A10 10 0 0 1 3 4a1.5 1.5 0 0 1 1.5-1.5Z",
+	phone:
+		"M4.5 2.5h2l1 3-1.5 1a7 7 0 0 0 3.5 3.5l1-1.5 3 1v2a1.5 1.5 0 0 1-1.5 1.5A10 10 0 0 1 3 4a1.5 1.5 0 0 1 1.5-1.5Z",
 	// what starts an automation: a schedule, a webhook, a change, a person, a queue
 	calendar: "M3 4h10v9H3zM3 7h10M6 2.5v3M10 2.5v3",
 	link: "M7 9a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-.5.5M9 7a2.5 2.5 0 0 0-3.5 0l-2 2a2.5 2.5 0 0 0 3.5 3.5l.5-.5",
@@ -262,9 +351,30 @@ const TEXT_ICONS = {
 
 /** A line icon; with a tint, in a small tile of its color. */
 const TextIcon = <M>(h: Html.H<M>, icon: keyof typeof TEXT_ICONS, tint: string | undefined) => {
-	const drawn = h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.text, tint !== undefined && styles.tileIcon) })
-		.children(h.path.attrs({ d: TEXT_ICONS[icon], stroke: "currentColor", "stroke-width": "1.5", "stroke-linejoin": "round", "stroke-linecap": "round", ...sx(iconStroke.w150) }))
-	return tint === undefined ? drawn : h.span.attrs({ "aria-hidden": "true", ...sx(styles.tile, styles.tileTint(tint)) }).children(drawn)
+	const drawn = h.svg
+		.attrs({
+			width: "14",
+			height: "14",
+			viewBox: "0 0 16 16",
+			fill: "none",
+			"aria-hidden": "true",
+			...sx(styles.text, tint !== undefined && styles.tileIcon),
+		})
+		.children(
+			h.path.attrs({
+				d: TEXT_ICONS[icon],
+				stroke: "currentColor",
+				"stroke-width": "1.5",
+				"stroke-linejoin": "round",
+				"stroke-linecap": "round",
+				...sx(iconStroke.w150),
+			}),
+		)
+	return tint === undefined
+		? drawn
+		: h.span
+				.attrs({ "aria-hidden": "true", ...sx(styles.tile, styles.tileTint(tint)) })
+				.children(drawn)
 }
 
 /** Any glyph. */
@@ -276,19 +386,36 @@ export const GlyphView = <M>(h: Html.H<M>, glyph: Glyph, size = 16) =>
 			: glyph._tag === "Person"
 				? glyph.presence === undefined
 					? Avatar(h, glyph, size)
-					: h.span.attrs(sx(styles.face)).children(Avatar(h, glyph, size), h.span.attrs({ "aria-hidden": "true", ...sx(styles.presence, styles[glyph.presence]) }))
+					: h.span
+							.attrs(sx(styles.face))
+							.children(
+								Avatar(h, glyph, size),
+								h.span.attrs({
+									"aria-hidden": "true",
+									...sx(styles.presence, styles[glyph.presence]),
+								}),
+							)
 				: glyph._tag === "Swatch"
 					? h.span.attrs(sx(styles.swatch, styles.swatchColor(glyph.color)))
 					: glyph._tag === "Face"
-						? PersonaAvatar(h, glyph.small === true ? { persona: glyph.persona, size: "xs", style: styles.personaSmall } : { persona: glyph.persona, style: styles.persona })
+						? PersonaAvatar(
+								h,
+								glyph.small === true
+									? { persona: glyph.persona, size: "xs", style: styles.personaSmall }
+									: { persona: glyph.persona, style: styles.persona },
+							)
 						: glyph.icon !== undefined
-								? TextIcon(h, glyph.icon, glyph.tint)
-								: h.span.attrs(sx(styles.text)).children(glyph.text)
+							? TextIcon(h, glyph.icon, glyph.tint)
+							: h.span.attrs(sx(styles.text)).children(glyph.text)
 
 /** An app's mark: one letter on the accent, drawn rather than text, so it never joins a name. */
 export const Mark = <M>(h: Html.H<M>, letter: string, size = 18) =>
 	h.span.attrs({
 		"aria-hidden": "true",
 		"data-initials": letter,
-		...sx(styles.mark, styles.initials, styles.box(`${size}px`, `${size * 0.62}px`, corner.control)),
+		...sx(
+			styles.mark,
+			styles.initials,
+			styles.box(`${size}px`, `${size * 0.62}px`, corner.control),
+		),
 	})

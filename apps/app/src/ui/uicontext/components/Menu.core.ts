@@ -28,29 +28,40 @@ export const MenuAction = /* @__PURE__ */ Schema.TaggedStruct("Item", {
 	tone: Schema.optional(Schema.Literal("danger")),
 })
 /** A setting turned on or off from the menu; picking it leaves the menu open. */
-export const MenuCheckbox = /* @__PURE__ */ Schema.TaggedStruct("Checkbox", { ...ItemFields, checked: Schema.Boolean })
+export const MenuCheckbox = /* @__PURE__ */ Schema.TaggedStruct("Checkbox", {
+	...ItemFields,
+	checked: Schema.Boolean,
+})
 /** One choice among several, under an optional label; picking one leaves the menu open. */
 export const MenuRadio = /* @__PURE__ */ Schema.TaggedStruct("Radio", {
 	group: Schema.String,
 	label: Schema.optional(Schema.String),
 	value: Schema.NullOr(Schema.String),
-	options: Schema.Array(Schema.Struct({
-		value: Schema.String,
-		label: Schema.String,
-		disabled: Schema.optional(Schema.Boolean),
-		/** a second, quieter line under the label: what the choice means */
-		description: Schema.optional(Schema.String),
-		/** a 14px mark before the label */
-		glyph: Schema.optional(Glyph),
-		/** shown on the right: the digit that picks it, "1" */
-		shortcut: Schema.optional(Schema.String),
-	})),
+	options: Schema.Array(
+		Schema.Struct({
+			value: Schema.String,
+			label: Schema.String,
+			disabled: Schema.optional(Schema.Boolean),
+			/** a second, quieter line under the label: what the choice means */
+			description: Schema.optional(Schema.String),
+			/** a 14px mark before the label */
+			glyph: Schema.optional(Glyph),
+			/** shown on the right: the digit that picks it, "1" */
+			shortcut: Schema.optional(Schema.String),
+		}),
+	),
 })
 export const MenuSeparator = /* @__PURE__ */ Schema.TaggedStruct("Separator", {})
 /** A heading over the items that follow it. */
 export const MenuLabel = /* @__PURE__ */ Schema.TaggedStruct("Label", { label: Schema.String })
 
-export const FlatEntry = /* @__PURE__ */ Schema.Union([MenuAction, MenuCheckbox, MenuRadio, MenuSeparator, MenuLabel])
+export const FlatEntry = /* @__PURE__ */ Schema.Union([
+	MenuAction,
+	MenuCheckbox,
+	MenuRadio,
+	MenuSeparator,
+	MenuLabel,
+])
 /** An item that opens a menu of its own, beside this one. */
 export const MenuSubmenu = /* @__PURE__ */ Schema.TaggedStruct("Submenu", {
 	value: Schema.String,
@@ -63,7 +74,14 @@ export const MenuSubmenu = /* @__PURE__ */ Schema.TaggedStruct("Submenu", {
 	entries: Schema.Array(FlatEntry),
 })
 
-export const MenuEntry = /* @__PURE__ */ Schema.Union([MenuAction, MenuCheckbox, MenuRadio, MenuSeparator, MenuLabel, MenuSubmenu])
+export const MenuEntry = /* @__PURE__ */ Schema.Union([
+	MenuAction,
+	MenuCheckbox,
+	MenuRadio,
+	MenuSeparator,
+	MenuLabel,
+	MenuSubmenu,
+])
 export type MenuEntry = typeof MenuEntry.Type
 export type FlatEntry = typeof FlatEntry.Type
 
@@ -102,7 +120,11 @@ export const MenuProps = /* @__PURE__ */ Schema.Struct({
 })
 export type MenuProps = typeof MenuProps.Type
 
-export const MenuModel = /* @__PURE__ */ Schema.Struct({ open: Schema.Boolean, submenu: Schema.NullOr(Schema.String), query: Schema.String })
+export const MenuModel = /* @__PURE__ */ Schema.Struct({
+	open: Schema.Boolean,
+	submenu: Schema.NullOr(Schema.String),
+	query: Schema.String,
+})
 
 export const MenuMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedOpenMenu: {},
@@ -134,7 +156,8 @@ export const eventOf = (
 	for (const entry of entries) {
 		switch (entry._tag) {
 			case "Item":
-				if (entry.value === value && entry.disabled !== true) return MenuEvents.RequestedPick({ value })
+				if (entry.value === value && entry.disabled !== true)
+					return MenuEvents.RequestedPick({ value })
 				break
 			case "Checkbox":
 				if (entry.value === value && entry.disabled !== true) {
@@ -144,7 +167,9 @@ export const eventOf = (
 			case "Radio": {
 				const option = entry.options.find((o) => radioValue(entry.group, o.value) === value)
 				if (option !== undefined && option.disabled !== true) {
-					return option.value === entry.value ? undefined : MenuEvents.RequestedPickRadio({ group: entry.group, value: option.value })
+					return option.value === entry.value
+						? undefined
+						: MenuEvents.RequestedPickRadio({ group: entry.group, value: option.value })
 				}
 				break
 			}
@@ -159,17 +184,24 @@ export const eventOf = (
 }
 
 /** Text as a search compares it: lower case, without accents, spaces or punctuation. */
-const searchable = (text: string) => text.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase()
+const searchable = (text: string) =>
+	text
+		.normalize("NFD")
+		.replace(/[^\p{L}\p{N}]/gu, "")
+		.toLowerCase()
 
 /** Whether `text` holds `query`, as a menu's search field matches: "dup" finds Duplicate. */
-export const searchMatches = (text: string, query: string) => searchable(text).includes(searchable(query))
+export const searchMatches = (text: string, query: string) =>
+	searchable(text).includes(searchable(query))
 
 /**
  * Every item a menu's search can find, as one flat list: the top level's items, and each submenu's,
  * a submenu's label becoming the heading of its radio choices. `label` is what the search matches:
  * an item's own, after its submenu's ("Color Red").
  */
-export const searchEntries = (entries: ReadonlyArray<MenuEntry>): ReadonlyArray<{ readonly entry: FlatEntry; readonly label: (option?: string) => string }> =>
+export const searchEntries = (
+	entries: ReadonlyArray<MenuEntry>,
+): ReadonlyArray<{ readonly entry: FlatEntry; readonly label: (option?: string) => string }> =>
 	entries.flatMap((entry) => {
 		if (entry._tag === "Submenu")
 			return entry.disabled === true
@@ -177,13 +209,24 @@ export const searchEntries = (entries: ReadonlyArray<MenuEntry>): ReadonlyArray<
 				: entry.entries.flatMap((inner) =>
 						inner._tag === "Separator" || inner._tag === "Label"
 							? []
-							: [{ entry: inner._tag === "Radio" ? { ...inner, label: entry.label } : inner, label: (option?: string) => `${entry.label} ${option ?? ("label" in inner ? (inner.label ?? "") : "")}` }],
+							: [
+									{
+										entry: inner._tag === "Radio" ? { ...inner, label: entry.label } : inner,
+										label: (option?: string) =>
+											`${entry.label} ${option ?? ("label" in inner ? (inner.label ?? "") : "")}`,
+									},
+								],
 					)
-		return entry._tag === "Separator" || entry._tag === "Label" ? [] : [{ entry, label: (option?: string) => option ?? entry.label ?? "" }]
+		return entry._tag === "Separator" || entry._tag === "Label"
+			? []
+			: [{ entry, label: (option?: string) => option ?? entry.label ?? "" }]
 	})
 
 /** What a search of `query` finds in a menu: each found item, and each radio group with its found choices. */
-export const searchFound = (entries: ReadonlyArray<MenuEntry>, query: string): ReadonlyArray<FlatEntry> =>
+export const searchFound = (
+	entries: ReadonlyArray<MenuEntry>,
+	query: string,
+): ReadonlyArray<FlatEntry> =>
 	searchEntries(entries).flatMap(({ entry, label }): ReadonlyArray<FlatEntry> => {
 		if (entry._tag !== "Radio") return searchMatches(label(), query) ? [entry] : []
 		const options = entry.options.filter((o) => searchMatches(label(o.label), query))
@@ -218,16 +261,24 @@ export const MenuLogic = MenuDefinition.logic({
 	init: () => ({ open: false, submenu: null, query: "" }),
 	update: ($, message) =>
 		MenuMessage.match(message, {
-			RequestedOpenMenu: () => ($.props.disabled === true || $.model.open ? $.model : $.evolve({ open: true })),
-			RequestedCloseMenu: () => ($.model.open ? $.evolve({ open: false, submenu: null, query: "" }) : $.model),
+			RequestedOpenMenu: () =>
+				$.props.disabled === true || $.model.open ? $.model : $.evolve({ open: true }),
+			RequestedCloseMenu: () =>
+				$.model.open ? $.evolve({ open: false, submenu: null, query: "" }) : $.model,
 			RequestedOpenSubmenu: ({ value }) => ($.model.open ? $.evolve({ submenu: value }) : $.model),
-			RequestedCloseSubmenu: ({ value }) => ($.model.submenu === value ? $.evolve({ submenu: null }) : $.model),
+			RequestedCloseSubmenu: ({ value }) =>
+				$.model.submenu === value ? $.evolve({ submenu: null }) : $.model,
 			PickedMenuItem: ({ value, checked }) => {
 				const event = eventOf($.props.entries, value, checked)
 				if (event === undefined) return $.model
 				// an action closes every menu; a checkbox or a radio item leaves them open to pick again
-				return event._tag === "RequestedPick" || $.model.query !== "" || (event._tag === "RequestedPickRadio" && $.props.closeOnPick === true) ? $.evolve({ open: false, submenu: null, query: "" }).emit(event) : $.emit(event)
+				return event._tag === "RequestedPick" ||
+					$.model.query !== "" ||
+					(event._tag === "RequestedPickRadio" && $.props.closeOnPick === true)
+					? $.evolve({ open: false, submenu: null, query: "" }).emit(event)
+					: $.emit(event)
 			},
-			TypedMenuQuery: ({ query }) => ($.model.open || query === "" ? $.evolve({ query, submenu: null }) : $.model),
+			TypedMenuQuery: ({ query }) =>
+				$.model.open || query === "" ? $.evolve({ query, submenu: null }) : $.model,
 		}),
 })

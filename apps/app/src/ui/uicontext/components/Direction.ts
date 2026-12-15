@@ -30,7 +30,13 @@ export const isRtl = (provided: Provided): boolean => provided?.direction === "r
  * for "ArrowRight is next" holds in both directions. Other keys pass through.
  */
 export const inlineKey = (key: string, provided: Provided): string =>
-	!isRtl(provided) ? key : key === "ArrowLeft" ? "ArrowRight" : key === "ArrowRight" ? "ArrowLeft" : key
+	!isRtl(provided)
+		? key
+		: key === "ArrowLeft"
+			? "ArrowRight"
+			: key === "ArrowRight"
+				? "ArrowLeft"
+				: key
 
 const styles = stylex.create({
 	mirror: { scale: { default: null, ":dir(rtl)": "-1 1" } },
@@ -50,14 +56,19 @@ const DirectionOwner = /* @__PURE__ */ Html.component({
 	reads: { locale: localeSource, outer: directionSource },
 	shares: {
 		key: DirectionKey,
-		value: ({ props, model, reads }) => props.direction ?? reads.outer ?? reads.locale?.direction ?? model.document,
+		value: ({ props, model, reads }) =>
+			props.direction ?? reads.outer ?? reads.locale?.direction ?? model.document,
 		schema: Direction,
 	},
 }).make({
 	// with nothing nearer saying, the page's own `dir`
-	init: () => ({ document: typeof document !== "undefined" && document.documentElement.dir === "rtl" ? "rtl" : "ltr" }),
+	init: () => ({
+		document:
+			typeof document !== "undefined" && document.documentElement.dir === "rtl" ? "rtl" : "ltr",
+	}),
 	update: ($) => $.model,
-	parts: (p, model) => p.props.direction ?? (p.reads.outer ?? p.reads.locale?.direction ?? model.document),
+	parts: (p, model) =>
+		p.props.direction ?? p.reads.outer ?? p.reads.locale?.direction ?? model.document,
 })
 
 /**
@@ -67,13 +78,17 @@ const DirectionOwner = /* @__PURE__ */ Html.component({
  *
  *   ReadingDirectionProvider(h, { props: { direction: "rtl" }, view: (dir) => h.main.attr("dir", dir).children(...) })
  */
-export const ReadingDirectionProvider = <M, R = never>(h: Html.H<M>, options: {
-	readonly key?: string
-	readonly props?: { readonly direction?: Direction }
-	readonly view: (direction: Direction) => View.Content<M, R>
-}): View.Content<M, R> =>
+export const ReadingDirectionProvider = <M, R = never>(
+	h: Html.H<M>,
+	options: {
+		readonly key?: string
+		readonly props?: { readonly direction?: Direction }
+		readonly view: (direction: Direction) => View.Content<M, R>
+	},
+): View.Content<M, R> =>
 	DirectionOwner(h, {
 		...(options.key === undefined ? {} : { key: options.key }),
 		props: options.props ?? {},
-		view: (dir: Direction) => DirectionProvider(h, { props: { direction: dir }, view: () => options.view(dir) }),
+		view: (dir: Direction) =>
+			DirectionProvider(h, { props: { direction: dir }, view: () => options.view(dir) }),
 	}) as View.Content<M, R>

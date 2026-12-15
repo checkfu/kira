@@ -10,10 +10,18 @@ import type { SceneIndex, Shape, TextStyle } from "./Scene.ts"
 /** The room kept between a shape's side and its words. */
 export const LABEL_PADDING = 5
 
-const labelFont: TextStyle = { family: "Inter", size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, align: "center" }
+const labelFont: TextStyle = {
+	family: "Inter",
+	size: 16,
+	weight: 400,
+	lineHeight: 1.4,
+	letterSpacing: 0,
+	align: "center",
+}
 
 /** The kinds that hold their words as a label inside them. */
-export const holdsLabel = (shape: Shape) => shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond"
+export const holdsLabel = (shape: Shape) =>
+	shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond"
 
 /** The one text of a shape's children, when the shape holds words: two texts are layers, not a label. */
 const onlyText = (shape: Shape, kids: ReadonlyArray<Shape>) => {
@@ -23,7 +31,8 @@ const onlyText = (shape: Shape, kids: ReadonlyArray<Shape>) => {
 }
 
 /** A shape's label, if it has one. */
-export const labelOf = (index: SceneIndex, shape: Shape) => onlyText(shape, index.children.get(shape.id) ?? [])
+export const labelOf = (index: SceneIndex, shape: Shape) =>
+	onlyText(shape, index.children.get(shape.id) ?? [])
 
 /** The shape a text is the label of, if it is one. */
 export const heldBy = (index: SceneIndex, text: Shape) => {
@@ -33,10 +42,15 @@ export const heldBy = (index: SceneIndex, text: Shape) => {
 
 /** How wide the words may run: the box inside the shape's outline, less the padding. */
 const roomFor = (shape: Shape, w: number) =>
-	Math.max(1, Math.round(shape.kind === "ellipse" ? w / Math.SQRT2 : shape.kind === "diamond" ? w / 2 : w) - LABEL_PADDING * 2)
+	Math.max(
+		1,
+		Math.round(shape.kind === "ellipse" ? w / Math.SQRT2 : shape.kind === "diamond" ? w / 2 : w) -
+			LABEL_PADDING * 2,
+	)
 
 /** The label's lines, as they break in a shape `w` wide. */
-export const labelLines = (shape: Shape, label: Shape, w = shape.w) => wrapLines(label.text ?? "", roomFor(shape, w), label.font ?? labelFont)
+export const labelLines = (shape: Shape, label: Shape, w = shape.w) =>
+	wrapLines(label.text ?? "", roomFor(shape, w), label.font ?? labelFont)
 
 const heightOf = (shape: Shape, label: Shape, w: number) => {
 	const font = label.font ?? labelFont
@@ -61,13 +75,33 @@ const grown = (shape: Shape, h: number): Box => {
 export const fitLabel = (shape: Shape, label: Shape): readonly [Shape, Shape] => {
 	const needed = heightToHold(shape, label)
 	const holder = needed > shape.h ? { ...shape, ...grown(shape, needed) } : shape
-	const w = roomFor(holder, holder.w), h = heightOf(holder, label, holder.w)
+	const w = roomFor(holder, holder.w),
+		h = heightOf(holder, label, holder.w)
 	// the box the words may use: the padding, or what lies outside the outline's inner box
-	const inset = LABEL_PADDING + (holder.kind === "ellipse" ? (holder.h * (1 - Math.SQRT1_2)) / 2 : holder.kind === "diamond" ? holder.h / 4 : 0)
+	const inset =
+		LABEL_PADDING +
+		(holder.kind === "ellipse"
+			? (holder.h * (1 - Math.SQRT1_2)) / 2
+			: holder.kind === "diamond"
+				? holder.h / 4
+				: 0)
 	const valign = label.font?.valign ?? "middle"
 	const x = Math.round(holder.x + (holder.w - w) / 2)
-	const y = Math.round(valign === "top" ? holder.y + inset : valign === "bottom" ? holder.y + holder.h - inset - h : holder.y + (holder.h - h) / 2)
-	if (label.x === x && label.y === y && label.w === w && label.h === h && label.rotation === undefined) return [holder, label]
+	const y = Math.round(
+		valign === "top"
+			? holder.y + inset
+			: valign === "bottom"
+				? holder.y + holder.h - inset - h
+				: holder.y + (holder.h - h) / 2,
+	)
+	if (
+		label.x === x &&
+		label.y === y &&
+		label.w === w &&
+		label.h === h &&
+		label.rotation === undefined
+	)
+		return [holder, label]
 	// the words turn with their shape: a turn of their own would turn them twice
 	const { rotation: _, ...words } = label
 	return [holder, { ...words, x, y, w, h }]

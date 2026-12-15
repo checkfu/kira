@@ -5,7 +5,10 @@ import { Glyph } from "./Glyph.ts"
 // What an activity timeline shows, with no host: each host draws it its own way.
 
 /** One side of a change: its words and an optional glyph (a status ring, a person). */
-export const ActivityValue = /* @__PURE__ */ Schema.Struct({ label: Schema.String, glyph: Schema.optional(Glyph) })
+export const ActivityValue = /* @__PURE__ */ Schema.Struct({
+	label: Schema.String,
+	glyph: Schema.optional(Glyph),
+})
 export type ActivityValue = typeof ActivityValue.Type
 
 export const ActivityEntry = /* @__PURE__ */ Schema.Struct({

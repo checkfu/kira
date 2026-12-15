@@ -52,7 +52,14 @@ const fieldLine = `color-mix(in srgb, ${color.controlLine} 35%, ${color.line})`
 const styles = stylex.create({
 	field: { display: "grid", gap: space.sm, minInlineSize: 0, alignContent: "start" },
 	label: { fontWeight: 500, fontSize: font.sm, color: color.fg, justifySelf: "start" },
-	hidden: { position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
+	hidden: {
+		position: "absolute",
+		width: 1,
+		height: 1,
+		overflow: "hidden",
+		clipPath: "inset(50%)",
+		whiteSpace: "nowrap",
+	},
 	control: {
 		boxSizing: "border-box",
 		display: "flex",
@@ -73,19 +80,33 @@ const styles = stylex.create({
 		borderRadius: corner.control,
 		backgroundColor: color.panel,
 		color: color.fg,
-		boxShadow: { default: "none", ":focus-within": `0 0 0 3px color-mix(in srgb, ${color.focusRing} 24%, transparent)` },
+		boxShadow: {
+			default: "none",
+			":focus-within": `0 0 0 3px color-mix(in srgb, ${color.focusRing} 24%, transparent)`,
+		},
 		transitionProperty: "border-color, box-shadow",
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.ease,
 		cursor: "text",
 	},
 	controlInvalid: {
-		borderColor: { default: color.danger, ":hover:not(:focus-within)": color.danger, ":focus-within": color.danger },
-		boxShadow: { default: "none", ":focus-within": `0 0 0 3px color-mix(in srgb, ${color.danger} 20%, transparent)` },
+		borderColor: {
+			default: color.danger,
+			":hover:not(:focus-within)": color.danger,
+			":focus-within": color.danger,
+		},
+		boxShadow: {
+			default: "none",
+			":focus-within": `0 0 0 3px color-mix(in srgb, ${color.danger} 20%, transparent)`,
+		},
 	},
 	controlQuiet: {
 		backgroundColor: color.raised,
-		borderColor: { default: color.lineStrong, ":hover:not(:focus-within)": color.lineStrong, ":focus-within": color.fg },
+		borderColor: {
+			default: color.lineStrong,
+			":hover:not(:focus-within)": color.lineStrong,
+			":focus-within": color.fg,
+		},
 		cursor: "default",
 	},
 	controlDisabled: { color: color.muted, cursor: "not-allowed" },
@@ -118,7 +139,12 @@ const styles = stylex.create({
 		"::placeholder": { color: color.faint, opacity: 1 },
 		"::selection": { backgroundColor: "transparent" },
 	},
-	segmentFocusedInvalid: { backgroundColor: { default: "transparent", ":focus": `color-mix(in srgb, ${color.danger} 16%, transparent)` } },
+	segmentFocusedInvalid: {
+		backgroundColor: {
+			default: "transparent",
+			":focus": `color-mix(in srgb, ${color.danger} 16%, transparent)`,
+		},
+	},
 	literal: { color: color.faint, paddingInline: 1, userSelect: "none" },
 	end: { display: "flex", alignItems: "center", flexShrink: 0 },
 	// the empty end of the box: a press there goes to the first empty part
@@ -132,7 +158,13 @@ const styles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
 		color: { default: color.faint, ":hover": color.fg },
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
@@ -149,9 +181,18 @@ const styles = stylex.create({
 
 /** Field width: each part's placeholder plus its padding, so the field never jumps as it fills. */
 const segmentWidth = stylex.create({
-	two: { inlineSize: { default: "1.9em", "@supports (field-sizing: content)": "auto" }, minInlineSize: "2ch" },
-	four: { inlineSize: { default: "2.6em", "@supports (field-sizing: content)": "auto" }, minInlineSize: "4ch" },
-	period: { inlineSize: { default: "2.6em", "@supports (field-sizing: content)": "auto" }, minInlineSize: "2ch" },
+	two: {
+		inlineSize: { default: "1.9em", "@supports (field-sizing: content)": "auto" },
+		minInlineSize: "2ch",
+	},
+	four: {
+		inlineSize: { default: "2.6em", "@supports (field-sizing: content)": "auto" },
+		minInlineSize: "4ch",
+	},
+	period: {
+		inlineSize: { default: "2.6em", "@supports (field-sizing: content)": "auto" },
+		minInlineSize: "2ch",
+	},
 })
 
 const SegmentFieldModel = Schema.Struct({
@@ -173,7 +214,12 @@ export const SegmentFieldMessage = UiSchema.TaggedEnum({
 	FocusedSegment: { segment: SegmentKind },
 	LeftField: {},
 	PressedKey: { segment: SegmentKind, key: Schema.String, shift: Schema.Boolean },
-	TypedOnScreenKeyboard: { segment: SegmentKind, text: Schema.String, caret: Schema.NullOr(Schema.Number), deleted: Schema.Boolean },
+	TypedOnScreenKeyboard: {
+		segment: SegmentKind,
+		text: Schema.String,
+		caret: Schema.NullOr(Schema.Number),
+		deleted: Schema.Boolean,
+	},
 	PastedText: { text: Schema.String },
 	ClickedClear: {},
 	ClickedSpace: {},
@@ -246,14 +292,19 @@ const silent = () => Component.noop
 const hour12Of = (kind: FieldKind, props: AnyProps) =>
 	kind === "time" && (props.hour12 ?? uses12Hour(props.locale))
 
-const idOf = (props: AnyProps) => props.id ?? `field-${(props.name ?? props.label).toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`
+const idOf = (props: AnyProps) =>
+	props.id ?? `field-${(props.name ?? props.label).toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`
 
 /** The parts on screen: the draft while it's current, the value otherwise. */
 const currentDraft = (kind: FieldKind, model: SegmentFieldModel, props: AnyProps) =>
-	model.draft !== null && model.base === props.value ? model.draft : draftOf(kind, props.value, hour12Of(kind, props))
+	model.draft !== null && model.base === props.value
+		? model.draft
+		: draftOf(kind, props.value, hour12Of(kind, props))
 
 const fieldPattern = (kind: FieldKind, locale: string | undefined, hour12: boolean) =>
-	segmentsOf(kind, locale, hour12).map((s) => (s.kind === "literal" ? s.text : placeholder(s.kind, locale))).join("")
+	segmentsOf(kind, locale, hour12)
+		.map((s) => (s.kind === "literal" ? s.text : placeholder(s.kind, locale)))
+		.join("")
 
 /** Why a full set of parts isn't a value the field may commit, or null when it is. */
 const problemOf = (kind: FieldKind, draft: Draft, props: AnyProps): string | null => {
@@ -263,19 +314,34 @@ const problemOf = (kind: FieldKind, draft: Draft, props: AnyProps): string | nul
 	if (count === 0) return props.required === true ? `Enter a ${kind}.` : null
 	const value = valueOf(kind, draft, hour12)
 	if (value === null) {
-		if (kind === "date" && count === kinds.length && draft.month !== null && draft.year !== null && draft.year >= 1000) {
+		if (
+			kind === "date" &&
+			count === kinds.length &&
+			draft.month !== null &&
+			draft.year !== null &&
+			draft.year >= 1000
+		) {
 			const month = monthNames(props.locale)[draft.month - 1] ?? ""
 			return `${month} ${draft.year} has ${daysInMonth(draft.year, draft.month)} days.`
 		}
 		return `Enter a full ${kind}, like ${fieldPattern(kind, props.locale, hour12)}.`
 	}
 	if (kind === "date") {
-		return dateProblem(value, { min: isIsoDate(props.min) ? props.min : null, max: isIsoDate(props.max) ? props.max : null, unavailable: props.unavailable }, props.locale)
+		return dateProblem(
+			value,
+			{
+				min: isIsoDate(props.min) ? props.min : null,
+				max: isIsoDate(props.max) ? props.max : null,
+				unavailable: props.unavailable,
+			},
+			props.locale,
+		)
 	}
 	const min = isIsoTime(props.min) ? props.min : null
 	const max = isIsoTime(props.max) ? props.max : null
 	const say = (t: string) => formatTimeOfDay(t, props.locale, hour12)
-	if (min !== null && max !== null && min <= max && (value < min || value > max)) return `Pick a time from ${say(min)} to ${say(max)}.`
+	if (min !== null && max !== null && min <= max && (value < min || value > max))
+		return `Pick a time from ${say(min)} to ${say(max)}.`
 	if (min !== null && value < min) return `Pick a time at or after ${say(min)}.`
 	if (max !== null && value > max) return `Pick a time at or before ${say(max)}.`
 	return null
@@ -294,7 +360,14 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 		slots: ["end"],
 		restore: (model) => ({ ...model, buffer: "", focused: null }),
 	}).make({
-		init: () => ({ draft: null, base: null, buffer: "", focused: null, problem: null, edited: false }),
+		init: () => ({
+			draft: null,
+			base: null,
+			buffer: "",
+			focused: null,
+			problem: null,
+			edited: false,
+		}),
 		update: ($, message: SegmentFieldMessage) => {
 			const p = $.props as AnyProps
 			const m = $.model
@@ -305,15 +378,31 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			const focus = (segment: SegmentKind) => HtmlCommand.focus(SegmentRef.at(segment), silent)
 
 			// After an edit: commit a value the parts make, or keep the draft and say what's wrong.
-			const edited = (next: Draft, buffer: string, options: { readonly announce?: boolean; readonly moveTo?: SegmentKind | null } = {}) => {
+			const edited = (
+				next: Draft,
+				buffer: string,
+				options: { readonly announce?: boolean; readonly moveTo?: SegmentKind | null } = {},
+			) => {
 				const value = valueOf(kind, next, hour12)
 				const count = filled(kinds, next)
 				// every part filled but no such day (Feb 30): say so at once
-				const problem = value === null ? (count === kinds.length && buffer === "" ? problemOf(kind, next, p) : null) : problemOf(kind, next, p)
+				const problem =
+					value === null
+						? count === kinds.length && buffer === ""
+							? problemOf(kind, next, p)
+							: null
+						: problemOf(kind, next, p)
 				const move = options.moveTo === undefined || options.moveTo === null ? null : options.moveTo
 				if (count === 0 && buffer === "") {
-					const step = $.evolve({ draft: null, base: null, buffer: "", problem: null, edited: true })
-					const out = p.value === null ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
+					const step = $.evolve({
+						draft: null,
+						base: null,
+						buffer: "",
+						problem: null,
+						edited: true,
+					})
+					const out =
+						p.value === null ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
 					return move === null ? out : out.run(focus(move))
 				}
 				if (value !== null && problem === null) {
@@ -331,29 +420,53 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 				return move === null ? step : step.run(focus(move))
 			}
 
-			const neighbour = (segment: SegmentKind, by: number) => kinds[kinds.indexOf(segment) + by] ?? null
+			const neighbour = (segment: SegmentKind, by: number) =>
+				kinds[kinds.indexOf(segment) + by] ?? null
 
 			switch (message._tag) {
 				case "FocusedSegment": {
 					if (m.focused === message.segment) return m
 					// leaving a part half-typed: a 2-digit year is this century
 					if (m.focused !== null && m.buffer !== "" && !locked) {
-						return edited(settle(draft, m.focused, m.buffer), "").evolve({ focused: message.segment, buffer: "" })
+						return edited(settle(draft, m.focused, m.buffer), "").evolve({
+							focused: message.segment,
+							buffer: "",
+						})
 					}
 					return $.evolve({ focused: message.segment, buffer: "" })
 				}
 				case "LeftField": {
-					const settled = m.focused !== null && m.buffer !== "" ? settle(draft, m.focused, m.buffer) : draft
+					const settled =
+						m.focused !== null && m.buffer !== "" ? settle(draft, m.focused, m.buffer) : draft
 					const left = $.evolve({ focused: null, buffer: "" })
 					if (locked) return left
 					const value = valueOf(kind, settled, hour12)
 					const count = filled(kinds, settled)
 					if (value !== null && problemOf(kind, settled, p) === null) {
-						const step = $.evolve({ focused: null, buffer: "", draft: null, base: null, problem: null })
+						const step = $.evolve({
+							focused: null,
+							buffer: "",
+							draft: null,
+							base: null,
+							problem: null,
+						})
 						return value === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value }))
 					}
-					if (count === 0) return $.evolve({ focused: null, buffer: "", draft: null, base: p.value, problem: p.required === true && m.edited ? `Enter a ${kind}.` : null })
-					return $.evolve({ focused: null, buffer: "", draft: settled, base: p.value, problem: problemOf(kind, settled, p) })
+					if (count === 0)
+						return $.evolve({
+							focused: null,
+							buffer: "",
+							draft: null,
+							base: p.value,
+							problem: p.required === true && m.edited ? `Enter a ${kind}.` : null,
+						})
+					return $.evolve({
+						focused: null,
+						buffer: "",
+						draft: settled,
+						base: p.value,
+						problem: problemOf(kind, settled, p),
+					})
 				}
 				case "PressedKey": {
 					const { segment } = message
@@ -363,28 +476,47 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						const next = neighbour(segment, key === "ArrowRight" ? 1 : -1)
 						return next === null ? m : $.run(focus(next))
 					}
-					if (key === "AltArrowDown") return p.disabled === true ? m : $.emit(SegmentFieldEvents.RequestedOpen())
+					if (key === "AltArrowDown")
+						return p.disabled === true ? m : $.emit(SegmentFieldEvents.RequestedOpen())
 					if (locked) return m
-					if (key === "Escape") return m.draft === null ? m : $.evolve({ draft: null, base: null, buffer: "", problem: null })
+					if (key === "Escape")
+						return m.draft === null
+							? m
+							: $.evolve({ draft: null, base: null, buffer: "", problem: null })
 					if (key === "ArrowUp" || key === "ArrowDown") {
 						const delta = key === "ArrowUp" ? 1 : -1
 						const stepped = step(draft, segment, delta, {
 							hour12,
 							today: p.today,
-							minuteStep: kind === "time" ? p.minuteStep ?? 1 : 1,
+							minuteStep: kind === "time" ? (p.minuteStep ?? 1) : 1,
 						})
 						return edited(stepped, "", { announce: true })
 					}
 					if (key === "PageUp" || key === "PageDown") {
-						const size = segment === "year" ? 10 : segment === "minute" ? 10 : segment === "hour" ? 3 : segment === "day" ? 7 : 3
+						const size =
+							segment === "year"
+								? 10
+								: segment === "minute"
+									? 10
+									: segment === "hour"
+										? 3
+										: segment === "day"
+											? 7
+											: 3
 						let stepped = draft
-						for (let i = 0; i < size; i++) stepped = step(stepped, segment, key === "PageUp" ? 1 : -1, { hour12, today: p.today })
+						for (let i = 0; i < size; i++)
+							stepped = step(stepped, segment, key === "PageUp" ? 1 : -1, {
+								hour12,
+								today: p.today,
+							})
 						return edited(stepped, "", { announce: true })
 					}
 					if (key === "Home" || key === "End") {
 						if (segment === "year") return m
 						const { min, max } = bounds(segment, draft, hour12)
-						return edited({ ...draft, [segment]: key === "Home" ? min : max }, "", { announce: true })
+						return edited({ ...draft, [segment]: key === "Home" ? min : max }, "", {
+							announce: true,
+						})
 					}
 					if (key === "Backspace" || key === "Delete") {
 						if (m.buffer.length > 1) {
@@ -425,25 +557,37 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					const at = message.caret ?? message.text.length
 					const char = message.text.slice(Math.max(0, at - 1), at)
 					const lower = char.toLowerCase()
-					if (kind === "time" && hour12 && (lower === "a" || lower === "p")) return edited({ ...draft, period: lower === "a" ? 0 : 1 }, "")
-					if (!/^\d$/u.test(char) || message.segment === "period") return $.evolve({ buffer: m.buffer })
+					if (kind === "time" && hour12 && (lower === "a" || lower === "p"))
+						return edited({ ...draft, period: lower === "a" ? 0 : 1 }, "")
+					if (!/^\d$/u.test(char) || message.segment === "period")
+						return $.evolve({ buffer: m.buffer })
 					const typed = type(draft, message.segment, m.buffer, char, { hour12 })
-					return edited(typed.draft, typed.buffer, { moveTo: typed.advance ? neighbour(message.segment, 1) : null })
+					return edited(typed.draft, typed.buffer, {
+						moveTo: typed.advance ? neighbour(message.segment, 1) : null,
+					})
 				}
 				case "PastedText": {
 					if (locked) return m
 					const text = message.text.trim()
 					if (text === "") return m
-					const parsed = kind === "date" ? parseDate(text, { locale: p.locale, today: p.today }) : parseTime(text)
+					const parsed =
+						kind === "date"
+							? parseDate(text, { locale: p.locale, today: p.today })
+							: parseTime(text)
 					if (parsed === null) {
 						const shown = text.length > 24 ? `${text.slice(0, 24)}…` : text
 						// a real month with a day it doesn't have: say so, rather than "can't read"
 						const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})/u.exec(text)
 						const month = iso === null ? 0 : Number(iso[2])
-						const problem = kind === "date" && iso !== null && month >= 1 && month <= 12
-							? `${monthNames(p.locale)[month - 1]} ${Number(iso[1])} has ${daysInMonth(Number(iso[1]), month)} days.`
-							: `“${shown}” isn't a ${kind} this field can read.`
-						return $.evolve({ problem, base: p.value, draft: m.draft ?? draftOf(kind, p.value, hour12) })
+						const problem =
+							kind === "date" && iso !== null && month >= 1 && month <= 12
+								? `${monthNames(p.locale)[month - 1]} ${Number(iso[1])} has ${daysInMonth(Number(iso[1]), month)} days.`
+								: `“${shown}” isn't a ${kind} this field can read.`
+						return $.evolve({
+							problem,
+							base: p.value,
+							draft: m.draft ?? draftOf(kind, p.value, hour12),
+						})
 					}
 					return edited(draftOf(kind, parsed, hour12), "", { announce: true })
 				}
@@ -455,7 +599,13 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 				case "ClickedClear": {
 					if (locked) return m
 					const first = kinds[0]!
-					const step = $.evolve({ draft: null, base: null, buffer: "", problem: null, edited: true }).run(focus(first))
+					const step = $.evolve({
+						draft: null,
+						base: null,
+						buffer: "",
+						problem: null,
+						edited: true,
+					}).run(focus(first))
 					return p.value === null ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
 				}
 			}
@@ -471,12 +621,14 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			const labelId = `${id}-label`
 			const descriptionId = p.description === undefined ? undefined : `${id}-description`
 			// the field's own problem, while it's about the value on screen
-			const shown = p.error ?? (model.problem !== null && model.base === p.value ? model.problem : null)
+			const shown =
+				p.error ?? (model.problem !== null && model.base === p.value ? model.problem : null)
 			const messageId = `${id}-message`
 			const invalid = shown !== null && shown !== undefined
 			const disabled = p.disabled === true
 			const readOnly = p.readOnly === true
-			const describedBy = [descriptionId, invalid ? messageId : undefined].filter(Boolean).join(" ") || undefined
+			const describedBy =
+				[descriptionId, invalid ? messageId : undefined].filter(Boolean).join(" ") || undefined
 			const empty = filled(kinds, draft) === 0 && model.buffer === ""
 			const valueText = (k: SegmentKind) => {
 				const v = draft[k]
@@ -485,10 +637,14 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 				if (k === "period") return periods[v] ?? ""
 				return String(v)
 			}
-			const widthOf = (k: SegmentKind): Style => (k === "year" ? segmentWidth.four : k === "period" ? segmentWidth.period : segmentWidth.two)
+			const widthOf = (k: SegmentKind): Style =>
+				k === "year" ? segmentWidth.four : k === "period" ? segmentWidth.period : segmentWidth.two
 			const segment = (k: SegmentKind, index: number) => {
 				const { min, max } = bounds(k, draft, hour12)
-				const text = model.focused === k ? display(k, draft, model.buffer, periods) : display(k, draft, "", periods)
+				const text =
+					model.focused === k
+						? display(k, draft, model.buffer, periods)
+						: display(k, draft, "", periods)
 				return h.input
 					.key(k)
 					.ref(SegmentRef.at(k))
@@ -521,63 +677,121 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						"keydown",
 						({ key, shift, ctrl, meta, alt, composing }) => {
 							if (composing || ctrl || meta) return undefined
-							if (alt) return key === "ArrowDown" ? SegmentFieldMessage.PressedKey({ segment: k, key: "AltArrowDown", shift }) : undefined
-							if (key === "Tab" || key === "Enter" || key === "Unidentified" || key === "Process") return undefined
+							if (alt)
+								return key === "ArrowDown"
+									? SegmentFieldMessage.PressedKey({ segment: k, key: "AltArrowDown", shift })
+									: undefined
+							if (key === "Tab" || key === "Enter" || key === "Unidentified" || key === "Process")
+								return undefined
 							if (key === "Escape" && model.draft === null) return undefined
-							return key.length === 1 || key.startsWith("Arrow") || ["Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Escape"].includes(key)
+							return key.length === 1 ||
+								key.startsWith("Arrow") ||
+								["Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Escape"].includes(key)
 								? SegmentFieldMessage.PressedKey({ segment: k, key, shift })
 								: undefined
 						},
 						{ preventDefault: true },
 					)
 					.on("input", ({ value, selectionStart, inputType }) =>
-						SegmentFieldMessage.TypedOnScreenKeyboard({ segment: k, text: value, caret: selectionStart, deleted: inputType.startsWith("delete") }),
+						SegmentFieldMessage.TypedOnScreenKeyboard({
+							segment: k,
+							text: value,
+							caret: selectionStart,
+							deleted: inputType.startsWith("delete"),
+						}),
 					)
-					.on("paste", ({ text: pasted }) => SegmentFieldMessage.PastedText({ text: pasted }), { preventDefault: true })
+					.on("paste", ({ text: pasted }) => SegmentFieldMessage.PastedText({ text: pasted }), {
+						preventDefault: true,
+					})
 			}
 			let index = 0
-			return h.div.attrs({ "data-invalid": invalid ? "" : undefined, ...sx(styles.field) }).children(
-				h.label.attrs({ id: labelId, for: `${id}-first`, ...sx(styles.label, p.hideLabel === true && styles.hidden) }).children(p.label),
-				h.div
-					.attrs({
-						role: "group",
-						"aria-labelledby": labelId,
-						"aria-describedby": describedBy,
-						"aria-disabled": disabled ? "true" : undefined,
-						"data-field-control": id,
-						...sx(styles.control, (readOnly || disabled) && styles.controlQuiet, disabled && styles.controlDisabled, invalid && styles.controlInvalid),
-					})
-					.on("focusout", ({ within }) => (within ? undefined : SegmentFieldMessage.LeftField()))
-					.children(
-						// numbers read left to right even on a right-to-left page
-						h.div.attrs({ dir: "ltr", ...sx(styles.segments) }).children(
-							segments.map((s, i) =>
-								s.kind === "literal"
-									? h.span.key(`lit-${i}`).attrs({ "aria-hidden": "true", ...sx(styles.literal) }).children(s.text)
-									: segment(s.kind, index++),
+			return h.div
+				.attrs({ "data-invalid": invalid ? "" : undefined, ...sx(styles.field) })
+				.children(
+					h.label
+						.attrs({
+							id: labelId,
+							for: `${id}-first`,
+							...sx(styles.label, p.hideLabel === true && styles.hidden),
+						})
+						.children(p.label),
+					h.div
+						.attrs({
+							role: "group",
+							"aria-labelledby": labelId,
+							"aria-describedby": describedBy,
+							"aria-disabled": disabled ? "true" : undefined,
+							"data-field-control": id,
+							...sx(
+								styles.control,
+								(readOnly || disabled) && styles.controlQuiet,
+								disabled && styles.controlDisabled,
+								invalid && styles.controlInvalid,
 							),
-						),
-						h.span.attrs({ "aria-hidden": "true", ...sx(styles.spacer) }).on("click", SegmentFieldMessage.ClickedSpace()),
-						p.clearable !== false && !disabled && !readOnly &&
-							h.button
-								.attrs({
-									type: "button",
-									tabindex: "-1",
-									"aria-label": `Clear ${p.label.toLowerCase()}`,
-									title: "Clear",
-									...sx(styles.clear, empty && styles.clearHidden),
-								})
-								.on("click", SegmentFieldMessage.ClickedClear())
-								.children(
-									h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "aria-hidden": "true" }).children(
-										h.path.attrs({ d: "M4 4l8 8M12 4l-8 8" }),
-									),
+						})
+						.on("focusout", ({ within }) => (within ? undefined : SegmentFieldMessage.LeftField()))
+						.children(
+							// numbers read left to right even on a right-to-left page
+							h.div.attrs({ dir: "ltr", ...sx(styles.segments) }).children(
+								segments.map((s, i) =>
+									s.kind === "literal"
+										? h.span
+												.key(`lit-${i}`)
+												.attrs({ "aria-hidden": "true", ...sx(styles.literal) })
+												.children(s.text)
+										: segment(s.kind, index++),
 								),
-						h.div.attrs(sx(styles.end)).children(h.slots.end),
-					),
-				p.description === undefined ? null : h.p.attrs({ id: descriptionId, ...sx(styles.description) }).children(p.description),
-				h.p.attrs({ id: messageId, "aria-live": "polite", ...sx(invalid ? styles.message : styles.hidden) }).children(invalid ? shown : ""),
-				p.name === undefined ? null : h.input.attrs({ type: "hidden", name: p.name, value: kind === "date" || kind === "time" ? (p.value ?? "") : "" }).disabled(disabled),
-			)
+							),
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.spacer) })
+								.on("click", SegmentFieldMessage.ClickedSpace()),
+							p.clearable !== false &&
+								!disabled &&
+								!readOnly &&
+								h.button
+									.attrs({
+										type: "button",
+										tabindex: "-1",
+										"aria-label": `Clear ${p.label.toLowerCase()}`,
+										title: "Clear",
+										...sx(styles.clear, empty && styles.clearHidden),
+									})
+									.on("click", SegmentFieldMessage.ClickedClear())
+									.children(
+										h.svg
+											.attrs({
+												width: "14",
+												height: "14",
+												viewBox: "0 0 16 16",
+												fill: "none",
+												stroke: "currentColor",
+												"stroke-width": "1.6",
+												"stroke-linecap": "round",
+												"aria-hidden": "true",
+											})
+											.children(h.path.attrs({ d: "M4 4l8 8M12 4l-8 8" })),
+									),
+							h.div.attrs(sx(styles.end)).children(h.slots.end),
+						),
+					p.description === undefined
+						? null
+						: h.p.attrs({ id: descriptionId, ...sx(styles.description) }).children(p.description),
+					h.p
+						.attrs({
+							id: messageId,
+							"aria-live": "polite",
+							...sx(invalid ? styles.message : styles.hidden),
+						})
+						.children(invalid ? shown : ""),
+					p.name === undefined
+						? null
+						: h.input
+								.attrs({
+									type: "hidden",
+									name: p.name,
+									value: kind === "date" || kind === "time" ? (p.value ?? "") : "",
+								})
+								.disabled(disabled),
+				)
 		},
 	})

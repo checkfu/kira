@@ -3,7 +3,19 @@ import { RunStatus } from "./Run.ts"
 
 // One step an agent took with a tool, with no host: what it did, to what, and how it went.
 
-export const ToolCallKind = /* @__PURE__ */ Schema.Literals(["read", "search", "list", "edit", "create", "delete", "run", "fetch", "browse", "think", "other"])
+export const ToolCallKind = /* @__PURE__ */ Schema.Literals([
+	"read",
+	"search",
+	"list",
+	"edit",
+	"create",
+	"delete",
+	"run",
+	"fetch",
+	"browse",
+	"think",
+	"other",
+])
 export type ToolCallKind = typeof ToolCallKind.Type
 
 export const ToolCall = /* @__PURE__ */ Schema.Struct({

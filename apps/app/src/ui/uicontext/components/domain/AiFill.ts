@@ -3,7 +3,12 @@ import { Schema } from "effect"
 // How an AI property fills its cells: the schema alone, so every record piece can carry it without
 // the rest of domain/AiProperty.ts.
 
-export const AiPreset = /* @__PURE__ */ Schema.Literals(["summary", "keywords", "translate", "custom"])
+export const AiPreset = /* @__PURE__ */ Schema.Literals([
+	"summary",
+	"keywords",
+	"translate",
+	"custom",
+])
 export type AiPreset = typeof AiPreset.Type
 
 /** How an AI property fills its cells. On `Property.ai`; a property without it is typed by people. */

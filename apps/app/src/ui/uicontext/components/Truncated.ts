@@ -15,7 +15,10 @@ const cutShort = (target: Element | null): HTMLElement | undefined => {
 	for (let depth = 0; el instanceof HTMLElement && depth < 4; depth++, el = el.parentElement) {
 		const style = getComputedStyle(el)
 		const ellipsis = style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1
-		const clamped = style.webkitLineClamp !== "none" && style.webkitLineClamp !== "" && el.scrollHeight > el.clientHeight + 1
+		const clamped =
+			style.webkitLineClamp !== "none" &&
+			style.webkitLineClamp !== "" &&
+			el.scrollHeight > el.clientHeight + 1
 		if (ellipsis || clamped) return el
 	}
 	return undefined
@@ -46,7 +49,11 @@ const rested = () => {
 }
 
 const out = (event: Event) => {
-	for (let el = event.target instanceof Element ? event.target : null; el !== null; el = el.parentElement) {
+	for (
+		let el = event.target instanceof Element ? event.target : null;
+		el !== null;
+		el = el.parentElement
+	) {
 		if (given.has(el)) {
 			el.removeAttribute("title")
 			given.delete(el)
@@ -65,7 +72,14 @@ const cell = stylex.create({
 	// the label gives way, down to nothing; icons and keys beside it keep their size. Its line is as
 	// tall as its letters, and cutting it short cut the tails off "g" and "y" too: the padding is
 	// room for them, and the margin takes it back, so the control is no taller
-	text: { minInlineSize: 0, paddingBlock: 4, marginBlock: -4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	text: {
+		minInlineSize: 0,
+		paddingBlock: 4,
+		marginBlock: -4,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 })
 
 // A builder of this class puts each text child in a cell that can shrink. Effect UI copies a builder
@@ -74,7 +88,13 @@ const textCell = new Html.Element<never>("span").attrs(sx(cell.text))
 
 class LabelCell extends Html.Element<any, any, any, any, any> {
 	override children(...inputs: ReadonlyArray<View.Input<any, unknown>>): any {
-		return super.children(...inputs.map((input) => (typeof input === "string" || typeof input === "number" ? textCell.children(String(input)) : input)))
+		return super.children(
+			...inputs.map((input) =>
+				typeof input === "string" || typeof input === "number"
+					? textCell.children(String(input))
+					: input,
+			),
+		)
 	}
 }
 

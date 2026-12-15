@@ -2,7 +2,15 @@
 // the app) and a message of that schema. A paste carries its own schema, so reading it needs no
 // knowledge of the build that wrote it. A reader, and a writer for the tests.
 
-export type Value = null | boolean | number | bigint | string | Uint8Array | ReadonlyArray<Value> | { readonly [key: string]: Value }
+export type Value =
+	| null
+	| boolean
+	| number
+	| bigint
+	| string
+	| Uint8Array
+	| ReadonlyArray<Value>
+	| { readonly [key: string]: Value }
 
 const builtin = ["bool", "byte", "int", "uint", "float", "string", "int64", "uint64"] as const
 
@@ -74,7 +82,19 @@ const reader = (data: Uint8Array) => {
 		at += n
 		return data.slice(at - n, at)
 	}
-	return { byte, uint, uint64, int, int64: () => { const n = uint64(); return (n & 1n) === 0n ? n >> 1n : ~(n >> 1n) }, float, string, bytes }
+	return {
+		byte,
+		uint,
+		uint64,
+		int,
+		int64: () => {
+			const n = uint64()
+			return (n & 1n) === 0n ? n >> 1n : ~(n >> 1n)
+		},
+		float,
+		string,
+		bytes,
+	}
 }
 
 /** The schema a paste carries. */
@@ -83,7 +103,12 @@ export const readSchema = (data: Uint8Array): Schema => {
 	const raw = Array.from({ length: r.uint() }, () => ({
 		name: r.string(),
 		kind: r.byte(),
-		fields: Array.from({ length: r.uint() }, () => ({ name: r.string(), type: r.int(), array: r.byte() !== 0, value: r.uint() })),
+		fields: Array.from({ length: r.uint() }, () => ({
+			name: r.string(),
+			type: r.int(),
+			array: r.byte() !== 0,
+			value: r.uint(),
+		})),
 	}))
 	return raw.map((d) => {
 		const kind = kinds[d.kind]
@@ -107,14 +132,22 @@ export const readMessage = (schema: Schema, root: string, data: Uint8Array): Val
 	const one = (type: string, depth: number): Value => {
 		if (depth > 64) throw new Error("it nests too deeply")
 		switch (type) {
-			case "bool": return r.byte() !== 0
-			case "byte": return r.byte()
-			case "int": return r.int()
-			case "uint": return r.uint()
-			case "float": return r.float()
-			case "string": return r.string()
-			case "int64": return r.int64()
-			case "uint64": return r.uint64()
+			case "bool":
+				return r.byte() !== 0
+			case "byte":
+				return r.byte()
+			case "int":
+				return r.int()
+			case "uint":
+				return r.uint()
+			case "float":
+				return r.float()
+			case "string":
+				return r.string()
+			case "int64":
+				return r.int64()
+			case "uint64":
+				return r.uint64()
 		}
 		const def = defs.get(type)
 		if (def === undefined) throw new Error(`it names a type it doesn't define: ${type}`)
@@ -131,7 +164,8 @@ export const readMessage = (schema: Schema, root: string, data: Uint8Array): Val
 			const id = r.uint()
 			if (id === 0) return out
 			const f = def.fields.find((x) => x.value === id)
-			if (f === undefined) throw new Error(`it has a field its schema doesn't name: ${def.name} ${id}`)
+			if (f === undefined)
+				throw new Error(`it has a field its schema doesn't name: ${def.name} ${id}`)
 			out[f.name] = field(f, depth)
 		}
 	}
@@ -163,10 +197,15 @@ const writer = () => {
 		let bits = view.getInt32(0)
 		if ((bits & 0x7f800000) === 0 && x !== x) bits = 0
 		bits = (bits >>> 23) | (bits << 9)
-		if ((bits & 255) === 0) { out.push(0); return }
+		if ((bits & 255) === 0) {
+			out.push(0)
+			return
+		}
 		out.push(bits & 255, (bits >>> 8) & 255, (bits >>> 16) & 255, (bits >>> 24) & 255)
 	}
-	const string = (s: string) => { out.push(...new TextEncoder().encode(s), 0) }
+	const string = (s: string) => {
+		out.push(...new TextEncoder().encode(s), 0)
+	}
 	return { out, uint, int, float, string, byte: (b: number) => out.push(b) }
 }
 
@@ -196,17 +235,35 @@ export const writeMessage = (schema: Schema, root: string, value: Value): Uint8A
 	const w = writer()
 	const one = (type: string, v: Value): void => {
 		switch (type) {
-			case "bool": w.byte(v === true ? 1 : 0); return
-			case "byte": w.byte(v as number); return
-			case "int": w.int(v as number); return
-			case "uint": w.uint(v as number); return
-			case "float": w.float(v as number); return
-			case "string": w.string(v as string); return
+			case "bool":
+				w.byte(v === true ? 1 : 0)
+				return
+			case "byte":
+				w.byte(v as number)
+				return
+			case "int":
+				w.int(v as number)
+				return
+			case "uint":
+				w.uint(v as number)
+				return
+			case "float":
+				w.float(v as number)
+				return
+			case "string":
+				w.string(v as string)
+				return
 		}
 		const def = defs.get(type)!
-		if (def.kind === "enum") { w.uint(def.fields.find((f) => f.name === v)!.value); return }
+		if (def.kind === "enum") {
+			w.uint(def.fields.find((f) => f.name === v)!.value)
+			return
+		}
 		const rec = v as { readonly [key: string]: Value }
-		if (def.kind === "struct") { for (const f of def.fields) field(f, rec[f.name] ?? null); return }
+		if (def.kind === "struct") {
+			for (const f of def.fields) field(f, rec[f.name] ?? null)
+			return
+		}
 		for (const f of def.fields) {
 			if (rec[f.name] === undefined) continue
 			w.uint(f.value)

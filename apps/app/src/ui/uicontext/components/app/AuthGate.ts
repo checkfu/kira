@@ -3,7 +3,14 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { type Arrival, type AuthCopy, type AuthPathOverrides, AuthScreen, type MeResult, type SignedInMember } from "../Session.ts"
+import {
+	type Arrival,
+	type AuthCopy,
+	type AuthPathOverrides,
+	AuthScreen,
+	type MeResult,
+	type SignedInMember,
+} from "../Session.ts"
 import { sx } from "../Sx.ts"
 import { color } from "../tokens.stylex.ts"
 
@@ -33,7 +40,10 @@ export interface AuthGateOptions<C> {
 const styles = stylex.create({ waiting: { height: "100%", backgroundColor: color.app } })
 
 /** Shows the sign-in screen, or what `signedIn` draws for the signed-in member. */
-export const AuthGate = <M, C extends View.Input<M, any>>(h: Html.H<M>, options: AuthGateOptions<C>) =>
+export const AuthGate = <M, C extends View.Input<M, any>>(
+	h: Html.H<M>,
+	options: AuthGateOptions<C>,
+) =>
 	Option.match(AsyncResult.value(options.session), {
 		// the first answer is on its way: an empty frame in the app's color, never a flash of sign-in
 		onNone: () => h.div.attrs({ "aria-busy": "true", ...sx(styles.waiting) }),

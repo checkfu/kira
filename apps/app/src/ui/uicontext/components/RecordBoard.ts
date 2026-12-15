@@ -15,8 +15,23 @@ import { labels } from "./Locale.ts"
 import { recordListLabels } from "./locale/en/recordList.ts"
 import { motionStyles } from "./Motion.ts"
 import { focusOpened, pageKeys } from "./PageKeys.ts"
-import { choiceValue, editorOf, picksMany, Pill, Property, PropertyOption, Value } from "./Property.ts"
-import { BOARD_MOVE_KEYS, BOARD_OPEN_KEY, boardBeside, boardMoveOf, boardShortcuts, boardStep } from "./RecordBoard.core.ts"
+import {
+	choiceValue,
+	editorOf,
+	picksMany,
+	Pill,
+	Property,
+	PropertyOption,
+	Value,
+} from "./Property.ts"
+import {
+	BOARD_MOVE_KEYS,
+	BOARD_OPEN_KEY,
+	boardBeside,
+	boardMoveOf,
+	boardShortcuts,
+	boardStep,
+} from "./RecordBoard.core.ts"
 import type { BoardDirection } from "./RecordBoard.core.ts"
 import { NONE, pickerItems } from "./RecordList.ts"
 import { MarkedValue, RecordKey } from "./RecordMarks.ts"
@@ -68,7 +83,9 @@ export const BoardCard = /* @__PURE__ */ Schema.Struct({
 		]),
 	),
 	/** a day the card is held to, quietly after its chips ("Due Mar 31"); "danger" once it is past and still owed */
-	day: Schema.optional(Schema.Struct({ label: Schema.String, tone: Schema.Literals(["quiet", "danger"]) })),
+	day: Schema.optional(
+		Schema.Struct({ label: Schema.String, tone: Schema.Literals(["quiet", "danger"]) }),
+	),
 	/** what the card's record holds, by field: a field's picker ticks its value */
 	values: Schema.optional(Schema.Record(Schema.String, Value)),
 })
@@ -143,7 +160,9 @@ const CardRef = /* @__PURE__ */ Html.ref("RecordBoard.card", "a")
 const PickerSearch = /* @__PURE__ */ Html.ref("RecordBoard.pickerSearch", "input")
 
 const focusCard = (id: string, retry = 0) =>
-	HtmlCommand.focus(CardRef.at(id), ({ found }) => RecordBoardMessage.CompletedFocus({ found, id, retry }))
+	HtmlCommand.focus(CardRef.at(id), ({ found }) =>
+		RecordBoardMessage.CompletedFocus({ found, id, retry }),
+	)
 
 const NO_FOCUS: BoardFocus = { _tag: "None" }
 const onCard = (id: string): BoardFocus => ({ _tag: "Card", id })
@@ -154,7 +173,9 @@ const focusedId = (focus: BoardFocus): string | null => (focus._tag === "None" ?
 /** Says once that the card the focus waits for is in its column: its update gives it the focus. */
 const returned = (focus: BoardFocus, columns: ReadonlyArray<BoardColumn>) =>
 	focus._tag === "Awaited" &&
-	columns.some((column) => column.value === focus.to && column.cards.some((card) => card.id === focus.id)) &&
+	columns.some(
+		(column) => column.value === focus.to && column.cards.some((card) => card.id === focus.id),
+	) &&
 	Subscription.make("record-board-returned", `${focus.id}\u0001${focus.to}`, () =>
 		Stream.make(RecordBoardMessage.Returned({ id: focus.id })),
 	)
@@ -163,13 +184,21 @@ const cardOf = (columns: ReadonlyArray<BoardColumn>, id: string) =>
 	columns.flatMap((column) => column.cards).find((card) => card.id === id)
 
 /** The fields a key opens a picker for: one choice from a menu, on a field a person can change. */
-const pickable = (shortcuts: ReadonlyArray<FieldShortcut> | undefined, fields: ReadonlyArray<Property> | undefined) =>
+const pickable = (
+	shortcuts: ReadonlyArray<FieldShortcut> | undefined,
+	fields: ReadonlyArray<Property> | undefined,
+) =>
 	boardShortcuts(shortcuts ?? []).filter((each) =>
-		(fields ?? []).some((f) => f.key === each.field && f.readOnly === undefined && editorOf(f) === "menu" && !picksMany(f)),
+		(fields ?? []).some(
+			(f) =>
+				f.key === each.field && f.readOnly === undefined && editorOf(f) === "menu" && !picksMany(f),
+		),
 	)
 
 const CardDrag = /* @__PURE__ */ dragSort("RecordBoard.Drag", (event) =>
-	event.phase === "drop" ? RecordBoardMessage.Dropped({ item: event.item, zone: event.zone }) : undefined,
+	event.phase === "drop"
+		? RecordBoardMessage.Dropped({ item: event.item, zone: event.zone })
+		: undefined,
 )
 
 const styles = stylex.create({
@@ -195,11 +224,28 @@ const styles = stylex.create({
 		backgroundColor: { default: color.app, ":is([data-drag-over])": color.hover },
 	},
 	// the head keeps its height when the cards overflow: only the cards give way
-	head: { display: "flex", alignItems: "center", gap: 8, margin: 0, paddingInline: 6, height: 28, flexShrink: 0, fontSize: font.sm, fontWeight: weight.medium },
+	head: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		margin: 0,
+		paddingInline: 6,
+		height: 28,
+		flexShrink: 0,
+		fontSize: font.sm,
+		fontWeight: weight.medium,
+	},
 	count: { color: color.muted, fontWeight: weight.regular },
-	headRow: { display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 },
+	headRow: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		flexShrink: 0,
+	},
 	// always there, faint, as a list's header shows its "+"
-	headLink: { opacity: { default: 0.55, ":hover": 1, ":focus-visible": 1, "@media (hover: none)": 1 } },
+	headLink: {
+		opacity: { default: 0.55, ":hover": 1, ":focus-visible": 1, "@media (hover: none)": 1 },
+	},
 	cards: { display: "flex", flexDirection: "column", gap: 6, overflowY: "auto", minHeight: 40 },
 	card: {
 		display: "flex",
@@ -219,15 +265,36 @@ const styles = stylex.create({
 		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
 	},
 	// what a picker opened by a key hangs from: no size, just under its card, out of the cards' flow
-	anchor: { position: "absolute", width: 0, height: 0, padding: 0, margin: 0, borderWidth: 0, overflow: "hidden", opacity: 0 },
+	anchor: {
+		position: "absolute",
+		width: 0,
+		height: 0,
+		padding: 0,
+		margin: 0,
+		borderWidth: 0,
+		overflow: "hidden",
+		opacity: 0,
+	},
 	// the browser's popover box, reset: the popup inside carries the look
-	positioner: { margin: 0, padding: 0, borderWidth: 0, backgroundColor: "transparent", outline: { default: "none", ":focus": "2px solid transparent" } },
+	positioner: {
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		outline: { default: "none", ":focus": "2px solid transparent" },
+	},
 	// a card reads as a list's row does: its title leads, and what stands around it is smaller and dim
 	top: { display: "flex", alignItems: "center", gap: 6, fontSize: font.meta, color: color.muted },
 	spacer: { flexGrow: 1 },
 	// the mark stands level with the title's first line, however many it takes
 	named: { display: "flex", alignItems: "flex-start", gap: 6 },
-	mark: { display: "inline-flex", alignItems: "center", flexShrink: 0, height: "1.5em", fontSize: font.sm },
+	mark: {
+		display: "inline-flex",
+		alignItems: "center",
+		flexShrink: 0,
+		height: "1.5em",
+		fontSize: font.sm,
+	},
 	title: {
 		minWidth: 0,
 		fontSize: font.sm,
@@ -239,7 +306,14 @@ const styles = stylex.create({
 		WebkitLineClamp: 2,
 		overflow: "hidden",
 	},
-	chips: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0, marginBlockStart: 4 },
+	chips: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: 4,
+		minWidth: 0,
+		marginBlockStart: 4,
+	},
 	/** a level's square: as tall as a chip */
 	level: {
 		display: "inline-flex",
@@ -258,7 +332,14 @@ const styles = stylex.create({
 	day: { fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
 	danger: { color: color.danger },
 	/** a column's status mark, in one box whatever it draws, so every column's name sits on one line */
-	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 },
+	glyph: {
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
+		width: 16,
+		height: 16,
+		flexShrink: 0,
+	},
 	more: {
 		height: 28,
 		flexShrink: 0,
@@ -294,7 +375,13 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 	subscriptions: ($) => [
 		// pressed on a card, its own keydown takes these and cancels them, so this never hears them
 		$.props.pageKeys === true &&
-			pageKeys(BOARD_MOVE_KEYS.map((key) => ({ key, shift: false, message: RecordBoardMessage.PressedPageKey({ key }) }))),
+			pageKeys(
+				BOARD_MOVE_KEYS.map((key) => ({
+					key,
+					shift: false,
+					message: RecordBoardMessage.PressedPageKey({ key }),
+				})),
+			),
 		returned($.model.focus, $.props.columns),
 	],
 	update: ($, message) => {
@@ -303,7 +390,10 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 		const columns = props.columns
 		const closed = { picker: { _tag: "Closed" as const } }
 		const saysOpened = (item: string) =>
-			RecordBoardEvents.Opened({ item, among: columns.flatMap((column) => column.cards.map((card) => card.id)) })
+			RecordBoardEvents.Opened({
+				item,
+				among: columns.flatMap((column) => column.cards.map((card) => card.id)),
+			})
 		const move = (from: string | null, direction: BoardDirection) => {
 			const next = boardStep(columns, from, direction)
 			return next === null ? $.model : $.evolve({ focus: onCard(next) }).run(focusCard(next))
@@ -326,22 +416,34 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 					.emit(RecordBoardEvents.RequestedEdit({ item, key: field, value: next }))
 			}
 			// the columns' own field: the card moves, as a drop on that column would move it
-			if (typeof next !== "string" || columns.some((column) => column.value === next && column.cards.some((card) => card.id === item))) {
+			if (
+				typeof next !== "string" ||
+				columns.some(
+					(column) => column.value === next && column.cards.some((card) => card.id === item),
+				)
+			) {
 				return $.evolve({ ...closed, focus: onCard(item) }).run(focusCard(item))
 			}
 			const moved = RecordBoardEvents.Moved({ item, to: next })
 			if (columns.some((column) => column.value === next)) {
-				return $.evolve({ ...closed, focus: { _tag: "Awaited" as const, id: item, to: next } }).emit(moved)
+				return $.evolve({
+					...closed,
+					focus: { _tag: "Awaited" as const, id: item, to: next },
+				}).emit(moved)
 			}
 			// to a column the board does not show: the card leaves, and the one beside it has the focus
 			const beside = boardBeside(columns, item)
 			return beside === null
 				? $.evolve({ ...closed, focus: NO_FOCUS }).emit(moved)
-				: $.evolve({ ...closed, focus: onCard(beside) }).run(focusCard(beside)).emit(moved)
+				: $.evolve({ ...closed, focus: onCard(beside) })
+						.run(focusCard(beside))
+						.emit(moved)
 		}
 		return RecordBoardMessage.match(message, {
 			Dropped: ({ item, zone }) =>
-				columns.some((column) => column.value === zone && !column.cards.some((card) => card.id === item))
+				columns.some(
+					(column) => column.value === zone && !column.cards.some((card) => card.id === item),
+				)
 					? $.emit(RecordBoardEvents.Moved({ item, to: zone }))
 					: $.model,
 			FollowedCard: ({ id }) => $.emit(saysOpened(id)),
@@ -359,15 +461,20 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 				}
 				if (key === BOARD_OPEN_KEY) {
 					const href = cardOf(columns, id)?.href
-					return href === undefined ? $.model : $.emit(saysOpened(id)).run(FollowLink.make({ href }).pipe(Command.asNoop))
+					return href === undefined
+						? $.model
+						: $.emit(saysOpened(id)).run(FollowLink.make({ href }).pipe(Command.asNoop))
 				}
-				const shortcut = pickable(props.shortcuts, props.fields).find((each) => each.key.toLowerCase() === key.toLowerCase())
+				const shortcut = pickable(props.shortcuts, props.fields).find(
+					(each) => each.key.toLowerCase() === key.toLowerCase(),
+				)
 				return shortcut === undefined
 					? $.model
 					: // opened by its key, the search has focus in this same turn: the letters typed next find a choice
-						$.evolve({ focus: onCard(id), picker: { _tag: "Open" as const, item: id, field: shortcut.field, query: "" } }).run(
-							focusOpened(PickerSearch),
-						)
+						$.evolve({
+							focus: onCard(id),
+							picker: { _tag: "Open" as const, item: id, field: shortcut.field, query: "" },
+						}).run(focusOpened(PickerSearch))
 			},
 			PressedPageKey: ({ key }) => {
 				const direction = boardMoveOf(key)
@@ -378,10 +485,16 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 				// a card drawn in a new column a frame later: try again once it's painted
 				found || retry >= 3
 					? $.model
-					: $.run(HtmlCommand.waitForPaint(() => RecordBoardMessage.CompletedWaitForPaint({ id, retry: retry + 1 }))),
+					: $.run(
+							HtmlCommand.waitForPaint(() =>
+								RecordBoardMessage.CompletedWaitForPaint({ id, retry: retry + 1 }),
+							),
+						),
 			CompletedWaitForPaint: ({ id, retry }) => $.run(focusCard(id, retry)),
 			Returned: ({ id }) =>
-				model.focus._tag === "Awaited" && model.focus.id === id ? $.evolve({ focus: onCard(id) }).run(focusCard(id)) : $.model,
+				model.focus._tag === "Awaited" && model.focus.id === id
+					? $.evolve({ focus: onCard(id) }).run(focusCard(id))
+					: $.model,
 			RequestedClosePicker: () => {
 				const open = model.picker
 				return open._tag === "Closed" ? $.model : $.evolve(closed).run(focusCard(open.item))
@@ -397,7 +510,12 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 				const value =
 					property === undefined || card === undefined
 						? undefined
-						: digitPick(pickerItems(property, card.values?.[property.key] ?? null, 1, ""), NONE, open.query, query)
+						: digitPick(
+								pickerItems(property, card.values?.[property.key] ?? null, 1, ""),
+								NONE,
+								open.query,
+								query,
+							)
 				return value === undefined ? $.evolve({ picker: { ...open, query } }) : pick(value)
 			},
 			PickedOption: ({ value }) => pick(value),
@@ -406,17 +524,43 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 	view: (h, model) => {
 		const props = h.props
 		const shortcuts = pickable(props.shortcuts, props.fields)
-		const handled = new Set([...BOARD_MOVE_KEYS, BOARD_OPEN_KEY, ...shortcuts.flatMap((each) => [each.key.toLowerCase(), each.key.toUpperCase()])])
+		const handled = new Set([
+			...BOARD_MOVE_KEYS,
+			BOARD_OPEN_KEY,
+			...shortcuts.flatMap((each) => [each.key.toLowerCase(), each.key.toUpperCase()]),
+		])
 		const triggerId = h.id("picker")
 		const picker = model.picker
-		const pickerField = picker._tag === "Open" ? props.fields?.find((f) => f.key === picker.field) : undefined
+		const pickerField =
+			picker._tag === "Open" ? props.fields?.find((f) => f.key === picker.field) : undefined
 		const pickerCard = picker._tag === "Open" ? cardOf(props.columns, picker.item) : undefined
 		const open = picker._tag === "Open" && pickerField !== undefined && pickerCard !== undefined
-		const items = open ? pickerItems(pickerField, pickerCard.values?.[pickerField.key] ?? null, 1, t(h, "recordList.noLabel", { label: pickerField.label.toLowerCase() })) : []
+		const items = open
+			? pickerItems(
+					pickerField,
+					pickerCard.values?.[pickerField.key] ?? null,
+					1,
+					t(h, "recordList.noLabel", { label: pickerField.label.toLowerCase() }),
+				)
+			: []
 		/** a card's keys: the moves, Enter and the fields' letters, while no picker is open and no modifier is held */
 		const cardKeys =
 			(id: string) =>
-			({ key, shift, alt, ctrl, meta, editable }: { readonly key: string; readonly shift: boolean; readonly alt: boolean; readonly ctrl: boolean; readonly meta: boolean; readonly editable: boolean }) =>
+			({
+				key,
+				shift,
+				alt,
+				ctrl,
+				meta,
+				editable,
+			}: {
+				readonly key: string
+				readonly shift: boolean
+				readonly alt: boolean
+				readonly ctrl: boolean
+				readonly meta: boolean
+				readonly editable: boolean
+			}) =>
 				!editable && !open && !shift && !alt && !ctrl && !meta && handled.has(key)
 					? RecordBoardMessage.PressedKey({ id, key })
 					: undefined
@@ -444,27 +588,46 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 						...props.columns.map((column) =>
 							h.section
 								.key(column.value)
-								.attrs({ "aria-label": column.label, ...dragSortAttrs.zone(column.value, false, "fixed"), ...sx(styles.column) })
+								.attrs({
+									"aria-label": column.label,
+									...dragSortAttrs.zone(column.value, false, "fixed"),
+									...sx(styles.column),
+								})
 								.children(
-									h.div.attrs(sx(styles.headRow)).children(
-										h.h3
-											.attrs(sx(styles.head))
-											.children(
-												column.glyph !== undefined && h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
-												column.label,
-												h.span.attrs(sx(styles.count)).children(`${column.count ?? column.cards.length}`),
-											),
-										column.link !== undefined &&
-											ButtonLink(h, column.link.href, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.headLink })
-												.attrs({ "aria-label": column.link.label, title: column.link.label })
-												.children(GlyphView(h, column.link.glyph)),
-									),
+									h.div
+										.attrs(sx(styles.headRow))
+										.children(
+											h.h3
+												.attrs(sx(styles.head))
+												.children(
+													column.glyph !== undefined &&
+														h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
+													column.label,
+													h.span
+														.attrs(sx(styles.count))
+														.children(`${column.count ?? column.cards.length}`),
+												),
+											column.link !== undefined &&
+												ButtonLink(h, column.link.href, {
+													size: "sm",
+													emphasis: "ghost",
+													iconOnly: true,
+													style: styles.headLink,
+												})
+													.attrs({ "aria-label": column.link.label, title: column.link.label })
+													.children(GlyphView(h, column.link.glyph)),
+										),
 									h.div.attrs({ ...dragSortAttrs.list, ...sx(styles.cards) }).children(
 										...column.cards.flatMap((card) => [
 											h.a
 												.key(card.id)
 												.ref(CardRef.at(card.id))
-												.attrs({ href: card.href, "data-board-card": "", ...dragSortAttrs.item(card.id), ...sx(styles.card) })
+												.attrs({
+													href: card.href,
+													"data-board-card": "",
+													...dragSortAttrs.item(card.id),
+													...sx(styles.card),
+												})
 												.on("focusin", RecordBoardMessage.FocusedCard({ id: card.id }))
 												.on("click", RecordBoardMessage.FollowedCard({ id: card.id }))
 												.on("keydown", cardKeys(card.id), { preventDefault: true })
@@ -481,26 +644,44 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 													h.div
 														.attrs(sx(styles.named))
 														.children(
-															card.mark !== undefined && h.span.attrs(sx(styles.mark)).children(GlyphView(h, card.mark, 14)),
+															card.mark !== undefined &&
+																h.span.attrs(sx(styles.mark)).children(GlyphView(h, card.mark, 14)),
 															h.span.attrs(sx(styles.title)).children(card.title),
 														),
-													(card.level !== undefined || card.marked !== undefined || (card.chips ?? []).length > 0 || card.day !== undefined) &&
+													(card.level !== undefined ||
+														card.marked !== undefined ||
+														(card.chips ?? []).length > 0 ||
+														card.day !== undefined) &&
 														h.div
 															.attrs(sx(styles.chips))
 															.children(
-																card.level !== undefined && h.span.attrs(sx(styles.level)).children(GlyphView(h, card.level, 14)),
-																card.marked !== undefined && MarkedValue(h, card.marked, card.marked.label),
+																card.level !== undefined &&
+																	h.span
+																		.attrs(sx(styles.level))
+																		.children(GlyphView(h, card.level, 14)),
+																card.marked !== undefined &&
+																	MarkedValue(h, card.marked, card.marked.label),
 																...(card.chips ?? []).map((chip) => Pill(h, chip)),
 																card.day !== undefined &&
-																	h.span.attrs(sx(styles.day, card.day.tone === "danger" && styles.danger)).children(card.day.label),
+																	h.span
+																		.attrs(
+																			sx(styles.day, card.day.tone === "danger" && styles.danger),
+																		)
+																		.children(card.day.label),
 															),
 												),
 											// the open picker hangs just under its card
 											open &&
 												pickerCard.id === card.id &&
 												menu
-													.trigger({ element: h.button.key(`${card.id}:picker`).attr("id", triggerId) })
-													.attrs({ "aria-label": pickerField.label, tabindex: "-1", ...sx(styles.anchor) }),
+													.trigger({
+														element: h.button.key(`${card.id}:picker`).attr("id", triggerId),
+													})
+													.attrs({
+														"aria-label": pickerField.label,
+														tabindex: "-1",
+														...sx(styles.anchor),
+													}),
 										]),
 									),
 									column.more &&
@@ -521,7 +702,12 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 										...ChoicePicker(h, menu, {
 											field: PickerSearch,
 											label: pickerField?.label ?? t(h, "recordList.filter"),
-											placeholder: pickerField === undefined ? "" : t(h, "recordList.changeLabel", { label: pickerField.label.toLowerCase() }),
+											placeholder:
+												pickerField === undefined
+													? ""
+													: t(h, "recordList.changeLabel", {
+															label: pickerField.label.toLowerCase(),
+														}),
 											shortcut: shortcuts.find((each) => each.field === pickerField?.key)?.key,
 											items,
 											none: NONE,

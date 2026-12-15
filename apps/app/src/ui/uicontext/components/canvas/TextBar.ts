@@ -6,7 +6,13 @@ import { color, corner, elevation, font, motion, space, weight, stroke } from ".
 import { labels } from "../locale/labels.ts"
 import { viewportLabels } from "../locale/en/viewport.ts"
 import type { Shape } from "./Scene.ts"
-import { alignIconPaths, type TextFormatAction, textFamilies, textFormatOf, textSwatches } from "./TextFormat.ts"
+import {
+	alignIconPaths,
+	type TextFormatAction,
+	textFamilies,
+	textFormatOf,
+	textSwatches,
+} from "./TextFormat.ts"
 
 const { t } = labels(viewportLabels)
 
@@ -30,7 +36,13 @@ const styles = stylex.create({
 		pointerEvents: "auto",
 	},
 	group: { display: "flex", alignItems: "center", gap: 1 },
-	rule: { flexShrink: 0, width: 1, height: 18, marginInline: space.xxs, backgroundColor: color.line },
+	rule: {
+		flexShrink: 0,
+		width: 1,
+		height: 18,
+		marginInline: space.xxs,
+		backgroundColor: color.line,
+	},
 	key: {
 		display: "grid",
 		placeItems: "center",
@@ -39,7 +51,13 @@ const styles = stylex.create({
 		paddingInline: space.xs,
 		borderWidth: 0,
 		borderRadius: `calc(${corner.control} - 2px)`,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
 		color: "inherit",
 		fontSize: font.sm,
 		cursor: "pointer",
@@ -51,7 +69,13 @@ const styles = stylex.create({
 		transitionTimingFunction: motion.ease,
 	},
 	on: {
-		backgroundColor: { default: color.selected, "@media (hover: hover) and (pointer: fine)": { default: color.selected, ":hover": color.selected } },
+		backgroundColor: {
+			default: color.selected,
+			"@media (hover: hover) and (pointer: fine)": {
+				default: color.selected,
+				":hover": color.selected,
+			},
+		},
 	},
 	bold: { fontWeight: weight.bold },
 	italic: { fontStyle: "italic", fontFamily: "Georgia, serif" },
@@ -65,7 +89,9 @@ const styles = stylex.create({
 		borderRadius: "50%",
 		boxShadow: `inset 0 0 0 1px ${color.lineStrong}`,
 	},
-	swatchOn: { boxShadow: `inset 0 0 0 1px ${color.lineStrong}, 0 0 0 2px ${color.overlay}, 0 0 0 3.5px ${color.fg}` },
+	swatchOn: {
+		boxShadow: `inset 0 0 0 1px ${color.lineStrong}, 0 0 0 2px ${color.overlay}, 0 0 0 3.5px ${color.fg}`,
+	},
 })
 
 const dyn = stylex.create({ fill: (backgroundColor: string) => ({ backgroundColor }) })
@@ -83,7 +109,14 @@ const familyStyle = { Inter: null, Georgia: styles.serif, monospace: styles.mono
 
 export const TextBar = <M>(h: Html.H<M>, options: TextBarOptions<M>) => {
 	const now = textFormatOf(options.shape)
-	const key = (id: string, label: string, on: boolean | null, action: TextFormatAction, extra: Style, content: string | View.Content<M>) => {
+	const key = (
+		id: string,
+		label: string,
+		on: boolean | null,
+		action: TextFormatAction,
+		extra: Style,
+		content: string | View.Content<M>,
+	) => {
 		const button = h.button.key(id).attrs({
 			type: "button",
 			"aria-label": label,
@@ -91,34 +124,107 @@ export const TextBar = <M>(h: Html.H<M>, options: TextBarOptions<M>) => {
 			...(on !== null && { "aria-pressed": on ? "true" : "false" }),
 			...sx(styles.key, on === true && styles.on, extra),
 		})
-		return (options.onPress === undefined ? button : button.on("pointerdown", () => options.onPress, { preventDefault: true }))
+		return (
+			options.onPress === undefined
+				? button
+				: button.on("pointerdown", () => options.onPress, { preventDefault: true })
+		)
 			.on("click", options.onFormat(action))
 			.children(content)
 	}
-	const icon = (d: string) => h.svg.attrs({ width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "aria-hidden": "true" })
-		.children(h.path.attrs({ d }))
+	const icon = (d: string) =>
+		h.svg
+			.attrs({
+				width: "16",
+				height: "16",
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				"stroke-width": "1.8",
+				"stroke-linecap": "round",
+				"aria-hidden": "true",
+			})
+			.children(h.path.attrs({ d }))
 	const rule = (id: string) => h.span.key(id).attrs({ "aria-hidden": "true", ...sx(styles.rule) })
-	return h.div.attrs({ role: "toolbar", "aria-label": t(h, "viewport.textFormat"), "data-text-bar": "", ...sx(styles.bar, options.style) }).children(
-		h.div.key("family").attrs({ role: "group", "aria-label": t(h, "viewport.textFormat"), ...sx(styles.group) }).children(
-			...textFamilies.map((f) => key(`family-${f.value}`, t(h, `viewport.font.${f.value}`), now.family === f.value, { _tag: "Family", family: f.value }, familyStyle[f.value], t(h, `viewport.font.${f.value}`))),
-		),
-		rule("r1"),
-		h.div.key("size").attrs({ role: "group", "aria-label": t(h, "viewport.fontSize"), ...sx(styles.group) }).children(
-			key("smaller", t(h, "viewport.smaller"), null, { _tag: "Size", by: -1 }, null, "−"),
-			h.span.key("value").attrs({ "aria-live": "polite", ...sx(styles.size) }).children(String(Math.round(now.size))),
-			key("larger", t(h, "viewport.larger"), null, { _tag: "Size", by: 1 }, null, "+"),
-		),
-		rule("r2"),
-		key("bold", t(h, "viewport.bold"), now.bold, { _tag: "Bold" }, styles.bold, "B"),
-		key("italic", t(h, "viewport.italic"), now.italic, { _tag: "Italic" }, styles.italic, "I"),
-		key("underline", t(h, "viewport.underline"), now.underline, { _tag: "Underline" }, styles.underline, "U"),
-		rule("r3"),
-		...(["left", "center", "right"] as const).map((align) =>
-			key(`align-${align}`, t(h, `viewport.align.${align}`), now.align === align, { _tag: "Align", align }, null, icon(alignIconPaths[align]))),
-		rule("r4"),
-		h.div.key("color").attrs({ role: "group", "aria-label": t(h, "viewport.textColor"), ...sx(styles.group) }).children(
-			...textSwatches.map((c) => key(`color-${c.name}`, t(h, `viewport.color.${c.name}`), now.color?.toLowerCase() === c.value.toLowerCase(), { _tag: "Color", color: c.value }, null,
-				h.span.attrs({ "aria-hidden": "true", ...sx(styles.swatch, now.color?.toLowerCase() === c.value.toLowerCase() && styles.swatchOn, dyn.fill(c.value)) }))),
-		),
-	)
+	return h.div
+		.attrs({
+			role: "toolbar",
+			"aria-label": t(h, "viewport.textFormat"),
+			"data-text-bar": "",
+			...sx(styles.bar, options.style),
+		})
+		.children(
+			h.div
+				.key("family")
+				.attrs({ role: "group", "aria-label": t(h, "viewport.textFormat"), ...sx(styles.group) })
+				.children(
+					...textFamilies.map((f) =>
+						key(
+							`family-${f.value}`,
+							t(h, `viewport.font.${f.value}`),
+							now.family === f.value,
+							{ _tag: "Family", family: f.value },
+							familyStyle[f.value],
+							t(h, `viewport.font.${f.value}`),
+						),
+					),
+				),
+			rule("r1"),
+			h.div
+				.key("size")
+				.attrs({ role: "group", "aria-label": t(h, "viewport.fontSize"), ...sx(styles.group) })
+				.children(
+					key("smaller", t(h, "viewport.smaller"), null, { _tag: "Size", by: -1 }, null, "−"),
+					h.span
+						.key("value")
+						.attrs({ "aria-live": "polite", ...sx(styles.size) })
+						.children(String(Math.round(now.size))),
+					key("larger", t(h, "viewport.larger"), null, { _tag: "Size", by: 1 }, null, "+"),
+				),
+			rule("r2"),
+			key("bold", t(h, "viewport.bold"), now.bold, { _tag: "Bold" }, styles.bold, "B"),
+			key("italic", t(h, "viewport.italic"), now.italic, { _tag: "Italic" }, styles.italic, "I"),
+			key(
+				"underline",
+				t(h, "viewport.underline"),
+				now.underline,
+				{ _tag: "Underline" },
+				styles.underline,
+				"U",
+			),
+			rule("r3"),
+			...(["left", "center", "right"] as const).map((align) =>
+				key(
+					`align-${align}`,
+					t(h, `viewport.align.${align}`),
+					now.align === align,
+					{ _tag: "Align", align },
+					null,
+					icon(alignIconPaths[align]),
+				),
+			),
+			rule("r4"),
+			h.div
+				.key("color")
+				.attrs({ role: "group", "aria-label": t(h, "viewport.textColor"), ...sx(styles.group) })
+				.children(
+					...textSwatches.map((c) =>
+						key(
+							`color-${c.name}`,
+							t(h, `viewport.color.${c.name}`),
+							now.color?.toLowerCase() === c.value.toLowerCase(),
+							{ _tag: "Color", color: c.value },
+							null,
+							h.span.attrs({
+								"aria-hidden": "true",
+								...sx(
+									styles.swatch,
+									now.color?.toLowerCase() === c.value.toLowerCase() && styles.swatchOn,
+									dyn.fill(c.value),
+								),
+							}),
+						),
+					),
+				),
+		)
 }

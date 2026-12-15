@@ -86,29 +86,42 @@ export const splitKeys = (keys: string | ReadonlyArray<string>): ReadonlyArray<s
 }
 
 /** What each key's cap shows and what a screen reader says, for a Mac or another platform. */
-export const keysOf = (keys: string | ReadonlyArray<string>, options: { readonly mac?: boolean } = {}): ReadonlyArray<Key> => {
+export const keysOf = (
+	keys: string | ReadonlyArray<string>,
+	options: { readonly mac?: boolean } = {},
+): ReadonlyArray<Key> => {
 	const mac = options.mac ?? true
 	return splitKeys(keys).map((key) => {
 		const named = NAMED[key.toLowerCase()]
-		if (named !== undefined) return { cap: mac ? named[0] : named[1], spoken: mac ? named[2] : named[3] }
+		if (named !== undefined)
+			return { cap: mac ? named[0] : named[1], spoken: mac ? named[2] : named[3] }
 		const cap = key.length === 1 ? key.toUpperCase() : key[0]!.toUpperCase() + key.slice(1)
 		return { cap, spoken: key === "+" ? "Plus" : cap }
 	})
 }
 
 /** The combination as one line of text, for a title or a menu's shortcut column: "⌘K", "Ctrl+K". */
-export const formatKeys = (keys: string | ReadonlyArray<string>, options: { readonly mac?: boolean } = {}) => {
+export const formatKeys = (
+	keys: string | ReadonlyArray<string>,
+	options: { readonly mac?: boolean } = {},
+) => {
 	const caps = keysOf(keys, options).map((key) => key.cap)
 	return (options.mac ?? true) ? caps.join("") : caps.join("+")
 }
 
 /** The combination in words, as a screen reader should say it: "Command K". */
-export const spokenKeys = (keys: string | ReadonlyArray<string>, options: { readonly mac?: boolean } = {}) =>
-	keysOf(keys, options).map((key) => key.spoken).join(" ")
+export const spokenKeys = (
+	keys: string | ReadonlyArray<string>,
+	options: { readonly mac?: boolean } = {},
+) =>
+	keysOf(keys, options)
+		.map((key) => key.spoken)
+		.join(" ")
 
 /** Whether the page runs on a Mac (or an iPad), for `mac`. False on the server. */
 export const isMac = () =>
-	typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/u.test(navigator.platform || navigator.userAgent)
+	typeof navigator !== "undefined" &&
+	/Mac|iPhone|iPad|iPod/u.test(navigator.platform || navigator.userAgent)
 
 const styles = stylex.create({
 	combo: {
@@ -141,7 +154,12 @@ const styles = stylex.create({
 	},
 	md: { minWidth: 20, height: 20, fontSize: font.xs },
 	// on a filled surface (inside a solid button): the ink of what it sits on, a faint outline
-	inherit: { borderColor: "color-mix(in srgb, currentColor 30%, transparent)", backgroundColor: "transparent", boxShadow: "none", color: "inherit" },
+	inherit: {
+		borderColor: "color-mix(in srgb, currentColor 30%, transparent)",
+		backgroundColor: "transparent",
+		boxShadow: "none",
+		color: "inherit",
+	},
 	sm: { minWidth: 16, height: 16, paddingInline: 3, fontSize: font.xxs },
 	// no box of its own; gone on a touch screen with no keyboard to press
 	hint: { display: { default: "contents", "@media (hover: none) and (pointer: coarse)": "none" } },
@@ -158,18 +176,26 @@ export interface KbdOptions {
 	readonly style?: Style
 }
 
-export const Kbd = <M>(h: Html.H<M>, keys: string | ReadonlyArray<string>, options: KbdOptions = {}) => {
+export const Kbd = <M>(
+	h: Html.H<M>,
+	keys: string | ReadonlyArray<string>,
+	options: KbdOptions = {},
+) => {
 	const caps = keysOf(keys, options)
 	const size = options.size ?? "md"
 	// a key combination reads left to right in every language
-	return h.kbd
-		.attrs({ dir: "ltr", ...sx(styles.combo, options.style) })
-		.children(
-			h.span.attrs(sx(visuallyHidden)).children(caps.map((key) => key.spoken).join(" ")),
-			...caps.map((key, index) =>
-				h.kbd.key(`${index}`).attrs({ "aria-hidden": "true", ...sx(styles.cap, styles[size], options.tone === "inherit" && styles.inherit) }).children(key.cap),
-			),
-		)
+	return h.kbd.attrs({ dir: "ltr", ...sx(styles.combo, options.style) }).children(
+		h.span.attrs(sx(visuallyHidden)).children(caps.map((key) => key.spoken).join(" ")),
+		...caps.map((key, index) =>
+			h.kbd
+				.key(`${index}`)
+				.attrs({
+					"aria-hidden": "true",
+					...sx(styles.cap, styles[size], options.tone === "inherit" && styles.inherit),
+				})
+				.children(key.cap),
+		),
+	)
 }
 
 /**
@@ -178,4 +204,5 @@ export const Kbd = <M>(h: Html.H<M>, keys: string | ReadonlyArray<string>, optio
  *
  *   KeyHint(h).children(Kbd(h, "mod+enter", { size: "sm" }), " to post")
  */
-export const KeyHint = <M>(h: Html.H<M>) => h.span.attrs({ "data-key-hint": "", ...sx(styles.hint) })
+export const KeyHint = <M>(h: Html.H<M>) =>
+	h.span.attrs({ "data-key-hint": "", ...sx(styles.hint) })

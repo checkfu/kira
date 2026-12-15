@@ -1,7 +1,17 @@
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Clock, Context, Deferred, Duration, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect"
+import {
+	Clock,
+	Context,
+	Deferred,
+	Duration,
+	Effect,
+	Layer,
+	Schema,
+	Stream,
+	SubscriptionRef,
+} from "effect"
 import { Button } from "../Button.ts"
 import { Dialog } from "../Dialog.ts"
 import { sx } from "../Sx.ts"
@@ -29,7 +39,10 @@ const { t, tParts } = labels(agentConfirmLabels)
 // AgentConfirm mounted, nobody can answer, so consequential steps are refused at once.
 
 /** One line of what a step applies to: "status: In Progress". */
-export const ConfirmField = /* @__PURE__ */ Schema.Struct({ name: Schema.String, value: Schema.String })
+export const ConfirmField = /* @__PURE__ */ Schema.Struct({
+	name: Schema.String,
+	value: Schema.String,
+})
 export type ConfirmField = typeof ConfirmField.Type
 
 /** A consequential step waiting for a person, as the dialog shows it. */
@@ -67,27 +80,29 @@ export interface AgentConfirmQueueShape {
 	readonly forget: () => Effect.Effect<void>
 }
 
-export const AgentConfirmQueue: Context.Reference<AgentConfirmQueueShape> = Context.Reference<AgentConfirmQueueShape>(
-	"@checkfu/ui/AgentConfirmQueue",
-	{
+export const AgentConfirmQueue: Context.Reference<AgentConfirmQueueShape> =
+	Context.Reference<AgentConfirmQueueShape>("@checkfu/ui/AgentConfirmQueue", {
 		defaultValue: () => ({
 			current: Stream.make(null),
 			answer: () => Effect.void,
 			remembered: () => [],
 			forget: () => Effect.void,
 		}),
-	},
-)
+	})
 
 const MAX_VALUE = 160
 
-const text = (value: Json | undefined): string => typeof value === "string" ? value : JSON.stringify(value ?? null)
+const text = (value: Json | undefined): string =>
+	typeof value === "string" ? value : JSON.stringify(value ?? null)
 
 /** A JSON value as named lines: an object's keys, or one "value" line. */
 export const fieldsOf = (value: Json | undefined): ReadonlyArray<ConfirmField> => {
 	if (value === undefined || value === null) return []
 	if (typeof value === "object" && !Array.isArray(value)) {
-		return Object.entries(value as { readonly [key: string]: Json }).map(([name, v]) => ({ name, value: text(v) }))
+		return Object.entries(value as { readonly [key: string]: Json }).map(([name, v]) => ({
+			name,
+			value: text(v),
+		}))
 	}
 	return [{ name: "value", value: text(value) }]
 }
@@ -120,10 +135,15 @@ export const make = (options: { readonly timeout?: Duration.Input } = {}) =>
 					const me = lastViewer
 					watchers += 1
 					yield* SubscriptionRef.update(viewers, (all) => [...all, me])
-					return Stream.zipLatest(SubscriptionRef.changes(waiting), SubscriptionRef.changes(viewers)).pipe(
+					return Stream.zipLatest(
+						SubscriptionRef.changes(waiting),
+						SubscriptionRef.changes(viewers),
+					).pipe(
 						Stream.map(([all, watching]): ConfirmRequest | null => {
 							const first = all[0]
-							return first === undefined || watching[0] !== me ? null : { ...first.request, more: all.length - 1 }
+							return first === undefined || watching[0] !== me
+								? null
+								: { ...first.request, more: all.length - 1 }
 						}),
 						Stream.ensuring(
 							Effect.andThen(
@@ -181,7 +201,8 @@ export const make = (options: { readonly timeout?: Duration.Input } = {}) =>
 			decide: (step) => {
 				if (!step.consequential) return Effect.succeed("allow")
 				// allowed for the session; never a step that can't be undone
-				if (step.reversible && remembered.has(`${step.component}.${step.action}`)) return Effect.succeed("allow")
+				if (step.reversible && remembered.has(`${step.component}.${step.action}`))
+					return Effect.succeed("allow")
 				// nobody is here to answer: refuse now rather than wait out the timeout
 				if (watchers === 0) return Effect.succeed("refuse")
 				return Effect.map(ask(step), (allowed) => (allowed ? "allow" : "refuse"))
@@ -242,13 +263,21 @@ const requests = Subscription.make(
 	Stream.unwrap(
 		Effect.gen(function* () {
 			const queue = yield* AgentConfirmQueue
-			return queue.current.pipe(Stream.map((request) => AgentConfirmMessage.ReceivedRequest({ request })))
+			return queue.current.pipe(
+				Stream.map((request) => AgentConfirmMessage.ReceivedRequest({ request })),
+			)
 		}),
 	),
 )
 
 const styles = stylex.create({
-	body: { display: "flex", flexDirection: "column", gap: space.lg, paddingInline: space.xxl, paddingTop: space.xxl },
+	body: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.lg,
+		paddingInline: space.xxl,
+		paddingTop: space.xxl,
+	},
 	eyebrow: {
 		margin: 0,
 		fontSize: font.xs,
@@ -257,7 +286,14 @@ const styles = stylex.create({
 		textTransform: "uppercase",
 		color: color.caution,
 	},
-	title: { margin: 0, fontSize: font.lg, fontWeight: weight.semibold, lineHeight: 1.35, color: color.fg, letterSpacing: "-0.01em" },
+	title: {
+		margin: 0,
+		fontSize: font.lg,
+		fontWeight: weight.semibold,
+		lineHeight: 1.35,
+		color: color.fg,
+		letterSpacing: "-0.01em",
+	},
 	where: { margin: 0, fontSize: font.base, color: color.muted },
 	strong: { color: color.fg, fontWeight: weight.medium },
 	group: { display: "flex", flexDirection: "column", gap: space.sm },
@@ -276,10 +312,29 @@ const styles = stylex.create({
 		fontSize: font.sm,
 	},
 	name: { color: color.muted },
-	value: { margin: 0, color: color.fg, fontFamily: family.mono, fontVariantLigatures: "none", overflowWrap: "anywhere" },
-	fullValue: { margin: 0, maxBlockSize: "12rem", overflow: "auto", overscrollBehavior: "contain", whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	value: {
+		margin: 0,
+		color: color.fg,
+		fontFamily: family.mono,
+		fontVariantLigatures: "none",
+		overflowWrap: "anywhere",
+	},
+	fullValue: {
+		margin: 0,
+		maxBlockSize: "12rem",
+		overflow: "auto",
+		overscrollBehavior: "contain",
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
 	more: { margin: 0, fontSize: font.sm, color: color.faint },
-	remember: { display: "flex", alignItems: "flex-start", gap: space.sm, fontSize: font.sm, color: color.muted },
+	remember: {
+		display: "flex",
+		alignItems: "flex-start",
+		gap: space.sm,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	checkbox: { marginBlock: space.xxs, accentColor: color.accent },
 	footer: {
 		display: "flex",
@@ -327,12 +382,16 @@ const Fields = <M>(h: Html.H<M>, title: string, fields: ReadonlyArray<ConfirmFie
 				.children(
 					...fields.flatMap((f) => [
 						h.dt.attrs(sx(styles.name)).children(f.name),
-						h.dd.attrs(sx(styles.value)).children(
-							f.value.length <= MAX_VALUE ? f.value : h.details.children(
-								h.summary.children(`${f.value.slice(0, MAX_VALUE - 1)}…`),
-								h.pre.attrs({ dir: "auto", ...sx(styles.fullValue) }).children(f.value),
+						h.dd
+							.attrs(sx(styles.value))
+							.children(
+								f.value.length <= MAX_VALUE
+									? f.value
+									: h.details.children(
+											h.summary.children(`${f.value.slice(0, MAX_VALUE - 1)}…`),
+											h.pre.attrs({ dir: "auto", ...sx(styles.fullValue) }).children(f.value),
+										),
 							),
-						),
 					]),
 				),
 		)
@@ -362,10 +421,14 @@ export const AgentConfirm = /* @__PURE__ */ Html.component({
 	restore: () => ({ request: null, remember: false, now: 0 }),
 }).make({
 	init: () => ({ request: null, remember: false, now: 0 }),
-	subscriptions: ($) => ($.model.request === null ? [requests] : [requests, clock($.model.request.id)]),
+	subscriptions: ($) =>
+		$.model.request === null ? [requests] : [requests, clock($.model.request.id)],
 	update: {
 		ReceivedRequest: ($, { request }) =>
-			$.evolve({ request, remember: request !== null && request.id === $.model.request?.id && $.model.remember }),
+			$.evolve({
+				request,
+				remember: request !== null && request.id === $.model.request?.id && $.model.remember,
+			}),
 		ToggledRemember: ($, { remember }) => $.evolve({ remember }),
 		Ticked: ($, { now }) => $.evolve({ now }),
 		ClickedAllow: ($) =>
@@ -436,28 +499,44 @@ const Content = <M>(
 	const box = h.input.attrs({ type: "checkbox", ...sx(styles.checkbox) }).checked(options.remember)
 	const deny = Button(h, {}).attrs(live ? { autofocus: "" } : { tabindex: "-1" })
 	// a step that can't be undone is a danger, not a routine yes
-	const allow = Button(h, { tone: request.reversible ? "primary" : "danger" }).attrs(live ? {} : { tabindex: "-1" })
+	const allow = Button(h, { tone: request.reversible ? "primary" : "danger" }).attrs(
+		live ? {} : { tabindex: "-1" },
+	)
 	return [
 		h.div.attrs(sx(styles.body)).children(
 			h.p.attrs(sx(styles.eyebrow)).children(t(h, "agentConfirm.anAgentIsAsking")),
-			h.p.attrs({ "aria-hidden": live ? "true" : undefined, ...sx(styles.title) }).children(forPeople(request.description)),
+			h.p
+				.attrs({ "aria-hidden": live ? "true" : undefined, ...sx(styles.title) })
+				.children(forPeople(request.description)),
 			h.p
 				.attrs(sx(styles.where))
 				.children(
-					...tParts(h, request.reversible ? "agentConfirm.onLabel" : "agentConfirm.onLabelForGood", { label: h.span.attrs(sx(styles.strong)).children(request.label) }),
+					...tParts(
+						h,
+						request.reversible ? "agentConfirm.onLabel" : "agentConfirm.onLabelForGood",
+						{ label: h.span.attrs(sx(styles.strong)).children(request.label) },
+					),
 				),
 			Fields(h, "It applies to", request.target),
 			Fields(h, "With", request.input),
 			// only an action that can be undone may be allowed for the session
 			request.reversible &&
-				h.label.attrs(sx(styles.remember)).children(
-					on === undefined ? box.attrs({ tabindex: "-1" }) : box.on("change", ({ checked }) => on.remember(checked)),
-					h.span.children(t(h, "agentConfirm.donTAskAgain", { label: request.label })),
-				),
+				h.label
+					.attrs(sx(styles.remember))
+					.children(
+						on === undefined
+							? box.attrs({ tabindex: "-1" })
+							: box.on("change", ({ checked }) => on.remember(checked)),
+						h.span.children(t(h, "agentConfirm.donTAskAgain", { label: request.label })),
+					),
 			request.more > 0 &&
 				h.p
 					.attrs(sx(styles.more))
-					.children(request.more === 1 ? t(h, "agentConfirm.moreStepIsWaiting") : t(h, "agentConfirm.moreMoreStepsAre", { more: request.more })),
+					.children(
+						request.more === 1
+							? t(h, "agentConfirm.moreStepIsWaiting")
+							: t(h, "agentConfirm.moreMoreStepsAre", { more: request.more }),
+					),
 		),
 		h.div
 			.attrs(sx(styles.footer))
@@ -465,9 +544,15 @@ const Content = <M>(
 				options.timeLeft !== undefined &&
 					h.p
 						.attrs(sx(styles.expires))
-						.children(t(h, "agentConfirm.deniedInMinutesandsecondsWithout", { minutesAndSeconds: minutesAndSeconds(options.timeLeft) })),
+						.children(
+							t(h, "agentConfirm.deniedInMinutesandsecondsWithout", {
+								minutesAndSeconds: minutesAndSeconds(options.timeLeft),
+							}),
+						),
 				(on === undefined ? deny : deny.on("click", on.deny)).children(t(h, "agentConfirm.deny")),
-				(on === undefined ? allow : allow.on("click", on.allow)).children(t(h, "agentConfirm.allow")),
+				(on === undefined ? allow : allow.on("click", on.allow)).children(
+					t(h, "agentConfirm.allow"),
+				),
 			),
 	]
 }

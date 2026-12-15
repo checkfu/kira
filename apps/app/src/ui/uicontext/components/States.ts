@@ -44,15 +44,34 @@ const styles = stylex.create({
 	warning: {},
 	info: {},
 	neutral: { backgroundColor: color.raised, boxShadow: "none" },
-	mark: { flexShrink: 0, width: 8, height: 8, marginTop: "calc((1.5em - 8px) / 2)", borderRadius: corner.pill },
+	mark: {
+		flexShrink: 0,
+		width: 8,
+		height: 8,
+		marginTop: "calc((1.5em - 8px) / 2)",
+		borderRadius: corner.pill,
+	},
 	markDanger: { backgroundColor: color.danger },
 	markWarning: { backgroundColor: color.warning },
 	markInfo: { backgroundColor: color.info },
 	markNeutral: { backgroundColor: color.muted },
-	text: { display: "flex", flexDirection: "column", gap: space.xxs, flexGrow: 1, flexBasis: "14rem", minWidth: 0 },
+	text: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xxs,
+		flexGrow: 1,
+		flexBasis: "14rem",
+		minWidth: 0,
+	},
 	sentence: { margin: 0, fontWeight: weight.medium },
 	nextStep: { margin: 0, color: color.muted },
-	actions: { display: "flex", alignItems: "center", gap: space.sm, flexShrink: 0, marginInlineStart: "auto" },
+	actions: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		flexShrink: 0,
+		marginInlineStart: "auto",
+	},
 	link: { textDecoration: "none" },
 })
 
@@ -105,7 +124,8 @@ const ErrorBannerAgent = Agent.contract({
 	component: "ErrorBanner",
 	message: ErrorBannerMessage,
 	id: (props: ErrorBannerProps) => props.agentId ?? "error-banner",
-	label: (_model: null, props) => (props.rejection === null ? "No error" : `Error: ${props.rejection}`),
+	label: (_model: null, props) =>
+		props.rejection === null ? "No error" : `Error: ${props.rejection}`,
 	snapshot: {
 		schema: Schema.Struct({
 			rejection: Schema.NullOr(Schema.String),

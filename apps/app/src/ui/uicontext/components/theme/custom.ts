@@ -14,7 +14,10 @@ import { Schema } from "effect"
 // text on it and its pressed step, unless the theme sets them too. Native reads six-digit hex colors.
 
 /** A color for both schemes, or one value for both. */
-export const ColorValue = /* @__PURE__ */ Schema.Union([Schema.String, Schema.Struct({ light: Schema.String, dark: Schema.String })])
+export const ColorValue = /* @__PURE__ */ Schema.Union([
+	Schema.String,
+	Schema.Struct({ light: Schema.String, dark: Schema.String }),
+])
 export type ColorValue = typeof ColorValue.Type
 
 const Colors = /* @__PURE__ */ Schema.Record(Schema.String, ColorValue)
@@ -68,7 +71,8 @@ export const defineTheme = <const T extends ThemeOptions>(theme: T): T => theme
 const HEX = /^#[0-9a-f]{6}$/iu
 
 /** Both schemes' values of a color. */
-export const pairOf = (value: ColorValue): { readonly light: string; readonly dark: string } => (typeof value === "string" ? { light: value, dark: value } : value)
+export const pairOf = (value: ColorValue): { readonly light: string; readonly dark: string } =>
+	typeof value === "string" ? { light: value, dark: value } : value
 
 const rgb = (hex: string): readonly [number, number, number] => {
 	const n = Number.parseInt(hex.slice(1, 7), 16)
@@ -86,10 +90,18 @@ const ratio = (a: string, b: string) => {
 	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
 	return (hi + 0.05) / (lo + 0.05)
 }
-const darker = (hex: string, amount: number) => `#${rgb(hex).map((c) => Math.round(c * (1 - amount)).toString(16).padStart(2, "0")).join("")}`
+const darker = (hex: string, amount: number) =>
+	`#${rgb(hex)
+		.map((c) =>
+			Math.round(c * (1 - amount))
+				.toString(16)
+				.padStart(2, "0"),
+		)
+		.join("")}`
 
 /** White or near-black (the default text), whichever reads better on a hex `background`. */
-export const inkOn = (background: string): string => (ratio("#ffffff", background) >= ratio("#18181b", background) ? "#ffffff" : "#18181b")
+export const inkOn = (background: string): string =>
+	ratio("#ffffff", background) >= ratio("#18181b", background) ? "#ffffff" : "#18181b"
 
 /**
  * The color roles a theme's accent sets: the accent, its text (picked for contrast when left out),
@@ -100,18 +112,27 @@ export const accentRoles = (theme: ThemeOptions): Readonly<Record<string, ColorV
 	if (theme.accent === undefined) return {}
 	const accent = pairOf(theme.accent)
 	const measurable = HEX.test(accent.light) && HEX.test(accent.dark)
-	const fg = theme.accentFg ?? (measurable ? { light: inkOn(accent.light), dark: inkOn(accent.dark) } : undefined)
+	const fg =
+		theme.accentFg ??
+		(measurable ? { light: inkOn(accent.light), dark: inkOn(accent.dark) } : undefined)
 	return {
 		accent: theme.accent,
 		focusRing: theme.focusRing ?? theme.accent,
 		brand: theme.accent,
 		...(fg === undefined ? {} : { accentFg: fg, brandFg: fg }),
-		...(measurable ? { accentDeep: { light: darker(accent.light, 0.2), dark: darker(accent.dark, 0.1) } } : {}),
+		...(measurable
+			? { accentDeep: { light: darker(accent.light, 0.2), dark: darker(accent.dark, 0.1) } }
+			: {}),
 	}
 }
 
 /** The signal roles the accent sets: `accent` and the text on it. */
 export const accentSignals = (theme: ThemeOptions): Readonly<Record<string, ColorValue>> => {
 	const roles = accentRoles(theme)
-	return roles["accent"] === undefined ? {} : { accent: roles["accent"], ...(roles["accentFg"] === undefined ? {} : { onAccent: roles["accentFg"] }) }
+	return roles["accent"] === undefined
+		? {}
+		: {
+				accent: roles["accent"],
+				...(roles["accentFg"] === undefined ? {} : { onAccent: roles["accentFg"] }),
+			}
 }

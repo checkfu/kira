@@ -46,19 +46,34 @@ export type ToolCall = typeof ToolCall.Type
 
 // Each tool's mark on a 16-pixel grid with a 1.4 stroke.
 const toolPaths: ReadonlyMap<string, string> = new Map([
-	["web", "M8 2.25a5.75 5.75 0 1 0 0 11.5 5.75 5.75 0 0 0 0-11.5z M2.5 8h11 M8 2.25c1.6 1.6 2.4 3.5 2.4 5.75S9.6 12.15 8 13.75C6.4 12.15 5.6 10.25 5.6 8S6.4 3.85 8 2.25z"],
+	[
+		"web",
+		"M8 2.25a5.75 5.75 0 1 0 0 11.5 5.75 5.75 0 0 0 0-11.5z M2.5 8h11 M8 2.25c1.6 1.6 2.4 3.5 2.4 5.75S9.6 12.15 8 13.75C6.4 12.15 5.6 10.25 5.6 8S6.4 3.85 8 2.25z",
+	],
 	["search", "M7 2.75a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5z M10.1 10.1l3.15 3.15"],
 	["read", "M4 1.75h5.5l2.75 2.75v9.75H4z M9.5 1.75V4.5h2.75 M6 8h4 M6 10.5h4"],
 	["code", "M5.5 4.5 2 8l3.5 3.5 M10.5 4.5 14 8l-3.5 3.5"],
 	["files", "M2 4.25a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"],
 	["calendar", "M2.75 3.75h10.5v9.5H2.75z M2.75 6.75h10.5 M5.5 2v3 M10.5 2v3"],
 	["mail", "M2.25 3.75h11.5v8.5H2.25z M2.5 4.25 8 8.5l5.5-4.25"],
-	["data", "M8 2.25c3 0 5.25.9 5.25 2s-2.25 2-5.25 2-5.25-.9-5.25-2 2.25-2 5.25-2z M2.75 4.25v7.5c0 1.1 2.25 2 5.25 2s5.25-.9 5.25-2v-7.5 M2.75 8c0 1.1 2.25 2 5.25 2s5.25-.9 5.25-2"],
+	[
+		"data",
+		"M8 2.25c3 0 5.25.9 5.25 2s-2.25 2-5.25 2-5.25-.9-5.25-2 2.25-2 5.25-2z M2.75 4.25v7.5c0 1.1 2.25 2 5.25 2s5.25-.9 5.25-2v-7.5 M2.75 8c0 1.1 2.25 2 5.25 2s5.25-.9 5.25-2",
+	],
 ])
-const TOOL = "M9.75 2.5a3 3 0 0 0-2.9 3.8L2.5 10.65a1.3 1.3 0 0 0 1.85 1.85L8.7 8.15a3 3 0 0 0 3.8-2.9l-1.5 1.5-1.75-.5-.5-1.75z"
+const TOOL =
+	"M9.75 2.5a3 3 0 0 0-2.9 3.8L2.5 10.65a1.3 1.3 0 0 0 1.85 1.85L8.7 8.15a3 3 0 0 0 3.8-2.9l-1.5 1.5-1.75-.5-.5-1.75z"
 
 const styles = stylex.create({
-	list: { display: "flex", flexDirection: "column", gap: space.sm, margin: 0, padding: 0, listStyle: "none", minWidth: 0 },
+	list: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.sm,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+		minWidth: 0,
+	},
 	call: {
 		minWidth: 0,
 		borderRadius: corner.card,
@@ -79,7 +94,10 @@ const styles = stylex.create({
 		"::-webkit-details-marker": { display: "none" },
 		cursor: "pointer",
 		fontSize: font.sm,
-		backgroundColor: { default: "transparent", "@media (hover: hover)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover)": { default: "transparent", ":hover": color.hover },
+		},
 		transitionProperty: "background-color",
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.ease,
@@ -98,7 +116,14 @@ const styles = stylex.create({
 		backgroundColor: color.raised,
 		color: color.muted,
 	},
-	title: { flexGrow: 1, minWidth: 0, color: color.fg, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	title: {
+		flexGrow: 1,
+		minWidth: 0,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	// a running call: grey words with a sweep of light passing through them
 	running: {
 		color: "transparent",
@@ -106,7 +131,10 @@ const styles = stylex.create({
 		backgroundSize: "250% 100%",
 		backgroundClip: "text",
 		animationName: {
-			default: stylex.keyframes({ "0%": { backgroundPosition: "100% 0" }, "100%": { backgroundPosition: "0% 0" } }),
+			default: stylex.keyframes({
+				"0%": { backgroundPosition: "100% 0" },
+				"100%": { backgroundPosition: "0% 0" },
+			}),
 			"@media (prefers-reduced-motion: reduce)": "none",
 		},
 		animationDuration: "1.8s",
@@ -114,7 +142,13 @@ const styles = stylex.create({
 		animationIterationCount: "infinite",
 	},
 	failed: { color: color.danger },
-	meta: { flexShrink: 0, color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+	meta: {
+		flexShrink: 0,
+		color: color.faint,
+		fontSize: font.xs,
+		fontVariantNumeric: "tabular-nums",
+		whiteSpace: "nowrap",
+	},
 	chevron: {
 		flexShrink: 0,
 		width: 12,
@@ -136,8 +170,22 @@ const styles = stylex.create({
 		borderTopStyle: "solid",
 		borderTopColor: color.line,
 	},
-	sources: { display: "flex", flexDirection: "column", margin: 0, padding: 0, paddingTop: space.xs, listStyle: "none" },
-	source: { display: "flex", alignItems: "center", gap: space.md, minWidth: 0, minHeight: 32, fontSize: font.sm },
+	sources: {
+		display: "flex",
+		flexDirection: "column",
+		margin: 0,
+		padding: 0,
+		paddingTop: space.xs,
+		listStyle: "none",
+	},
+	source: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.md,
+		minWidth: 0,
+		minHeight: 32,
+		fontSize: font.sm,
+	},
 	favicon: {
 		display: "grid",
 		placeItems: "center",
@@ -163,8 +211,22 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		borderRadius: corner.tag,
 	},
-	host: { flexShrink: 0, maxWidth: "40%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: color.faint, fontSize: font.xs },
-	payloadHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: space.md, minHeight: 28 },
+	host: {
+		flexShrink: 0,
+		maxWidth: "40%",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.faint,
+		fontSize: font.xs,
+	},
+	payloadHead: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: space.md,
+		minHeight: 28,
+	},
 	label: { fontSize: font.xs, fontWeight: 500, color: color.muted },
 	code: {
 		margin: 0,
@@ -180,7 +242,14 @@ const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 	},
-	error: { margin: 0, paddingInline: space.md, paddingBottom: space.md, fontSize: font.sm, color: color.danger, overflowWrap: "anywhere" },
+	error: {
+		margin: 0,
+		paddingInline: space.md,
+		paddingBottom: space.md,
+		fontSize: font.sm,
+		color: color.danger,
+		overflowWrap: "anywhere",
+	},
 	// several finished calls under one quiet line
 	group: { minWidth: 0 },
 	groupSummary: {
@@ -213,13 +282,29 @@ const styles = stylex.create({
 })
 
 const icon = <M>(h: Html.H<M>, d: string, style: Style, size = 14) =>
-	h.svg.attrs({ viewBox: "0 0 16 16", width: String(size), height: String(size), fill: "none", "aria-hidden": "true", ...sx(style) }).children(
-		h.path.attrs({ d, stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round" }),
-	)
+	h.svg
+		.attrs({
+			viewBox: "0 0 16 16",
+			width: String(size),
+			height: String(size),
+			fill: "none",
+			"aria-hidden": "true",
+			...sx(style),
+		})
+		.children(
+			h.path.attrs({
+				d,
+				stroke: "currentColor",
+				"stroke-width": "1.4",
+				"stroke-linecap": "round",
+				"stroke-linejoin": "round",
+			}),
+		)
 
 /** "8 sources": what a call shows at its end, from its own words or its sources. */
 export const callSummary = (call: Pick<ToolCall, "summary" | "sources">) =>
-	call.summary ?? ((call.sources ?? []).length > 0 ? formatCount(call.sources!.length, "source") : undefined)
+	call.summary ??
+	((call.sources ?? []).length > 0 ? formatCount(call.sources!.length, "source") : undefined)
 
 /** The host a source lives on, for its line: "docs.example.dev". */
 export const hostOf = (citation: Citation) => {
@@ -231,59 +316,105 @@ export const hostOf = (citation: Citation) => {
 const running = (call: ToolCall) => call.status === "running" || call.status === "queued"
 
 /** What a call says right now: present tense while it runs, past tense after. */
-export const callLabel = (call: ToolCall) => (running(call) ? (call.active ?? call.title) : call.title)
+export const callLabel = (call: ToolCall) =>
+	running(call) ? (call.active ?? call.title) : call.title
 
 const Payload = <M>(h: Html.H<M>, key: string, label: string, value: string) => [
-	h.div.attrs(sx(styles.payloadHead)).children(
-		h.span.attrs(sx(styles.label)).children(label),
-		CopyButton(h, { key, props: { value, label: "Copy", accessibleName: `Copy ${label.toLowerCase()}` } }),
-	),
+	h.div
+		.attrs(sx(styles.payloadHead))
+		.children(
+			h.span.attrs(sx(styles.label)).children(label),
+			CopyButton(h, {
+				key,
+				props: { value, label: "Copy", accessibleName: `Copy ${label.toLowerCase()}` },
+			}),
+		),
 	h.pre.attrs(sx(styles.code)).children(value),
 ]
 
 /** A source the call read: its first letter, title as a link, and host. */
 const SourceRow = <M>(h: Html.H<M>, citation: Citation) => {
 	const host = hostOf(citation)
-	return h.li.key(citation.id).attrs(sx(styles.source)).children(
-		h.span.attrs({ "aria-hidden": "true", ...sx(styles.favicon) }).children((host ?? citation.title).slice(0, 1)),
-		citation.href === undefined || citation.unavailable === true
-			? h.span.attrs(sx(styles.sourceTitle)).children(citation.title)
-			: h.a.attrs({ href: citation.href, target: "_blank", rel: "noopener noreferrer", ...sx(styles.sourceTitle) }).children(citation.title),
-		host !== undefined && h.span.attrs(sx(styles.host)).children(host),
-	)
+	return h.li
+		.key(citation.id)
+		.attrs(sx(styles.source))
+		.children(
+			h.span
+				.attrs({ "aria-hidden": "true", ...sx(styles.favicon) })
+				.children((host ?? citation.title).slice(0, 1)),
+			citation.href === undefined || citation.unavailable === true
+				? h.span.attrs(sx(styles.sourceTitle)).children(citation.title)
+				: h.a
+						.attrs({
+							href: citation.href,
+							target: "_blank",
+							rel: "noopener noreferrer",
+							...sx(styles.sourceTitle),
+						})
+						.children(citation.title),
+			host !== undefined && h.span.attrs(sx(styles.host)).children(host),
+		)
 }
 
 /** One call as a row; opening it shows what it read, or its input and result. */
-export const ToolCallRow = <M>(h: Html.H<M>, call: ToolCall, options: { readonly key?: string } = {}) => {
+export const ToolCallRow = <M>(
+	h: Html.H<M>,
+	call: ToolCall,
+	options: { readonly key?: string } = {},
+) => {
 	const live = running(call)
 	const sources = call.sources ?? []
-	const opens = !live && (sources.length > 0 || call.input !== undefined || call.result !== undefined)
+	const opens =
+		!live && (sources.length > 0 || call.input !== undefined || call.result !== undefined)
 	const meta = live ? undefined : callSummary(call)
 	const prefix = `${options.key ?? "tool"}:${call.id}`
 	const head = [
 		h.span.attrs(sx(styles.mark)).children(icon(h, toolPaths.get(call.tool ?? "") ?? TOOL, null)),
 		h.span
-			.attrs({ "aria-live": live ? "polite" : undefined, ...sx(styles.title, live && styles.running, call.status === "failed" && styles.failed) })
+			.attrs({
+				"aria-live": live ? "polite" : undefined,
+				...sx(styles.title, live && styles.running, call.status === "failed" && styles.failed),
+			})
 			.children(callLabel(call)),
 		meta !== undefined && h.span.attrs(sx(styles.meta)).children(meta),
-		call.duration !== undefined && meta === undefined && !live && h.span.attrs(sx(styles.meta)).children(call.duration),
+		call.duration !== undefined &&
+			meta === undefined &&
+			!live &&
+			h.span.attrs(sx(styles.meta)).children(call.duration),
 	]
-	const error = call.error !== undefined && call.error.trim() !== "" && h.p.attrs({ role: "alert", ...sx(styles.error) }).children(call.error)
+	const error =
+		call.error !== undefined &&
+		call.error.trim() !== "" &&
+		h.p.attrs({ role: "alert", ...sx(styles.error) }).children(call.error)
 	if (!opens) {
-		return h.div.key(call.id).attrs({ "aria-busy": live ? "true" : undefined, ...sx(styles.call) }).children(
-			h.div.attrs(sx(styles.summary, styles.still)).children(...head),
+		return h.div
+			.key(call.id)
+			.attrs({ "aria-busy": live ? "true" : undefined, ...sx(styles.call) })
+			.children(h.div.attrs(sx(styles.summary, styles.still)).children(...head), error)
+	}
+	return h.details
+		.key(call.id)
+		.attrs(sx(styles.call, stylex.defaultMarker()))
+		.children(
+			h.summary
+				.attrs(sx(styles.summary))
+				.children(...head, icon(h, "M4 6l4 4 4-4", styles.chevron, 12)),
+			h.div
+				.attrs(sx(styles.body))
+				.children(
+					sources.length > 0 &&
+						h.ul
+							.attrs({ "aria-label": "Sources", ...sx(styles.sources) })
+							.children(...sources.map((s) => SourceRow(h, s))),
+					sources.length === 0 &&
+						call.input !== undefined &&
+						Payload(h, `${prefix}:input`, call.inputLabel ?? "Input", call.input),
+					sources.length === 0 &&
+						call.result !== undefined &&
+						Payload(h, `${prefix}:result`, call.resultLabel ?? "Result", call.result),
+				),
 			error,
 		)
-	}
-	return h.details.key(call.id).attrs(sx(styles.call, stylex.defaultMarker())).children(
-		h.summary.attrs(sx(styles.summary)).children(...head, icon(h, "M4 6l4 4 4-4", styles.chevron, 12)),
-		h.div.attrs(sx(styles.body)).children(
-			sources.length > 0 && h.ul.attrs({ "aria-label": "Sources", ...sx(styles.sources) }).children(...sources.map((s) => SourceRow(h, s))),
-			sources.length === 0 && call.input !== undefined && Payload(h, `${prefix}:input`, call.inputLabel ?? "Input", call.input),
-			sources.length === 0 && call.result !== undefined && Payload(h, `${prefix}:result`, call.resultLabel ?? "Result", call.result),
-		),
-		error,
-	)
 }
 
 /**
@@ -302,17 +433,27 @@ export const ToolCalls = <M>(
 ) => {
 	const { calls } = options
 	const label = options.label ?? "Tool calls"
-	const rows = h.ul.attrs({ "aria-label": label, ...sx(styles.list) }).children(
-		...calls.map((call) => h.li.key(call.id).children(ToolCallRow(h, call, options.key === undefined ? {} : { key: options.key }))),
-	)
+	const rows = h.ul
+		.attrs({ "aria-label": label, ...sx(styles.list) })
+		.children(
+			...calls.map((call) =>
+				h.li
+					.key(call.id)
+					.children(ToolCallRow(h, call, options.key === undefined ? {} : { key: options.key })),
+			),
+		)
 	if (calls.length < 2 || calls.some(running)) return rows
 	const found = new Set(calls.flatMap((c) => (c.sources ?? []).map((s) => s.href ?? s.id))).size
-	return h.details.attrs(sx(styles.group, stylex.defaultMarker())).children(
-		h.summary.attrs(sx(styles.groupSummary)).children(
-			formatCount(calls.length, "tool call"),
-			found > 0 && ` · ${formatCount(found, "source")}`,
-			icon(h, "M6 4l4 4-4 4", styles.groupChevron, 12),
-		),
-		h.div.attrs(sx(styles.groupBody)).children(rows),
-	)
+	return h.details
+		.attrs(sx(styles.group, stylex.defaultMarker()))
+		.children(
+			h.summary
+				.attrs(sx(styles.groupSummary))
+				.children(
+					formatCount(calls.length, "tool call"),
+					found > 0 && ` · ${formatCount(found, "source")}`,
+					icon(h, "M6 4l4 4-4 4", styles.groupChevron, 12),
+				),
+			h.div.attrs(sx(styles.groupBody)).children(rows),
+		)
 }

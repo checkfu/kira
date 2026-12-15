@@ -9,7 +9,10 @@ import type { Item, Value } from "./Record.ts"
 export const MAX_DEPTH = 5
 
 /** The record `item` sits under, from its parent field: a relation's first id, or a plain id. */
-export const parentOf = (item: { readonly values: Readonly<Record<string, Value>> }, key: string): string | null => {
+export const parentOf = (
+	item: { readonly values: Readonly<Record<string, Value>> },
+	key: string,
+): string | null => {
 	const value = item.values[key]
 	const id = Array.isArray(value) ? value[0] : value
 	return typeof id === "string" && id !== "" ? id : null
@@ -49,7 +52,13 @@ export const nestRecords = <I extends Pick<Item, "id" | "values">>(
 		placed.add(item.id)
 		const children = (under.get(item.id) ?? []).filter((c) => !placed.has(c.id))
 		const closed = folded.includes(item.id)
-		if (shown) out.push({ item, depth: Math.min(depth, MAX_DEPTH), children: children.length, folded: closed })
+		if (shown)
+			out.push({
+				item,
+				depth: Math.min(depth, MAX_DEPTH),
+				children: children.length,
+				folded: closed,
+			})
 		for (const child of children) place(child, depth + 1, shown && !closed)
 	}
 	for (const item of top) place(item, 0, true)
@@ -59,11 +68,18 @@ export const nestRecords = <I extends Pick<Item, "id" | "values">>(
 }
 
 /** The records right under `id`. */
-export const childrenOf = <I extends Pick<Item, "id" | "values">>(items: ReadonlyArray<I>, key: string, id: string): ReadonlyArray<I> =>
-	items.filter((i) => i.id !== id && parentOf(i, key) === id)
+export const childrenOf = <I extends Pick<Item, "id" | "values">>(
+	items: ReadonlyArray<I>,
+	key: string,
+	id: string,
+): ReadonlyArray<I> => items.filter((i) => i.id !== id && parentOf(i, key) === id)
 
 /** Every record under `id`, at any depth, each once. */
-export const descendantsOf = (items: ReadonlyArray<Pick<Item, "id" | "values">>, key: string, id: string): ReadonlyArray<string> => {
+export const descendantsOf = (
+	items: ReadonlyArray<Pick<Item, "id" | "values">>,
+	key: string,
+	id: string,
+): ReadonlyArray<string> => {
 	const seen = new Set([id])
 	const out: Array<string> = []
 	for (let at = 0, queue = [id]; at < queue.length; at++) {
@@ -78,10 +94,14 @@ export const descendantsOf = (items: ReadonlyArray<Pick<Item, "id" | "values">>,
 }
 
 /** The records above `id`, nearest first: its parent, its parent's parent. */
-export const ancestorsOf = (items: ReadonlyArray<Pick<Item, "id" | "values">>, key: string, id: string): ReadonlyArray<string> => {
+export const ancestorsOf = (
+	items: ReadonlyArray<Pick<Item, "id" | "values">>,
+	key: string,
+	id: string,
+): ReadonlyArray<string> => {
 	const byId = new Map(items.map((i) => [i.id, i]))
 	const out: Array<string> = []
-	for (let at = byId.get(id); at !== undefined; ) {
+	for (let at = byId.get(id); at !== undefined;) {
 		const parent = parentOf(at, key)
 		if (parent === null || parent === id || out.includes(parent) || !byId.has(parent)) break
 		out.push(parent)
@@ -94,11 +114,24 @@ export const ancestorsOf = (items: ReadonlyArray<Pick<Item, "id" | "values">>, k
  * Why `child` can't go under `parent`, or null when it can: not under itself or a record under it,
  * and not so deep that it or its rows pass `MAX_DEPTH`. A null parent (back to the top) always can.
  */
-export const nestRefusal = (items: ReadonlyArray<Pick<Item, "id" | "values">>, key: string, child: string, parent: string | null): string | null => {
+export const nestRefusal = (
+	items: ReadonlyArray<Pick<Item, "id" | "values">>,
+	key: string,
+	child: string,
+	parent: string | null,
+): string | null => {
 	if (parent === null) return null
 	if (parent === child) return "A record can’t sit under itself."
 	const below = descendantsOf(items, key, child)
 	if (below.includes(parent)) return "That record already sits under this one."
-	const height = (id: string): number => Math.max(0, ...childrenOf(items, key, id).filter((c) => below.includes(c.id)).map((c) => 1 + height(c.id)))
-	return ancestorsOf(items, key, parent).length + 1 + height(child) > MAX_DEPTH ? `Sub-items go ${MAX_DEPTH} levels deep at most.` : null
+	const height = (id: string): number =>
+		Math.max(
+			0,
+			...childrenOf(items, key, id)
+				.filter((c) => below.includes(c.id))
+				.map((c) => 1 + height(c.id)),
+		)
+	return ancestorsOf(items, key, parent).length + 1 + height(child) > MAX_DEPTH
+		? `Sub-items go ${MAX_DEPTH} levels deep at most.`
+		: null
 }

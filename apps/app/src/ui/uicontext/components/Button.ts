@@ -3,7 +3,20 @@ import * as stylex from "@stylexjs/stylex"
 import { type Style, sx } from "./Sx.ts"
 import { labelCell } from "./Truncated.ts"
 import { buttonPrimary, buttonTone } from "./button.stylex.ts"
-import { color, corner, density, elevation, font, leading, motion, space, stroke, tracking, weight, state } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	leading,
+	motion,
+	space,
+	stroke,
+	tracking,
+	weight,
+	state,
+} from "./tokens.stylex.ts"
 import type { Emphasis, Size, Tone } from "./variants.ts"
 
 // Button: a native <button>, so it's focusable, keyboard-operable and takes part in forms with no
@@ -44,44 +57,85 @@ const styles = stylex.create({
 		outlineOffset: stroke.focusGap,
 	},
 	// a finger needs 40px, whatever the size under a pointer
-	sm: { height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control }, paddingInline: space.md, gap: space.xs, fontSize: font.sm },
+	sm: {
+		height: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
+		paddingInline: space.md,
+		gap: space.xs,
+		fontSize: font.sm,
+	},
 	md: { height: density.control, paddingInline: space.lg, fontSize: font.sm },
-	lg: { height: { default: `calc(${density.control} + 8px)`, "@media (pointer: coarse)": 44 }, paddingInline: space.xl, borderRadius: `calc(${corner.control} + 4px)`, fontSize: font.base },
+	lg: {
+		height: { default: `calc(${density.control} + 8px)`, "@media (pointer: coarse)": 44 },
+		paddingInline: space.xl,
+		borderRadius: `calc(${corner.control} + 4px)`,
+		fontSize: font.base,
+	},
 	iconOnly: { paddingInline: 0, aspectRatio: "1" },
 	// emphasis × tone: the tone sets one custom property, the emphasis decides how it's used
 	solid: {
 		backgroundColor: {
 			default: buttonTone.tone,
-			":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": `color-mix(in srgb, ${buttonTone.tone} 88%, black)` },
+			":hover:not(:disabled)": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": `color-mix(in srgb, ${buttonTone.tone} 88%, black)`,
+			},
 		},
 		color: buttonTone.onTone,
 	},
 	soft: {
 		backgroundColor: {
 			default: `color-mix(in srgb, ${buttonTone.tone} 14%, ${color.panel})`,
-			":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": `color-mix(in srgb, ${buttonTone.tone} 22%, ${color.panel})` },
+			":hover:not(:disabled)": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": `color-mix(in srgb, ${buttonTone.tone} 22%, ${color.panel})`,
+			},
 		},
 		// on its own tint the tone needs a step toward the ink to stay readable (4.5:1)
 		color: `color-mix(in srgb, ${buttonTone.toneText} 80%, ${color.fg})`,
 	},
 	outline: {
-		backgroundColor: { default: "transparent", ":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover:not(:disabled)": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.hover,
+			},
+		},
 		borderColor: `color-mix(in srgb, ${buttonTone.tone} 55%, ${color.lineStrong})`,
 		color: buttonTone.toneText,
 	},
 	// a hairline and a soft drop on the panel, rather than a dark outline
 	neutralOutline: {
 		borderColor: color.lineStrong,
-		backgroundColor: { default: color.panel, ":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover:not(:disabled)": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.hover,
+			},
+		},
 		boxShadow: elevation.control,
 	},
 	ghost: {
-		backgroundColor: { default: "transparent", ":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover:not(:disabled)": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.hover,
+			},
+		},
 		color: buttonTone.toneText,
 	},
 })
 
-const neutralTone = stylex.createTheme(buttonTone, { tone: color.fg, onTone: color.panel, toneText: color.fg })
+const neutralTone = stylex.createTheme(buttonTone, {
+	tone: color.fg,
+	onTone: color.panel,
+	toneText: color.fg,
+})
 const accentTone = stylex.createTheme(buttonTone, {
 	tone: color.accent,
 	onTone: color.accentFg,
@@ -102,7 +156,11 @@ const successTone = stylex.createTheme(buttonTone, {
 	onTone: color.accentFg,
 	toneText: color.success,
 })
-const infoTone = stylex.createTheme(buttonTone, { tone: color.info, onTone: color.accentFg, toneText: color.info })
+const infoTone = stylex.createTheme(buttonTone, {
+	tone: color.info,
+	onTone: color.accentFg,
+	toneText: color.info,
+})
 
 // the app's primary tone if it set one, or the accent where the button is drawn
 const primary = stylex.create({
@@ -127,7 +185,11 @@ const tones = {
  * Primary actions in ink (text color on paper, paper on ink) instead of the accent: set it on the
  * app's root (`sx(inkPrimary)`) when color stands for status or identity. A subtree may set it too.
  */
-export const inkPrimary = stylex.createTheme(buttonPrimary, { tone: color.fg, onTone: color.panel, toneText: color.fg })
+export const inkPrimary = stylex.createTheme(buttonPrimary, {
+	tone: color.fg,
+	onTone: color.panel,
+	toneText: color.fg,
+})
 
 export interface ButtonOptions {
 	/** Height, padding and text size; `md` by default. */
@@ -153,7 +215,7 @@ export const buttonStyle = (options: ButtonOptions = {}): ReadonlyArray<Style> =
 		styles[options.size ?? "md"],
 		tones[tone],
 		styles[emphasis],
-		(emphasis === "outline" && tone === "neutral") && styles.neutralOutline,
+		emphasis === "outline" && tone === "neutral" && styles.neutralOutline,
 		options.iconOnly && styles.iconOnly,
 		options.style,
 	]
@@ -168,13 +230,26 @@ export const Button = <M>(h: Html.H<M>, options: ButtonOptions = {}) =>
  *
  *   ButtonLink(h, "/settings", { emphasis: "ghost" }).children("Settings")
  */
-export const ButtonLink = <M>(h: Html.H<M>, href: string, options: Omit<ButtonOptions, "type"> = {}) =>
-	labelCell(h.a.attrs({ href, ...sx(...buttonStyle(options)) }))
+export const ButtonLink = <M>(
+	h: Html.H<M>,
+	href: string,
+	options: Omit<ButtonOptions, "type"> = {},
+) => labelCell(h.a.attrs({ href, ...sx(...buttonStyle(options)) }))
 
 const labelStyles = stylex.create({
 	// both labels share one cell, so the button is as wide as the wider of the two
-	stack: { display: "inline-grid", gridTemplateColumns: "minmax(0, max-content)", minInlineSize: 0 },
-	label: { gridRow: "1", gridColumn: "1", textAlign: "center", overflow: "hidden", textOverflow: "ellipsis" },
+	stack: {
+		display: "inline-grid",
+		gridTemplateColumns: "minmax(0, max-content)",
+		minInlineSize: 0,
+	},
+	label: {
+		gridRow: "1",
+		gridColumn: "1",
+		textAlign: "center",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+	},
 	hidden: { visibility: "hidden" },
 })
 
@@ -185,8 +260,25 @@ const labelStyles = stylex.create({
  *
  *   Button(h, { tone: "primary" }).disabled(saving).children(ButtonLabel(h, saving, "Save", "Saving…"))
  */
-export const ButtonLabel = <M>(h: Pick<Html.H<M>, "span">, busy: boolean, label: string, busyLabel: string) =>
-	h.span.attrs(sx(labelStyles.stack)).children(
-		h.span.attrs({ "aria-hidden": busy ? "true" : undefined, ...sx(labelStyles.label, busy && labelStyles.hidden) }).children(label),
-		h.span.attrs({ "aria-hidden": busy ? undefined : "true", ...sx(labelStyles.label, !busy && labelStyles.hidden) }).children(busyLabel),
-	)
+export const ButtonLabel = <M>(
+	h: Pick<Html.H<M>, "span">,
+	busy: boolean,
+	label: string,
+	busyLabel: string,
+) =>
+	h.span
+		.attrs(sx(labelStyles.stack))
+		.children(
+			h.span
+				.attrs({
+					"aria-hidden": busy ? "true" : undefined,
+					...sx(labelStyles.label, busy && labelStyles.hidden),
+				})
+				.children(label),
+			h.span
+				.attrs({
+					"aria-hidden": busy ? undefined : "true",
+					...sx(labelStyles.label, !busy && labelStyles.hidden),
+				})
+				.children(busyLabel),
+		)

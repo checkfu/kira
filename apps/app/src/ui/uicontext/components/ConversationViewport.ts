@@ -53,7 +53,10 @@ const styles = stylex.create({
 		borderRadius: corner.pill,
 		backgroundColor: { default: color.overlay, ":hover": color.raised },
 		boxShadow: elevation.raised,
-		animationName: { default: stylex.keyframes({ from: { opacity: 0, transform: "translateY(4px) scale(0.97)" } }), "@media (prefers-reduced-motion: reduce)": stylex.keyframes({ from: { opacity: 0 } }) },
+		animationName: {
+			default: stylex.keyframes({ from: { opacity: 0, transform: "translateY(4px) scale(0.97)" } }),
+			"@media (prefers-reduced-motion: reduce)": stylex.keyframes({ from: { opacity: 0 } }),
+		},
 		animationDuration: "160ms",
 		animationTimingFunction: motion.ease,
 	},
@@ -79,7 +82,12 @@ const styles = stylex.create({
 		transitionDuration: motion.fast,
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		outlineOffset: 2,
-		animationName: { default: stylex.keyframes({ from: { opacity: 0, transform: "translateY(-4px) scale(0.97)" } }), "@media (prefers-reduced-motion: reduce)": stylex.keyframes({ from: { opacity: 0 } }) },
+		animationName: {
+			default: stylex.keyframes({
+				from: { opacity: 0, transform: "translateY(-4px) scale(0.97)" },
+			}),
+			"@media (prefers-reduced-motion: reduce)": stylex.keyframes({ from: { opacity: 0 } }),
+		},
 		animationDuration: "160ms",
 		animationTimingFunction: motion.ease,
 	},
@@ -147,7 +155,11 @@ function attachScrollport(viewport: HTMLElement, report: (state: ConversationScr
 		report(lastState)
 	}
 
-	const dispose = watchScrollport(viewport, () => sync(false), () => sync(true))
+	const dispose = watchScrollport(
+		viewport,
+		() => sync(false),
+		() => sync(true),
+	)
 	sync(false)
 	return {
 		jump: () => {
@@ -165,19 +177,26 @@ function attachScrollport(viewport: HTMLElement, report: (state: ConversationScr
  * increment `jump` on activation of the app's Jump to latest button when `canJump` is true.
  * Mounting preserves the initial scroll position. Only an explicit jump moves focus.
  */
-export const AttachConversationViewport = Mount.makeStream("ConversationViewport.Attach", { args: { jump: Schema.Number } },
-	(viewport: HTMLElement, initial, changes) => Stream.callback<ConversationScrollState>(Effect.fnUntraced(function* (queue) {
-		const observer = yield* Effect.acquireRelease(
-			Effect.sync(() => attachScrollport(viewport, (state) => Queue.offerUnsafe(queue, state))),
-			(observer) => Effect.sync(observer.dispose),
-		)
-		let lastJump = initial.jump
-		yield* Stream.runForEach(changes, ({ jump }) => Effect.sync(() => {
-			if (jump === lastJump) return
-			lastJump = jump
-			observer.jump()
-		})).pipe(Effect.forkScoped)
-	})),
+export const AttachConversationViewport = Mount.makeStream(
+	"ConversationViewport.Attach",
+	{ args: { jump: Schema.Number } },
+	(viewport: HTMLElement, initial, changes) =>
+		Stream.callback<ConversationScrollState>(
+			Effect.fnUntraced(function* (queue) {
+				const observer = yield* Effect.acquireRelease(
+					Effect.sync(() => attachScrollport(viewport, (state) => Queue.offerUnsafe(queue, state))),
+					(observer) => Effect.sync(observer.dispose),
+				)
+				let lastJump = initial.jump
+				yield* Stream.runForEach(changes, ({ jump }) =>
+					Effect.sync(() => {
+						if (jump === lastJump) return
+						lastJump = jump
+						observer.jump()
+					}),
+				).pipe(Effect.forkScoped)
+			}),
+		),
 )
 
 /** how close to the top counts as reaching it, so older messages arrive before the reader gets there */
@@ -206,11 +225,14 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		options.report(Message.FollowingChanged({ following: next }))
 	}
 
-	const unreadNode = () => (unread === undefined ? null : viewport.ownerDocument.getElementById(unread))
+	const unreadNode = () =>
+		unread === undefined ? null : viewport.ownerDocument.getElementById(unread)
 
 	const measureUnread = () => {
 		const node = unreadNode()
-		const above = node !== null && node.getBoundingClientRect().bottom < viewport.getBoundingClientRect().top + 4
+		const above =
+			node !== null &&
+			node.getBoundingClientRect().bottom < viewport.getBoundingClientRect().top + 4
 		if (above === unreadAbove) return
 		unreadAbove = above
 		options.report(Message.UnreadAboveChanged({ above }))
@@ -247,7 +269,11 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		}
 		remember()
 		measureUnread()
-		if (viewport.scrollTop < startDistance && viewport.scrollHeight !== lastStartHeight && viewport.scrollHeight > viewport.clientHeight) {
+		if (
+			viewport.scrollTop < startDistance &&
+			viewport.scrollHeight !== lastStartHeight &&
+			viewport.scrollHeight > viewport.clientHeight
+		) {
 			lastStartHeight = viewport.scrollHeight
 			options.report(Message.ReachedTop())
 		}
@@ -258,7 +284,8 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		const start = unreadNode()
 		if (!opening || start === null || viewport.clientHeight === 0) return
 		opening = false
-		const offset = start.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop
+		const offset =
+			start.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop
 		if (viewport.scrollHeight - offset > viewport.clientHeight) {
 			viewport.scrollTop = Math.max(0, offset - viewport.clientHeight / 3)
 			previousTop = viewport.scrollTop
@@ -270,7 +297,10 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 	const resized = () => {
 		// content grew or shrank above the reader: put the row they were reading back where it was
 		if (!following && anchor !== null && anchor.node.isConnected) {
-			const shift = anchor.node.getBoundingClientRect().top - viewport.getBoundingClientRect().top - anchor.offset
+			const shift =
+				anchor.node.getBoundingClientRect().top -
+				viewport.getBoundingClientRect().top -
+				anchor.offset
 			if (Math.abs(shift) > 0.5) {
 				viewport.scrollTop += shift
 				previousTop = viewport.scrollTop
@@ -335,28 +365,62 @@ export const movedBy = (previous: Asks, next: Asks): "unread" | "asked" | "sent"
 				? "sent"
 				: null
 
-const ObserveViewport = Mount.makeStream("ConversationViewport.Observe", {
-	args: { jump: Schema.Number, toUnread: Schema.Number, latest: Schema.optional(Schema.String), unread: Schema.optional(Schema.String) },
-}, (viewport: HTMLElement, initial, changes) => Stream.callback<typeof Message.Type>(Effect.fnUntraced(function* (queue) {
-	const observer = yield* Effect.acquireRelease(
-		Effect.sync(() => observeViewport(viewport, { unread: initial.unread, report: (message) => Queue.offerUnsafe(queue, message) })),
-		(observer) => Effect.sync(observer.dispose),
-	)
-	let last = initial
-	yield* Stream.runForEach(changes, (next) => Effect.sync(() => {
-		const previous = last
-		last = next
-		if (next.unread !== previous.unread) observer.setUnread(next.unread)
-		const go = movedBy(previous, next)
-		if (go === "unread") return observer.jumpToUnread()
-		if (go !== null) observer.jump(go === "asked")
-	})).pipe(Effect.forkScoped)
-})))
+const ObserveViewport = Mount.makeStream(
+	"ConversationViewport.Observe",
+	{
+		args: {
+			jump: Schema.Number,
+			toUnread: Schema.Number,
+			latest: Schema.optional(Schema.String),
+			unread: Schema.optional(Schema.String),
+		},
+	},
+	(viewport: HTMLElement, initial, changes) =>
+		Stream.callback<typeof Message.Type>(
+			Effect.fnUntraced(function* (queue) {
+				const observer = yield* Effect.acquireRelease(
+					Effect.sync(() =>
+						observeViewport(viewport, {
+							unread: initial.unread,
+							report: (message) => Queue.offerUnsafe(queue, message),
+						}),
+					),
+					(observer) => Effect.sync(observer.dispose),
+				)
+				let last = initial
+				yield* Stream.runForEach(changes, (next) =>
+					Effect.sync(() => {
+						const previous = last
+						last = next
+						if (next.unread !== previous.unread) observer.setUnread(next.unread)
+						const go = movedBy(previous, next)
+						if (go === "unread") return observer.jumpToUnread()
+						if (go !== null) observer.jump(go === "asked")
+					}),
+				).pipe(Effect.forkScoped)
+			}),
+		),
+)
 
 const ArrowIcon = <M>(h: Html.H<M>, up: boolean) =>
-	h.svg.attrs({ viewBox: "0 0 16 16", width: "14", height: "14", fill: "none", "aria-hidden": "true", ...sx(styles.icon) }).children(
-		h.path.attrs({ d: up ? "M8 13V3M3.5 7.5 8 3l4.5 4.5" : "M8 3v10M3.5 8.5 8 13l4.5-4.5", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" }),
-	)
+	h.svg
+		.attrs({
+			viewBox: "0 0 16 16",
+			width: "14",
+			height: "14",
+			fill: "none",
+			"aria-hidden": "true",
+			...sx(styles.icon),
+		})
+		.children(
+			h.path.attrs({
+				d: up ? "M8 13V3M3.5 7.5 8 3l4.5 4.5" : "M8 3v10M3.5 8.5 8 13l4.5-4.5",
+				stroke: "currentColor",
+				"stroke-width": "1.6",
+				"stroke-linecap": "round",
+				"stroke-linejoin": "round",
+			}),
+		)
 
 /** A bounded conversation region that follows new content until the reader scrolls back.
  * Place a chronological transcript in the content slot and the composer outside the viewport.
@@ -381,7 +445,12 @@ export const ConversationViewport = Html.component({
 		/** a chat's: it fills its parent, and a few messages rest at the bottom, by the composer */
 		bottom: Schema.optional(Schema.Boolean),
 	}),
-	model: Schema.Struct({ following: Schema.Boolean, jump: Schema.Number, toUnread: Schema.Number, unreadAbove: Schema.Boolean }),
+	model: Schema.Struct({
+		following: Schema.Boolean,
+		jump: Schema.Number,
+		toUnread: Schema.Number,
+		unreadAbove: Schema.Boolean,
+	}),
 	message: Message,
 	events: ConversationViewportEvents,
 	slots: ["content"],
@@ -400,21 +469,49 @@ export const ConversationViewport = Html.component({
 		const { label, maxHeight, unread, unreadLabel } = h.props
 		const bottom = h.props.bottom === true
 		return h.div.attrs(sx(styles.root, bottom && styles.fill)).children(
-			h.div.key("viewport")
-				.attrs({ role: "region", "aria-label": label, tabindex: "0", ...sx(styles.viewport, maxHeight !== undefined && styles.limit(maxHeight), bottom && styles.toEnd) })
+			h.div
+				.key("viewport")
+				.attrs({
+					role: "region",
+					"aria-label": label,
+					tabindex: "0",
+					...sx(
+						styles.viewport,
+						maxHeight !== undefined && styles.limit(maxHeight),
+						bottom && styles.toEnd,
+					),
+				})
 				// a click in the messages gives the scroller focus; a letter typed next runs no page key
 				.on("keydown", lettersStay(Message.KeptLetter()), { preventDefault: true })
-				.onMount(ObserveViewport({ jump: model.jump, toUnread: model.toUnread, latest: h.props.latest, unread }))
+				.onMount(
+					ObserveViewport({
+						jump: model.jump,
+						toUnread: model.toUnread,
+						latest: h.props.latest,
+						unread,
+					}),
+				)
 				.children(h.div.attrs(sx(styles.content, bottom && styles.end)).children(h.slots.content)),
-			unread !== undefined && model.unreadAbove && h.div.key("unread").attrs(sx(styles.actions, styles.top)).children(
-				h.button.attrs({ type: "button", ...sx(styles.unread) }).on("click", Message.ClickedJumpToUnread()).children(
-					ArrowIcon(h, true),
-					unreadLabel ?? "Jump to unread",
-				),
-			),
-			!model.following && h.div.key("actions").attrs(sx(styles.actions)).children(
-				Button(h, { style: styles.jump }).on("click", Message.ClickedJump()).children(ArrowIcon(h, false), "Jump to latest"),
-			),
+			unread !== undefined &&
+				model.unreadAbove &&
+				h.div
+					.key("unread")
+					.attrs(sx(styles.actions, styles.top))
+					.children(
+						h.button
+							.attrs({ type: "button", ...sx(styles.unread) })
+							.on("click", Message.ClickedJumpToUnread())
+							.children(ArrowIcon(h, true), unreadLabel ?? "Jump to unread"),
+					),
+			!model.following &&
+				h.div
+					.key("actions")
+					.attrs(sx(styles.actions))
+					.children(
+						Button(h, { style: styles.jump })
+							.on("click", Message.ClickedJump())
+							.children(ArrowIcon(h, false), "Jump to latest"),
+					),
 		)
 	},
 })

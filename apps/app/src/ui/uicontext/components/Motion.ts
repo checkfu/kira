@@ -5,7 +5,13 @@ import { color, motion } from "./tokens.stylex.ts"
 
 // Shared motion, so every menu and popover grows and leaves the same way.
 
-const keyed: ReadonlySet<string> = new Set(["input-change", "input-clear", "list-navigation", "escape-key", "focus-out"])
+const keyed: ReadonlySet<string> = new Set([
+	"input-change",
+	"input-clear",
+	"list-navigation",
+	"escape-key",
+	"focus-out",
+])
 
 /**
  * Whether a combobox opened or closed from the keyboard (typing, arrows, Escape, Tab away), so its
@@ -14,7 +20,10 @@ const keyed: ReadonlySet<string> = new Set(["input-change", "input-clear", "list
 export const keyedChange = (reason: string): boolean => keyed.has(reason)
 
 // a band of light crossing a box, moved by transform so the box isn't repainted every frame
-const sweep = stylex.keyframes({ from: { transform: "translateX(-100%)" }, to: { transform: "translateX(100%)" } })
+const sweep = stylex.keyframes({
+	from: { transform: "translateX(-100%)" },
+	to: { transform: "translateX(100%)" },
+})
 
 const band = {
 	content: "''",
@@ -36,7 +45,10 @@ export const motionStyles = stylex.create({
 	popup: {
 		transformOrigin: "var(--transform-origin, top left)",
 		opacity: { default: 1, ":is([data-starting-style], [data-ending-style])": 0 },
-		transform: { default: "none", ":is([data-starting-style], [data-ending-style])": `scale(${motion.pop})` },
+		transform: {
+			default: "none",
+			":is([data-starting-style], [data-ending-style])": `scale(${motion.pop})`,
+		},
 		transitionProperty: "opacity, transform",
 		transitionDuration: {
 			default: motion.enter,
@@ -51,7 +63,10 @@ export const motionStyles = stylex.create({
 	 */
 	hoverFade: {
 		transitionProperty: "background-color, border-color",
-		transitionDuration: { default: motion.hover, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "0s" } },
+		transitionDuration: {
+			default: motion.hover,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "0s" },
+		},
 		transitionTimingFunction: motion.ease,
 	},
 	/** The same for a menu or listbox item, whose highlight follows the pointer and the arrow keys. */
@@ -67,11 +82,17 @@ const bands = stylex.create({
 		position: "relative",
 		overflow: "hidden",
 		backgroundColor: color.hover,
-		"::after": { ...band, backgroundImage: `linear-gradient(90deg, transparent, ${color.selected}, transparent)` },
+		"::after": {
+			...band,
+			backgroundImage: `linear-gradient(90deg, transparent, ${color.selected}, transparent)`,
+		},
 	},
 	sheen: {
 		overflow: "hidden",
-		"::after": { ...band, backgroundImage: `linear-gradient(100deg, transparent 30%, ${tint.fgWash} 50%, transparent 70%)` },
+		"::after": {
+			...band,
+			backgroundImage: `linear-gradient(100deg, transparent 30%, ${tint.fgWash} 50%, transparent 70%)`,
+		},
 	},
 })
 

@@ -21,7 +21,11 @@ export type Outcome = typeof Outcome.Type
 
 export const pending = (request: string): Outcome => ({ _tag: "Pending", request })
 export const accepted = (request: string): Outcome => ({ _tag: "Accepted", request })
-export const refused = (request: string, reason: string): Outcome => ({ _tag: "Refused", request, reason })
+export const refused = (request: string, reason: string): Outcome => ({
+	_tag: "Refused",
+	request,
+	reason,
+})
 
 /** The answer to `request` among `outcomes`, if the app has given one. */
 export const outcomeFor = (outcomes: ReadonlyArray<Outcome> | undefined, request: string) =>
