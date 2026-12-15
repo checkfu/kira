@@ -1057,7 +1057,7 @@ export const Acts = {
 		}),
 	},
 	DocCreate: {
-		does: "Start a doc: a page of markdown. Put it in a project (by name), on an issue (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id. A marked session starts it empty, and its markdown becomes a suggestion for a person to take or leave.",
+		does: "Start a doc: a page of markdown. Put it in a project (by name), on an issue (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id. An agent its person doesn't trust starts it empty, and its markdown becomes a suggestion for a person to take or leave.",
 		input: Schema.Struct({
 			title: Title,
 			markdown: Schema.optional(Schema.String),
@@ -1067,7 +1067,7 @@ export const Acts = {
 		}),
 	},
 	DocWrite: {
-		does: "Replace a doc's whole text. `base` is the base get gave with the text you read: if the doc changed since, this is refused and nothing is overwritten. Read it again, then write. A bot writes directly only in a doc it made that no person has edited, while its session isn't marked (get says `writable`); elsewhere suggest with DocSuggest.",
+		does: "Replace a doc's whole text. `base` is the base get gave with the text you read: if the doc changed since, this is refused and nothing is overwritten. Read it again, then write. A bot writes directly only in a doc it made that no person has edited, while its person trusts it (get says `writable`); elsewhere suggest with DocSuggest.",
 		input: Schema.Struct({ doc: DocId, base: Schema.String, markdown: Schema.String }),
 	},
 	DocEditBlocks: {

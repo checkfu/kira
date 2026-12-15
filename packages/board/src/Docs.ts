@@ -272,7 +272,7 @@ const levelOf = (sql: Sql, home: string | null): number => {
 
 /** What a bot refused a direct write is told to do instead. */
 const ONLY_SUGGESTS =
-	"A bot writes a doc's text directly only in a doc its session made today that no person has edited, and never once its session is marked. Suggest the change with DocSuggest: a person takes it or leaves it."
+	"A bot writes a doc's text directly only in a doc its session made today that no person has edited, and never when its person doesn't trust it. Suggest the change with DocSuggest: a person takes it or leaves it."
 
 /** Who made a doc and when, as its first line says: a bot by its own id, not its person's. */
 const madeOf = (sql: Sql, id: string) =>
@@ -289,14 +289,18 @@ const DAY = 24 * 60 * 60_000
 export const ALL_BUILT_ON =
 	"Nothing was taken back: everything this change made has been changed or built on since, so it all stays as it is."
 
-/** Whether a writer's session is marked: a bot its person doesn't trust, or one that has read outside words. */
-export const marked = (actor: Actor): boolean => actor.kind === "agent" && actor.outside === true
+/**
+ * Whether a writer is an agent its person doesn't trust. One that is trusted is its person's, so
+ * what it has read does not change how it writes a doc: its writes are stamped outside, and can be
+ * undone from history like any edit.
+ */
+export const marked = (actor: Actor): boolean => actor.kind === "agent" && actor.untrusted === true
 
 /**
  * Whether this writer changes a doc's text directly. A person always does. A bot does only in
  * a doc of text its own session made (the bot, the same UTC day: a session ends at midnight),
- * while no person has changed that text, and never once its session is marked (its person
- * doesn't trust it, or it has read outside words): there it suggests.
+ * while no person has changed that text, and never when its person doesn't trust it: there it
+ * suggests. What a trusted agent has read does not change that.
  * A design's canvas is drawn by its own rules. The board refuses by this, and the door answers
  * `writable` by it, so the two never disagree.
  */
@@ -304,10 +308,10 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 	if (actor.kind !== "agent") {
 		return true
 	}
-	// a bot's memory is its own to write, wherever its day began; a marked session suggests there too
+	// a bot's memory is its own to write, wherever its day began; an agent not trusted suggests there
 	const memory = memoryOf(sql, id)
 	if (memory !== null) {
-		return actor.outside !== true && actor.by === memory
+		return actor.untrusted !== true && actor.by === memory
 	}
 	const kind = rows(
 		sql,
@@ -320,7 +324,7 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 	}
 	const made = madeOf(sql, id)
 	return (
-		actor.outside !== true &&
+		actor.untrusted !== true &&
 		made !== undefined &&
 		ownWork(made, actor) &&
 		Math.floor(made.at / DAY) === Math.floor(actor.at / DAY) &&
@@ -726,7 +730,10 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					const kind = doc.kind ?? "doc"
 					// the door starts it empty and suggests the text (see DoorRun's DocCreate)
 					if (marked(actor) && (doc.text ?? "") !== "") {
-						throw refusal("BadInput", "A marked session starts a doc empty, its text a suggestion.")
+						throw refusal(
+							"BadInput",
+							"An agent its person doesn't trust starts a doc empty, its text a suggestion.",
+						)
 					}
 					if (kind !== "doc" && (doc.text ?? "") !== "") {
 						throw refusal("BadInput", NO_TEXT[kind])

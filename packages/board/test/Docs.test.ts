@@ -427,9 +427,11 @@ describe("docs", () => {
 		assert.strictEqual(made.history("doc", "e").length, lines)
 		// the next UTC day its session has ended: it suggests in it
 		assert.isFalse(docs.writable("e", claude(3000 + 24 * 60 * 60_000)))
-		// another bot, or the same one once marked, suggests
+		// another bot, or the same one once its person doesn't trust it, suggests
 		assert.isFalse(docs.writable("e", { ...claude(3300), by: "agent_other" }))
-		suggests(() => docs.save("e", wrote.body, "Third.", claude(3300, { outside: true }), key()))
+		suggests(() =>
+			docs.save("e", wrote.body, "Third.", claude(3300, { outside: true, untrusted: true }), key()),
+		)
 		// once a person has changed its text, it is theirs as much as the bot's: the bot suggests
 		const adas2 = docs.save("e", wrote.body, "Ada's now.", ada(4000), key())
 		suggests(() => docs.save("e", adas2.body, "Mine again.", claude(4100), key()))
@@ -454,22 +456,42 @@ describe("docs", () => {
 		assert.include(plan, "changes_person_body")
 	})
 
-	it("a marked session starts a doc empty", () => {
+	it("an agent its person doesn't trust starts a doc empty, and one that only read outside words does not", () => {
 		const { docs } = board()
+		const untrusted = { outside: true, untrusted: true }
 		assert.strictEqual(
 			tagOf(() =>
-				docs.create(
-					{ id: "d", title: "Notes", text: "Words." },
-					claude(1000, { outside: true }),
-					key(),
-				),
+				docs.create({ id: "d", title: "Notes", text: "Words." }, claude(1000, untrusted), key()),
 			),
 			"BadInput",
 		)
 		assert.strictEqual(
-			docs.create({ id: "d", title: "Notes" }, claude(1000, { outside: true }), key()).text,
+			docs.create({ id: "d", title: "Notes" }, claude(1000, untrusted), key()).text,
 			"",
 		)
+		// a trusted agent that has read outside words is its person's: it starts a doc with its text
+		assert.strictEqual(
+			docs.create(
+				{ id: "e", title: "Notes", text: "Words." },
+				claude(1000, { outside: true }),
+				key(),
+			).text,
+			"Words.",
+		)
+	})
+
+	it("a trusted agent writes its own doc and its memory directly after reading outside words", () => {
+		const { docs } = board()
+		const read = { outside: true }
+		const own = docs.create({ id: "m", title: "Mine", text: "First." }, claude(1000), key())
+		assert.isTrue(docs.writable("m", claude(1100, read)))
+		docs.save("m", own.body, "Second.", claude(1100, read), key())
+		assert.strictEqual(docs.get("m")?.text, "Second.")
+		// its memory too; an agent its person doesn't trust writes neither, only suggests
+		const memory = docs.remember("agent_claude", "Claude", 1200)
+		assert.isTrue(docs.writable(memory.id, claude(1300, read)))
+		assert.isFalse(docs.writable(memory.id, claude(1300, { outside: true, untrusted: true })))
+		assert.isFalse(docs.writable("m", claude(1300, { outside: true, untrusted: true })))
 	})
 
 	it("erasing a doc takes its text, its versions and its words; an issue's docs go with the issue", () => {

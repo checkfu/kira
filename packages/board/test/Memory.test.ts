@@ -43,7 +43,7 @@ const setUp = () => {
 			for: ADA,
 			door: "mcp",
 			at: AT,
-			...(outside ? { outside } : {}),
+			...(outside ? { outside, untrusted: true } : {}),
 		},
 		link: (path) => `https://app.example${path}`,
 		newId: (type) => `${type}_1`,
@@ -77,7 +77,7 @@ describe("a bot's memory", () => {
 		)
 	})
 
-	it("is written directly by its bot, and suggested to once its session is marked (story 15)", () => {
+	it("is written directly by its bot, and suggested to when its person does not trust it (story 15)", () => {
 		const { board, act, call, remembered } = setUp()
 		remembered()
 		const base = board.docs.memory(CLAUDE)?.body ?? ""
@@ -97,7 +97,7 @@ describe("a bot's memory", () => {
 		assert.strictEqual(board.docs.memory(CLAUDE)?.text, "Ada likes short PRs.")
 		// the next day: its own memory is still its own to write
 		assert.isTrue(board.docs.writable(memoryId(CLAUDE), { ...call().actor, at: AT + 86_400_000 }))
-		// marked: the write is refused, and a suggestion is what it can make
+		// not trusted: the write is refused, and a suggestion is what it can make
 		const now = board.docs.memory(CLAUDE)?.body ?? ""
 		assert.strictEqual(
 			doorTag(() =>

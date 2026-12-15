@@ -860,7 +860,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						"A doc goes in a project, on an issue or under a doc: name one.",
 					)
 				}
-				// a marked session starts it empty, and its text waits as a suggestion for a person
+				// an agent its person doesn't trust starts it empty, and its text waits as a suggestion for a person
 				// the doc keeps this app's addresses as paths
 				const markdown = linksOwn(given.markdown ?? "", call.link)
 				const held = marked(call.actor) ? markdown : ""
@@ -888,7 +888,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					call.actor,
 				)
 				return {
-					done: `Started the doc ${given.title} empty: your session is marked, so its text is ${suggestion.id}, for a person to take or leave.`,
+					done: `Started the doc ${given.title} empty: your person doesn't trust you yet, so its text is ${suggestion.id}, for a person to take or leave.`,
 					doc: created.id,
 				}
 			}

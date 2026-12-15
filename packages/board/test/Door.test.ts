@@ -2751,23 +2751,19 @@ describe("the door", () => {
 			as(CLAUDE, at + 6),
 		)
 		assert.strictEqual(board.docs.get("adas")?.text, "Hers.")
-		// once it reads the outside doc it is marked, and writes even its own doc only by suggesting
+		// once it reads the outside doc it is marked, and what it writes is stamped outside; a trusted
+		// agent is its person's, so it still writes its own doc directly, whatever it has read
 		get({ doc: id }, as(CLAUDE, at + 7))
 		assert.strictEqual(board.bots.marked(CLAUDE, at + 8), id)
-		assert.isFalse(get({ doc: plan }, as(CLAUDE, at + 8)).doc?.writable)
-		assert.strictEqual(
-			refusedBy(() =>
-				act(
-					{
-						command: "DocWrite",
-						input: { doc: plan, base: board.docs.get(plan)?.body, markdown: "Third." },
-					},
-					as(CLAUDE, at + 8),
-				),
-			)?.tag,
-			"NotAllowedHere",
+		assert.isTrue(get({ doc: plan }, as(CLAUDE, at + 8)).doc?.writable)
+		act(
+			{
+				command: "DocWrite",
+				input: { doc: plan, base: board.docs.get(plan)?.body, markdown: "Third." },
+			},
+			as(CLAUDE, at + 8),
 		)
-		assert.strictEqual(board.docs.get(plan)?.text, "Second.")
+		assert.strictEqual(board.docs.get(plan)?.text, "Third.")
 	})
 
 	it("outside before handover: a trusted agent that is handed outside text writes outside for the rest of its day", () => {
