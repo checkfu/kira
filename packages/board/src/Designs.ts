@@ -701,6 +701,19 @@ export const makeDesigns = (
 			return canvasOf(sql, id)
 		},
 
+		/** Whether a design draws this file now: in a layer, behind one, or as a font. */
+		shows: (id: string, address: string): boolean => {
+			const canvas = canvasOf(sql, id)
+			return (
+				[...canvas.layers.values()].some(
+					(layer) =>
+						!layer.deleted &&
+						(layer.content === address ||
+							[...layer.styles.values()].some((value) => value.includes(address))),
+				) || [...canvas.fonts.values()].some((font) => !font.deleted && font.file === address)
+			)
+		},
+
 		/** A layer with what draws it, for an agent to see (Looks.ts). */
 		looked: (id: string, layer: string) => {
 			if (docs.get(id)?.kind !== "design") {

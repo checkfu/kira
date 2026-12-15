@@ -91,6 +91,7 @@ const ALLOWANCE = 20
 export const HELD_UNREADABLE =
 	"This can't be run any more: Kira has changed since it was asked. Ask for it again."
 const readHeldMany = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HeldOne)))
+const readDesignOf = Schema.decodeUnknownOption(Schema.Struct({ design: Schema.String }))
 const readCommand = Schema.decodeUnknownOption(Schema.Literals(COMMANDS))
 const readHeldInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
@@ -486,6 +487,38 @@ export const makeDoor = (board: Board, hosted = false) => {
 		return asked === undefined ? null : { words: asked.words, path: asked.place?.url ?? null }
 	}
 	const door = {
+		/**
+		 * The design a command would bring files into, for the server to read what it names first:
+		 * none when the command would be refused here, has run before under this key, or is of no
+		 * design. Asked before anything is read, so a caller who may not draw reads nothing.
+		 */
+		brings: (
+			asked: {
+				readonly command: string
+				readonly input: unknown
+				readonly key?: string | undefined
+			},
+			call: DoorCall,
+		): string | undefined => {
+			if (asked.command !== "DesignDraw" && asked.command !== "DesignSetFont") {
+				return undefined
+			}
+			if (asked.key !== undefined && board.ran(`${call.actor.by}:${asked.key}`) !== undefined) {
+				return undefined
+			}
+			const allowed = answering(() => {
+				admitCommand(
+					asked.command === "DesignDraw" ? "DesignDraw" : "DesignSetFont",
+					call.actor,
+					asked.input,
+					(bot) => board.bots.get(bot)?.mayWrite,
+				)
+				const input = readDesignOf(asked.input)
+				const doc = input._tag === "None" ? undefined : findDoc(input.value.design)
+				return doc?.kind === "design" && !doc.archived ? doc.id : undefined
+			})
+			return Result.isSuccess(allowed) ? allowed.success : undefined
+		},
 		/**
 		 * Approvals as a person's cards: one an agent asked for because a
 		 * message named it says who asked and where, as that message stands
