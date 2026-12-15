@@ -5,11 +5,14 @@ import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { ToastProvider } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { BotChatFiles, ChatFeed, SendToBot } from "../src/bots/Chat.ts"
 import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { BotLibraryOf } from "../src/bots/Library.ts"
+import { CodeFilesReads } from "../src/CodeFiles.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -71,11 +74,15 @@ const stage = (kind: "code" | "bot") =>
 				props: { locale: "en", labels: KIRA_WORDS },
 				view: () =>
 					NowProvider(h, {
-						props: { now: 0 },
 						view: () =>
-							kind === "bot"
-								? BotChatPage(h, { key: "page", props: { id: CHAT } })
-								: CodeSessionPage(h, { key: "page", props: { id: SESSION } }),
+							ToastProvider(h, {
+								props: {},
+								view: () =>
+									h.div.children(
+										kind === "bot" && BotChatPage(h, { key: "bot", props: { id: CHAT } }),
+										kind === "code" && CodeSessionPage(h, { key: "code", props: { id: SESSION } }),
+									),
+							}),
 					}),
 			}),
 	})
@@ -129,9 +136,11 @@ const PAGES = [
 	},
 ] as const
 
+/** A button of the message that waits. */
+const button = (name: string) => HtmlLocator.role("button", { name: `${name}: then add a test` })
+
 describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => {
 	const field = HtmlLocator.role(kind === "bot" ? "textbox" : "combobox", { name: box })
-	const button = (name: string) => HtmlLocator.role("button", { name: `${name}: then add a test` })
 	const opened = (waiting: WaitingOne) => {
 		const { asked, layer } = server([waiting])
 		const board = world(more, ["sonnet"])
@@ -144,6 +153,8 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 				BrowserLink.layer,
 				AnswerBotAsk.layer,
 				BotChatFiles.layer,
+				BotLibraryOf.layer,
+				CodeFilesReads,
 				Layer.succeed(ChatFeed, { follow: () => Stream.never }),
 			).pipe(
 				Layer.provide(SecureRandom.layerWebCrypto),
