@@ -1,3 +1,4 @@
+import { AutomationsOf } from "./kira/Automations.ts"
 import type { AutomationVersion } from "@kira/board/Automations"
 import { PageLoading } from "./PageLoading.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -208,6 +209,7 @@ export const AutomationVersionPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
+		automations: { query: AutomationsOf, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		channels: { query: Channels, args: () => ({}) },
@@ -429,6 +431,10 @@ export const AutomationVersionPage = Html.component({
 						VersionFlow(h, {
 							version,
 							starts: startsWords(definition.trigger),
+							titled: (id) =>
+								AsyncResult.getOrElse(h.queries.automations, () => []).find(
+									(each) => each.id === id,
+								)?.title,
 							face: (id) =>
 								BotFace(h, { bot: hosted.find((bot) => bot.id === id) ?? { id, emoji: "" } }),
 						}),

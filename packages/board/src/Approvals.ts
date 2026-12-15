@@ -114,6 +114,9 @@ export const MANY_HELD = "act_many"
 /** The command an automation's step held for a yes carries. */
 export const STEP_HELD = "automation_step"
 
+/** How the id of every yes a run asks for begins: the run it is for, then which step and visit. */
+export const stepAskPrefix = (run: string) => `approval_${run}_`
+
 /**
  * Every command the board may hold for a person's yes: the door's makes and archives, a big
  * undo, a coding session's start and words, a batch, and an automation's step. A card names
