@@ -91,6 +91,53 @@ export const Message = Schema.Struct({
 })
 export type Message = typeof Message.Type
 
+/** A place between two messages of a channel, in time order: just before the one it names. */
+export const Edge = Schema.Struct({ at: Schema.Int, id: Schema.String })
+export type Edge = typeof Edge.Type
+/** The edge every message is before. */
+const PAST_THE_NEWEST: Edge = { at: Number.MAX_SAFE_INTEGER, id: "" }
+
+/**
+ * Where reading a channel starts, its pages going out from there both ways: at its newest message,
+ * after what the reader had seen, or at one message (a reply is read at its thread's first).
+ */
+export const PageFrom = Schema.Union([
+	Schema.TaggedStruct("Newest", {}),
+	Schema.TaggedStruct("Seen", { at: Schema.Int }),
+	Schema.TaggedStruct("At", { message: Id }),
+])
+export type PageFrom = typeof PageFrom.Type
+
+/** Which way a page goes from its edge. The two never overlap, and together leave nothing out. */
+export const PageWay = Schema.Literals(["older", "newer"])
+export type PageWay = typeof PageWay.Type
+
+/** How many of a channel's messages one page holds, its replies aside. */
+export const MESSAGES_A_PAGE = 50
+
+/** One page: its messages going out from its edge, and the edge of the page after it that way, if any. */
+export interface MessagePage {
+	readonly messages: ReadonlyArray<Message>
+	readonly next: Edge | null
+}
+
+/** What a channel shows under a message that was replied to: how many, when last, and who first. */
+export const Replies = Schema.Struct({
+	count: Schema.Int,
+	lastAt: Schema.Int,
+	/** who replied, in the order they first did: three at most */
+	authors: Schema.Array(Schema.String),
+})
+export type Replies = typeof Replies.Type
+/** How many of a thread's repliers a channel shows. */
+const REPLIERS_SHOWN = 3
+const ReplierRow = Schema.Struct({
+	parent: Id,
+	author: Schema.String,
+	said: Schema.Int,
+	lastAt: Schema.Int,
+})
+
 export const NewMessage = Schema.Struct({
 	id: Id,
 	homeType: HomeType,
@@ -310,6 +357,24 @@ export const makeMessages = (sql: Sql, records: Records) => {
 			throw refusal("NotFound")
 		}
 		return message
+	}
+	/** Where a channel's pages start, as an edge. */
+	const edgeOf = (channel: string, from: PageFrom): Edge => {
+		switch (from._tag) {
+			case "Newest": {
+				return PAST_THE_NEWEST
+			}
+			case "Seen": {
+				return { at: from.at + 1, id: "" }
+			}
+			case "At": {
+				const named = read(from.message)
+				const first = named === undefined || named.parent === null ? named : read(named.parent)
+				return first === undefined || first.homeType !== "channel" || first.home !== channel
+					? PAST_THE_NEWEST
+					: { at: first.createdAt, id: first.id }
+			}
+		}
 	}
 	return {
 		get: read,
@@ -596,6 +661,68 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				WHERE messages.home_type = 'project' AND messages.archived = 0
 				GROUP BY projects.id ORDER BY lastAt DESC, projects.id`,
 			),
+
+		/**
+		 * One page of a channel's messages, replies left out: those before an edge, the newest first,
+		 * or those from it on, the oldest first. `next` is the edge of the page after it that way, or
+		 * null at the channel's end. It reads a page's rows, however long the channel is.
+		 */
+		page: (channel: string, from: PageFrom, way: PageWay, after: Edge | null): MessagePage => {
+			const edge = after ?? edgeOf(channel, from)
+			const read: ReadonlyArray<Message> = rows(
+				sql,
+				MessageRow,
+				`SELECT ${COLUMNS} FROM messages
+				WHERE home_type = 'channel' AND home = ? AND parent IS NULL
+					AND (created_at, id) ${way === "older" ? "<" : ">="} (?, ?)
+				ORDER BY ${way === "older" ? "created_at DESC, id DESC" : "created_at, id"}
+				LIMIT ${MESSAGES_A_PAGE + 1}`,
+				channel,
+				edge.at,
+				edge.id,
+			).map(shaped)
+			// an edge is just before the message it names: the page's last going older, the first left
+			// over going newer
+			const named = read.at(way === "older" ? MESSAGES_A_PAGE - 1 : MESSAGES_A_PAGE)
+			return {
+				messages: read.slice(0, MESSAGES_A_PAGE),
+				next:
+					named === undefined || read.length <= MESSAGES_A_PAGE
+						? null
+						: { at: named.createdAt, id: named.id },
+			}
+		},
+
+		/** The replies to each of these messages that has any, retracted ones left out. */
+		repliesTo: (messages: ReadonlyArray<string>): ReadonlyMap<string, Replies> => {
+			const found = new Map<string, Replies>()
+			for (const row of rows(
+				sql,
+				ReplierRow,
+				`SELECT parent, author, COUNT(*) AS said, MAX(created_at) AS lastAt FROM messages
+				WHERE parent IN (SELECT value FROM json_each(?)) AND archived = 0
+				GROUP BY parent, author ORDER BY parent, MIN(created_at), author`,
+				JSON.stringify(messages),
+			)) {
+				const had = found.get(row.parent) ?? { count: 0, lastAt: 0, authors: [] }
+				found.set(row.parent, {
+					count: had.count + row.said,
+					lastAt: Math.max(had.lastAt, row.lastAt),
+					authors: had.authors.length < REPLIERS_SHOWN ? [...had.authors, row.author] : had.authors,
+				})
+			}
+			return found
+		},
+
+		/** A message and the replies to it, oldest first: retracted ones too, as `thread` has them. */
+		withReplies: (first: string): ReadonlyArray<Message> =>
+			rows(
+				sql,
+				MessageRow,
+				`SELECT ${COLUMNS} FROM messages WHERE id = ?1 OR parent = ?1
+				ORDER BY parent IS NOT NULL, created_at, id`,
+				first,
+			).map(shaped),
 
 		/** A record's thread, oldest first: retracted messages too, so the thread keeps their place. */
 		thread: (homeType: HomeType, home: string): ReadonlyArray<Message> =>

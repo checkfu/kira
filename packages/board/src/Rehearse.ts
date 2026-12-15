@@ -103,8 +103,8 @@ const heldBy = (sql: Sql) => ({
 	messages: idsOf(sql, "messages", "id", "WHERE archived = 0"),
 	threads: rows(
 		sql,
-		Schema.Struct({ homeType: Schema.String, home: Schema.String }),
-		"SELECT DISTINCT home_type AS homeType, home FROM messages",
+		Schema.Struct({ homeType: Schema.String, home: Schema.String, message: Schema.String }),
+		"SELECT home_type AS homeType, home, MAX(id) AS message FROM messages GROUP BY home_type, home",
 	),
 	// a row with a bot is a chat with it, read as a chat below: not a coding session
 	sessions: idsOf(sql, "code_sessions", "id", "WHERE bot IS NULL"),
@@ -677,6 +677,27 @@ const readsOf = (
 							call: Effect.die(`a thread on a ${thread.homeType}: no screen reads one`),
 						},
 					],
+		),
+		ChannelPage: held.channels.flatMap((id) =>
+			(["older", "newer"] as const).map((way) =>
+				one(
+					`the ${way} messages of channel ${id}`,
+					api.ChannelPage(
+						{ id, way, from: way === "older" ? { _tag: "Newest" } : { _tag: "Seen", at: 0 } },
+						who,
+					),
+				),
+			),
+		),
+		ChannelThread: held.threads.flatMap((thread) =>
+			thread.homeType === "channel"
+				? [
+						one(
+							`a thread of channel ${thread.home}`,
+							api.ChannelThread({ id: thread.home, message: thread.message }, who),
+						),
+					]
+				: [],
 		),
 		MessageGet: each(
 			held.messages,

@@ -282,7 +282,7 @@ describe("Code's home", () => {
 		assert.isDefined(session)
 		assert.strictEqual(session.askedIn, "m1")
 		assert.strictEqual(board.code.get(session.id)?.prompt, "Fix the login bug")
-		assert.deepStrictEqual(board.code.askedInThread("channel", "c1"), [
+		assert.deepStrictEqual(board.code.askedIn(["m1"]), [
 			{ message: "m1", session: session.id },
 		])
 	})
