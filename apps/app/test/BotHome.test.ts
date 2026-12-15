@@ -444,6 +444,29 @@ describe("a bot offered as a template", () => {
 	})
 })
 
+// BOTS-15: a new bot speaks first and offers ways to begin
+describe("a bot with no conversation yet", () => {
+	it("asks what it should help with, and a starter fills the box for its person to change and send", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.expect(Locator.text("What should I help you with?", { exact: false })).toExist()
+			const box = HtmlLocator.role("textbox", { name: "Message Max" })
+			yield* page.expect(box).toHaveValue("")
+			yield* page.click(HtmlLocator.role("button", { name: "Summarise my day at 9" }))
+			yield* TestHost.settle
+			yield* page.expect(box).toHaveValue("Summarise my day at 9")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a bot's model", () => {
 	const picker = HtmlLocator.role("combobox", { name: "Model" })
 
