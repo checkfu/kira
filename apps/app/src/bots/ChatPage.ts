@@ -84,6 +84,14 @@ const styles = stylex.create({
 		borderBlockEndColor: color.line,
 		minWidth: 0,
 	},
+	// what the agent service does with a conversation's computer, under the header
+	note: {
+		margin: 0,
+		paddingInline: space.lg,
+		paddingBlockEnd: space.xs,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	back: {
 		display: "inline-flex",
 		alignItems: "center",
@@ -262,6 +270,14 @@ const Archiving = Schema.Union([
 	Schema.TaggedStruct("Asking", {}),
 	Schema.TaggedStruct("Pending", {}),
 ])
+
+/** What resetting a conversation does, asked before it is done. */
+export const RESET_MEANS =
+	"The next message you send starts a new conversation. It keeps its memory, its tasks and watches, and the files it saved as outputs. This conversation's working files stay readable under Earlier conversations."
+
+/** What the agent service does with a conversation's computer, said on its page. */
+export const CONVERSATION_NOTE =
+	"Your conversation with it goes on from message to message, and the files it saves stay. Its browser closes after ten idle minutes and forgets its sign-ins."
 
 /** What archiving a chat does, asked before it is done. */
 const ARCHIVE_MEANS =
@@ -491,9 +507,12 @@ export const BotChatPage = Html.component({
 				ConfirmedArchive: () =>
 					$.model.archiving._tag === "Asking"
 						? $.evolve({ archiving: { _tag: "Pending" }, error: null }).run(
-								EditBotChat.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
-									settledAs((error) => ChatMessage.Archived({ error })),
-								),
+								// a bot's one conversation is not put away: Reset clears its mark, and the next
+								// message makes a new one
+								(chat?.main === true
+									? EditBotChat.make({ id: $.props.id, field: "main", was: true, to: false })
+									: EditBotChat.make({ id: $.props.id, field: "archived", was: false, to: true })
+								).pipe(settledAs((error) => ChatMessage.Archived({ error }))),
 							)
 						: $.model,
 				// put away, it is out of the person's way: they land on its bot's page
@@ -563,17 +582,20 @@ export const BotChatPage = Html.component({
 					h.a
 						.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
 						.children(bot !== undefined && BotFace(h, { bot, size: "sm" }), name),
-					h.input
-						.attrs({
-							type: "text",
-							"aria-label": "Title",
-							// put away, it is read as it was: restored, it is renamed again
-							readonly: chat.archived === true ? "" : undefined,
-							...sx(record.field, styles.title),
-						})
-						.value(model.title ?? chat.title)
-						.on("input", ({ value }) => ChatMessage.TypedTitle({ title: value }))
-						.on("change", ({ value }) => ChatMessage.ChangedTitle({ title: value })),
+					// the conversation is the bot's one with this person: it has no title of its own
+					chat.main === true
+						? h.span.attrs(sx(styles.title)).children("Your conversation")
+						: h.input
+								.attrs({
+									type: "text",
+									"aria-label": "Title",
+									// put away, it is read as it was: restored, it is renamed again
+									readonly: chat.archived === true ? "" : undefined,
+									...sx(record.field, styles.title),
+								})
+								.value(model.title ?? chat.title)
+								.on("input", ({ value }) => ChatMessage.TypedTitle({ title: value }))
+								.on("change", ({ value }) => ChatMessage.ChangedTitle({ title: value })),
 					// how it stands, as a Code session's header says its facts
 					h.span
 						.attrs(sx(...factLook()))
@@ -591,14 +613,23 @@ export const BotChatPage = Html.component({
 									: ChatMessage.ClickedWatch(),
 							)
 							.children(browserButton(model.browser)),
+					chat.main === true &&
+						ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
+							"Earlier conversations",
+						),
+					chat.main === true &&
+						ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
+							"Settings",
+						),
 					chat.archived === true
 						? Button(h, { size: "sm", emphasis: "ghost" })
 								.on("click", ChatMessage.ClickedRestore())
 								.children("Restore")
 						: Button(h, { size: "sm", emphasis: "ghost" })
 								.on("click", ChatMessage.ClickedArchive())
-								.children("Archive"),
+								.children(chat.main === true ? "Reset conversation" : "Archive"),
 				),
+				chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
 				model.browser._tag === "Shown" &&
 					h.iframe.attrs({
 						src: model.browser.url,
@@ -751,9 +782,9 @@ export const BotChatPage = Html.component({
 					ConfirmDialog(h, {
 						key: "archive-chat",
 						open: true,
-						title: "Archive this chat?",
-						description: ARCHIVE_MEANS,
-						confirmLabel: "Archive",
+						title: chat?.main === true ? "Start this conversation afresh?" : "Archive this chat?",
+						description: chat?.main === true ? RESET_MEANS : ARCHIVE_MEANS,
+						confirmLabel: chat?.main === true ? "Reset" : "Archive",
 						confirmDisabled: model.archiving._tag === "Pending",
 						onCancel: ChatMessage.CanceledArchive(),
 						onConfirm: ChatMessage.ConfirmedArchive(),

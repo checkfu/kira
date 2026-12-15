@@ -379,7 +379,7 @@ const BotHomeShown = Html.component({
 				})
 				// files go ahead of the chat, so its first message says where they are
 				return picked.length === 0
-					? starting.run(StartBotChat.make({ bot: $.props.id, text }).pipe(started))
+					? starting.run(StartBotChat.make({ bot: $.props.id, text, main: true }).pipe(started))
 					: starting.run(
 							HoldForNewChat.make({ text, files: picked }).pipe(
 								Command.match({
@@ -400,7 +400,7 @@ const BotHomeShown = Html.component({
 							first: notStarted($.model.first, error),
 						})
 					: // held until the chat has started, so a start that fails can send them again
-						$.run(StartBotChat.make({ bot: $.props.id, text, id }).pipe(started)),
+						$.run(StartBotChat.make({ bot: $.props.id, text, id, main: true }).pipe(started)),
 			Started: ({ id, error }) => {
 				const next = mode._tag === "Starting" ? settled(mode) : mode
 				return id === null
@@ -529,10 +529,16 @@ const BotHomeShown = Html.component({
 		)
 		const bot = own ?? theirs
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
-		// found among the chats read, by title: a few more letters narrow it, nothing is asked again
+		// the person's one conversation with the bot, once they have said something to it; every
+		// other chat, and what tasks and watches started, is an earlier conversation, as it was
+		const conversation = chats.find((chat) => chat.main === true)
+		const earlier = chats.filter((chat) => chat.main !== true)
+		// found among the earlier ones, by title: a few more letters narrow it, nothing is asked again
 		const finding = model.find.trim().toLowerCase()
 		const found =
-			finding === "" ? chats : chats.filter((chat) => chat.title.toLowerCase().includes(finding))
+			finding === ""
+				? earlier
+				: earlier.filter((chat) => chat.title.toLowerCase().includes(finding))
 		if (bot === undefined) {
 			return Page(
 				h,
@@ -623,64 +629,79 @@ const BotHomeShown = Html.component({
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
-				h.div.attrs(sx(styles.composer)).children(
-					Composer(h, {
-						key: `new-chat:${bot.id}`,
-						props: {
-							label: `Message ${bot.name}`,
-							agentId: `bot-new-chat:${bot.id}`,
-							...keptAs(h.queries.me, `new-chat:${bot.id}`),
-							placeholder: `Ask ${bot.name} anything about your work…`,
-							busy: model.mode._tag === "Starting",
-							running: false,
-							disabledReason:
-								bot.state === "failed"
-									? "This bot couldn't be made yet."
-									: bot.paused
-										? "This bot is paused. Resume it below, under What it may do."
-										: null,
-							// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
-							autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
-							hints: false,
-							// files picked, pasted or dropped go ahead of the chat, for the bot to read
-							attachments: true,
-							// a mic, where the browser can hear: what is said is written into the box
-							dictation: true,
-							// what was written stays until the chat has started: a start that failed can be sent again
-							outcome: sendOutcome(model.first),
-						},
-						onEmit: (event) =>
-							event._tag === "Drafted"
-								? BotMessage.Typed({ text: event.text })
-								: event._tag === "Sent"
-									? BotMessage.Sent({
-											text: event.text,
-											files: (event.files ?? []).map((file) => file.id),
-											// the composer names every send
-											request: event.request ?? "",
-										})
-									: event._tag === "Attached"
-										? BotMessage.Attached({
-												ids: (event.files ?? []).map((file) => file.id),
-												added: event.added ?? [],
-											})
-										: undefined,
-					}),
-					!ready &&
-						bot.state === "making" &&
-						h.p
-							.attrs(sx(part.hint))
-							.children("It's still being made: a chat started now begins once it's ready."),
-				),
-				h.section.attrs({ "aria-label": "Chats", ...sx(styles.section) }).children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("Chats"),
+				// the person's conversation with this bot goes on where it is; a first message makes it
+				conversation !== undefined
+					? h.div
+							.attrs(sx(styles.composer))
+							.children(
+								h.p
+									.attrs(sx(part.hint))
+									.children(
+										`Your conversation with ${bot.name} goes on from message to message, and its files stay.`,
+									),
+								ButtonLink(h, botChatHref(conversation.id), {
+									size: "sm",
+									tone: "primary",
+								}).children("Open your conversation"),
+							)
+					: h.div.attrs(sx(styles.composer)).children(
+							Composer(h, {
+								key: `new-chat:${bot.id}`,
+								props: {
+									label: `Message ${bot.name}`,
+									agentId: `bot-new-chat:${bot.id}`,
+									...keptAs(h.queries.me, `new-chat:${bot.id}`),
+									placeholder: `Say something to ${bot.name} to start your conversation…`,
+									busy: model.mode._tag === "Starting",
+									running: false,
+									disabledReason:
+										bot.state === "failed"
+											? "This bot couldn't be made yet."
+											: bot.paused
+												? "This bot is paused. Resume it below, under What it may do."
+												: null,
+									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
+									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
+									hints: false,
+									// files picked, pasted or dropped go ahead of the chat, for the bot to read
+									attachments: true,
+									// a mic, where the browser can hear: what is said is written into the box
+									dictation: true,
+									// what was written stays until the chat has started: a start that failed can be sent again
+									outcome: sendOutcome(model.first),
+								},
+								onEmit: (event) =>
+									event._tag === "Drafted"
+										? BotMessage.Typed({ text: event.text })
+										: event._tag === "Sent"
+											? BotMessage.Sent({
+													text: event.text,
+													files: (event.files ?? []).map((file) => file.id),
+													// the composer names every send
+													request: event.request ?? "",
+												})
+											: event._tag === "Attached"
+												? BotMessage.Attached({
+														ids: (event.files ?? []).map((file) => file.id),
+														added: event.added ?? [],
+													})
+												: undefined,
+							}),
+							!ready &&
+								bot.state === "making" &&
+								h.p
+									.attrs(sx(part.hint))
+									.children("It's still being made: a chat started now begins once it's ready."),
+						),
+				h.section.attrs({ "aria-label": "Earlier conversations", ...sx(styles.section) }).children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("Earlier conversations"),
 					// what it has used in all of them, as its host counts it when a turn ends
 					usedIn(chats) > 0 &&
 						h.p
 							.attrs({ role: "note", "aria-label": `What ${bot.name} has used`, ...sx(part.hint) })
 							.children(usedWords(chats)),
 					// more than the sidebar lists: a field to find one by its title
-					chats.length > SESSIONS_SHOWN &&
+					earlier.length > SESSIONS_SHOWN &&
 						h.div.attrs(sx(styles.find)).children(
 							Input(h, { size: "sm" })
 								.attrs({
@@ -697,13 +718,13 @@ const BotHomeShown = Html.component({
 						),
 					// "No chats yet" only once the read says so: while it is being read, that is not known
 					notRead(h, h.queries.chats) ??
-						(chats.length === 0
-							? h.p.attrs(sx(part.empty)).children(`No chats with ${bot.name} yet.`)
+						(earlier.length === 0
+							? h.p.attrs(sx(part.empty)).children(`No earlier conversations with ${bot.name}.`)
 							: found.length === 0
 								? h.p
 										.attrs(sx(part.empty))
 										.children(
-											`None of ${bot.name}'s chats has "${model.find.trim()}" in its title.`,
+											`None of ${bot.name}'s earlier conversations has "${model.find.trim()}" in its title.`,
 										)
 								: h.ul.attrs(sx(part.list)).children(
 										found.map((chat) =>

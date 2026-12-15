@@ -21,11 +21,9 @@ import {
 	sidebarShelf,
 	toggledShelf,
 } from "../Sidebar.ts"
-import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { WorkspaceGlyph } from "../ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceStatus } from "../ui/uicontext/components/WorkspaceList.ts"
 import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
 import { BotFace } from "./Face.ts"
@@ -67,7 +65,7 @@ const styles = stylex.create({
 		minHeight: density.header,
 		paddingBlock: 4,
 		paddingInlineStart: 6,
-		paddingInlineEnd: 36,
+		paddingInlineEnd: 6,
 		borderRadius: 6,
 		color: color.fg,
 		textDecoration: "none",
@@ -101,38 +99,6 @@ const styles = stylex.create({
 		fontSize: font.meta,
 		color: color.faint,
 		fontVariantNumeric: "tabular-nums",
-	},
-	// starts a session with the bot: over the row's end, a target of its own
-	plus: {
-		position: "absolute",
-		insetBlockStart: 8,
-		insetInlineEnd: 4,
-		display: "grid",
-		placeItems: "center",
-		width: 28,
-		height: 28,
-		borderRadius: 6,
-		color: { default: color.muted, ":hover": color.fg },
-		backgroundColor: { default: "transparent", ":hover": color.selected },
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	sessions: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 2,
-		margin: 0,
-		padding: 0,
-		paddingInlineStart: 18,
-		listStyle: "none",
-	},
-	session: { fontWeight: 400 },
-	mark: { flexShrink: 0, display: "grid", placeItems: "center", width: 14, height: 14 },
-	title: {
-		flexGrow: 1,
-		minWidth: 0,
-		overflow: "hidden",
-		textOverflow: "ellipsis",
-		whiteSpace: "nowrap",
 	},
 	foot: {
 		display: "flex",
@@ -272,17 +238,24 @@ export const BotsSidebar = Html.component({
 		const now = nowOf(h)
 		// the open bot: the one whose page is open, or the one the open session is with
 		const open = h.props.bot ?? chats.find((chat) => chat.id === h.props.chat)?.bot ?? null
-		/** A bot's row, named as given, and the sessions under it when it is the open one. */
-		const row = ({ bot, sessions, preview, tone, face, at }: BotListed, title: string) =>
-			h.li
+		/**
+		 * A bot's row, named as given: it opens the person's conversation with it, once there is one,
+		 * and its page, where the first message makes it, until then.
+		 */
+		const row = ({ bot, sessions, preview, tone, face, at }: BotListed, title: string) => {
+			const conversation = sessions.find((chat) => chat.main === true)
+			const current =
+				h.props.bot === bot.id || (conversation !== undefined && h.props.chat === conversation.id)
+			return h.li
 				.key(bot.id)
 				.attrs(sx(styles.bot))
 				.children(
 					h.a
 						.attrs({
-							href: hostedBotHref(bot.id),
-							"aria-current": h.props.bot === bot.id ? "page" : undefined,
-							...sx(styles.botRow, h.props.bot === bot.id && sidebar.current),
+							href:
+								conversation === undefined ? hostedBotHref(bot.id) : botChatHref(conversation.id),
+							"aria-current": current ? "page" : undefined,
+							...sx(styles.botRow, current && sidebar.current),
 						})
 						.children(
 							BotFace(h, { bot, state: face, style: styles.face }),
@@ -306,60 +279,8 @@ export const BotsSidebar = Html.component({
 										.children(preview),
 								),
 						),
-					h.a
-						.attrs({
-							href: hostedBotHref(bot.id),
-							// an icon alone: its hover words are its name, as the app's other icon buttons do
-							"aria-label": `New chat with ${title}`,
-							title: `New chat with ${title}`,
-							...sx(styles.plus),
-						})
-						.children(FrameIcon(h, "plus", 15)),
-					open === bot.id &&
-						sessions.length > 0 &&
-						h.ul.attrs({ "aria-label": `Chats with ${title}`, ...sx(styles.sessions) }).children(
-							sessions.slice(0, SESSIONS_SHOWN).map((chat) => {
-								const stands = sessionStanding(chat)
-								return h.li.key(chat.id).children(
-									h.a
-										.attrs({
-											href: botChatHref(chat.id),
-											"aria-current": h.props.chat === chat.id ? "page" : undefined,
-											...sx(
-												sidebar.link,
-												styles.session,
-												h.props.chat === chat.id && sidebar.current,
-											),
-										})
-										.children(
-											h.span
-												.attrs(sx(styles.mark))
-												// a resting chat has no mark: the empty place keeps the titles in line
-												.children(stands !== null && WorkspaceGlyph(h, stands.status)),
-											h.span.attrs(sx(styles.title)).children(chat.title || "Chat"),
-											h.span
-												.attrs(sx(styles.age))
-												.children(stands?.words ?? ageOf(chat.updatedAt, now)),
-										),
-								)
-							}),
-							sessions.length > SESSIONS_SHOWN &&
-								h.li.key(":all").children(
-									h.a
-										// they are on the bot's own page: there, the link says it is the page open
-										.attrs({
-											href: hostedBotHref(bot.id),
-											"aria-current": h.props.bot === bot.id ? "page" : undefined,
-											...sx(
-												sidebar.link,
-												styles.session,
-												h.props.bot === bot.id && sidebar.current,
-											),
-										})
-										.children(`All ${sessions.length} chats`),
-								),
-						),
 				)
+		}
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Bots"),
 			sidebarLink(h, {
