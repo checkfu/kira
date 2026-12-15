@@ -415,6 +415,7 @@ type ComposerProps = {
 	readonly commands?: ReadonlyArray<ComposerCommand> | undefined
 	readonly attachments?: boolean | undefined
 	readonly channels?: ReadonlyArray<ComposerChannel> | undefined
+	readonly names?: { readonly query: string | null; readonly items: ReadonlyArray<NameOffered> } | undefined
 	readonly emoji?: boolean | undefined
 	readonly broadcast?: string | undefined
 	readonly modes?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined

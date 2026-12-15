@@ -31,7 +31,7 @@ import { wholeOf } from "./Crop.ts"
 import { BOARD_FRAME, dashArray, inkOutline, inkSize, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, controlKeeps, creatingBox, creatingEnds, grownSteps, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, controlKeeps, creatingBox, creatingEnds, grownSteps, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen, worksControl,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"

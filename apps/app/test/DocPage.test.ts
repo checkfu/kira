@@ -10,6 +10,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ReadDetailsOpen } from "../src/doc/DetailsOpen.ts"
 import { DocPage } from "../src/DocPage.ts"
+import { nothingChosen } from "../src/FilterBar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
@@ -1153,16 +1154,6 @@ const viewOf = (id: string, name: string, status: string): NewView => ({
 	name,
 	home: "all",
 	tab: "all",
-	chosen: {
-		status: [status],
-		labels: [],
-		priority: [],
-		assignee: [],
-		delegate: [],
-		project: [],
-		archived: [],
-		parent: [],
-		outside: [],
-	},
+	chosen: { ...nothingChosen, status: [status] },
 	layout: "list",
 })

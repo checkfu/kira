@@ -11,6 +11,7 @@ import { panelsAsked } from "../src/design/Panels.ts"
 import { Track } from "../src/design/Stage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -29,7 +30,8 @@ const File = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => DesignPage(h, { key: "page", props: { id: "f" } }),
+					view: () =>
+						Toaster(h, { children: [DesignPage(h, { key: "page", props: { id: "f" } })] }),
 				}),
 		}),
 })

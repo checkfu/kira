@@ -16,7 +16,16 @@ import { world } from "./world.ts"
 
 // What a whiteboard is drawn on: picked in its menu, the same for everyone, and in every picture.
 
-const box: Shape = { id: "a", kind: "rect", name: "a", parent: null, x: 0, y: 0, w: 100, h: 100 }
+const box = {
+	id: "a",
+	kind: "rect",
+	name: "a",
+	parent: null,
+	x: 0,
+	y: 0,
+	w: 100,
+	h: 100,
+} satisfies Shape
 
 const StageMessage = UiSchema.TaggedEnum({
 	Said: { changes: Schema.Array(Schema.Json) },
@@ -71,7 +80,7 @@ describe("a whiteboard's background", () => {
 	it("is picked in the menu, said as a step the board takes, and follows what others pick", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage)
+			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
 			yield* TestHost.settle
 			const picked = (label: string) =>

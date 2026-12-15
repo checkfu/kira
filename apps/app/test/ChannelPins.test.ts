@@ -7,6 +7,7 @@ import { assert, describe, it } from "vitest"
 import { ChannelPins } from "../src/ChannelPins.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -25,7 +26,10 @@ const Stage = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => ChannelPins(h, { key: "pins", props: { channel: "c1" } }),
+					view: () =>
+						Toaster(h, {
+							children: [ChannelPins(h, { key: "pins", props: { channel: "c1" } })],
+						}),
 				}),
 		}),
 })
