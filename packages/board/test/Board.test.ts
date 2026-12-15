@@ -737,6 +737,34 @@ describe("searching everything", () => {
 		assert.deepStrictEqual(listed("KIR-1"), ["a"])
 	})
 
+	// the personal Issues page's tabs: what I filed, what I follow, what I have been in
+	it("lists the issues a person filed, follows, or touched", () => {
+		const made = makeBoard(memory())
+		const { issues, messages, notices } = made
+		made.people.join(ADA, "Ada", ada(1))
+		made.people.invite(BEN, ada(1))
+		made.people.join(BEN, "Ben", person(BEN, 1))
+		issues.file({ id: "a", title: "Ada's" }, ada(2), "k1")
+		issues.file({ id: "b", title: "Ben's" }, person(BEN, 3), "k2")
+		issues.file({ id: "c", title: "Ben's, Ada wrote in" }, person(BEN, 4), "k3")
+		messages.post({ id: "m", homeType: "issue", home: "c", body: "hello" }, ada(5), "k4")
+		issues.edit("b", "title", "Ben's", "Ben's again", ada(6), "k5")
+		notices.follow("issue", "b", true, ada(7))
+		const ids = (filter: Parameters<typeof issues.list>[0]) =>
+			issues
+				.list(filter, { take: 10 })
+				.entries.map((issue) => issue.id)
+				.toSorted()
+		assert.deepStrictEqual(ids({ createdBy: ADA }), ["a"])
+		assert.deepStrictEqual(ids({ createdBy: BEN }), ["b", "c"])
+		// followed: the ones she filed, wrote in, or chose to follow
+		assert.deepStrictEqual(ids({ followedBy: ADA }), ["a", "b", "c"])
+		assert.deepStrictEqual(ids({ followedBy: BEN }), ["b", "c"])
+		// touched: filed, changed or written in
+		assert.deepStrictEqual(ids({ touchedBy: ADA }), ["a", "b", "c"])
+		assert.deepStrictEqual(ids({ touchedBy: BEN }), ["b", "c"])
+	})
+
 	it("leaves no words of a purged issue or its thread in the index", () => {
 		const sql = memory()
 		const { issues, messages, people } = makeBoard(sql)

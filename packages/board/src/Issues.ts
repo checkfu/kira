@@ -112,6 +112,12 @@ export const IssueFilter = Schema.Struct({
 	outside: Schema.optional(Schema.Boolean),
 	/** Only issues carrying any of these labels, by id. */
 	labels: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(LABELS_ON_AN_ISSUE))),
+	/** Only the issues this person filed, as themselves or by an agent for them. */
+	createdBy: Schema.optional(Email),
+	/** Only the issues this person follows: the ones they filed, wrote in, or chose to. */
+	followedBy: Schema.optional(Email),
+	/** Only the issues this person changed or wrote in, as themselves or by an agent for them. */
+	touchedBy: Schema.optional(Email),
 	/** Archived issues too. */
 	archived: Schema.optional(Schema.Boolean),
 	/** Words of the title, or a key like KIR-12. */
@@ -367,6 +373,23 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 			"EXISTS (SELECT 1 FROM json_each(issues.labels) WHERE value IN (SELECT value FROM json_each(?)))",
 		)
 		binds.push(JSON.stringify(filter.labels))
+	}
+	if (filter.createdBy !== undefined) {
+		where.push(`EXISTS (SELECT 1 FROM changes AS c
+			WHERE c.type = 'issue' AND c.record = issues.id AND c.field = 'created' AND (c.by = ? OR c.on_behalf = ?))`)
+		binds.push(filter.createdBy, filter.createdBy)
+	}
+	if (filter.followedBy !== undefined) {
+		where.push(`EXISTS (SELECT 1 FROM follows AS f
+			WHERE f.subject_type = 'issue' AND f.subject = issues.id AND f.person = ? AND f.following = 1)`)
+		binds.push(filter.followedBy)
+	}
+	if (filter.touchedBy !== undefined) {
+		where.push(`(EXISTS (SELECT 1 FROM changes AS c
+			WHERE c.type = 'issue' AND c.record = issues.id AND (c.by = ? OR c.on_behalf = ?))
+			OR EXISTS (SELECT 1 FROM messages AS m
+			WHERE m.home_type = 'issue' AND m.home = issues.id AND m.author = ?))`)
+		binds.push(filter.touchedBy, filter.touchedBy, filter.touchedBy)
 	}
 	if (filter.outside !== undefined) {
 		// the same test as Records.outsideAmong: a field whose latest change came from outside
