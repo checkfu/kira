@@ -33,6 +33,7 @@ import {
 	failureText,
 	GetMe,
 	liveProjectsOf,
+	Machines,
 	nameOf,
 	People,
 	Projects,
@@ -565,6 +566,8 @@ export const CodeSessionPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		// whether the machine one runs on is up: nothing is typed into a terminal whose machine is gone
+		machines: { query: Machines, args: () => ({}) },
 	},
 })
 	.make({
@@ -764,6 +767,10 @@ export const CodeSessionPage = Html.component({
 			}
 			// on a person's machine: the same page, with its terminal where the conversation is
 			const onMachine = card !== undefined && card.machine !== null
+			const machineUp =
+				Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
+					(each) => each.id === card?.machine,
+				)?.online === true
 			const project =
 				card?.project === null || card === undefined
 					? undefined
@@ -1233,6 +1240,7 @@ export const CodeSessionPage = Html.component({
 					!ended &&
 						card !== undefined &&
 						onMachine &&
+						machineUp &&
 						run === "running" &&
 						h.p
 							.attrs({ role: "note", ...sx(styles.note) })

@@ -66,21 +66,28 @@ const keptTerminal = (session: string) =>
 		),
 	)
 
-const onStudio = (owner: string, then: (board: Board) => void = () => undefined) =>
-	world((board) => {
-		const who = person(owner, 2)
-		if (owner !== BEA) {
-			board.people.invite(owner, person(BEA, 1))
-			board.people.join(owner, "Ada", person(owner, 1))
-		}
-		board.machines.connect({ id: STUDIO, name: "Studio" }, who)
-		board.code.start(
-			{ id: "code_one", title: "Fix the login bug", machine: STUDIO, harness: "codex" },
-			who,
-			"s1",
-		)
-		then(board)
-	})
+/** A session on Studio, owned by `owner`; Studio's line is up when `up` says so (offline by default). */
+const onStudio = (owner: string, then: (board: Board) => void = () => undefined, up = false) =>
+	world(
+		(board) => {
+			const who = person(owner, 2)
+			if (owner !== BEA) {
+				board.people.invite(owner, person(BEA, 1))
+				board.people.join(owner, "Ada", person(owner, 1))
+			}
+			board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+			board.code.start(
+				{ id: "code_one", title: "Fix the login bug", machine: STUDIO, harness: "codex" },
+				who,
+				"s1",
+			)
+			then(board)
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		up ? [STUDIO] : [],
+	)
 
 /** A session with three changed files in its worktree, owned by `owner`. */
 const withWork = (owner: string) =>
@@ -174,10 +181,14 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("never shows the host's card for a yes, and asks no host for one: its agent asks in its terminal, and is answered there", async () => {
-		const mine = onStudio(BEA, (board) => {
-			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
-			board.code.told("code_one", "waiting", person(BEA, 4), 4)
-		})
+		const mine = onStudio(
+			BEA,
+			(board) => {
+				board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+				board.code.told("code_one", "waiting", person(BEA, 4), 4)
+			},
+			true,
+		)
 		const reads: Array<string> = []
 		const host = CodeAsks.toLayer(
 			Effect.succeed(({ id }: { readonly id: string }) => {
@@ -200,25 +211,57 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("in its terminal, says whose it is to type in: its person's, and a watcher's to watch", async () => {
-		const mine = onStudio(BEA, (board) => {
-			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
-			board.code.told("code_one", "waiting", person(BEA, 4), 4)
-		})
+		const mine = onStudio(
+			BEA,
+			(board) => {
+				board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+				board.code.told("code_one", "waiting", person(BEA, 4), 4)
+			},
+			true,
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			// the same words a waiting session on the host has, and the list's: it is hers
 			yield* page.expect(Locator.text(", needs you")).toExist()
 			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(mine.layer), Effect.runPromise)
-		const theirs = onStudio(ADA, (board) => {
-			board.code.placed("code_one", "t1", person(ADA, 3), "p1")
-		})
+		const theirs = onStudio(
+			ADA,
+			(board) => {
+				board.code.placed("code_one", "t1", person(ADA, 3), "p1")
+			},
+			true,
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
 				.expect(Locator.text("Only Ada types in this terminal. You are watching."))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(theirs.layer), Effect.runPromise)
+	})
+
+	it("says its machine is offline over a running session's terminal, and offers no typing until it is back", async () => {
+		const running = (board: Board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.told("code_one", "waiting", person(BEA, 4), 4)
+		}
+		const offline =
+			"Studio is offline. This session goes on when it is back: run the Kira connector there."
+		// SEEN on stage: an empty black terminal, and "Type in the terminal" under it, with nothing
+		// saying its machine was gone
+		const away = onStudio(BEA, running)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(", needs you")).toExist()
+			yield* page.expect(Locator.text(offline)).toExist()
+			yield* page.expect(Locator.text("Type in the terminal")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(away.layer), Effect.runPromise)
+		const back = onStudio(BEA, running, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
+			yield* page.expect(Locator.text("is offline")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(back.layer), Effect.runPromise)
 	})
 
 	it("says where its work is kept once it is over, and that an untouched worktree was removed", async () => {
