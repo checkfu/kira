@@ -248,6 +248,13 @@ const TEXT_ICONS = {
 	// what a list of files holds
 	doc: "M4 2.5h5l3 3v8H4zM9 2.5v3h3",
 	table: "M2.5 3.5h11v9h-11zM2.5 6.5h11M6.5 3.5v9",
+	// what a record's menu does
+	tag: "M2.5 8.5v-6h6l5 5-6 6zM5.5 5.5h.01",
+	star: "m8 2.5 1.7 3.5 3.8.5-2.8 2.7.7 3.8L8 11.2 4.6 13l.7-3.8L2.5 6.5 6.3 6z",
+	copy: "M6 6h7.5v7.5H6zM10 3.5V2.5H2.5V10h1",
+	cube: "M8 2.5 3 5v6l5 2.5 5-2.5V5zM3 5l5 2.5L13 5M8 7.5v6",
+	archive: "M2.5 3h11v3h-11zM3.5 6v7h9V6M6.5 8.5h3",
+	open: "M9 2.5h4.5V7M13.5 2.5 7.5 8.5M6.5 3.5h-4v10h10v-4",
 } as const
 
 /** A line icon; with a tint, in a small tile of its color. */

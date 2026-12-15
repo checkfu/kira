@@ -201,7 +201,7 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	SteppedPeek: { by: Schema.Literals([1, -1]) },
 	OpenedPeekRecord: {},
 	/** the right-click menu asks to open, close or show a submenu */
-	ChangedRowMenu: { menu: ContextMenuState },
+	ChangedRowMenu: { menu: ContextMenuState, item: Schema.NullOr(Schema.String) },
 	/** a pick in the right-click menu opened on `item` */
 	PickedRowMenu: { item: Schema.String, event: MenuEvents },
 	RefusedEdits: { requests: Schema.Array(Schema.String) },
@@ -1690,7 +1690,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					? step
 					: rest.reduce((sent, toast) => sent.send(ToastProvider, toast), step.send(ToastProvider, first))
 			},
-			ChangedRowMenu: ({ menu }) => $.evolve({ rowMenu: menu }),
+			ChangedRowMenu: ({ menu, item }) => {
+				const next = $.evolve({ rowMenu: menu })
+				const opening = menu.open && item !== null && (!model.rowMenu.open || model.rowMenu.target !== menu.target)
+				return opening ? next.emit(RecordListEvents.OpenedMenu({ items: [...shortcutTargets(item, visibleSelection(model, layout))] })) : next
+			},
 			PickedRowMenu: ({ item, event }) => {
 				const rows = shortcutTargets(item, visibleSelection(model, layout)).flatMap((id) => layout.byId.get(id) ?? [])
 				const pick = recordMenuPick(event)
@@ -1769,7 +1773,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 
 		// the right-click menu: each row's area is named by the row's id after this prefix
 		const rowMenuPrefix = `${h.id("row-menu")}-`
-		const rowMenuItem = model.rowMenu.target?.startsWith(rowMenuPrefix) === true ? model.rowMenu.target.slice(rowMenuPrefix.length) : null
+		const menuItemOf = (target: string | null) => (target?.startsWith(rowMenuPrefix) === true ? target.slice(rowMenuPrefix.length) : null)
+		const rowMenuItem = menuItemOf(model.rowMenu.target)
 		const rowMenuEntries = props.menu === undefined
 			? []
 			: recordMenuEntries({
@@ -1793,7 +1798,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							return field === undefined ? [] : [{ key: sc.field, label: field.label, shortcut: sc.key, onPress: RecordListMessage.ClickedSelectionField({ field: sc.field }) }]
 						}),
 						actions: (props.actions ?? []).map((a) => ({ key: a.id, label: a.label, tone: a.tone, shortcut: a.key, hint: a.hint, onPress: RecordListMessage.ClickedAction({ action: a.id }) })),
-						...(props.menu === undefined || selection[0] === undefined
+						// a bar without its fields has its actions alone: the menu is on the rows
+						...(props.menu === undefined || props.barFields === false || selection[0] === undefined
 							? {}
 							: {
 									more: {
@@ -2331,7 +2337,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						: ContextMenu(h, {
 								key: "row-menu",
 								state: model.rowMenu,
-								onStateChange: (menu) => RecordListMessage.ChangedRowMenu({ menu }),
+								onStateChange: (menu) => RecordListMessage.ChangedRowMenu({ menu, item: menuItemOf(menu.target) }),
 								entries: rowMenuEntries,
 								onSelect: (event) => (rowMenuItem === null ? undefined : RecordListMessage.PickedRowMenu({ item: rowMenuItem, event })),
 								view: (area) => list.children(headRow, rows(area)),

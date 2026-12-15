@@ -1,10 +1,11 @@
 import { Schema } from "effect"
 import type { FieldShortcut, Item, Property, Value } from "./domain/Record.ts"
 import { choicesOf, choiceValue, editorOf, fieldLocked, picksMany, sameValue } from "./domain/RecordQuery.ts"
+import { Glyph } from "./domain/Glyph.ts"
 import { type FlatEntry, MenuEntry, type MenuEvents } from "./Menu.core.ts"
 
 // The menu a record opens with a right click (a long press on a phone), and the selection bar's "…":
-// a submenu per field, each choice numbered and the current one marked, then the app's own entries
+// a submenu per field, the current choice marked, then the app's own entries
 // (copy, favorite, delete). A list and a board build it here, so both offer the same rows; a pick
 // applies to every record the menu is for: the selection, when the record it opened on is in it.
 //
@@ -20,6 +21,8 @@ import { type FlatEntry, MenuEntry, type MenuEvents } from "./Menu.core.ts"
 export const RecordMenu = /* @__PURE__ */ Schema.Struct({
 	/** the fields whose choices lead the menu, in order: the `shortcuts` fields by default */
 	fields: Schema.optional(Schema.Array(Schema.String)),
+	/** a mark before a field's name, by the field's key */
+	glyphs: Schema.optional(Schema.Record(Schema.String, Glyph)),
 	/** the app's entries after them, as Menu takes them; a pick asks for `RequestedAction` with its value */
 	entries: Schema.optional(Schema.Array(MenuEntry)),
 })
@@ -41,20 +44,19 @@ export const menuFields = (fields: ReadonlyArray<Property>, shortcuts: ReadonlyA
 	})
 
 /**
- * A field's choices as menu rows, numbered as the keyboard picks them: an empty choice first as 0
- * ("No priority"), the rest from 1, and only the first ten. One choice is marked when every record
+ * A field's choices as menu rows: an empty choice first ("No priority"), then the rest. They carry
+ * no digits, since a menu's keys type to a choice by its name. One choice is marked when every record
  * holds it; in a field that holds several, each choice every record holds is ticked.
  */
 export const choiceEntries = (property: Property, targets: ReadonlyArray<Item>, shown: (item: Item, key: string) => Value): ReadonlyArray<FlatEntry> => {
 	const choices = choicesOf(property)
 	if (picksMany(property)) {
-		return choices.map((o, index) => ({
+		return choices.map((o) => ({
 			_tag: "Checkbox" as const,
 			value: choiceKey(property.key, o.value),
 			label: o.label,
 			checked: targets.length > 0 && targets.every((item) => holds(shown(item, property.key), o.value)),
 			...(o.glyph === undefined ? {} : { glyph: o.glyph }),
-			...(index < 9 ? { shortcut: String(index + 1) } : {}),
 		}))
 	}
 	const values = targets.map((item) => shown(item, property.key))
@@ -62,12 +64,11 @@ export const choiceEntries = (property: Property, targets: ReadonlyArray<Item>, 
 	const shared = values.every((v) => sameValue(v, first)) ? first : undefined
 	const none = property.empty === undefined ? [] : [{ value: NO_CHOICE, label: property.empty }]
 	const options = [...none, ...choices.map((o) => ({ value: o.value, label: o.label, ...(o.glyph === undefined ? {} : { glyph: o.glyph }) }))]
-	const start = none.length === 0 ? 1 : 0
 	return [{
 		_tag: "Radio" as const,
 		group: fieldValue(property.key),
 		value: shared === undefined ? null : shared === null ? (none.length === 0 ? null : NO_CHOICE) : String(shared),
-		options: options.map((o, index) => (index + start <= 9 ? { ...o, shortcut: String(index + start) } : o)),
+		options,
 	}]
 }
 
@@ -84,17 +85,20 @@ export const recordMenuEntries = (options: {
 	const fields = menuFields(options.fields, options.shortcuts, options.menu)
 	const submenus = fields.map((property): MenuEntry => {
 		const key = options.shortcuts.find((s) => s.field === property.key)?.key
+		const glyph = options.menu?.glyphs?.[property.key]
 		return {
 			_tag: "Submenu",
 			value: fieldValue(property.key),
 			label: property.label,
 			disabled: options.targets.every((item) => item.locked !== undefined || item.cells?.[property.key]?.locked !== undefined),
 			...(key === undefined ? {} : { shortcut: key }),
+			...(glyph === undefined ? {} : { glyph }),
 			entries: choiceEntries(property, options.targets, options.shown),
 		}
 	})
 	const own = options.menu?.entries ?? []
-	return [...submenus, ...(submenus.length > 0 && own.length > 0 && own[0]!._tag !== "Separator" ? [{ _tag: "Separator" as const }] : []), ...own]
+	// the app's own submenu goes on from the fields'; anything else starts a part of its own
+	return [...submenus, ...(submenus.length > 0 && own.length > 0 && own[0]!._tag !== "Separator" && own[0]!._tag !== "Submenu" ? [{ _tag: "Separator" as const }] : []), ...own]
 }
 
 /** What a pick in a record's menu asks for: a field's choice, or one of the app's actions. */
