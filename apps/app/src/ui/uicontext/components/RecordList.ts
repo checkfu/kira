@@ -327,6 +327,30 @@ const shownValue = (
 }
 
 /**
+ * What a field's menu shows as held, opened on one row for all of `targets`. The field offered beside
+ * it (`Property.also`) is held only when every row holds the same: its choice picked again clears it,
+ * and with some rows holding it, a pick is to give it to them all.
+ */
+const heldIn =
+	(
+		model: RecordListModel,
+		props: RecordListProps,
+		layout: Layout,
+		property: Property,
+		item: Item,
+	) =>
+	(key: string): Value => {
+		const value = shownValue(model, props, item, key)
+		return key === property.key ||
+			model.targets.every((id) => {
+				const each = layout.byId.get(id)
+				return each === undefined || sameValue(shownValue(model, props, each, key), value)
+			})
+			? value
+			: null
+	}
+
+/**
  * Where rows sit before the app answers: the values asked for that place a row (group, sort), and
  * drops whose place the app's order doesn't show yet.
  */
@@ -2196,7 +2220,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				const value = digitPick(
 					pickerItems(
 						property,
-						(key) => shownValue(model, props, item, key),
+						heldIn(model, props, layout, property, item),
 						model.targets.length,
 						"",
 					),
@@ -2399,7 +2423,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			? [
 					...pickerItems(
 						editingProperty,
-						(key) => shownValue(model, props, editingItem, key),
+						heldIn(model, props, layout, editingProperty, editingItem),
 						bulk,
 						t(h, "recordList.noLabel", { label: editingProperty.label.toLowerCase() }),
 					),
