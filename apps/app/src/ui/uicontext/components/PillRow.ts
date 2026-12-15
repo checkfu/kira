@@ -71,7 +71,9 @@ const styles = stylex.create({
 	fillPill: { flexGrow: 1, flexBasis: 0, height: 32 },
 	// a pill that is a link, drawn as the picked one
 	on: { borderColor: color.lineStrong, backgroundColor: tint.fgSoft, color: color.fg },
-	text: { overflow: "hidden", textOverflow: "ellipsis" },
+	// the pill is as tall as its block size says, so its words keep a normal line height: a tighter
+	// box cuts the tail of a g or a y where the ellipsis clips
+	text: { overflow: "hidden", textOverflow: "ellipsis", lineHeight: "normal" },
 	count: { flexShrink: 0, color: color.muted, fontVariantNumeric: "tabular-nums" },
 })
 
