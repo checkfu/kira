@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { after, copiedTo, copiesOf, heldIn } from "../src/design/Copies.ts"
+import { after, copiedTo, copiesOf, duplicatesOf, heldIn } from "../src/design/Copies.ts"
 import { comingOf } from "../src/design/DesignPageRead.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
@@ -91,5 +91,42 @@ describe("a copy of a layer", () => {
 	it("comes with the frame it is in when both are carried", () => {
 		assert.isTrue(heldIn(all, text, [{ layer: "card" }, { layer: "text" }]))
 		assert.isFalse(heldIn(all, card, [{ layer: "card" }, { layer: "text" }]))
+	})
+})
+
+describe("a duplicate of layers", () => {
+	const placed = layer("placed", {
+		page: "p",
+		place: "a",
+		styles: { position: "absolute", left: "20px", top: "30px" },
+	})
+	const flowing = layer("flowing", { kind: "text", parent: "box", place: "b", content: "One" })
+	const next = layer("next", { kind: "text", parent: "box", place: "d", content: "Two" })
+	const box = layer("box", { page: "p", place: "b", styles: { display: "flex" } })
+	const sorted = layer("sorted", {
+		page: "p",
+		place: "c",
+		locked: true,
+		styles: { left: "5px", top: "5px" },
+	})
+	const every = [placed, box, flowing, next, sorted]
+
+	it("lands a layer placed by offsets ten pixels down and to the right", () => {
+		const { changes } = duplicatesOf(every, [placed], "copy")
+		const [copy] = comingOf(changes)
+		assert.deepStrictEqual(copy?.styles, { position: "absolute", left: "30px", top: "40px" })
+	})
+
+	it("puts a layer in its frame's flow straight after the one it copies, in its place", () => {
+		const { changes } = duplicatesOf(every, [flowing], "copy")
+		const [copy] = comingOf(changes)
+		assert.strictEqual(copy?.parent, "box")
+		assert.isTrue((copy?.place ?? "") > flowing.place && (copy?.place ?? "") < next.place)
+		assert.deepStrictEqual(copy?.styles, {})
+	})
+
+	it("leaves a locked layer's copy where it stands", () => {
+		const { changes } = duplicatesOf(every, [sorted], "copy")
+		assert.deepStrictEqual(comingOf(changes)[0]?.styles, { left: "5px", top: "5px" })
 	})
 })

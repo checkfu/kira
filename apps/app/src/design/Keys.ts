@@ -25,6 +25,7 @@ export type DesignAction =
 	| "toExport"
 	| "toggleHidden"
 	| "toggleLocked"
+	| "unlockAll"
 	| "toggleAbsolute"
 	| "toggleClip"
 	| "forward"
@@ -500,6 +501,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Lock or unlock the selected layer",
 		action: "toggleLocked",
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyL",
+	},
+	{
+		keys: "mod+alt+shift+l",
+		label: "Unlock every layer on the page",
+		action: "unlockAll",
+		matches: (pressed) => held(true, true, true)(pressed) && pressed.code === "KeyL",
 	},
 	{
 		keys: "f",

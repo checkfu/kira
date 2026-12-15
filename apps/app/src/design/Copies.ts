@@ -2,6 +2,7 @@ import { placeBetween } from "@kira/board/Body"
 import type { CanvasChange } from "@kira/board/Designs"
 import { byPlace, dropped } from "./Layers.ts"
 import type { Layer, Where } from "./Stage.ts"
+import { nudged } from "./DesignPageRead.ts"
 import { around } from "./Walk.ts"
 
 // Copies of layers made by carrying them with alt held: the one carried stays, and another is put
@@ -117,4 +118,34 @@ export const copiedTo = (
 	// a stand-in no layer can be named as: what is moved is passed over in finding its place
 	const copy = { ...layer, id: "" }
 	return dropped([...layers, copy], copy.id, over, where)
+}
+
+/** How far down and to the right a duplicate of a layer placed by offsets lands, in pixels. */
+const DUPLICATE_OFFSET = { x: 10, y: 10 }
+
+/**
+ * Duplicates of layers that stand beside each other: each goes straight after the one it copies,
+ * and one placed by offsets ten pixels down and to the right of it. A locked one stays where it is.
+ */
+export const duplicatesOf = (
+	layers: ReadonlyArray<Layer>,
+	beside: ReadonlyArray<Layer>,
+	stem: string,
+): Copies => {
+	const moved = nudged(beside, DUPLICATE_OFFSET)
+	return copiesOf(
+		layers,
+		beside.map((layer) => ({
+			layer,
+			spot: {
+				...after(layers, layer),
+				styles: Object.fromEntries(
+					moved.flatMap((change) =>
+						change.layer === layer.id && change.value !== null ? [[change.prop, change.value]] : [],
+					),
+				),
+			},
+		})),
+		stem,
+	)
 }
