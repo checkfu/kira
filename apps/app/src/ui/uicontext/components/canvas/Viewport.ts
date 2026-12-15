@@ -31,7 +31,7 @@ import { wholeOf } from "./Crop.ts"
 import { BOARD_FRAME, dashArray, inkOutline, inkSize, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, creatingEnds, grownSteps, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, controlKeeps, creatingBox, creatingEnds, grownSteps, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -391,7 +391,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					return region !== null && region.contains(focused) && focused.closest(OVERLAYS) === null ? "panel" : "elsewhere"
 				}
 				const active = () => keysReach({ focus: focus(), hovered, marked: node.closest("[data-canvas-keys]") !== null })
-				const controlKey = (e: KeyboardEvent) => e.key === " " || e.key === "Enter" || e.key === "Tab" || e.key === "Escape" || e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End"
 				const handled = (e: KeyboardEvent) => {
 					const mod = e.metaKey || e.ctrlKey
 					if (e.key === " " || e.key === "Backspace" || e.key === "Delete" || e.key.startsWith("Arrow") || e.key === "Escape" || e.key === "Enter") return true
@@ -410,8 +409,8 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 				const pasteKey = (e: KeyboardEvent) => CanvasViewportMessage.PressedKey({ key: e.key, repeat: false, ...mods(e) })
 				const keydown = (e: KeyboardEvent) => {
 					if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || !active()) return
-					if ((e.target as Element | null)?.closest?.("[data-canvas-ui]") != null && e.key !== " ") return
-					if (!node.contains(document.activeElement) && !hovered && controlKey(e)) return
+					if (ui(e) && controlKeeps(e.key, (e.target as Element).closest(OVERLAYS) === null ? "button" : "overlay")) return
+					if (!node.contains(document.activeElement) && !hovered && worksControl(e.key)) return
 					if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "v") {
 						clearTimeout(pasting)
 						const key = pasteKey(e)
