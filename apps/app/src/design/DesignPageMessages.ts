@@ -1,3 +1,4 @@
+import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
 import { CanvasHome, TextStyleValue } from "@kira/board/Designs"
 import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
@@ -36,6 +37,11 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	...stageMessages,
 	PickedPage: { page: Schema.String },
 	PickedLayer: { layer: Schema.String, shift: Schema.Boolean },
+	/** whether this person's presses pick the deepest layer, as this browser keeps it */
+	ReadDeepPick: { on: Schema.Boolean },
+	ToggledDeepPick: {},
+	/** the list of the layers under the pointer opened or closed */
+	ChangedChoice: { menu: ContextMenuState },
 	ClickedZoom: { direction: Schema.Literals([1, -1]) },
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },

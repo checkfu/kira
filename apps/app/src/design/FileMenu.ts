@@ -27,6 +27,8 @@ const FileExport = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	disabled: Schema.Boolean,
+	/** a choice of the page's that is on or off, not a way to save: shown with its check */
+	checked: Schema.optional(Schema.Boolean),
 })
 
 const exportsOf = (props: {
@@ -138,9 +140,16 @@ export const FileMenu = Html.component({
 							// save differ in number, and Archive was a different row in each
 							{ _tag: "Item" as const, value: "archive", label: "Archive" },
 							...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
-							...exportsOf(h.props).map((each) => ({ _tag: "Item" as const, ...each })),
+							...exportsOf(h.props).map(({ checked, ...each }) =>
+								checked === undefined
+									? { _tag: "Item" as const, ...each }
+									: { _tag: "Checkbox" as const, ...each, checked },
+							),
 						],
 					},
-					onEmit: only({ RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }) }),
+					onEmit: only({
+						RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }),
+						RequestedToggle: ({ value }) => FileMenuMessage.Picked({ value }),
+					}),
 				}),
 })
