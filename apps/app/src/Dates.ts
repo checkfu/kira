@@ -24,6 +24,18 @@ export const ahead = (at: number, now: number | null) => {
 				: `in ${Math.round(minutes / (60 * 24))}d`
 }
 
+/** How an issue stands by the moment it is to have reached a status: "3h left", "2h late". */
+export const slaLeft = (by: number, now: number): string => {
+	const minutes = Math.max(1, Math.round(Math.abs(by - now) / 60_000))
+	const long =
+		minutes < 60
+			? `${minutes}m`
+			: minutes < 60 * 48
+				? `${Math.round(minutes / 60)}h`
+				: `${Math.round(minutes / (60 * 24))}d`
+	return `${long} ${by > now ? "left" : "late"}`
+}
+
 /**
  * How long ago a moment was, shortly: "just now", "5m ago", "3d ago". `now` is the shell's
  * shared time (`nowOf(h)`); before its first reading it is null and this says nothing.

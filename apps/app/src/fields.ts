@@ -1,5 +1,5 @@
 import { HEALTH_WORDS } from "@kira/board/FieldWords"
-import { dayLabel, filedOn, fullDay, todayIso } from "./Dates.ts"
+import { dayLabel, filedOn, fullDay, slaLeft, todayIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
@@ -153,7 +153,7 @@ export const dueField: Property = {
 export const today = () => dayFromIso(todayIso()) ?? 0
 
 export const toItem =
-	(prefix: string, on = today()) =>
+	(prefix: string, on = today(), now = Date.now()) =>
 	(issue: Issue): Item => ({
 		id: issue.id,
 		title: issue.title,
@@ -170,6 +170,7 @@ export const toItem =
 			// counted in the words the issue's own page uses: a percent alone ("0%") says not of what
 			subIssues: issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
 			due: dayToIso(issue.due),
+			sla: (issue.slaBy ?? null) === null ? null : slaLeft(issue.slaBy ?? 0, now),
 		},
 		cells: {
 			// a row shows two dates side by side: each says on hover which one it is
@@ -179,6 +180,14 @@ export const toItem =
 						due: {
 							note: `Due ${dayLabel(issue.due) ?? ""}`,
 							...(dueStanding(issue, on) === "overdue" ? { tone: "danger" as const } : {}),
+						},
+					}),
+			...((issue.slaBy ?? null) === null
+				? {}
+				: {
+						sla: {
+							note: `SLA: by ${new Date(issue.slaBy ?? 0).toLocaleString()}`,
+							...((issue.slaBy ?? 0) <= now ? { tone: "danger" as const } : {}),
 						},
 					}),
 			created: { note: `Filed ${dayLabel(dayFromIso(todayIso(new Date(issue.createdAt)))) ?? ""}` },
@@ -356,6 +365,7 @@ export const listFields = (
 	labelsField(labels),
 	projectField(projects),
 	dueField,
+	{ key: "sla", label: "SLA", kind: "text", empty: "", readOnly: "Counted down to by its SLA" },
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
 	{
 		key: "subIssues",

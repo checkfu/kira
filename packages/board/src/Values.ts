@@ -35,6 +35,7 @@ export const SYSTEM_NAMES = {
 	// the built-in rules for issues nobody touches (StaleRules.ts), each by its own name
 	close_stale: "Close stale issues",
 	archive_finished: "Archive finished issues",
+	slas: "SLAs",
 } as const satisfies Readonly<Record<string, string>>
 
 /** A system actor's name, or the word for one Kira does not know. */
