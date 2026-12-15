@@ -17,6 +17,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import type { Stays } from "../src/Archiving.ts"
 import { git, makePlaces, worktreesPath } from "../src/Places.ts"
 import type { Git } from "../src/Places.ts"
 
@@ -188,7 +189,7 @@ describe("an archived session's worktree", () => {
 		}),
 	)
 
-	const stays = (name: string, why: string, work: (cwd: string, repo: string) => void) =>
+	const stays = (name: string, why: Stays["why"], work: (cwd: string, repo: string) => void) =>
 		it.effect(`stays where it is with ${name}`, () =>
 			Effect.gen(function* () {
 				const { places, repo, cwd } = yield* ended((at, of) => {
