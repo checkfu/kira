@@ -117,6 +117,8 @@ const nameTaken = (name: string) =>
 		`There is a skill named ${name} already. Change that one, or pick another name.`,
 	)
 
+const Count = Schema.Struct({ n: Schema.Int })
+
 export const skillType = (sql: Sql): RecordType => ({
 	name: "skill",
 	table: "skills",
@@ -126,8 +128,21 @@ export const skillType = (sql: Sql): RecordType => ({
 		text: SkillText,
 		saved: Schema.NullOr(Schema.String),
 	},
-	// a bot neither saves a skill nor changes one: what it writes is a draft of its own
-	mayChange: (_, actor) => personOnly("Skill", actor),
+	// a bot neither saves a skill nor changes one: what it writes is a draft of its own, and a draft is
+	// its person's alone to change, by its id, by saving it, or by undoing a line of it
+	mayChange: (record, actor) => {
+		personOnly("Skill", actor)
+		const unseen = rows(
+			sql,
+			Count,
+			`SELECT COUNT(*) AS n FROM skills WHERE id = ?1 AND saved IS NULL AND NOT ${SKILL_SEEN_BY("?2")}`,
+			String(record["id"]),
+			actor.for ?? actor.by,
+		)[0]
+		if (unseen !== undefined && unseen.n > 0) {
+			throw refusal("NotFound")
+		}
+	},
 	// a bot is given its skills by name, so no two in use share one, whatever an undo puts back
 	checkChange: (record, field, to) => {
 		const name = field === "name" ? to : record["name"]
@@ -173,8 +188,6 @@ const HostRow = Schema.Struct({
 	version: Schema.NullOr(Schema.Int),
 	held: Schema.NullOr(Schema.String),
 })
-
-const Count = Schema.Struct({ n: Schema.Int })
 
 export const makeSkills = (sql: Sql, records: Records) => {
 	const get = (id: string): Skill | undefined =>
