@@ -207,8 +207,8 @@ const tablesOf = (bytes: Uint8Array) =>
 		try: () => directoryOf(viewOf(bytes)).filter(({ tag }) => READ.has(tag)),
 		catch: unreadable,
 	}).pipe(
-		Effect.flatMap(
-			Effect.forEach(({ tag, offset, size, whole }) => {
+		Effect.flatMap((directory) =>
+			Effect.forEach(directory, ({ tag, offset, size, whole }) => {
 				const part = bytes.subarray(offset, offset + size)
 				return part.length !== size || whole > TABLE_MOST
 					? Effect.fail(unreadable())

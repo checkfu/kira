@@ -38,8 +38,7 @@ export class CopyText extends Command.Service<CopyText>()("kira/CopyText", {
 			}).pipe(
 				Effect.match({
 					onSuccess: () => CopySettled.make({ title, copied: true }),
-					onFailure: () =>
-						CopySettled.make({ title: NOT_COPIED, copied: false }),
+					onFailure: () => CopySettled.make({ title: NOT_COPIED, copied: false }),
 				}),
 			),
 		),

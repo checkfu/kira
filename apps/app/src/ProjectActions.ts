@@ -31,54 +31,52 @@ export const ProjectActions = Html.component({
 	model: Schema.Struct({}),
 	message: ProjectActionsMessage,
 }).make({
-		init: () => ({}),
-		update: ($, message) =>
-			ProjectActionsMessage.match(message, {
-				ClickedArchive: () =>
-					$.run(
-						EditProject.make({
-							id: $.props.id,
-							field: "archived",
-							was: $.props.archived,
-							to: !$.props.archived,
-						}).pipe(settledAs((reason) => ProjectActionsMessage.Settled({ reason }))),
-					),
-				Settled: ({ reason }) =>
-					reason === null
-						? $.model
-						: $.send(
-								ToastProvider,
-								showToast({ id: `archive:${$.props.id}`, title: reason, variant: "danger" }),
-							),
-			}),
-		view: (h) => {
-			const { id, archived, part } = h.props
-			if (part === "end") {
-				return recordActions(h, "Project link", [
-					CopyLink(h, {
-						key: `link:${id}`,
-						props: { href: projectHref(id), label: "Copy project link", of: h.props.title },
-					}),
-				])
-			}
-			return recordActions(h, "Project", [
-				StarButton(h, { key: `star:${id}`, props: { type: "project", id } }),
-				recordMore(h, {
-					key: `more:${id}`,
-					follow: { type: "project", id },
-					groups: [
-						archived
-							? []
-							: [{ runsOn: { on: "project", record: id } }, { automates: inProject(id) }],
-						[
-							{
-								value: "archive",
-								label: archived ? "Restore project" : "Archive project",
-								does: ProjectActionsMessage.ClickedArchive(),
-							},
-						],
-					],
+	init: () => ({}),
+	update: ($, message) =>
+		ProjectActionsMessage.match(message, {
+			ClickedArchive: () =>
+				$.run(
+					EditProject.make({
+						id: $.props.id,
+						field: "archived",
+						was: $.props.archived,
+						to: !$.props.archived,
+					}).pipe(settledAs((reason) => ProjectActionsMessage.Settled({ reason }))),
+				),
+			Settled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							showToast({ id: `archive:${$.props.id}`, title: reason, variant: "danger" }),
+						),
+		}),
+	view: (h) => {
+		const { id, archived, part } = h.props
+		if (part === "end") {
+			return recordActions(h, "Project link", [
+				CopyLink(h, {
+					key: `link:${id}`,
+					props: { href: projectHref(id), label: "Copy project link", of: h.props.title },
 				}),
 			])
-		},
+		}
+		return recordActions(h, "Project", [
+			StarButton(h, { key: `star:${id}`, props: { type: "project", id } }),
+			recordMore(h, {
+				key: `more:${id}`,
+				follow: { type: "project", id },
+				groups: [
+					archived ? [] : [{ runsOn: { on: "project", record: id } }, { automates: inProject(id) }],
+					[
+						{
+							value: "archive",
+							label: archived ? "Restore project" : "Archive project",
+							does: ProjectActionsMessage.ClickedArchive(),
+						},
+					],
+				],
+			}),
+		])
+	},
 })
