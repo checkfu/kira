@@ -147,7 +147,7 @@ describe("writing to a group", () => {
 		assert.include(chat?.title ?? "", "Kira here")
 		const [prompt] = b.hosted.unstarted(5).filter((each) => each.chat.id === first.chat)
 		assert.include(prompt?.first ?? "", "Plan the week")
-		assert.include(prompt?.first ?? "", "GroupPass")
+		assert.include(prompt?.first ?? "", "Handoff")
 		// hidden from the bot's own list of chats
 		assert.deepStrictEqual(b.hosted.chats(MAX, ADA), [])
 		assert.deepStrictEqual(b.hosted.chatsOf(ADA), [])
@@ -328,10 +328,11 @@ describe("a bot passing the turn", () => {
 
 describe("the words a bot is sent", () => {
 	it("tell it where it is, that the others do not see it, and that a pass waits for a yes", () => {
-		const words = framing("Planning", "Max", ["Max", "Sam"])
+		const words = framing({ id: GROUP, title: "Planning" }, "Max", ["Max", "Sam"])
 		assert.include(words, 'the group conversation "Planning" with Max, Sam')
 		assert.include(words, "The others do not see what is said to you")
 		assert.include(words, "nothing is sent until your person says yes")
+		assert.include(words, `group "${GROUP}"`)
 	})
 
 	it("quote what another bot said as its words, and are cut to what a message may be", () => {
@@ -343,7 +344,7 @@ describe("the words a bot is sent", () => {
 })
 
 describe("a bot's suggestion, through the door", () => {
-	it("is GroupPass: it waits for the person, and says so", () => {
+	it("is a Handoff given a group: it waits for the person, trusted or not, and says so", () => {
 		const b = board()
 		b.botGroups.create({ id: GROUP, title: "Planning", bots: [MAX, SAM] }, person(ADA, 4), "g1")
 		const one = b.botGroups.say(GROUP, "Plan", person(ADA, 10))
@@ -357,8 +358,8 @@ describe("a bot's suggestion, through the door", () => {
 		const { act } = makeDoor(b)
 		const done = act(
 			{
-				command: "GroupPass",
-				input: { group: GROUP, to: SAM, note: "Sam has the numbers" },
+				command: "Handoff",
+				input: { group: GROUP, bot: "sam", what: "Sam has the numbers" },
 				key: "p1",
 			},
 			call(MAX),
@@ -368,10 +369,10 @@ describe("a bot's suggestion, through the door", () => {
 			b.botGroups.turns(GROUP).map((turn) => turn._tag),
 			["Said", "PassOffered"],
 		)
-		// not from a bot with no place in the group
-		refused("NotFound", () =>
+		// not from a bot that is not its person's own
+		refused("NotYours", () =>
 			act(
-				{ command: "GroupPass", input: { group: GROUP, to: MAX, note: "x" }, key: "p2" },
+				{ command: "Handoff", input: { group: GROUP, bot: MAX, what: "x" }, key: "p2" },
 				call(ZOE),
 			),
 		)

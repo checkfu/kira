@@ -246,6 +246,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// work for another of its person's bots: it waits for their yes unless both bots are trusted
 			// and nothing it read today came from outside; refused at once when it may not be made at all
 			const given = decode(Acts.Handoff.input, input)
+			// in a group it is a suggestion, which only the person's yes in the group sends (BotGroups):
+			// asking them here as well would be a second yes for one thing
+			if (given.group !== undefined) {
+				return
+			}
 			const { to } = board.handoffs.plan(actor.by, actor.for, given.bot, actor.at)
 			if (
 				board.bots.get(actor.by)?.trusted === true &&

@@ -154,11 +154,15 @@ export const targetOf = (
 ): string => botsIn(text).find((bot) => members.some((member) => member.bot === bot)) ?? lead
 
 /** What a bot's first message in a group says of where it is, before the person's words. */
-export const framing = (title: string, bot: string, names: ReadonlyArray<string>) =>
+export const framing = (
+	group: { readonly id: string; readonly title: string },
+	bot: string,
+	names: ReadonlyArray<string>,
+) =>
 	[
-		`Kira here, not your person: you are ${bot} in the group conversation "${title}" with ${names.join(", ")}.`,
+		`Kira here, not your person: you are ${bot} in the group conversation "${group.title}" with ${names.join(", ")}.`,
 		"Your person talks to the group from one page and chooses who answers. You speak when you are written to, and only to your person. The others do not see what is said to you unless your person passes it on, and you do not see what is said to them.",
-		"Your memory, notes and files are yours alone, as always. To suggest that another bot of the group answers next, call GroupPass with who and a one-line note: nothing is sent until your person says yes.",
+		`Your memory, notes and files are yours alone, as always. To suggest that another bot of the group answers next, call Handoff with group "${group.id}", the bot and a line on why: in a group that is only a suggestion, and nothing is sent until your person says yes.`,
 		"",
 		"Your person says:",
 	].join("\n")
@@ -386,10 +390,7 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 				{
 					id: chat,
 					bot,
-					text: `${framing(group.title, hostedName(bot), names)}\n${text}`.slice(
-						0,
-						BOT_MESSAGE_MOST,
-					),
+					text: `${framing(group, hostedName(bot), names)}\n${text}`.slice(0, BOT_MESSAGE_MOST),
 				},
 				actor,
 			)
