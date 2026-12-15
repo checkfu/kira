@@ -11,7 +11,7 @@ import {
 	CodeNotFound,
 	CodeSignedOut,
 } from "@kira/wire/CodeApi"
-import { Answered } from "./Answered.ts"
+import type { Answered } from "./Answered.ts"
 import { passedOn } from "./Checkfu.ts"
 import type { CheckfuError } from "./Checkfu.ts"
 
