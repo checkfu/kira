@@ -14,9 +14,9 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { makeCheckpoints, TURNS_KEPT } from "../src/Checkpoints.ts"
+import { TURNS_KEPT } from "../src/Checkpoints.ts"
 import type { Terminal } from "../src/Core.ts"
-import { git, makePlaces } from "./here.ts"
+import { git, makeCheckpoints, makePlaces } from "./here.ts"
 import { makeTurning } from "../src/Turning.ts"
 import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
 

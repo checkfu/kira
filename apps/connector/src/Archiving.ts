@@ -1,8 +1,7 @@
 import * as Effect from "effect/Effect"
-import * as Option from "effect/Option"
+import * as FileSystem from "effect/FileSystem"
+import type { PlatformError } from "effect/PlatformError"
 import * as Schema from "effect/Schema"
-import { chmod, lstat, mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import type { Stay } from "@kira/wire/MachineApi"
 import type { Git, GitAnswer } from "./Places.ts"
@@ -82,12 +81,12 @@ export interface Stays {
 }
 export const stays = (why: Stay): Stays => ({ _tag: "Stays", why })
 
-const attempt = <A>(work: () => Promise<A>) =>
-	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
-const isThere = (path: string) =>
-	Effect.map(
-		attempt(() => lstat(path)),
-		Option.isSome,
+/** Whether anything is at a path, a link that leads nowhere included. */
+export const isThere = (path: string) =>
+	FileSystem.FileSystem.use((files) => Effect.isSuccess(files.lstat(path)))
+const removeAll = (path: string) =>
+	FileSystem.FileSystem.use((files) =>
+		Effect.ignore(files.remove(path, { recursive: true, force: true })),
 	)
 const line = (answer: GitAnswer) => answer.out.trim()
 const listed = (out: string) => out.split("\0").filter((path) => path !== "")
@@ -95,10 +94,12 @@ const isRebuilt = (path: string) => path.endsWith("/") && REBUILT.has(basename(p
 
 /** An index of our own, so the worktree's is never written; gone once the work is done. */
 export const withIndex = <A, E, R>(use: (env: Record<string, string>) => Effect.Effect<A, E, R>) =>
-	Effect.acquireUseRelease(
-		Effect.promise(() => mkdtemp(join(tmpdir(), "kira-index-"))),
-		(dir) => use({ GIT_INDEX_FILE: join(dir, "index") }),
-		(dir) => attempt(() => rm(dir, { recursive: true, force: true })),
+	FileSystem.FileSystem.use((files) =>
+		Effect.acquireUseRelease(
+			Effect.orDie(files.makeTempDirectory({ prefix: "kira-index-" })),
+			(dir) => use({ GIT_INDEX_FILE: join(dir, "index") }),
+			removeAll,
+		),
 	)
 
 /**
@@ -116,20 +117,25 @@ const treeNow = (run: Git, path: string, from: string, env: Record<string, strin
 	})
 
 /** How much is under a path, counted no further than `most`. Links are not followed. */
-const sizeOf = async (path: string, most: number): Promise<number> => {
-	const found = await lstat(path)
-	if (!found.isDirectory()) {
-		return found.size
-	}
-	let size = 0
-	for (const name of await readdir(path)) {
-		size += await sizeOf(join(path, name), most - size)
-		if (size > most) {
-			break
+const sizeOf = (
+	path: string,
+	most: number,
+): Effect.Effect<number, PlatformError, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const found = yield* files.lstat(path)
+		if (found.type !== "Directory") {
+			return Number(found.size)
 		}
-	}
-	return size
-}
+		let size = 0
+		for (const name of yield* files.readDirectory(path)) {
+			size += yield* sizeOf(join(path, name), most - size)
+			if (size > most) {
+				break
+			}
+		}
+		return size
+	})
 
 /** Moves each of these from one folder to the other; answers the ones that could not be. */
 const moveAll = (from: string, to: string, paths: ReadonlyArray<string>) =>
@@ -146,11 +152,11 @@ const moveAll = (from: string, to: string, paths: ReadonlyArray<string>) =>
 				if (yield* isThere(target)) {
 					return [path]
 				}
-				const moved = yield* attempt(async () => {
-					await mkdir(dirname(target), { recursive: true })
-					await rename(source, target)
-				})
-				return Option.isSome(moved) ? [] : [path]
+				const files = yield* FileSystem.FileSystem
+				const moved = yield* files
+					.makeDirectory(dirname(target), { recursive: true })
+					.pipe(Effect.andThen(files.rename(source, target)), Effect.isSuccess)
+				return moved ? [] : [path]
 			}),
 		),
 		(left) => left.flat(),
@@ -244,17 +250,17 @@ export const save = (
 			return stays("ignored_unread")
 		}
 		const moving = listed(ignored.out).filter((each) => !isRebuilt(each))
-		const size = yield* attempt(async () => {
+		const size = yield* Effect.gen(function* () {
 			let all = 0
 			for (const each of moving) {
-				all += await sizeOf(join(path, each), IGNORED_MOST - all)
+				all += yield* sizeOf(join(path, each), IGNORED_MOST - all)
 				if (all > IGNORED_MOST) {
 					break
 				}
 			}
 			return all
-		})
-		if (Option.getOrElse(size, () => Number.POSITIVE_INFINITY) > IGNORED_MOST) {
+		}).pipe(Effect.orElseSucceed(() => Number.POSITIVE_INFINITY))
+		if (size > IGNORED_MOST) {
 			return stays("ignored_large")
 		}
 		const index = yield* run(
@@ -301,11 +307,11 @@ export const save = (
  * opens: one may hold a secret. When one can't be moved, all of them go back. */
 export const moveOut = (tree: Tree, aside: string, saved: Saved) =>
 	Effect.gen(function* () {
-		const closed = yield* attempt(async () => {
-			await mkdir(aside, { recursive: true, mode: 0o700 })
-			await chmod(aside, 0o700)
-		})
-		if (Option.isNone(closed)) {
+		const files = yield* FileSystem.FileSystem
+		const closed = yield* files
+			.makeDirectory(aside, { recursive: true, mode: 0o700 })
+			.pipe(Effect.andThen(files.chmod(aside, 0o700)), Effect.isSuccess)
+		if (!closed) {
 			return false
 		}
 		const left = yield* moveAll(tree.path, aside, saved.ignored)
@@ -324,7 +330,7 @@ export const moveBack = (tree: Tree, aside: string, saved: Saved) =>
 	Effect.gen(function* () {
 		const left = yield* moveAll(aside, tree.path, saved.ignored)
 		if (left.length === 0) {
-			yield* attempt(() => rm(aside, { recursive: true, force: true }))
+			yield* removeAll(aside)
 		}
 		return left.length === 0
 	})
@@ -333,7 +339,7 @@ export const moveBack = (tree: Tree, aside: string, saved: Saved) =>
  * Whether every file still in a worktree is in what was saved, read from disk now: the last thing
  * asked before it is removed.
  */
-export const isAllSaved = (run: Git, { path }: Tree, { commit }: Saved): Effect.Effect<boolean> =>
+export const isAllSaved = (run: Git, { path }: Tree, { commit }: Saved) =>
 	withIndex((env) =>
 		Effect.gen(function* () {
 			const wanted = yield* run(path, ["rev-parse", `${commit}^{tree}`])
@@ -347,8 +353,7 @@ export const isAllSaved = (run: Git, { path }: Tree, { commit }: Saved): Effect.
 					continue
 				}
 				// a folder with nothing in it but folders holds no file
-				const holds = yield* attempt(() => holdsFile(join(path, each)))
-				if (Option.getOrElse(holds, () => true)) {
+				if (yield* Effect.orElseSucceed(holdsFile(join(path, each)), () => true)) {
 					return false
 				}
 			}
@@ -356,22 +361,24 @@ export const isAllSaved = (run: Git, { path }: Tree, { commit }: Saved): Effect.
 		}),
 	)
 
-const holdsFile = async (path: string): Promise<boolean> => {
-	if (!(await lstat(path)).isDirectory()) {
-		return true
-	}
-	for (const name of await readdir(path)) {
-		if (!REBUILT.has(name) && (await holdsFile(join(path, name)))) {
+const holdsFile = (path: string): Effect.Effect<boolean, PlatformError, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		if ((yield* files.lstat(path)).type !== "Directory") {
 			return true
 		}
-	}
-	return false
-}
+		for (const name of yield* files.readDirectory(path)) {
+			if (!REBUILT.has(name) && (yield* holdsFile(join(path, name)))) {
+				return true
+			}
+		}
+		return false
+	})
 
 /** Removes the folder of a worktree that is saved whole, and git's note of it. Answers whether it is gone. */
 export const remove = (run: Git, { top, path }: Tree) =>
 	Effect.gen(function* () {
-		yield* attempt(() => rm(path, { recursive: true, force: true }))
+		yield* removeAll(path)
 		if (yield* isThere(path)) {
 			return false
 		}

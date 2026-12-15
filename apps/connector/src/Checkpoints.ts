@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
-import { copyFile, lstat, stat, utimes } from "node:fs/promises"
 import { join } from "node:path"
-import { BY_KIRA, isFiltered, withIndex } from "./Archiving.ts"
+import { BY_KIRA, isFiltered, isThere, withIndex } from "./Archiving.ts"
 import type { Git, GitAnswer } from "./Places.ts"
 
 /**
@@ -50,8 +50,6 @@ const WORDS: Readonly<Record<Why, string>> = {
 }
 
 const line = (answer: GitAnswer) => answer.out.trim()
-const attempt = <A>(work: () => Promise<A>) =>
-	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
 
 const refsOf = (session: string) => `refs/kira/turns/${session}`
 // as many digits each, so their names sort as their numbers do
@@ -59,7 +57,9 @@ const turnRef = (session: string, number: number) =>
 	`${refsOf(session)}/${String(number).padStart(8, "0")}`
 const restRef = (session: string) => `${refsOf(session)}/rest`
 
-export const makeCheckpoints = (run: Git) => {
+export const makeCheckpoints = Effect.fnUntraced(function* (run: Git) {
+	const files = yield* FileSystem.FileSystem
+	const here = Effect.provideService(FileSystem.FileSystem, files)
 	/**
 	 * The tree of a worktree's files as they are now, in an index that is a copy of the worktree's:
 	 * git then reads again only what changed since. The copy keeps the time of the original, to the
@@ -68,15 +68,18 @@ export const makeCheckpoints = (run: Git) => {
 	const treeIn = (path: string, env: Record<string, string>) =>
 		Effect.gen(function* () {
 			const gitDir = yield* run(path, ["rev-parse", "--absolute-git-dir"])
-			const copied = yield* attempt(async () => {
+			const copied = yield* Effect.gen(function* () {
 				const index = join(line(gitDir), "index")
 				const copy = env["GIT_INDEX_FILE"] ?? ""
-				const { mtimeMs } = await stat(index)
-				await copyFile(index, copy)
-				const at = Math.floor(mtimeMs / 1000)
-				await utimes(copy, at, at)
-			})
-			if (gitDir.code !== 0 || Option.isNone(copied)) {
+				const { mtime } = yield* files.stat(index)
+				yield* files.copyFile(index, copy)
+				const at = Option.match(mtime, {
+					onNone: () => 0,
+					onSome: (when) => Math.floor(when.getTime() / 1000),
+				})
+				yield* files.utimes(copy, at, at)
+			}).pipe(Effect.isSuccess)
+			if (gitDir.code !== 0 || !copied) {
 				return undefined
 			}
 			// fails where a file's line endings would not come back as they are
@@ -84,7 +87,7 @@ export const makeCheckpoints = (run: Git) => {
 			const tree = yield* run(path, ["write-tree"], env)
 			return added.code === 0 && tree.code === 0 ? line(tree) : undefined
 		})
-	const treeNow = ({ path }: Tree) => withIndex((env) => treeIn(path, env))
+	const treeNow = ({ path }: Tree) => here(withIndex((env) => treeIn(path, env)))
 
 	/** Keeps a tree under a ref. Answers whether it is kept. */
 	const keep = ({ path }: Tree, ref: string, tree: string, why: Why) =>
@@ -189,48 +192,50 @@ export const makeCheckpoints = (run: Git) => {
 		 * checkpoint of their own first. The branch, its commits and what is staged stay.
 		 */
 		putBack: (at: Tree, session: string, number: number, shown: string): Effect.Effect<PutBack> =>
-			withIndex((env) =>
-				Effect.gen(function* () {
-					const target = yield* treeAt(at, turnRef(session, number))
-					if (target === undefined) {
-						return "gone"
-					}
-					const now = yield* treeIn(at.path, env)
-					if (now === undefined || (yield* isFiltered(run, at.path))) {
-						return "failed"
-					}
-					if (now !== shown) {
-						return "changed"
-					}
-					const coming = yield* run(at.path, [
-						"diff-tree",
-						"-r",
-						"-z",
-						"--no-renames",
-						"--name-only",
-						"--diff-filter=A",
-						now,
-						target,
-					])
-					if (coming.code !== 0) {
-						return "failed"
-					}
-					// git would write over a file it ignores: one is there that no checkpoint holds
-					for (const path of coming.out.split("\0")) {
-						if (path !== "" && Option.isSome(yield* attempt(() => lstat(join(at.path, path))))) {
-							return "in_the_way"
+			here(
+				withIndex((env) =>
+					Effect.gen(function* () {
+						const target = yield* treeAt(at, turnRef(session, number))
+						if (target === undefined) {
+							return "gone"
 						}
-					}
-					if (!(yield* keepNext(at, session, now, "put_back"))) {
-						return "failed"
-					}
-					const put = yield* run(at.path, ["read-tree", "-m", "-u", now, target], env)
-					if (put.code !== 0) {
-						return "failed"
-					}
-					yield* keep(at, restRef(session), target, "turn")
-					return "done"
-				}),
+						const now = yield* treeIn(at.path, env)
+						if (now === undefined || (yield* isFiltered(run, at.path))) {
+							return "failed"
+						}
+						if (now !== shown) {
+							return "changed"
+						}
+						const coming = yield* run(at.path, [
+							"diff-tree",
+							"-r",
+							"-z",
+							"--no-renames",
+							"--name-only",
+							"--diff-filter=A",
+							now,
+							target,
+						])
+						if (coming.code !== 0) {
+							return "failed"
+						}
+						// git would write over a file it ignores: one is there that no checkpoint holds
+						for (const path of coming.out.split("\0")) {
+							if (path !== "" && (yield* isThere(join(at.path, path)))) {
+								return "in_the_way"
+							}
+						}
+						if (!(yield* keepNext(at, session, now, "put_back"))) {
+							return "failed"
+						}
+						const put = yield* run(at.path, ["read-tree", "-m", "-u", now, target], env)
+						if (put.code !== 0) {
+							return "failed"
+						}
+						yield* keep(at, restRef(session), target, "turn")
+						return "done"
+					}),
+				),
 			),
 
 		/** Lets all of a session's checkpoints go: its worktree does. */
@@ -244,5 +249,5 @@ export const makeCheckpoints = (run: Git) => {
 				}
 			}),
 	}
-}
-export type Checkpoints = ReturnType<typeof makeCheckpoints>
+})
+export type Checkpoints = Effect.Success<ReturnType<typeof makeCheckpoints>>

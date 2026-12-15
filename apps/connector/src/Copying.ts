@@ -1,9 +1,8 @@
 import { copiesIn, copyRefused } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
-import * as Option from "effect/Option"
-import { constants } from "node:fs"
-import { copyFile, lstat, mkdir, realpath, rm } from "node:fs/promises"
+import * as FileSystem from "effect/FileSystem"
 import { basename, dirname, join, sep } from "node:path"
+import { isThere } from "./Archiving.ts"
 import type { Git } from "./Places.ts"
 
 // What git ignores is not in a new worktree: no .env, so an agent there can run nothing. The files
@@ -20,16 +19,17 @@ const COPIED_MOST = 20_000
 /** Without any names: the ones named for an environment, not in a folder ignored whole. */
 const byDefault = (path: string) => basename(path).startsWith(".env")
 
-const attempt = <A>(work: () => Promise<A>) =>
-	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
-
 const listed = (out: string): ReadonlyArray<string> => out.split("\0").filter((path) => path !== "")
 
 /** Copies one file, if it is a file, to the same place in the worktree, if that place is in it. */
 const copyOne = (from: string, to: string, path: string) =>
-	attempt(async () => {
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
 		const source = join(from, path)
-		if (!(await lstat(source)).isFile() || (await realpath(source)) !== source) {
+		if (
+			(yield* files.lstat(source)).type !== "File" ||
+			(yield* files.realPath(source)) !== source
+		) {
 			return undefined
 		}
 		const target = join(to, path)
@@ -37,16 +37,19 @@ const copyOne = (from: string, to: string, path: string) =>
 		let there = to
 		for (const part of dirname(path).split("/")) {
 			there = join(there, part)
-			await mkdir(there).catch(() => undefined)
-			const real = await realpath(there)
+			yield* Effect.ignore(files.makeDirectory(there))
+			const real = yield* files.realPath(there)
 			if (real !== to && !real.startsWith(`${to}${sep}`)) {
 				return undefined
 			}
 		}
-		// what is there already is the branch's own
-		await copyFile(source, target, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
+		// what is there already is the branch's own, a link that leads nowhere too
+		if (yield* isThere(target)) {
+			return undefined
+		}
+		yield* files.copy(source, target, { overwrite: false })
 		return path
-	}).pipe(Effect.map(Option.getOrUndefined))
+	}).pipe(Effect.orElseSucceed(() => undefined))
 
 /**
  * Copies the ignored files a session needs from a repository's folder into its new worktree, and
@@ -59,10 +62,11 @@ export const copyIgnored = (
 	folder: string,
 	worktree: string,
 	names: string | null = null,
-): Effect.Effect<ReadonlyArray<string>> =>
+): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
-		const top = Option.getOrElse(yield* attempt(() => realpath(folder)), () => folder)
-		const to = Option.getOrUndefined(yield* attempt(() => realpath(worktree)))
+		const files = yield* FileSystem.FileSystem
+		const top = yield* Effect.orElseSucceed(files.realPath(folder), () => folder)
+		const to = yield* Effect.orElseSucceed(files.realPath(worktree), () => undefined)
 		// each ignored file, and each folder ignored whole as one name that ends in "/"
 		const ignored = yield* run(top, [
 			"ls-files",
@@ -77,8 +81,11 @@ export const copyIgnored = (
 		}
 		const alone = new Set(listed(ignored.out))
 		const include = join(top, INCLUDE_FILE)
-		const own = yield* attempt(async () => (await lstat(include)).isFile())
-		const patterns = Option.getOrElse(own, () => false)
+		const own = yield* files.lstat(include).pipe(
+			Effect.map(({ type }) => type === "File"),
+			Effect.orElseSucceed(() => false),
+		)
+		const patterns = own
 			? [`--exclude-from=${include}`]
 			: names === null
 				? null
@@ -113,10 +120,14 @@ export const copyIgnored = (
 		const shown = yield* run(to, ["ls-files", "-z", "--others", "--exclude-standard"])
 		const loose =
 			shown.code === 0 ? listed(shown.out).filter((path) => copied.has(path)) : [...copied]
-		yield* Effect.forEach(loose, (path) => attempt(() => rm(join(to, path), { force: true })), {
-			concurrency: 16,
-			discard: true,
-		})
+		yield* Effect.forEach(
+			loose,
+			(path) => Effect.ignore(files.remove(join(to, path), { force: true })),
+			{
+				concurrency: 16,
+				discard: true,
+			},
+		)
 		const left = new Set(loose)
 		return [...copied].filter((path) => !left.has(path))
 	})

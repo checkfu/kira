@@ -10,6 +10,7 @@ import type {
 	TurnWant,
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import {
@@ -364,7 +365,8 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 			const kilobytes = read._tag === "Exited" ? Number.parseInt(read.out, 10) : Number.NaN
 			return read._tag === "Exited" && read.code === 0 && kilobytes >= 0 ? kilobytes * 1024 : null
 		})
-	const checkpoints = makeCheckpoints(run)
+	const here = Effect.provideService(FileSystem.FileSystem, yield* FileSystem.FileSystem)
+	const checkpoints = yield* makeCheckpoints(run)
 	const readTurns = makeTurnReading(run, checkpoints)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -601,7 +603,7 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 		deleteBranch: boolean,
 	): Effect.Effect<SessionPlace | Stays> =>
 		Effect.gen(function* () {
-			if (!(yield* remove(run, record))) {
+			if (!(yield* here(remove(run, record)))) {
 				return stays("folder_left")
 			}
 			yield* checkpoints.drop(record, session)
@@ -636,7 +638,7 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 			if (record.state !== "kept" || !(yield* isThere(record.path))) {
 				return undefined
 			}
-			const done = yield* save(run, session, record)
+			const done = yield* here(save(run, session, record))
 			if (done._tag === "Stays") {
 				return done
 			}
@@ -653,15 +655,15 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 			const aside = asidePath(session)
 			const whole =
 				(yield* read(session))?.saved?.commit === saved.commit &&
-				(yield* moveOut(record, aside, saved)) &&
-				(yield* isAllSaved(run, record, saved))
+				(yield* here(moveOut(record, aside, saved))) &&
+				(yield* here(isAllSaved(run, record, saved)))
 			const away: Kept = { ...record, state: "saved", saved, stays: undefined }
 			if (whole) {
 				yield* write(session, away)
 			}
 			// its folder goes only once it is written down where its files are
 			if (!whole || (yield* read(session))?.state !== "saved") {
-				if (yield* moveBack(record, aside, saved)) {
+				if (yield* here(moveBack(record, aside, saved))) {
 					yield* write(session, record)
 					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
 				}
@@ -695,7 +697,7 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 			const aside = asidePath(session)
 			if (record.state === "kept") {
 				// archived and restored before its folder went
-				const whole = yield* moveBack(record, aside, saved)
+				const whole = yield* here(moveBack(record, aside, saved))
 				if (whole) {
 					yield* write(session, rest)
 					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
@@ -718,7 +720,7 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 					return stays("unwritten")
 				}
 			}
-			const back = yield* bringBack(run, session, record, aside, saved)
+			const back = yield* here(bringBack(run, session, record, aside, saved))
 			if (back._tag === "Stays") {
 				return back
 			}
@@ -856,7 +858,8 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 							path: record.path,
 							branch: record.branch,
 							base: record.base,
-							copy: (names: string | null) => copyIgnored(run, record.top, record.path, names),
+							copy: (names: string | null) =>
+								here(copyIgnored(run, record.top, record.path, names)),
 						},
 			),
 
