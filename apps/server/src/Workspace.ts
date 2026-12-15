@@ -145,10 +145,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.stop(session)
 								.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
-						say: (machine, session, text) =>
+						say: (machine, session, said) =>
 							machines
 								.getByName(machine)
-								.say(session, text)
+								.say(session, said)
 								.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Offline" }))),
 						// one that could not be told looks by itself, or when it is back
 						poke: (machine) =>

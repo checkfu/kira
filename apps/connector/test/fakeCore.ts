@@ -18,6 +18,8 @@ export const fakeCore = () => {
 		killFails: string | null
 		/** the kind of error a message is refused with */
 		sendFails: string | null
+		/** the kind of error a file is refused with */
+		putFails: string | null
 		/** how long the core holds a message back, as it does while its person types */
 		typing: Effect.Effect<void>
 		reads: Omit<Read, "text">
@@ -25,6 +27,7 @@ export const fakeCore = () => {
 		stops: "stopped",
 		killFails: null,
 		sendFails: null,
+		putFails: null,
 		typing: Effect.void,
 		reads: { complete: true, why: null },
 	}
@@ -82,6 +85,13 @@ export const fakeCore = () => {
 				// its program takes it up
 				terminals.set(address, { ...terminal, status: { state: "working" } })
 				return state.typing
+			}),
+		put: (address, name, data) =>
+			Effect.flatMap(found(address), () => {
+				asked.push(`put ${address} ${name} ${data}`)
+				return state.putFails === null
+					? Effect.succeed(`/put/${address}/${name}`)
+					: Effect.fail(new CoreError({ kind: state.putFails, message: "Not put" }))
 			}),
 		kill: (address) =>
 			Effect.flatMap(found(address), (terminal) => {

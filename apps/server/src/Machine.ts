@@ -7,7 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { makeRelay } from "./Relay.ts"
-import type { MachineLine, PageLine, PatchAnswer, SayAnswer, StopAnswer } from "./Relay.ts"
+import type { MachineLine, PageLine, PatchAnswer, Said, SayAnswer, StopAnswer } from "./Relay.ts"
 
 /** The headers the server's gate sets on a page's line: which terminal, and whether it may type. */
 export const TERMINAL_HEADER = "x-kira-terminal"
@@ -206,9 +206,9 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.map(Option.getOrElse((): StopAsked => ({ _tag: "Unanswered" }))),
 					),
 				/** Says something to a session's agent, and answers what the machine made of it. */
-				say: (session: string, text: string): Effect.Effect<SayAsked> =>
+				say: (session: string, said: Said): Effect.Effect<SayAsked> =>
 					Effect.callback<SayAnswer>((resume) => {
-						const giveUp = relay.askSay(session, text, (answer) => resume(Effect.succeed(answer)))
+						const giveUp = relay.askSay(session, said, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
 						Effect.timeoutOption(STOP_WAIT),

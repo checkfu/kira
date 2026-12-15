@@ -1,4 +1,4 @@
-import type { SayOutcome } from "@kira/wire/Machine"
+import type { SaidPicture, SayOutcome } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Option from "effect/Option"
@@ -48,7 +48,7 @@ const typedAs = (error: CoreError): Typed => {
 }
 
 export const makeSaying = (
-	core: Pick<Core, "send">,
+	core: Pick<Core, "send" | "put">,
 	find: Find,
 	log: (line: string) => Effect.Effect<void>,
 ) => {
@@ -81,10 +81,22 @@ export const makeSaying = (
 			Effect.ensuring(Effect.sync(() => typing.delete(session))),
 		)
 
+	/** The words with the pictures sent with them: each in a file beside the terminal, by its path. */
+	const withPictures = (terminal: Terminal, said: string, pictures: ReadonlyArray<SaidPicture>) =>
+		Effect.map(
+			Effect.forEach(pictures, ({ kind, data }, at) =>
+				core.put(terminal.address, `picture-${at + 1}.${kind}`, data),
+			),
+			(paths) => pasted([said, ...paths].filter((part) => part !== "").join("\n")),
+		)
+
 	/** Says one thing to a session's agent: at once when it rests, else when it next does. */
-	const say = (session: string, said: string): Effect.Effect<SayOutcome, CoreError, Scope> =>
+	const say = (
+		session: string,
+		said: string,
+		pictures: ReadonlyArray<SaidPicture> = [],
+	): Effect.Effect<SayOutcome, CoreError, Scope> =>
 		Effect.gen(function* () {
-			const text = pasted(said)
 			const terminal = yield* find(session)
 			if (terminal === undefined) {
 				return "no_terminal"
@@ -97,9 +109,10 @@ export const makeSaying = (
 				if ((held.get(session)?.length ?? 0) >= HELD_MOST) {
 					return "full"
 				}
-				hold(session, text, "last")
+				hold(session, yield* withPictures(terminal, said, pictures), "last")
 				return "queued"
 			}
+			const text = yield* withPictures(terminal, said, pictures)
 			// whether its person was told it waits: from then on it is held rather than handed back
 			let answered: "no" | "queued" = "no"
 			const settled = yield* Effect.forkScoped(

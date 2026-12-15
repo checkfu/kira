@@ -32,6 +32,8 @@ import type * as Stream from "effect/Stream"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
 import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
+import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
+import type { Said } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 
 /**
@@ -66,7 +68,7 @@ import { answeringFault, recovering } from "./Recover.ts"
  *   GET /api/code/sessions/:id/patch?path=…   one file its work changed, read from its
  *                                      machine now, for the person whose session and machine
  *                                      it is, and nobody else
- *   POST /api/code/sessions/:id/messages    { text } says it to its agent, in its terminal →
+ *   POST /api/code/sessions/:id/messages    { text, pictures? } says it to its agent, in its terminal →
  *                                           { outcome }: "sent", or "queued" until it rests
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
  *   POST /api/code/sessions/:id/end         ends its terminal, now or when its machine is back;
@@ -158,16 +160,22 @@ export interface MachineHand {
 	/** Stops what a session's agent is doing. */
 	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
 	/** Says something to a session's agent. */
-	readonly say: (machine: string, session: string, text: string) => Effect.Effect<SayAsked>
+	readonly say: (machine: string, session: string, said: Said) => Effect.Effect<SayAsked>
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|interrupt|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
-	/** refused here: a page from before offers none on a machine */
-	pictures: Schema.optional(Schema.Array(Schema.Unknown)),
+	pictures: Schema.optional(MessagePictures),
 })
+/** A picture's kind as the end of its file's name on the machine. */
+const FILE_KINDS = {
+	"image/png": "png",
+	"image/jpeg": "jpg",
+	"image/gif": "gif",
+	"image/webp": "webp",
+} as const
 
 /** Why a message did not reach an agent, in words; null when it did, or is held for it. */
 export const sayRefused = (asked: SayAsked): string | null => {
@@ -521,21 +529,27 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}
 			const { text, pictures = [] } = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(SayRequest)),
-				() => new Answered({ status: 400, message: "Say something to send" }),
+				() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 			)
-			if (text.trim() === "" || text.length > SAID_MOST) {
-				return yield* new Answered({
-					status: 400,
-					message: text.trim() === "" ? "Say something to send" : "This is too long to send.",
-				})
+			const words = text.trim()
+			const refused = refusedMessage(words, pictures)
+			if (refused !== undefined) {
+				return yield* refused
 			}
-			if (pictures.length > 0) {
-				return yield* new Answered({
-					status: 400,
-					message: "Pictures can't be sent to a session on a machine.",
-				})
+			if (words.length > SAID_MOST) {
+				return yield* new Answered({ status: 400, message: "This is too long to send." })
 			}
-			const asked = yield* hand.say(machine, id, text.trim())
+			const asked = yield* hand.say(machine, id, {
+				text: words,
+				...(pictures.length === 0
+					? {}
+					: {
+							pictures: pictures.map(({ mediaType, data }) => ({
+								kind: FILE_KINDS[mediaType],
+								data,
+							})),
+						}),
+			})
 			const why = sayRefused(asked)
 			return why === null
 				? HttpServerResponse.jsonUnsafe({
