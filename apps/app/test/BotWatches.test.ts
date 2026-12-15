@@ -4,14 +4,22 @@ import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
-import { Watches } from "../src/bots/Watches.ts"
-import { AddBotWatch, PauseBotWatch, RemoveBotWatch, SetWatchRunsIn } from "../src/Kira.ts"
+import {
+	AddBotTask,
+	AddBotWatch,
+	MakeWatchAddress,
+	PauseBotWatch,
+	RemoveBotWatch,
+	SetWatchRunsIn,
+} from "../src/Kira.ts"
+import { pagePrompt, Watches } from "../src/bots/Watches.ts"
 import { SCENE_ME } from "./scene.ts"
 
 // What a bot does when someone says something, on its page: set with a phrase and what to do.
 
+const DOOR = "https://door.example"
 const MAX = `agent_${"d".repeat(32)}`
 const WATCH = `watch_${"1".repeat(32)}`
 
@@ -23,6 +31,10 @@ const watch: BotWatch = {
 	phrase: "outage",
 	paused: false,
 	runsIn: "chat",
+	kind: "phrase",
+	event: null,
+	filters: [],
+	hook: false,
 	lastChat: null,
 	runs: 0,
 	createdAt: 1,
@@ -30,6 +42,7 @@ const watch: BotWatch = {
 
 /** What an ask comes back with is left aside: a scene matches it by its arguments. */
 const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
+const addressed = Command.match({ onSuccess: () => "made", onFailure: () => "failed" })
 
 const set = HtmlLocator.role("button", { name: "Set watch" })
 
@@ -40,6 +53,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
 						.expectMount(DialogFrame({}))
 						.expect(Locator.text("Reading…"))
 						.toExist()
@@ -61,9 +75,10 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					const said = Locator.text(
-						"A watch starts a chat with Max when someone writes words you choose in a channel Max can read. You hear its answer in your inbox.",
+						"A watch starts Max when someone writes words you choose in a channel Max can read, when something you pick happens in Kira, or when a webhook is delivered to its address. You hear its answer in your inbox.",
 					)
 					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
 						.expectMount(DialogFrame({}))
 						.expect(said)
 						.toExist()
@@ -80,6 +95,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
 						.loaded("watches", [])
 						.expectMount(DialogFrame({}))
 						.expect(set)
@@ -108,6 +124,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
 						.loaded("watches", [watch])
 						.expectMount(DialogFrame({}))
 						.expect(Locator.text('When a message says "outage"'))
@@ -127,6 +144,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
 						.loaded("watches", [watch])
 						.expectMount(DialogFrame({}))
 						.expect(Locator.text("in chats of its own", { exact: false }))
@@ -141,12 +159,111 @@ describe("a bot's watches on its page", () => {
 		)
 	})
 
+	it("sets one on something that happens in Kira, picked by name, with the lines that narrow it", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
+						.loaded("watches", [])
+						.expectMount(DialogFrame({}))
+						.change(HtmlLocator.label("Starts when"), "event")
+						.expect(HtmlLocator.label("When a message says"))
+						.toBeAbsent()
+						.expect(HtmlLocator.label("What happens"))
+						.toExist()
+						.change(HtmlLocator.label("What happens"), "issue.status")
+						.type(HtmlLocator.label("Only when (optional)"), "priority = urgent\n\nstatus = done")
+						.type(HtmlLocator.label("What to do"), "Look into it.")
+						.click(set)
+						.expectExact(
+							AddBotWatch.make({
+								bot: MAX,
+								prompt: "Look into it.",
+								runsIn: "conversation",
+								kind: "event",
+								event: "issue.status",
+								filters: ["priority = urgent", "status = done"],
+							}).pipe(asked),
+						)
+						.fail(AddBotWatch, new Refused({ tag: "BadInput", message: "Not now." }))
+				}),
+			),
+		)
+	})
+
+	it("sets one on a webhook, and makes its address on the watch: shown once, where the door is", () => {
+		const hook = { ...watch, kind: "hook", phrase: "a webhook is delivered", hook: false } as const
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
+						.loaded("watches", [])
+						.expectMount(DialogFrame({}))
+						.change(HtmlLocator.label("Starts when"), "webhook")
+						.type(HtmlLocator.label("What to do"), "Read it.")
+						.click(set)
+						.expectExact(
+							AddBotWatch.make({
+								bot: MAX,
+								prompt: "Read it.",
+								runsIn: "conversation",
+								kind: "hook",
+							}).pipe(asked),
+						)
+						.resolve(AddBotWatch, hook)
+						.loaded("watches", [hook])
+						.expect(Locator.text("When a webhook is delivered", { exact: false }))
+						.toExist()
+						.click(HtmlLocator.role("button", { name: "Make its address" }))
+						.expectExact(MakeWatchAddress.make({ id: WATCH, door: DOOR }).pipe(addressed))
+						.resolve(MakeWatchAddress, `${DOOR}/api/hooks/automation/${WATCH}/${"a".repeat(64)}`)
+						.expect(HtmlLocator.role("textbox", { name: "Its webhook address" }))
+						.toHaveValue(`${DOOR}/api/hooks/automation/${WATCH}/${"a".repeat(64)}`)
+						.expect(Locator.text("Copy it now", { exact: false }))
+						.toExist()
+				}),
+			),
+		)
+	})
+
+	it("watches a page by setting a daily task that keeps a note of what it saw", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
+						.loaded("watches", [])
+						.expectMount(DialogFrame({}))
+						.type(HtmlLocator.label("Page address"), "https://example.com/pricing")
+						.type(HtmlLocator.label("What to look for"), "the prices")
+						.click(HtmlLocator.role("button", { name: "Watch this page" }))
+						.expectExact(
+							AddBotTask.make({
+								bot: MAX,
+								prompt: pagePrompt("https://example.com/pricing", "the prices"),
+								cron: "0 9 * * *",
+								timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+							}).pipe(asked),
+						)
+						.fail(AddBotTask, new Refused({ tag: "BadInput", message: "Not now." }))
+				}),
+			),
+		)
+		assert.include(
+			pagePrompt("https://example.com/pricing", "the prices"),
+			"if the prices changed since last time",
+		)
+	})
+
 	it("asks before removing one, and removes it on a yes", () => {
 		const question = HtmlLocator.role("dialog", { name: 'Remove the watch for "outage"?' })
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
 						.loaded("watches", [watch])
 						.expectMount(DialogFrame({}))
 						.click(HtmlLocator.role("button", { name: 'Remove the watch for "outage"' }))
