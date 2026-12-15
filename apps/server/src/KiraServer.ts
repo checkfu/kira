@@ -20,6 +20,10 @@ import {
 import type { Mail } from "./AutomationMail.ts"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { jsonLogs } from "./Logs.ts"
+import { hostSettings, makeCheckfu } from "./Checkfu.ts"
+import type { Checkfu } from "./Checkfu.ts"
+import { CHAT_FEED, CODE_FEED, feedAnswer, feedOf } from "./Feeds.ts"
+import type { FeedOf } from "./Feeds.ts"
 import { GateUnanswered } from "./FileGate.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn } from "./MachineRoutes.ts"
@@ -80,6 +84,36 @@ export default KiraServer.make(
 					Effect.orDie,
 				),
 		)
+		// the agents' host and its key, as the workspace has them: none, and there is no feed to carry
+		const host = yield* Effect.orDie(hostSettings)
+		const checkfu = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
+		/** A run's feed goes from the host to the page here; the workspace is told what it acts on. */
+		const feed = (of: FeedOf, id: string, follow: Checkfu["follow"]) =>
+			feedAnswer(
+				of === "code" ? CODE_FEED : CHAT_FEED,
+				{
+					following: (one, caller) => board().feedFollowing(of, one, caller).pipe(asking),
+					heard: (one, run, event) => board().feedHeard(of, one, run, event).pipe(asking),
+					gone: (one) => board().feedGone(of, one).pipe(asking),
+				},
+				follow,
+				id,
+			).pipe(
+				Effect.catchTags({
+					Answered: ({ status, message }) => Effect.succeed(refused(status, message)),
+					// for minutes after a deploy the workspace may still be the one from before it: it carries it
+					GateUnanswered: ({ cause }) =>
+						Effect.logWarning(
+							"feeds: the workspace could not be asked, so it answers itself",
+							cause,
+						).pipe(
+							Effect.andThen(
+								Effect.flatMap(HttpServerRequest, (request) => board().fetch(request)),
+							),
+							Effect.orDie,
+						),
+				}),
+			)
 		return {
 			// errors Kira's collector took from Workers' traces, for the workspace to group
 			errorsSeen: (batch: ReadonlyArray<Seen>) => board().errorsSeen(batch).pipe(Effect.orDie),
@@ -149,6 +183,10 @@ export default KiraServer.make(
 				const filed = files.route(path, request.method)
 				if (Option.isSome(filed)) {
 					return yield* filed.value
+				}
+				const followed = feedOf(path, request.method)
+				if (checkfu !== undefined && Option.isSome(followed)) {
+					return yield* feed(followed.value.of, followed.value.id, checkfu.follow)
 				}
 				if (
 					path.startsWith("/api/") ||

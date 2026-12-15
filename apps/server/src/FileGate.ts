@@ -17,7 +17,10 @@ export type Decided<A> =
 	| { readonly ok: true; readonly value: A }
 	| { readonly ok: false; readonly status: number; readonly message: string }
 
-const decided = <A, R>(work: Effect.Effect<A, Answered, R>): Effect.Effect<Decided<A>, never, R> =>
+/** A refusal as a plain value, so it crosses to the Worker. */
+export const decided = <A, R>(
+	work: Effect.Effect<A, Answered, R>,
+): Effect.Effect<Decided<A>, never, R> =>
 	Effect.match(work, {
 		onSuccess: (value) => ({ ok: true, value }),
 		onFailure: ({ status, message }) => ({ ok: false, status, message }),

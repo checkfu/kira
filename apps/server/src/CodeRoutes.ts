@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { CodePrompt, CodeTitle, runIn } from "@kira/board/CodeSessions"
-import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
+import type { CodeSession } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -11,16 +11,15 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, typeOfBytes } from "./UploadedFiles.ts"
-import type { CodeFeedItem } from "@kira/board/CodeFeed"
-import { CheckfuError, feedBody, hostSaid, passedOn } from "./Checkfu.ts"
+import { makeCodeFeedGate } from "./CodeFeedGate.ts"
+import { CODE_FEED, feedAnswer, isGone } from "./Feeds.ts"
+import { CheckfuError, hostSaid, passedOn } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
 import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
-import { stand, standingAfter } from "./CodeRuns.ts"
-import { keepCosts } from "./SessionCosts.ts"
-import { sendNext, sendOne } from "./CodeWaitingSend.ts"
+import { stand } from "./CodeRuns.ts"
+import { sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
 import type { pullFromHost } from "./PullFromHost.ts"
 import { makePullMerging } from "./PullMerging.ts"
@@ -29,22 +28,14 @@ import type { makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
-import { reviewOffer, settleReview } from "./CodeReviewing.ts"
+import { reviewOffer } from "./CodeReviewing.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
 import { savedFiles } from "./SavedFiles.ts"
 import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
-import {
-	ASK_TOOL,
-	PLAN_TOOL,
-	planOf,
-	planProgress,
-	PROPOSE_PLAN_TOOL,
-	QUESTION_SKIPPED,
-} from "@kira/board/CodeFeed"
+import { ASK_TOOL, PROPOSE_PLAN_TOOL, QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
-import { REVIEW_TOOL } from "@kira/board/CodeReviews"
 import type { ReviewOffer } from "@kira/board/CodeReviews"
-import { HELD_AT_LIMIT, LIMIT_STOPPED, limitStopOf } from "@kira/board/SpendLimits"
+import { HELD_AT_LIMIT, LIMIT_STOPPED } from "@kira/board/SpendLimits"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 
 /**
@@ -209,74 +200,6 @@ const heardRun = (session: CodeSession) =>
 		? runOf(session)
 		: Effect.fail(new Answered({ status: 409, message: LIMIT_STOPPED[session.limitStop] }))
 
-/** The host's event that a run is over for good. */
-const TERMINATED = "session.status_terminated"
-/** How old an event may be and still say how a session stands now. */
-const FRESH = 60_000
-
-/**
- * A run's feed, with the board told when the host says the run is over: by
- * its event, or by no longer having the run. `told` runs after, so open pages
- * read their lists again. Whoever reads the feed, the board keeps it.
- */
-export const keepingEnd =
-	(
-		board: Board,
-		told: Effect.Effect<void> = Effect.void,
-		/** the session's agent came to rest, by the host's word: what waits for it can go */
-		atRest: (id: string) => Effect.Effect<void> = () => Effect.void,
-		/** its turn ended, or stopped to ask its person: what it cost so far can be read */
-		stopped: (id: string) => Effect.Effect<void> = () => Effect.void,
-	) =>
-	<E extends { readonly _tag: string }, R>(id: string, feed: Stream.Stream<CodeFeedItem, E, R>) => {
-		// the host's word that the run is over: it finished; a run the host no longer has failed
-		const ended = (why: EndedWhy) =>
-			Effect.flatMap(Clock.currentTimeMillis, (at) =>
-				Effect.andThen(
-					Effect.sync(() => board.code.finished(id, at, why)),
-					told,
-				),
-			).pipe(
-				Effect.catchCause((cause) => Effect.logWarning("Code: an ended run was not kept", cause)),
-			)
-		return feed.pipe(
-			Stream.tap((item) => {
-				if (item._tag !== "Event") {
-					return Effect.void
-				}
-				if (item.event.type === TERMINATED) {
-					return ended("finished")
-				}
-				// how its agent stands, kept as it is seen: rows say it without opening the session
-				const standing = standingAfter(item.event)
-				return standing === undefined
-					? Effect.void
-					: Effect.flatMap(Clock.currentTimeMillis, (at) =>
-							// a page that opens replays the session from its start: only a readable time, new now, counts
-							!(Date.parse(item.event.at) >= at - FRESH)
-								? Effect.void
-								: Effect.andThen(
-										Effect.sync(() =>
-											stand(board, id, standing, at, "host", {
-												stop: limitStopOf(item.event.text),
-												at: Date.parse(item.event.at),
-											}),
-										),
-										told,
-									).pipe(
-										Effect.andThen(standing === "working" ? Effect.void : stopped(id)),
-										Effect.andThen(standing === "idle" ? atRest(id) : Effect.void),
-									),
-						)
-			}),
-			Stream.tapError((error) => (isGone(error) ? ended("failed") : Effect.void)),
-		)
-	}
-
-/** The host no longer has the run. */
-const isGone = (error: { readonly _tag: string }) =>
-	error instanceof CheckfuError && (error.status === 404 || error.status === 410)
-
 export const makeCodeRoutes = (
 	board: Board,
 	checkfu: Checkfu,
@@ -285,38 +208,6 @@ export const makeCodeRoutes = (
 	readPull?: typeof pullFromHost,
 ) => {
 	const merging = makePullMerging(board, readPull)
-	/**
-	 * The agent of a session came to rest: what waits for it goes, the oldest, once. A message whose
-	 * end is not known is left as it is.
-	 */
-	const atRest = (id: string) =>
-		Effect.gen(function* () {
-			const session = board.code.get(id)
-			const run = session === undefined ? null : runIn(session.life)
-			if (run === null) {
-				return
-			}
-			const at = yield* Clock.currentTimeMillis
-			if ((yield* sendNext(board, checkfu, id, run, at)) !== "none") {
-				yield* told
-			}
-		}).pipe(
-			Effect.catchCause((cause) =>
-				Effect.logWarning("Code: a waiting message was not sent", cause),
-			),
-		)
-	/** A turn of a session ended, or stopped to ask: what it cost is kept, and its page reads it. */
-	const stopped = (id: string) =>
-		Effect.suspend(() => {
-			const session = board.code.get(id)
-			const run = session === undefined ? null : runIn(session.life)
-			return run === null
-				? Effect.void
-				: Effect.flatMap(keepCosts(checkfu, board, id, run), (changed) =>
-						changed ? told : Effect.void,
-					)
-		})
-	const kept = keepingEnd(board, told, atRest, stopped)
 	/** The member calling: the gate named them, and the board knows them. */
 	const caller = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -363,59 +254,9 @@ export const makeCodeRoutes = (
 		yield* caller
 		return HttpServerResponse.jsonUnsafe({ vaults: yield* checkfu.vaults() })
 	})
-	const feed = (id: string): Answer =>
-		Effect.gen(function* () {
-			const session = yield* shown(id)
-			const run = runIn(session.life)
-			// Nothing to follow: it has no run yet, or its run went away on the host, and asking
-			// the host for it again would only be told so again.
-			if (run === null || session.endedWhy === "failed") {
-				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
-			}
-			const request = yield* HttpServerRequest
-			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
-			return HttpServerResponse.stream(
-				feedBody(
-					"code: the feed",
-					id,
-					kept(
-						id,
-						checkfu.follow(run, Number.isSafeInteger(after) ? after : 0).pipe(
-							// a call of the plan tool is answered as the feed sees it: the agent's turn goes on at
-							// once, and how far its plan is is kept for the session's row
-							Stream.tap((item) => {
-								if (item._tag !== "Event" || item.event.type !== "agent.custom_tool_use") {
-									return Effect.void
-								}
-								// so is a review's answer: its findings are on the changes as it gives them
-								if (session.reviews !== null && item.event.tool === REVIEW_TOOL) {
-									return Effect.flatMap(Clock.currentTimeMillis, (at) =>
-										settleReview(board, checkfu, session, run, at),
-									).pipe(
-										Effect.flatMap((taken) => (taken ? told : Effect.void)),
-										recovering("code: a review's findings could not be taken yet", undefined),
-										Effect.annotateLogs({ session: id }),
-									)
-								}
-								if (item.event.tool !== PLAN_TOOL) {
-									return Effect.void
-								}
-								const plan = planOf([item.event])
-								if (plan !== null) {
-									const { done, all } = planProgress(plan)
-									board.code.planned(id, done, all)
-								}
-								return Effect.ignore(checkfu.answerPlans(run))
-							}),
-						),
-					),
-				),
-				{
-					contentType: "text/event-stream",
-					headers: { "cache-control": "no-cache, no-transform" },
-				},
-			)
-		})
+	// the server's Worker carries a feed itself; one from before it did still asks here
+	const gate = makeCodeFeedGate(board, checkfu, told)
+	const feed = (id: string): Answer => feedAnswer(CODE_FEED, gate, checkfu.follow, id)
 	/**
 	 * Says something to a session's agent, under a name of its own where it may be sent again: the
 	 * host takes one name once. SEEN: while its turn waits on a yes the host takes no message, and

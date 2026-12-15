@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite"
 import { makeBoard } from "@kira/board/Board"
+import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { UNSURE_AFTER, waitingName } from "@kira/board/CodeWaiting"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
@@ -7,7 +8,8 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Stream } from "effect"
 import { CheckfuError, failureOf } from "../src/Checkfu.ts"
 import { sendNext, sendOne } from "../src/CodeWaitingSend.ts"
-import { keepingEnd } from "../src/CodeRoutes.ts"
+import { makeCodeFeedGate } from "../src/CodeFeedGate.ts"
+import { telling } from "../src/Feeds.ts"
 
 // What waits for a session's agent goes when it rests: the oldest, once, under its own name.
 
@@ -143,9 +145,19 @@ describe("what waits is sent when the agent rests", () => {
 	it.effect("goes as the feed says the agent rests, and only then", () =>
 		Effect.gen(function* () {
 			const { board, host, sent, texts } = setUp()
-			const kept = keepingEnd(board, Effect.void, (id) =>
-				sendNext(board, host, id, RUN, 10).pipe(Effect.asVoid),
-			)
+			const unasked = () => Effect.die("a rest asks no more than this")
+			const gate = makeCodeFeedGate(board, {
+				...host,
+				turnCosts: () => Effect.succeed([]),
+				answerPlans: unasked,
+				answerQuestion: unasked,
+				unanswered: unasked,
+				runs: unasked,
+				runDiff: unasked,
+				workspaceFile: unasked,
+				hasRoute: unasked,
+			})
+			const kept = (id: string, feed: Stream.Stream<CodeFeedItem>) => telling(gate, id, RUN, feed)
 			const event = (type: string, text = "") => ({
 				_tag: "Event" as const,
 				event: {

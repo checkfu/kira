@@ -41,6 +41,10 @@ import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
 import { makeFileGate } from "./FileGate.ts"
+import { makeBotFeedGate } from "./BotFeedGate.ts"
+import { makeCodeFeedGate } from "./CodeFeedGate.ts"
+import type { FeedOf } from "./Feeds.ts"
+import type { CodeEvent } from "@kira/board/CodeFeed"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
@@ -265,6 +269,22 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
+				// what the server's Worker asks and tells as it carries a feed from the host: see Feeds.ts
+				const feeds =
+					checkfu === undefined
+						? undefined
+						: {
+								code: makeCodeFeedGate(
+									board,
+									checkfu,
+									Effect.suspend(() => tell),
+								),
+								chat: makeBotFeedGate(
+									board,
+									checkfu,
+									Effect.suspend(() => tell),
+								),
+							}
 				// chats with bots that live in Kira: their runs are on the same host
 				const botChats =
 					checkfu === undefined
@@ -746,6 +766,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileReading: fileGate.reading,
 					fileWriting: fileGate.writing,
 					fileArrived: fileGate.arrived,
+					/** What the server's Worker asks and tells of a feed as it carries it: see Feeds.ts. */
+					feedFollowing: (of: FeedOf, id: string, caller: string) =>
+						feeds === undefined
+							? Effect.succeed({ ok: false as const, status: 404, message: "Not Found" })
+							: feeds[of].following(id, caller),
+					feedHeard: (of: FeedOf, id: string, run: string, event: CodeEvent) =>
+						feeds === undefined ? Effect.void : feeds[of].heard(id, run, event),
+					feedGone: (of: FeedOf, id: string) =>
+						feeds === undefined ? Effect.void : feeds[of].gone(id),
 					admitMachine: (machine: string, owner: string, name: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */
