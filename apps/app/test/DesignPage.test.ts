@@ -2748,6 +2748,13 @@ describe("a design file's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Click picks the deepest layer" }))
 				.toExist()
+			// and of what is drawn over the canvas: each is shown until it is picked away
+			for (const name of ["Layout guides", "Other people's pointers", "Comments on the canvas"]) {
+				const choice = HtmlLocator.role("menuitemcheckbox", { name })
+				yield* page.expect(choice).toHaveAttribute("aria-checked", "true")
+				yield* page.click(choice)
+				yield* page.expect(choice).toHaveAttribute("aria-checked", "false")
+			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

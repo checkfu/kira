@@ -38,7 +38,8 @@ const styles = stylex.create({
 		backgroundColor: color.panel,
 		zIndex: 1,
 	},
-	name: { insetInlineStart: 12 },
+	// up against the edge: lower, it lay over the name of a frame where a design opens
+	name: { insetInlineStart: 12, insetBlockStart: 4 },
 	back: { insetInlineEnd: 12 },
 })
 
