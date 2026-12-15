@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Stream } from "effect"
 import { GlyphView, NoOne } from "./Glyph.ts"
+import { chipsThatFit } from "./ChipFit.ts"
 import { sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, density, font, signal, space, stroke, weight } from "./tokens.stylex.ts"
@@ -259,23 +260,13 @@ const fitLines = () => {
 		}
 	})
 	// write: hide what doesn't fit
-	for (const { items, more, label, fits, room, gap, widths, moreWidth } of measured) {
-		const all = widths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, items.length - 1)
-		let shown = items.length
-		if (!fits && all > room + 1) {
-			shown = 0
-			let used = moreWidth
-			for (const w of widths) {
-				if (used + w + gap > room + 1) break
-				used += w + gap
-				shown++
-			}
-			if (shown === items.length) shown--
-			// the first chip stays, narrowed to an ellipsis, so a row never reads only "+N"
-			if (shown === 0 && items[0] !== undefined) {
-				shown = 1
-				squeeze(items[0], true)
-			}
+	for (const { node, items, more, label, fits, room, gap, widths, moreWidth } of measured) {
+		let shown = fits ? items.length : chipsThatFit({ room, gap, widths, moreWidth })
+		// a grid's cell keeps its first chip, narrowed to an ellipsis; a list's row says "+N" alone
+		// rather than cut one, since there a project and dates are waiting for the room
+		if (shown === 0 && items[0] !== undefined && !node.hasAttribute("data-chips-whole")) {
+			shown = 1
+			squeeze(items[0], true)
 		}
 		items.forEach((item, index) => { item.hidden = index >= shown })
 		more.hidden = shown === items.length
@@ -325,6 +316,10 @@ export const FitChips = /* @__PURE__ */ Mount.makeStream("Property.FitChips", {}
 				schedule()
 				const resize = new ResizeObserver(schedule)
 				if (node.parentElement !== null) resize.observe(node.parentElement)
+				// a folded line is as small as what it shows, so its cell never tells when there is room
+				// again: the row it stands in does
+				const row = node.closest("[role='row']")
+				if (row !== null) resize.observe(row)
 				// the chips themselves changing; the "+N" text is a grandchild, so writing it doesn't come back here
 				const mutation = new MutationObserver(schedule)
 				mutation.observe(node, { childList: true })
@@ -371,6 +366,8 @@ export const ValueView = <M>(
 		readonly locale?: string | undefined
 		/** an empty value shows its words ("No assignee"), as a property panel does */
 		readonly labelEmpty?: boolean
+		/** chips with no room all fold into "+N": the first is not kept, cut to fit */
+		readonly wholeChips?: boolean
 	},
 ): View.Content<M, never> => {
 	const { property, value } = options
@@ -431,7 +428,7 @@ export const ValueView = <M>(
 		}
 		case "multiSelect":
 			// one line of whole chips: the ones that fit, then "+N" with the rest in its tooltip
-			return h.span.attrs(sx(styles.chips)).onMount(FitChips()).children(
+			return h.span.attrs({ "data-chips-whole": options.wholeChips === true ? "" : undefined, ...sx(styles.chips) }).onMount(FitChips()).children(
 				...(value as ReadonlyArray<string>).map((v) => {
 					const option = optionOf(property, v)
 					const label = option?.label ?? v

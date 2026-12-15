@@ -700,12 +700,16 @@ const styles = stylex.create({
 	chipOwn: { borderColor: color.lineStrong, borderRadius: corner.pill, paddingInline: space.md, color: color.muted, fontSize: font.meta },
 	// around values that are chips themselves (labels): no edge or padding to cut theirs
 	chipBare: { borderWidth: 0, paddingInline: 0 },
-	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: 1, minWidth: 28 },
+	// What a crowded row is short of is given in this order: labels fold into "+N", then a chip with
+	// its own width (a project) shortens its name, and only then do the columns of dates and counts
+	// narrow, which would put them out of line with the rows above and below
+	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: { default: 30, [NARROW]: 1 }, minWidth: 28 },
+	ownFolds: { flexShrink: 1000 },
 	chipOpen: { borderColor: color.line, backgroundColor: color.panel },
 	chipLocked: { borderColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "transparent" } }, backgroundColor: "transparent" },
-	// the title takes what the chips leave, but never less than 40% of the row: past that the label
-	// chips give way first. Every row shares one flex basis, so a long title never pushes its chips
-	// out of line
+	// the title takes what the chips leave, but never less than its words need, up to 40% of the row:
+	// past that the chips give way, labels first. Every row shares one flex basis, so a long title
+	// never pushes its chips out of line
 	title: {
 		// under the cells, so the link inside reaches the whole row
 		position: "static",
@@ -715,15 +719,20 @@ const styles = stylex.create({
 		flexGrow: 1,
 		flexShrink: 0,
 		flexBasis: 0,
-		minWidth: { default: "40%", [NARROW]: 0 },
+		// the automatic minimum is the smaller of the width and the words, so a short title keeps no
+		// room it doesn't use. It needs a box that clips without scrolling
+		width: { default: "40%", [NARROW]: "auto" },
+		minWidth: { default: "auto", [NARROW]: 0 },
 		// on a phone the title shares its line with the start cells and an avatar, and truncates
 		height: { default: 28, [NARROW]: "auto" },
 		// a finger gets the title a whole row high, whatever the line holds
 		// (a phone's row is two lines and the link covers both: its first line need not be a control high)
 		minHeight: { default: 28, "@media (pointer: coarse)": { default: density.control, [NARROW]: 28 } },
 		gap: space.sm,
-		overflow: "hidden",
+		overflow: "clip",
 	},
+	// under a row of column names every row keeps the same room, so the columns line up
+	titleUnderHeads: { minWidth: { default: "40%", [NARROW]: 0 } },
 	// on a phone the first line is the start cells, the title and the compact end cells (an avatar);
 	// the title's basis leaves them 32px each, and the other chips go to the second line
 	// on a phone the title has its box's first line to itself; the second line goes under it
@@ -1919,7 +1928,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const editing = model.editing?.item === item.id && model.editing.key === key
 						const state = item.cells?.[key]
 						const icon = isEmpty(value) ? undefined : iconOf(column.glyph)
-						const drawn = ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale) })
+						const drawn = ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale), wholeChips: true })
 						const display = h.span
 							.attrs(sx(styles.display, state?.tone === "danger" && styles.danger))
 							.children(
@@ -2015,7 +2024,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											styles.slot,
 											editing && editor === "input"
 												? null
-												: column.own === true ? styles.own
+												: column.own === true ? [styles.own, property.kind === "multiSelect" && styles.ownFolds]
 												: (numericWidth(column, property, props.records, localeOf(h, props.locale)) ??
 													contentWidth(column, property, props.records, localeOf(h, props.locale), props.heads !== undefined) ??
 													chipWidth(property.kind, compact)),
@@ -2054,7 +2063,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const title = h.div
 							.key(TITLE)
 							.ref(cellRef(item.id, TITLE))
-							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, lineTwo ? styles.titleTwoLines : styles.titleOneLine) })
+							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, props.heads !== undefined && styles.titleUnderHeads, lineTwo ? styles.titleTwoLines : styles.titleOneLine) })
 							.on("focusin", RecordListMessage.FocusedCell({ item: item.id, key: TITLE }))
 							// Shift+click on a row extends the selection to it, as it does on its checkbox
 							.on("click", ({ shift }) => (shift && selectable ? RecordListMessage.ClickedSelect({ item: item.id, shift: true }) : RecordListMessage.ClickedCell({ item: item.id, key: TITLE })))
@@ -2239,7 +2248,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					const headRow = props.heads === undefined ? null : h.div.key("heads").attrs({ "aria-hidden": "true", ...sx(styles.row, styles.heads) }).children(
 						...layout.columns.filter((c) => c.column.at === "start").map((c) => h.span.key(c.column.key).attrs(sx(styles.cell, styles.cellCompact))),
 						props.prefixAt !== undefined && RecordKey(h, "", [styles.prefix, styles.prefixColumn, keyWidth], "prefix"),
-						h.div.key(TITLE).attrs(sx(styles.cell, styles.title, styles.head)).children(props.heads),
+						h.div.key(TITLE).attrs(sx(styles.cell, styles.title, styles.titleUnderHeads, styles.head)).children(props.heads),
 						...layout.columns.filter((c) => c.column.at !== "start").map((c) =>
 							h.div.key(c.column.key).attrs(sx(
 								styles.slot,
