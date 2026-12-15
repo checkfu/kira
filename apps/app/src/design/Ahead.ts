@@ -1,0 +1,51 @@
+import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
+import { apply } from "@kira/board/Canvas"
+import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
+
+// A canvas as an edit just sent will leave it, before the board has answered. A control writes a
+// property whole, worked out from what the layer holds: without this, a second press before the
+// answer was worked out from the old value, and took the first one back.
+
+const engineOf = (canvas: CanvasEdited): EngineCanvas => ({
+	pages: new Map(canvas.pages.map((page) => [page.id, page])),
+	layers: new Map(
+		canvas.layers.map((layer) => [
+			layer.id,
+			{
+				...layer,
+				guides: layer.guides ?? null,
+				styles: new Map(Object.entries(layer.styles)),
+			},
+		]),
+	),
+	tokens: new Map(canvas.tokens.map((token) => [token.name, token])),
+	fonts: new Map(canvas.fonts.map((font) => [font.family, font])),
+	textStyles: new Map(canvas.textStyles.map((style) => [style.name, style])),
+	seen: new Set(),
+})
+
+/**
+ * The canvas with the styles and the parts of layers these changes set, by the engine's own
+ * rules: what it refuses is left as it was. The board says which files a design may show, so a
+ * picture is taken here and refused there. Layers added, moved or deleted wait for the board.
+ */
+export const ahead = (canvas: CanvasEdited, changes: ReadonlyArray<CanvasChange>): CanvasEdited => {
+	const set = changes.filter((each) => each._tag === "SetStyle" || each._tag === "SetLayer")
+	if (set.length === 0) {
+		return canvas
+	}
+	const before = engineOf(canvas)
+	const after = set.reduce(
+		(held, change, index) => apply(held, { ...change, id: `ahead:${index}` }, () => true).canvas,
+		before,
+	)
+	return {
+		...canvas,
+		layers: canvas.layers.map((layer) => {
+			const now = after.layers.get(layer.id)
+			return now === undefined || now === before.layers.get(layer.id)
+				? layer
+				: { ...now, styles: Object.fromEntries(now.styles) }
+		}),
+	}
+}

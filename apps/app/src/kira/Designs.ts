@@ -10,6 +10,7 @@ import {
 import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
+import { ahead } from "../design/Ahead.ts"
 import { CopyLayerPng, ExportLayers } from "./DesignExport.ts"
 import { ListComputerFonts } from "./ComputerFonts.ts"
 import { BringFonts, GoogleFonts } from "./DesignFonts.ts"
@@ -107,12 +108,15 @@ const edited = (id: string) => [whole(id), CanvasVersions.entry({ id })]
 
 /**
  * Changes a canvas: each change is sent under an id made here, so sent again it is applied
- * once. Answers each change's outcome; the canvas is read again after.
+ * once. Answers each change's outcome; the canvas is read again after, and until then shows the
+ * styles and parts set (Ahead.ts).
  */
 export class EditCanvas extends Command.Service<EditCanvas>()("kira/EditCanvas", {
 	args: { id: Id, changes: Schema.Array(CanvasChange) },
 	success: Schema.Array(CanvasOutcome),
 	error: Failure,
+	// shown at once, so the next change is worked out from this one
+	optimistic: ({ id, changes }) => [Canvas.patch({ id }, (canvas) => ahead(canvas, changes))],
 	invalidates: ({ id }) => edited(id),
 }) {
 	static readonly layer = this.toLayer(
