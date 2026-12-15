@@ -68,7 +68,7 @@ export const recordOfRoute = (route: typeof AppRoute.Type): OnRecord | null => {
 	switch (route._tag) {
 		case "Project":
 		case "ProjectIssues":
-		case "ProjectUpdates":
+		case "OldProjectUpdates":
 		case "ProjectDocs":
 			return { on: "project", record: route.params.id }
 		case "Doc":

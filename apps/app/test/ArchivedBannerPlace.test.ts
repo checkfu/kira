@@ -7,7 +7,6 @@ import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
-import { ProjectUpdates } from "../src/ProjectUpdates.ts"
 import { RowPage } from "../src/RowPage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -24,8 +23,6 @@ const PAGES = {
 		IssuePage(h, { key: "page", props: { number: 1 } }),
 	project: (h: Html.H<typeof StageMessage.Type>) =>
 		ProjectPage(h, { key: "page", props: { id: "p1" } }),
-	updates: (h: Html.H<typeof StageMessage.Type>) =>
-		ProjectUpdates(h, { key: "page", props: { id: "p1" } }),
 	row: (h: Html.H<typeof StageMessage.Type>) => RowPage(h, { key: "page", props: { id: "r1" } }),
 }
 type Shown = keyof typeof PAGES
@@ -34,7 +31,7 @@ const TheRecord = Html.component({
 	name: "TheRecord",
 	model: Schema.Struct({}),
 	message: StageMessage,
-	props: Schema.Struct({ page: Schema.Literals(["issue", "project", "updates", "row"]) }),
+	props: Schema.Struct({ page: Schema.Literals(["issue", "project", "row"]) }),
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
@@ -70,14 +67,12 @@ const archived = () =>
 const TITLES: Readonly<Record<Shown, Locator.Locator>> = {
 	issue: HtmlLocator.label("Title"),
 	project: HtmlLocator.label("Project name"),
-	updates: HtmlLocator.role("textbox", { name: "Write an update" }),
 	row: HtmlLocator.role("heading", { name: "Write the post" }),
 }
 
 const WHAT: Readonly<Record<Shown, string>> = {
 	issue: "issue",
 	project: "project",
-	updates: "project",
 	row: "row",
 }
 
@@ -100,10 +95,10 @@ describe("an archived record's banner", () => {
 		})
 	}
 
-	it("is on a project's Updates tab too, and its Restore brings the project back", async () => {
+	it("brings a project back by its Restore", async () => {
 		const { board, layer } = archived()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheRecord, { page: "updates" })
+			const page = yield* HtmlPlay.make(TheRecord, { page: "project" })
 			yield* page.expect(Locator.text("This project is archived.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
 			yield* TestHost.settle

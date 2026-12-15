@@ -576,23 +576,6 @@ export const makeNotices = (sql: Sql) => {
 				hear: [{ person: project.lead, reason: "lead" }],
 			}
 		}
-		if (type === "update" && field === "created") {
-			const update = one(
-				Schema.Struct({ project: Schema.String }),
-				"SELECT project FROM updates WHERE id = ?",
-				record,
-			)
-			return update === undefined
-				? undefined
-				: {
-						subject: ["project", update.project],
-						source: ["update", record],
-						hear: followers("project", update.project).map((person) => ({
-							person,
-							reason: "update" as const,
-						})),
-					}
-		}
 		if (type === "suggestion" && field === "created") {
 			const suggestion = one(
 				Schema.Struct({ doc: Schema.String, author: Schema.NullOr(Schema.String) }),

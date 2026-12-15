@@ -22,7 +22,6 @@ const FIELD_NAMES: ReadonlyMap<string, string> = new Map([
 	["parent", "Parent"],
 	["original", "Duplicate of"],
 	["lead", "Lead"],
-	["health", "Health"],
 	["start", "Start"],
 	["target", "Target"],
 	["due", "Due date"],

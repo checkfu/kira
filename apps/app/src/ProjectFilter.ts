@@ -6,7 +6,7 @@ import type { Filter, Property } from "./ui/uicontext/components/domain/Record.t
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { FilterButton, FilterChipRow } from "./FilterParts.ts"
 import type { FilterButtonMessages } from "./FilterParts.ts"
-import { healthField, priorityField } from "./fields.ts"
+import { priorityField } from "./fields.ts"
 import type { Person } from "./Issue.ts"
 import { leadField, projectStatusField } from "./ProjectPickers.ts"
 
@@ -20,7 +20,7 @@ const NONE = ":none"
 const NOT = ":not"
 
 /** The fields, in the order the menu offers them. */
-export const PROJECT_FILTER_FIELDS = ["status", "priority", "lead", "health", "name"] as const
+export const PROJECT_FILTER_FIELDS = ["status", "priority", "lead", "name"] as const
 export const ProjectFilterField = Schema.Literals(PROJECT_FILTER_FIELDS)
 export type ProjectFilterField = typeof ProjectFilterField.Type
 
@@ -28,7 +28,6 @@ const LABELS = {
 	status: "Status",
 	priority: "Priority",
 	lead: "Lead",
-	health: "Health",
 	name: "Name",
 } as const satisfies Readonly<Record<ProjectFilterField, string>>
 
@@ -37,7 +36,6 @@ const TAKES = {
 	status: "many",
 	priority: "many",
 	lead: "one",
-	health: "many",
 	name: "typed",
 } as const satisfies Readonly<Record<ProjectFilterField, "many" | "one" | "typed">>
 
@@ -45,7 +43,6 @@ const MARKS = {
 	status: "circle",
 	priority: "flag",
 	lead: "person",
-	health: "pulse",
 	name: "type",
 } as const satisfies Readonly<Record<ProjectFilterField, IconName>>
 
@@ -56,7 +53,6 @@ export const ProjectChosen = Schema.Struct({
 	status: nothing,
 	priority: nothing,
 	lead: nothing,
-	health: nothing,
 	/** words every one of which the name holds */
 	name: nothing,
 	/** the fields turned round: "is not" */
@@ -68,7 +64,6 @@ export const nothingChosenProjects: ProjectChosen = {
 	status: [],
 	priority: [],
 	lead: [],
-	health: [],
 	name: [],
 	not: [],
 }
@@ -153,7 +148,7 @@ export const pickedProject = (
 export const projectFilterOf = (chosen: ProjectChosen): Filter => {
 	const turned = (field: ProjectFilterField) => chosen.not.includes(field)
 	const conditions: Array<Filter["conditions"][number]> = []
-	for (const field of ["status", "priority", "health"] as const) {
+	for (const field of ["status", "priority"] as const) {
 		if (chosen[field].length > 0) {
 			conditions.push({ key: field, op: turned(field) ? "isNot" : "is", value: chosen[field] })
 		}
@@ -180,7 +175,6 @@ const fieldsOf = (
 	status: projectStatusField,
 	priority: priorityField,
 	lead: leadField(people),
-	health: healthField,
 	name: { key: "name", label: LABELS.name, kind: "text" },
 })
 

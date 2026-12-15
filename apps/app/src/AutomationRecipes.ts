@@ -302,9 +302,9 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 	},
 	{
 		id: "project-update",
-		name: "Ask for an update when a project's status changes",
+		name: "Ask why when a project's status changes",
 		group: "projects",
-		says: "When a project that has a lead changes status, its lead is asked in the project to post an update.",
+		says: "When a project that has a lead changes status, its lead is asked in the project to say why.",
 		blanks: [],
 		write: () => ({
 			trigger: {
@@ -319,7 +319,7 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 					"MessagePost",
 					{
 						project: "{{trigger.body.id}}",
-						body: "@{{trigger.body.lead}} This project's status changed. Post an update that says why.",
+						body: "@{{trigger.body.lead}} This project's status changed. Say why here.",
 					},
 					null,
 				),

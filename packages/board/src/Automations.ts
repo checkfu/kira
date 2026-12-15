@@ -582,6 +582,17 @@ export interface Checking {
 /** A record type with its article: "an issue", "a doc". */
 export const an = (noun: string): string => `${/^[aeiou]/u.test(noun) ? "an" : "a"} ${noun}`
 
+/** Why nothing starts an automation that listens for what Kira no longer has; undefined for others. */
+export const startsNothing = (trigger: Trigger): string | undefined => {
+	if (trigger.kind !== "event") {
+		return undefined
+	}
+	const { retired, noun } = EVENT_RECORDS[trigger.on]
+	return retired === true
+		? `It waits for ${an(noun)}, and Kira has none any more, so nothing starts it. Pick another event.`
+		: undefined
+}
+
 /** Why a step that calls a connected app can't run, and what does the same in Kira. */
 export const NO_APPS =
 	"Kira holds no connected apps yet, so it can't run. For something in Kira, such as posting a message or changing an issue, have an agent step do it: its bot acts in Kira."
@@ -735,6 +746,10 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		}
 	}
 	if (definition.trigger.kind === "event") {
+		const why = startsNothing(definition.trigger)
+		if (why !== undefined) {
+			problems.push({ step: null, why })
+		}
 		problems.push(...eventProblems(definition.trigger, checking))
 	}
 	if (
@@ -2536,7 +2551,7 @@ export const makeAutomations = (
 				return `/chat/${id}`
 			case "update": {
 				const update = one("SELECT NULL AS type, project AS home FROM updates WHERE id = ?")
-				return update === undefined ? null : `/project/${update.home}/updates`
+				return update === undefined ? null : `/project/${update.home}`
 			}
 			// said or put on something: the page of that
 			case "message":

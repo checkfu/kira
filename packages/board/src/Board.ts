@@ -82,7 +82,7 @@ import { makeNotices } from "./Notices.ts"
 import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
-import { makeUpdates, updateType } from "./Updates.ts"
+import { projectOfUpdate, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
@@ -316,7 +316,6 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
 	const pins = makePins(sql, records, channels, (id) => messages.get(id))
-	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
 	const whiteboardItems = makeWhiteboardItems(sql, () => records.beat())
@@ -988,7 +987,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		channels,
 		labels,
 		pins,
-		updates,
+		/** The project an update from before was on (Updates.ts). */
+		projectOfUpdate: (id: string) => projectOfUpdate(sql, id),
 		links,
 		stars,
 		whiteboardItems,

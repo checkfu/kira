@@ -114,7 +114,6 @@ const PAGES: Readonly<Record<Paged, ReadonlyArray<SourcePage>>> = {
 	],
 	comments: [{ items: [], next: null }],
 	relations: [{ items: [], next: null }],
-	updates: [{ items: [], next: null }],
 	documents: [
 		{
 			items: [

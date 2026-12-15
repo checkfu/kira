@@ -94,11 +94,8 @@ export const AppRoute = Route.union(
 			params: { id: Schema.String },
 			search: { layout: Schema.optional(ViewLayout) },
 		}),
-		// `?write=on`: come to write one, from "Post an update": its field has the keyboard
-		ProjectUpdates: Route.make("/project/:id/updates", {
-			params: { id: Schema.String },
-			search: { write: Schema.optional(Schema.Literals(["on"])) },
-		}),
+		// a project's updates, from when it had them: the address still opens the project
+		OldProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
 		ProjectDocs: Route.make("/project/:id/docs", { params: { id: Schema.String } }),
 		Docs: Route.make("/docs"),
 		Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
@@ -244,26 +241,25 @@ export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ par
 export const projectIssuesHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectIssues({ params: { id } }))
 
-export const projectUpdatesHref = (id: string, write = false) =>
-	AppRoute.print(
-		AppRoute.ProjectUpdates({ params: { id }, search: write ? { write: "on" as const } : {} }),
-	)
 export const projectDocsHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectDocs({ params: { id } }))
 
 /** A project's pages, as its tabs name them. */
-export const ProjectTab = Schema.Literals(["overview", "issues", "updates", "docs"])
+export const ProjectTab = Schema.Literals(["overview", "issues", "docs"])
 export type ProjectTab = typeof ProjectTab.Type
 
+/** A tab as a browser keeps it: "updates" from when a project had them, which is its Overview now. */
+export const KeptTab = Schema.Literals([...ProjectTab.literals, "updates"])
+export type KeptTab = typeof KeptTab.Type
+
 /** A project's page at one of its tabs. */
-export const projectTabHref = (id: string, tab: ProjectTab): string => {
+export const projectTabHref = (id: string, tab: KeptTab): string => {
 	switch (tab) {
 		case "overview":
+		case "updates":
 			return projectHref(id)
 		case "issues":
 			return projectIssuesHref(id)
-		case "updates":
-			return projectUpdatesHref(id)
 		case "docs":
 			return projectDocsHref(id)
 	}
@@ -275,11 +271,10 @@ export const projectTabOf = (
 ): { readonly project: string; readonly tab: ProjectTab } | null => {
 	switch (route._tag) {
 		case "Project":
+		case "OldProjectUpdates":
 			return { project: route.params.id, tab: "overview" }
 		case "ProjectIssues":
 			return { project: route.params.id, tab: "issues" }
-		case "ProjectUpdates":
-			return { project: route.params.id, tab: "updates" }
 		case "ProjectDocs":
 			return { project: route.params.id, tab: "docs" }
 		default:

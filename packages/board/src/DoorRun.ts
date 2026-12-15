@@ -820,45 +820,6 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					project: id,
 				}
 			}
-			case "ProjectPostUpdate": {
-				const given = decode(Acts.ProjectPostUpdate.input, input)
-				// body is another name for description; given both, description wins: no check that
-				// two texts agree, and the name the command always took stays the one that counts
-				const said = given.description ?? given.body
-				if (said === undefined) {
-					throw refusal("BadInput", "ProjectPostUpdate needs what to say, as description or body.")
-				}
-				const project = findProject(given.project)
-				board.updates.post(
-					{
-						id: call.newId("update"),
-						project: project.id,
-						health: given.health,
-						description: said.trim(),
-					},
-					call.actor,
-					key,
-				)
-				return { done: `Posted an update on ${project.title}`, project: project.id }
-			}
-			case "UpdateRetract":
-			case "UpdateRestore": {
-				const given = decode(Acts[command].input, input)
-				const update = board.updates.get(given.update)
-				if (update === undefined) {
-					throw refusal(
-						"NotFound",
-						"There is no update with that id. get on the project shows its updates.",
-					)
-				}
-				const retract = command === "UpdateRetract"
-				board.updates.edit(update.id, "archived", !retract, retract, call.actor, key)
-				const title = board.projects.get(update.project)?.title ?? "the project"
-				return {
-					done: `${retract ? "Took back" : "Brought back"} an update on ${title}`,
-					project: update.project,
-				}
-			}
 			case "ProjectArchive": {
 				const given = decode(Acts.ProjectArchive.input, input)
 				const { id } = editProject(given.project, "archived", true, false, call, key)

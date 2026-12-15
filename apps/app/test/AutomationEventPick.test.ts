@@ -75,7 +75,7 @@ const waiting = (after: number): Trigger => ({
 describe("what starts an automation, picked by name", () => {
 	it("keeps the trigger each event stands for, and reads it back as that event", () => {
 		const start = formFrom({ kind: "event", on: "issue" })
-		for (const event of EVENT_CATALOG) {
+		for (const event of EVENT_CATALOG.filter(({ on }) => EVENT_RECORDS[on].retired !== true)) {
 			const form = picked(start, ["app", EVENT_RECORDS[event.on].app], ["event", event.id])
 			assert.strictEqual(eventPicked(form.trigger)?.id, event.id)
 			const again = formFrom(triggerOf(form))

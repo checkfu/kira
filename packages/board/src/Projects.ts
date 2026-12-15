@@ -1,5 +1,4 @@
 import { Schema } from "effect"
-import { Health, HEALTH_OF_PROJECT } from "./Updates.ts"
 import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
@@ -124,8 +123,11 @@ export const ProjectListed = Schema.Struct({
 	...Project.mapFields(({ description: _, ...fields }) => fields).fields,
 	issues: Schema.Int,
 	done: Schema.Int,
-	/** Its latest live update's health; null before any. */
-	health: Schema.NullOr(Health),
+	/**
+	 * Always null: projects have no health any more. A page open since they had one fails without
+	 * the field, and a server from then still gives a word here.
+	 */
+	health: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type ProjectListed = typeof ProjectListed.Type
 
@@ -389,8 +391,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
-					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done,
-					${HEALTH_OF_PROJECT} AS health
+					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done
 				FROM projects ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
 				ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?`,
 				...binds,
@@ -399,7 +400,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const held = listed.slice(0, page.take)
 			const last = held.at(-1)
 			return {
-				entries: held.map((row) => ({ ...row, archived: row.archived === 1 })),
+				entries: held.map((row) => ({ ...row, archived: row.archived === 1, health: null })),
 				cursor:
 					listed.length > page.take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
 			}

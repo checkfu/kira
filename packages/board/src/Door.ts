@@ -1007,8 +1007,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return message === undefined ? {} : whereItIs(message.homeType, message.home)
 			}
 			case "update": {
-				const update = board.updates.get(id)
-				return update === undefined ? {} : { project: update.project }
+				const project = board.projectOfUpdate(id)
+				return project === undefined ? {} : { project }
 			}
 			case "link": {
 				// its first issue end, else its project
