@@ -181,6 +181,19 @@ describe("a card waiting for a yes", () => {
 		assert.notInclude(title, "A second line")
 	})
 
+	it("has a title for every command the board can hold", () => {
+		for (const command of HOLDABLE) {
+			assert.notStrictEqual(saidOf(asking(command, command)).title, "", command)
+		}
+	})
+
+	it("says a bot asks to change what it should do, with its new words in Details", () => {
+		const words = "Answer in one line."
+		const one = asking("InstructionsSet", `\n${words}`)
+		assert.strictEqual(saidOf(one).title, "Change what it should do")
+		assert.include(detailsOf(one), words)
+	})
+
 	it("leaves the command's own name out of Details, and keeps its fields", () => {
 		const one = asking("IssueFile", shownOf("IssueFile", { title: "Fix the login page" }))
 		assert.strictEqual(detailsOf(one), "title: Fix the login page")
