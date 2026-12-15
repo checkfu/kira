@@ -44,7 +44,7 @@ const made = () => {
 	return { ...board, sql }
 }
 
-const why = (work: () => unknown): string => {
+const why = (work: () => void): string => {
 	try {
 		work()
 	} catch (error) {
@@ -111,17 +111,18 @@ describe("a checkbox column", () => {
 	})
 })
 
+const tagged = () => {
+	const board = made()
+	board.tables.addField(
+		"t1",
+		{ id: "f_tags", name: "Tags", kind: "multi", choices: [{ name: "Web" }, { name: "Phone" }] },
+		ada(6),
+		"k-tags",
+	)
+	return board
+}
+
 describe("a column of several choices", () => {
-	const tagged = () => {
-		const board = made()
-		board.tables.addField(
-			"t1",
-			{ id: "f_tags", name: "Tags", kind: "multi", choices: [{ name: "Web" }, { name: "Phone" }] },
-			ada(6),
-			"k-tags",
-		)
-		return board
-	}
 	const set = (board: ReturnType<typeof tagged>, was: CellValue, now: CellValue, key: string) =>
 		board.tables.setCells("r1", { f_tags: was }, { f_tags: now }, ada(7), key).cells["f_tags"]
 
@@ -176,15 +177,15 @@ describe("a column of web addresses, emails or phone numbers", () => {
 	})
 })
 
-describe("a link column", () => {
-	const linked = () => {
-		const board = made()
-		board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, ada(6), "k-d1")
-		board.issues.file({ id: "issue_a", title: "Fix the door" }, ada(7), "k-i1")
-		board.tables.addField("t1", { id: "f_about", name: "About", kind: "link" }, ada(8), "k-l")
-		return board
-	}
+const linked = () => {
+	const board = made()
+	board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, ada(6), "k-d1")
+	board.issues.file({ id: "issue_a", title: "Fix the door" }, ada(7), "k-i1")
+	board.tables.addField("t1", { id: "f_about", name: "About", kind: "link" }, ada(8), "k-l")
+	return board
+}
 
+describe("a link column", () => {
 	it("keeps an issue named by its key by its id, and answers its number and title as they are now", () => {
 		const board = linked()
 		const number = board.issues.get("issue_a")?.number ?? null
