@@ -48,6 +48,7 @@ import {
 	runChangesHref,
 } from "./routes.ts"
 import { capitalized } from "./ScheduleWords.ts"
+import { RunStarted } from "./RunStarted.ts"
 import { RunFailure, runFailed, RunSteps } from "./RunSteps.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -59,7 +60,7 @@ import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One run on its own page: where it stands, what started it, each step with what it was given and
 // what it gave back, and the same delivery run again, as it was or changed first. Everyone reads
@@ -71,22 +72,6 @@ const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: space.sm, minWidth: 0 },
 	title: { display: "flex", alignItems: "center", gap: space.sm },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
-	// as a tool call's body is drawn: what came in is read as it came, and scrolls when it is long
-	input: {
-		margin: 0,
-		maxBlockSize: 320,
-		overflow: "auto",
-		padding: space.md,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: corner.card,
-		backgroundColor: color.panel,
-		fontFamily: font.mono,
-		fontSize: font.sm,
-		whiteSpace: "pre-wrap",
-		overflowWrap: "anywhere",
-	},
 	heading: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	// as a record's other properties: a column beside it, chips on a wrapping line once it is narrow
 	facts: {
@@ -419,22 +404,7 @@ export const AutomationRunPage = Html.component({
 									)
 									.children("Run again with changes"),
 						),
-						started.kind === "input"
-							? h.pre
-									.attrs({
-										role: "region",
-										tabindex: "0",
-										"aria-label": "What it was started with",
-										...sx(styles.input),
-									})
-									.children(started.words)
-							: h.p
-									.attrs(sx(styles.note))
-									.children(
-										started.kind === "nothing"
-											? `${causeWords(run.cause)}, with nothing handed to it.`
-											: "What it was started with can't be shown just now.",
-									),
+						RunStarted(h, run, started, actors, now),
 					),
 					run.result !== null &&
 						run.result.length > 0 &&
