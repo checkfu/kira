@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as Logger from "effect/Logger"
+import * as References from "effect/References"
 import { TestClock } from "effect/testing"
 import { DUE_AFTER, makeScheduler, OTHER_AFTER, RETRY_AFTER } from "../src/Scheduler.ts"
 import type { Alarm, Clock } from "../src/Scheduler.ts"
@@ -194,6 +195,39 @@ describe("the scheduler", () => {
 			fast.stop()
 			yield* scheduler.ring
 			assert.isNull(store.at())
+		}),
+	)
+
+	it.effect("gives each clock that runs a span of its own, and its name on what it logs", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			const spans: Array<string> = []
+			const logged: Array<unknown> = []
+			const telling = (name: string, due: number): Clock => ({
+				name,
+				nextDue: () => Effect.succeed(due),
+				tend: () =>
+					Effect.gen(function* () {
+						spans.push((yield* Effect.currentSpan).name)
+						yield* Effect.logWarning("it did something")
+					}).pipe(Effect.orDie),
+			})
+			const scheduler = makeScheduler(memoryAlarm().alarm, [
+				telling("errors", NOW),
+				telling("later", NOW + 60_000),
+				telling("bots", NOW),
+			])
+			yield* scheduler.ring.pipe(
+				Effect.provide(
+					Logger.layer([
+						Logger.make(({ fiber }) => {
+							logged.push(fiber.getRef(References.CurrentLogAnnotations)["clock"])
+						}),
+					]),
+				),
+			)
+			assert.deepStrictEqual(spans, ["clock.errors", "clock.bots"])
+			assert.deepStrictEqual(logged, ["errors", "bots"])
 		}),
 	)
 
