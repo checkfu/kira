@@ -157,7 +157,7 @@ export const openedWords = (opened: Opened, hosted = false): string => {
 }
 
 /** What became of a file, beside its path: a renamed one says what it was called. */
-const kindWords = (file: SessionWork["files"][number]): string =>
+export const workKindWords = (file: SessionWork["files"][number]): string =>
 	file.kind === "renamed" && file.from !== undefined ? `renamed from ${file.from}` : KIND[file.kind]
 
 /**
@@ -228,7 +228,7 @@ export const WorkFiles = <M>(h: Html.H<M>, work: SessionWork, open?: (path: stri
 							.children(file.path),
 				h.span
 					.attrs(sx(styles.kind, file.kind === "renamed" && styles.was))
-					.children(kindWords(file)),
+					.children(workKindWords(file)),
 				file.lines === null
 					? h.span.attrs(sx(styles.kind)).children("not counted")
 					: WorkLines(h, { additions: file.lines.added, deletions: file.lines.removed }),
@@ -310,7 +310,7 @@ export const WorkChanges = Html.component({
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", WorkChangesMessage.ClickedBack())
 							.children("Back to the files"),
-						file !== undefined && h.span.attrs(sx(styles.kind)).children(kindWords(file)),
+						file !== undefined && h.span.attrs(sx(styles.kind)).children(workKindWords(file)),
 					),
 				opened._tag === "Shown"
 					? Diff(h, {
