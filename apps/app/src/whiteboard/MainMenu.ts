@@ -23,6 +23,13 @@ export interface OnMainMenu {
 
 export const mainParts = (on: OnMainMenu): ReadonlyArray<Part> => [
 	{
+		label: "Export image…",
+		shortcut: "mod+shift+e",
+		off: on.empty,
+		sends: BoardMessage.OpenedExport(),
+	},
+	"line",
+	{
 		label: "Zoom to fit",
 		shortcut: "shift+1",
 		off: on.empty,
