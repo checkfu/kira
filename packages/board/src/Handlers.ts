@@ -12,6 +12,7 @@ import type { Board } from "./Board.ts"
 import { makeDoor, personsOwn } from "./Door.ts"
 import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { personOnly } from "./People.ts"
+import { RUNS_AT_ONCE } from "./RunList.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
@@ -815,8 +816,20 @@ export const handlers = (
 			change("AutomationRunAgain", headers, (actor) =>
 				board.automations.runAgain(was, actor, key, input),
 			),
+		AutomationRunList: ({ filter, take, after }, { headers }) =>
+			read("AutomationRunList", headers, (actor) =>
+				board.automations.runsListed(filter, { take, after }, actor),
+			),
+		AutomationRunsWaiting: (_, { headers }) =>
+			read("AutomationRunsWaiting", headers, (actor) => ({
+				count: board.automations.runsWaiting(actor),
+			})),
 		AutomationRunsListed: (_, { headers }) =>
-			read("AutomationRunsListed", headers, () => board.automations.runsListed()),
+			read(
+				"AutomationRunsListed",
+				headers,
+				(actor) => board.automations.runsListed({}, { take: RUNS_AT_ONCE }, actor).entries,
+			),
 		AutomationRunTrace: ({ run: id }, { headers }) =>
 			Effect.flatMap(
 				read("AutomationRunTrace", headers, (actor) => board.automations.traced(id, actor)),

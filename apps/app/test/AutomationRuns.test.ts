@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { AutomationRunsPage } from "../src/AutomationRunsPage.ts"
+import { runsChosenOf } from "../src/RunFilterBar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { COULD_NOT_REACH } from "../src/RunSteps.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -24,6 +25,7 @@ const morning: Definition = {
 
 const TheRuns = Html.component({
 	name: "TheRuns",
+	props: Schema.Struct({ at: Schema.Record(Schema.String, Schema.String) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -32,7 +34,8 @@ const TheRuns = Html.component({
 	view: (h) =>
 		NowProvider(h, {
 			key: "now",
-			view: () => AutomationRunsPage(h, { key: "runs", props: {} }),
+			view: () =>
+				AutomationRunsPage(h, { key: "runs", props: { chosen: runsChosenOf(h.props.at) } }),
 		}),
 })
 
@@ -66,7 +69,7 @@ describe("the runs page", () => {
 			)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheRuns, {})
+			const page = yield* HtmlPlay.make(TheRuns, { at: {} })
 			yield* page.expect(Locator.text("Queued")).toExist()
 			// a failed run says it failed, and why after its title, not in the engine's words in its state
 			yield* page.expect(Locator.text("Failed")).toExist()
@@ -79,6 +82,49 @@ describe("the runs page", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /#2 · Morning summary/u }))
 				.toHaveAttribute("href", "/automation/a1/run/2")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is narrowed by its address, says by what, and offers each field's choices", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.runNow("a1", person(BEA, 7), "k2")
+			made.automations.ended("a1.1", "failed", 0, 8)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRuns, {
+				at: { state: "failed,over_budget", automation: "a1" },
+			})
+			yield* page.expect(HtmlLocator.role("link", { name: /#1 · Morning summary/u })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /#2 · Morning summary/u })).toBeAbsent()
+			yield* page
+				.expect(
+					HtmlLocator.role("button", { name: "Change the state filter: Failed, Over budget" }),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					HtmlLocator.role("button", { name: "Change the automation filter: Morning summary" }),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			for (const field of ["Automation", "State", "Cause", "Started", "Tests", "Waiting on"]) {
+				yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: field })).toExist()
+			}
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Cause" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Webhook" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says so when nothing is kept", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRuns, { at: { waiting: "me" } })
+			yield* page.expect(Locator.text("No run waits on you")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -55,6 +55,7 @@ import { RuleTest, testProblem } from "./RuleTests.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Issues.ts"
 import { emailOf, personOnly } from "./People.ts"
+import { RUN_ORDER, runCursor, type RunFilter, runsAfter, runsWhere, waitingOn } from "./RunList.ts"
 import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import { withMessageFacts } from "./ChatEvents.ts"
@@ -1093,15 +1094,20 @@ export const RunListed = Schema.Struct({
 })
 export type RunListed = typeof RunListed.Type
 
-/** How many ended runs the workspace's runs list shows, the newest. */
-export const RUNS_ENDED_SHOWN = 50
-
 const RunRow = Schema.Struct({
 	...AutomationRun.fields,
 	cause: Schema.fromJsonString(Cause),
 	outside: Flag,
 	dry: Flag,
 	result: Schema.NullOr(Schema.fromJsonString(Schema.Array(DryStep))),
+})
+/** A run as the list reads it, with the keys it is ordered by: the next page starts after them. */
+const RunFound = Schema.Struct({
+	...RunRow.fields,
+	title: Schema.String,
+	waitingOn: Schema.NullOr(Schema.String),
+	endedRank: Schema.Int,
+	whenRank: Schema.Int,
 })
 /** A run as its row holds it, its flags as yes or no. */
 const runFrom = (row: typeof RunRow.Type): AutomationRun => ({
@@ -3477,30 +3483,56 @@ export const makeAutomations = (
 			),
 
 		/**
-		 * Every automation's runs going, the oldest first, then the newest ended ones: what the
-		 * workspace's runs list shows.
+		 * The workspace's runs that a filter keeps, a page at a time: those going, the oldest first,
+		 * then the ended ones, the newest first (RunList.ts).
 		 */
-		runsListed: (): ReadonlyArray<RunListed> => {
-			const Listed = Schema.Struct({
-				...RunRow.fields,
-				title: Schema.String,
-				waitingOn: Schema.NullOr(Schema.String),
-			})
-			const listed = (where: string, order: string, take: number) =>
+		runsListed: (
+			filter: RunFilter,
+			page: { readonly take: number; readonly after?: string | undefined },
+			actor: Actor,
+		): { readonly entries: ReadonlyArray<RunListed>; readonly cursor: string | null } => {
+			const kept = runsWhere(filter, emailOf(actor.for ?? actor.by))
+			const after = runsAfter(page.after)
+			const found = rows(
+				sql,
+				RunFound,
+				`SELECT run.*, automations.title, runs.waiting_on AS waitingOn,
+					${RUN_ORDER.ended} AS endedRank, ${RUN_ORDER.when} AS whenRank
+				FROM automation_runs AS runs
+				JOIN (${RUN}) AS run ON run.id = runs.id
+				JOIN automations ON automations.id = runs.automation
+				WHERE ${kept.sql} AND ${after.sql}
+				ORDER BY endedRank, whenRank, runs.id LIMIT ?`,
+				...kept.binds,
+				...after.binds,
+				page.take + 1,
+			)
+			const shown = found.slice(0, page.take)
+			const last = shown.at(-1)
+			return {
+				entries: shown.map(({ endedRank: _e, whenRank: _w, ...row }) => ({
+					...runFrom(row),
+					title: row.title,
+					waitingOn: row.waitingOn,
+				})),
+				cursor:
+					found.length > page.take && last !== undefined
+						? runCursor([last.endedRank, last.whenRank, last.id])
+						: null,
+			}
+		},
+
+		/** How many runs wait at a step for the reader's own yes. */
+		runsWaiting: (actor: Actor): number => {
+			const waits = waitingOn(emailOf(actor.for ?? actor.by))
+			return (
 				rows(
 					sql,
-					Listed,
-					`SELECT run.*, automations.title, runs.waiting_on AS waitingOn
-					FROM (${RUN} WHERE ${where}) AS run
-					JOIN automation_runs AS runs ON runs.id = run.id
-					JOIN automations ON automations.id = run.automation
-					ORDER BY ${order} LIMIT ?`,
-					take,
-				).map((row) => ({ ...runFrom(row), title: row.title, waitingOn: row.waitingOn }))
-			return [
-				...listed("state != 'ended'", "run.createdAt, run.id", 500),
-				...listed("state = 'ended'", "run.endedAt DESC, run.id", RUNS_ENDED_SHOWN),
-			]
+					Schema.Struct({ count: Schema.Int }),
+					`SELECT COUNT(*) AS count FROM automation_runs AS runs WHERE ${waits.sql}`,
+					...waits.binds,
+				)[0]?.count ?? 0
+			)
 		},
 
 		/** What became of each trigger key still kept, the newest first. */

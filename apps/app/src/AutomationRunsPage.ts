@@ -2,28 +2,45 @@ import type { RunListed } from "@kira/board/Automations"
 import { filteredAt } from "@kira/board/Automations"
 import { ENDED } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Head, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { causeWords, money } from "./AutomationPage.ts"
 import { ago } from "./Dates.ts"
 import { LIST_ROW } from "./Density.ts"
-import { AutomationRunsOf, NOT_LOADED, readFailed } from "./Kira.ts"
+import { AutomationRunsOf, AutomationsOf, NOT_LOADED, readFailed } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { automationRunHref } from "./routes.ts"
+import { AppRoute, automationRunHref } from "./routes.ts"
+import {
+	RunField,
+	RunFilterButton,
+	RunFilterChips,
+	RunFilterMenu,
+	runFilterOf,
+	runPicked,
+	RunsChosen,
+	runsChosenOf,
+	runSearchOf,
+	type RunsView,
+	runsViewOf,
+	Started,
+	withoutField,
+} from "./RunFilterBar.ts"
 import { runWhyWords } from "./RunSteps.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
 // Every automation's runs: those going first, the oldest first, then the newest ended. Each opens
-// its own page, where its steps are read, and it is stopped, retried or run again.
+// its own page, where its steps are read, and it is stopped, retried or run again. The address holds
+// what the list is narrowed by.
 
 const styles = stylex.create({
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -116,33 +133,129 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 	},
 })
 
-/** Every automation's runs, going first. */
+export const RunsMessage = UiSchema.TaggedEnum({
+	OpenedFilter: {},
+	OpenedField: { field: RunField },
+	ClosedFilter: {},
+	TypedFilter: { query: Schema.String },
+	PickedFilter: { value: Schema.String },
+	RemovedField: { field: RunField },
+	PickedDays: { started: Started },
+	ClearedFilters: {},
+	RequestedMore: {},
+	Went: {},
+})
+
+/** What each view of the list is called, and says with nothing in it. */
+const VIEWS: Readonly<Record<RunsView, { readonly title: string; readonly none: string }>> = {
+	all: { title: "Runs", none: "No runs match" },
+	failed: { title: "Failed runs", none: "No run has failed" },
+	waiting: { title: "Runs waiting on you", none: "No run waits on you" },
+}
+
+/** The workspace's runs, going first, narrowed by what the address says. */
 export const AutomationRunsPage = Html.component({
 	name: "AutomationRunsPage",
 	reads: { locale: localeSource, now: nowSource },
-	props: Schema.Struct({}),
-	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
-	queries: { runs: { query: AutomationRunsOf, args: () => ({}) } },
+	props: Schema.Struct({ chosen: RunsChosen }),
+	model: Schema.Struct({ menu: RunFilterMenu }),
+	message: RunsMessage,
+	queries: {
+		runs: {
+			query: AutomationRunsOf,
+			args: ({ props }) => ({ filter: runFilterOf(props.chosen) }),
+		},
+		automations: { query: AutomationsOf, args: () => ({ archived: false }) },
+		// an archived one's runs are still listed, so it can still be picked
+		archived: { query: AutomationsOf, args: () => ({ archived: true }) },
+	},
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	head: () => [Head.title("Runs")],
-	view: (h) => {
+	init: () => ({ menu: RunFilterMenu.Closed() }),
+	update: ($, message) => {
+		/** The address for what is chosen, in place of the one there: filters leave one step behind. */
+		const chose = (chosen: RunsChosen, menu: RunFilterMenu) =>
+			$.evolve({ menu }).run(
+				Router.replace(AppRoute, AppRoute.AutomationRuns({ search: runSearchOf(chosen) })).pipe(
+					Command.as(RunsMessage.Went()),
+				),
+			)
+		return RunsMessage.match(message, {
+			OpenedFilter: () => $.evolve({ menu: RunFilterMenu.Fields({ query: "" }) }),
+			OpenedField: ({ field }) => $.evolve({ menu: RunFilterMenu.Values({ field, query: "" }) }),
+			ClosedFilter: () => $.evolve({ menu: RunFilterMenu.Closed() }),
+			TypedFilter: ({ query }) =>
+				$.evolve({
+					menu: (menu) =>
+						RunFilterMenu.match(menu, {
+							Closed: () => menu,
+							Fields: () => RunFilterMenu.Fields({ query }),
+							Values: ({ field }) => RunFilterMenu.Values({ field, query }),
+						}),
+				}),
+			PickedFilter: ({ value }) => {
+				const next = runPicked($.model.menu, $.props.chosen, value)
+				return next.chosen === $.props.chosen
+					? $.evolve({ menu: next.menu })
+					: chose(next.chosen, next.menu)
+			},
+			RemovedField: ({ field }) =>
+				chose(withoutField($.props.chosen, field), RunFilterMenu.Closed()),
+			PickedDays: ({ started }) => chose({ ...$.props.chosen, started }, RunFilterMenu.Closed()),
+			ClearedFilters: () => chose(runsChosenOf({}), RunFilterMenu.Closed()),
+			RequestedMore: () =>
+				Option.getOrUndefined(AsyncResult.value($.queries.runs))?.more._tag === "Available"
+					? $.set($.model).loadMore("runs")
+					: $.model,
+			Went: () => $.model,
+		})
+	},
+	head: ({ props }) => [Head.title(VIEWS[runsViewOf(runSearchOf(props.chosen))].title)],
+	view: (h, model) => {
+		const { chosen } = h.props
 		const failed = readFailed(h.queries.runs)
 		const now = nowOf(h)
-		const runs = AsyncResult.getOrElse(h.queries.runs, () => [])
+		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.runs))
+		const runs = loaded?.items ?? []
+		const search = runSearchOf(chosen)
+		const view = VIEWS[runsViewOf(search)]
+		const narrowed = Object.keys(search).length > 0
+		const automations = [h.queries.automations, h.queries.archived].flatMap((each) =>
+			AsyncResult.getOrElse(each, () => []),
+		)
 		return Page(
 			h,
-			{ trail: [{ label: "Runs" }] },
+			{
+				trail: [{ label: view.title }],
+				actions: RunFilterButton(h, {
+					menu: model.menu,
+					chosen,
+					automations,
+					messages: {
+						opened: RunsMessage.OpenedFilter(),
+						closed: RunsMessage.ClosedFilter(),
+						typed: (query) => RunsMessage.TypedFilter({ query }),
+						picked: (value) => RunsMessage.PickedFilter({ value }),
+					},
+				}),
+			},
+			RunFilterChips(h, {
+				chosen,
+				automations,
+				removed: (field) => RunsMessage.RemovedField({ field }),
+				reopened: (field) => RunsMessage.OpenedField({ field }),
+				added: RunsMessage.OpenedFilter(),
+				cleared: RunsMessage.ClearedFilters(),
+				between: (started) => RunsMessage.PickedDays({ started }),
+			}),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
 						pageKeys: true,
 						rowHeight: LIST_ROW,
-						label: "Runs",
+						label: view.title,
 						heads: "Run",
 						records: runs.map((run) => itemOf(run, now)),
+						more: loaded?.more._tag === "Available",
 						loading: AsyncResult.isInitial(h.queries.runs),
 						fields: fieldsFor(runs),
 						columns: [{ key: "state" }, { key: "cause" }, { key: "spent" }, { key: "when" }],
@@ -152,12 +265,15 @@ export const AutomationRunsPage = Html.component({
 						noun: { one: "run", other: "runs" },
 						empty: failed
 							? { title: "Couldn't load the runs", hint: NOT_LOADED, art: "statuses" }
-							: {
-									title: "No runs yet",
-									hint: "A run starts when an automation's trigger comes: a schedule, a webhook, a queue, or Run now on its page.",
-									art: "statuses",
-								},
+							: narrowed
+								? { title: view.none, art: "statuses" }
+								: {
+										title: "No runs yet",
+										hint: "A run starts when an automation's trigger comes: a schedule, a webhook, a queue, or Run now on its page.",
+										art: "statuses",
+									},
 					},
+					onEmit: only({ RequestedMore: () => RunsMessage.RequestedMore() }),
 					slots: {
 						empty: failed ? NotLoaded(h, { key: "not-loaded", props: { what: "the runs" } }) : null,
 					},

@@ -36,6 +36,7 @@ import { AutomationRunsPage } from "./AutomationRunsPage.ts"
 import { AutomationNewPage, newAutomationProps } from "./AutomationNewPage.ts"
 import { AutomationCopyPage } from "./AutomationCopyPage.ts"
 import { AutomationsSidebar } from "./AutomationsSidebar.ts"
+import { runsChosenOf, runsViewOf } from "./RunFilterBar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
@@ -435,7 +436,10 @@ export const app = createApp({
 					},
 				})
 			case "AutomationRuns":
-				return AutomationRunsPage(h, { key: "automation-runs", props: {} })
+				return AutomationRunsPage(h, {
+					key: "automation-runs",
+					props: { chosen: runsChosenOf(route.search) },
+				})
 			case "AutomationNew":
 				return AutomationNewPage(h, {
 					key: "automation-new",
@@ -605,7 +609,7 @@ export const app = createApp({
 								on: route._tag === "Automations" && route.search.state === "on",
 								archived: route._tag === "Automations" && route.search.state === "archived",
 								builtIn: route._tag === "Automations" && route.search.state === "built_in",
-								runs: route._tag === "AutomationRuns",
+								runs: route._tag === "AutomationRuns" ? runsViewOf(route.search) : null,
 							},
 						}),
 					]
