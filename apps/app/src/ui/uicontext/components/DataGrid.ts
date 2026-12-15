@@ -37,6 +37,7 @@ import { gridEdge, gridVars } from "./grid.stylex.ts"
 import { touchArea } from "./touch.stylex.ts"
 import { RestoreCollectionFocus } from "./CollectionFocus.ts"
 import { filterItems } from "./domain/RecordQuery.ts"
+import { halfTyped } from "./domain/DateInput.ts"
 import { Peek } from "./Peek.ts"
 import { calculate, calculationLabels, calculationOf, calculationsFor } from "./domain/Calculation.ts"
 import { nestRecords } from "./domain/RecordTree.ts"
@@ -325,6 +326,9 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	CommittedEdit: { item: Schema.String, key: Schema.String, value: Value },
 	UpdatedDraft: { text: Schema.String },
 	SubmittedDraft: {},
+	/** Enter in a date field with no value: it is empty, or part typed (`SaidHalfTyped`) */
+	SubmittedChecked: {},
+	SaidHalfTyped: {},
 	PressedEditorKey: { key: Schema.String, shift: Schema.Boolean },
 	BlurredEditor: {},
 	RequestedCloseEditor: {},
@@ -737,7 +741,16 @@ const focusCell = (item: string, key: string, retry = 0) =>
 			? HtmlCommand.focus(Header.at(key), () => Component.noop)
 			: HtmlCommand.focus(cellRef(item, key), ({ found }) => DataGridMessage.CompletedFocus({ found, item, key, retry }))
 
+const HALF_TYPED = "That isn't a full date."
+
 const silent = () => Component.noop
+
+/** Asks the date field in focus whether its parts are part typed, as Enter is pressed in it. */
+const ReadDateInput = /* @__PURE__ */ Command.make("DataGrid.ReadDateInput", { args: {} }, () =>
+	Effect.sync(() =>
+		halfTyped(globalThis.document?.activeElement) ? DataGridMessage.SaidHalfTyped() : DataGridMessage.SubmittedChecked(),
+	),
+)
 
 const CopyText = /* @__PURE__ */ Command.make("DataGrid.CopyText", { args: { text: Schema.String } }, ({ text }) =>
 	writeClipboard(text).pipe(
@@ -2100,6 +2113,34 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			return $.evolve({ editing: null, shortcut: null, query: "", targets: [] }).run(focusCell(back.item, back.key))
 		}
 
+		const submitDraft = () => {
+			if (model.editing === null) return $.model
+			const { item, key } = model.editing
+			const property = propertyOf(props, key)
+			if (property === undefined) return $.evolve({ editing: null })
+			// a value the field can't take keeps the editor open and says what it takes
+			if (key !== TITLE && invalidValue(property, parseInput(property, model.draft)) !== undefined) {
+				return $.evolve({ said: takesText(property) })
+			}
+			// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
+			// below: a name typed there asks for the next row, so a list is typed name after name;
+			// any other cell keeps focus
+			const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
+			const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
+			const next = key === TITLE && props.create !== undefined && model.draft.trim() !== ""
+			return below === undefined
+				? next
+					? saved.emit(DataGridEvents.RequestedCreate({}))
+					: saved
+				: saved
+						.evolve({
+							focus: { item: below.id, key },
+							range: null,
+							scroll: { target: { _tag: "Key", key: rowKey(below.id) }, align: "nearest", id: model.seq },
+						})
+						.run(focusCell(below.id, key))
+		}
+
 		return DataGridMessage.match(message, {
 			// focus arriving between a press and its click means the cell didn't have it: that click
 			// focuses, not edits, even on the cell the grid last had focus on (as after an edit saved by
@@ -2369,33 +2410,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			ClickedCellAction: ({ item, key, action }) => runCellAction(item, key, action),
 			CommittedEdit: ({ item, key, value }) => commit(item, key, value, false),
 			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
-			SubmittedDraft: () => {
-				if (model.editing === null) return $.model
-				const { item, key } = model.editing
-				const property = propertyOf(props, key)
-				if (property === undefined) return $.evolve({ editing: null })
-				// a value the field can't take keeps the editor open and says what it takes
-				if (key !== TITLE && invalidValue(property, parseInput(property, model.draft)) !== undefined) {
-					return $.evolve({ said: takesText(property) })
-				}
-				// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
-				// below: a name typed there asks for the next row, so a list is typed name after name;
-				// any other cell keeps focus
-				const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
-				const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
-				const next = key === TITLE && props.create !== undefined && model.draft.trim() !== ""
-				return below === undefined
-					? next
-						? saved.emit(DataGridEvents.RequestedCreate({}))
-						: saved
-					: saved
-							.evolve({
-								focus: { item: below.id, key },
-								range: null,
-								scroll: { target: { _tag: "Key", key: rowKey(below.id) }, align: "nearest", id: model.seq },
-							})
-							.run(focusCell(below.id, key))
-			},
+			SubmittedDraft: () =>
+				// a date field with nothing to read may be empty, or part typed: ask which before saving it as empty
+				model.editing !== null && model.draft === "" && propertyOf(props, model.editing.key)?.kind === "date"
+					? $.run(ReadDateInput.make({}))
+					: submitDraft(),
+			SubmittedChecked: () => submitDraft(),
+			SaidHalfTyped: () => $.evolve({ said: HALF_TYPED }),
 			PressedEditorKey: ({ key, shift }) => {
 				if (model.editing === null) return $.model
 				const { item, key: cell } = model.editing
