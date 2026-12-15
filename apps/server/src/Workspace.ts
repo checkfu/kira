@@ -688,6 +688,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						const coded = code === undefined ? Option.none() : yield* code
 						if (Option.isSome(coded)) {
+							// what it changed may be due sooner than the alarm rings: a go-ahead that waits for a rest
+							if (request.method !== "GET") {
+								yield* scheduler.wake
+							}
 							return coded.value
 						}
 						// with no host there are no models: answered as none, so a screen can tell a

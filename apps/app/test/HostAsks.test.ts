@@ -100,7 +100,7 @@ describe("what a coding session waits on a yes for", () => {
 				(s) => {
 					s.expect(HtmlLocator.role("group", { name: "A plan from Pi" }))
 						.toExist()
-						.expect(Locator.text("1. Read the form", { exact: false }))
+						.expect(Locator.text("Read the form", { exact: false }))
 						.toExist()
 						.expect(HtmlLocator.role("button", { name: "Approve" }))
 						.toExist()
@@ -111,6 +111,26 @@ describe("what a coding session waits on a yes for", () => {
 						.toExist()
 				},
 				[proposal],
+			)
+		})
+
+		it("is set as the markdown it is, with no marks of it shown", () => {
+			scene(
+				true,
+				(s) => {
+					s.expect(HtmlLocator.role("heading", { name: "Plan" }))
+						.toExist()
+						.expect(HtmlLocator.role("listitem"))
+						.toHaveCount(2)
+						.expect(Locator.text("**", { exact: false }))
+						.toBeAbsent()
+				},
+				[
+					{
+						...proposal,
+						input: JSON.stringify({ plan: "## Plan\n\n1. **Write the file**\n2. Read it back" }),
+					},
+				],
 			)
 		})
 
@@ -164,7 +184,7 @@ describe("what a coding session waits on a yes for", () => {
 			scene(
 				false,
 				(s) => {
-					s.expect(Locator.text("1. Read the form", { exact: false }))
+					s.expect(Locator.text("Read the form", { exact: false }))
 						.toExist()
 						.expect(HtmlLocator.role("button", { name: "Approve" }))
 						.toBeAbsent()

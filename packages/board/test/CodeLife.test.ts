@@ -120,6 +120,8 @@ const NOT_MOVES = {
 	staleHeldFiles: "a read: the files of sessions that never began, old enough to go",
 	forgetHeld: "a kept file is gone from the host: no session is touched",
 	planned: "how far its agent's plan is: never its life",
+	approvePlan: "planApproved, with the go-ahead kept to send: never its life",
+	turnDownPlan: "planTurnedDown, with the go-ahead taken back: never its life",
 	planApproved: "its person approved its agent's plan, so it plans first no more: never its life",
 	planTurnedDown: "its agent's plan was turned down, so it plans first again: never its life",
 	archivedOn: "a read: the archived sessions with a worktree still on a machine",
