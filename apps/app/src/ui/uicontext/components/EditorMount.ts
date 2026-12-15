@@ -3560,9 +3560,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	})
 
 	// a line picked with a triple-click ends in its own words: what is typed over it, and a Backspace,
-	// leave the next line alone
+	// leave the next line alone. A double-click past a line's end picks no more than that end: a caret
 	on<MouseEvent>(root, "mouseup", (event) => {
-		if (event.detail < 3 || inTable(event)) return
+		if (event.detail < 2 || inTable(event)) return
 		const picked = read()
 		if (picked === null) return
 		const line = endingInWords(doc, picked)
