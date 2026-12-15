@@ -43,6 +43,12 @@ export const pageMoved = (
 /** The list reads top to bottom, where the layers' tree reads front to back: "after" is above. */
 export const sideOf = (where: Where): "above" | "below" => (where === "after" ? "above" : "below")
 
+/** A page's copy, and the changes that add it. */
+export interface PageCopy {
+	readonly page: string
+	readonly changes: ReadonlyArray<Change>
+}
+
 /**
  * The changes that put a copy of a page straight after it, with all that is on it. Links between
  * the page's own frames go between the copies. `stem` begins the copies' ids, new to the design.
@@ -52,7 +58,7 @@ export const pageCopied = (
 	layers: ReadonlyArray<Layer>,
 	page: Page,
 	stem: string,
-): { readonly page: string; readonly changes: ReadonlyArray<Change> } => {
+): PageCopy => {
 	const order = pages.toSorted(byPlace)
 	const next = order[order.findIndex((each) => each.id === page.id) + 1]
 	const id = `page-${stem}`

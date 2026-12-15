@@ -19,6 +19,7 @@ import * as Headers from "effect/http/Headers"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
+import * as Schema from "effect/Schema"
 
 /**
  * Reads the pictures and fonts an agent names by a web address, and keeps each as a file of the
@@ -92,7 +93,7 @@ export const bytesAt = (address: string) =>
 			orElse: () => Effect.fail(new NotBrought({ why: "the site didn't answer in time" })),
 		}),
 		// an error's own text is the site's: what is said of it is fixed words
-		Effect.mapError((error) => (error instanceof NotBrought ? error : UNREAD)),
+		Effect.mapError((error) => (error._tag === "NotBrought" ? error : UNREAD)),
 	)
 
 const hexOf = (bytes: ArrayBuffer): string =>
@@ -124,6 +125,19 @@ export type Keep = (key: string, bytes: Uint8Array, kind: string) => Effect.Effe
 
 const refused = <A>(work: () => A) =>
 	Effect.mapError(asking(work), (why) => new NotBrought({ why: why.message }))
+
+const readDrawing = Schema.decodeUnknownOption(Schema.Struct({ html: Schema.String }))
+const readFont = Schema.decodeUnknownOption(Schema.Struct({ from: Schema.String }))
+
+/** The HTML a command draws, when its input has it. */
+const drawnIn = (input: unknown) => Option.getOrUndefined(readDrawing(input))?.html
+
+/** Where a command's font is, when its input says. */
+const fontIn = (input: unknown) => Option.getOrUndefined(readFont(input))?.from
+
+/** A command's input with one of its fields written anew, and all else as it was sent. */
+const written = (input: unknown, field: { readonly html: string } | { readonly from: string }) =>
+	typeof input === "object" && input !== null ? { ...input, ...field } : field
 
 export const makeFromWeb = (
 	board: Pick<Board, "files" | "designs">,
@@ -168,14 +182,12 @@ export const makeFromWeb = (
 				const inputs: Array<unknown> = []
 				for (const one of commands) {
 					const design = into(one, call)
-					const input: Record<string, unknown> =
-						typeof one.input === "object" && one.input !== null ? { ...one.input } : {}
-					const html = one.command === "DesignDraw" ? input["html"] : undefined
-					const from = one.command === "DesignSetFont" ? input["from"] : undefined
+					const html = one.command === "DesignDraw" ? drawnIn(one.input) : undefined
+					const from = one.command === "DesignSetFont" ? fontIn(one.input) : undefined
 					const wanted: ReadonlyArray<string> =
-						typeof html === "string"
+						html !== undefined
 							? picturesIn(html)
-							: typeof from === "string" && !from.startsWith("/")
+							: from !== undefined && !from.startsWith("/")
 								? [from]
 								: []
 					if (design === undefined || wanted.length === 0) {
@@ -189,7 +201,7 @@ export const makeFromWeb = (
 						const brought =
 							asked > BROUGHT
 								? Effect.fail(new NotBrought({ why: `one call brings in ${BROUGHT} at most` }))
-								: bring(address, typeof html === "string" ? "picture" : "font", design, id, call)
+								: bring(address, html === undefined ? "font" : "picture", design, id, call)
 						yield* Effect.match(brought, {
 							onSuccess: (file) => {
 								files.push({ id: file, design })
@@ -201,9 +213,11 @@ export const makeFromWeb = (
 						})
 					}
 					inputs.push(
-						typeof html === "string"
-							? { ...input, html: withFiles(html, found) }
-							: { ...input, from: found.get(String(from)) ?? from },
+						html !== undefined
+							? written(one.input, { html: withFiles(html, found) })
+							: from !== undefined
+								? written(one.input, { from: found.get(from) ?? from })
+								: one.input,
 					)
 				}
 				return { inputs, unread, files }

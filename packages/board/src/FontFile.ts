@@ -164,24 +164,30 @@ const tagAt = (view: DataView, at: number): string =>
 
 const times = (count: number) => Array.from({ length: count }, (_, index) => index)
 
+/** Why a font's tables are not read: the file is broken, or says what it does not hold. */
+const unreadable = () => "Unreadable" as const
+
 /** A zlib stream's bytes, no more of them than it was said to hold. */
 const inflated = (packed: Uint8Array, size: number) =>
-	Effect.tryPromise(async (): Promise<Uint8Array> => {
-		const bytes = new Uint8Array(size)
-		const reader = new Blob([new Uint8Array(packed)])
-			.stream()
-			.pipeThrough(new DecompressionStream("deflate"))
-			.getReader()
-		let at = 0
-		for (let part = await reader.read(); !part.done; part = await reader.read()) {
-			if (at + part.value.length > size) {
-				await reader.cancel()
-				throw new RangeError("more than it said")
+	Effect.tryPromise({
+		try: async (): Promise<Uint8Array> => {
+			const bytes = new Uint8Array(size)
+			const reader = new Blob([new Uint8Array(packed)])
+				.stream()
+				.pipeThrough(new DecompressionStream("deflate"))
+				.getReader()
+			let at = 0
+			for (let part = await reader.read(); !part.done; part = await reader.read()) {
+				if (at + part.value.length > size) {
+					await reader.cancel()
+					throw new RangeError("more than it said")
+				}
+				bytes.set(part.value, at)
+				at += part.value.length
 			}
-			bytes.set(part.value, at)
-			at += part.value.length
-		}
-		return bytes
+			return bytes
+		},
+		catch: unreadable,
 	})
 
 /** Where each table is in the file, and its size there and unpacked. */
@@ -197,12 +203,15 @@ const directoryOf = (view: DataView) => {
 }
 
 const tablesOf = (bytes: Uint8Array) =>
-	Effect.try(() => directoryOf(viewOf(bytes)).filter(({ tag }) => READ.has(tag))).pipe(
+	Effect.try({
+		try: () => directoryOf(viewOf(bytes)).filter(({ tag }) => READ.has(tag)),
+		catch: unreadable,
+	}).pipe(
 		Effect.flatMap(
 			Effect.forEach(({ tag, offset, size, whole }) => {
 				const part = bytes.subarray(offset, offset + size)
 				return part.length !== size || whole > TABLE_MOST
-					? Effect.fail("Unreadable" as const)
+					? Effect.fail(unreadable())
 					: (size === whole ? Effect.succeed(part) : inflated(part, whole)).pipe(
 							Effect.map((table) => [tag, viewOf(table)] as const),
 						)
@@ -227,7 +236,7 @@ const namesOf = (view: DataView | undefined): ReadonlyMap<number, string> => {
 		const from = words + view.getUint16(at + 10)
 		// the Macintosh's own has one byte a letter, the others two
 		const wide = platform !== 1
-		const rank = platform === 3 && language === 0x0409 ? 2 : wide ? 1 : 0
+		const rank = platform === 3 && language === 0x04_09 ? 2 : wide ? 1 : 0
 		if (rank >= (names.get(id)?.rank ?? 0)) {
 			const letters = wide
 				? times(size >> 1).map((letter) => view.getUint16(from + letter * 2))
@@ -347,7 +356,9 @@ const told = (tables: Tables): FontRead => {
 export const readFont = (bytes: Uint8Array): Effect.Effect<FontRead | undefined> =>
 	tablesOf(bytes).pipe(
 		Effect.flatMap((tables) =>
-			tables.size === 0 ? Effect.succeed(undefined) : Effect.try(() => told(tables)),
+			tables.size === 0
+				? Effect.undefined
+				: Effect.try({ try: () => told(tables), catch: unreadable }),
 		),
 		Effect.orElseSucceed(() => undefined),
 	)

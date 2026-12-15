@@ -150,22 +150,20 @@ export interface Recolor {
 }
 
 /** The layer with one color changed to another in everything it paints. */
-export const recoloredBy =
-	({ from, to }: Recolor, tokens: Tokens) =>
-	(layer: Layer): Layer => {
-		const of = (css: string) =>
-			eachColor(css, tokens, (key, written) => (key === from ? to : written))
-		return {
-			...layer,
-			styles: Object.fromEntries(
-				Object.entries(layer.styles).map(([prop, value]) => [
-					prop,
-					isPainted(prop) ? of(value) : value,
-				]),
-			),
-			content: layer.kind === "vector" ? inDrawing(layer.content, of) : layer.content,
-		}
-	}
+export const recoloredBy = ({ from, to }: Recolor, tokens: Tokens) => {
+	const of = (css: string) =>
+		eachColor(css, tokens, (key, written) => (key === from ? to : written))
+	return (layer: Layer): Layer => ({
+		...layer,
+		styles: Object.fromEntries(
+			Object.entries(layer.styles).map(([prop, value]) => [
+				prop,
+				isPainted(prop) ? of(value) : value,
+			]),
+		),
+		content: layer.kind === "vector" ? inDrawing(layer.content, of) : layer.content,
+	})
+}
 
 /** What changes on the board for one color to be another in all these layers. */
 export const recolorChanges = (

@@ -111,8 +111,12 @@ export const operatorOf = (condition: Condition): Operator =>
 /** The value a condition compares with; none for one that takes none ("is empty"). */
 export const valueOf = (
 	condition: Condition,
-): ConditionValue | ReadonlyArray<ConditionValue> | undefined =>
-	takesValue(operatorOf(condition)) ? Reflect.get(condition, operatorOf(condition)) : undefined
+): ConditionValue | ReadonlyArray<ConditionValue> | undefined => {
+	const operator = operatorOf(condition)
+	return takesValue(operator)
+		? Object.entries(condition).find(([key]) => key === operator)?.[1]
+		: undefined
+}
 
 /**
  * A condition's value as one thing to type or pick, for a builder: what it is compared with, an

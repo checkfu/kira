@@ -69,7 +69,8 @@ export const actProblem = (command: string, input: unknown): string | null => {
 	}
 	const schema = Acts[named].input
 	const fields = fieldsOf(schema)
-	const given = Object.keys(input)
+	const held: ReadonlyArray<readonly [string, unknown]> = Object.entries(input)
+	const given = held.map(([key]) => key)
 	const unknown = given.filter((key) => !fields.some((field) => field.name === key))
 	if (unknown.length > 0) {
 		return `${command} takes no ${unknown.map((key) => `"${key}"`).join(", ")}.`
@@ -79,7 +80,7 @@ export const actProblem = (command: string, input: unknown): string | null => {
 		return `${command} needs ${missing.map((field) => field.name).join(", ")}.`
 	}
 	const shapes = "fields" in schema ? Object.entries(schema.fields) : []
-	for (const [key, value] of Object.entries(input)) {
+	for (const [key, value] of held) {
 		const shape = shapes.find(([name]) => name === key)?.[1]
 		if (!isCodec(shape) || hasTemplate(value)) {
 			continue

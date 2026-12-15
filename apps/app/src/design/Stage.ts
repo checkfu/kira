@@ -1242,7 +1242,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 				}
 				let marked = "null"
-				const showMark = (box: typeof Box.Type | null) => {
+				const showMark = (box: Box | null) => {
 					const said = JSON.stringify(box)
 					if (said !== marked) {
 						marked = said

@@ -164,6 +164,12 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 	}
 }
 
+/** An open ask as a reader who isn't at the inbox is told of it. */
+export interface AskTold {
+	readonly asked: string
+	readonly may_answer: string
+}
+
 /**
  * What a reader who isn't at the inbox is told of an open ask: what it asks for and who may answer.
  * One that only its person may answer says what it is and no more to anybody else, as their inbox
@@ -173,7 +179,7 @@ export const askTold = (
 	approval: Approval,
 	reader: Pick<Actor, "by" | "for">,
 	nameOf: (person: string) => string,
-): { readonly asked: string; readonly may_answer: string } => ({
+): AskTold => ({
 	asked: personsOwn(approval, reader)
 		? askedFor(approval)
 		: isHoldable(approval.command)

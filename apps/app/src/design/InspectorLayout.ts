@@ -31,7 +31,7 @@ export const layoutKind = (own: Styles): Layout =>
 /** What the square of nine is for, said when it is pointed at. */
 export const LINE_UP_SAYS = "Where the layers inside it line up, across and down at once."
 
-const ENDS = ["flex-start", "center", "flex-end"] as const
+const ENDS: ReadonlyArray<string> = ["flex-start", "center", "flex-end"]
 const ACROSS = ["left", "center", "right"] as const
 const DOWN = ["Top", "Middle", "Bottom"] as const
 
@@ -41,7 +41,7 @@ const isReversed = (own: Styles) => (own["flex-direction"] ?? "").endsWith("-rev
 /** Which of its three ends a value is: the start when it is not said, none for another value. */
 const endOf = (value: string | undefined, fallback: number): number | null => {
 	const said = (value ?? "").replace(/^(start|end)$/u, "flex-$1")
-	const at = ENDS.findIndex((each) => each === said)
+	const at = ENDS.indexOf(said)
 	return said === "" || said === "normal" ? fallback : at === -1 ? null : at
 }
 

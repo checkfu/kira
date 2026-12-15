@@ -83,11 +83,14 @@ export const cellsNamed = (
 			.map((field) => {
 				const value = read[field.id] ?? null
 				if (typeof value !== "string") {
-					return [columnPath(field), value]
+					return [columnPath(field), value] as const
 				}
 				const room = Math.min(most, left)
 				left -= Math.min(value.length, room)
-				return [columnPath(field), value.length > room ? `${value.slice(0, room)}…` : value]
+				return [
+					columnPath(field),
+					value.length > room ? `${value.slice(0, room)}…` : value,
+				] as const
 			}),
 	)
 }

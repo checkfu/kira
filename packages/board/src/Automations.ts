@@ -534,7 +534,7 @@ const exitsOf = (step: Step): ReadonlyArray<string | null> => {
 const hostOf = (url: string): string | null => {
 	const found = /^https:\/\/([\p{L}\p{N}.-]+(?::\d{1,5})?)(?:[/?#]|$)/u.exec(url)
 	const port = found?.[1]?.split(":")[1]
-	return found === null || (port !== undefined && Number(port) > 65535) ? null : (found[1] ?? null)
+	return found === null || (port !== undefined && Number(port) > 65_535) ? null : (found[1] ?? null)
 }
 
 /** What the board knows that a definition is checked against. */
@@ -1734,6 +1734,12 @@ const chainTo = (id: string, chains: ReadonlyArray<ReadonlyArray<string>>): Read
 		(longest, chain) => (chain.length > longest.length ? chain : longest),
 		[],
 	)
+
+/** A page of the workspace's runs, and where the next one starts; null when there is none. */
+export interface RunsPage {
+	readonly entries: ReadonlyArray<RunListed>
+	readonly cursor: string | null
+}
 
 export const makeAutomations = (
 	sql: Sql,
@@ -3748,7 +3754,7 @@ export const makeAutomations = (
 			filter: RunFilter,
 			page: { readonly take: number; readonly after?: string | undefined },
 			actor: Actor,
-		): { readonly entries: ReadonlyArray<RunListed>; readonly cursor: string | null } => {
+		): RunsPage => {
 			const kept = runsWhere(filter, emailOf(actor.for ?? actor.by))
 			const after = runsAfter(page.after)
 			const found = rows(
@@ -4476,16 +4482,11 @@ export const makeAutomations = (
 									OR (run.dry = 1 AND automations.archived = 0))
 							ORDER BY run.created_at, run.id`,
 						).map((each) => ({ ...each, fresh: true }))),
-			]
-				.filter(({ definition }) => localSafe(definition))
-				.map(({ definition, input, on, stopBy, fresh, ...run }) => ({
-					run: runFrom(run),
-					definition,
-					input,
-					fresh,
-					on: on === 1,
-					stopBy,
-				}))
+			].flatMap(({ definition, input, on, stopBy, fresh, ...run }) =>
+				localSafe(definition)
+					? [{ run: runFrom(run), definition, input, fresh, on: on === 1, stopBy }]
+					: [],
+			)
 			return {
 				local,
 				paused: stopped,

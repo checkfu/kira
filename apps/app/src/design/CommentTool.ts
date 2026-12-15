@@ -58,6 +58,9 @@ const BOX_HEIGHT = 170
 const APART = 14
 const EDGE = 8
 
+const within = (wanted: number, size: number, room: number | undefined) =>
+	room === undefined ? wanted : Math.max(EDGE, Math.min(wanted, room - size - EDGE))
+
 /** Where the box opens for a place: beside it, and whole within the stage wherever the place is. */
 export const boxPlace = (
 	at: { readonly x: number; readonly y: number },
@@ -66,8 +69,6 @@ export const boxPlace = (
 ) => {
 	const x = (at.x - camera.x) * camera.zoom
 	const y = (at.y - camera.y) * camera.zoom
-	const within = (wanted: number, size: number, room: number | undefined) =>
-		room === undefined ? wanted : Math.max(EDGE, Math.min(wanted, room - size - EDGE))
 	return {
 		pin: { x, y },
 		left: within(x + APART, BOX_WIDTH, view?.width),

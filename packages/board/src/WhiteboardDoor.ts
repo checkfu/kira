@@ -433,6 +433,12 @@ const wordless = (kind: string) =>
 		`font, fontSize and align are of a ${kind}'s words, and it has none: give text too.`,
 	)
 
+/** How a label is written: what an agent's change names, and all of it with what was there. */
+export interface LabelHand {
+	readonly hand: Hand | undefined
+	readonly font: Shape
+}
+
 /**
  * How the label inside an outlined shape is written after an agent's change: what it has, with
  * what the change names. Refused when the shape has no words to write.
@@ -441,7 +447,7 @@ export const labelHand = (
 	kind: string,
 	label: Shape | undefined,
 	set: DoorShapeEdit,
-): { readonly hand: Hand | undefined; readonly font: Shape } => {
+): LabelHand => {
 	const hand = handOf(set)
 	if (hand !== undefined && label === undefined && (set.text ?? "") === "") {
 		throw wordless(kind)

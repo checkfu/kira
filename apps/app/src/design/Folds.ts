@@ -76,8 +76,11 @@ const Kept = Schema.fromJsonString(Schema.Array(Schema.String))
 
 /** The frames folded in a design when it was last open here; none where nothing can be read. */
 export const readFolds = (design: string) =>
-	Effect.try(() => localStorage.getItem(keyOf(design)) ?? "[]").pipe(
-		Effect.flatMap(Schema.decodeUnknownEffect(Kept)),
+	Effect.try({
+		try: () => localStorage.getItem(keyOf(design)) ?? "[]",
+		catch: () => "unreadable" as const,
+	}).pipe(
+		Effect.flatMap(Schema.decodeEffect(Kept)),
 		Effect.orElseSucceed((): ReadonlyArray<string> => []),
 	)
 
