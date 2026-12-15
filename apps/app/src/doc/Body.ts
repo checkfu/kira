@@ -84,7 +84,7 @@ import {
 	withCards,
 	withoutCards,
 } from "../DocCards.ts"
-import type { CardRow } from "../DocCards.ts"
+import type { CardFile, CardRow } from "../DocCards.ts"
 import { DocsOn } from "../DocsOn.ts"
 import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import { DocView } from "../DocView.ts"
@@ -97,11 +97,12 @@ import { Details } from "./Details.ts"
 import { docHead } from "../docHead.stylex.ts"
 import { DocCover, DocMark } from "./Look.ts"
 import { withIcon } from "./Icon.ts"
+import { formatBytes } from "../ui/uicontext/components/domain/Upload.ts"
 import { foldedIn, KeepFolds, ReadFolds, refolded } from "./Folds.ts"
 import { DocBacklinks } from "../MentionedIn.ts"
 import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
-import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
+import { fileLine, fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { docsAbove } from "./Above.ts"
 import { visitNoted } from "./Visits.ts"
 import { addressToTellApart } from "../Mentions.ts"
@@ -401,9 +402,10 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 		action: Schema.String,
 		issue: Schema.NullOr(Schema.Struct({ id: Schema.String, number: Schema.Int, status: Status })),
 	},
-	/** the picture was stored with the doc's files, or could not be, with why */
-	StoredPicture: {
+	/** the picture or file was stored with the doc's files, or could not be, with why */
+	StoredFile: {
 		block: Schema.String,
+		name: Schema.String,
 		file: Schema.NullOr(Schema.String),
 		reason: Schema.NullOr(Schema.String),
 	},
@@ -1013,43 +1015,43 @@ export const DocBody = Html.component({
 						)
 			},
 			AddedFile: ({ block, name, type, preview }) =>
-				type.startsWith("image/")
-					? $.evolve({ error: null }).run(
-							AttachFiles.make({
-								homeType: "doc",
-								home: $.props.id,
-								files: [{ name, type, uri: preview }],
-							}).pipe(
-								Command.match({
-									onSuccess: (stored) =>
-										DocBodyMessage.StoredPicture({
-											block,
-											file: stored[0]?.id ?? null,
-											reason: null,
-										}),
-									onFailure: (failure) =>
-										DocBodyMessage.StoredPicture({
-											block,
-											file: null,
-											reason: failureText(failure),
-										}),
+				$.evolve({ error: null }).run(
+					AttachFiles.make({
+						homeType: "doc",
+						home: $.props.id,
+						files: [{ name, type, uri: preview }],
+					}).pipe(
+						Command.match({
+							onSuccess: (stored) =>
+								DocBodyMessage.StoredFile({
+									block,
+									name,
+									file: stored[0]?.id ?? null,
+									reason: null,
 								}),
-							),
-						)
-					: // a doc's text is markdown: it can say a picture, not any other file
-						$.evolve({
-							blocks: (blocks) => blocks.filter((each) => each.id !== block),
-							error: "Only pictures go in a doc's text.",
+							onFailure: (failure) =>
+								DocBodyMessage.StoredFile({
+									block,
+									name,
+									file: null,
+									reason: failureText(failure),
+								}),
 						}),
-			StoredPicture: ({ block, file, reason }) =>
+					),
+				),
+			StoredFile: ({ block, name, file, reason }) =>
 				file === null
 					? $.evolve({
 							blocks: (blocks) => blocks.filter((each) => each.id !== block),
-							error: reason ?? "The picture couldn't be stored.",
+							error: reason ?? `${name} couldn't be stored.`,
 						})
-					: // the block names the stored file now: that is text to save
+					: // the block names the stored file now: that is text to save. A picture is drawn in the
+						// text; any other file is a link, drawn as its card
 						$.evolve({
-							blocks: (blocks) => storedImage(blocks, block, fileSrc(file)),
+							blocks: (blocks) =>
+								blocks.some((each) => each.id === block && each.type === "image")
+									? storedImage(blocks, block, fileSrc(file))
+									: fileLine(blocks, block, { id: file, name }),
 							stored: (stored) => [...stored, file],
 							sync: (sync) => moved(sync, { _tag: "Typed" }),
 							wait: SAVE_AFTER,
@@ -1663,11 +1665,17 @@ export const DocBody = Html.component({
 				: undefined
 		// each open comment that names words, with where those words are in the text now
 		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const files = Option.getOrElse(AsyncResult.value(h.queries.files), () => []).filter(
+			(file) => !file.archived,
+		)
 		const pictures = new Set([
 			...model.stored,
-			...Option.getOrElse(AsyncResult.value(h.queries.files), () => [])
-				.filter((file) => !file.archived && file.kind.startsWith("image/"))
-				.map((file) => file.id),
+			...files.filter((file) => file.kind.startsWith("image/")).map((file) => file.id),
+		])
+		// one just stored is a card at once, so the editor takes it as its own upload and keeps undo
+		const fileCards = new Map<string, CardFile>([
+			...model.stored.map((id) => [id, {}] as const),
+			...files.map((file) => [file.id, { name: file.name, size: formatBytes(file.size) }] as const),
 		])
 		const places = thread.flatMap((message) =>
 			message.parent !== null || message.spot === null || message.archived || message.resolved
@@ -1795,7 +1803,7 @@ export const DocBody = Html.component({
 								withCards(
 									model.blocks,
 									props.site,
-									{ issues: cards, docs: docCards, rows: rowCards },
+									{ issues: cards, docs: docCards, rows: rowCards, files: fileCards },
 									(number) => `${prefix}-${number}`,
 									// an archived doc is read, not acted from
 									props.archived ? undefined : model.card,
