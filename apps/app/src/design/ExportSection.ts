@@ -154,7 +154,7 @@ export const ExportSection = <M>(
 			? null
 			: scaleOf(first.size, drawn)
 	const files = options.picked * settings.length
-	return Section(
+	const section = Section(
 		h,
 		"Export",
 		IconButton(h, {
@@ -204,4 +204,7 @@ export const ExportSection = <M>(
 				}),
 			),
 	)
+	// what a press here did is said at the bottom of the window: above this, so that the next
+	// way to copy or save can be pressed while it is still being said
+	return section.attrs({ "data-toast-avoid": "" })
 }

@@ -645,6 +645,11 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			const save = HtmlLocator.role("button", { name: "Export" })
+			// what is said of a copy rises above the section: SEEN: "Copied as React" lay over Copy as
+			// Tailwind, and stayed for as long as the pointer was there to press it
+			const section = HtmlLocator.role("region", { name: "Export" })
+			yield* page.expect(section).toHaveAttribute("data-toast-avoid", "")
+			yield* page.expect(section).toHaveAttribute("aria-label", "Export")
 			// not drawn yet: there is no size to save it at
 			yield* page.expect(save).toHaveAttribute("disabled", "")
 			yield* page.mounted(Track, {
