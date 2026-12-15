@@ -1152,6 +1152,23 @@ export const sameWords = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>): boo
 		return other !== undefined && other.type === block.type && toMarkdown([block]).trimEnd() === toMarkdown([other]).trimEnd()
 	})
 
+/**
+ * How a document handed to the editor came: the reader's own words coming back (`echo`, `acknowledge`),
+ * or someone else's change (`replace`, by the pulse or a read).
+ */
+export type Arrival = "echo" | "acknowledge" | "replace"
+
+/**
+ * What a document handed to the editor does to its undo and redo, which hold whole pages. Someone
+ * else's change that alters the words clears them: every page they hold lacks those words, so an
+ * undo past the change would draw a page without them and save it as the reader's own edit, taking
+ * the other person's saved words out of the doc for everyone (SEEN on live: two people in one doc,
+ * the first pressed Cmd+Z three times and the second's saved line was gone, after a reload too).
+ * The reader's own words coming back keep both, so Cmd+Z goes on undoing their typing across saves.
+ */
+export const historyOnArrival = (arrival: Arrival, wordsChanged: boolean): "Keep" | "Clear" =>
+	arrival === "replace" && wordsChanged ? "Clear" : "Keep"
+
 /** The Mod keys a table cell uses (`cellKey`): undo, redo (Mod+Shift+Z, and Mod+Y), and the cell's menu. */
 export const CELL_KEYS: ReadonlySet<string> = new Set(["z", "y", "/"])
 
@@ -4142,7 +4159,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	// ---- the component's args ----
 
-	const documentChange = (next: EditorArgs, json: string) => {
+	const documentChange = (next: EditorArgs, json: string): Arrival | undefined => {
 		if (revision === undefined) return json === lastArgsJson ? undefined : echoes.includes(json) ? "echo" : "replace"
 		const state = next.sync
 		if (state === undefined) return undefined
@@ -4185,8 +4202,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				if (stored.size > 0) {
 					for (const stack of [undo, redo]) stack.splice(0, stack.length, ...stack.map((snapshot) => ({ ...snapshot, blocks: swapPictures(snapshot.blocks, stored) })))
 				}
-				// a save's echo, saying what the editor says, is no step to undo: one history across saves
-				if (changed && !sameWords(doc, next.blocks) && (stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)) record("external")
+				// a save's echo, saying what the editor says, is no step to undo: one history across saves.
+				// Someone else's words arriving clear undo and redo: see historyOnArrival
+				const wordsChanged = changed && !sameWords(doc, next.blocks) && (stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)
+				if (historyOnArrival(change, wordsChanged) === "Clear") {
+					undo.length = 0
+					redo.length = 0
+					lastKind = ""
+				}
 				const keep = focused ? read() : null
 				const was = doc
 				if (changed) doc = ensureLine(next.blocks)
