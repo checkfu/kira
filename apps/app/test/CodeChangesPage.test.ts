@@ -347,7 +347,7 @@ describe("what is said of a session's changes", () => {
 			yield* TestHost.settle
 			assert.deepStrictEqual(
 				kept().map(({ id }) => id),
-				[first?.id],
+				first === undefined ? [] : [first.id],
 			)
 			assert.deepStrictEqual(
 				board.history("code_comment", second?.id ?? "").map(({ field, by }) => [field, by]),
