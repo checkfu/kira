@@ -351,6 +351,8 @@ const doneToast = (item: string, title: string) =>
 		action: { label: "Undo", event: UNDO_DONE, detail: [item] },
 	}) as const
 
+const follow = (href: string) => FollowLink.make({ href }).pipe(Command.asNoop)
+
 /**
  * The signed-in person's inbox as a list: what needs them, newest first, under a heading with its
  * filter. On a wide frame it is the sidebar, beside the page that shows the open notice
@@ -412,7 +414,6 @@ export const InboxNotices = Html.component({
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
 			MarkNotice.make({ id: Number(item), state }).pipe(marked)
-		const follow = (href: string) => FollowLink.make({ href }).pipe(Command.asNoop)
 		return InboxNoticesMessage.match(message, {
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),

@@ -155,6 +155,8 @@ export const differences = (
 		: [{ field: "layout" as const, was: view.layout, now: now.layout }]),
 ]
 
+const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Command.asNoop)
+
 /** The list toolbar's Views menu, and the small dialog that names a view. */
 /**
  * The list's saved views, as one menu: "Views", or the view's name on a saved view's page. On a
@@ -195,7 +197,6 @@ export const SavedViews = Html.component({
 }).make({
 	init: () => ({ naming: null, asked: IDLE }),
 	update: ($, message) => {
-		const go = (href: typeof AppRoute.Type) => Router.push(AppRoute, href).pipe(Command.asNoop)
 		const home = () =>
 			$.props.home === "all"
 				? AppRoute.Issues()

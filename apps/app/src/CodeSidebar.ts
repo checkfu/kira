@@ -92,6 +92,8 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	ToggledOperator: {},
 })
 
+const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Command.asNoop)
+
 export const CodeSidebar = Html.component({
 	name: "CodeSidebar",
 	// the pieces' words: Kira's, from the shell
@@ -142,7 +144,6 @@ export const CodeSidebar = Html.component({
 		operator: null,
 	}),
 	update: ($, message) => {
-		const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Command.asNoop)
 		const archive = (id: string) =>
 			$.evolve({ error: null, archiving: null }).run(
 				EditCode.make({ id, field: "archived", was: false, to: true }).pipe(
