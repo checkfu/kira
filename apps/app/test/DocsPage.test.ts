@@ -1,12 +1,13 @@
 import * as stylex from "@stylexjs/stylex"
 import { person } from "@kira/board/Values"
-import { Deferred, Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocsPage } from "../src/DocsPage.ts"
+import { makeTypedAhead, TypedAhead } from "../src/doc/TypedAhead.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
@@ -71,6 +72,32 @@ describe("the page with no file open", () => {
 			yield* TestHost.settle
 			assert.strictEqual(whiteboards(board), 2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN in a browser: the field that keeps a new doc's first words held the caret on a new board
+	// for 8 seconds, so R, O or A pressed there picked no tool
+	it("gives the keys to a new board: only a doc's page takes what was typed ahead of it", async () => {
+		const { layer, board } = world(() => {})
+		const state = { begun: 0, removed: 0 }
+		const ahead = makeTypedAhead(
+			() => {
+				state.begun += 1
+				return { value: () => "r", remove: () => (state.removed += 1) }
+			},
+			8000,
+			() => undefined,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(List, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New whiteboard" }))
+			yield* TestHost.settle
+			assert.strictEqual(whiteboards(board), 1)
+			assert.deepStrictEqual(state, { begun: 1, removed: 1 })
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, Layer.succeed(TypedAhead, ahead))),
+			Effect.runPromise,
+		)
 	})
 })
 
