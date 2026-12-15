@@ -147,6 +147,7 @@ describe("a design's keys", () => {
 		assert.strictEqual(actionOf(press("®", "KeyR", { alt: true })), "copyReact")
 		assert.strictEqual(actionOf(press("†", "KeyT", { alt: true })), "copyTailwind")
 		assert.strictEqual(actionOf(press("C", "KeyC", { mod: true, shift: true })), "copyPng")
+		assert.strictEqual(actionOf(press("E", "KeyE", { mod: true, shift: true })), "toExport")
 		assert.strictEqual(actionOf(press("Backspace", "Backspace")), "delete")
 		assert.strictEqual(actionOf(press("!", "Digit1", { shift: true })), "fitAll")
 		assert.strictEqual(actionOf(press("=", "Equal", { mod: true })), "zoomIn")

@@ -1,7 +1,19 @@
 import { assert, describe, it } from "vitest"
 import { heldWithin, pageOf, pictureOf, storedIn } from "../src/design/Export.ts"
 import { fontsIn } from "../src/design/Fonts.ts"
-import { copyFailed, pngSize } from "../src/kira/Designs.ts"
+import { standing } from "../src/design/Drawing.ts"
+import { picturesPdf } from "../src/design/ExportPdf.ts"
+import {
+	another,
+	asRead,
+	ExportSize,
+	FIRST_EXPORT,
+	formatsFor,
+	namedApart,
+	pixelsOf,
+	scaleOf,
+} from "../src/design/ExportSettings.ts"
+import { copyFailed } from "../src/kira/DesignExport.ts"
 
 const HTML =
 	'<div style="display: flex">\n  <img alt="Logo" src="/api/files/file_a1">\n  <img alt="Logo" src="/api/files/file_a1">\n  <div>A &amp; B</div>\n</div>'
@@ -29,8 +41,9 @@ describe("a layer as a picture", () => {
 	})
 
 	it("is a PNG of the layer's drawn size at 1x and twice it at 2x", () => {
-		assert.deepStrictEqual(pngSize(320.4, 200, 1), { width: 320, height: 200 })
-		assert.deepStrictEqual(pngSize(320.4, 200, 2), { width: 641, height: 400 })
+		const size = { width: 320.4, height: 200 }
+		assert.deepStrictEqual(pixelsOf(size, 1), { width: 320, height: 200 })
+		assert.deepStrictEqual(pixelsOf(size, 2), { width: 641, height: 400 })
 	})
 
 	it("says why its picture is not on the clipboard: no way to put one there, refused, or not drawn", () => {
@@ -116,5 +129,84 @@ describe("a layer as a page of HTML and CSS", () => {
 		assert.include(page, 'src="xxxxxx"')
 		assert.include(page, "url(&quot;https://kira.example/api/files/file_b2&quot;)")
 		assert.include(page, "One picture was too large to hold in this file")
+	})
+})
+
+describe("how a layer is saved", () => {
+	const DRAWN = { width: 320, height: 200 }
+
+	it("is so many times its size, or a width or a height, and no larger than a browser draws", () => {
+		assert.strictEqual(scaleOf(ExportSize.Times({ by: 3 }), DRAWN), 3)
+		assert.strictEqual(scaleOf(ExportSize.Width({ px: 640 }), DRAWN), 2)
+		assert.strictEqual(scaleOf(ExportSize.Height({ px: 100 }), DRAWN), 0.5)
+		assert.strictEqual(scaleOf(ExportSize.Times({ by: 4 }), { width: 8000, height: 10 }), 2)
+	})
+
+	it("offers SVG for a drawing alone, and what not every browser writes where this one does", () => {
+		assert.deepStrictEqual(formatsFor("frame", []), ["png", "jpg", "pdf", "html"])
+		assert.deepStrictEqual(formatsFor("vector", ["webp"]), [
+			"png",
+			"jpg",
+			"webp",
+			"svg",
+			"pdf",
+			"html",
+		])
+	})
+
+	it("adds the next size of the last format, named for it", () => {
+		assert.deepStrictEqual(another([]), FIRST_EXPORT)
+		const second = another([FIRST_EXPORT])
+		assert.deepStrictEqual(second, { as: "png", size: ExportSize.Times({ by: 1 }), suffix: "@1x" })
+		assert.strictEqual(another([FIRST_EXPORT, second]).suffix, "@3x")
+	})
+
+	it("gives no two files one name, and none a name a computer refuses", () => {
+		const named = (...names: ReadonlyArray<string>) =>
+			namedApart(names.map((name) => ({ name, as: "png" as const }))).map((each) => each.name)
+		assert.deepStrictEqual(named("Card", "card", "Card 2", "a/b", ""), [
+			"Card.png",
+			"card 2.png",
+			"Card 2 2.png",
+			"a-b.png",
+			"layer.png",
+		])
+	})
+
+	it("reads frames from the top down, then from the left", () => {
+		const frames = [
+			{ id: "c", x: 0, y: 900 },
+			{ id: "b", x: 500, y: 0 },
+			{ id: "a", x: 0, y: 0 },
+		]
+		assert.deepStrictEqual(
+			asRead(frames).map((each) => each.id),
+			["a", "b", "c"],
+		)
+	})
+
+	it("writes a drawing as its own markup, at its size, with the name an svg has in a file", () => {
+		assert.strictEqual(
+			standing('<svg viewBox="0 0 10 5" width="100%" fill="none"><path d="M0 0L10 5"/></svg>', {
+				width: 20,
+				height: 10,
+			}),
+			'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10" viewBox="0 0 10 5" fill="none"><path d="M0 0L10 5"/></svg>',
+		)
+		assert.isUndefined(standing("<div></div>"))
+	})
+
+	it("is a PDF of a page a frame, each its frame's size, its table of where each part starts right", () => {
+		const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+		const page = { jpeg, pixels: { width: 640, height: 400 }, width: 320, height: 200 }
+		const text = new TextDecoder("latin1").decode(picturesPdf([page, { ...page, height: 100 }]))
+		assert.include(text, "/Kids [3 0 R 6 0 R] /Count 2")
+		assert.include(text, "/MediaBox [0 0 240 150]")
+		assert.include(text, "/MediaBox [0 0 240 75]")
+		const starts = [...text.matchAll(/^(\d{10}) 00000 n /gmu)].map((each) => Number(each[1]))
+		assert.lengthOf(starts, 8)
+		for (const [index, start] of starts.entries()) {
+			assert.isTrue(text.slice(start).startsWith(`${index + 1} 0 obj`))
+		}
 	})
 })

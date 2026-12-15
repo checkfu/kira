@@ -1,6 +1,7 @@
 import { layerReact } from "@kira/board/CanvasReact"
 import { layerTailwind } from "@kira/board/CanvasTailwind"
-import type { Canvas, Kind, Layer } from "@kira/board/Canvas"
+import type { Canvas, Layer } from "@kira/board/Canvas"
+import { standing } from "./Drawing.ts"
 
 /**
  * The ways to copy the selected layer to use outside Kira, once: what each menu offers, the key
@@ -16,7 +17,7 @@ const COPIES = [
 ] as const
 
 /** A menu's rows for a layer of this kind: only a drawing is an SVG, and a picture needs it drawn. */
-export const copyRows = (kind: Kind | undefined, drawn: boolean) =>
+export const copyRows = (kind: string | undefined, drawn: boolean) =>
 	COPIES.filter(({ as }) => as !== "svg" || kind === "vector").map(
 		({ value, label, shortcut, as }) => ({
 			_tag: "Item" as const,
@@ -50,6 +51,6 @@ export const codeOf = (
 		case "tailwind":
 			return layerTailwind(canvas, layer, origin)
 		case "svg":
-			return layer.kind === "vector" && layer.content !== "" ? layer.content : undefined
+			return layer.kind === "vector" ? standing(layer.content) : undefined
 	}
 }
