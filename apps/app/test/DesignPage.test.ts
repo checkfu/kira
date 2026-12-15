@@ -403,9 +403,9 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.press("p")
-			yield* page.expect(Locator.text("Click to start a path.")).toExist()
+			yield* page.expect(Locator.text("Click to start a path", { exact: false })).toExist()
 			yield* page.press("v")
-			yield* page.expect(Locator.text("Click to start a path.")).toBeAbsent()
+			yield* page.expect(Locator.text("Click to start a path", { exact: false })).toBeAbsent()
 			yield* page.expect(toolInBar("Move")).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(toolInBar("Pen")).toHaveAttribute("aria-pressed", "false")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -2376,7 +2376,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
-			yield* page.expect(Locator.text("Click to start a path.")).toExist()
+			yield* page.expect(Locator.text("Click to start a path", { exact: false })).toExist()
 			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 500, y: 300, frame: null })
 			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
 			yield* page.expect(Locator.text("Start a path inside a frame.")).toBeAbsent()
@@ -2448,6 +2448,66 @@ describe("a design file's page", () => {
 			drawn(),
 			'<svg viewBox="0 0 20 20" fill="none" stroke="#18181b"><path d="M2 2 L18 2 L18 18"/></svg>',
 		)
+	})
+
+	it("bends a drawing's path by a point's handles, and goes on with it by the pen", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Path",
+					content: '<svg viewBox="0 0 40 20"><path d="M2 10 L20 10 L38 10"/></svg>',
+				},
+			],
+			person(BEA, 12),
+		)
+		const d = () =>
+			/ d="([^"]*)"/u.exec(read(board).find((each) => each.id === "mark")?.content ?? "")?.[1]
+		const lies = {
+			box: { x: 100, y: 100, width: 40, height: 20 },
+			lie: { width: 40, height: 20, turn: 0 },
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Path" }))
+			yield* page.mounted(Track, { _tag: "Measured", ...lies })
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...ENTER })
+			// the corner in the middle made smooth, then one side of it pulled down alone
+			yield* page.mounted(PointTrack, { _tag: "PointTurned", index: 1 })
+			yield* TestHost.settle
+			assert.strictEqual(d(), "M2 2 C2 2 14 2 20 2 C26 2 38 2 38 2")
+			yield* page.mounted(PointTrack, { _tag: "HandlePressed", side: "out" })
+			yield* page.mounted(PointTrack, { _tag: "PointDragged", dx: 0, dy: 6, alt: true })
+			yield* page.mounted(PointTrack, { _tag: "PointReleased" })
+			yield* TestHost.settle
+			assert.include(d() ?? "", "C2 2 14 2 20 2 C26 ")
+			yield* page.mounted(PointTrack, { _tag: "PointsDone" })
+			// the pen on its last point goes on from there, in the same drawing
+			const before = read(board).length
+			const end = { x: 138, y: 102 }
+			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
+			yield* page.mounted(PenTrack, {
+				_tag: "PenPressed",
+				...end,
+				frame: null,
+				drawings: [{ layer: "mark", ...lies }],
+			})
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 138, y: 150, frame: null })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
+			yield* TestHost.settle
+			assert.lengthOf(read(board), before)
+			assert.match(d() ?? "", / L38 \d+$/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	// SEEN in a browser: Enter kept a path, and the next Enter and Backspace did nothing to it. The
@@ -5390,7 +5450,7 @@ describe("a design file's page", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			const start = Locator.text("Click to start a path.")
+			const start = Locator.text("Click to start a path", { exact: false })
 			yield* page.expect(start).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
 			yield* page.expect(start).toExist()

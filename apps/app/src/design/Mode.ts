@@ -7,6 +7,14 @@ import { PenPoint } from "./Pen.ts"
 // presented. Only one at a time: what happens to the one left when another starts is decided
 // here, in `leaving`.
 
+/** A box across and down, in pixels. */
+const Span = Schema.Struct({
+	x: Schema.Finite,
+	y: Schema.Finite,
+	width: Schema.Finite,
+	height: Schema.Finite,
+})
+
 /** The path the pen is drawing, in the canvas's pixels. */
 export const Pen = Schema.Struct({
 	points: Schema.Array(PenPoint),
@@ -15,6 +23,17 @@ export const Pen = Schema.Struct({
 	/** where the pointer is, with its button up; null off the stage */
 	at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 	held: Schema.Boolean,
+	/**
+	 * the drawing it goes on with, from one of its ends, and where that lay in the canvas's
+	 * pixels when it was taken up; none for a path of its own
+	 */
+	onto: Schema.optional(
+		Schema.Struct({
+			layer: Schema.String,
+			box: Span,
+			lie: Schema.Struct({ width: Schema.Finite, height: Schema.Finite, turn: Schema.Finite }),
+		}),
+	),
 })
 export type Pen = typeof Pen.Type
 
@@ -22,21 +41,20 @@ export type Pen = typeof Pen.Type
 export const Shape = Schema.Literals(["frame", "box", "ellipse", "text"])
 export type Shape = typeof Shape.Type
 
-/** A box in the stage's pixels. */
-const Span = Schema.Struct({
-	x: Schema.Finite,
-	y: Schema.Finite,
-	width: Schema.Finite,
-	height: Schema.Finite,
-})
-
 /** The drawing whose points are being moved, in its own units. */
 export const Points = Schema.Struct({
 	layer: Schema.String,
 	closed: Schema.Boolean,
 	points: Schema.Array(PenPoint),
 	/** the point being carried, and where it was when pressed */
-	held: Schema.NullOr(Schema.Struct({ index: Schema.Int, from: PenPoint })),
+	held: Schema.NullOr(
+		Schema.Struct({
+			index: Schema.Int,
+			from: PenPoint,
+			/** the handle of it pulled; none when the point itself is carried */
+			side: Schema.optional(Schema.Literals(["in", "out"])),
+		}),
+	),
 	/** the point last pressed: the one a delete takes away */
 	current: Schema.NullOr(Schema.Int),
 })

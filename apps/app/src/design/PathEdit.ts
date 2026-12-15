@@ -5,14 +5,42 @@
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Mount } from "effect/ui"
 import { lookOf, viewBoxOf } from "./Drawing.ts"
-import { pathOf } from "./Pen.ts"
+import { incoming, pathOf, reaches } from "./Pen.ts"
 import type { PenPoint } from "./Pen.ts"
-import { along, onStage } from "./Turn.ts"
+import { handlesAt, placedPoints } from "./PathHandles.ts"
+import type { Side } from "./PathHandles.ts"
+import { along } from "./Turn.ts"
 import type { Lie } from "./Turn.ts"
 
 const NUMBER = String.raw`-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?`
 const STEP = new RegExp(String.raw`([MLCZ])((?:\s*,?\s*${NUMBER})*)`, "giu")
 const PATH = /<path\b[^>]*?\sd\s*=\s*("[^"]*"|'[^']*')[^>]*>/giu
+
+/** To a hundredth, and never a negative nothing. */
+const hundredth = (value: number) => Math.round(value * 100) / 100 || 0
+
+interface Reach {
+	readonly x: number
+	readonly y: number
+}
+/** A point as a path's steps say it: each handle by the step on its side, null past an end. */
+interface Step extends Reach {
+	readonly into: Reach | null
+	readonly out: Reach | null
+}
+const STRAIGHT: Reach = { x: 0, y: 0 }
+
+/** How far from mirrored two handles may be and still be a pair: what writing them rounds off. */
+const ROUNDED = 0.021
+
+/** The point with its handles: a pair when they mirror each other, or when a side has no path. */
+const pointRead = ({ x, y, into, out }: Step): PenPoint => {
+	const goes = out ?? (into === null ? STRAIGHT : { x: -into.x || 0, y: -into.y || 0 })
+	const comes = into ?? { x: -goes.x, y: -goes.y }
+	return Math.abs(goes.x + comes.x) <= ROUNDED && Math.abs(goes.y + comes.y) <= ROUNDED
+		? { x, y, hx: goes.x, hy: goes.y }
+		: { x, y, hx: goes.x, hy: goes.y, ix: comes.x, iy: comes.y }
+}
 
 /** A path's points, as the pen keeps them, and whether it closes; undefined when the pen couldn't have drawn it. */
 export const pointsOf = (
@@ -26,42 +54,46 @@ export const pointsOf = (
 	if (d.replaceAll(STEP, "").trim() !== "" || steps[0]?.kind !== "M") {
 		return undefined
 	}
-	const points: Array<PenPoint> = []
+	const read: Array<Step> = []
 	let closed = false
 	for (const { kind, numbers } of steps) {
-		const last = points.at(-1)
+		const last = read.at(-1)
 		if (closed) {
 			return undefined
 		}
 		if (kind === "M" && numbers.length === 2 && last === undefined) {
-			points.push({ x: numbers[0] ?? 0, y: numbers[1] ?? 0, hx: 0, hy: 0 })
+			read.push({ x: numbers[0] ?? 0, y: numbers[1] ?? 0, into: null, out: null })
 		} else if (kind === "L" && numbers.length === 2 && last !== undefined) {
-			points.push({ x: numbers[0] ?? 0, y: numbers[1] ?? 0, hx: 0, hy: 0 })
+			read[read.length - 1] = { ...last, out: STRAIGHT }
+			read.push({ x: numbers[0] ?? 0, y: numbers[1] ?? 0, into: STRAIGHT, out: null })
 		} else if (kind === "C" && numbers.length === 6 && last !== undefined) {
 			const [x1 = 0, y1 = 0, x2 = 0, y2 = 0, x = 0, y = 0] = numbers
 			// the step's first handle is the point before's, going out; its second, this one's coming in
-			points[points.length - 1] = { ...last, hx: x1 - last.x, hy: y1 - last.y }
-			points.push({ x, y, hx: x - x2, hy: y - y2 })
-		} else if (kind === "Z" && numbers.length === 0 && points.length > 2) {
+			read[read.length - 1] = {
+				...last,
+				out: { x: hundredth(x1 - last.x), y: hundredth(y1 - last.y) },
+			}
+			read.push({ x, y, into: { x: hundredth(x2 - x), y: hundredth(y2 - y) }, out: null })
+		} else if (kind === "Z" && numbers.length === 0 && read.length > 2) {
 			closed = true
 		} else {
 			return undefined
 		}
 	}
-	// a closed path came back to its first point before closing: that point is the first
-	const first = points[0]
-	const end = points.at(-1)
-	if (
-		closed &&
-		first !== undefined &&
-		end !== undefined &&
-		end.x === first.x &&
-		end.y === first.y
-	) {
-		points.pop()
-		points[0] = { ...first, hx: end.hx, hy: end.hy }
+	const first = read[0]
+	const end = read.at(-1)
+	if (closed && first !== undefined && end !== undefined) {
+		if (end.x === first.x && end.y === first.y) {
+			// it came back to its first point before closing: that point is the first
+			read.pop()
+			read[0] = { ...first, into: end.into }
+		} else {
+			// closed by a line of its own
+			read[0] = { ...first, into: STRAIGHT }
+			read[read.length - 1] = { ...end, out: STRAIGHT }
+		}
 	}
-	return { points, closed }
+	return { points: read.map(pointRead), closed }
 }
 
 /** A drawing's one path, with its points, and the viewBox they are in; undefined for any other drawing. */
@@ -100,11 +132,7 @@ export const reshaped = (
 	closed: boolean,
 ): Reshaped => {
 	const was = viewBoxOf(content) ?? { x: 0, y: 0, width: 1, height: 1 }
-	const reach = points.flatMap((point) => [
-		{ x: point.x, y: point.y },
-		{ x: point.x + point.hx, y: point.y + point.hy },
-		{ x: point.x - point.hx, y: point.y - point.hy },
-	])
+	const reach = reaches(points)
 	const room = roomOf(content)
 	const minX = Math.floor(Math.min(...reach.map((each) => each.x)) - room)
 	const minY = Math.floor(Math.min(...reach.map((each) => each.y)) - room)
@@ -124,7 +152,8 @@ const SAMPLES = 24
 /** Where a stretch of path is, and which way it runs, a share `t` of the way along it. */
 const along3 = (from: PenPoint, to: PenPoint, t: number) => {
 	const u = 1 - t
-	const [ax, ay, bx, by] = [from.x + from.hx, from.y + from.hy, to.x - to.hx, to.y - to.hy]
+	const into = incoming(to)
+	const [ax, ay, bx, by] = [from.x + from.hx, from.y + from.hy, to.x + into.x, to.y + into.y]
 	const place = (p0: number, p1: number, p2: number, p3: number) =>
 		u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
 	const run = (p0: number, p1: number, p2: number, p3: number) =>
@@ -136,9 +165,6 @@ const along3 = (from: PenPoint, to: PenPoint, t: number) => {
 		dy: run(from.y, ay, by, to.y),
 	}
 }
-
-/** To a hundredth, and never a negative nothing. */
-const hundredth = (value: number) => Math.round(value * 100) / 100 || 0
 
 /** The points with one more, and which it is. */
 export interface Added {
@@ -165,7 +191,8 @@ export const withPoint = (
 		if (from === undefined || to === undefined) {
 			continue
 		}
-		const straight = from.hx === 0 && from.hy === 0 && to.hx === 0 && to.hy === 0
+		const into = incoming(to)
+		const straight = from.hx === 0 && from.hy === 0 && into.x === 0 && into.y === 0
 		for (let step = 1; step < SAMPLES; step += 1) {
 			const t = step / SAMPLES
 			const on = along3(from, to, t)
@@ -234,6 +261,8 @@ export interface PointsShown {
 	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
 	/** the point last pressed: the one a delete takes away */
 	readonly current: number | null
+	/** where that point's handles end */
+	readonly handles: ReadonlyArray<{ readonly side: Side; readonly x: number; readonly y: number }>
 }
 
 /** A drawing's points as their sheet shows them: in the stage's pixels, where it is drawn. */
@@ -269,31 +298,29 @@ export const pointsShown = (
 	) {
 		return null
 	}
-	// from the drawing's middle along its own sides, then turned as it is drawn
-	const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-	const across = lie.width / read.box.width
-	const down = lie.height / read.box.height
-	const shown = editing.points.map((point) => {
-		const at = onStage(
-			lie,
-			middle,
-			(point.x - read.box.x - read.box.width / 2) * across,
-			(point.y - read.box.y - read.box.height / 2) * down,
-		)
-		const handle = onStage(lie, { x: 0, y: 0 }, point.hx * across, point.hy * down)
-		return { ...at, hx: handle.x, hy: handle.y }
-	})
+	const shown = placedPoints(editing.points, read.box, { box, lie })
 	return {
 		path: pathOf(shown, editing.closed),
 		points: shown.map(({ x, y }) => ({ x, y })),
 		current: editing.current,
+		handles: handlesAt(shown, editing.closed, editing.current),
 	}
 }
 
 /** What moving points tells the page: a point pressed, the pointer since then, in the stage's pixels. */
 export const pointMessages = {
 	PointPressed: { index: Schema.Int },
-	PointDragged: { dx: Schema.Finite, dy: Schema.Finite },
+	/** a point pressed with alt: a corner made smooth, or a smooth one a corner */
+	PointTurned: { index: Schema.Int },
+	/** a handle of the point last pressed, pressed to be pulled */
+	HandlePressed: { side: Schema.Literals(["in", "out"]) },
+	/** with shift a handle keeps to an eighth of a turn, with alt it parts from the other */
+	PointDragged: {
+		dx: Schema.Finite,
+		dy: Schema.Finite,
+		shift: Schema.optional(Schema.Boolean),
+		alt: Schema.optional(Schema.Boolean),
+	},
 	PointReleased: {},
 	/** a press on the path between its points, in the stage's pixels: a point more there, carried */
 	PointAdded: { x: Schema.Finite, y: Schema.Finite },
@@ -305,14 +332,23 @@ export const pointMessages = {
 
 type PointMessage =
 	| { readonly _tag: "PointPressed"; readonly index: number }
-	| { readonly _tag: "PointDragged"; readonly dx: number; readonly dy: number }
+	| { readonly _tag: "PointTurned"; readonly index: number }
+	| { readonly _tag: "HandlePressed"; readonly side: Side }
+	| {
+			readonly _tag: "PointDragged"
+			readonly dx: number
+			readonly dy: number
+			readonly shift: boolean
+			readonly alt: boolean
+	  }
 	| { readonly _tag: "PointReleased" }
 	| { readonly _tag: "PointAdded"; readonly x: number; readonly y: number }
 	| { readonly _tag: "PointDeleted" }
 	| { readonly _tag: "PointsDone" }
 
 /**
- * The points' sheet: a press on a point carries it, a press on the path between them puts a point
+ * The points' sheet: a press on a point carries it, with alt turns it between corner and smooth, a
+ * press on one of its handles pulls that, a press on the path between them puts a point
  * there and carries that, Backspace takes the last one pressed away, a press anywhere else is done.
  */
 export const PointTrack = Mount.makeStream("Design.PointTrack", {}, (node: HTMLElement) =>
@@ -326,13 +362,25 @@ export const PointTrack = Mount.makeStream("Design.PointTrack", {}, (node: HTMLE
 			event.preventDefault()
 			const under = document.elementFromPoint(event.clientX, event.clientY)
 			const index = Number(under?.closest("[data-point]")?.getAttribute("data-point") ?? Number.NaN)
-			if (!Number.isInteger(index) && (under?.closest("[data-path]") ?? null) === null) {
+			const pressed = under?.closest("[data-side]")?.getAttribute("data-side")
+			const side = pressed === "in" || pressed === "out" ? pressed : null
+			if (
+				!Number.isInteger(index) &&
+				side === null &&
+				(under?.closest("[data-path]") ?? null) === null
+			) {
 				offer({ _tag: "PointsDone" })
+				return
+			}
+			if (Number.isInteger(index) && event.altKey) {
+				offer({ _tag: "PointTurned", index })
 				return
 			}
 			held = { x: event.clientX, y: event.clientY }
 			node.setPointerCapture(event.pointerId)
-			if (Number.isInteger(index)) {
+			if (side !== null) {
+				offer({ _tag: "HandlePressed", side })
+			} else if (Number.isInteger(index)) {
 				offer({ _tag: "PointPressed", index })
 			} else {
 				const sheet = node.getBoundingClientRect()
@@ -345,7 +393,13 @@ export const PointTrack = Mount.makeStream("Design.PointTrack", {}, (node: HTMLE
 		}
 		const onMove = (event: PointerEvent) => {
 			if (held !== null) {
-				offer({ _tag: "PointDragged", dx: event.clientX - held.x, dy: event.clientY - held.y })
+				offer({
+					_tag: "PointDragged",
+					dx: event.clientX - held.x,
+					dy: event.clientY - held.y,
+					shift: event.shiftKey,
+					alt: event.altKey,
+				})
 			}
 		}
 		const onUp = () => {
