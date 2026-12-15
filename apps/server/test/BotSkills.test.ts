@@ -80,6 +80,15 @@ const host = (options: { readonly skills: boolean } = { skills: true }) => {
 		if (kept !== undefined) {
 			return Response.json({ id, version: kept.length })
 		}
+		// what the agent holds now, which a change is made over (its version moves with each change)
+		if (path === "/v1/agents/agent_1" && method === "GET") {
+			return Response.json({
+				id: "agent_1",
+				version: told.length + 1,
+				model: { id: "model-a" },
+				tools: [],
+			})
+		}
 		if (path === "/v1/agents/agent_1" && method === "POST") {
 			const heard = readTold(body)
 			const unknown = heard.skills?.find((skill) => !artifacts.has(skill.artifact_id))
@@ -145,7 +154,7 @@ const setUp = (options?: { readonly skills: boolean }) =>
 				Layer.succeed(Pulse, { tell: Effect.void }),
 			]),
 		)
-		return { ...service, board, tend }
+		return { ...service, board, tend, checkfu }
 	})
 
 describe("a bot's skills on the agent service", () => {
@@ -209,6 +218,22 @@ describe("a bot's skills on the agent service", () => {
 			assert.deepStrictEqual([...artifacts], [["artifact_2", [FILE]]])
 			assert.strictEqual(told.at(-1)?.skills?.[0]?.artifact_id, "artifact_2")
 			assert.strictEqual(board.hosted.get(MAX)?.state, "ready")
+		}),
+	)
+
+	it.effect("are left as the host holds them when only its connections are told", () =>
+		Effect.gen(function* () {
+			const { tend, checkfu, told } = yield* setUp()
+			yield* tend
+			const before = told.length
+			yield* checkfu.updateBot(
+				"agent_1",
+				{ kiraId: MAX, name: "Max", instructions: "", model: null, person: "Ada", again: null },
+				{ door: "https://door.example", connections: [] },
+			)
+			// told what it holds of connections, and no skills entry: the host keeps the ones it has
+			assert.strictEqual(told.length, before + 1)
+			assert.isUndefined(told.at(-1)?.skills)
 		}),
 	)
 
