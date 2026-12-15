@@ -247,8 +247,8 @@ describe("an archived row shown in its table", () => {
 				),
 			)
 			assert.isTrue(cells.some(dimmed), "other cells dim")
-			assert.isTrue(dimmed(archived!), "archived name dim")
-			assert.isFalse(dimmed(live!))
+			assert.isTrue(dimmed(archived), "archived name dim")
+			assert.isFalse(dimmed(live))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
