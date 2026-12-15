@@ -79,4 +79,31 @@ describe("what a bot changed since its conversation began", () => {
 		board.hosted.attach(SECOND, "sesn_2", 33)
 		assert.isNull(board.hosted.instructionsToTell(SECOND))
 	})
+
+	it("tells a conversation the tools of its bot's connected apps when they change, once, and not one begun after", () => {
+		const board = start()
+		// nothing known of its tools: nothing to say
+		assert.isNull(board.hosted.toolsToTell(FIRST))
+		board.hosted.toolsHeld(MAX, ["mcp__app_a__search"])
+		// the conversation began with none: it is told what there is now
+		assert.deepStrictEqual(board.hosted.toolsToTell(FIRST), ["mcp__app_a__search"])
+		board.hosted.toolsTold(FIRST, ["mcp__app_a__search"])
+		assert.isNull(board.hosted.toolsToTell(FIRST))
+		// told what the host heard of skills and the model again: the tools stay as they were held
+		board.hosted.heard(MAX, 20, appliedOf(["art_1@1"], "kimi", ""))
+		assert.isNull(board.hosted.toolsToTell(FIRST))
+		// another tool, then none: it is told each change, none included
+		board.hosted.toolsHeld(MAX, ["mcp__app_a__search", "mcp__app_a__send"])
+		assert.deepStrictEqual(board.hosted.toolsToTell(FIRST), [
+			"mcp__app_a__search",
+			"mcp__app_a__send",
+		])
+		board.hosted.toolsTold(FIRST, ["mcp__app_a__search", "mcp__app_a__send"])
+		board.hosted.toolsHeld(MAX, [])
+		assert.deepStrictEqual(board.hosted.toolsToTell(FIRST), [])
+		// a conversation begun after holds what the bot holds
+		board.hosted.startChat({ id: SECOND, bot: MAX, text: "Again" }, person(ADA, 40))
+		board.hosted.attach(SECOND, "sesn_2", 41)
+		assert.isNull(board.hosted.toolsToTell(SECOND))
+	})
 })

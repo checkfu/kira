@@ -24,6 +24,8 @@ export const Told = Schema.Union([
 	}),
 	/** its person changed its standing instructions since this conversation began or last heard them: all of them, as they stand */
 	Schema.TaggedStruct("InstructionsChanged", { text: Schema.String }),
+	/** the tools of its connected apps changed since this conversation began or last heard them: all of them, by full name; none when the apps are gone */
+	Schema.TaggedStruct("ToolsChanged", { tools: Schema.Array(Schema.String) }),
 ])
 export type Told = typeof Told.Type
 
@@ -98,6 +100,26 @@ const instructionsChanged = (
 		: `${whole.slice(0, Math.max(head.length + 3, room - CUT.length))}${CUT}`
 }
 
+/**
+ * What a bot is told of its connected apps, whether in its text or with a message. Their tools are
+ * deferred: a listing of an app's tools may look empty until tool search loads them, which a model
+ * has read as the tool being missing.
+ */
+export const appToolsWords = (named: ReadonlyArray<string>): string =>
+	`You are connected to apps. Their tools are not listed until you load them: a listing of an app's tools may look empty, and that does not mean a tool is missing. Load one with tool search, by its full name, then call it. The tools you may use are: ${named.join(", ")}.`
+
+/** The tools of its connected apps as they stand, said as what replaces what the conversation began with. */
+const toolsChanged = (
+	{ tools }: Extract<Told, { readonly _tag: "ToolsChanged" }>,
+	room: number,
+): string => {
+	const whole =
+		tools.length === 0
+			? "The apps you were connected to are no longer connected, or none of their tools is yours to use now: do not call any app's tool."
+			: `Your person changed which apps' tools you may use since this conversation began. ${appToolsWords(tools)} Any other app tool is not yours to use.`
+	return whole.length <= room ? whole : `${whole.slice(0, Math.max(0, room - CUT.length))}${CUT}`
+}
+
 /** What a note says, in at most `room` characters; empty when it has nothing to say. */
 const wordsOf = (note: Told, room: number): string => {
 	switch (note._tag) {
@@ -106,6 +128,9 @@ const wordsOf = (note: Told, room: number): string => {
 		}
 		case "InstructionsChanged": {
 			return instructionsChanged(note, room)
+		}
+		case "ToolsChanged": {
+			return toolsChanged(note, room)
 		}
 	}
 }

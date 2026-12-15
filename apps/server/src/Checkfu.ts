@@ -56,7 +56,7 @@ import type { HostRelease } from "./HostCan.ts"
 import { MESSAGE_MOST, messagesOf, openingOf } from "./HostMessages.ts"
 import { accountOf, LOST, lostSpan } from "./LostTurns.ts"
 import type { LostEvent } from "./LostTurns.ts"
-import { TOLD, toldWith } from "./ToldWith.ts"
+import { appToolsWords, TOLD, toldWith } from "./ToldWith.ts"
 import type { Told } from "./ToldWith.ts"
 import { faultOf } from "./HostWhy.ts"
 import type { HostNote } from "./HostWhy.ts"
@@ -1205,11 +1205,7 @@ export interface AppTools {
  */
 const appsWords = (apps: ReadonlyArray<AppTools>): ReadonlyArray<string> => {
 	const named = apps.flatMap((app) => app.tools.map((tool) => `mcp__${app.name}__${tool.name}`))
-	return named.length === 0
-		? []
-		: [
-				`You are connected to apps. Their tools are not listed until you load them: a listing of an app's tools may look empty, and that does not mean a tool is missing. Load one with tool search, by its full name, then call it. The tools you may use are: ${named.join(", ")}.`,
-			]
+	return named.length === 0 ? [] : [appToolsWords(named)]
 }
 
 /** What an agent holds of its connections, as its text names them: from the toolsets it was last given. */

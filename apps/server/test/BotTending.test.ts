@@ -1262,6 +1262,23 @@ describe("a bot's agent and its connections", () => {
 			}),
 		)
 
+		it.effect(
+			"lets a conversation begun before be told of the tools once they are pushed to the agent",
+			() =>
+				Effect.gen(function* () {
+					const { board, tend, land, creds } = yield* connected()
+					board.hosted.startChat({ id: "chat_00000077", bot: MAX, text: "Hi" }, person(ADA, 15))
+					board.hosted.attach("chat_00000077", "sesn_77", 16)
+					assert.isNull(board.hosted.toolsToTell("chat_00000077"))
+					creds.push(KEY)
+					yield* tend
+					yield* land
+					const told = board.hosted.toolsToTell("chat_00000077") ?? []
+					assert.strictEqual(told.length, 2)
+					assert.isTrue(told.every((name) => name.startsWith("mcp__app_")))
+				}),
+		)
+
 		it.effect("is held on its key once one stands, and not asked of the server then", () =>
 			Effect.gen(function* () {
 				const asked: Array<string> = []
