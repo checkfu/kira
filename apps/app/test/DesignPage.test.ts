@@ -5371,7 +5371,6 @@ describe("a design file's page", () => {
 		})
 		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
 		const gesture = () => JSON.stringify(sent.at(-1)?.at)
-		const canvas = HtmlLocator.role("application", { name: "Canvas" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(layerRow("Card"))
@@ -5402,7 +5401,7 @@ describe("a design file's page", () => {
 			yield* TestHost.settle
 			assert.deepInclude(card(), { "padding-left": "32px", "padding-right": "32px" })
 			yield* page.expect(Locator.text("Left padding 32")).toBeAbsent()
-			yield* page.keydown(canvas, "z", { meta: true })
+			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* TestHost.settle
 			assert.isUndefined(card()["padding-left"])
 			assert.isUndefined(card()["padding-right"])
