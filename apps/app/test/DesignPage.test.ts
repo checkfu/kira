@@ -3079,6 +3079,22 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("picks what a box was drawn around, adds to it with shift, and lets go for an empty one", async () => {
+		const { layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.mounted(Track, { _tag: "Marqueed", layers: ["title"], adds: false })
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
+			yield* page.mounted(Track, { _tag: "Marqueed", layers: [], adds: true })
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
+			yield* page.mounted(Track, { _tag: "Marqueed", layers: [], adds: false })
+			yield* TestHost.settle
+			assert.isUndefined(page.root.get(canvas).attrs?.["data-selected"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("picks the deepest layer always, once the File menu's choice says so", async () => {
 		const { layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })
