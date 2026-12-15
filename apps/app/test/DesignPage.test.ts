@@ -5454,6 +5454,23 @@ describe("a design file's page", () => {
 		})
 	})
 
+	it("goes on saying what went wrong when an earlier change's answer comes after it", async () => {
+		const { state, wait, letGo } = holding()
+		const { board, layer } = seeded(wait)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+			state.on = true
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "Goodbye" })
+			yield* page.mounted(Track, { _tag: "PastedPictures", pictures: [] })
+			yield* page.expect(HtmlLocator.role("alert")).toExist()
+			yield* letGo
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("alert")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Goodbye")
+	})
+
 	// SEEN in a browser: on a new design, Add frame and then at once Add text or Add rectangle,
 	// before the board's answer to the frame was read, made three frames all named "Frame 1"
 	describe("an add pressed while the board's answer to a frame just added is held back", () => {
