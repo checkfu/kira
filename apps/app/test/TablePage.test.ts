@@ -661,6 +661,28 @@ describe("a table's page", () => {
 		assert.isFalse(board.tables.get("t1")?.archived)
 	})
 
+	// KIR-249: the archived banner sits directly under the page header on every page, above the
+	// title, as on an issue and a doc: the table's had been under it
+	it("says an archived table is archived above its title, where every archived page says it", async () => {
+		const { board, layer } = launch()
+		board.tables.edit("t1", "archived", false, true, person(BEA, 9), "k-arch")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toExist()
+			const all = Locator.elements(page.root.container)
+			const banner = Locator.all(page.root.container, HtmlLocator.role("status"))
+				.filter((node) => Locator.textOf(node).includes(TABLE_ARCHIVED.trim()))
+				.map((node) => all.indexOf(node))
+				.filter((at) => at >= 0)
+			const title = Locator.all(page.root.container, HtmlLocator.role("textbox", { name: "Title" }))
+				.map((node) => all.indexOf(node))
+				.filter((at) => at >= 0)
+			assert.lengthOf(title, 1)
+			assert.lengthOf(banner, 1)
+			assert.isTrue(banner[0]! < title[0]!, "the banner comes before the title")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("an archived table with no rows says only that: New row is not offered there", async () => {
 		const { board, layer } = asMade()
 		board.tables.edit("t1", "archived", false, true, person(BEA, 9), "k-arch")

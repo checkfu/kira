@@ -1536,6 +1536,12 @@ export const TablePage = Html.component({
 				]),
 			},
 			h.div.attrs(sx(styles.body)).children(
+				// archived: said first, above the title, as on every record's page
+				table.archived &&
+					ArchivedBanner(h, {
+						what: "table",
+						restore: { pressed: TablePageMessage.ClickedRestore() },
+					}),
 				// its name, written in place: a table just made waits for one
 				h.textarea
 					.ref(TitleField)
@@ -1564,11 +1570,6 @@ export const TablePage = Html.component({
 								: TablePageMessage.EnteredTitle({ first: rows[0]?.id ?? null }),
 						{ preventDefault: true },
 					),
-				table.archived &&
-					ArchivedBanner(h, {
-						what: "table",
-						restore: { pressed: TablePageMessage.ClickedRestore() },
-					}),
 				// while the field form is open a refusal is said in the form, which covers this line
 				model.error !== null &&
 					form._tag === "Shut" &&
