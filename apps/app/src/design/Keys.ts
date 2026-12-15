@@ -75,6 +75,8 @@ export type DesignAction =
 	| "taller"
 	| "align"
 	| "opacity"
+	| "showDesign"
+	| "showTheme"
 	| "textStyle"
 
 /** The modifiers exactly: those named held, the rest not. */
@@ -449,6 +451,20 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "removeFlex",
 		matches: (pressed) => held(false, true, true)(pressed) && pressed.code === "KeyA",
 	},
+	{
+		keys: "alt+1",
+		label: "Show the pages and layers beside the canvas",
+		action: "showDesign",
+		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "Digit1",
+	},
+	{
+		keys: "alt+2",
+		label: "Show the theme beside the canvas: tokens, text styles and fonts",
+		action: "showTheme",
+		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "Digit2",
+	},
+	// the page's own, while the theme is what is shown: the canvas leaves it to the browser
+	{ keys: "mod+f", label: "Find in the theme, while it is shown" },
 	...ALIGN_KEYS.map(([letter, , label]) => ({
 		keys: `alt+${letter}`,
 		label,
@@ -884,6 +900,8 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 	"togglePixelSnap",
 	"toggleGuides",
 	"togglePointers",
+	"showDesign",
+	"showTheme",
 	"zoomIn",
 	"zoomOut",
 	"zoomReset",

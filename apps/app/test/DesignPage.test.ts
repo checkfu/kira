@@ -457,12 +457,14 @@ describe("a design file's page", () => {
 			// a selected layer can be copied as the HTML it is
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy HTML" })).toExist()
 			// the file's tokens are in reach while a layer is selected: made here, then picked for it
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
 			yield* page.click(HtmlLocator.role("button", { name: "New color token" }))
 			yield* page.expect(HtmlLocator.label("Token color-1")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy HTML" })).toExist()
 			yield* page.change(HtmlLocator.label("Font size"), "32px")
 			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("32")
 			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
+			yield* page.click(HtmlLocator.role("radio", { name: "Design" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Goodbye" })).toExist()
 			// a value the board will not keep
 			yield* page.change(HtmlLocator.label("Color"), "url(javascript:alert(1))")
@@ -832,8 +834,6 @@ describe("a design file's page", () => {
 				INSPECTOR_SAYS.gap,
 				INSPECTOR_SAYS.padding,
 				INSPECTOR_SAYS.linkTo,
-				INSPECTOR_SAYS.colorTokens,
-				INSPECTOR_SAYS.newColorToken,
 			]) {
 				yield* page.expect(Locator.attr("title", says)).toHaveCount(1)
 			}
@@ -3031,7 +3031,9 @@ describe("a design file's page", () => {
 		const fonts = HtmlLocator.role("region", { name: "Fonts" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
 			yield* page.expect(Locator.inside(fonts, Locator.text("Brand"))).toExist()
+			yield* page.click(HtmlLocator.role("radio", { name: "Design" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.click(HtmlLocator.role("button", { name: /^Font: / }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Brand/ }))
@@ -3046,6 +3048,7 @@ describe("a design file's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Stop carrying Brand" }))
 			yield* page.expect(Locator.inside(fonts, Locator.text("Brand"))).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -4110,10 +4113,12 @@ describe("a design file's page", () => {
 				.tokens.map((token) => `${token.name}=${token.value}`)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
 			// each add is a + at the end of its section's heading, named for those who cannot see it,
 			// not a row of its own words under an empty section
 			for (const [section, name] of [
 				["Color tokens", "New color token"],
+				["Spacing tokens", "New spacing token"],
 				["Text styles", "New text style"],
 			] as const) {
 				yield* page
@@ -4144,9 +4149,114 @@ describe("a design file's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Delete token color-1" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(tokens(), [])
+	})
+
+	it("keeps tokens by kind in the Theme tab, and one renamed is followed by what names it", async () => {
+		const { board, layer } = seeded()
+		const tokens = () =>
+			board.designs
+				.edit("f", 0, [], person(BEA, 9))
+				.tokens.filter((token) => !token.deleted)
+				.map((token) => `${token.name}=${token.value}`)
+				.toSorted()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "t1", _tag: "SetToken", token: "brand", value: "#ff8800" },
+				{ id: "t2", _tag: "SetToken", token: "radius-card", value: "12px" },
+				{ id: "t3", _tag: "SetToken", token: "accent", value: "var(--brand)" },
+				{
+					id: "t4",
+					_tag: "SetStyle",
+					layer: "card",
+					prop: "background-color",
+					value: "var(--brand)",
+				},
+				{
+					id: "t5",
+					_tag: "SetLayer",
+					layer: "title",
+					slot: "content",
+					value: "Hello there",
+					runs: [{ from: 0, to: 5, styles: { color: "var(--brand)" } }],
+				},
+				{ id: "t6", _tag: "SetToken", token: "big", value: "28px" },
+				{
+					id: "t7",
+					_tag: "SetTextStyle",
+					style: "title",
+					value: {
+						fontFamily: "Inter",
+						fontSize: "var(--big)",
+						fontWeight: "600",
+						lineHeight: "1.2",
+						letterSpacing: "0px",
+					},
+				},
+				{ id: "t8", _tag: "SetLayer", layer: "title", slot: "textStyle", value: "title" },
+			],
+			person(BEA, 32),
+		)
+		const canvas = HtmlLocator.role("application")
+		const kind = (name: string) => HtmlLocator.role("region", { name: `${name} tokens` })
+		const inside = (name: string, label: string) =>
+			Locator.inside(kind(name), HtmlLocator.label(label, { exact: true }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.keydown(canvas, "™", { code: "Digit2", alt: true })
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Theme" })).toExist()
+			// a kind is told by the name, and for one that tells none, by the value
+			yield* page.expect(inside("Color", "Token brand")).toExist()
+			yield* page.expect(inside("Color", "Token accent")).toExist()
+			yield* page.expect(inside("Radius", "Token radius-card")).toHaveValue("12px")
+			yield* page.click(HtmlLocator.role("button", { name: "New spacing token" }))
+			yield* page.expect(inside("Spacing", "Token spacing-1")).toHaveValue("16px")
+			yield* page.click(HtmlLocator.role("button", { name: "Duplicate token radius-card" }))
+			yield* page.expect(inside("Radius", "Token radius-card-1")).toHaveValue("12px")
+			yield* page.change(HtmlLocator.label("Name of brand"), "--color-brand")
+			yield* page.expect(inside("Color", "Token color-brand")).toHaveValue("#ff8800")
+			yield* page.expect(HtmlLocator.label("Token brand", { exact: true })).toBeAbsent()
+			// one no name and no value says the kind of is listed last, and named into a kind
+			yield* page.change(
+				Locator.inside(kind("Other"), HtmlLocator.label("Name of big")),
+				"text-big",
+			)
+			yield* page.expect(inside("Font size", "Token text-big")).toHaveValue("28px")
+			// a name another has, or none could have, is said and not taken
+			yield* page.change(HtmlLocator.label("Name of color-brand"), "accent")
+			yield* page.expect(Locator.text("There is a token named accent already.")).toExist()
+			yield* page.type(HtmlLocator.label("Find in the theme"), "radius")
+			yield* page.expect(kind("Radius")).toExist()
+			yield* page.expect(kind("Color")).toBeAbsent()
+			yield* page.keydown(canvas, "¡", { code: "Digit1", alt: true })
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Pages and layers" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(tokens(), [
+			"accent=var(--color-brand)",
+			"color-brand=#ff8800",
+			"radius-card-1=12px",
+			"radius-card=12px",
+			"spacing-1=16px",
+			"text-big=28px",
+		])
+		const title = read(board).find((each) => each.id === "title")
+		assert.deepStrictEqual(title?.runs, [
+			{ from: 0, to: 5, styles: { color: "var(--color-brand)" } },
+		])
+		// its type is the style's still
+		assert.deepStrictEqual(
+			[title?.textStyle, title?.styles["font-size"]],
+			["title", "var(--text-big)"],
+		)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "card")?.styles["background-color"],
+			"var(--color-brand)",
+		)
 	})
 
 	it("makes a text style of a text's type, changes it in place, and every text using it follows", async () => {
@@ -4162,7 +4272,8 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual([title()?.textStyle, title()?.styles["font-size"]], ["text-1", "20px"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			// with nothing selected, the list of styles: one changed in place restyles its texts
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			// one changed in place restyles its texts
 			yield* page.change(HtmlLocator.label("text-1 size"), "28px")
 			yield* page.expect(HtmlLocator.label("text-1 size")).toHaveValue("28px")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -4175,6 +4286,7 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual([title()?.textStyle, title()?.styles["font-size"]], [null, "28px"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
 			yield* page.click(HtmlLocator.role("button", { name: "New text style" }))
 			yield* page.expect(HtmlLocator.label("text-2 size")).toHaveValue("16px")
 			yield* page.click(HtmlLocator.role("button", { name: "Delete text style text-1" }))
@@ -4216,6 +4328,7 @@ describe("a design file's page", () => {
 		const title = () => read(board).find((each) => each.id === "title")?.styles
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
 			yield* page.change(HtmlLocator.label("Add a font"), {
 				files: ["Brand.ttf", "Brand-Black.ttf", "Gone.ttf"].map(
 					(name) => new globalThis.File(["ttf"], name, { type: "font/ttf" }),
@@ -4223,6 +4336,7 @@ describe("a design file's page", () => {
 			})
 			yield* page.expect(HtmlLocator.role("button", { name: "Stop carrying Brand" })).toExist()
 			yield* page.expect(Locator.text("Gone.ttf: It couldn't be read.")).toExist()
+			yield* page.click(HtmlLocator.role("radio", { name: "Design" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.expect(HtmlLocator.role("slider", { name: "Width" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: /^Font: / }))

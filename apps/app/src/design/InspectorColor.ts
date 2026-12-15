@@ -1,3 +1,4 @@
+import { kindOf, resolved } from "@kira/board/TokenKinds"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
@@ -18,11 +19,7 @@ export interface Palette {
 }
 
 /** A value with each token it names read as what the token is, for a swatch to show. */
-export const unnamed = (css: string, tokens: Palette["tokens"]): string =>
-	css.replaceAll(
-		/var\(--([a-z][a-z0-9-]*)\)/gu,
-		(whole: string, name: string) => tokens.find((token) => token.name === name)?.value ?? whole,
-	)
+export const unnamed = (css: string, tokens: Palette["tokens"]): string => resolved(css, tokens)
 
 /** The picker itself, on a color as it is written. */
 export const PickerOn = <M>(
@@ -45,7 +42,11 @@ export const PickerOn = <M>(
 			value: parseColor(shown) === null ? (options.otherwise ?? "#FFFFFF") : shown,
 			token: tokenIn(options.value) ?? null,
 			swatches: options.palette.colors.map((each) => ({ color: each, name: each })),
-			tokens: options.palette.tokens.map((each) => ({ color: each.value, name: each.name })),
+			tokens: options.palette.tokens.flatMap((each) =>
+				kindOf(each, options.palette.tokens) === "color"
+					? [{ color: unnamed(each.value, options.palette.tokens), name: each.name }]
+					: [],
+			),
 		},
 		onEmit: only({
 			RequestedColor: ({ color, live }) => options.tinted(color.toLowerCase(), live),

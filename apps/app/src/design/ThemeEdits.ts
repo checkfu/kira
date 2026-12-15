@@ -1,0 +1,98 @@
+import type { CanvasEdited } from "@kira/board/Designs"
+import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
+import { renamedIn, TOKEN_KINDS } from "@kira/board/TokenKinds"
+import type { TokenKind } from "@kira/board/TokenKinds"
+import type { Change } from "./DesignPageRead.ts"
+import { nextToken } from "./Layers.ts"
+import { wordsSet } from "./TextParts.ts"
+
+// What the Theme tab's buttons and fields do to the design, as edits.
+
+type Design = Pick<CanvasEdited, "pages" | "layers" | "tokens" | "textStyles">
+
+/** The edit that makes a token of a kind, with a name and a value to be changed in place. */
+export const tokenAdded = (
+	tokens: ReadonlyArray<{ readonly name: string }>,
+	kind: TokenKind,
+): ReadonlyArray<Change> =>
+	TOKEN_KINDS.flatMap((each) =>
+		each.kind === kind
+			? [{ _tag: "SetToken" as const, token: nextToken(tokens, each.prefix), value: each.first }]
+			: [],
+	)
+
+/** The edit that makes another token with a token's value, named after it. */
+export const tokenCopied = (
+	tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>,
+	name: string,
+): ReadonlyArray<Change> => {
+	const token = tokens.find((each) => each.name === name)
+	return token === undefined
+		? []
+		: [
+				{
+					_tag: "SetToken",
+					token: nextToken(tokens, name.replace(/-\d+$/u, "")),
+					value: token.value,
+				},
+			]
+}
+
+/**
+ * The edit that gives a token another name: the token under it, everything in the design that
+ * named the old one naming the new, and the old one gone, as one undo.
+ */
+export const tokenRenamed = (design: Design, from: string, to: string): ReadonlyArray<Change> => {
+	const token = design.tokens.find((each) => each.name === from && !each.deleted)
+	if (token === undefined) {
+		return []
+	}
+	const now = (value: string) => renamedIn(value, from, to)
+	return [
+		{ _tag: "SetToken", token: to, value: token.value },
+		...design.tokens.flatMap((each): ReadonlyArray<Change> => {
+			const value = now(each.value)
+			return each.deleted || each.name === from || value === each.value
+				? []
+				: [{ _tag: "SetToken", token: each.name, value }]
+		}),
+		// a text style first: it writes its texts' type itself, and they go on using it
+		...design.textStyles.flatMap(({ name, deleted, ...style }): ReadonlyArray<Change> => {
+			const value = {
+				fontFamily: now(style.fontFamily),
+				fontSize: now(style.fontSize),
+				fontWeight: now(style.fontWeight),
+				lineHeight: now(style.lineHeight),
+				letterSpacing: now(style.letterSpacing),
+			}
+			return deleted || TEXT_STYLE_PARTS.every((part) => value[part] === style[part])
+				? []
+				: [{ _tag: "SetTextStyle", style: name, value }]
+		}),
+		...design.pages.flatMap((page): ReadonlyArray<Change> => {
+			const value = now(page.background ?? "")
+			return page.deleted || value === (page.background ?? "")
+				? []
+				: [{ _tag: "SetPage", page: page.id, slot: "background", value }]
+		}),
+		...design.layers.flatMap((layer): ReadonlyArray<Change> => {
+			const runs = layer.runs?.map((run) => ({
+				...run,
+				styles: Object.fromEntries(
+					Object.entries(run.styles).map(([prop, value]) => [prop, now(value)] as const),
+				),
+			}))
+			return [
+				...Object.entries(layer.styles).flatMap(([prop, value]) =>
+					now(value) === value
+						? []
+						: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: now(value) }],
+				),
+				...(JSON.stringify(runs) === JSON.stringify(layer.runs)
+					? []
+					: [wordsSet(layer.id, { content: layer.content, runs })]),
+			]
+		}),
+		{ _tag: "SetToken", token: from, value: null },
+	]
+}
