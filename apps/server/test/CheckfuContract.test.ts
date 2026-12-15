@@ -1,0 +1,509 @@
+import { CheckfuApi } from "@checkfu/sdk/Api"
+import { assert, describe, it } from "@effect/vitest"
+import { configOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
+import { graphOf } from "@kira/board/AutomationGraph"
+import type { Graph } from "@kira/board/AutomationGraph"
+import * as Effect from "effect/Effect"
+import * as HttpApi from "effect/http-api/HttpApi"
+import type * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint"
+import * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Layer from "effect/Layer"
+import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
+import * as Stream from "effect/Stream"
+import { makeCheckfu } from "../src/Checkfu.ts"
+import type { Checkfu } from "../src/Checkfu.ts"
+
+// Every request Kira sends the agent service, read by the service's own contract. The service
+// refuses a field it doesn't know, so a body written by hand and checked only against a host
+// written by hand can be wrong for weeks: a teammate's chat with a shared bot was (KIR-538).
+// `@checkfu/sdk` is here for its types of a request alone; no Worker imports it.
+
+/** A request as it was sent: where, under which idempotency key, and its body when it was JSON. */
+interface Sent {
+	readonly method: string
+	readonly path: string
+	readonly keyed: boolean
+	readonly json: string | null
+}
+
+const DOOR = "https://door.example.com"
+const SESSION = "sess_01hzy3v9k8q4w2m6n7p5r1t0xa"
+
+/** One thing of every kind the client reads: each reader takes its own fields of it. */
+const THING = {
+	id: "thing_1",
+	name: "thing",
+	version: 1,
+	status: "active",
+	token: "t0ken",
+	url: "https://view.example.com",
+	signing_secret: "whsec_dGVzdA==",
+	expires_at: "2026-12-15T00:00:00Z",
+	created_at: "2026-12-15T00:00:00Z",
+	data: [],
+	next_page: null,
+	files: [],
+	matches: [],
+	truncated: false,
+	file_count: 0,
+	patch: "",
+	patch_truncated: false,
+	encoding: "utf8",
+	content: "",
+	recorded_usage: { input_tokens: 1, output_tokens: 1 },
+	unpriced_requests: 1,
+	known_cost_micro_usd: 1,
+	problems: [],
+	checked: 1,
+	steps: [],
+	domain: null,
+	kinds: ["mcp"],
+	categories: [],
+	paths: {},
+}
+
+const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
+	method: request.method,
+	path: new URL(request.url).pathname,
+	keyed: "idempotency-key" in request.headers,
+	json:
+		request.body._tag === "Uint8Array" && request.body.contentType.includes("json")
+			? new TextDecoder().decode(request.body.body)
+			: null,
+})
+
+/** A host that keeps what it is sent. `lists` are the things its lists hold, by path. */
+const capturing = (sent: Array<Sent>, lists: Readonly<Record<string, ReadonlyArray<object>>>) =>
+	Layer.succeed(
+		HttpClient.HttpClient,
+		HttpClient.make((request) =>
+			Effect.sync(() => {
+				const one = sentOf(request)
+				sent.push(one)
+				return HttpClientResponse.fromWeb(
+					request,
+					Response.json({ ...THING, data: lists[one.path] ?? [] }),
+				)
+			}),
+		),
+	)
+
+/** The contract's endpoints, each with its path as a pattern. */
+const endpoints: ReadonlyArray<{
+	readonly of: HttpApiEndpoint.Top
+	readonly path: RegExp
+}> = (() => {
+	const found: Array<{ readonly of: HttpApiEndpoint.Top; readonly path: RegExp }> = []
+	HttpApi.reflect(CheckfuApi, {
+		onGroup: () => undefined,
+		onEndpoint: ({ endpoint }) => {
+			const path = endpoint.path.replaceAll(/:[A-Za-z_]+/gu, "[^/]+")
+			found.push({ of: endpoint, path: new RegExp(`^${path}$`, "u") })
+		},
+	})
+	// a path with a name in it ("/v1/automations/test_tools") before one that takes any
+	return found.toSorted((a, b) => a.path.source.split("+").length - b.path.source.split("+").length)
+})()
+
+const endpointOf = (sent: Sent) =>
+	endpoints.find(({ of, path }) => of.method === sent.method && path.test(sent.path))
+
+/** Whether the service makes one thing, not two, of a request sent twice under one key. */
+const takesKey = (sent: Sent): boolean =>
+	JSON.stringify(endpointOf(sent)?.of.headers?.ast ?? null).includes("idempotency-key")
+
+/** What the contract says of a request: null when it takes it, else why not, in its own words. */
+const refusalOf = (sent: Sent): string | null => {
+	const line = `${sent.method} ${sent.path}`
+	const endpoint = endpoints.find(
+		({ of, path }) => of.method === sent.method && path.test(sent.path),
+	)
+	if (endpoint === undefined) {
+		return `${line}: no such route`
+	}
+	const schemas = [...endpoint.of.payload.values()].flatMap(({ schemas }) => [...schemas])
+	if (sent.json === null || schemas.length === 0) {
+		return sent.json === null ? null : `${line}: takes no body`
+	}
+	// as the service's own server reads it (`HttpApi.PayloadParseOptions`): every field it knows, no other
+	const read = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Union(schemas)))(sent.json, {
+		onExcessProperty: "error",
+		errors: "all",
+	})
+	return read._tag === "Success" ? null : `${line}: ${read.failure.message}`
+}
+
+/** An automation with a step of every kind the service runs, as Kira sends it. */
+const everyStep = (): Graph => {
+	const made = graphOf(
+		{
+			trigger: { kind: "manual" },
+			start: "fetch",
+			bot: "bot_1",
+			budget: 100,
+			steps: {
+				fetch: {
+					kind: "web",
+					method: "POST",
+					url: "https://status.example.com/{{trigger.body.service}}",
+					headers: { "x-team": "ops" },
+					body: "{{trigger.body}}",
+					retries: { times: 2, backoffSeconds: 5 },
+					next: "check",
+					failed: "done",
+				},
+				check: {
+					kind: "if",
+					rules: [{ when: "{{nodes.fetch.output.down}}", next: "tell" }],
+					otherwise: "pick",
+				},
+				tell: { kind: "agent", prompt: "Say what is down.", next: "pause" },
+				pause: { kind: "wait", seconds: 60, next: "ask" },
+				ask: { kind: "approve", message: "Page the on-call?", yes: "pick", no: null },
+				pick: {
+					kind: "decide",
+					question: "Is it urgent?",
+					paths: { yes: "shape", no: "done" },
+				},
+				shape: { kind: "transform", template: "{{nodes.fetch.output}}", next: "count" },
+				count: { kind: "code", script: "return 1", tools: [], next: "each" },
+				each: {
+					kind: "loop",
+					items: "{{nodes.fetch.output.items}}",
+					max: 5,
+					each: "one",
+					next: "both",
+				},
+				one: { kind: "web", method: "GET", url: "https://status.example.com/{{item}}", next: null },
+				both: { kind: "parallel", branches: ["left", "right"], next: "other" },
+				left: { kind: "agent", prompt: "Look left.", next: null },
+				right: { kind: "agent", prompt: "Look right.", next: null },
+				other: { kind: "sub", automation: "automation_2", next: "done" },
+				done: { kind: "end", result: "{{nodes.tell.output}}" },
+			},
+		},
+		() => "auto_01hzy3v9k8q4w2m6n7p5r1t0xb",
+	)
+	if ("problems" in made) {
+		throw new Error(JSON.stringify(made.problems))
+	}
+	return {
+		...made.graph,
+		// as `checkTool` and a run name a connected app's tool, with the credential it is called with
+		nodes: {
+			...made.graph.nodes,
+			app: {
+				type: "tool",
+				target: { type: "mcp", url: "https://mcp.example.com/v1", name: "search" },
+				vault_id: "vlt_1",
+				credential_id: "vcrd_1",
+				arguments: { query: "{{trigger.body.service}}" },
+				then: { out: null, error: null },
+			},
+		},
+	}
+}
+
+const bot = { kiraId: "agent_1", name: "Max", instructions: "Help.", model: null, person: "Ada" }
+const value = Redacted.make("s3cret-value")
+const started = {
+	kiraId: "code_1",
+	attempt: "kira-code-1",
+	model: "anthropic/claude-sonnet-5-5",
+	title: "Fix it",
+	text: "Fix it",
+}
+const chatted = {
+	kiraId: "chat_1",
+	attempt: "kira-chat-1",
+	agent: "agent_host_1",
+	vault: "vlt_1",
+	title: "Hi",
+	text: "Hello",
+	files: [{ file: "file_1", path: "chat/notes.txt" }],
+}
+const apps = {
+	door: DOOR,
+	connections: [
+		{
+			name: "app_1",
+			url: "https://mcp.example.com/v1",
+			tools: [
+				{ name: "search", ask: false },
+				{ name: "send", ask: true },
+			],
+		},
+	],
+}
+
+/** Every method of the client, called in each way that changes what it sends. A new one is asked for here. */
+const calls = (
+	host: Checkfu,
+): { readonly [Method in keyof Checkfu]: ReadonlyArray<Effect.Effect<unknown, unknown>> } => ({
+	makeBot: [
+		host.makeBot(bot, DOOR, "kira_key_1"),
+		host.makeBot({ ...bot, again: 5 }, DOOR, "kira_key_1"),
+	],
+	makeTeammateKey: [host.makeTeammateKey(bot, "life_1", DOOR, "kira_key_1")],
+	dropVault: [host.dropVault("vlt_1")],
+	makeSecret: [
+		host.makeSecret(
+			{
+				name: "Pager",
+				site: "https://api.example.com/v1",
+				header: "Authorization",
+				before: "Bearer ",
+			},
+			value,
+		),
+	],
+	replaceSecret: [host.replaceSecret({ vault: "vlt_1", credential: "vcrd_1" }, value)],
+	addKey: [
+		host.addKey(
+			"vlt_1",
+			{
+				server: "https://mcp.example.com/v1",
+				header: "Authorization",
+				before: "Bearer ",
+				by: "Ada",
+			},
+			value,
+		),
+	],
+	removeKey: [host.removeKey("vlt_1", "vcrd_1")],
+	updateBot: [host.updateBot("agent_host_1", bot), host.updateBot("agent_host_1", bot, apps)],
+	startChat: [host.startChat(chatted), host.startChat({ ...chatted, teammate: { door: DOOR } })],
+	twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
+		[null, "auto_1"].map((checkfuId) =>
+			host.twin({
+				kiraId: "automation_1",
+				title: "Watch",
+				digest: "d",
+				checkfuId,
+				graph: everyStep(),
+				as,
+			}),
+		),
+	),
+	runAutomation: [host.runAutomation("auto_1", "run_1", { body: { service: "api" } })],
+	rerun: [host.rerun("arun_1", "run_2", "fetch"), host.rerun("arun_1", "run_3", undefined)],
+	signal: [host.signal("arun_1", { node: "wait", visit: 1 })],
+	automationRun: [host.automationRun("arun_1")],
+	agentVersion: [host.agentVersion("agent_host_1")],
+	credentials: [host.credentials("vlt_1")],
+	testTools: [host.testTools(everyStep())],
+	cancelRun: [host.cancelRun("arun_1")],
+	resolveApproval: [host.resolveApproval("arun_1", { node: "ask", visit: 1 }, "approved")],
+	start: [
+		host.start(started),
+		host.start({
+			...started,
+			asks: "never",
+			repo: "https://github.com/acme/api",
+			branch: "main",
+			vaults: ["vlt_2"],
+			files: [{ file: "file_1", path: "a/notes.txt" }],
+			plan: true,
+		}),
+		host.start({ ...started, asks: "commands_and_files", browser: true }),
+		host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
+		host.start({ ...started, repo: "https://github.com/acme/api", review: true }),
+	],
+	models: [host.models()],
+	environments: [host.environments()],
+	vaults: [host.vaults()],
+	latest: [host.latest(SESSION)],
+	answerPlans: [host.answerPlans(SESSION)],
+	unanswered: [host.unanswered(SESSION, "ask")],
+	cloudEnvironment: [
+		host.cloudEnvironment("project_1", configOf(NO_CLOUD)),
+		host.cloudEnvironment(
+			"project_1",
+			configOf({
+				...NO_CLOUD,
+				network: { _tag: "Listed", hosts: ["api.example.com"] },
+				apt: ["jq"],
+				npm: ["tsx"],
+				pip: ["ruff"],
+				setup: "echo ready",
+				browser: true,
+			}),
+		),
+	],
+	catalogEntries: [host.catalogEntries({ query: "mail", page: "p2" })],
+	catalogEntry: [host.catalogEntry("mail")],
+	findProjectVault: [host.findProjectVault("project_1")],
+	projectVault: [host.projectVault("project_1")],
+	addRepoAccess: [
+		host.addRepoAccess(
+			"vlt_1",
+			{ repo: "https://github.com/acme/api", project: "project_1", by: "Ada" },
+			value,
+		),
+	],
+	addProjectSecret: [
+		host.addProjectSecret(
+			"vlt_1",
+			{ name: "API_KEY", hosts: ["api.example.com"], project: "project_1", by: "Ada" },
+			value,
+		),
+	],
+	capRead: [host.capRead(SESSION)],
+	carryOn: [host.carryOn(SESSION, 2)],
+	used: [host.used(SESSION)],
+	sessionSpend: [host.sessionSpend(SESSION)],
+	turnCosts: [host.turnCosts(SESSION, null)],
+	actAnswers: [host.actAnswers(SESSION)],
+	calls: [host.calls(SESSION)],
+	message: [
+		host.message(SESSION, "Go on", [{ mediaType: "image/png", data: "iVBORw0KGgo=" }], "once-1"),
+		host.message(SESSION, "Go on", [], undefined, "steer"),
+		host.message(SESSION, "Go on", [], undefined, "queue"),
+	],
+	interrupt: [host.interrupt(SESSION)],
+	wanted: [host.wanted(SESSION)],
+	asks: [host.asks(SESSION)],
+	confirm: [
+		host.confirm(SESSION, "sevt_1", true, null),
+		host.confirm(SESSION, "sevt_1", false, "Not now"),
+	],
+	restoreTools: [host.restoreTools(SESSION)],
+	limitTools: [host.limitTools(SESSION)],
+	approvePlan: [host.approvePlan(SESSION, "sevt_1", "Go ahead")],
+	answerQuestion: [host.answerQuestion(SESSION, "sevt_1", "Blue")],
+	runs: [host.runs(SESSION)],
+	runDiff: [host.runDiff(SESSION, "run_1")],
+	workspaceFile: [host.workspaceFile(SESSION, "README.md")],
+	workspaceFolder: [host.workspaceFolder(SESSION, "src", "p2")],
+	workspaceSearch: [host.workspaceSearch(SESSION, "todo", "src", 10)],
+	outputs: [host.outputs(SESSION)],
+	outputHistory: [host.outputHistory(SESSION, "p2")],
+	fileBytes: [host.fileBytes("file_1")],
+	attach: [
+		host.attach(SESSION, { name: "a.txt", type: "text/plain", bytes: new Uint8Array([97]) }, "f1"),
+	],
+	hasRoute: [host.hasRoute("POST", "/v1/sessions")],
+	addWebhook: [host.addWebhook(`${DOOR}/api/host`, ["session.status_idled"])],
+	dropWebhook: [host.dropWebhook("wh_1")],
+	fork: (["works", "plans_first", "only_asks"] as const).map((mode) =>
+		host.fork({
+			kiraId: "code_2",
+			attempt: `kira-fork-${mode}`,
+			from: SESSION,
+			at: 4,
+			title: "Again",
+			mode,
+			context: "You are in a copy.",
+			text: "Try it another way",
+		}),
+	),
+	forks: [host.forks()],
+	dropFile: [host.dropFile("file_1")],
+	liveView: [host.liveView(SESSION)],
+	end: [host.end(SESSION)],
+	follow: [Stream.runDrain(host.follow(SESSION, 0))],
+})
+
+/** What a host needs before anything can run on it: a model, and here a key for its provider. */
+const NEW: Readonly<Record<string, ReadonlyArray<object>>> = {
+	"/v1/models": [{ id: "anthropic/claude-sonnet-5-5" }],
+	"/v1/provider_credentials": [
+		{ id: "pcrd_0123456789abcdef0123456789abcdef", provider: "anthropic" },
+	],
+}
+
+/** One Kira has used before: what it finds there it changes or uses, and makes no second of. */
+const USED: typeof NEW = {
+	...NEW,
+	"/v1/environments": [{ id: "env_1", name: "kira-bots", config: { type: "cloud" } }],
+	"/v1/vaults": [{ id: "vlt_1", display_name: "Keys" }],
+	"/v1/vaults/vlt_1/credentials": [
+		{
+			id: "vcrd_2",
+			auth: {
+				type: "static_secret",
+				scope: { match: "prefix", targets: ["https://github.com/acme"] },
+			},
+		},
+	],
+	"/v1/vaults/thing_1/credentials": [
+		{ id: "vcrd_1", display_name: "Kira door", auth: { type: "static_secret" } },
+	],
+}
+
+// What Kira sends that the release pinned here doesn't know and 0.0.6 does. Each was read against
+// 0.0.6 by hand; on an older host the routes say so in words (README, "Agent service"). With the
+// pin moved to 0.0.6 this list is empty, and the test asks for that.
+const SINCE_0_0_6 = [
+	/^POST \/v1\/environments: .*\n.*"config"\]\["machine"\]$/u,
+	/^POST \/v1\/sessions\/[^/]+\/events: .*\n.*\["while_running"\]$/u,
+	/^GET \/v1\/sessions\/[^/]+\/(runs|runs\/[^/]+\/diff|workspace\/(files|files\/content|search)): no such route$/u,
+]
+
+// Sent under no key, so a lost answer may leave two: a person's own words to a session, and a stop,
+// which is the same said twice. To be emptied, not added to (KIR-554).
+const UNKEYED: ReadonlyArray<string> = [`POST /v1/sessions/${SESSION}/events`]
+
+const sentTo = (lists: typeof NEW) =>
+	Effect.gen(function* () {
+		const sent: Array<Sent> = []
+		const host = yield* makeCheckfu(
+			{ url: "https://host.test", key: Redacted.make("k") },
+			capturing(sent, lists),
+		)
+		for (const [method, ways] of Object.entries(calls(host))) {
+			for (const way of ways) {
+				// a call that fails at an answer may have had more to send: each must go to its end
+				yield* way.pipe(Effect.mapError((error) => new Error(`${method}: ${String(error)}`)))
+			}
+		}
+		// the service's own document is a public file beside its API, not one of its endpoints
+		return sent.filter(({ path }) => path !== "/openapi.json")
+	})
+
+describe("what Kira sends the agent service", () => {
+	for (const [which, lists] of [
+		["new", NEW],
+		["used before", USED],
+	] as const) {
+		it.effect(`is taken by the service's own contract, whole: a host that is ${which}`, () =>
+			Effect.gen(function* () {
+				const refused = (yield* sentTo(lists)).flatMap((one) => refusalOf(one) ?? [])
+				assert.deepStrictEqual(
+					refused.filter((why) => !SINCE_0_0_6.some((known) => known.test(why))),
+					[],
+				)
+				// one the pinned release takes now is not left excused
+				assert.deepStrictEqual(
+					SINCE_0_0_6.filter((known) => !refused.some((why) => known.test(why))),
+					[],
+				)
+			}),
+		)
+	}
+
+	it.effect("says which it is when the service makes a thing once for a key", () =>
+		Effect.gen(function* () {
+			const bare = (yield* sentTo(NEW)).filter((one) => !one.keyed && takesKey(one))
+			assert.deepStrictEqual(
+				[...new Set(bare.map(({ method, path }) => `${method} ${path}`))],
+				[...UNKEYED],
+			)
+		}),
+	)
+
+	it("is refused, as the service refuses it, for a field beside the ones it knows", () => {
+		const teammate = (agent: object) =>
+			refusalOf({
+				method: "POST",
+				path: "/v1/sessions",
+				keyed: true,
+				json: JSON.stringify({ agent: { type: "agent", id: "agent_1", ...agent } }),
+			})
+		assert.isNull(teammate({ overrides: { mcp_servers: [] } }))
+		assert.match(teammate({ mcp_servers: [] }) ?? "", /excess property/u)
+	})
+})
