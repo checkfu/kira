@@ -73,7 +73,8 @@ describe("the message box, while a message is on its way", () => {
 			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("")
 			yield* page.expect(onItsWay).toExist()
-			yield* page.expect(Locator.text("first words")).toExist()
+			// its words are not echoed above the box: they show once, where the thread puts them
+			yield* page.expect(Locator.text("first words")).toBeAbsent()
 			yield* page.type(box, "next")
 			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("next")

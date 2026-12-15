@@ -1026,7 +1026,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.click(button)
 			const panel = HtmlLocator.role("complementary", { name: "Changes" })
 			yield* page.expect(panel).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Close the changes" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Close changes" }))
 			yield* page.expect(panel).toBeAbsent()
 			yield* page.expect(button).toHaveAttribute("aria-pressed", "false")
 		}).pipe(
