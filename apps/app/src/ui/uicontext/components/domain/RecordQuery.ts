@@ -95,7 +95,9 @@ export const formatDate = (value: string, locale: string | undefined, options?: 
 	const utc = dateOnly.test(value)
 	const date = new Date(utc ? `${value}T00:00:00Z` : value)
 	if (Number.isNaN(date.getTime())) return value
-	return formatterFor(locale, utc, options).format(date)
+	// the year, when the date is not of this one and the words were not asked for: "Mar 4, 2020"
+	const other = (utc ? date.getUTCFullYear() : date.getFullYear()) !== new Date().getFullYear()
+	return formatterFor(locale, utc, options ?? (other ? { year: "numeric" } : undefined)).format(date)
 }
 
 /** The kind a field's values behave as: a rollup or formula behaves as its result; the rest as themselves. */
