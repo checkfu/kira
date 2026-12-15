@@ -148,6 +148,9 @@ export interface Size {
 	readonly height: number
 }
 
+/** A length to the next hundredth of a pixel. */
+const pixels = (value: number) => `${Math.ceil(value * 100) / 100}px`
+
 /**
  * The sides of a layer that what holds it decides, as it decided them: a part of its frame, or as
  * wide as its column. Words keep their width to the next hundredth, so they break where they did.
@@ -156,7 +159,6 @@ const sized = ({ parent, styles }: Layer, size: Size): ReadonlyArray<readonly [s
 	if (parent === null || ["rotate", "scale", "transform"].some((prop) => styles.has(prop))) {
 		return []
 	}
-	const pixels = (value: number) => `${Math.ceil(value * 100) / 100}px`
 	const fixed = (prop: string) => /^-?[\d.]+px$/u.test(styles.get(prop) ?? "")
 	return [
 		...(fixed("width") ? [] : [["width", pixels(size.width)] as const]),
@@ -164,6 +166,12 @@ const sized = ({ parent, styles }: Layer, size: Size): ReadonlyArray<readonly [s
 			? []
 			: [[styles.has("height") ? "height" : "min-height", pixels(size.height)] as const]),
 	]
+}
+
+/** A layer out of its design, and the canvas it is read from. */
+interface Out {
+	readonly canvas: Canvas
+	readonly layer: Layer
 }
 
 /**
@@ -175,7 +183,7 @@ export const alone = (
 	canvas: Canvas,
 	layer: Layer,
 	{ boxes, size }: { readonly boxes: boolean; readonly size?: Size | undefined },
-): { readonly canvas: Canvas; readonly layer: Layer } => {
+): Out => {
 	const inside = within(canvas, layer)
 	const layers = new Map(canvas.layers)
 	for (const each of inside) {
