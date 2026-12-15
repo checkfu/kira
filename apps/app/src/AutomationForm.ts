@@ -40,6 +40,7 @@ import {
 	offsetOf,
 } from "./AutomationDateForm.ts"
 import { actProblem, actOf } from "@kira/board/AutomationActs"
+import { outputFields } from "./AutomationSample.ts"
 import { waitSeconds, WaitUnit } from "./AutomationWait.ts"
 import { RuleTest, testWords } from "@kira/board/RuleTests"
 import { catalogAction } from "@kira/board/ActCatalog"
@@ -244,6 +245,8 @@ export const Form = Schema.Struct({
 	branches: Schema.optional(Schema.Array(FormBranch)),
 	/** a sample of what a webhook or an email delivers, to pick its fields from; it is not saved with the steps */
 	sample: Schema.optional(Schema.String),
+	/** what each step gave back in the last test, as JSON text by the step's id, to pick its fields from; not saved with the steps */
+	outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	/** where the caret is in the text field a person last used: what fills in goes there */
 	caret: Schema.optional(Schema.Struct({ field: Schema.String, at: Schema.Int })),
 	bot: Schema.String,
@@ -944,6 +947,16 @@ export const stepsBefore = (
 		words: `Step ${index + 1}, ${nameWords(step.id)}`,
 	}))
 }
+
+/** The fields of what the steps before gave back in the last test, as each is filled in from. */
+export const stepFieldsBefore = (
+	form: Form,
+	at: number,
+	within?: Within,
+): ReadonlyArray<{ readonly text: string; readonly words: string }> =>
+	stepsRunBefore(form, within, at).flatMap((step, index) =>
+		outputFields(step.id, `Step ${index + 1}, ${nameWords(step.id)}`, form.outputs?.[step.id]),
+	)
 export const WHAT_STARTED_IT = "{{trigger.body}}"
 
 const STEP_FIELDS = [
@@ -1100,6 +1113,8 @@ export const FormEdit = Schema.Union([
 		amount: Schema.String,
 		unit: WaitUnit,
 	}),
+	/** what the steps gave back in a test, as JSON text by step id */
+	Schema.TaggedStruct("SetOutputs", { outputs: Schema.Record(Schema.String, Schema.String) }),
 	Schema.TaggedStruct("MovedCaret", { field: Schema.String, at: Schema.Int }),
 	Schema.TaggedStruct("Set", { field: Schema.Literals(PLAIN_FIELDS), value: Schema.String }),
 ])
@@ -1527,6 +1542,8 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 					unit: edit.unit,
 				})),
 			)
+		case "SetOutputs":
+			return { ...form, outputs: edit.outputs }
 		case "MovedCaret":
 			return { ...form, caret: { field: edit.field, at: edit.at } }
 		case "Set":

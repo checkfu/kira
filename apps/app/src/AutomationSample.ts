@@ -20,20 +20,24 @@ export interface SampleField {
 const walk = (
 	value: typeof Schema.Json.Type,
 	path: ReadonlyArray<string>,
+	at_: (path: ReadonlyArray<string>) => SampleField,
 ): ReadonlyArray<SampleField> => {
 	if (path.length > DEPTH_MOST) {
 		return []
 	}
 	if (Array.isArray(value)) {
-		return value.slice(0, 3).flatMap((each, at) => walk(each, [...path, String(at)]))
+		return value.slice(0, 3).flatMap((each, at) => walk(each, [...path, String(at)], at_))
 	}
 	if (typeof value === "object" && value !== null) {
-		return Object.entries(value).flatMap(([key, each]) => walk(each, [...path, key]))
+		return Object.entries(value).flatMap(([key, each]) => walk(each, [...path, key], at_))
 	}
-	return path.length === 0
-		? []
-		: [{ text: `{{trigger.body.${path.join(".")}}}`, words: `Its ${path.join(" › ")}` }]
+	return path.length === 0 ? [] : [at_(path)]
 }
+
+const ofTrigger = (path: ReadonlyArray<string>): SampleField => ({
+	text: `{{trigger.body.${path.join(".")}}}`,
+	words: `Its ${path.join(" › ")}`,
+})
 
 /** The fields of a sample as JSON text; none for text that is not JSON, or not an object. */
 export const sampleFields = (sample: string | undefined): ReadonlyArray<SampleField> =>
@@ -42,7 +46,9 @@ export const sampleFields = (sample: string | undefined): ReadonlyArray<SampleFi
 		: Option.match(read(sample), {
 				onNone: () => [],
 				onSome: (value) =>
-					typeof value === "object" && value !== null ? walk(value, []).slice(0, FIELDS_MOST) : [],
+					typeof value === "object" && value !== null
+						? walk(value, [], ofTrigger).slice(0, FIELDS_MOST)
+						: [],
 			})
 
 /** A text with another put in it at a place, as a caret says it; at its end for a place it has not. */
@@ -52,3 +58,25 @@ export const insertedAt = (held: string, caret: number | null, text: string): st
 	}
 	return `${held.slice(0, caret)}${text}${held.slice(caret)}`
 }
+
+/**
+ * The fields of what a step gave back, as JSON text, each as the path a later step fills it in from:
+ * `{{nodes.<step>.output.<field>}}`, said by the step's number and name.
+ */
+export const outputFields = (
+	step: string,
+	said: string,
+	output: string | undefined,
+): ReadonlyArray<SampleField> =>
+	output === undefined || output.trim() === ""
+		? []
+		: Option.match(read(output), {
+				onNone: () => [],
+				onSome: (value) =>
+					typeof value === "object" && value !== null
+						? walk(value, [], (path) => ({
+								text: `{{nodes.${step}.output.${path.join(".")}}}`,
+								words: `${said}, its ${path.join(" › ")}`,
+							})).slice(0, FIELDS_MOST)
+						: [],
+			})

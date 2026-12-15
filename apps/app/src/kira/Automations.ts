@@ -380,6 +380,34 @@ export class ReadRunInput extends Command.Service<ReadRunInput>()("kira/ReadRunI
 	)
 }
 
+/**
+ * What each step of a run gave back, as JSON text by the step's id: only steps that gave an object
+ * or a list, which is what a later step can take a field of. Read for a test's fields to pick from.
+ */
+export class ReadRunOutputs extends Command.Service<ReadRunOutputs>()("kira/ReadRunOutputs", {
+	args: { run: Schema.String },
+	success: Schema.Record(Schema.String, Schema.String),
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ run }) =>
+					UiRpc.wrap(
+						Effect.map(client.AutomationRunTrace({ run }), ({ steps }) =>
+							Object.fromEntries(
+								steps.flatMap(({ step, output }) =>
+									typeof output === "object" && output !== null
+										? [[step, JSON.stringify(output)] as const]
+										: [],
+								),
+							),
+						),
+					),
+		),
+	)
+}
+
 /** A person stops a run: queued, it ends now; going, it is cancelled and ends stopped. */
 export class StopAutomationRun extends Command.Service<StopAutomationRun>()(
 	"kira/StopAutomationRun",
@@ -534,6 +562,7 @@ const RunsData = pipe(
 	and(held(StopAutomationRun)),
 	and(held(RunAutomationAgain)),
 	and(held(ReadRunInput)),
+	and(held(ReadRunOutputs)),
 	and(refreshed(AutomationRunOf)),
 	and(refreshed(AutomationRunStepsOf)),
 	and(held(RefreshRunSteps)),
