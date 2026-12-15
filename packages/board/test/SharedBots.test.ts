@@ -83,6 +83,20 @@ describe("a shared bot's keys", () => {
 		)
 	})
 
+	it("opens a teammate's conversation on their own key and vault, as it does their chats", () => {
+		const board = sharing(false)
+		const MAIN = "chat_000000a1"
+		board.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(BEN, 7))
+		assert.strictEqual(board.hosted.conversation(MAX, BEN)?.id, MAIN)
+		// its owner has none of their own yet: this one is Ben's alone
+		assert.isUndefined(board.hosted.conversation(MAX, ADA))
+		// it waits for Ben's key, and never starts on its owner's vault
+		assert.isFalse(board.hosted.unstarted(10).some((one) => one.chat.id === MAIN))
+		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "digest_ben" })
+		const [started] = board.hosted.unstarted(10).filter((one) => one.chat.id === MAIN)
+		assert.strictEqual(started?.vault, "vlt_ben")
+	})
+
 	it("says on a teammate's waiting chat why their key wasn't made, and asks again on a retry", () => {
 		const board = sharing(false)
 		board.hosted.keyFailed(MAX, BEN, "The agent service answered: no room", 6)

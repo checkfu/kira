@@ -2044,4 +2044,12 @@ CREATE INDEX milestones_of_project ON milestones (project, archived, position);
 ALTER TABLE issues ADD COLUMN milestone TEXT;
 CREATE INDEX issues_milestone ON issues (milestone) WHERE milestone IS NOT NULL;
 `,
+	// a bot's one continuous conversation with each person: the chat of theirs marked main, one
+	// for each bot and person. Reset conversation clears the mark (a change that can be undone,
+	// unless a new one was started since); the next message makes the new one. Every other
+	// chat, task run and watch run is an earlier conversation, as it was
+	`
+ALTER TABLE code_sessions ADD COLUMN main INTEGER;
+CREATE UNIQUE INDEX code_sessions_main ON code_sessions (bot, owner) WHERE main = 1;
+`,
 ]

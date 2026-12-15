@@ -422,3 +422,80 @@ describe("a chat's life", () => {
 		})
 	})
 })
+
+describe("a bot's one conversation with a person", () => {
+	const started = () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		b.hosted.edit(MAX, { shared: true }, person(ADA, 2))
+		return b
+	}
+	const OLD = "chat_00000001"
+	const MAIN = "chat_00000002"
+	const NEWER = "chat_00000003"
+
+	it("is the one chat marked main: the first message makes it, and chats of before are not promoted", () => {
+		const b = started()
+		b.hosted.startChat({ id: OLD, bot: MAX, text: "An old chat" }, person(ADA, 3))
+		assert.isUndefined(b.hosted.conversation(MAX, ADA))
+		b.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(ADA, 4))
+		assert.strictEqual(b.hosted.conversation(MAX, ADA)?.id, MAIN)
+		assert.deepStrictEqual(
+			b.hosted.chats(MAX, ADA).map((each) => [each.id, each.main]),
+			[
+				[MAIN, true],
+				[OLD, false],
+			],
+		)
+		// one at a time: a second is refused, in words that say what to do
+		refused("IdTaken", () =>
+			b.hosted.startChat({ id: NEWER, bot: MAX, text: "Again", main: true }, person(ADA, 5)),
+		)
+		// a teammate's is their own, with their own session
+		b.hosted.startChat({ id: "chat_00000004", bot: MAX, text: "Hi", main: true }, person(BOB, 6))
+		assert.strictEqual(b.hosted.conversation(MAX, BOB)?.id, "chat_00000004")
+		assert.strictEqual(b.hosted.conversation(MAX, ADA)?.id, MAIN)
+	})
+
+	it("is reset by its person as a recorded change: the next message makes a new one, and undo is refused then", () => {
+		const b = started()
+		b.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(ADA, 3))
+		refused("NotFound", () => b.editChat(MAIN, "main", true, false, person(BOB, 4), "r0"))
+		b.editChat(MAIN, "main", true, false, person(ADA, 5), "r1")
+		// it is an earlier conversation now, still listed and readable; there is none until a message
+		assert.isUndefined(b.hosted.conversation(MAX, ADA))
+		assert.deepStrictEqual(
+			b.hosted.chats(MAX, ADA).map((each) => each.id),
+			[MAIN],
+		)
+		// undone while none was started since: it is the conversation again
+		const reset = b.history("code_session", MAIN).at(-1)
+		b.undo(reset?.seq ?? 0, person(ADA, 6), "undo-1")
+		assert.strictEqual(b.hosted.conversation(MAX, ADA)?.id, MAIN)
+		// reset, then a message makes the new one; the first can no longer come back
+		b.editChat(MAIN, "main", true, false, person(ADA, 7), "r2")
+		b.hosted.startChat({ id: NEWER, bot: MAX, text: "Fresh start", main: true }, person(ADA, 8))
+		const again = b.history("code_session", MAIN).at(-1)
+		refused("IdTaken", () => b.undo(again?.seq ?? 0, person(ADA, 9), "undo-2"))
+		assert.strictEqual(b.hosted.conversation(MAX, ADA)?.id, NEWER)
+	})
+
+	it("is never put away: Reset is how it starts afresh", () => {
+		const b = started()
+		b.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(ADA, 3))
+		refused("NotAllowedHere", () => b.editChat(MAIN, "archived", false, true, person(ADA, 4), "a1"))
+	})
+
+	it("is not ended for being idle, and takes none of its person's slots while it sleeps", () => {
+		const b = started()
+		b.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(ADA, 3))
+		b.hosted.attach(MAIN, "sess_main", 4)
+		b.hosted.stood(MAIN, "idle", 5)
+		const YEAR = 365 * 24 * 60 * 60 * 1000
+		// the code deadlines look at runs on the host that are not a bot's: this is not among them
+		assert.deepStrictEqual(b.code.overdue(YEAR, 20), [])
+		assert.deepStrictEqual(b.code.live(20), [])
+		assert.strictEqual(b.code.slotsTaken(ADA), 0)
+		assert.isFalse(b.hosted.conversation(MAX, ADA)?.archived ?? true)
+	})
+})

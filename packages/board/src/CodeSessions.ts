@@ -671,7 +671,7 @@ const ownedBy = (owner: Value, actor: Actor) => {
 export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
-	fields: { ...CodeSessionFields, reviewed: Schema.Boolean },
+	fields: { ...CodeSessionFields, reviewed: Schema.Boolean, main: Schema.Boolean },
 	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why", "asked_by", "thread"],
 	check: (field, value) => {
 		if (
@@ -691,6 +691,30 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	},
 	// looked over only once it is over: a session that ran, and ended
 	checkChange: (before, field, to) => {
+		// a bot's conversation with a person is put away by Reset, which a new one then replaces: it
+		// comes back only while none has been started since
+		if (
+			field === "main" &&
+			to === true &&
+			any(
+				sql,
+				"SELECT 1 FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1 AND id <> ?",
+				before["bot"] ?? null,
+				before["owner"] ?? null,
+				before["id"] ?? null,
+			)
+		) {
+			throw refusal(
+				"IdTaken",
+				"A new conversation with this bot was started since, so this one stays among the earlier ones.",
+			)
+		}
+		if (field === "archived" && to === true && before["main"] === 1) {
+			throw refusal(
+				"NotAllowedHere",
+				"Reset the conversation instead: it is the bot's one conversation with you.",
+			)
+		}
 		if (
 			field === "reviewed" &&
 			to === true &&
