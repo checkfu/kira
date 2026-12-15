@@ -2766,8 +2766,10 @@ export const makeCheckfu = (
 
 		/**
 		 * Binds the project's code agent to one member's private conversation in a chat app: its
-		 * environment, its repository and the access to it as a session of the project would have, and
-		 * the member's own vault (which holds the app's token) beside the project's. Nobody else's vault.
+		 * environment, its repository, and the vaults a session of the project is given (its own and the
+		 * repository's access), with the member's own vault (which holds the app's token) beside them.
+		 * Nobody else's vault. A channel takes no machine credential: the repository is cloned with
+		 * what those vaults give.
 		 */
 		const bindProjectChannel = (options: {
 			readonly type: string
@@ -2813,9 +2815,6 @@ export const makeCheckfu = (
 							...(options.repo === null
 								? {}
 								: { resources: [{ type: "github_repository", url: options.repo }] }),
-							...(access === undefined
-								? {}
-								: { machine_credentials: [{ credential_id: access.credential }] }),
 						}),
 					),
 				)
@@ -2856,12 +2855,19 @@ export const makeCheckfu = (
 		 */
 		const addCatalogCredential = (
 			vault: string,
-			app: { readonly service: string; readonly credential: string; readonly by: string },
+			app: {
+				readonly service: string
+				readonly credential: string
+				readonly by: string
+				/** one for each press: sent again after a lost answer, it is the same credential, never a second */
+				readonly attempt: string
+			},
 			token: Redacted.Redacted,
 		) =>
 			making(
 				Created,
 				HttpClientRequest.post(`/v1/vaults/${vault}/catalog_credentials`).pipe(
+					HttpClientRequest.setHeader("idempotency-key", app.attempt),
 					HttpClientRequest.bodyJsonUnsafe({
 						service: app.service,
 						credential: app.credential,

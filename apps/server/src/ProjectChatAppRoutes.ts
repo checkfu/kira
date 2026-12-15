@@ -178,10 +178,16 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 				service.memberVault(id, digestOf(emailOf(actor.by))),
 				unkept,
 			)
+			const pressedAt = yield* Clock.currentTimeMillis
 			const kept = yield* Effect.mapError(
 				service.addCatalogCredential(
 					vault,
-					{ service: body.app, credential: credential.id, by: name ?? "A member" },
+					{
+						service: body.app,
+						credential: credential.id,
+						by: name ?? "A member",
+						attempt: `kira-chat-app-token-${vault}-${pressedAt}`,
+					},
 					Redacted.make(body.token),
 				),
 				unkept,
