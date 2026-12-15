@@ -28,6 +28,7 @@ import {
 	recordOf,
 	startedFields,
 	stepFieldsBefore,
+	itemFields,
 	stepsBefore,
 	usersOf,
 	zoneOf,
@@ -642,13 +643,20 @@ const fillRow = <M>(
 	const before = stepsBefore(options_.form, at, within)
 	const tested = stepFieldsBefore(options_.form, at, within)
 	const started = startedFrom(options_)
+	const items = itemFields(options_.form, within)
 	const name = nameWords(step.id)
 	const one = started.length === 1 ? started[0] : undefined
 	// one step before, nothing tested of it: its whole output is a button; else a menu of it and its fields
 	const just = before.length === 1 && tested.length === 0 ? before[0] : undefined
 	return (
-		(before.length > 0 || started.length > 0) &&
+		(before.length > 0 || started.length > 0 || items.length > 0) &&
 		h.div.attrs(sx(styles.row)).children(
+			...items.map((each) =>
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.attrs({ "aria-label": `Put ${each.words.toLowerCase()} in ${name}'s ${field}` })
+					.on("click", put(each.text))
+					.children(`+ ${each.words}`),
+			),
 			just !== undefined &&
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.attrs({ "aria-label": `Put what the step before gave in ${name}'s ${field}` })
@@ -1045,6 +1053,7 @@ const stepFields = <M>(
 					rows: step.headers,
 					of: nameWords(step.id),
 					fills: [
+						...itemFields(options_.form, within),
 						...stepsBefore(options_.form, at, within),
 						...stepFieldsBefore(options_.form, at, within),
 						...startedFrom(options_),
@@ -1445,6 +1454,7 @@ const listPart = <M>(
 				form: options_.form,
 				step,
 				fills: [
+					...itemFields(options_.form, within),
 					...stepsBefore(options_.form, place, within),
 					...stepFieldsBefore(options_.form, place, within),
 					...startedFrom(options_),

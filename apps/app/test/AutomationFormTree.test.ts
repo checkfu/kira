@@ -1,7 +1,14 @@
 import { Definition } from "@kira/board/Automations"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { definitionOf, edited, formOf, STARTER } from "../src/AutomationForm.ts"
+import {
+	definitionOf,
+	edited,
+	formOf,
+	itemFields,
+	STARTER,
+	stepsBefore,
+} from "../src/AutomationForm.ts"
 import type { Form, FormEdit, Within } from "../src/AutomationForm.ts"
 import { afterPath, endsAt } from "../src/AutomationFormPaths.ts"
 
@@ -577,5 +584,37 @@ describe("a form through its text and back", () => {
 		const owner = forked.steps[1]?.id ?? ""
 		const form = after(forked, add("approve", 0, { owner, branch: 0 }), add("decide", 2))
 		assert.deepStrictEqual([endsAt(form, "approve"), endsAt(form, "decide")], ["branch", "run"])
+	})
+})
+
+describe("what a step in a loop is offered to fill in", () => {
+	const form = formFor(
+		decoded(
+			{
+				read: { kind: "agent", prompt: "List them", next: "each" },
+				each: { kind: "loop", items: "{{nodes.read.output}}", max: 5, each: "ask", next: "say" },
+				ask: { kind: "agent", prompt: "Do {{trigger.item}}", next: null },
+				say: { kind: "agent", prompt: "Sum up", next: null },
+			},
+			"read",
+		),
+	)
+	const inLoop: Within = { owner: "each", branch: 0 }
+	const texts = (fields: ReadonlyArray<{ readonly text: string }>) => fields.map(({ text }) => text)
+
+	it("is the item and its place, and nothing of the loop, which is not over", () => {
+		assert.deepStrictEqual(texts(itemFields(form, inLoop)), [
+			"{{trigger.item}}",
+			"{{trigger.index}}",
+		])
+		assert.deepStrictEqual(texts(stepsBefore(form, 0, inLoop)), ["{{nodes.read.output}}"])
+	})
+
+	it("is what the loop gave, and no item, once it is after it", () => {
+		assert.deepStrictEqual(texts(itemFields(form)), [])
+		assert.deepStrictEqual(texts(stepsBefore(form, 2)), [
+			"{{nodes.read.output}}",
+			"{{nodes.each.output}}",
+		])
 	})
 })

@@ -1,4 +1,6 @@
+import { ITEM, MORE } from "@kira/board/AutomationBotLoop"
 import { FILTERED_NODE, hiddenOutput } from "@kira/board/AutomationGraph"
+import { stepOfNode } from "@kira/board/AutomationGraphRules"
 import { waitingOnOf, waitsOf, wholeRun } from "./AutomationBranches.ts"
 import type { Waiting, WholeRun } from "./AutomationBranches.ts"
 import { hasTools, withTools } from "./ToolCredentials.ts"
@@ -99,7 +101,7 @@ export const whyOf = (run: CheckfuRun): string | undefined => {
 	const said =
 		LIMIT_WORDS.get(step?.error?.type ?? "") ?? run.error?.message ?? step?.error?.message
 	// the step is named when the host's words don't: which one failed is the first thing to know
-	const named = step?.node.replace(/__ask$/u, "")
+	const named = step === undefined ? undefined : stepOfNode(step.node)
 	return said === undefined || named === undefined || said.includes(named)
 		? said
 		: `${named}: ${said}`
@@ -192,9 +194,17 @@ export const traceOf = (run: CheckfuRun, spends: ReadonlyArray<Spend>): Readonly
 			failedAs: step.error?.type ?? null,
 		})
 	})
-/** The step a run failed at: the last one that says what went wrong. */
-export const failedStep = (run: CheckfuRun): string | undefined =>
-	run.steps.findLast((step) => step.error !== undefined)?.node
+/**
+ * The step a run failed at, where a retry starts: the last one that says what went wrong. A bot that
+ * failed at a loop's item is given its item by the step before it, so its loop starts again.
+ */
+export const failedStep = (run: CheckfuRun): string | undefined => {
+	const at = run.steps.findLastIndex((step) => step.error !== undefined)
+	const before = run.steps[at - 1]?.node
+	return before?.endsWith(MORE) === true
+		? `${before.slice(0, -MORE.length)}${ITEM}`
+		: run.steps[at]?.node
+}
 
 /**
  * Automations' runs on the agent service: sent, started and followed while any is going. It reads the

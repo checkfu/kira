@@ -14,6 +14,16 @@ import {
 	bodyOf,
 	templatedIn,
 } from "./AutomationActWire.ts"
+import {
+	BACK,
+	botLoopNodes,
+	botLoopOf,
+	botLoopProblem,
+	ITEM,
+	listProblem,
+	MORE,
+} from "./AutomationBotLoop.ts"
+import { graphProblems, reachedOnly } from "./AutomationGraphRules.ts"
 import { stepBotAt } from "./AutomationStepBots.ts"
 import { TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "./AutomationTools.ts"
 import { isList, isRecord } from "./JsonValues.ts"
@@ -52,10 +62,41 @@ export interface Graph {
 
 export type Translated = { readonly graph: Graph } | { readonly problems: ReadonlyArray<Problem> }
 
-/** A decision's answers are yes and no, or each a name a step id could be. */
-const ANSWER = /^[a-z][a-z0-9_]*$/u
+/** A name the agent service takes for an answer, and the two it keeps for itself. */
+const ANSWER = /^[a-z][a-z0-9_]{0,39}$/u
+const ITS_ANSWERS: ReadonlySet<string> = new Set(["unsure", "error"])
+
+const takes = (answer: string) => ANSWER.test(answer) && !ITS_ANSWERS.has(answer)
 
 /**
+ * What the agent service calls each of a decision's answers: the answer's own words where it takes
+ * them, and otherwise a name made of them. The words themselves are what the model reads.
+ */
+export const answerNames = (answers: ReadonlyArray<string>): ReadonlyMap<string, string> => {
+	const used = new Set(answers.filter(takes))
+	return new Map(
+		answers.map((answer, at) => {
+			if (takes(answer)) {
+				return [answer, answer]
+			}
+			const words = answer
+				.toLowerCase()
+				.replaceAll(/[^a-z0-9]+/gu, "_")
+				.replaceAll(/^[^a-z]+|_+$/gu, "")
+				.slice(0, 30)
+			const name = takes(words) && !used.has(words) ? words : `answer_${at + 1}`
+			const free = used.has(name) ? `answer_${at + 1}_of_${answers.length}` : name
+			used.add(free)
+			return [answer, free]
+		}),
+	)
+}
+
+/**
+ * A version's graph, or every reason it can't be sent: what Kira can't write as one, and what the
+ * agent service would refuse (AutomationGraphRules.ts). Asked as a draft is saved, as a version is
+ * turned on and as it is sent, so all three say the same.
+ *
  * `turnedOnOnce` says whether another automation has ever been turned on, for a step that runs one:
  * it has a version to run.
  */
@@ -71,6 +112,26 @@ export const graphOf = (
 	const problems: Array<Problem> =
 		secretOf === undefined ? [] : [...secretProblems(definition.steps, secretOf)]
 	const nodes: Record<string, Node> = {}
+	// where a run comes to a step first, when that is not the step: its yes, or a loop's next item
+	const entered = new Map<string, string>()
+	const to = (target: Json): Json =>
+		typeof target === "string" ? (entered.get(target) ?? target) : target
+	const made = (written: Readonly<Record<string, Node>>): Translated => {
+		const all = {
+			start: entered.get(definition.start) ?? definition.start,
+			nodes: Object.fromEntries(
+				Object.entries(written).map(([id, node]) => [
+					id,
+					KIRAS.some((own) => id.endsWith(own)) ? node : retarget(node, to),
+				]),
+			),
+		}
+		// the agent service refuses a step nothing leads to: what comes after one turned off is left out
+		const off = [...entered.values()].some((id) => id.endsWith(OFF))
+		const graph = off ? reachedOnly(all) : all
+		const refused = graphProblems(graph)
+		return refused.length > 0 ? { problems: refused } : { graph }
+	}
 	// a step a loop runs for each item lives inside that loop, not as a node of its own
 	const inline = new Set(
 		Object.values(definition.steps).flatMap((step) => (step.kind === "loop" ? [step.each] : [])),
@@ -79,9 +140,22 @@ export const graphOf = (
 		if (inline.has(id)) {
 			continue
 		}
-		const node = nodeOf(id, step, definition, turnedOnOnce, secretOf)
+		const looped = botLoopOf(definition, id)
+		const node =
+			looped === undefined
+				? nodeOf(id, step, definition, turnedOnOnce, secretOf)
+				: botLoopMade(id, looped, definition)
 		if ("why" in node) {
 			problems.push({ step: id, why: node.why })
+		} else if ("nodes" in node) {
+			const own = Object.keys(node.nodes).filter(
+				(name) => name !== id && name !== looped?.loop.each,
+			)
+			if (own.some((name) => name in definition.steps)) {
+				problems.push({ step: id, why: `Rename ${own.join(", ")}: Kira puts its own there.` })
+			}
+			Object.assign(nodes, node.nodes)
+			entered.set(id, `${id}${ITEM}`)
 		} else {
 			nodes[id] = node.node
 		}
@@ -97,33 +171,29 @@ export const graphOf = (
 	}
 	// a dry run sends nothing: each outward step says what it would have sent, so nothing waits for a yes
 	if (how.dry === true) {
-		return {
-			graph: {
-				start: definition.start,
-				nodes: Object.fromEntries(
-					Object.entries(nodes).map(([id, node]) => {
-						const step = definition.steps[id]
-						// the action a loop runs for each item, when it is one
-						const body = step?.kind === "loop" ? definition.steps[step.each] : undefined
-						// an action says what it would do, and the node that would reach Kira is never in a dry run
-						return [
-							id,
-							step?.kind === "act"
-								? { ...dryActOf(step), then: node["then"] ?? null }
-								: step?.kind === "tool"
-									? { ...dryToolOf(step), then: node["then"] ?? null }
-									: step?.kind === "loop" && body?.kind === "act"
-										? { ...node, do: dryActOf(body) }
-										: dryOf(node),
-						]
-					}),
-				),
-			},
-		}
+		return made(
+			Object.fromEntries(
+				Object.entries(nodes).map(([id, node]) => {
+					const step = definition.steps[id]
+					// the action a loop runs for each item, when it is one
+					const body = step?.kind === "loop" ? definition.steps[step.each] : undefined
+					// an action says what it would do, and the node that would reach Kira is never in a dry run
+					return [
+						id,
+						step?.kind === "act"
+							? { ...dryActOf(step), then: node["then"] ?? null }
+							: step?.kind === "tool"
+								? { ...dryToolOf(step), then: node["then"] ?? null }
+								: step?.kind === "loop" && body?.kind === "act"
+									? { ...node, do: dryActOf(body) }
+									: dryOf(node),
+					]
+				}),
+			),
+		)
 	}
 	// each outward step answers to its policy (Outward.ts), clean and marked: a run straight on, a
 	// person's yes first, showing its exact input, or an end that says nothing went out
-	const gated = new Map<string, string>()
 	for (const [id, step] of Object.entries(definition.steps)) {
 		if (inline.has(id)) {
 			continue
@@ -166,10 +236,10 @@ export const graphOf = (
 		const whenClean = target(clean)
 		const whenMarked = target(marked)
 		if (whenClean === whenMarked) {
-			gated.set(id, whenClean)
+			entered.set(id, whenClean)
 			continue
 		}
-		gated.set(id, gate)
+		entered.set(id, gate)
 		nodes[gate] = {
 			type: "if",
 			cases: [
@@ -181,14 +251,19 @@ export const graphOf = (
 			else: whenClean,
 		}
 	}
-	const to = (target: Json): Json =>
-		typeof target === "string" ? (gated.get(target) ?? target) : target
-	for (const [id, node] of Object.entries(nodes)) {
-		if (!id.endsWith(GATE) && !id.endsWith(ASK) && !id.endsWith(OFF)) {
-			nodes[id] = retarget(node, to)
-		}
-	}
-	return { graph: { start: gated.get(definition.start) ?? definition.start, nodes } }
+	return made(nodes)
+}
+
+/** A loop with a bot's step as the nodes it goes round by, or why it can't. */
+const botLoopMade = (
+	id: string,
+	looped: NonNullable<ReturnType<typeof botLoopOf>>,
+	definition: Definition,
+) => {
+	const why = botLoopProblem(looped.loop)
+	return why === null
+		? { nodes: botLoopNodes(id, looped, agentOf(looped.each, definition)) }
+		: { why }
 }
 
 // what a dry run shows in place of a secret: a dry run's answer is kept in its run, where anyone in
@@ -254,6 +329,9 @@ export const SUB_WAIT = 24 * 60 * 60
 export const GATE = "__gate"
 export const ASK = "__ask"
 export const OFF = "__off"
+
+/** The steps Kira writes itself: where they go on to is said already. */
+const KIRAS = [GATE, ASK, OFF, MORE, BACK]
 
 /** What a person is shown before an outward step runs: its request as Checkfu will send it. */
 const askedOf = (step: Step, definition: Definition): string | undefined => {
@@ -351,20 +429,7 @@ const nodeOf = (
 ): Made => {
 	switch (step.kind) {
 		case "agent":
-			return {
-				node: {
-					type: "agent",
-					// another bot's own session, not the automation's: placeholders until it is sent
-					...(step.bot === undefined || step.bot === definition.bot
-						? {}
-						: {
-								agent: { type: "agent", id: stepBotAt(step.bot), version: 1 },
-								vault_ids: [stepBotAt(step.bot)],
-							}),
-					prompt: step.prompt,
-					then: { done: step.next, needs_action: null, error: null },
-				},
-			}
+			return { node: agentOf(step, definition) }
 		case "web":
 			return {
 				node: {
@@ -415,6 +480,10 @@ const nodeOf = (
 			if (each === undefined) {
 				return { why: `It runs ${step.each} for each item, and there is no such step.` }
 			}
+			const list = listProblem(step.items)
+			if (list !== null) {
+				return { why: list }
+			}
 			// An action in a loop is keyed by run, step and item (`trigger.index`, the zero-based place
 			// the host gives each item), so each item acts once and a retry after one fails repeats none
 			// of those before it
@@ -442,7 +511,9 @@ const nodeOf = (
 						? { type: "code", script: each.script }
 						: undefined
 			return action === undefined
-				? { why: "A loop runs a web request or code with no tools for each item." }
+				? {
+						why: "A loop runs a bot, a Kira action, a web request or code with no tools for each item.",
+					}
 				: {
 						node: {
 							type: "each",
@@ -503,6 +574,21 @@ const nodeOf = (
 	}
 	return { why: `${id} is a step of no known kind.` }
 }
+
+/** A bot's step: a session of its own, the automation's bot's or another's. */
+const agentOf = (step: Extract<Step, { readonly kind: "agent" }>, definition: Definition) =>
+	({
+		type: "agent",
+		// another bot's own session, not the automation's: placeholders until it is sent
+		...(step.bot === undefined || step.bot === definition.bot
+			? {}
+			: {
+					agent: { type: "agent", id: stepBotAt(step.bot), version: 1 },
+					vault_ids: [stepBotAt(step.bot)],
+				}),
+		prompt: step.prompt,
+		then: { done: step.next, needs_action: null, error: null },
+	}) satisfies Node
 
 type Web = Extract<Step, { readonly kind: "web" }>
 
@@ -634,19 +720,15 @@ const keyOf = (step: Web, id: string): string | undefined =>
 /** Yes and no as Checkfu's yes-or-no question; any other answers as a choice among them. */
 const decideOf = (step: Extract<Step, { readonly kind: "decide" }>): Made => {
 	const answers = Object.keys(step.paths)
-	const bad = answers.find((answer) => !ANSWER.test(answer))
-	if (bad !== undefined) {
-		return {
-			why: `The answer "${bad}" must be lower-case letters, digits and _, starting with a letter.`,
-		}
-	}
-	if ("unsure" in step.paths) {
-		return { why: "unsure is the answer a model gives when it is not sure: name yours otherwise." }
-	}
 	if (answers.length < 2) {
 		return { why: "A decision needs two answers at least." }
 	}
-	const yesNo = answers.length === 2 && "yes" in step.paths && "no" in step.paths
+	if (answers.some((each) => each.trim() === "")) {
+		return { why: "One of its answers has no words." }
+	}
+	const named = answerNames(answers)
+	const names = new Set(named.values())
+	const yesNo = names.size === 2 && names.has("yes") && names.has("no")
 	return {
 		node: {
 			type: "decide",
@@ -657,11 +739,17 @@ const decideOf = (step: Extract<Step, { readonly kind: "decide" }>): Made => {
 						type: "choose",
 						ask: step.question,
 						options: Object.fromEntries(
-							answers.map((answer) => [answer, answer.replaceAll("_", " ")]),
+							[...named].map(([words, name]) => [
+								name,
+								words === name ? words.replaceAll("_", " ") : words,
+							]),
 						),
 					},
 			// an answer the model is not sure of ends the run, as an answer with no step does
-			then: { ...step.paths, unsure: null },
+			then: {
+				...Object.fromEntries([...named].map(([words, name]) => [name, step.paths[words] ?? null])),
+				unsure: null,
+			},
 		},
 	}
 }

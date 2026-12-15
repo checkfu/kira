@@ -159,6 +159,64 @@ describe("a run's steps with what their version wrote", () => {
 		)
 	})
 
+	it("says each item a loop's bot worked on under the one loop, and nothing of the steps that go round", () => {
+		const asks: Definition = {
+			...triage,
+			start: "each",
+			steps: {
+				each: { kind: "loop", items: "{{trigger.body.names}}", max: 5, each: "ask", next: null },
+				ask: { kind: "agent", prompt: "Greet {{trigger.item}}", next: null },
+			},
+		}
+		const took = (index: number) => [
+			ranStep({ step: "each__item", output: { item: "x", index, of: 2, gave: [] } }),
+			ranStep({ step: "each__more", went: "case_1" }),
+		]
+		const said = (text: string) => ranStep({ step: "ask", output: { text }, micros: 5 })
+		const back = ranStep({ step: "each__back", went: "case_1" })
+		const rows = (ran: ReadonlyArray<TraceStep>) =>
+			withWritten(asks, ran, { names: ["Ada", "Bea"] }).map((row) => [
+				row.step,
+				row.within,
+				row.reached,
+				row.item === null ? null : `${row.item.at} of ${row.item.of}`,
+				row.filled,
+				row.failed,
+			])
+		const ada = ["ask", "each", true, "1 of 2", "Greet Ada", null]
+		const bea = ["ask", "each", true, "2 of 2", "Greet Bea", null]
+		const loop = (reached: boolean, failed: string | null = null) => [
+			"each",
+			null,
+			reached,
+			null,
+			rows([ranStep({ step: "each", output: [] })])[0]?.[4],
+			failed,
+		]
+		const first = [...took(0), said("Hi Ada")]
+		// the first is done and the second at work: the loop is not over
+		assert.deepStrictEqual(rows([...first, back, ...took(1)]), [loop(false), ada])
+		const both = [...first, back, ...took(1), said("Hi Bea"), back]
+		const gave = [{ text: "Hi Ada" }, { text: "Hi Bea" }]
+		assert.deepStrictEqual(rows([...both, ranStep({ step: "each", output: gave })]), [
+			loop(true),
+			ada,
+			bea,
+		])
+		// one that failed is the item's, and the loop's with it
+		const failed = ranStep({ step: "ask", failed: "No." })
+		assert.deepStrictEqual(rows([...first, back, ...took(1), failed]), [
+			loop(true, "No."),
+			ada,
+			[...bea.slice(0, 5), "No."],
+		])
+		// no list: no item began
+		assert.deepStrictEqual(rows([ranStep({ step: "each__item", failed: "No list." })]), [
+			loop(true, "No list."),
+			["ask", "each", false, null, null, null],
+		])
+	})
+
 	it("never fills in a step: the words are the version's, with their {{…}} as written", () => {
 		for (const step of Object.values(triage.steps)) {
 			const written = writtenOf(step)
