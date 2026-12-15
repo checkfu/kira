@@ -809,8 +809,13 @@ export const Board = Html.component({
 			ClickedHelp: () => $.set(m).run(AskKeys.make({}).pipe(Command.asNoop)),
 			PressedPaletteKey: ({ opens }) =>
 				$.evolve({ asked: { ...m.asked, [opens]: m.asked[opens] + 1 } }),
-			// not a step: the same words in the same shapes, in the font they were always in
-			FontsArrived: () => $.evolve({ canvas: { ...m.canvas, shapes: settle(m.canvas.shapes) } }),
+			// not a step: the same words in the same shapes, in the font they were always in. A shape that
+			// grew to hold them in the font that stood in is fitted from the board's scene again: fitting
+			// never makes one shorter. Not over steps still on their way, which that scene is without
+			FontsArrived: () =>
+				$.props.sending
+					? $.evolve({ canvas: { ...m.canvas, shapes: settle(m.canvas.shapes) } })
+					: takeBoard(),
 			PickedStyle: ({ pick, group }) => {
 				const result = applyPick(m.style, m.canvas.shapes, m.canvas.selection, pick)
 				return result.changes.length === 0 || still
