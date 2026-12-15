@@ -53,8 +53,8 @@ describe("the tasks", () => {
 	})
 
 	it("are refused when one lacks a field", () => {
-		assert.throws(() => readTasks('[{"id":"x"}]'), /lacks a field/u)
-		assert.throws(() => readTasks("{}"), /list of tasks/u)
+		assert.throws(() => readTasks('[{"id":"x"}]'), /Missing key/u)
+		assert.throws(() => readTasks("{}"))
 	})
 })
 

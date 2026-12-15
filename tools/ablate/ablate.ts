@@ -14,6 +14,7 @@
 // are not the agent's); how large the change is, apart from tests; and whether the pull request's own
 // tests pass over the agent's work.
 
+import * as Schema from "effect/Schema"
 import { execFileSync, spawnSync } from "node:child_process"
 import {
 	appendFileSync,
@@ -66,30 +67,18 @@ const HERE = dirname(new URL(import.meta.url).pathname)
 export const ROOT = resolve(HERE, "../..")
 export const RULES = join(HERE, "rules")
 
-export const readTasks = (text: string): ReadonlyArray<Task> => {
-	const parsed: unknown = JSON.parse(text)
-	if (!Array.isArray(parsed)) {
-		throw new Error("tasks.json is a list of tasks")
-	}
-	return parsed.map((task: unknown) => {
-		if (typeof task !== "object" || task === null) {
-			throw new Error("a task is an object")
-		}
-		const { id, parent, merged, pullRequest, issue, tests } = task as Record<string, unknown>
-		if (
-			typeof id !== "string" ||
-			typeof parent !== "string" ||
-			typeof merged !== "string" ||
-			typeof pullRequest !== "number" ||
-			typeof issue !== "string" ||
-			!Array.isArray(tests) ||
-			!tests.every((each) => typeof each === "string")
-		) {
-			throw new Error(`task ${String(id)} lacks a field`)
-		}
-		return { id, parent, merged, pullRequest, issue, tests }
-	})
-}
+const TaskSchema = Schema.Struct({
+	id: Schema.String,
+	parent: Schema.String,
+	merged: Schema.String,
+	pullRequest: Schema.Finite,
+	issue: Schema.String,
+	tests: Schema.Array(Schema.String),
+})
+
+const readTaskList = Schema.decodeSync(Schema.fromJsonString(Schema.Array(TaskSchema)))
+
+export const readTasks = (text: string): ReadonlyArray<Task> => readTaskList(text)
 
 /** What the agent is told: the issue, how to work, and the rule where the run has one. */
 export const promptOf = (task: Task, rule: string | null): string =>
@@ -110,7 +99,7 @@ export const promptOf = (task: Task, rule: string | null): string =>
 	].join("\n")
 
 /** Lines added and removed, from `git diff --numstat`, apart from tests and for tests alone. */
-export const sizeOf = (numstat: string): { readonly diff: number; readonly testLines: number } => {
+export const sizeOf = (numstat: string) => {
 	let diff = 0
 	let testLines = 0
 	for (const line of numstat.split("\n")) {
@@ -143,15 +132,17 @@ export const projectOf = (file: string): string => {
 const mean = (values: ReadonlyArray<number>) =>
 	values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length
 
+export interface Verdict {
+	readonly call: "keep" | "delete" | "undecided"
+	readonly why: string
+}
+
 /**
  * A call on a rule from what was measured: kept when runs with it did better on a check or the tests
  * than runs without it and were no larger than a third more; deleted when they did no better; and
  * undecided below two tasks, because one task shows nothing.
  */
-export const verdict = (
-	results: ReadonlyArray<Result>,
-	rule: string,
-): { readonly call: "keep" | "delete" | "undecided"; readonly why: string } => {
+export const verdict = (results: ReadonlyArray<Result>, rule: string): Verdict => {
 	const of = (arm: Arm) => results.filter((result) => result.rule === rule && result.arm === arm)
 	const withRule = of("with")
 	const without = of("without")
@@ -176,9 +167,10 @@ export const verdict = (
 			: { call: "delete", why: "runs with it did no better on the checks or the tests" }
 }
 
+const yes = (value: boolean | null) => (value === null ? "?" : value ? "yes" : "no")
+
 export const table = (results: ReadonlyArray<Result>): string => {
 	const rules = [...new Set(results.map((result) => result.rule))]
-	const yes = (value: boolean | null) => (value === null ? "?" : value ? "yes" : "no")
 	return [
 		"| Task | Rule | Run | Checks first try | Format | Lint | Types | Diff (lines) | Test lines | Own tests |",
 		"| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |",
@@ -272,7 +264,7 @@ const prepare = (id: string, rule: string, arm: Arm) => {
 	}
 	const text = arm === "with" ? readFileSync(join(RULES, `${rule}.md`), "utf8") : null
 	writeFileSync(join(dir, "PROMPT.md"), promptOf(task, text))
-	console.log(dir)
+	say(dir)
 }
 
 const changedFiles = (dir: string): ReadonlyArray<string> =>
@@ -281,12 +273,32 @@ const changedFiles = (dir: string): ReadonlyArray<string> =>
 		...sh("git", ["ls-files", "--others", "--exclude-standard"], dir).stdout.split("\n"),
 	].filter((file) => file !== "" && file !== "PROMPT.md" && !file.endsWith("node_modules"))
 
+const ResultSchema = Schema.Struct({
+	task: Schema.String,
+	rule: Schema.String,
+	arm: Schema.Literals(["with", "without"]),
+	files: Schema.Array(Schema.String),
+	format: Schema.Boolean,
+	lint: Schema.NullOr(Schema.Boolean),
+	types: Schema.NullOr(Schema.Boolean),
+	checks: Schema.NullOr(Schema.Boolean),
+	diff: Schema.Finite,
+	testLines: Schema.Finite,
+	testsPassed: Schema.Boolean,
+	testsRun: Schema.Finite,
+	testsFailed: Schema.Finite,
+})
+
+const readResult = Schema.decodeSync(Schema.fromJsonString(ResultSchema))
+
+const say = (text: string) => process.stdout.write(`${text}\n`)
+
 const results = (): ReadonlyArray<Result> =>
 	existsSync(RESULTS)
 		? readdirSync(RESULTS)
 				.filter((name) => name.endsWith(".json"))
 				.toSorted()
-				.map((name) => JSON.parse(readFileSync(join(RESULTS, name), "utf8")) as Result)
+				.map((name) => readResult(readFileSync(join(RESULTS, name), "utf8")))
 		: []
 
 const score = (id: string, rule: string, arm: Arm, local: boolean): Result => {
@@ -350,11 +362,14 @@ const score = (id: string, rule: string, arm: Arm, local: boolean): Result => {
 
 /** Whether the three checks all passed: known once each is, and no when any failed. */
 export const withChecks = (result: Result): Result => {
-	const known = [result.format, result.lint, result.types]
-	return {
-		...result,
-		checks: known.includes(false) ? false : known.includes(null) ? null : true,
-	}
+	const { format, lint, types } = result
+	const checks =
+		format === false || lint === false || types === false
+			? false
+			: lint === null || types === null
+				? null
+				: true
+	return { ...result, checks }
 }
 
 const keep = (result: Result): Result => {
@@ -387,13 +402,13 @@ if (import.meta.main) {
 	if (command === "prepare" && id !== undefined && rule !== undefined && armed !== undefined) {
 		prepare(id, rule, armed)
 	} else if (command === "score" && id !== undefined && rule !== undefined && armed !== undefined) {
-		console.log(JSON.stringify(score(id, rule, armed, rest.includes("--checks")), null, 2))
+		say(JSON.stringify(score(id, rule, armed, rest.includes("--checks")), null, 2))
 	} else if (command === "set" && id !== undefined && rule !== undefined && armed !== undefined) {
-		console.log(JSON.stringify(set(id, rule, armed, rest), null, 2))
+		say(JSON.stringify(set(id, rule, armed, rest), null, 2))
 	} else if (command === "table") {
 		process.stdout.write(table(results()))
 	} else {
-		console.log(
+		say(
 			[
 				"bun tools/ablate/ablate.ts prepare <task> <rule> with|without",
 				"bun tools/ablate/ablate.ts score <task> <rule> with|without [--checks]",
