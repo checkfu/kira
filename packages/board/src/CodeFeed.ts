@@ -178,3 +178,52 @@ export const changedFiles = (events: ReadonlyArray<CodeEvent>, root?: string) =>
 	}
 	return { files: [...counts].map(([path, edits]) => ({ path, edits })), more }
 }
+
+/** The tool a hosted coding agent keeps its plan with: Kira answers each call at once and shows the latest plan. */
+export const PLAN_TOOL = "set_plan"
+
+/** The most steps of a plan that are read, and the most characters of a step. */
+export const PLAN_STEPS_MOST = 40
+export const PLAN_STEP_MOST = 200
+
+/** One step of an agent's plan. */
+export const PlanStep = Schema.Struct({
+	text: Schema.String,
+	state: Schema.Literals(["todo", "doing", "done"]),
+})
+export type PlanStep = typeof PlanStep.Type
+
+const PlanInput = Schema.Struct({ steps: Schema.Array(Schema.Unknown) })
+const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(PlanInput))
+const readStep = Schema.decodeUnknownOption(PlanStep)
+
+/**
+ * The agent's plan as its latest call of the plan tool set it: each step as it said it, a step it
+ * did not say well left out, and too many or too long cut. None when it has made no plan, or its
+ * latest call gave no steps that could be read.
+ */
+export const planOf = (events: ReadonlyArray<CodeEvent>): ReadonlyArray<PlanStep> | null => {
+	const call = events.findLast(
+		(event) => event.type === "agent.custom_tool_use" && event.tool === PLAN_TOOL,
+	)
+	if (call === undefined) {
+		return null
+	}
+	const input = readInput(call.text)
+	if (input._tag === "None") {
+		return null
+	}
+	const steps = input.value.steps.flatMap((step) => {
+		const read = readStep(step)
+		return read._tag === "Some" && read.value.text.trim() !== ""
+			? [{ text: read.value.text.trim().slice(0, PLAN_STEP_MOST), state: read.value.state }]
+			: []
+	})
+	return steps.length === 0 ? null : steps.slice(0, PLAN_STEPS_MOST)
+}
+
+/** How far a plan is: the steps done, and all of them. */
+export const planProgress = (plan: ReadonlyArray<PlanStep>) => ({
+	done: plan.filter((step) => step.state === "done").length,
+	all: plan.length,
+})

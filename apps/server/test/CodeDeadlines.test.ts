@@ -34,6 +34,7 @@ const setUp = (
 			wanted: () => Effect.succeed("send_channel_message"),
 			capRead: () => Effect.succeed({ capped: false, carried: 0 }),
 			carryOn: () => Effect.void,
+			answerPlans: () => Effect.succeed(0),
 			interrupt: (run) =>
 				Effect.andThen(
 					stopping(run),

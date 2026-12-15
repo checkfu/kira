@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { runIn, standingIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import type { Sql } from "@kira/board/Sql"
@@ -39,7 +40,7 @@ const memory = (): Sql => {
 }
 
 /** Ada's session with a run attached, Ben a member too, and a Checkfu that keeps what it was sent. */
-const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.empty) => {
+const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => Stream.empty) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person("ada@example.com", 1))
@@ -63,11 +64,18 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 	let hostSearch: HostSearch = { matches: [], truncated: false }
 	/** the pages and searches the host was asked for, to see that nothing but what was asked goes */
 	const hostAsked: Array<string> = []
+	/** each run whose plan-tool calls were answered */
+	const plansAnswered: Array<string> = []
 	const routes = makeCodeRoutes(board, {
 		models: () => Effect.succeed(["m"]),
 		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
 		vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 		follow,
+		answerPlans: (run) =>
+			Effect.sync(() => {
+				plansAnswered.push(run)
+				return 1
+			}),
 		// as the host does: no message while the turn waits on a yes
 		message: (run, text, pictures = []) =>
 			run === "cf_gone"
@@ -179,6 +187,7 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 		hostFiles,
 		hostFolders,
 		hostAsked,
+		plansAnswered,
 		setSearch: (found: HostSearch) => {
 			hostSearch = found
 		},
@@ -895,5 +904,51 @@ describe("browsing a hosted session's saved files", () => {
 				assert.strictEqual(yield* ask(ADA, "GET", `${files}/search`), 400)
 				assert.strictEqual(yield* ask(ADA, "GET", `${files}/search?query=${"x".repeat(501)}`), 400)
 			}),
+	)
+})
+
+describe("a call of the plan tool, as the feed sees it", () => {
+	const feed = `/api/code/sessions/${SESSION}/feed`
+	const call = (id: string, tool: string): CodeFeedItem => ({
+		_tag: "Event",
+		event: {
+			seq: 2,
+			id,
+			type: "agent.custom_tool_use",
+			at: "2026-01-01T00:00:00Z",
+			text: '{"steps":[]}',
+			tool,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+		},
+	})
+	const play = (items: ReadonlyArray<CodeFeedItem>) =>
+		Effect.gen(function* () {
+			const { board, routes, plansAnswered } = setUp(() => Stream.fromIterable(items))
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const answer = Option.getOrThrow(routes(feed, "GET"))
+			const response = yield* Effect.provideService(
+				answer,
+				HttpServerRequest.HttpServerRequest,
+				HttpServerRequest.fromWeb(
+					new Request(`http://kira${feed}`, { headers: { [ACTOR_HEADER]: ADA } }),
+				),
+			)
+			yield* Effect.promise(() => HttpServerResponse.toWeb(response).text())
+			return plansAnswered
+		})
+
+	it.effect("is answered when it arrives, so the agent's turn goes on at once", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* play([call("u1", "set_plan")]), ["cf_1"])
+		}),
+	)
+
+	it.effect("leaves a call of any other tool alone", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* play([call("u1", "other")]), [])
+		}),
 	)
 })

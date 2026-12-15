@@ -201,11 +201,14 @@ describe("the agent a coding session runs as", () => {
 				const { agents, layer } = host([])
 				yield* start(undefined, layer)
 				assert.strictEqual(agents.length, 1)
-				// one entry, turning that one tool off: every other tool keeps the host's default
+				// the host's tool turned off, every other keeping the host's default; and the plan tool
 				assert.include(
 					agents[0] ?? "",
-					'"tools":[{"type":"agent_toolset","configs":[{"name":"send_channel_message","enabled":false}]}]',
+					'"tools":[{"type":"agent_toolset","configs":[{"name":"send_channel_message","enabled":false}]},{"type":"custom","name":"set_plan"',
 				)
+				// an agent made before the plan tool is not used again: this make says it has it
+				assert.include(agents[0] ?? "", '"kira_plan":"1"')
+				assert.include(agents[0] ?? "", "call set_plan at the start")
 			}),
 	)
 
@@ -845,6 +848,85 @@ describe("a session's saved files, as the host answers", () => {
 				asked.at(-1),
 				"/v1/sessions/sesn_1/workspace/search?query=hi&path=%2Fsrc&limit=50",
 			)
+		}),
+	)
+})
+
+describe("the plan tool of a coding session's agent", () => {
+	/** what the host was sent as events, and the events it has */
+	const sent: Array<{ readonly key: string; readonly body: string }> = []
+	const events = (...stored: ReadonlyArray<unknown>) =>
+		slow((path, request) =>
+			Effect.sync(() => {
+				if (request.method === "POST" && path === "/v1/sessions/sesn_1/events") {
+					sent.push({
+						key: request.headers["idempotency-key"] ?? "",
+						body:
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
+					})
+					return Response.json({})
+				}
+				return Response.json({ data: stored, next_page: null })
+			}),
+		)
+
+	it.effect("answers each call of the tool nothing has answered, once, with an empty success", () =>
+		Effect.gen(function* () {
+			sent.length = 0
+			const checkfu = yield* client(
+				events(
+					{
+						id: "u2",
+						seq: 4,
+						type: "agent.custom_tool_use",
+						name: "set_plan",
+						input: { steps: [] },
+					},
+					{
+						id: "u1",
+						seq: 2,
+						type: "agent.custom_tool_use",
+						name: "set_plan",
+						input: { steps: [] },
+					},
+					// already answered
+					{ id: "r1", seq: 3, type: "user.custom_tool_result", custom_tool_use_id: "u1" },
+					// a custom tool of another name is not Kira's to answer
+					{ id: "u3", seq: 5, type: "agent.custom_tool_use", name: "other", input: {} },
+				),
+			)
+			assert.strictEqual(yield* checkfu.answerPlans("sesn_1"), 1)
+			assert.deepStrictEqual(
+				sent.map(({ key, body }) => [key, JSON.parse(body)]),
+				[
+					[
+						"kira-plan-u2",
+						{
+							events: [{ type: "user.custom_tool_result", custom_tool_use_id: "u2", content: [] }],
+						},
+					],
+				],
+			)
+		}),
+	)
+
+	it.effect("answers nothing when every call is answered", () =>
+		Effect.gen(function* () {
+			sent.length = 0
+			const checkfu = yield* client(
+				events(
+					{
+						id: "u1",
+						seq: 2,
+						type: "agent.custom_tool_use",
+						name: "set_plan",
+						input: { steps: [] },
+					},
+					{ id: "r1", seq: 3, type: "user.custom_tool_result", custom_tool_use_id: "u1" },
+				),
+			)
+			assert.strictEqual(yield* checkfu.answerPlans("sesn_1"), 0)
+			assert.deepStrictEqual(sent, [])
 		}),
 	)
 })

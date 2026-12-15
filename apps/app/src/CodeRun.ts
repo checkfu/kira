@@ -4,7 +4,7 @@ import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
-import { callStates, CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
+import { callStates, CodeFeedLine, pathIn, PLAN_TOOL } from "@kira/board/CodeFeed"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import type { Approval } from "@kira/board/Approvals"
 import { FilePatch, SessionWork } from "@kira/board/MachineWords"
@@ -1038,7 +1038,8 @@ export const turnsOf = (
 				}
 				break
 			case "agent.tool_use":
-			case "agent.mcp_tool_use": {
+			case "agent.mcp_tool_use":
+			case "agent.custom_tool_use": {
 				if (event.tool !== null) {
 					called.set(turn.id, event.tool)
 				}
@@ -1055,7 +1056,7 @@ export const turnsOf = (
 					event.tool !== null &&
 					went._tag !== "Waiting" &&
 					went._tag !== "Denied"
-						? { label: `Called ${event.tool}` }
+						? { label: event.tool === PLAN_TOOL ? "Updated its plan" : `Called ${event.tool}` }
 						: {}),
 				}
 				const last = turn.items.at(-1)

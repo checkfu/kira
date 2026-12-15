@@ -65,7 +65,7 @@ export type Looked =
 /** What `look` asks of the host: how a run stands, and for one that rests on a yes, what for, and to stop. */
 export type LookedBy = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"latest" | "wanted" | "interrupt" | "capRead" | "carryOn"
+	"latest" | "wanted" | "interrupt" | "capRead" | "carryOn" | "answerPlans"
 >
 
 /**
@@ -122,35 +122,46 @@ export const look = (
 			if (turn.turn !== "ready" || !turn.asks) {
 				return Effect.succeed(stands(standingOf(turn)))
 			}
-			// its person may still answer: it waits for them, and is stopped only once its time is up
-			if (now < since + ASK_WAITS) {
-				return Effect.succeed(stands("waiting"))
-			}
-			return Effect.gen(function* () {
-				// what it wanted the yes for, if the host can say: the stop does not wait on it
-				const what = yield* Effect.option(checkfu.wanted(run))
-				yield* checkfu.interrupt(run)
-				// stopped now: it rests from here, and its hour at rest counts from here
-				stand(board, session.id, "idle", Math.max(now, session.updatedAt))
-				board.code.heard(session.id, now)
-				return {
-					_tag: "Asked",
-					what: what._tag === "Some" ? what.value : null,
-					since: now,
-				} satisfies Looked
-			}).pipe(
-				// a run the host no longer has is kept as gone, below; any other refusal leaves it waiting
-				Effect.catchIf(
-					(error) => !isGone(error),
-					(error) =>
-						Effect.as(
-							Effect.logWarning(
-								`code: ${session.id} rests on a yes nobody can give, and the host would not stop it: ${error.message}`,
+			// a turn at rest on a call of the plan tool is not waiting on its person: it is answered at once
+			// (an empty success), and the turn goes on; any other yes waits as it did
+			const waitsOnAYes = (): Effect.Effect<Looked, CheckfuError> => {
+				// its person may still answer: it waits for them, and is stopped only once its time is up
+				if (now < since + ASK_WAITS) {
+					return Effect.succeed(stands("waiting"))
+				}
+				return Effect.gen(function* () {
+					// what it wanted the yes for, if the host can say: the stop does not wait on it
+					const what = yield* Effect.option(checkfu.wanted(run))
+					yield* checkfu.interrupt(run)
+					// stopped now: it rests from here, and its hour at rest counts from here
+					stand(board, session.id, "idle", Math.max(now, session.updatedAt))
+					board.code.heard(session.id, now)
+					return {
+						_tag: "Asked",
+						what: what._tag === "Some" ? what.value : null,
+						since: now,
+					} satisfies Looked
+				}).pipe(
+					// a run the host no longer has is kept as gone, below; any other refusal leaves it waiting
+					Effect.catchIf(
+						(error) => !isGone(error),
+						(error) =>
+							Effect.as(
+								Effect.logWarning(
+									`code: ${session.id} rests on a yes nobody can give, and the host would not stop it: ${error.message}`,
+								),
+								stands("waiting"),
 							),
-							stands("waiting"),
-						),
-				),
-			)
+					),
+				)
+			}
+			return checkfu
+				.answerPlans(run)
+				.pipe(
+					Effect.flatMap((answered) =>
+						answered > 0 ? Effect.succeed(stands("working")) : waitsOnAYes(),
+					),
+				)
 		}),
 		Effect.catch((error) => {
 			if (!isGone(error)) {
