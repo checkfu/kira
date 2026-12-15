@@ -125,4 +125,25 @@ describe("a step's settings in the builder", () => {
 			yield* page.expect(prompt).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("moves a step with Alt and the arrows, keeps the focus on it, and puts it back with one Undo", async () => {
+		const { layer } = withTwoSteps()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePage, {})
+			yield* page.click(more)
+			yield* page.click(editAsNew)
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 1, Summarize" })).toExist()
+			yield* page.fire(stepCard("Summarize"), "keydown", { key: "ArrowDown", alt: true })
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 1, Wait" })).toExist()
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 2, Summarize" })).toExist()
+			yield* page.expect(Locator.text("Moved Summarize.", { exact: false })).toExist()
+			// the top step has nowhere higher to go
+			yield* page.fire(stepCard("Wait"), "keydown", { key: "ArrowUp", alt: true })
+			yield* page.expectIgnored()
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 1, Wait" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 1, Summarize" })).toExist()
+			yield* page.expect(Locator.text("Moved Summarize.", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

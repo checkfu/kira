@@ -3,8 +3,9 @@ import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
+import { Command } from "effect/ui"
 import type { View } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import {
 	APP_CHOICES,
 	appPicked,
@@ -27,6 +28,7 @@ import {
 	stepFieldsBefore,
 	stepsBefore,
 	usersOf,
+	zoneOf,
 } from "./AutomationForm.ts"
 import type { NamedStep } from "./AutomationSteps.ts"
 import { actionsOf, actWords, CATALOG, CATALOG_APPS, catalogAction } from "@kira/board/ActCatalog"
@@ -40,7 +42,8 @@ import {
 } from "./AutomationActForm.ts"
 import { WAIT_UNIT_WORDS, WAIT_UNITS, waitParts } from "./AutomationWait.ts"
 import type { WaitUnit } from "./AutomationWait.ts"
-import { PillField, saidBy } from "./AutomationPillField.ts"
+import { PillField, pillFocus, saidBy } from "./AutomationPillField.ts"
+import { dragSort, dragSortAttrs } from "./ui/uicontext/components/DragSort.ts"
 import { inserted, sampleFields } from "./AutomationSample.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { APP_ICONS } from "./AutomationCatalog.ts"
@@ -80,6 +83,36 @@ export const StepName = Html.ref("AutomationBuilder.stepName", "input")
 
 /** Each step's card, by its step's id: its settings' close puts focus back on it. */
 export const StepCard = Html.ref("AutomationBuilder.stepCard", "button")
+
+/**
+ * The mount that hears a step dragged to another place in its list. A page makes its own once, with
+ * the message that carries an edit: the drop is the same edit the keys make.
+ */
+export const stepDrag = <M>(name: string, edited: (edit: FormEdit) => M) =>
+	dragSort(name, (event) =>
+		event.phase === "drop"
+			? edited({ _tag: "MoveStepBefore", step: event.item, before: event.before, zone: event.zone })
+			: undefined,
+	)
+
+/** The mount a page gives the builder, for a step dragged. */
+export type StepDragMount<M> = ReturnType<typeof stepDrag<M>>
+
+/**
+ * What a page runs after an edit: a step moved keeps the focus, whichever way it was moved, and a
+ * text field's caret that a key or a chip moved is put back.
+ */
+export const focusAfter = (before: Form, after: Form, edit: FormEdit) => {
+	const step =
+		edit._tag === "MoveStepBefore"
+			? after.moved?.step
+			: edit._tag === "UndoMove"
+				? before.moved?.step
+				: undefined
+	return step === undefined
+		? pillFocus(after, edit)
+		: [HtmlCommand.Focus.make({ ref: StepCard.at(step) }).pipe(Command.asNoop)]
+}
 
 const styles = stylex.create({
 	builder: { display: "flex", flexDirection: "column", gap: space.lg },
@@ -185,6 +218,8 @@ export interface BuilderOptions<M> {
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
+	/** the mount that hears a step dragged to another place in its list: the page's own, from `stepDrag` */
+	readonly drag: StepDragMount<M>
 	/** takes the newest run's input as the webhook's sample, where there is a run to take it from */
 	readonly sampleFromRun?: M | undefined
 	/** takes the fields of what a test's steps gave back, where there is a run to take them from */
@@ -1232,9 +1267,10 @@ const stepCard = <M>(
 	const said = stepSummary(step)
 	const number = stepsRunBefore(options_.form, within, at).length + 1
 	return h.li
-		.key(`step-${placed(within, at)}`)
+		.key(`step-${step.id}`)
 		.attrs({
 			"aria-label": `Step ${number}, ${name}`,
+			...dragSortAttrs.item(step.id, step.kind === "end", zoneOf(within)),
 			...sx(flow.card, options_.problem?.step === step.id && flow.cardProblem),
 		})
 		.children(
@@ -1251,6 +1287,25 @@ const stepCard = <M>(
 						...sx(flow.title, styles.openStep),
 					})
 					.on("click", options_.onOpen(step.id))
+					// Alt with the arrows moves the step up or down its list, as dragging does
+					.on(
+						"keydown",
+						({ key, alt, shift, ctrl, meta }) =>
+							alt && !shift && !ctrl && !meta && (key === "ArrowUp" || key === "ArrowDown")
+								? stepsIn(options_.form, within)[at + (key === "ArrowUp" ? -1 : 1)] === undefined
+									? undefined
+									: options_.edit({
+											_tag: "MoveStepBefore",
+											step: step.id,
+											// before the step above, or before the one after the step below
+											before:
+												stepsIn(options_.form, within)[at + (key === "ArrowUp" ? -1 : 2)]?.id ??
+												null,
+											zone: zoneOf(within),
+										})
+								: undefined,
+						{ preventDefault: true },
+					)
 					.children(name),
 			}),
 			said !== "" && h.p.attrs(sx(styles.summary)).children(said),
@@ -1356,6 +1411,7 @@ const listPart = <M>(
 					h.ol
 						.attrs({
 							"aria-label": `${nameWords(step.id)}, path ${inside.branch + 1}`,
+							...dragSortAttrs.zone(zoneOf(inside)),
 							...sx(flow.list),
 						})
 						.children(listPart(h, options_, inside)),
@@ -1395,8 +1451,20 @@ const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M,
 			Button(h, { size: "sm", emphasis: "ghost" })
 				.on("click", options_.fieldsFromRun)
 				.children("Pick fields from the last test"),
+		options_.form.moved !== undefined &&
+			h.p.attrs({ role: "status", ...sx(styles.note) }).children(
+				`Moved ${nameWords(options_.form.moved.step)}. `,
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", options_.edit({ _tag: "UndoMove" }))
+					.children("Undo"),
+			),
 		h.ol
-			.attrs({ "aria-label": "What it does, in order", ...sx(flow.board) })
+			.attrs({
+				"aria-label": "What it does, in order",
+				...dragSortAttrs.zone(zoneOf(undefined)),
+				...sx(flow.board),
+			})
+			.onMount(options_.drag({}))
 			.children(triggerPart(h, options_), listPart(h, options_)),
 		// the open step's settings, over the page's end, the path still beside them
 		Sheet(h, {
