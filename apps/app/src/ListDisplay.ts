@@ -1,3 +1,4 @@
+import { ISSUE_GROUP_KEYS, ISSUE_GROUP_LABELS } from "@kira/board/IssueGroups"
 import type { IssueGroup, IssueOrder } from "@kira/board/Issues"
 import type { ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import type { Html } from "effect/ui/html"
@@ -13,10 +14,8 @@ import { toolbarTrigger } from "./ListToolbar.ts"
 
 export const GROUPINGS: ReadonlyArray<{ readonly value: ViewGrouping; readonly label: string }> = [
 	{ value: "none", label: "No grouping" },
-	{ value: "status", label: "Status" },
-	{ value: "project", label: "Project" },
-	{ value: "assignee", label: "Assignee" },
-	{ value: "priority", label: "Priority" },
+	// every grouping the board knows, by the one table of them
+	...ISSUE_GROUP_KEYS.map((value) => ({ value, label: ISSUE_GROUP_LABELS[value] })),
 ]
 export const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: string }> = [
 	{ value: "priority", label: "Priority" },
@@ -54,9 +53,13 @@ export const readOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | n
 	return by === "none" ? { order } : { order, group: by }
 }
 
+/** The field of a row a grouping keeps together: most are the column of that name. */
+const groupField = (grouping: IssueGroup): string =>
+	grouping === "due" ? "dueDay" : grouping === "created" ? "createdMonth" : grouping
+
 /** How the list draws what it holds: the field its groups are by, and the sort within them. */
 export const shownOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | null) => ({
-	groupBy: grouping === "none" ? null : (grouping ?? "status"),
+	groupBy: grouping === "none" ? null : groupField(grouping ?? "status"),
 	// newest, oldest, last updated and due are the board's order as it came; priority is sorted
 	// again as rows move
 	sort:

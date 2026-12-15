@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { ViewGrouping, ViewGroupingRead } from "./IssueGroups.ts"
 import { personOnly } from "./People.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -35,9 +36,8 @@ export type ViewChosen = typeof ViewChosen.Type
 
 export const ViewTab = Schema.Literals(["all", "active", "backlog"])
 export const ViewLayout = Schema.Literals(["list", "board"])
-/** What a list's rows are grouped by: null is the list's own (by status). */
-export const ViewGrouping = Schema.Literals(["none", "status", "project", "assignee", "priority"])
-export type ViewGrouping = typeof ViewGrouping.Type
+// What a list's rows are grouped by: null is the list's own (by status). The table is IssueGroups.ts.
+export { ViewGrouping } from "./IssueGroups.ts"
 /**
  * The order of a list's rows: null is the list's own (by priority, then number). "updated" is the
  * last changed first; "due" the soonest due day first, those with none after.
@@ -63,7 +63,7 @@ export const View = Schema.Struct({
 	tab: ViewTab,
 	chosen: ViewChosen,
 	layout: ViewLayout,
-	grouping: Schema.optional(Schema.NullOr(ViewGrouping)),
+	grouping: Schema.optional(ViewGroupingRead),
 	ordering: Schema.optional(ViewOrderingRead),
 	createdAt: Schema.Int,
 	/** Who saved it. */
@@ -75,7 +75,8 @@ export type View = typeof View.Type
 
 export const NewView = Schema.Struct({
 	...View.mapFields(({ createdAt: _, owner: _o, shared: _s, ...fields }) => fields).fields,
-	// what is saved is checked: an ordering this version doesn't know is refused, not dropped
+	// what is saved is checked: an ordering or grouping this version doesn't know is refused, not dropped
+	grouping: Schema.optional(Schema.NullOr(ViewGrouping)),
 	ordering: Schema.optional(Schema.NullOr(ViewOrdering)),
 })
 export type NewView = typeof NewView.Type

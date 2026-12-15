@@ -482,6 +482,103 @@ describe("the issue list's status groups", () => {
 	})
 })
 
+/** Display's Grouping, changed to the grouping named. */
+const groupedBy = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	name: string,
+) =>
+	Effect.gen(function* () {
+		yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+		yield* page.click(
+			Locator.inside(HtmlLocator.role("group", { name: "Grouping" }), HtmlLocator.role("button")),
+		)
+		yield* page.click(HtmlLocator.role("menuitemradio", { name }))
+	})
+
+describe("the issue list grouped by labels", () => {
+	// ASKED: Display groups by labels, as it does by status or project; issues with none come last
+	it("heads a group per label, in the labels' order, with No labels last", async () => {
+		const { layer } = world((board) => {
+			board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+			board.labels.create({ id: "l_ui", name: "Look", color: "blue" }, person(BEA, 1), "l2")
+			board.issues.file({ id: "a", title: "Login breaks" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "New header" }, person(BEA, 2), "k2")
+			board.issues.file({ id: "c", title: "Plain one" }, person(BEA, 2), "k3")
+			board.issues.edit("a", "labels", "[]", '["l_bug"]', person(BEA, 3), "e1")
+			board.issues.edit("b", "labels", "[]", '["l_ui"]', person(BEA, 3), "e2")
+		})
+		const groups = Locator.make("the groups, in order", (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.attrs?.["role"] === "row" &&
+					node.attrs["aria-level"] === "1" &&
+					node.attrs["aria-expanded"] !== undefined,
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Plain one")).toExist()
+			yield* groupedBy(page, "Labels")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Plain one")).toExist()
+			assert.deepStrictEqual(
+				page.root
+					.all(groups)
+					.map((node) => /^(Bug|Look|No labels)/u.exec(Locator.textOf(node))?.[1]),
+				["Bug", "Look", "No labels"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the issue list grouped by due day and by month filed", () => {
+	const groups = Locator.make("the groups, in order", (root) =>
+		Locator.elements(root).filter(
+			(node) =>
+				node.attrs?.["role"] === "row" &&
+				node.attrs["aria-level"] === "1" &&
+				node.attrs["aria-expanded"] !== undefined,
+		),
+	)
+	const filed = () =>
+		world((board) => {
+			board.issues.file({ id: "a", title: "Later one", due: 20_261_230 }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "Sooner one", due: 20_261_220 }, person(BEA, 2), "k2")
+			board.issues.file({ id: "c", title: "Undated one" }, person(BEA, 2), "k3")
+		})
+
+	it("heads a group per due day, the soonest first, with No due date last", async () => {
+		const { layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Undated one")).toExist()
+			yield* groupedBy(page, "Due date")
+			yield* TestHost.settle
+			const heads = page.root.all(groups).map((node) => Locator.textOf(node))
+			assert.lengthOf(heads, 3)
+			assert.include(heads[0] ?? "", "20")
+			assert.include(heads[0] ?? "", "Dec")
+			assert.match(heads[1] ?? "", /^Dec/u)
+			assert.match(heads[2] ?? "", /^No due date/u)
+			assert.notStrictEqual(heads[0], heads[1])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("heads a group per month filed, named in words", async () => {
+		const { layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Undated one")).toExist()
+			yield* groupedBy(page, "Created")
+			yield* TestHost.settle
+			const month = new Date(2).toLocaleDateString("en-US", { month: "long", year: "numeric" })
+			const heads = page.root.all(groups).map((node) => Locator.textOf(node))
+			assert.lengthOf(heads, 1)
+			assert.include(heads[0] ?? "", month)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 /** The cards' titles, in the order the page shows them. */
 const titlesShown = Locator.make("the titles shown", (root) =>
 	Locator.elements(root).filter(

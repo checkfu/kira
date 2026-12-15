@@ -23,6 +23,8 @@ const seeded = () => {
 	board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 4), "pk1")
 	board.projects.create({ id: "p2", title: "Beta" }, person(ADA, 5), "pk2")
 	board.projects.create({ id: "p3", title: "Docs" }, person(ADA, 6), "pk3")
+	board.labels.create({ id: "l1", name: "Zed", color: "red" }, person(ADA, 7), "lk1")
+	board.labels.create({ id: "l2", name: "Alpha", color: "blue" }, person(ADA, 8), "lk2")
 	const projects = ["p1", "p2", "p3", null] as const
 	const people = [ADA, BEN, null] as const
 	for (let n = 0; n < 40; n++) {
@@ -34,10 +36,23 @@ const seeded = () => {
 				priority: PRIORITIES[(n * 3) % PRIORITIES.length],
 				project: projects[(n * 5) % projects.length],
 				assignee: people[(n * 11) % people.length],
+				// some with no due day, the rest on five days
+				...(n % 4 === 0 ? {} : { due: 20_261_200 + ((n * 3) % 5) }),
 			},
 			person(ADA, 10 + n),
 			`k${n}`,
 		)
+		// a third carry the label that sorts last by name, a third that and the other, a third none
+		if (n % 3 !== 2) {
+			board.issues.edit(
+				`i${n}`,
+				"labels",
+				"[]",
+				n % 3 === 0 ? '["l1"]' : '["l1","l2"]',
+				person(ADA, 100 + n),
+				`e${n}`,
+			)
+		}
 	}
 	return board
 }
@@ -82,7 +97,15 @@ describe("an issue list's orders and groups", () => {
 							? String(issue.project)
 							: group === "assignee"
 								? String(issue.assignee)
-								: issue[group]
+								: group === "labels"
+									? String(issue.labels[0])
+									: group === "delegate"
+										? String(issue.delegate)
+										: group === "due"
+											? String(issue.due)
+											: group === "created"
+												? new Date(issue.createdAt).toISOString().slice(0, 7)
+												: issue[group]
 					const seen: Array<string> = []
 					for (const issue of whole.entries) {
 						const value = of(issue)
@@ -112,6 +135,27 @@ describe("an issue list's orders and groups", () => {
 		assert.deepStrictEqual(
 			ada,
 			[...ada].toSorted((a, b) => b - a),
+		)
+	})
+
+	it("keeps issues together by their first label, in the label's name order, with none last", () => {
+		const entries = board.issues.list({}, { order: "newest", group: "labels", take: 100 }).entries
+		assert.strictEqual(entries.at(-1)?.labels.length, 0)
+		const heads = entries.flatMap((issue, at) =>
+			at === 0 || entries[at - 1]?.labels[0] !== issue.labels[0] ? [issue.labels[0] ?? null] : [],
+		)
+		// every issue with a label has l1 first, as the ids are sorted: one group of them, then none
+		assert.deepStrictEqual(heads, ["l1", null])
+	})
+
+	it("keeps issues together by due day, the soonest first, with none last", () => {
+		const entries = board.issues.list({}, { order: "newest", group: "due", take: 100 }).entries
+		const days = entries.map((issue) => issue.due)
+		assert.isNull(days.at(-1))
+		const dated = days.filter((day): day is number => day !== null)
+		assert.deepStrictEqual(
+			dated,
+			[...dated].toSorted((a, b) => a - b),
 		)
 	})
 
