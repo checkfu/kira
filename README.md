@@ -139,6 +139,7 @@ Append schema changes to `MIGRATIONS` in `packages/board/src/Tables.ts`; never e
 ```sh
 bun run check   # format, lint, typecheck, and tests (same as CI)
 bun run test    # tests only
+bun run check:changed       # what this branch changes, before a push: about two minutes on 4 cores
 bun run lint server         # one part of the lint: server, door, connector, packages, app, tests, kit, rest
 bun run typecheck app       # one part of the type check; each part fits 4 cores and 8 GB (tools/parts.ts)
 bun run look design-basic            # a page in a browser, as pictures under .look/
