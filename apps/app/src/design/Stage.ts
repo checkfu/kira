@@ -585,7 +585,13 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 		const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
 		// a pointer press carries no count of presses: the double click does
 		const onDouble = (event: MouseEvent) => {
-			const under = document.elementFromPoint(event.clientX, event.clientY)
+			// what is drawn at that point, through the picked layer's resize handles: they cover a few
+			// pixels of its edge, and a double-click on the last letter of a text opened nothing there
+			// (SEEN, KIR-246). A layer drawn over it still hides it.
+			const under =
+				document
+					.elementsFromPoint(event.clientX, event.clientY)
+					.find((each) => each.closest("[data-handle]") === null) ?? null
 			const text = under?.closest('[data-plane] [data-kind="text"]')
 			const id = text?.getAttribute("data-layer")
 			if (id !== null && id !== undefined) {
