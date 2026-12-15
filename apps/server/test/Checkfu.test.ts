@@ -963,7 +963,12 @@ describe("the plan tool of a coding session's agent", () => {
 						seq: 4,
 						type: "agent.custom_tool_use",
 						name: "set_plan",
-						input: { steps: [] },
+						input: {
+							steps: [
+								{ text: "Read", state: "done" },
+								{ text: "Fix", state: "doing" },
+							],
+						},
 					},
 					{
 						id: "u1",
@@ -978,7 +983,11 @@ describe("the plan tool of a coding session's agent", () => {
 					{ id: "u3", seq: 5, type: "agent.custom_tool_use", name: "other", input: {} },
 				),
 			)
-			assert.strictEqual(yield* checkfu.answerPlans("sesn_1"), 1)
+			// how far the newest call's plan is: one of two done
+			assert.deepStrictEqual(yield* checkfu.answerPlans("sesn_1"), {
+				answered: 1,
+				plan: { done: 1, all: 2 },
+			})
 			assert.deepStrictEqual(
 				sent.map(({ key, body }) => [key, JSON.parse(body)]),
 				[
@@ -1008,7 +1017,7 @@ describe("the plan tool of a coding session's agent", () => {
 					{ id: "r1", seq: 3, type: "user.custom_tool_result", custom_tool_use_id: "u1" },
 				),
 			)
-			assert.strictEqual(yield* checkfu.answerPlans("sesn_1"), 0)
+			assert.deepStrictEqual(yield* checkfu.answerPlans("sesn_1"), { answered: 0, plan: null })
 			assert.deepStrictEqual(sent, [])
 		}),
 	)

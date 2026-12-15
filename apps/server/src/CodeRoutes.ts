@@ -20,7 +20,7 @@ import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictur
 import { answeringFault } from "./Recover.ts"
 import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import type { HostFile, HostRun } from "./HostWork.ts"
-import { PLAN_TOOL } from "@kira/board/CodeFeed"
+import { PLAN_TOOL, planOf, planProgress } from "@kira/board/CodeFeed"
 import { holdsSecret } from "@kira/board/MachineWords"
 import type {
 	FileRead,
@@ -252,14 +252,23 @@ export const makeCodeRoutes = (
 					kept(
 						id,
 						checkfu.follow(run, Number.isSafeInteger(after) ? after : 0).pipe(
-							// a call of the plan tool is answered as the feed sees it: the agent's turn goes on at once
-							Stream.tap((item) =>
-								item._tag === "Event" &&
-								item.event.type === "agent.custom_tool_use" &&
-								item.event.tool === PLAN_TOOL
-									? Effect.ignore(checkfu.answerPlans(run))
-									: Effect.void,
-							),
+							// a call of the plan tool is answered as the feed sees it: the agent's turn goes on at
+							// once, and how far its plan is is kept for the session's row
+							Stream.tap((item) => {
+								if (
+									item._tag !== "Event" ||
+									item.event.type !== "agent.custom_tool_use" ||
+									item.event.tool !== PLAN_TOOL
+								) {
+									return Effect.void
+								}
+								const plan = planOf([item.event])
+								if (plan !== null) {
+									const { done, all } = planProgress(plan)
+									board.code.planned(id, done, all)
+								}
+								return Effect.ignore(checkfu.answerPlans(run))
+							}),
 						),
 					),
 				),

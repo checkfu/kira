@@ -398,6 +398,23 @@ export const runsOn = (session: CodeSessionListed, machines: Named = []): string
 }
 
 /**
+ * How far its agent's plan is, after the words for how the session stands: "Working · 3 of 7". Said
+ * while the session is not over; a session with no plan says what it did before.
+ */
+export const withPlan = (
+	session: Pick<CodeSessionListed, "life" | "planDone" | "planAll">,
+	words: string,
+): string =>
+	session.planDone === null ||
+	session.planDone === undefined ||
+	session.planAll === null ||
+	session.planAll === undefined ||
+	session.planAll === 0 ||
+	isOver(session.life)
+		? words
+		: `${words} · ${session.planDone} of ${session.planAll}`
+
+/**
  * A session as a row, the same row wherever it runs. One of the reader's own says which tool or
  * model runs it, and the machine it is on when it is on one; one of someone else's (`whose`,
  * their name) says whose it is there instead.
@@ -419,7 +436,7 @@ export const rowOf = (
 		branch: whose ?? runsOn(session, machines),
 		href: codeSessionHref(session.id),
 		status,
-		activity: asking(session, standing, activity),
+		activity: withPlan(session, asking(session, standing, activity)),
 		// one of yours that ended and you haven't looked over yet: the list's own unread dot
 		...(whose === undefined && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
 		age: ageOf(session.updatedAt, now),

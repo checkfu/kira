@@ -8,6 +8,8 @@ import {
 	CodeFeedBroke,
 	CodeFeedItem,
 	PLAN_TOOL,
+	planOf,
+	planProgress,
 } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
@@ -1410,7 +1412,7 @@ export const makeCheckfu = (
 		/**
 		 * Answers the calls of the plan tool a session's agent has made and nothing has answered, each
 		 * with an empty success so the turn goes on, once each however often this is asked. How many
-		 * it answered.
+		 * it answered, and how far the newest of those plans is (none when it answered no call).
 		 */
 		const answerPlans = (session: string) =>
 			Effect.gen(function* () {
@@ -1447,7 +1449,9 @@ export const makeCheckfu = (
 						),
 					{ concurrency: 1 },
 				)
-				return waiting.length
+				const newest = waiting[0]
+				const plan = newest === undefined ? null : planOf([codeEventOf(newest)])
+				return { answered: waiting.length, plan: plan === null ? null : planProgress(plan) }
 			})
 
 		/**
