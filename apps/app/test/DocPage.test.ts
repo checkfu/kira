@@ -300,7 +300,9 @@ describe("a doc's page", () => {
 				root,
 				Locator.make("buttons in the doc's toolbar", (inner) =>
 					Locator.elements(inner).filter(
-						(node) => node.attrs?.["role"] === "toolbar" && node.attrs["aria-label"] === "Doc",
+						(node) =>
+							node.attrs?.["role"] === "toolbar" &&
+							["Doc", "Doc view"].includes(String(node.attrs["aria-label"])),
 					),
 				),
 			)
@@ -322,15 +324,16 @@ describe("a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy doc link" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Comments" })).toExist()
-			yield* page.expect(bar).toHaveCount(1)
+			// the star and the "…" beside the breadcrumb, the link and Comments at the end of the bar
+			yield* page.expect(bar).toHaveCount(2)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.deepStrictEqual(
 			shown.map(({ name, words }) => [name, words]),
 			[
 				["Star", ""],
+				["More", ""],
 				["Copy doc link", ""],
 				["Comments", "Comments"],
-				["More", ""],
 			],
 		)
 	}, 30_000)

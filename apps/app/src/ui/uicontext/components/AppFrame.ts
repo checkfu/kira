@@ -174,8 +174,8 @@ const side = stylex.create({
 export type FrameIconName = IconName
 
 /** A stroked 24px icon, drawn at `size`, hidden from assistive tech. */
-export const FrameIcon = <M>(h: Html.H<M>, name: FrameIconName, size = 15) => h.svg.attrs({
-	width: String(size), height: String(size), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.65",
+export const FrameIcon = <M>(h: Html.H<M>, name: FrameIconName, size = 15, fill: "none" | "currentColor" = "none") => h.svg.attrs({
+	width: String(size), height: String(size), viewBox: "0 0 24 24", fill, stroke: "currentColor", "stroke-width": "1.65",
 	"stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true",
 }).children(h.path.attr("d", iconPaths[name]))
 
@@ -367,11 +367,13 @@ export interface Crumb {
 }
 
 /** What a page's header row shows. */
-export interface PageBarOptions<A, N = never> {
+export interface PageBarOptions<A, N = never, B = never> {
 	/** the breadcrumbs, ending at this page */
 	readonly trail: ReadonlyArray<Crumb>
 	/** buttons at the end of the row */
 	readonly actions?: A
+	/** buttons right after the breadcrumb, on the start side: a record's star and its "…" */
+	readonly beside?: B
 	/** the frame's sidebar, when it is a drawer on a phone: its button leads this row instead of a row of its own */
 	readonly sidebarId?: string | undefined
 	/** where this page goes back to on a phone: a link that leads the row in place of the sidebar's button */
@@ -385,9 +387,9 @@ export interface PageBarOptions<A, N = never> {
 }
 
 /** A page's header row: where you are on the start side, the page's actions on the end side. */
-export const PageBar = <M, const A extends View.Input<M, unknown> = never, const N extends View.Input<M, unknown> = never>(
+export const PageBar = <M, const A extends View.Input<M, unknown> = never, const N extends View.Input<M, unknown> = never, const B extends View.Input<M, unknown> = never>(
 	h: Html.H<M>,
-	options: PageBarOptions<A, N>,
+	options: PageBarOptions<A, N, B>,
 ) => {
 	const trail = h.nav.attrs({ "aria-label": t(h, "appFrame.breadcrumb"), ...sx(frame.trail) }).children(
 			options.trail.map((crumb, index) => {
@@ -417,10 +419,11 @@ export const PageBar = <M, const A extends View.Input<M, unknown> = never, const
 				ShowSidebarButton(h),
 				h.a.attrs({ href: options.back.href, "aria-label": options.back.label, title: options.back.label, ...sx(frame.back) }).children(h.span.attrs(sx(frame.backIcon)).children(FrameIcon(h, "back", 18))),
 				trail,
+				options.beside,
 			)
 			: options.sidebarId === undefined
-			? h.div.attrs(sx(frame.start)).children(ShowSidebarButton(h), trail)
-			: h.div.attrs(sx(frame.lead)).children(ShowSidebarButton(h), SidebarButton(h, { sidebarId: options.sidebarId, label: t(h, "appFrame.showNavigation") }), trail),
+			? h.div.attrs(sx(frame.start)).children(ShowSidebarButton(h), trail, options.beside)
+			: h.div.attrs(sx(frame.lead)).children(ShowSidebarButton(h), SidebarButton(h, { sidebarId: options.sidebarId, label: t(h, "appFrame.showNavigation") }), trail, options.beside),
 		options.actions !== undefined && h.div.attrs(sx(frame.actions)).children(options.actions),
 	)
 }
@@ -443,9 +446,9 @@ const page = stylex.create({
  * @example
  *   Page(h, { trail: [{ label: "Inbox" }] }, PageColumn(h, {}, rows))
  */
-export const Page = <M, const C extends ReadonlyArray<View.Input<M, unknown>>, const A extends View.Input<M, unknown> = never, const N extends View.Input<M, unknown> = never>(
+export const Page = <M, const C extends ReadonlyArray<View.Input<M, unknown>>, const A extends View.Input<M, unknown> = never, const N extends View.Input<M, unknown> = never, const B extends View.Input<M, unknown> = never>(
 	h: Html.H<M>,
-	bar: PageBarOptions<A, N> & {
+	bar: PageBarOptions<A, N, B> & {
 		/** the page is a container named "page", for a layout that answers to the page's own width */
 		readonly contained?: boolean | undefined
 	},

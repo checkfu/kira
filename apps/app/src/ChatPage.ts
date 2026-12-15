@@ -858,7 +858,7 @@ export const ChatPage = Html.component({
 					// a channel's name after its mark, as the sidebar marks it: its "#"
 					current: channel.direct ? undefined : markedName(h, channel),
 					// a record's toolbar, as every record's header is: its icons, then More
-					actions: recordActions(
+					beside: recordActions(
 						h,
 						channel.direct ? "Conversation" : "Channel",
 						channel.direct
