@@ -72,6 +72,17 @@ export const statusField: Property = {
 	label: "Status",
 	kind: "select",
 	required: true,
+	// what is being done heads a list, as the board reads it out (see status_rank in Tables.ts)
+	groupOrder: [
+		"in_progress",
+		"in_review",
+		"todo",
+		"backlog",
+		"triage",
+		"done",
+		"canceled",
+		"duplicate",
+	] satisfies ReadonlyArray<Status>,
 	options: STATUSES.map((status) => ({
 		value: status,
 		label: statusLabel[status],
