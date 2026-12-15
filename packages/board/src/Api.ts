@@ -68,6 +68,7 @@ import {
 } from "./Automations.ts"
 import { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
 import { Repeat, Repeating } from "./Repeats.ts"
+import { AutomationSecret, SecretName } from "./SecretRefs.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
 import { Answer, Question } from "./Questions.ts"
 import {
@@ -1681,6 +1682,23 @@ export class AutomationHookMake extends Rpc.make("AutomationHookMake", {
 }) {}
 
 /**
+ * The caller's own automation secrets, by name: where each may be sent and what uses it, never a
+ * value. One is added, and its value replaced, over POST /api/automations/secrets, so no value is
+ * ever in a message of this contract.
+ */
+export class AutomationSecretList extends Rpc.make("AutomationSecretList", {
+	success: Schema.Array(AutomationSecret),
+	error: Refused,
+}) {}
+
+/** Takes a secret away, and its value with it on the agent service. An automation that is on and names it turns off. */
+export class AutomationSecretRemove extends Rpc.make("AutomationSecretRemove", {
+	payload: { name: SecretName },
+	success: Schema.Struct({ name: SecretName }),
+	error: Refused,
+}) {}
+
+/**
  * Whether automations are paused in Workspace settings: who paused them and when, and how many runs
  * going it stopped.
  */
@@ -2327,6 +2345,8 @@ export const Api = RpcGroup.make(
 	AutomationsHere,
 	IssueRepeat,
 	AutomationHookMake,
+	AutomationSecretList,
+	AutomationSecretRemove,
 	AutomationsPaused,
 	AutomationsPause,
 	BuiltInRules,

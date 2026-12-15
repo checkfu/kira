@@ -1340,7 +1340,7 @@ describe("updates", () => {
 	it("purging the project erases its updates: no rows, and their words nowhere", () => {
 		const made = withProject()
 		made.updates.post(
-			{ id: "u1", project: "p", health: "at_risk", description: "the secret words" },
+			{ id: "u1", project: "p", health: "at_risk", description: "the heron words" },
 			ada(),
 			"k1",
 		)
@@ -1350,7 +1350,7 @@ describe("updates", () => {
 		made.projects.edit("p", "archived", false, true, ada(), "k2")
 		made.projects.purge("p", ada(), "k3")
 		assert.strictEqual(made.updates.get("u1"), undefined)
-		assert.isFalse(JSON.stringify(made.backup()).includes("secret"))
+		assert.isFalse(JSON.stringify(made.backup()).includes("heron"))
 	})
 })
 

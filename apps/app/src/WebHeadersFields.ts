@@ -1,5 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import { HEADERS_MOST } from "@kira/board/WebHeaders"
+import { secretRef } from "@kira/board/SecretRefs"
+import type { NewSecret } from "@kira/board/SecretRefs"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { HeaderRow, HeadersEdit } from "./WebHeadersForm.ts"
@@ -34,8 +36,13 @@ export interface WebHeadersOptions<M> {
 	readonly of: string
 	/** what can fill a value in: a step before, or a field of what started the run */
 	readonly fills: ReadonlyArray<{ readonly text: string; readonly words: string }>
+	/** the person's secrets, to sign the request in with */
+	readonly secrets: ReadonlyArray<NewSecret>
 	readonly edit: (edit: HeadersEdit) => M
 }
+
+/** Tells a secret's entry in the menu from what fills a value in. */
+const SECRET_ENTRY = "secret:"
 
 export const WebHeadersFields = <M>(h: Html.H<M>, options: WebHeadersOptions<M>): View.Content<M> =>
 	h.div
@@ -68,25 +75,45 @@ export const WebHeadersFields = <M>(h: Html.H<M>, options: WebHeadersOptions<M>)
 									})
 									.value(row.value)
 									.on("input", ({ value }) => options.edit({ _tag: "Valued", at, value })),
-								options.fills.length > 0 &&
+								options.fills.length + options.secrets.length > 0 &&
 									Menu(h, {
 										key: `fill-header-${at}`,
 										props: {
-											label: `Fill in ${called} from the run`,
-											title: `Fill in ${called} from the run`,
+											label: `Fill in ${called}`,
+											title: `Fill in ${called}`,
 											iconOnly: true,
 											icon: "+",
 											emphasis: "ghost",
 											size: "sm",
-											entries: options.fills.map((each) => ({
-												_tag: "Item" as const,
-												value: each.text,
-												label: each.words,
-											})),
+											entries: [
+												...options.secrets.map((each) => ({
+													_tag: "Item" as const,
+													value: `${SECRET_ENTRY}${each.name}`,
+													label: `Secret: ${each.name}`,
+												})),
+												...options.fills.map((each) => ({
+													_tag: "Item" as const,
+													value: each.text,
+													label: each.words,
+												})),
+											],
 										},
 										onEmit: only({
-											RequestedPick: ({ value }) =>
-												options.edit({ _tag: "Filled", at, text: value }),
+											RequestedPick: ({ value }) => {
+												const secret = options.secrets.find(
+													(each) => value === `${SECRET_ENTRY}${each.name}`,
+												)
+												return options.edit(
+													secret === undefined
+														? { _tag: "Filled", at, text: value }
+														: {
+																_tag: "Signed",
+																at,
+																name: secret.header,
+																value: `${secret.before}${secretRef(secret.name)}`,
+															},
+												)
+											},
 										}),
 									}),
 								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
@@ -106,6 +133,6 @@ export const WebHeadersFields = <M>(h: Html.H<M>, options: WebHeadersOptions<M>)
 				h.p
 					.attrs(sx(styles.note))
 					.children(
-						"Everyone here can read a saved automation: don't type a key or a password here.",
+						"Everyone here can read a saved automation: don't type a key or a password here. Add it under Your secrets, then pick it with +.",
 					),
 		)
