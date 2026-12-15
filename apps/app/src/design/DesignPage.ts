@@ -169,6 +169,7 @@ import {
 import type { Slot } from "./Flow.ts"
 import { layerEntries, layerPicked } from "./LayerMenu.ts"
 import { Clipped, ReadClipboard } from "./ReadClipboard.ts"
+import { cameWithout, mayHoldLayers, ReadAs, ReadLayers } from "./ReadLayers.ts"
 import { OpenTab } from "../OpenTab.ts"
 import { after, copiedTo, copiesOf, heldIn } from "./Copies.ts"
 import {
@@ -1358,20 +1359,21 @@ const DesignPageMade = Html.component({
 								Command.map((brought) => DesignPageMessage.BroughtPictures({ brought, spot })),
 							),
 						)
+		/** Where the middle of what the stage shows is on the page; null before it has said its size. */
+		const middleShown = () => {
+			const { view, camera } = $.model
+			return view === null
+				? null
+				: {
+						x: camera.x + view.width / 2 / camera.zoom,
+						y: camera.y + view.height / 2 / camera.zoom,
+					}
+		}
 		/** Into the frame picked, as any layer goes; with none, in the middle of what the stage shows. */
 		const pictureSpot = (): PictureSpot => {
 			const frame = frameOf()
-			const { view, camera } = $.model
 			return frame === undefined
-				? PictureSpot.Free({
-						at:
-							view === null
-								? null
-								: {
-										x: camera.x + view.width / 2 / camera.zoom,
-										y: camera.y + view.height / 2 / camera.zoom,
-									},
-					})
+				? PictureSpot.Free({ at: middleShown() })
 				: PictureSpot.Into({ frame })
 		}
 		// HTML drawn at the end of a frame or of the page shown; what it draws is then selected
@@ -1386,8 +1388,30 @@ const DesignPageMade = Html.component({
 						DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
 				}),
 			)
-		/** HTML put where it is asked for: in what is picked, else in the frame there, else on the page. */
+		/**
+		 * HTML put where it is asked for. What may hold layers copied in another design app is first
+		 * read for them: they go in the frame picked, else on the page, as frames of their own.
+		 */
 		const pasted = (html: string, near: string | null) => {
+			const picked = frameOf()
+			const page = shownPage()
+			if (
+				!mayHoldLayers(html) ||
+				readFile($.queries)?.archived === true ||
+				(picked === undefined && page === undefined)
+			) {
+				return pastedHtml(html, near)
+			}
+			const home = picked === undefined ? { page: page?.id ?? "" } : { parent: picked }
+			return $.evolve({ error: null }).run(
+				ReadLayers.make({
+					html,
+					page: picked === undefined ? { middle: middleShown() } : null,
+				}).pipe(Command.map((read) => DesignPageMessage.ReadLayers({ html, near, home, read }))),
+			)
+		}
+		/** HTML as it is: in what is picked, else in the frame there, else on the page. */
+		const pastedHtml = (html: string, near: string | null) => {
 			// into what is selected, else into the frame in view: a page itself takes only frames
 			const inView = layers.find(
 				(each) => each.id === near && each.kind === "frame" && !each.deleted && !each.locked,
@@ -1822,6 +1846,18 @@ const DesignPageMade = Html.component({
 							showToast({ id: "pictures:left", title: left, variant: "danger" }),
 						)
 			},
+			ReadLayers: ({ html, near, home, read }) =>
+				ReadAs.match(read, {
+					Plain: () => pastedHtml(html, near),
+					Unread: ({ reason }) => said(reason),
+					Layers: (layers) => {
+						const drawn = paste(home, layers.html)
+						const title = cameWithout(layers)
+						return title === undefined
+							? drawn
+							: drawn.send(ToastProvider, showToast({ id: "layers:left", title }))
+					},
+				}),
 			ClickedExport: ({ as, scale }) =>
 				saveAs([{ as, size: ExportSize.Times({ by: scale }), suffix: "" }]),
 			ChangedExports: ({ layer, settings }) =>
