@@ -1,6 +1,7 @@
 import { Command } from "effect/ui"
 import type { Cause } from "effect"
 import { Clock, Context, Effect, Layer, PubSub, Queue, Ref, Schema, Stream } from "effect"
+import { BotAtWork } from "@kira/board/AtWork"
 import { POINT_GAP_MS } from "@kira/board/LiveLine"
 import { KiraClient } from "./Kira.ts"
 
@@ -58,6 +59,13 @@ const lookIn = (data: unknown): typeof Look.Type | undefined =>
 				found._tag === "Some" ? found.value : undefined,
 			)
 		: undefined
+/** A bot changed the record, or said it is done with it. */
+const workIn = (data: unknown): BotAtWork | undefined =>
+	typeof data === "string" && data.startsWith("{") && data.includes('"bot"')
+		? Schema.decodeOption(Schema.fromJsonString(BotAtWork))(data).pipe((found) =>
+				found._tag === "Some" ? found.value : undefined,
+			)
+		: undefined
 const toldIn = (data: unknown): Told | undefined =>
 	typeof data === "string" && data.startsWith("{")
 		? Schema.decodeOption(Schema.fromJsonString(Told))(data).pipe((found) =>
@@ -80,6 +88,8 @@ interface Line {
 	readonly threads: PubSub.PubSub<string>
 	/** the looks this page is asked to answer, as the workspace asks */
 	readonly looks: PubSub.PubSub<typeof Look.Type>
+	/** what bots do to the record, as the workspace says it */
+	readonly works: PubSub.PubSub<BotAtWork>
 }
 
 /** A page's points, paced: when the last went, and the latest held back to go after it. */
@@ -180,6 +190,11 @@ const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 						Effect.runFork(PubSub.publish(line.looks, look))
 						return
 					}
+					const work = workIn(event.data)
+					if (work !== undefined) {
+						Effect.runFork(PubSub.publish(line.works, work))
+						return
+					}
 					const told = toldIn(event.data)
 					if (told !== undefined) {
 						Effect.runFork(PubSub.publish(line.told, told))
@@ -255,14 +270,16 @@ class LiveLine extends Context.Service<LiveLine, Line>()("kira/LiveLine") {
 				PubSub.sliding<typeof Point.Type>(256),
 				PubSub.sliding<string>(64),
 				PubSub.sliding<typeof Look.Type>(16),
+				PubSub.sliding<BotAtWork>(64),
 			]),
-			([told, points, threads, looks]): Line => ({
+			([told, points, threads, looks, works]): Line => ({
 				socket: null,
 				here: null,
 				told,
 				points,
 				threads,
 				looks,
+				works,
 				paced: { last: 0, held: null, timer: null },
 			}),
 		),
@@ -305,6 +322,8 @@ export class Presence extends Context.Service<
 		readonly nudges: (id: string) => Stream.Stream<void>
 		/** Each look an agent asks of this page while it is on the record: the id to answer it by. */
 		readonly looks: (id: string) => Stream.Stream<string>
+		/** Each time a bot changes the record this page is on, or says it is done with it. */
+		readonly works: (id: string) => Stream.Stream<BotAtWork>
 	}
 >()("kira/Presence") {
 	static readonly layer = Layer.effect(
@@ -328,6 +347,8 @@ export class Presence extends Context.Service<
 					Stream.filter((look) => look.here === id),
 					Stream.map(({ look }) => look),
 				),
+			works: (id: string) =>
+				Stream.fromPubSub(line.works).pipe(Stream.filter((work) => work.here === id)),
 			points: (id: string) =>
 				Stream.fromPubSub(line.points).pipe(
 					Stream.filter((point) => point.here === id),

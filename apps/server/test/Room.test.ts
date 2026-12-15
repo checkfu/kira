@@ -333,4 +333,21 @@ describe("a message saved in a thread", () => {
 		room.nudge(DOC)
 		assert.strictEqual(ada.heard.length, before)
 	})
+
+	it("what a bot does to a record is said to the pages on it that may read it, and no others", () => {
+		const { room, join } = workspace()
+		const [ada, cy, ben] = [join(ADA), join(CY), join(BEN)]
+		for (const [page, here] of [
+			[ada, SECRET],
+			[cy, SECRET],
+			[ben, OTHER],
+		] as const) {
+			room.said(page, at(here))
+		}
+		room.tell(SECRET, "worked")
+		assert.deepStrictEqual(
+			[ada, cy, ben].map((page) => page.heard.includes("worked")),
+			[true, false, false],
+		)
+	})
 })

@@ -245,6 +245,18 @@ export const makeRoom = (io: {
 			}
 			return undefined
 		},
+		/** Says something to every page on a record that may read it. */
+		tell: (here: string, said: string): void => {
+			for (const each of io.sitters()) {
+				if (each.seat.here === here && io.mayRead(each.seat.person, here)) {
+					try {
+						each.send(said)
+					} catch {
+						// a page that has gone is told nothing
+					}
+				}
+			}
+		},
 		/** A page's socket closed: the others on its record are told it is gone. */
 		left: (sitter: Sitter): void => leave(sitter),
 		/**

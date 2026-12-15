@@ -508,6 +508,8 @@ export const makeDesigns = (
 	docs: Docs,
 	/** whether a file is attached to a design file: the only images it may show */
 	attached: (design: string, file: string) => boolean,
+	/** told of each change an agent made, with the layers it named */
+	worked: (design: string, bot: string, layers: ReadonlyArray<string>) => void = () => {},
 ) => {
 	/** Which addresses a design may show: the files attached to it. */
 	const ownPictures = (design: string) => (address: string) => {
@@ -1006,6 +1008,13 @@ export const makeDesigns = (
 							? ` That was for the layer ${op.layer}; nothing was changed.`
 							: ""
 					throw refusal("BadInput", `${WHY.get(refused) ?? "That could not be changed."}${which}`)
+				}
+				if (actor.kind === "agent" && outcomes.includes("applied")) {
+					worked(
+						id,
+						actor.by,
+						ops.flatMap((op) => ("layer" in op ? [op.layer] : [])),
+					)
 				}
 			}),
 

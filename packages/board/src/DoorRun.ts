@@ -1222,6 +1222,12 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					doc: design.id,
 				}
 			}
+			case "DesignDone": {
+				const given = decode(Acts.DesignDone.input, input)
+				const design = findDesign(given.design)
+				board.designDone(design.id, call.actor.by)
+				return { done: `Done with ${design.title} for now`, doc: design.id }
+			}
 			case "DesignSetFont": {
 				const given = decode(Acts.DesignSetFont.input, input)
 				const design = findDesign(given.design)

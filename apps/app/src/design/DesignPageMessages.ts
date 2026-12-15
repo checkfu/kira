@@ -74,6 +74,18 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** an agent asked what an open page knows of this design, and this page is asked: see `DrawLook` */
 	AskedLook: { look: Schema.String },
 	LookDrawn: {},
+	/** a bot changed this design, or said it is done: see AtWork.ts */
+	BotWorked: {
+		bot: Schema.String,
+		name: Schema.String,
+		mark: Schema.String,
+		layers: Schema.Array(Schema.String),
+		done: Schema.Boolean,
+	},
+	/** what a bot changed has been ringed long enough, or it has been quiet long enough */
+	BotWaited: { bot: Schema.String, count: Schema.Int, quiet: Schema.Boolean },
+	ReadCalmBots: { on: Schema.Boolean },
+	ToggledCalmBots: {},
 	/** the random part of the ids this page makes, picked once as it starts: see `PickMint` */
 	PickedMint: { mint: Schema.String },
 	/** it was said; nothing follows */

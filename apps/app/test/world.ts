@@ -1,3 +1,4 @@
+import type { BotAtWork } from "@kira/board/AtWork"
 import { Api } from "@kira/board/Api"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
 import { makeBoard } from "@kira/board/Board"
@@ -109,6 +110,8 @@ export const world = (
 	const looked = Effect.runSync(
 		PubSub.unbounded<{ readonly here: string; readonly look: string }>(),
 	)
+	// a bot at work on a record, as the workspace would say it: when the test says
+	const worked = Effect.runSync(PubSub.unbounded<BotAtWork>())
 	const seated: Array<string> = []
 	const presence = Layer.succeed(Presence, {
 		point: (id: string, at: unknown) =>
@@ -131,6 +134,8 @@ export const world = (
 				Stream.filter((each) => each.here === id),
 				Stream.map(({ look }) => look),
 			),
+		works: (id: string) =>
+			Stream.fromPubSub(worked).pipe(Stream.filter((each) => each.here === id)),
 		nudges: (id: string) =>
 			Stream.fromPubSub(nudged).pipe(
 				Stream.filter((each) => each === id),
@@ -250,7 +255,8 @@ export const world = (
 		),
 	)
 	const points = (id: string, point: Pointed) => PubSub.publish(pointed, { here: id, ...point })
-	return { board, layer, pulse, here, points, sent, nudge, seated }
+	const work = (said: BotAtWork) => PubSub.publish(worked, said)
+	return { board, layer, pulse, here, points, sent, nudge, work, seated }
 }
 
 /**
