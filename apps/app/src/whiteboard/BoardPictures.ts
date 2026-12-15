@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { AttachFiles, failureText } from "../Kira.ts"
+import { SHEET } from "../ui/uicontext/components/canvas/Color.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -98,7 +99,7 @@ export const PictureLook = Schema.Struct({
 })
 export type PictureLook = typeof PictureLook.Type
 
-/** What a picture is until its person says otherwise: white behind it, as ink is drawn for. */
+/** What a picture is until its person says otherwise: the board behind it, in the light. */
 export const PLAIN: PictureLook = { only: true, background: true, dark: false, scale: 2 }
 
 /**
@@ -110,12 +111,14 @@ export const drawingOf = (
 	shapes: ReadonlyArray<Shape>,
 	selection: ReadonlyArray<string>,
 	look: PictureLook,
+	/** what the board is drawn on, as its color in the light */
+	sheet: string = SHEET.light,
 ) => {
 	const out = sceneToSvg(
 		shapes,
 		{
 			sketch: true,
-			background: look.background ? "#FFFFFF" : null,
+			background: look.background ? sheet : null,
 			dark: look.dark,
 			padding: 24,
 		},

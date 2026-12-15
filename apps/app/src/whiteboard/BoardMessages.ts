@@ -18,6 +18,7 @@ import {
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { HeldFile } from "../kira/Messages.ts"
 import { Choices, SomeChoices } from "./Choices.ts"
+import { SheetName } from "./Sheets.ts"
 
 // What a whiteboard's editor hears, from its canvas, its bars and the work it sends out, and
 // what it says to the page that holds it.
@@ -112,6 +113,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	ClickedHelp: {},
 	/** a setting picked in the menu: what this person likes from now on */
 	Chose: { more: SomeChoices },
+	/** what the board is drawn on, for everyone, picked in the main menu */
+	PickedBackground: { background: SheetName },
 	/** S or G: the stroke's colors, or the background's, open or close */
 	PressedPaletteKey: { opens: Schema.Literals(["stroke", "background"]) },
 	PickedStyle: { pick: LookPick, group: Schema.optional(Schema.String) },

@@ -4,7 +4,7 @@ import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { SHAPE_BYTES, SHAPES, STEPS_KEPT } from "../src/Whiteboards.ts"
-import type { Shape, WhiteboardChange } from "../src/Whiteboards.ts"
+import type { Background, Shape, WhiteboardChange } from "../src/Whiteboards.ts"
 import { memory } from "./sqlite.ts"
 
 // A whiteboard on a real board: a row of docs with shapes for a body.
@@ -624,6 +624,31 @@ describe("a whiteboard", () => {
 			/^CannotUndo: That step changed too much to be kept for undoing: more than 2 MB of shapes/u,
 		)
 		assert.deepStrictEqual(ids(made), ["a"])
+	})
+
+	it("keeps what it is drawn on as a step: read by everyone, and undone from history", () => {
+		const made = board()
+		const paint = (background: Background | null, key: string) =>
+			made.whiteboards.change("w", [{ _tag: "Background", background }], ada(20), key)
+		made.whiteboards.change("w", [create(shape("a"))], ada(19), "draw")
+		const { mark } = made.whiteboards.read("w")
+		paint("blue", "blue")
+		const read = made.whiteboards.read("w", mark)
+		assert.deepStrictEqual([read.same, read.background, read.mark], [undefined, "blue", mark + 1])
+		paint("rose", "rose")
+		assert.deepStrictEqual(withoutLine(made.undo(lastStep(made), ada(21), "back")), {
+			type: "doc",
+			record: "w",
+			putBack: 1,
+			left: 0,
+		})
+		assert.strictEqual(made.whiteboards.read("w").background, "blue")
+		// drawing on it leaves it as it is, and null is the plain sheet, which is not said
+		made.whiteboards.change("w", [create(shape("b"))], ada(22), "more")
+		assert.strictEqual(made.whiteboards.read("w").background, "blue")
+		paint(null, "plain")
+		assert.notProperty(made.whiteboards.read("w"), "background")
+		assert.deepStrictEqual(ids(made), ["a", "b"])
 	})
 })
 

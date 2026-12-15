@@ -48,7 +48,14 @@ const NAME_LENGTH = 64
 export const Shape = Schema.Record(Schema.String, Schema.Json)
 export type Shape = typeof Shape.Type
 
-/** One change to a whiteboard's shapes. */
+/**
+ * What a whiteboard is drawn on, by name: each has a light color and a dark one, which the screen
+ * knows, so ink reads on it in both themes. A board that names none has the plain sheet.
+ */
+export const Background = Schema.Literals(["gray", "blue", "yellow", "rose"])
+export type Background = typeof Background.Type
+
+/** One change to a whiteboard: to its shapes, or to what they are drawn on. */
 export const WhiteboardChange = Schema.Union([
 	/** new shapes, on top of what their parent holds, in the order given */
 	Schema.TaggedStruct("Create", { shapes: Schema.Array(Shape) }),
@@ -64,6 +71,8 @@ export const WhiteboardChange = Schema.Union([
 		parent: Schema.NullOr(Schema.String),
 		before: Schema.NullOr(Schema.String),
 	}),
+	/** what the board is drawn on; null is the plain sheet */
+	Schema.TaggedStruct("Background", { background: Schema.NullOr(Background) }),
 ])
 export type WhiteboardChange = typeof WhiteboardChange.Type
 
@@ -74,6 +83,11 @@ export const WhiteboardRead = Schema.Struct({
 	mark: Schema.Int,
 	/** true when the reader holds this count already: no shapes are sent, and what it holds stands */
 	same: Schema.optionalKey(Schema.Boolean),
+	/**
+	 * what it is drawn on (`Background`), left out for the plain sheet. Any name is let through: an
+	 * open page older than a new one still reads the board, and draws it on the plain sheet
+	 */
+	background: Schema.optionalKey(Schema.String),
 })
 export type WhiteboardRead = typeof WhiteboardRead.Type
 
@@ -110,6 +124,12 @@ const Did = Schema.Union([
 		did: Schema.Literal("moved"),
 		parent: Schema.NullOr(Schema.String),
 		place: Schema.Int,
+	}),
+	// the board itself (its id is TOP), by what it was drawn on before
+	Schema.Struct({
+		id: Schema.String,
+		did: Schema.Literal("background"),
+		background: Schema.NullOr(Background),
 	}),
 ])
 type Did = typeof Did.Type
@@ -284,7 +304,11 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 					held.written.set(id, { ...shapeOf(held, id), parent: change.parent })
 				}
 			}
+			return
 		}
+		case "Background":
+			// not a shape's: the step keeps it on the whiteboard's own row
+			return
 	}
 }
 
@@ -306,6 +330,13 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 			"SELECT id, parent, place FROM whiteboard_shapes WHERE doc = ? ORDER BY place",
 			id,
 		)
+	const backgroundOf = (id: string): Background | null =>
+		rows(
+			sql,
+			Schema.Struct({ background: Schema.NullOr(Background) }),
+			"SELECT background FROM docs WHERE id = ?",
+			id,
+		)[0]?.background ?? null
 	const whiteboards = {
 		/**
 		 * A whiteboard's shapes in paint order, and the count of its steps. A reader that says
@@ -332,7 +363,12 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 					const shape = shapes.get(each)
 					return shape === undefined ? [] : [shape, ...under(each)]
 				})
-			return { shapes: under(TOP), mark: found.canvas }
+			const background = backgroundOf(id)
+			return {
+				shapes: under(TOP),
+				mark: found.canvas,
+				...(background !== null && { background }),
+			}
 		},
 
 		/** The ids of a shape and of everything inside it, however deep; none when it is not there. */
@@ -477,6 +513,9 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 				for (const did of dids) {
 					if (since.has(did.id)) {
 						left.add(did.id)
+					} else if (did.did === "background") {
+						changes.push({ _tag: "Background", background: did.background })
+						back.add(did.id)
 					} else if (did.did === "removed") {
 						if (here.has(did.id)) {
 							left.add(did.id)
@@ -644,6 +683,14 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 					parent: row.parent,
 					place: order.filter((other) => other.parent === row.parent).indexOf(row),
 				})
+			}
+		}
+		const painted = changes.findLast((change) => change._tag === "Background")
+		if (painted !== undefined) {
+			const background = backgroundOf(id)
+			if (painted.background !== background) {
+				dids.push({ id: TOP, did: "background", background })
+				sql.run("UPDATE docs SET background = ? WHERE id = ?", painted.background, id)
 			}
 		}
 		// only what differs is written: a step of many small patches touches few rows

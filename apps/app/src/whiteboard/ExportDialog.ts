@@ -63,6 +63,8 @@ export const ExportDialog = Html.component({
 	props: Schema.Struct({
 		shapes: Schema.Array(Shape),
 		selection: Schema.Array(Schema.String),
+		/** what the board is drawn on, as its color in the light; white when not said */
+		sheet: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		look: PictureLook,
@@ -73,27 +75,27 @@ export const ExportDialog = Html.component({
 	events: ExportEvents,
 }).make({
 	init: ($) => {
-		const drawing = drawingOf($.props.shapes, $.props.selection, PLAIN)
+		const drawing = drawingOf($.props.shapes, $.props.selection, PLAIN, $.props.sheet)
 		const first = $.set({ look: PLAIN, drawn: null })
 		return drawing === null ? first : first.run(Draw.make({ svg: drawing.svg }))
 	},
 	update: ($, message) =>
 		ExportMessage.match(message, {
 			Chose: ({ look }) => {
-				const drawing = drawingOf($.props.shapes, $.props.selection, look)
+				const drawing = drawingOf($.props.shapes, $.props.selection, look, $.props.sheet)
 				const next = $.evolve({ look })
 				return drawing === null ? next : next.run(Draw.make({ svg: drawing.svg }))
 			},
 			Drew: (drawn) => $.evolve({ drawn: { svg: drawn.svg, src: drawn.src } }),
 			Closed: () => $.emit(ExportEvents.Closed()),
 			Picked: ({ to }) => {
-				const drawing = drawingOf($.props.shapes, $.props.selection, $.model.look)
+				const drawing = drawingOf($.props.shapes, $.props.selection, $.model.look, $.props.sheet)
 				return drawing === null ? $.model : $.emit(ExportEvents.Picked({ to, ...drawing }))
 			},
 		}),
 	view: (h, model) => {
 		const { look } = model
-		const drawing = drawingOf(h.props.shapes, h.props.selection, look)
+		const drawing = drawingOf(h.props.shapes, h.props.selection, look, h.props.sheet)
 		const choice = (key: "only" | "background" | "dark", label: string) =>
 			Switch(h, {
 				key,

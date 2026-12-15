@@ -149,6 +149,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	/** the style new shapes take; design defaults when absent */
 	drawStyle: Schema.optional(DrawStyle),
 	background: Schema.optional(Schema.Literals(["dots", "plain"])),
+	/** a whiteboard's surface, as its color in the light: in the dark it is turned over as its ink is (`boardCss`) */
+	sheet: Schema.optional(Schema.String),
 	/**
 	 * Where the zoom goes on a narrow canvas: at the top (the default), or at the start just above
 	 * a bar of tools at the bottom, `above` pixels up, so nothing floats over the drawing's top

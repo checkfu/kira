@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
+import { SHEET } from "../ui/uicontext/components/canvas/Color.ts"
 import { layersHtml, layersJson } from "../ui/uicontext/components/canvas/Clipboard.ts"
 import { copyShapes } from "../ui/uicontext/components/canvas/Editor.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
@@ -18,12 +19,14 @@ export const forClipboard = (
 	shapes: ReadonlyArray<Shape>,
 	ids: ReadonlyArray<string>,
 	board: string,
+	/** what the board is drawn on, as its color in the light */
+	sheet: string = SHEET.light,
 ): { readonly html: string; readonly json: string } | null => {
 	const taken = copyShapes(shapes, ids).shapes.map((shape) => ({ ...shape, copiedFrom: board }))
 	if (taken.length === 0) {
 		return null
 	}
-	const picture = sceneToSvg(shapes, { sketch: true, background: "#FFFFFF", padding: 24 }, ids)
+	const picture = sceneToSvg(shapes, { sketch: true, background: sheet, padding: 24 }, ids)
 	return { html: layersHtml(taken, picture?.svg ?? null), json: layersJson(taken) }
 }
 

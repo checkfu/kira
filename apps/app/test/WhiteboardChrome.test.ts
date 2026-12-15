@@ -37,6 +37,7 @@ const labels = (more: Partial<Parameters<typeof mainParts>[0]>) =>
 		locked: false,
 		viewing: false,
 		zen: false,
+		background: null,
 		empty: false,
 		picked: false,
 		phone: false,

@@ -875,6 +875,7 @@ const dyn = stylex.create({
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates
 	place: (left: string, top: string, width: string, height: string) => ({ left, top, width, height }),
 	turn: (rotate: string) => ({ rotate }),
+	sheet: (backgroundColor: string) => ({ backgroundColor }),
 	look: (backgroundImage: string, outlineWidth: string, outlineStyle: "solid" | "dashed" | "dotted" | "none", outlineColor: string, outlineOffset: string, boxShadow: string, borderRadius: string, opacity: string, filter: string) =>
 		({ backgroundImage, outlineWidth, outlineStyle, outlineColor, outlineOffset, boxShadow, borderRadius, opacity, filter }),
 	type: (fontFamily: string, fontSize: string, fontWeight: string, lineHeight: string, letterSpacing: string, textAlign: "left" | "center" | "right", color: string) =>
@@ -1474,7 +1475,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			// pictures dropped and pasted become local previews the app stores
 			...(props.uploads === true && { "data-uploads": "" }),
 			...(props.sketch !== undefined && { "data-files": "" }),
-			...sx(styles.root, props.sketch === true && styles.sheet, model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
+			...sx(styles.root, props.sketch === true && styles.sheet, props.sheet !== undefined && dyn.sheet(boardCss(props.sheet)), model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
 		}).onMount(Track()).children(
 			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && props.follow.w === undefined && styles.following, dyn.plane(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`, String(camera.zoom)))).children(
 				top.filter((s) => intersects(boundsOf(live, s), { x: view.x - 200 / camera.zoom, y: view.y - 200 / camera.zoom, w: view.w + 400 / camera.zoom, h: view.h + 400 / camera.zoom }) || preview.has(s.id))
@@ -1804,7 +1805,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						spellcheck: "false",
 						rows: "1",
 						...sx(
-							styles.editor, s.kind === "sticky" && styles.editorSticky, fitted && s.textBox === "hug" && styles.editorHug, conn && styles.editorLabel, conn && props.sketch !== undefined && styles.editorLabelSheet,
+							styles.editor, s.kind === "sticky" && styles.editorSticky, fitted && s.textBox === "hug" && styles.editorHug, conn && styles.editorLabel, conn && props.sketch !== undefined && styles.editorLabelSheet, conn && props.sheet !== undefined && dyn.sheet(boardCss(props.sheet)),
 							dyn.place("0px", "0px", px(box0.w), px(box0.h)),
 							dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px) scale(${camera.zoom})`),
 							dyn.type(`${font.family}, Inter, ui-sans-serif, system-ui, sans-serif`, px(font.size), String(font.weight), String(font.lineHeight), px(font.letterSpacing), s.kind === "sticky" || conn ? "center" : font.align, textColor),

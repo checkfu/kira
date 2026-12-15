@@ -61,6 +61,8 @@ export const LookAsked = Schema.Union([
 	/** a PNG of a whiteboard: all its shapes as they are kept, and which to draw, none for all */
 	Schema.TaggedStruct("Board", {
 		shapes: Schema.Array(Schema.Json),
+		/** what it is drawn on, by name (Whiteboards.ts Background); left out for the plain sheet */
+		background: Schema.optionalKey(Schema.String),
 		ids: Schema.Array(Schema.String),
 		scale: LookScale,
 	}),

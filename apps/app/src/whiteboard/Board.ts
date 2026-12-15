@@ -97,6 +97,7 @@ import { ExportDialog } from "./ExportDialog.ts"
 import { MainMenu } from "./MainMenu.ts"
 import { ReadClipboard } from "./ReadClipboard.ts"
 import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
+import { named, SheetName, sheetOf } from "./Sheets.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
 import { withTool } from "./Tools.ts"
 import { Welcome } from "./Welcome.ts"
@@ -282,6 +283,8 @@ export const Board = Html.component({
 		/** the board's scene, bottom to top, and the count it was read at */
 		shapes: Schema.Array(Shape),
 		mark: Schema.Finite,
+		/** what the board is drawn on, by name; the plain sheet when left out */
+		background: Schema.optional(Schema.String),
 		/** changes of this person's are on their way: the board's scene waits for them */
 		sending: Schema.Boolean,
 		/** how many of this person's steps the board has refused: a new one takes its scene again */
@@ -323,6 +326,8 @@ export const Board = Html.component({
 		clipboard: CanvasClipboard,
 		/** the board's count this scene was last taken from */
 		mark: Schema.Finite,
+		/** what the board is drawn on, by name; a name this page doesn't know is kept as none */
+		background: SheetName,
 		/** the picture the image tool is about to place, at its own size */
 		picture: Picture,
 		/** the look copied with Mod+Alt+C, as the panel's picks that give it: Mod+Alt+V puts it on */
@@ -363,6 +368,7 @@ export const Board = Html.component({
 		screen: Screen.Wide(),
 		clipboard: { shapes: [], pastes: 0 },
 		mark: props.mark,
+		background: named(props.background),
 		picture: Picture.None(),
 		menu: contextMenuClosed,
 		asked: { stroke: 0, background: 0 },
@@ -451,7 +457,7 @@ export const Board = Html.component({
 		}
 		// what was just copied, on the system clipboard as well
 		const out = (next: ReturnType<typeof stepped>, ids: ReadonlyArray<string>) => {
-			const copy = forClipboard(m.canvas.shapes, ids, $.props.id)
+			const copy = forClipboard(m.canvas.shapes, ids, $.props.id, sheetOf(m.background))
 			return copy === null ? next : next.run(KeepCopy.make(copy).pipe(Command.asNoop))
 		}
 		// what this person likes, for this board and their next ones
@@ -466,6 +472,7 @@ export const Board = Html.component({
 			const theirs = taken($.props.shapes)
 			return $.evolve({
 				mark: $.props.mark,
+				background: named($.props.background),
 				canvas: {
 					...m.canvas,
 					history: carriedOver(m.canvas.history, settled(m.canvas.shapes), theirs, alike),
@@ -478,7 +485,7 @@ export const Board = Html.component({
 		return BoardMessage.match(message, {
 			// what is picked, or the whole board when nothing is
 			ClickedPicture: ({ way }) => {
-				const drawing = drawingOf(m.canvas.shapes, m.canvas.selection, PLAIN)
+				const drawing = drawingOf(m.canvas.shapes, m.canvas.selection, PLAIN, sheetOf(m.background))
 				return drawing === null
 					? m
 					: $.set(m).run(
@@ -716,6 +723,13 @@ export const Board = Html.component({
 					: m,
 			ReadChoices: ({ choices }) => $.evolve({ choices }),
 			Chose: ({ more }) => chose(more),
+			// the board's own, so everyone's: sent as a step, and shown here at once
+			PickedBackground: ({ background }) =>
+				still || background === m.background
+					? m
+					: $.evolve({ background }).emit(
+							BoardEvents.Changed({ changes: [{ _tag: "Background", background }] }),
+						),
 			ToggledMode: ({ mode }) =>
 				mode === "zen"
 					? $.evolve({ zen: !m.zen })
@@ -899,6 +913,7 @@ export const Board = Html.component({
 										reportPointer: true,
 										drawStyle: m.style,
 										sketch: true,
+										sheet: sheetOf(m.background),
 										background: m.choices.grid ? "dots" : "plain",
 										marquee: m.choices.marquee,
 										hints: m.choices.hints && !m.zen,
@@ -943,6 +958,7 @@ export const Board = Html.component({
 							locked,
 							viewing: h.props.locked ? null : m.viewing,
 							zen: m.zen,
+							background: m.background,
 							empty: m.canvas.shapes.length === 0,
 							picked: !locked && m.canvas.selection.length > 0,
 							phone,
@@ -967,7 +983,11 @@ export const Board = Html.component({
 				m.exporting &&
 					ExportDialog(h, {
 						key: "export",
-						props: { shapes: m.canvas.shapes, selection: m.canvas.selection },
+						props: {
+							shapes: m.canvas.shapes,
+							selection: m.canvas.selection,
+							sheet: sheetOf(m.background),
+						},
 						onEmit: (event) =>
 							event._tag === "Closed"
 								? BoardMessage.ClosedExport()
