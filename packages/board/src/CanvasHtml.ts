@@ -999,10 +999,11 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 				styles.set("white-space", "pre-wrap")
 			}
 			const textStyle = element.attrs.get("data-text-style") ?? ""
+			// a text is named only by a name it was given: one named by its tag is listed by its words
 			return [
 				{
 					kind: "text",
-					name,
+					name: (element.attrs.get("data-name") ?? "").slice(0, NAME_LIMIT),
 					...cutTo(text.rich, CONTENT_LIMIT),
 					styles,
 					inside: [],
