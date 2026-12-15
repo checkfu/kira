@@ -145,9 +145,22 @@ const styles = stylex.create({
 })
 
 /**
- * Enter on a search that names no choice adds it: the menu highlights its first match as the search
- * changes, before the new-choice row is drawn, so with nothing highlighted Enter presses that row.
+ * Enter on a search takes what it found when nothing is highlighted. The menu highlights its first
+ * match as the search changes, from the rows it holds then: a row the new search draws (the
+ * new-choice row, or "Title contains ..." in a filter's menu) is not among them, so with nothing
+ * highlighted Enter presses the new-choice row, or else the first choice the search leaves.
  */
+export const rowEnterPresses = <Row>(
+	popup: { readonly querySelector: (selector: string) => Row | null },
+	typed: boolean,
+): Row | null => {
+	if (popup.querySelector("[data-menu-item][data-highlighted]") !== null) return null
+	return (
+		popup.querySelector("[data-new-choice]") ??
+		(typed ? popup.querySelector('[data-menu-item]:not([aria-disabled="true"])') : null)
+	)
+}
+
 export const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream("ChoicePicker.EnterAddsChoice", {}, (node: HTMLElement) =>
 	Stream.callback<never>(() =>
 		Effect.acquireRelease(
@@ -155,8 +168,8 @@ export const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream("ChoicePicker.En
 				const keydown = (event: KeyboardEvent) => {
 					if (event.key !== "Enter" || event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
 					const popup = node.parentElement
-					if (popup === null || popup.querySelector("[data-menu-item][data-highlighted]") !== null) return
-					const row = popup.querySelector<HTMLElement>("[data-new-choice]")
+					if (popup === null) return
+					const row = rowEnterPresses<HTMLElement>(popup, (node.querySelector("input")?.value ?? "").trim() !== "")
 					if (row === null) return
 					event.preventDefault()
 					row.click()
