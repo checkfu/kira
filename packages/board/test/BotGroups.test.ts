@@ -4,6 +4,7 @@ import type { DoorCall } from "../src/Door.ts"
 import { makeBoard } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
 import { framing, passedWords, targetOf } from "../src/BotGroups.ts"
+import type { GroupSend } from "../src/BotGroups.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -48,6 +49,13 @@ const board = () => {
 		)
 	}
 	return made
+}
+/** What was said and goes at once: a test that means it to wait reads the answer itself. */
+const atOnce = (send: GroupSend) => {
+	if (send._tag === "Waits") {
+		throw new Error("it waits")
+	}
+	return send
 }
 const group = (b: ReturnType<typeof board>) =>
 	b.botGroups.create({ id: GROUP, title: "Planning", bots: [MAX, SAM] }, person(ADA, 4), "g1")
@@ -139,7 +147,7 @@ describe("writing to a group", () => {
 		const b = board()
 		group(b)
 		// no one named: the lead gets it, in a chat made for it
-		const first = b.botGroups.say(GROUP, "Plan the week", person(ADA, 10))
+		const first = atOnce(b.botGroups.say(GROUP, "Plan the week", person(ADA, 10)))
 		assert.deepStrictEqual([first._tag, first.bot, first.text], ["Start", MAX, "Plan the week"])
 		const chat = b.hosted.chat(first.chat)
 		assert.strictEqual(chat?.bot, MAX)
@@ -163,7 +171,7 @@ describe("writing to a group", () => {
 	it("goes to the bot chosen on the page whatever the words name, and refuses one outside the group", () => {
 		const b = board()
 		group(b)
-		const sent = b.botGroups.say(GROUP, `@${MAX} hello`, person(ADA, 10), SAM)
+		const sent = atOnce(b.botGroups.say(GROUP, `@${MAX} hello`, person(ADA, 10), SAM))
 		assert.deepStrictEqual([sent._tag, sent.bot], ["Start", SAM])
 		refused("BadInput", () => b.botGroups.say(GROUP, "hi", person(ADA, 11), ZOE))
 	})
@@ -171,7 +179,7 @@ describe("writing to a group", () => {
 	it("sends to the bot named with @, in its own chat, and to another's chat nothing", () => {
 		const b = board()
 		group(b)
-		const sent = b.botGroups.say(GROUP, `@${SAM} what do you think?`, person(ADA, 10))
+		const sent = atOnce(b.botGroups.say(GROUP, `@${SAM} what do you think?`, person(ADA, 10)))
 		assert.deepStrictEqual([sent._tag, sent.bot], ["Start", SAM])
 		assert.strictEqual(b.botGroups.get(GROUP)?.members.find((m) => m.bot === MAX)?.chat, null)
 		assert.strictEqual(b.botGroups.get(GROUP)?.members.find((m) => m.bot === SAM)?.chat, sent.chat)
@@ -179,36 +187,91 @@ describe("writing to a group", () => {
 		assert.strictEqual(targetOf(`@${ZOE} hi`, [{ bot: MAX }, { bot: SAM }], MAX), MAX)
 	})
 
-	it("is refused while a bot is still answering, and names which; nothing waits", () => {
+	/** Max has its chat in the group and is at work on the first message. */
+	const atWork = () => {
 		const b = board()
 		group(b)
-		const first = b.botGroups.say(GROUP, "Plan the week", person(ADA, 10))
-		// its chat has not begun on the host: it is still starting
-		refused("Unavailable", () => b.botGroups.say(GROUP, `@${SAM} and you?`, person(ADA, 11)))
-		b.hosted.attach(first.chat, "run_1", 12)
-		// working
-		refused("Unavailable", () => b.botGroups.say(GROUP, `@${SAM} and you?`, person(ADA, 13)))
-		// waiting for its person's yes also holds the turn
-		b.hosted.stood(first.chat, "waiting", 14)
-		refused("Unavailable", () => b.botGroups.say(GROUP, "again", person(ADA, 15)))
-		// at rest: the next may go, to the same bot's chat as a message to send
-		b.hosted.stood(first.chat, "idle", 16)
-		const next = b.botGroups.say(GROUP, `@${SAM} and you?`, person(ADA, 17))
-		assert.deepStrictEqual([next._tag, next.bot], ["Start", SAM])
-		const again = (() => {
-			b.hosted.attach(next.chat, "run_2", 18)
-			b.hosted.stood(next.chat, "idle", 19)
-			return b.botGroups.say(GROUP, "Back to you", person(ADA, 20))
-		})()
-		assert.deepStrictEqual([again._tag, again.chat], ["Send", first.chat])
-		// the server marks a chat it sent to as working: the refusal's words then name who answers
-		b.hosted.stood(again.chat, "working", 20)
-		try {
-			b.botGroups.say(GROUP, "x", person(ADA, 21))
-			assert.fail("expected a refusal")
-		} catch (error) {
-			assert.include(isRefused(error) ? error.message : "", "Max is still answering")
+		const first = atOnce(b.botGroups.say(GROUP, "Plan the week", person(ADA, 10)))
+		assert.strictEqual(first._tag, "Start")
+		const chat = b.botGroups.get(GROUP)?.members[0]?.chat ?? ""
+		b.hosted.attach(chat, "run_1", 12)
+		return { b, chat }
+	}
+	const waiting = (b: ReturnType<typeof board>) =>
+		b.botGroups.view(GROUP, person(ADA, 99)).waiting.map((each) => [each.bot, each.text])
+
+	it("waits its turn while a bot is starting, answering or resting on its person, and goes once all rest", () => {
+		const { b, chat } = atWork()
+		assert.strictEqual(b.botGroups.say(GROUP, `@${SAM} and you?`, person(ADA, 13))._tag, "Waits")
+		b.hosted.stood(chat, "waiting", 14)
+		assert.strictEqual(b.botGroups.say(GROUP, "again", person(ADA, 15))._tag, "Waits")
+		assert.deepStrictEqual(waiting(b), [
+			[SAM, `@${SAM} and you?`],
+			[MAX, "again"],
+		])
+		// what waits is not yet said
+		assert.strictEqual(b.botGroups.turns(GROUP).length, 1)
+		assert.deepStrictEqual(b.botGroups.ready(16), [])
+		b.hosted.stood(chat, "idle", 17)
+		// the oldest goes first, and one at a time: the next waits for its answer
+		assert.deepStrictEqual(b.botGroups.ready(18), [GROUP])
+		const sent = b.botGroups.claim(GROUP, 18)
+		assert.deepStrictEqual([sent?._tag, sent?.bot, sent?.text], ["Start", SAM, `@${SAM} and you?`])
+		assert.deepStrictEqual(b.botGroups.ready(19), [])
+		assert.deepStrictEqual(waiting(b), [[MAX, "again"]])
+		const two = b.botGroups.get(GROUP)?.members[1]?.chat ?? ""
+		b.hosted.attach(two, "run_2", 20)
+		b.hosted.stood(two, "idle", 21)
+		// one written now stands behind the one that waits, though nobody is answering
+		assert.strictEqual(b.botGroups.say(GROUP, "third", person(ADA, 22))._tag, "Waits")
+		const next = b.botGroups.claim(GROUP, 23)
+		assert.deepStrictEqual([next?._tag, next?.bot, next?.text], ["Send", MAX, "again"])
+	})
+
+	it("is sent under one name until it is known to have gone, and waits again when it was turned away", () => {
+		const { b, chat } = atWork()
+		b.botGroups.say(GROUP, "again", person(ADA, 13))
+		b.hosted.stood(chat, "idle", 17)
+		const one = b.botGroups.claim(GROUP, 18)
+		const same = b.botGroups.claim(GROUP, 19)
+		assert.strictEqual(one?._tag === "Send" ? one.once : "", `kira-group-${GROUP}-3`)
+		assert.deepStrictEqual(same, one)
+		// on its way, it can't be taken back; turned away, it can
+		refused("NotFound", () => b.botGroups.takeBack(GROUP, 3, person(ADA, 20)))
+		b.botGroups.turnedAway(GROUP, 3)
+		assert.strictEqual(b.botGroups.takeBack(GROUP, 3, person(ADA, 21)), "again")
+		assert.deepStrictEqual(waiting(b), [])
+		b.botGroups.say(GROUP, "once more", person(ADA, 22))
+		assert.strictEqual(b.botGroups.turns(GROUP).length, 2)
+	})
+
+	it("becomes a turn when it has gone, at the time it went", () => {
+		const { b, chat } = atWork()
+		b.botGroups.say(GROUP, "again", person(ADA, 13))
+		b.hosted.stood(chat, "idle", 17)
+		b.botGroups.claim(GROUP, 18)
+		b.botGroups.gone(GROUP, 3)
+		assert.deepStrictEqual(b.botGroups.turns(GROUP).at(-1), {
+			_tag: "Said",
+			seq: 3,
+			bot: MAX,
+			text: "again",
+			at: 18,
+		})
+		assert.deepStrictEqual(waiting(b), [])
+	})
+
+	it("holds eight at most, its person's alone to take back, and none while its bot can't answer", () => {
+		const { b, chat } = atWork()
+		for (let n = 0; n < 8; n += 1) {
+			b.botGroups.say(GROUP, `message ${n}`, person(ADA, 13))
 		}
+		refused("TooMany", () => b.botGroups.say(GROUP, "one more", person(ADA, 14)))
+		refused("NotFound", () => b.botGroups.takeBack(GROUP, 2, person(BOB, 15)))
+		b.hosted.stood(chat, "idle", 17)
+		b.hosted.failed(MAX, "the host refused", 18)
+		assert.deepStrictEqual(b.botGroups.ready(19), [])
+		assert.isUndefined(b.botGroups.claim(GROUP, 19))
 	})
 
 	it("is refused for an empty or too long message, another person's group, and a group put away", () => {
@@ -234,10 +297,10 @@ describe("a bot passing the turn", () => {
 	const spoken = () => {
 		const b = board()
 		group(b)
-		const one = b.botGroups.say(GROUP, "Plan the week", person(ADA, 10))
+		const one = atOnce(b.botGroups.say(GROUP, "Plan the week", person(ADA, 10)))
 		b.hosted.attach(one.chat, "run_1", 11)
 		b.hosted.stood(one.chat, "idle", 12)
-		const two = b.botGroups.say(GROUP, `@${SAM} your view?`, person(ADA, 13))
+		const two = atOnce(b.botGroups.say(GROUP, `@${SAM} your view?`, person(ADA, 13)))
 		b.hosted.attach(two.chat, "run_2", 14)
 		b.hosted.stood(two.chat, "idle", 15)
 		return { b, one, two }
@@ -270,7 +333,9 @@ describe("a bot passing the turn", () => {
 			"Sam knows the budget",
 			actorOf(ADA, MAX, "mcp", 16),
 		)
-		const sent = b.botGroups.take(GROUP, seq, "Draft: Monday is for planning.", person(ADA, 17))
+		const sent = atOnce(
+			b.botGroups.take(GROUP, seq, "Draft: Monday is for planning.", person(ADA, 17)),
+		)
 		assert.deepStrictEqual([sent._tag, sent.bot, sent.chat], ["Send", SAM, two.chat])
 		assert.include(sent.text, "on Max's suggestion")
 		assert.include(sent.text, "Sam knows the budget")
@@ -357,7 +422,7 @@ describe("a bot's suggestion, through the door", () => {
 	it("is a Handoff given a group: it waits for the person, trusted or not, and says so", () => {
 		const b = board()
 		b.botGroups.create({ id: GROUP, title: "Planning", bots: [MAX, SAM] }, person(ADA, 4), "g1")
-		const one = b.botGroups.say(GROUP, "Plan", person(ADA, 10))
+		const one = atOnce(b.botGroups.say(GROUP, "Plan", person(ADA, 10)))
 		b.hosted.attach(one.chat, "run_1", 11)
 		b.hosted.stood(one.chat, "idle", 12)
 		const call = (by: string): DoorCall => ({

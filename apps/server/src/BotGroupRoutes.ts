@@ -31,11 +31,13 @@ import { orNotOurs, partsOf } from "./RouteCalls.ts"
  *   GET  /api/bots/groups/:id                   the group, its bots' standing, and its turns
  *   PUT  /api/bots/groups/:id                   { field, was, to, key } renames, changes the lead, puts away
  *   POST /api/bots/groups/:id/messages          { text }: to the bot it names with @, else the lead
+ *   DELETE /api/bots/groups/:id/waiting/:seq    takes back a message that still waits: { text }
  *   POST /api/bots/groups/:id/passes/:seq/take  says yes to a bot's suggestion: sends it
  *   POST /api/bots/groups/:id/passes/:seq/decline  says no: nothing is sent
  *
- * A message is refused while a bot of the group is answering: one speaks at a time, and nothing
- * waits. A bot's answer never starts another bot: only a person's message, or their yes, does.
+ * A message written while a bot of the group is answering waits its turn (GroupClock.ts): one
+ * speaks at a time. A bot's answer never starts another bot: only a person's message, or their
+ * yes, does.
  */
 
 type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "message" | "latest">
@@ -43,12 +45,12 @@ type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "message" | 
 const GROUPS = "/api/bots/groups"
 /** What the parts of a group route's path must look like: one that does not is not this file's. */
 const GroupName = Schema.String.check(Schema.isPattern(/^group_[0-9a-z]{8,64}$/u))
-const PassNumber = Schema.NumberFromString.check(
+const TurnNumber = Schema.NumberFromString.check(
 	Schema.isInt(),
 	Schema.isBetween({ minimum: 0, maximum: 999_999_999 }),
 )
 const OfGroup = Schema.Struct({ id: GroupName })
-const OfPass = Schema.Struct({ id: GroupName, seq: PassNumber })
+const OfTurn = Schema.Struct({ id: GroupName, seq: TurnNumber })
 
 const Said = Schema.Struct({
 	text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)),
@@ -112,7 +114,8 @@ export const makeBotGroupRoutes = (
 	/** Does what a kept message asks of the host: a new chat is started by the server's tending; a chat that has begun is written to now. */
 	const deliver = (sent: GroupSend) =>
 		Effect.gen(function* () {
-			if (sent._tag === "Start") {
+			// one that waits is sent by the group's clock, once its bots are at rest
+			if (sent._tag !== "Send") {
 				yield* told
 				return
 			}
@@ -199,6 +202,12 @@ export const makeBotGroupRoutes = (
 			yield* deliver(sent)
 			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
 		})
+	const takeBack = (id: string, seq: number): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const text = yield* askBoard(() => board.botGroups.takeBack(id, seq, actor))
+			return shown({ text })
+		})
 	const decline = (id: string, seq: number): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
@@ -226,8 +235,8 @@ export const makeBotGroupRoutes = (
 		)
 	const ofGroup = (answer: (id: string) => Answer) =>
 		partsOf(OfGroup).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
-	const ofPass = (answer: (id: string, seq: number) => Answer) =>
-		partsOf(OfPass).pipe(Effect.flatMap(({ id, seq }) => answering(answer(id, seq))))
+	const ofTurn = (answer: (id: string, seq: number) => Answer) =>
+		partsOf(OfTurn).pipe(Effect.flatMap(({ id, seq }) => answering(answer(id, seq))))
 
 	const groupsGroup = HttpApiBuilder.group(GroupApi, "groups", (handlers) =>
 		handlers
@@ -248,8 +257,9 @@ export const makeBotGroupRoutes = (
 			Layer.provide(HttpServer.layerServices),
 		),
 		HttpRouter.add("POST", GROUPS, answering(make)),
-		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/take`, ofPass(take)),
-		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/decline`, ofPass(decline)),
+		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/take`, ofTurn(take)),
+		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/decline`, ofTurn(decline)),
+		HttpRouter.add("DELETE", `${GROUPS}/:id/waiting/:seq`, ofTurn(takeBack)),
 		HttpRouter.add("POST", `${GROUPS}/:id/messages`, ofGroup(say)),
 		HttpRouter.add("PUT", `${GROUPS}/:id`, ofGroup(edit)),
 	)

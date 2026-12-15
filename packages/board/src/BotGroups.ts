@@ -1,6 +1,7 @@
+import { WAITING_MOST } from "./CodeWaiting.ts"
 import { cantBeginWords } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { BOT_MESSAGE_MOST } from "./HostedBots.ts"
@@ -12,14 +13,15 @@ import { keepWith, noteOf } from "./SentWith.ts"
 import type { KnownNote } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
+import { person } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 // A group conversation: two to six of a person's own bots, talked to from one page. Each bot talks
 // in a chat of its own (one conversation of the person's with that bot, made on its first turn), so
 // its memory, files, key and limits stay its own; the group is only the order of what the person
 // said and to whom. A message goes to the bot it names with @, or to the lead; the others never see
-// it. One bot speaks at a time: a message is refused while any member is still answering, and
-// nothing waits in a queue. A bot's answer never starts another bot: a bot may suggest the turn
+// it. One bot speaks at a time: a message written while any member is still answering waits its
+// turn, and goes once all are at rest. A bot's answer never starts another bot: a bot may suggest the turn
 // pass to another (a `Pass`), which does nothing until the person takes it, and what is sent then is
 // marked as words from another bot, never as the person's own.
 
@@ -28,6 +30,8 @@ export const GROUP_MEMBERS_LEAST = 2
 export const GROUP_MEMBERS_MOST = 6
 /** How many live groups one person keeps. */
 export const GROUPS_A_PERSON = 20
+/** How many messages may wait in one group for its bots to finish: as many as one chat holds. */
+export const GROUP_WAITING_MOST = WAITING_MOST
 /** How many suggestions may wait for a yes in one group. */
 export const PASSES_WAITING_MOST = 6
 export const GROUP_TITLE_MOST = 80
@@ -137,16 +141,40 @@ export const GroupListed = Schema.Struct({
 })
 export type GroupListed = typeof GroupListed.Type
 
+/** A message that waits for the group's bots to finish, and whether it is on its way to its bot now. */
+export const GroupWaiting = Schema.Struct({
+	seq: Schema.Int,
+	bot: BotId,
+	text: Schema.String,
+	at: Schema.Int,
+	sending: Schema.Boolean,
+})
+export type GroupWaiting = typeof GroupWaiting.Type
+
 /** A group whole, for its page: the bots, what was said and suggested in order, and who is answering. */
 export const GroupView = Schema.Struct({
 	...GroupListed.fields,
 	archived: Schema.Boolean,
 	turns: Schema.Array(GroupTurn),
+	/** what waits for its bots to finish, in the order it goes */
+	waiting: Schema.Array(GroupWaiting).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type GroupView = typeof GroupView.Type
 
-/** What the server is to do after a message was kept: start the bot's chat, or send to the one it has. */
+/** A message that waited, now to go: which turn it is, and the name it is sent under, so it arrives once. */
+export type GroupClaimed =
+	| Extract<GroupSend, { readonly _tag: "Start" }>
+	| (Extract<GroupSend, { readonly _tag: "Send" }> & {
+			readonly seq: number
+			readonly once: string
+	  })
+
+/**
+ * What the server is to do after a message was kept: start the bot's chat, send to the one it has,
+ * or nothing yet, for one that waits its turn.
+ */
 export type GroupSend =
+	| { readonly _tag: "Waits" }
 	| { readonly _tag: "Start"; readonly chat: string; readonly bot: string; readonly text: string }
 	| {
 			readonly _tag: "Send"
@@ -215,7 +243,8 @@ const TurnRow = Schema.Struct({
 	bot: Schema.String,
 	fromBot: Schema.NullOr(Schema.String),
 	text: Schema.String,
-	state: Schema.Literals(["sent", "offered", "taken", "declined"]),
+	// a message waits its turn, is on its way to its bot, and then is sent; a suggestion is the rest
+	state: Schema.Literals(["waiting", "sending", "sent", "offered", "taken", "declined"]),
 	at: Schema.Int,
 })
 const COLUMNS =
@@ -349,6 +378,74 @@ export const makeBotGroups = (
 		return busy
 	}
 
+	/** What waits in a group, in the order it goes: one on its way before the others. */
+	const waitingIn = (id: string): ReadonlyArray<GroupWaiting> =>
+		rows(
+			sql,
+			TurnRow,
+			`SELECT ${TURN_COLUMNS} FROM bot_group_turns
+			WHERE grp = ? AND kind = 'said' AND state IN ('waiting', 'sending')
+			ORDER BY state = 'sending' DESC, seq`,
+			id,
+		).map(({ seq, bot, text, at, state }) => ({ seq, bot, text, at, sending: state === "sending" }))
+
+	/** Why a bot of the group can't be written to now; null when it can. */
+	const cantAnswer = ({ bot, chat }: GroupMember, reader: string, at: number): string | null => {
+		const target = hosted.get(bot)
+		if (target === undefined || target.state !== "ready" || target.paused) {
+			return `${hostedName(bot)} isn't ready to answer just now.`
+		}
+		// at its monthly limit it would take the words and never answer: nothing is kept
+		const limit = atLimit(bot, reader, at)
+		if (limit !== null) {
+			return cantBeginWords(limit)
+		}
+		const begun = chat === null ? undefined : hosted.chat(chat)
+		return begun !== undefined && begun.run === null && begun.failure !== null
+			? `${hostedName(bot)}'s conversation here could not start: ${begun.failure}`
+			: null
+	}
+
+	/** The message of a group that goes next: one on its way already, else the oldest whose bot can answer. */
+	const nextOf = (group: BotGroup, at: number): GroupWaiting | undefined =>
+		speaking(group.id) === undefined
+			? waitingIn(group.id).find((each) => {
+					const member = group.members.find(({ bot }) => bot === each.bot)
+					return member !== undefined && cantAnswer(member, group.person, at) === null
+				})
+			: undefined
+
+	/**
+	 * Writes to a bot's chat in the group: one it has is sent to, and one it has not is made, with
+	 * what Kira tells it of the group in a message of its own before these words.
+	 */
+	const toChat = (
+		group: BotGroup,
+		member: GroupMember,
+		text: string,
+		note: KnownNote | null,
+		actor: Actor,
+	): Exclude<GroupSend, { readonly _tag: "Waits" }> => {
+		const { bot } = member
+		const existing = member.chat === null ? undefined : hosted.chat(member.chat)
+		if (existing !== undefined) {
+			return { _tag: "Send", chat: existing.id, bot, text, note }
+		}
+		const chat = chatIdOf(group.id, member.position)
+		hosted.startChat({ id: chat, bot, text }, actor)
+		keepWith(sql, chat, {
+			about: framing(
+				group,
+				hostedName(bot),
+				group.members.map((each) => hostedName(each.bot)),
+			),
+			...(note === null ? {} : { kira: note }),
+		})
+		sql.run("UPDATE code_sessions SET grp = ? WHERE id = ?", group.id, chat)
+		sql.run("UPDATE bot_group_members SET chat = ? WHERE grp = ? AND bot = ?", chat, group.id, bot)
+		return { _tag: "Start", chat, bot, text }
+	}
+
 	/** Keeps a message for a bot of the group, and says what is to be done to deliver it. */
 	const keep = (
 		group: BotGroup,
@@ -365,39 +462,24 @@ export const makeBotGroups = (
 		if (member === undefined) {
 			throw refusal("BadInput", "That bot is not in this group.")
 		}
+		const why = cantAnswer(member, actor.by, actor.at)
+		if (why !== null) {
+			throw refusal("Unavailable", why)
+		}
 		const busy = speaking(group.id)
-		if (busy !== undefined) {
+		const ahead = waitingIn(group.id).length
+		// a suggestion its person takes answers what was just said: it does not wait behind other words
+		if (turn.kind === "pass" && (busy !== undefined || ahead > 0)) {
 			throw refusal(
 				"Unavailable",
-				`${hostedName(busy.bot)} is still answering. Wait for it to finish, or stop it, and then write again.`,
+				busy === undefined
+					? "Messages are waiting to be sent in this group. Say yes again when they have gone."
+					: `${hostedName(busy.bot)} is still answering. Wait for it to finish, or stop it, and then say yes again.`,
 			)
 		}
-		const target = hosted.get(bot)
-		if (target === undefined || target.state !== "ready" || target.paused) {
-			throw refusal("Unavailable", `${hostedName(bot)} isn't ready to answer just now.`)
-		}
-		// at its monthly limit it would take the words and never answer: nothing is kept
-		const limit = atLimit(bot, actor.by, actor.at)
-		if (limit !== null) {
-			throw refusal("Unavailable", cantBeginWords(limit))
-		}
-		// set when the words are Kira's, for a suggestion its person took
-		const note =
-			turn.fromBot === null
-				? null
-				: noteOf("group-turn", `Asked to answer next, as ${hostedName(turn.fromBot)} suggested`)
-		let chat = member.chat
-		const existing = chat === null ? undefined : hosted.chat(chat)
-		if (
-			chat !== null &&
-			existing !== undefined &&
-			existing.run === null &&
-			existing.failure !== null
-		) {
-			throw refusal(
-				"Unavailable",
-				`${hostedName(bot)}'s conversation here could not start: ${existing.failure}`,
-			)
+		const waits = busy !== undefined || ahead > 0
+		if (waits && ahead >= GROUP_WAITING_MOST) {
+			throw refusal("TooMany", `${GROUP_WAITING_MOST} messages are waiting already: they go first.`)
 		}
 		sql.run(
 			"INSERT INTO bot_group_turns (grp, seq, kind, bot, from_bot, text, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -407,42 +489,25 @@ export const makeBotGroups = (
 			bot,
 			turn.fromBot,
 			text,
-			turn.state,
+			waits ? "waiting" : turn.state,
 			actor.at,
 		)
 		sql.run("UPDATE bot_groups SET updated_at = ? WHERE id = ?", actor.at, group.id)
-		if (existing === undefined) {
-			chat = chatIdOf(group.id, member.position)
-			const names = group.members.map((each) => hostedName(each.bot))
-			hosted.startChat(
-				{
-					id: chat,
-					bot,
+		return waits
+			? { _tag: "Waits" }
+			: toChat(
+					group,
+					member,
 					text,
-				},
-				actor,
-			)
-			// what Kira tells it of the group goes before the person's words, in a message of its own
-			keepWith(sql, chat, {
-				about: framing(group, hostedName(bot), names),
-				...(note === null ? {} : { kira: note }),
-			})
-			sql.run("UPDATE code_sessions SET grp = ? WHERE id = ?", group.id, chat)
-			sql.run(
-				"UPDATE bot_group_members SET chat = ? WHERE grp = ? AND bot = ?",
-				chat,
-				group.id,
-				bot,
-			)
-			return { _tag: "Start", chat, bot, text }
-		}
-		return {
-			_tag: "Send",
-			chat: existing.id,
-			bot,
-			text,
-			note,
-		}
+					// the words are Kira's, for a suggestion its person took
+					turn.fromBot === null
+						? null
+						: noteOf(
+								"group-turn",
+								`Asked to answer next, as ${hostedName(turn.fromBot)} suggested`,
+							),
+					actor,
+				)
 	}
 
 	const listed = (group: BotGroup): GroupListed => ({
@@ -474,7 +539,12 @@ export const makeBotGroups = (
 		/** A group of this person's as its page shows it. */
 		view: (id: string, actor: Actor): GroupView => {
 			const group = mine(id, actor)
-			return { ...listed(group), archived: group.archived, turns: turnsOf(id) }
+			return {
+				...listed(group),
+				archived: group.archived,
+				turns: turnsOf(id),
+				waiting: waitingIn(id),
+			}
 		},
 
 		/** This person's live groups, as a list shows them. */
@@ -591,8 +661,9 @@ export const makeBotGroups = (
 		},
 
 		/**
-		 * The person writes to the group: to the bot the words name with @, or to the lead. Refused
-		 * while a member is still answering; kept as a turn, and the server is told how to deliver it.
+		 * The person writes to the group: to the bot the words name with @, or to the lead. Kept as a
+		 * turn, and the server is told how to deliver it; while a member is still answering, or others
+		 * wait, it waits behind them.
 		 */
 		say: (id: string, text: string, actor: Actor, to?: string): GroupSend =>
 			sql.atomically(() => {
@@ -612,6 +683,79 @@ export const makeBotGroups = (
 					fromBot: null,
 					state: "sent",
 				})
+			}),
+
+		/** The groups whose bots are all at rest and hold a message that can go now. */
+		ready: (at: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				`SELECT DISTINCT g.id AS id FROM bot_group_turns t JOIN bot_groups g ON g.id = t.grp
+				WHERE t.kind = 'said' AND t.state IN ('waiting', 'sending') AND g.archived = 0 ORDER BY g.id`,
+			).flatMap(({ id }) => {
+				const group = read(id)
+				return group !== undefined && nextOf(group, at) !== undefined ? [id] : []
+			}),
+
+		/**
+		 * Takes the message that goes next, for the server to send. It takes its place in the order as
+		 * it goes, after what was said while it waited. One already on its way, whose end was never
+		 * heard, is answered again under the same name: the host takes a name once.
+		 */
+		claim: (id: string, at: number): GroupClaimed | undefined =>
+			sql.atomically(() => {
+				const group = read(id)
+				const next = group === undefined || group.archived ? undefined : nextOf(group, at)
+				const member = group?.members.find(({ bot }) => bot === next?.bot)
+				if (group === undefined || next === undefined || member === undefined) {
+					return undefined
+				}
+				const seq = next.sending ? next.seq : nextSeq(id)
+				const sent = toChat(group, member, next.text, null, person(group.person, at))
+				if (!next.sending) {
+					sql.run(
+						"UPDATE bot_group_turns SET seq = ?, at = ?, state = ? WHERE grp = ? AND seq = ?",
+						seq,
+						at,
+						sent._tag === "Start" ? "sent" : "sending",
+						id,
+						next.seq,
+					)
+				}
+				return sent._tag === "Start" ? sent : { ...sent, seq, once: `kira-group-${id}-${seq}` }
+			}),
+
+		/** A message claimed has reached its bot. */
+		gone: (id: string, seq: number): void => {
+			sql.run(
+				"UPDATE bot_group_turns SET state = 'sent' WHERE grp = ? AND seq = ? AND state = 'sending'",
+				id,
+				seq,
+			)
+		},
+
+		/**
+		 * The host answered that it did not take it: it waits again, and may be taken back. Others that
+		 * wait go before it, so one the host will not have holds nobody up.
+		 */
+		turnedAway: (id: string, seq: number): void => {
+			sql.run(
+				"UPDATE bot_group_turns SET state = 'waiting' WHERE grp = ? AND seq = ? AND state = 'sending'",
+				id,
+				seq,
+			)
+		},
+
+		/** The person takes back a message that still waits. Answers its words. */
+		takeBack: (id: string, seq: number, actor: Actor): string =>
+			sql.atomically(() => {
+				mine(id, actor)
+				const found = waitingIn(id).find((each) => each.seq === seq && !each.sending)
+				if (found === undefined) {
+					throw refusal("NotFound", "It isn't waiting any more: the bot has it.")
+				}
+				sql.run("DELETE FROM bot_group_turns WHERE grp = ? AND seq = ?", id, seq)
+				return found.text
 			}),
 
 		/**
