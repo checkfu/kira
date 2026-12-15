@@ -857,7 +857,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			if (id !== null && id !== undefined) {
 				// an archived design opens none, and one that is open has its keys already
 				if (!node.hasAttribute("data-archived") && text?.hasAttribute("contenteditable") !== true) {
-					ahead.asked()
+					ahead.asked(id)
 				}
 				offer(StageMessage.OpenedText({ layer: id, at: { x: event.clientX, y: event.clientY } }))
 			}
@@ -2017,7 +2017,7 @@ export const TypeWords = Mount.makeStream(
 			return Effect.acquireRelease(
 				Effect.sync(() => {
 					const waited = aheadOn(node)
-					const ahead = waited?.opened() ?? NOTHING_AHEAD
+					const ahead = waited?.opened(layer) ?? NOTHING_AHEAD
 					const stop = hearTyping(node, {
 						closed: (rich) => offer(StageMessage.ClosedText({ layer, ...rich })),
 						typed: (rich) => offer(StageMessage.TypedText({ layer, ...rich })),
@@ -2046,7 +2046,7 @@ export const TypeWords = Mount.makeStream(
 						leaveText(node)
 					}
 					return () => {
-						waited?.closed()
+						waited?.closed(layer)
 						stop()
 					}
 				}),
@@ -2394,6 +2394,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly archived?: boolean
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
+		/** how many clicks and double clicks for a text came to none: it gives the keys back (WordsAhead) */
+		readonly refused?: number | undefined
 		/** where that text was double-clicked, on the screen: its caret goes there */
 		readonly caretAt?: { readonly x: number; readonly y: number } | null
 		/**
@@ -2558,7 +2560,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			.ref(CanvasRef)
 			.attrs({
 				"data-armed": options.armed ?? undefined,
-				"data-writing": options.typing === null ? undefined : "",
+				"data-writing": options.typing ?? undefined,
+				"data-refused": options.refused === undefined ? undefined : String(options.refused),
 				"data-archived": options.archived === true ? "" : undefined,
 				"data-deep": options.deep === true ? "" : undefined,
 				"data-commenting": options.commenting === true ? "" : undefined,
