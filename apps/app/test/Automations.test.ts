@@ -943,13 +943,13 @@ describe("a new automation", () => {
 			const page = yield* HtmlPlay.make(TheNew, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
 			yield* pickStep(page, "Flow", "Wait")
-			yield* inStep(page, "Wait", page.type(HtmlLocator.label("Seconds to wait"), "soon"))
+			yield* inStep(page, "Wait", page.type(HtmlLocator.label("How long to wait"), "soon"))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page
 				.expect(
 					Locator.inside(
 						HtmlLocator.role("alert"),
-						Locator.text("Say how many seconds", { exact: false }),
+						Locator.text("Say how long it waits", { exact: false }),
 					),
 				)
 				.toExist()
@@ -2303,12 +2303,17 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.text("Runs every weekday at 9:00", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
 			yield* pickStep(page, "Flow", "Wait")
-			yield* inStep(page, "Wait", page.type(HtmlLocator.label("Seconds to wait"), "soon"))
+			yield* inStep(page, "Wait", page.type(HtmlLocator.label("How long to wait"), "soon"))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* page
-				.expect(Locator.text("At wait: Say how many seconds it waits", { exact: false }))
-				.toExist()
-			yield* inStep(page, "Wait", page.type(HtmlLocator.label("Seconds to wait"), "30"))
+			yield* page.expect(Locator.text("At wait: Say how long it waits", { exact: false })).toExist()
+			yield* inStep(
+				page,
+				"Wait",
+				Effect.gen(function* () {
+					yield* page.change(HtmlLocator.label("Unit of waiting"), "seconds")
+					yield* page.type(HtmlLocator.label("How long to wait"), "30")
+				}),
+			)
 			// what the builder says, as text, saves as it was
 			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
