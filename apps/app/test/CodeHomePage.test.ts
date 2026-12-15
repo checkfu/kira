@@ -168,12 +168,12 @@ describe("Code's home", () => {
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
 	})
 
-	it("offers no pictures with a session's first words: they go with its start, as text", async () => {
+	it("offers files with a session's first words on the agent service: they go ahead of its start", async () => {
 		const { layer } = world(undefined, ["sonnet"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
-			yield* page.expect(HtmlLocator.label("Attach files")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Attach files")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
