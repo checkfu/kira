@@ -50,9 +50,9 @@ describe("a file's menu", () => {
 	it("has Archive right after Rename in a design and in a whiteboard, whatever ways to save follow", async () => {
 		const design = await Effect.runPromise(rowsOf(menu("Design", "designs", 2)))
 		const board = await Effect.runPromise(rowsOf(menu("Board", "whiteboards", 4)))
-		assert.deepStrictEqual(design.slice(0, 2), ["Rename", "Archive"])
-		assert.deepStrictEqual(board.slice(0, 2), ["Rename", "Archive"])
-		assert.deepStrictEqual(design.slice(2), ["Save as 0", "Save as 1"])
-		assert.deepStrictEqual(board.slice(2), ["Save as 0", "Save as 1", "Save as 2", "Save as 3"])
+		assert.deepStrictEqual(design.slice(0, 3), ["Rename", "Archive", "Automate…"])
+		assert.deepStrictEqual(board.slice(0, 3), ["Rename", "Archive", "Automate…"])
+		assert.deepStrictEqual(design.slice(3), ["Save as 0", "Save as 1"])
+		assert.deepStrictEqual(board.slice(3), ["Save as 0", "Save as 1", "Save as 2", "Save as 3"])
 	})
 })

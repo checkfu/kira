@@ -7,7 +7,8 @@ import { LabelColor, LabelName } from "@kira/board/Labels"
 import type { Label } from "@kira/board/Labels"
 import { ALL_LABELS, CreateLabel, EditLabel, LabelsOf, nextLabelColor, settledAs } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { AUTOMATE, automateHref, withLabel } from "../AutomateLink.ts"
+import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
@@ -233,6 +234,10 @@ export const Labels = Html.component({
 								}),
 							}),
 						),
+					!label.archived &&
+						ButtonLink(h, automateHref(withLabel(label.id)), { size: "sm", emphasis: "ghost" })
+							.attr("aria-label", `Automate issues with ${label.name}`)
+							.children(AUTOMATE.label),
 					Button(h, { size: "sm", emphasis: "outline" })
 						.attr("aria-label", `${label.archived ? "Restore" : "Archive"} ${label.name}`)
 						.on("click", LabelsMessage.ClickedArchive({ id: label.id, archived: !label.archived }))

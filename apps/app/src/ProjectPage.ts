@@ -61,6 +61,8 @@ import { updateLine } from "./ProjectUpdates.ts"
 import type { Update } from "@kira/board/Updates"
 import type { Channel } from "@kira/board/Channels"
 import type { Automation } from "@kira/board/Automations"
+import { automateHref, inProject } from "./AutomateLink.ts"
+import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { standingDot } from "./AutomationWords.ts"
 import {
 	actorsOf,
@@ -758,35 +760,40 @@ const channelsView = (h: Html.H<ProjectPageMessage>, channels: ReadonlyArray<Cha
 		)
 
 /** The project's automations, each a link saying whether it is on: only when it has any. */
-const automationsView = (h: Html.H<ProjectPageMessage>, automations: ReadonlyArray<Automation>) =>
+const automationsView = (
+	h: Html.H<ProjectPageMessage>,
+	project: DetailedProject,
+	automations: ReadonlyArray<Automation>,
+) =>
 	automations.length > 0 &&
-	h.section
-		.attrs({ "aria-labelledby": "automations-heading", ...sx(styles.progress) })
-		.children(
-			h.div
-				.attrs(sx(styles.progressHead))
-				.children(
-					h.h2
-						.attrs({ id: "automations-heading", ...sx(styles.progressTitle) })
-						.children("Automations"),
+	h.section.attrs({ "aria-labelledby": "automations-heading", ...sx(styles.progress) }).children(
+		h.div.attrs(sx(styles.progressHead)).children(
+			h.h2
+				.attrs({ id: "automations-heading", ...sx(styles.progressTitle) })
+				.children("Automations"),
+			!project.archived &&
+				ButtonLink(h, automateHref(inProject(project.id)), {
+					size: "sm",
+					emphasis: "ghost",
+				}).children("New automation"),
+		),
+		h.ul
+			.attrs(sx(styles.openList))
+			.children(
+				...automations.map((automation) =>
+					h.li
+						.key(automation.id)
+						.children(
+							h.a
+								.attrs({ href: automationHref(automation.id), ...sx(styles.openIssue) })
+								.children(
+									h.span.attrs(sx(styles.openKey)).children(standingDot(automation)),
+									h.span.attrs(sx(styles.openTitle)).children(automation.title),
+								),
+						),
 				),
-			h.ul
-				.attrs(sx(styles.openList))
-				.children(
-					...automations.map((automation) =>
-						h.li
-							.key(automation.id)
-							.children(
-								h.a
-									.attrs({ href: automationHref(automation.id), ...sx(styles.openIssue) })
-									.children(
-										h.span.attrs(sx(styles.openKey)).children(standingDot(automation)),
-										h.span.attrs(sx(styles.openTitle)).children(automation.title),
-									),
-							),
-					),
-				),
-		)
+			),
+	)
 
 const progressView = (
 	h: Html.H<ProjectPageMessage>,
@@ -969,7 +976,7 @@ const projectView = (
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix),
 			channelsView(h, channels),
-			automationsView(h, automations),
+			automationsView(h, project, automations),
 			// one stream: what changed and what was said, in the order it happened, then the composer
 			RecordActivity(h, {
 				key: `activity:${project.id}`,

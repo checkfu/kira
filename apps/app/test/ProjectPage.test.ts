@@ -5,6 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { automateHref, inProject } from "../src/AutomateLink.ts"
 import { NOT_A_REPO, ProjectPage } from "../src/ProjectPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -109,6 +110,9 @@ describe("a project's page", () => {
 			yield* page.expect(heading("Automations")).toExist()
 			yield* page.expect(Locator.text("Post launch notes")).toExist()
 			yield* page.expect(Locator.text("Elsewhere")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "New automation" }))
+				.toHaveAttribute("href", automateHref(inProject("p1")))
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 

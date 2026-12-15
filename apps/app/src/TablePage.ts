@@ -47,6 +47,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
 import { NameFirst, record, recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
+import { rowIn } from "./AutomateLink.ts"
 import { AppRoute, docsHref, rowHref, tableHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
@@ -1524,6 +1525,7 @@ export const TablePage = Html.component({
 											does: TablePageMessage.ToggledArchivedRows(),
 										},
 									],
+							table.archived ? [] : [{ automates: rowIn(table.id) }],
 							[
 								table.archived
 									? {

@@ -36,6 +36,7 @@ import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { isPhone, keepChannel, opening, readChannel } from "./LastChannel.ts"
+import { postedIn } from "./AutomateLink.ts"
 import { AppRoute, channelHref, chatHref } from "./routes.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { buttonStyle } from "./ui/uicontext/components/Button.ts"
@@ -250,7 +251,7 @@ const NameField = Html.ref("ChatPage.channelTitle", "input")
 const moreMenu = <M>(
 	h: Html.H<M>,
 	given: {
-		readonly channel: Pick<Channel, "muted" | "archived">
+		readonly channel: Pick<Channel, "id" | "muted" | "archived">
 		readonly mute: M
 		readonly archive: M
 		/** a channel's name is changed here, as every record's is: left out where it has none */
@@ -264,6 +265,10 @@ const moreMenu = <M>(
 			...(given.rename === undefined || given.channel.archived
 				? []
 				: [[{ value: "rename", label: "Rename", does: given.rename }]]),
+			// a direct conversation is its people's: nothing else is started by what is said there
+			given.rename === undefined || given.channel.archived
+				? []
+				: [{ automates: postedIn(given.channel.id) }],
 			[{ value: "mute", label: given.channel.muted ? "Unmute" : "Mute", does: given.mute }],
 			[
 				{
@@ -300,7 +305,7 @@ const memberList = <M>(
 const directActions = <M>(
 	h: Html.H<M>,
 	given: {
-		readonly channel: Pick<Channel, "members" | "muted" | "archived">
+		readonly channel: Pick<Channel, "id" | "members" | "muted" | "archived">
 		readonly me: string | null
 		readonly people: ReadonlyArray<Person>
 		readonly open: boolean

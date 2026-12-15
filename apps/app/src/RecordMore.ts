@@ -2,7 +2,9 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { Trigger } from "@kira/board/Automations"
 import { SubjectType } from "@kira/board/Notices"
+import { AUTOMATE, openAutomate } from "./AutomateLink.ts"
 import { FollowingOf, SetFollow, settledAs } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -14,7 +16,12 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 // the page's, so it goes up.
 
 /** One pick of More: what it tells the page, and its words. */
-export const MoreItem = Schema.Struct({ value: Schema.String, label: Schema.String })
+export const MoreItem = Schema.Struct({
+	value: Schema.String,
+	label: Schema.String,
+	/** with it, picking this begins a new automation from this trigger, and the page is told nothing */
+	automates: Schema.optional(Trigger),
+})
 export type MoreItem = typeof MoreItem.Type
 
 /** What a pick asks of the page: the item's value. */
@@ -52,7 +59,12 @@ export const RecordMore = Html.component({
 	init: () => ({}),
 	update: ($, message) =>
 		RecordMoreMessage.match(message, {
-			PickedItem: ({ value }) => $.emit(RecordMoreEvents.Picked({ value })),
+			PickedItem: ({ value }) => {
+				const trigger = $.props.groups.flat().find((item) => item.value === value)?.automates
+				return trigger === undefined
+					? $.emit(RecordMoreEvents.Picked({ value }))
+					: $.run(openAutomate(trigger))
+			},
 			ToggledFollow: ({ on }) => {
 				const follow = $.props.follow
 				return follow === null
@@ -111,12 +123,13 @@ export const RecordMore = Html.component({
 	},
 })
 
-/** A pick of More as a page gives it: its value, its words, and what it tells the page. */
-export interface MorePick<M> {
-	readonly value: string
-	readonly label: string
-	readonly does: M
-}
+/**
+ * A pick of More as a page gives it: its value, its words, and what it tells the page; or the
+ * trigger its "Automate…" begins a new automation from.
+ */
+export type MorePick<M> =
+	| { readonly value: string; readonly label: string; readonly does: M }
+	| { readonly automates: Trigger }
 
 /** A record's More, its picks telling the page what each says it does. */
 export const recordMore = <M>(
@@ -131,7 +144,17 @@ export const recordMore = <M>(
 		key: options.key,
 		props: {
 			follow: options.follow,
-			groups: options.groups.map((group) => group.map(({ value, label }) => ({ value, label }))),
+			groups: options.groups.map((group) =>
+				group.map((pick) =>
+					"automates" in pick
+						? { ...AUTOMATE, automates: pick.automates }
+						: { value: pick.value, label: pick.label },
+				),
+			),
 		},
-		onEmit: ({ value }) => options.groups.flat().find((pick) => pick.value === value)?.does,
+		onEmit: ({ value }) =>
+			options.groups
+				.flat()
+				.flatMap((pick) => ("does" in pick && pick.value === value ? [pick.does] : []))
+				.at(0),
 	})

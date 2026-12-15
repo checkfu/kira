@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { inProject } from "./AutomateLink.ts"
 import { CopyText } from "./Clipboard.ts"
 import { EditProject, settledAs } from "./Kira.ts"
 import { recordActions, recordButton } from "./RecordPage.ts"
@@ -79,6 +80,7 @@ export const ProjectActions = Html.component({
 					key: `more:${id}`,
 					follow: { type: "project", id },
 					groups: [
+						archived ? [] : [{ automates: inProject(id) }],
 						[
 							{
 								value: "archive",

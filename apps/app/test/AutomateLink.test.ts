@@ -1,0 +1,110 @@
+import type { Trigger } from "@kira/board/Automations"
+import { person } from "@kira/board/Values"
+import { Effect, Option, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import {
+	automateHref,
+	changeOf,
+	inProject,
+	postedIn,
+	rowIn,
+	triggerFrom,
+	withLabel,
+} from "../src/AutomateLink.ts"
+import { formOf, STARTER } from "../src/AutomationForm.ts"
+import { AutomationNewPage, newAutomationProps } from "../src/AutomationNewPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// "Automate…" on a record opens a new automation that already says what starts it.
+
+const BOT = `agent_${"c".repeat(32)}`
+
+/** What each record's "Automate…" begins from. */
+const TRIGGERS: ReadonlyArray<readonly [of: string, trigger: Trigger]> = [
+	["a project", inProject("p1")],
+	["a label", withLabel("lbl_bug")],
+	["a channel", postedIn("chn_1")],
+	["a table", rowIn("t1")],
+	["a doc", changeOf("doc", "d1")],
+	["a design", changeOf("design", "g1")],
+	["a whiteboard", changeOf("whiteboard", "w1")],
+]
+
+/** The trigger in the address "Automate…" goes to, as the page reads it. */
+const searchOf = (href: string) => ({
+	trigger: new URL(href, "https://kira.test").searchParams.get("trigger") ?? undefined,
+})
+
+const TheNew = Html.component({
+	name: "TheNew",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						AutomationNewPage(h, {
+							key: "page",
+							props: newAutomationProps(searchOf(automateHref(inProject("p1")))),
+						}),
+				}),
+		}),
+})
+
+const ready = () =>
+	world((made) => {
+		made.bots.connect(BOT, "Claude", person(BEA, 2))
+		made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "p1")
+		made.channels.create({ id: "chn_1", title: "launch" }, person(BEA, 2), "c1")
+		made.labels.create({ id: "lbl_bug", name: "Bug" }, person(BEA, 2), "l1")
+	})
+
+describe("Automate on a record", () => {
+	it("carries its trigger in the address, which reads back as it was", () => {
+		for (const [of, trigger] of TRIGGERS) {
+			const read = triggerFrom(searchOf(automateHref(trigger)).trigger)
+			assert.deepStrictEqual(Option.getOrUndefined(read), trigger, of)
+		}
+		assert.deepStrictEqual(newAutomationProps({ trigger: "{not json" }), {})
+	})
+
+	it("begins from a trigger the builder shows and the board takes", () => {
+		const { board } = ready()
+		for (const [of, trigger] of TRIGGERS) {
+			const definition = { ...STARTER(BOT), trigger }
+			assert.isTrue("form" in formOf(definition), of)
+			const id = `auto_${of.replaceAll(" ", "_")}`
+			board.automations.create({ id, title: of }, person(BEA, 3), `c:${id}`)
+			const saved = board.automations.saveDraft(id, 0, definition, person(BEA, 4), `d:${id}`)
+			assert.deepStrictEqual(saved.problems, [], of)
+		}
+	})
+
+	it("from a project, saves one that starts there and is listed with it", async () => {
+		const { board, layer } = ready()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.type(HtmlLocator.label("Name"), "Sort new issues")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		assert.strictEqual(made?.project, "p1")
+		assert.deepStrictEqual(
+			board.automations.version(made?.id ?? "", 1)?.definition.trigger,
+			inProject("p1"),
+		)
+	})
+})
