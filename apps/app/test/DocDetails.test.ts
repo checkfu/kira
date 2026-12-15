@@ -250,7 +250,7 @@ describe("a doc's details", () => {
 				.toExist()
 				.expect(HtmlLocator.role("button", { name: /· Ada$/u }))
 				.toExist()
-				.expect(Locator.text("+1 −1"))
+				.expect(Locator.text("+1 −1 blocks"))
 				.toExist()
 		})
 	})

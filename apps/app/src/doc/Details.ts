@@ -148,11 +148,11 @@ export const revertAsks = (edit: TextEdit): boolean =>
 
 const blocksText = (count: number) => `${count} ${count === 1 ? "block" : "blocks"}`
 
-/** The blocks an edit added and took out, as "+2 −1"; nothing where a text isn't kept. */
+/** The blocks an edit added and took out, as "+2 −1 blocks": it names what it counts; nothing where a text isn't kept. */
 const countsText = (edit: TextEdit): string =>
-	edit.added === null || edit.removed === null ? "" : `+${edit.added} −${edit.removed}`
+	edit.added === null || edit.removed === null ? "" : `+${edit.added} −${edit.removed} blocks`
 
-/** The same counts in words, for the hint over "+2 −1": "2 blocks added, 1 removed". */
+/** The same counts in words, for the hint over "+2 −1 blocks": "2 blocks added, 1 removed". */
 const countsSaid = (edit: TextEdit): string =>
 	edit.added === null || edit.removed === null
 		? ""
