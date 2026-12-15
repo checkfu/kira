@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { facing, gapFor, Hold, placeOf } from "./Binding.ts"
+import { facing, gapFor, Hold, placeOf, wayOut } from "./Binding.ts"
+import { type ElbowEnd, elbowWay, sideOf } from "./Elbow.ts"
 import { type Box, box, boxFromPoints, center, type Point, rotatedBounds, union } from "./Geometry.ts"
 import { fitLabels } from "./Labels.ts"
 import { boxAround, lineThrough } from "./Line.ts"
@@ -321,49 +322,66 @@ export const connectorVia = (shape: Shape): ReadonlyArray<Point> | undefined =>
 		? shape.points.map(([px, py]) => ({ x: shape.x + px, y: shape.y + py }))
 		: undefined
 
-/** A connector's two ends, following the shapes it's attached to. */
-export const connectorEnds = (index: SceneIndex, shape: Shape): readonly [Point, Point] => {
+/** A connector as it goes: where its two ends are, following the shapes they are on, and the places between them. */
+export interface ConnectorRoute {
+	readonly a: Point
+	readonly b: Point
+	readonly via: ReadonlyArray<Point> | undefined
+}
+
+/** One end of an elbow, as `elbowWay` takes it. */
+const elbowEnd = (end: typeof End.Type, shape: Shape | undefined, place: Point | undefined, gap: number): ElbowEnd => {
+	if (shape === undefined) return { body: box(end.x, end.y, 0, 0), meet: () => ({ x: end.x, y: end.y }) }
+	const body = rotatedBounds(box(shape.x, shape.y, shape.w, shape.h), shape.rotation ?? 0)
+	const c = center(body), far = body.w + body.h + 1000
+	if (place !== undefined) return { body, meet: () => place, ...(end.fixed !== undefined && end.mode !== "inside" && { side: sideOf(wayOut(shape, end.fixed)) }) }
+	return {
+		body,
+		meet: (side, most) => facing(shape, { x: c.x + (side === "e" ? far : side === "w" ? -far : 0), y: c.y + (side === "s" ? far : side === "n" ? -far : 0) }, Math.min(gap, most)),
+	}
+}
+
+export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute => {
 	const from = shape.from ?? { x: shape.x, y: shape.y }
 	const to = shape.to ?? { x: shape.x + shape.w, y: shape.y + shape.h }
 	const fromShape = from.shape === undefined ? undefined : index.byId.get(from.shape)
 	const toShape = to.shape === undefined ? undefined : index.byId.get(to.shape)
-	const fromBox = fromShape === undefined ? undefined : box(fromShape.x, fromShape.y, fromShape.w, fromShape.h)
-	const toBox = toShape === undefined ? undefined : box(toShape.x, toShape.y, toShape.w, toShape.h)
 	const gap = gapFor(shape.strokeWidth)
 	// an end with a place on its shape is there, whichever way the line goes; the other faces it
 	const fromPlace = fromShape !== undefined && from.fixed !== undefined ? placeOf(fromShape, from.fixed, from.mode, gap) : undefined
 	const toPlace = toShape !== undefined && to.fixed !== undefined ? placeOf(toShape, to.fixed, to.mode, gap) : undefined
-	const towardTo = toPlace ?? (toBox === undefined ? to : center(toBox))
-	const towardFrom = fromPlace ?? (fromBox === undefined ? from : center(fromBox))
-	// an elbow leaves and enters at the middle of a side, so its corners land square
 	const via = connectorVia(shape)
-	if (shape.route === "elbow") {
-		const across = Math.abs(towardTo.x - towardFrom.x) >= Math.abs(towardTo.y - towardFrom.y)
-		const side = (b: Box, toward: Point, horizontal: boolean): Point => {
-			const c = center(b)
-			return horizontal
-				? { x: toward.x >= c.x ? b.x + b.w + 6 : b.x - 6, y: c.y }
-				: { x: c.x, y: toward.y >= c.y ? b.y + b.h + 6 : b.y - 6 }
-		}
-		// with waypoints, each end faces its nearest waypoint
-		const sideFacing = (b: Box, toward: Point) => side(b, toward, Math.abs(toward.x - center(b).x) >= Math.abs(toward.y - center(b).y))
-		return [
-			fromPlace ?? (fromBox === undefined ? { x: from.x, y: from.y } : via === undefined ? side(fromBox, towardTo, across) : sideFacing(fromBox, via[0]!)),
-			toPlace ?? (toBox === undefined ? { x: to.x, y: to.y } : via === undefined ? side(toBox, towardFrom, across) : sideFacing(toBox, via[via.length - 1]!)),
-		]
+	if (shape.route === "elbow" && via === undefined && (fromShape !== undefined || toShape !== undefined)) {
+		const way = elbowWay(elbowEnd(from, fromShape, fromPlace, gap), elbowEnd(to, toShape, toPlace, gap))
+		return { a: way[0]!, b: way.at(-1)!, via: way.length > 2 ? way.slice(1, -1) : undefined }
 	}
 	// an end faces where the line goes next: its first turn, or the other end
-	return [
-		fromPlace ?? (fromShape === undefined ? { x: from.x, y: from.y } : facing(fromShape, via?.[0] ?? towardTo, gap)),
-		toPlace ?? (toShape === undefined ? { x: to.x, y: to.y } : facing(toShape, via?.at(-1) ?? towardFrom, gap)),
-	]
+	const meets = (end: typeof End.Type, on: Shape | undefined, place: Point | undefined, toward: Point): Point => {
+		if (place !== undefined) return place
+		if (on === undefined) return { x: end.x, y: end.y }
+		if (shape.route !== "elbow") return facing(on, toward, gap)
+		// an elbow given its own turns leaves and enters at the middle of a side, so its corners land square
+		const side = sideOf({ x: toward.x - (on.x + on.w / 2), y: toward.y - (on.y + on.h / 2) })
+		return elbowEnd(end, on, undefined, gap).meet(side, Infinity)
+	}
+	const middle = (end: Point, on: Shape | undefined, place: Point | undefined) => place ?? (on === undefined ? end : center(on))
+	return {
+		a: meets(from, fromShape, fromPlace, via?.[0] ?? middle(to, toShape, toPlace)),
+		b: meets(to, toShape, toPlace, via?.at(-1) ?? middle(from, fromShape, fromPlace)),
+		via,
+	}
+}
+
+/** A connector's two ends, following the shapes it's attached to. */
+export const connectorEnds = (index: SceneIndex, shape: Shape): readonly [Point, Point] => {
+	const { a, b } = connectorRoute(index, shape)
+	return [a, b]
 }
 
 /** The world box a shape covers, rotation included. */
 export const boundsOf = (index: SceneIndex, shape: Shape): Box => {
 	if (isConnector(shape)) {
-		const [a, b] = connectorEnds(index, shape)
-		const via = connectorVia(shape)
+		const { a, b, via } = connectorRoute(index, shape)
 		return via === undefined ? boxFromPoints(a, b) : boxAround(lineThrough(a, via, b, shape.route))
 	}
 	return rotatedBounds(box(shape.x, shape.y, shape.w, shape.h), shape.rotation ?? 0)

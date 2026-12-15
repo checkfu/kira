@@ -83,7 +83,7 @@ export const headedLine = (s: Shape, a: Point, b: Point, via: ReadonlyArray<Poin
 		heads: [start, end].filter((head) => head.d !== ""),
 		ink: start.back === 0 && end.back === 0 ? whole
 			// an elbow keeps the corners it has: worked out again from where it is cut, they would move
-			: s.route === "elbow" ? { ...cut, route: "straight" as const, via: via === undefined || via.length === 0 ? [path.after, path.before] : elbowPoints(a, via, b).slice(1, -1) }
+			: s.route === "elbow" ? { ...cut, route: s.route, via: via === undefined || via.length === 0 ? [path.after, path.before] : elbowPoints(a, via, b).slice(1, -1) }
 			: { ...whole, ...cut },
 	}
 }

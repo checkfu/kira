@@ -107,6 +107,12 @@ export const placeOf = (s: Body, fixed: readonly [number, number], mode: Hold["m
 	return onBoard(s, { x: place.x + out.x * gap, y: place.y + out.y * gap })
 }
 
+/** The way straight out of a shape from a place on its line. */
+export const wayOut = (s: Body, fixed: readonly [number, number]): Point => {
+	const { out } = onLine(s, at(s, fixed))
+	return (s.rotation ?? 0) === 0 ? out : rotatePoint(out, { x: 0, y: 0 }, s.rotation ?? 0)
+}
+
 /** Where an end with no place of its own meets a shape, on the way from its middle toward `toward`. */
 export const facing = (s: Body, toward: Point, gap: number): Point => {
 	const b = box(s.x, s.y, s.w, s.h)
