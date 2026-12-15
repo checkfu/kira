@@ -37,7 +37,7 @@ const styles = stylex.create({
 		gap: 16,
 		// a bar's height again, so it sits in the middle of the page
 		paddingBlockEnd: 44,
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 	},
 	mark: { width: 112, opacity: 0.6 },

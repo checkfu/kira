@@ -24,7 +24,7 @@ const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2 },
 	// in a doc's side, under its other parts, lined up with them
 	side: { marginBlockStart: 16, paddingInline: 8 },
-	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.base, fontWeight: 500, color: color.fg },
+	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.sm, fontWeight: 500, color: color.fg },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -42,7 +42,7 @@ const styles = stylex.create({
 		paddingInline: 8,
 		borderRadius: 6,
 		color: color.fg,
-		fontSize: font.base,
+		fontSize: font.sm,
 		textDecoration: "none",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },

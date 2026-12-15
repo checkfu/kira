@@ -37,11 +37,11 @@ const styles = stylex.create({
 		height: density.navRow,
 		paddingInline: 12,
 		color: color.fg,
-		fontSize: font.base,
+		fontSize: font.sm,
 		fontWeight: 500,
 		textDecoration: { default: "none", ":hover": "underline" },
 	},
-	table: { borderCollapse: "collapse", width: "100%", fontSize: font.base },
+	table: { borderCollapse: "collapse", width: "100%", fontSize: font.sm },
 	th: {
 		height: density.control,
 		paddingInline: 12,
@@ -63,12 +63,12 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	number: { textAlign: "end", fontVariantNumeric: "tabular-nums" },
-	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.base },
+	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.sm },
 	more: {
 		paddingInline: 12,
 		paddingBlock: 6,
 		color: color.muted,
-		fontSize: font.base,
+		fontSize: font.sm,
 		textDecoration: { default: "none", ":hover": "underline" },
 	},
 })

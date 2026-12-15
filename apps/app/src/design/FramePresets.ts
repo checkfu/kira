@@ -157,7 +157,7 @@ export const besideAll = (
 const list = stylex.create({
 	rows: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" },
 	row: { width: "100%", justifyContent: "space-between", paddingInline: 8, fontWeight: 400 },
-	size: { color: color.muted, fontSize: font.base, fontVariantNumeric: "tabular-nums" },
+	size: { color: color.muted, fontSize: font.sm, fontVariantNumeric: "tabular-nums" },
 })
 
 /** Beside the canvas while the frame tool is in hand: pressing one makes a frame of that size. */

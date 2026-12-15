@@ -44,7 +44,7 @@ const styles = stylex.create({
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 	},
 	// the version's line is a button: pressed, it is compared with the text now
@@ -69,20 +69,20 @@ const styles = stylex.create({
 		listStyle: "none",
 	},
 	run: { display: "flex", flexDirection: "column", gap: 6 },
-	runLabel: { margin: 0, fontSize: font.base, color: color.muted },
-	words: { margin: 0, fontSize: font.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	runLabel: { margin: 0, fontSize: font.sm, color: color.muted },
+	words: { margin: 0, fontSize: font.sm, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 	gone: { color: color.muted, textDecorationLine: "line-through" },
 	edit: { display: "flex", flexDirection: "column", paddingBlock: 4 },
-	editNote: { paddingInline: 8, fontSize: font.base, color: color.muted },
+	editNote: { paddingInline: 8, fontSize: font.sm, color: color.muted },
 	counts: {
 		flexShrink: 0,
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 		fontVariantNumeric: "tabular-nums",
 	},
 	undone: { textDecorationLine: "line-through" },
 	compareBody: { display: "flex", flexDirection: "column", gap: 12 },
-	empty: { margin: 0, fontSize: font.base, color: color.muted },
+	empty: { margin: 0, fontSize: font.sm, color: color.muted },
 })
 
 /** What an edit was, in a few words: an undo, a version brought back, or undone since. */

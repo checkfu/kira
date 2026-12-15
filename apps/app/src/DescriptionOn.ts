@@ -54,7 +54,7 @@ const styles = stylex.create({
 		insetBlockStart: "100%",
 		insetInlineEnd: 0,
 		margin: 0,
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 		pointerEvents: "none",
 	},

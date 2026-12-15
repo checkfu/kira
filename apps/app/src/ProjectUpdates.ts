@@ -46,7 +46,7 @@ import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 const styles = stylex.create({
 	composer: { display: "flex", flexDirection: "column", gap: 8 },
 	// the health this update gives the project, named, before what it says
-	healthRow: { display: "flex", alignItems: "center", gap: 10, fontSize: font.base },
+	healthRow: { display: "flex", alignItems: "center", gap: 10, fontSize: font.sm },
 	healthLabel: { color: color.muted },
 	list: {
 		display: "flex",
@@ -66,12 +66,12 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 	},
-	head: { display: "flex", alignItems: "center", gap: 8, fontSize: font.base },
+	head: { display: "flex", alignItems: "center", gap: 8, fontSize: font.sm },
 	health: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 },
 	muted: { color: color.muted },
 	end: { marginInlineStart: "auto" },
-	said: { margin: 0, whiteSpace: "pre-wrap", fontSize: font.base, lineHeight: 1.5 },
-	empty: { margin: 0, color: color.muted, fontSize: font.base },
+	said: { margin: 0, whiteSpace: "pre-wrap", fontSize: font.sm, lineHeight: 1.5 },
+	empty: { margin: 0, color: color.muted, fontSize: font.sm },
 	error: { margin: 0, color: color.danger },
 })
 

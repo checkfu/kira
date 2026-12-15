@@ -1,6 +1,5 @@
 import { Api } from "@kira/board/Api"
 import { Id } from "@kira/board/Values"
-import { SHAPES_READ } from "@kira/board/WhiteboardOldPages"
 import { Shape, WhiteboardChange } from "@kira/board/Whiteboards"
 import { Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
@@ -73,9 +72,7 @@ export class ChangeWhiteboard extends Command.Service<ChangeWhiteboard>()("kira/
 		withClient(
 			(client, keyed) =>
 				({ id, changes }) =>
-					UiRpc.wrap(
-						keyed((key) => client.WhiteboardChange({ id, changes, key, reads: SHAPES_READ })),
-					),
+					UiRpc.wrap(keyed((key) => client.WhiteboardChange({ id, changes, key }))),
 		),
 	)
 }

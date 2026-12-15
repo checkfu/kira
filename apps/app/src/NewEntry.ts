@@ -36,7 +36,7 @@ const styles = stylex.create({
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
 	header: {
 		color: { default: color.muted, ":hover": color.fg },
-		fontSize: font.base,
+		fontSize: font.sm,
 		fontWeight: 500,
 		gap: 6,
 	},

@@ -407,7 +407,7 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: font.base,
+		fontSize: font.sm,
 		fontWeight: 500,
 		textAlign: "start",
 		cursor: "pointer",
@@ -415,7 +415,7 @@ const styles = stylex.create({
 	highlighted: { backgroundColor: color.hover },
 	mark: { display: "grid", placeItems: "center", width: 16, flexShrink: 0, color: color.muted },
 	label: { flexGrow: 1 },
-	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.base },
+	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.sm },
 })
 
 export interface PaletteMessages<M> {

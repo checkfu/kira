@@ -14,7 +14,7 @@ const sizeIn = (file: string, name: string) =>
 
 describe("a record's title", () => {
 	it("is larger than any heading written in its body", () => {
-		assert.strictEqual(sizeIn("../src/text.stylex.ts", "title"), TITLE_PX)
+		assert.strictEqual(sizeIn("../src/ui/uicontext/components/tokens.stylex.ts", "xxl"), TITLE_PX)
 		// a doc's body text is the largest body the headings scale from
 		const body = sizeIn("../src/ui/uicontext/components/editor.stylex.ts", "body")
 		const [h1, h2, h3] = [BODY_HEADINGS.h1, BODY_HEADINGS.h2, BODY_HEADINGS.h3].map(

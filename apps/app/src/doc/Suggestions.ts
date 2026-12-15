@@ -31,8 +31,8 @@ const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 12, marginBlockStart: 16 },
 	// on the line of the side's labels
 	one: { display: "flex", flexDirection: "column", gap: 8, paddingInline: 8 },
-	who: { margin: 0, fontSize: font.base, color: color.muted },
-	summary: { margin: 0, fontSize: font.base },
+	who: { margin: 0, fontSize: font.sm, color: color.muted },
+	summary: { margin: 0, fontSize: font.sm },
 	hunks: {
 		display: "flex",
 		flexDirection: "column",
@@ -51,8 +51,8 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 	},
-	label: { margin: 0, fontSize: font.base, color: color.muted },
-	words: { margin: 0, fontSize: font.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	label: { margin: 0, fontSize: font.sm, color: color.muted },
+	words: { margin: 0, fontSize: font.sm, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 	was: { color: color.muted, textDecorationLine: "line-through" },
 	actions: { display: "flex", gap: 6, flexWrap: "wrap" },
 })

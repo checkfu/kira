@@ -153,7 +153,7 @@ const styles = stylex.create({
 		paddingBlock: 6,
 		paddingInline: 8,
 		color: color.muted,
-		fontSize: font.base,
+		fontSize: font.sm,
 	},
 })
 
