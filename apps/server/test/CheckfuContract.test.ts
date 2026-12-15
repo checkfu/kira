@@ -197,7 +197,8 @@ const everyStep = (): Graph => {
 				done: { kind: "end", result: "{{nodes.tell.output}}" },
 			},
 		},
-		() => "auto_01hzy3v9k8q4w2m6n7p5r1t0xb",
+		// the automation its last step runs was turned on
+		() => true,
 	)
 	if ("problems" in made) {
 		throw new Error(JSON.stringify(made.problems))
@@ -294,6 +295,7 @@ const calls = (host: Checkfu) =>
 					title: "Watch",
 					digest: "d",
 					checkfuId,
+					copiesGone: checkfuId === null ? 0 : 1,
 					graph: everyStep(),
 					as,
 				}),
