@@ -151,10 +151,15 @@ type Reply = Extract<FromMachine, { readonly ask: number }>
 /** The most questions waiting on one machine: past it the oldest is told the line is not up. */
 export const ASKS_MOST = 32
 
-export const makeRelay = (lines: Lines) => {
+/**
+ * `first` is the number its questions start from, another each time one is made: the object that
+ * holds it forgets it while the machine's line stays up, and an answer to a question asked before
+ * that must not settle one asked since (specs/WaitingDelivery.tla, NumbersStartOver).
+ */
+export const makeRelay = (lines: Lines, first: number) => {
 	/** Who waits on each question, by its number. Kept in memory only: a question is not a record. */
 	const asking = new Map<number, (reply: Reply | null) => void>()
-	let last = 0
+	let last = first
 	/** Answers whoever asked under this number; null when the machine's line is not up. */
 	const settle = (ask: number, reply: Reply | null) => {
 		const waiting = asking.get(ask)

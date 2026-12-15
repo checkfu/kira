@@ -1252,7 +1252,7 @@ describe("Code's routes", () => {
 				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
 				board.code.stood(SESSION, "working", 4)
 				board.codeWaiting.add({ id: "w1", session: SESSION, text: "maybe sent" }, person(ADA, 5))
-				board.codeWaiting.claim("w1", 6)
+				board.codeWaiting.claim("w1", 6, "pressed")
 				const route = `/api/code/sessions/${SESSION}/waiting/w1/send`
 				// on its way just now: not again yet
 				yield* TestClock.setTime(10)

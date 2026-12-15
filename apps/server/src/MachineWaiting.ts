@@ -41,7 +41,7 @@ export const makeMachineWaiting = (
 	): Effect.Effect<WaitingSent> =>
 		Effect.gen(function* () {
 			const at = yield* Clock.currentTimeMillis
-			const claimed = board.codeWaiting.claim(waiting.id, at)
+			const claimed = board.codeWaiting.claim(waiting.id, at, how)
 			if (claimed === undefined) {
 				return { _tag: "OnItsWay" } as const
 			}
@@ -53,7 +53,7 @@ export const makeMachineWaiting = (
 				...(how === "byItself" ? { byItself: true } : {}),
 			})
 			if (asked._tag === "Offline" || asked._tag === "Outdated") {
-				board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
+				board.codeWaiting.putBack(claimed.id, claimed.sentBefore)
 			} else if (asked._tag === "Answered") {
 				switch (asked.outcome) {
 					// queued: a connector from before Kira held what waits has it, and types it later
@@ -66,11 +66,11 @@ export const makeMachineWaiting = (
 					case "busy":
 					case "asks":
 					case "full": {
-						board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
+						board.codeWaiting.putBack(claimed.id, claimed.sentBefore)
 						break
 					}
 					case "no_terminal": {
-						board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
+						board.codeWaiting.putBack(claimed.id, claimed.sentBefore)
 						board.codeWaiting.holdAll(claimed.session, "offline")
 						break
 					}

@@ -165,10 +165,11 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 							close: (reason) => shut(socket, 1000, reason.slice(0, 100)),
 						}
 			}
-			const relay = makeRelay({
-				machine,
-				pages: () => live("page").flatMap((socket) => pageOf(socket) ?? []),
-			})
+			const [firstQuestion = 0] = crypto.getRandomValues(new Uint32Array(1))
+			const relay = makeRelay(
+				{ machine, pages: () => live("page").flatMap((socket) => pageOf(socket) ?? []) },
+				firstQuestion,
+			)
 			/** A line has gone, whether it was closed or dropped: the other side of it is told. */
 			const left = (socket: Socket) => {
 				leaving = socket

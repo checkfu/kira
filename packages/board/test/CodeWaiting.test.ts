@@ -98,16 +98,16 @@ describe("what waits for a session's agent", () => {
 		made.codeWaiting.add({ id: "w2", session: "code_1", text: "second" }, ada(4))
 		assert.strictEqual(made.codeWaiting.next("code_1")?.id, "w1")
 		// two reports of rest at once: only one of them gets it
-		assert.strictEqual(made.codeWaiting.claim("w1", 10)?.text, "first")
-		assert.strictEqual(made.codeWaiting.claim("w1", 10), undefined)
+		assert.strictEqual(made.codeWaiting.claim("w1", 10, "pressed")?.text, "first")
+		assert.strictEqual(made.codeWaiting.claim("w1", 10, "pressed"), undefined)
 		// what is on its way is not offered again, and nothing goes round it: order is kept
 		assert.strictEqual(made.codeWaiting.next("code_1"), undefined)
 		// taken: it is gone, and the next goes
 		made.codeWaiting.delivered("w1")
 		assert.strictEqual(made.codeWaiting.next("code_1")?.id, "w2")
 		// refused clean (busy, offline): put back, and it is the oldest again
-		made.codeWaiting.claim("w2", 11)
-		made.codeWaiting.putBack("w2")
+		made.codeWaiting.claim("w2", 11, "pressed")
+		made.codeWaiting.putBack("w2", null)
 		assert.strictEqual(made.codeWaiting.next("code_1")?.id, "w2")
 	})
 
@@ -115,7 +115,7 @@ describe("what waits for a session's agent", () => {
 		const made = board()
 		made.codeWaiting.add({ id: "w1", session: "code_1", text: "first" }, ada(3))
 		made.codeWaiting.add({ id: "w2", session: "code_1", text: "second" }, ada(4))
-		made.codeWaiting.claim("w1", 10)
+		made.codeWaiting.claim("w1", 10, "pressed")
 		// it may have arrived: shown as sent without word, and it holds up those behind it
 		const listed = made.codeWaiting.list("code_1", ada(11))
 		assert.deepStrictEqual(
@@ -133,12 +133,25 @@ describe("what waits for a session's agent", () => {
 		)
 		// a while on, nobody knows: its person may send it again (the host takes its name once) or delete it
 		const later = 10 + UNSURE_AFTER
-		assert.strictEqual(made.codeWaiting.claim("w1", later - 1), undefined)
-		assert.strictEqual(made.codeWaiting.claim("w1", later)?.id, "w1")
+		assert.strictEqual(made.codeWaiting.claim("w1", later - 1, "pressed"), undefined)
+		assert.strictEqual(made.codeWaiting.claim("w1", later, "pressed")?.id, "w1")
 		made.codeWaiting.delivered("w1")
-		made.codeWaiting.claim("w2", 20)
+		made.codeWaiting.claim("w2", 20, "pressed")
 		made.codeWaiting.remove("w2", ada(20 + UNSURE_AFTER))
 		assert.deepStrictEqual(texts(made), [])
+	})
+
+	it("goes by itself only while it still waits for that, whatever was read of it before", () => {
+		const made = board()
+		made.codeWaiting.add({ id: "w1", session: "code_1", text: "first" }, ada(3))
+		made.codeWaiting.claim("w1", 10, "byItself")
+		const later = 10 + UNSURE_AFTER
+		// it may have arrived: only its person sends it again, and it is known to have been sent before
+		assert.strictEqual(made.codeWaiting.claim("w1", later, "byItself"), undefined)
+		assert.strictEqual(made.codeWaiting.claim("w1", later, "pressed")?.sentBefore, 10)
+		made.codeWaiting.putBack("w1", null)
+		made.codeWaiting.holdAll("code_1", "offline")
+		assert.strictEqual(made.codeWaiting.claim("w1", later, "byItself"), undefined)
 	})
 
 	it("keeps one made while its machine was away for its owner to send, never by itself", () => {
@@ -155,7 +168,7 @@ describe("what waits for a session's agent", () => {
 			["Offline", "Waiting"],
 		)
 		// its owner presses Send on it: it is claimed as any is
-		assert.strictEqual(made.codeWaiting.claim("w1", 6)?.id, "w1")
+		assert.strictEqual(made.codeWaiting.claim("w1", 6, "pressed")?.id, "w1")
 		made.codeWaiting.delivered("w1")
 		assert.strictEqual(made.codeWaiting.next("code_1")?.id, "w2")
 		// what was waiting for an agent its machine no longer runs is held for its owner too
