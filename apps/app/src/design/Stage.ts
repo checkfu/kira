@@ -2452,7 +2452,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				? text
 				: h.span.attrs(runAttrs(own)).style(Object.fromEntries(own)).children(text),
 		)
-	const draw = (layer: Layer): View.Content<M> => {
+	const draw = (layer: Layer): View.Content<M, never> => {
 		const element = h.div.key(layer.id).attrs({
 			"data-layer": layer.id,
 			"data-kind": layer.kind,

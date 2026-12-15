@@ -1,5 +1,5 @@
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
-import type { TextStyleValue } from "@kira/board/Designs"
+import type { TextStyleValue } from "@kira/board/Canvas"
 import { kindOf, resolved, TOKEN_KINDS } from "@kira/board/TokenKinds"
 import type { TokenKind } from "@kira/board/TokenKinds"
 import { DESCRIPTION_LIMIT } from "@kira/board/ThemeCss"
