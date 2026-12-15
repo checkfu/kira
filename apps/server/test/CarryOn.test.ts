@@ -292,6 +292,15 @@ describe("the turns a session lost", () => {
 		assert.include(account, "64 tool calls")
 	})
 
+	it("say that what was asked is newer than what the agent still remembers", () => {
+		const account =
+			accountOf({ after: 5, until: 9, asked: [ask(6, "Seventy steps")] }, [], 16_384) ?? ""
+		assert.include(
+			account,
+			"What you were asked, after everything you remember, so it stands over anything earlier:\nSeventy steps",
+		)
+	})
+
 	it("tell a failed call's long answer without a word's worth of time for each letter of it", () => {
 		// a minified file or a hash dump, with no space in it, as a tool's answer
 		const answered = `Failed: ${"a".repeat(30_000)}`
