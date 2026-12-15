@@ -425,7 +425,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						const housed =
 							places === undefined
 								? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
-								: yield* places.house(session.id, folder)
+								: yield* places.house(session.id, folder, session.start)
 						if (
 							(yield* ready?.(session, housed.cwd, here) ?? Effect.succeed("now")) === "not_yet"
 						) {
@@ -464,6 +464,9 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						}
 						yield* kira.placed(session.id, terminal.address)
 						yield* house(session.id, housed.place)
+						if ("note" in housed && housed.note !== undefined) {
+							yield* log(`"${session.title}": ${housed.note}`)
+						}
 						yield* log(
 							`Started ${session.harness} for "${session.title}" in ${terminal.address}, in ${housed.cwd}${
 								housed.place._tag === "Worktree" ? ` on ${housed.place.branch}` : ""
