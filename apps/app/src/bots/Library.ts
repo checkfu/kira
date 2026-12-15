@@ -114,12 +114,13 @@ const LibraryPage = Html.component({
 	view: (h) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.library))
 		if (read === undefined) {
+			if (!AsyncResult.isFailure(h.queries.library)) {
+				return SkeletonList(h, { label: "Loading the library", shape: "rows", count: 3 })
+			}
 			const why = Option.getOrUndefined(AsyncResult.error(h.queries.library))
-			return why === undefined
-				? SkeletonList(h, { label: "Loading the library", shape: "rows", count: 3 })
-				: h.p
-						.attrs({ role: "alert", ...sx(styles.note) })
-						.children(`Couldn't read the library just now. ${why}`)
+			return h.p
+				.attrs({ role: "alert", ...sx(styles.note) })
+				.children(["Couldn't read the library just now.", why].filter(Boolean).join(" "))
 		}
 		const now = nowOf(h)
 		const from = (one: { readonly chat: string; readonly title: string }) =>
