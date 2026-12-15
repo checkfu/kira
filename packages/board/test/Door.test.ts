@@ -4134,6 +4134,7 @@ describe("a call with a field misnamed or missing", () => {
 			"project",
 			"channel",
 			"doc",
+			"table",
 			"code",
 			"automation",
 			"mentions",

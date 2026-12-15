@@ -93,6 +93,18 @@ const JsonText = Schema.fromJsonString(Schema.Json)
  */
 export const TAKEN_ALONG = ":along:"
 
+/**
+ * What the line of a row added with others has in its key: the first one's key, which is the
+ * command's own, then this and its place. The rows one command added are undone together.
+ */
+export const ADDED_WITH = ":added-with:"
+
+/** The rows one command added, as its history has them: how many, and the lines nothing has undone. */
+interface AddedWith {
+	readonly all: number
+	readonly standing: ReadonlyArray<Change>
+}
+
 const ChangeRow = Schema.Struct({
 	...Change.fields,
 	was: Schema.NullOr(JsonText),
@@ -874,6 +886,54 @@ export const makeRecords = (
 					JSON.stringify(ids),
 				).map((row) => row.id),
 			),
+
+		/**
+		 * The lines of every row one command added, or put back or away again, with the line given:
+		 * its own alone when it was one row. `standing` are those nothing has undone, newest first.
+		 */
+		addedWith: (seq: number): AddedWith => {
+			const [line] = rows(
+				sql,
+				Schema.Struct({ key: Schema.String }),
+				"SELECT key FROM changes WHERE seq = ? AND type = 'row' AND field IN ('created', 'archived')",
+				seq,
+			)
+			const first = line?.key.split(ADDED_WITH)[0]
+			if (first === undefined) {
+				return { all: 0, standing: [] }
+			}
+			const found = rows(
+				sql,
+				Schema.Struct({ seq: Schema.Int, undone: Schema.Int }),
+				// a key range, so the unique key index reads it
+				`SELECT seq, EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS undone
+				FROM changes AS c WHERE (key = ?1 OR (key >= ?2 AND key < ?3)) AND type = 'row' ORDER BY seq DESC`,
+				first,
+				`${first}${ADDED_WITH}`,
+				`${first}${ADDED_WITH.slice(0, -1)};`,
+			)
+			return {
+				all: found.length,
+				standing: found.flatMap((each) =>
+					each.undone === 1 ? [] : rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, each.seq),
+				),
+			}
+		},
+
+		/** The rows a command wrote under its key, in the order it did: one, or all it added. */
+		rowsUnder: (key: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ record: Schema.String }),
+				"SELECT record FROM changes WHERE (key = ? OR (key >= ? AND key < ?)) AND type = 'row' ORDER BY seq",
+				key,
+				`${key}${ADDED_WITH}`,
+				`${key}${ADDED_WITH.slice(0, -1)};`,
+			).map((each) => each.record),
+
+		/** The line a command wrote under its key, if one. */
+		lineUnder: (key: string): Change | undefined =>
+			rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE key = ?`, key)[0],
 
 		/** One change, by its number. */
 		line: (seq: number): Change | undefined =>

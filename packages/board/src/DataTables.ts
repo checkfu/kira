@@ -1,6 +1,7 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
+import { ADDED_WITH } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { markOf, touchedSince } from "./RowsMoved.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -1131,6 +1132,32 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					return made.id
 				}),
 			),
+
+		/**
+		 * Adds rows together: all of them, or none when one is refused, which is said by its place.
+		 * Their lines share the command's key, so one undo takes all of them back (`addedWith`).
+		 */
+		addRows: (
+			tableId: string,
+			list: ReadonlyArray<{ readonly id: string; readonly cells: Cells }>,
+			actor: Actor,
+			key: string,
+		): void =>
+			sql.atomically(() => {
+				for (const [at, { id, cells }] of list.entries()) {
+					try {
+						made.addRow(
+							{ id, table: tableId, cells },
+							actor,
+							at === 0 ? key : `${key}${ADDED_WITH}${at}`,
+						)
+					} catch (error) {
+						throw isRefused(error) && list.length > 1
+							? refusal(error.tag, `Row ${at + 1}: ${error.message}`)
+							: error
+					}
+				}
+			}),
 
 		/**
 		 * Writes some cells of a row, each as its writer saw it (`was`). Refused as Changed only

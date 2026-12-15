@@ -30,6 +30,8 @@ import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
+import type { DoorTables } from "./DoorTables.ts"
+import { ADDED_WITH } from "./Records.ts"
 import type { Command, LinkWord, DoorCall, Done, RunsAsLine } from "./DoorSchemas.ts"
 import { Acts, dayOf, decode } from "./DoorSchemas.ts"
 import { linksOwn, wasOwn } from "./DocLinks.ts"
@@ -95,7 +97,7 @@ const runsAsSaid = (
 /** A count of shapes, in words. */
 const shapesCounted = (count: number) => `${count} ${count === 1 ? "shape" : "shapes"}`
 
-export const makeDoorRun = (board: Board, finders: DoorFinders) => {
+export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const {
 		keyOf,
 
@@ -944,6 +946,22 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					doc: created.id,
 				}
 			}
+			case "TableCreate":
+				return tables.create(decode(Acts.TableCreate.input, input), call, key)
+			case "TableAddColumn":
+				return tables.addColumn(decode(Acts.TableAddColumn.input, input), call, key)
+			case "RowAdd":
+				return tables.addRows(decode(Acts.RowAdd.input, input), call, key)
+			case "RowSet":
+				return tables.setCells(decode(Acts.RowSet.input, input), call, key)
+			case "RowArchive":
+			case "RowRestore":
+				return tables.archive(
+					decode(Acts[command].input, input).row,
+					command === "RowArchive",
+					call,
+					key,
+				)
 			case "DesignCreate": {
 				const given = decode(Acts.DesignCreate.input, input)
 				const places = [given.project, given.issue, given.under].filter(
@@ -1961,6 +1979,26 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						"An agent can undo only what it changed itself today. Ask a person to undo this one.",
 					)
 				}
+				// the rows one command added go back together, whichever of them is named
+				const together = board.records.addedWith(given.change)
+				if (together.all > 1) {
+					const ran = undoLines(board.records, together.standing, call.actor, key, (_, at) =>
+						at === 0 ? key : `${key}${ADDED_WITH}${at}`,
+					)
+					if (ran.undone === 0) {
+						throw refusal(
+							"Changed",
+							ran.left === 0
+								? "Those rows have been put back already."
+								: "Every one of those rows has changed since, so they stay.",
+						)
+					}
+					const row = board.tables.row(together.standing[0]?.record ?? "")
+					return {
+						done: `Undid change ${given.change}: ${ran.undone} ${ran.undone === 1 ? "row" : "rows"} put back${ran.left === 0 ? "" : `; ${ran.left} changed since ${ran.left === 1 ? "was" : "were"} left`}`,
+						...(row === undefined ? {} : { table: row.table }),
+					}
+				}
 				const undone = board.undo(given.change, call.actor, key)
 				const done =
 					undone.putBack !== undefined
@@ -1978,6 +2016,13 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				}
 				if (undone.type === "project") {
 					return { done, project: undone.record }
+				}
+				if (undone.type === "table") {
+					return { done, table: undone.record }
+				}
+				if (undone.type === "row") {
+					const row = board.tables.row(undone.record)
+					return row === undefined ? { done } : { done, table: row.table, rows: [row.id] }
 				}
 				const number = board.issues.get(undone.record)?.number
 				return number === undefined ? { done } : issue(number, `${done} on`)

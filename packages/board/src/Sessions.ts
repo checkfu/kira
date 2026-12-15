@@ -125,8 +125,10 @@ export const undoLines = (
 	standing: ReadonlyArray<Change>,
 	actor: Actor,
 	key: string,
+	/** the key each line's undo is written under */
+	keyOf: (line: Change, at: number) => string = (line) => `${key}:${line.seq}`,
 ): UndoRun => {
-	const lines = standing.map((line): UndoLine => {
+	const lines = standing.map((line, at): UndoLine => {
 		try {
 			// a table row someone has changed since it was made stays: taking back its making would take their words too
 			if (
@@ -138,7 +140,7 @@ export const undoLines = (
 			) {
 				throw refusal("Changed", "Changed since it was made, so it stays.")
 			}
-			records.undo(line.seq, actor, `${key}:${line.seq}`)
+			records.undo(line.seq, actor, keyOf(line, at))
 			return { seq: line.seq, outcome: "reverted", why: null }
 		} catch (error) {
 			if (!isRefused(error)) {
