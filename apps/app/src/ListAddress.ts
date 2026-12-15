@@ -107,8 +107,8 @@ export const searchOf = (chosen: Chosen): ListSearch => {
 		}
 	}
 	// "is not" says nothing of a field that keeps nothing
-	const turned = chosen.not.filter(
-		(field) => chosen[Schema.decodeSync(FilterField)(field)].length > 0,
+	const turned = FilterField.literals.filter(
+		(field) => chosen.not.includes(field) && chosen[field].length > 0,
 	)
 	if (turned.length > 0) {
 		search.not = turned.join(",")

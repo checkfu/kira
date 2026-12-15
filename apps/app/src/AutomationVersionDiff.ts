@@ -76,7 +76,10 @@ const LABELS = new Map(
 const LEADS: ReadonlySet<string> = new Set(["next", "failed", "yes", "no", "each", "otherwise"])
 
 /** A value as text that is the same for the same value, whatever order its keys were written in. */
-const canonical = (value: Schema.Json | undefined, space?: number): string =>
+const canonical = (
+	value: Schema.Json | Definition["trigger"] | undefined,
+	space?: number,
+): string =>
 	JSON.stringify(
 		value ?? null,
 		(_key, each: Schema.Json) =>
