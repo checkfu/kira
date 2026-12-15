@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import type { Layer } from "./Stage.ts"
+import { kept } from "./Pixels.ts"
 import { along } from "./Turn.ts"
 
 // Resizing by a handle: any side or corner pulled, the other side staying where it is. With shift
@@ -106,6 +107,8 @@ interface Pull {
 	readonly keep: boolean
 	/** with alt: the middle stays, and both sides move */
 	readonly centre: boolean
+	/** not to whole pixels: as this person chose */
+	readonly fine?: boolean
 }
 
 /** The box that holds them all: one layer's own, or the one around several. */
@@ -147,9 +150,10 @@ const places = (
 	far: "right" | "bottom",
 	from: number,
 	by: number,
+	whole: boolean,
 ): ReadonlyArray<readonly [string, string]> =>
-	Math.round(by) !== 0 || ((styles[far] ?? "") !== "" && (styles[near] ?? "") === "")
-		? [[near, `${Math.round(from + by)}px`]]
+	kept(by, whole) !== 0 || ((styles[far] ?? "") !== "" && (styles[near] ?? "") === "")
+		? [[near, `${kept(from + by, whole)}px`]]
 		: []
 
 const sizedTo = (layer: Layer, styles: Readonly<Record<string, string>>): Sized => ({
@@ -169,6 +173,7 @@ export const resized = (
 		return []
 	}
 	// one alone is sized along its own sides, however it or its frames are turned
+	const whole = pull.fine !== true
 	const own = began.length === 1 ? along({ turn: one.lies }, pull.dx, pull.dy) : pull
 	const box = boxOf(began)
 	const to = pulledTo(box, { ...pull, dx: own.dx, dy: own.dy })
@@ -178,8 +183,8 @@ export const resized = (
 		if (layer === undefined) {
 			return []
 		}
-		const width = to.wide ? Math.max(1, Math.round(each.width * to.across)) : each.width
-		const height = to.tall ? Math.max(1, Math.round(each.height * to.down)) : each.height
+		const width = to.wide ? Math.max(1, kept(each.width * to.across, whole)) : each.width
+		const height = to.tall ? Math.max(1, kept(each.height * to.down, whole)) : each.height
 		// by how much it grew: alone, by its size as written, in whole pixels
 		const alone = began.length === 1
 		const grown = {
@@ -202,8 +207,8 @@ export const resized = (
 			...(each.place === null
 				? {}
 				: Object.fromEntries([
-						...places(layer.styles, "left", "right", each.place.x, shift.x),
-						...places(layer.styles, "top", "bottom", each.place.y, shift.y),
+						...places(layer.styles, "left", "right", each.place.x, shift.x, whole),
+						...places(layer.styles, "top", "bottom", each.place.y, shift.y, whole),
 					])),
 		}
 		return [sizedTo(layer, styles)]

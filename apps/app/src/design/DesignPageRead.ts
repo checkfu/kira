@@ -1,3 +1,4 @@
+import { kept } from "./Pixels.ts"
 import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
 import { LayerTold } from "@kira/board/Designs"
 import { fromHtml } from "@kira/board/CanvasHtml"
@@ -606,7 +607,14 @@ export const nudged = (
 			const px = /^(-?\d+(?:\.\d+)?)px$/u.exec(layer.styles[prop] ?? "")
 			return step === 0 || px === null
 				? []
-				: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: `${Number(px[1]) + step}px` }]
+				: [
+						{
+							_tag: "SetStyle" as const,
+							layer: layer.id,
+							prop,
+							value: `${kept(Number(px[1]) + step, false)}px`,
+						},
+					]
 		})
 	})
 

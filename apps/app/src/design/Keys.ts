@@ -43,6 +43,8 @@ export type DesignAction =
 	| "rename"
 	| "foldAll"
 	| "togglePins"
+	| "togglePixelGrid"
+	| "togglePixelSnap"
 	| "zoomIn"
 	| "zoomOut"
 	| "zoomReset"
@@ -701,6 +703,18 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "togglePins",
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyC",
 	},
+	{
+		keys: "mod+'",
+		label: "Show or hide the pixel grid, drawn from 600%",
+		action: "togglePixelGrid",
+		matches: (pressed) => held(true, false, false)(pressed) && pressed.code === "Quote",
+	},
+	{
+		keys: "mod+shift+'",
+		label: "Snap to whole pixels, or not",
+		action: "togglePixelSnap",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "Quote",
+	},
 	{ keys: "c", label: "Comment: click a layer, or any point of the page" },
 	{
 		keys: "h",
@@ -790,6 +804,8 @@ export const actionOf = (pressed: Pressed): DesignAction | undefined =>
 const ADDING: ReadonlySet<string> = new Set(["f", "a", "t", "r", "o", "p", "v", "mod+shift+k"])
 const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | undefined>([
 	"togglePins",
+	"togglePixelGrid",
+	"togglePixelSnap",
 	"zoomIn",
 	"zoomOut",
 	"zoomReset",

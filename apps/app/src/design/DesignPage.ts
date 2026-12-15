@@ -247,6 +247,7 @@ import {
 } from "./FramePresets.ts"
 import type { FrameSize } from "./FramePresets.ts"
 import { covering, cropChanges, cropOf, cutShown, recropped, scaledWith } from "./Crop.ts"
+import { halved, kept, KeepPixels, PixelChoice, PixelGrid, readPixelsOff } from "./Pixels.ts"
 import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
 import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { pulled, reachOf, squared, turnedPoint } from "./PathHandles.ts"
@@ -354,6 +355,10 @@ const ReadDigits = Command.make("DesignPage.ReadNumberZoom", {}, () =>
 	Effect.map(readNumberZoom, (on) => DesignPageMessage.ReadNumberZoom({ on })),
 )
 
+const ReadPixels = Command.make("DesignPage.ReadPixels", {}, () =>
+	Effect.map(readPixelsOff, (off) => DesignPageMessage.ReadPixels({ off })),
+)
+
 const ReadFormats = Command.make("DesignPage.ReadFormats", {}, () =>
 	Effect.map(formatsMade, (made) => DesignPageMessage.ReadFormats({ made })),
 )
@@ -362,6 +367,8 @@ const ReadFormats = Command.make("DesignPage.ReadFormats", {}, () =>
 const DEEP_PICK = "deep-pick"
 const CALM_BOTS = "calm-bots"
 const NUMBER_ZOOM = "number-zoom"
+const PIXEL_GRID = "pixel-grid"
+const PIXEL_SNAP = "pixel-snap"
 
 /** The save a menu's pick asks for, if it names one. */
 const exportOf = (value: string) => {
@@ -370,6 +377,9 @@ const exportOf = (value: string) => {
 	}
 	if (value === NUMBER_ZOOM) {
 		return DesignPageMessage.ToggledNumberZoom()
+	}
+	if (value === PIXEL_GRID || value === PIXEL_SNAP) {
+		return DesignPageMessage.ToggledPixels({ choice: value === PIXEL_GRID ? "grid" : "snap" })
 	}
 	if (value === CALM_BOTS) {
 		return DesignPageMessage.ToggledCalmBots()
@@ -638,6 +648,8 @@ const DesignPageMade = Html.component({
 		pinsHidden: Schema.optional(Schema.Boolean),
 		/** a digit alone zooms and does not set opacity, as this person chose */
 		digits: Schema.optional(Schema.Boolean),
+		/** of the pixel grid and snapping to pixels, those this person turned off */
+		pixelsOff: Schema.optional(Schema.Array(PixelChoice)),
 		/** the size a click with the frame tool makes: the one last picked in this browser */
 		preset: Schema.optional(Schema.String),
 		/** how each layer is saved, for those changed from the first: kept while the page is open */
@@ -860,6 +872,7 @@ const DesignPageMade = Html.component({
 			ReadDeep.make(),
 			ReadCalm.make(),
 			ReadPreset.make(),
+			ReadPixels.make(),
 			ReadDigits.make(),
 			ReadFolded.make({ design: $.props.id }),
 			ReadFormats.make(),
@@ -954,6 +967,15 @@ const DesignPageMade = Html.component({
 					styles: { ...styles_, ...put },
 				},
 			]).evolve({ selected: fresh, made, ...fitted() })
+		}
+		// what is carried, sized or drawn lands on whole pixels, unless this person would rather not
+		const whole = $.model.pixelsOff?.includes("snap") !== true
+		const togglePixels = (choice: PixelChoice) => {
+			const off = $.model.pixelsOff ?? []
+			const on = off.includes(choice)
+			return $.evolve({
+				pixelsOff: on ? off.filter((each) => each !== choice) : [...off, choice],
+			}).run(KeepPixels.make({ choice, on }).pipe(Command.asNoop))
 		}
 		const addLayer = (
 			kind: typeof Kind.Type,
@@ -2180,6 +2202,8 @@ const DesignPageMade = Html.component({
 			},
 			BotWorked: (said) => $.evolve({ atWork: heard($.model.atWork ?? [], said) }),
 			BotWaited: (over) => $.evolve({ atWork: waited($.model.atWork ?? [], over) }),
+			ReadPixels: ({ off }) => $.evolve({ pixelsOff: off }),
+			ToggledPixels: ({ choice }) => togglePixels(choice),
 			ReadNumberZoom: ({ on }) => $.evolve({ digits: on }),
 			ToggledNumberZoom: () => {
 				const on = $.model.digits !== true
@@ -2345,6 +2369,7 @@ const DesignPageMade = Html.component({
 					return $.model
 				}
 				const pull = { edge, dx: dx / zoom, dy: dy / zoom, centre: centre === true }
+				const sizing = { ...pull, keep: keep === true, fine: !whole }
 				const [one] = began
 				const alone = began.length === 1 ? one : undefined
 				const held = cropOf(layers, selected)
@@ -2360,8 +2385,8 @@ const DesignPageMade = Html.component({
 					: crop === true && alone !== undefined && held !== undefined
 						? recropped(held, alone, pull)
 						: alone !== undefined && held !== undefined
-							? scaledWith(held, alone, resized(layers, began, { ...pull, keep: keep === true }))
-							: resized(layers, began, { ...pull, keep: keep === true })
+							? scaledWith(held, alone, resized(layers, began, sizing))
+							: resized(layers, began, sizing)
 				const resizing = { began, sized }
 				if (phase !== "end") {
 					// the others are told of the selected one; those sized with it they see once kept
@@ -2581,7 +2606,12 @@ const DesignPageMade = Html.component({
 				const to = { x: reach.x + go.x, y: reach.y + go.y }
 				const point =
 					side === undefined
-						? { ...from, x: from.x + go.x, y: from.y + go.y }
+						? halved({ ...from, x: from.x + go.x, y: from.y + go.y }, whole, {
+								x: read.box.x,
+								y: read.box.y,
+								across: lie.width / read.box.width / $.model.camera.zoom,
+								down: lie.height / read.box.height / $.model.camera.zoom,
+							})
 						: pulled(from, side, shift === true ? squared(to) : to, alt === true)
 				return $.evolve({
 					mode: Mode.Editing({
@@ -2885,6 +2915,10 @@ const DesignPageMade = Html.component({
 							: fold(openedTo(folds, layers, selected.id)).evolve({
 									renaming: selected.id,
 								})
+					case "togglePixelGrid":
+						return togglePixels("grid")
+					case "togglePixelSnap":
+						return togglePixels("snap")
 					case "togglePins":
 						return $.evolve({ pinsHidden: $.model.pinsHidden !== true })
 					case "zoomIn":
@@ -3455,7 +3489,7 @@ const DesignPageMade = Html.component({
 									x: (frame.left + frame.borderLeft * camera.zoom) / camera.zoom + camera.x,
 									y: (frame.top + frame.borderTop * camera.zoom) / camera.zoom + camera.y,
 								}
-				const point = { ...penTo(pen, place, shift === true), hx: 0, hy: 0 }
+				const point = { ...halved(penTo(pen, place, shift === true), whole), hx: 0, hy: 0 }
 				return $.evolve({
 					error: null,
 					mode: Mode.Drawing({
@@ -3591,14 +3625,17 @@ const DesignPageMade = Html.component({
 				const crop = cropOf(layers, parentOf(layers.find((each) => each.id === layer)))
 				// a picture carried in its crop is put right under it: it stays in it, and covers it
 				const into = crop === undefined ? entered : null
-				const to = { left: Math.round(from.x + dx / zoom), top: Math.round(from.y + dy / zoom) }
+				const to = {
+					left: kept(from.x + dx / zoom, whole),
+					top: kept(from.y + dy / zoom, whole),
+				}
 				const { left, top } = crop === undefined ? to : covering(crop, to)
 				// the layers picked with it, placed by offsets in pixels and not locked, go as far
 				const along = nudged(
 					$.model.selected === layer
 						? layers.filter((each) => each.id !== layer && alsoOf($.model).includes(each.id))
 						: [],
-					{ x: Math.round(dx / zoom), y: Math.round(dy / zoom) },
+					{ x: kept(dx / zoom, whole), y: kept(dy / zoom, whole) },
 				)
 				const carried = [...new Set(along.map((change) => change.layer))].map((id) => ({
 					layer: id,
@@ -4213,6 +4250,18 @@ const DesignPageMade = Html.component({
 										checked: model.digits === true,
 									},
 									{
+										value: PIXEL_GRID,
+										label: "Pixel grid, from 600%",
+										disabled: false,
+										checked: model.pixelsOff?.includes("grid") !== true,
+									},
+									{
+										value: PIXEL_SNAP,
+										label: "Snap to whole pixels",
+										disabled: false,
+										checked: model.pixelsOff?.includes("snap") !== true,
+									},
+									{
 										value: CALM_BOTS,
 										label: "Show bots at work without motion",
 										disabled: false,
@@ -4458,6 +4507,7 @@ const DesignPageMade = Html.component({
 												points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
 												to: (message) => message,
 											},
+											model.pixelsOff?.includes("grid") !== true && PixelGrid(h, model.camera),
 											// the space between a flex frame's layers and inside its edges, to drag
 											SpacingHandles(h, {
 												zones:
