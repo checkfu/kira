@@ -1370,7 +1370,7 @@ describe("Code's routes", () => {
 	it.effect("keeps what its turns cost once one ends, and tells its page again", () =>
 		Effect.gen(function* () {
 			// the body is read as a browser reads it, outside the test's clock: these are of just now
-			const at = DateTime.formatIso(DateTime.makeUnsafe(Date.now()))
+			const at = DateTime.formatIso(yield* TestClock.withLive(DateTime.now))
 			const { board, routes } = setUp(() =>
 				Stream.make(
 					event(1, "session.status_running", "", at),

@@ -2382,7 +2382,7 @@ describe("what its person is doing with a session", () => {
 				work: null,
 				shown: null,
 				waitsForSlot: false,
-				cost: { _tag: "NotKnown" },
+				cost: board.costs.of("code_one"),
 				outside: [],
 			}
 		}
