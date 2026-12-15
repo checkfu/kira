@@ -24,6 +24,7 @@ import { answeringFault } from "./Recover.ts"
 import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import type { HostFile, HostRun } from "./HostWork.ts"
 import { PLAN_TOOL, planOf, planProgress } from "@kira/board/CodeFeed"
+import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import { holdsSecret } from "@kira/board/MachineWords"
 import type {
 	FileRead,
@@ -40,6 +41,7 @@ import type {
  *   GET  /api/code/environments            the host's environments → { environments: [{ id, name }] }
  *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
+ *   PUT  /api/code/projects/:id/cloud      { cloud, was, key }: sets a project's cloud environment (its lead's), the host's environment made first
  *   POST /api/code/sessions/:id/browser    a link to watch and use its agent's browser, its owner's alone → { url, expiresAt }
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
@@ -71,6 +73,7 @@ type Checkfu = Pick<
 	| "workspaceFolder"
 	| "answerPlans"
 	| "liveView"
+	| "cloudEnvironment"
 	| "workspaceSearch"
 >
 
@@ -114,6 +117,16 @@ const notTaken = (failed: Answered | CheckfuError): boolean =>
 	failed instanceof Answered ||
 	(failed.status >= 400 && failed.status < 500 && ![408, 409].includes(failed.status))
 
+/** Setting a project's cloud environment: the host's environment is made first, then the field is set. */
+const CLOUD_ROUTE = /^\/api\/code\/projects\/([0-9A-Za-z_-]{1,100})\/cloud$/u
+const CloudRequest = Schema.Struct({
+	/** the environment, or null to take it away */
+	cloud: Schema.NullOr(CloudEnvironment),
+	/** the field as the page read it, to be set only over that: another's change is not written over */
+	was: Schema.NullOr(Schema.String),
+	/** names the change, so a retry of it is the same change */
+	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+})
 const WORK_FILE_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/work\/file$/u
 const ASK_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
@@ -353,6 +366,62 @@ export const makeCodeRoutes = (
 			const run = yield* Effect.flatMap(sessionOf(id), runOf)
 			const view = yield* checkfu.liveView(run)
 			return HttpServerResponse.jsonUnsafe(view, { headers: { "cache-control": "no-store" } })
+		})
+	/**
+	 * A project's cloud environment, set by whoever may (the rule is the board's: HOST_FIELDS). The
+	 * host's environment is made first and the field set after, in one change with its history; if the
+	 * host will not make it, nothing is set and the project keeps its old one. The same settings as
+	 * it already has make no new environment. Its script and packages are never logged.
+	 */
+	const cloud = (project: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* caller
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(CloudRequest)),
+				() =>
+					new Answered({
+						status: 400,
+						message: "The cloud environment isn't valid: check each package name and the limits.",
+					}),
+			)
+			const now = yield* askBoard(() => board.projects.get(project))
+			if (now === undefined) {
+				return yield* new Answered({ status: 404, message: "No such project" })
+			}
+			// who may, before anything is made on the host for them
+			yield* askBoard(() => board.projects.mayEdit(project, "cloud", actor))
+			if ((now.cloud ?? null) !== body.was) {
+				return yield* new Answered({
+					status: 409,
+					message: "Someone changed this first. Reload the project and set it again.",
+				})
+			}
+			if (body.cloud === null) {
+				yield* askBoard(() =>
+					board.projects.edit(project, "cloud", body.was, null, actor, body.key),
+				)
+				return HttpServerResponse.empty({ status: 204 })
+			}
+			const kept = cloudOf(now.cloud)
+			const config = configOf(body.cloud)
+			const env =
+				kept._tag === "Set" &&
+				JSON.stringify(configOf(kept.stored.cloud)) === JSON.stringify(config)
+					? kept.stored.env
+					: yield* checkfu.cloudEnvironment(project, config).pipe(
+							Effect.mapError(
+								() =>
+									new Answered({
+										status: 502,
+										message:
+											"The agent service did not make the environment. The project keeps the one it had.",
+									}),
+							),
+						)
+			const text = Schema.encodeSync(CloudText)({ cloud: body.cloud, env })
+			yield* askBoard(() => board.projects.edit(project, "cloud", body.was, text, actor, body.key))
+			return HttpServerResponse.empty({ status: 204 })
 		})
 	const message = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -768,6 +837,10 @@ export const makeCodeRoutes = (
 		}
 		if (action === "work" && method === "GET") {
 			return work(id)
+		}
+		const [, projected] = CLOUD_ROUTE.exec(path) ?? []
+		if (projected !== undefined && method === "PUT") {
+			return cloud(projected)
 		}
 		const [, filed, filesAction] = FILES_ROUTE.exec(path) ?? []
 		if (filed !== undefined && method === "GET") {

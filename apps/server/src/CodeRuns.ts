@@ -1,5 +1,6 @@
 import { CODE_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAITS, branchOf, runIn } from "@kira/board/CodeSessions"
+import { cloudOf } from "@kira/board/CloudEnvironment"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
@@ -335,7 +336,10 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			.join("\n\n")
 		const project = session.project === null ? undefined : board.projects.get(session.project)
 		const repo = project?.repo ?? null
-		const environment = project?.environment ?? null
+		// the project's own environment id wins; else the one made from its cloud settings, and a
+		// setting that cannot be read is no guess to start on
+		const cloud = cloudOf(project?.cloud)
+		const environment = project?.environment ?? (cloud._tag === "Set" ? cloud.stored.env : null)
 		const vaults = vaultsOf(project?.vaults ?? null)
 		const prompt = session.prompt
 		const started = yield* Effect.gen(function* () {
@@ -346,6 +350,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 					status: 400,
 					message: "The agent service lists no model to run on.",
 				})
+			}
+			if (cloud._tag === "Unreadable") {
+				return yield* new SettingsGone()
 			}
 			// what the project names must still be on the host: never another in its place
 			if (environment !== null || vaults.length > 0) {
