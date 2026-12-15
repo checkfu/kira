@@ -85,6 +85,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           KIRA_OWNER_EMAIL: ${{ secrets.KIRA_OWNER_EMAIL }}
           TRACKER_API_URL: ${{ vars.TRACKER_API_URL }}
+          KIRA_ACCESS_TEAM: ${{ vars.KIRA_ACCESS_TEAM }}
           KIRA_ALLOW: ${{ vars.KIRA_ALLOW }}
           # off leaves out the collector, for an account on the free Workers plan; unset keeps it
           KIRA_COLLECTOR: ${{ vars.KIRA_COLLECTOR }}

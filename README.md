@@ -37,7 +37,7 @@ It runs `bun run check` before deploying. Remove a rehearsal with `bun run destr
 Set these in GitHub Actions (see [`.env.example`](.env.example)):
 
 - Required: variable `KIRA_STAGE`; secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`
-- Optional variables: `KIRA_ALLOW`, `KIRA_COLLECTOR`, `KIRA_EMAIL_ADDRESS`, `TRACKER_API_URL`
+- Optional variables: `KIRA_ACCESS_TEAM` (your Access team's address, `https://your-team.cloudflareaccess.com`: only its sign-ins are then believed), `KIRA_ALLOW`, `KIRA_COLLECTOR`, `KIRA_EMAIL_ADDRESS`, `TRACKER_API_URL`
 - Optional secrets: `CHECKFU_URL`, `CHECKFU_API_KEY`, `GITHUB_WEBHOOK_SECRET`
 
 `CLOUDFLARE_API_TOKEN` needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations.
