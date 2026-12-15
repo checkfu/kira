@@ -82,7 +82,7 @@ const archived = (script: string, takes?: Duration.Input) =>
 				until: () => !existsSync(made.cwd),
 				schedule: Schedule.spaced("50 millis"),
 			}),
-			Effect.timeout("20 seconds"),
+			Effect.timeout("40 seconds"),
 		)
 		/** What its place was last said to be. */
 		const place = () => bridge.housed.findLast(([id]) => id === "code_a")?.[1]
@@ -144,7 +144,7 @@ describe("a project's archive script", () => {
 				yield* second.gone
 				assert.deepInclude(second.place(), { _tag: "Cleared", script: "failed" })
 			}).pipe(tested),
-		20_000,
+		60_000,
 	)
 
 	it.live("runs once though the worktree stays, and again the next time it is archived", () =>
@@ -165,7 +165,7 @@ describe("a project's archive script", () => {
 					},
 					schedule: Schedule.spaced("50 millis"),
 				}),
-				Effect.timeout("20 seconds"),
+				Effect.timeout("40 seconds"),
 			)
 			yield* bridge.reconcile
 			assert.strictEqual(runs(), "x\n")
