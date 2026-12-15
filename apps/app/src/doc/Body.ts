@@ -913,6 +913,22 @@ export const DocBody = Html.component({
 			})
 		/** the answer to a read: it carried nothing */
 		const told = toldOf(null)
+		/** What the page says that the items held do not, and the call that sends it. */
+		const toSend = (held: Held) => {
+			const want = wanted(withoutUploads($.model.blocks), $.model.owners, held)
+			const ops = opsFor(held, want, newBlockId)
+			return {
+				want,
+				ops,
+				call: EditDocBody.make({
+					id: $.props.id,
+					since: held.seq,
+					ops: ops.slice(0, OPS_A_CALL),
+					// what it carries goes with it: a block is agreed with the board only once the
+					// board answers that it took it
+				}).pipe(toldOf(sentOf(ops, want, OPS_A_CALL))),
+			}
+		}
 		/**
 		 * Sends what the reader changed, as ops on the items their blocks belong to; `leaving` is a
 		 * move to another page that waits on it. Blocks nobody touched send nothing, so another
@@ -934,8 +950,7 @@ export const DocBody = Html.component({
 			if (sync._tag !== "Dirty" || held === null) {
 				return $.evolve({ leaving: null })
 			}
-			const want = wanted(withoutUploads($.model.blocks), $.model.owners, held)
-			const ops = opsFor(held, want, newBlockId)
+			const { want, ops, call } = toSend(held)
 			const owners = ownersOf(want)
 			if (ops.length === 0) {
 				return $.evolve({ sync: moved(sync, { _tag: "NothingToSend" }), owners, leaving: null })
@@ -946,15 +961,21 @@ export const DocBody = Html.component({
 				error: null,
 				leaving,
 				owners,
-			}).run(
-				EditDocBody.make({
-					id: $.props.id,
-					since: held.seq,
-					ops: ops.slice(0, OPS_A_CALL),
-					// what it carries goes with it: a block is agreed with the board only once the
-					// board answers that it took it
-				}).pipe(toldOf(sentOf(ops, want, OPS_A_CALL))),
-			)
+			}).run(call)
+		}
+		/**
+		 * The page hides, which may be the last of it: what is unsent goes now, also the words typed
+		 * since a save or a read that is still on its way. Sent against the same items as that save,
+		 * it carries that one's words again, which changes nothing on the board.
+		 */
+		const saveLast = () => {
+			const { sync, held } = $.model
+			const waits = sync._tag === "Saving" ? sync.again : sync._tag === "Reading" && sync.dirty
+			if (!waits || held === null) {
+				return save()
+			}
+			const { ops, call } = toSend(held)
+			return ops.length === 0 ? $.evolve({}) : $.run(call)
 		}
 		/**
 		 * Saves the title when it is not the one the board has, as far as this page knows. The
@@ -1179,7 +1200,7 @@ export const DocBody = Html.component({
 			// the text as leaving the editor sends it, and a title being typed as a pause sends it
 			PageHidden: () => {
 				const title = $.model.title?._tag === "Typing" ? titleSave($.model.title.words, true) : null
-				return title === null ? save() : save().evolve(title.fields).run(title.call)
+				return title === null ? saveLast() : saveLast().evolve(title.fields).run(title.call)
 			},
 			ChoseWords: ({ range }) => {
 				const spot = spotOf($.model.blocks, range)
