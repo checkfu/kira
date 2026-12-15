@@ -4,7 +4,16 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
 import type { InboxNotice } from "@kira/board/Notices"
-import { Channels, GetMe, GetMessage, InboxOf, People, peopleOf, prefixShown } from "./Kira.ts"
+import {
+	Channels,
+	GetMe,
+	GetMessage,
+	InboxOf,
+	People,
+	peopleOf,
+	prefixShown,
+	RowCardsOf,
+} from "./Kira.ts"
 import { channelTitle } from "./Chat.ts"
 import { RowPage } from "./RowPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
@@ -107,6 +116,14 @@ export const InboxSubject = Html.component({
 		// a direct conversation is named by who else is in it, never by its stored title
 		channels: { query: Channels, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		// a row's notice names its table; the head names the row, as the list does
+		row: {
+			query: RowCardsOf,
+			args: ({ props, queries }) => {
+				const notice = noticeIn(queries.inbox, props.notice)
+				return notice?.subjectType === "row" ? { ids: [notice.subject] } : undefined
+			},
+		},
 		// the message behind a direct conversation's notice: of the conversation itself, or a reply
 		// in one of its threads. No other notice reads it.
 		said: {
@@ -151,6 +168,7 @@ export const InboxSubject = Html.component({
 					}
 				: found
 		const prefix = prefixShown(h.queries.me)
+		const [row] = Option.getOrElse(AsyncResult.value(h.queries.row), () => [])
 		// its subject's own page; a kind of subject this page doesn't know opens where the board says
 		const page =
 			notice === undefined
@@ -183,7 +201,9 @@ export const InboxSubject = Html.component({
 							? "Notice"
 							: notice.subjectType === "issue"
 								? `${prefix}-${notice.number} ${notice.title}`
-								: notice.title,
+								: notice.subjectType === "row" && row !== undefined
+									? `${row.name === "" ? "Untitled row" : row.name} · ${row.tableTitle}`
+									: notice.title,
 					),
 				href !== undefined &&
 					h.a
