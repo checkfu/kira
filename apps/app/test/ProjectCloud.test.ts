@@ -98,19 +98,48 @@ describe("a project's cloud environment, in its page", () => {
 		])
 	})
 
-	it("shows no browser switch, which would do nothing yet, and keeps what is stored when it saves", async () => {
+	it("has a browser switch that is off unless turned on, says in plain words what it allows, and sends it on", async () => {
+		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(null), {})
+			yield* TestHost.settle
+			yield* page.click(open)
+			yield* TestHost.settle
+			const browser = HtmlLocator.role("checkbox", { name: "A browser on the machine" })
+			yield* page.expect(browser).toExist()
+			yield* page
+				.expect(
+					Locator.text("opens pages, clicks and types in a browser on its machine", {
+						exact: false,
+					}),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("Off unless you turn it on", { exact: false })).toExist()
+			yield* page.expect(Locator.text("words from outside", { exact: false })).toExist()
+			yield* page.click(browser)
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
+		assert.deepStrictEqual(sent, [{ cloud: { ...NO_CLOUD, browser: true }, was: null }])
+	})
+
+	it("shows the switch on when it is stored on, and sends it off when turned off", async () => {
 		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
 		const withBrowser = JSON.stringify({ cloud: { ...NO_CLOUD, browser: true }, env: "env_1" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(withBrowser), {})
 			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Cloud environment: standard-1 · browser" }))
+				.toExist()
 			yield* page.click(open)
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("A browser on the machine", { exact: false })).toBeAbsent()
+			const browser = HtmlLocator.role("checkbox", { name: "A browser on the machine" })
+			yield* page.click(browser)
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
-		assert.deepStrictEqual(sent, [{ cloud: { ...NO_CLOUD, browser: true }, was: withBrowser }])
+		assert.deepStrictEqual(sent, [{ cloud: { ...NO_CLOUD, browser: false }, was: withBrowser }])
 	})
 
 	it("says what is wrong with the form and sends nothing", async () => {
