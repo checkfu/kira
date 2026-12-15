@@ -5502,6 +5502,98 @@ describe("a design file's page", () => {
 		})
 	})
 
+	it("says so, and gives the keys back, when a text is put down before the design is read", async () => {
+		const { state, wait, letGo } = holding()
+		const { board, layer } = seeded(wait)
+		state.on = true
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const drew = {
+				_tag: "Drew",
+				box: { x: 40, y: 40, width: 0, height: 0 },
+				over: null,
+			} as const
+			yield* page.press("t")
+			yield* page.mounted(Track, drew)
+			yield* page.expect(Locator.attr("data-refused", "1")).toExist()
+			yield* page.expect(Locator.text("This design is still opening.", { exact: false })).toExist()
+			// the tool is still in hand: the same click works once it is read
+			yield* letGo
+			yield* TestHost.settle
+			yield* page.mounted(Track, drew)
+			yield* TestHost.settle
+			yield* page.expect(Locator.attr("data-refused", "1")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.include(
+			others(board).map((each) => each.kind),
+			"text",
+		)
+	})
+
+	for (const [left, last] of [
+		["left", []],
+		["ended by Escape, then left,", ["Escape"]],
+	] as const) {
+		it(`keeps the words typed for a text ${left} for another before it was open`, async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = seeded(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+				state.on = true
+				yield* page.press("t")
+				yield* page.press("t")
+				for (const key of ["f", "i", "r", "s", "t", ...last]) {
+					yield* page.mounted(Track, { _tag: "HeldKey", key })
+				}
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "second" })
+				yield* letGo
+				yield* TestHost.settle
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(
+				others(board).map((each) => each.content),
+				["first"],
+			)
+			assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "second")
+		})
+	}
+
+	// SEEN in a browser: the words went in a second request while the one that makes the text was on
+	// its way. The board took the second first, and refused it: there was no such text yet
+	it("keeps the words of a text whose add reaches the board after them", async () => {
+		const first = Deferred.makeUnsafe<void>()
+		let held: "no" | "next" | "done" = "no"
+		const { board, layer } = seeded(
+			Effect.suspend(() => {
+				if (held !== "next") {
+					return Effect.void
+				}
+				held = "done"
+				return Deferred.await(first)
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			held = "next"
+			yield* page.press("t")
+			yield* page.press("t")
+			yield* TestHost.settle
+			const open = page.root.query(Locator.attr("contenteditable"))
+			const fresh = open?._tag === "Element" ? (open.attrs["data-layer"] ?? "") : ""
+			yield* page.mounted(TypeWords, { _tag: "TypedText", layer: fresh, content: "early" })
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "early" })
+			yield* TestHost.settle
+			yield* Deferred.succeed(first, undefined)
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			others(board).map((each) => [each.kind, each.content]),
+			[["text", "early"]],
+		)
+	})
+
 	it("goes on saying what went wrong when an earlier change's answer comes after it", async () => {
 		const { state, wait, letGo } = holding()
 		const { board, layer } = seeded(wait)

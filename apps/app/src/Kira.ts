@@ -129,6 +129,7 @@ export {
 	CanvasAgentEdits,
 	SeeAgentEdits,
 	EditCanvas,
+	EditNewLayers,
 	RereadCanvas,
 	DesignsData,
 	PasteCanvas,

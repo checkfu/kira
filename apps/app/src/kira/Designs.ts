@@ -99,37 +99,59 @@ const whole = (id: string) => Canvas.entry({ id })
 /** What an edit of a canvas makes stale: the canvas and its list of versions. */
 const edited = (id: string) => [whole(id), CanvasVersions.entry({ id })]
 
-/**
- * Changes a canvas: each change is sent under an id made here, so sent again it is applied
- * once. Answers each change's outcome; the canvas is read again after, and until then shows the
- * styles and parts set (Ahead.ts).
- */
-export class EditCanvas extends AppCommand.Service<EditCanvas>()("kira/EditCanvas", {
+/** What both ways of changing a canvas are: the changes, shown at once, and each one's outcome. */
+const changing = {
 	args: { id: Id, changes: Schema.Array(CanvasChange) },
 	success: Schema.Array(CanvasOutcome),
 	error: Failure,
 	// shown at once, so the next change is worked out from this one
-	optimistic: ({ id, changes }) => [Canvas.patch({ id }, (canvas) => ahead(canvas, changes))],
-	invalidates: ({ id }) => edited(id),
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client, _keyed, newId) =>
-				({ id, changes }) =>
-					Effect.flatMap(newId("op"), (op) =>
-						UiRpc.wrap(
-							Effect.map(
-								client.DesignEdit({
-									id,
-									since: 0,
-									ops: changes.map((change, index) => ({ ...change, id: `${op}:${index}` })),
-								}),
-								(edited) => edited.outcomes,
-							),
-						),
+	optimistic: ({
+		id,
+		changes,
+	}: {
+		id: string
+		changes: ReadonlyArray<typeof CanvasChange.Type>
+	}) => [Canvas.patch({ id }, (canvas) => ahead(canvas, changes))],
+	invalidates: ({ id }: { id: string }) => edited(id),
+}
+
+/** Sends the changes, each under an id made here, so one sent again is applied once. */
+const sendsChanges = withClient(
+	(client, _keyed, newId) =>
+		({ id, changes }: { id: string; changes: ReadonlyArray<typeof CanvasChange.Type> }) =>
+			Effect.flatMap(newId("op"), (op) =>
+				UiRpc.wrap(
+					Effect.map(
+						client.DesignEdit({
+							id,
+							since: 0,
+							ops: changes.map((change, index) => ({ ...change, id: `${op}:${index}` })),
+						}),
+						(answer) => answer.outcomes,
 					),
-		),
-	)
+				),
+			),
+)
+
+/**
+ * Changes a canvas. Answers each change's outcome; the canvas is read again after, and until then
+ * shows the styles and parts set (Ahead.ts).
+ */
+export class EditCanvas extends AppCommand.Service<EditCanvas>()("kira/EditCanvas", changing) {
+	static readonly layer = this.toLayer(sendsChanges)
+}
+
+/**
+ * Changes a canvas by adding layers, or by changing ones whose add has not been answered: one at a
+ * time, in order. Sent side by side, a change could reach the board before the add it is about,
+ * and be refused. SEEN: the words typed for a new text were lost so.
+ */
+export class EditNewLayers extends AppCommand.Service<EditNewLayers>()("kira/EditNewLayers", {
+	...changing,
+	mode: "queue",
+	group: ["id"],
+}) {
+	static readonly layer = this.toLayer(sendsChanges)
 }
 
 /**
@@ -264,6 +286,7 @@ export const DesignsData = together(
 	refreshed(CanvasAgentEdits),
 	// the rest: commands
 	held(EditCanvas),
+	held(EditNewLayers),
 	held(RereadCanvas),
 	held(AddLayer),
 	held(AddPage),

@@ -46,6 +46,7 @@ import {
 	frameName,
 	wrapperName,
 	withComing,
+	areAbout,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
@@ -77,7 +78,7 @@ import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Compone
 import { Present, presentKey, stepped } from "./Present.ts"
 import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
 import { CANVAS_OPS, LayerTold } from "@kira/board/Designs"
-import type { CanvasVersion } from "@kira/board/Designs"
+import type { CanvasOutcome, CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { codeOf, CODE_COPIED } from "./CopyAs.ts"
 import type { Code } from "./CopyAs.ts"
@@ -121,6 +122,7 @@ import {
 	RestoreCanvas,
 	DocGet,
 	EditCanvas,
+	EditNewLayers,
 	RereadCanvas,
 	Thread,
 	failureText,
@@ -511,6 +513,9 @@ const NOT_DRAGGED = {
 const READ_BACK = "5 seconds"
 const TOO_MANY = "That is too many layers to change at once."
 
+/** Said of a layer put down before the design is read: there is no page to put it on yet. */
+const NOT_OPEN_YET = "This design is still opening. Try again in a moment."
+
 /** Whether a text was just added to be written in, and the board has not made it yet. */
 const waitingText = (mode: Mode, layers: ReadonlyArray<{ readonly id: string }>) =>
 	mode._tag === "Typing" && !layers.some((each) => each.id === mode.layer)
@@ -785,6 +790,8 @@ const DesignPageMade = Html.component({
 		 * the canvas meanwhile, and the text takes the words itself as it opens. See WordsAhead.ts.
 		 */
 		held: Schema.String,
+		/** how many clicks and double clicks for a text came to none: the stage gives the keys back */
+		refused: Schema.optional(Schema.Int),
 	}),
 	message: DesignPageMessage,
 	// Back, forward and a reload start no call again and hold no pointer: nothing is dragged,
@@ -1187,6 +1194,8 @@ const DesignPageMade = Html.component({
 				pixelsOff: on ? off.filter((each) => each !== choice) : [...off, choice],
 			}).run(KeepPixels.make({ choice, on }).pipe(Command.asNoop))
 		}
+		/** The clicks for a text that came to none, with this one. */
+		const refusals = ($.model.refused ?? 0) + 1
 		const addLayer = (
 			kind: typeof Kind.Type,
 			drawn?: {
@@ -1202,7 +1211,7 @@ const DesignPageMade = Html.component({
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
 			if (page === undefined) {
-				return $.model
+				return $.evolve({ error: NOT_OPEN_YET, refused: refusals })
 			}
 			// the canvas as it will be: an add still on its way is counted and gone into as if read
 			const planned = withComing(layers, $.model.coming ?? [])
@@ -1365,26 +1374,26 @@ const DesignPageMade = Html.component({
 				? addLayer(kind, undefined, kind === "text" ? {} : { mode: Mode.Idle() })
 				: enter(Mode.Armed({ shape: kind }))
 		// an edit sent, and its answer: refused or not, and the layers it added, if any
-		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) =>
-			EditCanvas.make({ id: $.props.id, changes }).pipe(
-				Command.match({
-					onSuccess: (outcomes) => {
-						const refused = outcomes.find(
-							(outcome) => outcome !== "applied" && outcome !== "nothing",
-						)
-						return DesignPageMessage.Edited({
-							reason:
-								refused === undefined ? null : (REFUSED.get(refused) ?? "That could not be done."),
-							...(asked.length === 0 ? {} : { added: asked }),
-						})
-					},
-					onFailure: (failure) =>
-						DesignPageMessage.Edited({
-							reason: failureText(failure),
-							...(asked.length === 0 ? {} : { added: asked }),
-						}),
-				}),
-			)
+		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) => {
+			const added = asked.length === 0 ? {} : { added: asked }
+			const answered = {
+				onSuccess: (outcomes: ReadonlyArray<typeof CanvasOutcome.Type>) => {
+					const refused = outcomes.find((outcome) => outcome !== "applied" && outcome !== "nothing")
+					return DesignPageMessage.Edited({
+						reason:
+							refused === undefined ? null : (REFUSED.get(refused) ?? "That could not be done."),
+						...added,
+					})
+				},
+				onFailure: (failure: Parameters<typeof failureText>[0]) =>
+					DesignPageMessage.Edited({ reason: failureText(failure), ...added }),
+			}
+			const edit = { id: $.props.id, changes }
+			// what is about a layer on its way goes after the add that makes it
+			return asked.length > 0 || areAbout(changes, $.model.coming ?? [])
+				? EditNewLayers.make(edit).pipe(Command.match(answered))
+				: EditCanvas.make(edit).pipe(Command.match(answered))
+		}
 		/** the text being typed in, with what it holds as typed so far and the part of it picked */
 		const typedNow = () => typedIn($.model.mode, layers.map(writtenBy($.model.written ?? null)))
 		// type and color go on the words picked, while some are; on a whole text, over its parts' own
@@ -1589,7 +1598,7 @@ const DesignPageMade = Html.component({
 		/** A text opened to be written in, its caret where it was pressed; an archived one is picked. */
 		const openText = (layer: string, at?: { readonly x: number; readonly y: number }) =>
 			readFile($.queries)?.archived === true || !typable(layer)
-				? $.evolve({ selected: ownerOf(layer) })
+				? $.evolve({ selected: ownerOf(layer), refused: refusals })
 				: enter(Mode.Typing(at === undefined ? { layer } : { layer, at })).evolve({
 						selected: ownerOf(layer),
 					})
@@ -1896,10 +1905,31 @@ const DesignPageMade = Html.component({
 		}
 		// another use of the canvas starts: what the one left holds is kept or let go as
 		// `leaving` says, in this one place
-		const enter = (next: Mode) =>
-			leaving($.model.mode) === "keep-path"
-				? endPen(false).evolve({ mode: next })
-				: $.evolve({ mode: next })
+		const enter = (next: Mode) => {
+			if (leaving($.model.mode) === "keep-path") {
+				return endPen(false).evolve({ mode: next })
+			}
+			// a text left before it was open says nothing as it goes: the words typed for it are kept here
+			const { mode: left, held } = $.model
+			const text =
+				((left._tag === "Typing" && left.words === undefined) || left._tag === "Ending") &&
+				held.trim() !== ""
+					? withComing(layers, $.model.coming ?? []).find((each) => each.id === left.layer)
+					: undefined
+			return text === undefined
+				? $.evolve({ mode: next })
+				: edit(wordsTypedIn(text, { content: held })).evolve({
+						mode: next,
+						held: "",
+						written: {
+							layer: text.id,
+							content: held,
+							runs: undefined,
+							was: text.content,
+							wasRuns: text.runs,
+						},
+					})
+		}
 		const shownPage = () => pageShown(canvas?.pages ?? [], $.model.page)
 		// The selected layer, or everything on the page, brought to fill the stage.
 		const fit = (whole: boolean) => {
@@ -5248,6 +5278,7 @@ const DesignPageMade = Html.component({
 													commenting: model.mode._tag === "Commenting",
 													background: page?.background,
 													typing,
+													refused: model.refused,
 													archived: locked,
 													shows:
 														model.mode._tag === "Typing" && model.mode.shows !== undefined
