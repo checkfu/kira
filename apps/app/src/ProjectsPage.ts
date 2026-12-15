@@ -1,3 +1,4 @@
+import { drawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { LIST_ROW } from "./Density.ts"
@@ -401,7 +402,7 @@ export const ProjectsPage = Html.component({
 		})
 	},
 	head: () => [Head.title("Projects")],
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const people = peopleOf(h.queries.people)
 		const progress = progressByProject(h.queries.projects)
 		const projects = projectsOf(h.queries.projects).filter((project) =>
@@ -558,5 +559,5 @@ export const ProjectsPage = Html.component({
 				}),
 			),
 		)
-	},
+	}),
 })

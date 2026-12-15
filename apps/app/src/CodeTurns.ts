@@ -7,6 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { call } from "./CodeRun.ts"
 import { WorkFiles } from "./CodeWork.ts"
@@ -90,7 +91,7 @@ export class TurnBackLook extends Query.Service<TurnBackLook>()("kira/TurnBackLo
 const Told = Schema.Struct({ told: Schema.Boolean })
 
 /** Puts the files back, if they are still the ones its owner was shown. */
-export class PutTurnBack extends Command.Service<PutTurnBack>()("kira/PutTurnBack", {
+export class PutTurnBack extends AppCommand.Service<PutTurnBack>()("kira/PutTurnBack", {
 	args: { id: Schema.String, turn: TurnNumber, now: FilesName },
 	success: Told,
 	error: Schema.String,

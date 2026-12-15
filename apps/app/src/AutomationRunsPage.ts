@@ -1,5 +1,6 @@
 import type { RunListed } from "@kira/board/Automations"
 import { filteredAt } from "@kira/board/Automations"
+import { drawn } from "./Drawn.ts"
 import { ENDED } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -208,7 +209,7 @@ export const AutomationRunsPage = Html.component({
 		})
 	},
 	head: ({ props }) => [Head.title(VIEWS[runsViewOf(runSearchOf(props.chosen))].title)],
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const { chosen } = h.props
 		const failed = readFailed(h.queries.runs)
 		const now = nowOf(h)
@@ -278,5 +279,5 @@ export const AutomationRunsPage = Html.component({
 				}),
 			),
 		)
-	},
+	}),
 })

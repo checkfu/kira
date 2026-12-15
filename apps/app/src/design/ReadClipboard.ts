@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
 
 // The menu's Paste. The paste key is given the clipboard by the browser; a menu has to ask for it,
@@ -59,13 +60,13 @@ const read = Effect.gen(function* () {
 })
 
 /** Reads the clipboard's plain words, whatever is in them; null when the browser would not say. */
-export const ReadWords = Command.make("design/ReadWords", {}, () =>
+export const ReadWords = AppCommand.make("design/ReadWords", {}, () =>
 	Effect.tryPromise({ try: () => navigator.clipboard.readText(), catch: refused }).pipe(
 		Effect.orElseSucceed(() => null),
 	),
 )
 
 /** Reads the clipboard, as the paste key is given it. */
-export const ReadClipboard = Command.make("design/ReadClipboard", {}, () =>
+export const ReadClipboard = AppCommand.make("design/ReadClipboard", {}, () =>
 	read.pipe(Effect.orElseSucceed(() => Clipped.Refused())),
 )

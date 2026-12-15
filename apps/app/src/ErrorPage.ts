@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { drawn } from "./Drawn.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import type { ErrorState } from "@kira/board/Errors"
@@ -148,7 +149,7 @@ export const ErrorPage = Html.component({
 	head: ({ queries }) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value(queries.error))?.group.title ?? "Error"),
 	],
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.error))
 		if (read === undefined && refusedAs(h.queries.error, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-error", props: { what: "error" } })
@@ -302,5 +303,5 @@ export const ErrorPage = Html.component({
 				),
 			),
 		)
-	},
+	}),
 })

@@ -7,6 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { call } from "./CodeRun.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -19,7 +20,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // started there again, in the same session, going on with their conversation or fresh.
 
 /** The machine's owner has a session carried on where its agent left it. */
-export class CarryHere extends Command.Service<CarryHere>()("kira/CarryHere", {
+export class CarryHere extends AppCommand.Service<CarryHere>()("kira/CarryHere", {
 	args: { id: Schema.String, prompt: Schema.NullOr(Schema.String), fresh: Schema.Boolean },
 	success: Schema.Void,
 	/** the server's words for why not */
@@ -47,7 +48,7 @@ export class CarryHere extends Command.Service<CarryHere>()("kira/CarryHere", {
 }
 
 /** They take it back, while the machine has not answered. */
-export class DontCarry extends Command.Service<DontCarry>()("kira/DontCarry", {
+export class DontCarry extends AppCommand.Service<DontCarry>()("kira/DontCarry", {
 	args: { id: Schema.String },
 	success: Schema.Void,
 	error: Schema.String,

@@ -5,6 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { problemOf } from "../kira/Client.ts"
@@ -92,7 +93,7 @@ const sending = (http: HttpClient.HttpClient, request: HttpClientRequest.HttpCli
 const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/u))
 
 /** Links a member's private conversation to a bot. */
-export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatApp", {
+export class LinkChatApp extends AppCommand.Service<LinkChatApp>()("kira/LinkChatApp", {
 	args: {
 		where: Schema.String,
 		app: Schema.String,
@@ -125,7 +126,7 @@ export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatAp
 }
 
 /** Takes a member's link away. */
-export class UnlinkChatApp extends Command.Service<UnlinkChatApp>()("kira/UnlinkChatApp", {
+export class UnlinkChatApp extends AppCommand.Service<UnlinkChatApp>()("kira/UnlinkChatApp", {
 	args: { where: Schema.String },
 	success: Settled,
 	invalidates: ({ where }) => [ChatAppOf.entry({ where })],

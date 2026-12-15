@@ -1,4 +1,5 @@
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "../Archiving.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -570,7 +571,7 @@ const MoreSpot = Html.ref("DocBody.more", "span")
 const SideTop = Html.ref("DocBody.side", "div")
 
 /** Asks, once as the page starts, whether this doc was opened with Enter from the docs list. */
-const AskOpened = Command.make("DocBody.AskOpened", { args: { id: Schema.String } }, ({ id }) =>
+const AskOpened = AppCommand.make("DocBody.AskOpened", { args: { id: Schema.String } }, ({ id }) =>
 	Effect.gen(function* () {
 		const opened = yield* OpenedByKey
 		const ahead = yield* Effect.service(TypedAhead)

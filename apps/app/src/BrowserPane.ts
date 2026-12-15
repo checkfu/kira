@@ -5,6 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { AppCommand } from "./AppCommand.ts"
 import { AnswerCodeAsk, call } from "./CodeRun.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Textarea } from "./ui/uicontext/components/FormControls.ts"
@@ -102,7 +103,7 @@ export class BrowserLink extends Query.Service<BrowserLink>()("kira/BrowserLink"
 }
 
 /** Its person's answer to one of the calls the host holds a bot's chat on. */
-export class AnswerBotAsk extends Command.Service<AnswerBotAsk>()("kira/AnswerBotAsk", {
+export class AnswerBotAsk extends AppCommand.Service<AnswerBotAsk>()("kira/AnswerBotAsk", {
 	args: {
 		id: Schema.String,
 		ask: Schema.String,

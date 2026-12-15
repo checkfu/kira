@@ -4,7 +4,8 @@ import { Refused } from "@kira/board/Refused"
 import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
 import { Effect, Option, Schema, Semaphore } from "effect"
-import { Command, Query, UiRpc } from "effect/ui"
+import { Query, UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { heldRows } from "./HeldRows.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
@@ -109,7 +110,7 @@ export class ArchivedRowsOf extends Query.InfiniteService<ArchivedRowsOf>()("kir
 }
 
 /** Makes a table at the top, or in a doc, under a new id, with a Name field to start with, and answers the id. */
-export class CreateTable extends Command.Service<CreateTable>()("kira/CreateTable", {
+export class CreateTable extends AppCommand.Service<CreateTable>()("kira/CreateTable", {
 	args: {
 		title: Title,
 		/** the doc it sits in; at the top when left out */
@@ -160,7 +161,7 @@ export class CreateTable extends Command.Service<CreateTable>()("kira/CreateTabl
 export { UNTITLED_TABLE } from "@kira/board/DataTables"
 
 /** Removes a table its maker opened and left as made; the board keeps one anything was done with. */
-export class DiscardTable extends Command.Service<DiscardTable>()("kira/DiscardTable", {
+export class DiscardTable extends AppCommand.Service<DiscardTable>()("kira/DiscardTable", {
 	args: { id: Id },
 	success: Schema.Void,
 	error: Failure,
@@ -176,7 +177,7 @@ export class DiscardTable extends Command.Service<DiscardTable>()("kira/DiscardT
 }
 
 /** Renames a table. */
-export class RenameTable extends Command.Service<RenameTable>()("kira/RenameTable", {
+export class RenameTable extends AppCommand.Service<RenameTable>()("kira/RenameTable", {
 	args: { id: Id, was: Title, title: Title },
 	success: Schema.Void,
 	error: Failure,
@@ -196,7 +197,7 @@ export class RenameTable extends Command.Service<RenameTable>()("kira/RenameTabl
 }
 
 /** Adds a field, under a new id. */
-export class AddField extends Command.Service<AddField>()("kira/AddField", {
+export class AddField extends AppCommand.Service<AddField>()("kira/AddField", {
 	args: { table: Id, field: NewField.mapFields(({ id: _, ...fields }) => fields) },
 	success: Schema.Void,
 	error: Failure,
@@ -216,7 +217,7 @@ export class AddField extends Command.Service<AddField>()("kira/AddField", {
 }
 
 /** Renames a field, sets its choices, or retires or restores it. */
-export class EditField extends Command.Service<EditField>()("kira/EditField", {
+export class EditField extends AppCommand.Service<EditField>()("kira/EditField", {
 	args: { table: Id, field: Schema.String, change: FieldChange },
 	success: Schema.Void,
 	error: Failure,
@@ -234,7 +235,7 @@ export class EditField extends Command.Service<EditField>()("kira/EditField", {
 }
 
 /** Changes one part of how a table is shown, for everyone: shown here at once. */
-export class ChangeTableView extends Command.Service<ChangeTableView>()("kira/ChangeTableView", {
+export class ChangeTableView extends AppCommand.Service<ChangeTableView>()("kira/ChangeTableView", {
 	args: { table: Id, change: ViewChange },
 	success: Schema.Void,
 	error: Failure,
@@ -256,7 +257,7 @@ export class ChangeTableView extends Command.Service<ChangeTableView>()("kira/Ch
 }
 
 /** Adds a view to a table, under a new id, for everyone, and answers its id. */
-export class AddTableView extends Command.Service<AddTableView>()("kira/AddTableView", {
+export class AddTableView extends AppCommand.Service<AddTableView>()("kira/AddTableView", {
 	args: { table: Id, as: NewView },
 	success: Schema.String,
 	error: Failure,
@@ -278,7 +279,7 @@ export class AddTableView extends Command.Service<AddTableView>()("kira/AddTable
 }
 
 /** Adds a row, under a new id, with the cells given, and answers its id. */
-export class AddRow extends Command.Service<AddRow>()("kira/AddRow", {
+export class AddRow extends AppCommand.Service<AddRow>()("kira/AddRow", {
 	args: { table: Id, cells: Cells },
 	success: Id,
 	error: Failure,
@@ -302,7 +303,7 @@ export class AddRow extends Command.Service<AddRow>()("kira/AddRow", {
 const oneAtATime = Semaphore.makeUnsafe(1)
 
 /** Writes some cells of a row, each as the writer saw it. */
-export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
+export class SetCells extends AppCommand.Service<SetCells>()("kira/SetCells", {
 	args: { table: Id, id: Id, was: Cells, now: Cells },
 	success: Schema.Void,
 	error: Failure,
@@ -320,14 +321,14 @@ export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
 }
 
 /** Reads a table's rows again: after a write refused because someone else's landed first. */
-export class RereadRows extends Command.Service<RereadRows>()("kira/RereadRows", {
+export class RereadRows extends AppCommand.Service<RereadRows>()("kira/RereadRows", {
 	args: { table: Id },
 }) {
 	static readonly layer = this.toLayer(Effect.succeed(({ table }) => RowsOf.invalidate({ table })))
 }
 
 /** Archives a row, or restores it. */
-export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow", {
+export class ArchiveRow extends AppCommand.Service<ArchiveRow>()("kira/ArchiveRow", {
 	args: { table: Id, id: Id, archived: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
@@ -359,7 +360,7 @@ export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow",
  * Archives rows of one table, or restores them, one write each in turn. A refusal stops there:
  * the rows before it are archived, and the table is read again either way.
  */
-export class ArchiveRows extends Command.Service<ArchiveRows>()("kira/ArchiveRows", {
+export class ArchiveRows extends AppCommand.Service<ArchiveRows>()("kira/ArchiveRows", {
 	args: { table: Id, ids: Schema.Array(Id), archived: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
@@ -390,7 +391,7 @@ export class ArchiveRows extends Command.Service<ArchiveRows>()("kira/ArchiveRow
 }
 
 /** Archives a table, or restores it: its rows go and come back with it. */
-export class ArchiveTable extends Command.Service<ArchiveTable>()("kira/ArchiveTable", {
+export class ArchiveTable extends AppCommand.Service<ArchiveTable>()("kira/ArchiveTable", {
 	args: { id: Id, archived: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,

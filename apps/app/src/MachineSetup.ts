@@ -7,6 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { harnessLabel } from "./Code.ts"
 import { call } from "./CodeRun.ts"
 import { liveProjectsOf, Projects } from "./Kira.ts"
@@ -39,7 +40,7 @@ export class MachineSetupOf extends Query.Service<MachineSetupOf>()("kira/Machin
 }
 
 /** Changes one thing of it, on the machine. Answers what the machine made of it. */
-export class ArrangeMachine extends Command.Service<ArrangeMachine>()("kira/ArrangeMachine", {
+export class ArrangeMachine extends AppCommand.Service<ArrangeMachine>()("kira/ArrangeMachine", {
 	args: { id: Schema.String, change: ArrangeChange },
 	success: Arranged,
 	error: Schema.String,

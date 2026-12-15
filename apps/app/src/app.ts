@@ -79,6 +79,7 @@ import { RepeatDialog } from "./RepeatDialog.ts"
 import { recordOfRoute } from "./AutomationsOnAsked.ts"
 import { arriving } from "./LazyPage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
+import { FaultNote } from "./FaultNote.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
 import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
@@ -930,6 +931,7 @@ export const app = createApp({
 											PagesAhead(h, { key: "pages-ahead" }),
 											// says so while a change waits out a server being updated
 											UpdatingNote(h, { key: "updating-note" }),
+											FaultNote(h, { key: "fault-note" }),
 											// C starts a new issue from any page; inside a project, in that project. The
 											// whiteboard and design canvases keep their single keys.
 											shellTakesC(route._tag) &&

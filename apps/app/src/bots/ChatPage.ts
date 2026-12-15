@@ -2,6 +2,7 @@ import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { runCardOf } from "@kira/board/ConversationRuns"
 import { browserUsed, handoffOf, hostLacks } from "@kira/board/CodeFeed"
 import type { CodeEvent, HostLacks } from "@kira/board/CodeFeed"
+import { drawn } from "../Drawn.ts"
 import { keptAs } from "../Drafts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -658,7 +659,7 @@ export const BotChatPage = Html.component({
 		const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 		return [Head.title(chat?.title.trim() || "Chat")]
 	},
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const chat = Option.getOrUndefined(AsyncResult.value(h.queries.chat))
 		if (chat === undefined) {
 			return h.div.attrs(sx(styles.unread)).children(
@@ -1095,7 +1096,7 @@ export const BotChatPage = Html.component({
 						onConfirm: ChatMessage.ConfirmedArchive(),
 					}),
 			)
-	},
+	}),
 })
 
 /** What can be read beside the conversation, by name. */

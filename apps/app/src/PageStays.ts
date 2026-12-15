@@ -1,20 +1,23 @@
 import { Command, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 import { reload } from "./kira/Client.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 
 const PageStoppedMessage = UiSchema.TaggedEnum({ ClickedReload: {} })
 
+/** How the page is loaded again from the server: a test gives its own. */
+export const Reloading: Context.Reference<Effect.Effect<void>> = Context.Reference<
+	Effect.Effect<void>
+>("kira/Reloading", { defaultValue: () => reload })
+
 /** Loads the page again from the server. */
-export class ReloadPage extends Command.Service<ReloadPage>()("kira/ReloadPage", {
-	args: {},
-	success: Schema.Void,
-}) {
-	static readonly layer = this.toLayer(() => reload)
-}
+export const ReloadPage = AppCommand.make("kira/ReloadPage", {}, () =>
+	Effect.flatten(Effect.service(Reloading)),
+)
 
 /** What stands where a page was when a fault in it stopped it: that it did, and Reload. */
 export const PageStopped = Html.component({

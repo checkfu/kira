@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { HtmlFiles } from "effect/ui/html"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { BOARD_FILE, boardFile } from "../ui/uicontext/components/canvas/BoardFile.ts"
 import { readBoard } from "../ui/uicontext/components/canvas/BoardPaste.ts"
 import { downloadText } from "../ui/uicontext/components/canvas/ExportFile.ts"
@@ -24,7 +24,7 @@ const addressesIn = (shapes: ReadonlyArray<Shape>) => [
 const things = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 /** Saves the board with its pictures in it, and says which could not be read. */
-export const SaveBoard = Command.make(
+export const SaveBoard = AppCommand.make(
 	"whiteboard/SaveBoard",
 	{ args: { shapes: Schema.Array(Shape), name: Schema.String } },
 	({ shapes, name }) =>
@@ -91,13 +91,16 @@ const textOf = (from: typeof Opens.Type) =>
 			)
 
 /** Reads a file picked or dropped, for the canvas to put down. */
-export const OpenFile = Command.make("whiteboard/OpenFile", { args: { from: Opens } }, ({ from }) =>
-	textOf(from).pipe(
-		Effect.map((text) => (text === null ? null : openedFrom(text))),
-		Effect.map((opened) =>
-			opened === null
-				? BoardMessage.Noted({ ok: false, title: "That file isn't a whiteboard" })
-				: BoardMessage.ReadFile({ ...opened, at: from._tag === "Dropped" ? from.at : null }),
+export const OpenFile = AppCommand.make(
+	"whiteboard/OpenFile",
+	{ args: { from: Opens } },
+	({ from }) =>
+		textOf(from).pipe(
+			Effect.map((text) => (text === null ? null : openedFrom(text))),
+			Effect.map((opened) =>
+				opened === null
+					? BoardMessage.Noted({ ok: false, title: "That file isn't a whiteboard" })
+					: BoardMessage.ReadFile({ ...opened, at: from._tag === "Dropped" ? from.at : null }),
+			),
 		),
-	),
 )

@@ -1,3 +1,4 @@
+import { drawn } from "./Drawn.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { headerPopover } from "./HeaderPopover.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -762,7 +763,7 @@ export const ChatPage = Html.component({
 			const people = Option.getOrElse(AsyncResult.value(queries.people), () => [])
 			return [Head.title(channel === undefined ? "Chat" : channelLabel(channel, me, people))]
 		},
-		view: (h, model) => {
+		view: drawn((h, model) => {
 			const loaded = AsyncResult.isSuccess(h.queries.channels)
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 			const read = channels.find((each) => each.id === h.props.id)
@@ -1115,7 +1116,7 @@ export const ChatPage = Html.component({
 					),
 				),
 			)
-		},
+		}),
 	})
 	.pipe(
 		// each of these names its write with a fresh key

@@ -1,5 +1,6 @@
-import { Command, Mount } from "effect/ui"
+import { Mount } from "effect/ui"
 import { Effect, Schema } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 
@@ -32,7 +33,7 @@ export const ReadAsks = Mount.make("CodeStart.ReadAsks", {}, () =>
 )
 
 /** Keeps the choice for this person's next sessions. */
-export class KeepAsks extends Command.Service<KeepAsks>()("code/KeepAsks", {
+export class KeepAsks extends AppCommand.Service<KeepAsks>()("code/KeepAsks", {
 	args: { on: Schema.Boolean },
 }) {
 	static readonly layer = this.toLayer(

@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Command, Mount } from "effect/ui"
+import { Mount } from "effect/ui"
+import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 
@@ -35,7 +36,7 @@ export const ReadDiffLayout = Mount.make("CodeDiffLayout.Read", {}, () =>
 )
 
 /** Keeps it for the next change they read. */
-export class KeepDiffLayout extends Command.Service<KeepDiffLayout>()("code/KeepDiffLayout", {
+export class KeepDiffLayout extends AppCommand.Service<KeepDiffLayout>()("code/KeepDiffLayout", {
 	args: { layout: DiffLayout },
 }) {
 	static readonly layer = this.toLayer(

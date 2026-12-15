@@ -1,5 +1,6 @@
-import { Command, Subscription } from "effect/ui"
+import { Subscription } from "effect/ui"
 import { Context, Effect, Queue, Schema, Stream } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 
 // What the keys do in Code and in Bots, as one table each: the section binds each row (CodeKeys.ts,
@@ -172,7 +173,7 @@ export const PageActAsks: Context.Reference<PageActAsksShape> = Context.Referenc
 )
 
 /** Ask the open section to do one of its acts. */
-export const AskPageAct = Command.make("AskPageAct", { args: { act: PageAct } }, ({ act }) =>
+export const AskPageAct = AppCommand.make("AskPageAct", { args: { act: PageAct } }, ({ act }) =>
 	Effect.map(Effect.service(PageActAsks), (asks) => {
 		asks.ask(act)
 	}),

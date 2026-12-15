@@ -3,7 +3,8 @@ import { Id, Title } from "@kira/board/Values"
 import { NewView, ViewField } from "@kira/board/Views"
 import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 /** The signed-in person's saved views, oldest first. */
@@ -15,7 +16,7 @@ export class ViewsOf extends UiRpc.QueryService<ViewsOf>()("kira/Views", {
 }) {}
 
 /** Saves a list as a view of the signed-in person's, under a new id, and answers the id. */
-export class SaveView extends Command.Service<SaveView>()("kira/SaveView", {
+export class SaveView extends AppCommand.Service<SaveView>()("kira/SaveView", {
 	args: { view: NewView.mapFields(({ id: _, ...fields }) => fields) },
 	success: Id,
 	error: Failure,
@@ -38,7 +39,7 @@ const ViewChange = Schema.Struct({ field: ViewField, was: Value, now: Value })
  * Changes what a view shows, one field after another: the signed-in person's own, or a shared
  * one, where each change is a line of history.
  */
-export class EditView extends Command.Service<EditView>()("kira/EditView", {
+export class EditView extends AppCommand.Service<EditView>()("kira/EditView", {
 	args: { id: Id, changes: Schema.Array(ViewChange) },
 	success: Schema.Void,
 	error: Failure,
@@ -59,7 +60,7 @@ export class EditView extends Command.Service<EditView>()("kira/EditView", {
 }
 
 /** Renames a view: the signed-in person's own, or a shared one. */
-export class RenameView extends Command.Service<RenameView>()("kira/RenameView", {
+export class RenameView extends AppCommand.Service<RenameView>()("kira/RenameView", {
 	args: { id: Id, was: Schema.String, name: Title },
 	success: Schema.Void,
 	error: Failure,

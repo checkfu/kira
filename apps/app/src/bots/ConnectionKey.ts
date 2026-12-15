@@ -5,6 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { problemOf } from "../kira/Client.ts"
@@ -61,7 +62,7 @@ const sending = (http: HttpClient.HttpClient, request: HttpClientRequest.HttpCli
 const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })
 
 /** Gives a connection its key, or a new value for the one it has. */
-export class KeepConnectionKey extends Command.Service<KeepConnectionKey>()(
+export class KeepConnectionKey extends AppCommand.Service<KeepConnectionKey>()(
 	"kira/KeepConnectionKey",
 	{
 		args: {
@@ -92,7 +93,7 @@ export class KeepConnectionKey extends Command.Service<KeepConnectionKey>()(
 }
 
 /** Takes a connection's key away. */
-export class RemoveConnectionKey extends Command.Service<RemoveConnectionKey>()(
+export class RemoveConnectionKey extends AppCommand.Service<RemoveConnectionKey>()(
 	"kira/RemoveConnectionKey",
 	{
 		args: { id: Schema.String },

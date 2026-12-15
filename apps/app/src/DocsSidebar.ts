@@ -6,6 +6,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { ListNavigation } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -332,7 +333,7 @@ export const DocRowDrag = dragSort("DocsSidebar.Drag", (event) => {
 const Row = Html.ref("DocsSidebar.doc", "a")
 
 /** Marks the doc as opened by key. Going to it comes after, so its page finds the mark. */
-const MarkOpened = Command.make(
+const MarkOpened = AppCommand.make(
 	"DocsSidebar.MarkOpened",
 	{ args: { id: Schema.String } },
 	({ id }) =>

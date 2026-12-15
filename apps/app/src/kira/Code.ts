@@ -4,7 +4,8 @@ import { Refused } from "@kira/board/Refused"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { Schema } from "effect"
-import { Command, Query, UiRpc } from "effect/ui"
+import { Query, UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import {
 	KiraClient,
 	withClient,
@@ -88,7 +89,7 @@ export class TeamCodeSessions extends Query.Service<TeamCodeSessions>()("kira/Te
 	)
 }
 
-export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
+export class EditCode extends AppCommand.Service<EditCode>()("kira/EditCode", {
 	args: { id: Id, field: CodeSessionField, was: Value, to: Value },
 	success: CodeSession,
 	error: Failure,

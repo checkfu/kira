@@ -41,7 +41,6 @@ import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
 import { kiraOver } from "./Kira.ts"
 import { LoadAfresh } from "./LazyPage.ts"
-import { ReloadPage } from "./PageStays.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
 import { KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
@@ -84,9 +83,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		kira,
 		GetDoor.layer,
 		KeptLayers,
-		// the one way on from a page a fault stopped
-		ReloadPage.layer,
-		// and from one whose code a deploy took away
+		// the way on from a page whose code a deploy took away
 		LoadAfresh.layer,
 		// a browser has no system pickers: files come by a drop, a paste or the browser's own file
 		// field, and a pick asked for anyway is answered "unavailable" rather than left unanswered

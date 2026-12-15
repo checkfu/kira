@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { drawn } from "./Drawn.ts"
 import { ageOf, harnessLabel, RenameMachine, RevokeMachine } from "./Code.ts"
 import { bytesWords } from "./CodeFiles.ts"
 import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
@@ -270,7 +271,7 @@ export const CodeMachinesPage = Html.component({
 			})
 		},
 		head: () => [Head.title("Machines")],
-		view: (h, model) => {
+		view: drawn((h, model) => {
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 			const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
@@ -407,6 +408,6 @@ export const CodeMachinesPage = Html.component({
 					}),
 				),
 			)
-		},
+		}),
 	})
 	.pipe(Component.provide(RevokeMachine.layer), Component.provide(RenameMachine.layer))

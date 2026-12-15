@@ -1,3 +1,4 @@
+import { drawn } from "./Drawn.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
 import type { AutomationVersion } from "@kira/board/Automations"
 import { PageLoading } from "./PageLoading.ts"
@@ -273,7 +274,7 @@ export const AutomationVersionPage = Html.component({
 			}),
 		),
 	],
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const { props } = h
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
 		const find = (number: string | null): AutomationVersion | undefined =>
@@ -450,5 +451,5 @@ export const AutomationVersionPage = Html.component({
 				],
 			}),
 		)
-	},
+	}),
 })

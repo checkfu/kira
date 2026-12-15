@@ -1,5 +1,5 @@
-import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 
@@ -18,7 +18,7 @@ const ENTER: KeptValue<WhileRunning, WhileRunning> = {
 }
 
 /** Reads what Enter does: what this person chose, or steering when they never did. */
-export class ReadEnter extends Command.Service<ReadEnter>()("code/ReadEnter", {
+export class ReadEnter extends AppCommand.Service<ReadEnter>()("code/ReadEnter", {
 	args: {},
 	success: WhileRunning,
 }) {
@@ -28,7 +28,7 @@ export class ReadEnter extends Command.Service<ReadEnter>()("code/ReadEnter", {
 }
 
 /** Keeps what Enter does for this person's next sessions. */
-export class KeepEnter extends Command.Service<KeepEnter>()("code/KeepEnter", {
+export class KeepEnter extends AppCommand.Service<KeepEnter>()("code/KeepEnter", {
 	args: { enter: WhileRunning },
 }) {
 	static readonly layer = this.toLayer(

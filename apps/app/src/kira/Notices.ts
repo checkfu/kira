@@ -2,7 +2,8 @@ import { Api } from "@kira/board/Api"
 import { NoticeState } from "@kira/board/Notices"
 import { ApprovalState } from "@kira/board/Approvals"
 import { Data, Effect, Schema } from "effect"
-import { Command, UiRpc, UiSchema } from "effect/ui"
+import { UiRpc, UiSchema } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { failureText } from "./Selectors.ts"
 import { outliving } from "./Outliving.ts"
@@ -20,7 +21,7 @@ export class InboxOf extends UiRpc.QueryService<InboxOf>()("kira/Inbox", {
  * row opened marks its notice as the inbox may be left for another page, so the mark outlives
  * the page that asked for it.
  */
-export class MarkNotice extends Command.Service<MarkNotice>()("kira/MarkNotice", {
+export class MarkNotice extends AppCommand.Service<MarkNotice>()("kira/MarkNotice", {
 	args: { id: Schema.Int, state: NoticeState },
 	success: Schema.Void,
 	error: Failure,
@@ -73,7 +74,7 @@ export const notifyPermission = (): string =>
 	typeof Notification === "undefined" ? "unsupported" : Notification.permission
 
 /** Asks this browser to allow notices, and answers what it allows now. */
-export class AskNotifyPermission extends Command.Service<AskNotifyPermission>()(
+export class AskNotifyPermission extends AppCommand.Service<AskNotifyPermission>()(
 	"kira/AskNotifyPermission",
 	{
 		args: {},
@@ -97,7 +98,7 @@ export class AskNotifyPermission extends Command.Service<AskNotifyPermission>()(
  * Shows a notice from the browser, if it allows them. Pressing it brings Kira forward, and the
  * answer says so: whoever showed it opens what it is about, in the app as it stands.
  */
-export class ShowBrowserNotice extends Command.Service<ShowBrowserNotice>()(
+export class ShowBrowserNotice extends AppCommand.Service<ShowBrowserNotice>()(
 	"kira/ShowBrowserNotice",
 	{
 		args: { title: Schema.String, body: Schema.String, tag: Schema.String },
@@ -181,9 +182,12 @@ const played = Effect.tryPromise({
 const ONE_TAB_FOR = "3 seconds"
 
 /** The short sound of a session coming to rest or asking. With several tabs open, one plays it. */
-export class PlaySessionSound extends Command.Service<PlaySessionSound>()("kira/PlaySessionSound", {
-	args: {},
-}) {
+export class PlaySessionSound extends AppCommand.Service<PlaySessionSound>()(
+	"kira/PlaySessionSound",
+	{
+		args: {},
+	},
+) {
 	static readonly layer = this.toLayer(
 		Effect.succeed(() =>
 			// no sound is never an error: a browser without one, or that forbids it, stays quiet
@@ -243,7 +247,7 @@ export const ApprovalAnswered = UiSchema.TaggedEnum({
  * Answers several held commands, each through the same call as one answer. They land though the page
  * is left before the last is in, and the lists are read again once, after all of them.
  */
-export class AnswerApprovals extends Command.Service<AnswerApprovals>()("kira/AnswerApprovals", {
+export class AnswerApprovals extends AppCommand.Service<AnswerApprovals>()("kira/AnswerApprovals", {
 	args: { ids: Schema.Array(Schema.String), yes: Schema.Boolean },
 	success: Schema.Array(ApprovalAnswered),
 }) {
@@ -268,7 +272,7 @@ export class AnswerApprovals extends Command.Service<AnswerApprovals>()("kira/An
 }
 
 /** Reads the inbox and the held commands again: when the tab comes back, as nothing else would tell it. */
-export class RefreshInbox extends Command.Service<RefreshInbox>()("kira/RefreshInbox", {
+export class RefreshInbox extends AppCommand.Service<RefreshInbox>()("kira/RefreshInbox", {
 	args: {},
 }) {
 	static readonly layer = this.toLayer(

@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { readPaste } from "../ui/uicontext/components/canvas/Clipboard.ts"
 import type { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
 import { readImage } from "../ui/uicontext/components/canvas/Viewport.ts"
@@ -66,7 +66,7 @@ const read = Effect.gen(function* () {
 })
 
 /** Reads the clipboard for the menu's Paste. */
-export const ReadClipboard = Command.make("whiteboard/ReadClipboard", { args: {} }, () =>
+export const ReadClipboard = AppCommand.make("whiteboard/ReadClipboard", { args: {} }, () =>
 	read.pipe(
 		Effect.orElseSucceed(() => OWN),
 		Effect.map((what) => BoardMessage.ReadClipboard({ what })),

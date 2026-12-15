@@ -1,3 +1,4 @@
+import { drawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { docsNamed, issuesNamed } from "./Naming.ts"
 import { LIST_ROW } from "./Density.ts"
@@ -1083,7 +1084,7 @@ const IssuesPageShown = Html.component({
 					: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Issues`,
 		),
 	],
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const inProject = projectOf(h.props.project)
 		const project =
 			inProject === null
@@ -1453,7 +1454,7 @@ const IssuesPageShown = Html.component({
 						},
 					),
 		)
-	},
+	}),
 })
 
 /** The columns a list draws: those whose property is not pressed off in Display. */

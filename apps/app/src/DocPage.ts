@@ -1,4 +1,5 @@
 import type { Doc } from "@kira/board/Docs"
+import { drawn } from "./Drawn.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Head, Subscription, UiSchema } from "effect/ui"
@@ -89,7 +90,7 @@ export const DocPage = Html.component({
 			Nudged: () => $.set($.model).run(RereadDoc.make({ id: $.props.id })),
 		}),
 	head: ({ queries }) => [Head.title(docTabTitle(docOf(queries.detail)))],
-	view: (h) => {
+	view: drawn((h) => {
 		const props = h.props
 		const doc = docOf(h.queries.detail)
 		if (doc === undefined && refusedAs(h.queries.detail, "NotFound")) {
@@ -178,5 +179,5 @@ export const DocPage = Html.component({
 					: PageLoading(h, "this doc"),
 			),
 		)
-	},
+	}),
 })

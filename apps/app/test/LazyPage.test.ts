@@ -6,7 +6,6 @@ import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { arriving, lazyPage, LoadAfresh } from "../src/LazyPage.ts"
-import { ReloadPage } from "../src/PageStays.ts"
 
 // A deploy takes the files of the version before away. A page open since then that goes to a screen
 // it has not shown yet asks for a file that is gone, and loads the app again by itself.
@@ -87,7 +86,7 @@ const server = (up: boolean) =>
 	)
 
 const layer = (up = true) =>
-	Layer.mergeAll(LoadAfresh.layer, ReloadPage.layer, TestHtmlHost.layer()).pipe(
+	Layer.mergeAll(LoadAfresh.layer, TestHtmlHost.layer()).pipe(
 		Layer.provideMerge(server(up)),
 		Layer.provideMerge(TestHost.layer()),
 	)

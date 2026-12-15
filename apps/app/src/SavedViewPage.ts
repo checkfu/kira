@@ -2,6 +2,7 @@ import { Html } from "effect/ui/html"
 import { ViewLayout } from "@kira/board/IssueLayouts"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { drawn } from "./Drawn.ts"
 import { ViewsOf } from "./Kira.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -28,7 +29,7 @@ export const SavedViewPage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => {
+	view: drawn((h) => {
 		const view = viewsOf(h.queries.views).find((each) => each.id === h.props.id)
 		if (view === undefined) {
 			return AsyncResult.isFailure(h.queries.views)
@@ -54,5 +55,5 @@ export const SavedViewPage = Html.component({
 				},
 			},
 		})
-	},
+	}),
 })

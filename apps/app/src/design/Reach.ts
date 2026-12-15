@@ -1,6 +1,6 @@
 import { ownerOf } from "@kira/board/Instances"
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 
 // Which layer a press on the canvas picks. Layers lie in layers, and the one at the very bottom is
 // seldom the one meant: a press picks from the outside in, a double-click goes one level deeper,
@@ -118,7 +118,7 @@ export const readDeepPick = Effect.sync(() => {
 })
 
 /** Keeps the choice for every design opened in this browser. */
-export const KeepDeepPick = Command.make(
+export const KeepDeepPick = AppCommand.make(
 	"design/KeepDeepPick",
 	{ args: { on: Schema.Boolean } },
 	({ on }) =>
