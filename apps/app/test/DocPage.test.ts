@@ -865,6 +865,36 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN: a doc's own page did not say what was inside it: only the sidebar's tree did, and a
+	// phone has no sidebar beside the page
+	it("lists the docs inside it, each a link, and starts another there", async () => {
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Handbook", text: "Words.\n" }, person(BEA, 1), "k0")
+			made.docs.create(
+				{ id: "doc_in", title: "Time off", text: "", home: "doc:doc_a" },
+				person(BEA, 2),
+				"k1",
+			)
+			made.docs.create({ id: "doc_far", title: "Elsewhere", text: "" }, person(BEA, 3), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			const inside = HtmlLocator.role("region", { name: "Docs" })
+			yield* page
+				.expect(Locator.inside(inside, HtmlLocator.role("link", { name: "Time off" })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(inside, HtmlLocator.role("link", { name: "Elsewhere" })))
+				.toBeAbsent()
+			yield* page.click(Locator.inside(inside, HtmlLocator.role("button", { name: "New doc" })))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.strictEqual(
+			board.docs.list({ kind: "doc" }).filter((doc) => doc.home === "doc:doc_a").length,
+			2,
+		)
+	})
+
 	it("copies the doc's whole address from its bar", async () => {
 		const { layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
