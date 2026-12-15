@@ -90,7 +90,7 @@ describe("?, in the inbox and in a table", () => {
 			yield* TestHost.settle
 			yield* page.expect(part("In the inbox")).toExist()
 			for (const words of [
-				"Next notice",
+				"Next notice; with one open, open it",
 				"Open the notice",
 				"Mark it done",
 				"Mark it read, or unread",

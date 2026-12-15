@@ -1,0 +1,111 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { InboxPage } from "../src/InboxPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// SEEN by a tester against the reference: with a notice open beside the inbox, j and k moved only
+// the list's cursor, and the open notice stayed. There, the keys walk the notices: the next one
+// opens in the open one's place, at the message behind it, and is read, as a click on it does.
+
+const ADA = "ada@example.com"
+
+const TheInbox = (open: string | null) =>
+	Html.component({
+		name: "TheInbox",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () =>
+							ToastProvider(h, {
+								props: {},
+								view: () => InboxPage(h, { key: "inbox", props: { shows: "all", open } }),
+							}),
+					}),
+			}),
+	})
+
+/** Ada names Bea in two channels: newest first, "launch" then "general". */
+const seeded = () =>
+	world((board) => {
+		board.people.invite(ADA, person(BEA, 2))
+		board.people.join(ADA, "Ada", person(ADA, 2))
+		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+		board.channels.create({ id: "c2", title: "launch" }, person(BEA, 2), "c2")
+		board.messages.post(
+			{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} one` },
+			person(ADA, 3),
+			"m1",
+		)
+		board.messages.post(
+			{ id: "m2", homeType: "channel", home: "c2", body: `@${BEA} two` },
+			person(ADA, 4),
+			"m2",
+		)
+	})
+
+describe("j and k with a notice open", () => {
+	it("open the next and the one before in its place, at its message, and read it", async () => {
+		const { board, layer } = seeded()
+		const id = (channel: string) =>
+			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === channel)?.id)
+		const at = (router: Router.Router) => `${router.location().url}${router.location().hash}`
+		// the open one is the newest, "launch": j from the page, outside the list, opens "general"
+		const down = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox(id("c2")), {})
+			yield* TestHost.settle
+			yield* page.press("j")
+			yield* TestHost.settle
+			return at(yield* Effect.service(Router.Router))
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		const read = board.notices.inbox(BEA).entries.find((e) => e.subject === "c1")?.state
+		// "general" open: k on its row opens "launch", the one before
+		const up = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox(id("c1")), {})
+			yield* TestHost.settle
+			yield* page.focus(HtmlLocator.role("link", { name: /general/u }))
+			yield* page.keydown(HtmlLocator.role("link", { name: /general/u }), "k")
+			yield* TestHost.settle
+			return at(yield* Effect.service(Router.Router))
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		const seen = { down, read, up }
+		assert.match(seen.down, new RegExp(`/inbox/all/${id("c1")}#message-m1$`, "u"))
+		assert.strictEqual(seen.read, "read")
+		assert.match(seen.up, new RegExp(`/inbox/all/${id("c2")}#message-m2$`, "u"))
+	})
+
+	it("with none open, only move the cursor", async () => {
+		const { layer } = seeded()
+		const url = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox(null), {})
+			const router = yield* Effect.service(Router.Router)
+			yield* TestHost.settle
+			const before = router.location().url
+			yield* page.press("j")
+			yield* page.keydown(HtmlLocator.role("link", { name: /launch/u }), "j")
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /general/u }))
+				.toHaveAttribute("tabindex", "0")
+			return { before, after: router.location().url }
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.strictEqual(url.after, url.before)
+	})
+})
