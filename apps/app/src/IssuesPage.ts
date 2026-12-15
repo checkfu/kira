@@ -84,7 +84,15 @@ import { rowMenu, rowPick } from "./issue/RowMenu.ts"
 import { searchOf } from "./ListAddress.ts"
 import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
-import { groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
+import {
+	GROUPINGS,
+	groupingOf,
+	LAYOUTS,
+	ORDERINGS,
+	orderingOf,
+	readOf,
+	shownOf,
+} from "./ListDisplay.ts"
 import { ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import { TriageRules } from "./TriageRules.ts"
 import { AppRoute, issueHref, MINE_TABS, projectHref } from "./routes.ts"
@@ -961,12 +969,19 @@ const IssuesPageShown = Html.component({
 					DisplayPanel(h, {
 						key: "display",
 						props: {
+							layouts: LAYOUTS,
 							layout: h.props.layout,
+							groupings: GROUPINGS,
+							orderings: ORDERINGS,
+							groupingStarts: "status",
+							orderingStarts: "priority",
 							grouping: model.grouping,
 							ordering: model.ordering,
 							subGrouping: model.subGrouping,
-							subIssues: model.subIssues,
-							emptyGroups: model.emptyGroups,
+							shows: [
+								{ key: "subIssues", label: "Sub-issues", on: model.subIssues, starts: true },
+								{ key: "emptyGroups", label: "Empty groups", on: model.emptyGroups, starts: false },
+							],
 							groups: !onBoard(h.props.list, h.props.layout),
 							properties: ISSUE_PROPERTIES,
 							hidden: model.hidden,
