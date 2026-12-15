@@ -88,6 +88,8 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly palette: Palette
 		/** what a text is written in while nothing says */
 		readonly hint: string
+		/** whether a text's words are in several colors: one picked is for them all */
+		readonly mixed: boolean
 		/** what else the section holds, under the list */
 		readonly fields: C
 		readonly to: FillsTo<M>
@@ -477,7 +479,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					key: `${layer.id}:color`,
 					label: "Color",
 					value: "",
-					hint: options.hint,
+					hint: options.mixed ? "Mixed" : options.hint,
 					open,
 					locked,
 					palette,
@@ -488,7 +490,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			open &&
 				PickerOn(h, {
 					key: `pick:${layer.id}:color`,
-					value: options.hint,
+					value: options.mixed ? "" : options.hint,
 					palette,
 					tinted: (value, live) => to.tinted(["color"], value, live),
 					typed: (value) => to.styled(["color"], value),

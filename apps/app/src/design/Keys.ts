@@ -339,7 +339,7 @@ const BOLD = "700"
 const BOLD_FROM = 600
 
 /** Whether a font-weight is bold: a number, or one of the words for it. */
-const isBold = (weight: string | undefined): boolean =>
+export const isBold = (weight: string | undefined): boolean =>
 	weight === "bold" || weight === "bolder" || Number(weight) >= BOLD_FROM
 
 /**

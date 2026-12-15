@@ -183,6 +183,7 @@ export const comingOf = (changes: ReadonlyArray<Change>): ReadonlyArray<Layer> =
 						place: change.place,
 						name: change.name ?? "",
 						content: change.content ?? "",
+						runs: change.runs,
 						deleted: false,
 						hidden: false,
 						locked: false,
