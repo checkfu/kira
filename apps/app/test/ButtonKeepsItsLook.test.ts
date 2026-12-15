@@ -18,25 +18,25 @@ const closing = (text: string, from: number): number => {
 	return at
 }
 
+/** Whether the calls chained on from `at` give styles by `.attrs`. */
+const styledByAttrs = (text: string, at: number): boolean => {
+	const call = /^\s*\.(\w+)\(/.exec(text.slice(at))
+	if (call === null) {
+		return false
+	}
+	const from = at + call[0].length
+	const end = closing(text, from)
+	return (
+		(call[1] === "attrs" && /^(?:sx\(|\{[^]*\.\.\.sx\()/.test(text.slice(from, end))) ||
+		styledByAttrs(text, end)
+	)
+}
+
 /** The lines where a kit button is given its styles by `.attrs`. */
 const replaced = (text: string): ReadonlyArray<number> =>
-	[...text.matchAll(/\bButton(?:Link)?\(h,/g)].flatMap((found) => {
-		let at = closing(text, found.index + found[0].length)
-		for (;;) {
-			const call = /^\s*\.(\w+)\(/.exec(text.slice(at))
-			if (call === null) {
-				return []
-			}
-			const end = closing(text, at + call[0].length)
-			if (
-				call[1] === "attrs" &&
-				/^(?:sx\(|\{[^]*\.\.\.sx\()/.test(text.slice(at + call[0].length, end))
-			) {
-				return [text.slice(0, found.index).split("\n").length]
-			}
-			at = end
-		}
-	})
+	[...text.matchAll(/\bButton(?:Link)?\(h,/g)]
+		.filter((found) => styledByAttrs(text, closing(text, found.index + found[0].length)))
+		.map((found) => text.slice(0, found.index).split("\n").length)
 
 test("the check sees styles given by attrs, and not those given as style", () => {
 	expect(replaced('Button(h, { size: "sm" }).attrs(sx(styles.more))')).toEqual([1])
