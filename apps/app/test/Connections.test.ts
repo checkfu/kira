@@ -114,9 +114,7 @@ describe("the connections screen", () => {
 			yield* page
 				.expect(Locator.text("it is listed only when it is found", { exact: false }))
 				.toExist()
-			yield* page
-				.expect(Locator.text("keeps the tools and rules it started with", { exact: false }))
-				.toExist()
+			yield* page.expect(Locator.text("holds from the bot's next turn", { exact: false })).toExist()
 			// this workspace has no agent service, so nothing can be checked: nothing is listed
 			yield* page.type(HtmlLocator.label("A tool's name"), "search")
 			yield* page.click(HtmlLocator.role("button", { name: "Check and confirm" }))

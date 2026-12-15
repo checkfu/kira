@@ -1628,6 +1628,35 @@ export const makeHostedBots = (
 				bot,
 			)[0] ?? null,
 		/**
+		 * The bot's chat a host session is, and whose it is: undefined for a session that is no bot's chat
+		 * (a coding session, an automation step) or has not been kept yet.
+		 */
+		chatOnSession: (
+			session: string,
+		): { readonly chat: string; readonly bot: string; readonly person: string } | undefined =>
+			rows(
+				sql,
+				Schema.Struct({ chat: Schema.String, bot: Schema.String, person: Schema.String }),
+				"SELECT id AS chat, bot, owner AS person FROM code_sessions WHERE checkfu = ? AND bot IS NOT NULL",
+				session,
+			)[0],
+		/**
+		 * The host sessions of a person's chats with one of their bots, newest first, as far back as `since`:
+		 * those a change to the bot's agent has still to reach. Archived ones too, for a link to one writes to it again.
+		 */
+		sessionsOf: (bot: string, person: string, since: number, take: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ run: Schema.String }),
+				`SELECT checkfu AS run FROM code_sessions
+				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND updated_at >= ?
+				ORDER BY updated_at DESC LIMIT ?`,
+				bot,
+				emailOf(person),
+				since,
+				take,
+			).map((row) => row.run),
+		/**
 		 * The vault a person's chats with a bot run under, with the bot's agent: the bot's own for its person,
 		 * a teammate's own for a teammate, never the owner's. Null while there is none yet.
 		 */

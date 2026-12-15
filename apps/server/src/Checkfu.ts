@@ -286,6 +286,7 @@ const AgentHeld = Schema.Struct({
 	...AgentVersion.fields,
 	model: Schema.optional(AgentModel),
 	tools: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Json))),
+	mcp_servers: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Json))),
 })
 
 /** What the host says of a graph's tool nodes: how many it checked, and what is wrong at which. */
@@ -3876,6 +3877,31 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({ tools: null }),
 					),
 				).pipe(Effect.asVoid),
+			/**
+			 * Gives a session its agent's tools and servers as the agent holds them now. A session is pinned to
+			 * the agent version it began on, so a tool turned off, made stricter or newly connected reaches
+			 * it only this way. The host takes it between turns: while a turn runs it answers 409, and this
+			 * answers "busy", for the caller to try again after the turn. Only names, urls and policies are
+			 * sent: no credential passes through here.
+			 */
+			syncSession: (session: string, agent: string) =>
+				Effect.gen(function* () {
+					const held = yield* json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent}`))
+					return yield* send(
+						HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								mcp_servers: held.mcp_servers ?? [],
+								tools: held.tools ?? [],
+							}),
+						),
+					).pipe(
+						Effect.as("synced" as "synced" | "busy"),
+						Effect.catchIf(
+							(error) => error.status === 409,
+							() => Effect.succeed("busy" as const),
+						),
+					)
+				}),
 			/**
 			 * Sets the most a session may spend, in millionths of a dollar, or none. It holds for the
 			 * requests after it, also in a turn that runs; raised, it starts no turn by itself.

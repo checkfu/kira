@@ -958,6 +958,48 @@ describe("what a session may spend and how hard it thinks", () => {
 	)
 })
 
+describe("a session given its agent's tools", () => {
+	it.effect(
+		"is sent the agent's servers and tools as it holds them, and says busy for a turn running",
+		() =>
+			Effect.gen(function* () {
+				const sent: Array<readonly [string, string]> = []
+				let running = false
+				const tools = [{ type: "mcp_toolset", mcp_server_name: "app", configs: [] }]
+				const servers = [{ type: "url", name: "app", url: "https://mcp.example.com/v1" }]
+				const checkfu = yield* client(
+					slow((path, request) =>
+						Effect.sync(() => {
+							if (request.method === "GET") {
+								return Response.json({ version: 3, tools, mcp_servers: servers })
+							}
+							sent.push([
+								path,
+								request.body._tag === "Uint8Array"
+									? new TextDecoder().decode(request.body.body)
+									: "",
+							])
+							return running
+								? Response.json(
+										{ type: "error", error: { type: "conflict", message: "a turn runs" } },
+										{ status: 409 },
+									)
+								: Response.json({})
+						}),
+					),
+				)
+				assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1"), "synced")
+				running = true
+				assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1"), "busy")
+				const body = JSON.stringify({ mcp_servers: servers, tools })
+				assert.deepStrictEqual(sent, [
+					["/v1/sessions/sesn_1", body],
+					["/v1/sessions/sesn_1", body],
+				])
+			}),
+	)
+})
+
 describe("the agent a coding session runs as", () => {
 	it.effect(
 		"is made without the host's tool that waits for a yes, and with the rest as the host gives them",
