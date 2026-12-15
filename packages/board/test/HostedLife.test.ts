@@ -150,6 +150,10 @@ const NOT_MOVES = {
 		"a read: what a bot's person changed of its instructions since a conversation heard them",
 	instructionsTold:
 		"what a conversation was told of its bot's instructions: the bot's own state is not changed",
+	toolsHeld:
+		"what its connected apps' tools are, as its agent was told them: the bot's own state is not changed",
+	toolsToTell: "a read: its connected apps' tools, when a conversation has not heard them",
+	toolsTold: "what a conversation was told of its bot's tools: the bot's own state is not changed",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true
