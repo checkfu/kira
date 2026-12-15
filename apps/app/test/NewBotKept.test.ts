@@ -88,6 +88,8 @@ const newBot = Locator.inside(
 	HtmlLocator.role("button", { name: "New bot" }),
 )
 const todo = HtmlLocator.role("textbox", { name: "What it should do" })
+/** what a bot is made without, until More is pressed */
+const more = Locator.inside(dialog, HtmlLocator.role("button", { name: "More" }))
 /** What a new bot should do, kept for Bea. */
 const KEPT_AT = `composer-draft:${BEA}:unsaved:new-bot-instructions`
 
@@ -100,6 +102,7 @@ describe("What a new bot should do, typed in Make a bot", () => {
 			yield* page.click(newBot)
 			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Tri")
 			yield* page.click(HtmlLocator.role("radio", { name: "Green square" }))
+			yield* page.click(more)
 			yield* page.type(todo, TOLD)
 			// kept once the typing rests
 			yield* rested
@@ -112,6 +115,7 @@ describe("What a new bot should do, typed in Make a bot", () => {
 			yield* TestHost.settle
 			yield* page.click(newBot)
 			yield* rested
+			yield* page.click(more)
 			yield* page.expect(todo).toHaveValue("")
 			yield* page.expect(Locator.inside(dialog, Locator.text(NOT_SAVED_YET))).toBeAbsent()
 			return landed
