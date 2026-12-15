@@ -77,26 +77,21 @@ import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
 import { Choices, FIRST, KeepChoices, ReadChoices } from "./Choices.ts"
 import type { SomeChoices } from "./Choices.ts"
-import {
-	BoardEvents,
-	BoardMessage,
-	COMMANDS,
-	LookPick,
-	PictureWay,
-	Screen,
-} from "./BoardMessages.ts"
+import { BoardEvents, BoardMessage, COMMANDS, LookPick, Screen } from "./BoardMessages.ts"
 import {
 	CopyPicture,
 	CopySvg,
 	fileName,
 	MeasurePicture,
-	pictureOf,
+	drawingOf,
+	PLAIN,
 	SavePicture,
 	storePicture,
 } from "./BoardPictures.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
 import { AskKeys } from "../KeysAsked.ts"
 import { lineToEdit, menuEntries, menuMessage } from "./BoardMenu.ts"
+import { ExportDialog } from "./ExportDialog.ts"
 import { MainMenu } from "./MainMenu.ts"
 import { ReadClipboard } from "./ReadClipboard.ts"
 import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
@@ -256,8 +251,13 @@ const styles = stylex.create({
 	},
 })
 
+/** What an archived board still does by key: it is saved as a picture. */
+const ANY_BOARD = [{ key: "e", mod: true, shift: true, message: BoardMessage.OpenedExport() }]
+const ARCHIVED_KEYS = HtmlKeyboard.shortcuts(ANY_BOARD)
+
 /** Each tool's digit, Q to keep the tool picked, and S and G for the colors. */
-const TOOL_KEYS = HtmlKeyboard.shortcuts([
+const BOARD_KEYS = HtmlKeyboard.shortcuts([
+	...ANY_BOARD,
 	...boardTools.flatMap((each) =>
 		each.digit === undefined
 			? []
@@ -269,12 +269,6 @@ const TOOL_KEYS = HtmlKeyboard.shortcuts([
 		message: BoardMessage.PressedPaletteKey({ opens }),
 	})),
 ])
-
-/** The picture asked for from outside, as `way:count`: none when it names no way. */
-const pictureAsked = (asked: string | null | undefined) => {
-	const way = asked?.split(":")[0]
-	return Schema.is(PictureWay)(way) ? BoardMessage.ClickedPicture({ way }) : undefined
-}
 
 // a copy just made, stepped aside from the shape it would cover: on it, it cannot be seen
 const aside = (before: CanvasState, after: CanvasState): CanvasState => ({
@@ -315,8 +309,8 @@ export const Board = Html.component({
 		locked: Schema.Boolean,
 		/** a shape to pick and bring into view: its id, a colon, and a count that asks again */
 		shown: Schema.NullOr(Schema.String),
-		/** a picture asked for from outside the board, as `way:count`: a new one takes it */
-		picture: Schema.optional(Schema.NullOr(Schema.String)),
+		/** how many times Export image was asked for from outside the board: one more opens it */
+		exporting: Schema.optional(Schema.Int),
 		/** what the ids of shapes made here start with: this person's, on this page */
 		prefix: Schema.String,
 	}),
@@ -341,6 +335,8 @@ export const Board = Html.component({
 		asked: Schema.Struct({ stroke: Schema.Int, background: Schema.Int }),
 		/** the line last asked to be opened, and how many times one was: the canvas acts on each once */
 		editLine: Schema.NullOr(Schema.Struct({ id: Schema.String, ask: Schema.Int })),
+		/** the Export image dialog is open */
+		exporting: Schema.Boolean,
 		/** the zoom last asked for in the main menu, and how many times one was: the canvas acts on each once */
 		zoomTo: Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Int })),
 		/** the canvas's menu: for what is picked, or for the board when nothing is */
@@ -366,30 +362,31 @@ export const Board = Html.component({
 		asked: { stroke: 0, background: 0 },
 		editLine: null,
 		zoomTo: null,
+		exporting: false,
 		choices: FIRST,
 	}),
-	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
+	// Mod+Shift+E exports an image, on an archived board too. Then each tool's digit, and Q to keep
+	// the tool picked, as their buttons say; in a text field
 	// they are typed. Mod+Alt+C and V copy a look and paste it, matched by the key's place
 	subscriptions: ($) => [
 		Subscription.make("WhiteboardBoard.fonts", "", () =>
 			fontsArrive.pipe(Stream.map(() => BoardMessage.FontsArrived())),
 		),
-		...($.props.locked
-			? []
-			: [
-					HtmlSubscription.onDocument(
-						"keydown",
-						(payload) => {
-							const look = lookKeyOf(payload)
-							return look === undefined
-								? TOOL_KEYS(payload)
-								: look === "copy"
-									? BoardMessage.PressedCopyLook()
-									: BoardMessage.PressedPasteLook()
-						},
-						{ preventDefault: true },
-					),
-				]),
+		HtmlSubscription.onDocument(
+			"keydown",
+			(payload) => {
+				if ($.props.locked) {
+					return ARCHIVED_KEYS(payload)
+				}
+				const look = lookKeyOf(payload)
+				return look === undefined
+					? BOARD_KEYS(payload)
+					: look === "copy"
+						? BoardMessage.PressedCopyLook()
+						: BoardMessage.PressedPasteLook()
+			},
+			{ preventDefault: true },
+		),
 	],
 	onPropsChange: (props, previous) =>
 		props.refused !== previous.refused
@@ -398,8 +395,8 @@ export const Board = Html.component({
 				? BoardMessage.Told()
 				: props.shown !== previous.shown && props.shown !== null
 					? BoardMessage.Shown({ id: props.shown.split(":")[0] ?? "" })
-					: props.picture !== previous.picture
-						? pictureAsked(props.picture)
+					: (props.exporting ?? 0) > (previous.exporting ?? 0)
+						? BoardMessage.OpenedExport()
 						: undefined,
 	update: ($, message) => {
 		const m = $.model
@@ -445,23 +442,28 @@ export const Board = Html.component({
 		return BoardMessage.match(message, {
 			// what is picked, or the whole board when nothing is
 			ClickedPicture: ({ way }) => {
-				const picture = pictureOf(way, m.canvas.shapes, m.canvas.selection)
-				if (picture === null) {
-					return m
-				}
-				const { to, ...snapshot } = picture
-				return $.set(m).run(
-					to === "clipboard-svg"
-						? CopySvg.make({ svg: snapshot.svg })
-						: to === "clipboard"
-							? CopyPicture.make(snapshot)
-							: SavePicture.make({
-									...snapshot,
-									format: to,
-									file: `${fileName($.props.label)}.${to}`,
-								}),
-				)
+				const drawing = drawingOf(m.canvas.shapes, m.canvas.selection, PLAIN)
+				return drawing === null
+					? m
+					: $.set(m).run(
+							way === "svg" ? CopySvg.make({ svg: drawing.svg }) : CopyPicture.make(drawing),
+						)
 			},
+			OpenedExport: () => (m.canvas.shapes.length === 0 ? m : $.evolve({ exporting: true })),
+			ClosedExport: () => $.evolve({ exporting: false }),
+			Exported: ({ to, svg, w, h, scale }) =>
+				$.evolve({ exporting: false }).run(
+					to === "clipboard"
+						? CopyPicture.make({ svg, w, h, scale })
+						: SavePicture.make({
+								svg,
+								w,
+								h,
+								scale,
+								format: to,
+								file: `${fileName($.props.label)}.${to}`,
+							}),
+				),
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
 			Shown: ({ id }) =>
 				m.canvas.shapes.some((shape) => shape.id === id)
@@ -848,6 +850,21 @@ export const Board = Html.component({
 							phone,
 						}),
 					),
+				m.exporting &&
+					ExportDialog(h, {
+						key: "export",
+						props: { shapes: m.canvas.shapes, selection: m.canvas.selection },
+						onEmit: (event) =>
+							event._tag === "Closed"
+								? BoardMessage.ClosedExport()
+								: BoardMessage.Exported({
+										to: event.to,
+										svg: event.svg,
+										w: event.w,
+										h: event.h,
+										scale: event.scale,
+									}),
+					}),
 				// a phone has no keys to show
 				!phone &&
 					h.div

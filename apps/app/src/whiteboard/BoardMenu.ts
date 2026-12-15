@@ -54,12 +54,12 @@ const pictures = (shapes: ReadonlyArray<Shape>): ReadonlyArray<MenuItem> => [
 	{
 		label: "Copy as PNG",
 		off: shapes.length === 0,
-		sends: BoardMessage.ClickedPicture({ way: "copied" }),
+		sends: BoardMessage.ClickedPicture({ way: "png" }),
 	},
 	{
 		label: "Copy as SVG",
 		off: shapes.length === 0,
-		sends: BoardMessage.ClickedPicture({ way: "copied-svg" }),
+		sends: BoardMessage.ClickedPicture({ way: "svg" }),
 	},
 ]
 

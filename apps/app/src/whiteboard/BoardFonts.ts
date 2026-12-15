@@ -101,7 +101,8 @@ export const withFaces = (
 
 /** The faces this page has, as its style sheets say them. */
 const facesHere = (): ReadonlyArray<Face> =>
-	[...document.styleSheets].flatMap((sheet) => {
+	// a test's page has no style sheets
+	(typeof document === "undefined" ? [] : [...document.styleSheets]).flatMap((sheet) => {
 		try {
 			return [...sheet.cssRules].flatMap((rule) => {
 				if (!(rule instanceof CSSFontFaceRule)) {

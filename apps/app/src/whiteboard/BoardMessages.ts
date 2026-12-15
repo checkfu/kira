@@ -71,19 +71,8 @@ const Arrange = Schema.Literals([
 	"lock",
 ])
 
-/**
- * A picture of the board asked for: saved or copied, as a PNG or as an SVG; on white as
- * the board is drawn, or with nothing behind its shapes ("clear"), to lay over something else.
- * BoardPictures.ts says what each one is.
- */
-export const PictureWay = Schema.Literals([
-	"saved",
-	"saved-clear",
-	"svg",
-	"copied",
-	"copied-clear",
-	"copied-svg",
-])
+/** A picture of the board copied from the right-click menu: as a PNG, or as an SVG's text. */
+export const PictureWay = Schema.Literals(["png", "svg"])
 export type PictureWay = typeof PictureWay.Type
 
 /**
@@ -151,8 +140,19 @@ export const BoardMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 	Opened: {},
-	/** a picture of the board asked for: a file, or on the clipboard */
+	/** the board, or what is picked on it, copied as a picture */
 	ClickedPicture: { way: PictureWay },
+	/** Export image was asked for, and its dialog closed again */
+	OpenedExport: {},
+	ClosedExport: {},
+	/** a picture chosen in the dialog: where it goes, its drawing and its size */
+	Exported: {
+		to: Schema.Literals(["png", "svg", "clipboard"]),
+		svg: Schema.String,
+		w: Schema.Finite,
+		h: Schema.Finite,
+		scale: Schema.Finite,
+	},
 	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	ClickedRedo: {},
 	/** the board's scene, read again */
