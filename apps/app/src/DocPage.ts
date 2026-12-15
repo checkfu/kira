@@ -61,6 +61,8 @@ export const DocPage = Html.component({
 		id: Schema.String,
 		/** this site's address, for links in the text that name its own issues and docs */
 		site: Schema.String,
+		/** a line of the text to scroll to on opening: a notice that named the reader in it */
+		reveal: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({}),
 	message: DocPageMessage,
@@ -134,6 +136,7 @@ export const DocPage = Html.component({
 				props: {
 					id: doc.id,
 					site: h.props.site,
+					...(h.props.reveal === undefined ? {} : { reveal: h.props.reveal }),
 					title: doc.title,
 					text: doc.text,
 					body: doc.body,
