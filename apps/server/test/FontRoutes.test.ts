@@ -5,12 +5,12 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import type * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
 import { makeFontRoutes } from "../src/FontRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 
 const ADA = "ada@example.com"
 
@@ -71,22 +71,22 @@ const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	const asked: Array<string> = []
-	const routes = makeFontRoutes(board)
+	const routes = builtOf(makeFontRoutes(board))
 	const get = (path: string, who: string | null = ADA) =>
 		Effect.gen(function* () {
-			const answer = yield* Option.getOrThrow(routes.route(path, "GET"))
-			const response = HttpServerResponse.toWeb(answer)
-			const bytes = new Uint8Array(yield* Effect.promise(() => response.arrayBuffer()))
-			return { status: response.status, bytes, text: new TextDecoder().decode(bytes) }
-		}).pipe(
-			Effect.provideService(
-				HttpServerRequest.HttpServerRequest,
-				HttpServerRequest.fromWeb(
+			const answer = yield* Effect.map(
+				answeredBy(
+					routes,
 					new Request(`http://kira${path}`, {
 						headers: who === null ? {} : { [ACTOR_HEADER]: who },
 					}),
 				),
-			),
+				Option.getOrThrow,
+			)
+			const response = HttpServerResponse.toWeb(answer)
+			const bytes = new Uint8Array(yield* Effect.promise(() => response.arrayBuffer()))
+			return { status: response.status, bytes, text: new TextDecoder().decode(bytes) }
+		}).pipe(
 			Effect.provideService(FetchHttpClient.Fetch, (async (input: URL | string | Request) => {
 				const address = new Request(input).url
 				asked.push(address)
@@ -127,20 +127,39 @@ describe("Google's fonts, read by the server", () => {
 			const statuses = []
 			for (const path of [
 				"/api/fonts/google/Not%20Free",
-				"/api/fonts/google/%E0%A4%A",
-				"/api/fonts/google-file/s/../../metadata/fonts",
+				"/api/fonts/google-file/s/inter/v1/..%2f..%2fmetadata/fonts",
 				"/api/fonts/google-file/https://elsewhere.example.com/a.ttf",
 				"/api/fonts/google-file/s/inter/v1/page.ttf",
 			]) {
 				statuses.push((yield* get(path)).status)
 			}
-			assert.deepStrictEqual(statuses, [404, 404, 404, 404, 502])
+			assert.deepStrictEqual(statuses, [404, 404, 404, 502])
 			assert.isFalse(asked.some((address) => address.includes("elsewhere")))
+			// a name written wrong is no font's: the server's next routes answer it
+			assert.isTrue(
+				Option.isNone(
+					yield* answeredBy(
+						routes,
+						new Request("http://kira/api/fonts/google/%E0%A4%A", {
+							headers: { [ACTOR_HEADER]: ADA },
+						}),
+					),
+				),
+			)
 			const before = asked.length
 			assert.strictEqual((yield* get("/api/fonts/google", null)).status, 401)
 			assert.strictEqual(asked.length, before)
-			assert.isTrue(Option.isNone(routes.route("/api/fonts/google", "POST")))
-			assert.isTrue(Option.isNone(routes.route("/api/files/one", "GET")))
+			assert.isTrue(
+				Option.isNone(
+					yield* answeredBy(
+						routes,
+						new Request("http://kira/api/fonts/google", { method: "POST" }),
+					),
+				),
+			)
+			assert.isTrue(
+				Option.isNone(yield* answeredBy(routes, new Request("http://kira/api/files/one"))),
+			)
 		}),
 	)
 })

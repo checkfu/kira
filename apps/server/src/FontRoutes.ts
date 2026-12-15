@@ -16,10 +16,12 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Option from "effect/Option"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import { Answered, askBoard } from "./Answered.ts"
 import { bytesAt } from "./FromWeb.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs } from "./RouteCalls.ts"
 
 /** Google's fonts, read for a page by the server (@kira/board/GoogleFonts says why and where). */
 
@@ -101,36 +103,40 @@ export const makeFontRoutes = (board: Pick<Board, "bots">) => {
 					})
 		})
 
-	return {
-		/** Answers a font's route, or None when the path is not one. */
-		route: (path: string, method: string) => {
-			const after = (start: string) =>
-				path.startsWith(`${start}/`) ? path.slice(start.length + 1) : undefined
-			const asked = after(GOOGLE_FILE_PATH)
-			const family = after(GOOGLE_FONTS_PATH)
-			const answer =
-				method !== "GET"
-					? undefined
-					: path === GOOGLE_FONTS_PATH
-						? list
-						: asked !== undefined
-							? file(asked)
-							: family !== undefined
-								? files(nameIn(family))
-								: undefined
-			return Option.map(Option.fromUndefinedOr(answer), (found) =>
-				found.pipe(
-					Effect.catchTag("Answered", (refused) =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-						),
-					),
-					answeringFault("fonts: a read failed", "Kira couldn't read Google's fonts."),
-				),
-			)
-		},
-	}
+	/** What follows a path in the request's own address, as written. */
+	const after = (start: string) =>
+		Effect.map(HttpServerRequest, (request) =>
+			new URL(request.url, "http://kira").pathname.slice(start.length + 1),
+		)
+
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", GOOGLE_FONTS_PATH, answering(list)),
+		HttpRouter.add(
+			"GET",
+			`${GOOGLE_FILE_PATH}/*`,
+			answering(Effect.flatMap(after(GOOGLE_FILE_PATH), file)),
+		),
+		HttpRouter.add(
+			"GET",
+			`${GOOGLE_FONTS_PATH}/*`,
+			answering(Effect.flatMap(after(GOOGLE_FONTS_PATH), (family) => files(nameIn(family)))),
+		),
+	)
+
+	/** Answers a font's route, or None when the path is not one. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
+
+/** What a route answers with: a refusal in its words, any other fault plainly. */
+const answering = <R>(answer: Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, R>) =>
+	answer.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault("fonts: a read failed", "Kira couldn't read Google's fonts."),
+	)
 
 /** A name as an address has it: one written wrong is no font's. */
 const nameIn = (part: string): string => {
