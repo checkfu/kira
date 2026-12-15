@@ -1008,7 +1008,7 @@ export const makeCodeRoutes = (
 		> =>
 			calls.pipe(
 				Effect.scoped,
-				Effect.map(Option.some),
+				Effect.asSome,
 				Effect.catchTag("HttpServerError", (failed) =>
 					failed.reason._tag === "RouteNotFound" ? Effect.succeedNone : Effect.die(failed),
 				),
