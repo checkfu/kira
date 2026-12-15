@@ -94,7 +94,9 @@ const shown = (
 ) =>
 	field.kind === "date" && typeof value === "string"
 		? formatDate(value, locale)
-		: words(value, field, names)
+		: field.kind === "checkbox"
+			? (value ?? "No").toString()
+			: words(value, field, names)
 
 /**
  * A row's name: its first live text field's words, or null while that holds nothing (or the

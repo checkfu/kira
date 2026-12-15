@@ -1,3 +1,4 @@
+import { CHECKED } from "@kira/board/DataTables"
 import type { Cells, CellValue, TableField } from "@kira/board/DataTables"
 
 // Rows pasted from a spreadsheet: lines of cells split by tabs. When the first line names the
@@ -26,6 +27,10 @@ export interface Unread {
 const pastable = (fields: ReadonlyArray<TableField>) =>
 	fields.filter((field) => !field.retired && field.kind !== "link")
 
+/** How spreadsheets and people write a checkbox. */
+const CHECKED_WORDS: ReadonlySet<string> = new Set(["true", "yes", "1", "x", "✓", "checked"])
+const UNCHECKED_WORDS: ReadonlySet<string> = new Set(["false", "no", "0", "unchecked"])
+
 /** What a cell says as its field's kind takes it, or undefined when the kind can't read it. */
 const cellOf = (field: TableField, text: string): CellValue | undefined => {
 	const trimmed = text.trim()
@@ -41,6 +46,10 @@ const cellOf = (field: TableField, text: string): CellValue | undefined => {
 			return /^\d{4}-\d{2}-\d{2}$/u.test(trimmed) && !Number.isNaN(Date.parse(trimmed))
 				? trimmed
 				: undefined
+		case "checkbox": {
+			const said = trimmed.toLowerCase()
+			return CHECKED_WORDS.has(said) ? CHECKED : UNCHECKED_WORDS.has(said) ? null : undefined
+		}
 		case "choice":
 		case "status":
 			return field.choices.some((choice) => choice.name === trimmed) ? trimmed : undefined
@@ -92,6 +101,7 @@ export const pastedRows = (text: string, fields: ReadonlyArray<TableField>): Pas
 const SAID_OF: Partial<Record<TableField["kind"], readonly [string, string]>> = {
 	number: ["a number", "numbers"],
 	date: ["a date", "dates"],
+	checkbox: ["yes or no", "yes or no"],
 	choice: ["a choice", "choices"],
 	status: ["a choice", "choices"],
 }

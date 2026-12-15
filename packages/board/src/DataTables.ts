@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -49,15 +49,15 @@ export const ROWS_A_BATCH = 1000
 /** The most choices a field offers. */
 export const CHOICES_A_FIELD = 100
 
-export const FieldKind = Schema.Literals([
-	"text",
-	"number",
-	"date",
-	"choice",
-	"status",
-	"person",
-	"link",
-])
+/** The kinds every page and every board has known from the start. */
+const FirstKind = Schema.Literals(["text", "number", "date", "choice", "status", "person", "link"])
+/**
+ * The kinds that came after, each kept and sent as a text field that says what it is (`as`), its
+ * cells words too: a page open since before a kind came reads its column as text and shows the
+ * words, where a kind it can't decode would have cost it the whole table.
+ */
+const LaterKind = Schema.Literals(["checkbox"])
+export const FieldKind = Schema.Union([FirstKind, LaterKind])
 export type FieldKind = typeof FieldKind.Type
 /** Where a status choice stands in open work. */
 export const StatusGroup = Schema.Literals(["todo", "doing", "done", "dropped"])
@@ -66,13 +66,39 @@ const Name = Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Sche
 export const Choice = Schema.Struct({ name: Name, group: Schema.optional(StatusGroup) })
 export type Choice = typeof Choice.Type
 
-export const TableField = Schema.Struct({
+/** What a checked checkbox holds; one that isn't checked holds nothing. */
+export const CHECKED = "Yes"
+
+const FieldParts = {
 	id: FieldId,
 	name: Name,
-	kind: FieldKind,
 	choices: Schema.Array(Choice).check(Schema.isMaxLength(CHOICES_A_FIELD)),
 	retired: Schema.Boolean,
+}
+/** A field as it is stored and sent: see `LaterKind`. */
+const KeptField = Schema.Struct({
+	id: FieldParts.id,
+	name: FieldParts.name,
+	kind: FirstKind,
+	choices: FieldParts.choices,
+	retired: FieldParts.retired,
+	/** a later kind, or one later still that this code doesn't know: read as the text it is */
+	as: Schema.optionalKey(Schema.String),
 })
+const isFirst = Schema.is(FirstKind)
+const isLater = Schema.is(LaterKind)
+export const TableField = KeptField.pipe(
+	Schema.decodeTo(
+		Schema.Struct({ ...FieldParts, kind: FieldKind }),
+		SchemaTransformation.transform({
+			decode: ({ as, ...field }) => ({ ...field, kind: isLater(as) ? as : field.kind }),
+			encode: ({ id, name, kind, choices, retired }) =>
+				isFirst(kind)
+					? { id, name, kind, choices, retired }
+					: { id, name, kind: "text" as const, choices, retired, as: kind },
+		}),
+	),
+)
 export type TableField = typeof TableField.Type
 
 /** What a link cell points at: a record, by its type and id. Read later, gone means gone. */
@@ -93,6 +119,8 @@ export type Cells = typeof Cells.Type
 
 const Fields = Schema.Array(TableField).check(Schema.isMaxLength(FIELDS_A_TABLE))
 const readFields = Schema.decodeUnknownOption(Schema.fromJsonString(Fields))
+/** A table's fields as their column keeps them. */
+const fieldsText = Schema.encodeSync(Schema.fromJsonString(Fields))
 /** A history line's fields: stored as their text, written again as JSON. */
 const readStored = (text: string): string | null =>
 	Schema.decodeOption(Schema.fromJsonString(Schema.String))(text).pipe((read) =>
@@ -337,6 +365,10 @@ const misfit = (sql: Sql, field: TableField, value: CellValue): string | undefin
 				!Number.isNaN(Date.parse(value))
 				? undefined
 				: `${field.name} takes a date, like 2026-12-31.`
+		case "checkbox":
+			return value === CHECKED
+				? undefined
+				: `${field.name} is a checkbox: ${CHECKED} when checked, nothing when not.`
 		case "choice":
 		case "status":
 			return typeof value === "string" && field.choices.some((choice) => choice.name === value)
@@ -602,8 +634,8 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					"table",
 					id,
 					"fields",
-					JSON.stringify(before.fields),
-					JSON.stringify(after),
+					fieldsText(before.fields),
+					fieldsText(after),
 					actor,
 					key,
 				)
