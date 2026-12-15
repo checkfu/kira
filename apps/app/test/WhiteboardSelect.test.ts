@@ -14,6 +14,8 @@ import type {
 } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import { Board } from "../src/whiteboard/Board.ts"
 import { FIRST, ReadChoices } from "../src/whiteboard/Choices.ts"
+import { mainParts } from "../src/whiteboard/MainMenu.ts"
+import { entriesOf } from "../src/whiteboard/MenuParts.ts"
 import { world } from "./world.ts"
 
 // A large empty rectangle drawn round three boxes, over them: what is inside it stays in reach.
@@ -218,6 +220,36 @@ const opened = <Model, Msg, Events, Props>(page: HtmlPlay.HtmlPlay<Model, Msg, E
 		})
 		yield* TestHost.settle
 	})
+
+// SEEN: the menu showed "Wrap" and "Overlap" under a rule, and nothing said of what
+describe("a choice in the board's menu", () => {
+	const within = (label: string) =>
+		entriesOf(
+			mainParts({
+				choices: FIRST,
+				toolLocked: false,
+				locked: false,
+				viewing: false,
+				zen: false,
+				empty: false,
+				background: null,
+				picked: false,
+				phone: false,
+			}),
+		).flatMap((entry) =>
+			entry._tag === "Submenu" && entry.label === label
+				? entry.entries.flatMap((each) => (each._tag === "Radio" ? [[each.group, each.label]] : []))
+				: [],
+		)
+
+	it("is headed by what it is about", () => {
+		assert.deepStrictEqual(within("Preferences"), [["Select on", "Select on"]])
+	})
+
+	it("has no heading where the menu it is in says the same", () => {
+		assert.deepStrictEqual(within("Canvas background"), [["Canvas background", undefined]])
+	})
+})
 
 describe("a drag over the board", () => {
 	it("selects what it goes round, and not what it only touches", () => {
