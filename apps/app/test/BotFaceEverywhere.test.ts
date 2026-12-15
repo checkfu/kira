@@ -8,7 +8,6 @@ import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { Changes } from "../src/bots/Changes.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
-import { Sessions } from "../src/bots/Sessions.ts"
 import { PlainWordsDraft } from "../src/PlainWordsDraft.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -113,23 +112,7 @@ describe("a bot's face", () => {
 		)
 	})
 
-	it("leads each of its days on Bots › Sessions", () => {
-		const board = boardOf()
-		Effect.runSync(
-			Effect.scoped(
-				Effect.map(HtmlScene.make(Sessions, {}), (s) => {
-					s.loaded("people", [])
-						.loaded("bots", [])
-						.loaded("hosted", board.hosted.of(BEA))
-						.loaded("shared", [])
-						.loaded("sessions", [SESSION])
-						.expect(Locator.inside(HtmlLocator.role("listitem"), face("idle")))
-						.toHaveCount(1)
-				}),
-			),
-		)
-	})
-
+	// on Bots › Sessions it leads each of its days: BotSessionsList.test.ts, where the list draws its rows
 	it("heads the page of one of its days", () => {
 		const board = boardOf()
 		Effect.runSync(

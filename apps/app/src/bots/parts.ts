@@ -95,13 +95,6 @@ export const part = stylex.create({
 	},
 	lineText: { flexGrow: 1, minWidth: 0 },
 	undone: { textDecoration: "line-through" },
-	unreviewed: {
-		width: 7,
-		height: 7,
-		borderRadius: 999,
-		flexShrink: 0,
-		backgroundColor: color.accent,
-	},
 })
 
 /** A read that has not answered yet, or could not. */
