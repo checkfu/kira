@@ -2152,5 +2152,11 @@ CREATE INDEX code_terminals_of_session ON code_terminals (session, created_at);
 	// a short sound when a session of a person's comes to rest or asks: off until they turn it on
 	`
 ALTER TABLE person_settings ADD COLUMN notify_sound INTEGER NOT NULL DEFAULT 0;
+`,	// how far its agent's plan is, as its latest plan tool call set it (the screens' "3 of 7"): the
+	// steps done and all of them. Null until it has a plan. Written only when the numbers change, and
+	// never moves `updated_at`: that counts from when its run last moved, which a plan is not.
+	`
+ALTER TABLE code_sessions ADD COLUMN plan_done INTEGER;
+ALTER TABLE code_sessions ADD COLUMN plan_all INTEGER;
 `,
 ]

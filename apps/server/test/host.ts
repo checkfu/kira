@@ -113,7 +113,7 @@ export const scriptedHost = () => {
 						if (calls > 0) {
 							answeredPlans.push({ run, calls })
 						}
-						return calls
+						return { answered: calls, plan: calls > 0 ? { done: 1, all: 3 } : null }
 					})
 				: Effect.fail(gone(run)),
 		/** The plan calls a run's agent has made that wait on an answer, from now on. */

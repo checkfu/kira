@@ -155,13 +155,15 @@ export const look = (
 					),
 				)
 			}
-			return checkfu
-				.answerPlans(run)
-				.pipe(
-					Effect.flatMap((answered) =>
-						answered > 0 ? Effect.succeed(stands("working")) : waitsOnAYes(),
-					),
-				)
+			return checkfu.answerPlans(run).pipe(
+				Effect.flatMap(({ answered, plan }) => {
+					// how far its plan is, for the sidebar's row
+					if (plan !== null) {
+						board.code.planned(session.id, plan.done, plan.all)
+					}
+					return answered > 0 ? Effect.succeed(stands("working")) : waitsOnAYes()
+				}),
+			)
 		}),
 		Effect.catch((error) => {
 			if (!isGone(error)) {

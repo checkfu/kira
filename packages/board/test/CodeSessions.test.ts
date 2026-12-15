@@ -178,6 +178,8 @@ describe("code sessions", () => {
 					tokens: 0,
 					main: null,
 					end_asked_at: null,
+					plan_done: null,
+					plan_all: null,
 					standing_detail: null,
 				}),
 			),
@@ -950,5 +952,37 @@ describe("what a session stops to ask its person before", () => {
 		)
 		assert.strictEqual(started.asks, "commands_and_files")
 		assert.strictEqual(made.code.get("code_b")?.asks, "commands_and_files")
+	})
+})
+
+describe("how far a session's plan is", () => {
+	const HOSTED = { id: "h1", title: "Plan it", prompt: "Go", model: "m" } as const
+
+	it("is none until the agent has a plan, then what it last set, written only when the numbers change and never moving the row's time", () => {
+		const { code } = board()
+		code.host(HOSTED, ada(), "k1")
+		assert.deepStrictEqual([code.get("h1")?.planDone, code.get("h1")?.planAll], [null, null])
+		const at = code.get("h1")?.updatedAt
+		code.planned("h1", 1, 4)
+		assert.deepStrictEqual([code.get("h1")?.planDone, code.get("h1")?.planAll], [1, 4])
+		// the same numbers again, and a new plan: the row's time is where it was
+		code.planned("h1", 1, 4)
+		code.planned("h1", 3, 4)
+		assert.deepStrictEqual([code.get("h1")?.planDone, code.get("h1")?.planAll], [3, 4])
+		assert.strictEqual(code.get("h1")?.updatedAt, at)
+		// and the list says it too
+		assert.deepStrictEqual(
+			code
+				.list(ADA, {}, { take: 10 })
+				.entries.filter((each) => each.id === "h1")
+				.map((each) => [each.planDone, each.planAll]),
+			[[3, 4]],
+		)
+	})
+
+	it("is for a session that is there: none asks for none", () => {
+		const { code } = board()
+		code.planned("missing", 1, 2)
+		assert.isUndefined(code.get("missing"))
 	})
 })

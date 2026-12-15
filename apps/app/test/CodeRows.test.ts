@@ -325,6 +325,27 @@ describe("how a session reads", () => {
 		)
 	})
 
+	it("a row says how far its agent's plan is after how it stands, while the session is not over", () => {
+		const running = Schema.decodeSync(CodeSessionListed)({
+			...Schema.encodeSync(CodeSessionListed)(endedRow),
+			life: { _tag: "Hosted", run: "cf_1", ended: false, standing: "working" },
+			endedWhy: null,
+			planDone: 3,
+			planAll: 7,
+		})
+		assert.strictEqual(
+			rowOf(running, 0).activity,
+			`${rowOf({ ...running, planDone: null, planAll: null }, 0).activity} · 3 of 7`,
+		)
+		// no plan, or an empty one, or a session that is over: the words as they were
+		assert.notInclude(
+			rowOf({ ...running, planDone: null, planAll: null }, 0).activity ?? "",
+			" of ",
+		)
+		assert.notInclude(rowOf({ ...running, planDone: 0, planAll: 0 }, 0).activity ?? "", " of ")
+		assert.notInclude(rowOf({ ...endedRow, planDone: 3, planAll: 7 }, 0).activity ?? "", " of ")
+	})
+
 	// SEEN on a dev stage: such a session's row in the sidebar and on Code's home still read
 	// "Finished", as a row has no turns to read. The server now keeps why it ended.
 	it("a row of a session the server kept as ended waiting on a yes says it stopped waiting, whatever its last turn", () => {

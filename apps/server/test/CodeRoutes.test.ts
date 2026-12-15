@@ -90,7 +90,7 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 		answerPlans: (run) =>
 			Effect.sync(() => {
 				plansAnswered.push(run)
-				return 1
+				return { answered: 1, plan: null }
 			}),
 		// as the host does: no message while the turn waits on a yes
 		message: (run, text, pictures = [], once, whileRunning) =>
@@ -1076,14 +1076,14 @@ describe("browsing a hosted session's saved files", () => {
 
 describe("a call of the plan tool, as the feed sees it", () => {
 	const feed = `/api/code/sessions/${SESSION}/feed`
-	const call = (id: string, tool: string): CodeFeedItem => ({
+	const call = (id: string, tool: string, text = '{"steps":[]}'): CodeFeedItem => ({
 		_tag: "Event",
 		event: {
 			seq: 2,
 			id,
 			type: "agent.custom_tool_use",
 			at: "2026-01-01T00:00:00Z",
-			text: '{"steps":[]}',
+			text,
 			tool,
 			toolId: null,
 			kind: null,
@@ -1091,9 +1091,11 @@ describe("a call of the plan tool, as the feed sees it", () => {
 			tokens: 0,
 		},
 	})
+	let planned: () => ReadonlyArray<number | null | undefined> = () => []
 	const play = (items: ReadonlyArray<CodeFeedItem>) =>
 		Effect.gen(function* () {
 			const { board, routes, plansAnswered } = setUp(() => Stream.fromIterable(items))
+			planned = () => [board.code.get(SESSION)?.planDone, board.code.get(SESSION)?.planAll]
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
 			const answer = Option.getOrThrow(routes(feed, "GET"))
 			const response = yield* Effect.provideService(
@@ -1111,6 +1113,28 @@ describe("a call of the plan tool, as the feed sees it", () => {
 		Effect.gen(function* () {
 			assert.deepStrictEqual(yield* play([call("u1", "set_plan")]), ["cf_1"])
 		}),
+	)
+
+	it.effect(
+		"keeps how far its plan is for the session's row, and none for a plan with no steps",
+		() =>
+			Effect.gen(function* () {
+				yield* play([
+					call(
+						"u1",
+						"set_plan",
+						JSON.stringify({
+							steps: [
+								{ text: "Read", state: "done" },
+								{ text: "Fix", state: "todo" },
+							],
+						}),
+					),
+				])
+				assert.deepStrictEqual(planned(), [1, 2])
+				yield* play([call("u1", "set_plan")])
+				assert.deepStrictEqual(planned(), [null, null])
+			}),
 	)
 
 	it.effect("leaves a call of any other tool alone", () =>
