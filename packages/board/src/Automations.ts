@@ -2005,6 +2005,18 @@ export const makeAutomations = (
 				return null
 		}
 	}
+	/** Whether an automation's live version starts by this kind of trigger: an address starts nothing else. */
+	const startedBy = (id: string, kind: "webhook" | "email"): boolean => {
+		const live = rows(
+			sql,
+			Schema.Struct({ definition: Schema.fromJsonString(Definition) }),
+			`SELECT definition FROM automation_versions WHERE automation = ?
+				AND number = (SELECT live FROM automations WHERE id = ?)`,
+			id,
+			id,
+		)[0]
+		return live?.definition.trigger.kind === kind
+	}
 	const version = (id: string, number: number): AutomationVersion | undefined =>
 		rows(sql, VersionRow, `${VERSION} WHERE automation = ? AND number = ?`, id, number).map(
 			(row) => ({ ...row, outside: row.outside === 1 }),
@@ -4511,21 +4523,23 @@ export const makeAutomations = (
 		 * recorded.
 		 */
 		delivered: (id: string, delivery: Delivery, input: string, at: number): Admitted =>
-			admit(
-				id,
-				{
-					// the keys kept before deliveries had a type: a trigger from then still matches
-					key:
-						delivery._tag === "Named"
-							? `webhook:key:${delivery.key}`
-							: `webhook:body:${delivery.digest}`,
-					cause: { kind: "webhook" },
-					outside: true,
-					input,
-					...(delivery._tag === "Carried" ? { sameWithin: BODY_SAME_WITHIN } : {}),
-				},
-				at,
-			),
+			startedBy(id, "webhook")
+				? admit(
+						id,
+						{
+							// the keys kept before deliveries had a type: a trigger from then still matches
+							key:
+								delivery._tag === "Named"
+									? `webhook:key:${delivery.key}`
+									: `webhook:body:${delivery.digest}`,
+							cause: { kind: "webhook" },
+							outside: true,
+							input,
+							...(delivery._tag === "Carried" ? { sameWithin: BODY_SAME_WITHIN } : {}),
+						},
+						at,
+					)
+				: { outcome: "off" },
 
 		/**
 		 * The automation an email address is for, by the digest of its secret: on, started by email,
@@ -4557,20 +4571,22 @@ export const makeAutomations = (
 		 * by its Message-ID, or by what it carried when it has none.
 		 */
 		mailed: (id: string, delivery: Delivery, input: string, at: number): Admitted =>
-			admit(
-				id,
-				{
-					key:
-						delivery._tag === "Named"
-							? `email:key:${delivery.key}`
-							: `email:body:${delivery.digest}`,
-					cause: { kind: "email" },
-					outside: true,
-					input,
-					...(delivery._tag === "Carried" ? { sameWithin: BODY_SAME_WITHIN } : {}),
-				},
-				at,
-			),
+			startedBy(id, "email")
+				? admit(
+						id,
+						{
+							key:
+								delivery._tag === "Named"
+									? `email:key:${delivery.key}`
+									: `email:body:${delivery.digest}`,
+							cause: { kind: "email" },
+							outside: true,
+							input,
+							...(delivery._tag === "Carried" ? { sameWithin: BODY_SAME_WITHIN } : {}),
+						},
+						at,
+					)
+				: { outcome: "off" },
 
 		/**
 		 * A run waits at a step for a person's yes, showing what Checkfu will send. The question is
