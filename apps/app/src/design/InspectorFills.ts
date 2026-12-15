@@ -271,7 +271,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			shape._tag === "Circle" &&
 				h.div
 					.key("reach")
-					.attrs(sx(styles.pair))
+					.attrs(sx(styles.field))
 					.children(
 						InputGroup(
 							h,
