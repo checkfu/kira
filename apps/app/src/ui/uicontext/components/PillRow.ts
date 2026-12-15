@@ -3,7 +3,9 @@ import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { RadioGroup as KitRadioGroup } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
+import { FrameIcon } from "./AppFrame.ts"
 import { formatNumber } from "./domain/Format.ts"
+import type { IconName } from "./icons/paths.ts"
 import { touchArea } from "./touch.stylex.ts"
 import { type Style, sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
@@ -24,6 +26,8 @@ export interface Pill {
 	/** How many it holds, after the label. None shows for 0. */
 	readonly count?: number
 	readonly disabled?: boolean
+	/** A mark before the label. */
+	readonly icon?: IconName
 	/** What pointing at it says, when its label alone would not. */
 	readonly title?: string
 }
@@ -39,7 +43,7 @@ const styles = stylex.create({
 		flexShrink: 0,
 		height: 28,
 		margin: 0,
-		paddingInline: space.lg,
+		paddingInline: 10,
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: { default: color.line, ":hover:not(:disabled)": color.lineStrong, ":is([data-checked])": color.lineStrong },
@@ -47,7 +51,7 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":is([data-checked])": tint.fgSoft },
 		color: { default: color.muted, ":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg }, ":is([data-checked])": color.fg },
 		fontFamily: "inherit",
-		fontSize: font.sm,
+		fontSize: font.meta,
 		fontWeight: weight.medium,
 		lineHeight: 1,
 		whiteSpace: "nowrap",
@@ -62,6 +66,9 @@ const styles = stylex.create({
 		position: { default: null, "@media (pointer: coarse)": "relative" },
 		"::after": { content: touchArea.content, position: "absolute", insetInline: 0, insetBlock: -4 },
 	},
+	// a row that fills its place: equal pills, a step taller, as the Display panel's layout is
+	fill: { display: "flex", width: "100%" },
+	fillPill: { flexGrow: 1, flexBasis: 0, height: 32 },
 	// a pill that is a link, drawn as the picked one
 	on: { borderColor: color.lineStrong, backgroundColor: tint.fgSoft, color: color.fg },
 	text: { overflow: "hidden", textOverflow: "ellipsis" },
@@ -99,6 +106,8 @@ export interface PillRowOptions<M> {
 	readonly onChange: (value: string) => M
 	/** the accessible name of the row, such as "Views" */
 	readonly label: string
+	/** The pills share the row's width equally, each 32px tall. */
+	readonly fill?: boolean
 	/** No pill can be picked. */
 	readonly disabled?: boolean
 	/** StyleX styles applied after the row's own. */
@@ -118,14 +127,18 @@ export const PillRow = <M>(h: Html.H<M>, options: PillRowOptions<M>) =>
 		view: (radioGroup) =>
 			radioGroup
 				.root(h.div)
-				.attrs({ "aria-label": options.label, "aria-orientation": "horizontal", ...sx(styles.root, options.style) })
+				.attrs({ "aria-label": options.label, "aria-orientation": "horizontal", ...sx(styles.root, options.fill === true && styles.fill, options.style) })
 				.onMount(ShowPicked({}))
 				.children(
 					...options.options.map((pill) =>
 						radioGroup
 							.radio({ element: h.button, value: pill.value })
-							.attrs({ title: pill.title ?? pill.label, ...sx(styles.pill) })
+							.attrs({
+								title: pill.title ?? pill.label,
+								...sx(styles.pill, options.fill === true && styles.fillPill),
+							})
 							.children(
+								pill.icon !== undefined && FrameIcon(h, pill.icon, 14),
 								h.span.attrs(sx(styles.text)).children(pill.label),
 								pill.count !== undefined && pill.count > 0 && h.span.attrs(sx(styles.count)).children(formatNumber(pill.count)),
 							),

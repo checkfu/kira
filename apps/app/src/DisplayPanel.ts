@@ -7,7 +7,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
-import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
+import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tint } from "./ui/uicontext/components/tints.stylex.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -150,12 +150,14 @@ export const DisplayPanel = Html.component({
 				label: "Display",
 				children: [
 					h.div.attrs(sx(styles.panel)).children(
-						SegmentedControl(h, {
+						PillRow(h, {
 							label: "Layout",
-							size: "sm",
-							fullWidth: true,
+							fill: true,
 							value: layout,
-							options: LAYOUTS,
+							options: LAYOUTS.map((each) => ({
+								...each,
+								icon: each.value === "board" ? "board" : "menu",
+							})),
 							onChange: (value) => DisplayPanelMessage.Chose({ choice: "layout", value }),
 						}),
 						groups && picker("Grouping", "grouping", GROUPINGS, grouping ?? "status"),
