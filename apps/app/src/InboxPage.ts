@@ -377,7 +377,9 @@ export const InboxPage = Html.component({
 						title: channelTitle({ id: notice.subject, title: notice.title }, channels, me, actors),
 					}
 				: notice
-		const items = shown.map((notice) => rowOf(titled(notice), prefix, actors, shows, rowCards))
+		// the held commands' view draws no notice rows: rows are only ever of the three notice lists
+		const listed: InboxShows = shows === "approvals" ? "all" : shows
+		const items = shown.map((notice) => rowOf(titled(notice), prefix, actors, listed, rowCards))
 		return Page(
 			h,
 			{

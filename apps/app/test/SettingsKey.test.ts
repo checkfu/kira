@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -24,10 +25,14 @@ const Stage = Html.component({
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
-				h.div.children(
-					KeysSheet(h, { key: "keys", props: { page: "issues" } }),
-					Settings(h, { key: "settings", props: { at: null } }),
-				),
+				ToastProvider(h, {
+					props: {},
+					view: () =>
+						h.div.children(
+							KeysSheet(h, { key: "keys", props: { page: "issues" } }),
+							Settings(h, { key: "settings", props: { at: null } }),
+						),
+				}),
 		}),
 })
 
