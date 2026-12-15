@@ -242,6 +242,24 @@ const ROWS = {
 	BotTaskRemove: { none: "bots' tasks" },
 	BotTaskRun: { none: "bots' tasks" },
 	BotTaskRuns: { none: "bots' tasks" },
+	BotNotes: {
+		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",
+	},
+	BotNoteGet: {
+		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",
+	},
+	BotNoteHistory: {
+		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",
+	},
+	BotNoteSave: {
+		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",
+	},
+	BotNoteDrop: {
+		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",
+	},
+	BotNoteUndo: {
+		none: "a bot's notes: only its person reads them, and a bot is in no direct conversation, so none of one is in them",
+	},
 	BotWatches: { none: "bots' watches; what they hear is below, not an RPC" },
 	BotTemplates: { none: "bots' templates" },
 	BotWatchAdd: { none: "bots' watches" },
