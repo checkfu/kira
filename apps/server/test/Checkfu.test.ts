@@ -721,31 +721,35 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				const { sent, layer } = forking()
 				const checkfu = yield* client(layer)
 				assert.strictEqual(yield* checkfu.fork({ ...options, mode: "works" }), "sesn_fork")
-				assert.deepStrictEqual(sent, [
-					{
-						path: "/v1/sessions/sesn_1/fork",
-						key: "code_fork",
-						body: { at_seq: 7, title: "Try tabs" },
-					},
-					{
-						path: "/v1/sessions/sesn_fork",
-						key: undefined,
-						body: { tools: null, metadata: { kira_session: "code_fork" } },
-					},
-					{
-						path: "/v1/sessions/sesn_fork/events",
-						key: "kira-fork-code_fork",
-						body: {
-							events: [
-								{
-									type: "system.message",
-									content: [{ type: "text", text: "You are on a new branch." }],
-								},
-								{ type: "user.message", content: [{ type: "text", text: "Try tabs instead" }] },
-							],
+				// what it changed, in order; the last reads what the session lost first, which is no change
+				assert.deepStrictEqual(
+					sent.filter((each) => each.body !== null),
+					[
+						{
+							path: "/v1/sessions/sesn_1/fork",
+							key: "code_fork",
+							body: { at_seq: 7, title: "Try tabs" },
 						},
-					},
-				])
+						{
+							path: "/v1/sessions/sesn_fork",
+							key: undefined,
+							body: { tools: null, metadata: { kira_session: "code_fork" } },
+						},
+						{
+							path: "/v1/sessions/sesn_fork/events",
+							key: "kira-fork-code_fork",
+							body: {
+								events: [
+									{
+										type: "system.message",
+										content: [{ type: "text", text: "You are on a new branch." }],
+									},
+									{ type: "user.message", content: [{ type: "text", text: "Try tabs instead" }] },
+								],
+							},
+						},
+					],
+				)
 			}),
 	)
 
@@ -1152,6 +1156,15 @@ const slow = (
 			),
 		),
 	)
+/** A host with nothing to read: only what is asked of it as a change is answered by `answer`. */
+const changing = (
+	answer: (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<Response>,
+) =>
+	slow((_path, request) =>
+		request.method === "GET"
+			? Effect.succeed(Response.json({ data: [], next_page: null }))
+			: answer(request),
+	)
 const client = (layer: Layer.Layer<HttpClient.HttpClient>) =>
 	makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer)
 
@@ -1218,11 +1231,30 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("is sent a person's words all the same when what the session lost can't be read", () =>
+		Effect.gen(function* () {
+			const bodies: Array<unknown> = []
+			const checkfu = yield* client(
+				slow((_path, request) => {
+					if (request.method === "GET") {
+						return Effect.never
+					}
+					bodies.push(request.body)
+					return Effect.succeed(Response.json({}))
+				}),
+			)
+			const sending = yield* Effect.forkChild(checkfu.message("sesn_1", "Go on"))
+			yield* TestClock.adjust("4 seconds")
+			yield* Fiber.join(sending)
+			assert.strictEqual(bodies.length, 1)
+		}),
+	)
+
 	it.effect("is sent a change again only under a key it knows it by", () =>
 		Effect.gen(function* () {
 			let sent = 0
 			const checkfu = yield* client(
-				slow(() => {
+				changing(() => {
 					sent += 1
 					return Effect.succeed(new Response("broken", { status: 502 }))
 				}),
@@ -1434,7 +1466,7 @@ describe("a host that does not answer", () => {
 		Effect.gen(function* () {
 			const keys: Array<string | undefined> = []
 			const checkfu = yield* client(
-				slow((_path, request) => {
+				changing((request) => {
 					keys.push(request.headers["idempotency-key"])
 					return Effect.succeed(Response.json({}))
 				}),
@@ -1774,7 +1806,7 @@ describe("a host that does not answer", () => {
 				},
 			]
 			const checkfu = yield* client(
-				slow(() => {
+				changing(() => {
 					const { status, error } = answers.shift() ?? { status: 500, error: {} }
 					return Effect.succeed(
 						Response.json({ type: "error", error, request_id: "req_7" }, { status }),
