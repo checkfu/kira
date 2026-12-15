@@ -6,7 +6,10 @@ import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpRouter from "effect/http/HttpRouter"
+import { HttpServerError, RouteNotFound } from "effect/http/HttpServerError"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
@@ -110,13 +113,9 @@ const MessageRequest = Schema.Struct({
 	/** what the host does with it while the agent works; none, from a page that cannot say: as before */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
-const WAITING_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/waiting(?:\/([0-9a-z_]{1,200})(\/send)?)?$/u
 /** What Kira says of a picture sent to wait: only words are kept. */
 export const PICTURES_CANT_WAIT =
 	"A picture can't wait for its turn. Send it with Steer, or once the agent has finished."
-const SESSION_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|reviews|merge|interrupt|end|asks|work|review|browser|fork)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
 /** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
@@ -144,17 +143,20 @@ const ForkRequest = Schema.Struct({
 export const GONE_FROM_THE_HOST =
 	"The agent service no longer has this session, so your message did not go. Carry on in a new session."
 
-/** Browsing a hosted session's saved files: a folder, one file, or a search. */
-const UPLOAD_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/uploads$/u
-
-const FILES_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/files(?:\/(content|search))?$/u
+/** What the parts of a Code route's path must look like: one that does not is not Code's path. */
+const SessionId = Schema.String.check(Schema.isPattern(/^code_[0-9a-z_]{1,190}$/u))
+const WaitingId = Schema.String.check(Schema.isPattern(/^[0-9a-z_]{1,200}$/u))
+const ProjectId = Schema.String.check(Schema.isPattern(/^[0-9A-Za-z_-]{1,100}$/u))
+const AskId = Schema.String.check(Schema.isPattern(/^[0-9A-Za-z_-]{1,200}$/u))
+const OfSession = Schema.Struct({ id: SessionId })
+const OfWaiting = Schema.Struct({ id: SessionId, waited: WaitingId })
+const OfProject = Schema.Struct({ project: ProjectId })
+const OfAsk = Schema.Struct({ id: SessionId, ask: AskId })
 /** Nothing of a message arrived: the host turned it away, or it never got that far. */
 const notTaken = (failed: Answered | CheckfuError): boolean =>
 	failed._tag === "Answered" || turnedAway(failed)
 
 /** Setting a project's cloud environment: the host's environment is made first, then the field is set. */
-const CLOUD_ROUTE = /^\/api\/code\/projects\/([0-9A-Za-z_-]{1,100})\/cloud$/u
 const CloudRequest = Schema.Struct({
 	/** the environment, or null to take it away */
 	cloud: Schema.NullOr(CloudEnvironment),
@@ -163,8 +165,6 @@ const CloudRequest = Schema.Struct({
 	/** names the change, so a retry of it is the same change */
 	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 })
-const WORK_FILE_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/work\/file$/u
-const ASK_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
 	/** a yes or a no to what a call waits on: left out for the agent's question */
 	allow: Schema.optional(Schema.Boolean),
@@ -951,106 +951,9 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.jsonUnsafe({ id: made.id })
 		})
 
-	const route = (path: string, method: string): Answer | undefined => {
-		const [, uploadedTo] = UPLOAD_ROUTE.exec(path) ?? []
-		if (uploadedTo !== undefined && method === "POST") {
-			return upload(uploadedTo)
-		}
-		if (path === "/api/code/models" && method === "GET") {
-			return models
-		}
-		if (path === "/api/code/environments" && method === "GET") {
-			return environments
-		}
-		if (path === "/api/code/vaults" && method === "GET") {
-			return vaults
-		}
-		const [, id = "", action] = SESSION_ROUTE.exec(path) ?? []
-		if (action === "feed" && method === "GET") {
-			return feed(id)
-		}
-		if (action === "browser" && method === "POST") {
-			return browser(id)
-		}
-		if (action === "messages" && method === "POST") {
-			return message(id)
-		}
-		if (action === "comments" && method === "POST") {
-			return comments(id)
-		}
-		if (action === "reviews" && method === "POST") {
-			return reviews(id)
-		}
-		if (action === "merge" && method === "GET") {
-			return mergeLook(id)
-		}
-		if (action === "merge" && method === "POST") {
-			return merge(id)
-		}
-		if (action === "interrupt" && method === "POST") {
-			return interrupt(id)
-		}
-		if (action === "fork" && method === "GET") {
-			return forkOffered(id)
-		}
-		if (action === "fork" && method === "POST") {
-			return fork(id)
-		}
-		if (action === "end" && method === "POST") {
-			return end(id)
-		}
-		const [, waitedIn = "", waited, sendIt] = WAITING_ROUTE.exec(path) ?? []
-		if (waitedIn !== "") {
-			if (waited === undefined && method === "GET") {
-				return waitingList(waitedIn)
-			}
-			if (waited !== undefined && sendIt === undefined && method === "DELETE") {
-				return waitingRemove(waitedIn, waited)
-			}
-			if (waited !== undefined && sendIt !== undefined && method === "POST") {
-				return waitingSend(waitedIn, waited)
-			}
-		}
-		if (action === "asks" && method === "GET") {
-			return asks(id)
-		}
-		if (action === "work" && method === "GET") {
-			return work(id)
-		}
-		if (action === "review" && method === "GET") {
-			return Effect.flatMap(hostRunOf(id), (run) =>
-				Effect.map(reviewOffer(board, checkfu, id, run), unkept),
-			)
-		}
-		const [, projected] = CLOUD_ROUTE.exec(path) ?? []
-		if (projected !== undefined && method === "PUT") {
-			return cloud(projected)
-		}
-		const [, filed, filesAction] = FILES_ROUTE.exec(path) ?? []
-		if (filed !== undefined && method === "GET") {
-			return savedOf(
-				filed,
-				filesAction === "content"
-					? saved.file
-					: filesAction === "search"
-						? saved.search
-						: saved.folder,
-			)
-		}
-		const [, worked] = WORK_FILE_ROUTE.exec(path) ?? []
-		if (worked !== undefined && method === "GET") {
-			return workFile(worked)
-		}
-		const [, asked = "", ask] = ASK_ROUTE.exec(path) ?? []
-		if (ask !== undefined && method === "POST") {
-			return answer(asked, ask)
-		}
-		return undefined
-	}
-
-	/** Answers a Code route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
+	/** What a route answers with: a refusal in its words, the host's fault as the host's, any other fault plainly. */
+	const answering = (answer: Answer) =>
+		Effect.flatMap(HttpServerRequest, (request) =>
 			answer.pipe(
 				Effect.catchTags({
 					Answered: (refused) =>
@@ -1062,7 +965,107 @@ export const makeCodeRoutes = (
 						return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
 					},
 				}),
-				answeringFault("code: a request failed", "Code couldn't do that.", { method, path }),
+				answeringFault("code: a request failed", "Code couldn't do that.", {
+					method: request.method,
+					path: new URL(request.url, "http://localhost").pathname,
+				}),
 			),
 		)
+	/** A path that is not as a route says is not Code's: the server's next routes try it. */
+	const notOurs = Effect.flatMap(HttpServerRequest, (request) =>
+		Effect.fail(new HttpServerError({ reason: new RouteNotFound({ request }) })),
+	)
+	const ofSession = (answer: (id: string) => Answer) =>
+		HttpRouter.schemaPathParams(OfSession).pipe(
+			Effect.catchTag("SchemaError", () => notOurs),
+			Effect.flatMap(({ id }) => answering(answer(id))),
+		)
+	const ofWaiting = (answer: (id: string, waited: string) => Answer) =>
+		HttpRouter.schemaPathParams(OfWaiting).pipe(
+			Effect.catchTag("SchemaError", () => notOurs),
+			Effect.flatMap(({ id, waited }) => answering(answer(id, waited))),
+		)
+	const ofProject = (answer: (project: string) => Answer) =>
+		HttpRouter.schemaPathParams(OfProject).pipe(
+			Effect.catchTag("SchemaError", () => notOurs),
+			Effect.flatMap(({ project }) => answering(answer(project))),
+		)
+	const ofAsk = (answer: (id: string, ask: string) => Answer) =>
+		HttpRouter.schemaPathParams(OfAsk).pipe(
+			Effect.catchTag("SchemaError", () => notOurs),
+			Effect.flatMap(({ id, ask }) => answering(answer(id, ask))),
+		)
+
+	const SESSION = "/api/code/sessions/:id"
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", "/api/code/models", answering(models)),
+		HttpRouter.add("GET", "/api/code/environments", answering(environments)),
+		HttpRouter.add("GET", "/api/code/vaults", answering(vaults)),
+		HttpRouter.add("POST", `${SESSION}/uploads`, ofSession(upload)),
+		HttpRouter.add("GET", `${SESSION}/feed`, ofSession(feed)),
+		HttpRouter.add("POST", `${SESSION}/browser`, ofSession(browser)),
+		HttpRouter.add("POST", `${SESSION}/messages`, ofSession(message)),
+		HttpRouter.add("POST", `${SESSION}/comments`, ofSession(comments)),
+		HttpRouter.add("POST", `${SESSION}/reviews`, ofSession(reviews)),
+		HttpRouter.add("GET", `${SESSION}/merge`, ofSession(mergeLook)),
+		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
+		HttpRouter.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),
+		HttpRouter.add("POST", `${SESSION}/end`, ofSession(end)),
+		HttpRouter.add("GET", `${SESSION}/waiting`, ofSession(waitingList)),
+		HttpRouter.add("DELETE", `${SESSION}/waiting/:waited`, ofWaiting(waitingRemove)),
+		HttpRouter.add("POST", `${SESSION}/waiting/:waited/send`, ofWaiting(waitingSend)),
+		HttpRouter.add("GET", `${SESSION}/asks`, ofSession(asks)),
+		HttpRouter.add("GET", `${SESSION}/work`, ofSession(work)),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/review`,
+			ofSession((id) =>
+				Effect.flatMap(hostRunOf(id), (run) =>
+					Effect.map(reviewOffer(board, checkfu, id, run), unkept),
+				),
+			),
+		),
+		HttpRouter.add("PUT", "/api/code/projects/:project/cloud", ofProject(cloud)),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/files`,
+			ofSession((id) => savedOf(id, saved.folder)),
+		),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/files/content`,
+			ofSession((id) => savedOf(id, saved.file)),
+		),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/files/search`,
+			ofSession((id) => savedOf(id, saved.search)),
+		),
+		HttpRouter.add("GET", `${SESSION}/fork`, ofSession(forkOffered)),
+		HttpRouter.add("POST", `${SESSION}/fork`, ofSession(fork)),
+		HttpRouter.add("GET", `${SESSION}/work/file`, ofSession(workFile)),
+		HttpRouter.add("POST", `${SESSION}/asks/:ask`, ofAsk(answer)),
+	)
+
+	/**
+	 * Answers a Code call, or None when its path and method are not one of Code's. The
+	 * calls are checked in the order the server's gate wants: the caller is read inside each.
+	 */
+	return Effect.map(
+		HttpRouter.toHttpEffect(routes),
+		(
+			calls,
+		): Effect.Effect<
+			Option.Option<HttpServerResponse.HttpServerResponse>,
+			never,
+			HttpServerRequest
+		> =>
+			calls.pipe(
+				Effect.scoped,
+				Effect.asSome,
+				Effect.catchTag("HttpServerError", (failed) =>
+					failed.reason._tag === "RouteNotFound" ? Effect.succeedNone : Effect.die(failed),
+				),
+			),
+	)
 }
