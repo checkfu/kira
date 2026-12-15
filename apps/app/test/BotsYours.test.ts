@@ -48,13 +48,13 @@ const MAX = `agent_${"d".repeat(32)}`
 /** What the agents' host can run, where the workspace has one. */
 const MODELS = ["anthropic/model-1"]
 /** What a chat costs, said where a bot is made. */
-const SPENDS = "Each chat spends model time on this workspace's key."
+const SPENDS = "Each chat is paid for by this workspace."
 const anyNewBot = HtmlLocator.role("button", { name: "New bot" })
 /** The header's New bot: the empty list has one too */
 const newBot = Locator.inside(Locator.tag("header"), anyNewBot)
 const dialog = HtmlLocator.role("dialog", { name: "Make a bot" })
 /** what a bot is made without, until More is pressed */
-const more = Locator.inside(dialog, HtmlLocator.role("button", { name: "More" }))
+const more = Locator.inside(dialog, HtmlLocator.role("button", { name: "Say what it should do" }))
 
 /** A workspace with a host: the form that makes a bot is there. */
 const hosted = () => world(undefined, MODELS)
@@ -134,7 +134,9 @@ describe("making a bot of your own", () => {
 			yield* page.click(more)
 			yield* page.expect(HtmlLocator.role("textbox", { name: "What it should do" })).toExist()
 			yield* page.expect(HtmlLocator.label("Model")).toExist()
-			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Less" })))
+			yield* page.click(
+				Locator.inside(dialog, HtmlLocator.role("button", { name: "Hide instructions" })),
+			)
 			yield* page.expect(HtmlLocator.role("textbox", { name: "What it should do" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -238,11 +240,13 @@ describe("making a bot of your own", () => {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			// SEEN: "No bots yet" beside a Runs as that offers a bot: a connected app is one, and the
 			// page says where those are
-			yield* page.expect(Locator.text("No bots that live in Kira yet")).toExist()
-			// "works in Kira as you" is said once at the top, with what that lets it do under it
-			yield* page.expect(Locator.text("works in Kira as you")).toExist()
-			yield* page.expect(Locator.text(AS_YOU_MEANS)).toExist()
-			yield* page.expect(Locator.text("Connected apps can run automations too.")).toExist()
+			yield* page.expect(Locator.text("You have no bots yet")).toExist()
+			// "works in Kira as you" is said once at the top; what that lets it do waits for a first bot
+			yield* page.expect(Locator.text("works in Kira as you", { exact: false })).toExist()
+			yield* page.expect(Locator.text(AS_YOU_MEANS)).toBeAbsent()
+			yield* page
+				.expect(Locator.text("Apps you have connected can run automations too.", { exact: false }))
+				.toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Connected apps" }))
 				.toHaveAttribute("href", "/bots/connected")
@@ -271,7 +275,8 @@ describe("making a bot of your own", () => {
 					Locator.inside(HtmlLocator.role("list", { name: "Your bots" }), HtmlLocator.role("link")),
 				)
 				.toHaveText(/Max\s*Being made… · Keep my issues tidy/u)
-			yield* page.expect(Locator.text("No bots that live in Kira yet")).toBeAbsent()
+			yield* page.expect(Locator.text("You have no bots yet")).toBeAbsent()
+			yield* page.expect(Locator.text(AS_YOU_MEANS)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOne.layer), Effect.runPromise)
 	})
 

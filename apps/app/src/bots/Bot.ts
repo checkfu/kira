@@ -630,6 +630,45 @@ const BotHomeShown = Html.component({
 					},
 				}),
 			)
+		// a bot with no conversation yet is a place to say something: what it costs, may do and does on its own waits behind the fold
+		// (and nothing spent or limited: a bot that has a limit or a bill shows it)
+		const nothingSpent =
+			spend === undefined ||
+			(spend.standing._tag === "None" &&
+				(spend.month === null || (spend.month._tag === "Known" && spend.month.micros === 0)))
+		const beginning =
+			conversation === undefined && nothingSpent && notRead(h, h.queries.chats) === null
+		const mayDo =
+			!teammate &&
+			h.section
+				.attrs({ "aria-label": "What it may do", ...sx(styles.section) })
+				.children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
+					BotChoices(h, { key: `choices:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+				)
+		const onItsOwn =
+			!teammate &&
+			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
+				h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+				CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+				Tasks(h, {
+					key: `tasks:${bot.id}`,
+					props: {
+						bot: bot.id,
+						name: bot.name,
+						botPaused: bot.paused,
+						spends: spend?.tasks ?? [],
+					},
+				}),
+			)
+		const whenSays =
+			!teammate &&
+			h.section
+				.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
+				.children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
+					Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+				)
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },
@@ -862,14 +901,8 @@ const BotHomeShown = Html.component({
 							picker,
 							model.picking !== null && h.p.attrs(sx(part.hint)).children("Changing its model…"),
 						),
-				!stopped && spending,
-				!teammate &&
-					h.section
-						.attrs({ "aria-label": "What it may do", ...sx(styles.section) })
-						.children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
-							BotChoices(h, { key: `choices:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-						),
+				!stopped && !beginning && spending,
+				!beginning && mayDo,
 				// none yet, once the read says so: nothing to list, and the page is shorter by its heading
 				(earlier.length > 0 || notRead(h, h.queries.chats) !== null) &&
 					h.section
@@ -939,27 +972,8 @@ const BotHomeShown = Html.component({
 												),
 											)),
 						),
-				!teammate &&
-					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-						CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-						Tasks(h, {
-							key: `tasks:${bot.id}`,
-							props: {
-								bot: bot.id,
-								name: bot.name,
-								botPaused: bot.paused,
-								spends: spend?.tasks ?? [],
-							},
-						}),
-					),
-				!teammate &&
-					h.section
-						.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
-						.children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
-							Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-						),
+				!beginning && onItsOwn,
+				!beginning && whenSays,
 				// what is looked at now and then, folded: a bot's page is short until it is asked for more
 				h.div.attrs(sx(styles.more)).children(
 					Button(h, { size: "sm", emphasis: "ghost" })
@@ -968,10 +982,16 @@ const BotHomeShown = Html.component({
 						.children(
 							teammate
 								? `More about ${bot.name}: your chat app`
-								: `More about ${bot.name}: skills, sharing, memory, chat app`,
+								: beginning
+									? `More about ${bot.name}: settings, tasks, watches and more`
+									: `More about ${bot.name}: skills, sharing, memory, chat app`,
 						),
 					// each only once asked for: the page is short until then
 					model.more && [
+						beginning && !stopped && spending,
+						beginning && mayDo,
+						beginning && onItsOwn,
+						beginning && whenSays,
 						!teammate &&
 							h.section.attrs({ "aria-label": "Skills", ...sx(styles.section) }).children(
 								h.h2.attrs(sx(styles.sectionTitle)).children("Skills"),

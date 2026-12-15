@@ -339,7 +339,7 @@ const YoursShown = Html.component({
 							"aria-controls": "bot-more",
 						})
 						.on("click", YoursMessage.ToggledMore())
-						.children(showMore ? "Less" : "More"),
+						.children(showMore ? "Hide instructions" : "Say what it should do"),
 					showMore &&
 						h.div.attrs({ id: "bot-more", ...sx(styles.fields) }).children(
 							FormField(
@@ -372,7 +372,7 @@ const YoursShown = Html.component({
 							models.length > 0 &&
 								h.p
 									.attrs(sx(part.hint, styles.said))
-									.children("Each chat spends model time on this workspace's key."),
+									.children("Each chat is paid for by this workspace."),
 						),
 					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				),
@@ -412,8 +412,8 @@ const YoursShown = Html.component({
 						// none made here, but a connected app is a bot too: it runs automations, and is offered
 						// where a bot is picked, so the page says where those are
 						EmptyState(h, {
-							title: "No bots that live in Kira yet",
-							hint: "Connected apps can run automations too.",
+							title: "You have no bots yet",
+							hint: "Make one, then say something to it. Apps you have connected can run automations too.",
 							art: "statuses",
 							density: "comfortable",
 							// a whole page's empty sits where every page's does
@@ -466,9 +466,10 @@ const YoursShown = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"Bots that live in Kira: each is yours, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
+						"A bot is a helper of yours that works in Kira as you. Chat with it, give it standing instructions, and see everything it changed under Sessions.",
 					),
-				h.p.attrs(sx(part.lede)).children(AS_YOU_MEANS),
+				// what it may not do is for a person who has one: the first page is to make one
+				bots.length > 0 && h.p.attrs(sx(part.lede)).children(AS_YOU_MEANS),
 				// once the dialog's Discard let a new bot go: "Discarded." and Undo, which opens it again
 				model.letGo._tag === "Discarded" &&
 					h.div

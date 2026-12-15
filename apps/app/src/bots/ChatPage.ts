@@ -303,7 +303,7 @@ export const RESET_MEANS =
 
 /** What the agent service does with a conversation's computer, said on its page. */
 export const CONVERSATION_NOTE =
-	"Your conversation with it goes on from message to message, and the files it saves stay."
+	"This is your conversation with it. It goes on from message to message, and the files it saves are kept."
 
 /** Said once its browser has opened: what becomes of it. */
 export const BROWSER_NOTE = "Its browser closes after ten idle minutes and forgets its sign-ins."
