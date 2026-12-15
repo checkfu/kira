@@ -263,6 +263,7 @@ import { drawnPoints, endUnder } from "./PenOn.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
 import { GradientHandles } from "./GradientHandles.ts"
+import { constrained, constraintOf, shifted } from "./Constraints.ts"
 import { spacedTo, zonesOf } from "./Spacing.ts"
 import { SpacingHandles } from "./SpacingHandles.ts"
 import { BORDER_SIDES } from "./InspectorBorder.ts"
@@ -2340,6 +2341,51 @@ const DesignPageMade = Html.component({
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
 			MeasuredSpots: ({ spots, held }) => $.evolve({ spots: [...spots], within: held ?? null }),
 			ToggledAbsolute: toggleAbsolute,
+			PickedConstraint: ({ axis, as }) => {
+				const going = pickedLayers().filter(
+					(each) =>
+						each.parent !== null &&
+						!each.locked &&
+						isAbsolute(each.styles) &&
+						constraintOf(each.styles, axis) !== as,
+				)
+				const changes = going.flatMap((each) => {
+					const spot = $.model.spots.find((one) => one.layer === each.id)
+					return spot?.room === undefined
+						? []
+						: Object.entries(
+								constrained(
+									each.styles,
+									axis,
+									as,
+									axis === "x"
+										? { near: spot.left, size: spot.width, room: spot.room.width }
+										: { near: spot.top, size: spot.height, room: spot.room.height },
+									each.kind === "image" || each.kind === "vector",
+								),
+							).flatMap(([prop, value]) =>
+								(each.styles[prop] ?? "") === value
+									? []
+									: [
+											{
+												_tag: "SetStyle" as const,
+												layer: each.id,
+												prop,
+												value: value === "" ? null : value,
+											},
+										],
+							)
+				})
+				return changes.length === 0 || readFile($.queries)?.archived === true
+					? $.model
+					: edit([
+							...changes,
+							...anchors(
+								layers,
+								going.map((each) => each.id),
+							),
+						])
+			},
 			PickedLayout: ({ as }) => {
 				const on = flexible()
 				if (on === undefined || layoutKind(on.frame.styles) === as) {
@@ -2493,7 +2539,8 @@ const DesignPageMade = Html.component({
 						? recropped(held, alone, pull)
 						: alone !== undefined && held !== undefined
 							? scaledWith(held, alone, resized(layers, began, sizing))
-							: resized(layers, began, sizing)
+							: // with ⌘ what is placed in a frame stays where it is on the canvas
+								resized(layers, began, { ...sizing, still: crop === true })
 				const resizing = { began, sized }
 				if (phase !== "end") {
 					// the others are told of the selected one; those sized with it they see once kept
@@ -2874,6 +2921,7 @@ const DesignPageMade = Html.component({
 											selected,
 											arranged(layers, selected.page ?? undefined).inside(selected.id),
 											$.model.spots,
+											$.model.within?.frame === selected.id ? $.model.within.spots : [],
 										),
 									]
 						return changes.length === 0 ? $.model : edit(changes).evolve({ selected: null })
@@ -3760,7 +3808,21 @@ const DesignPageMade = Html.component({
 						),
 					),
 				}))
-				const gesture = { layer, styles: { left: `${left}px`, top: `${top}px` } }
+				const own = layers.find((each) => each.id === layer)
+				const was = own?.styles ?? {}
+				const by = { x: kept(dx / zoom, whole), y: kept(dy / zoom, whole) }
+				// kept to another edge than its frame's left or top, it goes as far by that one
+				const gesture = {
+					layer,
+					styles: {
+						...(constraintOf(was, "x") === "start"
+							? { left: `${left}px` }
+							: shifted(was, "x", by.x, by.x)),
+						...(constraintOf(was, "y") === "start"
+							? { top: `${top}px` }
+							: shifted(was, "y", by.y, by.y)),
+					},
+				}
 				// with alt the layers stay, and copies of them go that far, each just over its own
 				if (copy === true) {
 					const going = [gesture, ...carried]
@@ -3786,7 +3848,9 @@ const DesignPageMade = Html.component({
 					}).run(tell(gesture, $.model.aim))
 				}
 				// carried alone into another frame, it goes there
-				const own = layers.find((each) => each.id === layer)
+				const { lie } = $.model
+				const size =
+					lie === null ? undefined : { width: lie.width / zoom, height: lie.height / zoom }
 				if (
 					into !== undefined &&
 					into !== null &&
@@ -3798,9 +3862,14 @@ const DesignPageMade = Html.component({
 					return edit([
 						...carriedInto(
 							own,
-							{ left, top },
+							// one kept to the middle is drawn half its size before its left or top
+							{
+								left: left - (constraintOf(was, "x") === "center" ? (size?.width ?? 0) / 2 : 0),
+								top: top - (constraintOf(was, "y") === "center" ? (size?.height ?? 0) / 2 : 0),
+							},
 							into,
 							arranged(layers, own.page ?? undefined).inside(into.frame),
+							size,
 						),
 						...(into.slot === null
 							? anchors([...layers, { id: layer, parent: into.frame, styles: {} }], [layer])
@@ -3809,13 +3878,9 @@ const DesignPageMade = Html.component({
 						.evolve({ drag: released })
 						.run(...untold())
 				}
-				const was = own?.styles ?? {}
-				const placed = [
-					["left", `${left}px`],
-					["top", `${top}px`],
-				].filter(([prop, value]) => was[prop ?? ""] !== value)
+				const placed = Object.entries(gesture.styles).filter(([prop, value]) => was[prop] !== value)
 				const changes = [
-					...placed.map(([prop = "", value = ""]) => ({
+					...placed.map(([prop, value]) => ({
 						_tag: "SetStyle" as const,
 						layer,
 						prop,
@@ -4945,6 +5010,7 @@ const DesignPageMade = Html.component({
 										styled: (props, value) =>
 											DesignPageMessage.Styled({ props: [...props], value }),
 										absoluted: () => DesignPageMessage.ToggledAbsolute(),
+										constrained: (axis, as) => DesignPageMessage.PickedConstraint({ axis, as }),
 										laidOut: (as) => DesignPageMessage.PickedLayout({ as }),
 										restyled: (styles) => DesignPageMessage.Restyled({ styles: [...styles] }),
 										dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),

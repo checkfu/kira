@@ -2,6 +2,7 @@ import { placeBetween } from "@kira/board/Body"
 import type { CanvasChange } from "@kira/board/Designs"
 import { ownerOf } from "@kira/board/Instances"
 import { Schema } from "effect"
+import { loosened } from "./Constraints.ts"
 import type { Layer } from "./Stage.ts"
 
 // A frame that lays its layers out holds each in one of two ways: in the flow, where its order says
@@ -41,6 +42,8 @@ export const Spot = Schema.Struct({
 	wide: Schema.Boolean,
 	tall: Schema.Boolean,
 	slot: Schema.NullOr(Slot),
+	/** how large the frame is inside its border: what its layers' offsets are from */
+	room: Schema.optional(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
 })
 export type Spot = typeof Spot.Type
 
@@ -130,6 +133,16 @@ export const slotMark = (frame: Element, slot: Slot, stage: DOMRect) => {
 const stretches = (own: string, frame: string) =>
 	["normal", "stretch"].includes(own === "auto" ? frame : own)
 
+/** How far an element is moved by its own `translate`, which its offsets leave out. */
+const translated = (style: CSSStyleDeclaration, width: number, height: number) => {
+	const [x = "0", y = "0"] = (style.translate ?? "").split(" ")
+	const by = (said: string, size: number) => {
+		const read = Number.parseFloat(said) || 0
+		return said.endsWith("%") ? (read / 100) * size : read
+	}
+	return { x: by(x, width), y: by(y, height) }
+}
+
 /** Where a layer is in the frame that holds it; null for one on the page itself. */
 export const spotOf = (layer: HTMLElement, joins = true): Spot | null => {
 	const frame = layer.parentElement?.closest<HTMLElement>("[data-kind][data-layer]") ?? null
@@ -150,10 +163,12 @@ export const spotOf = (layer: HTMLElement, joins = true): Spot | null => {
 	const across = stretches(own.justifySelf, around.justifyItems)
 	const along = stretches(own.alignSelf, around.alignItems)
 	const rect = layer.getBoundingClientRect()
+	const by = translated(own, layer.offsetWidth, layer.offsetHeight)
 	return {
 		layer: layer.getAttribute("data-layer") ?? "",
-		left: layer.offsetLeft - within.x - (Number.parseFloat(own.marginLeft) || 0),
-		top: layer.offsetTop - within.y - (Number.parseFloat(own.marginTop) || 0),
+		left: layer.offsetLeft + by.x - within.x - (Number.parseFloat(own.marginLeft) || 0),
+		top: layer.offsetTop + by.y - within.y - (Number.parseFloat(own.marginTop) || 0),
+		room: { width: frame.clientWidth, height: frame.clientHeight },
 		width: layer.offsetWidth,
 		height: layer.offsetHeight,
 		wide: grid ? across : row ? grows : column ? along : own.display !== "inline",
@@ -324,14 +339,29 @@ export const sized = (
 	return { ...(width === null ? {} : { width }), ...(height === null ? {} : { height }) }
 }
 
+/** What kept a layer to more than its frame's top left corner, taken off it, as large as it is. */
+const loose = (
+	layer: Layer,
+	size?: { readonly width: number; readonly height: number },
+): Readonly<Record<string, string>> => {
+	const across = loosened(layer.styles, "x", size?.width ?? null)
+	const down = loosened({ ...layer.styles, ...across }, "y", size?.height ?? null)
+	return { ...across, ...down }
+}
+
+/** Those styles as changes: "" takes one off. */
+const dressed = (layer: string, styles: Readonly<Record<string, string>>): ReadonlyArray<Change> =>
+	Object.entries(styles).map(([prop, value]) => set(layer, prop, value === "" ? null : value))
+
 /** A layer at an absolute position, as large as it is now. */
 export const placedAt = (layer: Layer, spot: Spot): ReadonlyArray<Change> =>
-	Object.entries({
+	dressed(layer.id, {
+		...(isAbsolute(layer.styles) ? loose(layer, spot) : {}),
 		position: "absolute",
 		left: `${Math.round(spot.left)}px`,
 		top: `${Math.round(spot.top)}px`,
 		...sized(layer.styles, spot),
-	}).map(([prop, value]) => set(layer.id, prop, value))
+	})
 
 /** The layers leave their frames' flow, each staying where it is and as large as it is. */
 export const outOfFlow = (
@@ -347,11 +377,23 @@ export const outOfFlow = (
 				: placedAt(layer, spot)
 	})
 
-/** What placed a layer absolutely, taken off it. */
-export const unplaced = (layer: Layer): ReadonlyArray<Change> =>
-	["position", "left", "top", "right", "bottom"].flatMap((prop) =>
+/** What placed a layer absolutely, taken off it; with its size, one its edges gave it is kept. */
+export const unplaced = (
+	layer: Layer,
+	size?: { readonly width: number; readonly height: number },
+): ReadonlyArray<Change> => [
+	...["position", "left", "top", "right", "bottom"].flatMap((prop) =>
 		layer.styles[prop] === undefined ? [] : [set(layer.id, prop, null)],
-	)
+	),
+	...dressed(
+		layer.id,
+		Object.fromEntries(
+			Object.entries(isAbsolute(layer.styles) ? loose(layer, size) : {}).filter(
+				([prop]) => prop !== "right" && prop !== "bottom",
+			),
+		),
+	),
+]
 
 /** The layers join their frames' flow, each at the place nearest to where it is. */
 export const intoFlow = (
@@ -364,8 +406,9 @@ export const intoFlow = (
 		if (layer.locked || layer.parent === null || !isAbsolute(layer.styles)) {
 			return []
 		}
-		const offsets = unplaced(layer)
-		const slot = spots.find((each) => each.layer === layer.id)?.slot ?? null
+		const spot = spots.find((each) => each.layer === layer.id)
+		const offsets = unplaced(layer, spot)
+		const slot = spot?.slot ?? null
 		if (slot === null) {
 			return offsets
 		}
@@ -426,13 +469,15 @@ export const movedAlong = (
 
 /**
  * A layer at an absolute position, carried into another frame: into its flow at the slot, or with
- * none to where it was let go, its offsets now from that frame's corner.
+ * none to where it was let go, its offsets now from that frame's corner. What it kept to in the frame
+ * it leaves stays behind, so its `size` is needed for one that had it from there.
  */
 export const carriedInto = (
 	layer: Layer,
 	at: { readonly left: number; readonly top: number },
 	into: Into,
 	held: ReadonlyArray<Placed>,
+	size?: { readonly width: number; readonly height: number },
 ): ReadonlyArray<Change> => {
 	const others = held.filter((each) => each.id !== layer.id)
 	const home = { parent: into.frame }
@@ -444,11 +489,14 @@ export const carriedInto = (
 					home,
 					place: placeBetween(others.at(-1)?.place ?? "", null),
 				},
-				set(layer.id, "left", `${Math.round(at.left + into.dx)}px`),
-				set(layer.id, "top", `${Math.round(at.top + into.dy)}px`),
+				...dressed(layer.id, {
+					left: `${Math.round(at.left + into.dx)}px`,
+					top: `${Math.round(at.top + into.dy)}px`,
+					...loose(layer, size),
+				}),
 			]
 		: [
 				{ _tag: "MoveLayer", layer: layer.id, home, place: placeIn(others, into.slot) },
-				...unplaced(layer),
+				...unplaced(layer, size),
 			]
 }

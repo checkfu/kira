@@ -3,6 +3,7 @@ import { placeBetween } from "@kira/board/Body"
 import { isAbsolute, outOfFlow, placedAt, sized, unplaced } from "./Flow.ts"
 import type { Holding, Spot } from "./Flow.ts"
 import { grouped } from "./Layers.ts"
+import { constraintOf } from "./Constraints.ts"
 import type { Layer } from "./Stage.ts"
 
 // Making a frame lay its layers out, and undoing it: each keeps the look. Turned on, the direction,
@@ -275,13 +276,21 @@ export const keptPlaces = (
 	frame: Layer,
 	held: ReadonlyArray<Layer>,
 	spots: ReadonlyArray<Spot>,
+	/** where each of them is in the frame */
+	within: ReadonlyArray<Spot> = [],
 ): ReadonlyArray<Change> => {
 	const at = spots.find((each) => each.layer === frame.id)
 	if (at === undefined || frame.locked) {
 		return []
 	}
-	return held.flatMap((each) =>
-		isAbsolute(each.styles)
+	return held.flatMap((each) => {
+		const spot = within.find((one) => one.layer === each.id)
+		// what it kept to was this frame's, which goes: it is placed by its left and top again
+		const kept = (["x", "y"] as const).some((axis) => constraintOf(each.styles, axis) !== "start")
+		if (isAbsolute(each.styles) && kept && spot !== undefined) {
+			return placedAt(each, { ...spot, left: spot.left + at.left, top: spot.top + at.top })
+		}
+		return isAbsolute(each.styles)
 			? (
 					[
 						["left", at.left],
@@ -291,6 +300,6 @@ export const keptPlaces = (
 					const px = /^(-?\d+(?:\.\d+)?)px$/u.exec(each.styles[prop] ?? "")
 					return px === null ? [] : set(each.id, { [prop]: `${Math.round(Number(px[1]) + by)}px` })
 				})
-			: [],
-	)
+			: []
+	})
 }

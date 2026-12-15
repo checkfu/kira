@@ -2,6 +2,8 @@
 // bottoms, on the outermost of them. Measured where each is drawn, so a layer's size needn't be
 // written in pixels; moved by its offsets, so only layers placed by offsets move.
 
+import { constraintOf, shifted } from "./Constraints.ts"
+
 /** Where the picked layers line up. */
 export const ALIGNMENTS = ["left", "center", "right", "top", "middle", "bottom"] as const
 export type Alignment = (typeof ALIGNMENTS)[number]
@@ -103,7 +105,11 @@ export const HELD_BY_FRAME =
 const offsetOn = (each: Drawn, how: Alignment | Spread) => {
 	const across = how === "left" || how === "center" || how === "right" || how === "across"
 	const placed = each.styles.position === "absolute" || each.styles.position === "fixed"
-	return placed && px(each.styles[across ? "left" : "top"]) !== undefined
+	return (
+		placed &&
+		(constraintOf(each.styles, across ? "x" : "y") !== "start" ||
+			px(each.styles[across ? "left" : "top"]) !== undefined)
+	)
 }
 
 /**
@@ -119,7 +125,22 @@ const moved = (each: Drawn, across: boolean, by: number, zoom: number): Readonly
 	const prop = across ? "left" : "top"
 	const placed = each.styles.position === "absolute" || each.styles.position === "fixed"
 	const now = px(each.styles[prop])
-	if (!placed || each.locked || now === undefined) {
+	if (!placed || each.locked) {
+		return []
+	}
+	const axis = across ? "x" : "y"
+	if (constraintOf(each.styles, axis) !== "start") {
+		const far = Math.round(by / zoom)
+		return far === 0
+			? []
+			: Object.entries(shifted(each.styles, axis, far, far)).map(([own, value]) => ({
+					_tag: "SetStyle" as const,
+					layer: each.id,
+					prop: own,
+					value,
+				}))
+	}
+	if (now === undefined) {
 		return []
 	}
 	const value = Math.round(now + by / zoom)
