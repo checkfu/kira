@@ -594,6 +594,26 @@ describe("typing while someone else saves the whole text", () => {
 		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n\nThree.\n")
 	})
 
+	// SEEN: two people typing in one line, the notice showed theirs as "\[A end\]": the words as
+	// they are written down, marks and escapes and all, not as the page reads them
+	it("shows the other's words as the page reads them, with no marks written out", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		otherWrote(board, "One, \\[by\\] **another**.\n\nTwo.\n")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toExist()
+			yield* page.expect(Locator.text("One, [by] another.")).toExist()
+			yield* page.expect(Locator.text("One, \\[by\\] **another**.")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
 	it("a move away while the choice waits stays, says why, and goes once the reader has chosen", async () => {
 		const { board, layer } = seeded()
 		const held = heldOf(board)
