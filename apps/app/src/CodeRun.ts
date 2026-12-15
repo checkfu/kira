@@ -1,5 +1,5 @@
 import { Command, Query, UiRpc } from "effect/ui"
-import { Context, Data, Effect, Layer, Ref, Schema, Stream } from "effect"
+import { Context, Data, Effect, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -655,11 +655,20 @@ const askedWords = (tool: string | undefined, yes: YesFrom) => {
  * What Kira's door answers a command it holds for a person's approval: `{refused: "NeedsApproval",
  * reason}`. The call ended, but the command has not run: it runs once someone approves it.
  */
-const HELD = /"refused"\s*:\s*"NeedsApproval"/u
+const isHeldAnswer = Schema.is(Schema.Struct({ refused: Schema.Literal("NeedsApproval") }))
+const readAnswer = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
-/** Whether a call's result says Kira held its command for approval. */
+/**
+ * Whether a call's result says Kira held its command for approval: the answer itself, or one line
+ * of a batch's (act_many answers a line each). Not a mention inside another answer: describe
+ * lists every refusal a call can get, NeedsApproval among them, and holds nothing.
+ */
 const isHeld = (went: CallState) =>
-	(went._tag === "Failed" || went._tag === "Succeeded") && HELD.test(went.result.text)
+	(went._tag === "Failed" || went._tag === "Succeeded") &&
+	Option.match(readAnswer(went.result.text), {
+		onNone: () => false,
+		onSome: (said) => (Array.isArray(said) ? said.some(isHeldAnswer) : isHeldAnswer(said)),
+	})
 
 /**
  * How a call went, as its row says it: one that waits on its session's ask has not run, and one
