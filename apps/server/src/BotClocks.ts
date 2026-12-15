@@ -124,12 +124,18 @@ export const makeBotClocks = (
 							Effect.andThen(
 								now - run.slot > SEND_GIVE_UP
 									? Effect.sync(() =>
-											board.conversationRuns.ended(
-												run.id,
-												"failed",
-												"the agent service did not take it",
-												now,
-											),
+											{
+												board.conversationRuns.ended(
+													run.id,
+													"failed",
+													"the agent service did not take it",
+													now,
+												)
+												// a task that could not be put to its bot three times in a row is paused
+												if (run.source === "task") {
+													board.tasks.ranBadly(run.sourceId, now)
+												}
+											},
 										)
 									: Effect.void,
 							),

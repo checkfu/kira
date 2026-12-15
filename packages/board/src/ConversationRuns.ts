@@ -73,6 +73,9 @@ export const runCardOf = (
 			}
 }
 
+/** The name a task tried by hand is made under: no scheduled run. */
+export const TRIED = "kira-try-"
+
 /** The name a run is sent under: a task and its minute, or a watch and the message it matched. */
 export const runIdOf = (what: "task" | "watch", id: string, at: number | string) =>
 	`kira-run-${what}-${id}-${typeof at === "number" ? Math.floor(at / 60_000).toString(36) : at}`
@@ -154,6 +157,76 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		},
 
 		get: one,
+
+		/**
+		 * A task tried by hand: a run that is sent as soon as it is made, in a chat of its own, and is
+		 * no scheduled run. Named `kira-try-…`, so it is told from the others.
+		 */
+		tried: (
+			run: {
+				readonly id: string
+				readonly sourceId: string
+				readonly bot: string
+				readonly person: string
+				readonly title: string
+				readonly chat: string
+			},
+			at: number,
+		): void => {
+			if (one(run.id) !== undefined) {
+				return
+			}
+			sql.run(
+				`INSERT INTO bot_conversation_runs
+					(id, source, source_id, bot, person, slot, patience, title, text, outside, state, chat, created_at, sent_at)
+				VALUES (?, 'task', ?, ?, ?, ?, 0, ?, '', 0, 'sent', ?, ?, ?)`,
+				run.id,
+				run.sourceId,
+				run.bot,
+				run.person,
+				at,
+				run.title,
+				run.chat,
+				at,
+				at,
+			)
+			beat()
+		},
+
+		/** A run that never was: a time the task missed. Made once, as a run is, and over from the start. */
+		skipped: (
+			run: {
+				readonly id: string
+				readonly source: "task" | "watch"
+				readonly sourceId: string
+				readonly bot: string
+				readonly person: string
+				readonly slot: number
+				readonly title: string
+			},
+			why: string,
+			at: number,
+		): void => {
+			if (one(run.id) !== undefined) {
+				return
+			}
+			sql.run(
+				`INSERT INTO bot_conversation_runs
+					(id, source, source_id, bot, person, slot, patience, title, text, outside, state, why, created_at, ended_at)
+				VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', 0, 'skipped', ?, ?, ?)`,
+				run.id,
+				run.source,
+				run.sourceId,
+				run.bot,
+				run.person,
+				run.slot,
+				run.title,
+				why,
+				at,
+				at,
+			)
+			beat()
+		},
 
 		/** Whether any run waits to be sent. */
 		waiting: (): boolean =>

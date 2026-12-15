@@ -1,9 +1,9 @@
 import { Schema } from "effect"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
-import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
+import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage, TRIED } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
-import { nextSlot, parseCron } from "./Cron.ts"
+import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import type { Notices } from "./Notices.ts"
@@ -24,6 +24,23 @@ import type { Actor } from "./Values.ts"
  * the task is for, and only for its own person.
  */
 
+/**
+ * A moment as a schedule line in a zone: the minute, hour, day and month it falls on, any weekday. A
+ * task set for one time reads as this, so its words say when; it runs once, at the moment itself.
+ */
+export const onceCronOf = (at: number, timezone: string): string => {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		hour: "numeric",
+		minute: "numeric",
+		day: "numeric",
+		month: "numeric",
+		hourCycle: "h23",
+		timeZone: timezone,
+	}).formatToParts(at)
+	const part = (type: string) => Number(parts.find((each) => each.type === type)?.value ?? "0")
+	return `${part("minute")} ${part("hour")} ${part("day")} ${part("month")} *`
+}
+
 /** A time in a zone as a person reads it on a card: "9:00". */
 const timeOf = (at: number, timezone: string): string => {
 	try {
@@ -41,9 +58,15 @@ const timeOf = (at: number, timezone: string): string => {
 }
 
 /** The shortest a task waits between two times: anything sooner is refused. */
-export const TASK_EVERY_LEAST = 15 * 60_000
+export const TASK_EVERY_LEAST = 5 * 60_000
 /** How many tasks a bot keeps for its person. */
-export const TASKS_MOST = 20
+export const TASKS_MOST = 50
+/** How many runs in a row may fail before the task is paused and its person told. */
+export const TASK_FAILS_IN_A_ROW = 3
+/** How late a run may be, in ms, and still run: past it, one missed is skipped unless it is to be caught up. */
+export const MISSED_AFTER = 10 * 60_000
+/** How far ahead a task set for one date and time may be. */
+const ONCE_WITHIN = 366 * 86_400_000
 /** How much of an answer an inbox line keeps. */
 const NOTICE_MOST = 600
 
@@ -63,6 +86,10 @@ export const NewBotTask = Schema.Struct({
 	timezone: Zone,
 	/** Where each run happens: left out, in its person's conversation with the bot. */
 	runsIn: Schema.optional(RunsIn),
+	/** Once, at this time (ms): it runs then and is done. `cron` says the same moment, as a line. */
+	once: Schema.optional(Schema.Int),
+	/** When a run was missed (Kira was away), run it once when back: off if left out. */
+	catchUp: Schema.optional(Schema.Boolean),
 })
 export type NewBotTask = typeof NewBotTask.Type
 
@@ -72,6 +99,7 @@ export const BotTaskChanges = Schema.Struct({
 	timezone: Schema.optional(Zone),
 	paused: Schema.optional(Schema.Boolean),
 	runsIn: Schema.optional(RunsIn),
+	catchUp: Schema.optional(Schema.Boolean),
 })
 export type BotTaskChanges = typeof BotTaskChanges.Type
 
@@ -85,6 +113,10 @@ export const BotTask = Schema.Struct({
 	paused: Schema.Boolean,
 	/** Where each run happens: a chat of its own, or its person's conversation with the bot. */
 	runsIn: RunsIn,
+	/** Set for one date and time: it is paused once it has run. */
+	once: Schema.Boolean,
+	/** When a run was missed, it runs once when Kira is back. */
+	catchUp: Schema.Boolean,
 	/** When it next runs; null while paused. */
 	nextAt: Schema.NullOr(Schema.Int),
 	/** The chat its last time started, to read what the bot said. */
@@ -151,6 +183,10 @@ export const TaskRun = Schema.Struct({
 	state: TaskRunState,
 	/** why it did not run, when it did not: "still busy" */
 	why: Schema.optional(Schema.String),
+	/** how long it took, in ms, once it is over */
+	took: Schema.optional(Schema.Int),
+	/** it was tried by hand, and is no scheduled run */
+	tried: Schema.optional(Schema.Boolean),
 })
 export type TaskRun = typeof TaskRun.Type
 
@@ -216,12 +252,15 @@ const TaskRow = Schema.Struct({
 	timezone: Zone,
 	paused: Flag,
 	runsIn: RunsIn,
+	once: Flag,
+	catchUp: Flag,
+	failures: Schema.Int,
 	nextAt: Schema.NullOr(Schema.Int),
 	lastChat: Schema.NullOr(Schema.String),
 	runs: Schema.Int,
 	createdAt: Schema.Int,
 })
-const TASK_SELECT = `SELECT id, bot, person, prompt, cron, timezone, paused, runs_in AS runsIn, next_at AS nextAt,
+const TASK_SELECT = `SELECT id, bot, person, prompt, cron, timezone, paused, runs_in AS runsIn, once, catch_up AS catchUp, failures, next_at AS nextAt,
 	last_chat AS lastChat, runs, created_at AS createdAt FROM bot_tasks`
 
 /**
@@ -248,9 +287,15 @@ const kept = (life: TaskLife) =>
 		? ({ paused: 1, nextAt: null } as const)
 		: ({ paused: 0, nextAt: life.at } as const)
 
-const shownTask = (row: typeof TaskRow.Type): BotTask => {
+const shownTask = ({ failures: _failures, ...row }: typeof TaskRow.Type): BotTask => {
 	const life = kept(taskLifeOf(row))
-	return { ...row, paused: life.paused === 1, nextAt: life.nextAt }
+	return {
+		...row,
+		paused: life.paused === 1,
+		once: row.once === 1,
+		catchUp: row.catchUp === 1,
+		nextAt: life.nextAt,
+	}
 }
 
 /** When a schedule next comes round after `after`; refused when it never does, or too often. */
@@ -265,7 +310,7 @@ export const nextOf = (cron: string, timezone: string, after: number): number =>
 	}
 	const second = nextSlot(parsed, timezone, first)
 	if (second !== undefined && second - first < TASK_EVERY_LEAST) {
-		throw refusal("BadInput", "A task runs at most every 15 minutes.")
+		throw refusal("BadInput", "A task runs at most every 5 minutes.")
 	}
 	return first
 }
@@ -284,6 +329,13 @@ export const shortOf = (text: string) => {
 
 /** How much of a task's words a notice about it quotes: the whole line fits an inbox's excerpt. */
 const QUOTED = 40
+
+/** What its person is told when a task is paused because its runs failed in a row. */
+const failingWords = (task: { readonly prompt: string }): string => {
+	const words = task.prompt.trim().replaceAll(/\s+/gu, " ")
+	const quoted = words.length > QUOTED ? `${words.slice(0, QUOTED).trimEnd()}…` : words
+	return `Paused its task "${quoted}": its last ${TASK_FAILS_IN_A_ROW} runs did not finish. Look at its runs on the bot's page, then resume it.`
+}
 
 /**
  * What its person is told when a task stops by itself: which, why, and what to do. The task
@@ -332,6 +384,41 @@ export const makeBotTasks = (
 	happened: TaskHappened = () => undefined,
 ) => {
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
+	/**
+	 * How a run went, counted for its task: it stopped short, and that is one more in a row; it
+	 * answered, and the count begins again. Three in a row pause the task, and tell its person.
+	 */
+	const counted = (id: string, failed: boolean, at: number): void => {
+		const found = task(id)
+		if (found === undefined) {
+			return
+		}
+		if (!failed) {
+			if (found.failures > 0) {
+				sql.run("UPDATE bot_tasks SET failures = 0 WHERE id = ?", id)
+			}
+			return
+		}
+		if (found.failures + 1 < TASK_FAILS_IN_A_ROW) {
+			sql.run("UPDATE bot_tasks SET failures = failures + 1 WHERE id = ?", id)
+			return
+		}
+		sql.run(
+			"UPDATE bot_tasks SET failures = 0, paused = 1, next_at = NULL, updated_at = ? WHERE id = ?",
+			at,
+			id,
+		)
+		notices.fromBotTask(
+			{
+				person: found.person,
+				bot: found.bot,
+				task: id,
+				said: failingWords(found),
+				key: `bot_task:${id}:failing:${at}`,
+			},
+			at,
+		)
+	}
 	/** A person's conversation with a bot, if it has begun and has its run on the host. */
 	const conversationOf = (bot: string, person: string): string | undefined =>
 		rows(
@@ -442,21 +529,34 @@ export const makeBotTasks = (
 				if (count >= TASKS_MOST) {
 					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} tasks.`)
 				}
+				if (input.once !== undefined) {
+					if (input.once <= actor.at || input.once > actor.at + ONCE_WITHIN) {
+						throw refusal("BadInput", "A task set for one time needs a time that is still to come.")
+					}
+					if (!isZone(input.timezone)) {
+						throw refusal("BadInput", `"${input.timezone}" isn't a time zone.`)
+					}
+				}
+				// one set for a time reads as its moment's schedule line, so its words say when
+				const cron =
+					input.once === undefined ? input.cron.trim() : onceCronOf(input.once, input.timezone)
 				const life = kept({
 					_tag: "Scheduled",
-					at: nextOf(input.cron, input.timezone, actor.at),
+					at: input.once ?? nextOf(cron, input.timezone, actor.at),
 				})
 				sql.run(
-					`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, next_at, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, once, catch_up, next_at, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					input.id,
 					input.bot,
 					person,
 					input.prompt,
-					input.cron.trim(),
+					cron,
 					input.timezone,
 					life.paused,
 					input.runsIn ?? RUNS_IN_NEW,
+					input.once === undefined ? 0 : 1,
+					input.catchUp === true ? 1 : 0,
 					life.nextAt,
 					actor.at,
 					actor.at,
@@ -478,19 +578,29 @@ export const makeBotTasks = (
 				const cron = edit.cron?.trim() ?? before.cron
 				const timezone = edit.timezone ?? before.timezone
 				const pausing = edit.paused ?? taskLifeOf(before)._tag === "Paused"
+				// one set for a date and time has no schedule to move: it runs then, or it has run
+				if (before.once === 1 && (edit.cron !== undefined || edit.timezone !== undefined)) {
+					throw refusal("BadInput", "A task set for one time can't be moved: set a new one.")
+				}
+				if (before.once === 1 && !pausing && before.nextAt === null) {
+					throw refusal("BadInput", "A task set for one time has run: set a new one.")
+				}
 				const life = kept(
 					pausing
 						? { _tag: "Paused" }
-						: { _tag: "Scheduled", at: nextOf(cron, timezone, actor.at) },
+						: before.once === 1 && before.nextAt !== null
+							? { _tag: "Scheduled", at: before.nextAt }
+							: { _tag: "Scheduled", at: nextOf(cron, timezone, actor.at) },
 				)
 				sql.run(
-					`UPDATE bot_tasks SET prompt = ?, cron = ?, timezone = ?, paused = ?, runs_in = ?, next_at = ?, updated_at = ?
+					`UPDATE bot_tasks SET prompt = ?, cron = ?, timezone = ?, paused = ?, runs_in = ?, catch_up = ?, next_at = ?, updated_at = ?
 					WHERE id = ?`,
 					edit.prompt ?? before.prompt,
 					cron,
 					timezone,
 					life.paused,
 					edit.runsIn ?? before.runsIn,
+					edit.catchUp === undefined ? before.catchUp : edit.catchUp ? 1 : 0,
 					life.nextAt,
 					actor.at,
 					id,
@@ -523,29 +633,44 @@ export const makeBotTasks = (
 					chat,
 				).length
 				if (before === 0) {
+					// a try is a chat of its own that belongs to no task's runs: it counts for none, and a
+					// failure of it pauses nothing. The run list says it was tried
 					sql.run(
-						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, woken_at, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
 						chat,
 						found.bot,
 						found.person,
 						titleOf(found.prompt),
 						found.prompt,
-						found.id,
 						actor.at,
 						actor.at,
 						actor.at,
 					)
-					sql.run(
-						"UPDATE bot_tasks SET runs = runs + 1, last_chat = ? WHERE id = ?",
-						chat,
-						found.id,
+					conversationRuns.tried(
+						{
+							id: `${TRIED}${found.id}-${Math.floor(actor.at / 1000).toString(36)}`,
+							sourceId: found.id,
+							bot: found.bot,
+							person: found.person,
+							title: titleOf(found.prompt),
+							chat,
+						},
+						actor.at,
 					)
+					// it shows as the task's last answer, and counts as none of its runs
+					sql.run("UPDATE bot_tasks SET last_chat = ? WHERE id = ?", chat, found.id)
 					beat()
 				}
 				const after = task(id)
 				return shownTask(after ?? found)
 			}),
+
+		/** A run of a task came to nothing, as far as Kira can tell (the host would not take it): counted as a failure. */
+		ranBadly: (id: string, at: number): void => {
+			sql.atomically(() => counted(id, true, at))
+			beat()
+		},
 
 		/** The latest times a task ran, newest first: each with its chat, to read what the bot said. */
 		history: (id: string, actor: Actor): ReadonlyArray<TaskRun> => {
@@ -557,6 +682,10 @@ export const makeBotTasks = (
 					at: run.slot,
 					state: run.state === "due" || run.state === "sent" ? "waiting" : run.state,
 					...(run.why === null ? {} : { why: run.why }),
+					...(run.sentAt === null || run.endedAt === null
+						? {}
+						: { took: Math.max(0, run.endedAt - run.sentAt) }),
+					...(run.id.startsWith(TRIED) ? { tried: true } : {}),
 				}))
 			const inChats = rows(
 				sql,
@@ -566,14 +695,16 @@ export const makeBotTasks = (
 					failure: Schema.NullOr(Schema.String),
 					wokenAt: Schema.NullOr(Schema.Int),
 					told: Schema.Int,
+					updatedAt: Schema.Int,
 				}),
-				`SELECT id AS chat, created_at AS at, failure, woken_at AS wokenAt, told FROM code_sessions
+				`SELECT id AS chat, created_at AS at, failure, woken_at AS wokenAt, told, updated_at AS updatedAt FROM code_sessions
 				WHERE task = ? ORDER BY created_at DESC, id LIMIT ?`,
 				id,
 				TASK_RUNS_SHOWN,
-			).map(({ chat, at, failure, wokenAt, told }): TaskRun => ({
+			).map(({ chat, at, failure, wokenAt, told, updatedAt }): TaskRun => ({
 				chat,
 				at,
+				...(wokenAt === null && failure === null ? { took: Math.max(0, updatedAt - at) } : {}),
 				state:
 					failure !== null
 						? "failed"
@@ -632,7 +763,11 @@ export const makeBotTasks = (
 					const slot = was._tag === "Scheduled" ? was.at : now
 					let next: TaskLife
 					try {
-						next = { _tag: "Scheduled", at: nextOf(each.cron, each.timezone, Math.max(now, slot)) }
+						// one set for a time is done once it has come
+						next =
+							each.once === 1
+								? { _tag: "Paused" }
+								: { _tag: "Scheduled", at: nextOf(each.cron, each.timezone, Math.max(now, slot)) }
 					} catch {
 						// a schedule that no longer comes round (its zone went away): it stops, and its
 						// person is told in the same write, so no task stops with nobody knowing
@@ -651,6 +786,30 @@ export const makeBotTasks = (
 					const life = kept(next)
 					const bot = hosted.get(each.bot)
 					const runs = bot !== undefined && bot.state === "ready" && !bot.paused
+					// a time that came while Kira was away is skipped, and says so, unless the task is to be
+					// caught up: then it runs once now
+					if (now - slot > MISSED_AFTER && each.catchUp !== 1) {
+						conversationRuns.skipped(
+							{
+								id: `${runIdOf("task", each.id, slot)}-missed`,
+								source: "task",
+								sourceId: each.id,
+								bot: each.bot,
+								person: each.person,
+								slot,
+								title: titleOf(each.prompt),
+							},
+							"missed while Kira was away",
+							now,
+						)
+						sql.run(
+							"UPDATE bot_tasks SET next_at = ?, paused = ? WHERE id = ?",
+							life.nextAt,
+							life.paused,
+							each.id,
+						)
+						continue
+					}
 					// in its person's conversation, when they have one with a run on the host: a message
 					// queued under a name of the task and its minute; otherwise in a chat of its own
 					const conversation =
@@ -827,6 +986,9 @@ export const makeBotTasks = (
 		 * so wherever the chat began, since nothing was said where it was named either.
 		 */
 		told: (chat: string, heard: Heard, at: number): void => {
+			// how its task's runs are going is counted after its person is told of this one, so what
+			// they read last is that the task was paused, when it was
+			const counting: Array<string> = []
 			sql.atomically(() => {
 				const [found] = rows(
 					sql,
@@ -847,7 +1009,7 @@ export const makeBotTasks = (
 				sql.run(
 					// unread from here, unless its open page saw it come to rest first, or it answered
 					// where it was named: that is not for this chat
-					`UPDATE code_sessions SET told = ?1, woken_at = NULL, standing = 'idle',
+					`UPDATE code_sessions SET told = ?1, woken_at = NULL, standing = 'idle', updated_at = ?3,
 					answered_at = CASE WHEN standing IS 'idle' OR ?2 = 0 THEN answered_at
 						ELSE MAX(COALESCE(answered_at, 0), ?3) END
 					WHERE id = ?4`,
@@ -863,14 +1025,16 @@ export const makeBotTasks = (
 					null,
 					at,
 				)
-				if (ran?.source === "task") {
+				if (ran?.source === "task" && !ran.id.startsWith(TRIED)) {
 					happened(
 						{ bot: found.bot, person: found.person, task: ran.sourceId, chat },
 						stopped(heard) ? "task_failed" : "task_finished",
 						at,
 					)
+					counting.push(ran.sourceId)
 				}
 				if (found.task !== null) {
+					counting.push(found.task)
 					happened(
 						{ bot: found.bot, person: found.person, task: found.task, chat },
 						stopped(heard) ? "task_failed" : "task_finished",
@@ -944,6 +1108,9 @@ export const makeBotTasks = (
 					}
 				}
 			})
+			for (const id of counting) {
+				sql.atomically(() => counted(id, stopped(heard), at))
+			}
 			beat()
 		},
 
