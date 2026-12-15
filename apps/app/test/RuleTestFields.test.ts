@@ -1,0 +1,98 @@
+import { RuleTest, testWords } from "@kira/board/RuleTests"
+import { Effect, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { BLANK_RULE, editedRule } from "../src/RuleTestForm.ts"
+import { RuleTestFields } from "../src/RuleTestFields.ts"
+import { world } from "./world.ts"
+
+// KIR-334: an If rule's comparison, edited: "only continue if the webhook's amount is more than 100",
+// by picking, as a test the board takes. The editor is a part of its own; a step's settings place it.
+
+describe("editing an If rule's comparison", () => {
+	it("starts from one empty comparison, all of which must hold, and takes each change as a test", () => {
+		const first = editedRule(BLANK_RULE, { _tag: "Filled", at: 0, text: "{{trigger.body.amount}}" })
+		const more = editedRule(first, { _tag: "Compared", at: 0, op: "gt" })
+		const done = editedRule(more, { _tag: "Against", at: 0, to: "100" })
+		assert.deepStrictEqual(done, {
+			all: [{ value: "{{trigger.body.amount}}", op: "gt", to: 100 }],
+		})
+		assert.strictEqual(testWords(done), "{{trigger.body.amount}} is more than 100")
+	})
+
+	it("keeps words as words for a comparison that is not a number's, and drops what an is-not-empty has no use for", () => {
+		const test = editedRule(
+			editedRule(
+				{ all: [{ value: "{{a}}", op: "gt", to: 5 }] },
+				{ _tag: "Compared", at: 0, op: "contains" },
+			),
+			{ _tag: "Against", at: 0, to: "12" },
+		)
+		assert.deepStrictEqual(test, { all: [{ value: "{{a}}", op: "contains", to: "12" }] })
+		assert.deepStrictEqual(editedRule(test, { _tag: "Compared", at: 0, op: "isNotEmpty" }), {
+			all: [{ value: "{{a}}", op: "isNotEmpty" }],
+		})
+		// an operator it does not know changes nothing
+		assert.strictEqual(editedRule(test, { _tag: "Compared", at: 0, op: "matches" }), test)
+	})
+
+	it("adds and removes comparisons, and switches between all of them and any one; the last is emptied, not removed", () => {
+		const two = editedRule(BLANK_RULE, { _tag: "Added" })
+		assert.lengthOf("all" in two ? two.all : [], 2)
+		const any = editedRule(two, { _tag: "Grouped", group: "any" })
+		assert.isTrue("any" in any && any.any.length === 2)
+		const one = editedRule(any, { _tag: "Removed", at: 0 })
+		assert.isTrue("any" in one && one.any.length === 1)
+		assert.deepStrictEqual(editedRule(one, { _tag: "Removed", at: 0 }), {
+			any: [{ value: "", op: "is", to: "" }],
+		})
+	})
+})
+
+const Stage = Html.component({
+	name: "Stage",
+	model: Schema.Struct({ test: RuleTest }),
+	message: UiSchema.TaggedEnum({ Changed: { test: RuleTest } }),
+}).make({
+	init: () => ({ test: BLANK_RULE }),
+	update: ($, { test }) => $.evolve({ test }),
+	view: (h, model) =>
+		h.div.children(
+			RuleTestFields(h, {
+				test: model.test,
+				of: "Check",
+				fills: [{ text: "{{trigger.body.amount}}", words: "What started it: amount" }],
+				changed: (test) => ({ _tag: "Changed" as const, test }),
+			}),
+			h.output.attrs({ "aria-label": "Test" }).children(testWords(model.test)),
+		),
+})
+
+describe("the comparison editor", () => {
+	it("is built by picking: a value from the run, how it compares, what with", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Take comparison 1's value from the run" }),
+			)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "What started it: amount" }))
+			yield* page.change(HtmlLocator.label("How comparison 1 compares"), "gt")
+			yield* page.type(HtmlLocator.label("What comparison 1 compares with"), "100")
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.label("Test"))
+				.toHaveText("{{trigger.body.amount}} is more than 100")
+			// a second comparison offers which must hold; an is-not-empty has nothing to compare with
+			yield* page.click(HtmlLocator.role("button", { name: "+ And another" }))
+			yield* page.change(HtmlLocator.label("How comparison 2 compares"), "isNotEmpty")
+			yield* page.expect(HtmlLocator.label("What comparison 2 compares with")).toBeAbsent()
+			yield* page.change(HtmlLocator.label("Which of the comparisons must hold"), "any")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Which of the comparisons must hold")).toHaveValue("any")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
