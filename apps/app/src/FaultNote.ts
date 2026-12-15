@@ -37,7 +37,7 @@ export const FaultNote = Html.component({
 	update: ($, message) =>
 		FaultMessage.match(message, {
 			Told: () =>
-				$.evolve({}).send(
+				$.set($.model).send(
 					ToastProvider,
 					showToast({ id: FAULT_TOAST, ...FAULT_WORDS, variant: "danger", timeout: 15_000 }),
 				),

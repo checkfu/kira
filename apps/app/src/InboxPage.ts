@@ -4,7 +4,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { emptyState, InboxNotices, inTab, openRow } from "./InboxNotices.ts"
 import { InboxSubject } from "./InboxSubject.ts"
 import { ApprovalsOf, InboxOf } from "./Kira.ts"
@@ -81,7 +81,7 @@ export const InboxPage = Html.component({
 		InboxPageMessage.match(message, { ChangedWidth: ({ narrow }) => $.evolve({ narrow }) }),
 	subscriptions: () => [onNarrow((narrow) => InboxPageMessage.ChangedWidth({ narrow }))],
 	head: () => [Head.title("Inbox")],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const { shows, open, site } = h.props
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
 		const approvals = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))

@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { drawn, DRAWN_WORDS } from "../src/Drawn.ts"
+import { DRAWN_WORDS, keptDrawn } from "../src/Drawn.ts"
 
 // A fault in drawing a page: what was on it stays, with the words in its parts, and it says so.
 
@@ -38,7 +38,7 @@ const Page = Html.component({
 	init: () => ({ count: 0 }),
 	update: ($, message) =>
 		PageMessage.match(message, { Counted: () => $.evolve({ count: (count) => count + 1 }) }),
-	view: drawn((h, { count }) => {
+	view: keptDrawn((h, { count }) => {
 		if (faulty) {
 			throw new Error("a fault")
 		}

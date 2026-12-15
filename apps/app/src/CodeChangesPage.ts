@@ -7,7 +7,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Mount, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import {
 	DIFF_LAYOUTS,
@@ -519,7 +519,7 @@ export const CodeChangesPage = Html.component({
 		const title = Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.title ?? ""
 		return [Head.title(title === "" ? "Changes" : `Changes: ${title}`)]
 	},
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const session = detail?.session

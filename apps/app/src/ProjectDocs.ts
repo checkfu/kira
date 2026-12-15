@@ -1,7 +1,7 @@
 import type { DocListed } from "@kira/board/Docs"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { Making } from "./Making.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -161,7 +161,7 @@ export const ProjectDocs = Html.component({
 			})}`,
 		),
 	],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
 		const tree = projectTree(
 			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),

@@ -1,4 +1,4 @@
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { archiveSaid } from "./ActivityFeed.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -263,7 +263,7 @@ export const RowPage = Html.component({
 		const names = new Map(peopleOf(queries.people).map((person) => [person.email, person.name]))
 		return [Head.title(read === undefined ? "Row" : rowTabTitle(read.row, read.table, names))]
 	},
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.row))
 		if (read === undefined && refusedAs(h.queries.row, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-row", props: { what: "row" } })

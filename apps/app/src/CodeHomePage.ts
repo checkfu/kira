@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { branchOf } from "@kira/board/CodeSessions"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { codeSessionsOf } from "./Code.ts"
 import { askedFirst, carryOnOf, carryOnPreface } from "./CodeCarryOn.ts"
 import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
@@ -123,7 +123,7 @@ export const CodeHome = Html.component({
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
 		}),
 	head: () => [Head.title("Code")],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const project = liveProjectsOf(h.queries.projects).find((p) => p.id === model.project)
 		const now = nowOf(h)
 		// your latest sessions, in this project when one is picked
@@ -292,7 +292,7 @@ export const CodeFromMessage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: drawn((h) => {
+	view: keptDrawn((h) => {
 		const read = h.queries.from
 		if (AsyncResult.isFailure(read)) {
 			return CodeHome(h, { key: "home", props: { project: null, from: null, gone: true } })
@@ -339,7 +339,7 @@ export const CodeFromIssue = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: drawn((h) => {
+	view: keptDrawn((h) => {
 		const read = h.queries.detail
 		const found = Option.getOrUndefined(AsyncResult.value(read))?.issue
 		if (
@@ -391,7 +391,7 @@ export const CodeAfter = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: drawn((h) => {
+	view: keptDrawn((h) => {
 		const gone = CodeHome(h, {
 			key: "home",
 			props: { project: null, from: null, gone: true, goneWhat: "session" },

@@ -1,4 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs"
 import { Effect, Layer, Schema, Stream } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -182,7 +181,7 @@ describe("a command that dies", () => {
 				const page = yield* HtmlPlay.make(Stage, {})
 				const words = HtmlLocator.role("textbox", { name: "Words" })
 				yield* page.type(words, "not yet saved")
-				yield* page.click(HtmlLocator.role("button", { name, exact: true }))
+				yield* page.click(HtmlLocator.role("button", { name }))
 				yield* page.expect(Locator.text(FAULT_WORDS.title)).toExist()
 				yield* page.expect(words).toHaveValue("not yet saved")
 				yield* page.click(HtmlLocator.role("button", { name: "Works" }))
@@ -209,12 +208,18 @@ describe("a command that dies", () => {
 	)
 
 	it("is how every command of the app is made", () => {
-		const root = new URL("../src/", import.meta.url)
-		const bare = readdirSync(root, { recursive: true, encoding: "utf8" })
-			.filter((file) => file.endsWith(".ts") && !file.startsWith("ui/") && file !== "AppCommand.ts")
-			.filter((file) =>
-				/\bCommand\.(Service<|make\()/.test(readFileSync(new URL(file, root), "utf8")),
-			)
+		const sources = import.meta.glob<string>("../src/**/*.ts", {
+			query: "?raw",
+			import: "default",
+			eager: true,
+		})
+		const bare = Object.keys(sources).filter(
+			(file) =>
+				!file.startsWith("../src/ui/") &&
+				file !== "../src/AppCommand.ts" &&
+				/\bCommand\.(Service<|make\()/.test((sources[file] ?? "").replaceAll("AppCommand.", "")),
+		)
+		assert.isAbove(Object.keys(sources).length, 300)
 		assert.deepStrictEqual(bare, [])
 	})
 })

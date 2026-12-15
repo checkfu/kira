@@ -2,7 +2,7 @@ import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
-import { drawn } from "../Drawn.ts"
+import { keptDrawn } from "../Drawn.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -395,7 +395,7 @@ const WhiteboardPageShown = Html.component({
 			}),
 		),
 	],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const file = Option.getOrUndefined(AsyncResult.value(h.queries.file))?.doc
 		const board = Option.getOrUndefined(AsyncResult.value(h.queries.board))
 		// this person's steps on their way to the board, as the layout's saver holds them

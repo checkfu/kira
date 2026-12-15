@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import type { DataTable } from "@kira/board/DataTables"
 import type { DocListed } from "@kira/board/Docs"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
 import { ago } from "./Dates.ts"
@@ -228,7 +228,7 @@ export const DocsPage = Html.component({
 	// SEEN in the bug bash: with some made, the page said "Pick a design" beside the sidebar, unlike
 	// every other app's own page, which lists its things. It lists them, newest edit first, and
 	// starts one from the header's right, as Issues and Automations do; the sidebar stays
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const kind = KINDS[h.props.kind]
 		const now = nowOf(h)
 		const both = h.props.kind === "doc"

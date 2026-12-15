@@ -6,7 +6,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import {
 	blankQuestion,
 	columnWords,
@@ -428,7 +428,7 @@ export const DashboardPage = Html.component({
 			Option.getOrUndefined(AsyncResult.value(queries.dashboard))?.dashboard.title ?? "Dashboard",
 		),
 	],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const got = Option.getOrUndefined(AsyncResult.value(h.queries.dashboard))
 		const people = peopleOf(h.queries.people)
 		const projects = projectsOf(h.queries.projects)
