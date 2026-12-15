@@ -6,7 +6,7 @@ import type {
 	StartFailed,
 } from "@kira/wire/MachineApi"
 import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
-import type { FromMachine } from "@kira/wire/Machine"
+import type { FromMachine, StopOutcome } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
@@ -50,6 +50,8 @@ export interface MachineSession {
 	readonly prompt?: string | null
 	/** The project it is filed under, if any: this machine may keep a folder for it. */
 	readonly project?: { readonly id: string; readonly title: string } | null
+	/** Its owner asked in Kira for it to end: its terminal is ended here. */
+	readonly ending?: boolean
 }
 
 /** What the bridge asks of Kira. */
@@ -110,6 +112,8 @@ const WORK_EVERY = 30_000
 const SHOWN_EVERY = 120_000
 /** Enough of a text to tell it from the one before, without holding it: its length and its end. */
 const markOf = (shown: string) => `${shown.length}:${shown.slice(-200)}`
+/** How many seconds an agent told to stop is watched for stopping: less than Kira waits to hear. */
+const STOP_SECONDS = 8
 /** How long changes are let settle before the standing is read. */
 const SETTLE = "1 second"
 
@@ -264,6 +268,53 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				}),
 			)
 
+		/**
+		 * Ends the terminal of each session its owner asked to end. One already gone is over; one
+		 * that could not be ended is tried again at the next reading.
+		 */
+		const endAsked = (sessions: ReadonlyArray<MachineSession>) =>
+			Effect.gen(function* () {
+				const asked = new Set(
+					sessions.flatMap((session) =>
+						session.ending === true && session.state !== "ended" ? [session.id] : [],
+					),
+				)
+				if (asked.size === 0) {
+					return
+				}
+				for (const terminal of yield* core.list) {
+					if (asked.has(terminal.labels?.[SESSION_LABEL] ?? "")) {
+						yield* core
+							.kill(terminal.address)
+							.pipe(
+								Effect.catch((error) =>
+									error.kind === "not_found"
+										? Effect.void
+										: log(`Could not end ${terminal.address}: ${error.message}`),
+								),
+							)
+					}
+				}
+			})
+
+		/** Stops what a session's agent is doing, and says what came of it. */
+		const stop = (session: string) =>
+			Effect.gen(function* () {
+				const found = (yield* core.list).find(
+					(each) => each.labels?.[SESSION_LABEL] === session && stateOf(each) !== "ended",
+				)
+				return found === undefined
+					? ("no_terminal" as const)
+					: yield* core.interrupt(found.address, STOP_SECONDS)
+			}).pipe(
+				Effect.catch((error: CoreError) =>
+					error.kind === "not_found" || error.kind === "finished"
+						? Effect.succeed("no_terminal" as const)
+						: Effect.as(log(`Could not stop ${session}: ${error.message}`), "unknown" as const),
+				),
+				Effect.map((outcome): StopOutcome => outcome),
+			)
+
 		/** Start a terminal for every session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one
 			.withPermits(1)(
@@ -332,6 +383,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							}`,
 						)
 					}
+					// before how each stands is read, so one ended here is told as ended at once
+					yield* endAsked(sessions)
 					// and the ones that started without the board hearing where
 					const terminals = yield* core.list
 					for (const terminal of terminals) {
@@ -426,6 +479,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								shownOwed.delete(id)
 								shownReadAt.delete(id)
 								shownTaken.delete(id)
+								// one its owner ended is done with: what it showed is kept by Kira
+								if (sessions.some((each) => each.id === id && each.ending === true)) {
+									yield* Effect.ignore(core.remove(terminal))
+								}
 							}
 						}
 					}
@@ -516,6 +573,14 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						}
 						case "poke": {
 							return Effect.forkScoped(reconcile)
+						}
+						case "stop": {
+							// watched apart from the line, as a patch is read
+							return Effect.forkScoped(
+								Effect.flatMap(stop(words.session), (outcome) =>
+									say({ _tag: "stopped", ask: words.ask, outcome }),
+								),
+							)
 						}
 						case "patch": {
 							// read apart from the line, so a slow git never holds up keys or views

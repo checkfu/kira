@@ -495,6 +495,11 @@ export const CodeSession = Schema.Struct({
 	reviewed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
 	endedWhy: EndedWhyRead.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * When its owner asked for a session on their machine to end: its machine ends it, at once or
+	 * when it is back. Null when nobody has, and always on the host, which ends a run when asked.
+	 */
+	endAskedAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Where on its machine it works, once the machine has said; null on the host, and before. */
 	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** What it stops to ask its person before; "never" from before it could ask. */
@@ -582,7 +587,7 @@ const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, reviewed, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, reviewed, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -1313,9 +1318,11 @@ export const makeCodeSessions = (
 			const say = (startFailed: CodeStartFailed | null) => {
 				records.beat()
 				sql.run(
-					"UPDATE code_sessions SET state = ?, start_failed = ?, updated_at = ? WHERE id = ?",
+					"UPDATE code_sessions SET state = ?, start_failed = ?, ended_why = ?, updated_at = ? WHERE id = ?",
 					state,
 					startFailed,
+					// its machine says only that its terminal is over: that its owner asked for it is known here
+					state === "ended" && session.endAskedAt !== null ? "stopped" : session.endedWhy,
 					at,
 					id,
 				)
@@ -1563,6 +1570,41 @@ export const makeCodeSessions = (
 				terminal,
 				steer: steer && session.owner === actor.by,
 			}
+		},
+
+		/**
+		 * A session on the caller's own machine, to stop or end: only the person who owns both. Its
+		 * terminal is running, or over; one still waiting for it has nothing to stop.
+		 */
+		steered: (id: string, actor: Actor): { readonly machine: string; readonly over: boolean } => {
+			personOnly("Machine", actor)
+			const session = read(id)
+			if (session === undefined || session.machine === null || session.archived) {
+				throw refusal("NotFound")
+			}
+			if (session.owner !== actor.by || !machines.open(session.machine, actor).steer) {
+				throw refusal(
+					"NotYours",
+					"Only the person whose session and machine this is stops or ends it.",
+				)
+			}
+			if (session.life._tag !== "Terminal" && session.life._tag !== "Closed") {
+				throw refusal("Unavailable", "This session has no terminal yet. Archive it instead.")
+			}
+			return { machine: session.machine, over: isOver(session.life) }
+		},
+
+		/**
+		 * Its owner asks for it to end. Kept on the session until its machine says it is over, so a
+		 * machine that is away hears it when it is back; asked again it changes nothing.
+		 */
+		askEnd: (id: string, at: number): void => {
+			records.beat()
+			sql.run(
+				"UPDATE code_sessions SET end_asked_at = ? WHERE id = ? AND machine IS NOT NULL AND end_asked_at IS NULL AND state IS NOT 'ended'",
+				at,
+				id,
+			)
 		},
 
 		/**

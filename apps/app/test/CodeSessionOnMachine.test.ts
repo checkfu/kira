@@ -1,11 +1,11 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { FilePatch } from "@kira/board/MachineWords"
-import { CodeAsks, ReadPatch } from "../src/CodeRun.ts"
+import { CodeAsks, EndCode, endingWords, ReadPatch, SendCode } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { placeSaid, shownWords } from "../src/SessionTerminal.ts"
 import {
@@ -139,11 +139,13 @@ const back = HtmlLocator.role("button", { name: "Back to the files" })
 const opens = (path: string) => HtmlLocator.role("button", { name: `Read the change to ${path}` })
 const change = (path: string) => HtmlLocator.role("region", { name: `The change to ${path}` })
 
-/** Session code_one placed on t1 and running, waiting for its person. */
-const running = (board: Board) => {
+/** Session code_one placed on t1, its agent standing this way. */
+const standing = (state: "working" | "waiting" | "idle") => (board: Board) => {
 	board.code.placed("code_one", "t1", person(BEA, 3), "p1")
-	board.code.told("code_one", "waiting", person(BEA, 4), 4)
+	board.code.told("code_one", state, person(BEA, 4), 4)
 }
+/** Session code_one running, waiting for its person. */
+const running = standing("waiting")
 
 describe("A session on a machine, on the session page", () => {
 	it("has the page's own header: its title, how it stands in the page's words, its tool and where it runs", async () => {
@@ -160,7 +162,7 @@ describe("A session on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says it starts when its machine is back, and offers no box to type in and no end: it is typed in and ended on its machine", async () => {
+	it("says it starts when its machine is back, and offers no box to type in, and no end before there is a terminal to end", async () => {
 		const { layer } = onStudio(BEA)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
@@ -173,23 +175,87 @@ describe("A session on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	// Kira refuses to end a session on a machine ("A session on a machine ends on its machine"): a
-	// running one offers no End that would only be refused, and says where it ends
-	it("running, offers no End session: it ends from its terminal, on its machine", async () => {
+	it("running, is stopped and ended by its owner: Stop only while it works, and what ending keeps is said first", async () => {
 		for (const state of ["working", "idle", "waiting"] as const) {
-			const { layer } = onStudio(
-				BEA,
-				(board) => {
-					board.code.placed("code_one", "t1", person(BEA, 3), "p1")
-					board.code.told("code_one", state, person(BEA, 4), 4)
-				},
-				true,
+			const { layer } = onStudio(BEA, standing(state), true)
+			const ended: Array<string> = []
+			const sent: Array<string | null> = []
+			const commands = Layer.mergeAll(
+				EndCode.toLayer(
+					Effect.succeed(({ id }: { readonly id: string }) =>
+						Effect.sync(() => void ended.push(id)),
+					),
+				),
+				SendCode.toLayer(
+					Effect.succeed(({ text }: { readonly text: string | null }) =>
+						Effect.sync(() => void sent.push(text)),
+					),
+				),
 			)
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Page, {})
-				yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toBeAbsent()
-			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+				const stop = HtmlLocator.role("button", { name: "Stop" })
+				yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toExist()
+				if (state === "working") {
+					yield* page.click(stop)
+				} else {
+					yield* page.expect(stop).toBeAbsent()
+				}
+				yield* page.click(HtmlLocator.role("button", { name: "End session" }))
+				yield* page.expect(Locator.text("its worktree and its branch are kept there")).toExist()
+				yield* page.click(HtmlLocator.role("button", { name: "End for good" }))
+			}).pipe(Effect.scoped, Effect.provide([layer, commands]), Effect.runPromise)
+			assert.deepStrictEqual(ended, ["code_one"])
+			assert.deepStrictEqual(sent, state === "working" ? [null] : [])
 		}
+	})
+
+	it("asked to end, says it ends when its machine is back, and is not asked twice", async () => {
+		const asked = (board: Board) => {
+			standing("working")(board)
+			board.code.askEnd("code_one", 5)
+		}
+		const away = onStudio(BEA, asked)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Ends when Studio is back.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Stop" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(away.layer), Effect.runPromise)
+		// over, it says it was stopped, and no longer that it is ending
+		const over = onStudio(BEA, (board) => {
+			asked(board)
+			board.code.told("code_one", "ended", person(BEA, 6), 6)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(", stopped")).toExist()
+			yield* page.expect(Locator.text("Ends when Studio")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(over.layer), Effect.runPromise)
+	})
+
+	it("says what it waits for while it is ending, and when its machine has not heard", () => {
+		const on = { machine: "Studio", askedAt: 1000 }
+		assert.strictEqual(endingWords({ ...on, up: true, now: 2000 }), "Ending on Studio…")
+		assert.include(endingWords({ ...on, up: true, now: 99_000 }), "Update the Kira connector")
+		assert.strictEqual(endingWords({ ...on, up: false, now: 99_000 }), "Ends when Studio is back.")
+	})
+
+	it("is neither stopped nor ended by a teammate", async () => {
+		const { layer } = onStudio(
+			ADA,
+			(board) => {
+				board.code.placed("code_one", "t1", person(ADA, 3), "p1")
+				board.code.told("code_one", "working", person(ADA, 4), 4)
+			},
+			true,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("You are watching.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Stop" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("says why its machine could not start it, as a failed start is said on the host", async () => {

@@ -1,5 +1,5 @@
 import { MAX_KEYS, packView, readFromMachine, readFromPage, unpackView } from "@kira/wire/Machine"
-import type { Size, ToMachine, ToPage } from "@kira/wire/Machine"
+import type { FromMachine, Size, StopOutcome, ToMachine, ToPage } from "@kira/wire/Machine"
 import type { FilePatch } from "@kira/wire/MachineApi"
 
 /**
@@ -16,7 +16,7 @@ import type { FilePatch } from "@kira/wire/MachineApi"
  * - Bytes from the machine go to the one page whose view they name.
  * - Who may watch and who may type is decided when a line opens. When that
  *   may have changed, every line is dropped and asked for again.
- * - A changed file its session's person asks to read is asked of the machine
+ * - What is asked of the machine (a changed file, to stop an agent) is asked
  *   under a number, and the machine's answer goes to whoever asked under that
  *   number, once. The server decided who may ask before it came here.
  */
@@ -63,17 +63,51 @@ export type PatchAnswer =
 	| { readonly _tag: "Answered"; readonly patch: FilePatch }
 	| { readonly _tag: "Offline" }
 
+/** How asking a machine to stop an agent came out. */
+export type StopAnswer =
+	| { readonly _tag: "Answered"; readonly outcome: StopOutcome }
+	| { readonly _tag: "Offline" }
+
+/** A machine's answer to something asked of it under a number. */
+type Reply = Extract<FromMachine, { readonly ask: number }>
+
 /** The most questions waiting on one machine: past it the oldest is told the line is not up. */
 export const ASKS_MOST = 32
 
 export const makeRelay = (lines: Lines) => {
 	/** Who waits on each question, by its number. Kept in memory only: a question is not a record. */
-	const asking = new Map<number, (answer: PatchAnswer) => void>()
+	const asking = new Map<number, (reply: Reply | null) => void>()
 	let last = 0
-	const settle = (ask: number, answer: PatchAnswer) => {
+	/** Answers whoever asked under this number; null when the machine's line is not up. */
+	const settle = (ask: number, reply: Reply | null) => {
 		const waiting = asking.get(ask)
 		asking.delete(ask)
-		waiting?.(answer)
+		waiting?.(reply)
+	}
+	/**
+	 * Asks the machine something. `answer` is called once: with what the machine said, or null
+	 * when its line is not up. What is returned gives the question up: whoever stopped waiting
+	 * calls it, and a late answer goes nowhere.
+	 */
+	const put = (words: (ask: number) => ToMachine, answer: (reply: Reply | null) => void) => {
+		const machine = lines.machine()
+		if (machine === undefined) {
+			answer(null)
+			return () => {}
+		}
+		if (asking.size >= ASKS_MOST) {
+			const [oldest] = asking.keys()
+			if (oldest !== undefined) {
+				settle(oldest, null)
+			}
+		}
+		last = (last + 1) % 0x1_00_00_00_00
+		const ask = last
+		asking.set(ask, answer)
+		toMachine(machine, words(ask))
+		return () => {
+			asking.delete(ask)
+		}
 	}
 	return {
 		/** The machine's line is up: every page hears so, and every open view is asked for again. */
@@ -95,7 +129,7 @@ export const makeRelay = (lines: Lines) => {
 				return
 			}
 			for (const ask of asking.keys()) {
-				settle(ask, { _tag: "Offline" })
+				settle(ask, null)
 			}
 			for (const page of lines.pages()) {
 				toPage(page, { _tag: "state", online: false, steer: page.steer })
@@ -114,8 +148,8 @@ export const makeRelay = (lines: Lines) => {
 			if (words === undefined) {
 				return
 			}
-			if (words._tag === "patched") {
-				settle(words.ask, { _tag: "Answered", patch: words.patch })
+			if (words._tag === "patched" || words._tag === "stopped") {
+				settle(words.ask, words)
 				return
 			}
 			const page = lines.pages().find((each) => each.view === words.view)
@@ -184,30 +218,29 @@ export const makeRelay = (lines: Lines) => {
 				toMachine(machine, { _tag: "poke" })
 			}
 		},
-		/**
-		 * Asks the machine for one changed file of a session. `answer` is called once: with what
-		 * the machine said, or that its line is not up. What is returned gives the question up:
-		 * whoever stopped waiting calls it, and a late answer goes nowhere.
-		 */
-		askPatch: (session: string, path: string, answer: (answer: PatchAnswer) => void) => {
-			const machine = lines.machine()
-			if (machine === undefined) {
-				answer({ _tag: "Offline" })
-				return () => {}
-			}
-			if (asking.size >= ASKS_MOST) {
-				const [oldest] = asking.keys()
-				if (oldest !== undefined) {
-					settle(oldest, { _tag: "Offline" })
-				}
-			}
-			last = (last + 1) % 0x1_00_00_00_00
-			const ask = last
-			asking.set(ask, answer)
-			toMachine(machine, { _tag: "patch", ask, session, path })
-			return () => {
-				asking.delete(ask)
-			}
-		},
+		/** Asks the machine for one changed file of a session (see `put`). */
+		askPatch: (session: string, path: string, answer: (answer: PatchAnswer) => void) =>
+			put(
+				(ask) => ({ _tag: "patch", ask, session, path }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Offline" })
+					} else if (reply._tag === "patched") {
+						answer({ _tag: "Answered", patch: reply.patch })
+					}
+				},
+			),
+		/** Asks the machine to stop what a session's agent is doing (see `put`). */
+		askStop: (session: string, answer: (answer: StopAnswer) => void) =>
+			put(
+				(ask) => ({ _tag: "stop", ask, session }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Offline" })
+					} else if (reply._tag === "stopped") {
+						answer({ _tag: "Answered", outcome: reply.outcome })
+					}
+				},
+			),
 	}
 }
