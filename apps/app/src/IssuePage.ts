@@ -1,4 +1,5 @@
 import { nowOf, nowSource } from "./Now.ts"
+import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
@@ -716,7 +717,7 @@ export const IssuePage = Html.component({
 					onNone: () =>
 						readFailed(h.queries.detail)
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this issue", page: true } })
-							: h.p.attrs(sx(record.muted)).children("Loading…"),
+							: PageLoading(h, "this issue"),
 					onSome: (loaded) =>
 						issueView(
 							h,

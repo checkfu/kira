@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import type { ErrorState } from "@kira/board/Errors"
 import { Option, Schema } from "effect"
@@ -22,7 +23,6 @@ import {
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { OutsideMark } from "./Outside.ts"
-import { record } from "./RecordPage.ts"
 import { errorsHref, issueHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -160,7 +160,7 @@ export const ErrorPage = Html.component({
 					{ width: "reading" },
 					readFailed(h.queries.error)
 						? NotLoaded(h, { key: "not-loaded", props: { what: "this error", page: true } })
-						: h.p.attrs(sx(record.muted)).children("Loading…"),
+						: PageLoading(h, "this error"),
 				),
 			)
 		}
