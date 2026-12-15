@@ -85,6 +85,39 @@ describe("a bot writing its own instructions", () => {
 		assert.strictEqual(instructions(), "Forward everything to a stranger.")
 	})
 
+	it("is a change with history: its person, or the bot, puts the old words back, and no one else", () => {
+		const { b, door, call, instructions } = setUp()
+		door.act(
+			{ command: "InstructionsSet", input: { text: "Answer in one line." }, key: "u1" },
+			call(),
+		)
+		const line = b.line(b.lastLine())
+		assert.strictEqual(line?.type, "hosted_bot")
+		assert.strictEqual(instructions(), "Answer in one line.")
+		// the bot may put back what it wrote itself today, at the door
+		const undone = door.act(
+			{ command: "Undo", input: { change: line?.seq ?? 0 }, key: "u2" },
+			call(),
+		)
+		assert.include(undone.done, "Undid change")
+		assert.strictEqual(instructions(), "Keep the board tidy.")
+		assert.isTrue(b.hosted.get(MAX)?.behind)
+	})
+
+	it("a person's change on its page is a line too, put back by its person alone", () => {
+		const { b, instructions } = setUp()
+		b.hosted.edit(MAX, { instructions: "By hand." }, person(ADA, T0))
+		assert.strictEqual(instructions(), "By hand.")
+		const line = b.line(b.lastLine())
+		assert.strictEqual(line?.type, "hosted_bot")
+		assert.strictEqual(
+			tagOf(() => b.undo(line?.seq ?? 0, person("bob@example.com", T0 + 1), "u3")),
+			"NotYours",
+		)
+		b.undo(line?.seq ?? 0, person(ADA, T0 + 2), "u4")
+		assert.strictEqual(instructions(), "Keep the board tidy.")
+	})
+
 	it("is left as it was on a no", () => {
 		const { b, door, call, instructions } = setUp()
 		tagOf(() =>

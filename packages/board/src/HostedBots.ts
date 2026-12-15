@@ -5,6 +5,7 @@ import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
+import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -460,6 +461,45 @@ export const REMADE_AGAIN_AFTER = 60 * 60 * 1000
 export const HOST_FORGOT_AGAIN =
 	"The agent service doesn't know it, though Kira made it there again within the hour. Try again, or ask whoever runs this workspace whether the agent service is changing."
 
+/**
+ * What a bot is told, as a record with history: every change of it (its person's on its page, its
+ * own at the door) is a line, and can be put back. Only its person, or the bot acting for them,
+ * may change or put it back; the host hears of the change before the bot's next chat (`behind`).
+ */
+export const hostedBotType = (sql: Sql): RecordType => ({
+	name: "hosted_bot",
+	table: "hosted_bots",
+	key: "bot",
+	fields: { instructions: Instructions },
+	mayChange: (record, actor) => {
+		const [owned] = rows(
+			sql,
+			Schema.Struct({ owner: Email }),
+			"SELECT owner FROM bots WHERE id = ?",
+			String(record["bot"]),
+		)
+		const owner = owned?.owner
+		const own =
+			owner !== undefined &&
+			(actor.kind === "person" ? emailOf(actor.by) === owner : actor.for === owner)
+		if (!own) {
+			throw refusal("NotYours")
+		}
+	},
+	follow: (record) => {
+		sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", String(record["bot"]))
+	},
+})
+
+/** Writes one change of a bot's instructions as a line of history, which changes them. */
+export type InstructionsChanged = (
+	id: string,
+	was: string,
+	to: string,
+	actor: Actor,
+	key: string,
+) => void
+
 export const makeHostedBots = (
 	sql: Sql,
 	people: People,
@@ -468,6 +508,8 @@ export const makeHostedBots = (
 	beat: () => void = () => undefined,
 	/** Tells automations that a time a task ran couldn't start. */
 	happened: TaskHappened = () => undefined,
+	/** Changes a bot's instructions with a line of history; the board gives it the records. */
+	instructionsChanged: InstructionsChanged = () => undefined,
 ) => {
 	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
 	const live = (id: string) => {
@@ -576,13 +618,10 @@ export const makeHostedBots = (
 				const next = {
 					name: edit.name ?? before.name,
 					emoji: edit.emoji ?? before.emoji,
-					instructions: edit.instructions ?? before.instructions,
+					instructions: before.instructions,
 					model: edit.model === undefined ? before.model : edit.model,
 				}
-				const told =
-					next.instructions !== before.instructions ||
-					next.model !== before.model ||
-					next.name !== before.name
+				const told = next.model !== before.model || next.name !== before.name
 				sql.run(
 					`UPDATE hosted_bots SET name = ?, emoji = ?, instructions = ?, model = ?, behind = ?, updated_at = ?
 					WHERE bot = ?`,
@@ -595,6 +634,16 @@ export const makeHostedBots = (
 					id,
 				)
 				sql.run("UPDATE bots SET client = ? WHERE id = ?", next.name, id)
+				// its instructions are a record of their own: a line says what they were and became
+				if (edit.instructions !== undefined && edit.instructions.trim() !== before.instructions) {
+					instructionsChanged(
+						id,
+						before.instructions,
+						edit.instructions.trim(),
+						actor,
+						`${actor.by}:bot-instructions:${actor.at}:${id}`,
+					)
+				}
 				if (edit.offered !== undefined) {
 					sql.run("UPDATE hosted_bots SET offered = ? WHERE bot = ?", edit.offered ? 1 : 0, id)
 				}
@@ -610,7 +659,7 @@ export const makeHostedBots = (
 		 * itself, acting for its person. The host hears of them before its next chat, as when
 		 * its person changes them. Answers with the bot as it is.
 		 */
-		setInstructions: (id: string, text: string, actor: Actor): HostedBot =>
+		setInstructions: (id: string, text: string, actor: Actor, key: string): HostedBot =>
 			sql.atomically(() => {
 				const found = live(id)
 				if (found === undefined) {
@@ -626,12 +675,9 @@ export const makeHostedBots = (
 						`Instructions are at most ${BOT_INSTRUCTIONS_MOST} characters: this has ${length}.`,
 					)
 				}
-				sql.run(
-					"UPDATE hosted_bots SET instructions = ?, behind = 1, updated_at = ? WHERE bot = ?",
-					text.trim(),
-					actor.at,
-					id,
-				)
+				if (text.trim() !== found.instructions) {
+					instructionsChanged(id, found.instructions, text.trim(), actor, key)
+				}
 				return get(id) ?? shownBot(found)
 			}),
 
