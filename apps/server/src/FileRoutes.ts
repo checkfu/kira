@@ -234,12 +234,16 @@ export const makeFileRoutes = <E, R, BodyE, RG, RO = never>(
 							: undefined
 			return Option.map(Option.fromUndefinedOr(answer), (found) =>
 				found.pipe(
-					Effect.catchTag("Answered", (refused) =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-						),
-					),
-					Effect.catchTag("GateUnanswered", otherwise),
+					Effect.catchTags({
+						Answered: (refused) =>
+							Effect.succeed(
+								HttpServerResponse.jsonUnsafe(
+									{ error: refused.message },
+									{ status: refused.status },
+								),
+							),
+						GateUnanswered: otherwise,
+					}),
 					answeringFault("files: a request failed", "Files couldn't do that.", { method, path }),
 				),
 			)
