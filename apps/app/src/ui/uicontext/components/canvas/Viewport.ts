@@ -56,7 +56,7 @@ import { headedLine } from "./Heads.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
-import { hasPoints, middles, pointsShown } from "./LineEdit.ts"
+import { elbowHandles, hasPoints, hasRuns, middles, pointsShown } from "./LineEdit.ts"
 import { wholeOf } from "./Crop.ts"
 import {
 	BOARD_FRAME,
@@ -3313,49 +3313,54 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 													const dragging =
 														(open ?? (gesture._tag === "Bending" ? gesture : null))?.drag?.moved ===
 														true
-													// the middle of a run is pulled to bend it there: not a run too short to tell it from its
-													// ends, nor one whose middle has the line's words on it
-													const bends =
-														!able ||
-														props.sketch === undefined ||
-														!hasPoints(selectionShape) ||
-														dragging
+													// the middle of a run is pulled to bend it there, or to move an elbow's: not a run too short
+													// to tell it from its ends, nor one whose middle has the line's words on it
+													const holds =
+														!able || props.sketch === undefined || dragging
 															? []
-															: middles(live, selectionShape).flatMap((p, i) => {
-																	const from = toScreen(camera, shown[i]!),
-																		to = toScreen(camera, shown[(i + 1) % shown.length]!)
-																	const s = toScreen(camera, p)
-																	return Math.hypot(to.x - from.x, to.y - from.y) < 32 ||
-																		(open === null &&
-																			(selectionShape.text ?? "") !== "" &&
-																			shown.length === 2)
-																		? []
-																		: [
-																				h.g
-																					.key(`mid-${i}`)
-																					.attrs({
-																						"data-handle": `mid-${i}`,
-																						...sx(styles.handle, styles.endHandle),
-																					})
-																					.children(
-																						h.circle.attrs({
-																							cx: String(s.x),
-																							cy: String(s.y),
-																							r: "9",
-																							fill: "transparent",
-																						}),
-																						h.circle.attrs({
-																							cx: String(s.x),
-																							cy: String(s.y),
-																							r: "3.5",
-																							fill: "currentColor",
-																							"fill-opacity": "0.5",
-																							stroke: "white",
-																							"stroke-width": "1",
-																						}),
-																					),
-																			]
-																})
+															: hasRuns(selectionShape)
+																? elbowHandles(live, selectionShape).flatMap(
+																		({ run, length, hold }) =>
+																			length * camera.zoom < 32 ? [] : [{ run, at: hold }],
+																	)
+																: !hasPoints(selectionShape)
+																	? []
+																	: middles(live, selectionShape).flatMap((at, run) => {
+																			const from = toScreen(camera, shown[run]!),
+																				to = toScreen(camera, shown[(run + 1) % shown.length]!)
+																			return Math.hypot(to.x - from.x, to.y - from.y) < 32 ||
+																				(open === null &&
+																					(selectionShape.text ?? "") !== "" &&
+																					shown.length === 2)
+																				? []
+																				: [{ run, at }]
+																		})
+													const bends = holds.map(({ run, at }) => {
+														const s = toScreen(camera, at)
+														return h.g
+															.key(`mid-${run}`)
+															.attrs({
+																"data-handle": `mid-${run}`,
+																...sx(styles.handle, styles.endHandle),
+															})
+															.children(
+																h.circle.attrs({
+																	cx: String(s.x),
+																	cy: String(s.y),
+																	r: "9",
+																	fill: "transparent",
+																}),
+																h.circle.attrs({
+																	cx: String(s.x),
+																	cy: String(s.y),
+																	r: "3.5",
+																	fill: "currentColor",
+																	"fill-opacity": "0.5",
+																	stroke: "white",
+																	"stroke-width": "1",
+																}),
+															)
+													})
 													if (open !== null) {
 														return [
 															...bends,

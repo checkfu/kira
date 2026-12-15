@@ -98,7 +98,16 @@ import type {
 } from "./Scene.ts"
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import { isLoop, placeLine, steppedAngle } from "./Line.ts"
-import { dragged, endHeld, hasPoints, LineDrag, runAt, without } from "./LineEdit.ts"
+import {
+	dragged,
+	endHeld,
+	hasPoints,
+	hasRuns,
+	letGo,
+	LineDrag,
+	runAt,
+	without,
+} from "./LineEdit.ts"
 import { fitText, narrowest, resizeWords, scalesWords, sizedTexts, textBoxOf } from "./TextBox.ts"
 import { ROUND, SKETCH_LEADING, stickyHeight } from "./Sketch.ts"
 import { fitLabel, heightToHold, heldBy, labelOf } from "./Labels.ts"
@@ -1049,7 +1058,7 @@ export const endChange = (
 	const moved = { x: g.current.x, y: g.current.y, ...g.onto }
 	// a ring starts and ends at one point, which moves as one
 	if (isLoop(line)) {
-		return dragged(line, {
+		return dragged(index, line, {
 			what: { _tag: "Points", at: [0] },
 			start: line.from ?? g.current,
 			current: g.current,
@@ -1093,7 +1102,7 @@ const lineChange = (index: SceneIndex, line: Shape, drag: LineDrag): CanvasChang
 					end,
 					current: drag.current,
 					onto: drag.onto,
-				})) ?? dragged(line, drag)
+				})) ?? dragged(index, line, drag)
 	)
 }
 
@@ -1836,6 +1845,16 @@ const step = (
 			? s
 			: undefined
 	}
+	/** The line pulled by the middle of a run: one with points to change, or an elbow, whose runs move. */
+	const bentLine = (id: string) => {
+		const s = index.byId.get(id)
+		return (
+			openLine(id) ??
+			(s !== undefined && edit && props.sketch !== undefined && hasRuns(s) && !isLocked(index, s)
+				? s
+				: undefined)
+		)
+	}
 	/** The steps grown so far, made and picked. */
 	const finishGrowing = (g: Extract<Gesture, { readonly _tag: "Growing" }>): Result => {
 		const shapes = grownSteps(props, index, g, idAt)
@@ -2511,7 +2530,13 @@ const step = (
 				}
 				const middle = /^mid-(\d+)$/u.exec(message.handle)
 				if (middle !== null) {
-					const line = props.selection.length === 1 ? openLine(props.selection[0]!) : undefined
+					const line = props.selection.length === 1 ? bentLine(props.selection[0]!) : undefined
+					const run = Number(middle[1])
+					// pressed twice, a run of an elbow that was put somewhere is let go
+					const freed = line !== undefined && message.clicks >= 2 ? letGo(index, line, run) : null
+					if (freed !== null) {
+						return { model: { ...pre, gesture: idle }, events: [...preEvents, change([freed])] }
+					}
 					// pressed twice it is the line that is meant: its points, or an arrow's words
 					if (line !== undefined && message.clicks >= 2) {
 						const twice = reduce(props, pre, { ...message, handle: null, target: line.id })
@@ -2526,7 +2551,7 @@ const step = (
 										_tag: "Bending",
 										id: line.id,
 										drag: {
-											what: { _tag: "Between", run: Number(middle[1]) },
+											what: { _tag: hasRuns(line) ? "Run" : "Between", run },
 											start: whole(p),
 											current: whole(p),
 											onto: null,
@@ -3184,7 +3209,7 @@ const step = (
 					}
 				}
 				case "Bending": {
-					const line = openLine(g.id)
+					const line = bentLine(g.id)
 					return {
 						model: {
 							...base,
@@ -3619,7 +3644,7 @@ const step = (
 					}
 				}
 				case "Bending": {
-					const line = openLine(g.id)
+					const line = bentLine(g.id)
 					return {
 						model: done,
 						events:

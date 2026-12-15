@@ -1,3 +1,4 @@
+import { hasRuns } from "./LineEdit.ts"
 import type { CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.ts"
 
 // The one line under a whiteboard's tools: what the tool in hand, or what is being done with it, can
@@ -64,6 +65,14 @@ export const hintOf = (
 		case "text":
 			return "Tip: you can also add text by double-clicking anywhere with the selection tool"
 		case "select":
+			if (props.selection.length === 1) {
+				const picked = props.shapes.find((s) => s.id === props.selection[0])
+				if (picked !== undefined && hasRuns(picked) && picked.locked !== true) {
+					return (picked.points ?? []).length > 0
+						? "Drag the middle of a run to move it, or double-click it to let it go"
+						: "Drag the middle of a run to move it"
+				}
+			}
 			return props.selection.length > 0
 				? `Hold ${alt} and drag to duplicate`
 				: "To move the board, hold the mouse wheel or Space while dragging, or use the Hand tool"
