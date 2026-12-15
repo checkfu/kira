@@ -130,6 +130,9 @@ const hatchLines = (w: number, h: number, gap: number, angle: number, rand: Rand
  */
 export const ROUND = 32
 
+/** A whiteboard's frame: a plain line round what it holds, in screen pixels, and its name's size. */
+export const BOARD_FRAME = { line: 2, radius: 8, name: 14, color: "#BBBBBB", nameColor: "#999999" } as const
+
 /** A dashed or dotted line's dashes for its width; none for a solid one. */
 export const dashArray = (dash: Shape["dash"], width: number): string | undefined =>
 	dash === "dashed" ? `8 ${r2(8 + width)}` : dash === "dotted" ? `1.5 ${r2(6 + width)}` : undefined

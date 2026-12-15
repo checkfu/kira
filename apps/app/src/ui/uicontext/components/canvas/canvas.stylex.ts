@@ -24,6 +24,9 @@ export const canvasColor = stylex.defineVars({
 	/** an agent at work: the frames it's drawing */
 	agent: "light-dark(#5b5bd6, #9b9eff)",
 	frameLabel: "light-dark(#6b6b73, #9a9aa3)",
+	/** a whiteboard frame's line and its name */
+	boardFrame: "#bbbbbb",
+	boardFrameName: "light-dark(#999999, #7a7a7a)",
 	/** the frame label of a frame people may edit, when selected */
 	wire: "light-dark(#0b84f3, #3d9cff)",
 	/** the presenter's laser trail */
