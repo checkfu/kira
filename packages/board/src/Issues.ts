@@ -413,13 +413,11 @@ export const namedIssue = (
 		: issues.list({ ...filter, numbers: [number] }, { take: 1 }).entries[0]
 }
 
+const ValueRow = Schema.Struct({ value: Schema.String })
+
 /** The workspace's own issue prefix, as its settings hold it. */
 export const prefixHere = (sql: Sql) =>
-	rows(
-		sql,
-		Schema.Struct({ value: Schema.String }),
-		"SELECT value FROM settings WHERE name = 'prefix'",
-	)[0]?.value ?? FIRST_PREFIX
+	rows(sql, ValueRow, "SELECT value FROM settings WHERE name = 'prefix'")[0]?.value ?? FIRST_PREFIX
 
 /** The words of a search, as SQL over a words table and the text it indexes. */
 export const containing = (text: string, words: string, title: string, rowid: string) => {
@@ -687,7 +685,7 @@ const below = (sql: Sql, id: string) =>
 	)
 /** An issue's key, as people read it: KIR-12. */
 const keyOf = (sql: Sql, number: number) =>
-	`${rows(sql, Schema.Struct({ value: Schema.String }), "SELECT value FROM settings WHERE name = 'prefix'")[0]?.value ?? FIRST_PREFIX}-${number}`
+	`${rows(sql, ValueRow, "SELECT value FROM settings WHERE name = 'prefix'")[0]?.value ?? FIRST_PREFIX}-${number}`
 
 const TopRow = Schema.Struct({ number: Schema.Int, project: Schema.NullOr(Schema.String) })
 const topOf = (sql: Sql, id: string) => {
@@ -719,6 +717,11 @@ export const projectUnder = (sql: Sql, parent: string) => topOf(sql, parent)?.pr
 /** Why an issue can't be given the duplicate status alone: the words for a status change, an undo and an import. */
 export const DUPLICATE_NEEDS_ORIGINAL =
 	"A duplicate needs the issue it duplicates, and this has none: mark it a duplicate of an issue instead."
+
+const OriginalArchivedRow = Schema.Struct({
+	original: Schema.NullOr(Schema.String),
+	archived: Schema.Int,
+})
 
 export const issueType = (sql: Sql): RecordType => ({
 	name: "issue",
@@ -802,7 +805,7 @@ export const issueType = (sql: Sql): RecordType => ({
 		}
 		const [original] = rows(
 			sql,
-			Schema.Struct({ original: Schema.NullOr(Schema.String), archived: Schema.Int }),
+			OriginalArchivedRow,
 			"SELECT original, archived FROM issues WHERE id = ?",
 			String(to),
 		)
@@ -876,6 +879,8 @@ export const issueType = (sql: Sql): RecordType => ({
  */
 export const ISSUE_COUNTER = "issue"
 
+const LastRow = Schema.Struct({ last: Schema.Int })
+
 /**
  * The next number of a counter, in one statement: one past both its last and the highest number
  * stored under it. So a key taken for the first time goes on from the issues already on it, and a
@@ -884,7 +889,7 @@ export const ISSUE_COUNTER = "issue"
 export const takeNumber = (sql: Sql, counter: string): number =>
 	rows(
 		sql,
-		Schema.Struct({ last: Schema.Int }),
+		LastRow,
 		`INSERT INTO counters (name, last)
 		VALUES (?, COALESCE((SELECT MAX(number) FROM issues WHERE counter = ?), 0) + 1)
 		ON CONFLICT (name) DO UPDATE SET last = MAX(last + 1, excluded.last)
@@ -892,6 +897,12 @@ export const takeNumber = (sql: Sql, counter: string): number =>
 		counter,
 		counter,
 	)[0]?.last ?? 1
+
+const IdPlaceRow = Schema.Struct({ id: Schema.String, place: Schema.NullOr(Schema.String) })
+const DescribedRow = Schema.Struct({ ...IssueRef.fields, description: Schema.String })
+const IdRow = Schema.Struct({ id: Schema.String })
+const TotalRow = Schema.Struct({ total: Schema.Int })
+const StatusTotalRow = Schema.Struct({ status: Schema.String, total: Schema.Int })
 
 export const makeIssues = (sql: Sql, records: Records) => {
 	const type = issueType(sql)
@@ -1012,7 +1023,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				const stand = () =>
 					rows(
 						sql,
-						Schema.Struct({ id: Schema.String, place: Schema.NullOr(Schema.String) }),
+						IdPlaceRow,
 						"SELECT id, place FROM issues WHERE id != ? ORDER BY (place IS NOT NULL), COALESCE(place, ''), number DESC",
 						id,
 					)
@@ -1193,7 +1204,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		linkingTo: (path: string): ReadonlyArray<IssueRef> =>
 			rows(
 				sql,
-				Schema.Struct({ ...IssueRef.fields, description: Schema.String }),
+				DescribedRow,
 				"SELECT id, number, title, description FROM issues WHERE archived = 0 AND instr(description, ?) > 0 ORDER BY number LIMIT 200",
 				path,
 			).flatMap(({ description, ...issue }) => (namesPath(description, path) ? [issue] : [])),
@@ -1206,12 +1217,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				id,
 			),
 		byNumber: (number: number): Issue | undefined => {
-			const [row] = rows(
-				sql,
-				Schema.Struct({ id: Schema.String }),
-				"SELECT id FROM issues WHERE number = ?",
-				number,
-			)
+			const [row] = rows(sql, IdRow, "SELECT id FROM issues WHERE number = ?", number)
 			return row === undefined ? undefined : read(row.id)
 		},
 
@@ -1298,12 +1304,8 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			const here = near.find((row) => row.number === number)
 			// the list doesn't hold it: how many it does hold is still told
 			const total = () =>
-				rows(
-					sql,
-					Schema.Struct({ total: Schema.Int }),
-					`SELECT COUNT(*) AS total FROM issues ${narrowed}`,
-					...binds,
-				).at(0)?.total ?? 0
+				rows(sql, TotalRow, `SELECT COUNT(*) AS total FROM issues ${narrowed}`, ...binds).at(0)
+					?.total ?? 0
 			return {
 				place: here?.place ?? null,
 				of: here?.total ?? total(),
@@ -1317,7 +1319,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			return Object.fromEntries(
 				rows(
 					sql,
-					Schema.Struct({ status: Schema.String, total: Schema.Int }),
+					StatusTotalRow,
 					`SELECT issues.status, COUNT(*) AS total FROM issues ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`} GROUP BY issues.status`,
 					...binds,
 				).map((row) => [row.status, row.total]),

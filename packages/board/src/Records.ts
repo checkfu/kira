@@ -176,6 +176,14 @@ const Present = Schema.Struct({ id: Schema.String })
 /** The column that names a type's records. */
 const keyOf = (type: RecordType): string => type.key ?? "id"
 
+const AtRow = Schema.Struct({ at: Schema.NullOr(Schema.Int) })
+const SeqRow = Schema.Struct({ seq: Schema.Int })
+const FieldRow = Schema.Struct({ field: Schema.String })
+const RecordRow = Schema.Struct({ record: Schema.String })
+const KeyRow = Schema.Struct({ key: Schema.String })
+const SeqUndoneRow = Schema.Struct({ seq: Schema.Int, undone: Schema.Int })
+const PulseRow = Schema.Struct({ pulse: Schema.Int })
+
 export const makeRecords = (
 	sql: Sql,
 	types: ReadonlyArray<RecordType>,
@@ -382,7 +390,7 @@ export const makeRecords = (
 			actor.kind === "agent" && actor.for !== null
 				? (rows(
 						sql,
-						Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+						AtRow,
 						"SELECT MAX(updated_at) AS at FROM code_sessions WHERE bot = ? AND owner = ?",
 						actor.by,
 						actor.for,
@@ -531,11 +539,7 @@ export const makeRecords = (
 
 		/** The place in history of its newest line, and of every one before it; 0 for none. */
 		lastLine: (): number =>
-			rows(
-				sql,
-				Schema.Struct({ seq: Schema.Int }),
-				"SELECT COALESCE(MAX(seq), 0) AS seq FROM changes",
-			)[0]?.seq ?? 0,
+			rows(sql, SeqRow, "SELECT COALESCE(MAX(seq), 0) AS seq FROM changes")[0]?.seq ?? 0,
 
 		/**
 		 * Writes the first line of a record whose row the caller has just inserted. `copied` names
@@ -630,7 +634,7 @@ export const makeRecords = (
 		) => {
 			const [left] = rows(
 				sql,
-				Schema.Struct({ seq: Schema.Int }),
+				SeqRow,
 				"SELECT seq FROM changes WHERE type = ? AND record = ? AND field = ? AND was = ? ORDER BY seq DESC LIMIT 1",
 				typeName,
 				id,
@@ -749,7 +753,7 @@ export const makeRecords = (
 		outside: (typeName: string, id: string): ReadonlyArray<string> =>
 			rows(
 				sql,
-				Schema.Struct({ field: Schema.String }),
+				FieldRow,
 				`SELECT c.field AS field, c.seq AS seq FROM changes AS c
 				 WHERE c.type = ? AND c.record = ? AND c.outside = 1
 				   AND c.seq = (SELECT MAX(seq) FROM changes WHERE type = c.type AND record = c.record AND field = c.field)
@@ -770,7 +774,7 @@ export const makeRecords = (
 			new Set(
 				rows(
 					sql,
-					Schema.Struct({ record: Schema.String }),
+					RecordRow,
 					`SELECT DISTINCT c.record FROM changes AS c
 					 WHERE c.type = ? AND c.record IN (SELECT value FROM json_each(?))
 					   AND c.outside = 1 AND c.field != 'archived'
@@ -943,7 +947,7 @@ export const makeRecords = (
 		addedWith: (seq: number): AddedWith => {
 			const [line] = rows(
 				sql,
-				Schema.Struct({ key: Schema.String }),
+				KeyRow,
 				"SELECT key FROM changes WHERE seq = ? AND type = 'row' AND field IN ('created', 'archived')",
 				seq,
 			)
@@ -953,7 +957,7 @@ export const makeRecords = (
 			}
 			const found = rows(
 				sql,
-				Schema.Struct({ seq: Schema.Int, undone: Schema.Int }),
+				SeqUndoneRow,
 				// a key range, so the unique key index reads it
 				`SELECT seq, EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS undone
 				FROM changes AS c WHERE (key = ?1 OR (key >= ?2 AND key < ?3)) AND type = 'row' ORDER BY seq DESC`,
@@ -973,7 +977,7 @@ export const makeRecords = (
 		rowsUnder: (key: string): ReadonlyArray<string> =>
 			rows(
 				sql,
-				Schema.Struct({ record: Schema.String }),
+				RecordRow,
 				"SELECT record FROM changes WHERE (key = ? OR (key >= ? AND key < ?)) AND type = 'row' ORDER BY seq",
 				key,
 				`${key}${ADDED_WITH}`,
@@ -1066,7 +1070,7 @@ export const makeRecords = (
 		pulse: (): number =>
 			rows(
 				sql,
-				Schema.Struct({ pulse: Schema.Int }),
+				PulseRow,
 				"SELECT COALESCE((SELECT MAX(seq) FROM changes), 0) + (SELECT count FROM beats) AS pulse",
 			)[0]?.pulse ?? 0,
 

@@ -251,6 +251,8 @@ const writtenBy = (record: Row, actor: Actor, field: string) => {
 	writerOrTheirPerson(record, actor, "a message")
 }
 
+const IdRow = Schema.Struct({ id: Schema.String })
+
 export const messageType = (sql: Sql): RecordType => ({
 	name: "message",
 	table: "messages",
@@ -278,7 +280,7 @@ export const messageType = (sql: Sql): RecordType => ({
 		Schema.is(HomeType)(typeName)
 			? rows(
 					sql,
-					Schema.Struct({ id: Schema.String }),
+					IdRow,
 					"SELECT id FROM messages WHERE home_type = ? AND home = ?",
 					typeName,
 					id,
@@ -294,6 +296,8 @@ export const ProjectThread = Schema.Struct({
 	lastAt: Schema.Int,
 })
 export type ProjectThread = typeof ProjectThread.Type
+
+const KindRow = Schema.Struct({ kind: Schema.String })
 
 export const makeMessages = (sql: Sql, records: Records) => {
 	const read = (id: string): Message | undefined => {
@@ -352,12 +356,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					const pinnedOn =
 						spot?.place === undefined
 							? undefined
-							: rows(
-									sql,
-									Schema.Struct({ kind: Schema.String }),
-									"SELECT kind FROM docs WHERE id = ?",
-									message.home,
-								)[0]?.kind
+							: rows(sql, KindRow, "SELECT kind FROM docs WHERE id = ?", message.home)[0]?.kind
 					if (spot?.place !== undefined && pinnedOn === "whiteboard") {
 						// a whiteboard is one board, with no pages of its own
 						if (spot.place.page !== WHITEBOARD_PAGE) {
