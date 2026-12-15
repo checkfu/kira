@@ -19,6 +19,32 @@ export const fileName = (title: string) =>
 		.replaceAll(/[^\p{L}\p{N}]+/gu, "-")
 		.replaceAll(/^-|-$/gu, "") || "whiteboard"
 
+const isData = (shape: Shape) => shape.kind === "image" && shape.src?.startsWith("data:") === true
+
+/** The pictures among shapes that came as data, each once, as files to keep. */
+export const dataIn = (shapes: ReadonlyArray<Shape>) => [
+	...new Map(
+		shapes.flatMap((shape) =>
+			isData(shape) && shape.src !== undefined
+				? [
+						[
+							shape.src,
+							{
+								name: shape.name,
+								type: /^data:([^;,]+)/u.exec(shape.src)?.[1] ?? "image/png",
+								uri: shape.src,
+							},
+						] as const,
+					]
+				: [],
+		),
+	).values(),
+]
+
+/** The shapes with each such picture waiting to be kept: shown here, and not yet the board's. */
+export const waiting = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> =>
+	shapes.map((shape) => (isData(shape) ? { ...shape, uploading: true } : shape))
+
 /** Keeps a picture with the whiteboard and answers where it is kept. */
 export const storePicture = (
 	id: string,

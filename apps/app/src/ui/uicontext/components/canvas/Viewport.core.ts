@@ -374,6 +374,8 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	DroppedImage: { name: Schema.String, src: Schema.String, w: Schema.Number, h: Schema.Number, x: Schema.Number, y: Schema.Number, at: Schema.Boolean, index: Schema.Number, preview: Schema.optional(Schema.Struct({ size: Schema.Number, type: Schema.String })) },
 	/** a drop held on screen waited long enough for the app's shapes */
 	LetGoOfDrop: {},
+	/** a file that is no picture let go over a whiteboard: the app reads it */
+	DroppedFile: { uri: Schema.String, x: Schema.Number, y: Schema.Number },
 	/** Mod+V found layers on the system clipboard (`readPaste` in Clipboard.ts) */
 	/** layers from `outside` a canvas land in the middle of the view, or where they were dropped (`x`, `y` on screen) */
 	PastedLayers: { shapes: Schema.Array(Shape), outside: Schema.optional(Schema.Boolean), source: Schema.optional(PasteSource), x: Schema.optional(Schema.Number), y: Schema.optional(Schema.Number) },
@@ -413,6 +415,8 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedCopy: { ids: Schema.Array(Schema.String) },
 	/** Mod+X: copy these shapes, then delete them */
 	RequestedCut: { ids: Schema.Array(Schema.String) },
+	/** a file let go over a whiteboard, held at `uri`, at `x` and `y` on the canvas's screen */
+	RequestedFile: { uri: Schema.String, x: Schema.Number, y: Schema.Number },
 	/** Mod+V: paste what was copied (`pasteCanvas` in Editor.ts); `shapes` when they came from the system clipboard */
 	/** `source` names where layers from outside came from, for an import note */
 	RequestedPaste: { shapes: Schema.optional(Schema.Array(Shape)), source: Schema.optional(PasteSource) },
@@ -1717,6 +1721,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const upload = message.preview === undefined ? [] : [CanvasViewportEvents.RequestedUpload({ id, name: message.name, size: message.preview.size, type: message.preview.type, preview: message.src })]
 			return { model: { ...m, counter: m.counter + 1 }, events: [change([create([shape])]), select([id]), ...upload] }
 		}
+		case "DroppedFile":
+			return edit ? { model: m, events: [CanvasViewportEvents.RequestedFile({ uri: message.uri, x: message.x, y: message.y })] } : none
 		case "LetGoOfDrop":
 			return m.dropped === undefined || m.dropped === null ? none : { model: { ...m, dropped: null }, events: [] }
 		case "PastedLayers": {
@@ -1753,7 +1759,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				case "Own":
 					return { model: m, events: [CanvasViewportEvents.RequestedPaste({})] }
 				case "Layers":
-					return reduce(props, m, CanvasViewportMessage.PastedLayers({ shapes: what.shapes, ...(what.outside === true && { outside: true }), ...(what.source !== undefined && { source: what.source }) }))
+					return reduce(props, m, CanvasViewportMessage.PastedLayers({ shapes: what.shapes, ...(what.outside === true && { outside: true }), ...(what.source !== undefined && { source: what.source }), ...(what.x !== undefined && { x: what.x }), ...(what.y !== undefined && { y: what.y }) }))
 				case "Text":
 					return reduce(props, m, CanvasViewportMessage.PastedText({ text: what.text }))
 				case "Picture": {
