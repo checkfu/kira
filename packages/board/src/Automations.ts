@@ -46,6 +46,7 @@ import {
 	OPERATOR_WORDS,
 	fits,
 	operatorOf,
+	valueOf,
 	WAS,
 } from "./Conditions.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
@@ -67,7 +68,10 @@ import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import { withMessageFacts } from "./ChatEvents.ts"
 import { fieldsOf } from "./DataTables.ts"
-import { cellFields, cellsMoved, cellsNamed, columnIn } from "./RowEvents.ts"
+import { cellFields, cellsMoved, cellsNamed, columnIn, columnsInWords } from "./RowEvents.ts"
+import type { ColumnWords } from "./RowEvents.ts"
+import { fieldAsked, subjectWords } from "./FieldWords.ts"
+import { stillToGive } from "./UnpickedConditions.ts"
 import type { NewMessage } from "./Messages.ts"
 import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -544,6 +548,8 @@ export interface Checking {
 		/** the table a row's trigger names, whose columns its cells are */
 		table?: string,
 	) => "none" | "list" | "value" | "number"
+	/** A table's columns in words, for what a condition on a row's cell compares with; absent, not asked. */
+	readonly columnsOf?: (table: string) => ReadonlyArray<ColumnWords>
 	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
 	readonly labelStands?: (id: string) => boolean
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
@@ -627,9 +633,12 @@ const eventProblems = (
 			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(noun)} has.`)
 		}
 	}
+	const columns = table === undefined ? [] : (checking.columnsOf?.(table) ?? [])
 	for (const condition of allConditionsOf(trigger)) {
 		const { field } = condition
 		const operator = operatorOf(condition)
+		const { holds } = fieldAsked(on, field, columns).words
+		const waits = stillToGive(holds, operator, valueOf(condition))
 		const words = OPERATOR_WORDS[operator]
 		// what it was before is a column of the same record; who made the change is words
 		const column = field.startsWith(WAS) ? field.slice(WAS.length) : field
@@ -661,6 +670,10 @@ const eventProblems = (
 					: kept === "number"
 						? `Its trigger asks whether ${field} ${words}, but that is a number: ask whether it is, is more than, or is less than a number.`
 						: `Its trigger asks whether ${field} ${words}, but that is words, not a number: ask whether it is, contains or starts with the words.`,
+			)
+		} else if (waits !== undefined) {
+			never(
+				`Its trigger asks about ${subjectWords(on, field, columns)} and compares it with nothing: ${waits}, or take the condition out.`,
 			)
 		} else if (on === "issue" && field === "labels" && labelStands !== undefined) {
 			const label =
@@ -2278,6 +2291,7 @@ export const makeAutomations = (
 							? "number"
 							: "value"
 			},
+			columnsOf: (table) => columnsInWords(tableOf(table).fields),
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
 			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
 			...(whose.toolProblem === undefined ? {} : { toolProblem: whose.toolProblem }),

@@ -11,7 +11,7 @@ import {
 import type { Holds } from "@kira/board/FieldWords"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { pickedIn } from "./AutomationConditionForm.ts"
+import { pickedIn, waitsFor } from "./AutomationConditionForm.ts"
 import type { FormCondition, FormEdit, FormTrigger } from "./AutomationForm.ts"
 import { nameIn } from "./AutomationNames.ts"
 import { columnsIn } from "./AutomationRowPick.ts"
@@ -21,7 +21,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // What a start asks of its record, a line for each: the field by its name, how it compares, and its
 // value picked the way that field is picked everywhere. The form keeps the column and the id.
@@ -31,6 +31,8 @@ const styles = stylex.create({
 	condition: { listStyle: "none", display: "flex", flexWrap: "wrap", gap: space.sm },
 	grow: { flexGrow: 1, flexBasis: "10rem", inlineSize: "auto", minInlineSize: "8rem" },
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
+	// under the line it is about, the whole width
+	waits: { margin: 0, flexBasis: "100%", fontSize: font.sm, color: color.muted },
 })
 
 type Choice = readonly [value: string, words: string]
@@ -214,6 +216,7 @@ export const ConditionsPart = <M>(
 			conditions.map((condition, at) => {
 				const { holds } = fieldAsked(trigger.on, condition.field, columns).words
 				const operators = operatorsFor(holds)
+				const waits = waitsFor(trigger.on, condition, columns)
 				const set = (field: "field" | "op" | "value") => (value: string) =>
 					edit({
 						_tag: "SetCondition",
@@ -266,6 +269,12 @@ export const ConditionsPart = <M>(
 							})
 							.on("click", edit({ _tag: "RemoveCondition", ...group, index: at }))
 							.children(FrameIcon(h, "trash")),
+						waits !== undefined &&
+							h.p
+								.attrs(sx(styles.waits))
+								.children(
+									`${waits.charAt(0).toUpperCase()}${waits.slice(1)}, or it can't be turned on.`,
+								),
 					)
 			}),
 		)
