@@ -127,7 +127,7 @@ describe("a run's own page", () => {
 						kind: "doc",
 						title: "Launch notes",
 						link: "/doc/doc_1",
-						created_at: 1797332322090,
+						created_at: 1_797_332_322_090,
 					}),
 				},
 				6,

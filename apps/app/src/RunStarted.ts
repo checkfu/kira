@@ -129,6 +129,8 @@ const runHref = (run: string): string | null => {
 }
 
 const QUOTE_MOST = 200
+const cut = (text: string) =>
+	text.length > QUOTE_MOST ? `${text.slice(0, QUOTE_MOST).trimEnd()}…` : text
 
 /** A row goes by the first words in it, as its table shows it first. */
 const rowName = (cells: RecordBody["cells"]) =>
@@ -162,7 +164,7 @@ export const startedSaid = (
 	if (run.cause.kind === "webhook" || run.cause.kind === "email") {
 		return null
 	}
-	const body = Option.getOrUndefined(Schema.decodeUnknownOption(RecordBody)(words))
+	const body = Option.getOrUndefined(Schema.decodeOption(RecordBody)(words))
 	if (body === undefined) {
 		return null
 	}
@@ -179,8 +181,6 @@ export const startedSaid = (
 				body.worker ??
 				(body.repo ? `${body.repo} #${body.number ?? ""}` : ""))
 	const name = [body.key, title.trim() || "Untitled"].filter(Boolean).join(" ")
-	const cut = (text: string) =>
-		text.length > QUOTE_MOST ? `${text.slice(0, QUOTE_MOST).trimEnd()}…` : text
 	const when = ago(run.createdAt, now)
 	return {
 		what: whatOf(body),
