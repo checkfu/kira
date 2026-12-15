@@ -43,6 +43,29 @@ export const HostFile = Schema.Struct({
 })
 export type HostFile = typeof HostFile.Type
 
+/** One entry of a folder of the session's saved workspace, as the host lists it. */
+export const HostEntry = Schema.Struct({
+	type: Schema.Literals(["file", "directory", "symlink"]),
+	name: Schema.String,
+	path: Schema.String,
+	size: Schema.NullOr(Schema.Int),
+})
+export type HostEntry = typeof HostEntry.Type
+/** A page of a folder: its entries by name, and the cursor for the next page. */
+export const HostFolder = Schema.Struct({
+	data: Schema.Array(HostEntry),
+	next_page: Schema.NullOr(Schema.String),
+})
+export type HostFolder = typeof HostFolder.Type
+/** The lines of the saved files that hold a text. */
+export const HostSearch = Schema.Struct({
+	matches: Schema.Array(
+		Schema.Struct({ path: Schema.String, line: Schema.Int, text: Schema.String }),
+	),
+	truncated: Schema.Boolean,
+})
+export type HostSearch = typeof HostSearch.Type
+
 /** One hunk of a unified diff: where it stands on each side, and its lines with their marks. */
 interface Hunk {
 	readonly oldStart: number

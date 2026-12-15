@@ -16,7 +16,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { ASK_INPUT_SHOWN, askInput, CheckfuError, feedBody } from "../src/Checkfu.ts"
 import type { HostAsk, Picture } from "../src/Checkfu.ts"
 import { TURN_GOING } from "../src/HostWork.ts"
-import type { HostFile, HostRun, HostRunDiff } from "../src/HostWork.ts"
+import type { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "../src/HostWork.ts"
 import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
 import { keepingEnd, makeCodeRoutes, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 
@@ -58,6 +58,11 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 	const hostRuns: Array<HostRun> = []
 	const hostDiffs = new Map<string, HostRunDiff>()
 	const hostFiles = new Map<string, HostFile | "large">()
+	/** the folders of its saved workspace by path (a page each, the cursor in its next), and what a search finds */
+	const hostFolders = new Map<string, HostFolder>()
+	let hostSearch: HostSearch = { matches: [], truncated: false }
+	/** the pages and searches the host was asked for, to see that nothing but what was asked goes */
+	const hostAsked: Array<string> = []
 	const routes = makeCodeRoutes(board, {
 		models: () => Effect.succeed(["m"]),
 		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
@@ -104,6 +109,16 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 				? Effect.fail(new CheckfuError({ status: 400, message: "too large" }))
 				: Effect.succeed(Option.fromUndefinedOr(file))
 		},
+		workspaceFolder: (_run, path, page) =>
+			Effect.sync(() => {
+				hostAsked.push(`folder ${path} ${page ?? ""}`)
+				return Option.fromUndefinedOr(hostFolders.get(`${path}${page === null ? "" : `@${page}`}`))
+			}),
+		workspaceSearch: (_run, query, path, limit) =>
+			Effect.sync(() => {
+				hostAsked.push(`search ${query} ${path} ${limit}`)
+				return hostSearch
+			}),
 		confirm: (run, ask, allow, why) =>
 			Effect.sync(() => {
 				sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
@@ -149,7 +164,23 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 					(response) => Effect.promise(() => HttpServerResponse.toWeb(response).json()),
 				),
 		})
-	return { board, sent, pictured, ask, read, waiting, routes, hostRuns, hostDiffs, hostFiles }
+	return {
+		board,
+		sent,
+		pictured,
+		ask,
+		read,
+		waiting,
+		routes,
+		hostRuns,
+		hostDiffs,
+		hostFiles,
+		hostFolders,
+		hostAsked,
+		setSearch: (found: HostSearch) => {
+			hostSearch = found
+		},
+	}
 }
 
 /** One thing the host says happened in a run, as the feed carries it. */
@@ -725,5 +756,126 @@ describe("what a session on the host changed in its workspace", () => {
 				404,
 			)
 		}),
+	)
+})
+
+describe("browsing a hosted session's saved files", () => {
+	const files = `/api/code/sessions/${SESSION}/files`
+	const entry = (
+		name: string,
+		type: "file" | "directory" | "symlink" = "file",
+		size: number | null = 10,
+	) => ({
+		type,
+		name,
+		path: `/${name}`,
+		size: type === "directory" ? null : size,
+	})
+
+	it.effect(
+		"lists a folder a page at a time, any member reading it, and leaves out a secret by its name",
+		() =>
+			Effect.gen(function* () {
+				const { board, ask, read, hostFolders, hostAsked } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				hostFolders.set("/", {
+					data: [
+						entry("src", "directory"),
+						entry(".env"),
+						entry("deploy.pem"),
+						entry("README.md", "file", 40),
+					],
+					next_page: "2:abc",
+				})
+				hostFolders.set("/@2:abc", { data: [entry("zed.txt")], next_page: null })
+				assert.deepStrictEqual(yield* read(BEN, files), {
+					entries: [
+						{ kind: "folder", name: "src", path: "/src", size: null },
+						{ kind: "file", name: "README.md", path: "/README.md", size: 40 },
+					],
+					next: "2:abc",
+					hidden: 2,
+					saved: true,
+				})
+				assert.deepStrictEqual(yield* read(BEN, `${files}?page=2:abc`), {
+					entries: [{ kind: "file", name: "zed.txt", path: "/zed.txt", size: 10 }],
+					next: null,
+					hidden: 0,
+					saved: true,
+				})
+				assert.deepStrictEqual(hostAsked, ["folder / ", "folder / 2:abc"])
+				// nothing saved where it is asked: said so, not a failure
+				assert.deepStrictEqual(yield* read(ADA, `${files}?path=/nope`), {
+					entries: [],
+					next: null,
+					hidden: 0,
+					saved: false,
+				})
+				// not a path from the top
+				assert.strictEqual(yield* ask(ADA, "GET", `${files}?path=src`), 400)
+				// a person outside the board is not a member
+				assert.strictEqual(yield* ask(null, "GET", files), 401)
+			}),
+	)
+
+	it.effect(
+		"reads a file's text, and never a secret by its name, a binary file, or one past the host's size",
+		() =>
+			Effect.gen(function* () {
+				const { board, read, ask, hostFiles, hostAsked } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				const at = (path: string) => `${files}/content?path=${encodeURIComponent(path)}`
+				hostFiles.set("/a.txt", { encoding: "utf8", content: "hi\n" })
+				hostFiles.set("/logo.png", { encoding: "base64", content: "AAAA" })
+				hostFiles.set("/big.log", "large")
+				hostFiles.set("/.env", { encoding: "utf8", content: "KEY=never" })
+				assert.deepStrictEqual(yield* read(BEN, at("/a.txt")), {
+					_tag: "Text",
+					path: "/a.txt",
+					size: 3,
+					text: "hi\n",
+				})
+				assert.deepStrictEqual(yield* read(BEN, at("/logo.png")), {
+					_tag: "Binary",
+					path: "/logo.png",
+					size: 4,
+				})
+				assert.deepStrictEqual(yield* read(BEN, at("/big.log")), {
+					_tag: "TooLarge",
+					path: "/big.log",
+				})
+				assert.deepStrictEqual(yield* read(BEN, at("/gone")), { _tag: "Gone", path: "/gone" })
+				assert.deepStrictEqual(yield* read(BEN, at("/.env")), { _tag: "Hidden", path: "/.env" })
+				assert.deepStrictEqual(yield* read(BEN, at("/deep/id_rsa")), {
+					_tag: "Hidden",
+					path: "/deep/id_rsa",
+				})
+				assert.strictEqual(yield* ask(ADA, "GET", `${files}/content`), 400)
+				// a secret's file is not even asked of the host
+				assert.deepStrictEqual(hostAsked, [])
+			}),
+	)
+
+	it.effect(
+		"searches the saved files, drops lines of a secret's file, and wants some text to search for",
+		() =>
+			Effect.gen(function* () {
+				const { board, read, ask, setSearch, hostAsked } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				setSearch({
+					matches: [
+						{ path: "/src/app.ts", line: 3, text: "const token = 1" },
+						{ path: "/.env", line: 1, text: "TOKEN=never" },
+					],
+					truncated: true,
+				})
+				assert.deepStrictEqual(yield* read(BEN, `${files}/search?query=token`), {
+					matches: [{ path: "/src/app.ts", line: 3, text: "const token = 1" }],
+					truncated: true,
+				})
+				assert.deepStrictEqual(hostAsked, ["search token / 50"])
+				assert.strictEqual(yield* ask(ADA, "GET", `${files}/search`), 400)
+				assert.strictEqual(yield* ask(ADA, "GET", `${files}/search?query=${"x".repeat(501)}`), 400)
+			}),
 	)
 })

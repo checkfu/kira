@@ -8,6 +8,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Stream from "effect/Stream"
+import * as UrlParams from "effect/http/UrlParams"
 import { TestClock } from "effect/testing"
 import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
 import {
@@ -745,6 +746,105 @@ describe("sending an automation to the host", () => {
 			assert.strictEqual(keys.length, 2)
 			assert.notStrictEqual(keys[0], keys[1])
 			assert.isAtMost(keys[0]?.length ?? 999, 128)
+		}),
+	)
+})
+
+describe("a session's saved files, as the host answers", () => {
+	/** what the host was asked, as "path?query" */
+	const asked: Array<string> = []
+	const layer = slow((path, request) =>
+		Effect.sync(() => {
+			// the parameters the client set travel beside the address
+			const query = UrlParams.toString(request.urlParams)
+			const url = new URL(`http://host.test${path}?${query}`)
+			asked.push(`${path}?${query}`)
+			if (path === "/v1/sessions/sesn_1/workspace/files") {
+				if (url.searchParams.get("path") === "/missing") {
+					return Response.json({ error: { message: "no such folder" } }, { status: 404 })
+				}
+				return url.searchParams.get("page") === null
+					? Response.json({
+							data: [{ type: "directory", name: "src", path: "/src", size: null }],
+							next_page: "1:next",
+						})
+					: Response.json({
+							data: [{ type: "file", name: "a.txt", path: "/a.txt", size: 3 }],
+							next_page: null,
+						})
+			}
+			if (path === "/v1/sessions/sesn_1/workspace/files/content") {
+				const file = url.searchParams.get("path")
+				return file === "/big.log"
+					? Response.json({ error: { message: "too large" } }, { status: 400 })
+					: file === "/gone"
+						? Response.json({ error: { message: "none" } }, { status: 404 })
+						: Response.json({
+								type: "session_workspace_file",
+								path: file,
+								size: 3,
+								encoding: "utf8",
+								content: "hi\n",
+							})
+			}
+			if (path === "/v1/sessions/sesn_1/workspace/search") {
+				return Response.json({
+					type: "session_workspace_search",
+					matches: [{ path: "/a.txt", line: 1, text: "hi" }],
+					truncated: true,
+				})
+			}
+			return Response.json({}, { status: 500 })
+		}),
+	)
+
+	it.effect(
+		"lists a folder a page at a time, with the cursor it was given; none where nothing is saved",
+		() =>
+			Effect.gen(function* () {
+				const checkfu = yield* client(layer)
+				const first = yield* checkfu.workspaceFolder("sesn_1", "/", null)
+				assert.deepStrictEqual(first._tag === "Some" ? first.value.next_page : "none", "1:next")
+				const second = yield* checkfu.workspaceFolder("sesn_1", "/", "1:next")
+				assert.deepStrictEqual(second._tag === "Some" ? second.value.data.map((e) => e.name) : [], [
+					"a.txt",
+				])
+				assert.strictEqual(
+					(yield* checkfu.workspaceFolder("sesn_1", "/missing", null))._tag,
+					"None",
+				)
+				assert.deepStrictEqual(asked.slice(0, 2), [
+					"/v1/sessions/sesn_1/workspace/files?path=%2F&limit=100",
+					"/v1/sessions/sesn_1/workspace/files?path=%2F&limit=100&page=1%3Anext",
+				])
+			}),
+	)
+
+	it.effect(
+		"reads a file, says one is gone, and fails with the host's 400 for one past its size",
+		() =>
+			Effect.gen(function* () {
+				const checkfu = yield* client(layer)
+				const read = yield* checkfu.workspaceFile("sesn_1", "/a.txt")
+				assert.deepStrictEqual(read._tag === "Some" ? read.value.content : null, "hi\n")
+				assert.strictEqual((yield* checkfu.workspaceFile("sesn_1", "/gone"))._tag, "None")
+				const large = yield* Effect.flip(checkfu.workspaceFile("sesn_1", "/big.log"))
+				assert.strictEqual(large.status, 400)
+			}),
+	)
+
+	it.effect("searches under a folder for some text, with the most lines it is told", () =>
+		Effect.gen(function* () {
+			const checkfu = yield* client(layer)
+			const found = yield* checkfu.workspaceSearch("sesn_1", "hi", "/src", 50)
+			assert.deepStrictEqual(found, {
+				matches: [{ path: "/a.txt", line: 1, text: "hi" }],
+				truncated: true,
+			})
+			assert.strictEqual(
+				asked.at(-1),
+				"/v1/sessions/sesn_1/workspace/search?query=hi&path=%2Fsrc&limit=50",
+			)
 		}),
 	)
 })
