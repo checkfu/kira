@@ -10,11 +10,13 @@ import {
 	labelsField,
 	listFields,
 	priorityField,
+	projectField,
+	slaOf,
 	statusField,
 	today,
 } from "./fields.ts"
 import { labelsOf } from "./ActionsPalette.ts"
-import { dayLabel, slaLeft } from "./Dates.ts"
+import { dayLabel } from "./Dates.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import {
 	ALL_LABELS,
@@ -122,7 +124,8 @@ const cardOf = (
 		// the chips a list's row draws, the project's with its own mark
 		const named = labelsField(labels).options?.filter((each) => issue.labels.includes(each.value))
 		const person = people.find((p) => p.email === issue.assignee)
-		const project = projects.find((p) => p.id === issue.project)
+		const project = projectField(projects).options?.find((each) => each.value === issue.project)
+		const sla = slaOf(issue, now)
 		const due = dayLabel(issue.due)
 		return {
 			id: issue.id,
@@ -138,26 +141,10 @@ const cardOf = (
 			},
 			...(status === undefined || !shows("status") ? {} : { mark: status }),
 			...(priority === undefined || !shows("priority") ? {} : { level: priority }),
+			...(sla === undefined || !shows("sla") ? {} : { marked: { icon: "clock" as const, ...sla } }),
 			chips: [
 				...(shows("labels") ? (named ?? []) : []),
-				...((issue.slaBy ?? null) === null || now === null
-					? []
-					: [
-							{
-								value: "sla",
-								label: slaLeft(issue.slaBy ?? 0, now),
-								glyph: { _tag: "Text" as const, text: "", icon: "clock" as const },
-							},
-						]),
-				...(project === undefined || !shows("project")
-					? []
-					: [
-							{
-								value: project.id,
-								label: project.title,
-								glyph: { _tag: "Text" as const, text: "", icon: "cube" as const },
-							},
-						]),
+				...(project === undefined || !shows("project") ? [] : [project]),
 			],
 			...(shows("assignee")
 				? {

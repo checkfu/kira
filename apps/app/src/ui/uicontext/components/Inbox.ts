@@ -11,6 +11,7 @@ import { inboxRow, inboxVars } from "./inbox.stylex.ts"
 import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
 import { slot } from "./Slot.ts"
+import { RecordKey } from "./RecordMarks.ts"
 import { sx, liveRegion } from "./Sx.ts"
 import { color, corner, density, font, motion, space, stroke, weight } from "./tokens.stylex.ts"
 import { timeText } from "./Activity.ts"
@@ -276,7 +277,6 @@ const styles = stylex.create({
 	// what waits for an answer says all it asks: a second line before it is cut
 	titleAsks: { display: "-webkit-box", whiteSpace: "normal", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflowWrap: "anywhere" },
 	titleUnread: { fontWeight: weight.semibold },
-	prefix: { flexShrink: 0, color: color.faint, fontSize: font.sm },
 	summary: {
 		overflow: "hidden",
 		textOverflow: "ellipsis",
@@ -630,7 +630,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 								.children(
 									side && !item.read && dot,
 									item.actor !== undefined && item.glyph !== undefined && GlyphView(h, item.glyph, 14),
-									item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
+									item.prefix !== undefined && RecordKey(h, item.prefix),
 									// word breaks between the parts; the flex lines drop them
 									" ",
 									h.span.attrs({ dir: "auto", ...sx(styles.title, item.fixed === true && styles.titleAsks, !item.read && styles.titleUnread) }).children(item.title),
