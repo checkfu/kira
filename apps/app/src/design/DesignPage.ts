@@ -1615,6 +1615,11 @@ const DesignPageMade = Html.component({
 				const parent = parentOf(layer)
 				const spot = spots.find((each) => each.layer === layer.id)
 				const room = isAbsolute(layer.styles) ? spot?.room : spot?.inner
+				const empty =
+					layer.kind === "frame" &&
+					arranged(layers, layer.page ?? selected?.page ?? undefined)
+						.inside(layer.id)
+						.every((each) => each.hidden)
 				return layer.locked
 					? []
 					: axes.flatMap((axis) =>
@@ -1626,6 +1631,7 @@ const DesignPageMade = Html.component({
 								spot?.[axis] ??
 									(layer.id === selected?.id && lie !== null ? lie[axis] / camera.zoom : null),
 								room?.[axis] ?? null,
+								empty,
 							).flatMap(([prop, value]) =>
 								(layer.styles[prop] ?? "") === value
 									? []
