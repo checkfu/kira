@@ -513,6 +513,7 @@ const calls = (host: Checkfu) =>
 		forks: [host.forks],
 		lacks: [host.lacks],
 		setsMachines: [host.setsMachines],
+		setsBudgets: [host.setsBudgets],
 		dropFile: [host.dropFile("file_1")],
 		liveView: [host.liveView(SESSION)],
 		end: [host.end(SESSION)],

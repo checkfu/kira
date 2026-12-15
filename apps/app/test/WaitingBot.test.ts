@@ -1,3 +1,4 @@
+import { LEFT_OVER } from "@kira/board/BotBudgets"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -10,6 +11,7 @@ import {
 	waitingPath,
 	WaitingMessages,
 } from "../src/WaitingMessages.ts"
+import type { WaitingOne } from "../src/WaitingMessages.ts"
 import { world } from "./world.ts"
 
 // What was written for a bot while it worked: listed above the box and taken back, against the bot
@@ -72,5 +74,29 @@ describe("what waits for a bot", () => {
 		assert.include(kinds, "bot")
 		assert.strictEqual(waitingPath("bot"), "/api/bots/chats")
 		assert.strictEqual(waitingPath(undefined), "/api/code/sessions")
+	})
+
+	it("says why it is held at the bot's limit, and leaves last month's for its person to send", async () => {
+		const held = { at: 5, sendingAt: null }
+		const note = "Held: Max reached its monthly limit of $5.00."
+		const listing = (list: ReadonlyArray<WaitingOne>) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Stage, {})
+				for (const { note: over, why, state } of list) {
+					yield* page.expect(Locator.text(over ?? why ?? "")).toExist()
+					const send = HtmlLocator.role("button", { name: "Send: Hello?" })
+					yield* state === "Waiting" ? page.expect(send).toBeAbsent() : page.expect(send).toExist()
+				}
+				yield* page.expect(Locator.text("Waiting for the agent to finish:")).toBeAbsent()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([
+					world().layer,
+					CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed(list))),
+				]),
+				Effect.runPromise,
+			)
+		await listing([{ ...held, id: "w1", text: "Hello?", state: "Waiting", note }])
+		await listing([{ ...held, id: "w1", text: "Hello?", state: "Offline", why: LEFT_OVER }])
 	})
 })

@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { BotId, MAY_ACT_NOW } from "./Bots.ts"
 import { readable } from "./Channels.ts"
+import { HomeType } from "./Messages.ts"
 import { namesAPerson } from "./Notices.ts"
 import type { Line } from "./Notices.ts"
 import { refusal } from "./Refused.ts"
@@ -21,6 +22,18 @@ const HOUR_MS = 60 * 60 * 1000
 /** A message that names a bot, and when it did. */
 export const BotMention = Schema.Struct({ message: Schema.String, at: Schema.Int })
 export type BotMention = typeof BotMention.Type
+
+/** A message that named a bot, or was for it as its channel's listener, while it was at its limit. */
+const HeldMention = Schema.Struct({
+	bot: Schema.String,
+	message: Schema.String,
+	at: Schema.Int,
+	homeType: HomeType,
+	home: Schema.String,
+	parent: Schema.NullOr(Schema.String),
+	body: Schema.String,
+})
+export type HeldMention = typeof HeldMention.Type
 
 /** A bot is named by its id: "@agent_…". Only one bot has it, whatever its app calls itself. */
 const NAMED = /@(agent_[0-9a-f]{32})(?![0-9a-z_])/gu
@@ -59,6 +72,8 @@ export const makeBotMentions = (
 	sql: Sql,
 	/** Tells automations that a message newly names a bot. */
 	mentioned: (bot: string, message: string, actor: Actor) => void = () => undefined,
+	/** whether a bot is stopped at its monthly limit: what names it then is held, and its thread told */
+	atLimit: (bot: string, now: number) => boolean = () => false,
 ) => {
 	/** `by` says whether the message names them, or woke them as their channel's listener. */
 	const name = (
@@ -74,11 +89,12 @@ export const makeBotMentions = (
 			}
 			// a bot hears only what it may read: never what is said in a direct conversation
 			sql.run(
-				`INSERT INTO bot_mentions (bot, message, at)
-				SELECT bots.id, messages.id, ? FROM bots JOIN messages ON messages.id = ?
+				`INSERT INTO bot_mentions (bot, message, at, held_at)
+				SELECT bots.id, messages.id, ?, ? FROM bots JOIN messages ON messages.id = ?
 				WHERE bots.id = ? AND bots.connected = 1 AND ${readable.message("messages", "bots.id")}
 				ON CONFLICT DO NOTHING`,
 				actor.at,
+				atLimit(bot, actor.at) ? actor.at : null,
 				message,
 				bot,
 			)
@@ -153,6 +169,38 @@ export const makeBotMentions = (
 				)
 			}
 		},
+
+		/** What named a bot at its limit and whose thread is not told yet, oldest first. */
+		heldUntold: (take: number): ReadonlyArray<HeldMention> =>
+			rows(
+				sql,
+				HeldMention,
+				`SELECT n.bot, n.message, n.held_at AS at, m.home_type AS homeType, m.home, m.parent, m.body
+				FROM bot_mentions n JOIN messages m ON m.id = n.message AND m.archived = 0
+				WHERE n.held_at IS NOT NULL AND n.held_told IS NULL ORDER BY n.held_at, n.message LIMIT ?`,
+				take,
+			),
+
+		heldTold: (bot: string, message: string, at: number): void => {
+			sql.run(
+				"UPDATE bot_mentions SET held_told = ? WHERE bot = ? AND message = ?",
+				at,
+				bot,
+				message,
+			)
+		},
+
+		/** How many messages named each bot at its limit in a month now over, and are not read. */
+		heldBefore: (month: number): ReadonlyArray<{ readonly bot: string; readonly count: number }> =>
+			rows(
+				sql,
+				Schema.Struct({ bot: Schema.String, count: Schema.Int }),
+				`SELECT n.bot, COUNT(*) AS count FROM bot_mentions n
+				JOIN messages m ON m.id = n.message AND m.archived = 0
+				JOIN bots b ON b.id = n.bot AND b.connected = 1
+				WHERE n.held_at < ? AND n.seen_at IS NULL GROUP BY n.bot`,
+				month,
+			),
 
 		/** How many messages name this bot and wait to be read. */
 		count: (actor: Actor): number =>

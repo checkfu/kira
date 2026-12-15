@@ -1,7 +1,9 @@
 import { makeBoard } from "@kira/board/Board"
 import { BotLibrary } from "@kira/board/BotLibrary"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { LEFT_OVER, monthOf } from "@kira/board/BotBudgets"
 import { person } from "@kira/board/Values"
+import * as Clock from "effect/Clock"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -708,7 +710,13 @@ describe("a message sent while the bot works", () => {
 		Schema.fromJsonString(
 			Schema.Struct({
 				waiting: Schema.Array(
-					Schema.Struct({ id: Schema.String, text: Schema.String, state: Schema.String }),
+					Schema.Struct({
+						id: Schema.String,
+						text: Schema.String,
+						state: Schema.String,
+						note: Schema.optionalKey(Schema.String),
+						why: Schema.optionalKey(Schema.String),
+					}),
 				),
 			}),
 		),
@@ -773,6 +781,40 @@ describe("a message sent while the bot works", () => {
 				assert.strictEqual(again.status, 404)
 				assert.include(again.body, "isn't waiting any more")
 				assert.deepStrictEqual(JSON.parse((yield* get(routes, ADA, WAITING)).body).waiting, [])
+			}),
+	)
+
+	it.effect(
+		"is kept at the bot's monthly limit, whatever it was sent as, and says why at once",
+		() =>
+			Effect.gen(function* () {
+				const { board, ask, sent, routes } = setUp()
+				board.hosted.stood(CHAT, "idle", 6)
+				const now = yield* Clock.currentTimeMillis
+				const stopped = { budget: "bdg_1", limit: 5_000_000, spent: 5_000_000 }
+				const agent = board.hosted.onHost(MAX)?.agent ?? ""
+				board.hosted.edit(MAX, { limit: 5_000_000 }, person(ADA, now))
+				board.botBudgets.kept({ bot: MAX, agent }, stopped, now)
+				assert.strictEqual(yield* ask(ADA, { text: "Hello?" }), 202)
+				assert.strictEqual(yield* ask(ADA, { text: "Now!", mode: "steer" }), 202)
+				assert.deepStrictEqual(sent, [])
+				const { waiting: listed } = yield* waitingOf((yield* get(routes, ADA, WAITING)).body)
+				assert.deepStrictEqual(
+					listed.map((each) => [each.text, each.state]),
+					[
+						["Hello?", "Waiting"],
+						["Now!", "Waiting"],
+					],
+				)
+				assert.include(listed[0]?.note, "reached its monthly limit of $5.00")
+				assert.include(listed[0]?.note, "once you raise the limit on its page")
+				// one left from an earlier month is its person's to send, though the bot is at its limit again
+				board.codeWaiting.add(
+					{ id: "w0", session: CHAT, text: "Old", held: "limit" },
+					person(ADA, monthOf(now).from - 1),
+				)
+				const [old] = (yield* waitingOf((yield* get(routes, ADA, WAITING)).body)).waiting
+				assert.deepStrictEqual([old?.text, old?.state, old?.why], ["Old", "Offline", LEFT_OVER])
 			}),
 	)
 
