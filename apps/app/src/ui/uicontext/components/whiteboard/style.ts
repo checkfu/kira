@@ -21,7 +21,7 @@ export const fonts = [
 ] as const
 
 export const boardStyle: DrawStyle = {
-	stroke: "#1E1E1E", fill: null, strokeWidth: 2, dash: "solid", fontSize: 20, sticky: "#FFEC99", route: "straight",
+	stroke: "#1E1E1E", fill: null, strokeWidth: 2, dash: "solid", fontSize: 20, sticky: "#FFEC99", route: "curved",
 	fillStyle: "solid", opacity: 1, font: sketchFonts.hand, startHead: "none", endHead: "arrow",
 }
 
@@ -65,6 +65,9 @@ export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
 }
 
 const cornered = (s: Shape) => s.kind === "rect" || s.kind === "diamond"
+/** The arrow type after this one, as pressing the Arrow tool's key again goes through them: sharp, round, elbow. */
+export const nextRoute = (route: DrawStyle["route"]): DrawStyle["route"] => (route === "straight" ? "curved" : route === "curved" ? "elbow" : "straight")
+
 const textual = (s: Shape) => s.kind === "text" || s.kind === "sticky"
 const defaultFont = { family: sketchFonts.hand, size: 20, weight: 400, lineHeight: SKETCH_LEADING, letterSpacing: 0, align: "left" as const }
 

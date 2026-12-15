@@ -1478,7 +1478,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					const bound = [gesture.from, gesture.to].flatMap((id) => { const s = id === null ? undefined : live.byId.get(id); return s === undefined ? [] : [s] })
 					return h.g.key("pointing").attrs(sx(overlayTone.selection)).children(
 						bound.map((s) => h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" })),
-						h.polyline.attrs({ points: polygon([...placed, next]), fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linejoin": "round" }),
+						h.path.attrs({ d: routePath(placed[0]!, next, props.drawStyle?.route === "curved" ? "curved" : "straight", placed.slice(1)).d, fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linejoin": "round" }),
 						placed.map((p, i) => h.circle.key(`p-${i}`).attrs({ cx: String(p.x), cy: String(p.y), r: i === 0 && gesture.current === gesture.start && gesture.points.length > 0 ? "6" : "4", fill: "white", stroke: "currentColor", "stroke-width": "1.5" })),
 					)
 				})(),
