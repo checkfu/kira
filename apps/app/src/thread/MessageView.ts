@@ -9,6 +9,7 @@ import { Html } from "effect/ui/html"
 import { CodeChip, SessionPullChip } from "../CodeChips.ts"
 import { ago } from "../Dates.ts"
 import type { Actor } from "../Issue.ts"
+import { keyRuns } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
 import { isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
@@ -83,6 +84,9 @@ const styles = stylex.create({
 	author: { fontWeight: 500 },
 	muted: { color: color.muted },
 	body: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	// a finger gets 44px around an issue's key (KeyLinks.ts), 11px of it under the last line: without
+	// this room the row of actions under the words took those taps
+	keyed: { paddingBlockEnd: { default: 0, "@media (pointer: coarse)": 11 } },
 	mention: {
 		paddingInline: 3,
 		borderRadius: 4,
@@ -471,7 +475,12 @@ export const messageView = (
 					: editing?.id === message.id
 						? editView(h, message, editing, offered)
 						: h.div
-								.attrs(sx(styles.body))
+								.attrs(
+									sx(
+										styles.body,
+										keyRuns(message.body, prefix).some(({ key }) => key) && styles.keyed,
+									),
+								)
 								.children(Said(h, message.body, { people, key: message.id, prefix })),
 				!message.archived && filesView(h, message.id, message.files ?? []),
 				// what came of asking here: the Code sessions started from this message, as they stand now
