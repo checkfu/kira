@@ -21,7 +21,11 @@ export const WIDEST = 800
 
 const Width = Schema.Int.check(Schema.isBetween({ minimum: NARROWEST, maximum: WIDEST }))
 const Fields = Schema.Array(FieldId).check(Schema.isMaxLength(FIELDS_A_TABLE))
-const none = Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([]))
+// piped where it is made, not through a name for the default alone: on its own that has no schema to
+// take its type from, and every reader of a view's columns lost theirs
+const NamedFields = Fields.pipe(
+	Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([])),
+)
 
 /** The most views one table has. */
 export const VIEWS_A_TABLE = 30
@@ -42,8 +46,8 @@ const Shape = {
 	name: Name.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	layout: ViewLayout.pipe(Schema.withDecodingDefaultKey(Effect.succeed("grid" as const))),
 	/** its columns in order; one not named comes after them, in the order the fields were added */
-	order: Fields.pipe(none),
-	hidden: Fields.pipe(none),
+	order: NamedFields,
+	hidden: NamedFields,
 	/** by field id; one not named has its kind's width */
 	widths: Schema.Record(FieldId, Width).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed<{ readonly [field: string]: number }>({})),
