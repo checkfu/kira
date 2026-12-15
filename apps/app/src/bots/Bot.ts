@@ -63,6 +63,7 @@ import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
 import { Memory } from "./Memory.ts"
+import { Publish } from "./Publish.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
@@ -614,6 +615,8 @@ const BotHomeShown = Html.component({
 							.on("click", BotMessage.ClickedRemove())
 							.children("Remove"),
 				),
+				// what the bot is for, as its person wrote it
+				teammate && bot.purpose !== "" && h.p.attrs(sx(part.hint)).children(bot.purpose),
 				// whose it is and what a teammate can do with it, before anything they might try
 				teammate &&
 					InlineNotice(h, {
@@ -871,6 +874,13 @@ const BotHomeShown = Html.component({
 								}),
 							],
 				),
+				// what it is for, and a draft of what it should do that waits for Publish: a shared bot's
+				!teammate &&
+					bot.shared &&
+					Publish(h, {
+						key: `publish:${bot.id}`,
+						props: { bot: bot.id, name: bot.name, purpose: bot.purpose, draft: bot.draft },
+					}),
 				// the host's models, once it has listed more than one: a change is heard by the host as
 				// instructions are
 				!teammate &&

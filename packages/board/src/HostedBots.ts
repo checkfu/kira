@@ -31,6 +31,9 @@ const Mark = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16))
 const Model = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
 /** What a member says when they make a bot. */
+/** The longest a bot's line of what it is for. */
+export const PURPOSE_MOST = 140
+
 export const NewHostedBot = Schema.Struct({
 	id: BotId,
 	name: ClientName,
@@ -51,6 +54,12 @@ export const HostedBotChanges = Schema.Struct({
 	offered: Schema.optional(Schema.Boolean),
 	/** Whether every member may chat with it, each in chats of their own, it acting for them. */
 	shared: Schema.optional(Schema.Boolean),
+	/** What it is for, in a line, as the list of shared bots says it. */
+	purpose: Schema.optional(Schema.String.check(Schema.isMaxLength(PURPOSE_MOST))),
+	/** A shared bot's draft of what it should do becomes what it does: teammates get it whole. */
+	publish: Schema.optional(Schema.Boolean),
+	/** A shared bot's draft is let go of. */
+	discard: Schema.optional(Schema.Boolean),
 })
 export type HostedBotChanges = typeof HostedBotChanges.Type
 
@@ -79,6 +88,13 @@ export const HostedBot = Schema.Struct({
 	offered: Schema.Boolean,
 	/** Whether its person shares it: every member chats with it in chats of their own. */
 	shared: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** What it is for, in a line: what a list of shared bots says of it. */
+	purpose: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+	/**
+	 * What a shared bot is to be told, once published: edits to a shared bot's instructions wait here,
+	 * so teammates never get half an edit. Null when there is none.
+	 */
+	draft: Schema.NullOr(Instructions).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** When its host was found not to know it any more, and Kira made it there again; null if never. */
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
@@ -344,11 +360,13 @@ const BotRow = Schema.Struct({
 	offered: Flag,
 	paused: Flag,
 	shared: Flag,
+	purpose: Schema.String,
+	draft: Schema.NullOr(Schema.String),
 	remadeAt: Schema.NullOr(Schema.Int),
 })
 const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.remade_at AS remadeAt
+	h.purpose, h.draft, h.remade_at AS remadeAt
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -434,6 +452,8 @@ const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	paused: row.paused === 1,
 	offered: row.offered === 1,
 	shared: row.shared === 1,
+	purpose: row.purpose,
+	draft: row.draft,
 	remadeAt: lifeOfRow(row).again,
 })
 
@@ -634,15 +654,43 @@ export const makeHostedBots = (
 					id,
 				)
 				sql.run("UPDATE bots SET client = ? WHERE id = ?", next.name, id)
-				// its instructions are a record of their own: a line says what they were and became
-				if (edit.instructions !== undefined && edit.instructions.trim() !== before.instructions) {
-					instructionsChanged(
-						id,
-						before.instructions,
-						edit.instructions.trim(),
-						actor,
-						`${actor.by}:bot-instructions:${actor.at}:${id}`,
-					)
+				// its instructions are a record of their own: a line says what they were and became. A bot that
+				// is shared takes an edit as a draft, which waits for Publish, so teammates never get half of one
+				if (edit.instructions !== undefined) {
+					const words = edit.instructions.trim()
+					if (before.shared === 1) {
+						sql.run(
+							"UPDATE hosted_bots SET draft = ? WHERE bot = ?",
+							words === before.instructions ? null : words,
+							id,
+						)
+					} else if (words !== before.instructions) {
+						instructionsChanged(
+							id,
+							before.instructions,
+							words,
+							actor,
+							`${actor.by}:bot-instructions:${actor.at}:${id}`,
+						)
+					}
+				}
+				if (edit.publish === true && before.draft !== null) {
+					if (before.draft !== before.instructions) {
+						instructionsChanged(
+							id,
+							before.instructions,
+							before.draft,
+							actor,
+							`${actor.by}:bot-publish:${actor.at}:${id}`,
+						)
+					}
+					sql.run("UPDATE hosted_bots SET draft = NULL WHERE bot = ?", id)
+				}
+				if (edit.discard === true) {
+					sql.run("UPDATE hosted_bots SET draft = NULL WHERE bot = ?", id)
+				}
+				if (edit.purpose !== undefined) {
+					sql.run("UPDATE hosted_bots SET purpose = ? WHERE bot = ?", edit.purpose.trim(), id)
 				}
 				if (edit.offered !== undefined) {
 					sql.run("UPDATE hosted_bots SET offered = ? WHERE bot = ?", edit.offered ? 1 : 0, id)

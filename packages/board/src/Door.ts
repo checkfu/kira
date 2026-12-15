@@ -242,6 +242,37 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for a person's approval: undoing ${standing} changes at once (approval ${approval.id}).`,
 			)
 		}
+		if (command === "Propose") {
+			// a note for the bot's own memory, from a teammate's conversation: the teammate says yes first,
+			// to the whole text, always: what is theirs never reaches the bot's person without their press
+			const given = decode(Acts.Propose.input, input)
+			if (!board.hosted.teammate(actor.by, actor.for)) {
+				throw refusal(
+					"BadInput",
+					"A proposal is from a teammate's conversation. In your own person's, keep the note with Remember.",
+				)
+			}
+			const name = board.botName(actor.by) ?? "This bot"
+			const owner = board.bots.get(actor.by)?.owner
+			const readers =
+				board.people.list().find((each) => each.email === owner)?.name || owner || "its person"
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${name} asks to propose this note for its own memory, from what you told it. ${readers}, whose bot it is, reads it before it is kept, and sees that it came from you. Only you can answer.`,
+					held: { command, input: JSON.stringify(given), key },
+					shown: [`Path: ${given.path}`, `Read by: ${readers}`, "", given.text].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for your teammate's yes in Kira: it proposes a note ${whereYes(call, approval.id, "they")}`,
+			)
+		}
 		if (command === "Handoff") {
 			// work for another of its person's bots: it waits for their yes unless both bots are trusted
 			// and nothing it read today came from outside; refused at once when it may not be made at all

@@ -33,6 +33,7 @@ import type { DoorFinders } from "./DoorFinders.ts"
 import type { DoorTables } from "./DoorTables.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { handoffChatId } from "./BotHandoffs.ts"
+import { shortOf } from "./BotTasks.ts"
 import type { Command, LinkWord, DoorCall, Done, RunsAsLine } from "./DoorSchemas.ts"
 import { Acts, dayOf, decode } from "./DoorSchemas.ts"
 import { linksOwn, wasOwn } from "./DocLinks.ts"
@@ -1718,6 +1719,20 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				return home.homeType === "issue"
 					? issue(home.issue.number, did)
 					: { done: `${did} ${home.project.title}`, project: home.project.id }
+			}
+			case "Propose": {
+				const given = decode(Acts.Propose.input, input)
+				if (call.actor.for === null) {
+					throw refusal("NotYours", "A bot proposes a note from a teammate's conversation.")
+				}
+				board.noteProposals.propose(
+					{ id: `prop_${shortOf(key)}`, bot: call.actor.by, path: given.path, text: given.text },
+					call.actor.for,
+					call.actor.at,
+				)
+				return {
+					done: "Proposed: it waits for the bot's person to read and add. Tell your teammate it is not kept until then.",
+				}
 			}
 			case "Handoff": {
 				const given = decode(Acts.Handoff.input, input)

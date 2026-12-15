@@ -106,6 +106,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
 	Remember: ["Keeping a note", "Kept a note"],
+	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
 	Recall: ["Reading a note", "Read a note"],
 	SecretAsk: ["Asking for a secret", "Asked for a secret"],

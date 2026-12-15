@@ -93,6 +93,20 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 5,
 		},
 	],
+	// a note a shared bot proposed from a teammate's conversation (BotNoteProposals.ts)
+	[
+		"bot_note_proposals",
+		{
+			id: "prop_1",
+			bot: "agent_1",
+			path: "review.md",
+			text: "Two people look at every change.",
+			from_person: "ben@example.com",
+			at: 3,
+			state: "open",
+			ended_at: null,
+		},
+	],
 	// what a bot's watch is to start on: an event, or what was delivered to it (BotWatches.ts)
 	[
 		"bot_watch_hits",
@@ -218,7 +232,7 @@ describe("a backup", () => {
 			standing_uses: "standing, at, digest, summary",
 			// a bot's door keys are in vaults on the host: here only their digests
 			hosted_bots:
-				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at",
+				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind",
