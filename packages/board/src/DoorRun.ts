@@ -1803,7 +1803,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			}
 			case "InstructionsSet": {
 				const given = decode(Acts.InstructionsSet.input, input)
-				board.hosted.setInstructions(call.actor.by, given.text, call.actor)
+				board.hosted.setInstructions(call.actor.by, given.text, call.actor, key)
 				return { done: "Updated what you should do. The next chat starts from the new words." }
 			}
 			case "SecretAsk": {

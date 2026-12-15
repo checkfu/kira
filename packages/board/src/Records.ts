@@ -22,6 +22,8 @@ export interface RecordType {
 	/** The type's name in `changes`: "issue". Each has a row in HISTORY_IN_A_DIRECT. */
 	readonly name: RecordTypeName
 	readonly table: string
+	/** The column that names a record, where it is not `id`: a bot's row is named by `bot`. */
+	readonly key?: string
 	/** The fields a caller may change, each with what it accepts. */
 	readonly fields: { readonly [field: string]: Schema.Codec<Value> }
 	/** A check that needs other rows (the project exists). Throws Refused. */
@@ -137,6 +139,7 @@ const Amendable = Schema.Struct({
 export const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"name",
 	"table",
+	"key",
 	"fields",
 	"check",
 	"checkChange",
@@ -164,6 +167,9 @@ export interface Inside {
 
 const Present = Schema.Struct({ id: Schema.String })
 
+/** The column that names a type's records. */
+const keyOf = (type: RecordType): string => type.key ?? "id"
+
 export const makeRecords = (
 	sql: Sql,
 	types: ReadonlyArray<RecordType>,
@@ -186,7 +192,7 @@ export const makeRecords = (
 		return type
 	}
 	const existing = (type: RecordType, id: string): Row => {
-		const [found] = rows(sql, Row, `SELECT * FROM ${type.table} WHERE id = ?`, id)
+		const [found] = rows(sql, Row, `SELECT * FROM ${type.table} WHERE ${keyOf(type)} = ?`, id)
 		if (found === undefined) {
 			throw refusal("NotFound")
 		}
@@ -259,7 +265,7 @@ export const makeRecords = (
 		}
 		type.checkChange?.(before, field, to)
 		sql.run(
-			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE id = ?`,
+			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE ${keyOf(type)} = ?`,
 			stored(to),
 			actor.at,
 			id,
@@ -294,7 +300,7 @@ export const makeRecords = (
 		}
 		type.checkChange?.(before, field, full)
 		sql.run(
-			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE id = ?`,
+			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE ${keyOf(type)} = ?`,
 			stored(full),
 			actor.at,
 			id,
@@ -304,7 +310,7 @@ export const makeRecords = (
 	}
 	/** Deletes a record's row and what its history lines held. */
 	const erase = (from: RecordType, id: string) => {
-		sql.run(`DELETE FROM ${from.table} WHERE id = ?`, id)
+		sql.run(`DELETE FROM ${from.table} WHERE ${keyOf(from)} = ?`, id)
 		sql.run("DELETE FROM amended WHERE type = ? AND record = ?", from.name, id)
 		sql.run(
 			"UPDATE changes SET was = NULL, now = NULL WHERE type = ? AND record = ?",
@@ -419,17 +425,21 @@ export const makeRecords = (
 			)
 		remember(last.key)
 		sql.run("DELETE FROM changes WHERE seq = ?", last.seq)
-		sql.run(`UPDATE ${type.table} SET "${field}" = ? WHERE id = ?`, stored(began.value), id)
+		sql.run(
+			`UPDATE ${type.table} SET "${field}" = ? WHERE ${keyOf(type)} = ?`,
+			stored(began.value),
+			id,
+		)
 		if (stored(began.value) === stored(to)) {
 			// back where the run began: nothing changed after all, and no line says it did
 			type.checkChange?.(before, field, to)
-			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE id = ?`, actor.at, id)
+			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE ${keyOf(type)} = ?`, actor.at, id)
 			type.follow?.(before, field, to)
 			remember(key)
 		} else if (from === "began") {
 			// the line says when its run began, and the record when it changed
 			change(type, id, field, began.value, to, { ...actor, at: last.at }, key, null)
-			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE id = ?`, actor.at, id)
+			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE ${keyOf(type)} = ?`, actor.at, id)
 		} else {
 			change(type, id, field, began.value, to, actor, key, null)
 		}
@@ -868,7 +878,7 @@ export const makeRecords = (
 			}
 			const before = existing(type, id)
 			sql.run(
-				`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE id = ?`,
+				`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE ${keyOf(type)} = ?`,
 				stored(to),
 				actor.at,
 				id,
@@ -882,7 +892,7 @@ export const makeRecords = (
 				rows(
 					sql,
 					Present,
-					`SELECT id FROM ${typeOf(typeName).table} WHERE id IN (SELECT value FROM json_each(?))`,
+					`SELECT ${keyOf(typeOf(typeName))} AS id FROM ${typeOf(typeName).table} WHERE ${keyOf(typeOf(typeName))} IN (SELECT value FROM json_each(?))`,
 					JSON.stringify(ids),
 				).map((row) => row.id),
 			),
