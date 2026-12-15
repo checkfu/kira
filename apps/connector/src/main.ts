@@ -12,6 +12,7 @@ import * as Schedule from "effect/Schedule"
 import { resolve } from "node:path"
 import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
+import { makeTyped } from "./Delivering.ts"
 import { folderOf, foldersPath, keepFolder } from "./Folders.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
@@ -74,6 +75,8 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 	Effect.gen(function* () {
 		const core = yield* connectCore()
 		let kept = signedIn
+		// over every line this program holds: a message cut off with one is not typed again over the next
+		const typed = makeTyped()
 		/** Whether to dial again: not once the sign-in itself is over. */
 		const once = Effect.gen(function* () {
 			kept = yield* fresh(kept, now)
@@ -88,6 +91,7 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				commands,
 				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
 				places: makePlaces(),
+				typed,
 				pictures: yield* makePictures(picturesPath(kept.door)),
 				log: (line) => Console.log(line),
 			})

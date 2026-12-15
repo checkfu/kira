@@ -75,8 +75,8 @@ export type StopAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: StopOutcome }
 	| { readonly _tag: "Offline" }
 
-/** What is said to an agent: its words, with the pictures sent with them when there are some. */
-export type Said = Pick<Extract<ToMachine, { readonly _tag: "say" }>, "text" | "pictures">
+/** What is said to an agent: its words and pictures, and how it goes in (see `say` on the wire). */
+export type Said = Omit<Extract<ToMachine, { readonly _tag: "say" }>, "_tag" | "ask" | "session">
 
 /** How saying something to an agent on a machine came out. */
 export type SayAnswer =

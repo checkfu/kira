@@ -44,6 +44,12 @@ export type PatchAsked = PatchAnswer | { readonly _tag: "Unanswered" }
 /** How long a machine is given to stop an agent, or type to it: longer than it watches for either itself. */
 export const STOP_WAIT = "12 seconds"
 
+/**
+ * How long a machine is given to type a message it may not hold: the keeper of its terminals waits
+ * up to a minute for words its person has half typed there.
+ */
+export const SAY_WAIT = "70 seconds"
+
 /** What asking a machine to stop an agent came to. */
 export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
 
@@ -211,7 +217,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						const giveUp = relay.askSay(session, said, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
-						Effect.timeoutOption(STOP_WAIT),
+						Effect.timeoutOption(said.mode === undefined ? STOP_WAIT : SAY_WAIT),
 						Effect.map(Option.getOrElse((): SayAsked => ({ _tag: "Unanswered" }))),
 					),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>

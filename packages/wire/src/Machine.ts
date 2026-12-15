@@ -96,12 +96,19 @@ export const ToMachine = Schema.Union([
 	/**
 	 * A session's owner says something to its agent: typed into its terminal at once when it rests,
 	 * and when it next does while it works. A machine built before this answers nothing.
+	 *
+	 * With a `mode` the machine holds nothing. `steer` types it now, at work or at rest; `rest` types
+	 * it only to an agent at rest, and is answered `busy` otherwise. A machine built before modes
+	 * does not read it, and answers as without one.
 	 */
 	Schema.TaggedStruct("say", {
 		ask: Ask,
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		/** empty when only pictures were sent */
 		text: Schema.String.check(Schema.isMaxLength(SAID_MOST)),
+		mode: Schema.optionalKey(Schema.Literals(["steer", "rest"])),
+		/** its name where it may be sent again: the machine types one name once. Read only with a `mode` */
+		id: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
 		/** kept as files of the session's own on the machine, whose paths go in after the words */
 		pictures: Schema.optionalKey(
 			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),
@@ -125,13 +132,16 @@ export const StopOutcome = Schema.Literals([
 export type StopOutcome = typeof StopOutcome.Type
 
 /**
- * What saying something to an agent came to: it was typed in; it is held on the machine until the
- * agent comes to rest; the agent waits on an answer, which a message must not give by accident; too
+ * What saying something to an agent came to: it was typed in to one at rest; it was typed in to one
+ * at work; it is held on the machine until the
+ * agent comes to rest; the agent works, and nothing is held; the agent waits on an answer, which a message must not give by accident; too
  * many are held already; the session has no terminal there; or it could not be typed.
  */
 export const SayOutcome = Schema.Literals([
 	"sent",
+	"steered",
 	"queued",
+	"busy",
 	"asks",
 	"full",
 	"no_terminal",
