@@ -86,6 +86,8 @@ export const iconPaths = {
 	archive: "M3 4h18v4H3zm2 4v12h14V8M10 12h4",
 	alert: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",
 	pencil: "M4 20h4L19 9l-4-4L4 16v4Zm11-15 4 4",
+	// a painter's palette with its thumb notch and four daubs: what a design is made with
+	palette: "M12 3C7 3 3 7 3 12s4 9 9 9c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2s-.5-.7-.5-1.2c0-1 .8-1.8 1.8-1.8h1.7A4.5 4.5 0 0 0 21 11c0-4.4-4-8-9-8ZM7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01",
 	bag: "M5 8h14l-1 13H6L5 8Zm4 0V7a3 3 0 0 1 6 0v1",
 	image: "M4 5h16v14H4zm0 11 5-5 4 4 2-2 5 5M15.5 9.5h.01",
 	attach: "m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.1-8.1a3.3 3.3 0 0 1 4.7 4.7l-8.1 8.1a1.7 1.7 0 0 1-2.4-2.4L15 7",
