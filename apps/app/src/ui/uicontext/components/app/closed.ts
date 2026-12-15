@@ -25,4 +25,4 @@ export const closedComponent = <
 >(
 	component: Component.Members<Name, Props, Model, Msg, Events, unknown, V, L>,
 ): Component.Members<Name, Props, Model, Msg, Events, never, V, L> =>
-	component as unknown as Component.Members<Name, Props, Model, Msg, Events, never, V, L>
+	component as Component.Members<Name, Props, Model, Msg, Events, never, V, L>

@@ -46,7 +46,7 @@ import { Toaster } from "../Toast.ts"
 // than `run` does.
 
 /** The root's messages for a route type: the route changed, the browser went offline or came back. */
-const appMessage = <Route>(route: Schema.Codec<Route>) =>
+const appMessage = <Route>(route: Schema.Codec<Route, unknown>) =>
 	UiSchema.TaggedEnum({
 		ChangedRoute: { route },
 		ChangedConnection: { status: ConnectionStatus },
@@ -93,7 +93,8 @@ export interface AgentOptions {
 type Context<Route, Auth> = [Auth] extends [false] ? OpenAppContext<Route> : AppContext<Route>
 
 export interface CreateAppOptions<
-	Routes extends Router.Routes,
+	// the union is the Router's routes and the Schema of its values; `Router.Routes` is only the first
+	Routes extends Router.Routes & Schema.Codec<Routes["Type"], unknown>,
 	Auth extends AuthOptions<Routes["Type"]> | boolean,
 	P extends View.Input<AppMessage<Routes["Type"]>, unknown>,
 	S extends View.Input<AppMessage<Routes["Type"]>, unknown>,
@@ -188,7 +189,8 @@ const isStyleList = (theme: AppTheme | ReadonlyArray<Style>): theme is ReadonlyA
 
 /** Builds the app's root component and its browser entry. */
 export const createApp = <
-	Routes extends Router.Routes,
+	// the union is the Router's routes and the Schema of its values; `Router.Routes` is only the first
+	Routes extends Router.Routes & Schema.Codec<Routes["Type"], unknown>,
 	// the page as it is returned, so every route's page counts toward what the app needs
 	P extends View.Input<AppMessage<Routes["Type"]>, unknown> = never,
 	S extends View.Input<AppMessage<Routes["Type"]>, unknown> = never,
@@ -198,8 +200,7 @@ export const createApp = <
 ) => {
 	type Route = Routes["Type"]
 	const routes = options.routes
-	// the union is the Router's routes and the Schema of its values; `Router.Routes` keeps only the first
-	const routeSchema = routes as unknown as Schema.Codec<Route>
+	const routeSchema: Schema.Codec<Route, unknown> = routes
 	const AppMessage = appMessage(routeSchema)
 	const auth: AuthOptions<Route> | false = options.auth === true ? {} : (options.auth ?? false)
 	const agent = options.agent
@@ -281,7 +282,7 @@ export const createApp = <
 	const session = Layer.mergeAll(Me.layer, SignOut.layer).pipe(
 		Layer.provideMerge(authPathsLayer(auth === false ? {} : (auth.paths ?? {}))),
 	)
-	const App = Root.pipe(Component.provide(session)) as unknown as typeof Root
+	const App = Root.pipe(Component.provide(session))
 
 	/**
 	 * What the pages and the shell ask for that this entry does not give them: the app provides

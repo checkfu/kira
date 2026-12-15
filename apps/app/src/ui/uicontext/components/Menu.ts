@@ -349,6 +349,18 @@ const checkable = (entries: ReadonlyArray<MenuEntry>) =>
 
 type KitMenuParts<M> = Parameters<Parameters<typeof KitMenu<M>>[1]["view"]>[0]
 
+/** The parts a menu's rows are drawn with: a context menu has them too. */
+type KitRowParts<M> = Pick<
+	KitMenuParts<M>,
+	| "item"
+	| "checkboxItem"
+	| "checkboxItemIndicator"
+	| "radioGroup"
+	| "radioItem"
+	| "radioItemIndicator"
+	| "separator"
+>
+
 const Tick = <M>(h: Html.H<M>) =>
 	h.svg
 		.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.mark) })
@@ -373,7 +385,7 @@ const EntryLabel = <M>(h: Html.H<M>, label: string, description: string | undefi
 /** The rows of one menu, drawn with that menu's parts. */
 const Rows = <M>(
 	h: Html.H<M>,
-	menu: KitMenuParts<M>,
+	menu: KitRowParts<M>,
 	entries: ReadonlyArray<FlatEntry>,
 	gutter: boolean,
 	submenu?: (entry: typeof MenuSubmenu.Type) => ReturnType<typeof KitMenu<M>>,
@@ -490,7 +502,7 @@ export interface MenuRowsOptions<M> {
  */
 export const menuRows = <M>(
 	h: Html.H<M>,
-	menu: KitMenuParts<M>,
+	menu: KitRowParts<M>,
 	entries: ReadonlyArray<MenuEntry>,
 	options: MenuRowsOptions<M>,
 ) => {

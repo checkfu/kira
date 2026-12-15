@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import type { StyleXStyles, Theme, VarGroup } from "@stylexjs/stylex"
+import type { CompiledStyles, StyleXStyles, Theme, VarGroup } from "@stylexjs/stylex"
 
 /**
  * What `sx` takes: styles, themes and dynamic styles, `false`, `null` or `undefined`, and lists of
@@ -9,6 +9,8 @@ export type Style =
 	| StyleInput
 	| StyleXStyles
 	| Theme<VarGroup<Record<never, never>>>
+	// a style with a condition inside a pseudo-element: StyleX compiles it, and its other types leave it out
+	| CompiledStyles
 	| ReadonlyArray<Style>
 
 type StyleInput = Parameters<typeof stylex.attrs>[number]

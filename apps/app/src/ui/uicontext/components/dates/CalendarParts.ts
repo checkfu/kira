@@ -2,7 +2,6 @@ import { Command, Component, Mount } from "effect/ui"
 import * as stylex from "@stylexjs/stylex"
 import { DateTime, Effect, Schema, Stream } from "effect"
 import { color, font, motion, corner, elevation, space } from "../tokens.stylex.ts"
-import type { Style } from "../Sx.ts"
 import type { IsoDate } from "./DateMath.ts"
 
 // What the date pickers share: the popover that holds a calendar (a dropdown on a wide screen, a
@@ -343,8 +342,6 @@ export const pickerStyles = stylex.create({
 	},
 })
 
-// Conditions inside a pseudo-element compile, but StyleX's types don't take them yet, so these two
-// sit in their own group, typed as plain styles.
 const pseudo = stylex.create({
 	backdrop: {
 		"::backdrop": {
@@ -371,9 +368,9 @@ const pseudo = stylex.create({
 	},
 })
 /** The dimmed page behind the phone sheet. */
-export const sheetBackdrop = pseudo.backdrop as unknown as Style
+export const sheetBackdrop = pseudo.backdrop
 /** Today's dot under a day's number. */
-export const todayMark = pseudo.today as unknown as Style
+export const todayMark = pseudo.today
 
 /**
  * Anchors a popover to the field with `data-field-control` set to `field`. CSS anchor positioning
