@@ -233,6 +233,7 @@ describe("code sessions", () => {
 					pinned: 0,
 					base: null,
 					planning: 0,
+					ask_only: 0,
 					named_at: null,
 					place: null,
 					work: null,
@@ -926,7 +927,12 @@ describe("code sessions", () => {
 
 		it("names to a machine the archived sessions whose worktrees it still has, once they are over", () => {
 			const { code, machines } = withMachines()
-			const place = { _tag: "Worktree", path: "/w/m1", branch: "kira/m1", base: "0123456789abcdef" } as const
+			const place = {
+				_tag: "Worktree",
+				path: "/w/m1",
+				branch: "kira/m1",
+				base: "0123456789abcdef",
+			} as const
 			code.start(ON_MINI, ada(), "k1")
 			code.start({ ...ON_MINI, id: "m2", title: "In a folder" }, ada(), "k2")
 			code.placed("m1", "t7", ada(), "k3")

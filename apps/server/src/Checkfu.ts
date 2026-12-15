@@ -753,16 +753,17 @@ const proposePlanTool = {
  * host adds. It replaces the agent's whole list for the session, and is given back by `restoreTools`
  * once the plan is approved.
  */
-export const readOnlyTools = [
-	{
-		type: "agent_toolset",
-		default_config: { enabled: false },
-		configs: (["read", "ls", "find", "grep"] as const).map((name) => ({ name, enabled: true })),
-	},
-	planTool,
-	askTool,
-	proposePlanTool,
-] as const
+const readingToolset = {
+	type: "agent_toolset",
+	default_config: { enabled: false },
+	configs: (["read", "ls", "find", "grep"] as const).map((name) => ({ name, enabled: true })),
+} as const
+export const readOnlyTools = [readingToolset, planTool, askTool, proposePlanTool] as const
+/**
+ * What a session started to Ask may use, for the whole session: the same reading tools, and no plan to
+ * propose, since nothing is to be approved and nothing changes. Nothing gives it its other tools back.
+ */
+export const askOnlyTools = [readingToolset, planTool, askTool] as const
 /**
  * A coding session's agent that stops to ask its person before each command it runs and each
  * file it writes, edits, copies or deletes. Reading and searching go on without asking.
@@ -1406,6 +1407,8 @@ export const makeCheckfu = (
 			readonly plan?: boolean | undefined
 			/** Its project turned the browser on: it runs as the make of agent that has one. */
 			readonly browser?: boolean | undefined
+			/** Ask: the reading tools alone for the whole session, and the repository mounted read-only. */
+			readonly askOnly?: boolean | undefined
 		}) =>
 			Effect.gen(function* () {
 				const agent = yield* agentFor(options.model, options.asks, options.browser === true)
@@ -1427,7 +1430,11 @@ export const makeCheckfu = (
 								id: agent,
 								overrides: {
 									model: options.model,
-									...(options.plan === true ? { tools: readOnlyTools } : {}),
+									...(options.askOnly === true
+										? { tools: askOnlyTools }
+										: options.plan === true
+											? { tools: readOnlyTools }
+											: {}),
 								},
 							},
 							environment_id,
@@ -1446,6 +1453,7 @@ export const makeCheckfu = (
 															...(options.branch === undefined
 																? {}
 																: { checkout: { type: "branch", name: options.branch } }),
+															...(options.askOnly === true ? { access: "read_only" } : {}),
 														},
 													]),
 											...(options.files ?? []).map(({ file, path }) => ({

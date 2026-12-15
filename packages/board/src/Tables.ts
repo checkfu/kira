@@ -2325,5 +2325,9 @@ CREATE INDEX bot_conversation_runs_chat ON bot_conversation_runs (chat, state);
 	// 0 once approved, and for every session before this. It reads as a chip, not as a line of history.
 	`
 ALTER TABLE code_sessions ADD COLUMN planning INTEGER NOT NULL DEFAULT 0;
+`, // a session started to Ask (CODE-33): it reads and answers, on the reading tools for the whole session; 0 for every
+	// session before this and for one that does work
+	`
+ALTER TABLE code_sessions ADD COLUMN ask_only INTEGER NOT NULL DEFAULT 0;
 `,
 ]

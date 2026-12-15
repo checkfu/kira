@@ -213,6 +213,10 @@ const START_TIMEOUT = "45 seconds"
 /** The project's first issues the agent is told about. */
 const BRIEF_ISSUES = 200
 
+/** What a session started to Ask is told before anything else. */
+export const ASK_ONLY_BRIEF =
+	"You were asked a question about the code. You can only read and search the workspace, for the whole session: you have no shell and cannot write or change anything, and there is no branch or pull request to make. Read what you need and answer in words, saying which files you read.\n\n"
+
 /** What a session started to plan first is told before anything else. */
 export const PLAN_FIRST_BRIEF =
 	"You were started to plan first. You can only read and search the workspace until your person approves your plan: you have no shell and cannot write or change anything. Explore what you need, then call propose_plan with your plan in markdown (the steps you mean to take and why) and wait for the answer. If they ask for another plan, propose it the same way.\n\n"
@@ -233,7 +237,13 @@ const titleOf = (prompt: string) => {
  * its issues, and for a session with a repository where that is and which
  * branch is its own.
  */
-export const briefOf = (board: Board, project: string | null, session?: string): string => {
+export const briefOf = (
+	board: Board,
+	project: string | null,
+	session?: string,
+	/** a session that only answers: where the repository is, and no branch or pull request to make */
+	asking = false,
+): string => {
 	const found = project === null ? undefined : board.projects.get(project)
 	if (project === null || found === undefined) {
 		return ""
@@ -245,7 +255,10 @@ export const briefOf = (board: Board, project: string | null, session?: string):
 		.map((issue) => `- ${prefix}-${issue.number} ${issue.title} (${issue.status})`)
 	return [
 		`This session is for the project "${found.title}" in Kira, the team's tracker.`,
-		found.repo === null || session === undefined
+		found.repo !== null && asking
+			? `The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}, read only.`
+			: "",
+		found.repo === null || session === undefined || asking
 			? ""
 			: [
 					`The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}.`,
@@ -356,7 +369,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		const attempt = attemptOf(board, session.id)
 		// the project, then the issue it was started from, as the board stands now
 		const brief = [
-			briefOf(board, session.project, session.id),
+			briefOf(board, session.project, session.id, session.mode === "only_asks"),
 			session.issue === null
 				? ""
 				: (board.code.issueBrief(session.issue, session.owner)?.text ?? ""),
@@ -421,8 +434,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				// what its person gave it before it began, theirs alone, placed in its uploads
 				...(held.length === 0 ? {} : { files: held }),
 				// plan first, on every start of it (a retry too) until its person approves the plan
-				...(session.planning ? { plan: true } : {}),
-				text: `${session.planning ? PLAN_FIRST_BRIEF : ""}${
+				...(session.mode === "plans_first" ? { plan: true } : {}),
+				...(session.mode === "only_asks" ? { askOnly: true } : {}),
+				text: `${session.mode === "only_asks" ? ASK_ONLY_BRIEF : session.mode === "plans_first" ? PLAN_FIRST_BRIEF : ""}${
 					brief === "" && beginning === ""
 						? prompt
 						: `${[beginning, brief].filter((part) => part !== "").join("\n\n")}${BRIEF_END}${prompt}`

@@ -833,13 +833,13 @@ describe("Code's routes", () => {
 			() =>
 				Effect.gen(function* () {
 					const { board, sent, ask } = planning()
-					assert.isTrue(board.code.get(SESSION)?.planning)
+					assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 					assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
 					assert.deepStrictEqual(sent, [
 						"cf_1: tools back",
 						"cf_1: answer sevt_p (Approved. Go ahead: you may change files and run commands now.)",
 					])
-					assert.isFalse(board.code.get(SESSION)?.planning)
+					assert.notStrictEqual(board.code.get(SESSION)?.mode, "plans_first")
 				}),
 		)
 
@@ -848,14 +848,14 @@ describe("Code's routes", () => {
 				const { board, sent, ask } = planning()
 				assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "changes", note: " " }), 400)
 				assert.deepStrictEqual(sent, [])
-				assert.isTrue(board.code.get(SESSION)?.planning)
+				assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 				assert.strictEqual(
 					yield* ask(ADA, "POST", path, { decision: "changes", note: "Skip the tests" }),
 					204,
 				)
 				assert.strictEqual(sent[0], "cf_1: tools back")
 				assert.include(sent[1] ?? "", "Approved with these changes: Skip the tests.")
-				assert.isFalse(board.code.get(SESSION)?.planning)
+				assert.notStrictEqual(board.code.get(SESSION)?.mode, "plans_first")
 			}),
 		)
 
@@ -871,7 +871,7 @@ describe("Code's routes", () => {
 				assert.strictEqual(sent[0], "cf_1: tools limited")
 				assert.include(sent[1] ?? "", "Not this: Too big.")
 				assert.notInclude(sent.join("|"), "tools back")
-				assert.isTrue(board.code.get(SESSION)?.planning)
+				assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 			}),
 		)
 
@@ -882,14 +882,14 @@ describe("Code's routes", () => {
 					const { board, sent, tools, ask, waiting } = planning()
 					// the tools went back and planning ended, but the answer failed on the host
 					board.code.planApproved(SESSION, 10)
-					assert.isFalse(board.code.get(SESSION)?.planning)
+					assert.notStrictEqual(board.code.get(SESSION)?.mode, "plans_first")
 					assert.strictEqual(
 						yield* ask(ADA, "POST", path, { decision: "reject", note: "Wait" }),
 						204,
 					)
 					assert.strictEqual(sent[0], "cf_1: tools limited")
 					assert.include(sent[1] ?? "", "Not this: Wait.")
-					assert.isTrue(board.code.get(SESSION)?.planning)
+					assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 					// and one the host would not limit is not told anything
 					tools.takes = false
 					board.code.planApproved(SESSION, 11)
@@ -918,7 +918,7 @@ describe("Code's routes", () => {
 					const { board, sent, ask, waiting } = planning(false)
 					assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 502)
 					assert.deepStrictEqual(sent, [])
-					assert.isTrue(board.code.get(SESSION)?.planning)
+					assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 					assert.strictEqual(waiting.length, 1)
 				}),
 		)
@@ -929,7 +929,7 @@ describe("Code's routes", () => {
 				assert.strictEqual(yield* ask(BEN, "POST", path, { decision: "approve" }), 404)
 				assert.strictEqual(yield* ask(ADA, "POST", path, { allow: true }), 400)
 				assert.deepStrictEqual(sent, [])
-				assert.isTrue(board.code.get(SESSION)?.planning)
+				assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 			}),
 		)
 
@@ -943,15 +943,43 @@ describe("Code's routes", () => {
 					assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "looks good" }), 204)
 					assert.notInclude(sent.join("|"), "tools back")
 					assert.include(sent.join("|"), "Skipped: see the next message")
-					assert.isTrue(board.code.get(SESSION)?.planning)
+					assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 					// a wake after it rested: the same route, the same answer
 					board.code.stood(SESSION, "idle", 9)
 					assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "are you there" }), 204)
 					assert.notInclude(sent.join("|"), "tools back")
-					assert.isTrue(board.code.get(SESSION)?.planning)
+					assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 				}),
 		)
 	})
+
+	// CODE-33: a session that only answers has nothing to approve and is never given its tools
+	it.effect("refuses Approve for a session started to Ask, and never gives it its tools", () =>
+		Effect.gen(function* () {
+			const { board, sent, ask, waiting } = setUp()
+			board.code.host(
+				{ id: "code_ask", title: "Q", prompt: "How?", askOnly: true },
+				person(ADA, 4),
+				"k9",
+			)
+			board.code.attach("code_ask", "cf_2", person(ADA, 5), "k10")
+			board.code.stood("code_ask", "waiting", 6)
+			waiting.push({
+				id: "sevt_p",
+				tool: "propose_plan",
+				input: JSON.stringify({ plan: "1. Change things" }),
+			})
+			assert.strictEqual(
+				yield* ask(ADA, "POST", "/api/code/sessions/code_ask/asks/sevt_p", {
+					decision: "approve",
+				}),
+				409,
+			)
+			assert.notInclude(sent.join("|"), "tools back")
+			assert.strictEqual(board.code.get("code_ask")?.mode, "only_asks")
+			assert.notStrictEqual(board.code.get("code_ask")?.mode, "plans_first")
+		}),
+	)
 
 	it.effect("send to a run only once it has started", () =>
 		Effect.gen(function* () {

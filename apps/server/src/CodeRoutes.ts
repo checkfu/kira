@@ -758,6 +758,13 @@ export const makeCodeRoutes = (
 				// the host allows), then the board forgets it was planning, then the call is answered: a step that
 				// fails leaves the call open to approve again
 				const note = body.note?.trim() ?? ""
+				// a session that only answers has no plan to approve: nothing gives it its tools
+				if (session.mode === "only_asks") {
+					return yield* new Answered({
+						status: 409,
+						message: "This session only answers questions: it has no plan to approve.",
+					})
+				}
 				if (body.decision === undefined) {
 					return yield* new Answered({
 						status: 400,
@@ -777,7 +784,7 @@ export const makeCodeRoutes = (
 								}),
 						),
 					)
-					if (!session.planning) {
+					if (session.mode === "works") {
 						const at = yield* Clock.currentTimeMillis
 						yield* askBoard(() => board.code.planTurnedDown(id, at))
 					}
@@ -790,7 +797,7 @@ export const makeCodeRoutes = (
 					if (body.decision === "changes" && note === "") {
 						return yield* new Answered({ status: 400, message: "Say what to change." })
 					}
-					if (session.planning) {
+					if (session.mode === "plans_first") {
 						yield* checkfu.restoreTools(run).pipe(
 							Effect.mapError(
 								() =>
