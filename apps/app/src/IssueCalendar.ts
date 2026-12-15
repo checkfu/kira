@@ -79,6 +79,15 @@ const styles = stylex.create({
 		color: color.fg,
 	},
 	scroller: { overflow: "auto", flexGrow: 1, minHeight: 0 },
+	// the seven days need 52rem: on a phone Fri to Sun are off the screen, and this says so
+	swipe: {
+		display: { default: "none", "@container shell (max-width: 639px)": "block" },
+		margin: 0,
+		paddingBlockEnd: space.xs,
+		paddingInline: space.lg,
+		fontSize: font.xs,
+		color: color.muted,
+	},
 	grid: {
 		display: "grid",
 		gridTemplateColumns: "repeat(7, minmax(7.5rem, 1fr))",
@@ -185,6 +194,7 @@ const IssueCalendarShown = Html.component({
 					.on("click", IssueCalendarMessage.Moved({ by: 1 }))
 					.children(FrameIcon(h, "forward", 14)),
 			),
+			h.p.attrs(sx(styles.swipe)).children("Swipe sideways for the rest of the week."),
 			h.div.attrs(sx(styles.scroller)).children(
 				h.div
 					.attrs({ role: "grid", "aria-label": `Issues by due day, ${title}`, ...sx(styles.grid) })
