@@ -10,9 +10,16 @@ import { NOT_ON, PAGE_POLICY, sharedAt } from "../src/Share.ts"
 const DOOR = "https://kira-door-test.example.workers.dev"
 const SECRET = "0a".repeat(32)
 
+/** What the runtime hands a worker beside the request: here, only what the door uses of it. */
+interface Waits {
+	readonly waitUntil: (work: Promise<unknown>) => void
+	readonly passThroughOnException: () => void
+}
+const isContext = (value: Waits): value is Waits & ExecutionContext =>
+	typeof value.waitUntil === "function"
 const contextOf = (): ExecutionContext => {
 	const made = { waitUntil: () => undefined, passThroughOnException: () => undefined }
-	if (typeof made.waitUntil !== "function") {
+	if (!isContext(made)) {
 		throw new Error("unreachable")
 	}
 	return made

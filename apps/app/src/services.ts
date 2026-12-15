@@ -11,6 +11,7 @@ import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
 import { CatalogEntryOf, CatalogOf } from "./bots/ConnectApp.ts"
+import { ShareOf, TurnShareOff, TurnShareOn } from "./design/ShareSheet.ts"
 import {
 	AnswerPass,
 	GroupOf,
@@ -122,6 +123,10 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		SayToGroup.layer,
 		AnswerPass.layer,
 		PutAwayGroup.layer,
+		// a design's link anyone may open to look: whether it is on, and turning it on and off
+		ShareOf.layer,
+		TurnShareOn.layer,
+		TurnShareOff.layer,
 		// the apps a bot can be connected to: the agent service's own list, read through the server
 		CatalogOf.layer,
 		CatalogEntryOf.layer,

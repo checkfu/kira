@@ -49,14 +49,16 @@ describe("a file's menu", () => {
 	it("has Archive right after Rename in a design and in a whiteboard, whatever ways to save follow", async () => {
 		const design = await Effect.runPromise(rowsOf(menu("Design", "designs", 2)))
 		const board = await Effect.runPromise(rowsOf(menu("Board", "whiteboards", 4)))
-		assert.deepStrictEqual(design.slice(0, 4), [
+		// a design alone has a link to share: after Archive, before what it does with automations
+		assert.deepStrictEqual(design.slice(0, 5), [
 			"Rename",
 			"Archive",
+			"Share…",
 			"Run automation…",
 			"Automate…",
 		])
 		assert.deepStrictEqual(board.slice(0, 4), ["Rename", "Archive", "Run automation…", "Automate…"])
-		assert.deepStrictEqual(design.slice(4), ["Save as 0", "Save as 1"])
+		assert.deepStrictEqual(design.slice(5), ["Save as 0", "Save as 1"])
 		assert.deepStrictEqual(board.slice(4), ["Save as 0", "Save as 1", "Save as 2", "Save as 3"])
 	})
 })
