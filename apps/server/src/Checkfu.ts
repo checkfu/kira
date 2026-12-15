@@ -2563,14 +2563,17 @@ export const makeCheckfu = (
 									: {
 											type: "agent",
 											id: options.agent,
-											mcp_servers: [
-												{
-													type: "url",
-													name: DOOR_SERVER,
-													url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
-												},
-											],
-											tools: botTools,
+											// each is the whole list, in place of the agent's own
+											overrides: {
+												mcp_servers: [
+													{
+														type: "url",
+														name: DOOR_SERVER,
+														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
+													},
+												],
+												tools: botTools,
+											},
 										},
 							environment_id,
 							title: options.title,
