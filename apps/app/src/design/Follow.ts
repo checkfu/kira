@@ -1,6 +1,8 @@
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import { Schema } from "effect"
 import { Camera, clampZoom } from "../ui/uicontext/components/canvas/Camera.ts"
+import { pageShown } from "./Layers.ts"
+import type { Placed } from "./Layers.ts"
 import type { CanvasPoint, TabPoint } from "./DesignPageMessages.ts"
 
 // Following someone: the page shown and the part of it in view are theirs, and go where they go,
@@ -84,6 +86,26 @@ export const ledTo = (
 			zoom,
 		},
 	}
+}
+
+/**
+ * Whether whoever is followed is on a page this one has read and does not show: a page they have
+ * just added can be heard of before it is read here, and is gone to once it is.
+ */
+export const isBehind = (
+	model: {
+		readonly following?: Following | null | undefined
+		readonly page: string | null
+		readonly camera: Camera
+		readonly points: ReadonlyArray<Heard>
+		readonly view: Stage | null
+	},
+	pages: ReadonlyArray<Placed>,
+): boolean => {
+	const here = { page: pageShown(pages, model.page)?.id ?? null, camera: model.camera }
+	const person = followedNow(model.following, here)
+	const page = person === null ? undefined : ledTo(model.points, person, model.view)?.page
+	return page !== here.page && pages.some((each) => each.id === page)
 }
 
 /**
