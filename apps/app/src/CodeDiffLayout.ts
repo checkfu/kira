@@ -1,5 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Command, Mount } from "effect/ui"
+import { Kept } from "./Kept.ts"
+import type { KeptValue } from "./Kept.ts"
 
 // How a person reads a change: in one column, or the old text beside the new. Kept in this
 // browser, for every session opened in it.
@@ -16,33 +18,32 @@ export const DIFF_LAYOUTS: ReadonlyArray<{ readonly value: DiffLayout; readonly 
 	{ value: "split", label: "Split" },
 ]
 
-const KEY = "code-diff-layout"
+const LAYOUT: KeptValue<DiffLayout, DiffLayout> = {
+	key: "code-diff-layout",
+	where: "browser",
+	as: DiffLayout,
+	otherwise: FIRST_LAYOUT,
+}
 
 /** A kept word as a layout: the first one for anything else. */
 export const layoutNamed = (kept: string | null): DiffLayout =>
 	DIFF_LAYOUTS.find((each) => each.value === kept)?.value ?? FIRST_LAYOUT
 
-/** Reads what this person chose before. A browser that refuses storage: as at first. */
+/** Reads what this person chose before. */
 export const ReadDiffLayout = Mount.make("CodeDiffLayout.Read", {}, () =>
-	Effect.sync(() => {
-		try {
-			return layoutNamed(localStorage.getItem(KEY))
-		} catch {
-			return FIRST_LAYOUT
-		}
-	}),
+	Effect.flatMap(Effect.service(Kept), (store) => store.read(LAYOUT)),
 )
 
 /** Keeps it for the next change they read. */
-export const KeepDiffLayout = Command.make(
-	"code/KeepDiffLayout",
-	{ args: { layout: DiffLayout } },
-	({ layout }) =>
-		Effect.sync(() => {
-			try {
-				localStorage.setItem(KEY, layout)
-			} catch {
-				// private browsing: the choice holds on this page
-			}
-		}),
-)
+export class KeepDiffLayout extends Command.Service<KeepDiffLayout>()("code/KeepDiffLayout", {
+	args: { layout: DiffLayout },
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(Kept),
+			(store) =>
+				({ layout }) =>
+					store.keep(LAYOUT, layout),
+		),
+	)
+}

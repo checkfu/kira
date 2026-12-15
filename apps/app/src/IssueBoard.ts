@@ -2,7 +2,7 @@ import { IssueFilter, IssueOrder } from "@kira/board/Issues"
 import type { IssueListed } from "@kira/board/Issues"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
 	changeOf,
@@ -166,7 +166,7 @@ const cardOf = (
 	}
 }
 
-const IssueBoardShown = Html.component({
+export const IssueBoard = Html.component({
 	name: "IssueBoard",
 	reads: { now: nowSource },
 	props: Schema.Struct({
@@ -325,8 +325,5 @@ const IssueBoardShown = Html.component({
 		)
 	},
 })
-
-/** The board, with what keeps the cards an issue was opened among. */
-export const IssueBoard = IssueBoardShown.pipe(Component.provide(KeepWalk.layer))
 
 export const BOARD_COLUMNS: ReadonlyArray<Column> = COLUMNS
