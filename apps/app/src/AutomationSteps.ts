@@ -5,6 +5,7 @@ import { STEP_WORDS, stepsInOrder } from "@kira/board/AutomationOrder"
 import type { Way } from "@kira/board/AutomationOrder"
 import type { EventOn } from "@kira/board/AutomationEvents"
 import { startedWords } from "@kira/board/FieldWords"
+import { cellPath } from "@kira/board/RowEvents"
 import { isRecord } from "@kira/board/JsonValues"
 import { RECORD_VIEWS } from "@kira/board/Questions"
 import { comparisonsOf } from "@kira/board/RuleTests"
@@ -146,7 +147,7 @@ export const pathWords = (
 		const [field] = rest
 		return field === undefined
 			? "what started it"
-			: `the ${rest.length === 1 ? startedWords(on, field) : rest.join(" ")} of what started it`
+			: `the ${rest.length === 1 ? startedWords(on, field) : cellPath(on, rest).join(" ")} of what started it`
 	}
 	return FILLED_WHEN_IT_RUNS
 }
