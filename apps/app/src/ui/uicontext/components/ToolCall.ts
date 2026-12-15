@@ -6,7 +6,7 @@ import { formatCount } from "./domain/Format.ts"
 import { RunStatus } from "./domain/Run.ts"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
-import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
+import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 import { Citation } from "./Cite.ts"
 
 // K-TOOL-CALL: what an assistant's tools did, as calm one-line rows in its answer. A finished call

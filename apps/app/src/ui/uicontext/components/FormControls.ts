@@ -6,7 +6,7 @@ import type { Style } from "./Sx.ts"
 import { color, corner, density, font, motion, space, stroke, weight } from "./tokens.stylex.ts"
 import { FieldMessage } from "./FieldMessage.ts"
 import { touch } from "./Touch.ts"
-import { labels, localeSource } from "./Locale.ts"
+import { labels } from "./Locale.ts"
 import { formControlsLabels } from "./locale/en/formControls.ts"
 
 const { t } = labels(formControlsLabels)

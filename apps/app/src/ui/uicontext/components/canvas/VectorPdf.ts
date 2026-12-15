@@ -309,7 +309,7 @@ const dataPath = (d: string) =>
 					: `${fmt(a.x + (a.out?.x ?? 0))} ${fmt(a.y + (a.out?.y ?? 0))} ${fmt(b.x + (b.in?.x ?? 0))} ${fmt(b.y + (b.in?.y ?? 0))} ${fmt(b.x)} ${fmt(b.y)} c`
 			const runs = nodes.slice(1).map((b, i) => seg(nodes[i]!, b))
 			if (sub.closed && nodes.length > 1) {
-				runs.push(seg(nodes[nodes.length - 1]!, nodes[0]!), "h")
+				runs.push(seg(nodes.at(-1)!, nodes[0]!), "h")
 			}
 			return [`${fmt(nodes[0]!.x)} ${fmt(nodes[0]!.y)} m`, ...runs].join("\n")
 		})

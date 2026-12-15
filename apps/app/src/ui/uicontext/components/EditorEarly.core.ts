@@ -61,7 +61,7 @@ export const replayEarly = (
 			const moved = edit.blocks.find((b) => b.id === step.at!.block)
 			if (moved !== undefined) {
 				edit = {
-					...edit,
+					blocks: edit.blocks,
 					caret: {
 						block: moved.id,
 						offset: isTextBlock(moved) ? Math.min(step.at.offset, contentLength(moved.content)) : 0,

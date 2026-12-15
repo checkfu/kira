@@ -576,7 +576,7 @@ const numberKey = (property: Property): ((value: Value) => number) | undefined =
 			return (value) => rank(property, value)
 		case "number":
 		case "rating":
-			return (value) => Number(value)
+			return Number
 		case "date":
 			return (value) => new Date(String(value)).getTime()
 		case "checkbox":

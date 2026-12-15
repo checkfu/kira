@@ -22,7 +22,7 @@ import {
 	family,
 } from "./tokens.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
-import { labels, localeSource } from "./Locale.ts"
+import { labels } from "./Locale.ts"
 import { toastLabels } from "./locale/en/toast.ts"
 import { closeToast, offerOf, ToastActionOffer, variantOf } from "./Toast.core.ts"
 import type { ToastInput, ToastVariant } from "./Toast.core.ts"

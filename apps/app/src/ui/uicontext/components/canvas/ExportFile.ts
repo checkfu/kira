@@ -118,7 +118,7 @@ const pixelsOf = (data: ImageData | null): Effect.Effect<PdfImage | null, string
 			clear = true
 		}
 	}
-	return Effect.all([zlib(rgb), clear ? zlib(alpha) : Effect.succeed(undefined)]).pipe(
+	return Effect.all([zlib(rgb), clear ? zlib(alpha) : Effect.undefined]).pipe(
 		Effect.map(([r, a]) => ({ width: data.width, height: data.height, rgb: r, alpha: a })),
 	)
 }

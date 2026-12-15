@@ -153,10 +153,10 @@ export const maxDate = (a: IsoDate, b: IsoDate) => (a >= b ? a : b)
 
 /** The day, moved inside `min` and `max` when they're given. */
 export const clampDate = (iso: IsoDate, min?: IsoDate | null, max?: IsoDate | null): IsoDate => {
-	if (min != null && iso < min) {
+	if (min !== undefined && min !== null && iso < min) {
 		return min
 	}
-	if (max != null && iso > max) {
+	if (max !== undefined && max !== null && iso > max) {
 		return max
 	}
 	return iso
@@ -475,9 +475,7 @@ const weekdayOfWord = (word: string): number | null => {
 	if (w.length < 2) {
 		return null
 	}
-	const i = weekdayWords.findIndex(
-		(d) => w.startsWith(d) || (w.length >= 2 && d.startsWith(w) && w.length >= 3),
-	)
+	const i = weekdayWords.findIndex((d) => w.startsWith(d) || (w.length >= 3 && d.startsWith(w)))
 	return i === -1 ? null : i
 }
 
@@ -896,7 +894,7 @@ export const zoneCity = (zone: TimeZoneId) => {
 	const last = (parts.at(-1) ?? zone).replaceAll("_", " ")
 	const city = renamed[last] ?? last
 	// the continent says little ("America"); a state or country inside it says more ("Indiana", "Argentina")
-	const region = parts.length > 2 ? parts[parts.length - 2]!.replaceAll("_", " ") : ""
+	const region = parts.length > 2 ? parts.at(-2)!.replaceAll("_", " ") : ""
 	return { city, region }
 }
 

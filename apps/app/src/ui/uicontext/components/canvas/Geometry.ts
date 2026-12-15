@@ -217,7 +217,7 @@ export const inkPath = (points: ReadonlyArray<readonly [number, number]>) => {
 		const [x1, y1] = points[i + 1]!
 		d += ` Q${x0} ${y0} ${(x0 + x1) / 2} ${(y0 + y1) / 2}`
 	}
-	const [lx, ly] = points[points.length - 1]!
+	const [lx, ly] = points.at(-1)!
 	return `${d} L${lx} ${ly}`
 }
 
@@ -225,13 +225,13 @@ export const inkPath = (points: ReadonlyArray<readonly [number, number]>) => {
 export const thinPoints = (points: ReadonlyArray<readonly [number, number]>, min: number) => {
 	const kept: Array<readonly [number, number]> = []
 	for (const p of points) {
-		const last = kept[kept.length - 1]
+		const last = kept.at(-1)
 		if (last === undefined || Math.hypot(p[0] - last[0], p[1] - last[1]) >= min) {
 			kept.push(p)
 		}
 	}
-	const end = points[points.length - 1]
-	if (end !== undefined && kept[kept.length - 1] !== end) {
+	const end = points.at(-1)
+	if (end !== undefined && kept.at(-1) !== end) {
 		kept.push(end)
 	}
 	return kept
@@ -257,7 +257,7 @@ export const elbowPoints = (
 ): ReadonlyArray<Point> => {
 	const out: Array<Point> = [a]
 	const step = (p: Point) => {
-		const q = out[out.length - 1]!
+		const q = out.at(-1)!
 		if (Math.abs(q.x - p.x) > 0.5 && Math.abs(q.y - p.y) > 0.5) {
 			out.push(Math.abs(p.x - q.x) >= Math.abs(p.y - q.y) ? { x: p.x, y: q.y } : { x: q.x, y: p.y })
 		}

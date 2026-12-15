@@ -83,8 +83,8 @@ const linear = (c: number) => {
 	return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
 }
 const luminance = (hex: string) => {
-	const [r, g, b] = rgb(hex).map(linear) as unknown as [number, number, number]
-	return 0.2126 * r + 0.7152 * g + 0.0722 * b
+	const [r, g, b] = rgb(hex)
+	return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 }
 const ratio = (a: string, b: string) => {
 	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]

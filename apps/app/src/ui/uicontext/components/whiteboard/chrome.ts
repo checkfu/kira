@@ -10,7 +10,6 @@ import {
 	stroke,
 	weight,
 } from "../tokens.stylex.ts"
-import { visuallyHidden } from "../Sx.ts"
 
 // The board's floating chrome: islands that sit over the canvas in its corners, and the square icon
 // buttons inside them. Pressing scales a button down a touch; hover tints only on a mouse.

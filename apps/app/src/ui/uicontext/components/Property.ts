@@ -28,7 +28,7 @@ import {
 	Sort,
 	Value,
 } from "./domain/Record.ts"
-import { labels, localeOf, localeSource } from "./Locale.ts"
+import { labels, localeOf } from "./Locale.ts"
 import { propertyLabels } from "./locale/en/property.ts"
 import { shimmer } from "./Motion.ts"
 import { spinning } from "./Loop.ts"

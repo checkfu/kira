@@ -29,7 +29,7 @@ import { boxToScreen, gridSpacing, toScreen, toWorld, visibleBounds, zoomLabel }
 import type { Camera } from "./Camera.ts"
 import { ZoomControl } from "./Zoom.ts"
 import { canvasColor } from "./canvas.stylex.ts"
-import { boardCss, defaultInk, defaultSticky, inkOn, parseHex, toCss } from "./Color.ts"
+import { boardCss, defaultInk, defaultSticky, inkOn, toCss } from "./Color.ts"
 import { box, boxFromPoints, center, inkPath, intersects, round, union } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
 import { cornersOnScreen, handlePoints, turnPoint, shapesIn } from "./Hit.ts"
@@ -334,7 +334,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					const pressureOf = (event: PointerEvent) =>
 						event.pointerType === "pen" && event.pressure > 0 ? { pressure: event.pressure } : {}
 					const ui = (event: Event) =>
-						(event.target as Element | null)?.closest?.("[data-canvas-ui]") != null
+						((event.target as Element | null)?.closest?.("[data-canvas-ui]") ?? null) !== null
 					let pressed: number | null = null
 					// what is pressing: a palm resting while the pen draws is no finger of its own
 					let pressedBy = ""
@@ -517,7 +517,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							e.pointerType === "touch"
 								? touchedHandle({ x: e.clientX, y: e.clientY }, under, handlesOnScreen())
 								: under
-						const label = (e.target as Element | null)?.closest?.("[data-label]") != null
+						const label = ((e.target as Element | null)?.closest?.("[data-label]") ?? null) !== null
 						// pointer events carry no click count: a press near the last one, soon after, counts up
 						const near =
 							Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < 6 &&
@@ -609,7 +609,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					}
 					const wheel = { dx: 0, dy: 0, zoom: false, at: { x: 0, y: 0 } }
 					const onWheel = (e: WheelEvent) => {
-						if (ui(e) && (e.target as Element).closest("[data-canvas-scroll]") != null) {
+						if (ui(e) && ((e.target as Element).closest("[data-canvas-scroll]") ?? null) !== null) {
 							return
 						}
 						e.preventDefault()
@@ -2203,7 +2203,7 @@ const PenPreview = (
 			...(n.out && { out: scale(n.out)! }),
 		}
 	})
-	const last = screen[screen.length - 1]
+	const last = screen.at(-1)
 	const to = pointer === null ? null : toScreen(camera, pointer)
 	const square = (key: string, x: number, y: number, size: number) =>
 		h.rect.key(key).attrs({

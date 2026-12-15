@@ -7,11 +7,17 @@ import type { CanvasChange, SceneIndex, Shape } from "./Scene.ts"
 
 export type SpacingHandle = "gap" | "pad-top" | "pad-right" | "pad-bottom" | "pad-left"
 
-const handles: ReadonlyArray<string> = ["gap", "pad-top", "pad-right", "pad-bottom", "pad-left"]
+const handles: ReadonlySet<string> = new Set([
+	"gap",
+	"pad-top",
+	"pad-right",
+	"pad-bottom",
+	"pad-left",
+])
 
 /** Whether a pressed handle's name is a spacing handle. */
 export const isSpacingHandle = (name: string | null): name is SpacingHandle =>
-	name !== null && handles.includes(name)
+	name !== null && handles.has(name)
 
 /** The world areas of a frame's spacing: one per gap between visible children, and one per padding. */
 export const spacingZones = (

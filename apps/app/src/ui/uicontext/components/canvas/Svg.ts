@@ -60,7 +60,7 @@ export const parseTree = (text: string): SvgNode | null => {
 	for (const m of clean.matchAll(
 		/<(\/?)([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/gu,
 	)) {
-		const top = stack[stack.length - 1]!
+		const top = stack.at(-1)!
 		if (m[5] !== undefined) {
 			top.text += decode(m[5])
 			continue
@@ -98,6 +98,7 @@ const len = (s: string | undefined, of: number, fallback = 0) =>
 
 export type Matrix = readonly [number, number, number, number, number, number]
 const identity: Matrix = [1, 0, 0, 1, 0, 0]
+const isMatrix = (v: ReadonlyArray<number>): v is Matrix => v.length === 6
 const times = (m: Matrix, n: Matrix): Matrix => [
 	m[0] * n[0] + m[2] * n[1],
 	m[1] * n[0] + m[3] * n[1],
@@ -126,8 +127,8 @@ export const transformOf = (s: string | undefined): Matrix => {
 		const rad = ((v[0] ?? 0) * Math.PI) / 180
 		switch (t[1]!.toLowerCase()) {
 			case "matrix":
-				if (v.length === 6) {
-					m = times(m, v as unknown as Matrix)
+				if (isMatrix(v)) {
+					m = times(m, v)
 				}
 				break
 			case "translate":
@@ -291,7 +292,7 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 		if (sub === null) {
 			start(x, y)
 		}
-		const last = sub!.nodes[sub!.nodes.length - 1]!
+		const last = sub!.nodes.at(-1)!
 		last.out = { x: c1x - last.x, y: c1y - last.y }
 		sub!.nodes.push({ x: px, y: py, in: { x: c2x - px, y: c2y - py } })
 	}
@@ -306,7 +307,7 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 				const s: Sub = sub
 				s.closed = true
 				const first = s.nodes[0]!,
-					last = s.nodes[s.nodes.length - 1]!
+					last = s.nodes.at(-1)!
 				if (
 					s.nodes.length > 1 &&
 					Math.abs(first.x - last.x) < 1e-6 &&

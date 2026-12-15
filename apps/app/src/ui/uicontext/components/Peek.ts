@@ -17,7 +17,7 @@ import {
 	typography,
 } from "./tokens.stylex.ts"
 import { CellMarks, isEmpty, readValue, ValueView } from "./Property.ts"
-import { labels, localeOf, localeSource } from "./Locale.ts"
+import { labels, localeOf } from "./Locale.ts"
 import { peekLabels } from "./locale/en/peek.ts"
 
 const { t } = labels(peekLabels)

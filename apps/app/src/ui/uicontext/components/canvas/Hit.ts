@@ -332,13 +332,13 @@ export const pickTarget = (
 			return null
 		}
 	}
-	const root = chain[chain.length - 1]!
+	const root = chain.at(-1)!
 	if (isBoard(root)) {
 		if (chain.length > 1) {
-			const child = chain[chain.length - 2]!
+			const child = chain.at(-2)!
 			// a component set is a board whose components are boards of their own
 			if (root.componentSet === true && chain.length > 2) {
-				return chain[chain.length - 3]!.id
+				return chain.at(-3)!.id
 			}
 			return child.id
 		}

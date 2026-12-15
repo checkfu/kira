@@ -3,7 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema, Stream } from "effect"
 import { sx } from "./Sx.ts"
-import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
+import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 import type { ButtonBuilder } from "./Reactions.ts"
 
 // Emoji: the set a team picks from, by name, and a picker with a search field and categories. The

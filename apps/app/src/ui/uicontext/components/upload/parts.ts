@@ -8,7 +8,7 @@ import type { Style } from "../Sx.ts"
 import { color, corner, font, leading, motion, space, density, stroke } from "../tokens.stylex.ts"
 import { ShowThumbnail } from "./Receive.ts"
 import { iconStroke } from "../IconStroke.ts"
-import { countLabel, labels, localeSource } from "../Locale.ts"
+import { countLabel, labels } from "../Locale.ts"
 import { partsLabels } from "../locale/en/parts.ts"
 import { uploadLabels } from "../locale/en/upload.ts"
 

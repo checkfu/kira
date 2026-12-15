@@ -634,7 +634,7 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 				if (tops[i] === null) {
 					runs.push([])
 				} else {
-					runs[runs.length - 1]?.push(i)
+					runs.at(-1)?.push(i)
 				}
 			}
 			area = runs

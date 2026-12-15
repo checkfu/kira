@@ -124,11 +124,11 @@ export const textOn = (background: string): string =>
 
 const surfaces = ["app", "panel", "raised", "overlay", "hover", "selected"] as const
 
-const touchRoles: ReadonlyArray<string> = ["control", "field", "menuRow", "navRow", "row"]
+const touchRoles: ReadonlySet<string> = new Set(["control", "field", "menuRow", "navRow", "row"])
 
 /** A value that keeps a media query's rule once it's written inline: the touch target, less motion. */
 const ruled = (group: string, key: string, value: string) => {
-	if (group === "density" && touchRoles.includes(key)) {
+	if (group === "density" && touchRoles.has(key)) {
 		return `max(${value}, ${reach.touch})`
 	}
 	if (group !== "motion") {

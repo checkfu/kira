@@ -51,7 +51,7 @@ export {
 	shownRows,
 	SnoozeChoice,
 } from "./Inbox.core.ts"
-import { labels, localeOf, localeSource, timeZoneOf } from "./Locale.ts"
+import { labels, localeOf, timeZoneOf } from "./Locale.ts"
 import { pageKeys } from "./PageKeys.ts"
 import { inboxLabels } from "./locale/en/inbox.ts"
 
@@ -168,7 +168,7 @@ const InboxAgent = Agent.contract({
 		},
 		ClickedUndo: {
 			description: "Take back the last change, as the notice that offered it says",
-			enabled: (_model, props) => props.undo != null,
+			enabled: (_model, props) => props.undo !== undefined && props.undo !== null,
 		},
 		ClickedItemAction: {
 			description:
@@ -196,9 +196,6 @@ const InboxAgent = Agent.contract({
 		},
 	},
 })
-
-// a phone-width inbox: the time shrinks to "33m ago" so the title keeps the width
-const narrow = "@container (max-width: 479px)"
 
 const styles = stylex.create({
 	root: {

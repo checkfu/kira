@@ -1104,7 +1104,7 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 					return m
 				}
 				// the one after the open step, so pressing again walks through them all
-				const at = p.selected == null ? -1 : all.indexOf(p.selected)
+				const at = p.selected === undefined || p.selected === null ? -1 : all.indexOf(p.selected)
 				const next = all[(at + 1) % all.length]!
 				// a problem inside a folded path unfolds it
 				const inside = (id: string) => {

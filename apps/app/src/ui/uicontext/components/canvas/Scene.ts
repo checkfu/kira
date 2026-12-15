@@ -604,7 +604,7 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 							const restIndex = indexScene(rest)
 							const lastSibling = rest[after]!
 							const tail = descendantsOf(restIndex, lastSibling.id)
-							const lastId = tail.length === 0 ? lastSibling.id : tail[tail.length - 1]!.id
+							const lastId = tail.length === 0 ? lastSibling.id : tail.at(-1)!.id
 							return rest.findIndex((s) => s.id === lastId) + 1
 						})()
 			return [...rest.slice(0, end), ...moved, ...rest.slice(end)]
@@ -1036,7 +1036,7 @@ export const distributeChanges = (
 	const size = (b: Box) => (axis === "x" ? b.w : b.h)
 	const sorted = [...items].sort((a, b) => pos(a.b) - pos(b.b))
 	const first = sorted[0]!.b,
-		last = sorted[sorted.length - 1]!.b
+		last = sorted.at(-1)!.b
 	const span = pos(last) + size(last) - pos(first)
 	const gap = (span - sorted.reduce((sum, i) => sum + size(i.b), 0)) / (sorted.length - 1)
 	let cursor = pos(first)

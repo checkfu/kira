@@ -286,7 +286,14 @@ const same = (a: Json | undefined, b: Json | undefined): boolean => {
 	if (a === b) {
 		return true
 	}
-	if (a == null || b == null || typeof a !== "object" || typeof b !== "object") {
+	if (
+		a === undefined ||
+		a === null ||
+		b === undefined ||
+		b === null ||
+		typeof a !== "object" ||
+		typeof b !== "object"
+	) {
 		return false
 	}
 	if (Array.isArray(a) || Array.isArray(b)) {

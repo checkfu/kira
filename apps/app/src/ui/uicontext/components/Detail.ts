@@ -1071,7 +1071,9 @@ export const Detail = /* @__PURE__ */ Html.component({
 									liveRegion.quiet,
 									styles.banner,
 									styles.lead,
-									props.banner != null && bannerTone[props.banner.tone],
+									props.banner !== undefined &&
+										props.banner !== null &&
+										bannerTone[props.banner.tone],
 								),
 							})
 							.children(

@@ -2,7 +2,7 @@ import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui"
 import { canDictate, hear, saidAfter, withSaid } from "./Dictation.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Queue, Schema, Stream } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { Actor } from "./domain/Actor.ts"
 import { Outcome, refusalOf } from "./domain/Outcome.ts"
@@ -1305,7 +1305,7 @@ const ComposerShown = Html.component({
 			: $.set(model).run(restored($.props.draftKey))
 	},
 	onPropsChange: (props, previous) =>
-		props.given != null && props.given.id !== previous.given?.id
+		props.given !== undefined && props.given !== null && props.given.id !== previous.given?.id
 			? ComposerMessage.GaveWords({ text: props.given.text })
 			: props.draftKey !== previous.draftKey && props.draftKey !== undefined
 				? ComposerMessage.ChangedDraftKey()
@@ -1315,7 +1315,8 @@ const ComposerShown = Html.component({
 		const send = $.model.submission?.send
 		return [
 			ComposerAgent($),
-			outcome != null &&
+			outcome !== undefined &&
+				outcome !== null &&
 				outcome._tag !== "Pending" &&
 				send?._tag === "Sending" &&
 				outcome.request === send.request &&
@@ -1919,7 +1920,8 @@ const ComposerShown = Html.component({
 							{ preventDefault: true },
 						),
 				),
-			refusal != null &&
+			refusal !== undefined &&
+				refusal !== null &&
 				h.p
 					.key("refusal")
 					.attrs({ role: "alert", ...sx(styles.refusal) })

@@ -17,7 +17,7 @@ import {
 import type { ChartFormat, StatChange } from "./Data.ts"
 import { formatDelta, formatShort, formatValue } from "./Format.ts"
 import { Sparkline } from "./Sparkline.ts"
-import { labels, localeOf, localeSource } from "../Locale.ts"
+import { labels, localeOf } from "../Locale.ts"
 import { statLabels } from "../locale/en/stat.ts"
 
 const { t } = labels(statLabels)

@@ -1028,22 +1028,24 @@ const allRows = (props: DiffProps, model: DiffModel, split: boolean): ReadonlyAr
 			rows.push(...lineRows(hidden, false, `gap${gap}`, split))
 			return
 		}
-		rows.push(...lineRows(hidden.slice(0, start), false, `gap${gap}s`, split))
-		rows.push({
-			_tag: "Fold",
-			key: `fold:${gap}`,
-			gap,
-			hidden: hidden.length - start - end,
-			// before the first change there's only a change below; after the last, only one above
-			up: !last,
-			down: !first,
-			next:
-				numberOf(hidden[hidden.length - end]) ??
-				numberOf(lines[(lineIndex.get(hidden.at(-1)!) ?? 0) + 1]),
-			previous:
-				numberOf(hidden[start - 1]) ?? numberOf(lines[(lineIndex.get(hidden[0]!) ?? 0) - 1]),
-		})
-		rows.push(...lineRows(hidden.slice(hidden.length - end), false, `gap${gap}e`, split))
+		rows.push(
+			...lineRows(hidden.slice(0, start), false, `gap${gap}s`, split),
+			{
+				_tag: "Fold",
+				key: `fold:${gap}`,
+				gap,
+				hidden: hidden.length - start - end,
+				// before the first change there's only a change below; after the last, only one above
+				up: !last,
+				down: !first,
+				next:
+					numberOf(hidden[hidden.length - end]) ??
+					numberOf(lines[(lineIndex.get(hidden.at(-1)!) ?? 0) + 1]),
+				previous:
+					numberOf(hidden[start - 1]) ?? numberOf(lines[(lineIndex.get(hidden[0]!) ?? 0) - 1]),
+			},
+			...lineRows(hidden.slice(hidden.length - end), false, `gap${gap}e`, split),
+		)
 	}
 	let cursor = 0
 	all.forEach((hunk, n) => {

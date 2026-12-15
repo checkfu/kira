@@ -177,7 +177,7 @@ export type Block = typeof Block.Type
 
 /** The colors a block can take: the choice palette records use. */
 export const BlockColor = OptionTone
-export type BlockColor = typeof OptionTone.Type
+export type BlockColor = OptionTone
 
 export { Point, Range } from "./domain/TextRange.ts"
 

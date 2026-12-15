@@ -68,7 +68,7 @@ const parseHtml = (html: string): Node => {
 	const tags = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gu
 	let at = 0
 	for (let m = tags.exec(clean); m !== null; m = tags.exec(clean)) {
-		const top = stack[stack.length - 1]!
+		const top = stack.at(-1)!
 		if (m.index > at) {
 			top.children.push({
 				tag: "#text",
@@ -106,7 +106,7 @@ const parseHtml = (html: string): Node => {
 		}
 	}
 	if (at < clean.length) {
-		stack[stack.length - 1]!.children.push({
+		stack.at(-1)!.children.push({
 			tag: "#text",
 			attrs: {},
 			children: [],
@@ -420,12 +420,12 @@ export const htmlToShapes = (
 				kept[k] = parent[k]
 			}
 		}
-		const classes = (node.attrs["class"] ?? "").split(/\s+/u).filter((c) => c !== "")
+		const classes = new Set((node.attrs["class"] ?? "").split(/\s+/u))
 		const matched = rules
 			.filter(
 				(r) =>
 					(r.tag === undefined || r.tag === node.tag) &&
-					r.classes.every((c) => classes.includes(c)) &&
+					r.classes.every((c) => classes.has(c)) &&
 					(r.id === undefined || r.id === node.attrs["id"]) &&
 					(r.tag !== undefined || r.classes.length > 0 || r.id !== undefined),
 			)
@@ -549,17 +549,13 @@ export const htmlToShapes = (
 		const fills = paint(`${prefix}-${n + 1}-f`, st["background-color"])
 		const borderW = px(st["border-width"], 0) ?? 0
 		const strokes = borderW > 0 ? paint(`${prefix}-${n + 1}-s`, st["border-color"]) : []
+		const [top, right, bottom, left] = sides(st["padding"], width)
 		const padding = [
-			px(st["padding-top"], width, size),
-			px(st["padding-right"], width, size),
-			px(st["padding-bottom"], width, size),
-			px(st["padding-left"], width, size),
-		].map((p, i) => p ?? sides(st["padding"], width)[i]!) as unknown as readonly [
-			number,
-			number,
-			number,
-			number,
-		]
+			px(st["padding-top"], width, size) ?? top,
+			px(st["padding-right"], width, size) ?? right,
+			px(st["padding-bottom"], width, size) ?? bottom,
+			px(st["padding-left"], width, size) ?? left,
+		] as const
 		const radius = px(st["border-radius"]?.split(/\s+/u)[0], 0, size)
 		const effects = shadows(`${prefix}-${n + 1}`, st["box-shadow"])
 		const boxed =
@@ -632,11 +628,11 @@ export const htmlToShapes = (
 									),
 								)),
 				),
-				padding: padding.map((p) => Math.round(p + borderW)) as unknown as readonly [
-					number,
-					number,
-					number,
-					number,
+				padding: [
+					Math.round(padding[0] + borderW),
+					Math.round(padding[1] + borderW),
+					Math.round(padding[2] + borderW),
+					Math.round(padding[3] + borderW),
 				],
 				alignX: row
 					? along(justify)

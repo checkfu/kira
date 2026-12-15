@@ -232,7 +232,7 @@ const writer = () => {
 		const view = new DataView(new ArrayBuffer(4))
 		view.setFloat32(0, x)
 		let bits = view.getInt32(0)
-		if ((bits & 0x7f_80_00_00) === 0 && x !== x) {
+		if ((bits & 0x7f_80_00_00) === 0 && Number.isNaN(x)) {
 			bits = 0
 		}
 		bits = (bits >>> 23) | (bits << 9)

@@ -247,7 +247,8 @@ const fromField = (css: CssColor, field: string, text: string): CssColor | null 
 	if (field === "a") {
 		return { ...css, alpha: within(0, 100) / 100 }
 	}
-	const at = FIELDS.findIndex((each) => each === field)
+	const names: ReadonlyArray<string> = FIELDS
+	const at = names.indexOf(field)
 	if (at === -1 || css.notation === "hex") {
 		return null
 	}
