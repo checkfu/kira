@@ -45,6 +45,7 @@ import { IssuePage } from "./IssuePage.ts"
 import { KeysSheet } from "./KeysSheet.ts"
 import { CodeKeys } from "./CodeKeys.ts"
 import { BotKeys } from "./bots/BotKeys.ts"
+import { BotsNeedYou } from "./bots/NeedYou.ts"
 import { AutomationsOnRecord } from "./AutomationsOnRecord.ts"
 import { RepeatDialog } from "./RepeatDialog.ts"
 import { recordOfRoute } from "./AutomationsOnAsked.ts"
@@ -799,6 +800,8 @@ export const app = createApp({
 														to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
 														// the inbox's dot sits on its button's corner
 														to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
+														// and how many bots wait on the reader, on Bots'
+														to.id === "bots" && BotsNeedYou(h, { key: "bots-need-you" }),
 													),
 											),
 											h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),

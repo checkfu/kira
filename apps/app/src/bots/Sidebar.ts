@@ -29,7 +29,8 @@ import { botDoing, CHATS_SPEAKING, doingWords } from "./Doing.ts"
 import type { BotDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
 
-// The Bots sidebar: a way to make a bot, then your bots, then the bots teammates share with you. Each bot is a row with its face, its name
+// The Bots sidebar: a way to make a bot, then the bots that need you, those at work, the rest of
+// yours, and the rest teammates share with you. Each bot is a row with its face, its name
 // and what it last did; a plus beside it starts a session with it. The bot that is open shows the
 // sessions you have had with it under its name. At the foot, the pages about every bot in the
 // workspace: what they changed, which are connected, and, folded under Operator, what was refused.
@@ -94,6 +95,21 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	needs: { color: color.warning },
+	// under the bot's name, past its face
+	asking: {
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		marginInlineStart: 36,
+		paddingInline: 6,
+		paddingBlock: 4,
+		borderRadius: 6,
+		fontSize: font.meta,
+		color: color.fg,
+		textDecoration: { default: "none", ":hover": "underline" },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
 	bad: { color: color.danger },
 	age: {
 		flexShrink: 0,
@@ -189,6 +205,42 @@ export const botsListed = (
 		}
 	})
 
+/** A bot in the sidebar, by the name it is listed under. */
+export interface BotNamed {
+	readonly listed: BotListed
+	readonly title: string
+}
+
+/**
+ * The sidebar's groups, in the order a person deals with them: the bots that wait on them, then
+ * those at work, whoever's each is; then the rest of their own, and of those shared with them. A
+ * bot is in one group, by the state its face shows. One's own at rest have no name over them while
+ * no bot needs anyone or works.
+ */
+export const botGroups = (
+	yours: ReadonlyArray<BotNamed>,
+	shared: ReadonlyArray<BotNamed>,
+): ReadonlyArray<{ readonly name: string | null; readonly bots: ReadonlyArray<BotNamed> }> => {
+	const is = (tag: BotDoing["_tag"]) => (each: BotNamed) => each.listed.doing._tag === tag
+	const rest = (each: BotNamed) => !is("NeedsYou")(each) && !is("Working")(each)
+	const all = [...yours, ...shared]
+	const needs = all.filter(is("NeedsYou"))
+	const working = all.filter(is("Working"))
+	return [
+		{ name: "Needs you", bots: needs },
+		{ name: "Working", bots: working },
+		{ name: needs.length + working.length === 0 ? null : "Idle", bots: yours.filter(rest) },
+		{ name: "Shared with you", bots: shared.filter(rest) },
+	].filter((group) => group.bots.length > 0)
+}
+
+/** A session that waits on its person, other than the conversation the bot's row opens. */
+export const askingElsewhere = ({ sessions, doing }: BotListed): BotChat | undefined =>
+	doing._tag === "NeedsYou" &&
+	!sessions.some((chat) => chat.main === true && chatLifeOf(chat)._tag === "Waiting")
+		? sessions.find((chat) => chatLifeOf(chat)._tag === "Waiting")
+		: undefined
+
 const BotsSidebarMessage = UiSchema.TaggedEnum({
 	/** Operator's name pressed: its pages shown, or folded away */
 	ToggledOperator: {},
@@ -241,7 +293,9 @@ export const BotsSidebar = Html.component({
 		 * A bot's row, named as given: it opens the person's conversation with it, once there is one,
 		 * and its page, where the first message makes it, until then.
 		 */
-		const row = ({ bot, sessions, preview, tone, doing, at }: BotListed, title: string) => {
+		const row = (listed: BotListed, title: string) => {
+			const { bot, sessions, preview, tone, doing, at } = listed
+			const asking = askingElsewhere(listed)
 			const conversation = sessions.find((chat) => chat.main === true)
 			const current =
 				h.props.bot === bot.id || (conversation !== undefined && h.props.chat === conversation.id)
@@ -278,8 +332,26 @@ export const BotsSidebar = Html.component({
 										.children(preview),
 								),
 						),
+					// the row opens the conversation; what waits may be another session, a task's say
+					asking !== undefined &&
+						h.a
+							.attrs({
+								href: botChatHref(asking.id),
+								"aria-current": h.props.chat === asking.id ? "page" : undefined,
+								...sx(styles.asking, h.props.chat === asking.id && sidebar.current),
+							})
+							.children(asking.title || "The session that waits"),
 				)
 		}
+		const groups = botGroups(
+			botsListed(bots, chats, now).map((listed) => ({ listed, title: listed.bot.name })),
+			// a teammate's bot is theirs to change: here to chat with, named as whose it is ("Ben's
+			// Rex"), so it is not read as one of the reader's own of the same name
+			botsListed(shared, chats, now).map((listed) => ({
+				listed,
+				title: `${people.find((one) => one.email === listed.bot.owner)?.name ?? "A teammate"}'s ${listed.bot.name}`,
+			})),
+		)
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Bots"),
 			sidebarLink(h, {
@@ -290,23 +362,15 @@ export const BotsSidebar = Html.component({
 				label: "Your bots",
 			}),
 			h.nav.attrs({ "aria-label": "Your bots", ...sx(styles.scroll) }).children(
-				h.ul
-					.attrs(sx(styles.list))
-					.children(botsListed(bots, chats, now).map((listed) => row(listed, listed.bot.name))),
-				// a teammate's bot is theirs to change: here to chat with, named as whose it is ("Ben's
-				// Rex"), so it is not read as one of the reader's own of the same name
-				shared.length > 0 && h.h3.attrs(sx(sidebar.groupName)).children("Shared with you"),
-				shared.length > 0 &&
+				groups.flatMap(({ name, bots: these }) => [
+					...(name === null
+						? []
+						: [h.h3.key(`:${name}`).attrs(sx(sidebar.groupName)).children(name)]),
 					h.ul
-						.attrs({ "aria-label": "Shared with you", ...sx(styles.list) })
-						.children(
-							botsListed(shared, chats, now).map((listed) =>
-								row(
-									listed,
-									`${people.find((one) => one.email === listed.bot.owner)?.name ?? "A teammate"}'s ${listed.bot.name}`,
-								),
-							),
-						),
+						.key(`:list:${name ?? ""}`)
+						.attrs({ ...(name === null ? {} : { "aria-label": name }), ...sx(styles.list) })
+						.children(these.map(({ listed, title }) => row(listed, title))),
+				]),
 			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
 				sidebarLink(h, {
