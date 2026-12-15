@@ -354,6 +354,13 @@ describe("the issue list", () => {
 			// a status no list has is dropped, not an error
 			yield* page.expect(Locator.text("Still to do")).toExist()
 			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
+			// what is chosen is a row of chips of its own, a chip to a field: what it filters, what it keeps
+			// and its remove, as one chip (KIR-258)
+			const chips = HtmlLocator.role("group", { name: "Filters" })
+			yield* page.expect(Locator.inside(chips, Locator.text("Status is"))).toExist()
+			yield* page.expect(Locator.inside(chips, Locator.text("Todo"))).toExist()
+			yield* page.expect(Locator.inside(chips, Locator.text("Priority is"))).toExist()
+			yield* page.expect(Locator.inside(chips, Locator.text("Urgent"))).toExist()
 			// taking a filter off puts what is left in the address, in place of what was there
 			yield* page.click(HtmlLocator.role("button", { name: "Remove the status filter" }))
 			yield* TestHost.settle
@@ -362,6 +369,8 @@ describe("the issue list", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Remove the priority filter" }))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Done and gone")).toExist()
+			// with nothing chosen there is no row
+			yield* page.expect(chips).toBeAbsent()
 			const cleared = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual([cleared._tag, cleared.search], ["Issues", {}])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
