@@ -83,9 +83,6 @@ const listed = (name: string) =>
 		HtmlLocator.role("link", { name }),
 	)
 
-const tables = (name: string) =>
-	Locator.inside(HtmlLocator.role("region", { name: "Tables" }), HtmlLocator.role("link", { name }))
-
 describe("archived docs in Docs' sidebar", () => {
 	it("lists an archived doc under Archived, and Restore brings it back to the list", async () => {
 		const { board, layer } = world((made) => {
@@ -116,7 +113,7 @@ describe("archived docs in Docs' sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("lists an archived table there too, and its page's Restore brings it back to Tables", async () => {
+	it("lists an archived table there too, and its page's Restore brings it back to the list", async () => {
 		const { board, layer } = world((made) => {
 			made.tables.create({ id: "t1", title: "Vendors" }, person(BEA, 2), "k1")
 			made.tables.create({ id: "t2", title: "Budget" }, person(BEA, 3), "k2")
@@ -125,8 +122,8 @@ describe("archived docs in Docs' sidebar", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TableShelf, {})
 			yield* TestHost.settle
-			yield* page.expect(tables("Budget")).toExist()
-			yield* page.expect(tables("Vendors")).toBeAbsent()
+			yield* page.expect(listed("Budget")).toExist()
+			yield* page.expect(listed("Vendors")).toBeAbsent()
 			yield* page.click(toggle)
 			yield* page.expect(shelved("Vendors")).toHaveAttribute("href", "/table/t1")
 			yield* page.expect(shelved("Budget")).toBeAbsent()
@@ -134,7 +131,7 @@ describe("archived docs in Docs' sidebar", () => {
 			yield* TestHost.settle
 			assert.isFalse(board.tables.get("t1")?.archived)
 			yield* page.expect(shelf).toBeAbsent()
-			yield* page.expect(tables("Vendors")).toExist()
+			yield* page.expect(listed("Vendors")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

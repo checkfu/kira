@@ -245,6 +245,9 @@ const TEXT_ICONS = {
 	pulse: "M2 8h3l1.5-3.5 3 7L11 8h3",
 	person: "M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM3 13.5a5 5 0 0 1 10 0",
 	inbox: "M2.5 9 4 3.5h8L13.5 9v3.5h-11zM2.5 9h3l1 1.5h3l1-1.5h3",
+	// what a list of files holds
+	doc: "M4 2.5h5l3 3v8H4zM9 2.5v3h3",
+	table: "M2.5 3.5h11v9h-11zM2.5 6.5h11M6.5 3.5v9",
 } as const
 
 /** A line icon; with a tint, in a small tile of its color. */
