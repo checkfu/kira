@@ -12,18 +12,22 @@ const channel = (v: number) => {
 
 const luminance = (hex: string) => {
 	const n = Number.parseInt(hex.slice(1), 16)
-	return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255)
+	return (
+		0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255)
+	)
 }
 
 /** The WCAG contrast ratio of two six-digit hex colors, from 1 to 21. */
 export const contrastRatio = (a: string, b: string): number => {
-	if (!HEX.test(a) || !HEX.test(b)) throw new Error(`contrastRatio takes six-digit hex colors, not ${a} and ${b}.`)
+	if (!HEX.test(a) || !HEX.test(b))
+		throw new Error(`contrastRatio takes six-digit hex colors, not ${a} and ${b}.`)
 	const [hi, lo] = [luminance(a), luminance(b)].toSorted((x, y) => y - x) as [number, number]
 	return (hi + 0.05) / (lo + 0.05)
 }
 
 /** The WCAG level text at this ratio reaches: AAA at 7, AA at 4.5. */
-export const contrastLevel = (ratio: number): "AAA" | "AA" | "Fail" => (ratio >= 7 ? "AAA" : ratio >= 4.5 ? "AA" : "Fail")
+export const contrastLevel = (ratio: number): "AAA" | "AA" | "Fail" =>
+	ratio >= 7 ? "AAA" : ratio >= 4.5 ? "AA" : "Fail"
 
 /** A ratio as people read it: 4.6:1, never rounded up to a pass. */
 export const formatContrast = (ratio: number) => `${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`
@@ -50,6 +54,8 @@ export const readableShade = (fg: string, bg: string, ratio: number): string | n
 		}
 		return hi
 	}
-	const options = [reach(0), reach(1)].filter((x): x is number => x !== null).toSorted((a, b) => Math.abs(a - l) - Math.abs(b - l))
+	const options = [reach(0), reach(1)]
+		.filter((x): x is number => x !== null)
+		.toSorted((a, b) => Math.abs(a - l) - Math.abs(b - l))
 	return options[0] === undefined ? null : at(options[0])
 }

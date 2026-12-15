@@ -17,7 +17,11 @@ const styles = stylex.create({
 })
 
 /** The words a screen reader hears, and the face everyone sees, kept out of the spoken name. */
-export const Spoken = <M>(h: Html.H<M>, words: string, ...face: View.Children<M, never>): ReadonlyArray<View.Content<M>> => [
+export const Spoken = <M>(
+	h: Html.H<M>,
+	words: string,
+	...face: View.Children<M, never>
+): ReadonlyArray<View.Content<M>> => [
 	h.span.attrs(sx(visuallyHidden)).children(words),
 	h.span.attrs({ "aria-hidden": "true", ...sx(styles.face) }).children(...face),
 ]

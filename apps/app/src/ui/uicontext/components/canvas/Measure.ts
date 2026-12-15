@@ -4,7 +4,9 @@ import type { TextStyle } from "./Scene.ts"
 // must hold and for an export, so a line never breaks in one place and not in another. A browser
 // measures with the font itself; with no browser (a test, a server) an average glyph width stands in.
 
-type Measured = Pick<TextStyle, "family" | "size" | "weight" | "letterSpacing"> & { readonly italic?: boolean | undefined }
+type Measured = Pick<TextStyle, "family" | "size" | "weight" | "letterSpacing"> & {
+	readonly italic?: boolean | undefined
+}
 
 /** The average glyph's share of the font size, where the font can't be asked. */
 const AVERAGE = 0.52
@@ -37,7 +39,8 @@ const keep = <A>(held: Map<string, A>, key: string, value: A): A => {
 }
 
 // the same stack the canvas draws words in, so a missing font falls back to the same one
-const fontOf = (font: Measured) => `${font.italic === true ? "italic " : ""}${font.weight} ${font.size}px ${font.family}, Inter, ui-sans-serif, system-ui, sans-serif`
+const fontOf = (font: Measured) =>
+	`${font.italic === true ? "italic " : ""}${font.weight} ${font.size}px ${font.family}, Inter, ui-sans-serif, system-ui, sans-serif`
 
 /** How wide one line of text is, in the canvas's units. */
 export const textWidth = (text: string, font: Measured): number => {
@@ -54,7 +57,8 @@ export const textWidth = (text: string, font: Measured): number => {
 }
 
 // what a line may break after: a run of spaces, a hyphen before a letter, any ideograph
-const PIECES = /[぀-ヿ㐀-鿿가-힯]\s*|(?:[^\s\-぀-ヿ㐀-鿿가-힯]|-(?!\p{L}))+(?:-(?=\p{L}))?\s*|-\s*|\s+/gu
+const PIECES =
+	/[぀-ヿ㐀-鿿가-힯]\s*|(?:[^\s\-぀-ヿ㐀-鿿가-힯]|-(?!\p{L}))+(?:-(?=\p{L}))?\s*|-\s*|\s+/gu
 
 /**
  * The lines `text` breaks into to fit `width`: at spaces, after a hyphen, and inside a word only
@@ -69,12 +73,24 @@ export const wrapLines = (text: string, width: number, font: Measured): Readonly
 		const out: Array<string> = []
 		let line = ""
 		for (const piece of para.match(PIECES) ?? []) {
-			if (fits(line + piece)) { line += piece; continue }
-			if (line.trim() !== "") { out.push(line.trimEnd()); line = "" }
-			if (fits(line + piece)) { line += piece; continue }
+			if (fits(line + piece)) {
+				line += piece
+				continue
+			}
+			if (line.trim() !== "") {
+				out.push(line.trimEnd())
+				line = ""
+			}
+			if (fits(line + piece)) {
+				line += piece
+				continue
+			}
 			// a word wider than the line breaks where it must; a line holds one letter at least
 			for (const letter of piece) {
-				if (line !== "" && !fits(line + letter)) { out.push(line.trimEnd()); line = "" }
+				if (line !== "" && !fits(line + letter)) {
+					out.push(line.trimEnd())
+					line = ""
+				}
 				line += letter
 			}
 		}

@@ -22,11 +22,17 @@ const cached = <F>(cache: Map<string, F>, key: string, make: () => F): F => {
  * A number in the reader's `locale`: `1284` reads "1,284". `options` are the platform's number
  * options: `{ notation: "compact" }` reads "1.3K". Anything that isn't a finite number reads "—".
  */
-export const formatNumber = (n: number, locale?: string, options?: Intl.NumberFormatOptions): string => {
+export const formatNumber = (
+	n: number,
+	locale?: string,
+	options?: Intl.NumberFormatOptions,
+): string => {
 	if (!Number.isFinite(n)) return "—"
 	const key = `${locale ?? ""}|${options === undefined ? "" : JSON.stringify(options)}`
 	const format = cached(numberFormats, key, () => new Intl.NumberFormat(locale, options))
-	return options?.notation === "compact" && !compactWorks(key, format) ? compact(n, locale, options) : format.format(n)
+	return options?.notation === "compact" && !compactWorks(key, format)
+		? compact(n, locale, options)
+		: format.format(n)
 }
 
 // whether the engine writes this compact format: Android's takes compact notation, and with a
@@ -37,18 +43,36 @@ const compactWorks = (key: string, format: Intl.NumberFormat) =>
 
 // Android's JavaScript engine ignores compact notation and writes "$835,000.0": scale the number
 // and add the short scale's letter instead, as the browser's English does
-const scales = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]] as const
-const compact = (n: number, locale: string | undefined, { notation: _, ...options }: Intl.NumberFormatOptions): string => {
+const scales = [
+	[1e12, "T"],
+	[1e9, "B"],
+	[1e6, "M"],
+	[1e3, "K"],
+] as const
+const compact = (
+	n: number,
+	locale: string | undefined,
+	{ notation: _, ...options }: Intl.NumberFormatOptions,
+): string => {
 	const [size, letter] = scales.find(([size]) => Math.abs(n) >= size) ?? [1, ""]
 	return `${formatNumber(n / size, locale, { minimumFractionDigits: 0, maximumFractionDigits: size === 1 ? 0 : 1, ...options })}${letter}`
 }
 
 /** An amount of money: `formatMoney(1250)` reads "$1,250.00"; pass `{ maximumFractionDigits: 0 }` for whole amounts. */
-export const formatMoney = (n: number, currency = "USD", options: Intl.NumberFormatOptions = {}, locale?: string): string =>
-	formatNumber(n, locale, { style: "currency", currency, ...options })
+export const formatMoney = (
+	n: number,
+	currency = "USD",
+	options: Intl.NumberFormatOptions = {},
+	locale?: string,
+): string => formatNumber(n, locale, { style: "currency", currency, ...options })
 
 /** A fraction as a percentage: `formatPercent(0.125, 1)` reads "12.5%". */
-export const formatPercent = (fraction: number, digits = 0, options: Intl.NumberFormatOptions = {}, locale?: string): string =>
+export const formatPercent = (
+	fraction: number,
+	digits = 0,
+	options: Intl.NumberFormatOptions = {},
+	locale?: string,
+): string =>
 	formatNumber(fraction, locale, { style: "percent", maximumFractionDigits: digits, ...options })
 
 /** Which plural form `n` takes in `locale`: "one", "other", and in some languages "few" or "many". */
@@ -59,12 +83,27 @@ export const pluralOf = (n: number, locale?: string): Intl.LDMLPluralRule =>
  * The platform's date and time format for `locale` and `options`, made once and kept: making one
  * costs far more than using it, and a list of rows formats a time in each.
  */
-export const dateTimeFormat = (locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat =>
-	cached(dateFormats, `${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options))
+export const dateTimeFormat = (
+	locale: string | undefined,
+	options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat =>
+	cached(
+		dateFormats,
+		`${locale ?? ""}|${JSON.stringify(options)}`,
+		() => new Intl.DateTimeFormat(locale, options),
+	)
 
 /** Names joined as a sentence says them: "Ada, Grace and Lin", or "Ada or Grace" with `"disjunction"`. */
-export const formatList = (items: ReadonlyArray<string>, locale?: string, type: "conjunction" | "disjunction" = "conjunction"): string =>
-	cached(listFormats, `${locale ?? ""}|${type}`, () => new Intl.ListFormat(locale, { type })).format(items)
+export const formatList = (
+	items: ReadonlyArray<string>,
+	locale?: string,
+	type: "conjunction" | "disjunction" = "conjunction",
+): string =>
+	cached(
+		listFormats,
+		`${locale ?? ""}|${type}`,
+		() => new Intl.ListFormat(locale, { type }),
+	).format(items)
 
 /**
  * A count and the noun that agrees with it: `formatCount(1284, "member")` reads "1,284 members",
@@ -76,7 +115,10 @@ export const formatCount = (n: number, one: string, other = `${one}s`, locale?: 
 
 // Suffixes that aren't a surname: "Christopher Montgomery III" is CM, not CI.
 const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv", "v", "phd", "md", "esq"])
-const graphemes = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : undefined
+const graphemes =
+	typeof Intl.Segmenter === "function"
+		? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+		: undefined
 
 /** The first user-perceived character: a whole emoji or accented letter, never half of one. */
 const firstGrapheme = (word: string) => {
@@ -91,7 +133,12 @@ const initialsNow = (name: string): string => {
 		.split(/\s+/u)
 		.filter((w) => w !== "" && !SUFFIXES.has(w.toLowerCase().replaceAll(/[.,]/gu, "")))
 	const lettered = words.filter((w) => /^\p{L}/u.test(firstGrapheme(w)))
-	const picked = lettered.length === 0 ? words.slice(0, 1) : lettered.length === 1 ? lettered : [lettered[0]!, lettered.at(-1)!]
+	const picked =
+		lettered.length === 0
+			? words.slice(0, 1)
+			: lettered.length === 1
+				? lettered
+				: [lettered[0]!, lettered.at(-1)!]
 	return picked.map((w) => firstGrapheme(w).toLocaleUpperCase()).join("")
 }
 
@@ -122,7 +169,10 @@ export const middleTruncate = (text: string, max: number): string => {
 	const extension = dot > 0 && text.length - dot <= 8 ? Array.from(text.slice(dot)).length : 0
 	const tail = Math.max(extension + 4, Math.floor((max - 1) / 3))
 	const head = Math.max(1, max - 1 - tail)
-	return `${chars.slice(0, head).join("").trimEnd()}…${chars.slice(chars.length - tail).join("").trimStart()}`
+	return `${chars.slice(0, head).join("").trimEnd()}…${chars
+		.slice(chars.length - tail)
+		.join("")
+		.trimStart()}`
 }
 
 /**
@@ -130,8 +180,13 @@ export const middleTruncate = (text: string, max: number): string => {
  * since a part that already ends a sentence takes no period. Empty and missing parts drop out.
  */
 export const sentences = (parts: ReadonlyArray<string | undefined | null | false>): string =>
-	parts.filter((p): p is string => typeof p === "string" && p.trim() !== "")
-		.reduce((said, part) => (said === "" ? part : `${said}${/[.!?…:]["'”’)]?$/u.test(said) ? "" : "."} ${part}`), "")
+	parts
+		.filter((p): p is string => typeof p === "string" && p.trim() !== "")
+		.reduce(
+			(said, part) =>
+				said === "" ? part : `${said}${/[.!?…:]["'”’)]?$/u.test(said) ? "" : "."} ${part}`,
+			"",
+		)
 
 /** An amount with its unit: 3 tasks, 12 credits, or money with an ISO 4217 currency. */
 export const Amount = /* @__PURE__ */ Schema.Union([
@@ -158,5 +213,10 @@ export const formatTokenCount = (n: number) => {
 export const formatCost = (dollars: number, locale?: string) => {
 	if (!Number.isFinite(dollars) || dollars < 0) return "—"
 	if (dollars > 0 && dollars < 0.01) return "<$0.01"
-	return formatNumber(dollars, locale ?? "en-US", { style: "currency", currency: "USD", maximumFractionDigits: dollars < 100 ? 2 : 0, minimumFractionDigits: dollars < 100 ? 2 : 0 })
+	return formatNumber(dollars, locale ?? "en-US", {
+		style: "currency",
+		currency: "USD",
+		maximumFractionDigits: dollars < 100 ? 2 : 0,
+		minimumFractionDigits: dollars < 100 ? 2 : 0,
+	})
 }

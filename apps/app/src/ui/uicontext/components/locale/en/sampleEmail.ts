@@ -3,7 +3,8 @@ export const sampleEmailLabels = {
 	"sampleEmail.from": "From {from}",
 	"sampleEmail.subject": "Subject",
 	"sampleEmail.body": "Body",
-	"sampleEmail.hint": "Select a value, name it, then Mark. Each email like this one gives its own value from the same place.",
+	"sampleEmail.hint":
+		"Select a value, name it, then Mark. Each email like this one gives its own value from the same place.",
 	"sampleEmail.lineHint": "Tap a line to mark a value in it.",
 	"sampleEmail.labelled": "Values on labelled lines",
 	"sampleEmail.markLabelled": "Mark {label}: {value}",
@@ -19,6 +20,7 @@ export const sampleEmailLabels = {
 	"sampleEmail.nameIt": "Name the field, like Invoice number.",
 	"sampleEmail.everyEmail": "Every email has “{name}” already. Pick another name.",
 	"sampleEmail.taken": "A field is already named “{name}”.",
-	"sampleEmail.repeats": "That text shows up elsewhere with nothing to tell them apart. Select it with its label.",
+	"sampleEmail.repeats":
+		"That text shows up elsewhere with nothing to tell them apart. Select it with its label.",
 	"sampleEmail.fromLine": "Use text from this line.",
 } as const

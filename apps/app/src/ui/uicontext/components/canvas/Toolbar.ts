@@ -27,7 +27,18 @@ const { t } = labels(english)
 
 /** A tool's 20px icon. */
 export const ToolIcon = <M>(h: Html.H<M>, tool: CanvasTool) =>
-	h.svg.attrs({ width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })
+	h.svg
+		.attrs({
+			width: "20",
+			height: "20",
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.6",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			"aria-hidden": "true",
+		})
 		.children(h.path.attrs({ d: toolIconPaths[tool] }))
 
 const styles = stylex.create({
@@ -53,7 +64,13 @@ const styles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
 		color: color.fg,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
@@ -69,7 +86,10 @@ const styles = stylex.create({
 		color: color.accent,
 	},
 	// on a touch screen the flyout is a whole target beside its tool, not tucked under it
-	flyout: { marginInlineStart: { default: `calc(-1 * ${space.xs})`, "@media (pointer: coarse)": 0 }, width: { default: 16, "@media (pointer: coarse)": "auto" } },
+	flyout: {
+		marginInlineStart: { default: `calc(-1 * ${space.xs})`, "@media (pointer: coarse)": 0 },
+		width: { default: 16, "@media (pointer: coarse)": "auto" },
+	},
 	sep: { flexShrink: 0, width: 1, height: 20, marginInline: space.xs, backgroundColor: color.line },
 	modes: { flexShrink: 0, marginInlineStart: space.xs },
 })
@@ -90,55 +110,111 @@ export interface ToolbarOptions<M, E extends View.Input<M, unknown>> {
 	readonly style?: Style
 }
 
-const modeNames: Record<CanvasMode, string> = { design: "Design", prototype: "Prototype", inspect: "Inspect" }
+const modeNames: Record<CanvasMode, string> = {
+	design: "Design",
+	prototype: "Prototype",
+	inspect: "Inspect",
+}
 
 // The kit's toolbar: the tools are one Tab stop and the arrow keys move between them; each flyout,
 // the mode switch and the end controls keep their own stops.
-export const Toolbar = <M, E extends View.Input<M, unknown> = never>(h: Html.H<M>, options: ToolbarOptions<M, E>) =>
+export const Toolbar = <M, E extends View.Input<M, unknown> = never>(
+	h: Html.H<M>,
+	options: ToolbarOptions<M, E>,
+) =>
 	KitToolbar(h, {
 		key: "tools",
 		props: { items: options.groups.map((group) => ({ value: group.id })) },
-		view: (toolbar) => toolbar.root(h.div.attrs({ "aria-label": t(h, "toolbar.tools"), ...sx(styles.bar, options.style) })).children(ScrollArea(h, { key: "row", orientation: "horizontal", style: styles.scroller, children: h.div.attrs({ "data-toolbar-row": "", ...sx(styles.row) }).children(
-		options.groups.map((group) => {
-			const active = group.tools.find((t) => t.tool === options.tool)
-			const shownTool = active ?? group.tools.find((t) => t.tool === options.shown?.[group.id]) ?? group.tools[0]!
-			const on = active !== undefined
-			const shownLabel = t(h, shownTool.label)
-			const name = shownTool.shortcut === undefined ? shownLabel : `${shownLabel} (${formatKeys(shownTool.shortcut)})`
-			return h.div.key(group.id).attrs(sx(styles.group)).children(
-				toolbar.button({ element: h.button, value: group.id }).attrs({
-					"aria-pressed": on ? "true" : "false",
-					"aria-label": shownTool.shortcut === undefined ? shownLabel : `${shownLabel}, ${spokenKeys(shownTool.shortcut)}`,
-					title: name,
-					"data-tool": shownTool.tool,
-					...sx(styles.tool, on && styles.toolOn),
-				}).on("click", options.onToolChange(shownTool.tool)).children(ToolIcon(h, shownTool.tool)),
-				group.tools.length > 1 && h.span.attrs(sx(styles.flyout)).children(Menu(h, {
-					key: `flyout-${group.id}`,
-					props: {
-						label: t(h, "toolbar.moreJoinTools", { join: group.tools.map((tool) => t(h, tool.label).toLowerCase()).slice(0, 3).join(", ") }),
-						iconOnly: true,
-						icon: "⌄",
-						emphasis: "ghost",
-						size: "xs",
-						entries: group.tools.map((tool) => ({ _tag: "Item" as const, value: tool.tool, label: t(h, tool.label), ...(tool.shortcut !== undefined && { shortcut: tool.shortcut }) })),
-					},
-					onEmit: (event) => (event._tag === "RequestedPick" ? options.onToolChange(event.value as CanvasTool) : undefined),
-				})),
-			)
-		}),
-		options.mode !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }),
-		options.mode !== undefined && h.div.attrs(sx(styles.modes)).children(SegmentedControl(h, {
-			key: "mode",
-			label: t(h, "toolbar.mode"),
-			size: "sm",
-			value: options.mode.value,
-			options: options.mode.options.map((m) => ({ value: m, label: modeNames[m] })),
-			onChange: (value) => options.mode!.onChange(value as CanvasMode),
-		})),
-		options.end !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }),
-		options.end,
-	) })),
+		view: (toolbar) =>
+			toolbar
+				.root(
+					h.div.attrs({ "aria-label": t(h, "toolbar.tools"), ...sx(styles.bar, options.style) }),
+				)
+				.children(
+					ScrollArea(h, {
+						key: "row",
+						orientation: "horizontal",
+						style: styles.scroller,
+						children: h.div.attrs({ "data-toolbar-row": "", ...sx(styles.row) }).children(
+							options.groups.map((group) => {
+								const active = group.tools.find((t) => t.tool === options.tool)
+								const shownTool =
+									active ??
+									group.tools.find((t) => t.tool === options.shown?.[group.id]) ??
+									group.tools[0]!
+								const on = active !== undefined
+								const shownLabel = t(h, shownTool.label)
+								const name =
+									shownTool.shortcut === undefined
+										? shownLabel
+										: `${shownLabel} (${formatKeys(shownTool.shortcut)})`
+								return h.div
+									.key(group.id)
+									.attrs(sx(styles.group))
+									.children(
+										toolbar
+											.button({ element: h.button, value: group.id })
+											.attrs({
+												"aria-pressed": on ? "true" : "false",
+												"aria-label":
+													shownTool.shortcut === undefined
+														? shownLabel
+														: `${shownLabel}, ${spokenKeys(shownTool.shortcut)}`,
+												title: name,
+												"data-tool": shownTool.tool,
+												...sx(styles.tool, on && styles.toolOn),
+											})
+											.on("click", options.onToolChange(shownTool.tool))
+											.children(ToolIcon(h, shownTool.tool)),
+										group.tools.length > 1 &&
+											h.span.attrs(sx(styles.flyout)).children(
+												Menu(h, {
+													key: `flyout-${group.id}`,
+													props: {
+														label: t(h, "toolbar.moreJoinTools", {
+															join: group.tools
+																.map((tool) => t(h, tool.label).toLowerCase())
+																.slice(0, 3)
+																.join(", "),
+														}),
+														iconOnly: true,
+														icon: "⌄",
+														emphasis: "ghost",
+														size: "xs",
+														entries: group.tools.map((tool) => ({
+															_tag: "Item" as const,
+															value: tool.tool,
+															label: t(h, tool.label),
+															...(tool.shortcut !== undefined && { shortcut: tool.shortcut }),
+														})),
+													},
+													onEmit: (event) =>
+														event._tag === "RequestedPick"
+															? options.onToolChange(event.value as CanvasTool)
+															: undefined,
+												}),
+											),
+									)
+							}),
+							options.mode !== undefined &&
+								h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }),
+							options.mode !== undefined &&
+								h.div.attrs(sx(styles.modes)).children(
+									SegmentedControl(h, {
+										key: "mode",
+										label: t(h, "toolbar.mode"),
+										size: "sm",
+										value: options.mode.value,
+										options: options.mode.options.map((m) => ({ value: m, label: modeNames[m] })),
+										onChange: (value) => options.mode!.onChange(value as CanvasMode),
+									}),
+								),
+							options.end !== undefined &&
+								h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }),
+							options.end,
+						),
+					}),
+				),
 	})
 
 export { boardTools, designTools, type ToolbarGroup, type ToolbarTool } from "./tools.ts"

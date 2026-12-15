@@ -17,10 +17,37 @@ export interface TypeRoleValue {
 	readonly tracking: string
 }
 
-export type TypeRoleName = "display" | "pageTitle" | "section" | "cardTitle" | "body" | "control" | "meta" | "figure" | "code"
-export const typeRoleNames: ReadonlyArray<TypeRoleName> = ["display", "pageTitle", "section", "cardTitle", "body", "control", "meta", "figure", "code"]
+export type TypeRoleName =
+	| "display"
+	| "pageTitle"
+	| "section"
+	| "cardTitle"
+	| "body"
+	| "control"
+	| "meta"
+	| "figure"
+	| "code"
+export const typeRoleNames: ReadonlyArray<TypeRoleName> = [
+	"display",
+	"pageTitle",
+	"section",
+	"cardTitle",
+	"body",
+	"control",
+	"meta",
+	"figure",
+	"code",
+]
 
-export type Signature = "command-menu" | "status-row" | "balance-card" | "slash-menu" | "chat-composer" | "query-panel" | "launcher" | "task-card"
+export type Signature =
+	| "command-menu"
+	| "status-row"
+	| "balance-card"
+	| "slash-menu"
+	| "chat-composer"
+	| "query-panel"
+	| "launcher"
+	| "task-card"
 
 export interface ThemeValues {
 	readonly name: string
@@ -28,23 +55,139 @@ export interface ThemeValues {
 	readonly summary: string
 	readonly signature: Signature
 	readonly scheme: "light" | "dark" | "system"
-	readonly color: { readonly [K in "app" | "panel" | "sidebar" | "raised" | "overlay" | "hover" | "selected" | "pressed" | "line" | "lineStrong" | "controlLine" | "fg" | "muted" | "faint" | "accent" | "accentFg" | "accentDeep" | "focusRing" | "danger" | "warning" | "caution" | "info" | "success" | "done" | "neutral" | "agent" | "brand" | "brandFg" | "scrim" | "onMedia" | "onMediaMuted" | "mediaStage" | "mediaScrim" | "mediaScrimStrong" | "mediaWash"]: ColorPair }
-	readonly signal: { readonly [K in "accent" | "onAccent" | "success" | "warning" | "danger" | "info"]: ColorPair }
+	readonly color: {
+		readonly [
+			K in
+				| "app"
+				| "panel"
+				| "sidebar"
+				| "raised"
+				| "overlay"
+				| "hover"
+				| "selected"
+				| "pressed"
+				| "line"
+				| "lineStrong"
+				| "controlLine"
+				| "fg"
+				| "muted"
+				| "faint"
+				| "accent"
+				| "accentFg"
+				| "accentDeep"
+				| "focusRing"
+				| "danger"
+				| "warning"
+				| "caution"
+				| "info"
+				| "success"
+				| "done"
+				| "neutral"
+				| "agent"
+				| "brand"
+				| "brandFg"
+				| "scrim"
+				| "onMedia"
+				| "onMediaMuted"
+				| "mediaStage"
+				| "mediaScrim"
+				| "mediaScrimStrong"
+				| "mediaWash"
+		]: ColorPair
+	}
+	readonly signal: {
+		readonly [K in "accent" | "onAccent" | "success" | "warning" | "danger" | "info"]: ColorPair
+	}
 	readonly family: { readonly [K in "sans" | "mono" | "serif"]: string }
 	readonly typography: { readonly [K in TypeRoleName]: TypeRoleValue }
 	readonly weight: { readonly [K in "regular" | "medium" | "semibold" | "bold"]: string }
 	readonly stroke: { readonly [K in "hairline" | "control" | "focus" | "focusGap"]: string }
-	readonly corner: { readonly [K in "tag" | "control" | "card" | "popover" | "modal" | "pill"]: string }
+	readonly corner: {
+		readonly [K in "tag" | "control" | "card" | "popover" | "modal" | "pill"]: string
+	}
 	/** card, menu and modal as `x y blur [spread] rgb(r g b / a)` layers; blur and opacity make a material */
-	readonly elevation: { readonly control: ColorPair; readonly card: ColorPair; readonly raised: ColorPair; readonly menu: ColorPair; readonly modal: ColorPair; readonly blur: string; readonly opacity: string }
-	readonly density: { readonly [K in "chip" | "control" | "field" | "menuRow" | "navRow" | "row" | "listRow" | "header" | "sidebar" | "peek" | "content" | "prose"]: string }
+	readonly elevation: {
+		readonly control: ColorPair
+		readonly card: ColorPair
+		readonly raised: ColorPair
+		readonly menu: ColorPair
+		readonly modal: ColorPair
+		readonly blur: string
+		readonly opacity: string
+	}
+	readonly density: {
+		readonly [
+			K in
+				| "chip"
+				| "control"
+				| "field"
+				| "menuRow"
+				| "navRow"
+				| "row"
+				| "listRow"
+				| "header"
+				| "sidebar"
+				| "peek"
+				| "content"
+				| "prose"
+		]: string
+	}
 	readonly icon: { readonly [K in "size" | "stroke"]: string }
 	readonly state: { readonly [K in "disabled"]: string }
-	readonly motion: { readonly [K in "fast" | "hover" | "base" | "slow" | "enter" | "exit" | "menu" | "modal" | "peek" | "toast" | "toastLife" | "drawer" | "move" | "ease" | "easeOut" | "easeInOut" | "easeDrawer" | "spring" | "springSoft" | "spin" | "pulse" | "blink" | "sweep" | "press" | "pop" | "shift"]: string }
+	readonly motion: {
+		readonly [
+			K in
+				| "fast"
+				| "hover"
+				| "base"
+				| "slow"
+				| "enter"
+				| "exit"
+				| "menu"
+				| "modal"
+				| "peek"
+				| "toast"
+				| "toastLife"
+				| "drawer"
+				| "move"
+				| "ease"
+				| "easeOut"
+				| "easeInOut"
+				| "easeDrawer"
+				| "spring"
+				| "springSoft"
+				| "spin"
+				| "pulse"
+				| "blink"
+				| "sweep"
+				| "press"
+				| "pop"
+				| "shift"
+		]: string
+	}
 }
 
-export type ThemeName = "midnight" | "ink" | "slate" | "paper" | "parchment" | "carbon" | "glass" | "sunburst" | "roomy"
-export const themeNames: ReadonlyArray<ThemeName> = ["midnight", "ink", "slate", "paper", "parchment", "carbon", "glass", "sunburst", "roomy"]
+export type ThemeName =
+	| "midnight"
+	| "ink"
+	| "slate"
+	| "paper"
+	| "parchment"
+	| "carbon"
+	| "glass"
+	| "sunburst"
+	| "roomy"
+export const themeNames: ReadonlyArray<ThemeName> = [
+	"midnight",
+	"ink",
+	"slate",
+	"paper",
+	"parchment",
+	"carbon",
+	"glass",
+	"sunburst",
+	"roomy",
+]
 
 /** The token set's own values, which every theme starts from. */
 export const defaultTheme: ThemeValues = {
@@ -99,14 +242,32 @@ export const defaultTheme: ThemeValues = {
 		info: { light: "#1c4acd", dark: "#7eb6fb" },
 	},
 	family: {
-		sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-		mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-		serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+		sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+		mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+		serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 	},
 	typography: {
-		display: { family: "sans", size: "32px", weight: "700", lineHeight: "38px", tracking: "-0.8px" },
-		pageTitle: { family: "sans", size: "24px", weight: "600", lineHeight: "32px", tracking: "-0.5px" },
-		section: { family: "sans", size: "15px", weight: "600", lineHeight: "22px", tracking: "-0.1px" },
+		display: {
+			family: "sans",
+			size: "32px",
+			weight: "700",
+			lineHeight: "38px",
+			tracking: "-0.8px",
+		},
+		pageTitle: {
+			family: "sans",
+			size: "24px",
+			weight: "600",
+			lineHeight: "32px",
+			tracking: "-0.5px",
+		},
+		section: {
+			family: "sans",
+			size: "15px",
+			weight: "600",
+			lineHeight: "22px",
+			tracking: "-0.1px",
+		},
 		cardTitle: { family: "sans", size: "15px", weight: "600", lineHeight: "20px", tracking: "0px" },
 		body: { family: "sans", size: "13px", weight: "450", lineHeight: "20px", tracking: "0px" },
 		control: { family: "sans", size: "13px", weight: "500", lineHeight: "18px", tracking: "0px" },
@@ -116,20 +277,30 @@ export const defaultTheme: ThemeValues = {
 	},
 	weight: { regular: "450", medium: "500", semibold: "600", bold: "700" },
 	stroke: { hairline: "1px", control: "1px", focus: "2px", focusGap: "2px" },
-	corner: { tag: "6px", control: "8px", card: "12px", popover: "12px", modal: "12px", pill: "9999px" },
+	corner: {
+		tag: "6px",
+		control: "8px",
+		card: "12px",
+		popover: "12px",
+		modal: "12px",
+		pill: "9999px",
+	},
 	elevation: {
 		control: { light: "0 1px 2px rgb(24 24 27 / 0.05)", dark: "0 1px 2px rgb(0 0 0 / 0.5)" },
 		card: { light: "0 1px 2px rgb(24 24 27 / 0.05)", dark: "0 1px 2px rgb(0 0 0 / 0.5)" },
 		raised: {
-			light: "0 0 0 1px rgb(24 24 27 / 0.04), 0 1px 2px rgb(24 24 27 / 0.04), 0 4px 12px -2px rgb(24 24 27 / 0.06)",
+			light:
+				"0 0 0 1px rgb(24 24 27 / 0.04), 0 1px 2px rgb(24 24 27 / 0.04), 0 4px 12px -2px rgb(24 24 27 / 0.06)",
 			dark: "0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 12px -2px rgb(0 0 0 / 0.5)",
 		},
 		menu: {
-			light: "0 0 0 1px rgb(24 24 27 / 0.06), 0 1px 1px rgb(24 24 27 / 0.04), 0 2px 5px rgb(24 24 27 / 0.06), 0 3px 8px rgb(24 24 27 / 0.08)",
+			light:
+				"0 0 0 1px rgb(24 24 27 / 0.06), 0 1px 1px rgb(24 24 27 / 0.04), 0 2px 5px rgb(24 24 27 / 0.06), 0 3px 8px rgb(24 24 27 / 0.08)",
 			dark: "0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 1px rgb(0 0 0 / 0.125), 0 2px 5px rgb(0 0 0 / 0.125), 0 3px 8px rgb(0 0 0 / 0.125)",
 		},
 		modal: {
-			light: "0 0 0 1px rgb(24 24 27 / 0.06), 0 1px 1px rgb(24 24 27 / 0.04), 0 3px 12px rgb(24 24 27 / 0.06), 0 4px 40px rgb(24 24 27 / 0.1)",
+			light:
+				"0 0 0 1px rgb(24 24 27 / 0.06), 0 1px 1px rgb(24 24 27 / 0.04), 0 3px 12px rgb(24 24 27 / 0.06), 0 4px 40px rgb(24 24 27 / 0.1)",
 			dark: "0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 1px rgb(0 0 0 / 0.125), 0 3px 12px rgb(0 0 0 / 0.125), 0 4px 40px rgb(0 0 0 / 0.1)",
 		},
 		blur: "0px",
@@ -185,7 +356,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	midnight: {
 		name: "midnight",
 		label: "Midnight",
-		summary: "Dark-native and dense. Near-black surfaces, half-pixel lines, indigo focus and a variable sans with its own weight steps.",
+		summary:
+			"Dark-native and dense. Near-black surfaces, half-pixel lines, indigo focus and a variable sans with its own weight steps.",
 		signature: "command-menu",
 		scheme: "dark",
 		color: {
@@ -234,24 +406,67 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#1c4acd", dark: "#7eb6fb" },
 		},
 		family: {
-			sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-			mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+			mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "sans", size: "32px", weight: "680", lineHeight: "38px", tracking: "-1.1px" },
-			pageTitle: { family: "sans", size: "22px", weight: "590", lineHeight: "28px", tracking: "-0.6px" },
-			section: { family: "sans", size: "17px", weight: "590", lineHeight: "24px", tracking: "-0.3px" },
-			cardTitle: { family: "sans", size: "15px", weight: "590", lineHeight: "20px", tracking: "-0.15px" },
+			display: {
+				family: "sans",
+				size: "32px",
+				weight: "680",
+				lineHeight: "38px",
+				tracking: "-1.1px",
+			},
+			pageTitle: {
+				family: "sans",
+				size: "22px",
+				weight: "590",
+				lineHeight: "28px",
+				tracking: "-0.6px",
+			},
+			section: {
+				family: "sans",
+				size: "17px",
+				weight: "590",
+				lineHeight: "24px",
+				tracking: "-0.3px",
+			},
+			cardTitle: {
+				family: "sans",
+				size: "15px",
+				weight: "590",
+				lineHeight: "20px",
+				tracking: "-0.15px",
+			},
 			body: { family: "sans", size: "13px", weight: "450", lineHeight: "20px", tracking: "-0.1px" },
-			control: { family: "sans", size: "13px", weight: "510", lineHeight: "18px", tracking: "-0.1px" },
+			control: {
+				family: "sans",
+				size: "13px",
+				weight: "510",
+				lineHeight: "18px",
+				tracking: "-0.1px",
+			},
 			meta: { family: "sans", size: "12px", weight: "510", lineHeight: "16px", tracking: "0px" },
-			figure: { family: "sans", size: "28px", weight: "590", lineHeight: "34px", tracking: "-0.8px" },
+			figure: {
+				family: "sans",
+				size: "28px",
+				weight: "590",
+				lineHeight: "34px",
+				tracking: "-0.8px",
+			},
 			code: { family: "mono", size: "12px", weight: "450", lineHeight: "18px", tracking: "0px" },
 		},
 		weight: { regular: "450", medium: "510", semibold: "590", bold: "680" },
 		stroke: { hairline: "0.5px", control: "1px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "4px", control: "6px", card: "8px", popover: "10px", modal: "12px", pill: "9999px" },
+		corner: {
+			tag: "4px",
+			control: "6px",
+			card: "8px",
+			popover: "10px",
+			modal: "12px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "0 1px 2px rgb(17 18 24 / 0.06)", dark: "0 1px 2px rgb(0 0 0 / 0.4)" },
 			card: {
@@ -321,7 +536,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	ink: {
 		name: "ink",
 		label: "Ink",
-		summary: "Pure black and white. One-pixel rings instead of shadows, a single blue for focus and action, wide pages and a tall header.",
+		summary:
+			"Pure black and white. One-pixel rings instead of shadows, a single blue for focus and action, wide pages and a tall header.",
 		signature: "status-row",
 		scheme: "dark",
 		color: {
@@ -370,24 +586,61 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#1c4acd", dark: "#7eb6fb" },
 		},
 		family: {
-			sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-			mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+			mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "sans", size: "40px", weight: "600", lineHeight: "48px", tracking: "-2px" },
-			pageTitle: { family: "sans", size: "24px", weight: "600", lineHeight: "32px", tracking: "-0.96px" },
-			section: { family: "sans", size: "20px", weight: "600", lineHeight: "28px", tracking: "-0.4px" },
-			cardTitle: { family: "sans", size: "16px", weight: "600", lineHeight: "24px", tracking: "-0.2px" },
+			display: {
+				family: "sans",
+				size: "40px",
+				weight: "600",
+				lineHeight: "48px",
+				tracking: "-2px",
+			},
+			pageTitle: {
+				family: "sans",
+				size: "24px",
+				weight: "600",
+				lineHeight: "32px",
+				tracking: "-0.96px",
+			},
+			section: {
+				family: "sans",
+				size: "20px",
+				weight: "600",
+				lineHeight: "28px",
+				tracking: "-0.4px",
+			},
+			cardTitle: {
+				family: "sans",
+				size: "16px",
+				weight: "600",
+				lineHeight: "24px",
+				tracking: "-0.2px",
+			},
 			body: { family: "sans", size: "14px", weight: "400", lineHeight: "20px", tracking: "0px" },
 			control: { family: "sans", size: "14px", weight: "500", lineHeight: "20px", tracking: "0px" },
 			meta: { family: "mono", size: "12px", weight: "400", lineHeight: "16px", tracking: "0px" },
-			figure: { family: "sans", size: "32px", weight: "600", lineHeight: "40px", tracking: "-1.2px" },
+			figure: {
+				family: "sans",
+				size: "32px",
+				weight: "600",
+				lineHeight: "40px",
+				tracking: "-1.2px",
+			},
 			code: { family: "mono", size: "13px", weight: "400", lineHeight: "20px", tracking: "0px" },
 		},
 		weight: { regular: "450", medium: "500", semibold: "600", bold: "700" },
 		stroke: { hairline: "1px", control: "1px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "4px", control: "6px", card: "8px", popover: "12px", modal: "12px", pill: "9999px" },
+		corner: {
+			tag: "4px",
+			control: "6px",
+			card: "8px",
+			popover: "12px",
+			modal: "12px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "0 0 0 0 rgb(0 0 0 / 0)", dark: "0 0 0 0 rgb(0 0 0 / 0)" },
 			card: { light: "0 0 0 1px rgb(0 0 0 / 0.08)", dark: "0 0 0 1px rgb(255 255 255 / 0.14)" },
@@ -454,7 +707,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	slate: {
 		name: "slate",
 		label: "Slate",
-		summary: "White cards on a cool gray canvas (a neutral one in the dark), a vivid violet, slate-tinted shadows and big tabular figures.",
+		summary:
+			"White cards on a cool gray canvas (a neutral one in the dark), a vivid violet, slate-tinted shadows and big tabular figures.",
 		signature: "balance-card",
 		scheme: "light",
 		color: {
@@ -503,15 +757,39 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#1c4acd", dark: "#7eb6fb" },
 		},
 		family: {
-			sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-			mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+			mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "sans", size: "34px", weight: "600", lineHeight: "40px", tracking: "-0.9px" },
-			pageTitle: { family: "sans", size: "24px", weight: "600", lineHeight: "32px", tracking: "-0.5px" },
-			section: { family: "sans", size: "18px", weight: "600", lineHeight: "26px", tracking: "-0.2px" },
-			cardTitle: { family: "sans", size: "15px", weight: "600", lineHeight: "22px", tracking: "0px" },
+			display: {
+				family: "sans",
+				size: "34px",
+				weight: "600",
+				lineHeight: "40px",
+				tracking: "-0.9px",
+			},
+			pageTitle: {
+				family: "sans",
+				size: "24px",
+				weight: "600",
+				lineHeight: "32px",
+				tracking: "-0.5px",
+			},
+			section: {
+				family: "sans",
+				size: "18px",
+				weight: "600",
+				lineHeight: "26px",
+				tracking: "-0.2px",
+			},
+			cardTitle: {
+				family: "sans",
+				size: "15px",
+				weight: "600",
+				lineHeight: "22px",
+				tracking: "0px",
+			},
 			body: { family: "sans", size: "14px", weight: "400", lineHeight: "20px", tracking: "0px" },
 			control: { family: "sans", size: "14px", weight: "500", lineHeight: "20px", tracking: "0px" },
 			meta: { family: "sans", size: "12px", weight: "500", lineHeight: "16px", tracking: "0px" },
@@ -520,11 +798,19 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 		},
 		weight: { regular: "450", medium: "500", semibold: "600", bold: "700" },
 		stroke: { hairline: "1px", control: "1px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "4px", control: "6px", card: "10px", popover: "10px", modal: "12px", pill: "9999px" },
+		corner: {
+			tag: "4px",
+			control: "6px",
+			card: "10px",
+			popover: "10px",
+			modal: "12px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "0 1px 1px rgb(0 0 0 / 0.06)", dark: "0 1px 1px rgb(0 0 0 / 0.4)" },
 			card: {
-				light: "0 0 0 1px rgb(50 50 93 / 0.05), 0 2px 5px rgb(50 50 93 / 0.09), 0 1px 1px rgb(0 0 0 / 0.04)",
+				light:
+					"0 0 0 1px rgb(50 50 93 / 0.05), 0 2px 5px rgb(50 50 93 / 0.09), 0 1px 1px rgb(0 0 0 / 0.04)",
 				dark: "0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 5px rgb(0 0 0 / 0.4), 0 1px 1px rgb(0 0 0 / 0.3)",
 			},
 			raised: {
@@ -532,11 +818,13 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 				dark: "0 0 0 1px rgb(255 255 255 / 0.07), 0 4px 10px rgb(0 0 0 / 0.45)",
 			},
 			menu: {
-				light: "0 0 0 1px rgb(50 50 93 / 0.06), 0 7px 14px rgb(50 50 93 / 0.1), 0 3px 6px rgb(0 0 0 / 0.07)",
+				light:
+					"0 0 0 1px rgb(50 50 93 / 0.06), 0 7px 14px rgb(50 50 93 / 0.1), 0 3px 6px rgb(0 0 0 / 0.07)",
 				dark: "0 0 0 1px rgb(255 255 255 / 0.08), 0 7px 14px rgb(0 0 0 / 0.45), 0 3px 6px rgb(0 0 0 / 0.35)",
 			},
 			modal: {
-				light: "0 0 0 1px rgb(50 50 93 / 0.06), 0 30px 60px rgb(50 50 93 / 0.22), 0 18px 36px rgb(0 0 0 / 0.1)",
+				light:
+					"0 0 0 1px rgb(50 50 93 / 0.06), 0 30px 60px rgb(50 50 93 / 0.22), 0 18px 36px rgb(0 0 0 / 0.1)",
 				dark: "0 0 0 1px rgb(255 255 255 / 0.1), 0 30px 60px rgb(0 0 0 / 0.6), 0 18px 36px rgb(0 0 0 / 0.4)",
 			},
 			blur: "0px",
@@ -590,7 +878,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	paper: {
 		name: "paper",
 		label: "Paper",
-		summary: "Warm off-white paper, umber-tinted rings, a calm blue and a narrow page made for writing. Headings can switch to a serif.",
+		summary:
+			"Warm off-white paper, umber-tinted rings, a calm blue and a narrow page made for writing. Headings can switch to a serif.",
 		signature: "slash-menu",
 		scheme: "light",
 		color: {
@@ -639,24 +928,55 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#1c4acd", dark: "#7eb6fb" },
 		},
 		family: {
-			sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-			mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+			mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "sans", size: "40px", weight: "700", lineHeight: "48px", tracking: "-0.8px" },
-			pageTitle: { family: "sans", size: "30px", weight: "700", lineHeight: "38px", tracking: "-0.4px" },
+			display: {
+				family: "sans",
+				size: "40px",
+				weight: "700",
+				lineHeight: "48px",
+				tracking: "-0.8px",
+			},
+			pageTitle: {
+				family: "sans",
+				size: "30px",
+				weight: "700",
+				lineHeight: "38px",
+				tracking: "-0.4px",
+			},
 			section: { family: "sans", size: "20px", weight: "600", lineHeight: "28px", tracking: "0px" },
-			cardTitle: { family: "sans", size: "16px", weight: "600", lineHeight: "24px", tracking: "0px" },
+			cardTitle: {
+				family: "sans",
+				size: "16px",
+				weight: "600",
+				lineHeight: "24px",
+				tracking: "0px",
+			},
 			body: { family: "sans", size: "15px", weight: "400", lineHeight: "24px", tracking: "0px" },
 			control: { family: "sans", size: "14px", weight: "500", lineHeight: "20px", tracking: "0px" },
 			meta: { family: "sans", size: "12px", weight: "400", lineHeight: "16px", tracking: "0px" },
-			figure: { family: "sans", size: "28px", weight: "600", lineHeight: "34px", tracking: "-0.4px" },
+			figure: {
+				family: "sans",
+				size: "28px",
+				weight: "600",
+				lineHeight: "34px",
+				tracking: "-0.4px",
+			},
 			code: { family: "mono", size: "13px", weight: "400", lineHeight: "20px", tracking: "0px" },
 		},
 		weight: { regular: "450", medium: "500", semibold: "600", bold: "700" },
 		stroke: { hairline: "1px", control: "1px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "4px", control: "6px", card: "8px", popover: "10px", modal: "12px", pill: "9999px" },
+		corner: {
+			tag: "4px",
+			control: "6px",
+			card: "8px",
+			popover: "10px",
+			modal: "12px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "0 1px 2px rgb(84 72 49 / 0.06)", dark: "0 1px 2px rgb(0 0 0 / 0.4)" },
 			card: {
@@ -668,11 +988,13 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 				dark: "0 0 0 1px rgb(255 255 255 / 0.08), 0 3px 8px rgb(0 0 0 / 0.45)",
 			},
 			menu: {
-				light: "0 0 0 1px rgb(84 72 49 / 0.1), 0 3px 6px rgb(84 72 49 / 0.08), 0 9px 24px rgb(84 72 49 / 0.14)",
+				light:
+					"0 0 0 1px rgb(84 72 49 / 0.1), 0 3px 6px rgb(84 72 49 / 0.08), 0 9px 24px rgb(84 72 49 / 0.14)",
 				dark: "0 0 0 1px rgb(255 255 255 / 0.09), 0 3px 6px rgb(0 0 0 / 0.4), 0 9px 24px rgb(0 0 0 / 0.5)",
 			},
 			modal: {
-				light: "0 0 0 1px rgb(84 72 49 / 0.1), 0 5px 10px rgb(84 72 49 / 0.1), 0 15px 40px rgb(84 72 49 / 0.2)",
+				light:
+					"0 0 0 1px rgb(84 72 49 / 0.1), 0 5px 10px rgb(84 72 49 / 0.1), 0 15px 40px rgb(84 72 49 / 0.2)",
 				dark: "0 0 0 1px rgb(255 255 255 / 0.1), 0 5px 10px rgb(0 0 0 / 0.4), 0 15px 40px rgb(0 0 0 / 0.6)",
 			},
 			blur: "0px",
@@ -726,7 +1048,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	parchment: {
 		name: "parchment",
 		label: "Parchment",
-		summary: "Warm parchment and terracotta. A literary serif for headings and replies, a sans for controls, generous corners and a soft paper lift.",
+		summary:
+			"Warm parchment and terracotta. A literary serif for headings and replies, a sans for controls, generous corners and a soft paper lift.",
 		signature: "chat-composer",
 		scheme: "light",
 		color: {
@@ -775,24 +1098,61 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#1c4acd", dark: "#7eb6fb" },
 		},
 		family: {
-			sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-			mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+			mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "serif", size: "40px", weight: "500", lineHeight: "48px", tracking: "-0.6px" },
-			pageTitle: { family: "serif", size: "28px", weight: "500", lineHeight: "36px", tracking: "-0.3px" },
-			section: { family: "serif", size: "21px", weight: "500", lineHeight: "28px", tracking: "0px" },
-			cardTitle: { family: "sans", size: "15px", weight: "600", lineHeight: "22px", tracking: "0px" },
+			display: {
+				family: "serif",
+				size: "40px",
+				weight: "500",
+				lineHeight: "48px",
+				tracking: "-0.6px",
+			},
+			pageTitle: {
+				family: "serif",
+				size: "28px",
+				weight: "500",
+				lineHeight: "36px",
+				tracking: "-0.3px",
+			},
+			section: {
+				family: "serif",
+				size: "21px",
+				weight: "500",
+				lineHeight: "28px",
+				tracking: "0px",
+			},
+			cardTitle: {
+				family: "sans",
+				size: "15px",
+				weight: "600",
+				lineHeight: "22px",
+				tracking: "0px",
+			},
 			body: { family: "serif", size: "17px", weight: "400", lineHeight: "1.65", tracking: "0px" },
 			control: { family: "sans", size: "14px", weight: "500", lineHeight: "20px", tracking: "0px" },
 			meta: { family: "sans", size: "12px", weight: "500", lineHeight: "16px", tracking: "0px" },
-			figure: { family: "serif", size: "32px", weight: "500", lineHeight: "40px", tracking: "-0.4px" },
+			figure: {
+				family: "serif",
+				size: "32px",
+				weight: "500",
+				lineHeight: "40px",
+				tracking: "-0.4px",
+			},
 			code: { family: "mono", size: "13px", weight: "400", lineHeight: "20px", tracking: "0px" },
 		},
 		weight: { regular: "450", medium: "500", semibold: "600", bold: "700" },
 		stroke: { hairline: "1px", control: "1px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "8px", control: "10px", card: "16px", popover: "18px", modal: "24px", pill: "9999px" },
+		corner: {
+			tag: "8px",
+			control: "10px",
+			card: "16px",
+			popover: "18px",
+			modal: "24px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "0 1px 2px rgb(92 72 44 / 0.06)", dark: "0 1px 2px rgb(0 0 0 / 0.4)" },
 			card: {
@@ -862,7 +1222,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	carbon: {
 		name: "carbon",
 		label: "Carbon",
-		summary: "Carbon studio surfaces and an emerald brand. Mono for tables, IDs and queries, one-pixel borders and almost no lift.",
+		summary:
+			"Carbon studio surfaces and an emerald brand. Mono for tables, IDs and queries, one-pixel borders and almost no lift.",
 		signature: "query-panel",
 		scheme: "dark",
 		color: {
@@ -911,24 +1272,55 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#1c4acd", dark: "#7eb6fb" },
 		},
 		family: {
-			sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-			mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+			mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "sans", size: "32px", weight: "500", lineHeight: "38px", tracking: "-0.6px" },
-			pageTitle: { family: "sans", size: "22px", weight: "500", lineHeight: "28px", tracking: "-0.3px" },
+			display: {
+				family: "sans",
+				size: "32px",
+				weight: "500",
+				lineHeight: "38px",
+				tracking: "-0.6px",
+			},
+			pageTitle: {
+				family: "sans",
+				size: "22px",
+				weight: "500",
+				lineHeight: "28px",
+				tracking: "-0.3px",
+			},
 			section: { family: "sans", size: "17px", weight: "500", lineHeight: "24px", tracking: "0px" },
-			cardTitle: { family: "sans", size: "14px", weight: "500", lineHeight: "20px", tracking: "0px" },
+			cardTitle: {
+				family: "sans",
+				size: "14px",
+				weight: "500",
+				lineHeight: "20px",
+				tracking: "0px",
+			},
 			body: { family: "sans", size: "14px", weight: "400", lineHeight: "20px", tracking: "0px" },
 			control: { family: "sans", size: "13px", weight: "400", lineHeight: "18px", tracking: "0px" },
 			meta: { family: "mono", size: "12px", weight: "400", lineHeight: "16px", tracking: "0px" },
-			figure: { family: "mono", size: "26px", weight: "500", lineHeight: "32px", tracking: "-0.4px" },
+			figure: {
+				family: "mono",
+				size: "26px",
+				weight: "500",
+				lineHeight: "32px",
+				tracking: "-0.4px",
+			},
 			code: { family: "mono", size: "13px", weight: "400", lineHeight: "20px", tracking: "0px" },
 		},
 		weight: { regular: "450", medium: "500", semibold: "600", bold: "700" },
 		stroke: { hairline: "1px", control: "1px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "4px", control: "6px", card: "8px", popover: "8px", modal: "10px", pill: "9999px" },
+		corner: {
+			tag: "4px",
+			control: "6px",
+			card: "8px",
+			popover: "8px",
+			modal: "10px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "0 0 0 0 rgb(0 0 0 / 0)", dark: "0 0 0 0 rgb(0 0 0 / 0)" },
 			card: { light: "0 0 0 1px rgb(0 0 0 / 0.08)", dark: "0 0 0 1px rgb(255 255 255 / 0.07)" },
@@ -995,7 +1387,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	glass: {
 		name: "glass",
 		label: "Glass",
-		summary: "A translucent window over the desktop: a heavy backdrop blur, a one-pixel rim, a coral accent and quick motion. Made for command surfaces.",
+		summary:
+			"A translucent window over the desktop: a heavy backdrop blur, a one-pixel rim, a coral accent and quick motion. Made for command surfaces.",
 		signature: "launcher",
 		scheme: "system",
 		color: {
@@ -1044,24 +1437,61 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#1c4acd", dark: "#7eb6fb" },
 		},
 		family: {
-			sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-			mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+			mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "sans", size: "30px", weight: "600", lineHeight: "36px", tracking: "-0.6px" },
-			pageTitle: { family: "sans", size: "20px", weight: "600", lineHeight: "26px", tracking: "-0.3px" },
-			section: { family: "sans", size: "16px", weight: "600", lineHeight: "22px", tracking: "-0.1px" },
-			cardTitle: { family: "sans", size: "14px", weight: "600", lineHeight: "20px", tracking: "0px" },
+			display: {
+				family: "sans",
+				size: "30px",
+				weight: "600",
+				lineHeight: "36px",
+				tracking: "-0.6px",
+			},
+			pageTitle: {
+				family: "sans",
+				size: "20px",
+				weight: "600",
+				lineHeight: "26px",
+				tracking: "-0.3px",
+			},
+			section: {
+				family: "sans",
+				size: "16px",
+				weight: "600",
+				lineHeight: "22px",
+				tracking: "-0.1px",
+			},
+			cardTitle: {
+				family: "sans",
+				size: "14px",
+				weight: "600",
+				lineHeight: "20px",
+				tracking: "0px",
+			},
 			body: { family: "sans", size: "14px", weight: "400", lineHeight: "20px", tracking: "0px" },
 			control: { family: "sans", size: "14px", weight: "500", lineHeight: "20px", tracking: "0px" },
 			meta: { family: "sans", size: "12px", weight: "500", lineHeight: "16px", tracking: "0px" },
-			figure: { family: "sans", size: "26px", weight: "600", lineHeight: "32px", tracking: "-0.4px" },
+			figure: {
+				family: "sans",
+				size: "26px",
+				weight: "600",
+				lineHeight: "32px",
+				tracking: "-0.4px",
+			},
 			code: { family: "mono", size: "12px", weight: "400", lineHeight: "18px", tracking: "0px" },
 		},
 		weight: { regular: "450", medium: "500", semibold: "600", bold: "700" },
 		stroke: { hairline: "1px", control: "1px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "4px", control: "8px", card: "10px", popover: "12px", modal: "16px", pill: "9999px" },
+		corner: {
+			tag: "4px",
+			control: "8px",
+			card: "10px",
+			popover: "12px",
+			modal: "16px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "0 1px 2px rgb(20 20 30 / 0.06)", dark: "0 1px 2px rgb(0 0 0 / 0.4)" },
 			card: {
@@ -1131,7 +1561,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	sunburst: {
 		name: "sunburst",
 		label: "Sunburst",
-		summary: "Neo-brutal and playful. Cream and butter yellows, black ink, two-pixel strokes, hard ink offsets and a grotesk with its mono.",
+		summary:
+			"Neo-brutal and playful. Cream and butter yellows, black ink, two-pixel strokes, hard ink offsets and a grotesk with its mono.",
 		signature: "task-card",
 		scheme: "light",
 		color: {
@@ -1180,24 +1611,61 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#62dbe8", dark: "#62dbe8" },
 		},
 		family: {
-			sans: "\"Space Grotesk\", \"Space Grotesk Fallback\", ui-sans-serif, system-ui, sans-serif",
-			mono: "\"Space Mono\", \"Space Mono Fallback\", ui-monospace, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Space Grotesk", "Space Grotesk Fallback", ui-sans-serif, system-ui, sans-serif',
+			mono: '"Space Mono", "Space Mono Fallback", ui-monospace, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "sans", size: "40px", weight: "700", lineHeight: "44px", tracking: "-1.2px" },
-			pageTitle: { family: "sans", size: "26px", weight: "700", lineHeight: "32px", tracking: "-0.6px" },
-			section: { family: "sans", size: "20px", weight: "700", lineHeight: "26px", tracking: "-0.3px" },
-			cardTitle: { family: "sans", size: "16px", weight: "700", lineHeight: "22px", tracking: "0px" },
+			display: {
+				family: "sans",
+				size: "40px",
+				weight: "700",
+				lineHeight: "44px",
+				tracking: "-1.2px",
+			},
+			pageTitle: {
+				family: "sans",
+				size: "26px",
+				weight: "700",
+				lineHeight: "32px",
+				tracking: "-0.6px",
+			},
+			section: {
+				family: "sans",
+				size: "20px",
+				weight: "700",
+				lineHeight: "26px",
+				tracking: "-0.3px",
+			},
+			cardTitle: {
+				family: "sans",
+				size: "16px",
+				weight: "700",
+				lineHeight: "22px",
+				tracking: "0px",
+			},
 			body: { family: "sans", size: "14px", weight: "400", lineHeight: "20px", tracking: "0px" },
 			control: { family: "sans", size: "14px", weight: "600", lineHeight: "20px", tracking: "0px" },
 			meta: { family: "mono", size: "12px", weight: "400", lineHeight: "16px", tracking: "0px" },
-			figure: { family: "sans", size: "32px", weight: "700", lineHeight: "38px", tracking: "-0.8px" },
+			figure: {
+				family: "sans",
+				size: "32px",
+				weight: "700",
+				lineHeight: "38px",
+				tracking: "-0.8px",
+			},
 			code: { family: "mono", size: "13px", weight: "400", lineHeight: "20px", tracking: "0px" },
 		},
 		weight: { regular: "450", medium: "500", semibold: "600", bold: "700" },
 		stroke: { hairline: "2px", control: "2px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "4px", control: "8px", card: "10px", popover: "12px", modal: "12px", pill: "9999px" },
+		corner: {
+			tag: "4px",
+			control: "8px",
+			card: "10px",
+			popover: "12px",
+			modal: "12px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "2px 2px 0 0 rgb(20 20 20 / 1)", dark: "2px 2px 0 0 rgb(255 210 31 / 1)" },
 			card: {
@@ -1267,7 +1735,8 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 	roomy: {
 		name: "roomy",
 		label: "Roomy",
-		summary: "The default language with more air. Taller rows, wider spacing, rounder corners, larger type, soft wide shadows and unhurried springs.",
+		summary:
+			"The default language with more air. Taller rows, wider spacing, rounder corners, larger type, soft wide shadows and unhurried springs.",
 		signature: "task-card",
 		scheme: "system",
 		color: {
@@ -1316,24 +1785,61 @@ export const themeValues: Readonly<Record<ThemeName, ThemeValues>> = {
 			info: { light: "#1c4acd", dark: "#7eb6fb" },
 		},
 		family: {
-			sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-			mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-			serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+			sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+			mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+			serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 		},
 		typography: {
-			display: { family: "sans", size: "34px", weight: "680", lineHeight: "42px", tracking: "-0.8px" },
-			pageTitle: { family: "sans", size: "26px", weight: "600", lineHeight: "34px", tracking: "-0.5px" },
-			section: { family: "sans", size: "17px", weight: "600", lineHeight: "24px", tracking: "-0.2px" },
-			cardTitle: { family: "sans", size: "16px", weight: "600", lineHeight: "22px", tracking: "0px" },
+			display: {
+				family: "sans",
+				size: "34px",
+				weight: "680",
+				lineHeight: "42px",
+				tracking: "-0.8px",
+			},
+			pageTitle: {
+				family: "sans",
+				size: "26px",
+				weight: "600",
+				lineHeight: "34px",
+				tracking: "-0.5px",
+			},
+			section: {
+				family: "sans",
+				size: "17px",
+				weight: "600",
+				lineHeight: "24px",
+				tracking: "-0.2px",
+			},
+			cardTitle: {
+				family: "sans",
+				size: "16px",
+				weight: "600",
+				lineHeight: "22px",
+				tracking: "0px",
+			},
 			body: { family: "sans", size: "14px", weight: "450", lineHeight: "22px", tracking: "0px" },
 			control: { family: "sans", size: "14px", weight: "500", lineHeight: "20px", tracking: "0px" },
 			meta: { family: "sans", size: "13px", weight: "450", lineHeight: "18px", tracking: "0px" },
-			figure: { family: "sans", size: "32px", weight: "600", lineHeight: "38px", tracking: "-0.6px" },
+			figure: {
+				family: "sans",
+				size: "32px",
+				weight: "600",
+				lineHeight: "38px",
+				tracking: "-0.6px",
+			},
 			code: { family: "mono", size: "13px", weight: "450", lineHeight: "20px", tracking: "0px" },
 		},
 		weight: { regular: "450", medium: "500", semibold: "600", bold: "680" },
 		stroke: { hairline: "1px", control: "1px", focus: "2px", focusGap: "2px" },
-		corner: { tag: "8px", control: "12px", card: "18px", popover: "16px", modal: "20px", pill: "9999px" },
+		corner: {
+			tag: "8px",
+			control: "12px",
+			card: "18px",
+			popover: "16px",
+			modal: "20px",
+			pill: "9999px",
+		},
 		elevation: {
 			control: { light: "0 1px 3px rgb(26 24 29 / 0.06)", dark: "0 1px 3px rgb(0 0 0 / 0.4)" },
 			card: {

@@ -16,7 +16,8 @@ export const niceStep = (span: number, count: number): number => {
 	const raw = span / Math.max(1, count)
 	const power = 10 ** Math.floor(Math.log10(raw))
 	const fraction = raw / power
-	const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10
+	const nice =
+		fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10
 	return nice * power
 }
 
@@ -43,7 +44,8 @@ export const niceTicks = (min: number, max: number, count = 5): Ticks => {
 	const start = Math.floor(lo / step + 1e-9) * step
 	const end = Math.ceil(hi / step - 1e-9) * step
 	const values: Array<number> = []
-	for (let i = 0, v = start; v <= end + step / 2 && i < 100; i++, v = start + i * step) values.push(clean(v, step))
+	for (let i = 0, v = start; v <= end + step / 2 && i < 100; i++, v = start + i * step)
+		values.push(clean(v, step))
 	return { min: clean(start, step), max: clean(end, step), step, values }
 }
 
@@ -56,7 +58,12 @@ export const linear = (d0: number, d1: number, r0: number, r1: number) => {
 /** The band for each of `n` categories along [r0, r1]: its start and width, with `gap` (0–1) of it left as air. */
 export const bands = (n: number, r0: number, r1: number, gap = 0.3) => {
 	const size = n === 0 ? 0 : (r1 - r0) / n
-	return { size, inner: size * (1 - gap), start: (i: number) => r0 + i * size + (size * gap) / 2, center: (i: number) => r0 + (i + 0.5) * size }
+	return {
+		size,
+		inner: size * (1 - gap),
+		start: (i: number) => r0 + i * size + (size * gap) / 2,
+		center: (i: number) => r0 + (i + 0.5) * size,
+	}
 }
 
 /** The index of the value in sorted `xs` nearest to `x`. -1 for an empty list. */
@@ -79,7 +86,11 @@ export const nearestIndex = (xs: ArrayLike<number>, x: number): number => {
  * the lowest, the highest and the last point, so spikes and dips survive and the line looks the same
  * as drawing every point. Gaps (null) are kept so a broken line stays broken.
  */
-export const decimate = (xs: ArrayLike<number>, ys: ArrayLike<number | null>, toPixel: (x: number) => number): ReadonlyArray<number> => {
+export const decimate = (
+	xs: ArrayLike<number>,
+	ys: ArrayLike<number | null>,
+	toPixel: (x: number) => number,
+): ReadonlyArray<number> => {
 	const n = xs.length
 	const keep: Array<number> = []
 	let column = Number.NaN
@@ -89,7 +100,9 @@ export const decimate = (xs: ArrayLike<number>, ys: ArrayLike<number | null>, to
 	let last = -1
 	const flush = () => {
 		if (first < 0) return
-		const picked = [first, low, high, last].filter((i, at, all) => i >= 0 && all.indexOf(i) === at).sort((a, b) => a - b)
+		const picked = [first, low, high, last]
+			.filter((i, at, all) => i >= 0 && all.indexOf(i) === at)
+			.sort((a, b) => a - b)
 		keep.push(...picked)
 		first = low = high = last = -1
 	}
@@ -121,7 +134,10 @@ export const decimate = (xs: ArrayLike<number>, ys: ArrayLike<number | null>, to
  * so a negative month doesn't hide under a positive one. `percent` scales each x to a 0–1 share.
  * Returns each series' [base, top] per x; a missing value has no extent.
  */
-export const stack = (values: ReadonlyArray<ReadonlyArray<number | null>>, percent = false): ReadonlyArray<ReadonlyArray<readonly [number, number] | null>> => {
+export const stack = (
+	values: ReadonlyArray<ReadonlyArray<number | null>>,
+	percent = false,
+): ReadonlyArray<ReadonlyArray<readonly [number, number] | null>> => {
 	const length = Math.max(0, ...values.map((v) => v.length))
 	const out = values.map(() => new Array<readonly [number, number] | null>(length).fill(null))
 	for (let i = 0; i < length; i++) {
@@ -171,7 +187,12 @@ const startOf = (ms: number, unit: TimeUnit, every: number) => {
 	const d = new Date(ms)
 	switch (unit) {
 		case "hour":
-			return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Math.floor(d.getUTCHours() / every) * every)
+			return Date.UTC(
+				d.getUTCFullYear(),
+				d.getUTCMonth(),
+				d.getUTCDate(),
+				Math.floor(d.getUTCHours() / every) * every,
+			)
 		case "day":
 			return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
 		case "week": {
@@ -205,23 +226,40 @@ const add = (ms: number, unit: TimeUnit, n: number) => {
 }
 
 const steps: ReadonlyArray<readonly [TimeUnit, number]> = [
-	["hour", 1], ["hour", 3], ["hour", 6], ["hour", 12],
-	["day", 1], ["day", 2],
-	["week", 1], ["week", 2],
-	["month", 1], ["month", 2], ["month", 3], ["month", 6],
-	["year", 1], ["year", 2], ["year", 5], ["year", 10],
+	["hour", 1],
+	["hour", 3],
+	["hour", 6],
+	["hour", 12],
+	["day", 1],
+	["day", 2],
+	["week", 1],
+	["week", 2],
+	["month", 1],
+	["month", 2],
+	["month", 3],
+	["month", 6],
+	["year", 1],
+	["year", 2],
+	["year", 5],
+	["year", 10],
 ]
 
 /**
  * Calendar ticks across [min, max]: whole hours, days, Mondays, month starts or years, at most about
  * `count` of them, and the unit their labels read in.
  */
-export const timeTicks = (min: number, max: number, count: number): { readonly unit: TimeUnit; readonly values: ReadonlyArray<number> } => {
+export const timeTicks = (
+	min: number,
+	max: number,
+	count: number,
+): { readonly unit: TimeUnit; readonly values: ReadonlyArray<number> } => {
 	if (!(max > min)) return { unit: "day", values: Number.isFinite(min) ? [min] : [] }
 	const span = max - min
 	const target = Math.max(1, count)
 	const spanOf = (unit: TimeUnit) => unitSpans.find(([u]) => u === unit)?.[1] ?? day
-	const [unit, every] = steps.find(([unit, every]) => span / (spanOf(unit) * every) <= target) ?? (["year", Math.ceil(span / (365 * day) / target)] as const)
+	const [unit, every] =
+		steps.find(([unit, every]) => span / (spanOf(unit) * every) <= target) ??
+		(["year", Math.ceil(span / (365 * day) / target)] as const)
 	const values: Array<number> = []
 	let t = startOf(min, unit, every)
 	for (let guard = 0; t <= max && guard < 500; guard++) {
@@ -239,7 +277,8 @@ export const monotonePath = (points: ReadonlyArray<readonly [number, number]>): 
 	const n = points.length
 	if (n === 0) return ""
 	const first = points[0] ?? [0, 0]
-	if (n < 3) return points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${round(x)},${round(y)}`).join("")
+	if (n < 3)
+		return points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${round(x)},${round(y)}`).join("")
 	const slopes: Array<number> = []
 	const deltas: Array<number> = []
 	for (let i = 0; i < n - 1; i++) {

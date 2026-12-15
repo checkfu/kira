@@ -8,7 +8,16 @@
  */
 
 /** How a run of text sets: a variable (italic), a number or word (upright), bold, an operator with air around it. */
-export type TexStyle = "var" | "upright" | "bold" | "bin" | "rel" | "punct" | "big" | "open" | "close"
+export type TexStyle =
+	| "var"
+	| "upright"
+	| "bold"
+	| "bin"
+	| "rel"
+	| "punct"
+	| "big"
+	| "open"
+	| "close"
 
 export type Tex =
 	| { readonly _tag: "text"; readonly text: string; readonly style: TexStyle }
@@ -18,58 +27,231 @@ export type Tex =
 	| { readonly _tag: "sqrt"; readonly body: Tex; readonly index?: Tex }
 	| { readonly _tag: "script"; readonly base: Tex; readonly sup?: Tex; readonly sub?: Tex }
 	| { readonly _tag: "over"; readonly body: Tex; readonly mark: string }
-	| { readonly _tag: "matrix"; readonly rows: ReadonlyArray<ReadonlyArray<Tex>>; readonly open: string; readonly close: string }
+	| {
+			readonly _tag: "matrix"
+			readonly rows: ReadonlyArray<ReadonlyArray<Tex>>
+			readonly open: string
+			readonly close: string
+	  }
 
 const GREEK: Readonly<Record<string, string>> = {
-	alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ϵ", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ",
-	iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", varpi: "ϖ", rho: "ρ", varrho: "ϱ", sigma: "σ",
-	varsigma: "ς", tau: "τ", upsilon: "υ", phi: "ϕ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω",
-	Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π", Sigma: "Σ", Upsilon: "Υ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+	alpha: "α",
+	beta: "β",
+	gamma: "γ",
+	delta: "δ",
+	epsilon: "ϵ",
+	varepsilon: "ε",
+	zeta: "ζ",
+	eta: "η",
+	theta: "θ",
+	vartheta: "ϑ",
+	iota: "ι",
+	kappa: "κ",
+	lambda: "λ",
+	mu: "μ",
+	nu: "ν",
+	xi: "ξ",
+	pi: "π",
+	varpi: "ϖ",
+	rho: "ρ",
+	varrho: "ϱ",
+	sigma: "σ",
+	varsigma: "ς",
+	tau: "τ",
+	upsilon: "υ",
+	phi: "ϕ",
+	varphi: "φ",
+	chi: "χ",
+	psi: "ψ",
+	omega: "ω",
+	Gamma: "Γ",
+	Delta: "Δ",
+	Theta: "Θ",
+	Lambda: "Λ",
+	Xi: "Ξ",
+	Pi: "Π",
+	Sigma: "Σ",
+	Upsilon: "Υ",
+	Phi: "Φ",
+	Psi: "Ψ",
+	Omega: "Ω",
 }
 
 const SYMBOLS: Readonly<Record<string, readonly [string, TexStyle]>> = {
-	times: ["×", "bin"], cdot: ["⋅", "bin"], pm: ["±", "bin"], mp: ["∓", "bin"], div: ["÷", "bin"], ast: ["∗", "bin"], star: ["⋆", "bin"],
-	circ: ["∘", "bin"], oplus: ["⊕", "bin"], otimes: ["⊗", "bin"], cup: ["∪", "bin"], cap: ["∩", "bin"], wedge: ["∧", "bin"], vee: ["∨", "bin"],
-	setminus: ["∖", "bin"], land: ["∧", "bin"], lor: ["∨", "bin"],
-	leq: ["≤", "rel"], le: ["≤", "rel"], geq: ["≥", "rel"], ge: ["≥", "rel"], neq: ["≠", "rel"], ne: ["≠", "rel"], approx: ["≈", "rel"],
-	equiv: ["≡", "rel"], sim: ["∼", "rel"], simeq: ["≃", "rel"], cong: ["≅", "rel"], propto: ["∝", "rel"], ll: ["≪", "rel"], gg: ["≫", "rel"],
-	in: ["∈", "rel"], notin: ["∉", "rel"], ni: ["∋", "rel"], subset: ["⊂", "rel"], supset: ["⊃", "rel"], subseteq: ["⊆", "rel"],
-	supseteq: ["⊇", "rel"], to: ["→", "rel"], rightarrow: ["→", "rel"], leftarrow: ["←", "rel"], leftrightarrow: ["↔", "rel"],
-	Rightarrow: ["⇒", "rel"], Leftarrow: ["⇐", "rel"], Leftrightarrow: ["⇔", "rel"], implies: ["⟹", "rel"], iff: ["⟺", "rel"],
-	mapsto: ["↦", "rel"], perp: ["⊥", "rel"], parallel: ["∥", "rel"], mid: ["∣", "rel"],
-	infty: ["∞", "upright"], partial: ["∂", "upright"], nabla: ["∇", "upright"], forall: ["∀", "upright"], exists: ["∃", "upright"],
-	neg: ["¬", "upright"], lnot: ["¬", "upright"], emptyset: ["∅", "upright"], varnothing: ["∅", "upright"], hbar: ["ℏ", "upright"],
-	ell: ["ℓ", "var"], Re: ["ℜ", "upright"], Im: ["ℑ", "upright"], aleph: ["ℵ", "upright"], prime: ["′", "upright"],
-	ldots: ["…", "upright"], dots: ["…", "upright"], cdots: ["⋯", "upright"], vdots: ["⋮", "upright"], ddots: ["⋱", "upright"],
-	degree: ["°", "upright"], angle: ["∠", "upright"], triangle: ["△", "upright"],
-	sum: ["∑", "big"], prod: ["∏", "big"], int: ["∫", "big"], iint: ["∬", "big"], oint: ["∮", "big"], bigcup: ["⋃", "big"], bigcap: ["⋂", "big"],
+	times: ["×", "bin"],
+	cdot: ["⋅", "bin"],
+	pm: ["±", "bin"],
+	mp: ["∓", "bin"],
+	div: ["÷", "bin"],
+	ast: ["∗", "bin"],
+	star: ["⋆", "bin"],
+	circ: ["∘", "bin"],
+	oplus: ["⊕", "bin"],
+	otimes: ["⊗", "bin"],
+	cup: ["∪", "bin"],
+	cap: ["∩", "bin"],
+	wedge: ["∧", "bin"],
+	vee: ["∨", "bin"],
+	setminus: ["∖", "bin"],
+	land: ["∧", "bin"],
+	lor: ["∨", "bin"],
+	leq: ["≤", "rel"],
+	le: ["≤", "rel"],
+	geq: ["≥", "rel"],
+	ge: ["≥", "rel"],
+	neq: ["≠", "rel"],
+	ne: ["≠", "rel"],
+	approx: ["≈", "rel"],
+	equiv: ["≡", "rel"],
+	sim: ["∼", "rel"],
+	simeq: ["≃", "rel"],
+	cong: ["≅", "rel"],
+	propto: ["∝", "rel"],
+	ll: ["≪", "rel"],
+	gg: ["≫", "rel"],
+	in: ["∈", "rel"],
+	notin: ["∉", "rel"],
+	ni: ["∋", "rel"],
+	subset: ["⊂", "rel"],
+	supset: ["⊃", "rel"],
+	subseteq: ["⊆", "rel"],
+	supseteq: ["⊇", "rel"],
+	to: ["→", "rel"],
+	rightarrow: ["→", "rel"],
+	leftarrow: ["←", "rel"],
+	leftrightarrow: ["↔", "rel"],
+	Rightarrow: ["⇒", "rel"],
+	Leftarrow: ["⇐", "rel"],
+	Leftrightarrow: ["⇔", "rel"],
+	implies: ["⟹", "rel"],
+	iff: ["⟺", "rel"],
+	mapsto: ["↦", "rel"],
+	perp: ["⊥", "rel"],
+	parallel: ["∥", "rel"],
+	mid: ["∣", "rel"],
+	infty: ["∞", "upright"],
+	partial: ["∂", "upright"],
+	nabla: ["∇", "upright"],
+	forall: ["∀", "upright"],
+	exists: ["∃", "upright"],
+	neg: ["¬", "upright"],
+	lnot: ["¬", "upright"],
+	emptyset: ["∅", "upright"],
+	varnothing: ["∅", "upright"],
+	hbar: ["ℏ", "upright"],
+	ell: ["ℓ", "var"],
+	Re: ["ℜ", "upright"],
+	Im: ["ℑ", "upright"],
+	aleph: ["ℵ", "upright"],
+	prime: ["′", "upright"],
+	ldots: ["…", "upright"],
+	dots: ["…", "upright"],
+	cdots: ["⋯", "upright"],
+	vdots: ["⋮", "upright"],
+	ddots: ["⋱", "upright"],
+	degree: ["°", "upright"],
+	angle: ["∠", "upright"],
+	triangle: ["△", "upright"],
+	sum: ["∑", "big"],
+	prod: ["∏", "big"],
+	int: ["∫", "big"],
+	iint: ["∬", "big"],
+	oint: ["∮", "big"],
+	bigcup: ["⋃", "big"],
+	bigcap: ["⋂", "big"],
 	coprod: ["∐", "big"],
-	langle: ["⟨", "open"], rangle: ["⟩", "close"], lceil: ["⌈", "open"], rceil: ["⌉", "close"], lfloor: ["⌊", "open"], rfloor: ["⌋", "close"],
-	lbrace: ["{", "open"], rbrace: ["}", "close"], "{": ["{", "open"], "}": ["}", "close"],
-	"%": ["%", "upright"], "$": ["$", "upright"], "&": ["&", "upright"], "#": ["#", "upright"], "_": ["_", "upright"],
-	"|": ["‖", "upright"], ",": ["", "upright"],
+	langle: ["⟨", "open"],
+	rangle: ["⟩", "close"],
+	lceil: ["⌈", "open"],
+	rceil: ["⌉", "close"],
+	lfloor: ["⌊", "open"],
+	rfloor: ["⌋", "close"],
+	lbrace: ["{", "open"],
+	rbrace: ["}", "close"],
+	"{": ["{", "open"],
+	"}": ["}", "close"],
+	"%": ["%", "upright"],
+	$: ["$", "upright"],
+	"&": ["&", "upright"],
+	"#": ["#", "upright"],
+	_: ["_", "upright"],
+	"|": ["‖", "upright"],
+	",": ["", "upright"],
 }
 
 /** Functions set upright: `\sin x`, `\lim_{n}`. */
 const FUNCTIONS = new Set([
-	"sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "log", "ln", "lg", "exp", "lim", "liminf",
-	"limsup", "max", "min", "sup", "inf", "det", "dim", "gcd", "ker", "deg", "arg", "Pr", "mod",
+	"sin",
+	"cos",
+	"tan",
+	"cot",
+	"sec",
+	"csc",
+	"arcsin",
+	"arccos",
+	"arctan",
+	"sinh",
+	"cosh",
+	"tanh",
+	"log",
+	"ln",
+	"lg",
+	"exp",
+	"lim",
+	"liminf",
+	"limsup",
+	"max",
+	"min",
+	"sup",
+	"inf",
+	"det",
+	"dim",
+	"gcd",
+	"ker",
+	"deg",
+	"arg",
+	"Pr",
+	"mod",
 ])
 
-const SPACES: Readonly<Record<string, number>> = { ",": 0.17, ":": 0.22, ";": 0.28, "!": -0.17, quad: 1, qquad: 2, " ": 0.28 }
+const SPACES: Readonly<Record<string, number>> = {
+	",": 0.17,
+	":": 0.22,
+	";": 0.28,
+	"!": -0.17,
+	quad: 1,
+	qquad: 2,
+	" ": 0.28,
+}
 
 const ACCENTS: Readonly<Record<string, string>> = {
-	hat: "^", bar: "‾", overline: "‾", vec: "→", dot: "˙", ddot: "¨", tilde: "~", widehat: "^", widetilde: "~", underline: "_",
+	hat: "^",
+	bar: "‾",
+	overline: "‾",
+	vec: "→",
+	dot: "˙",
+	ddot: "¨",
+	tilde: "~",
+	widehat: "^",
+	widetilde: "~",
+	underline: "_",
 }
 
 const MATRICES: Readonly<Record<string, readonly [string, string]>> = {
-	matrix: ["", ""], pmatrix: ["(", ")"], bmatrix: ["[", "]"], Bmatrix: ["{", "}"], vmatrix: ["|", "|"], Vmatrix: ["‖", "‖"], cases: ["{", ""],
+	matrix: ["", ""],
+	pmatrix: ["(", ")"],
+	bmatrix: ["[", "]"],
+	Bmatrix: ["{", "}"],
+	vmatrix: ["|", "|"],
+	Vmatrix: ["‖", "‖"],
+	cases: ["{", ""],
 }
 
 class Failure extends Error {}
 
 const text = (value: string, style: TexStyle): Tex => ({ _tag: "text", text: value, style })
-const row = (children: ReadonlyArray<Tex>): Tex => (children.length === 1 ? (children[0] as Tex) : { _tag: "row", children })
+const row = (children: ReadonlyArray<Tex>): Tex =>
+	children.length === 1 ? (children[0] as Tex) : { _tag: "row", children }
 
 const BIN = new Set(["+", "-", "−", "*", "/"])
 const REL = new Set(["=", "<", ">"])
@@ -147,7 +329,8 @@ const parse = (source: string): Tex => {
 		const greek = GREEK[name]
 		if (greek !== undefined) return text(greek, "var")
 		const symbol = SYMBOLS[name]
-		if (symbol !== undefined) return symbol[0] === "" ? { _tag: "space", em: 0.17 } : text(symbol[0], symbol[1])
+		if (symbol !== undefined)
+			return symbol[0] === "" ? { _tag: "space", em: 0.17 } : text(symbol[0], symbol[1])
 		if (FUNCTIONS.has(name)) return text(name === "Pr" ? "Pr" : name, "upright")
 		switch (name) {
 			case "frac":
@@ -292,14 +475,30 @@ const parse = (source: string): Tex => {
 					marker = n === "^" || n === "_" ? n : undefined
 					if (marker !== undefined) at++
 				}
-				out.push({ _tag: "script", base, ...(sup === undefined ? {} : { sup }), ...(sub === undefined ? {} : { sub }) })
+				out.push({
+					_tag: "script",
+					base,
+					...(sup === undefined ? {} : { sup }),
+					...(sub === undefined ? {} : { sub }),
+				})
 				continue
 			}
 			let atom = single(depth)
-			if (atom !== undefined && atom._tag === "text" && atom.style === "bin" && (atom.text === "−" || atom.text === "+")) {
+			if (
+				atom !== undefined &&
+				atom._tag === "text" &&
+				atom.style === "bin" &&
+				(atom.text === "−" || atom.text === "+")
+			) {
 				// a sign at the start, or after another operator or an opening bracket, hugs what follows
 				const before = out[out.length - 1]
-				const unary = before === undefined || (before._tag === "text" && (before.style === "bin" || before.style === "rel" || before.style === "open" || before.style === "punct"))
+				const unary =
+					before === undefined ||
+					(before._tag === "text" &&
+						(before.style === "bin" ||
+							before.style === "rel" ||
+							before.style === "open" ||
+							before.style === "punct"))
 				if (unary) atom = text(atom.text, "upright")
 			}
 			if (atom !== undefined) out.push(atom)
@@ -314,7 +513,16 @@ const parse = (source: string): Tex => {
 
 const mathFont = (name: string, value: string): Tex => {
 	if (name === "mathbb") {
-		const doubled: Readonly<Record<string, string>> = { R: "ℝ", N: "ℕ", Z: "ℤ", Q: "ℚ", C: "ℂ", P: "ℙ", H: "ℍ", E: "𝔼" }
+		const doubled: Readonly<Record<string, string>> = {
+			R: "ℝ",
+			N: "ℕ",
+			Z: "ℤ",
+			Q: "ℚ",
+			C: "ℂ",
+			P: "ℙ",
+			H: "ℍ",
+			E: "𝔼",
+		}
 		return text(Array.from(value, (ch) => doubled[ch] ?? ch).join(""), "upright")
 	}
 	if (name === "mathcal") return text(value, "var")

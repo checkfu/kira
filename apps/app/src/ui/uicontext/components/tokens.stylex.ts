@@ -96,53 +96,62 @@ export const signal = stylex.defineVars({
 })
 
 export const family = stylex.defineVars({
-	sans: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
-	mono: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
-	serif: "\"Newsreader\", \"Newsreader Fallback\", ui-serif, Georgia, Cambria, serif",
+	sans: '"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
+	mono: '"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
+	serif: '"Newsreader", "Newsreader Fallback", ui-serif, Georgia, Cambria, serif',
 })
 
 export const typography = stylex.defineVars({
-	displayFamily: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
+	displayFamily:
+		'"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
 	displaySize: "32px",
 	displayWeight: "700",
 	displayLineHeight: "38px",
 	displayTracking: "-0.8px",
-	pageTitleFamily: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
+	pageTitleFamily:
+		'"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
 	pageTitleSize: "24px",
 	pageTitleWeight: "600",
 	pageTitleLineHeight: "32px",
 	pageTitleTracking: "-0.5px",
-	sectionFamily: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
+	sectionFamily:
+		'"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
 	sectionSize: "15px",
 	sectionWeight: "600",
 	sectionLineHeight: "22px",
 	sectionTracking: "-0.1px",
-	cardTitleFamily: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
+	cardTitleFamily:
+		'"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
 	cardTitleSize: "15px",
 	cardTitleWeight: "600",
 	cardTitleLineHeight: "20px",
 	cardTitleTracking: "0px",
-	bodyFamily: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
+	bodyFamily:
+		'"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
 	bodySize: "13px",
 	bodyWeight: "450",
 	bodyLineHeight: "20px",
 	bodyTracking: "0px",
-	controlFamily: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
+	controlFamily:
+		'"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
 	controlSize: "13px",
 	controlWeight: "500",
 	controlLineHeight: "18px",
 	controlTracking: "0px",
-	metaFamily: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
+	metaFamily:
+		'"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
 	metaSize: "12px",
 	metaWeight: "450",
 	metaLineHeight: "16px",
 	metaTracking: "0px",
-	figureFamily: "\"Inter Variable\", \"Inter\", \"Inter Fallback\", ui-sans-serif, system-ui, -apple-system, sans-serif",
+	figureFamily:
+		'"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif',
 	figureSize: "30px",
 	figureWeight: "600",
 	figureLineHeight: "36px",
 	figureTracking: "-0.6px",
-	codeFamily: "\"JetBrains Mono Variable\", \"JetBrains Mono\", \"JetBrains Mono Fallback\", ui-monospace, SFMono-Regular, Menlo, monospace",
+	codeFamily:
+		'"JetBrains Mono Variable", "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, monospace',
 	codeSize: "12px",
 	codeWeight: "450",
 	codeLineHeight: "18px",
@@ -190,9 +199,11 @@ export const corner = stylex.defineVars({
 export const elevation = stylex.defineVars({
 	control: "0 1px 2px light-dark(rgb(24 24 27 / 0.05), rgb(0 0 0 / 0.5))",
 	card: "0 1px 2px light-dark(rgb(24 24 27 / 0.05), rgb(0 0 0 / 0.5))",
-	raised: "0 0 0 1px light-dark(rgb(24 24 27 / 0.04), rgb(255 255 255 / 0.06)), 0 1px 2px light-dark(rgb(24 24 27 / 0.04), rgb(0 0 0 / 0.4)), 0 4px 12px -2px light-dark(rgb(24 24 27 / 0.06), rgb(0 0 0 / 0.5))",
+	raised:
+		"0 0 0 1px light-dark(rgb(24 24 27 / 0.04), rgb(255 255 255 / 0.06)), 0 1px 2px light-dark(rgb(24 24 27 / 0.04), rgb(0 0 0 / 0.4)), 0 4px 12px -2px light-dark(rgb(24 24 27 / 0.06), rgb(0 0 0 / 0.5))",
 	menu: "0 0 0 1px light-dark(rgb(24 24 27 / 0.06), rgb(255 255 255 / 0.08)), 0 1px 1px light-dark(rgb(24 24 27 / 0.04), rgb(0 0 0 / 0.125)), 0 2px 5px light-dark(rgb(24 24 27 / 0.06), rgb(0 0 0 / 0.125)), 0 3px 8px light-dark(rgb(24 24 27 / 0.08), rgb(0 0 0 / 0.125))",
-	modal: "0 0 0 1px light-dark(rgb(24 24 27 / 0.06), rgb(255 255 255 / 0.08)), 0 1px 1px light-dark(rgb(24 24 27 / 0.04), rgb(0 0 0 / 0.125)), 0 3px 12px light-dark(rgb(24 24 27 / 0.06), rgb(0 0 0 / 0.125)), 0 4px 40px light-dark(rgb(24 24 27 / 0.1), rgb(0 0 0 / 0.1))",
+	modal:
+		"0 0 0 1px light-dark(rgb(24 24 27 / 0.06), rgb(255 255 255 / 0.08)), 0 1px 1px light-dark(rgb(24 24 27 / 0.04), rgb(0 0 0 / 0.125)), 0 3px 12px light-dark(rgb(24 24 27 / 0.06), rgb(0 0 0 / 0.125)), 0 4px 40px light-dark(rgb(24 24 27 / 0.1), rgb(0 0 0 / 0.1))",
 	blur: "0px",
 	opacity: "1",
 })
@@ -241,8 +252,10 @@ export const motion = stylex.defineVars({
 	easeOut: "cubic-bezier(0.23, 1, 0.32, 1)",
 	easeInOut: "cubic-bezier(0.77, 0, 0.175, 1)",
 	easeDrawer: "cubic-bezier(0.32, 0.72, 0, 1)",
-	spring: "linear(0, 0.047, 0.16, 0.305, 0.459, 0.604, 0.731, 0.835, 0.916, 0.975, 1.015, 1.039, 1.051, 1.054, 1.051, 1.045, 1.037, 1.029, 1.021, 1.014, 1.009, 1.004, 1.001, 0.999, 0.998, 0.997, 0.997, 0.997, 0.998, 0.998, 0.998, 0.999, 1)",
-	springSoft: "linear(0, 0.035, 0.117, 0.22, 0.327, 0.431, 0.525, 0.608, 0.68, 0.74, 0.791, 0.832, 0.866, 0.894, 0.916, 0.934, 0.948, 0.959, 0.968, 0.975, 0.981, 0.985, 0.988, 0.991, 0.993, 0.995, 0.996, 0.997, 0.998, 0.998, 0.999, 0.999, 1)",
+	spring:
+		"linear(0, 0.047, 0.16, 0.305, 0.459, 0.604, 0.731, 0.835, 0.916, 0.975, 1.015, 1.039, 1.051, 1.054, 1.051, 1.045, 1.037, 1.029, 1.021, 1.014, 1.009, 1.004, 1.001, 0.999, 0.998, 0.997, 0.997, 0.997, 0.998, 0.998, 0.998, 0.999, 1)",
+	springSoft:
+		"linear(0, 0.035, 0.117, 0.22, 0.327, 0.431, 0.525, 0.608, 0.68, 0.74, 0.791, 0.832, 0.866, 0.894, 0.916, 0.934, 0.948, 0.959, 0.968, 0.975, 0.981, 0.985, 0.988, 0.991, 0.993, 0.995, 0.996, 0.997, 0.998, 0.998, 0.999, 0.999, 1)",
 	spin: "800ms",
 	pulse: "1600ms",
 	blink: "1000ms",

@@ -2,7 +2,18 @@ import { Schema } from "effect"
 import { commit, type Edit, emptyHistory, redo, SceneHistory, undo } from "./History.ts"
 import { box, type Point, union } from "./Geometry.ts"
 import { centeredOn } from "./Svg.ts"
-import { ancestorsOf, type CanvasChange, CanvasCommand, create, descendantsOf, indexScene, isContainer, runCommand, Shape, topmost } from "./Scene.ts"
+import {
+	ancestorsOf,
+	type CanvasChange,
+	CanvasCommand,
+	create,
+	descendantsOf,
+	indexScene,
+	isContainer,
+	runCommand,
+	Shape,
+	topmost,
+} from "./Scene.ts"
 
 // The state an app keeps for one canvas, and how it answers the viewport's requests. It's the
 // smallest correct owner: apps with a server send the changes there first and commit when they're
@@ -23,22 +34,49 @@ export const CanvasState = /* @__PURE__ */ Schema.Struct({
 })
 export type CanvasState = typeof CanvasState.Type
 
-export const canvasState = (shapes: ReadonlyArray<Shape>, tool = "select"): CanvasState =>
-	({ shapes, selection: [], history: emptyHistory, tool, made: 0 })
+export const canvasState = (shapes: ReadonlyArray<Shape>, tool = "select"): CanvasState => ({
+	shapes,
+	selection: [],
+	history: emptyHistory,
+	tool,
+	made: 0,
+})
 
-const asEdit = (state: CanvasState): Edit => ({ shapes: state.shapes, selection: state.selection, history: state.history })
+const asEdit = (state: CanvasState): Edit => ({
+	shapes: state.shapes,
+	selection: state.selection,
+	history: state.history,
+})
 const fromEdit = (state: CanvasState, edit: Edit): CanvasState => ({ ...state, ...edit })
 
-export const changeCanvas = (state: CanvasState, changes: ReadonlyArray<CanvasChange>, options: { readonly selection?: ReadonlyArray<string>; readonly group?: string } = {}) =>
-	fromEdit(state, commit(asEdit(state), changes, options))
+export const changeCanvas = (
+	state: CanvasState,
+	changes: ReadonlyArray<CanvasChange>,
+	options: { readonly selection?: ReadonlyArray<string>; readonly group?: string } = {},
+) => fromEdit(state, commit(asEdit(state), changes, options))
 
-export const commandCanvas = (state: CanvasState, command: CanvasCommand, prefix: string): CanvasState => {
-	const result = runCommand(state.shapes, state.selection, command, (n) => `${prefix}-${state.made + n}`)
-	return { ...changeCanvas(state, result.changes, { selection: result.selection }), made: state.made + 64 }
+export const commandCanvas = (
+	state: CanvasState,
+	command: CanvasCommand,
+	prefix: string,
+): CanvasState => {
+	const result = runCommand(
+		state.shapes,
+		state.selection,
+		command,
+		(n) => `${prefix}-${state.made + n}`,
+	)
+	return {
+		...changeCanvas(state, result.changes, { selection: result.selection }),
+		made: state.made + 64,
+	}
 }
 
 /** What Mod+C kept: the copied shapes with their layers, and how many times they've been pasted. */
-export const CanvasClipboard = /* @__PURE__ */ Schema.Struct({ shapes: Schema.Array(Shape), pastes: Schema.Number })
+export const CanvasClipboard = /* @__PURE__ */ Schema.Struct({
+	shapes: Schema.Array(Shape),
+	pastes: Schema.Number,
+})
 export type CanvasClipboard = typeof CanvasClipboard.Type
 
 /** Where a paste goes: the middle of it, and the frame there. */
@@ -47,9 +85,14 @@ export interface PastePlace extends Point {
 }
 
 /** Copies the topmost of `ids` with everything inside them, in paint order. */
-export const copyShapes = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>): CanvasClipboard => {
+export const copyShapes = (
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+): CanvasClipboard => {
 	const index = indexScene(shapes)
-	const keep = new Set(topmost(index, ids).flatMap((id) => [id, ...descendantsOf(index, id).map((s) => s.id)]))
+	const keep = new Set(
+		topmost(index, ids).flatMap((id) => [id, ...descendantsOf(index, id).map((s) => s.id)]),
+	)
 	return { shapes: shapes.filter((s) => keep.has(s.id)), pastes: 0 }
 }
 
@@ -60,7 +103,12 @@ export const copyShapes = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<stri
  * its middle when that's outside it. Pasted `at` a place they are centred on it, in the frame `into`,
  * whatever is selected; a frame being pasted isn't put in itself.
  */
-export const pasteCanvas = (state: CanvasState, clipboard: CanvasClipboard, prefix: string, at?: PastePlace): { readonly canvas: CanvasState; readonly clipboard: CanvasClipboard } => {
+export const pasteCanvas = (
+	state: CanvasState,
+	clipboard: CanvasClipboard,
+	prefix: string,
+	at?: PastePlace,
+): { readonly canvas: CanvasState; readonly clipboard: CanvasClipboard } => {
 	if (clipboard.shapes.length === 0) return { canvas: state, clipboard }
 	const index = indexScene(state.shapes)
 	const copied = new Set(clipboard.shapes.map((s) => s.id))
@@ -71,26 +119,53 @@ export const pasteCanvas = (state: CanvasState, clipboard: CanvasClipboard, pref
 	// a frame takes what's pasted when it's selected and bigger than the copy: a copy pasted over its
 	// twin lands beside it, not inside
 	const roomy = (c: Shape) => b.w <= c.w && b.h <= c.h && (b.w < c.w || b.h < c.h)
-	const into = at === undefined && picked !== undefined && isContainer(picked) && picked.kind !== "instance" && roomy(picked) && !copied.has(picked.id) && !ancestorsOf(index, picked.id).some((a) => copied.has(a.id)) ? picked : undefined
-	let dx = 0, dy = 0
+	const into =
+		at === undefined &&
+		picked !== undefined &&
+		isContainer(picked) &&
+		picked.kind !== "instance" &&
+		roomy(picked) &&
+		!copied.has(picked.id) &&
+		!ancestorsOf(index, picked.id).some((a) => copied.has(a.id))
+			? picked
+			: undefined
+	let dx = 0,
+		dy = 0
 	if (into !== undefined && rootShapes.some((s) => (s.parent ?? null) !== into.id)) {
 		const old = index.byId.get(rootShapes[0]!.parent ?? "")
 		const kept = old === undefined ? null : { x: b.x + into.x - old.x, y: b.y + into.y - old.y }
-		const inside = kept !== null && kept.x >= into.x && kept.y >= into.y && kept.x + b.w <= into.x + into.w && kept.y + b.h <= into.y + into.h
-		const at = inside ? kept : { x: Math.round(into.x + (into.w - b.w) / 2), y: Math.round(into.y + (into.h - b.h) / 2) }
+		const inside =
+			kept !== null &&
+			kept.x >= into.x &&
+			kept.y >= into.y &&
+			kept.x + b.w <= into.x + into.w &&
+			kept.y + b.h <= into.y + into.h
+		const at = inside
+			? kept
+			: { x: Math.round(into.x + (into.w - b.w) / 2), y: Math.round(into.y + (into.h - b.h) / 2) }
 		dx = at.x - b.x
 		dy = at.y - b.y
 	}
 	const ids = new Map(clipboard.shapes.map((s, n) => [s.id, `${prefix}-${state.made + n}`]))
-	const end = (e: Shape["from"]) => e === undefined ? undefined : { ...e, x: e.x + dx, y: e.y + dy, ...(e.shape !== undefined && { shape: ids.get(e.shape) ?? e.shape }) }
+	const end = (e: Shape["from"]) =>
+		e === undefined
+			? undefined
+			: {
+					...e,
+					x: e.x + dx,
+					y: e.y + dy,
+					...(e.shape !== undefined && { shape: ids.get(e.shape) ?? e.shape }),
+				}
 	// where the top of what is pasted goes
 	const home = (parent: string | null) => {
-		if (at !== undefined) return at.into !== null && index.byId.has(at.into) && !copied.has(at.into) ? at.into : null
+		if (at !== undefined)
+			return at.into !== null && index.byId.has(at.into) && !copied.has(at.into) ? at.into : null
 		return into !== undefined ? into.id : parent !== null && index.byId.has(parent) ? parent : null
 	}
 	const shapes = laid.map((s): Shape => {
 		const parent = s.parent ?? null
-		const from = end(s.from), to = end(s.to)
+		const from = end(s.from),
+			to = end(s.to)
 		return {
 			...s,
 			id: ids.get(s.id)!,
@@ -103,7 +178,10 @@ export const pasteCanvas = (state: CanvasState, clipboard: CanvasClipboard, pref
 	})
 	const roots = rootShapes.map((s) => ids.get(s.id)!)
 	return {
-		canvas: { ...changeCanvas(state, [create(shapes)], { selection: roots }), made: state.made + shapes.length },
+		canvas: {
+			...changeCanvas(state, [create(shapes)], { selection: roots }),
+			made: state.made + shapes.length,
+		},
 		clipboard: { ...clipboard, pastes: clipboard.pastes + 1 },
 	}
 }
@@ -112,8 +190,15 @@ export const pasteCanvas = (state: CanvasState, clipboard: CanvasClipboard, pref
  * What a paste of `shapes` from the system clipboard pastes: the canvas's own clipboard when it holds
  * the same layers, else those layers.
  */
-export const clipboardWith = (clipboard: CanvasClipboard, shapes: ReadonlyArray<Shape> | undefined): CanvasClipboard =>
-	shapes === undefined || (shapes.length === clipboard.shapes.length && shapes.every((s, i) => s.id === clipboard.shapes[i]!.id)) ? clipboard : { shapes, pastes: 0 }
+export const clipboardWith = (
+	clipboard: CanvasClipboard,
+	shapes: ReadonlyArray<Shape> | undefined,
+): CanvasClipboard =>
+	shapes === undefined ||
+	(shapes.length === clipboard.shapes.length &&
+		shapes.every((s, i) => s.id === clipboard.shapes[i]!.id))
+		? clipboard
+		: { shapes, pastes: 0 }
 
 export const undoCanvas = (state: CanvasState) => fromEdit(state, undo(asEdit(state)))
 export const redoCanvas = (state: CanvasState) => fromEdit(state, redo(asEdit(state)))
@@ -121,14 +206,22 @@ export const redoCanvas = (state: CanvasState) => fromEdit(state, redo(asEdit(st
 /** The viewport's requests an app answers the usual way. */
 export type CanvasRequest =
 	| { readonly _tag: "RequestedSelect"; readonly ids: ReadonlyArray<string> }
-	| { readonly _tag: "RequestedChange"; readonly changes: ReadonlyArray<CanvasChange>; readonly group?: string | undefined }
+	| {
+			readonly _tag: "RequestedChange"
+			readonly changes: ReadonlyArray<CanvasChange>
+			readonly group?: string | undefined
+	  }
 	| { readonly _tag: "RequestedCommand"; readonly command: CanvasCommand }
 	| { readonly _tag: "RequestedTool"; readonly tool: string }
 	| { readonly _tag: "RequestedUndo" }
 	| { readonly _tag: "RequestedRedo" }
 
 /** Answers one request: selection, changes, commands, the tool, undo and redo. Others leave it as is. */
-export const answerCanvas = (state: CanvasState, event: { readonly _tag: string }, prefix: string): CanvasState => {
+export const answerCanvas = (
+	state: CanvasState,
+	event: { readonly _tag: string },
+	prefix: string,
+): CanvasState => {
 	const e = event as CanvasRequest
 	switch (e._tag) {
 		case "RequestedSelect":

@@ -18,11 +18,15 @@ export interface DragPoint {
 	readonly alt: boolean
 }
 
-export const dragMount = <M>(name: string, toMessage: (point: DragPoint) => M, options: {
-	readonly lock?: boolean
-	/** what to say when the drag is given up (Escape, or the browser took the pointer) instead of ending it where it is; without it a taken pointer ends the drag, as before */
-	readonly givenUp?: () => M
-} = {}) =>
+export const dragMount = <M>(
+	name: string,
+	toMessage: (point: DragPoint) => M,
+	options: {
+		readonly lock?: boolean
+		/** what to say when the drag is given up (Escape, or the browser took the pointer) instead of ending it where it is; without it a taken pointer ends the drag, as before */
+		readonly givenUp?: () => M
+	} = {},
+) =>
 	Mount.makeStream(name, {}, (node: HTMLElement) =>
 		Stream.callback<M>((queue) =>
 			Effect.acquireRelease(
@@ -45,7 +49,8 @@ export const dragMount = <M>(name: string, toMessage: (point: DragPoint) => M, o
 					}
 					const flush = () => {
 						frame = 0
-						if (last !== null && start !== null) Queue.offerUnsafe(queue, toMessage(point(last, "move")))
+						if (last !== null && start !== null)
+							Queue.offerUnsafe(queue, toMessage(point(last, "move")))
 						last = null
 					}
 					const down = (e: PointerEvent) => {

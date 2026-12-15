@@ -5,7 +5,19 @@ import { frameHost } from "./frameAlone.stylex.ts"
 import { Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { type Style, sx, varName } from "./Sx.ts"
-import { color, corner, density, elevation, font, icon, motion, space, stroke, weight, typography } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	icon,
+	motion,
+	space,
+	stroke,
+	weight,
+	typography,
+} from "./tokens.stylex.ts"
 import { shellTones, shellVars } from "./appShell.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
 import { iconPaths } from "./icons/paths.ts"
@@ -58,7 +70,12 @@ export const MEDIUM = 1024
  * For the element around a shell that isn't at the screen's edges, such as a preview in a page or a
  * dashboard tile: the shell and its sheets then leave no room for a phone's notch or home indicator.
  */
-export const insetFree = stylex.createTheme(safeArea, { top: "0px", right: "0px", bottom: "0px", left: "0px" })
+export const insetFree = stylex.createTheme(safeArea, {
+	top: "0px",
+	right: "0px",
+	bottom: "0px",
+	left: "0px",
+})
 
 /** The regions F6 moves between, in order. */
 export const REGIONS = ["rail", "sidebar", "tabs", "main", "panel", "status"] as const
@@ -127,7 +144,14 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	 * a host's frame: the page is a named region, not a second main landmark, and ⌘., ⌘/ and F6 work
 	 * only while focus is inside it, so the host keeps them.
 	 */
-	filled: Schema.optional(Schema.Struct({ rail: Schema.Boolean, tabs: Schema.Boolean, status: Schema.Boolean, sidebar: Schema.optional(Schema.Boolean) })),
+	filled: Schema.optional(
+		Schema.Struct({
+			rail: Schema.Boolean,
+			tabs: Schema.Boolean,
+			status: Schema.Boolean,
+			sidebar: Schema.optional(Schema.Boolean),
+		}),
+	),
 })
 export type AppShellProps = typeof AppShellProps.Type
 
@@ -150,9 +174,18 @@ const ShellModel = /* @__PURE__ */ Schema.Struct({
 })
 type ShellModel = typeof ShellModel.Type
 
-const Shortcut = /* @__PURE__ */ Schema.Literals(["sidebar", "panel", "next-region", "previous-region"])
+const Shortcut = /* @__PURE__ */ Schema.Literals([
+	"sidebar",
+	"panel",
+	"next-region",
+	"previous-region",
+])
 
-const Kept = /* @__PURE__ */ Schema.Struct({ sidebar: Schema.Number, panel: Schema.Number, collapsed: Schema.Boolean })
+const Kept = /* @__PURE__ */ Schema.Struct({
+	sidebar: Schema.Number,
+	panel: Schema.Number,
+	collapsed: Schema.Boolean,
+})
 type Kept = typeof Kept.Type
 
 const ShellMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
@@ -163,7 +196,11 @@ const ShellMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ToggledDrawer: { open: Schema.Boolean },
 	ClickedSidebarLink: {},
 	MeasuredFrame: { size: Size },
-	DraggedResizer: { side: Schema.Literals(["sidebar", "panel"]), width: Schema.Number, done: Schema.Boolean },
+	DraggedResizer: {
+		side: Schema.Literals(["sidebar", "panel"]),
+		width: Schema.Number,
+		done: Schema.Boolean,
+	},
 	PressedResizerKey: { side: Schema.Literals(["sidebar", "panel"]), key: Schema.String },
 	ClickedClosePanel: {},
 	/** the dimmed page behind the phone's sheet */
@@ -191,7 +228,10 @@ const ShellSidebar = /* @__PURE__ */ Schema.Struct({
 type ShellSidebar = typeof ShellSidebar.Type
 
 /** The identity a page's `ShowSidebarButton` reads the shell's sidebar by. */
-const ShellSidebarKey = /* @__PURE__ */ Component.sharedKey({ name: "ShellSidebar", schema: ShellSidebar })
+const ShellSidebarKey = /* @__PURE__ */ Component.sharedKey({
+	name: "ShellSidebar",
+	schema: ShellSidebar,
+})
 
 export const AppShellEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the sidebar was collapsed or expanded: save it to start from next time */
@@ -267,10 +307,14 @@ class ReadLayout extends Command.Service<ReadLayout>()("uicontext/AppShell/ReadL
 	args: { key: Schema.String },
 	success: ShellMessage,
 }) {
-	static readonly layer = this.toLayer(({ key }) => Effect.sync(() => ShellMessage.RestoredLayout({ kept: readKept(key) })))
+	static readonly layer = this.toLayer(({ key }) =>
+		Effect.sync(() => ShellMessage.RestoredLayout({ kept: readKept(key) })),
+	)
 }
 
-class SaveLayout extends Command.Service<SaveLayout>()("uicontext/AppShell/SaveLayout", { args: { key: Schema.String, kept: Kept } }) {
+class SaveLayout extends Command.Service<SaveLayout>()("uicontext/AppShell/SaveLayout", {
+	args: { key: Schema.String, kept: Kept },
+}) {
 	static readonly layer = this.toLayer(({ key, kept }) =>
 		Effect.sync(() => {
 			try {
@@ -285,7 +329,12 @@ class SaveLayout extends Command.Service<SaveLayout>()("uicontext/AppShell/SaveL
 const saved = (props: AppShellProps, model: Pick<ShellModel, "sidebar" | "panel" | "collapsed">) =>
 	props.storageKey === undefined
 		? []
-		: [SaveLayout.make({ key: props.storageKey, kept: { sidebar: model.sidebar, panel: model.panel, collapsed: model.collapsed } })]
+		: [
+				SaveLayout.make({
+					key: props.storageKey,
+					kept: { sidebar: model.sidebar, panel: model.panel, collapsed: model.collapsed },
+				}),
+			]
 
 const visible = (node: Element) => node instanceof HTMLElement && node.getClientRects().length > 0
 
@@ -305,9 +354,21 @@ const focusRegion = (root: HTMLElement, back: boolean) => {
 	if (regions.length === 0) return
 	const active = document.activeElement
 	const at = regions.findIndex((region) => active !== null && region.contains(active))
-	const next = regions[at === -1 ? (back ? regions.length - 1 : 0) : (at + (back ? -1 : 1) + regions.length) % regions.length]!
-	const focusable = (node: HTMLElement) => visible(node) && node.matches(`${tabbable}, [tabindex="-1"][role="tab"]`)
-	const current = [...next.querySelectorAll<HTMLElement>('[aria-current]:not([aria-current="false"]), [role="tab"][aria-selected="true"]')].find(focusable)
+	const next =
+		regions[
+			at === -1
+				? back
+					? regions.length - 1
+					: 0
+				: (at + (back ? -1 : 1) + regions.length) % regions.length
+		]!
+	const focusable = (node: HTMLElement) =>
+		visible(node) && node.matches(`${tabbable}, [tabindex="-1"][role="tab"]`)
+	const current = [
+		...next.querySelectorAll<HTMLElement>(
+			'[aria-current]:not([aria-current="false"]), [role="tab"][aria-selected="true"]',
+		),
+	].find(focusable)
 	const first = [...next.querySelectorAll<HTMLElement>(tabbable)].find(visible)
 	const target = current ?? first ?? next
 	if (target === next && !next.hasAttribute("tabindex")) next.setAttribute("tabindex", "-1")
@@ -318,32 +379,44 @@ const focusRegion = (root: HTMLElement, back: boolean) => {
  * F6 and Shift+F6: every frame on the page hears them, so only the one focus is in moves it, or the
  * first one; a frame inside a host's frame hears its keys on its own element, with focus in it.
  */
-const FocusRegion = /* @__PURE__ */ Command.make("AppShell.FocusRegion", { args: { frame: Schema.String, back: Schema.Boolean } }, ({ frame, back }) =>
-	Effect.sync(() => {
-		const root = document.getElementById(frame)
-		const owner = document.activeElement?.closest("[data-shell-frame]") ?? document.querySelector("[data-shell-frame]")
-		if (root !== null && owner === root) focusRegion(root, back)
-	}).pipe(Effect.as(Component.noop)))
+const FocusRegion = /* @__PURE__ */ Command.make(
+	"AppShell.FocusRegion",
+	{ args: { frame: Schema.String, back: Schema.Boolean } },
+	({ frame, back }) =>
+		Effect.sync(() => {
+			const root = document.getElementById(frame)
+			const owner =
+				document.activeElement?.closest("[data-shell-frame]") ??
+				document.querySelector("[data-shell-frame]")
+			if (root !== null && owner === root) focusRegion(root, back)
+		}).pipe(Effect.as(Component.noop)),
+)
 
 /**
  * Restores what this browser kept, and reports when the frame turns narrow, medium or wide. The view
  * draws the widths, so a server render has them.
  */
-const MeasureFrame = /* @__PURE__ */ Mount.makeStream("AppShell.MeasureFrame", {}, (node: HTMLElement) =>
-	Stream.callback<Size>((queue) =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const measure = () => {
-					const width = node.getBoundingClientRect().width
-					Queue.offerUnsafe(queue, width < NARROW ? "narrow" : width < MEDIUM ? "medium" : "wide")
-				}
-				const observer = new ResizeObserver(measure)
-				observer.observe(node)
-				return observer
-			}),
-			(observer) => Effect.sync(() => observer.disconnect()),
+const MeasureFrame = /* @__PURE__ */ Mount.makeStream(
+	"AppShell.MeasureFrame",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<Size>((queue) =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const measure = () => {
+						const width = node.getBoundingClientRect().width
+						Queue.offerUnsafe(queue, width < NARROW ? "narrow" : width < MEDIUM ? "medium" : "wide")
+					}
+					const observer = new ResizeObserver(measure)
+					observer.observe(node)
+					return observer
+				}),
+				(observer) => Effect.sync(() => observer.disconnect()),
+			),
+		).pipe(
+			Stream.changes,
+			Stream.map((size) => ShellMessage.MeasuredFrame({ size })),
 		),
-	).pipe(Stream.changes, Stream.map((size) => ShellMessage.MeasuredFrame({ size }))),
 )
 
 /** Dragging a resizer: the width it asks for, from the frame's edge on that side. */
@@ -360,9 +433,24 @@ const Drag = /* @__PURE__ */ Mount.makeStream(
 						const rtl = getComputedStyle(node).direction === "rtl"
 						const fromStart = args.side === "sidebar" ? !rtl : rtl
 						// the sidebar's width starts where the sidebar does, after the rail
-						const sidebar = node.closest<HTMLElement>("[data-shell-region]")?.getBoundingClientRect()
-						const start = args.side === "sidebar" && sidebar !== undefined ? (rtl ? sidebar.right : sidebar.left) : rtl ? frame.right : frame.left
-						return args.side === "sidebar" ? (fromStart ? x - start : start - x) : fromStart ? x - frame.left : frame.right - x
+						const sidebar = node
+							.closest<HTMLElement>("[data-shell-region]")
+							?.getBoundingClientRect()
+						const start =
+							args.side === "sidebar" && sidebar !== undefined
+								? rtl
+									? sidebar.right
+									: sidebar.left
+								: rtl
+									? frame.right
+									: frame.left
+						return args.side === "sidebar"
+							? fromStart
+								? x - start
+								: start - x
+							: fromStart
+								? x - frame.left
+								: frame.right - x
 					}
 					const move = (event: PointerEvent) => {
 						Queue.offerUnsafe(queue, { width: widthAt(event.clientX), done: false })
@@ -391,7 +479,11 @@ const Drag = /* @__PURE__ */ Mount.makeStream(
 				}),
 				(cleanup) => Effect.sync(cleanup),
 			),
-		).pipe(Stream.map(({ width, done }) => ShellMessage.DraggedResizer({ side: args.side, width, done }))),
+		).pipe(
+			Stream.map(({ width, done }) =>
+				ShellMessage.DraggedResizer({ side: args.side, width, done }),
+			),
+		),
 )
 
 /**
@@ -399,42 +491,47 @@ const Drag = /* @__PURE__ */ Mount.makeStream(
  * anything that says it opens a page of its own (`data-opens-page`): a new table is
  * made and gone to, and its page's name field only takes the caret once it has read its rows.
  */
-const CloseOnLink = /* @__PURE__ */ Mount.makeStream("AppShell.CloseOnLink", {}, (node: HTMLElement) =>
-	Stream.callback<null>((queue) =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const click = (event: MouseEvent) => {
-					if (
-						event
-							.composedPath()
-							.some(
-								(node) =>
-									(node as Partial<HTMLAnchorElement>).tagName === "A" ||
-									(node as Partial<HTMLElement>).dataset?.["opensPage"] !== undefined,
-							)
-					) {
-						Queue.offerUnsafe(queue, null)
+const CloseOnLink = /* @__PURE__ */ Mount.makeStream(
+	"AppShell.CloseOnLink",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<null>((queue) =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const click = (event: MouseEvent) => {
+						if (
+							event
+								.composedPath()
+								.some(
+									(node) =>
+										(node as Partial<HTMLAnchorElement>).tagName === "A" ||
+										(node as Partial<HTMLElement>).dataset?.["opensPage"] !== undefined,
+								)
+						) {
+							Queue.offerUnsafe(queue, null)
+						}
 					}
-				}
-				// the app put the caret in a field on the page (a page made from the sidebar, named first): the
-				// drawer gets out of the way, as it does for a link. Heard as the page's field taking focus,
-				// not as the drawer losing it: a field in the drawer that is taken away as the page opens (a
-				// new channel's name) leaves focus on nothing first, and the drawer then loses none.
-				const focusin = (event: FocusEvent) => {
-					const to = event.target
-					if (!(to instanceof HTMLElement) || node.contains(to) || !node.matches(":popover-open")) return
-					if (to.isContentEditable || to.matches("input, textarea")) Queue.offerUnsafe(queue, null)
-				}
-				node.addEventListener("click", click)
-				node.ownerDocument.addEventListener("focusin", focusin)
-				return () => {
-					node.removeEventListener("click", click)
-					node.ownerDocument.removeEventListener("focusin", focusin)
-				}
-			}),
-			(cleanup) => Effect.sync(cleanup),
-		),
-	).pipe(Stream.map(() => ShellMessage.ClickedSidebarLink())),
+					// the app put the caret in a field on the page (a page made from the sidebar, named first): the
+					// drawer gets out of the way, as it does for a link. Heard as the page's field taking focus,
+					// not as the drawer losing it: a field in the drawer that is taken away as the page opens (a
+					// new channel's name) leaves focus on nothing first, and the drawer then loses none.
+					const focusin = (event: FocusEvent) => {
+						const to = event.target
+						if (!(to instanceof HTMLElement) || node.contains(to) || !node.matches(":popover-open"))
+							return
+						if (to.isContentEditable || to.matches("input, textarea"))
+							Queue.offerUnsafe(queue, null)
+					}
+					node.addEventListener("click", click)
+					node.ownerDocument.addEventListener("focusin", focusin)
+					return () => {
+						node.removeEventListener("click", click)
+						node.ownerDocument.removeEventListener("focusin", focusin)
+					}
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
+		).pipe(Stream.map(() => ShellMessage.ClickedSidebarLink())),
 )
 
 /**
@@ -446,33 +543,40 @@ const FocusPanel = /* @__PURE__ */ Mount.make("AppShell.FocusPanel", {}, (node: 
 	Effect.sync(() => {
 		const beside = getComputedStyle(node).position === "relative"
 		if (!beside) {
-			const drawer = node.closest("[data-shell-frame]")?.querySelector<HTMLElement>("[data-shell-region=sidebar][popover]")
+			const drawer = node
+				.closest("[data-shell-frame]")
+				?.querySelector<HTMLElement>("[data-shell-region=sidebar][popover]")
 			if (drawer?.matches(":popover-open") === true) drawer.hidePopover()
 		}
 		const active = node.ownerDocument.activeElement
 		if (beside && (active === null || active === node.ownerDocument.body)) return
 		if (active !== null && node.contains(active)) return
 		node.focus({ preventScroll: true })
-	}).pipe(Effect.as(Component.noop)))
+	}).pipe(Effect.as(Component.noop)),
+)
 
 /**
  * A press on a page's `ShowSidebarButton` brings the sidebar back. A page is the app's, not the shell's, so the shell
  * hears its buttons where the press passes through the frame.
  */
-export const HearFrameButtons = /* @__PURE__ */ Mount.makeStream("AppShell.HearFrameButtons", {}, (node: HTMLElement) =>
-	Stream.callback<ShellMessage>((queue) =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const click = (event: MouseEvent) => {
-					if (!(event.target instanceof Element)) return
-					if (event.target.closest("[data-shell-sidebar]") !== null) Queue.offerUnsafe(queue, ShellMessage.ClickedSidebarToggle({ place: "page" }))
-				}
-				node.addEventListener("click", click)
-				return () => node.removeEventListener("click", click)
-			}),
-			(cleanup) => Effect.sync(cleanup),
+export const HearFrameButtons = /* @__PURE__ */ Mount.makeStream(
+	"AppShell.HearFrameButtons",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<ShellMessage>((queue) =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const click = (event: MouseEvent) => {
+						if (!(event.target instanceof Element)) return
+						if (event.target.closest("[data-shell-sidebar]") !== null)
+							Queue.offerUnsafe(queue, ShellMessage.ClickedSidebarToggle({ place: "page" }))
+					}
+					node.addEventListener("click", click)
+					return () => node.removeEventListener("click", click)
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
 		),
-	),
 )
 
 const ShellAgent = Agent.contract({
@@ -503,7 +607,10 @@ const ShellAgent = Agent.contract({
 	actions: {
 		RequestedToggleSidebar: { description: "Show or hide the sidebar" },
 		RequestedTogglePanel: { description: "Show or hide the side panel" },
-		ClickedClosePanel: { description: "Close the side panel", enabled: (_model, props) => props.panelOpen === true },
+		ClickedClosePanel: {
+			description: "Close the side panel",
+			enabled: (_model, props) => props.panelOpen === true,
+		},
 	},
 })
 
@@ -544,7 +651,10 @@ const styles = stylex.create({
 	inner: {
 		position: "relative",
 		display: "grid",
-		gridTemplateColumns: { default: "auto auto auto minmax(0, 1fr) auto", [narrowQuery]: "minmax(0, 1fr)" },
+		gridTemplateColumns: {
+			default: "auto auto auto minmax(0, 1fr) auto",
+			[narrowQuery]: "minmax(0, 1fr)",
+		},
 		gridTemplateRows: { default: "minmax(0, 1fr) auto", [narrowQuery]: "auto minmax(0, 1fr) auto" },
 		gridTemplateAreas: {
 			default: '"rail toggle sidebar center panel" "status status status status status"',
@@ -563,7 +673,14 @@ const styles = stylex.create({
 		gridArea: "toggle",
 		// shown while collapsed: by the Model, or before it hears what this browser kept. Each of its
 		// shapes steps aside, as the rail does, for what has the frame to itself
-		display: { default: shellVars.toggleDisplay as "none", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none" } },
+		display: {
+			default: shellVars.toggleDisplay as "none",
+			[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none",
+			[narrowQuery]: {
+				default: "flex",
+				[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none",
+			},
+		},
 		flexShrink: 0,
 		flexDirection: { default: "column", [narrowQuery]: "row" },
 		alignItems: "center",
@@ -574,15 +691,52 @@ const styles = stylex.create({
 		borderBottomStyle: "solid",
 		borderBottomColor: color.line,
 	},
-	toggleBarShown: { display: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none" } } },
+	toggleBarShown: {
+		display: {
+			default: "flex",
+			[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none",
+			[narrowQuery]: {
+				default: "flex",
+				[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none",
+			},
+		},
+	},
 	// the app's name beside the button, on a phone only: the collapsed column on a wide frame has no room
-	toggleTitle: { display: { default: "none", [narrowQuery]: "block" }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-		fontSize: font.base, fontWeight: weight.semibold, color: color.fg },
+	toggleTitle: {
+		display: { default: "none", [narrowQuery]: "block" },
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		fontSize: font.base,
+		fontWeight: weight.semibold,
+		color: color.fg,
+	},
 	// with a rail, the bar on top is only the phone's
-	toggleBarRail: { display: { default: "none", [narrowQuery]: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none" } } },
+	toggleBarRail: {
+		display: {
+			default: "none",
+			[narrowQuery]: {
+				default: "flex",
+				[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none",
+			},
+		},
+	},
 	// the page's header, or the tab strip, holds the narrow button: no bar on top
-	toggleBarNoBar: { display: { default: shellVars.toggleDisplay as "none", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: "none" } },
-	toggleBarCollapsedNoBar: { display: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: "none" } },
+	toggleBarNoBar: {
+		display: {
+			default: shellVars.toggleDisplay as "none",
+			[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none",
+			[narrowQuery]: "none",
+		},
+	},
+	toggleBarCollapsedNoBar: {
+		display: {
+			default: "flex",
+			[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none",
+			[narrowQuery]: "none",
+		},
+	},
 	// a page header's sidebar button: shown only while the sidebar is a drawer
 	headerToggle: { display: { default: "none", [narrowQuery]: "inline-flex" }, flexShrink: 0 },
 	// the hidden sidebar's button in a page's header: never on a phone, which keeps its own
@@ -593,9 +747,27 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 		// something in the page has the frame to itself (frameAlone.stylex.ts): the rail takes no room, but is still there, as
 		// its dialogs and keys are in it, and comes back while a key has the focus in it
-		width: { default: null, [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: { default: 0, ":focus-within": "auto" } },
-		height: { default: null, [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: { default: 0, ":focus-within": "auto" } },
-		overflow: { default: null, [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: { default: "hidden", ":focus-within": "visible" } },
+		width: {
+			default: null,
+			[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: {
+				default: 0,
+				":focus-within": "auto",
+			},
+		},
+		height: {
+			default: null,
+			[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: {
+				default: 0,
+				":focus-within": "auto",
+			},
+		},
+		overflow: {
+			default: null,
+			[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: {
+				default: "hidden",
+				":focus-within": "visible",
+			},
+		},
 		display: "flex",
 		flexDirection: { default: "column", [narrowQuery]: "row" },
 		alignItems: "stretch",
@@ -615,7 +787,11 @@ const styles = stylex.create({
 	sidebar: {
 		gridArea: { default: "sidebar", [narrowQuery]: "auto" },
 		boxSizing: "border-box",
-		display: { default: shellVars.sidebarDisplay as "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: { default: "none", ":popover-open": "flex" } },
+		display: {
+			default: shellVars.sidebarDisplay as "flex",
+			[stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none",
+			[narrowQuery]: { default: "none", ":popover-open": "flex" },
+		},
 		flexDirection: "column",
 		flexShrink: 0,
 		position: { default: "relative", [narrowQuery]: "fixed" },
@@ -625,7 +801,10 @@ const styles = stylex.create({
 		insetInlineStart: { default: "auto", [narrowQuery]: 0 },
 		insetInlineEnd: "auto",
 		// a kept width gives way on a smaller frame, so the page keeps its room, and comes back on a wider one
-		width: { default: `min(${shellVars.sidebar}, max(200px, 40cqi))`, [narrowQuery]: "min(320px, 86vw)" },
+		width: {
+			default: `min(${shellVars.sidebar}, max(200px, 40cqi))`,
+			[narrowQuery]: "min(320px, 86vw)",
+		},
 		height: "100%",
 		maxHeight: "none",
 		margin: 0,
@@ -644,17 +823,35 @@ const styles = stylex.create({
 		"--drawer-out": { default: "-100%", ":dir(rtl)": "100%" },
 		translate: {
 			default: "none",
-			[narrowQuery]: { default: "var(--drawer-out) 0", ":popover-open": { default: "0 0", "@starting-style": "var(--drawer-out) 0" } },
+			[narrowQuery]: {
+				default: "var(--drawer-out) 0",
+				":popover-open": { default: "0 0", "@starting-style": "var(--drawer-out) 0" },
+			},
 		},
 		// slides in like a drawer, out a little faster; with reduced motion it fades in where it is
-		opacity: { default: 1, "@media (prefers-reduced-motion: reduce)": { default: 1, ":popover-open": { default: 1, "@starting-style": 0 } } },
-		transitionProperty: { default: "translate, display, overlay", "@media (prefers-reduced-motion: reduce)": "opacity, display, overlay" },
+		opacity: {
+			default: 1,
+			"@media (prefers-reduced-motion: reduce)": {
+				default: 1,
+				":popover-open": { default: 1, "@starting-style": 0 },
+			},
+		},
+		transitionProperty: {
+			default: "translate, display, overlay",
+			"@media (prefers-reduced-motion: reduce)": "opacity, display, overlay",
+		},
 		transitionDuration: {
 			default: motion.slow,
-			":popover-open": { default: motion.drawer, "@media (prefers-reduced-motion: reduce)": motion.enter },
+			":popover-open": {
+				default: motion.drawer,
+				"@media (prefers-reduced-motion: reduce)": motion.enter,
+			},
 			"@media (prefers-reduced-motion: reduce)": "0s",
 		},
-		transitionTimingFunction: { default: motion.easeDrawer, "@media (prefers-reduced-motion: reduce)": motion.easeOut },
+		transitionTimingFunction: {
+			default: motion.easeDrawer,
+			"@media (prefers-reduced-motion: reduce)": motion.easeOut,
+		},
 		transitionBehavior: "allow-discrete",
 		"::backdrop": { backgroundColor: color.scrim },
 	},
@@ -671,7 +868,14 @@ const styles = stylex.create({
 		paddingBlockEnd: space.xs,
 	},
 	sidebarHeaderContent: { flexGrow: 1, minWidth: 0 },
-	sidebarBody: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" },
+	sidebarBody: {
+		display: "flex",
+		flexDirection: "column",
+		flexGrow: 1,
+		minHeight: 0,
+		overflowY: "auto",
+		overscrollBehavior: "contain",
+	},
 	toggle: {
 		display: "inline-flex",
 		alignItems: "center",
@@ -683,8 +887,17 @@ const styles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
-		color: { default: color.muted, "@media (hover: hover) and (pointer: fine)": { default: color.muted, ":hover": color.fg } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
+		color: {
+			default: color.muted,
+			"@media (hover: hover) and (pointer: fine)": { default: color.muted, ":hover": color.fg },
+		},
 		fontSize: font.base,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
@@ -705,7 +918,10 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus": "2px solid transparent" },
 		backgroundImage: {
 			default: "none",
-			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": `linear-gradient(${color.lineStrong}, ${color.lineStrong})` },
+			":hover": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": `linear-gradient(${color.lineStrong}, ${color.lineStrong})`,
+			},
 			":focus-visible": `linear-gradient(${color.focusRing}, ${color.focusRing})`,
 		},
 		backgroundSize: "2px 100%",
@@ -735,7 +951,14 @@ const styles = stylex.create({
 	// the status bar sits right under the card
 	centerAboveStatus: { marginBlockEnd: { default: space.sm, [narrowQuery]: 0 } },
 	// no sidebar: the page draws its own navigation and its own card, so the shell draws none around it
-	centerBare: { marginBlock: 0, marginInlineEnd: 0, borderRadius: 0, borderWidth: 0, backgroundColor: "transparent", boxShadow: "none" },
+	centerBare: {
+		marginBlock: 0,
+		marginInlineEnd: 0,
+		borderRadius: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		boxShadow: "none",
+	},
 	tabs: {
 		display: "flex",
 		alignItems: "center",
@@ -750,7 +973,15 @@ const styles = stylex.create({
 		outline: "none",
 	},
 	tabsBody: { display: "flex", flexGrow: 1, minWidth: 0 },
-	main: { position: "relative", display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0, minHeight: 0, outline: "none" },
+	main: {
+		position: "relative",
+		display: "flex",
+		flexDirection: "column",
+		flexGrow: 1,
+		minWidth: 0,
+		minHeight: 0,
+		outline: "none",
+	},
 	mainBody: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0 },
 	// beside the page on a wide frame; floating over it on a medium one, so the page keeps its width;
 	// a sheet from the bottom on a narrow one
@@ -766,12 +997,19 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		flexShrink: 0,
-		width: { default: `min(${shellVars.panel}, max(300px, 34cqi))`, [mediumQuery]: `min(${shellVars.panel}, calc(100% - 48px))`, [narrowQuery]: "auto" },
+		width: {
+			default: `min(${shellVars.panel}, max(300px, 34cqi))`,
+			[mediumQuery]: `min(${shellVars.panel}, calc(100% - 48px))`,
+			[narrowQuery]: "auto",
+		},
 		// a set height on a phone, so a chat inside can keep its composer at the bottom
 		height: { default: "auto", [narrowQuery]: "88%" },
 		marginBlock: { default: space.md, [narrowQuery]: 0 },
 		marginInlineEnd: { default: space.md, [narrowQuery]: 0 },
-		borderRadius: { default: `calc(${corner.modal} + 4px)`, [narrowQuery]: `calc(${corner.modal} + 4px) calc(${corner.modal} + 4px) 0 0` },
+		borderRadius: {
+			default: `calc(${corner.modal} + 4px)`,
+			[narrowQuery]: `calc(${corner.modal} + 4px) calc(${corner.modal} + 4px) 0 0`,
+		},
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: color.line,
@@ -779,7 +1017,10 @@ const styles = stylex.create({
 		outline: "none",
 		boxShadow: { default: elevation.card, [overlayQuery]: elevation.menu },
 		// the sheet rises from the bottom, the overlay slides in from its edge
-		translate: { default: "0 0", "@starting-style": { default: "0 0", [mediumQuery]: "24px 0", [narrowQuery]: "0 100%" } },
+		translate: {
+			default: "0 0",
+			"@starting-style": { default: "0 0", [mediumQuery]: "24px 0", [narrowQuery]: "0 100%" },
+		},
 		opacity: { default: 1, "@starting-style": { default: 1, [mediumQuery]: 0 } },
 		transitionProperty: "translate, opacity",
 		transitionDuration: { default: motion.slow, "@media (prefers-reduced-motion: reduce)": "0s" },
@@ -828,7 +1069,14 @@ const styles = stylex.create({
 		fontSize: font.base,
 		fontWeight: weight.semibold,
 	},
-	panelBody: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" },
+	panelBody: {
+		display: "flex",
+		flexDirection: "column",
+		flexGrow: 1,
+		minHeight: 0,
+		overflowY: "auto",
+		overscrollBehavior: "contain",
+	},
 	statusDrawer: {
 		display: "flex",
 		flexShrink: 0,
@@ -861,18 +1109,32 @@ const styles = stylex.create({
 	// sidebar is a drawer over the page, the menu it opens
 	wideGlyph: { display: { default: "block", [narrowQuery]: "none" } },
 	// drawn on the icon set's 24 grid at 16px: its stroke scaled to read as the 16 grid's
-	narrowGlyph: { display: { default: "none", [narrowQuery]: "block" }, strokeWidth: `calc(${icon.stroke} * 1.5)`, strokeLinecap: "round" },
+	narrowGlyph: {
+		display: { default: "none", [narrowQuery]: "block" },
+		strokeWidth: `calc(${icon.stroke} * 1.5)`,
+		strokeLinecap: "round",
+	},
 })
 
 const SidebarIcon = <M>(h: Html.H<M>) => [
 	h.svg
-		.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", "data-glyph": "panel", ...sx(styles.icon, styles.wideGlyph) })
+		.attrs({
+			viewBox: "0 0 16 16",
+			"aria-hidden": "true",
+			"data-glyph": "panel",
+			...sx(styles.icon, styles.wideGlyph),
+		})
 		.children(
 			h.rect.attrs({ x: "1.75", y: "2.75", width: "12.5", height: "10.5", rx: "2" }),
 			h.path.attrs({ d: "M6 3v10" }),
 		),
 	h.svg
-		.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", "data-glyph": "menu", ...sx(styles.icon, styles.narrowGlyph) })
+		.attrs({
+			viewBox: "0 0 24 24",
+			"aria-hidden": "true",
+			"data-glyph": "menu",
+			...sx(styles.icon, styles.narrowGlyph),
+		})
 		.children(h.path.attrs({ d: iconPaths.menu })),
 ]
 
@@ -883,9 +1145,18 @@ const SidebarIcon = <M>(h: Html.H<M>) => [
  *
  *   SidebarButton(h, { sidebarId: "chats-sidebar", label: "Show chats" })
  */
-export const SidebarButton = <M>(h: Html.H<M>, options: { readonly sidebarId: string; readonly label: string }) =>
+export const SidebarButton = <M>(
+	h: Html.H<M>,
+	options: { readonly sidebarId: string; readonly label: string },
+) =>
 	h.button
-		.attrs({ type: "button", popovertarget: options.sidebarId, "aria-label": options.label, title: options.label, ...sx(styles.toggle, styles.headerToggle) })
+		.attrs({
+			type: "button",
+			popovertarget: options.sidebarId,
+			"aria-label": options.label,
+			title: options.label,
+			...sx(styles.toggle, styles.headerToggle),
+		})
 		.children(SidebarIcon(h))
 
 const ShowSidebarOwner = /* @__PURE__ */ Html.component({
@@ -995,24 +1266,33 @@ export const SHELL_KEYS: ReadonlyArray<{
 /** The frame's bindings, read from `SHELL_KEYS`: with a sidebar, or without one. */
 export const shellKeys = (sidebar: boolean) =>
 	SHELL_KEYS.filter((row) => sidebar || !row.needsSidebar).flatMap((row) =>
-		row.presses.map((press) => ({ ...press, message: ShellMessage.PressedShortcut({ shortcut: row.shortcut }) })),
+		row.presses.map((press) => ({
+			...press,
+			message: ShellMessage.PressedShortcut({ shortcut: row.shortcut }),
+		})),
 	)
 
-const frameId = (props: AppShellProps) => `shell-frame-${(props.agentId ?? props.label ?? "shell").replaceAll(/\s+/gu, "-")}`
+const frameId = (props: AppShellProps) =>
+	`shell-frame-${(props.agentId ?? props.label ?? "shell").replaceAll(/\s+/gu, "-")}`
 /** The sidebar's element id: the one given, or the frame's with "-sidebar", which a page's button can know too. */
 const sidebarIdOf = (props: AppShellProps) => props.sidebarId ?? `${frameId(props)}-sidebar`
 /** The sidebar's name, which its buttons say: "Show designs". */
 const sidebarNameOf = (props: AppShellProps) => props.label ?? "Sidebar"
-const toggleLabelOf = (name: string, shown: boolean) => `${shown ? "Hide" : "Show"} ${name.toLowerCase()}`
+const toggleLabelOf = (name: string, shown: boolean) =>
+	`${shown ? "Hide" : "Show"} ${name.toLowerCase()}`
 
 /** Whether the sidebar is out of the way: a wide page's unless brought back, otherwise as kept. */
 const collapsedOf = (props: AppShellProps, model: ShellModel) =>
 	props.wide === undefined ? model.collapsed : model.summoned !== props.wide
 /** The sidebar brought back on the wide page, or put aside again. */
-const summon = (props: AppShellProps, model: ShellModel) => ({ summoned: model.summoned === props.wide ? null : (props.wide ?? null) })
+const summon = (props: AppShellProps, model: ShellModel) => ({
+	summoned: model.summoned === props.wide ? null : (props.wide ?? null),
+})
 
-const toggledSidebar = ($: { readonly model: ShellModel; readonly props: AppShellProps }, collapsed: boolean) =>
-	saved($.props, { ...$.model, collapsed })
+const toggledSidebar = (
+	$: { readonly model: ShellModel; readonly props: AppShellProps },
+	collapsed: boolean,
+) => saved($.props, { ...$.model, collapsed })
 
 /** The shell without its layout storage; `AppShellComponent` provides it. */
 const AppShellNoDeps = /* @__PURE__ */ Html.component({
@@ -1035,7 +1315,9 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			heard: $.props.storageKey === undefined,
 		}
 		// a server runs no Command, so the kept layout is read once the shell runs in a browser
-		return $.props.storageKey === undefined ? model : $.set(model).run(ReadLayout.make({ key: $.props.storageKey }))
+		return $.props.storageKey === undefined
+			? model
+			: $.set(model).run(ReadLayout.make({ key: $.props.storageKey }))
 	},
 	subscriptions: ($) => [
 		ShellAgent($),
@@ -1048,12 +1330,17 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
 			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model))
 			const collapsed = !$.model.collapsed
-			return $.evolve({ collapsed }).emit(AppShellEvents.RequestedToggleSidebar({ collapsed })).run(...toggledSidebar($, collapsed))
+			return $.evolve({ collapsed })
+				.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
+				.run(...toggledSidebar($, collapsed))
 		},
 		// the button pressed disappears with what it hid, so focus moves to the one that brings it back
 		ClickedSidebarToggle: ($, { place }) => {
 			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
-			const focusOther = HtmlCommand.focus(place === "sidebar" ? RailToggle : SidebarToggle, () => Component.noop)
+			const focusOther = HtmlCommand.focus(
+				place === "sidebar" ? RailToggle : SidebarToggle,
+				() => Component.noop,
+			)
 			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model)).run(focusOther)
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed })
@@ -1071,7 +1358,11 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			if (!done) return next
 			const settled = clamp(side, width)
 			return next
-				.emit(side === "sidebar" ? AppShellEvents.RequestedResizeSidebar({ width: settled }) : AppShellEvents.RequestedResizePanel({ width: settled }))
+				.emit(
+					side === "sidebar"
+						? AppShellEvents.RequestedResizeSidebar({ width: settled })
+						: AppShellEvents.RequestedResizePanel({ width: settled }),
+				)
 				.run(...saved($.props, { ...$.model, ...resize(side, width) }))
 		},
 		PressedResizerKey: ($, { side, key: pressed }) => {
@@ -1094,39 +1385,60 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 					// the edge goes with the sidebar, so focus moves to the button that brings it back
 					return $.evolve({ collapsed: true })
 						.emit(AppShellEvents.RequestedToggleSidebar({ collapsed: true }))
-						.run(HtmlCommand.focus(RailToggle, () => Component.noop), ...toggledSidebar($, true))
+						.run(
+							HtmlCommand.focus(RailToggle, () => Component.noop),
+							...toggledSidebar($, true),
+						)
 				}
 				return $.model
 			}
 			const settled = clamp(side, width)
 			return $.evolve(resize(side, settled))
-				.emit(side === "sidebar" ? AppShellEvents.RequestedResizeSidebar({ width: settled }) : AppShellEvents.RequestedResizePanel({ width: settled }))
+				.emit(
+					side === "sidebar"
+						? AppShellEvents.RequestedResizeSidebar({ width: settled })
+						: AppShellEvents.RequestedResizePanel({ width: settled }),
+				)
 				.run(...saved($.props, { ...$.model, ...resize(side, settled) }))
 		},
 		ClickedClosePanel: ($) => $.emit(AppShellEvents.RequestedClosePanel()),
 		ClickedPanelBackdrop: ($) => $.emit(AppShellEvents.RequestedClosePanel()),
-		PressedPanelEscape: ($) => ($.model.overlay && $.props.panelOpen === true ? $.emit(AppShellEvents.RequestedClosePanel()) : $.model),
+		PressedPanelEscape: ($) =>
+			$.model.overlay && $.props.panelOpen === true
+				? $.emit(AppShellEvents.RequestedClosePanel())
+				: $.model,
 		PressedShortcut: ($, { shortcut }) => {
 			switch (shortcut) {
 				case "sidebar": {
 					if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
 					if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model))
 					const collapsed = !$.model.collapsed
-					return $.evolve({ collapsed }).emit(AppShellEvents.RequestedToggleSidebar({ collapsed })).run(...toggledSidebar($, collapsed))
+					return $.evolve({ collapsed })
+						.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
+						.run(...toggledSidebar($, collapsed))
 				}
 				case "panel":
 					return $.emit(AppShellEvents.RequestedTogglePanel())
 				case "next-region":
 				case "previous-region":
-					return $.run(FocusRegion.make({ frame: frameId($.props), back: shortcut === "previous-region" }))
+					return $.run(
+						FocusRegion.make({ frame: frameId($.props), back: shortcut === "previous-region" }),
+					)
 			}
 		},
 		RequestedTogglePanel: ($) => $.emit(AppShellEvents.RequestedTogglePanel()),
 		RestoredLayout: ($, { kept }) => {
 			if (kept === null) return $.evolve({ heard: true })
 			const collapsed = kept.collapsed
-			const next = $.evolve({ sidebar: clamp("sidebar", kept.sidebar), panel: clamp("panel", kept.panel), collapsed, heard: true })
-			return collapsed === $.model.collapsed ? next : next.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
+			const next = $.evolve({
+				sidebar: clamp("sidebar", kept.sidebar),
+				panel: clamp("panel", kept.panel),
+				collapsed,
+				heard: true,
+			})
+			return collapsed === $.model.collapsed
+				? next
+				: next.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
 		},
 	},
 	view: (h, model) => {
@@ -1178,102 +1490,200 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 				.children(SidebarIcon(h))
 		// a button that opens the narrow drawer from the tab strip, when the frame has one
 		const tabsToggle = h.button
-			.attrs({ type: "button", popovertarget: sidebarId, "aria-label": t(h, "appShell.showLabel", { label: label.toLowerCase() }), title: t(h, "appShell.showLabel", { label: label.toLowerCase() }), ...sx(styles.toggle, styles.headerToggle) })
+			.attrs({
+				type: "button",
+				popovertarget: sidebarId,
+				"aria-label": t(h, "appShell.showLabel", { label: label.toLowerCase() }),
+				title: t(h, "appShell.showLabel", { label: label.toLowerCase() }),
+				...sx(styles.toggle, styles.headerToggle),
+			})
 			.children(SidebarIcon(h))
-		const barTitle = props.title === undefined ? null : h.span.attrs(sx(styles.toggleTitle)).children(props.title)
+		const barTitle =
+			props.title === undefined ? null : h.span.attrs(sx(styles.toggleTitle)).children(props.title)
 		const panelId = h.id("panel")
 		const statusInDrawer = model.narrow && hasSidebar && filled.status
 		const statusRegion = (style: Style) =>
-			h.section.attrs({ "aria-label": props.statusLabel ?? t(h, "appShell.status"), "data-shell-region": "status", ...sx(style) }).children(h.slots.status)
+			h.section
+				.attrs({
+					"aria-label": props.statusLabel ?? t(h, "appShell.status"),
+					"data-shell-region": "status",
+					...sx(style),
+				})
+				.children(h.slots.status)
 		const panelLabel = props.panelLabel ?? "Panel"
 		const panelOpen = props.panelOpen === true
 		// the collapsed sidebar's button goes on the rail when there is one, or in the page's header; a
 		// phone's goes in the tab strip
 		const ownBar = props.headerToggle === true || filled.tabs
 		const toggleBarStyle = ownBar
-				? collapsed
-					? styles.toggleBarCollapsedNoBar
-					: styles.toggleBarNoBar
-				: onRail ? collapsed && styles.toggleBarShown : styles.toggleBarRail
+			? collapsed
+				? styles.toggleBarCollapsedNoBar
+				: styles.toggleBarNoBar
+			: onRail
+				? collapsed && styles.toggleBarShown
+				: styles.toggleBarRail
 		return h.div
-			.attrs({ id: frameId(props), "data-shell-frame": "true", ...sx(styles.frame, frameHost, model.heard && layout.frame(
-				// until someone sets a width, the theme's density says how wide the sidebar is
-				props.sidebarWidth === undefined && model.sidebar === THEMED_SIDEBAR ? themedSidebar : `${model.sidebar}px`,
-				`${model.panel}px`,
-				collapsed ? "none" : "flex",
-				collapsed ? "flex" : "none",
-			)) })
-			.on("keydown", hasSidebar ? () => undefined : HtmlKeyboard.shortcuts(shellKeys(false)), { preventDefault: true })
+			.attrs({
+				id: frameId(props),
+				"data-shell-frame": "true",
+				...sx(
+					styles.frame,
+					frameHost,
+					model.heard &&
+						layout.frame(
+							// until someone sets a width, the theme's density says how wide the sidebar is
+							props.sidebarWidth === undefined && model.sidebar === THEMED_SIDEBAR
+								? themedSidebar
+								: `${model.sidebar}px`,
+							`${model.panel}px`,
+							collapsed ? "none" : "flex",
+							collapsed ? "flex" : "none",
+						),
+				),
+			})
+			.on("keydown", hasSidebar ? () => undefined : HtmlKeyboard.shortcuts(shellKeys(false)), {
+				preventDefault: true,
+			})
 			.onMount(MeasureFrame({}))
 			.children(
-				h.div.attrs(sx(styles.inner)).onMount(HearFrameButtons({})).children(
-					!hasSidebar
-						? null
-						: filled.rail
-							? !ownBar && h.div.attrs(sx(styles.toggleBar, styles.toggleBarRail)).children(tabsToggle, barTitle)
-							: h.div.attrs(sx(styles.toggleBar, toggleBarStyle)).children(toggle("rail"), barTitle),
-					filled.rail &&
-						h.div.attrs({ "data-shell-region": "rail", ...sx(styles.rail) }).children(
-							hasSidebar && onRail && h.div.attrs(sx(styles.railToggle, collapsed && styles.railToggleShown)).children(toggle("rail")),
-							h.div.attrs(sx(styles.railBody)).children(h.slots.rail),
-						),
-					hasSidebar && h.aside
-						.attrs({
-							id: sidebarId,
-							"aria-label": label,
-							"data-shell-region": "sidebar",
-							...sx(styles.sidebar, collapsed && styles.sidebarCollapsed, stylex.defaultMarker()),
-						})
-						.popover("auto", model.narrow && model.drawer)
-						.on("toggle", ({ open }) => ShellMessage.ToggledDrawer({ open }))
-						.onMount(CloseOnLink({}))
-						.children(
-							props.sidebarToggle !== false &&
-								h.div.attrs(sx(styles.sidebarHeader)).children(
-									h.div.attrs(sx(styles.sidebarHeaderContent)).children(h.slots.sidebarHeader),
-									toggle("sidebar"),
+				h.div
+					.attrs(sx(styles.inner))
+					.onMount(HearFrameButtons({}))
+					.children(
+						!hasSidebar
+							? null
+							: filled.rail
+								? !ownBar &&
+									h.div
+										.attrs(sx(styles.toggleBar, styles.toggleBarRail))
+										.children(tabsToggle, barTitle)
+								: h.div
+										.attrs(sx(styles.toggleBar, toggleBarStyle))
+										.children(toggle("rail"), barTitle),
+						filled.rail &&
+							h.div
+								.attrs({ "data-shell-region": "rail", ...sx(styles.rail) })
+								.children(
+									hasSidebar &&
+										onRail &&
+										h.div
+											.attrs(sx(styles.railToggle, collapsed && styles.railToggleShown))
+											.children(toggle("rail")),
+									h.div.attrs(sx(styles.railBody)).children(h.slots.rail),
 								),
-							h.div.attrs(sx(styles.sidebarBody)).children(h.slots.sidebar),
-							// a phone has no room for the status bar under the page: it sits at the drawer's foot
-							statusInDrawer && statusRegion(styles.statusDrawer),
-							!collapsed && resizer("sidebar", model.sidebar, label.toLowerCase(), sidebarId),
-						),
-					h.div.attrs(sx(styles.center, filled.status && styles.centerAboveStatus, !hasSidebar && styles.centerBare)).children(
-						filled.tabs &&
-							h.section
-								.attrs({ "aria-label": props.tabsLabel ?? t(h, "appShell.tabs"), "data-shell-region": "tabs", ...sx(styles.tabs) })
-								.children(props.headerToggle === true || !hasSidebar ? null : tabsToggle, h.div.attrs(sx(styles.tabsBody)).children(h.slots.tabs)),
-						hasSidebar
-							? h.main
-								.attrs({ "aria-label": props.mainLabel, "data-shell-region": "main", ...sx(styles.main) })
-								.children(...page)
-							// inside a host's frame the host has the main landmark, so the page is a named region
-							: h.div
-								.attrs({ role: "region", "aria-label": props.mainLabel ?? t(h, "appShell.page"), "data-shell-region": "main", ...sx(styles.main) })
-								.children(...page),
-					),
-					panelOpen && h.div.key("backdrop").attrs({ "aria-hidden": "true", ...sx(styles.backdrop) }).on("click", ShellMessage.ClickedPanelBackdrop()),
-					panelOpen &&
-						h.aside
-							.key("panel")
-							.attrs({ id: panelId, "aria-label": panelLabel, tabindex: "-1", "data-shell-region": "panel", ...sx(styles.panel, filled.status && styles.panelAboveStatus) })
-							.on("keydown", ({ key }) => (key === "Escape" && model.overlay ? ShellMessage.PressedPanelEscape() : undefined), { preventDefault: true })
-							.onMount(FocusPanel({}))
-							.children(
-								h.span.attrs({ "aria-hidden": "true", ...sx(styles.grabber) }),
-								resizer("panel", model.panel, panelLabel.toLowerCase(), panelId),
-								props.panelHeader !== false &&
-									h.div.attrs(sx(styles.panelHeader)).children(
-										h.h2.attrs(sx(styles.panelTitle)).children(panelLabel),
-										h.button
-											.attrs({ type: "button", "aria-label": t(h, "appShell.closePanellabel", { panelLabel: panelLabel.toLowerCase() }), ...sx(styles.toggle) })
-											.on("click", ShellMessage.ClickedClosePanel())
-											.children(CloseIcon(h)),
+						hasSidebar &&
+							h.aside
+								.attrs({
+									id: sidebarId,
+									"aria-label": label,
+									"data-shell-region": "sidebar",
+									...sx(
+										styles.sidebar,
+										collapsed && styles.sidebarCollapsed,
+										stylex.defaultMarker(),
 									),
-								h.div.attrs(sx(styles.panelBody)).children(h.slots.panel),
+								})
+								.popover("auto", model.narrow && model.drawer)
+								.on("toggle", ({ open }) => ShellMessage.ToggledDrawer({ open }))
+								.onMount(CloseOnLink({}))
+								.children(
+									props.sidebarToggle !== false &&
+										h.div
+											.attrs(sx(styles.sidebarHeader))
+											.children(
+												h.div
+													.attrs(sx(styles.sidebarHeaderContent))
+													.children(h.slots.sidebarHeader),
+												toggle("sidebar"),
+											),
+									h.div.attrs(sx(styles.sidebarBody)).children(h.slots.sidebar),
+									// a phone has no room for the status bar under the page: it sits at the drawer's foot
+									statusInDrawer && statusRegion(styles.statusDrawer),
+									!collapsed && resizer("sidebar", model.sidebar, label.toLowerCase(), sidebarId),
+								),
+						h.div
+							.attrs(
+								sx(
+									styles.center,
+									filled.status && styles.centerAboveStatus,
+									!hasSidebar && styles.centerBare,
+								),
+							)
+							.children(
+								filled.tabs &&
+									h.section
+										.attrs({
+											"aria-label": props.tabsLabel ?? t(h, "appShell.tabs"),
+											"data-shell-region": "tabs",
+											...sx(styles.tabs),
+										})
+										.children(
+											props.headerToggle === true || !hasSidebar ? null : tabsToggle,
+											h.div.attrs(sx(styles.tabsBody)).children(h.slots.tabs),
+										),
+								hasSidebar
+									? h.main
+											.attrs({
+												"aria-label": props.mainLabel,
+												"data-shell-region": "main",
+												...sx(styles.main),
+											})
+											.children(...page)
+									: // inside a host's frame the host has the main landmark, so the page is a named region
+										h.div
+											.attrs({
+												role: "region",
+												"aria-label": props.mainLabel ?? t(h, "appShell.page"),
+												"data-shell-region": "main",
+												...sx(styles.main),
+											})
+											.children(...page),
 							),
-					filled.status && !statusInDrawer && statusRegion(styles.status),
-				),
+						panelOpen &&
+							h.div
+								.key("backdrop")
+								.attrs({ "aria-hidden": "true", ...sx(styles.backdrop) })
+								.on("click", ShellMessage.ClickedPanelBackdrop()),
+						panelOpen &&
+							h.aside
+								.key("panel")
+								.attrs({
+									id: panelId,
+									"aria-label": panelLabel,
+									tabindex: "-1",
+									"data-shell-region": "panel",
+									...sx(styles.panel, filled.status && styles.panelAboveStatus),
+								})
+								.on(
+									"keydown",
+									({ key }) =>
+										key === "Escape" && model.overlay
+											? ShellMessage.PressedPanelEscape()
+											: undefined,
+									{ preventDefault: true },
+								)
+								.onMount(FocusPanel({}))
+								.children(
+									h.span.attrs({ "aria-hidden": "true", ...sx(styles.grabber) }),
+									resizer("panel", model.panel, panelLabel.toLowerCase(), panelId),
+									props.panelHeader !== false &&
+										h.div.attrs(sx(styles.panelHeader)).children(
+											h.h2.attrs(sx(styles.panelTitle)).children(panelLabel),
+											h.button
+												.attrs({
+													type: "button",
+													"aria-label": t(h, "appShell.closePanellabel", {
+														panelLabel: panelLabel.toLowerCase(),
+													}),
+													...sx(styles.toggle),
+												})
+												.on("click", ShellMessage.ClickedClosePanel())
+												.children(CloseIcon(h)),
+										),
+									h.div.attrs(sx(styles.panelBody)).children(h.slots.panel),
+								),
+						filled.status && !statusInDrawer && statusRegion(styles.status),
+					),
 			)
 	},
 })
@@ -1282,7 +1692,11 @@ type AppShellEvent = typeof AppShellEvents.Type
 
 /** What the shell tells its parent: a handler for the events it cares about, or one function for all of them. */
 export type AppShellOnEmit<M> =
-	| { readonly [T in AppShellEvent["_tag"]]?: (event: Extract<AppShellEvent, { readonly _tag: T }>) => M | undefined }
+	| {
+			readonly [T in AppShellEvent["_tag"]]?: (
+				event: Extract<AppShellEvent, { readonly _tag: T }>,
+			) => M | undefined
+	  }
 	| ((event: AppShellEvent) => M | undefined)
 
 /** What a slot takes: anything `h.div.children` takes, components that need services included. */
@@ -1332,7 +1746,11 @@ const ShellSidebarOwner = /* @__PURE__ */ Component.define({
 const sidebarOf = (props: AppShellProps, model: ShellModel): ShellSidebar => ({
 	id: sidebarIdOf(props),
 	name: sidebarNameOf(props),
-	offered: props.showSidebarAt === "page" && props.filled?.sidebar !== false && !model.narrow && collapsedOf(props, model),
+	offered:
+		props.showSidebarAt === "page" &&
+		props.filled?.sidebar !== false &&
+		!model.narrow &&
+		collapsedOf(props, model),
 })
 
 /**
@@ -1341,7 +1759,12 @@ const sidebarOf = (props: AppShellProps, model: ShellModel): ShellSidebar => ({
  * shares its sidebar with the pages inside it.
  */
 export const AppShellComponent = /* @__PURE__ */ AppShellNoDeps.pipe(
-	Component.provide([{ provider: ShellSidebarOwner, props: (props: AppShellProps, model: ShellModel) => sidebarOf(props, model) }]),
+	Component.provide([
+		{
+			provider: ShellSidebarOwner,
+			props: (props: AppShellProps, model: ShellModel) => sidebarOf(props, model),
+		},
+	]),
 	Component.provide(Layer.mergeAll(ReadLayout.layer, SaveLayout.layer)),
 )
 
@@ -1360,11 +1783,17 @@ export const AppShell = <M, const S extends AppShellSlots<M>>(
 	return mountShell(h, {
 		...options,
 		// a handler for each event the parent named; the rest go unheard
-		onEmit: typeof onEmit === "function" ? onEmit : (event: AppShellEvent) => (onEmit[event._tag] as ((event: AppShellEvent) => M | undefined) | undefined)?.(event),
+		onEmit:
+			typeof onEmit === "function"
+				? onEmit
+				: (event: AppShellEvent) =>
+						(onEmit[event._tag] as ((event: AppShellEvent) => M | undefined) | undefined)?.(event),
 		props: {
 			...options.props,
 			filled: {
-				rail: isFilled(options.slots.rail), tabs: isFilled(options.slots.tabs), status: isFilled(options.slots.status),
+				rail: isFilled(options.slots.rail),
+				tabs: isFilled(options.slots.tabs),
+				status: isFilled(options.slots.status),
 				sidebar: isFilled(options.slots.sidebar) || isFilled(options.slots.sidebarHeader),
 			},
 		},
@@ -1374,7 +1803,10 @@ export const AppShell = <M, const S extends AppShellSlots<M>>(
 // The one place the slots' types are let go: the component checks them as one inferred object, the
 // signature above checks each on its own, so the runtime value is the same.
 // oxlint-disable-next-line typescript/no-explicit-any -- see above
-const mountShell: (h: Html.H<any>, options: AppShellOptions<any> & { readonly props: AppShellProps }) => any = AppShellComponent as any
+const mountShell: (
+	h: Html.H<any>,
+	options: AppShellOptions<any> & { readonly props: AppShellProps },
+) => any = AppShellComponent as any
 
 // ---------------------------------------------------------------------------
 // Status bar
@@ -1382,8 +1814,23 @@ const mountShell: (h: Html.H<any>, options: AppShellOptions<any> & { readonly pr
 
 const statusStyles = stylex.create({
 	// in a phone's drawer the two sides stack when they don't fit
-	bar: { display: "flex", flexWrap: { default: "nowrap", [narrowQuery]: "wrap" }, alignItems: "center", justifyContent: "space-between", columnGap: space.lg, rowGap: space.xs, flexGrow: 1, minWidth: 0 },
-	side: { display: "flex", flexWrap: { default: "nowrap", [narrowQuery]: "wrap" }, alignItems: "center", gap: space.md, minWidth: 0 },
+	bar: {
+		display: "flex",
+		flexWrap: { default: "nowrap", [narrowQuery]: "wrap" },
+		alignItems: "center",
+		justifyContent: "space-between",
+		columnGap: space.lg,
+		rowGap: space.xs,
+		flexGrow: 1,
+		minWidth: 0,
+	},
+	side: {
+		display: "flex",
+		flexWrap: { default: "nowrap", [narrowQuery]: "wrap" },
+		alignItems: "center",
+		gap: space.md,
+		minWidth: 0,
+	},
 	end: { flexShrink: 0 },
 	// the shortcut list is for a keyboard: a phone has none, as KeyHints knows
 	keyboardOnly: { display: { default: null, "@media (pointer: coarse)": "none" } },
@@ -1407,8 +1854,17 @@ const statusStyles = stylex.create({
 	},
 	action: {
 		cursor: "pointer",
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
-		color: { default: "inherit", "@media (hover: hover) and (pointer: fine)": { default: "inherit", ":hover": color.fg } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
+		color: {
+			default: "inherit",
+			"@media (hover: hover) and (pointer: fine)": { default: "inherit", ":hover": color.fg },
+		},
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		transform: { default: "none", ":active": `scale(${motion.press})` },
 		transitionProperty: "transform, background-color",
@@ -1423,22 +1879,45 @@ const statusStyles = stylex.create({
 })
 
 /** The status bar's two ends: state on the start side, counts and quick actions on the end. */
-export const StatusBar = <M, const S extends View.Input<M, unknown>, const E extends View.Input<M, unknown> = never>(
+export const StatusBar = <
+	M,
+	const S extends View.Input<M, unknown>,
+	const E extends View.Input<M, unknown> = never,
+>(
 	h: Html.H<M>,
 	options: { readonly start: S; readonly end?: E },
 ) =>
-	h.div.attrs(sx(statusStyles.bar)).children(
-		h.div.attrs(sx(statusStyles.side)).children(options.start),
-		options.end !== undefined && h.div.attrs(sx(statusStyles.side, statusStyles.end)).children(options.end),
-	)
+	h.div
+		.attrs(sx(statusStyles.bar))
+		.children(
+			h.div.attrs(sx(statusStyles.side)).children(options.start),
+			options.end !== undefined &&
+				h.div.attrs(sx(statusStyles.side, statusStyles.end)).children(options.end),
+		)
 
 /** One fact in the status bar, with an optional colored dot: "● Production", "Synced 2 min ago". */
-export const StatusItem = <M>(h: Html.H<M>, options: { readonly label: string; readonly tone?: "good" | "busy" | "bad" | "idle"; readonly title?: string }) =>
+export const StatusItem = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly label: string
+		readonly tone?: "good" | "busy" | "bad" | "idle"
+		readonly title?: string
+	},
+) =>
 	h.span.attrs({ title: options.title, ...sx(statusStyles.item) }).children(
-		options.tone !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(statusStyles.dot, statusStyles[options.tone]) }),
+		options.tone !== undefined &&
+			h.span.attrs({
+				"aria-hidden": "true",
+				...sx(statusStyles.dot, statusStyles[options.tone]),
+			}),
 		options.label,
 	)
 
 /** A quick action in the status bar: a small text button. */
-export const StatusAction = <M>(h: Html.H<M>, options: { readonly label: string; readonly title?: string }) =>
-	h.button.attrs({ type: "button", title: options.title, ...sx(statusStyles.item, statusStyles.action) }).children(options.label)
+export const StatusAction = <M>(
+	h: Html.H<M>,
+	options: { readonly label: string; readonly title?: string },
+) =>
+	h.button
+		.attrs({ type: "button", title: options.title, ...sx(statusStyles.item, statusStyles.action) })
+		.children(options.label)

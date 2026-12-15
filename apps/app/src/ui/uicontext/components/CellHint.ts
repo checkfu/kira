@@ -20,7 +20,13 @@ import { hintHost } from "./hint.stylex.ts"
 const ANCHOR = "--uic-cell-hint"
 
 const styles = stylex.create({
-	host: { anchorName: { default: null, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": ANCHOR }, ":focus": ANCHOR } },
+	host: {
+		anchorName: {
+			default: null,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": ANCHOR },
+			":focus": ANCHOR,
+		},
+	},
 	hint: {
 		position: "fixed",
 		positionAnchor: ANCHOR,
@@ -56,23 +62,38 @@ const styles = stylex.create({
 		visibility: {
 			default: "hidden",
 			[stylex.when.ancestor(":focus", hintHost)]: "visible",
-			[stylex.when.ancestor(":hover", hintHost)]: { default: null, "@media (hover: hover) and (pointer: fine)": "visible" },
+			[stylex.when.ancestor(":hover", hintHost)]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": "visible",
+			},
 		},
 		opacity: {
 			default: 0,
 			[stylex.when.ancestor(":focus", hintHost)]: 1,
-			[stylex.when.ancestor(":hover", hintHost)]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
+			[stylex.when.ancestor(":hover", hintHost)]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 1,
+			},
 		},
 		transitionProperty: "opacity, visibility",
 		// it leaves at once, as its host stops being an anchor
 		transitionDuration: {
 			default: "0ms",
-			[stylex.when.ancestor(":hover", hintHost)]: { default: null, "@media (hover: hover) and (pointer: fine)": motion.base },
+			[stylex.when.ancestor(":hover", hintHost)]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": motion.base,
+			},
 			[stylex.when.ancestor(":focus", hintHost)]: motion.base,
 		},
 		transitionDelay: {
 			default: "0ms",
-			[stylex.when.ancestor(":hover", hintHost)]: { default: null, "@media (hover: hover) and (pointer: fine)": { default: "500ms", [stylex.when.ancestor(":focus", hintHost)]: "0ms" } },
+			[stylex.when.ancestor(":hover", hintHost)]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": {
+					default: "500ms",
+					[stylex.when.ancestor(":focus", hintHost)]: "0ms",
+				},
+			},
 			[stylex.when.ancestor(":focus", hintHost)]: "0ms",
 		},
 	},

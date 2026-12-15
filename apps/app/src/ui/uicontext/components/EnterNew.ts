@@ -15,9 +15,12 @@ const settle = (node: Element) => {
  * What the list holds when it's drawn, and again whenever `key` changes (another conversation, another
  * run, another set of series), shows at rest; an item that arrives afterwards animates.
  */
-export const EnterNew = /* @__PURE__ */ Mount.make("Motion.EnterNew", { args: { key: Schema.String } }, (node: Element, _args, changes) =>
-	Effect.sync(() => settle(node)).pipe(
-		Effect.andThen(Stream.runForEach(changes, () => Effect.sync(() => settle(node)))),
-		Effect.as(Component.noop),
-	),
+export const EnterNew = /* @__PURE__ */ Mount.make(
+	"Motion.EnterNew",
+	{ args: { key: Schema.String } },
+	(node: Element, _args, changes) =>
+		Effect.sync(() => settle(node)).pipe(
+			Effect.andThen(Stream.runForEach(changes, () => Effect.sync(() => settle(node)))),
+			Effect.as(Component.noop),
+		),
 )

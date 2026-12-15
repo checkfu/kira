@@ -8,13 +8,23 @@ import type { CanvasChange, HandleName, SceneIndex, Shape, TextBox, TextStyle } 
 // keeps the width it was given and breaks its lines to it, and both are as tall as their lines.
 // A text kept before there were two ways has none, and keeps its box until it is typed in or sized.
 
-const plain: TextStyle = { family: "Inter", size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, align: "left" }
+const plain: TextStyle = {
+	family: "Inter",
+	size: 16,
+	weight: 400,
+	lineHeight: 1.4,
+	letterSpacing: 0,
+	align: "left",
+}
 
 /** The smallest a text's words get when it is sized by a corner. */
 const LEAST = 4
 
 /** How wide the words are when nothing but their own line breaks breaks them. */
-const natural = (s: Shape) => Math.ceil(Math.max(0, ...(s.text ?? "").split("\n").map((line) => textWidth(line, s.font ?? plain))))
+const natural = (s: Shape) =>
+	Math.ceil(
+		Math.max(0, ...(s.text ?? "").split("\n").map((line) => textWidth(line, s.font ?? plain))),
+	)
 
 /** A text's lines, as they break in its box. */
 export const textLines = (s: Shape): ReadonlyArray<string> =>
@@ -26,7 +36,8 @@ export const textBoxOf = (s: Shape): TextBox => s.textBox ?? (natural(s) <= s.w 
 /** A shape in a box of another size, with its top edge where it was, held at `ax` of its width, however it is turned. */
 const resized = (s: Shape, w: number, h: number, ax: number): Box => {
 	const held = (b: Box) => rotatePoint({ x: b.x + b.w * ax, y: b.y }, center(b), s.rotation ?? 0)
-	const before = held(s), after = held(box(s.x, s.y, w, h))
+	const before = held(s),
+		after = held(box(s.x, s.y, w, h))
 	return { x: Math.round(s.x + before.x - after.x), y: Math.round(s.y + before.y - after.y), w, h }
 }
 
@@ -37,7 +48,10 @@ export const fitText = (s: Shape): Shape => {
 	const w = s.textBox === "hug" ? Math.max(1, natural(s)) : s.w
 	const h = Math.ceil(textLines(s).length * font.size * font.lineHeight)
 	if (w === s.w && h === s.h) return s
-	return { ...s, ...resized(s, w, h, font.align === "center" ? 0.5 : font.align === "right" ? 1 : 0) }
+	return {
+		...s,
+		...resized(s, w, h, font.align === "center" ? 0.5 : font.align === "right" ? 1 : 0),
+	}
 }
 
 /** Every text standing on its own, fitted to its words. The same array when each already was. */
@@ -51,7 +65,11 @@ export const sizedTexts = (index: SceneIndex, ids: ReadonlyArray<string>): Reado
 	ids.flatMap((id) => {
 		const s = index.byId.get(id)
 		if (s === undefined) return []
-		if (s.kind === "group") return sizedTexts(index, (index.children.get(id) ?? []).map((kid) => kid.id))
+		if (s.kind === "group")
+			return sizedTexts(
+				index,
+				(index.children.get(id) ?? []).map((kid) => kid.id),
+			)
 		return s.kind === "text" && heldBy(index, s) === undefined ? [s] : []
 	})
 
@@ -66,7 +84,14 @@ export const narrowest = (s: Shape) => Math.ceil((s.font ?? plain).size)
  * box. By a side, one text alone takes the width and breaks its lines to it; among others it stays
  * the size it is.
  */
-export const resizeWords = (change: CanvasChange, texts: ReadonlyArray<Shape>, handle: HandleName, from: Box, to: Box, alone: boolean): CanvasChange => {
+export const resizeWords = (
+	change: CanvasChange,
+	texts: ReadonlyArray<Shape>,
+	handle: HandleName,
+	from: Box,
+	to: Box,
+	alone: boolean,
+): CanvasChange => {
 	if (change._tag !== "Patch" || texts.length === 0) return change
 	const byId = new Map(texts.map((s) => [s.id, s]))
 	// the longer side says the scale best: both are whole pixels
@@ -77,11 +102,31 @@ export const resizeWords = (change: CanvasChange, texts: ReadonlyArray<Shape>, h
 			const s = byId.get(each.id)
 			if (s === undefined) return each
 			const font = s.font ?? plain
-			const next: Shape = { ...s, ...each.patch, ...(scalesWords(handle)
-				? { textBox: textBoxOf(s), font: { ...font, size: Math.max(LEAST, Math.round(font.size * scale * 100) / 100) } }
-				: alone ? { textBox: "wrap" as const } : {}) }
+			const next: Shape = {
+				...s,
+				...each.patch,
+				...(scalesWords(handle)
+					? {
+							textBox: textBoxOf(s),
+							font: { ...font, size: Math.max(LEAST, Math.round(font.size * scale * 100) / 100) },
+						}
+					: alone
+						? { textBox: "wrap" as const }
+						: {}),
+			}
 			const { x, y, w, h, textBox, font: sized } = fitText(next)
-			return { ...each, patch: { ...each.patch, x, y, w, h, ...(textBox !== undefined && { textBox }), ...(sized !== undefined && { font: sized }) } }
+			return {
+				...each,
+				patch: {
+					...each.patch,
+					x,
+					y,
+					w,
+					h,
+					...(textBox !== undefined && { textBox }),
+					...(sized !== undefined && { font: sized }),
+				},
+			}
 		}),
 	}
 }

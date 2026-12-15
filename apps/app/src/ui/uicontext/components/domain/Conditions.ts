@@ -4,7 +4,16 @@ import { Option, Schema } from "effect"
 // conditions field holds, with no host, so any screen can read and check them.
 
 /** What kind of value a piece of data, or a field, holds. Shown as a hint, and checked against the field. */
-export const MapperDataType = /* @__PURE__ */ Schema.Literals(["text", "number", "date", "boolean", "list", "email", "url", "object"])
+export const MapperDataType = /* @__PURE__ */ Schema.Literals([
+	"text",
+	"number",
+	"date",
+	"boolean",
+	"list",
+	"email",
+	"url",
+	"object",
+])
 export type MapperDataType = typeof MapperDataType.Type
 
 /** A comparison a condition can make: "equals", "is greater than", "exists" (unary takes no right side). */
@@ -44,22 +53,38 @@ export const ruleHolds = (op: string, left: string, right: string): boolean | un
 	const b = right.trim().toLowerCase()
 	const number = (x: string) => (x.trim() === "" ? Number.NaN : Number(x.replaceAll(",", "")))
 	switch (op) {
-		case "contains": return a.includes(b)
-		case "not-contains": return !a.includes(b)
-		case "equals": return a === b
-		case "not-equals": return a !== b
-		case "starts-with": return a.startsWith(b)
-		case "gt": return number(left) > number(right)
-		case "lt": return number(left) < number(right)
-		case "after": return Date.parse(left) > Date.parse(right)
-		case "before": return Date.parse(left) < Date.parse(right)
-		case "exists": return a !== ""
-		case "missing": return a === ""
-		default: return undefined
+		case "contains":
+			return a.includes(b)
+		case "not-contains":
+			return !a.includes(b)
+		case "equals":
+			return a === b
+		case "not-equals":
+			return a !== b
+		case "starts-with":
+			return a.startsWith(b)
+		case "gt":
+			return number(left) > number(right)
+		case "lt":
+			return number(left) < number(right)
+		case "after":
+			return Date.parse(left) > Date.parse(right)
+		case "before":
+			return Date.parse(left) < Date.parse(right)
+		case "exists":
+			return a !== ""
+		case "missing":
+			return a === ""
+		default:
+			return undefined
 	}
 }
 
-export const MapperRule = /* @__PURE__ */ Schema.Struct({ left: Schema.String, op: Schema.String, right: Schema.String })
+export const MapperRule = /* @__PURE__ */ Schema.Struct({
+	left: Schema.String,
+	op: Schema.String,
+	right: Schema.String,
+})
 export type MapperRule = typeof MapperRule.Type
 
 /**
@@ -80,7 +105,8 @@ export const blankRule: MapperRule = { left: "", op: "", right: "" }
 export const conditionsOf = (value: string): MapperConditions =>
 	Option.getOrElse(decodeConditions(value), () => ({ match: "all" as const, rules: [blankRule] }))
 /** The text a conditions field sends as its value. */
-export const encodeConditions = (conditions: MapperConditions) => Schema.encodeSync(ConditionsJson)(conditions)
+export const encodeConditions = (conditions: MapperConditions) =>
+	Schema.encodeSync(ConditionsJson)(conditions)
 export type RuleGroups = ReadonlyArray<ReadonlyArray<MapperRule>>
 /** The rules as "or" groups of rules that must all hold: "any" of three rules is three groups of one. */
 export const ruleGroups = (conditions: MapperConditions): RuleGroups => [
@@ -90,7 +116,9 @@ export const ruleGroups = (conditions: MapperConditions): RuleGroups => [
 /** Conditions from "or" groups; empty groups go, and with none left there's one blank rule. */
 export const conditionsFromGroups = (groups: RuleGroups): MapperConditions => {
 	const kept = groups.filter((g) => g.length > 0)
-	return kept.length <= 1 ? { match: "all", rules: kept[0] ?? [blankRule] } : { match: "all", rules: kept[0]!, or: kept.slice(1) }
+	return kept.length <= 1
+		? { match: "all", rules: kept[0] ?? [blankRule] }
+		: { match: "all", rules: kept[0]!, or: kept.slice(1) }
 }
 /** A rule counts once it has data to check and a comparison. */
 export const written = (rule: MapperRule) => rule.left.trim() !== "" && rule.op !== ""
@@ -98,8 +126,13 @@ export const written = (rule: MapperRule) => rule.left.trim() !== "" && rule.op 
  * Whether conditions hold, given each rule's verdict; undefined when a rule can't be judged. Rules
  * not yet written are left out, and conditions with none written always hold.
  */
-export const conditionsHold = (conditions: MapperConditions, verdict: (rule: MapperRule) => boolean | undefined): boolean | undefined => {
-	const groups = ruleGroups(conditions).map((g) => g.filter(written)).filter((g) => g.length > 0)
+export const conditionsHold = (
+	conditions: MapperConditions,
+	verdict: (rule: MapperRule) => boolean | undefined,
+): boolean | undefined => {
+	const groups = ruleGroups(conditions)
+		.map((g) => g.filter(written))
+		.filter((g) => g.length > 0)
 	if (groups.length === 0) return true
 	const results = groups.map((g) => g.map(verdict))
 	if (results.some((g) => g.includes(undefined))) return undefined

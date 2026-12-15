@@ -1,7 +1,13 @@
 import { Component, UiSchema } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { Actor } from "./domain/Actor.ts"
-import { ApprovalChoice, ApprovalField, ApprovalState, dismissChoice, primaryChoice } from "./domain/Approval.ts"
+import {
+	ApprovalChoice,
+	ApprovalField,
+	ApprovalState,
+	dismissChoice,
+	primaryChoice,
+} from "./domain/Approval.ts"
 import { Outcome } from "./domain/Outcome.ts"
 import { Can } from "./domain/Permission.ts"
 import { localeSource } from "./locale/key.ts"
@@ -96,12 +102,18 @@ export const ApprovalEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 })
 
 /** The answer is on its way: the app passed a pending outcome for this approval's id. */
-export const sending = (props: ApprovalProps) => props.outcome?._tag === "Pending" && props.outcome.request === props.id
+export const sending = (props: ApprovalProps) =>
+	props.outcome?._tag === "Pending" && props.outcome.request === props.id
 /** The app couldn't take the answer: why, to show under the buttons. */
 export const refusalOf = (props: ApprovalProps) =>
-	props.outcome?._tag === "Refused" && props.outcome.request === props.id && props.state._tag === "Pending" ? props.outcome.reason : null
+	props.outcome?._tag === "Refused" &&
+	props.outcome.request === props.id &&
+	props.state._tag === "Pending"
+		? props.outcome.reason
+		: null
 /** The person may answer now: allowed, still pending, and no answer travelling. */
-export const answerable = (props: ApprovalProps) => props.can.includes("answer") && props.state._tag === "Pending" && !sending(props)
+export const answerable = (props: ApprovalProps) =>
+	props.can.includes("answer") && props.state._tag === "Pending" && !sending(props)
 
 /** The choices in the order they show: secondary ones first, the main one last. */
 export const orderedChoices = (choices: ReadonlyArray<ApprovalChoice>) => [
@@ -142,7 +154,11 @@ export const ApprovalLogic = ApprovalDefinition.logic({
 			PressedApprove: () => {
 				if (!answerable($.props)) return $.model
 				const choice = primaryChoice($.props.choices)
-				return choice === undefined ? $.model : $.evolve({ chosen: choice.id }).emit(ApprovalEvents.RequestedPick({ choice: choice.id }))
+				return choice === undefined
+					? $.model
+					: $.evolve({ chosen: choice.id }).emit(
+							ApprovalEvents.RequestedPick({ choice: choice.id }),
+						)
 			},
 			ClickedDetails: () => $.evolve({ details: $.model.details === "Open" ? "Shut" : "Open" }),
 			// Escape never answers: it is what everyone presses to close a menu or a dialog

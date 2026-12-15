@@ -1,4 +1,13 @@
-import { backspaceAtStart, type Block, contentLength, deleteRange, type Edit, insertText, isTextBlock, pressEnter } from "./Blocks.ts"
+import {
+	backspaceAtStart,
+	type Block,
+	contentLength,
+	deleteRange,
+	type Edit,
+	insertText,
+	isTextBlock,
+	pressEnter,
+} from "./Blocks.ts"
 
 /** A place in a block's text, counted as the editor counts it. */
 export interface EarlyPoint {
@@ -25,10 +34,18 @@ export interface EarlyInput {
  * edit in turn. Edits typed at one place go on from the caret; one typed elsewhere starts there.
  * Null when the caret's block is gone.
  */
-export const replayEarly = (blocks: ReadonlyArray<Block>, input: Pick<EarlyInput, "at" | "edits">): Edit | null => {
+export const replayEarly = (
+	blocks: ReadonlyArray<Block>,
+	input: Pick<EarlyInput, "at" | "edits">,
+): Edit | null => {
 	const place = (at: EarlyPoint | null) => {
 		const block = at === null ? undefined : blocks.find((b) => b.id === at.block)
-		return block === undefined || at === null ? null : { block: block.id, offset: isTextBlock(block) ? Math.min(at.offset, contentLength(block.content)) : 0 }
+		return block === undefined || at === null
+			? null
+			: {
+					block: block.id,
+					offset: isTextBlock(block) ? Math.min(at.offset, contentLength(block.content)) : 0,
+				}
 	}
 	const first = input.edits[0]?.at ?? input.at
 	let caret = place(first)
@@ -36,16 +53,33 @@ export const replayEarly = (blocks: ReadonlyArray<Block>, input: Pick<EarlyInput
 	let edit: Edit = { blocks, caret }
 	let last = first
 	for (const step of input.edits) {
-		if (step.at !== null && (last === null || step.at.block !== last.block || step.at.offset !== last.offset)) {
+		if (
+			step.at !== null &&
+			(last === null || step.at.block !== last.block || step.at.offset !== last.offset)
+		) {
 			const moved = edit.blocks.find((b) => b.id === step.at!.block)
-			if (moved !== undefined) edit = { ...edit, caret: { block: moved.id, offset: isTextBlock(moved) ? Math.min(step.at.offset, contentLength(moved.content)) : 0 } }
+			if (moved !== undefined)
+				edit = {
+					...edit,
+					caret: {
+						block: moved.id,
+						offset: isTextBlock(moved) ? Math.min(step.at.offset, contentLength(moved.content)) : 0,
+					},
+				}
 			last = step.at
 		}
 		caret = edit.caret
 		const here = { anchor: caret, focus: caret }
 		if (step.kind === "text") edit = insertText(edit.blocks, here, step.text)
 		else if (step.kind === "enter") edit = pressEnter(edit.blocks, here)
-		else edit = caret.offset > 0 ? deleteRange(edit.blocks, { anchor: { block: caret.block, offset: caret.offset - 1 }, focus: caret }) : backspaceAtStart(edit.blocks, caret.block)
+		else
+			edit =
+				caret.offset > 0
+					? deleteRange(edit.blocks, {
+							anchor: { block: caret.block, offset: caret.offset - 1 },
+							focus: caret,
+						})
+					: backspaceAtStart(edit.blocks, caret.block)
 	}
 	return edit
 }

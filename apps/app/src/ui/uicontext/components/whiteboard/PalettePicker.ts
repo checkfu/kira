@@ -57,12 +57,18 @@ export const PalettePicker = /* @__PURE__ */ Html.component({
 	restore: false,
 }).make({
 	init: () => ({ open: false }),
-	onPropsChange: (props, previous) => (props.asked !== previous.asked ? PalettePickerMessage.PressedKey() : undefined),
+	onPropsChange: (props, previous) =>
+		props.asked !== previous.asked ? PalettePickerMessage.PressedKey() : undefined,
 	update: ($, message) =>
 		PalettePickerMessage.match(message, {
 			Toggled: ({ open }) => $.evolve({ open }),
 			// opened by its key, nothing in it has the keyboard yet: its first color takes it
-			PressedKey: () => ($.model.open ? $.evolve({ open: false }) : $.evolve({ open: true }).run(HtmlCommand.focus(First, () => PalettePickerMessage.Focused()))),
+			PressedKey: () =>
+				$.model.open
+					? $.evolve({ open: false })
+					: $.evolve({ open: true }).run(
+							HtmlCommand.focus(First, () => PalettePickerMessage.Focused()),
+						),
 			Focused: () => $.model,
 			Picked: ({ color }) => $.emit(PalettePickerEvents.PickedColor({ color })),
 		}),
@@ -72,41 +78,73 @@ export const PalettePicker = /* @__PURE__ */ Html.component({
 		const swatch = (each: PaletteColor, first = false) => {
 			const on = sameColor(each.color, value)
 			const button = h.button.key(each.name).attrs({
-				type: "button", "aria-label": each.name, title: each.color === null ? each.name : `${each.name} ${each.color}`, "aria-pressed": on ? "true" : "false", ...sx(swatchStyles.swatch),
+				type: "button",
+				"aria-label": each.name,
+				title: each.color === null ? each.name : `${each.name} ${each.color}`,
+				"aria-pressed": on ? "true" : "false",
+				...sx(swatchStyles.swatch),
 			})
-			return (first ? button.ref(First) : button).on("click", PalettePickerMessage.Picked({ color: each.color })).children(
-				h.span.attrs({ "aria-hidden": "true", ...sx(swatchStyles.chip, swatchFill(each.color), on && swatchStyles.chipOn) }),
-			)
+			return (first ? button.ref(First) : button)
+				.on("click", PalettePickerMessage.Picked({ color: each.color }))
+				.children(
+					h.span.attrs({
+						"aria-hidden": "true",
+						...sx(swatchStyles.chip, swatchFill(each.color), on && swatchStyles.chipOn),
+					}),
+				)
 		}
 		const part = (title: string, colors: ReadonlyArray<PaletteColor>, leads = false) =>
-			h.div.key(title).attrs({ role: "group", "aria-label": title, ...sx(styles.part) }).children(
-				h.p.attrs({ "aria-hidden": "true", ...sx(chrome.heading) }).children(title),
-				h.div.attrs(sx(styles.grid)).children(colors.map((each, n) => swatch(each, leads && n === 0))),
-			)
+			h.div
+				.key(title)
+				.attrs({ role: "group", "aria-label": title, ...sx(styles.part) })
+				.children(
+					h.p.attrs({ "aria-hidden": "true", ...sx(chrome.heading) }).children(title),
+					h.div
+						.attrs(sx(styles.grid))
+						.children(colors.map((each, n) => swatch(each, leads && n === 0))),
+				)
 		const shades = shadesOf(value)
 		return h.span.children(
 			PopoverTrigger(h, { target: id, style: swatchStyles.swatch })
-				.attrs({ "aria-label": `${label}: more colors`, "aria-haspopup": "dialog", title: hotkey === undefined ? "More colors" : `More colors (${hotkey.toUpperCase()})` })
-				.children(h.span.attrs({ "aria-hidden": "true", ...sx(swatchStyles.chip, swatchFill(value)) })),
+				.attrs({
+					"aria-label": `${label}: more colors`,
+					"aria-haspopup": "dialog",
+					title: hotkey === undefined ? "More colors" : `More colors (${hotkey.toUpperCase()})`,
+				})
+				.children(
+					h.span.attrs({ "aria-hidden": "true", ...sx(swatchStyles.chip, swatchFill(value)) }),
+				),
 			Popover(h, {
 				id,
 				open: m.open,
 				onToggle: (open) => PalettePickerMessage.Toggled({ open }),
 				placement: "right-start",
 				label: `${label} colors`,
-				children: [m.open && h.div.attrs(sx(styles.body)).children(
-					part("Colors", gridFor(slot), true),
-					shades.length > 0 && part("Shades", shades),
-					h.div.key("hex").attrs(sx(styles.part)).children(
-						h.p.attrs({ "aria-hidden": "true", ...sx(chrome.heading) }).children("Hex code"),
-						ColorPicker(h, {
-							key: "hex",
-							props: { value: value ?? "", alpha: false, compact: true },
-							onEmit: only({ RequestedColor: ({ color }) => PalettePickerMessage.Picked({ color }) }),
-						}),
-					),
-					custom.length > 0 && part("Most used custom colors", custom.map((color) => ({ name: color, color }))),
-				)],
+				children: [
+					m.open &&
+						h.div.attrs(sx(styles.body)).children(
+							part("Colors", gridFor(slot), true),
+							shades.length > 0 && part("Shades", shades),
+							h.div
+								.key("hex")
+								.attrs(sx(styles.part))
+								.children(
+									h.p.attrs({ "aria-hidden": "true", ...sx(chrome.heading) }).children("Hex code"),
+									ColorPicker(h, {
+										key: "hex",
+										props: { value: value ?? "", alpha: false, compact: true },
+										onEmit: only({
+											RequestedColor: ({ color }) => PalettePickerMessage.Picked({ color }),
+										}),
+									}),
+								),
+							custom.length > 0 &&
+								part(
+									"Most used custom colors",
+									custom.map((color) => ({ name: color, color })),
+								),
+						),
+				],
 			}),
 		)
 	},

@@ -1,7 +1,17 @@
 import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { AgentOption, AgentPicture } from "./domain/AgentOption.ts"
-import { blankRule, conditionsOf, type MapperConditions, MapperDataType, MapperOperator, type MapperRule, type RuleGroups, ruleGroups, written } from "./domain/Conditions.ts"
+import {
+	blankRule,
+	conditionsOf,
+	type MapperConditions,
+	MapperDataType,
+	MapperOperator,
+	type MapperRule,
+	type RuleGroups,
+	ruleGroups,
+	written,
+} from "./domain/Conditions.ts"
 import { Notice } from "./domain/Notice.ts"
 import { Outcome } from "./domain/Outcome.ts"
 import { RunStatus } from "./domain/Run.ts"
@@ -58,7 +68,9 @@ export const MapperField = /* @__PURE__ */ Schema.Struct({
 	/** the app's reading of the value: "Not a valid email" */
 	error: Schema.optional(Schema.String),
 	/** a sample email shown beside a long field: marking a value in it adds the line `Name = value` */
-	email: Schema.optional(Schema.Struct({ from: Schema.String, subject: Schema.String, body: Schema.String })),
+	email: Schema.optional(
+		Schema.Struct({ from: Schema.String, subject: Schema.String, body: Schema.String }),
+	),
 })
 export type MapperField = typeof MapperField.Type
 
@@ -92,19 +104,35 @@ export const MapperTest = /* @__PURE__ */ Schema.Struct({
 	samples: Schema.optional(
 		Schema.Struct({
 			value: Schema.NullOr(Schema.String),
-			options: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String, detail: Schema.optional(Schema.String) })),
+			options: Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					label: Schema.String,
+					detail: Schema.optional(Schema.String),
+				}),
+			),
 		}),
 	),
 	/** what the step returned, as rows: "Contact ID", "c_8124" */
-	fields: Schema.optional(Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String }))),
+	fields: Schema.optional(
+		Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String })),
+	),
 	/** the result, already formatted (often JSON) */
 	output: Schema.optional(Schema.String),
 	/** checks the test ran, each passing or failing: an AI step's test cases on each model */
-	checks: Schema.optional(Schema.Struct({
-		/** the list's heading: "Test cases" */
-		label: Schema.String,
-		items: Schema.Array(Schema.Struct({ label: Schema.String, passed: Schema.Boolean, detail: Schema.optional(Schema.String) })),
-	})),
+	checks: Schema.optional(
+		Schema.Struct({
+			/** the list's heading: "Test cases" */
+			label: Schema.String,
+			items: Schema.Array(
+				Schema.Struct({
+					label: Schema.String,
+					passed: Schema.Boolean,
+					detail: Schema.optional(Schema.String),
+				}),
+			),
+		}),
+	),
 	error: Schema.optional(Schema.String),
 })
 export type MapperTest = typeof MapperTest.Type
@@ -117,7 +145,12 @@ export const MapperCatalog = /* @__PURE__ */ Schema.Struct({
 })
 export type MapperCatalog = typeof MapperCatalog.Type
 
-export const StepPanelCapability = /* @__PURE__ */ Schema.Literals(["test", "connect", "rename", "change"])
+export const StepPanelCapability = /* @__PURE__ */ Schema.Literals([
+	"test",
+	"connect",
+	"rename",
+	"change",
+])
 export type StepPanelCapability = typeof StepPanelCapability.Type
 
 export const StepPanelProps = /* @__PURE__ */ Schema.Struct({
@@ -210,7 +243,8 @@ export const joinSegments = (texts: ReadonlyArray<string>, pills: ReadonlyArray<
 	texts.map((t, i) => t + (pills[i] ?? "")).join("")
 /** The stages a person works through: Setup, Configure, then Test when the step has one. */
 export type Stage = "setup" | "configure" | "test"
-export const stagesOf = (p: StepPanelProps): ReadonlyArray<Stage> => (p.test === undefined ? ["setup", "configure"] : ["setup", "configure", "test"])
+export const stagesOf = (p: StepPanelProps): ReadonlyArray<Stage> =>
+	p.test === undefined ? ["setup", "configure"] : ["setup", "configure", "test"]
 
 /** Setup is done: an app, its event, and a usable account when it needs one. */
 export const setupDone = (p: StepPanelProps) =>
@@ -220,43 +254,68 @@ export const setupDone = (p: StepPanelProps) =>
 
 /** The data a pill points to, or undefined when that step is gone or now comes later. */
 export const tokenInfo = (p: StepPanelProps, token: string) =>
-	(p.data ?? []).flatMap((d) => d.fields.map((f) => ({ token: tokenOf(d.step, f.path), step: d, field: f }))).find((t) => t.token === token)
+	(p.data ?? [])
+		.flatMap((d) => d.fields.map((f) => ({ token: tokenOf(d.step, f.path), step: d, field: f })))
+		.find((t) => t.token === token)
 
 const sideWords = (p: StepPanelProps, value: string, quote: boolean) => {
 	const { texts, pills } = segmentsOf(value)
-	if (pills.length === 1 && texts.every((t) => t.trim() === "")) return tokenInfo(p, pills[0]!)?.field.label ?? "missing data"
-	const text = value.replaceAll(TOKEN, (token) => tokenInfo(p, token)?.field.label ?? "missing data").trim()
+	if (pills.length === 1 && texts.every((t) => t.trim() === ""))
+		return tokenInfo(p, pills[0]!)?.field.label ?? "missing data"
+	const text = value
+		.replaceAll(TOKEN, (token) => tokenInfo(p, token)?.field.label ?? "missing data")
+		.trim()
 	return quote && pills.length === 0 && !/^-?[\d.,]+$/u.test(text) ? `“${text}”` : text
 }
 
 /** A conditions field's written rules in words: "Email exists, or Company size is more than 200". */
 export const ruleWords = (p: StepPanelProps, field: MapperField): string | undefined => {
-	const groups = ruleGroups(conditionsOf(field.value)).map((g) => g.filter(written)).filter((g) => g.length > 0)
+	const groups = ruleGroups(conditionsOf(field.value))
+		.map((g) => g.filter(written))
+		.filter((g) => g.length > 0)
 	if (groups.length === 0) return undefined
 	const ops = field.operators ?? []
-	return groups.map((g) =>
-		g.map((r) => {
-			const op = ops.find((o) => o.value === r.op)
-			return `${sideWords(p, r.left, false)} ${op?.label ?? r.op}${op?.unary === true ? "" : ` ${sideWords(p, r.right, true)}`}`
-		}).join(" and "),
-	).join(", or ")
+	return groups
+		.map((g) =>
+			g
+				.map((r) => {
+					const op = ops.find((o) => o.value === r.op)
+					return `${sideWords(p, r.left, false)} ${op?.label ?? r.op}${op?.unary === true ? "" : ` ${sideWords(p, r.right, true)}`}`
+				})
+				.join(" and "),
+		)
+		.join(", or ")
 }
 
 /** Every rule, in the order the groups list them: the index editors and messages use. */
 export const flatRules = (conditions: MapperConditions) => ruleGroups(conditions).flat()
 /** The groups with each rule changed, given its index in that order. */
-export const mapRules = (groups: RuleGroups, change: (rule: MapperRule, index: number) => MapperRule): RuleGroups => {
+export const mapRules = (
+	groups: RuleGroups,
+	change: (rule: MapperRule, index: number) => MapperRule,
+): RuleGroups => {
 	let n = 0
 	return groups.map((g) => g.map((rule) => change(rule, n++)))
 }
 /** What a conditions field's editor does to its "and" groups joined by "or", on any host. */
 export const ruleEdits = {
 	/** all: the rules become one group; any: each rule its own group */
-	match: (groups: RuleGroups, match: "all" | "any"): RuleGroups => (match === "all" ? [groups.flat()] : groups.flat().map((rule) => [rule])),
+	match: (groups: RuleGroups, match: "all" | "any"): RuleGroups =>
+		match === "all" ? [groups.flat()] : groups.flat().map((rule) => [rule]),
 	/** a rule's comparison; one that needs no value clears it */
-	operator: (groups: RuleGroups, index: number, op: string, operators: ReadonlyArray<MapperOperator>): RuleGroups =>
-		mapRules(groups, (r, i) => (i !== index ? r : { ...r, op, right: operators.find((o) => o.value === op)?.unary === true ? "" : r.right })),
-	side: (groups: RuleGroups, index: number, side: "left" | "right", value: string): RuleGroups => mapRules(groups, (r, i) => (i === index ? { ...r, [side]: value } : r)),
+	operator: (
+		groups: RuleGroups,
+		index: number,
+		op: string,
+		operators: ReadonlyArray<MapperOperator>,
+	): RuleGroups =>
+		mapRules(groups, (r, i) =>
+			i !== index
+				? r
+				: { ...r, op, right: operators.find((o) => o.value === op)?.unary === true ? "" : r.right },
+		),
+	side: (groups: RuleGroups, index: number, side: "left" | "right", value: string): RuleGroups =>
+		mapRules(groups, (r, i) => (i === index ? { ...r, [side]: value } : r)),
 	/** a blank rule at the end of a group, the last when none is named */
 	add: (groups: RuleGroups, group?: number): RuleGroups => {
 		const at = Math.min(group ?? groups.length - 1, groups.length - 1)
@@ -271,17 +330,26 @@ export const ruleEdits = {
 }
 
 /** A choices field's values on, from its value: "a,b". */
-export const choicesOf = (value: string): ReadonlyArray<string> => value.split(",").map((v) => v.trim()).filter((v) => v !== "")
+export const choicesOf = (value: string): ReadonlyArray<string> =>
+	value
+		.split(",")
+		.map((v) => v.trim())
+		.filter((v) => v !== "")
 
 /** Whether a field has what it needs: text, a choice, or a written rule. */
 export const filledField = (field: MapperField) =>
-	field.kind === "conditions" ? ruleGroups(conditionsOf(field.value)).flat().some(written) : field.value.trim() !== ""
+	field.kind === "conditions"
+		? ruleGroups(conditionsOf(field.value)).flat().some(written)
+		: field.value.trim() !== ""
 
 /** Required fields still empty, and fields whose pills point at data that's gone. */
 /** Fields whose value can't be used, each with its error shown under it. */
-export const fieldErrors = (p: StepPanelProps) => (p.fields ?? []).filter((f) => f.error !== undefined)
+export const fieldErrors = (p: StepPanelProps) =>
+	(p.fields ?? []).filter((f) => f.error !== undefined)
 
 export const configureProblems = (p: StepPanelProps) => ({
 	missing: (p.fields ?? []).filter((f) => f.required === true && !filledField(f)),
-	broken: (p.fields ?? []).filter((f) => [...f.value.matchAll(TOKEN)].some((t) => tokenInfo(p, t[0]) === undefined)),
+	broken: (p.fields ?? []).filter((f) =>
+		[...f.value.matchAll(TOKEN)].some((t) => tokenInfo(p, t[0]) === undefined),
+	),
 })

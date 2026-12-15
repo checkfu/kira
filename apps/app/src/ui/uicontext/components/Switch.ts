@@ -4,7 +4,18 @@ import * as stylex from "@stylexjs/stylex"
 import type { FieldControlAttrs } from "./FormControls.ts"
 import { type Style, sx } from "./Sx.ts"
 import { touchArea } from "./touch.stylex.ts"
-import { color, corner, density, elevation, font, leading, motion, space, stroke, state } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	leading,
+	motion,
+	space,
+	stroke,
+	state,
+} from "./tokens.stylex.ts"
 
 // Switch: turns a setting on or off at once, with no Save to press (use a Checkbox for a choice a form
 // submits later). A real button with role="switch": Space and Enter flip it, Tab reaches it, and a
@@ -20,7 +31,10 @@ const styles = stylex.create({
 		display: "inline-flex",
 		alignItems: "center",
 		gap: space.md,
-		minBlockSize: { default: `calc(${density.row} - 8px)`, "@media (pointer: coarse)": density.row },
+		minBlockSize: {
+			default: `calc(${density.row} - 8px)`,
+			"@media (pointer: coarse)": density.row,
+		},
 		color: color.fg,
 		fontSize: font.base,
 		lineHeight: leading.label,
@@ -48,12 +62,20 @@ const styles = stylex.create({
 		borderRadius: corner.pill,
 		backgroundColor: { default: color.selected, ":is([data-checked])": color.accent },
 		cursor: { default: "pointer", ":disabled": "not-allowed", ":is([data-readonly])": "default" },
-		"::after": { content: '""', position: "absolute", insetBlock: `min(-8px, ${touchArea.reach})`, insetInline: `min(-4px, ${touchArea.reach})` },
+		"::after": {
+			content: '""',
+			position: "absolute",
+			insetBlock: `min(-8px, ${touchArea.reach})`,
+			insetInline: `min(-4px, ${touchArea.reach})`,
+		},
 		opacity: { default: 1, ":disabled": state.disabled },
 		transitionProperty: "background-color, border-color, transform",
 		transitionDuration: motion.base,
 		transitionTimingFunction: motion.easeOut,
-		transform: { default: null, ":active:not(:disabled, [data-readonly])": `scale(${motion.press})` },
+		transform: {
+			default: null,
+			":active:not(:disabled, [data-readonly])": `scale(${motion.press})`,
+		},
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		outlineOffset: stroke.focusGap,
 	},
@@ -71,8 +93,16 @@ const styles = stylex.create({
 		scale: { default: 0.86, ":is([data-checked])": 1 },
 	},
 	// the thumb travels the track's inner width less its own
-	thumbMd: { width: 14, height: 14, translate: { default: "0 0", ":is([data-checked])": "14px 0" } },
-	thumbSm: { width: 10, height: 10, translate: { default: "0 0", ":is([data-checked])": "12px 0" } },
+	thumbMd: {
+		width: 14,
+		height: 14,
+		translate: { default: "0 0", ":is([data-checked])": "14px 0" },
+	},
+	thumbSm: {
+		width: 10,
+		height: 10,
+		translate: { default: "0 0", ":is([data-checked])": "12px 0" },
+	},
 })
 
 export interface SwitchOptions<M> {
@@ -125,11 +155,22 @@ export const Switch = <M>(h: Html.H<M>, options: SwitchOptions<M>) => {
 					"aria-label": options.ariaLabel,
 					...sx(styles.track, styles[size], options.label === undefined && options.style),
 				})
-				.children(parts.thumb(h.span).attrs(sx(styles.thumb, size === "md" ? styles.thumbMd : styles.thumbSm)))
+				.children(
+					parts
+						.thumb(h.span)
+						.attrs(sx(styles.thumb, size === "md" ? styles.thumbMd : styles.thumbSm)),
+				)
 			return options.label === undefined
 				? track
 				: h.label
-						.attrs(sx(styles.row, parts.disabled && styles.rowDisabled, options.readOnly && styles.rowReadOnly, options.style))
+						.attrs(
+							sx(
+								styles.row,
+								parts.disabled && styles.rowDisabled,
+								options.readOnly && styles.rowReadOnly,
+								options.style,
+							),
+						)
 						.children(track, h.span.children(options.label))
 		},
 	})

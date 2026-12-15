@@ -31,5 +31,7 @@ transparent 00000000 turquoise 40e0d0 violet ee82ee wheat f5deb3 white ffffff wh
 yellow ffff00 yellowgreen 9acd32`
 
 export const namedColors: ReadonlyMap<string, string> = /* @__PURE__ */ new Map(
-	[...TABLE.matchAll(/([a-z]+) ([0-9a-f]+)/gu)].map((pair) => [pair[1] ?? "", `#${pair[2] ?? ""}`] as const),
+	[...TABLE.matchAll(/([a-z]+) ([0-9a-f]+)/gu)].map(
+		(pair) => [pair[1] ?? "", `#${pair[2] ?? ""}`] as const,
+	),
 )

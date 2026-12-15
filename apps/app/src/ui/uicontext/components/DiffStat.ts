@@ -57,12 +57,24 @@ const styles = stylex.create({
 export const DiffStat = <M>(h: Html.H<M>, o: DiffStatOptions) => {
 	const shown = (n: number) => o.hideZero !== true || n !== 0
 	const nothing = o.additions === 0 && o.deletions === 0
-	return h.span.attrs({ "aria-label": diffStatText(o.additions, o.deletions, localeOf(h, o.locale), h), role: "img", ...sx(styles.root, styles[o.size ?? "xs"], o.boxed && styles.boxed) }).children(
-		nothing && o.hideZero === true
-			? h.span.attrs({ "aria-hidden": "true", ...sx(styles.none) }).children("0")
-			: [
-				shown(o.additions) && h.span.attrs({ "aria-hidden": "true", ...sx(styles.add) }).children(`+${formatNumber(o.additions, localeOf(h, o.locale))}`),
-				shown(o.deletions) && h.span.attrs({ "aria-hidden": "true", ...sx(styles.del) }).children(`−${formatNumber(o.deletions, localeOf(h, o.locale))}`),
-			],
-	)
+	return h.span
+		.attrs({
+			"aria-label": diffStatText(o.additions, o.deletions, localeOf(h, o.locale), h),
+			role: "img",
+			...sx(styles.root, styles[o.size ?? "xs"], o.boxed && styles.boxed),
+		})
+		.children(
+			nothing && o.hideZero === true
+				? h.span.attrs({ "aria-hidden": "true", ...sx(styles.none) }).children("0")
+				: [
+						shown(o.additions) &&
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.add) })
+								.children(`+${formatNumber(o.additions, localeOf(h, o.locale))}`),
+						shown(o.deletions) &&
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.del) })
+								.children(`−${formatNumber(o.deletions, localeOf(h, o.locale))}`),
+					],
+		)
 }

@@ -41,7 +41,8 @@ export const stepPanelLabels = {
 	"stepPanel.missingData": "missing data",
 	"stepPanel.missingData2": "Missing data",
 	"stepPanel.noAccountsYetConnect": "No accounts yet. Connect one to use this step.",
-	"stepPanel.noEarlierStepHas": "No earlier step has data yet. Test the steps before this one to see what they return.",
+	"stepPanel.noEarlierStepHas":
+		"No earlier step has data yet. Test the steps before this one to see what they return.",
 	"stepPanel.noSampleYet": "No sample yet",
 	"stepPanel.nothingMatchesPickquery": "Nothing matches “{pickQuery}”.",
 	"stepPanel.or": "or",
@@ -65,7 +66,8 @@ export const stepPanelLabels = {
 	"stepPanel.searchTriggers": "Search triggers",
 	"stepPanel.setup": "Setup",
 	"stepPanel.setupStages": "Setup stages",
-	"stepPanel.someOfThisData": "Some of this data is no longer available. Remove it, or choose data from an earlier step.",
+	"stepPanel.someOfThisData":
+		"Some of this data is no longer available. Remove it, or choose data from an earlier step.",
 	"stepPanel.stepName": "Step name",
 	"stepPanel.test": "Test",
 	"stepPanel.testAgain": "Test again",
@@ -74,7 +76,8 @@ export const stepPanelLabels = {
 	"stepPanel.theChosenRecordLater": "The chosen record. Later steps can insert each of these.",
 	"stepPanel.theSampleDataDoesn": "The sample data doesn’t pass: a run with it would stop here.",
 	"stepPanel.theSampleDataPasses": "The sample data passes.",
-	"stepPanel.thisDataIsNo": "This data is no longer available: its step was removed or moved after this one.",
+	"stepPanel.thisDataIsNo":
+		"This data is no longer available: its step was removed or moved after this one.",
 	"stepPanel.thisStepHasNothing": "This step has nothing to fill in.",
 	"stepPanel.typeAValue": "Type a value",
 	"stepPanel.typeAnyData": "Any data",

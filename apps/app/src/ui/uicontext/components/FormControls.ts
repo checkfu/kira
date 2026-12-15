@@ -13,8 +13,7 @@ const { t } = labels(formControlsLabels)
 // A native select draws its own arrow; hide it and draw a small chevron with two gradient strokes in
 // the muted ink, so it follows the theme and color scheme, with room on the right so the value never
 // runs under it.
-const chevron =
-	`linear-gradient(45deg, transparent calc(50% - .75px), ${color.muted} calc(50% - .75px), ${color.muted} calc(50% + .75px), transparent calc(50% + .75px)),
+const chevron = `linear-gradient(45deg, transparent calc(50% - .75px), ${color.muted} calc(50% - .75px), ${color.muted} calc(50% + .75px), transparent calc(50% + .75px)),
 	linear-gradient(-45deg, transparent calc(50% - .75px), ${color.muted} calc(50% - .75px), ${color.muted} calc(50% + .75px), transparent calc(50% + .75px))`
 
 // a browser-filled field's tint, covered by the field's own fill
@@ -38,7 +37,13 @@ const styles = stylex.create({
 		alignItems: "center",
 	},
 	inlineEnd: { gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: space.xl },
-	inlineControl: { gridColumn: "1", gridRow: "1", display: "flex", alignItems: "center", minBlockSize: 20 },
+	inlineControl: {
+		gridColumn: "1",
+		gridRow: "1",
+		display: "flex",
+		alignItems: "center",
+		minBlockSize: 20,
+	},
 	inlineEndControl: { gridColumn: "2" },
 	inlineText: { gridColumn: "2" },
 	inlineEndText: { gridColumn: "1" },
@@ -54,11 +59,23 @@ const styles = stylex.create({
 		rowGap: space.xxs,
 		minInlineSize: 0,
 	},
-	hint: { flexShrink: 0, maxInlineSize: "100%", fontSize: font.xs, color: color.muted, fontVariantNumeric: "tabular-nums" },
+	hint: {
+		flexShrink: 0,
+		maxInlineSize: "100%",
+		fontSize: font.xs,
+		color: color.muted,
+		fontVariantNumeric: "tabular-nums",
+	},
 	hintOver: { color: color.danger },
 	mark: { marginInlineStart: space.xxs, color: color.danger, fontWeight: weight.medium },
 	optional: { marginInlineStart: space.xs, color: color.muted, fontWeight: weight.regular },
-	inlineLabel: { gridRow: "1", fontWeight: weight.regular, fontSize: font.base, lineHeight: 1.4, cursor: "pointer" },
+	inlineLabel: {
+		gridRow: "1",
+		fontWeight: weight.regular,
+		fontSize: font.base,
+		lineHeight: 1.4,
+		cursor: "pointer",
+	},
 	description: { margin: 0, color: color.muted, fontSize: font.sm, overflowWrap: "anywhere" },
 	// inside InputAddons or InputGroup (marked `data-control-frame` with StyleX's default marker) the
 	// group draws the frame and focus ring, so the field drops its own and fills the group
@@ -67,7 +84,10 @@ const styles = stylex.create({
 		flexGrow: { default: null, [stylex.when.ancestor("[data-control-frame]")]: 1 },
 		alignSelf: { default: null, [stylex.when.ancestor("[data-control-frame]")]: "stretch" },
 		blockSize: { default: null, [stylex.when.ancestor("[data-control-frame]")]: "auto" },
-		marginBlock: { default: null, [stylex.when.ancestor("[data-control-frame]")]: `calc(-1 * ${stroke.control})` },
+		marginBlock: {
+			default: null,
+			[stylex.when.ancestor("[data-control-frame]")]: `calc(-1 * ${stroke.control})`,
+		},
 		inlineSize: "100%",
 		minInlineSize: 0,
 		// a finger needs a taller target than a pointer
@@ -78,14 +98,24 @@ const styles = stylex.create({
 		// both; read-only and disabled fields drop to a quiet hairline
 		borderColor: {
 			default: fieldLine,
-			':hover:not(:focus-visible, :disabled, [readonly], [aria-invalid="true"])': { default: null, "@media (hover: hover) and (pointer: fine)": controlHover },
+			':hover:not(:focus-visible, :disabled, [readonly], [aria-invalid="true"])': {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": controlHover,
+			},
 			":focus-visible": color.focusRing,
 			":is(:disabled, [readonly]):not(:focus-visible)": color.lineStrong,
 			':is([aria-invalid="true"])': color.danger,
 		},
 		borderRadius: { default: corner.control, [stylex.when.ancestor("[data-control-frame]")]: 0 },
 		// read-only and disabled fields sit on a recessed fill, so they don't read as fields to type in
-		backgroundColor: { default: color.panel, ":is(:disabled, [readonly])": { default: color.raised, [stylex.when.ancestor("[data-control-frame]")]: "transparent" }, [stylex.when.ancestor("[data-control-frame]")]: "transparent" },
+		backgroundColor: {
+			default: color.panel,
+			":is(:disabled, [readonly])": {
+				default: color.raised,
+				[stylex.when.ancestor("[data-control-frame]")]: "transparent",
+			},
+			[stylex.when.ancestor("[data-control-frame]")]: "transparent",
+		},
 		color: { default: color.fg, ":disabled": color.muted },
 		fontFamily: "inherit",
 		fontSize: { default: font.base, "@media (pointer: coarse)": "1rem" },
@@ -95,8 +125,14 @@ const styles = stylex.create({
 		// focus is the shared ring, on the field's border; an error draws it in red
 		outline: {
 			default: "none",
-			":focus-visible": { default: `${stroke.focus} solid ${color.focusRing}`, [stylex.when.ancestor("[data-control-frame]")]: "none" },
-			':is([aria-invalid="true"]):focus-visible': { default: `${stroke.focus} solid ${color.danger}`, [stylex.when.ancestor("[data-control-frame]")]: "none" },
+			":focus-visible": {
+				default: `${stroke.focus} solid ${color.focusRing}`,
+				[stylex.when.ancestor("[data-control-frame]")]: "none",
+			},
+			':is([aria-invalid="true"]):focus-visible': {
+				default: `${stroke.focus} solid ${color.danger}`,
+				[stylex.when.ancestor("[data-control-frame]")]: "none",
+			},
 		},
 		outlineOffset: 0,
 		// a value the browser filled in keeps the field's own colors, not the browser's tint: a fill drawn
@@ -109,7 +145,10 @@ const styles = stylex.create({
 		appearance: { default: null, ":is(select)": "none" },
 		backgroundImage: { default: null, ":is(select)": chevron },
 		backgroundRepeat: "no-repeat",
-		backgroundPosition: { default: "right 16px center, right 12px center", ":dir(rtl)": "left 12px center, left 16px center" },
+		backgroundPosition: {
+			default: "right 16px center, right 12px center",
+			":dir(rtl)": "left 12px center, left 16px center",
+		},
 		backgroundSize: "4px 4px",
 		paddingInlineEnd: { default: null, ":is(select)": 32 },
 		cursor: { default: null, ":is(select)": "pointer", ":disabled": "not-allowed" },
@@ -119,7 +158,13 @@ const styles = stylex.create({
 	// a dense control for toolbars, rows and side panels: a control's height, no taller
 	small: { minBlockSize: density.control, blockSize: density.control, paddingBlock: 0 },
 	// a label above its own control: a click on the text focuses the control
-	wrapLabel: { display: "flex", flexDirection: "column", gap: space.sm, fontSize: font.sm, color: color.muted },
+	wrapLabel: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.sm,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	// a field with no frame of its own, inside something that draws one
 	bare: {
 		flexGrow: 1,
@@ -182,8 +227,16 @@ const styles = stylex.create({
 		userSelect: "none",
 		backgroundColor: color.raised,
 	},
-	addonStart: { borderInlineEndWidth: stroke.control, borderInlineEndStyle: "solid", borderInlineEndColor: color.line },
-	addonEnd: { borderInlineStartWidth: stroke.control, borderInlineStartStyle: "solid", borderInlineStartColor: color.line },
+	addonStart: {
+		borderInlineEndWidth: stroke.control,
+		borderInlineEndStyle: "solid",
+		borderInlineEndColor: color.line,
+	},
+	addonEnd: {
+		borderInlineStartWidth: stroke.control,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+	},
 	// a quiet caption or unit: in the field's own fill, the input's text running on beside it
 	addonQuiet: { backgroundColor: "transparent", fontSize: "inherit" },
 	quietStart: { paddingInlineStart: space.md, paddingInlineEnd: 0 },
@@ -250,11 +303,36 @@ export const InputGroup = <M, C extends View.Input<M, unknown>>(
 	},
 	input: C,
 ) =>
-	h.div.attrs({ "data-control-frame": "", ...sx(touch.fieldFrame, styles.group, stylex.defaultMarker(), options.style) }).children(
-		options.start === undefined ? null : h.span.attrs({ "aria-hidden": "true", ...sx(styles.addon, options.quiet === true ? [styles.addonQuiet, styles.quietStart] : styles.addonStart) }).children(options.start),
-		input,
-		options.end === undefined ? null : h.span.attrs({ "aria-hidden": "true", ...sx(styles.addon, options.quiet === true ? [styles.addonQuiet, styles.quietEnd] : styles.addonEnd) }).children(options.end),
-	)
+	h.div
+		.attrs({
+			"data-control-frame": "",
+			...sx(touch.fieldFrame, styles.group, stylex.defaultMarker(), options.style),
+		})
+		.children(
+			options.start === undefined
+				? null
+				: h.span
+						.attrs({
+							"aria-hidden": "true",
+							...sx(
+								styles.addon,
+								options.quiet === true ? [styles.addonQuiet, styles.quietStart] : styles.addonStart,
+							),
+						})
+						.children(options.start),
+			input,
+			options.end === undefined
+				? null
+				: h.span
+						.attrs({
+							"aria-hidden": "true",
+							...sx(
+								styles.addon,
+								options.quiet === true ? [styles.addonQuiet, styles.quietEnd] : styles.addonEnd,
+							),
+						})
+						.children(options.end),
+		)
 
 /** @deprecated An input inside InputGroup drops its frame on its own. */
 export const inGroup = styles.inGroup
@@ -327,12 +405,27 @@ export const FormField = <M, C extends View.Input<M, unknown>>(
 	options: FieldOptions,
 	control: (attrs: FieldControlAttrs) => C,
 ) => {
-	const { id, label, description, error, hint, hintOver = false, required = false, optional = false, status, layout = "stacked", group = false, style } = options
+	const {
+		id,
+		label,
+		description,
+		error,
+		hint,
+		hintOver = false,
+		required = false,
+		optional = false,
+		status,
+		layout = "stacked",
+		group = false,
+		style,
+	} = options
 	const reserve = layout === "stacked" && (options.reserveError ?? required)
 	const descriptionId = description ? `${id}-description` : undefined
 	const errorId = error ? `${id}-error` : undefined
 	const tone = errorId !== undefined ? "error" : status?.tone
-	const describedBy = [descriptionId, tone === undefined ? undefined : `${id}-error`].filter(Boolean).join(" ")
+	const describedBy = [descriptionId, tone === undefined ? undefined : `${id}-error`]
+		.filter(Boolean)
+		.join(" ")
 	const labelId = `${id}-label`
 	const inline = layout !== "stacked"
 	const end = layout === "inline-end"
@@ -353,16 +446,30 @@ export const FormField = <M, C extends View.Input<M, unknown>>(
 	const labelElement = group
 		? h.div.attrs({ id: labelId, ...labelStyle }).children(label, marks)
 		: h.label.attrs({ for: id, id: labelId, ...labelStyle }).children(label, marks)
-	return h.div.attrs(sx(styles.field, inline && styles.inline, end && styles.inlineEnd, style)).children(
-		hint === undefined || inline
-			? labelElement
-			: h.div.attrs(sx(styles.labelRow)).children(labelElement, h.span.attrs(sx(styles.hint, hintOver && styles.hintOver)).children(hint)),
-		inline ? h.div.attrs(sx(styles.inlineControl, end && styles.inlineEndControl)).children(rendered) : rendered,
-		descriptionId === undefined
-			? null
-			: h.p.attrs({ id: descriptionId, ...sx(styles.description, text) }).children(description),
-		// one live line under the control: the error, or while there's none, where a check stands
-		FieldMessage(h, { id: `${id}-error`, text: error || status?.text, tone: tone ?? "error", reserve, style: text || undefined }),
-	)
+	return h.div
+		.attrs(sx(styles.field, inline && styles.inline, end && styles.inlineEnd, style))
+		.children(
+			hint === undefined || inline
+				? labelElement
+				: h.div
+						.attrs(sx(styles.labelRow))
+						.children(
+							labelElement,
+							h.span.attrs(sx(styles.hint, hintOver && styles.hintOver)).children(hint),
+						),
+			inline
+				? h.div.attrs(sx(styles.inlineControl, end && styles.inlineEndControl)).children(rendered)
+				: rendered,
+			descriptionId === undefined
+				? null
+				: h.p.attrs({ id: descriptionId, ...sx(styles.description, text) }).children(description),
+			// one live line under the control: the error, or while there's none, where a check stands
+			FieldMessage(h, {
+				id: `${id}-error`,
+				text: error || status?.text,
+				tone: tone ?? "error",
+				reserve,
+				style: text || undefined,
+			}),
+		)
 }
-

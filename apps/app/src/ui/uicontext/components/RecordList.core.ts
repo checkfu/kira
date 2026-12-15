@@ -2,8 +2,28 @@ import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { Outcome } from "./domain/Outcome.ts"
 import { RecordMenu } from "./RecordMenu.core.ts"
-import { FieldShortcut, Item, NewChoice, Property, RecordViewEvents, type Value, ViewInput, viewOf, visibleFields } from "./domain/Record.ts"
-import { filterItems, type Group, groupItems, groupValue, isEmptyFilter, ItemAction, sameValue, sortItems, TITLE } from "./domain/RecordQuery.ts"
+import {
+	FieldShortcut,
+	Item,
+	NewChoice,
+	Property,
+	RecordViewEvents,
+	type Value,
+	ViewInput,
+	viewOf,
+	visibleFields,
+} from "./domain/Record.ts"
+import {
+	filterItems,
+	type Group,
+	groupItems,
+	groupValue,
+	isEmptyFilter,
+	ItemAction,
+	sameValue,
+	sortItems,
+	TITLE,
+} from "./domain/RecordQuery.ts"
 import { nestRecords } from "./domain/RecordTree.ts"
 import { Completion, completedByRecency, withinCompleted } from "./domain/Completion.ts"
 import { EmptyArtName } from "./EmptyArt.core.ts"
@@ -148,7 +168,6 @@ export const RecordListEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 })
 export type RecordListEvents = typeof RecordListEvents.Type
 
-
 // --- layout ----------------------------------------------------------------------------------------
 
 export type Entry =
@@ -161,7 +180,7 @@ export type Entry =
 			readonly total?: number
 			/** how many records the app says the group has in all, loaded or not: the header says this alone */
 			readonly whole?: number
-		}
+	  }
 	| {
 			readonly _tag: "Row"
 			readonly item: Item
@@ -169,7 +188,7 @@ export type Entry =
 			/** with the view's `subItems`: how many rows sit right under this one, and whether they're folded */
 			readonly children?: number
 			readonly folded?: boolean
-		}
+	  }
 
 export interface Layout {
 	readonly entries: ReadonlyArray<Entry>
@@ -180,7 +199,10 @@ export interface Layout {
 	readonly order: ReadonlyArray<Item>
 	/** the ids of the rows drawn now, in order: a collapsed group's rows left out */
 	readonly rows: ReadonlyArray<string>
-	readonly columns: ReadonlyArray<{ readonly column: RecordListColumn; readonly property: Property }>
+	readonly columns: ReadonlyArray<{
+		readonly column: RecordListColumn
+		readonly property: Property
+	}>
 	/** cell keys in the order arrows visit them */
 	readonly cells: ReadonlyArray<string>
 	readonly grouped: Property | undefined
@@ -208,8 +230,16 @@ const layouts = new WeakMap<
  * field), and where a dropped row sits until the app's order shows it there.
  */
 export interface Moves {
-	readonly values: ReadonlyArray<{ readonly item: string; readonly key: string; readonly value: Value }>
-	readonly placed: ReadonlyArray<{ readonly item: string; readonly before: string | null; readonly group: string }>
+	readonly values: ReadonlyArray<{
+		readonly item: string
+		readonly key: string
+		readonly value: Value
+	}>
+	readonly placed: ReadonlyArray<{
+		readonly item: string
+		readonly before: string | null
+		readonly group: string
+	}>
 }
 
 const noMoves: Moves = { values: [], placed: [] }
@@ -217,11 +247,19 @@ const noMoves: Moves = { values: [], placed: [] }
 /** The fields whose values decide where a row sits: the view's grouping and sort. */
 export const placingKeys = (props: RecordListProps): ReadonlyArray<string> => {
 	const view = viewOf(props.view, "list")
-	return [...(view.groupBy == null ? [] : [view.groupBy]), ...(view.subGroupBy == null ? [] : [view.subGroupBy]), ...view.sort.map((s) => s.key)]
+	return [
+		...(view.groupBy == null ? [] : [view.groupBy]),
+		...(view.subGroupBy == null ? [] : [view.subGroupBy]),
+		...view.sort.map((s) => s.key),
+	]
 }
 
 /** Puts `item` before `before` among `items` (last for null), when both are there. */
-const placeIn = (items: ReadonlyArray<Item>, item: string, before: string | null): ReadonlyArray<Item> => {
+const placeIn = (
+	items: ReadonlyArray<Item>,
+	item: string,
+	before: string | null,
+): ReadonlyArray<Item> => {
 	const from = items.findIndex((i) => i.id === item)
 	if (from < 0 || (before !== null && !items.some((i) => i.id === before))) return items
 	const rest = items.filter((i) => i.id !== item)
@@ -230,19 +268,34 @@ const placeIn = (items: ReadonlyArray<Item>, item: string, before: string | null
 }
 
 /** The rows and group headers a list draws for its props and collapsed groups, in order. */
-export const layoutOf = (props: RecordListProps, collapsed: ReadonlyArray<string>, moves: Moves = noMoves): Layout => {
+export const layoutOf = (
+	props: RecordListProps,
+	collapsed: ReadonlyArray<string>,
+	moves: Moves = noMoves,
+): Layout => {
 	const moving = moves.values.length > 0 || moves.placed.length > 0
-	const cacheKey = JSON.stringify([props.view, props.columns, collapsed, props.locale, props.completion, props.today, props.totals, ...(moving ? [moves.values, moves.placed] : [])])
+	const cacheKey = JSON.stringify([
+		props.view,
+		props.columns,
+		collapsed,
+		props.locale,
+		props.completion,
+		props.today,
+		props.totals,
+		...(moving ? [moves.values, moves.placed] : []),
+	])
 	const cached = layouts.get(props.records)
 	if (cached !== undefined && cached.key === cacheKey && cached.fields === props.fields) {
 		return cached.layout
 	}
 	const view = viewOf(props.view, "list")
 	const shown = visibleFields(props.fields, view)
-	const columns = (props.columns ?? shown.map((p): RecordListColumn => ({ key: p.key }))).flatMap((column) => {
-		const property = shown.find((p) => p.key === column.key)
-		return property === undefined ? [] : [{ column, property }]
-	})
+	const columns = (props.columns ?? shown.map((p): RecordListColumn => ({ key: p.key }))).flatMap(
+		(column) => {
+			const property = shown.find((p) => p.key === column.key)
+			return property === undefined ? [] : [{ column, property }]
+		},
+	)
 	const cells = [
 		...columns.filter((c) => c.column.at === "start").map((c) => c.property.key),
 		TITLE,
@@ -251,18 +304,35 @@ export const layoutOf = (props: RecordListProps, collapsed: ReadonlyArray<string
 	// a row asked to move sits where it's going until the app answers
 	// finished records outside the view's window leave before the filter, so they never count as hidden by it
 	const windowed = withinCompleted(props.records, view, props.completion, props.today)
-	const records = moves.values.length === 0
-		? windowed
-		: windowed.map((item) => {
-				const changed = moves.values.filter((v) => v.item === item.id && !sameValue(item.values[v.key], v.value))
-				return changed.length === 0 ? item : { ...item, values: { ...item.values, ...Object.fromEntries(changed.map((v) => [v.key, v.value])) } }
-			})
+	const records =
+		moves.values.length === 0
+			? windowed
+			: windowed.map((item) => {
+					const changed = moves.values.filter(
+						(v) => v.item === item.id && !sameValue(item.values[v.key], v.value),
+					)
+					return changed.length === 0
+						? item
+						: {
+								...item,
+								values: {
+									...item.values,
+									...Object.fromEntries(changed.map((v) => [v.key, v.value])),
+								},
+							}
+				})
 	const filtered = filterItems(records, view.filter, props.fields)
-	const sorted = completedByRecency(sortItems(filtered, props.fields, view.sort, props.locale), view, props.completion)
-	const grouped = view.groupBy === null ? undefined : props.fields.find((p) => p.key === view.groupBy)
-	const subGrouped = grouped === undefined || view.subGroupBy == null || view.subGroupBy === grouped.key
-		? undefined
-		: props.fields.find((p) => p.key === view.subGroupBy)
+	const sorted = completedByRecency(
+		sortItems(filtered, props.fields, view.sort, props.locale),
+		view,
+		props.completion,
+	)
+	const grouped =
+		view.groupBy === null ? undefined : props.fields.find((p) => p.key === view.groupBy)
+	const subGrouped =
+		grouped === undefined || view.subGroupBy == null || view.subGroupBy === grouped.key
+			? undefined
+			: props.fields.find((p) => p.key === view.subGroupBy)
 	const entries: Array<Entry> = []
 	const order: Array<Item> = []
 	// while the filter hides records, each group says how many it has in all
@@ -283,7 +353,8 @@ export const layoutOf = (props: RecordListProps, collapsed: ReadonlyArray<string
 		return total === undefined || total <= shown ? {} : { total }
 	}
 	// with sub-items, each run of rows nests under its parents; a folded parent's rows are left out
-	const parent = view.subItems === undefined ? undefined : props.fields.find((p) => p.key === view.subItems)
+	const parent =
+		view.subItems === undefined ? undefined : props.fields.find((p) => p.key === view.subItems)
 	const folded = collapsed.flatMap((key) => (key.startsWith("r:") ? [key.slice(2)] : []))
 	const rowsOf = (given: ReadonlyArray<Item>, group: string | null, shown: boolean) => {
 		const items = moves.placed.reduce((list, p) => placeIn(list, p.item, p.before), given)
@@ -296,19 +367,37 @@ export const layoutOf = (props: RecordListProps, collapsed: ReadonlyArray<string
 		}
 		const open = new Set(nestRecords(items, parent.key, folded).map((row) => row.item.id))
 		for (const row of nestRecords(items, parent.key)) {
-			const item = row.depth === (row.item.depth ?? 0) ? row.item : { ...row.item, depth: row.depth }
+			const item =
+				row.depth === (row.item.depth ?? 0) ? row.item : { ...row.item, depth: row.depth }
 			order.push(item)
-			if (shown && open.has(item.id)) entries.push({ _tag: "Row", item, group, children: row.children, folded: folded.includes(item.id) })
+			if (shown && open.has(item.id))
+				entries.push({
+					_tag: "Row",
+					item,
+					group,
+					children: row.children,
+					folded: folded.includes(item.id),
+				})
 		}
 	}
 	if (grouped === undefined) rowsOf(sorted, null, true)
 	else {
 		// with `emptyGroups`, every choice is a section, even with no rows; "No value" only when it has some
-		const groups = groupItems(sorted, grouped, { locale: props.locale, all: view.emptyGroups === true }).filter((g) => g.value !== "" || g.items.length > 0)
+		const groups = groupItems(sorted, grouped, {
+			locale: props.locale,
+			all: view.emptyGroups === true,
+		}).filter((g) => g.value !== "" || g.items.length > 0)
 		for (const group of groups) {
 			const closed = collapsed.includes(group.value)
 			const whole = props.totals?.[group.value]
-			entries.push({ _tag: "Group", group, collapsed: closed, depth: 1, ...totalOf(group.value, group.items.length), ...(whole === undefined ? {} : { whole }) })
+			entries.push({
+				_tag: "Group",
+				group,
+				collapsed: closed,
+				depth: 1,
+				...totalOf(group.value, group.items.length),
+				...(whole === undefined ? {} : { whole }),
+			})
 			if (subGrouped === undefined) {
 				rowsOf(group.items, group.value, !closed)
 				continue
@@ -316,7 +405,14 @@ export const layoutOf = (props: RecordListProps, collapsed: ReadonlyArray<string
 			for (const sub of groupItems(group.items, subGrouped, { locale: props.locale })) {
 				const value = `${group.value}${SUB}${sub.value}`
 				const subClosed = collapsed.includes(value)
-				if (!closed) entries.push({ _tag: "Group", group: { ...sub, value }, collapsed: subClosed, depth: 2, ...totalOf(value, sub.items.length) })
+				if (!closed)
+					entries.push({
+						_tag: "Group",
+						group: { ...sub, value },
+						collapsed: subClosed,
+						depth: 2,
+						...totalOf(value, sub.items.length),
+					})
 				rowsOf(sub.items, value, !closed && !subClosed)
 			}
 		}
@@ -324,7 +420,9 @@ export const layoutOf = (props: RecordListProps, collapsed: ReadonlyArray<string
 	const layout: Layout = {
 		entries,
 		keys: entries.map((e) => (e._tag === "Group" ? groupKey(e.group.value) : rowKey(e.item.id))),
-		at: new Map(entries.map((e, index) => [e._tag === "Group" ? groupKey(e.group.value) : e.item.id, index])),
+		at: new Map(
+			entries.map((e, index) => [e._tag === "Group" ? groupKey(e.group.value) : e.item.id, index]),
+		),
 		byId: new Map(order.map((i) => [i.id, i])),
 		order,
 		rows: entries.flatMap((e) => (e._tag === "Row" ? [e.item.id] : [])),
@@ -351,10 +449,16 @@ export const unfiltered = (props: RecordListProps) => {
 export const iconOnly = (column: RecordListColumn) => (column.iconOnly ?? column.compact) === true
 
 /** What a group's + asks for: a record in that group, and in its sub-group when it is one. */
-export const createIn = (layout: Layout, group: string | undefined): typeof RecordListEvents.Type => {
+export const createIn = (
+	layout: Layout,
+	group: string | undefined,
+): typeof RecordListEvents.Type => {
 	if (group === undefined) return RecordListEvents.RequestedCreate({})
 	const [top = "", sub] = group.split(SUB)
 	return sub === undefined || layout.subGrouped === undefined
 		? RecordListEvents.RequestedCreate({ group })
-		: RecordListEvents.RequestedCreate({ group: top, values: { [layout.subGrouped.key]: sub === "" ? null : sub } })
+		: RecordListEvents.RequestedCreate({
+				group: top,
+				values: { [layout.subGrouped.key]: sub === "" ? null : sub },
+			})
 }

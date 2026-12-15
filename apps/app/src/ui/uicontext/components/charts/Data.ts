@@ -5,7 +5,8 @@ import { Schema } from "effect"
 
 /** A point's position along the x axis: a category name, or a time in epoch milliseconds or ISO. */
 export const ChartX = /* @__PURE__ */ Schema.Union([Schema.String, Schema.Number]).annotate({
-	description: "A category (\"Pro\"), or a time as epoch milliseconds or an ISO date when the x axis is time.",
+	description:
+		'A category ("Pro"), or a time as epoch milliseconds or an ISO date when the x axis is time.',
 })
 export type ChartX = typeof ChartX.Type
 
@@ -17,8 +18,18 @@ export const ChartPoint = /* @__PURE__ */ Schema.Struct({
 export type ChartPoint = typeof ChartPoint.Type
 
 /** One of the eight categorical colors, in their fixed order. */
-export const ChartColor = /* @__PURE__ */ Schema.Literals([1, 2, 3, 4, 5, 6, 7, 8, "quiet"]).annotate({
-	description: "A palette slot, 1–8 in its fixed order, or \"quiet\" for a series set back.",
+export const ChartColor = /* @__PURE__ */ Schema.Literals([
+	1,
+	2,
+	3,
+	4,
+	5,
+	6,
+	7,
+	8,
+	"quiet",
+]).annotate({
+	description: 'A palette slot, 1–8 in its fixed order, or "quiet" for a series set back.',
 })
 export type ChartColor = typeof ChartColor.Type
 
@@ -62,8 +73,14 @@ export const ChartXAxis = /* @__PURE__ */ Schema.Struct({
 export type ChartXAxis = typeof ChartXAxis.Type
 
 /** What a chart shows instead of data: still loading, failed, or nothing to show. */
-export const ChartStatus = /* @__PURE__ */ Schema.Literals(["ready", "loading", "refreshing", "error"]).annotate({
-	description: "ready: draw the data. loading: the first load, a quiet placeholder. refreshing: keep the last data, dimmed. error: say what failed and offer Retry.",
+export const ChartStatus = /* @__PURE__ */ Schema.Literals([
+	"ready",
+	"loading",
+	"refreshing",
+	"error",
+]).annotate({
+	description:
+		"ready: draw the data. loading: the first load, a quiet placeholder. refreshing: keep the last data, dimmed. error: say what failed and offer Retry.",
 })
 export type ChartStatus = typeof ChartStatus.Type
 
@@ -91,7 +108,11 @@ export const barShares = (values: ReadonlyArray<number>): ReadonlyArray<number> 
 }
 
 /** A row's share of the total, as a percent: "38%", or "4.5%" under a tenth. */
-export const sharePercent = (n: number, locale?: string) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: n < 0.1 ? 1 : 0 }).format(n)
+export const sharePercent = (n: number, locale?: string) =>
+	new Intl.NumberFormat(locale, {
+		style: "percent",
+		maximumFractionDigits: n < 0.1 ? 1 : 0,
+	}).format(n)
 
 /** A stat's change against a period, as the browser's Stat and the phone's StatTile take it. */
 export interface StatChange {

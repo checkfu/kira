@@ -26,13 +26,23 @@ export const NEW_CHOICE = ":new-choice"
  */
 export const newChoiceItem = (field: Property, query: string): ReadonlyArray<ChoicePickerItem> => {
 	const name = query.trim()
-	if (field.create === undefined || name === "" || (field.kind !== "select" && field.kind !== "multiSelect")) return []
+	if (
+		field.create === undefined ||
+		name === "" ||
+		(field.kind !== "select" && field.kind !== "multiSelect")
+	)
+		return []
 	const same = name.toLocaleLowerCase()
-	return choicesOf(field).some((o) => o.label.toLocaleLowerCase() === same) ? [] : [{ value: NEW_CHOICE, label: name, create: field.create }]
+	return choicesOf(field).some((o) => o.label.toLocaleLowerCase() === same)
+		? []
+		: [{ value: NEW_CHOICE, label: name, create: field.create }]
 }
 
 /** Each choice's digit: the empty choice is 0, the others count from 1, up to 9. */
-export const choiceDigits = (items: ReadonlyArray<ChoicePickerItem>, none: string): ReadonlyMap<string, string> => {
+export const choiceDigits = (
+	items: ReadonlyArray<ChoicePickerItem>,
+	none: string,
+): ReadonlyMap<string, string> => {
 	const digits = new Map<string, string>()
 	let next = 1
 	for (const item of items) {
@@ -50,7 +60,12 @@ export const choiceDigits = (items: ReadonlyArray<ChoicePickerItem>, none: strin
  * The choice a typed digit picks: a single digit typed into an empty search. Anything else, or a
  * digit no choice has, is a search like any other.
  */
-export const digitPick = (items: ReadonlyArray<ChoicePickerItem>, none: string, previous: string, query: string): string | undefined => {
+export const digitPick = (
+	items: ReadonlyArray<ChoicePickerItem>,
+	none: string,
+	previous: string,
+	query: string,
+): string | undefined => {
 	if (previous !== "" || !/^[0-9]$/u.test(query)) return undefined
 	for (const [value, digit] of choiceDigits(items, none)) if (digit === query) return value
 	return undefined

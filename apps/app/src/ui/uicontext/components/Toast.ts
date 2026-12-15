@@ -6,11 +6,29 @@ import { Context, Effect, Queue, Schema, Stream } from "effect"
 import { buttonStyle } from "./Button.ts"
 import { type Style, sx, varName } from "./Sx.ts"
 import { toastVars } from "./toast.stylex.ts"
-import { color, corner, elevation, font, icon, motion, space, stroke, weight, family } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	elevation,
+	font,
+	icon,
+	motion,
+	space,
+	stroke,
+	weight,
+	family,
+} from "./tokens.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { toastLabels } from "./locale/en/toast.ts"
-import { closeToast, offerOf, ToastActionOffer, type ToastInput, type ToastVariant, variantOf } from "./Toast.core.ts"
+import {
+	closeToast,
+	offerOf,
+	ToastActionOffer,
+	type ToastInput,
+	type ToastVariant,
+	variantOf,
+} from "./Toast.core.ts"
 
 const { t } = labels(toastLabels)
 
@@ -46,7 +64,16 @@ const { t } = labels(toastLabels)
 
 export { ToastProvider, type ToastItem }
 
-export { ACTION_TOAST_TIMEOUT, closeToast, offerOf, showToast, ToastActionOffer, type ToastInput, ToastVariant, variantOf } from "./Toast.core.ts"
+export {
+	ACTION_TOAST_TIMEOUT,
+	closeToast,
+	offerOf,
+	showToast,
+	ToastActionOffer,
+	type ToastInput,
+	ToastVariant,
+	variantOf,
+} from "./Toast.core.ts"
 
 /** A press of a toast's own action: its event, and the ids it is about. */
 export interface ToastActionPress {
@@ -76,9 +103,10 @@ const makeToastActions = (): ToastActionsShape => {
 }
 
 /** The presses of toasts' own actions: the Toaster's buttons send to it, `onToastAction` hears it. */
-export const ToastActions: Context.Reference<ToastActionsShape> = /* @__PURE__ */ Context.Reference<ToastActionsShape>("uicontext/ToastActions", {
-	defaultValue: makeToastActions,
-})
+export const ToastActions: Context.Reference<ToastActionsShape> =
+	/* @__PURE__ */ Context.Reference<ToastActionsShape>("uicontext/ToastActions", {
+		defaultValue: makeToastActions,
+	})
 
 const PressToastAction = /* @__PURE__ */ Command.make(
 	"PressToastAction",
@@ -93,7 +121,10 @@ const PressToastAction = /* @__PURE__ */ Command.make(
  * Hears the presses of a toast's own action, posted with `action: { event, ... }`: `f` turns the
  * ids it is about into this component's message. For as long as the subscription is asked for.
  */
-export const onToastAction = <Msg>(event: string, f: (detail: ReadonlyArray<string>) => Msg | undefined) =>
+export const onToastAction = <Msg>(
+	event: string,
+	f: (detail: ReadonlyArray<string>) => Msg | undefined,
+) =>
 	Subscription.make("toast-action", event, (name) =>
 		Stream.callback<Msg>((queue) =>
 			Effect.flatMap(Effect.service(ToastActions), (actions) =>
@@ -123,11 +154,17 @@ const ToastActionButton = /* @__PURE__ */ Html.component({
 	init: () => ({}),
 	update: ($) =>
 		$.send(ToastProvider, closeToast($.props.id)).run(
-			Command.asNoop(PressToastAction.make({ event: $.props.offer.event, detail: $.props.offer.detail ?? [] })),
+			Command.asNoop(
+				PressToastAction.make({ event: $.props.offer.event, detail: $.props.offer.detail ?? [] }),
+			),
 		),
 	view: (h) =>
 		h.button
-			.attrs({ type: "button", "data-toast-action": "", ...sx(...buttonStyle({ size: "sm", emphasis: "outline" })) })
+			.attrs({
+				type: "button",
+				"data-toast-action": "",
+				...sx(...buttonStyle({ size: "sm", emphasis: "outline" })),
+			})
 			.on("click", ToastActionMessage.Pressed())
 			.children(h.props.offer.label),
 })
@@ -142,7 +179,10 @@ const styles = stylex.create({
 		// `toastVars.lift` is how far the bottom's taken by a sheet or a footer marked `data-toast-avoid`
 		// and rises above it by a transform, which moves on the GPU where a changing inset would lay out
 		inset: { default: "auto 16px 16px auto", "@media (max-width: 639px)": "auto 0 0 0" },
-		translate: { default: `0 calc(max(0px, ${toastVars.lift} - 8px) * -1)`, "@media (max-width: 639px)": `0 calc(${toastVars.lift} * -1)` },
+		translate: {
+			default: `0 calc(max(0px, ${toastVars.lift} - 8px) * -1)`,
+			"@media (max-width: 639px)": `0 calc(${toastVars.lift} * -1)`,
+		},
 		transitionProperty: "translate",
 		transitionDuration: motion.enter,
 		transitionTimingFunction: motion.easeOut,
@@ -154,7 +194,10 @@ const styles = stylex.create({
 		width: { default: 360, "@media (max-width: 639px)": "100%" },
 		maxWidth: "100vw",
 		margin: 0,
-		padding: { default: 0, "@media (max-width: 639px)": `0 ${space.md} max(${space.md}, ${safeArea.bottom})` },
+		padding: {
+			default: 0,
+			"@media (max-width: 639px)": `0 ${space.md} max(${space.md}, ${safeArea.bottom})`,
+		},
 		borderWidth: 0,
 		backgroundColor: "transparent",
 		color: color.fg,
@@ -218,15 +261,44 @@ const styles = stylex.create({
 	success: { color: color.success },
 	danger: { color: color.danger },
 	text: { display: "flex", flexDirection: "column", gap: space.xxs, minWidth: 0 },
-	title: { margin: 0, fontSize: font.sm, fontWeight: weight.medium, lineHeight: 1.4, color: color.fg, overflowWrap: "anywhere" },
-	description: { margin: 0, fontSize: font.sm, lineHeight: 1.45, color: color.muted, overflowWrap: "anywhere" },
-	actions: { display: "flex", alignItems: "center", gap: space.xs, marginBlock: `calc(-1 * ${space.xxs})` },
+	title: {
+		margin: 0,
+		fontSize: font.sm,
+		fontWeight: weight.medium,
+		lineHeight: 1.4,
+		color: color.fg,
+		overflowWrap: "anywhere",
+	},
+	description: {
+		margin: 0,
+		fontSize: font.sm,
+		lineHeight: 1.45,
+		color: color.muted,
+		overflowWrap: "anywhere",
+	},
+	actions: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
+		marginBlock: `calc(-1 * ${space.xxs})`,
+	},
 	close: { color: color.muted },
 	x: { width: 14, height: 14 },
 	// a preview: the stack drawn in place, at rest
-	stillStack: { display: "flex", flexDirection: "column", gap: space.md, width: "min(100%, 360px)" },
+	stillStack: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.md,
+		width: "min(100%, 360px)",
+	},
 	stillToast: { transitionProperty: "none" },
-	stroke: { fill: "none", stroke: "currentColor", strokeWidth: icon.stroke, strokeLinecap: "round", strokeLinejoin: "round" },
+	stroke: {
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: icon.stroke,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
 })
 
 /**
@@ -238,70 +310,87 @@ const styles = stylex.create({
  * A toast that arrives while another popover is open, such as a phone's sidebar drawer, is shown
  * over it: the stack joins the top layer again, as its newest. The provider does so for dialogs.
  */
-const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream("Toast.LiftOverBottomLayers", {}, (node: HTMLElement) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				let frame = 0
-				let lift = -1
-				let shown = 0
-				const sizes = new ResizeObserver(() => schedule())
-				// each element is observed once: observing it again calls back, which would measure every frame
-				const observed = new Set<Element>()
-				const measure = () => {
-					frame = 0
-					const viewport = node.querySelector<HTMLElement>(":scope > [data-toast-viewport]")
-					if (viewport === null) return
-					const count = viewport.childElementCount
-					if (count > shown && viewport.matches(":popover-open") && !viewport.contains(node.ownerDocument.activeElement) && node.ownerDocument.querySelector("[popover=auto]:popover-open") !== null) {
-						viewport.hidePopover()
-						viewport.showPopover()
+const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream(
+	"Toast.LiftOverBottomLayers",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<never>(() =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					let frame = 0
+					let lift = -1
+					let shown = 0
+					const sizes = new ResizeObserver(() => schedule())
+					// each element is observed once: observing it again calls back, which would measure every frame
+					const observed = new Set<Element>()
+					const measure = () => {
+						frame = 0
+						const viewport = node.querySelector<HTMLElement>(":scope > [data-toast-viewport]")
+						if (viewport === null) return
+						const count = viewport.childElementCount
+						if (
+							count > shown &&
+							viewport.matches(":popover-open") &&
+							!viewport.contains(node.ownerDocument.activeElement) &&
+							node.ownerDocument.querySelector("[popover=auto]:popover-open") !== null
+						) {
+							viewport.hidePopover()
+							viewport.showPopover()
+						}
+						shown = count
+						// with no toast showing there is nothing to lift, and nothing to measure
+						const avoid =
+							viewport.childElementCount === 0
+								? []
+								: [...node.ownerDocument.querySelectorAll<HTMLElement>("[data-toast-avoid]")]
+						for (const element of observed) {
+							if (avoid.includes(element as HTMLElement)) continue
+							sizes.unobserve(element)
+							observed.delete(element)
+						}
+						for (const element of avoid) {
+							if (observed.has(element)) continue
+							sizes.observe(element)
+							observed.add(element)
+						}
+						const height = window.innerHeight
+						let next = 0
+						const stack = avoid.length === 0 ? null : viewport.getBoundingClientRect()
+						if (stack !== null)
+							for (const element of avoid) {
+								const box = element.getBoundingClientRect()
+								if (box.width === 0 || box.height === 0) continue
+								const below = box.bottom >= height - 96 && box.top > height * 0.35
+								const across = box.left < stack.right && box.right > stack.left
+								if (below && across) next = Math.max(next, height - box.top)
+							}
+						if (next === lift) return
+						lift = next
+						if (next === 0) viewport.style.removeProperty(varName(toastVars.lift))
+						else viewport.style.setProperty(varName(toastVars.lift), `${Math.round(next)}px`)
 					}
-					shown = count
-					// with no toast showing there is nothing to lift, and nothing to measure
-					const avoid = viewport.childElementCount === 0 ? [] : [...node.ownerDocument.querySelectorAll<HTMLElement>("[data-toast-avoid]")]
-					for (const element of observed) {
-						if (avoid.includes(element as HTMLElement)) continue
-						sizes.unobserve(element)
-						observed.delete(element)
+					const schedule = () => {
+						if (frame === 0) frame = requestAnimationFrame(measure)
 					}
-					for (const element of avoid) {
-						if (observed.has(element)) continue
-						sizes.observe(element)
-						observed.add(element)
+					const changes = new MutationObserver(schedule)
+					changes.observe(node.ownerDocument.body, {
+						subtree: true,
+						childList: true,
+						attributes: true,
+						attributeFilter: ["data-toast-avoid", "open", "hidden", "class"],
+					})
+					window.addEventListener("resize", schedule)
+					schedule()
+					return () => {
+						cancelAnimationFrame(frame)
+						changes.disconnect()
+						sizes.disconnect()
+						window.removeEventListener("resize", schedule)
 					}
-					const height = window.innerHeight
-					let next = 0
-					const stack = avoid.length === 0 ? null : viewport.getBoundingClientRect()
-					if (stack !== null) for (const element of avoid) {
-						const box = element.getBoundingClientRect()
-						if (box.width === 0 || box.height === 0) continue
-						const below = box.bottom >= height - 96 && box.top > height * 0.35
-						const across = box.left < stack.right && box.right > stack.left
-						if (below && across) next = Math.max(next, height - box.top)
-					}
-					if (next === lift) return
-					lift = next
-					if (next === 0) viewport.style.removeProperty(varName(toastVars.lift))
-					else viewport.style.setProperty(varName(toastVars.lift), `${Math.round(next)}px`)
-				}
-				const schedule = () => {
-					if (frame === 0) frame = requestAnimationFrame(measure)
-				}
-				const changes = new MutationObserver(schedule)
-				changes.observe(node.ownerDocument.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-toast-avoid", "open", "hidden", "class"] })
-				window.addEventListener("resize", schedule)
-				schedule()
-				return () => {
-					cancelAnimationFrame(frame)
-					changes.disconnect()
-					sizes.disconnect()
-					window.removeEventListener("resize", schedule)
-				}
-			}),
-			(cleanup) => Effect.sync(cleanup),
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
 		),
-	),
 )
 
 const Icon = <M>(h: Html.H<M>, variant: ToastVariant) =>
@@ -311,7 +400,10 @@ const Icon = <M>(h: Html.H<M>, variant: ToastVariant) =>
 				.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", ...sx(styles.icon, styles[variant]) })
 				.children(
 					h.circle.attrs({ cx: "8", cy: "8", r: "6.75", ...sx(styles.stroke) }),
-					h.path.attrs({ d: variant === "success" ? "M5.25 8.25l1.9 1.9 3.6-3.9" : "M8 4.75v3.75M8 11.1v.15", ...sx(styles.stroke) }),
+					h.path.attrs({
+						d: variant === "success" ? "M5.25 8.25l1.9 1.9 3.6-3.9" : "M8 4.75v3.75M8 11.1v.15",
+						...sx(styles.stroke),
+					}),
 				)
 
 /** The one action a toast offers, and the message its press sends to the component that renders the Toaster. */
@@ -337,7 +429,10 @@ export interface ToasterOptions<M, C extends View.Input<M, unknown>> {
 	readonly style?: Style
 }
 
-export const Toaster = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, options: ToasterOptions<M, C>) =>
+export const Toaster = <M, C extends View.Input<M, unknown>>(
+	h: Html.H<M>,
+	options: ToasterOptions<M, C>,
+) =>
 	ToastProvider(h, {
 		props: {
 			swipeDirections: ["left", "right"],
@@ -346,57 +441,94 @@ export const Toaster = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, optio
 		},
 		onEmit: { Dismissed: ({ id }) => options.onDismissed?.(id) },
 		view: (toastProvider) =>
-			h.div.attrs(sx(options.style)).onMount(LiftOverBottomLayers({}).pipe(Mount.map(() => Component.noop))).children(
-				options.children,
-				toastProvider
-					.viewport(h.div)
-					.attrs({ "aria-label": options.label ?? t(h, "toast.notifications"), "data-toast-viewport": "", ...sx(styles.viewport) })
-					.children(
-						toastProvider.toasts.map((toast) => {
-							const variant = variantOf(toast)
-							const action = options.action?.(toast)
-							// the toast's own action, where the Toaster's renderer gives none
-							const offer = action === undefined ? offerOf(toast) : undefined
-							return toastProvider
-								.root({ element: h.div, toast })
-								.attrs(sx(styles.toast, variant === "neutral" && styles.noIcon, toast.limited && styles.limited))
-								.children(
-									Icon(h, variant),
-									h.div.attrs(sx(styles.text)).children(
-										toast.title !== undefined &&
-											toastProvider.title({ element: h.p, toast }).attrs(sx(styles.title)).children(toast.title),
-										toast.description !== undefined &&
-											toastProvider
-												.description({ element: h.p, toast })
-												.attrs(sx(styles.description))
-												.children(toast.description),
-									),
-									h.div.attrs(sx(styles.actions)).children(
-										action !== undefined &&
-											// the action closes the toast too, then its message goes to the app
-											toastProvider
-												.close({ element: toastProvider.action({ element: h.button, toast }), toast })
-												.attrs(sx(...buttonStyle({ size: "sm", emphasis: "outline" })))
-												.on("click", action.message)
-												.children(action.label),
-										offer !== undefined && ToastActionButton(h, { key: `action:${toast.id}`, props: { id: toast.id, offer } }),
-										toastProvider
-											.close({ element: h.button, toast })
-											.attrs({
-												"data-toast-close": "",
-												"aria-label": t(h, "toast.dismissNotification"),
-												...sx(...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.close })),
-											})
+			h.div
+				.attrs(sx(options.style))
+				.onMount(LiftOverBottomLayers({}).pipe(Mount.map(() => Component.noop)))
+				.children(
+					options.children,
+					toastProvider
+						.viewport(h.div)
+						.attrs({
+							"aria-label": options.label ?? t(h, "toast.notifications"),
+							"data-toast-viewport": "",
+							...sx(styles.viewport),
+						})
+						.children(
+							toastProvider.toasts.map((toast) => {
+								const variant = variantOf(toast)
+								const action = options.action?.(toast)
+								// the toast's own action, where the Toaster's renderer gives none
+								const offer = action === undefined ? offerOf(toast) : undefined
+								return toastProvider
+									.root({ element: h.div, toast })
+									.attrs(
+										sx(
+											styles.toast,
+											variant === "neutral" && styles.noIcon,
+											toast.limited && styles.limited,
+										),
+									)
+									.children(
+										Icon(h, variant),
+										h.div
+											.attrs(sx(styles.text))
 											.children(
-												h.svg
-													.attrs({ viewBox: "0 0 14 14", "aria-hidden": "true", ...sx(styles.x) })
-													.children(h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) })),
+												toast.title !== undefined &&
+													toastProvider
+														.title({ element: h.p, toast })
+														.attrs(sx(styles.title))
+														.children(toast.title),
+												toast.description !== undefined &&
+													toastProvider
+														.description({ element: h.p, toast })
+														.attrs(sx(styles.description))
+														.children(toast.description),
 											),
-									),
-								)
-						}),
-					),
-			),
+										h.div.attrs(sx(styles.actions)).children(
+											action !== undefined &&
+												// the action closes the toast too, then its message goes to the app
+												toastProvider
+													.close({
+														element: toastProvider.action({ element: h.button, toast }),
+														toast,
+													})
+													.attrs(sx(...buttonStyle({ size: "sm", emphasis: "outline" })))
+													.on("click", action.message)
+													.children(action.label),
+											offer !== undefined &&
+												ToastActionButton(h, {
+													key: `action:${toast.id}`,
+													props: { id: toast.id, offer },
+												}),
+											toastProvider
+												.close({ element: h.button, toast })
+												.attrs({
+													"data-toast-close": "",
+													"aria-label": t(h, "toast.dismissNotification"),
+													...sx(
+														...buttonStyle({
+															size: "sm",
+															emphasis: "ghost",
+															iconOnly: true,
+															style: styles.close,
+														}),
+													),
+												})
+												.children(
+													h.svg
+														.attrs({ viewBox: "0 0 14 14", "aria-hidden": "true", ...sx(styles.x) })
+														.children(
+															h.path.attrs({
+																d: "M3.5 3.5l7 7M10.5 3.5l-7 7",
+																...sx(styles.stroke),
+															}),
+														),
+												),
+										),
+									)
+							}),
+						),
+				),
 	})
 
 /** One toast in a `ToastPreview`: what `showToast` takes, and the label of its action, if it has one. */
@@ -416,29 +548,47 @@ export const ToastPreview = <M>(
 		readonly toasts: ReadonlyArray<ToastPreviewItem>
 	},
 ) =>
-	h.div.attrs({ "aria-hidden": "true", inert: "", "data-still": "", ...sx(styles.stillStack) }).children(
-		options.toasts.map((toast) => {
-			const variant = toast.variant ?? "neutral"
-			return h.div
-				.key(toast.id)
-				.attrs(sx(styles.toast, styles.stillToast, variant === "neutral" && styles.noIcon))
-				.children(
-					Icon(h, variant),
-					h.div.attrs(sx(styles.text)).children(
-						h.p.attrs(sx(styles.title)).children(toast.title),
-						toast.description !== undefined && h.p.attrs(sx(styles.description)).children(toast.description),
-					),
-					h.div.attrs(sx(styles.actions)).children(
-						toast.action !== undefined &&
-							h.span.attrs(sx(...buttonStyle({ size: "sm", emphasis: "outline" }))).children(toast.action),
-						h.span
-							.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.close })))
+	h.div
+		.attrs({ "aria-hidden": "true", inert: "", "data-still": "", ...sx(styles.stillStack) })
+		.children(
+			options.toasts.map((toast) => {
+				const variant = toast.variant ?? "neutral"
+				return h.div
+					.key(toast.id)
+					.attrs(sx(styles.toast, styles.stillToast, variant === "neutral" && styles.noIcon))
+					.children(
+						Icon(h, variant),
+						h.div
+							.attrs(sx(styles.text))
 							.children(
-								h.svg
-									.attrs({ viewBox: "0 0 14 14", ...sx(styles.x) })
-									.children(h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) })),
+								h.p.attrs(sx(styles.title)).children(toast.title),
+								toast.description !== undefined &&
+									h.p.attrs(sx(styles.description)).children(toast.description),
 							),
-					),
-				)
-		}),
-	)
+						h.div.attrs(sx(styles.actions)).children(
+							toast.action !== undefined &&
+								h.span
+									.attrs(sx(...buttonStyle({ size: "sm", emphasis: "outline" })))
+									.children(toast.action),
+							h.span
+								.attrs(
+									sx(
+										...buttonStyle({
+											size: "sm",
+											emphasis: "ghost",
+											iconOnly: true,
+											style: styles.close,
+										}),
+									),
+								)
+								.children(
+									h.svg
+										.attrs({ viewBox: "0 0 14 14", ...sx(styles.x) })
+										.children(
+											h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) }),
+										),
+								),
+						),
+					)
+			}),
+		)

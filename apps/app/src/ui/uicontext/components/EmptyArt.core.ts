@@ -13,10 +13,14 @@ export interface EmptyArtShape {
 
 export const EMPTY_ART_GRID = { width: 120, height: 80 } as const
 
-const both = (d: string): ReadonlyArray<EmptyArtShape> => [{ d, tone: "surface" }, { d, tone: "outline" }]
+const both = (d: string): ReadonlyArray<EmptyArtShape> => [
+	{ d, tone: "surface" },
+	{ d, tone: "outline" },
+]
 const card = (x: number, y: number, w: number, h: number) =>
 	`M${x + 4} ${y} H${x + w - 4} Q${x + w} ${y} ${x + w} ${y + 4} V${y + h - 4} Q${x + w} ${y + h} ${x + w - 4} ${y + h} H${x + 4} Q${x} ${y + h} ${x} ${y + h - 4} V${y + 4} Q${x} ${y} ${x + 4} ${y} Z`
-const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy} A${r} ${r} 0 1 0 ${cx + r} ${cy} A${r} ${r} 0 1 0 ${cx - r} ${cy} Z`
+const circle = (cx: number, cy: number, r: number) =>
+	`M${cx - r} ${cy} A${r} ${r} 0 1 0 ${cx + r} ${cy} A${r} ${r} 0 1 0 ${cx - r} ${cy} Z`
 
 export const emptyArt = {
 	/** an inbox with nothing new: a tray, a card dropping in */
@@ -25,7 +29,10 @@ export const emptyArt = {
 		{ d: "M49 16 H71", tone: "accentLine" },
 		{ d: "M49 23 H64", tone: "outline" },
 		...both("M18 46 L30 26 H90 L102 46 V62 Q102 66 98 66 H22 Q18 66 18 62 Z"),
-		{ d: "M18 46 H42 Q46 46 46 50 Q46 54 50 54 H70 Q74 54 74 50 Q74 46 78 46 H102", tone: "outline" },
+		{
+			d: "M18 46 H42 Q46 46 46 50 Q46 54 50 54 H70 Q74 54 74 50 Q74 46 78 46 H102",
+			tone: "outline",
+		},
 	],
 	/** saved views: cards stacked */
 	views: [
@@ -79,7 +86,9 @@ export const emptyArt = {
 	],
 	/** reviews: changes poured into a funnel, one coming out approved */
 	review: [
-		...both("M26 10 H94 Q97 10 95 13 L70 40 V58 Q70 61 67 62 L55 67 Q52 68 52 65 V40 L25 13 Q23 10 26 10 Z"),
+		...both(
+			"M26 10 H94 Q97 10 95 13 L70 40 V58 Q70 61 67 62 L55 67 Q52 68 52 65 V40 L25 13 Q23 10 26 10 Z",
+		),
 		{ d: "M38 18 H62", tone: "accentLine" },
 		{ d: "M66 18 H82 M46 26 H74 M54 33 H66", tone: "outline" },
 		{ d: circle(86, 60, 10), tone: "accent" },
@@ -90,4 +99,11 @@ export const emptyArt = {
 export type EmptyArtName = keyof typeof emptyArt
 
 /** The drawings by name, for a piece's props: `art: Schema.optional(EmptyArtName)`. */
-export const EmptyArtName = /* @__PURE__ */ Schema.Literals(["tray", "views", "statuses", "drafts", "docs", "review"] as const satisfies ReadonlyArray<keyof typeof emptyArt>)
+export const EmptyArtName = /* @__PURE__ */ Schema.Literals([
+	"tray",
+	"views",
+	"statuses",
+	"drafts",
+	"docs",
+	"review",
+] as const satisfies ReadonlyArray<keyof typeof emptyArt>)

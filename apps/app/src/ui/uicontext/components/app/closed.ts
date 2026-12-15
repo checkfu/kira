@@ -14,7 +14,15 @@ export const closed = <A, E>(effect: Effect.Effect<A, E, unknown>): Effect.Effec
  * The same, said of the app's root component, so a test's play of it asks for nothing beyond what
  * a play does: no expression in the test carries the open `unknown`.
  */
-export const closedComponent = <Name extends string, Props, Model, Msg, Events, V extends View.Elements, L>(
+export const closedComponent = <
+	Name extends string,
+	Props,
+	Model,
+	Msg,
+	Events,
+	V extends View.Elements,
+	L,
+>(
 	component: Component.Members<Name, Props, Model, Msg, Events, unknown, V, L>,
 ): Component.Members<Name, Props, Model, Msg, Events, never, V, L> =>
 	component as unknown as Component.Members<Name, Props, Model, Msg, Events, never, V, L>

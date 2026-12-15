@@ -23,16 +23,19 @@ export const WriteClipboard = /* @__PURE__ */ Command.make(
 		Effect.gen(function* () {
 			const clipboard = yield* Clipboard
 			return yield* clipboard.write(value)
-		}).pipe(Effect.match({
-			onSuccess: () => CopyButtonMessage.CompletedCopy({ attempt, copied: true }),
-			onFailure: () => CopyButtonMessage.CompletedCopy({ attempt, copied: false }),
-		})),
+		}).pipe(
+			Effect.match({
+				onSuccess: () => CopyButtonMessage.CompletedCopy({ attempt, copied: true }),
+				onFailure: () => CopyButtonMessage.CompletedCopy({ attempt, copied: false }),
+			}),
+		),
 )
 
 const WaitForFeedback = /* @__PURE__ */ Command.make(
 	"uicontext/WaitForCopyFeedback",
 	{ args: { attempt: Schema.Number }, mode: "switch" },
-	({ attempt }) => Effect.sleep(1600).pipe(Effect.as(CopyButtonMessage.CompletedFeedbackDelay({ attempt }))),
+	({ attempt }) =>
+		Effect.sleep(1600).pipe(Effect.as(CopyButtonMessage.CompletedFeedbackDelay({ attempt }))),
 )
 
 export const CopyButtonProps = /* @__PURE__ */ Schema.Struct({
@@ -58,7 +61,10 @@ export const CopyButtonProps = /* @__PURE__ */ Schema.Struct({
 const CopyButtonDefinition = /* @__PURE__ */ Component.define({
 	name: "CopyButton",
 	props: CopyButtonProps,
-	model: Schema.Struct({ attempt: Schema.Number, feedback: Schema.Literals(["idle", "copied", "failed"]) }),
+	model: Schema.Struct({
+		attempt: Schema.Number,
+		feedback: Schema.Literals(["idle", "copied", "failed"]),
+	}),
 	message: CopyButtonMessage,
 	reads: { locale: localeSource, theme: themeSource },
 	restore: false,
@@ -75,12 +81,17 @@ export const CopyButtonLogic = /* @__PURE__ */ CopyButtonDefinition.logic({
 		CopyButtonMessage.match(message, {
 			ClickedCopy: () => {
 				const attempt = $.model.attempt + 1
-				return $.evolve({ attempt, feedback: "idle" }).run(WriteClipboard.make({ value: $.props.value, attempt }))
+				return $.evolve({ attempt, feedback: "idle" }).run(
+					WriteClipboard.make({ value: $.props.value, attempt }),
+				)
 			},
 			CompletedCopy: ({ attempt, copied }) =>
-				attempt !== $.model.attempt ? $.model
-					: copied ? $.evolve({ feedback: "copied" }).run(WaitForFeedback.make({ attempt }))
+				attempt !== $.model.attempt
+					? $.model
+					: copied
+						? $.evolve({ feedback: "copied" }).run(WaitForFeedback.make({ attempt }))
 						: $.evolve({ feedback: "failed" }),
-			CompletedFeedbackDelay: ({ attempt }) => attempt === $.model.attempt ? $.evolve({ feedback: "idle" }) : $.model,
+			CompletedFeedbackDelay: ({ attempt }) =>
+				attempt === $.model.attempt ? $.evolve({ feedback: "idle" }) : $.model,
 		}),
 })

@@ -28,10 +28,10 @@ describe("an inbox row's tools, shown in place of its time", () => {
 	it("and the time, while faded, cannot be pressed", () => {
 		const time = style("time")
 		// faded on hover and while the row holds focus
-		assert.match(time, /opacity: \{[\s\S]*?when\.ancestor\(":hover", inboxRow\)[\s\S]*?: 0 \}/u)
+		assert.match(time, /opacity: \{[\s\S]*?when\.ancestor\(":hover", inboxRow\)[\s\S]*?: 0,?\s*\}/u)
 		// and for those same two, nothing to press
 		const pointer = /pointerEvents: \{([\s\S]*?)^\t\t\},/mu.exec(time)?.[1] ?? ""
-		assert.match(pointer, /when\.ancestor\(":hover", inboxRow\)\]: \{[^}]*"none" \}/u)
+		assert.match(pointer, /when\.ancestor\(":hover", inboxRow\)\]: \{[^}]*"none",?\s*\}/u)
 		assert.match(pointer, /when\.ancestor\(":focus-within", inboxRow\)\]: "none"/u)
 	})
 
@@ -46,7 +46,7 @@ describe("an inbox row's tools, shown in place of its time", () => {
 	// the row under the pointer and on the one that takes focus after a Done
 	it("stand beside a side row's words, not over them", () => {
 		// the row makes a column for them, and they come into it, for a pointer and for focus alike
-		assert.match(style("rowSideTools"), /":hover": \{[^}]*"28px minmax\(0, 1fr\) auto" \}/u)
+		assert.match(style("rowSideTools"), /":hover": \{[^}]*"28px minmax\(0, 1fr\) auto",?\s*\}/u)
 		assert.match(style("rowSideTools"), /":focus-within": "28px minmax\(0, 1fr\) auto"/u)
 		for (const [name, shown] of [
 			["sideOver", "relative"],
@@ -55,7 +55,7 @@ describe("an inbox row's tools, shown in place of its time", () => {
 			const position = /position: \{([\s\S]*?)^\t\t\},/mu.exec(style(name))?.[1] ?? ""
 			assert.match(
 				position,
-				new RegExp(`ancestor\\(":hover", inboxRow\\)\\]: \\{[^}]*"${shown}" \\}`, "u"),
+				new RegExp(`ancestor\\(":hover", inboxRow\\)\\]: \\{[^}]*"${shown}",?\\s*\\}`, "u"),
 			)
 			assert.match(position, new RegExp(`":focus-within", inboxRow\\)\\]: "${shown}"`, "u"))
 		}

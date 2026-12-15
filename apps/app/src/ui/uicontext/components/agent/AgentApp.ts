@@ -30,7 +30,11 @@ export const platform = <ROut, E, RIn>(
 		Layer.provide([
 			BrowserRouter.layer({ routes: options.routes }),
 			FetchHttpClient.layer,
-			AgentPage.layer(options.tasks === undefined ? { allow: options.allow } : { allow: options.allow, tasks: options.tasks }),
+			AgentPage.layer(
+				options.tasks === undefined
+					? { allow: options.allow }
+					: { allow: options.allow, tasks: options.tasks },
+			),
 		]),
 		Layer.provide(AgentConfirm.layer(options.confirm)),
 	)

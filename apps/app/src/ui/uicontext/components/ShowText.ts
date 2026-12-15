@@ -8,12 +8,16 @@ import { Effect, Schema, Stream } from "effect"
  *
  *   h.textarea.value(text).onMount(ShowText({ value: text }))
  */
-export const ShowText = /* @__PURE__ */ Mount.make("ShowText", { args: { value: Schema.String } }, (node: HTMLTextAreaElement, { value }, changes) => {
-	const show = (next: string) => {
-		if (node.value !== next) node.value = next
-	}
-	return Effect.sync(() => show(value)).pipe(
-		Effect.andThen(Stream.runForEach(changes, (next) => Effect.sync(() => show(next.value)))),
-		Effect.as(Component.noop),
-	)
-})
+export const ShowText = /* @__PURE__ */ Mount.make(
+	"ShowText",
+	{ args: { value: Schema.String } },
+	(node: HTMLTextAreaElement, { value }, changes) => {
+		const show = (next: string) => {
+			if (node.value !== next) node.value = next
+		}
+		return Effect.sync(() => show(value)).pipe(
+			Effect.andThen(Stream.runForEach(changes, (next) => Effect.sync(() => show(next.value)))),
+			Effect.as(Component.noop),
+		)
+	},
+)

@@ -22,7 +22,8 @@ export type RunClockModel = typeof RunClockModel.Type
 export const RunClockMessage = /* @__PURE__ */ UiSchema.TaggedEnum({ Ticked: {}, Measured: {} })
 
 /** How long the run has gone: the host's measure, plus the seconds counted since. */
-export const runElapsed = (model: RunClockModel, props: RunClockProps) => props.elapsed + model.since
+export const runElapsed = (model: RunClockModel, props: RunClockProps) =>
+	props.elapsed + model.since
 
 const RunClockDefinition = /* @__PURE__ */ Component.define({
 	name: "RunClock",
@@ -41,6 +42,14 @@ export const RunClockLogic = /* @__PURE__ */ RunClockDefinition.logic({
 			// a new measure from the host starts the count again from it
 			Measured: () => $.evolve({ since: 0 }),
 		}),
-	onPropsChange: (props, previous) => (props.elapsed !== previous.elapsed ? RunClockMessage.Measured() : undefined),
-	subscriptions: () => [Subscription.make("run-clock", null, () => Stream.tick("1 second").pipe(Stream.drop(1), Stream.map(() => RunClockMessage.Ticked())))],
+	onPropsChange: (props, previous) =>
+		props.elapsed !== previous.elapsed ? RunClockMessage.Measured() : undefined,
+	subscriptions: () => [
+		Subscription.make("run-clock", null, () =>
+			Stream.tick("1 second").pipe(
+				Stream.drop(1),
+				Stream.map(() => RunClockMessage.Ticked()),
+			),
+		),
+	],
 })

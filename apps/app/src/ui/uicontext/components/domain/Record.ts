@@ -59,9 +59,17 @@ export const NumberFormat = /* @__PURE__ */ Schema.Struct({
 export type NumberFormat = typeof NumberFormat.Type
 
 /** How a rollup folds the values it reads through a relation. */
-export const RollupAggregate = /* @__PURE__ */ Schema.Literals(["count", "sum", "average", "min", "max", "earliest", "latest", "showAll"])
+export const RollupAggregate = /* @__PURE__ */ Schema.Literals([
+	"count",
+	"sum",
+	"average",
+	"min",
+	"max",
+	"earliest",
+	"latest",
+	"showAll",
+])
 export type RollupAggregate = typeof RollupAggregate.Type
-
 
 /** One choice of a select, multi-select or person field, in the order the app wants them shown. */
 export const PropertyOption = /* @__PURE__ */ Schema.Struct({
@@ -103,7 +111,9 @@ export const Property = /* @__PURE__ */ Schema.Struct({
 	/** for rating: the most stars, 5 by default */
 	max: Schema.optional(Schema.Number),
 	/** for relation: the collection it links to ("Companies"), and whether it links many records */
-	relation: Schema.optional(Schema.Struct({ target: Schema.String, multiple: Schema.optional(Schema.Boolean) })),
+	relation: Schema.optional(
+		Schema.Struct({ target: Schema.String, multiple: Schema.optional(Schema.Boolean) }),
+	),
 	/** for rollup: the relation it reads through, the field it reads there, and how it folds them */
 	rollup: Schema.optional(
 		Schema.Struct({ relation: Schema.String, field: Schema.String, aggregate: RollupAggregate }),
@@ -161,7 +171,10 @@ export const Value = /* @__PURE__ */ Schema.Union([
 export type Value = typeof Value.Type
 
 /** Who or what set a value, when it wasn't the person typing: "Autofill", "Field agent, run by Ana". */
-export const Provenance = /* @__PURE__ */ Schema.Struct({ label: Schema.String, agent: Schema.Boolean })
+export const Provenance = /* @__PURE__ */ Schema.Struct({
+	label: Schema.String,
+	agent: Schema.Boolean,
+})
 export type Provenance = typeof Provenance.Type
 
 /** What a cell says beyond its value. */
@@ -211,7 +224,10 @@ export const Item = /* @__PURE__ */ Schema.Struct({
 export type Item = typeof Item.Type
 
 /** How a view is ordered: by a field's key, or "title". */
-export const Sort = /* @__PURE__ */ Schema.Struct({ key: Schema.String, direction: Schema.Literals(["asc", "desc"]) })
+export const Sort = /* @__PURE__ */ Schema.Struct({
+	key: Schema.String,
+	direction: Schema.Literals(["asc", "desc"]),
+})
 export type Sort = typeof Sort.Type
 
 // --- filters ---------------------------------------------------------------------------------------
@@ -236,7 +252,11 @@ export const FilterOperator = /* @__PURE__ */ Schema.Literals([
 export type FilterOperator = typeof FilterOperator.Type
 
 /** One test on a field: `{ key: "status", op: "is", value: ["todo"] }`. */
-export const Condition = /* @__PURE__ */ Schema.Struct({ key: Schema.String, op: FilterOperator, value: Value })
+export const Condition = /* @__PURE__ */ Schema.Struct({
+	key: Schema.String,
+	op: FilterOperator,
+	value: Value,
+})
 export type Condition = typeof Condition.Type
 
 /** Conditions that all, or any, must hold. */
@@ -262,7 +282,16 @@ export const emptyFilter: Filter = { conditions: [], match: "all" }
 
 // --- views -------------------------------------------------------------------------------------------
 
-export const ViewLayout = /* @__PURE__ */ Schema.Literals(["table", "list", "board", "calendar", "gallery", "timeline", "form", "chart"])
+export const ViewLayout = /* @__PURE__ */ Schema.Literals([
+	"table",
+	"list",
+	"board",
+	"calendar",
+	"gallery",
+	"timeline",
+	"form",
+	"chart",
+])
 export type ViewLayout = typeof ViewLayout.Type
 
 /** One field as a form asks for it. Fields a form doesn't list aren't asked for. */
@@ -299,7 +328,13 @@ export const FormConfig = /* @__PURE__ */ Schema.Struct({
 export type FormConfig = typeof FormConfig.Type
 
 /** Which finished records a view shows: all, those finished in the past day, week or month, or none. */
-export const CompletedWindow = /* @__PURE__ */ Schema.Literals(["all", "day", "week", "month", "none"])
+export const CompletedWindow = /* @__PURE__ */ Schema.Literals([
+	"all",
+	"day",
+	"week",
+	"month",
+	"none",
+])
 export type CompletedWindow = typeof CompletedWindow.Type
 
 /**
@@ -433,7 +468,8 @@ export const decodeView = (text: string): View | null => {
 }
 
 /** Whether two views show the same records the same way: a saved view's "unsaved changes". */
-export const sameView = (a: ViewInput, b: ViewInput): boolean => encodeView(viewOf(a)) === encodeView(viewOf(b))
+export const sameView = (a: ViewInput, b: ViewInput): boolean =>
+	encodeView(viewOf(a)) === encodeView(viewOf(b))
 
 /** The fields a view shows, in its order, without its hidden ones. */
 export const visibleFields = <F extends { readonly key: string }>(
@@ -472,7 +508,13 @@ export const NewChoice = {
 export const RecordViewEvents = {
 	/** a value the person changed; answer through `outcomes` with the same `request` */
 	// `before`: what the cell showed as the change began; see `Edit` in RecordQuery
-	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value, before: Schema.optional(Value) },
+	RequestedEdit: {
+		request: Schema.String,
+		item: Schema.String,
+		key: Schema.String,
+		value: Value,
+		before: Schema.optional(Value),
+	},
 	/** open the record's page: `$.run(Router.push(AppRoute, AppRoute.Deal({ params: { id: item } })))` */
 	RequestedOpen: { item: Schema.String },
 	/** a new record, in the group it was added from ("" for the empty group) */
@@ -496,8 +538,17 @@ export const RecordViewEvents = {
 } as const
 
 /** A single key that opens a field's picker on the focused or selected records: `s` for Status. */
-export const FieldShortcut = /* @__PURE__ */ Schema.Struct({ key: Schema.String, field: Schema.String })
+export const FieldShortcut = /* @__PURE__ */ Schema.Struct({
+	key: Schema.String,
+	field: Schema.String,
+})
 export type FieldShortcut = typeof FieldShortcut.Type
 
 // The domain's names for the same schemas (each name is both the schema and its type).
-export { Item as Record, Property as Field, Value as FieldValue, PropertyKind as FieldKind, PropertyOption as FieldOption }
+export {
+	Item as Record,
+	Property as Field,
+	Value as FieldValue,
+	PropertyKind as FieldKind,
+	PropertyOption as FieldOption,
+}

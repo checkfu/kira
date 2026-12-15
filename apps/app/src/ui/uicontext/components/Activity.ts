@@ -7,7 +7,17 @@ import { buttonStyle } from "./Button.ts"
 import { Avatar, GlyphView } from "./Glyph.ts"
 import { sx } from "./Sx.ts"
 import { EmptyState } from "./EmptyState.ts"
-import { color, corner, density, font, leading, space, stroke, tracking, weight } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	font,
+	leading,
+	space,
+	stroke,
+	tracking,
+	weight,
+} from "./tokens.stylex.ts"
 import { touchArea } from "./touch.stylex.ts"
 import type { Actor } from "./domain/Actor.ts"
 import type { ActivityEntry, ActivityValue } from "./domain/Activity.ts"
@@ -54,8 +64,6 @@ export {
 	groupEntries,
 	timeText,
 } from "./Activity.core.ts"
-
-
 
 /** An entry, so the first one a "Show more changes" button reveals can take focus from it. */
 const EntryRef = /* @__PURE__ */ Html.ref("Activity.entry", "div")
@@ -109,7 +117,13 @@ const ActivityAgent = Agent.contract({
 })
 
 const styles = stylex.create({
-	root: { display: "flex", flexDirection: "column", isolation: "isolate", color: color.fg, fontSize: font.sm },
+	root: {
+		display: "flex",
+		flexDirection: "column",
+		isolation: "isolate",
+		color: color.fg,
+		fontSize: font.sm,
+	},
 	list: { position: "relative", margin: 0, padding: 0, listStyle: "none" },
 	rail: {
 		position: "absolute",
@@ -121,8 +135,10 @@ const styles = stylex.create({
 	},
 	group: { position: "relative", display: "flex", gap: space.md, paddingBlock: space.sm },
 	compactGroup: {
-		paddingBlock: space.sm, borderBottomWidth: { default: 0, ":not(:last-child)": 1 },
-		borderBottomStyle: "solid", borderBottomColor: color.line,
+		paddingBlock: space.sm,
+		borderBottomWidth: { default: 0, ":not(:last-child)": 1 },
+		borderBottomStyle: "solid",
+		borderBottomColor: color.line,
 	},
 	mark: {
 		position: "relative",
@@ -138,8 +154,19 @@ const styles = stylex.create({
 		color: color.agent,
 		fontSize: font.xs,
 	},
-	body: { display: "flex", flexDirection: "column", gap: space.xs, minWidth: 0, flexGrow: 1, paddingTop: 1 },
-	entry: { borderRadius: `calc(${corner.control} - 2px)`, outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` }, outlineOffset: stroke.focusGap },
+	body: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		minWidth: 0,
+		flexGrow: 1,
+		paddingTop: 1,
+	},
+	entry: {
+		borderRadius: `calc(${corner.control} - 2px)`,
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: stroke.focusGap,
+	},
 	line: {
 		margin: 0,
 		display: "flex",
@@ -150,9 +177,22 @@ const styles = stylex.create({
 		color: color.muted,
 		lineHeight: leading.body,
 	},
-	name: { color: color.fg, fontWeight: weight.medium, textDecoration: { default: "none", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" } } },
+	name: {
+		color: color.fg,
+		fontWeight: weight.medium,
+		textDecoration: {
+			default: "none",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" },
+		},
+	},
 	agentName: { color: color.agent },
-	value: { display: "inline-flex", alignItems: "center", gap: space.xs, color: color.fg, fontWeight: weight.medium },
+	value: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		color: color.fg,
+		fontWeight: weight.medium,
+	},
 	// a box of its own, so it can turn around in right-to-left text
 	arrow: { display: "inline-block", color: color.faint },
 	time: { color: color.faint, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
@@ -172,7 +212,12 @@ const styles = stylex.create({
 		textUnderlineOffset: 2,
 		// a finger gets 44px around it
 		position: { default: null, "@media (pointer: coarse)": "relative" },
-		"::after": { content: touchArea.content, position: "absolute", insetInline: touchArea.reach, insetBlock: touchArea.reach },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	earlier: {
 		alignSelf: "flex-start",
@@ -186,12 +231,24 @@ const styles = stylex.create({
 		fontFamily: "inherit",
 		fontSize: font.sm,
 		cursor: "pointer",
-		textDecoration: { default: "none", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" } },
+		textDecoration: {
+			default: "none",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" },
+		},
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
-	skeleton: { height: 12, marginBlock: space.md, borderRadius: corner.tag, backgroundColor: color.hover },
+	skeleton: {
+		height: 12,
+		marginBlock: space.md,
+		borderRadius: corner.tag,
+		backgroundColor: color.hover,
+	},
 	restoreNote: { margin: 0, fontSize: font.xs, color: color.muted },
-	day: { display: "flex", flexDirection: "column", marginTop: { default: 0, ":not(:first-of-type)": space.md } },
+	day: {
+		display: "flex",
+		flexDirection: "column",
+		marginTop: { default: 0, ":not(:first-of-type)": space.md },
+	},
 	dayLabel: {
 		margin: 0,
 		paddingBlock: space.xs,
@@ -203,21 +260,32 @@ const styles = stylex.create({
 	},
 	more: {
 		alignSelf: "flex-start",
-		minHeight: { default: `calc(${density.control} - 8px)`, "@media (pointer: coarse)": density.control },
+		minHeight: {
+			default: `calc(${density.control} - 8px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		padding: 0,
 		borderWidth: 0,
 		backgroundColor: "transparent",
-		color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } },
+		color: {
+			default: color.muted,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg },
+		},
 		fontFamily: "inherit",
 		fontSize: font.sm,
 		cursor: "pointer",
-		textDecoration: { default: "none", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" } },
+		textDecoration: {
+			default: "none",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" },
+		},
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
 	// a fingertip gets 40px to press without the entry's line growing to 40px
-	restore: { minHeight: { default: null, "@media (pointer: coarse)": density.control }, marginBlock: { default: null, "@media (pointer: coarse)": -9 } },
+	restore: {
+		minHeight: { default: null, "@media (pointer: coarse)": density.control },
+		marginBlock: { default: null, "@media (pointer: coarse)": -9 },
+	},
 })
-
 
 export const Activity = /* @__PURE__ */ Html.component({
 	name: "Activity",
@@ -232,11 +300,11 @@ export const Activity = /* @__PURE__ */ Html.component({
 	update: {
 		ClickedShowEarlier: ($) => $.evolve({ more: (n) => n + 1 }),
 		ClickedShowGroup: ($, { group, reveal }) =>
-			$.evolve({ open: (open) => (open.includes(group) ? open : [...open, group]) }).run(HtmlCommand.focus(EntryRef.at(reveal), () => Component.noop)),
+			$.evolve({ open: (open) => (open.includes(group) ? open : [...open, group]) }).run(
+				HtmlCommand.focus(EntryRef.at(reveal), () => Component.noop),
+			),
 		ClickedRestore: ($, { entry }) =>
-			canRestore($.props, entry)
-				? $.emit(ActivityEvents.RequestedRestore({ entry }))
-				: $.model,
+			canRestore($.props, entry) ? $.emit(ActivityEvents.RequestedRestore({ entry })) : $.model,
 	},
 	view: (h, model) => {
 		const props = h.props
@@ -264,14 +332,25 @@ export const Activity = /* @__PURE__ */ Html.component({
 						.children(value.glyph !== undefined && GlyphView(h, value.glyph, 14), value.label)
 		const dot = () => h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) }).children("·")
 
-		const earlier = hidden > 0 && h.button.key("earlier")
-			.attrs({ type: "button", ...sx(styles.earlier) })
-			.on("click", ActivityMessage.ClickedShowEarlier())
-			.children(hidden > size ? t(h, "activity.showSizeEarlierTolocalestring", { size, toLocaleString: hidden.toLocaleString(localeOf(h, props.locale)) }) : t(h, "activity.showHiddenEarlier", { hidden }))
+		const earlier =
+			hidden > 0 &&
+			h.button
+				.key("earlier")
+				.attrs({ type: "button", ...sx(styles.earlier) })
+				.on("click", ActivityMessage.ClickedShowEarlier())
+				.children(
+					hidden > size
+						? t(h, "activity.showSizeEarlierTolocalestring", {
+								size,
+								toLocaleString: hidden.toLocaleString(localeOf(h, props.locale)),
+							})
+						: t(h, "activity.showHiddenEarlier", { hidden }),
+				)
 		// why Restore is off, said once in view and named by each Restore button: a title never showed on
 		// touch, and a disabled button takes no focus
 		const restoreNoteId = h.id("restore-why")
-		const restoreOff = props.restoreDisabled !== undefined && props.entries.some((e) => e.restore !== undefined)
+		const restoreOff =
+			props.restoreDisabled !== undefined && props.entries.some((e) => e.restore !== undefined)
 
 		const entryView = (entry: ActivityEntry, first: boolean) =>
 			h.div
@@ -281,26 +360,59 @@ export const Activity = /* @__PURE__ */ Html.component({
 				.children(
 					h.p.attrs(sx(styles.line)).children(
 						// "Scout for Ada": one sentence, so a language can order its words; the line's gap spaces them
-						...(!first ? [] : entry.onBehalfOf === undefined ? [name(entry.actor)] : tParts(h, "activity.actorFor", { actor: name(entry.actor), onBehalfOf: name(entry.onBehalfOf) })
-							.map((part) => (typeof part !== "string" ? part : part.trim() === "" ? null : h.span.children(part.trim())))),
-						first && entry.via !== undefined && h.span.children(t(h, "activity.viaVia", { via: entry.via })),
+						...(!first
+							? []
+							: entry.onBehalfOf === undefined
+								? [name(entry.actor)]
+								: tParts(h, "activity.actorFor", {
+										actor: name(entry.actor),
+										onBehalfOf: name(entry.onBehalfOf),
+									}).map((part) =>
+										typeof part !== "string"
+											? part
+											: part.trim() === ""
+												? null
+												: h.span.children(part.trim()),
+									)),
+						first &&
+							entry.via !== undefined &&
+							h.span.children(t(h, "activity.viaVia", { via: entry.via })),
 						h.span.children(entry.action),
 						entry.from !== undefined && entry.from !== null && valueView(entry.from),
 						entry.from !== undefined &&
 							entry.from !== null &&
 							entry.to !== undefined &&
-							h.span.attrs({ role: "img", "aria-label": t(h, "activity.to"), ...sx(styles.arrow, mirrorInRtl) }).children("→"),
+							h.span
+								.attrs({
+									role: "img",
+									"aria-label": t(h, "activity.to"),
+									...sx(styles.arrow, mirrorInRtl),
+								})
+								.children("→"),
 						entry.to !== undefined && entry.to !== null && valueView(entry.to),
 						dot(),
 						h.time
 							.attrs({
 								datetime: entry.at,
-								title: timeText(entry.at, undefined, localeOf(h, props.locale), timeZoneOf(h, props.timeZone)),
+								title: timeText(
+									entry.at,
+									undefined,
+									localeOf(h, props.locale),
+									timeZoneOf(h, props.timeZone),
+								),
 								...sx(styles.time),
 							})
-							.children(timeText(entry.at, props.now, localeOf(h, props.locale), timeZoneOf(h, props.timeZone))),
+							.children(
+								timeText(
+									entry.at,
+									props.now,
+									localeOf(h, props.locale),
+									timeZoneOf(h, props.timeZone),
+								),
+							),
 						entry.href !== undefined && dot(),
-						entry.href !== undefined && h.a.attrs({ href: entry.href, ...sx(styles.link) }).children(t(h, "activity.open")),
+						entry.href !== undefined &&
+							h.a.attrs({ href: entry.href, ...sx(styles.link) }).children(t(h, "activity.open")),
 						entry.restore !== undefined &&
 							h.button
 								.attrs({
@@ -327,39 +439,82 @@ export const Activity = /* @__PURE__ */ Html.component({
 				.children(
 					h.span
 						.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
-						.children(actor.kind === "person" ? Avatar(h, { id: actor.id, name: actor.name }, 18) : ACTOR_MARKS[actor.kind]),
+						.children(
+							actor.kind === "person"
+								? Avatar(h, { id: actor.id, name: actor.name }, 18)
+								: ACTOR_MARKS[actor.kind],
+						),
 					h.div.attrs(sx(styles.body)).children(
 						...shown.map((entry, i) => entryView(entry, i === 0)),
 						folded &&
 							h.button
 								.attrs({ type: "button", "aria-expanded": "false", ...sx(styles.more) })
-								.on("click", ActivityMessage.ClickedShowGroup({ group: first.id, reveal: group[FOLDED_SHOWN]!.id }))
-								.children(t(h, "activity.showFormatcountByName", { formatCount: countLabel(h, group.length - FOLDED_SHOWN, "moreChange"), name: actor.name })),
+								.on(
+									"click",
+									ActivityMessage.ClickedShowGroup({
+										group: first.id,
+										reveal: group[FOLDED_SHOWN]!.id,
+									}),
+								)
+								.children(
+									t(h, "activity.showFormatcountByName", {
+										formatCount: countLabel(h, group.length - FOLDED_SHOWN, "moreChange"),
+										name: actor.name,
+									}),
+								),
 					),
 				)
 		}
 
 		const listView = (entries: ReadonlyArray<ActivityEntry>, key: string) =>
-			h.ol.key(key).attrs(sx(styles.list)).children(
-				!compact && h.li.attrs({ "aria-hidden": "true", role: "presentation", ...sx(styles.rail) }),
-				...(compact ? entries.map((entry) => [entry]) : groupEntries(entries)).map(groupView),
-			)
+			h.ol
+				.key(key)
+				.attrs(sx(styles.list))
+				.children(
+					!compact &&
+						h.li.attrs({ "aria-hidden": "true", role: "presentation", ...sx(styles.rail) }),
+					...(compact ? entries.map((entry) => [entry]) : groupEntries(entries)).map(groupView),
+				)
 
 		return h.section.attrs({ "aria-label": props.label, ...sx(styles.root) }).children(
-			restoreOff && h.p.key("restore-why").attrs({ id: restoreNoteId, ...sx(styles.restoreNote) }).children(props.restoreDisabled ?? ""),
+			restoreOff &&
+				h.p
+					.key("restore-why")
+					.attrs({ id: restoreNoteId, ...sx(styles.restoreNote) })
+					.children(props.restoreDisabled ?? ""),
 			!newestFirst && earlier,
-			props.entries.length === 0 && EmptyState(h, { title: t(h, "activity.nothingHasHappenedHere"), hint: t(h, "activity.nothingHasHappenedHereHint"), density: "compact" }),
+			props.entries.length === 0 &&
+				EmptyState(h, {
+					title: t(h, "activity.nothingHasHappenedHere"),
+					hint: t(h, "activity.nothingHasHappenedHereHint"),
+					density: "compact",
+				}),
 			// a revision list reads as one list; a timeline reads by day
 			...(compact
 				? [listView(visible, "all")]
 				: byDay(visible, timeZoneOf(h, props.timeZone)).map(({ day, entries }) =>
 						h.section
 							.key(day)
-							.attrs({ "aria-label": dayLabel(entries[0]!.at, props.now, localeOf(h, props.locale), timeZoneOf(h, props.timeZone)), ...sx(styles.day) })
+							.attrs({
+								"aria-label": dayLabel(
+									entries[0]!.at,
+									props.now,
+									localeOf(h, props.locale),
+									timeZoneOf(h, props.timeZone),
+								),
+								...sx(styles.day),
+							})
 							.children(
 								h.h3
 									.attrs(sx(styles.dayLabel))
-									.children(dayLabel(entries[0]!.at, props.now, localeOf(h, props.locale), timeZoneOf(h, props.timeZone))),
+									.children(
+										dayLabel(
+											entries[0]!.at,
+											props.now,
+											localeOf(h, props.locale),
+											timeZoneOf(h, props.timeZone),
+										),
+									),
 								listView(entries, "list"),
 							),
 					)),

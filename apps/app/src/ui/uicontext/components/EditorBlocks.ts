@@ -4,7 +4,20 @@ import * as stylex from "@stylexjs/stylex"
 import { touchArea } from "./touch.stylex.ts"
 import { type Style, sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, density, elevation, font, leading, motion, space, stroke, tracking, weight, family } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	leading,
+	motion,
+	space,
+	stroke,
+	tracking,
+	weight,
+	family,
+} from "./tokens.stylex.ts"
 import {
 	type Block,
 	columnRuns,
@@ -89,9 +102,27 @@ export const blockStyles = stylex.create({
 			whiteSpace: "nowrap",
 		},
 	},
-	h1: { fontSize: editor.h1, fontWeight: weight.semibold, lineHeight: leading.title, marginTop: "0.9em", letterSpacing: tracking.display },
-	h2: { fontSize: editor.h2, fontWeight: weight.semibold, lineHeight: leading.label, marginTop: "0.8em", letterSpacing: tracking.title },
-	h3: { fontSize: editor.h3, fontWeight: weight.semibold, lineHeight: leading.label, marginTop: "0.6em", letterSpacing: tracking.title },
+	h1: {
+		fontSize: editor.h1,
+		fontWeight: weight.semibold,
+		lineHeight: leading.title,
+		marginTop: "0.9em",
+		letterSpacing: tracking.display,
+	},
+	h2: {
+		fontSize: editor.h2,
+		fontWeight: weight.semibold,
+		lineHeight: leading.label,
+		marginTop: "0.8em",
+		letterSpacing: tracking.title,
+	},
+	h3: {
+		fontSize: editor.h3,
+		fontWeight: weight.semibold,
+		lineHeight: leading.label,
+		marginTop: "0.6em",
+		letterSpacing: tracking.title,
+	},
 	first: { marginTop: 0 },
 	// a synced block's line down its side: it reaches into the gaps, so a run of blocks reads as one
 	synced: {
@@ -110,7 +141,14 @@ export const blockStyles = stylex.create({
 	},
 	listItem: { paddingInlineStart: editor.marker },
 	// the ul or ol around a run of list blocks in the read-only view: lays its items out as the page does
-	listGroup: { display: "flex", flexDirection: "column", gap: editor.gap, margin: 0, padding: 0, listStyleType: "none" },
+	listGroup: {
+		display: "flex",
+		flexDirection: "column",
+		gap: editor.gap,
+		margin: 0,
+		padding: 0,
+		listStyleType: "none",
+	},
 	list: {
 		"::before": {
 			position: "absolute",
@@ -137,7 +175,15 @@ export const blockStyles = stylex.create({
 		userSelect: "none",
 	},
 	// a to-do's marker is the label of its check box: on a touch screen it takes taps 44px around
-	checkMarker: { cursor: "pointer", "::after": { content: touchArea.content, position: "absolute", insetInline: touchArea.reach, insetBlock: touchArea.reach }, },
+	checkMarker: {
+		cursor: "pointer",
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
+	},
 	check: {
 		width: "1.05em",
 		height: "1.05em",
@@ -145,7 +191,11 @@ export const blockStyles = stylex.create({
 		accentColor: color.accent,
 		cursor: "pointer",
 	},
-	done: { color: color.faint, textDecorationLine: "line-through", textDecorationColor: color.lineStrong },
+	done: {
+		color: color.faint,
+		textDecorationLine: "line-through",
+		textDecorationColor: color.lineStrong,
+	},
 	toggleButton: {
 		display: "inline-flex",
 		alignItems: "center",
@@ -155,7 +205,10 @@ export const blockStyles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: `calc(${corner.control} - 2px)`,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		fontSize: "0.75em",
 		cursor: "pointer",
@@ -167,7 +220,13 @@ export const blockStyles = stylex.create({
 	},
 	toggleOpen: { rotate: "90deg" },
 	// a heading inside its disclosure's summary: the summary carries its size and spacing
-	foldHeading: { display: "inline", margin: 0, fontSize: "inherit", fontWeight: "inherit", lineHeight: "inherit" },
+	foldHeading: {
+		display: "inline",
+		margin: 0,
+		fontSize: "inherit",
+		fontWeight: "inherit",
+		lineHeight: "inherit",
+	},
 	toggleGroup: { display: "block" },
 	toggleSummary: {
 		listStyleType: "none",
@@ -241,8 +300,16 @@ export const blockStyles = stylex.create({
 		minBlockSize: { default: 0, "@media (pointer: coarse)": density.control },
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover }, ":focus-visible": color.hover },
-		color: { default: color.faint, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg }, ":focus-visible": color.fg },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+			":focus-visible": color.hover,
+		},
+		color: {
+			default: color.faint,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg },
+			":focus-visible": color.fg,
+		},
 		fontFamily: "inherit",
 		fontSize: "inherit",
 		cursor: "pointer",
@@ -258,11 +325,22 @@ export const blockStyles = stylex.create({
 		gap: { default: `calc(2 * ${density.control})`, "@media (max-width: 639px)": 0 },
 		minWidth: 0,
 	},
-	column: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, width: { default: null, "@media (max-width: 639px)": "100%" } },
+	column: {
+		flexGrow: 1,
+		flexShrink: 1,
+		flexBasis: 0,
+		minWidth: 0,
+		width: { default: null, "@media (max-width: 639px)": "100%" },
+	},
 	tocBlock: { cursor: "default", paddingBlock: space.xxs },
 	// a table: with a mouse, its + rows and columns show over the page on hover and take no room; a
 	// touch screen keeps room below for the row's +. Read-only too, so nothing moves when the editor goes live
-	tableBlock: { cursor: "default", paddingBlockStart: space.xs, paddingBlockEnd: { default: "28px", "@media (hover: hover) and (pointer: fine)": space.xs }, whiteSpace: "normal" },
+	tableBlock: {
+		cursor: "default",
+		paddingBlockStart: space.xs,
+		paddingBlockEnd: { default: "28px", "@media (hover: hover) and (pointer: fine)": space.xs },
+		whiteSpace: "normal",
+	},
 	tableFrame: { position: "relative", width: "fit-content", maxWidth: "100%" },
 	tableScroll: { overflowX: "auto", maxWidth: "100%" },
 	table: { borderCollapse: "collapse", fontSize: "0.95em", lineHeight: leading.body },
@@ -281,7 +359,13 @@ export const blockStyles = stylex.create({
 		boxShadow: { default: null, ":focus-within": `inset 0 0 0 ${stroke.focus} ${color.focusRing}` },
 	},
 	headCell: { backgroundColor: color.raised, fontWeight: weight.semibold },
-	cellText: { minHeight: "1.5em", whiteSpace: "pre-wrap", overflowWrap: "anywhere", outline: "none", cursor: "text" },
+	cellText: {
+		minHeight: "1.5em",
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		outline: "none",
+		cursor: "text",
+	},
 	// the + below and beside a table: quiet until the table is under the pointer
 	tableAdd: {
 		position: "absolute",
@@ -291,36 +375,73 @@ export const blockStyles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		fontFamily: "inherit",
 		fontSize: font.base,
 		lineHeight: leading.solid,
 		cursor: "pointer",
 		userSelect: "none",
-		opacity: { default: 1, "@media (hover: hover) and (pointer: fine)": { default: 0, [stylex.when.ancestor(":hover")]: 1, ":focus-visible": 1 } },
+		opacity: {
+			default: 1,
+			"@media (hover: hover) and (pointer: fine)": {
+				default: 0,
+				[stylex.when.ancestor(":hover")]: 1,
+				":focus-visible": 1,
+			},
+		},
 		// hidden, it lies over the line below without catching its clicks
-		pointerEvents: { default: null, "@media (hover: hover) and (pointer: fine)": { default: "none", [stylex.when.ancestor(":hover")]: "auto", ":focus-visible": "auto" } },
+		pointerEvents: {
+			default: null,
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "none",
+				[stylex.when.ancestor(":hover")]: "auto",
+				":focus-visible": "auto",
+			},
+		},
 		zIndex: 1,
 		transitionProperty: "opacity, background-color",
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.easeOut,
 	},
-	tableAddRow: { insetInline: 0, top: "calc(100% + 2px)", height: `calc(${density.control} - 8px)` },
-	tableAddColumn: { insetBlock: 0, insetInlineStart: "calc(100% + 2px)", width: `calc(${density.control} - 8px)` },
+	tableAddRow: {
+		insetInline: 0,
+		top: "calc(100% + 2px)",
+		height: `calc(${density.control} - 8px)`,
+	},
+	tableAddColumn: {
+		insetBlock: 0,
+		insetInlineStart: "calc(100% + 2px)",
+		width: `calc(${density.control} - 8px)`,
+	},
 	// a button block: a quiet button with its label, and a smaller one beside it that edits its steps
-	buttonBlock: { display: "flex", alignItems: "center", gap: space.xs, cursor: "default", paddingBlock: space.xxs },
+	buttonBlock: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
+		cursor: "default",
+		paddingBlock: space.xxs,
+	},
 	buttonFace: {
 		display: "inline-flex",
 		alignItems: "center",
 		gap: space.xs,
-		minHeight: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		minHeight: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		paddingInline: space.md,
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: color.line,
 		borderRadius: corner.control,
-		backgroundColor: { default: color.panel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.fg,
 		fontFamily: "inherit",
 		fontSize: font.sm,
@@ -340,12 +461,21 @@ export const blockStyles = stylex.create({
 		display: "inline-flex",
 		alignItems: "center",
 		justifyContent: "center",
-		width: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
-		height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		width: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
+		height: {
+			default: `calc(${density.control} - 4px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
@@ -370,7 +500,10 @@ export const blockStyles = stylex.create({
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: color.line,
-		backgroundColor: { default: color.panel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		boxShadow: elevation.card,
 		color: color.fg,
 		textDecoration: "none",
@@ -389,11 +522,19 @@ export const blockStyles = stylex.create({
 		paddingBlock: space.xs,
 		paddingInline: space.xs,
 		borderWidth: 0,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		boxShadow: "none",
 		fontSize: "1em",
 	},
-	embedLineTitle: { textDecoration: "underline", textDecorationColor: color.line, textUnderlineOffset: "0.2em", whiteSpace: "nowrap" },
+	embedLineTitle: {
+		textDecoration: "underline",
+		textDecorationColor: color.line,
+		textUnderlineOffset: "0.2em",
+		whiteSpace: "nowrap",
+	},
 	// a card with actions: they hang under it, so the block is what they are placed against
 	embedActing: { position: "relative" },
 	// a card's actions: over the line below, shown while the card is under the pointer or holds focus,
@@ -416,8 +557,18 @@ export const blockStyles = stylex.create({
 		backgroundColor: { default: "transparent", [hovers]: color.panel },
 		boxShadow: { default: "none", [hovers]: elevation.card },
 		userSelect: "none",
-		opacity: { default: 1, [hovers]: { default: 0, [stylex.when.ancestor(":hover")]: 1, ":focus-within": 1 } },
-		pointerEvents: { default: null, [hovers]: { default: "none", [stylex.when.ancestor(":hover")]: "auto", ":focus-within": "auto" } },
+		opacity: {
+			default: 1,
+			[hovers]: { default: 0, [stylex.when.ancestor(":hover")]: 1, ":focus-within": 1 },
+		},
+		pointerEvents: {
+			default: null,
+			[hovers]: {
+				default: "none",
+				[stylex.when.ancestor(":hover")]: "auto",
+				":focus-within": "auto",
+			},
+		},
 		transitionProperty: "opacity",
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.ease,
@@ -476,10 +627,16 @@ export const blockStyles = stylex.create({
 		flexShrink: 0,
 		paddingBlock: 0,
 		paddingInline: space.sm,
-		height: { default: `calc(${density.control} - 6px)`, "@media (pointer: coarse)": density.control },
+		height: {
+			default: `calc(${density.control} - 6px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.fg,
 		fontSize: font.xs,
 		fontWeight: weight.medium,
@@ -502,9 +659,15 @@ export const blockStyles = stylex.create({
 		fontSize: "0.9em",
 		lineHeight: leading.body,
 		textDecoration: "underline",
-		textDecorationColor: { default: color.line, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "currentColor" } },
+		textDecorationColor: {
+			default: color.line,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "currentColor" },
+		},
 		textUnderlineOffset: "3px",
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
@@ -519,7 +682,13 @@ export const blockStyles = stylex.create({
 		borderRadius: corner.control,
 		backgroundColor: color.panel,
 	},
-	mediaPdf: { height: 520, maxHeight: "none", borderWidth: stroke.hairline, borderStyle: "solid", borderColor: color.line },
+	mediaPdf: {
+		height: 520,
+		maxHeight: "none",
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: color.line,
+	},
 	/** a web page in a frame: 16:9, like a video */
 	mediaFrame: { aspectRatio: "16 / 9", height: "auto", maxHeight: "none", borderWidth: 0 },
 	// typeset math, laid out with plain elements (no font or script to load)
@@ -544,27 +713,77 @@ export const blockStyles = stylex.create({
 		paddingInline: "0.15em",
 		borderRadius: corner.tag,
 		cursor: "pointer",
-		backgroundColor: { default: null, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: null,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 	},
-	mathSource: { fontFamily: family.mono, fontSize: font.sm, color: color.muted, whiteSpace: "pre-wrap" },
+	mathSource: {
+		fontFamily: family.mono,
+		fontSize: font.sm,
+		color: color.muted,
+		whiteSpace: "pre-wrap",
+	},
 	mathVar: { fontStyle: "italic" },
 	mathBold: { fontWeight: weight.bold },
 	mathBin: { paddingInline: "0.22em" },
 	mathRel: { paddingInline: "0.28em" },
 	mathPunct: { paddingInlineEnd: "0.17em" },
-	mathBig: { fontSize: "1.45em", lineHeight: leading.solid, verticalAlign: "-0.1em", paddingInline: "0.08em" },
-	mathFrac: { display: "inline-flex", flexDirection: "column", verticalAlign: "middle", textAlign: "center", paddingInline: "0.12em" },
-	mathNum: { paddingInline: "0.15em", borderBlockEndWidth: "1px", borderBlockEndStyle: "solid", borderBlockEndColor: "currentColor", lineHeight: leading.label },
+	mathBig: {
+		fontSize: "1.45em",
+		lineHeight: leading.solid,
+		verticalAlign: "-0.1em",
+		paddingInline: "0.08em",
+	},
+	mathFrac: {
+		display: "inline-flex",
+		flexDirection: "column",
+		verticalAlign: "middle",
+		textAlign: "center",
+		paddingInline: "0.12em",
+	},
+	mathNum: {
+		paddingInline: "0.15em",
+		borderBlockEndWidth: "1px",
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: "currentColor",
+		lineHeight: leading.label,
+	},
 	mathDen: { paddingInline: "0.15em", lineHeight: leading.label },
 	mathRoot: { display: "inline-flex", alignItems: "stretch" },
 	mathRootIndex: { fontSize: "0.65em", alignSelf: "flex-start", marginInlineEnd: "-0.2em" },
-	mathRootBody: { borderBlockStartWidth: "1px", borderBlockStartStyle: "solid", borderBlockStartColor: "currentColor", paddingInlineStart: "0.1em", paddingInlineEnd: "0.05em" },
+	mathRootBody: {
+		borderBlockStartWidth: "1px",
+		borderBlockStartStyle: "solid",
+		borderBlockStartColor: "currentColor",
+		paddingInlineStart: "0.1em",
+		paddingInlineEnd: "0.05em",
+	},
 	mathScript: { fontSize: "0.7em", lineHeight: 0 },
-	mathLimits: { display: "inline-flex", flexDirection: "column", alignItems: "center", verticalAlign: "middle", lineHeight: leading.solid, paddingInline: "0.1em" },
+	mathLimits: {
+		display: "inline-flex",
+		flexDirection: "column",
+		alignItems: "center",
+		verticalAlign: "middle",
+		lineHeight: leading.solid,
+		paddingInline: "0.1em",
+	},
 	mathLimit: { fontSize: "0.7em", lineHeight: leading.label },
-	mathMatrix: { display: "inline-grid", verticalAlign: "middle", columnGap: "0.9em", rowGap: "0.2em", paddingInline: "0.2em" },
+	mathMatrix: {
+		display: "inline-grid",
+		verticalAlign: "middle",
+		columnGap: "0.9em",
+		rowGap: "0.2em",
+		paddingInline: "0.2em",
+	},
 	mathCell: { textAlign: "center" },
-	mathOver: { display: "inline-flex", flexDirection: "column", alignItems: "center", verticalAlign: "baseline", lineHeight: leading.solid },
+	mathOver: {
+		display: "inline-flex",
+		flexDirection: "column",
+		alignItems: "center",
+		verticalAlign: "baseline",
+		lineHeight: leading.solid,
+	},
 	embedDetail: { color: color.faint, fontSize: font.sm, marginInlineStart: "auto", flexShrink: 0 },
 	hidden: { display: "none" },
 	// block colors: the text, or a callout's background
@@ -577,7 +796,13 @@ export const blockStyles = stylex.create({
 	indigo: { color: color.done },
 	purple: { color: color.agent },
 	// text with a color behind it: the color wraps with each line
-	highlighted: { borderRadius: `calc(${corner.tag} / 2)`, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone", paddingInline: 1, marginInline: -1 },
+	highlighted: {
+		borderRadius: `calc(${corner.tag} / 2)`,
+		boxDecorationBreak: "clone",
+		WebkitBoxDecorationBreak: "clone",
+		paddingInline: 1,
+		marginInline: -1,
+	},
 	// inline marks
 	bold: { fontWeight: weight.semibold },
 	italic: { fontStyle: "italic" },
@@ -602,16 +827,24 @@ export const blockStyles = stylex.create({
 	},
 	mention: {
 		paddingInline: "0.15em",
-	// a page linked on its own line is a whole target to a finger
-	position: { default: null, "@media (pointer: coarse)": "relative" },
-	"::after": { content: touchArea.content, position: "absolute", insetInline: touchArea.reach, insetBlock: touchArea.reach },
+		// a page linked on its own line is a whole target to a finger
+		position: { default: null, "@media (pointer: coarse)": "relative" },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 		borderRadius: corner.tag,
 		color: color.fg,
 		fontWeight: weight.medium,
 		textDecoration: "none",
 		whiteSpace: "nowrap",
 		cursor: "pointer",
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 	},
 	// a person or an agent: a soft chip
 	mentionPerson: {
@@ -619,10 +852,19 @@ export const blockStyles = stylex.create({
 		paddingBlock: "0.05em",
 		marginInline: "0.05em",
 		borderRadius: corner.pill,
-		backgroundColor: { default: color.selected, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.lineStrong } },
+		backgroundColor: {
+			default: color.selected,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.lineStrong },
+		},
 		fontWeight: weight.medium,
 	},
-	mentionAgent: { color: color.agent, backgroundColor: { default: tint.agentSoft, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": tint.agentStrong } } },
+	mentionAgent: {
+		color: color.agent,
+		backgroundColor: {
+			default: tint.agentSoft,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": tint.agentStrong },
+		},
+	},
 	mentionAt: { color: color.faint, fontWeight: weight.regular },
 	// a date or a reminder: plain words after an @, quieter than a person
 	mentionTime: { color: color.muted, fontWeight: weight.regular },
@@ -640,8 +882,19 @@ export const blockStyles = stylex.create({
 		textDecorationLine: "none",
 		verticalAlign: "-0.05em",
 	},
-	mentionAfter: { display: "inline-block", marginInlineStart: "0.25em", fontSize: "0.85em", lineHeight: leading.solid },
-	mentionGlyph: { width: "0.95em", height: "0.95em", marginInlineEnd: "0.2em", verticalAlign: "-0.12em", color: color.muted },
+	mentionAfter: {
+		display: "inline-block",
+		marginInlineStart: "0.25em",
+		fontSize: "0.85em",
+		lineHeight: leading.solid,
+	},
+	mentionGlyph: {
+		width: "0.95em",
+		height: "0.95em",
+		marginInlineEnd: "0.2em",
+		verticalAlign: "-0.12em",
+		color: color.muted,
+	},
 	// a picture with its caption under it
 	figure: { marginBlock: space.sm, marginInline: 0 },
 	picture: {
@@ -668,7 +921,12 @@ export const blockStyles = stylex.create({
 		color: color.fg,
 		fontSize: font.xs,
 	},
-	caption: { marginBlockStart: space.xs, fontSize: "0.875em", color: color.muted, textAlign: "center" },
+	caption: {
+		marginBlockStart: space.xs,
+		fontSize: "0.875em",
+		color: color.muted,
+		textAlign: "center",
+	},
 	// an image block with no picture yet
 	picturePick: {
 		display: "flex",
@@ -689,10 +947,16 @@ export const blockStyles = stylex.create({
 		position: "relative",
 		display: "inline-flex",
 		alignItems: "center",
-		minBlockSize: { default: `calc(${density.control} - 2px)`, "@media (pointer: coarse)": density.control },
+		minBlockSize: {
+			default: `calc(${density.control} - 2px)`,
+			"@media (pointer: coarse)": density.control,
+		},
 		paddingInline: space.md,
 		borderRadius: corner.control,
-		backgroundColor: { default: color.panel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		boxShadow: `inset 0 0 0 ${stroke.hairline} ${color.controlLine}`,
 		color: color.fg,
 		fontWeight: weight.medium,
@@ -736,18 +1000,43 @@ const depth = (block: Block) => Math.min(6, Math.max(0, indentOf(block)))
 
 // a colored callout keeps its text and takes a tint of the color behind it
 const tints = stylex.create({
-	gray: { backgroundColor: `color-mix(in srgb, ${color.neutral} 10%, ${color.panel})`, boxShadow: "none" },
-	red: { backgroundColor: `color-mix(in srgb, ${color.danger} 10%, ${color.panel})`, boxShadow: "none" },
-	orange: { backgroundColor: `color-mix(in srgb, ${color.warning} 10%, ${color.panel})`, boxShadow: "none" },
-	yellow: { backgroundColor: `color-mix(in srgb, ${color.caution} 12%, ${color.panel})`, boxShadow: "none" },
-	green: { backgroundColor: `color-mix(in srgb, ${color.success} 10%, ${color.panel})`, boxShadow: "none" },
-	blue: { backgroundColor: `color-mix(in srgb, ${color.info} 10%, ${color.panel})`, boxShadow: "none" },
-	indigo: { backgroundColor: `color-mix(in srgb, ${color.done} 10%, ${color.panel})`, boxShadow: "none" },
-	purple: { backgroundColor: `color-mix(in srgb, ${color.agent} 10%, ${color.panel})`, boxShadow: "none" },
+	gray: {
+		backgroundColor: `color-mix(in srgb, ${color.neutral} 10%, ${color.panel})`,
+		boxShadow: "none",
+	},
+	red: {
+		backgroundColor: `color-mix(in srgb, ${color.danger} 10%, ${color.panel})`,
+		boxShadow: "none",
+	},
+	orange: {
+		backgroundColor: `color-mix(in srgb, ${color.warning} 10%, ${color.panel})`,
+		boxShadow: "none",
+	},
+	yellow: {
+		backgroundColor: `color-mix(in srgb, ${color.caution} 12%, ${color.panel})`,
+		boxShadow: "none",
+	},
+	green: {
+		backgroundColor: `color-mix(in srgb, ${color.success} 10%, ${color.panel})`,
+		boxShadow: "none",
+	},
+	blue: {
+		backgroundColor: `color-mix(in srgb, ${color.info} 10%, ${color.panel})`,
+		boxShadow: "none",
+	},
+	indigo: {
+		backgroundColor: `color-mix(in srgb, ${color.done} 10%, ${color.panel})`,
+		boxShadow: "none",
+	},
+	purple: {
+		backgroundColor: `color-mix(in srgb, ${color.agent} 10%, ${color.panel})`,
+		boxShadow: "none",
+	},
 })
 
 const colorStyle = (block: Block): Style | false =>
-	block.color !== undefined && (block.type === "callout" ? tints[block.color] : blockStyles[block.color])
+	block.color !== undefined &&
+	(block.type === "callout" ? tints[block.color] : blockStyles[block.color])
 
 /** A bullet that is only a link to a page with an icon: the icon is its marker, so it draws no bullet. */
 const iconItem = (block: Block) => {
@@ -794,7 +1083,11 @@ export const blockStyle = (block: Block, first: boolean, hidden: boolean): Reado
 }
 
 /** A table of contents link's indent, by heading level. */
-export const tocLevels: Record<1 | 2 | 3, Style | false> = { 1: false, 2: blockStyles.tocLevel2, 3: blockStyles.tocLevel3 }
+export const tocLevels: Record<1 | 2 | 3, Style | false> = {
+	1: false,
+	2: blockStyles.tocLevel2,
+	3: blockStyles.tocLevel3,
+}
 
 /** The element id a heading is linked by. */
 export const headingAnchor = (id: string) => `heading-${id}`
@@ -879,7 +1172,8 @@ export const mentionStyle = (mention: MentionRef): ReadonlyArray<Style> => [
 ]
 
 /** A mention of a day or an instant: a date, or a reminder (see domain/DateWords.ts). */
-export const isTime = (mention: MentionRef) => mention.kind === "date" || mention.kind === "reminder"
+export const isTime = (mention: MentionRef) =>
+	mention.kind === "date" || mention.kind === "reminder"
 
 /** An embed's card, or the line a page of the app is shown as. */
 export const embedStyle = (embed: { readonly line?: boolean | undefined }) =>
@@ -890,7 +1184,15 @@ export const PAGE_GLYPH = "M4.5 1.75h4.25l3 3v9.5h-7.25zM8.5 1.75v3.25h3.25M6.5 
 
 const PageGlyph = <M>(h: Html.H<M>) =>
 	h.svg
-		.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.3", "stroke-linejoin": "round", ...sx(iconStroke.w130, blockStyles.mentionGlyph) })
+		.attrs({
+			viewBox: "0 0 16 16",
+			"aria-hidden": "true",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.3",
+			"stroke-linejoin": "round",
+			...sx(iconStroke.w130, blockStyles.mentionGlyph),
+		})
 		.children(h.path.attr("d", PAGE_GLYPH))
 
 /**
@@ -899,14 +1201,27 @@ const PageGlyph = <M>(h: Html.H<M>) =>
  * the layout is the same.
  */
 export interface TexKit<N> {
-	readonly node: (tag: "span" | "sup" | "sub", styles: ReadonlyArray<Style>, children: ReadonlyArray<N>, grid?: string) => N
+	readonly node: (
+		tag: "span" | "sup" | "sub",
+		styles: ReadonlyArray<Style>,
+		children: ReadonlyArray<N>,
+		grid?: string,
+	) => N
 	readonly text: (value: string) => N
 }
 
-const TEX_STYLES = { var: blockStyles.mathVar, bold: blockStyles.mathBold, bin: blockStyles.mathBin, rel: blockStyles.mathRel, punct: blockStyles.mathPunct, big: blockStyles.mathBig } as const
+const TEX_STYLES = {
+	var: blockStyles.mathVar,
+	bold: blockStyles.mathBold,
+	bin: blockStyles.mathBin,
+	rel: blockStyles.mathRel,
+	punct: blockStyles.mathPunct,
+	big: blockStyles.mathBig,
+} as const
 
 /** What a framed page may do: run, play and open in a window of its own, never reach the page around it. */
-export const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms"
+export const FRAME_SANDBOX =
+	"allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms"
 export const FRAME_ALLOW = "fullscreen; picture-in-picture; encrypted-media; autoplay"
 
 const EM = "\u2003"
@@ -924,32 +1239,64 @@ export const layTex = <N>(k: TexKit<N>, tex: Tex, display = false): N => {
 	const go = (t: Tex): N => layTex(k, t)
 	switch (tex._tag) {
 		case "text": {
-			const style = tex.style === "upright" || tex.style === "open" || tex.style === "close" ? undefined : TEX_STYLES[tex.style]
+			const style =
+				tex.style === "upright" || tex.style === "open" || tex.style === "close"
+					? undefined
+					: TEX_STYLES[tex.style]
 			return k.node("span", style === undefined ? [] : [style], [k.text(tex.text)])
 		}
 		case "row":
-			return k.node("span", [], tex.children.map((child) => layTex(k, child, display)))
+			return k.node(
+				"span",
+				[],
+				tex.children.map((child) => layTex(k, child, display)),
+			)
 		case "space":
-			return k.text(tex.em >= 0.9 ? EM.repeat(Math.round(tex.em)) : tex.em >= 0.25 ? EN : tex.em > 0 ? THIN : "")
+			return k.text(
+				tex.em >= 0.9
+					? EM.repeat(Math.round(tex.em))
+					: tex.em >= 0.25
+						? EN
+						: tex.em > 0
+							? THIN
+							: "",
+			)
 		case "frac":
-			return k.node("span", [blockStyles.mathFrac], [k.node("span", [blockStyles.mathNum], [go(tex.numerator)]), k.node("span", [blockStyles.mathDen], [go(tex.denominator)])])
+			return k.node(
+				"span",
+				[blockStyles.mathFrac],
+				[
+					k.node("span", [blockStyles.mathNum], [go(tex.numerator)]),
+					k.node("span", [blockStyles.mathDen], [go(tex.denominator)]),
+				],
+			)
 		case "sqrt":
 			return k.node(
 				"span",
 				[blockStyles.mathRoot],
 				[
-					...(tex.index === undefined ? [] : [k.node("span", [blockStyles.mathRootIndex], [go(tex.index)])]),
+					...(tex.index === undefined
+						? []
+						: [k.node("span", [blockStyles.mathRootIndex], [go(tex.index)])]),
 					k.node("span", [], [k.text("\u221A")]),
 					k.node("span", [blockStyles.mathRootBody], [go(tex.body)]),
 				],
 			)
 		case "script": {
 			if (display && tex.base._tag === "text" && LIMIT_OPERATORS.has(tex.base.text)) {
-				return k.node("span", [blockStyles.mathLimits], [
-					...(tex.sup === undefined ? [] : [k.node("span", [blockStyles.mathLimit], [go(tex.sup)])]),
-					go(tex.base),
-					...(tex.sub === undefined ? [] : [k.node("span", [blockStyles.mathLimit], [go(tex.sub)])]),
-				])
+				return k.node(
+					"span",
+					[blockStyles.mathLimits],
+					[
+						...(tex.sup === undefined
+							? []
+							: [k.node("span", [blockStyles.mathLimit], [go(tex.sup)])]),
+						go(tex.base),
+						...(tex.sub === undefined
+							? []
+							: [k.node("span", [blockStyles.mathLimit], [go(tex.sub)])]),
+					],
+				)
 			}
 			const marks = [
 				...(tex.sup === undefined ? [] : [k.node("sup", [blockStyles.mathScript], [go(tex.sup)])]),
@@ -958,10 +1305,16 @@ export const layTex = <N>(k: TexKit<N>, tex: Tex, display = false): N => {
 			return k.node("span", [], [go(tex.base), ...marks])
 		}
 		case "over":
-			return k.node("span", [blockStyles.mathOver], [k.node("span", [], [k.text(tex.mark)]), go(tex.body)])
+			return k.node(
+				"span",
+				[blockStyles.mathOver],
+				[k.node("span", [], [k.text(tex.mark)]), go(tex.body)],
+			)
 		case "matrix": {
 			const columns = Math.max(1, ...tex.rows.map((r) => r.length))
-			const cells = tex.rows.flatMap((r) => r.map((cell) => k.node("span", [blockStyles.mathCell], [go(cell)])))
+			const cells = tex.rows.flatMap((r) =>
+				r.map((cell) => k.node("span", [blockStyles.mathCell], [go(cell)])),
+			)
 			return k.node(
 				"span",
 				[],
@@ -987,23 +1340,46 @@ const inlineView = <M>(h: Html.H<M>, inline: Inline) => {
 		const m = inline.mention
 		const tex = parseTex(m.label)
 		const kit: TexKit<View.Input<M>> = {
-			node: (tag, styles, children, grid) => h[tag].attrs({ ...sx(...styles), ...(grid === undefined ? {} : { style: `grid-template-columns: ${grid}` }) }).children(...children),
+			node: (tag, styles, children, grid) =>
+				h[tag]
+					.attrs({
+						...sx(...styles),
+						...(grid === undefined ? {} : { style: `grid-template-columns: ${grid}` }),
+					})
+					.children(...children),
 			text: (value) => value,
 		}
 		return h.span
-			.attrs({ "data-mention": m.kind, "data-id": m.id, "data-label": m.label, role: "math", "aria-label": m.label, ...sx(blockStyles.mathInline, tex === undefined && blockStyles.mathSource) })
+			.attrs({
+				"data-mention": m.kind,
+				"data-id": m.id,
+				"data-label": m.label,
+				role: "math",
+				"aria-label": m.label,
+				...sx(blockStyles.mathInline, tex === undefined && blockStyles.mathSource),
+			})
 			.children(tex === undefined ? m.label : layTex(kit, tex))
 	}
 	if (inline.mention !== undefined) {
 		const m = inline.mention
-		const inner = isPerson(m) || isTime(m)
-			? [h.span.attrs(sx(blockStyles.mentionAt)).children("@"), m.label, m.kind === "reminder" && h.span.attrs({ "aria-hidden": "true", ...sx(blockStyles.mentionAfter) }).children("⏰")]
-			: [
-					m.icon !== undefined
-						? h.span.attrs({ "aria-hidden": "true", ...sx(blockStyles.mentionIcon) }).children(m.icon)
-						: PageGlyph(h),
-					h.span.attrs(sx(blockStyles.mentionObject)).children(m.label),
-				]
+		const inner =
+			isPerson(m) || isTime(m)
+				? [
+						h.span.attrs(sx(blockStyles.mentionAt)).children("@"),
+						m.label,
+						m.kind === "reminder" &&
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(blockStyles.mentionAfter) })
+								.children("⏰"),
+					]
+				: [
+						m.icon !== undefined
+							? h.span
+									.attrs({ "aria-hidden": "true", ...sx(blockStyles.mentionIcon) })
+									.children(m.icon)
+							: PageGlyph(h),
+						h.span.attrs(sx(blockStyles.mentionObject)).children(m.label),
+					]
 		const href = m.href === undefined ? undefined : safeHref(m.href)
 		const look = sx(...mentionStyle(m))
 		return href === undefined
@@ -1023,19 +1399,36 @@ const inlineView = <M>(h: Html.H<M>, inline: Inline) => {
 					? h.span
 					: null
 	const marked =
-		tag === null ? text : [tag.attrs({ "data-marks": marks.join(" "), ...sx(...marks.map((m) => markStyle[m])) }).children(...text)]
+		tag === null
+			? text
+			: [
+					tag
+						.attrs({ "data-marks": marks.join(" "), ...sx(...marks.map((m) => markStyle[m])) })
+						.children(...text),
+				]
 	// a color wraps the run, as the live editor writes it
 	const run =
 		inline.color === undefined && inline.highlight === undefined
 			? marked
-			: [h.span.attrs({ "data-color": inline.color, "data-highlight": inline.highlight, ...sx(...textColorStyle(inline)) }).children(...marked)]
+			: [
+					h.span
+						.attrs({
+							"data-color": inline.color,
+							"data-highlight": inline.highlight,
+							...sx(...textColorStyle(inline)),
+						})
+						.children(...marked),
+				]
 	const href = inline.href === undefined ? undefined : safeHref(inline.href)
-	if (href !== undefined) return h.a.attrs({ href, rel: "noopener noreferrer", ...sx(blockStyles.link) }).children(...run)
+	if (href !== undefined)
+		return h.a.attrs({ href, rel: "noopener noreferrer", ...sx(blockStyles.link) }).children(...run)
 	return run.length === 1 ? run[0]! : h.span.children(...run)
 }
 
 const contentView = <M>(h: Html.H<M>, block: Block) =>
-	h.span.attrs(sx(...textStyle(block))).children(...block.content.map((inline) => inlineView(h, inline)))
+	h.span
+		.attrs(sx(...textStyle(block)))
+		.children(...block.content.map((inline) => inlineView(h, inline)))
 
 /** The languages a code block offers, as stored and as shown. */
 export const codeLanguages: ReadonlyArray<readonly [string, string]> = [
@@ -1064,9 +1457,9 @@ export const codeLanguages: ReadonlyArray<readonly [string, string]> = [
 	["yaml", "YAML"],
 ]
 
-
 /** A language's name to show: "ts" is TypeScript. */
-export const languageName = (language: string) => codeLanguages.find(([value]) => value === language)?.[1] ?? language
+export const languageName = (language: string) =>
+	codeLanguages.find(([value]) => value === language)?.[1] ?? language
 
 /**
  * Blocks as plain elements: the editor's static copy before it goes live, and the read-only view of
@@ -1074,36 +1467,77 @@ export const languageName = (language: string) => codeLanguages.find(([value]) =
  */
 export const BlocksView = <M>(
 	h: Html.H<M>,
-	options: { readonly blocks: ReadonlyArray<Block>; readonly density?: "comfortable" | "compact"; /** @deprecated Use `density`. */ readonly compact?: boolean; readonly label?: string; readonly style?: Style
+	options: {
+		readonly blocks: ReadonlyArray<Block>
+		readonly density?: "comfortable" | "compact"
+		/** @deprecated Use `density`. */ readonly compact?: boolean
+		readonly label?: string
+		readonly style?: Style
 		/** each database block's height, by block: the size its view will have */
-		readonly databaseHeights?: Readonly<Record<string, number>> },
+		readonly databaseHeights?: Readonly<Record<string, number>>
+	},
 ) => {
 	const numbers = numbering(options.blocks)
 	const view = (block: Block, index: number) => {
 		// a collapsed toggle's blocks sit in its closed disclosure, so nothing is hidden by style here
-		const attrs = { "data-block": block.id, dir: textDirection(plainText(block.content)), ...sx(...blockStyle(block, index === 0, false)) }
+		const attrs = {
+			"data-block": block.id,
+			dir: textDirection(plainText(block.content)),
+			...sx(...blockStyle(block, index === 0, false)),
+		}
 		switch (block.type) {
 			case "divider":
 				return h.div.attrs(attrs).children(h.hr.attrs(sx(blockStyles.rule)))
 			case "button":
 				// read-only, it shows what it is without doing anything
-				return h.div.attrs(attrs).children(h.span.attrs(sx(blockStyles.buttonFace)).children(plainText(block.content) || t(h, "editorBlocks.button")))
+				return h.div
+					.attrs(attrs)
+					.children(
+						h.span
+							.attrs(sx(blockStyles.buttonFace))
+							.children(plainText(block.content) || t(h, "editorBlocks.button")),
+					)
 			case "table": {
 				const head = block.table?.header === true
 				const rows = tableRows(block)
 				const cell = (content: ReadonlyArray<Inline>, isHead: boolean, column: number) =>
-					(isHead ? h.th.attrs({ scope: "col", ...sx(blockStyles.cell, blockStyles.headCell) }) : h.td.attrs(sx(blockStyles.cell)))
+					(isHead
+						? h.th.attrs({ scope: "col", ...sx(blockStyles.cell, blockStyles.headCell) })
+						: h.td.attrs(sx(blockStyles.cell))
+					)
 						.key(String(column))
-						.children(h.div.attrs(sx(blockStyles.cellText)).children(...content.map((inline) => inlineView(h, inline))))
-				return h.div.attrs(attrs).children(
-					h.div.attrs(sx(blockStyles.tableFrame)).children(
-						h.div.attrs(sx(blockStyles.tableScroll)).children(
-							h.table.attrs(sx(blockStyles.table)).children(
-								h.tbody.children(...rows.map((cells, row) => h.tr.key(String(row)).children(...cells.map((content, column) => cell(content, head && row === 0, column))))),
+						.children(
+							h.div
+								.attrs(sx(blockStyles.cellText))
+								.children(...content.map((inline) => inlineView(h, inline))),
+						)
+				return h.div
+					.attrs(attrs)
+					.children(
+						h.div
+							.attrs(sx(blockStyles.tableFrame))
+							.children(
+								h.div
+									.attrs(sx(blockStyles.tableScroll))
+									.children(
+										h.table
+											.attrs(sx(blockStyles.table))
+											.children(
+												h.tbody.children(
+													...rows.map((cells, row) =>
+														h.tr
+															.key(String(row))
+															.children(
+																...cells.map((content, column) =>
+																	cell(content, head && row === 0, column),
+																),
+															),
+													),
+												),
+											),
+									),
 							),
-						),
-					),
-				)
+					)
 			}
 			case "toc": {
 				const headings = headingsOf(options.blocks)
@@ -1111,9 +1545,17 @@ export const BlocksView = <M>(
 					h.nav
 						.attrs({ "aria-label": t(h, "editorBlocks.tableOfContents"), ...sx(blockStyles.toc) })
 						.children(
-							headings.length === 0 && h.span.attrs(sx(blockStyles.tocEmpty)).children(t(h, "editorBlocks.addHeadingsToThe")),
+							headings.length === 0 &&
+								h.span
+									.attrs(sx(blockStyles.tocEmpty))
+									.children(t(h, "editorBlocks.addHeadingsToThe")),
 							...headings.map((heading) =>
-								h.a.attrs({ href: `#${headingAnchor(heading.id)}`, ...sx(blockStyles.tocLink, tocLevels[heading.level]) }).children(heading.text),
+								h.a
+									.attrs({
+										href: `#${headingAnchor(heading.id)}`,
+										...sx(blockStyles.tocLink, tocLevels[heading.level]),
+									})
+									.children(heading.text),
 							),
 						),
 				)
@@ -1143,7 +1585,13 @@ export const BlocksView = <M>(
 					const source = e.detail ?? ""
 					const tex = parseTex(source)
 					const kit: TexKit<View.Input<M>> = {
-						node: (tag, styles, children, grid) => h[tag].attrs({ ...sx(...styles), ...(grid === undefined ? {} : { style: `grid-template-columns: ${grid}` }) }).children(...children),
+						node: (tag, styles, children, grid) =>
+							h[tag]
+								.attrs({
+									...sx(...styles),
+									...(grid === undefined ? {} : { style: `grid-template-columns: ${grid}` }),
+								})
+								.children(...children),
 						text: (value) => value,
 					}
 					return h.div
@@ -1151,96 +1599,176 @@ export const BlocksView = <M>(
 						.children(
 							tex === undefined
 								? h.code.attrs(sx(blockStyles.math, blockStyles.mathSource)).children(source)
-								: h.div.attrs({ "aria-hidden": "true", ...sx(blockStyles.math) }).children(layTex(kit, tex, true)),
+								: h.div
+										.attrs({ "aria-hidden": "true", ...sx(blockStyles.math) })
+										.children(layTex(kit, tex, true)),
 						)
 				}
 				// a file still uploading is only its card: its address is a preview on someone else's screen
 				const href = e.href === undefined || e.uploading === true ? undefined : safeHref(e.href)
 				const inner = [
 					e.line === true ? PageGlyph(h) : h.span.attrs(sx(blockStyles.embedKind)).children(e.kind),
-					h.span.attrs(sx(blockStyles.embedTitle, e.line === true && blockStyles.embedLineTitle)).children(e.title),
+					h.span
+						.attrs(sx(blockStyles.embedTitle, e.line === true && blockStyles.embedLineTitle))
+						.children(e.title),
 					e.detail !== undefined && h.span.attrs(sx(blockStyles.embedDetail)).children(e.detail),
 				]
-				const media = e.media === undefined || e.href === undefined || e.uploading === true ? undefined : e.media === "frame" ? frameSrc(e.src ?? e.href) : mediaSrc(e.src ?? e.href)
+				const media =
+					e.media === undefined || e.href === undefined || e.uploading === true
+						? undefined
+						: e.media === "frame"
+							? frameSrc(e.src ?? e.href)
+							: mediaSrc(e.src ?? e.href)
 				const player =
 					e.media === undefined || media === undefined
 						? false
 						: e.media === "frame"
-							? h.iframe.attrs({ src: media, title: e.title, loading: "lazy", sandbox: FRAME_SANDBOX, allow: FRAME_ALLOW, referrerpolicy: "strict-origin-when-cross-origin", allowfullscreen: "", ...sx(blockStyles.media, blockStyles.mediaFrame) })
-						: e.media === "pdf"
-							? h.iframe.attrs({ src: media, title: e.title, loading: "lazy", ...sx(blockStyles.media, blockStyles.mediaPdf) })
-							: e.media === "video"
-								? h.video.attrs({ src: media, controls: "", preload: "metadata", "aria-label": e.title, ...sx(blockStyles.media) })
-								: h.audio.attrs({ src: media, controls: "", preload: "metadata", "aria-label": e.title, ...sx(blockStyles.media) })
-				return h.div
-					.attrs(attrs)
-					.children(
-						player,
-						href === undefined ? h.span.attrs(sx(...embedStyle(e))).children(...inner) : h.a.attrs({ href, ...sx(...embedStyle(e)) }).children(...inner),
-						// the card's actions, in place before the editor is live: a press is the live editor's to hear
-						e.actions !== undefined &&
-							e.actions.length > 0 &&
-							h.div
-								.attrs({ role: "group", "aria-label": e.title, ...sx(blockStyles.embedActions) })
-								.children(...e.actions.map((action) => h.button.attrs({ type: "button", "data-action": "embed-action", "data-id": action.id, ...sx(blockStyles.uploadButton) }).children(action.label))),
-					)
+							? h.iframe.attrs({
+									src: media,
+									title: e.title,
+									loading: "lazy",
+									sandbox: FRAME_SANDBOX,
+									allow: FRAME_ALLOW,
+									referrerpolicy: "strict-origin-when-cross-origin",
+									allowfullscreen: "",
+									...sx(blockStyles.media, blockStyles.mediaFrame),
+								})
+							: e.media === "pdf"
+								? h.iframe.attrs({
+										src: media,
+										title: e.title,
+										loading: "lazy",
+										...sx(blockStyles.media, blockStyles.mediaPdf),
+									})
+								: e.media === "video"
+									? h.video.attrs({
+											src: media,
+											controls: "",
+											preload: "metadata",
+											"aria-label": e.title,
+											...sx(blockStyles.media),
+										})
+									: h.audio.attrs({
+											src: media,
+											controls: "",
+											preload: "metadata",
+											"aria-label": e.title,
+											...sx(blockStyles.media),
+										})
+				return h.div.attrs(attrs).children(
+					player,
+					href === undefined
+						? h.span.attrs(sx(...embedStyle(e))).children(...inner)
+						: h.a.attrs({ href, ...sx(...embedStyle(e)) }).children(...inner),
+					// the card's actions, in place before the editor is live: a press is the live editor's to hear
+					e.actions !== undefined &&
+						e.actions.length > 0 &&
+						h.div
+							.attrs({ role: "group", "aria-label": e.title, ...sx(blockStyles.embedActions) })
+							.children(
+								...e.actions.map((action) =>
+									h.button
+										.attrs({
+											type: "button",
+											"data-action": "embed-action",
+											"data-id": action.id,
+											...sx(blockStyles.uploadButton),
+										})
+										.children(action.label),
+								),
+							),
+				)
 			}
 			case "database": {
 				const e = block.embed
 				const height = options.databaseHeights?.[block.id]
-				return h.div.attrs(height === undefined ? attrs : { ...attrs, ...sx(...blockStyle(block, index === 0, false), blockStyles.databaseHeight(height)) }).children(
-					h.div
-						.attrs(sx(blockStyles.databaseCard))
-						.children(
-							h.span.attrs(sx(blockStyles.embedKind)).children(t(h, "editorBlocks.database")),
-							h.span.attrs(sx(blockStyles.databaseTitle)).children(e?.title ?? t(h, "editorBlocks.untitledDatabase")),
-						),
-				)
+				return h.div
+					.attrs(
+						height === undefined
+							? attrs
+							: {
+									...attrs,
+									...sx(
+										...blockStyle(block, index === 0, false),
+										blockStyles.databaseHeight(height),
+									),
+								},
+					)
+					.children(
+						h.div
+							.attrs(sx(blockStyles.databaseCard))
+							.children(
+								h.span.attrs(sx(blockStyles.embedKind)).children(t(h, "editorBlocks.database")),
+								h.span
+									.attrs(sx(blockStyles.databaseTitle))
+									.children(e?.title ?? t(h, "editorBlocks.untitledDatabase")),
+							),
+					)
 			}
 			case "todo":
 				return h.div.attrs(attrs).children(
-					h.label
-						.attrs(sx(...markerStyle(block), blockStyles.checkMarker))
-						.children(
-							h.input
-								.attrs({ type: "checkbox", "aria-label": t(h, "editorBlocks.done"), ...sx(blockStyles.check) })
-								.checked(block.checked === true)
-								.disabled(true),
-						),
+					h.label.attrs(sx(...markerStyle(block), blockStyles.checkMarker)).children(
+						h.input
+							.attrs({
+								type: "checkbox",
+								"aria-label": t(h, "editorBlocks.done"),
+								...sx(blockStyles.check),
+							})
+							.checked(block.checked === true)
+							.disabled(true),
+					),
 					contentView(h, block),
 				)
 			case "toggle":
 				return h.div.attrs(attrs).children(
-					h.span
-						.attrs(sx(...markerStyle(block)))
-						.children(
-							h.span
-								.attrs({ "aria-hidden": "true", ...sx(blockStyles.toggleButton, block.collapsed !== true && blockStyles.toggleOpen) })
-								.children("▶"),
-						),
+					h.span.attrs(sx(...markerStyle(block))).children(
+						h.span
+							.attrs({
+								"aria-hidden": "true",
+								...sx(blockStyles.toggleButton, block.collapsed !== true && blockStyles.toggleOpen),
+							})
+							.children("▶"),
+					),
 					contentView(h, block),
 				)
 			case "callout":
 				return h.div
 					.attrs(attrs)
-					.children(h.span.attrs({ "aria-hidden": "true", ...sx(blockStyles.calloutIcon) }).children("💡"), contentView(h, block))
-			case "code":
-				return h.pre
-					.attrs({ ...attrs, dir: "ltr", "data-language": block.language })
 					.children(
-						// as the live editor's list reads it, "Plain text" with none, so a page read only keeps its shape
-						h.span.attrs({ "aria-hidden": "true", ...sx(blockStyles.codeLabel) }).children(languageName(block.language ?? "")),
-						h.code.attrs(sx(...textStyle(block))).children(block.content.map((i) => i.text).join("")),
+						h.span.attrs({ "aria-hidden": "true", ...sx(blockStyles.calloutIcon) }).children("💡"),
+						contentView(h, block),
 					)
+			case "code":
+				return h.pre.attrs({ ...attrs, dir: "ltr", "data-language": block.language }).children(
+					// as the live editor's list reads it, "Plain text" with none, so a page read only keeps its shape
+					h.span
+						.attrs({ "aria-hidden": "true", ...sx(blockStyles.codeLabel) })
+						.children(languageName(block.language ?? "")),
+					h.code.attrs(sx(...textStyle(block))).children(block.content.map((i) => i.text).join("")),
+				)
 			case "bulleted":
 				return h.li.attrs(attrs).children(contentView(h, block))
 			case "numbered":
-				return h.li.attrs({ ...attrs, "data-number": String(numbers.get(block.id) ?? 1) }).children(contentView(h, block))
+				return h.li
+					.attrs({ ...attrs, "data-number": String(numbers.get(block.id) ?? 1) })
+					.children(contentView(h, block))
 			default: {
 				const tag = blockTag(block)
-				const el = tag === "h2" ? h.h2 : tag === "h3" ? h.h3 : tag === "h4" ? h.h4 : tag === "blockquote" ? h.blockquote : tag === "p" ? h.p : h.div
+				const el =
+					tag === "h2"
+						? h.h2
+						: tag === "h3"
+							? h.h3
+							: tag === "h4"
+								? h.h4
+								: tag === "blockquote"
+									? h.blockquote
+									: tag === "p"
+										? h.p
+										: h.div
 				// a heading has an anchor, so a table of contents links to it
-				const anchor = tag === "h2" || tag === "h3" || tag === "h4" ? { id: headingAnchor(block.id) } : {}
+				const anchor =
+					tag === "h2" || tag === "h3" || tag === "h4" ? { id: headingAnchor(block.id) } : {}
 				return el.attrs({ ...attrs, ...anchor }).children(contentView(h, block))
 			}
 		}
@@ -1254,15 +1782,25 @@ export const BlocksView = <M>(
 			.attrs({ open: block.collapsed === true ? undefined : "", ...sx(blockStyles.toggleGroup) })
 			.children(
 				h.summary
-					.attrs({ "data-block": block.id, ...sx(...blockStyle(block, index === 0, false), blockStyles.toggleSummary) })
+					.attrs({
+						"data-block": block.id,
+						...sx(...blockStyle(block, index === 0, false), blockStyles.toggleSummary),
+					})
 					.children(
-						h.span
-							.attrs(sx(...markerStyle(block)))
-							.children(h.span.attrs({ "aria-hidden": "true", ...sx(blockStyles.toggleButton, blockStyles.toggleArrow) }).children("▶")),
+						h.span.attrs(sx(...markerStyle(block))).children(
+							h.span
+								.attrs({
+									"aria-hidden": "true",
+									...sx(blockStyles.toggleButton, blockStyles.toggleArrow),
+								})
+								.children("▶"),
+						),
 						// a heading that folds is still a heading, so a table of contents and a screen reader find it
 						block.type === "toggle"
 							? contentView(h, block)
-							: (blockTag(block) === "h2" ? h.h2 : blockTag(block) === "h3" ? h.h3 : h.h4).attrs({ id: headingAnchor(block.id), ...sx(blockStyles.foldHeading) }).children(contentView(h, block)),
+							: (blockTag(block) === "h2" ? h.h2 : blockTag(block) === "h3" ? h.h3 : h.h4)
+									.attrs({ id: headingAnchor(block.id), ...sx(blockStyles.foldHeading) })
+									.children(contentView(h, block)),
 					),
 				...inside,
 			)
@@ -1272,7 +1810,7 @@ export const BlocksView = <M>(
 	const runs = new Map(columnRuns(blocks).map((run) => [run.start, run]))
 	const place = (from: number, to: number, inColumn = false): Array<View.Content<M>> => {
 		const out: Array<View.Content<M>> = []
-		for (let index = from; index < to; ) {
+		for (let index = from; index < to;) {
 			const block = blocks[index]!
 			const columns = inColumn ? undefined : runs.get(index)
 			if (columns !== undefined && columns.end <= to) {
@@ -1283,7 +1821,10 @@ export const BlocksView = <M>(
 						.children(
 							...columns.columns.map((indexes) =>
 								h.div
-									.attrs({ "data-column": String(blocks[indexes[0]!]!.column ?? 0), ...sx(blockStyles.column) })
+									.attrs({
+										"data-column": String(blocks[indexes[0]!]!.column ?? 0),
+										...sx(blockStyles.column),
+									})
 									.children(...place(indexes[0]!, indexes.at(-1)! + 1, true)),
 							),
 						),
@@ -1293,7 +1834,12 @@ export const BlocksView = <M>(
 			}
 			if (folds(block)) {
 				let end = index + 1
-				while (end < to && indentOf(blocks[end]!) > indentOf(block) && blocks[end]!.column === block.column) end += 1
+				while (
+					end < to &&
+					indentOf(blocks[end]!) > indentOf(block) &&
+					blocks[end]!.column === block.column
+				)
+					end += 1
 				out.push(toggle(block, index, place(index + 1, end)))
 				index = end
 				continue
@@ -1304,10 +1850,17 @@ export const BlocksView = <M>(
 				continue
 			}
 			const start = index
-			while (index < to && blocks[index]!.type === block.type && blocks[index]!.column === block.column) index += 1
+			while (
+				index < to &&
+				blocks[index]!.type === block.type &&
+				blocks[index]!.column === block.column
+			)
+				index += 1
 			const run = blocks.slice(start, index)
 			const list = block.type === "numbered" ? h.ol : h.ul
-			out.push(list.attrs(sx(blockStyles.listGroup)).children(...run.map((b, i) => view(b, start + i))))
+			out.push(
+				list.attrs(sx(blockStyles.listGroup)).children(...run.map((b, i) => view(b, start + i))),
+			)
 		}
 		return out
 	}
@@ -1316,7 +1869,12 @@ export const BlocksView = <M>(
 		.attrs({
 			role: options.label === undefined ? undefined : "group",
 			"aria-label": options.label,
-			...sx(blockStyles.doc, (options.density ?? (options.compact === true ? "compact" : "comfortable")) === "compact" && blockStyles.compact, options.style),
+			...sx(
+				blockStyles.doc,
+				(options.density ?? (options.compact === true ? "compact" : "comfortable")) === "compact" &&
+					blockStyles.compact,
+				options.style,
+			),
 		})
 		.children(...children)
 }

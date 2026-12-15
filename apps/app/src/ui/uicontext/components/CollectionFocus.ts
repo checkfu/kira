@@ -14,7 +14,9 @@ const restoreFocus = (node: HTMLElement) =>
 				if (view === null) return () => {}
 
 				const ownsCell = (element: Element | null): element is HTMLElement =>
-					element instanceof HTMLElement && element.matches(`${cell}[tabindex]`) && element.closest(collection) === node
+					element instanceof HTMLElement &&
+					element.matches(`${cell}[tabindex]`) &&
+					element.closest(collection) === node
 
 				let focused: HTMLElement | null = null
 				let frame = 0
@@ -43,12 +45,16 @@ const restoreFocus = (node: HTMLElement) =>
 				}
 				const listeners = new AbortController()
 				node.addEventListener("focusin", trackFocus, { signal: listeners.signal })
-				node.addEventListener("focusout", () => {
-					// A removed element can dispatch focusout before the DOM commit finishes.
-					queueMicrotask(() => {
-						if (focused?.isConnected === true && doc.activeElement !== focused) trackFocus()
-					})
-				}, { signal: listeners.signal })
+				node.addEventListener(
+					"focusout",
+					() => {
+						// A removed element can dispatch focusout before the DOM commit finishes.
+						queueMicrotask(() => {
+							if (focused?.isConnected === true && doc.activeElement !== focused) trackFocus()
+						})
+					},
+					{ signal: listeners.signal },
+				)
 				trackFocus()
 				return () => {
 					listeners.abort()
@@ -62,4 +68,8 @@ const restoreFocus = (node: HTMLElement) =>
 	)
 
 /** Restores the grid's tab stop if a render removes its focused cell. VirtualList may already have moved focus. */
-export const RestoreCollectionFocus = /* @__PURE__ */ Mount.makeStream("Collection.RestoreFocus", {}, restoreFocus)
+export const RestoreCollectionFocus = /* @__PURE__ */ Mount.makeStream(
+	"Collection.RestoreFocus",
+	{},
+	restoreFocus,
+)

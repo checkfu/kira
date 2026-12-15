@@ -49,20 +49,50 @@ export const EditorComment = /* @__PURE__ */ Schema.Struct({
 export type EditorComment = typeof EditorComment.Type
 
 /** The picker's choices: a short, calm set that covers what a team says with a reaction. */
-export const REACTION_CHOICES = ["👍", "❤️", "🎉", "👀", "✅", "🙏", "😄", "🚀", "🔥", "💯", "🤔", "👎"] as const
+export const REACTION_CHOICES = [
+	"👍",
+	"❤️",
+	"🎉",
+	"👀",
+	"✅",
+	"🙏",
+	"😄",
+	"🚀",
+	"🔥",
+	"💯",
+	"🤔",
+	"👎",
+] as const
 
 /** The reactions after the reader toggles `emoji`: the pure update an app applies optimistically. */
-export const toggleReaction = (reactions: ReadonlyArray<Reaction>, emoji: string, on: boolean, me?: string): ReadonlyArray<Reaction> => {
+export const toggleReaction = (
+	reactions: ReadonlyArray<Reaction>,
+	emoji: string,
+	on: boolean,
+	me?: string,
+): ReadonlyArray<Reaction> => {
 	const found = reactions.find((r) => r.emoji === emoji)
-	if (found === undefined) return on ? [...reactions, { emoji, count: 1, mine: true, ...(me === undefined ? {} : { names: [me] }) }] : reactions
+	if (found === undefined)
+		return on
+			? [
+					...reactions,
+					{ emoji, count: 1, mine: true, ...(me === undefined ? {} : { names: [me] }) },
+				]
+			: reactions
 	if (found.mine === on) return reactions
 	return reactions
-		.map((r) => r.emoji !== emoji ? r : {
-			...r,
-			mine: on,
-			count: r.count + (on ? 1 : -1),
-			...(r.names === undefined || me === undefined ? {} : { names: on ? [...r.names, me] : r.names.filter((n) => n !== me) }),
-		})
+		.map((r) =>
+			r.emoji !== emoji
+				? r
+				: {
+						...r,
+						mine: on,
+						count: r.count + (on ? 1 : -1),
+						...(r.names === undefined || me === undefined
+							? {}
+							: { names: on ? [...r.names, me] : r.names.filter((n) => n !== me) }),
+					},
+		)
 		.filter((r) => r.count > 0)
 }
 

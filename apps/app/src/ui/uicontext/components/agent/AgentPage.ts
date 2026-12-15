@@ -1,5 +1,14 @@
 import { Cause, Context, Effect, Exit, Layer, Schema } from "effect"
-import { type AgentEntry, AgentError, AgentRegistry, declaredContracts, inputProblem, type Json, jsonSchemaOf as json, makeRegistry } from "./Agent.ts"
+import {
+	type AgentEntry,
+	AgentError,
+	AgentRegistry,
+	declaredContracts,
+	inputProblem,
+	type Json,
+	jsonSchemaOf as json,
+	makeRegistry,
+} from "./Agent.ts"
 import type { KitContracts } from "./kitContracts.ts"
 import * as WebMcp from "./WebMcp.ts"
 
@@ -43,21 +52,31 @@ export const renamedActions = {
 type RenamedActions = typeof renamedActions
 
 /** An action's current name, if it has an older one. */
-export type CurrentAction<A extends string> = A extends keyof RenamedActions ? RenamedActions[A] : A extends `Chose${infer R}` ? `Picked${R}` : A
+export type CurrentAction<A extends string> = A extends keyof RenamedActions
+	? RenamedActions[A]
+	: A extends `Chose${infer R}`
+		? `Picked${R}`
+		: A
 
 /** An action's current name: `ChoseModel` is `PickedModel`. */
 export const currentAction = (action: string): string =>
-	(renamedActions as Readonly<Record<string, string>>)[action] ?? (/^Chose[A-Z]/u.test(action) ? `Picked${action.slice(5)}` : action)
+	(renamedActions as Readonly<Record<string, string>>)[action] ??
+	(/^Chose[A-Z]/u.test(action) ? `Picked${action.slice(5)}` : action)
 
 /** An entry as written, or the reason it can't work, which TypeScript shows as the error. */
-export type CheckedEntry<E extends string> = string extends E ? E
-	: E extends `${infer C}.${infer A}` ? (
-		C extends keyof Renamed ? `${C} is now ${Renamed[C]}: write ${Renamed[C]}.${A}`
-		: C extends keyof KitContracts ? (A extends "*" | KitContracts[C] | (CurrentAction<A> extends KitContracts[C] ? A : never) ? E : `${C} has no action ${A}`)
-		: E
-	)
-	: E extends keyof Renamed ? `${E} is now ${Renamed[E]}`
-	: E
+export type CheckedEntry<E extends string> = string extends E
+	? E
+	: E extends `${infer C}.${infer A}`
+		? C extends keyof Renamed
+			? `${C} is now ${Renamed[C]}: write ${Renamed[C]}.${A}`
+			: C extends keyof KitContracts
+				? A extends "*" | KitContracts[C] | (CurrentAction<A> extends KitContracts[C] ? A : never)
+					? E
+					: `${C} has no action ${A}`
+				: E
+		: E extends keyof Renamed
+			? `${E} is now ${Renamed[E]}`
+			: E
 
 /**
  * An allow list, checked as you write it: a kit component's name that changed, or an action it
@@ -76,7 +95,11 @@ const distance = (a: string, b: string) => {
 		row[0] = i
 		for (let j = 1; j <= b.length; j++) {
 			const above = row[j]!
-			row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, diagonal + (a[i - 1]!.toLowerCase() === b[j - 1]!.toLowerCase() ? 0 : 1))
+			row[j] = Math.min(
+				row[j]! + 1,
+				row[j - 1]! + 1,
+				diagonal + (a[i - 1]!.toLowerCase() === b[j - 1]!.toLowerCase() ? 0 : 1),
+			)
 			diagonal = above
 		}
 	}
@@ -89,7 +112,9 @@ const closest = (name: string, among: Iterable<string>) => {
 		const d = distance(name, candidate)
 		if (best === undefined || d < best.distance) best = { name: candidate, distance: d }
 	}
-	return best !== undefined && best.distance <= Math.max(2, Math.floor(name.length / 4)) ? best.name : undefined
+	return best !== undefined && best.distance <= Math.max(2, Math.floor(name.length / 4))
+		? best.name
+		: undefined
 }
 
 /**
@@ -106,7 +131,8 @@ export const unknownEntries = (
 		const component = dot === -1 ? entry : entry.slice(0, dot)
 		const rest = dot === -1 ? "" : entry.slice(dot)
 		const renamed = (renamedComponents as Readonly<Record<string, string>>)[component]
-		if (renamed !== undefined && !contracts.has(component)) return [{ entry, suggestion: `${renamed}${rest}` }]
+		if (renamed !== undefined && !contracts.has(component))
+			return [{ entry, suggestion: `${renamed}${rest}` }]
 		const actions = contracts.get(component)
 		if (actions === undefined) {
 			const near = closest(component, contracts.keys())
@@ -114,7 +140,8 @@ export const unknownEntries = (
 		}
 		const action = rest.slice(1)
 		if (action === "" || action === "*" || actions.includes(action)) return []
-		if (actions.includes(currentAction(action))) return [{ entry, suggestion: `${component}.${currentAction(action)}` }]
+		if (actions.includes(currentAction(action)))
+			return [{ entry, suggestion: `${component}.${currentAction(action)}` }]
 		const near = closest(action, actions)
 		return [{ entry, suggestion: near === undefined ? `${component}.*` : `${component}.${near}` }]
 	})
@@ -127,7 +154,9 @@ const afterLoad = (run: () => void) => {
 /** Says, once, which allow-list entries match nothing an agent could reach. */
 const warnUnknown = (allow: AllowList) => {
 	for (const { entry, suggestion } of unknownEntries(allow)) {
-		console.warn(`The agent allow list names "${entry}", which no loaded component declares, so it allows nothing. Did you mean "${suggestion}"?`)
+		console.warn(
+			`The agent allow list names "${entry}", which no loaded component declares, so it allows nothing. Did you mean "${suggestion}"?`,
+		)
 	}
 }
 
@@ -162,7 +191,9 @@ export interface AgentPolicyShape {
 export const AgentPolicy: Context.Reference<AgentPolicyShape> = Context.Reference<AgentPolicyShape>(
 	"@checkfu/ui/AgentPolicy",
 	{
-		defaultValue: () => ({ decide: (step) => Effect.succeed(step.consequential ? "refuse" : "allow") }),
+		defaultValue: () => ({
+			decide: (step) => Effect.succeed(step.consequential ? "refuse" : "allow"),
+		}),
 	},
 )
 
@@ -208,7 +239,11 @@ const allowedAction = (allow: AllowList, entry: AgentEntry, action: string) =>
 	allow.actions.some((a) => {
 		if (a === `${entry.component}.*`) return true
 		const dot = a.indexOf(".")
-		return dot !== -1 && a.slice(0, dot) === entry.component && (a.slice(dot + 1) === action || currentAction(a.slice(dot + 1)) === action)
+		return (
+			dot !== -1 &&
+			a.slice(0, dot) === entry.component &&
+			(a.slice(dot + 1) === action || currentAction(a.slice(dot + 1)) === action)
+		)
 	})
 
 /** the allow list names the component at all: agents may read it */
@@ -236,7 +271,9 @@ const StepInput = /* @__PURE__ */ Schema.Struct({
 	input: Schema.optional(Schema.Unknown),
 	target: Schema.optional(Schema.Json),
 })
-const ActInput = /* @__PURE__ */ Schema.Struct({ steps: Schema.Array(StepInput).check(Schema.isMinLength(1), Schema.isMaxLength(10)) })
+const ActInput = /* @__PURE__ */ Schema.Struct({
+	steps: Schema.Array(StepInput).check(Schema.isMinLength(1), Schema.isMaxLength(10)),
+})
 const SnapshotInput = /* @__PURE__ */ Schema.Struct({ cursor: Schema.optional(Schema.Int) })
 const QueryInput = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
@@ -275,7 +312,10 @@ export const makeTools = (options: {
 			}
 			// an action's old name still works, for one release
 			const declared = declaredContracts().get(entry.component) ?? []
-			const action = !declared.includes(step.action) && declared.includes(currentAction(step.action)) ? currentAction(step.action) : step.action
+			const action =
+				!declared.includes(step.action) && declared.includes(currentAction(step.action))
+					? currentAction(step.action)
+					: step.action
 			if (!viaTask && !allowedAction(allow, entry, action)) {
 				return yield* new AgentError({
 					reason: "not-allowed",
@@ -306,7 +346,9 @@ export const makeTools = (options: {
 			return yield* prepared.run()
 		}).pipe(
 			Effect.tap(() => Effect.sync(() => options.onActivity?.(activity(step, "done")))),
-			Effect.tapError((error) => Effect.sync(() => options.onActivity?.(activity(step, error.reason)))),
+			Effect.tapError((error) =>
+				Effect.sync(() => options.onActivity?.(activity(step, error.reason))),
+			),
 		)
 
 	const activity = (
@@ -321,19 +363,26 @@ export const makeTools = (options: {
 		outcome,
 	})
 
-	const run = async (signal: AbortSignal, effect: Effect.Effect<Json, AgentError>): Promise<Json> => {
+	const run = async (
+		signal: AbortSignal,
+		effect: Effect.Effect<Json, AgentError>,
+	): Promise<Json> => {
 		if (signal.aborted) return { error: "The tool was cancelled." }
 		const exit = await Effect.runPromiseExit(
 			effect.pipe(Effect.catch((error) => Effect.succeed({ error: error.message }))),
 			{ signal },
 		)
 		if (Exit.isSuccess(exit)) return exit.value
-		return { error: Cause.hasInterruptsOnly(exit.cause) ? "The tool was cancelled." : "The tool failed." }
+		return {
+			error: Cause.hasInterruptsOnly(exit.cause) ? "The tool was cancelled." : "The tool failed.",
+		}
 	}
 
 	const decode = <A, I>(schema: Schema.Codec<A, I>, input: unknown) =>
 		Schema.decodeUnknownEffect(schema)(input).pipe(
-			Effect.mapError((issue) => new AgentError({ reason: "invalid-input", message: inputProblem(issue) })),
+			Effect.mapError(
+				(issue) => new AgentError({ reason: "invalid-input", message: inputProblem(issue) }),
+			),
 		)
 
 	const taskEnvelope = Schema.Struct({ input: Schema.Json, target: Schema.Json })
@@ -380,13 +429,25 @@ export const makeTools = (options: {
 						}
 						if (action !== undefined) {
 							if (cursor !== undefined) {
-								return yield* new AgentError({ reason: "invalid-input", message: "Action queries do not take a cursor." })
+								return yield* new AgentError({
+									reason: "invalid-input",
+									message: "Action queries do not take a cursor.",
+								})
 							}
-							const match = allowedAction(allow, entry, action) ? entry.actions().find((item) => item.name === action) : undefined
+							const match = allowedAction(allow, entry, action)
+								? entry.actions().find((item) => item.name === action)
+								: undefined
 							if (match === undefined) {
-								return yield* new AgentError({ reason: "not-allowed", message: "This action is unavailable." })
+								return yield* new AgentError({
+									reason: "not-allowed",
+									message: "This action is unavailable.",
+								})
 							}
-							const target = match.consequential ? (match.targetPerInput ? "per input" : entry.target(action) ?? null) : undefined
+							const target = match.consequential
+								? match.targetPerInput
+									? "per input"
+									: (entry.target(action) ?? null)
+								: undefined
 							return {
 								id,
 								action: {
@@ -438,15 +499,22 @@ export const makeTools = (options: {
 			name: task.name,
 			title: task.title,
 			description: task.description,
-			inputSchema: json(explicitTarget ? Schema.Struct({ input: task.input, target: Schema.Json }) : task.input),
+			inputSchema: json(
+				explicitTarget ? Schema.Struct({ input: task.input, target: Schema.Json }) : task.input,
+			),
 			annotations: task.consequential === true ? { consequentialHint: true } : {},
 			execute: (input, signal) =>
 				run(
 					signal,
 					Effect.gen(function* () {
-						const wire = explicitTarget ? yield* decode(taskEnvelope, input) : { input, target: undefined }
+						const wire = explicitTarget
+							? yield* decode(taskEnvelope, input)
+							: { input, target: undefined }
 						if (explicitTarget) yield* decode(taskInput, wire.input)
-						const { after } = yield* runStep({ id: task.target.id, action: task.target.action, ...wire }, true)
+						const { after } = yield* runStep(
+							{ id: task.target.id, action: task.target.action, ...wire },
+							true,
+						)
 						return { after }
 					}),
 				),

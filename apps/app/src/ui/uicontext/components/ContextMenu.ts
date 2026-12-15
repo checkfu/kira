@@ -4,7 +4,14 @@ import { Effect, Stream } from "effect"
 import { ContextMenu as KitContextMenu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import type { ContextMenuState } from "./Menu.core.ts"
-import { eventOf, itemsOf, type MenuEntry, type MenuEvents, menuPopupStyle, menuRows } from "./Menu.ts"
+import {
+	eventOf,
+	itemsOf,
+	type MenuEntry,
+	type MenuEvents,
+	menuPopupStyle,
+	menuRows,
+} from "./Menu.ts"
 import { motionStyles } from "./Motion.ts"
 import { type Style, sx } from "./Sx.ts"
 import { color, stroke } from "./tokens.stylex.ts"
@@ -38,7 +45,11 @@ export { contextMenuClosed, ContextMenuState } from "./Menu.core.ts"
 const styles = stylex.create({
 	// the area itself: a right click shouldn't select its text first on macOS, and the long press
 	// that opens the menu on a phone shouldn't open the browser's callout
-	area: { WebkitTouchCallout: "none", outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` }, outlineOffset: `calc(-1 * ${stroke.focusGap})` },
+	area: {
+		WebkitTouchCallout: "none",
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
+	},
 	contents: { display: "contents" },
 	// the row the menu belongs to stays marked while it's open
 	open: { backgroundColor: color.hover },
@@ -53,13 +64,29 @@ const ContextKeys = /* @__PURE__ */ Mount.makeStream("ContextMenu.Keys", {}, (no
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const keydown = (event: KeyboardEvent) => {
-					if (event.defaultPrevented || !(event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) return
-					const area = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-menu-context]") : null
+					if (
+						event.defaultPrevented ||
+						!(event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))
+					)
+						return
+					const area =
+						event.target instanceof Element
+							? event.target.closest<HTMLElement>("[data-menu-context]")
+							: null
 					if (area === null || !node.contains(area)) return
 					event.preventDefault()
 					const box = area.getBoundingClientRect()
 					const x = getComputedStyle(area).direction === "rtl" ? box.right - 8 : box.left + 8
-					area.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, button: 2, clientX: x, clientY: box.top + Math.min(box.height / 2, 16) }))
+					area.dispatchEvent(
+						new MouseEvent("contextmenu", {
+							bubbles: true,
+							cancelable: true,
+							composed: true,
+							button: 2,
+							clientX: x,
+							clientY: box.top + Math.min(box.height / 2, 16),
+						}),
+					)
 				}
 				node.addEventListener("keydown", keydown)
 				return () => node.removeEventListener("keydown", keydown)
@@ -70,7 +97,11 @@ const ContextKeys = /* @__PURE__ */ Mount.makeStream("ContextMenu.Keys", {}, (no
 )
 
 /** Makes a `div` builder an area that opens the menu, with the id `state.target` will hold. */
-export type ContextMenuArea = <B extends View.PartTarget<"div">>(builder: B, id?: string, style?: Style) => ReturnType<B["attr"]>
+export type ContextMenuArea = <B extends View.PartTarget<"div">>(
+	builder: B,
+	id?: string,
+	style?: Style,
+) => ReturnType<B["attr"]>
 
 export interface ContextMenuOptions<M, C extends View.Content<M, any>> {
 	/** Names the menu among others in the same view; needed for more than one. */
@@ -93,13 +124,21 @@ export interface ContextMenuOptions<M, C extends View.Content<M, any>> {
 }
 
 /** A right-click menu over the areas `view` marks. */
-export const ContextMenu = <M, C extends View.Content<M, any>>(h: Html.H<M>, options: ContextMenuOptions<M, C>) => {
+export const ContextMenu = <M, C extends View.Content<M, any>>(
+	h: Html.H<M>,
+	options: ContextMenuOptions<M, C>,
+) => {
 	const { state } = options
 	return KitContextMenu(h, {
 		...(options.key === undefined ? {} : { key: options.key }),
-		props: { open: state.open, items: itemsOf(options.entries), disabled: options.disabled === true },
+		props: {
+			open: state.open,
+			items: itemsOf(options.entries),
+			disabled: options.disabled === true,
+		},
 		onEmit: only({
-			RequestedOpen: ({ triggerId }) => options.onStateChange({ open: true, target: triggerId, submenu: null }),
+			RequestedOpen: ({ triggerId }) =>
+				options.onStateChange({ open: true, target: triggerId, submenu: null }),
 			RequestedClose: () => options.onStateChange({ ...state, open: false, submenu: null }),
 			Picked: ({ value, checked }) => {
 				const event = eventOf(options.entries, value, checked)
@@ -109,29 +148,47 @@ export const ContextMenu = <M, C extends View.Content<M, any>>(h: Html.H<M>, opt
 		view: (contextMenu) => {
 			const area: ContextMenuArea = (builder, id, style) =>
 				// the id goes on first: the kit reads it to name the area in `RequestedOpen`
-				contextMenu.trigger((id === undefined ? builder : builder.attr("id", id)) as typeof builder).attrs(sx(styles.area, state.open && state.target === (id ?? null) && styles.open, style))
+				contextMenu
+					.trigger((id === undefined ? builder : builder.attr("id", id)) as typeof builder)
+					.attrs(sx(styles.area, state.open && state.target === (id ?? null) && styles.open, style))
 			// the kit's context menu is a Menu without a button: its rows draw as Menu's do
 			const parts = contextMenu as unknown as Parameters<typeof menuRows<M>>[1]
-			return h.div.attrs(sx(styles.contents)).onMount(ContextKeys({})).children(
-				options.view(area),
-				contextMenu.positioner(h.div).attrs(sx(menuPopupStyle.positioner)).children(
-					contextMenu.popup(h.div).attrs(sx(motionStyles.popup, menuPopupStyle.popup)).children(
-						...(contextMenu.mounted || state.open
-							? menuRows(h, parts, options.entries, {
-									submenu: state.submenu,
-									// picks in a submenu come from its own menu
-									pick: (value, checked) => {
-										const event = eventOf(options.entries, value, checked)
-										return event === undefined ? undefined : options.onSelect(event, state.target)
-									},
-									openSubmenu: (value) => options.onStateChange({ ...state, submenu: value }),
-									// a pick in a submenu closes it after the menu around it: this must not say that one is still open
-									closeSubmenu: (value, closes) => options.onStateChange({ ...state, open: state.open && closes === "submenu", submenu: state.submenu === value ? null : state.submenu }),
-								})
-							: []),
-					),
-				),
-			)
+			return h.div
+				.attrs(sx(styles.contents))
+				.onMount(ContextKeys({}))
+				.children(
+					options.view(area),
+					contextMenu
+						.positioner(h.div)
+						.attrs(sx(menuPopupStyle.positioner))
+						.children(
+							contextMenu
+								.popup(h.div)
+								.attrs(sx(motionStyles.popup, menuPopupStyle.popup))
+								.children(
+									...(contextMenu.mounted || state.open
+										? menuRows(h, parts, options.entries, {
+												submenu: state.submenu,
+												// picks in a submenu come from its own menu
+												pick: (value, checked) => {
+													const event = eventOf(options.entries, value, checked)
+													return event === undefined
+														? undefined
+														: options.onSelect(event, state.target)
+												},
+												openSubmenu: (value) => options.onStateChange({ ...state, submenu: value }),
+												// a pick in a submenu closes it after the menu around it: this must not say that one is still open
+												closeSubmenu: (value, closes) =>
+													options.onStateChange({
+														...state,
+														open: state.open && closes === "submenu",
+														submenu: state.submenu === value ? null : state.submenu,
+													}),
+											})
+										: []),
+								),
+						),
+				)
 		},
 	})
 }

@@ -21,7 +21,9 @@ export const IsoTime = Schema.String.check(Schema.isPattern(isoTimePattern)).ann
 export type IsoTime = typeof IsoTime.Type
 
 /** A wall-clock date and time with no zone, "2026-12-04T09:30". */
-export const IsoDateTime = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u)).annotate({
+export const IsoDateTime = Schema.String.check(
+	Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u),
+).annotate({
 	description: "A local date and time as YYYY-MM-DDTHH:mm",
 })
 export type IsoDateTime = typeof IsoDateTime.Type
@@ -31,7 +33,9 @@ export const DateRange = /* @__PURE__ */ Schema.Struct({ start: IsoDate, end: Is
 export type DateRange = typeof DateRange.Type
 
 /** An IANA time zone, "Europe/Berlin". */
-export const TimeZoneId = Schema.String.annotate({ description: "An IANA time zone such as Europe/Berlin" })
+export const TimeZoneId = Schema.String.annotate({
+	description: "An IANA time zone such as Europe/Berlin",
+})
 export type TimeZoneId = typeof TimeZoneId.Type
 
 /** Days that can't be picked, besides those outside min and max. */
@@ -60,8 +64,15 @@ const pad = (n: number, width = 2) => String(n).padStart(width, "0")
 
 /** The ISO day for a year, month (1–12) and day, or null when that day doesn't exist. */
 export const isoOf = (year: number, month: number, day: number): IsoDate | null =>
-	Number.isInteger(year) && Number.isInteger(month) && Number.isInteger(day) &&
-		year >= 1 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month)
+	Number.isInteger(year) &&
+	Number.isInteger(month) &&
+	Number.isInteger(day) &&
+	year >= 1 &&
+	year <= 9999 &&
+	month >= 1 &&
+	month <= 12 &&
+	day >= 1 &&
+	day <= daysInMonth(year, month)
 		? `${pad(year, 4)}-${pad(month)}-${pad(day)}`
 		: null
 
@@ -74,7 +85,8 @@ export const partsOf = (iso: string | null | undefined): DateParts | null => {
 	return isoOf(year, month, day) === null ? null : { year, month, day }
 }
 
-export const isIsoDate = (text: string | null | undefined): text is IsoDate => partsOf(text) !== null
+export const isIsoDate = (text: string | null | undefined): text is IsoDate =>
+	partsOf(text) !== null
 
 // Days since 1970-01-01, from the civil calendar (proleptic Gregorian), in integers.
 const epochDayOf = ({ year, month, day }: DateParts) => {
@@ -90,7 +102,9 @@ const partsOfEpochDay = (n: number): DateParts => {
 	const z = n + 719_468
 	const era = Math.floor(z / 146_097)
 	const doe = z - era * 146_097
-	const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365)
+	const yoe = Math.floor(
+		(doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365,
+	)
 	const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100))
 	const mp = Math.floor((5 * doy + 2) / 153)
 	const day = doy - Math.floor((153 * mp + 2) / 5) + 1
@@ -143,7 +157,8 @@ export const clampDate = (iso: IsoDate, min?: IsoDate | null, max?: IsoDate | nu
 /** 0 for Sunday to 6 for Saturday. */
 export const weekdayOf = (iso: IsoDate) => (((epochDay(iso) + 4) % 7) + 7) % 7
 
-export const startOfWeek = (iso: IsoDate, firstDay: number) => addDays(iso, -((weekdayOf(iso) - firstDay + 7) % 7))
+export const startOfWeek = (iso: IsoDate, firstDay: number) =>
+	addDays(iso, -((weekdayOf(iso) - firstDay + 7) % 7))
 export const startOfMonth = (iso: IsoDate): IsoDate => `${iso.slice(0, 8)}01`
 export const endOfMonth = (iso: IsoDate): IsoDate => {
 	const { year, month } = partsOf(iso)!
@@ -159,7 +174,8 @@ export const endOfQuarter = (iso: IsoDate) => endOfMonth(addMonths(startOfQuarte
 export const daysBetween = (range: DateRange) => epochDay(range.end) - epochDay(range.start) + 1
 
 /** The range with its ends in order. */
-export const orderRange = (a: IsoDate, b: IsoDate): DateRange => (a <= b ? { start: a, end: b } : { start: b, end: a })
+export const orderRange = (a: IsoDate, b: IsoDate): DateRange =>
+	a <= b ? { start: a, end: b } : { start: b, end: a }
 
 // ── Rules ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -175,7 +191,9 @@ export const isUnavailable = (iso: IsoDate, unavailable: UnavailableDates | unde
 	((unavailable.dates ?? []).includes(iso) || (unavailable.weekdays ?? []).includes(weekdayOf(iso)))
 
 /** min and max as given, or none when they contradict each other (min after max). */
-export const boundsOf = (rules: DateRules): { readonly min: IsoDate | null; readonly max: IsoDate | null } => {
+export const boundsOf = (
+	rules: DateRules,
+): { readonly min: IsoDate | null; readonly max: IsoDate | null } => {
 	const min = isIsoDate(rules.min) ? rules.min : null
 	const max = isIsoDate(rules.max) ? rules.max : null
 	return min !== null && max !== null && min > max ? { min: null, max: null } : { min, max }
@@ -188,7 +206,8 @@ export const boundsOf = (rules: DateRules): { readonly min: IsoDate | null; read
 export const dateProblem = (iso: IsoDate, rules: DateRules, locale?: string): string | null => {
 	const { min, max } = boundsOf(rules)
 	const say = (day: IsoDate) => formatDate(day, locale, { dateStyle: "medium" })
-	if (min !== null && max !== null && (iso < min || iso > max)) return `Pick a date from ${say(min)} to ${say(max)}.`
+	if (min !== null && max !== null && (iso < min || iso > max))
+		return `Pick a date from ${say(min)} to ${say(max)}.`
 	if (min !== null && iso < min) return `Pick a date on or after ${say(min)}.`
 	if (max !== null && iso > max) return `Pick a date on or before ${say(max)}.`
 	const unavailable = rules.unavailable
@@ -196,7 +215,8 @@ export const dateProblem = (iso: IsoDate, rules: DateRules, locale?: string): st
 	if ((unavailable.dates ?? []).includes(iso)) return `${say(iso)} isn't available.`
 	const weekdays = unavailable.weekdays ?? []
 	if (weekdays.includes(weekdayOf(iso))) {
-		if (weekdays.length === 2 && weekdays.includes(0) && weekdays.includes(6)) return "Weekends aren't available. Pick a weekday."
+		if (weekdays.length === 2 && weekdays.includes(0) && weekdays.includes(6))
+			return "Weekends aren't available. Pick a weekday."
 		const name = formatDate(iso, locale, { weekday: "long" })
 		return `${name.charAt(0).toLocaleUpperCase(locale) + name.slice(1)}s aren't available.`
 	}
@@ -217,23 +237,46 @@ const formatter = (locale: string | undefined, options: Intl.DateTimeFormatOptio
 }
 
 /** The day as the reader writes it: `options` in `locale`. */
-export const formatDate = (iso: IsoDate, locale?: string, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }) =>
-	formatter(locale, { ...options, timeZone: "UTC" }).format(utcMillis(iso))
+export const formatDate = (
+	iso: IsoDate,
+	locale?: string,
+	options: Intl.DateTimeFormatOptions = { dateStyle: "medium" },
+) => formatter(locale, { ...options, timeZone: "UTC" }).format(utcMillis(iso))
 
 /** Two days as one phrase, "Dec 1 – 7, 2026", without repeating what they share. */
-export const formatRange = (range: DateRange, locale?: string, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }) => {
+export const formatRange = (
+	range: DateRange,
+	locale?: string,
+	options: Intl.DateTimeFormatOptions = { dateStyle: "medium" },
+) => {
 	const f = formatter(locale, { ...options, timeZone: "UTC" })
-	return range.start === range.end ? f.format(utcMillis(range.start)) : f.formatRange(utcMillis(range.start), utcMillis(range.end))
+	return range.start === range.end
+		? f.format(utcMillis(range.start))
+		: f.formatRange(utcMillis(range.start), utcMillis(range.end))
 }
 
 export type DateSegment = "year" | "month" | "day"
 
 /** The order a locale writes a numeric date in, and the mark between the parts: en-US month/day/year. */
-export const dateLayout = (locale?: string): { readonly order: ReadonlyArray<DateSegment>; readonly separator: string; readonly suffix: string } => {
-	const parts = formatter(locale, { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC" }).formatToParts(utcMillis("2026-11-23"))
-	const order = parts.flatMap((p) => (p.type === "year" || p.type === "month" || p.type === "day" ? [p.type] : []))
+export const dateLayout = (
+	locale?: string,
+): {
+	readonly order: ReadonlyArray<DateSegment>
+	readonly separator: string
+	readonly suffix: string
+} => {
+	const parts = formatter(locale, {
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		timeZone: "UTC",
+	}).formatToParts(utcMillis("2026-11-23"))
+	const order = parts.flatMap((p) =>
+		p.type === "year" || p.type === "month" || p.type === "day" ? [p.type] : [],
+	)
 	const index = parts.findIndex((p) => p.type === order[0])
-	const separator = parts[index + 1]?.type === "literal" ? parts[index + 1]!.value.trim() || " " : "/"
+	const separator =
+		parts[index + 1]?.type === "literal" ? parts[index + 1]!.value.trim() || " " : "/"
 	const last = parts.at(-1)
 	return {
 		order: order.length === 3 ? order : ["month", "day", "year"],
@@ -246,11 +289,31 @@ export const dateLayout = (locale?: string): { readonly order: ReadonlyArray<Dat
 export const firstDayOfWeek = (locale?: string): number => {
 	try {
 		const tag = new Intl.Locale(new Intl.DateTimeFormat(locale).resolvedOptions().locale)
-		const info = (tag as { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } })
+		const info = tag as {
+			getWeekInfo?: () => { firstDay: number }
+			weekInfo?: { firstDay: number }
+		}
 		const week = info.getWeekInfo?.() ?? info.weekInfo
 		if (week !== undefined) return week.firstDay % 7
 		const region = tag.maximize().region ?? ""
-		return ["US", "CA", "MX", "BR", "JP", "KR", "IL", "PH", "TW", "HK", "IN", "SA", "ZA", "AU"].includes(region) ? 0 : 1
+		return [
+			"US",
+			"CA",
+			"MX",
+			"BR",
+			"JP",
+			"KR",
+			"IL",
+			"PH",
+			"TW",
+			"HK",
+			"IN",
+			"SA",
+			"ZA",
+			"AU",
+		].includes(region)
+			? 0
+			: 1
 	} catch {
 		return 1
 	}
@@ -272,13 +335,20 @@ export const dayPeriods = (locale?: string): readonly [string, string] => {
 
 /** The period comes before the hour in this locale (as in ja and ko). */
 export const periodFirst = (locale?: string) => {
-	const parts = formatter(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h12", timeZone: "UTC" }).formatToParts(9 * 3_600_000)
+	const parts = formatter(locale, {
+		hour: "numeric",
+		minute: "2-digit",
+		hourCycle: "h12",
+		timeZone: "UTC",
+	}).formatToParts(9 * 3_600_000)
 	return parts.findIndex((p) => p.type === "dayPeriod") < parts.findIndex((p) => p.type === "hour")
 }
 
 /** Month names in the locale, January first. */
 export const monthNames = (locale?: string, width: "long" | "short" = "long") =>
-	Array.from({ length: 12 }, (_, i) => formatter(locale, { month: width, timeZone: "UTC" }).format(utcMillis(isoOf(2026, i + 1, 1)!)))
+	Array.from({ length: 12 }, (_, i) =>
+		formatter(locale, { month: width, timeZone: "UTC" }).format(utcMillis(isoOf(2026, i + 1, 1)!)),
+	)
 
 // ── Times ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -288,7 +358,12 @@ export interface TimeParts {
 }
 
 export const isoTimeOf = (hour: number, minute: number): IsoTime | null =>
-	Number.isInteger(hour) && Number.isInteger(minute) && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59
+	Number.isInteger(hour) &&
+	Number.isInteger(minute) &&
+	hour >= 0 &&
+	hour <= 23 &&
+	minute >= 0 &&
+	minute <= 59
 		? `${pad(hour)}:${pad(minute)}`
 		: null
 
@@ -299,7 +374,8 @@ export const timePartsOf = (iso: string | null | undefined): TimeParts | null =>
 	return isoTimeOf(hour, minute) === null ? null : { hour, minute }
 }
 
-export const isIsoTime = (text: string | null | undefined): text is IsoTime => timePartsOf(text) !== null
+export const isIsoTime = (text: string | null | undefined): text is IsoTime =>
+	timePartsOf(text) !== null
 
 export const minutesOf = (iso: IsoTime) => {
 	const t = timePartsOf(iso)!
@@ -313,7 +389,12 @@ export const timeOfMinutes = (minutes: number): IsoTime => {
 
 /** The time as the reader writes it: "9:30 PM" in en-US, "21:30" in en-GB and de-DE. */
 export const formatTimeOfDay = (iso: IsoTime, locale?: string, hour12?: boolean) =>
-	formatter(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC", ...(hour12 === undefined ? {} : { hour12 }) }).format(minutesOf(iso) * 60_000)
+	formatter(locale, {
+		hour: "numeric",
+		minute: "2-digit",
+		timeZone: "UTC",
+		...(hour12 === undefined ? {} : { hour12 }),
+	}).format(minutesOf(iso) * 60_000)
 
 /** Every `step` minutes from midnight: the choices of a time list. */
 export const timeSlots = (step: number): ReadonlyArray<IsoTime> => {
@@ -324,10 +405,28 @@ export const timeSlots = (step: number): ReadonlyArray<IsoTime> => {
 // ── Parsing ──────────────────────────────────────────────────────────────────────────────────────
 
 const weekdayWords = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
-const englishMonths = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+const englishMonths = [
+	"jan",
+	"feb",
+	"mar",
+	"apr",
+	"may",
+	"jun",
+	"jul",
+	"aug",
+	"sep",
+	"oct",
+	"nov",
+	"dec",
+]
 
 export const normalize = (text: string) =>
-	text.normalize("NFKC").toLocaleLowerCase().replaceAll(/[‎‏  ]/gu, " ").replaceAll(/\s+/gu, " ").trim()
+	text
+		.normalize("NFKC")
+		.toLocaleLowerCase()
+		.replaceAll(/[‎‏  ]/gu, " ")
+		.replaceAll(/\s+/gu, " ")
+		.trim()
 
 const strip = (word: string) => word.normalize("NFD").replaceAll(/\p{M}/gu, "").replaceAll(".", "")
 
@@ -335,8 +434,11 @@ const strip = (word: string) => word.normalize("NFD").replaceAll(/\p{M}/gu, "").
 export const monthOfWord = (word: string, locale?: string): number | null => {
 	const w = strip(word)
 	if (w.length < 3) return null
-	const names = [...monthNames(locale, "long"), ...monthNames(locale, "short")].map((n) => strip(n.toLocaleLowerCase()))
-	for (let i = 0; i < 24; i++) if (names[i]!.startsWith(w) || w.startsWith(names[i]!)) return (i % 12) + 1
+	const names = [...monthNames(locale, "long"), ...monthNames(locale, "short")].map((n) =>
+		strip(n.toLocaleLowerCase()),
+	)
+	for (let i = 0; i < 24; i++)
+		if (names[i]!.startsWith(w) || w.startsWith(names[i]!)) return (i % 12) + 1
 	const english = englishMonths.findIndex((m) => w.startsWith(m))
 	return english === -1 ? null : english + 1
 }
@@ -344,7 +446,9 @@ export const monthOfWord = (word: string, locale?: string): number | null => {
 const weekdayOfWord = (word: string): number | null => {
 	const w = strip(word)
 	if (w.length < 2) return null
-	const i = weekdayWords.findIndex((d) => w.startsWith(d) || (w.length >= 2 && d.startsWith(w) && w.length >= 3))
+	const i = weekdayWords.findIndex(
+		(d) => w.startsWith(d) || (w.length >= 2 && d.startsWith(w) && w.length >= 3),
+	)
 	return i === -1 ? null : i
 }
 
@@ -365,7 +469,8 @@ export interface ParseContext {
 /** A phrase like "today", "tomorrow", "next fri", "in 3 days", "2 weeks ago", "end of month", "+3d". */
 const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate | null => {
 	if (text === "today" || text === "now" || text === "tod") return today
-	if (text === "tomorrow" || text === "tmr" || text === "tom" || text === "tmrw") return addDays(today, 1)
+	if (text === "tomorrow" || text === "tmr" || text === "tom" || text === "tmrw")
+		return addDays(today, 1)
 	if (text === "yesterday") return addDays(today, -1)
 	if (text === "next week") return addDays(startOfWeek(today, firstDay), 7)
 	if (text === "last week") return addDays(startOfWeek(today, firstDay), -7)
@@ -380,9 +485,22 @@ const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate 
 		m: (n) => addMonths(today, n),
 		y: (n) => addYears(today, n),
 	}
-	const unitOf = (word: string) => (word.startsWith("d") ? "d" : word.startsWith("w") ? "w" : word.startsWith("mo") || word === "m" ? "m" : word.startsWith("y") ? "y" : null)
-	const ahead = /^(?:in )?\+?(\d{1,3}) ?(d|days?|w|wks?|weeks?|m|mos?|months?|y|yrs?|years?)$/u.exec(text)
-	if (ahead !== null && (text.startsWith("in ") || text.startsWith("+") || /^\d+ ?[dwmy]$/u.test(text))) {
+	const unitOf = (word: string) =>
+		word.startsWith("d")
+			? "d"
+			: word.startsWith("w")
+				? "w"
+				: word.startsWith("mo") || word === "m"
+					? "m"
+					: word.startsWith("y")
+						? "y"
+						: null
+	const ahead =
+		/^(?:in )?\+?(\d{1,3}) ?(d|days?|w|wks?|weeks?|m|mos?|months?|y|yrs?|years?)$/u.exec(text)
+	if (
+		ahead !== null &&
+		(text.startsWith("in ") || text.startsWith("+") || /^\d+ ?[dwmy]$/u.test(text))
+	) {
 		const unit = unitOf(ahead[2]!)
 		return unit === null ? null : units[unit]!(Number(ahead[1]))
 	}
@@ -397,7 +515,7 @@ const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate 
 		if (target === null) return null
 		const current = weekdayOf(today)
 		const mode = weekday[1]?.trim()
-		if (mode === "last") return addDays(today, -(((current - target + 7) % 7) || 7))
+		if (mode === "last") return addDays(today, -((current - target + 7) % 7 || 7))
 		// "fri" and "this fri" are the coming one; "next fri" skips a Friday that's still this week
 		const days = (target - current + 7) % 7 || 7
 		if (mode === "next") {
@@ -442,10 +560,18 @@ export const parseDate = (input: string, context: ParseContext = {}): IsoDate | 
 		return isoOf(y, Number(fields.month), Number(fields.day))
 	}
 	// a month name with a day and maybe a year, in either order: "mar 5 2026", "5 march, 2026"
-	const words = text.replaceAll(",", " ").replaceAll(/(\d)(st|nd|rd|th)\b/gu, "$1").split(" ").filter((w) => w !== "" && w !== "of" && w !== "de")
-	const named = words.flatMap((w, i) => (/\d/u.test(w) ? [] : [{ i, month: monthOfWord(w, context.locale) }])).find((m) => m.month !== null)
+	const words = text
+		.replaceAll(",", " ")
+		.replaceAll(/(\d)(st|nd|rd|th)\b/gu, "$1")
+		.split(" ")
+		.filter((w) => w !== "" && w !== "of" && w !== "de")
+	const named = words
+		.flatMap((w, i) => (/\d/u.test(w) ? [] : [{ i, month: monthOfWord(w, context.locale) }]))
+		.find((m) => m.month !== null)
 	if (named !== undefined && named.month !== null) {
-		const numbers = words.filter((w, i) => i !== named.i && /^\d{1,4}\.?$/u.test(w)).map((w) => w.replace(".", ""))
+		const numbers = words
+			.filter((w, i) => i !== named.i && /^\d{1,4}\.?$/u.test(w))
+			.map((w) => w.replace(".", ""))
 		const extra = words.filter((w, i) => i !== named.i && !/^\d{1,4}\.?$/u.test(w))
 		if (extra.some((w) => weekdayOfWord(w) === null)) return null
 		const dayText = numbers.find((n) => n.length <= 2)
@@ -466,7 +592,9 @@ export const parseTime = (input: string): IsoTime | null => {
 	if (text === "") return null
 	if (text === "noon" || text === "midday") return "12:00"
 	if (text === "midnight") return "00:00"
-	const match = /^(\d{1,2})(?:[:.h]?(\d{2}))?(?:h)?(a|am|a\.m\.|p|pm|p\.m\.|vorm|nachm)?\.?$/u.exec(text)
+	const match = /^(\d{1,2})(?:[:.h]?(\d{2}))?(?:h)?(a|am|a\.m\.|p|pm|p\.m\.|vorm|nachm)?\.?$/u.exec(
+		text,
+	)
 	if (match === null) {
 		const packed = /^(\d{3,4})(a|am|p|pm)?$/u.exec(text)
 		if (packed === null) return null
@@ -487,7 +615,10 @@ const withPeriod = (hour: number, minute: number, period: string | undefined): I
  * A day and an optional time from one phrase: "tomorrow 3pm", "next fri at 9:30", "Mar 5 14:00",
  * "2026-03-05T14:00". The time is null when the phrase names only a day.
  */
-export const parseDateTime = (input: string, context: ParseContext = {}): { readonly date: IsoDate; readonly time: IsoTime | null } | null => {
+export const parseDateTime = (
+	input: string,
+	context: ParseContext = {},
+): { readonly date: IsoDate; readonly time: IsoTime | null } | null => {
 	const text = normalize(input)
 	const iso = /^(\d{4}-\d{2}-\d{2})[t ](\d{2}:\d{2})/u.exec(text)
 	if (iso !== null && isIsoDate(iso[1]) && isIsoTime(iso[2])) return { date: iso[1], time: iso[2] }
@@ -499,7 +630,11 @@ export const parseDateTime = (input: string, context: ParseContext = {}): { read
 		if (words.length <= take) continue
 		const time = parseTime(words.slice(-take).join(" "))
 		if (time === null) continue
-		const rest = words.slice(0, -take).filter((w, i, all) => !(w === "at" && i === all.length - 1)).join(" ").replace(/,$/u, "")
+		const rest = words
+			.slice(0, -take)
+			.filter((w, i, all) => !(w === "at" && i === all.length - 1))
+			.join(" ")
+			.replace(/,$/u, "")
 		const date = parseDate(rest, context)
 		if (date !== null) return { date, time }
 	}
@@ -520,7 +655,15 @@ export const parseDateTime = (input: string, context: ParseContext = {}): { read
 
 // ── Ranges ───────────────────────────────────────────────────────────────────────────────────────
 
-export const RangePresetId = /* @__PURE__ */ Schema.Literals(["today", "last-7", "last-30", "this-month", "last-month", "this-quarter", "last-quarter"])
+export const RangePresetId = /* @__PURE__ */ Schema.Literals([
+	"today",
+	"last-7",
+	"last-30",
+	"this-month",
+	"last-month",
+	"this-quarter",
+	"last-quarter",
+])
 export type RangePresetId = typeof RangePresetId.Type
 
 export interface RangePreset {
@@ -538,15 +681,29 @@ export const rangePresets = (today: IsoDate): ReadonlyArray<RangePreset> => {
 		{ id: "last-7", label: "Last 7 days", range: { start: addDays(today, -6), end: today } },
 		{ id: "last-30", label: "Last 30 days", range: { start: addDays(today, -29), end: today } },
 		{ id: "this-month", label: "This month", range: { start: startOfMonth(today), end: today } },
-		{ id: "last-month", label: "Last month", range: { start: lastMonth, end: endOfMonth(lastMonth) } },
-		{ id: "this-quarter", label: "This quarter", range: { start: startOfQuarter(today), end: today } },
-		{ id: "last-quarter", label: "Last quarter", range: { start: lastQuarter, end: endOfQuarter(lastQuarter) } },
+		{
+			id: "last-month",
+			label: "Last month",
+			range: { start: lastMonth, end: endOfMonth(lastMonth) },
+		},
+		{
+			id: "this-quarter",
+			label: "This quarter",
+			range: { start: startOfQuarter(today), end: today },
+		},
+		{
+			id: "last-quarter",
+			label: "Last quarter",
+			range: { start: lastQuarter, end: endOfQuarter(lastQuarter) },
+		},
 	]
 }
 
 /** The preset a range matches, if any. */
 export const presetOf = (range: DateRange | null, today: IsoDate): RangePreset | undefined =>
-	range === null ? undefined : rangePresets(today).find((p) => p.range.start === range.start && p.range.end === range.end)
+	range === null
+		? undefined
+		: rangePresets(today).find((p) => p.range.start === range.start && p.range.end === range.end)
 
 /**
  * The period to compare a range with: the one just before it, as long. Whole months compare with
@@ -556,9 +713,12 @@ export const previousPeriod = (range: DateRange): DateRange => {
 	const start = partsOf(range.start)!
 	if (start.day === 1) {
 		const priorStart = addMonths(range.start, -1)
-		if (range.end === endOfMonth(range.end) && startOfMonth(range.end) === range.start) return { start: priorStart, end: endOfMonth(priorStart) }
-		const months = (partsOf(range.end)!.year - start.year) * 12 + partsOf(range.end)!.month - start.month
-		if (months === 0) return { start: priorStart, end: minDate(addMonths(range.end, -1), endOfMonth(priorStart)) }
+		if (range.end === endOfMonth(range.end) && startOfMonth(range.end) === range.start)
+			return { start: priorStart, end: endOfMonth(priorStart) }
+		const months =
+			(partsOf(range.end)!.year - start.year) * 12 + partsOf(range.end)!.month - start.month
+		if (months === 0)
+			return { start: priorStart, end: minDate(addMonths(range.end, -1), endOfMonth(priorStart)) }
 	}
 	const length = daysBetween(range)
 	return { start: addDays(range.start, -length), end: addDays(range.start, -1) }
@@ -568,8 +728,22 @@ export const previousPeriod = (range: DateRange): DateRange => {
 
 /** Every IANA zone this browser knows, or a short list where it can't say. */
 export const timeZoneIds = (): ReadonlyArray<TimeZoneId> => {
-	const all = (Intl as { supportedValuesOf?: (key: string) => ReadonlyArray<string> }).supportedValuesOf?.("timeZone") ?? []
-	const list = all.length > 0 ? all : ["America/Los_Angeles", "America/New_York", "Europe/London", "Europe/Berlin", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney"]
+	const all =
+		(Intl as { supportedValuesOf?: (key: string) => ReadonlyArray<string> }).supportedValuesOf?.(
+			"timeZone",
+		) ?? []
+	const list =
+		all.length > 0
+			? all
+			: [
+					"America/Los_Angeles",
+					"America/New_York",
+					"Europe/London",
+					"Europe/Berlin",
+					"Asia/Kolkata",
+					"Asia/Tokyo",
+					"Australia/Sydney",
+				]
 	return list.includes("UTC") ? list : [...list, "UTC"]
 }
 
@@ -585,7 +759,10 @@ export const isTimeZone = (zone: string) => {
 
 /** Minutes the zone is ahead of UTC at the instant: 60 for Berlin in winter, -300 for New York. */
 export const zoneOffset = (zone: TimeZoneId, epochMillis: number) => {
-	const name = formatter("en-US", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(epochMillis).find((p) => p.type === "timeZoneName")?.value ?? "GMT"
+	const name =
+		formatter("en-US", { timeZone: zone, timeZoneName: "longOffset" })
+			.formatToParts(epochMillis)
+			.find((p) => p.type === "timeZoneName")?.value ?? "GMT"
 	const m = /GMT([+-−])(\d{1,2})(?::?(\d{2}))?/u.exec(name)
 	if (m === null) return 0
 	return (m[1] === "+" ? 1 : -1) * (Number(m[2]) * 60 + Number(m[3] ?? 0))
@@ -622,18 +799,35 @@ export const zoneCity = (zone: TimeZoneId) => {
 }
 
 /** The zone's long name in the locale at the instant: "Central European Standard Time". */
-export const zoneName = (zone: TimeZoneId, epochMillis: number, locale?: string, style: "long" | "short" | "shortGeneric" | "longGeneric" = "longGeneric") =>
-	formatter(locale, { timeZone: zone, timeZoneName: style }).formatToParts(epochMillis).find((p) => p.type === "timeZoneName")?.value ?? zone
+export const zoneName = (
+	zone: TimeZoneId,
+	epochMillis: number,
+	locale?: string,
+	style: "long" | "short" | "shortGeneric" | "longGeneric" = "longGeneric",
+) =>
+	formatter(locale, { timeZone: zone, timeZoneName: style })
+		.formatToParts(epochMillis)
+		.find((p) => p.type === "timeZoneName")?.value ?? zone
 
 /** Milliseconds since 1970 of an ISO instant, or null. */
 export const instantMillis = (iso: string | null | undefined): number | null => {
 	if (iso === null || iso === undefined) return null
-	const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?(Z|[+-]\d{2}:?\d{2})?$/u.exec(iso)
+	const m =
+		/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?(Z|[+-]\d{2}:?\d{2})?$/u.exec(
+			iso,
+		)
 	if (m === null) return null
 	const day = isoOf(Number(m[1]), Number(m[2]), Number(m[3]))
 	if (day === null) return null
-	const offset = m[8] === undefined || m[8] === "Z" ? 0 : (m[8].startsWith("-") ? -1 : 1) * (Number(m[8].slice(1, 3)) * 60 + Number(m[8].slice(-2)))
-	return utcMillis(day) + ((Number(m[4] ?? 0) * 60 + Number(m[5] ?? 0) - offset) * 60 + Number(m[6] ?? 0)) * 1000 + Number((m[7] ?? "0").padEnd(3, "0"))
+	const offset =
+		m[8] === undefined || m[8] === "Z"
+			? 0
+			: (m[8].startsWith("-") ? -1 : 1) * (Number(m[8].slice(1, 3)) * 60 + Number(m[8].slice(-2)))
+	return (
+		utcMillis(day) +
+		((Number(m[4] ?? 0) * 60 + Number(m[5] ?? 0) - offset) * 60 + Number(m[6] ?? 0)) * 1000 +
+		Number((m[7] ?? "0").padEnd(3, "0"))
+	)
 }
 
 /** The ISO instant, "2026-12-04T08:30:00.000Z". */
@@ -645,7 +839,10 @@ export const isoInstant = (epochMillis: number) => {
 }
 
 /** The wall-clock day and time in `zone` at the instant. */
-export const wallTime = (epochMillis: number, zone: TimeZoneId): { readonly date: IsoDate; readonly time: IsoTime } => {
+export const wallTime = (
+	epochMillis: number,
+	zone: TimeZoneId,
+): { readonly date: IsoDate; readonly time: IsoTime } => {
 	const local = epochMillis + zoneOffset(zone, epochMillis) * 60_000
 	const day = Math.floor(local / 86_400_000)
 	const minutes = Math.floor((local - day * 86_400_000) / 60_000)
@@ -657,14 +854,20 @@ export const wallTime = (epochMillis: number, zone: TimeZoneId): { readonly date
  * night) moves forward by the gap, and a time that happens twice (1:30 on the fall-back night) is
  * the first of the two; `gap` and `repeated` say which happened so the form can tell the person.
  */
-export const zonedInstant = (date: IsoDate, time: IsoTime, zone: TimeZoneId): { readonly epochMillis: number; readonly gap: boolean; readonly repeated: boolean } => {
+export const zonedInstant = (
+	date: IsoDate,
+	time: IsoTime,
+	zone: TimeZoneId,
+): { readonly epochMillis: number; readonly gap: boolean; readonly repeated: boolean } => {
 	const wall = utcMillis(date) + minutesOf(time) * 60_000
 	const before = zoneOffset(zone, wall - 86_400_000 / 2)
 	const after = zoneOffset(zone, wall + 86_400_000 / 2)
-	const candidates = [...new Set([before, after])].map((offset) => wall - offset * 60_000).filter((t) => {
-		const back = wallTime(t, zone)
-		return back.date === date && back.time === time
-	})
+	const candidates = [...new Set([before, after])]
+		.map((offset) => wall - offset * 60_000)
+		.filter((t) => {
+			const back = wallTime(t, zone)
+			return back.date === date && back.time === time
+		})
 	if (candidates.length === 0) {
 		// in the gap: the clocks jumped from `before` to `after`, so the same instant as the earlier offset
 		return { epochMillis: wall - before * 60_000, gap: true, repeated: false }
@@ -693,25 +896,38 @@ export const describeZones = (epochMillis: number, locale?: string): ReadonlyArr
 	const key = `${Math.floor(epochMillis / 3_600_000)}|${locale ?? ""}`
 	const cached = zoneOptions.get(key)
 	if (cached !== undefined) return cached
-	const options = timeZoneIds().map((zone): ZoneOption => {
-		const offset = zoneOffset(zone, epochMillis)
-		return {
-			zone,
-			...zoneCity(zone),
-			offset,
-			offsetLabel: formatOffset(offset),
-			name: zoneName(zone, epochMillis, locale),
-			abbreviation: zoneName(zone, epochMillis, "en-US", "short"),
-		}
-	}).sort((a, b) => a.offset - b.offset || a.city.localeCompare(b.city))
+	const options = timeZoneIds()
+		.map((zone): ZoneOption => {
+			const offset = zoneOffset(zone, epochMillis)
+			return {
+				zone,
+				...zoneCity(zone),
+				offset,
+				offsetLabel: formatOffset(offset),
+				name: zoneName(zone, epochMillis, locale),
+				abbreviation: zoneName(zone, epochMillis, "en-US", "short"),
+			}
+		})
+		.sort((a, b) => a.offset - b.offset || a.city.localeCompare(b.city))
 	zoneOptions.set(key, options)
 	return options
 }
 
 /** One zone's description at the instant. */
-export const describeZone = (zone: TimeZoneId, epochMillis: number, locale?: string): ZoneOption => {
+export const describeZone = (
+	zone: TimeZoneId,
+	epochMillis: number,
+	locale?: string,
+): ZoneOption => {
 	const offset = zoneOffset(zone, epochMillis)
-	return { zone, ...zoneCity(zone), offset, offsetLabel: formatOffset(offset), name: zoneName(zone, epochMillis, locale), abbreviation: zoneName(zone, epochMillis, "en-US", "short") }
+	return {
+		zone,
+		...zoneCity(zone),
+		offset,
+		offsetLabel: formatOffset(offset),
+		name: zoneName(zone, epochMillis, locale),
+		abbreviation: zoneName(zone, epochMillis, "en-US", "short"),
+	}
 }
 
 /**
@@ -719,7 +935,10 @@ export const describeZone = (zone: TimeZoneId, epochMillis: number, locale?: str
  * ("pacific"), an abbreviation ("CET", "PST") or an offset ("+5:30", "utc-3", "gmt+1"). Closer
  * matches first: a city that starts with the text, then a word that does, then the rest.
  */
-export const searchZones = (options: ReadonlyArray<ZoneOption>, query: string): ReadonlyArray<ZoneOption> => {
+export const searchZones = (
+	options: ReadonlyArray<ZoneOption>,
+	query: string,
+): ReadonlyArray<ZoneOption> => {
 	const q = strip(normalize(query)).replaceAll("_", " ")
 	if (q === "") return options
 	const offset = /^(?:utc|gmt)?\s?([+\-−])\s?(\d{1,2})(?::?(\d{2}))?$/u.exec(q)
@@ -730,7 +949,13 @@ export const searchZones = (options: ReadonlyArray<ZoneOption>, query: string): 
 	if (q === "utc" || q === "gmt") return options.filter((o) => o.offset === 0)
 	const scored = options.flatMap((o) => {
 		const city = strip(o.city.toLocaleLowerCase())
-		const fields = [city, strip(o.region.toLocaleLowerCase()), strip(o.name.toLocaleLowerCase()), o.abbreviation.toLocaleLowerCase(), o.zone.toLocaleLowerCase().replaceAll("_", " ")]
+		const fields = [
+			city,
+			strip(o.region.toLocaleLowerCase()),
+			strip(o.name.toLocaleLowerCase()),
+			o.abbreviation.toLocaleLowerCase(),
+			o.zone.toLocaleLowerCase().replaceAll("_", " "),
+		]
 		const score = city.startsWith(q)
 			? 0
 			: o.abbreviation.toLocaleLowerCase() === q
@@ -746,16 +971,21 @@ export const searchZones = (options: ReadonlyArray<ZoneOption>, query: string): 
 }
 
 /** The days of `month` in weeks starting on `first`, with null before the 1st and after the last. */
-export const weeksOf = (month: IsoDate, first: number): ReadonlyArray<ReadonlyArray<IsoDate | null>> => {
+export const weeksOf = (
+	month: IsoDate,
+	first: number,
+): ReadonlyArray<ReadonlyArray<IsoDate | null>> => {
 	const { year, month: m } = partsOf(month)!
 	const start = startOfWeek(month, first)
 	const last = addDays(month, daysInMonth(year, m) - 1)
 	const weeks: Array<Array<IsoDate | null>> = []
 	for (let day = start; day <= last; day = addDays(day, 7)) {
-		weeks.push(Array.from({ length: 7 }, (_, i) => {
-			const d = addDays(day, i)
-			return d < month || d > last ? null : d
-		}))
+		weeks.push(
+			Array.from({ length: 7 }, (_, i) => {
+				const d = addDays(day, i)
+				return d < month || d > last ? null : d
+			}),
+		)
 	}
 	return weeks
 }

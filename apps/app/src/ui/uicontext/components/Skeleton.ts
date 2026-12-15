@@ -17,8 +17,15 @@ import { localeSource } from "./Locale.ts"
 // line of skeleton and a line of text take the same height. One sweep of light runs across every
 // shape; with reduced motion the shapes breathe in place instead.
 
-const sweep = stylex.keyframes({ from: { transform: "translateX(-100%)" }, to: { transform: "translateX(100%)" } })
-const breathe = stylex.keyframes({ "0%": { opacity: 1 }, "50%": { opacity: 0.5 }, "100%": { opacity: 1 } })
+const sweep = stylex.keyframes({
+	from: { transform: "translateX(-100%)" },
+	to: { transform: "translateX(100%)" },
+})
+const breathe = stylex.keyframes({
+	"0%": { opacity: 1 },
+	"50%": { opacity: 0.5 },
+	"100%": { opacity: 1 },
+})
 const appear = stylex.keyframes({ from: { opacity: 0 } })
 
 const shine = `light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.06))`
@@ -41,7 +48,12 @@ const styles = stylex.create({
 	rect: { inlineSize: "100%", blockSize: 96, borderRadius: corner.control },
 	circle: { inlineSize: 32, blockSize: 32, borderRadius: corner.pill },
 	// a bar where the letters sit, centred in a line box of the same font size and line height
-	text: { inlineSize: "100%", blockSize: "0.72em", marginBlock: "calc((1lh - 0.72em) / 2)", borderRadius: corner.tag },
+	text: {
+		inlineSize: "100%",
+		blockSize: "0.72em",
+		marginBlock: "calc((1lh - 0.72em) / 2)",
+		borderRadius: corner.tag,
+	},
 	xs: { fontSize: font.xs, lineHeight: leading.label },
 	sm: { fontSize: font.sm, lineHeight: leading.label },
 	base: { fontSize: font.base, lineHeight: leading.body },
@@ -101,14 +113,29 @@ export interface SkeletonOptions {
 
 /** One placeholder shape. Put shapes in a `SkeletonGroup`, which tells assistive technology what's loading. */
 export const Skeleton = <M>(h: Html.H<M>, options: SkeletonOptions = {}) => {
-	const shape = options.shape ?? (options.text !== undefined || options.lines !== undefined ? "text" : "rect")
-	if (shape !== "text") return h.span.attrs({ "aria-hidden": "true", ...sx(styles.shape, band, styles[shape], options.style) })
+	const shape =
+		options.shape ?? (options.text !== undefined || options.lines !== undefined ? "text" : "rect")
+	if (shape !== "text")
+		return h.span.attrs({
+			"aria-hidden": "true",
+			...sx(styles.shape, band, styles[shape], options.style),
+		})
 	const size = styles[options.text ?? "base"]
 	const lines = Math.max(1, Math.floor(options.lines ?? 1))
-	if (lines === 1) return h.span.attrs({ "aria-hidden": "true", ...sx(styles.shape, band, size, styles.text, options.style) })
-	return h.span.attrs({ "aria-hidden": "true", ...sx(styles.lines, size, options.style) }).children(
-		Array.from({ length: lines }, (_, i) => h.span.key(String(i)).attrs(sx(styles.shape, band, styles.text, i === lines - 1 && styles.last))),
-	)
+	if (lines === 1)
+		return h.span.attrs({
+			"aria-hidden": "true",
+			...sx(styles.shape, band, size, styles.text, options.style),
+		})
+	return h.span
+		.attrs({ "aria-hidden": "true", ...sx(styles.lines, size, options.style) })
+		.children(
+			Array.from({ length: lines }, (_, i) =>
+				h.span
+					.key(String(i))
+					.attrs(sx(styles.shape, band, styles.text, i === lines - 1 && styles.last)),
+			),
+		)
 }
 
 export interface SkeletonGroupOptions {
@@ -128,12 +155,21 @@ export interface SkeletonGroupOptions {
  * stops a flash. Add the shapes with `.children(...)`, laid out as the real content will be.
  */
 export const SkeletonGroup = <M>(h: Html.H<M>, options: SkeletonGroupOptions) =>
-	h.div.attrs({ role: "status", "aria-busy": "true", ...sx(styles.block, options.delay !== false && styles.delayed, options.style) }).forward((group) =>
-		group.children(h.span.attrs(sx(visuallyHidden)).children(options.label)),
-	)
+	h.div
+		.attrs({
+			role: "status",
+			"aria-busy": "true",
+			...sx(styles.block, options.delay !== false && styles.delayed, options.style),
+		})
+		.forward((group) => group.children(h.span.attrs(sx(visuallyHidden)).children(options.label)))
 
 const list = stylex.create({
-	row: { display: "flex", alignItems: "center", gap: space.lg, blockSize: `calc(${density.row} - 4px)` },
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.lg,
+		blockSize: `calc(${density.row} - 4px)`,
+	},
 	dot: { inlineSize: 16, blockSize: 16 },
 	// a share of the row that gives way beside the mark, so the row never runs past its box
 	rowText: { flexShrink: 1, minInlineSize: 0 },
@@ -168,17 +204,26 @@ export interface SkeletonListOptions {
 export const SkeletonList = <M>(h: Html.H<M>, options: SkeletonListOptions) => {
 	const count = Math.max(1, Math.floor(options.count ?? 3))
 	const shape = options.shape ?? "text"
-	return SkeletonGroup(h, options.style === undefined ? { label: options.label } : { label: options.label, style: options.style }).children(
+	return SkeletonGroup(
+		h,
+		options.style === undefined
+			? { label: options.label }
+			: { label: options.label, style: options.style },
+	).children(
 		shape === "block"
 			? Skeleton(h, { style: list.block })
 			: Array.from({ length: count }, (_, i) =>
 					shape === "rows"
-						? h.div.key(String(i)).attrs(sx(list.row)).children(
-								Skeleton(h, { shape: "circle", style: list.dot }),
-								Skeleton(h, { text: "sm", style: [widths[i % widths.length], list.rowText] }),
-							)
-						: h.div.key(String(i)).children(Skeleton(h, { text: "sm", style: widths[i % widths.length] })),
+						? h.div
+								.key(String(i))
+								.attrs(sx(list.row))
+								.children(
+									Skeleton(h, { shape: "circle", style: list.dot }),
+									Skeleton(h, { text: "sm", style: [widths[i % widths.length], list.rowText] }),
+								)
+						: h.div
+								.key(String(i))
+								.children(Skeleton(h, { text: "sm", style: widths[i % widths.length] })),
 				),
 	)
 }
-

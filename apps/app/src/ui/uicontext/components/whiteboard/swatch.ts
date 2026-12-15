@@ -28,10 +28,13 @@ export const swatchStyles = stylex.create({
 		borderRadius: corner.tag,
 		boxShadow: `0 0 0 2px transparent, 0 0 0 4px transparent, inset 0 0 0 ${stroke.hairline} ${color.line}`,
 	},
-	chipOn: { boxShadow: `0 0 0 2px ${color.overlay}, 0 0 0 4px ${color.accent}, inset 0 0 0 ${stroke.hairline} ${color.line}` },
+	chipOn: {
+		boxShadow: `0 0 0 2px ${color.overlay}, 0 0 0 4px ${color.accent}, inset 0 0 0 ${stroke.hairline} ${color.line}`,
+	},
 	// content color: the no-color swatch: a red slash on white, as a drawing would show it
 	clear: {
-		backgroundImage: "linear-gradient(135deg, transparent 45%, #E03131 45%, #E03131 55%, transparent 55%)",
+		backgroundImage:
+			"linear-gradient(135deg, transparent 45%, #E03131 45%, #E03131 55%, transparent 55%)",
 		backgroundColor: "#FFFFFF",
 	},
 })
@@ -39,4 +42,5 @@ export const swatchStyles = stylex.create({
 const dyn = stylex.create({ fill: (backgroundColor: string) => ({ backgroundColor }) })
 
 /** A chip's color, as the board shows it in this theme; the slash for none. */
-export const swatchFill = (value: string | null) => (value === null ? swatchStyles.clear : dyn.fill(boardCss(value)))
+export const swatchFill = (value: string | null) =>
+	value === null ? swatchStyles.clear : dyn.fill(boardCss(value))

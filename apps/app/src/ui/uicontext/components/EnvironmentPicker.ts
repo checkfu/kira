@@ -4,7 +4,13 @@ import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
 import { labels } from "./Locale.ts"
 import { environmentPickerLabels } from "./locale/en/environmentPicker.ts"
-import { environmentEntries, environmentLabel, environmentPicked, NEW_ENVIRONMENT, FIND_FROM } from "./EnvironmentPicker.core.ts"
+import {
+	environmentEntries,
+	environmentLabel,
+	environmentPicked,
+	NEW_ENVIRONMENT,
+	FIND_FROM,
+} from "./EnvironmentPicker.core.ts"
 
 const { t } = labels(environmentPickerLabels)
 
@@ -37,7 +43,8 @@ export interface EnvironmentPickerOptions<M> {
 }
 
 export const EnvironmentPicker = <M>(h: Html.H<M>, o: EnvironmentPickerOptions<M>) => {
-	const say = (key: Parameters<typeof t>[1], vars?: Readonly<Record<string, string>>) => t(h, key, vars)
+	const say = (key: Parameters<typeof t>[1], vars?: Readonly<Record<string, string>>) =>
+		t(h, key, vars)
 	return Menu(h, {
 		...(o.key === undefined ? {} : { key: o.key }),
 		props: {
@@ -48,10 +55,25 @@ export const EnvironmentPicker = <M>(h: Html.H<M>, o: EnvironmentPickerOptions<M
 			// one choice among them: taking it shuts the list
 			closeOnPick: true,
 			...(o.disabled === true ? { disabled: true } : {}),
-			entries: environmentEntries({ environments: o.environments, devices: o.devices, value: o.value, allowNone: o.allowNone, canCreate: o.onCreate !== undefined, showWhere: o.showWhere }, say),
+			entries: environmentEntries(
+				{
+					environments: o.environments,
+					devices: o.devices,
+					value: o.value,
+					allowNone: o.allowNone,
+					canCreate: o.onCreate !== undefined,
+					showWhere: o.showWhere,
+				},
+				say,
+			),
 			// a long list is found by typing
 			...(o.environments.length >= FIND_FROM
-				? { search: { placeholder: t(h, "environmentPicker.find"), empty: t(h, "environmentPicker.noMatch") } }
+				? {
+						search: {
+							placeholder: t(h, "environmentPicker.find"),
+							empty: t(h, "environmentPicker.noMatch"),
+						},
+					}
 				: {}),
 		},
 		onEmit: only({

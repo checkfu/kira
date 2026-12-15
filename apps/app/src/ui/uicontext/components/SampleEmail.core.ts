@@ -32,10 +32,17 @@ export const SampleEmailModel = /* @__PURE__ */ Schema.Struct({
 	start: Schema.Number,
 	end: Schema.Number,
 	/** a line opened to mark (phones): where it sits */
-	line: Schema.NullOr(Schema.Struct({ part: SampleEmailPart, start: Schema.Number, end: Schema.Number })),
+	line: Schema.NullOr(
+		Schema.Struct({ part: SampleEmailPart, start: Schema.Number, end: Schema.Number }),
+	),
 	/** the open line's value as typed */
 	value: Schema.String,
-	problem: Schema.NullOr(Schema.Struct({ key: Schema.Literals(["selectFirst", "nameIt", "everyEmail", "taken", "repeats", "fromLine"]), name: Schema.String })),
+	problem: Schema.NullOr(
+		Schema.Struct({
+			key: Schema.Literals(["selectFirst", "nameIt", "everyEmail", "taken", "repeats", "fromLine"]),
+			name: Schema.String,
+		}),
+	),
 })
 export type SampleEmailModel = typeof SampleEmailModel.Type
 
@@ -56,19 +63,32 @@ export type SampleEmailMessage = typeof SampleEmailMessage.Type
 
 export const SampleEmailEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** mark `value`, found from `start` to `end` of the part, as the field `label` */
-	RequestedMark: { label: Schema.String, part: SampleEmailPart, start: Schema.Number, end: Schema.Number, value: Schema.String },
+	RequestedMark: {
+		label: Schema.String,
+		part: SampleEmailPart,
+		start: Schema.Number,
+		end: Schema.Number,
+		value: Schema.String,
+	},
 })
 
-export const textOf = (p: Pick<SampleEmailProps, "subject" | "body">, part: SampleEmailPart) => (part === "subject" ? p.subject : p.body).replaceAll("\r\n", "\n")
+export const textOf = (p: Pick<SampleEmailProps, "subject" | "body">, part: SampleEmailPart) =>
+	(part === "subject" ? p.subject : p.body).replaceAll("\r\n", "\n")
 
 /** The selection's text, trimmed; "" when nothing is selected. */
-export const selectedOf = (p: SampleEmailProps, m: Pick<SampleEmailModel, "part" | "start" | "end">) =>
-	m.part === null ? "" : textOf(p, m.part).slice(m.start, m.end).trim()
+export const selectedOf = (
+	p: SampleEmailProps,
+	m: Pick<SampleEmailModel, "part" | "start" | "end">,
+) => (m.part === null ? "" : textOf(p, m.part).slice(m.start, m.end).trim())
 
 /** "Label: value" lines to mark at a tap, each saying whether a field reads it already. */
 export const labelledOf = (p: SampleEmailProps) =>
 	(["subject", "body"] as const).flatMap((part) =>
-		labelledValues(textOf(p, part)).map((v) => ({ ...v, part, marked: p.marked.some((m) => m.value === v.value || pullName(m.label) === pullName(v.label)) })),
+		labelledValues(textOf(p, part)).map((v) => ({
+			...v,
+			part,
+			marked: p.marked.some((m) => m.value === v.value || pullName(m.label) === pullName(v.label)),
+		})),
 	)
 
 /** The lines of a part with where each starts, blank ones left out. */
@@ -85,9 +105,16 @@ export const linesOf = (p: SampleEmailProps, part: SampleEmailPart) => {
 export type MarkProblem = NonNullable<SampleEmailModel["problem"]>
 
 /** Why marking can't happen as asked, or undefined; a view words it (`sampleEmail.<key>`). */
-export const markProblem = (p: SampleEmailProps, label: string, part: SampleEmailPart | null, start: number, end: number): MarkProblem | undefined => {
+export const markProblem = (
+	p: SampleEmailProps,
+	label: string,
+	part: SampleEmailPart | null,
+	start: number,
+	end: number,
+): MarkProblem | undefined => {
 	const name = pullName(label)
-	if (part === null || textOf(p, part).slice(start, end).trim() === "") return { key: "selectFirst", name }
+	if (part === null || textOf(p, part).slice(start, end).trim() === "")
+		return { key: "selectFirst", name }
 	if (name === "") return { key: "nameIt", name }
 	if ((EMAIL_FIELDS as ReadonlyArray<string>).includes(name)) return { key: "everyEmail", name }
 	if (p.marked.some((m) => pullName(m.label) === name)) return { key: "taken", name: label.trim() }
@@ -108,7 +135,16 @@ const SampleEmailDefinition = /* @__PURE__ */ Component.define({
 	reads: { locale: localeSource, theme: themeSource },
 })
 
-const cleared = { name: "", named: false, part: null, start: 0, end: 0, line: null, value: "", problem: null } as const
+const cleared = {
+	name: "",
+	named: false,
+	part: null,
+	start: 0,
+	end: 0,
+	line: null,
+	value: "",
+	problem: null,
+} as const
 
 export const SampleEmailLogic = /* @__PURE__ */ SampleEmailDefinition.logic({
 	init: () => cleared,
@@ -119,14 +155,24 @@ export const SampleEmailLogic = /* @__PURE__ */ SampleEmailDefinition.logic({
 			const problem = markProblem(p, label, part, start, end)
 			if (problem !== undefined || part === null) return $.evolve({ problem: problem ?? null })
 			const value = textOf(p, part).slice(start, end).trim()
-			return $.evolve(cleared).emit(SampleEmailEvents.RequestedMark({ label: label.trim(), part, start, end, value }))
+			return $.evolve(cleared).emit(
+				SampleEmailEvents.RequestedMark({ label: label.trim(), part, start, end, value }),
+			)
 		}
 		return SampleEmailMessage.match(message, {
-			TypedName: ({ value }) => $.evolve({ name: value, named: value.trim() !== "", problem: null }),
+			TypedName: ({ value }) =>
+				$.evolve({ name: value, named: value.trim() !== "", problem: null }),
 			Selected: ({ part, start, end }) => {
-				if (end <= start) return part === $.model.part ? $.evolve({ part: null, start: 0, end: 0 }) : $.model
+				if (end <= start)
+					return part === $.model.part ? $.evolve({ part: null, start: 0, end: 0 }) : $.model
 				const label = $.model.named ? undefined : labelAt(p, part, start, end)
-				return $.evolve({ part, start, end, problem: null, ...(label === undefined ? {} : { name: label }) })
+				return $.evolve({
+					part,
+					start,
+					end,
+					problem: null,
+					...(label === undefined ? {} : { name: label }),
+				})
 			},
 			ClickedMark: () =>
 				$.model.line !== null && $.model.end <= $.model.start && $.model.value.trim() !== ""
@@ -141,8 +187,14 @@ export const SampleEmailLogic = /* @__PURE__ */ SampleEmailDefinition.logic({
 				// a labelled line offers its value; another line, all of it
 				const v = labelledValues(textOf(p, part)).find((x) => x.start >= start && x.end <= end)
 				return $.evolve({
-					line: { part, start, end }, part, start: v?.start ?? start, end: v?.end ?? end, problem: null,
-					value: textOf(p, part).slice(v?.start ?? start, v?.end ?? end).trim(),
+					line: { part, start, end },
+					part,
+					start: v?.start ?? start,
+					end: v?.end ?? end,
+					problem: null,
+					value: textOf(p, part)
+						.slice(v?.start ?? start, v?.end ?? end)
+						.trim(),
 					...($.model.named ? {} : { name: v?.label ?? "" }),
 				})
 			},
@@ -154,7 +206,13 @@ export const SampleEmailLogic = /* @__PURE__ */ SampleEmailDefinition.logic({
 				const at = wanted === "" ? -1 : text.indexOf(wanted)
 				return at < 0
 					? $.evolve({ value, part: line.part, start: line.start, end: line.start, problem: null })
-					: $.evolve({ value, part: line.part, start: line.start + at, end: line.start + at + wanted.length, problem: null })
+					: $.evolve({
+							value,
+							part: line.part,
+							start: line.start + at,
+							end: line.start + at + wanted.length,
+							problem: null,
+						})
 			},
 			ClosedLine: () => $.evolve(cleared),
 		})

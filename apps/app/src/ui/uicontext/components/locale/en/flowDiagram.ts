@@ -31,7 +31,8 @@ export const flowDiagramLabels = {
 	"flowDiagram.openIt": "Open it",
 	"flowDiagram.openNext": "Open next",
 	"flowDiagram.path": "+ Path",
-	"flowDiagram.pickedUpNamePosition": "Picked up {name}, position {position} of {count}. Use the arrow keys to move it, press the handle again to drop, Escape to cancel.",
+	"flowDiagram.pickedUpNamePosition":
+		"Picked up {name}, position {position} of {count}. Use the arrow keys to move it, press the handle again to drop, Escape to cancel.",
 	"flowDiagram.showLengthPathsFormatcount": "Show {length} paths, {formatCount}",
 	"flowDiagram.showTheLoopS": "Show the loop’s {formatCount}",
 	"flowDiagram.steps": "Steps",

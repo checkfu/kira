@@ -21,7 +21,11 @@ import { color, corner, font, space, family } from "../tokens.stylex.ts"
 // says so in the page.
 
 /** A URL on this page's origin: on https, `sameOrigin("/api", "ws")` is `wss://<host>/api`. */
-export const sameOrigin = (path: string, protocol: "http" | "ws" = "http", origin: string = globalThis.location.origin) => {
+export const sameOrigin = (
+	path: string,
+	protocol: "http" | "ws" = "http",
+	origin: string = globalThis.location.origin,
+) => {
 	const url = new URL(path, origin)
 	if (protocol === "ws") url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
 	return url.href
@@ -43,8 +47,12 @@ export const connection = <A, E, R>(
 ): Layer.Layer<A, E, Exclude<R, Socket.WebSocketConstructor>> =>
 	Layer.suspend(() => {
 		const protocol = options.protocol ?? "http"
-		const client = make(sameOrigin(options.path ?? "/api", protocol, options.origin ?? globalThis.location.origin))
-		return protocol === "ws" ? client.pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal)) : client
+		const client = make(
+			sameOrigin(options.path ?? "/api", protocol, options.origin ?? globalThis.location.origin),
+		)
+		return protocol === "ws"
+			? client.pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
+			: client
 	}) as Layer.Layer<A, E, Exclude<R, Socket.WebSocketConstructor>>
 
 /** Whether the browser can reach the network. */
@@ -84,4 +92,7 @@ export const ConnectionNotice = <M>(
 	h: Html.H<M>,
 	status: ConnectionStatus,
 	words = "You're offline. Changes will be sent when you reconnect.",
-) => (h.div.attrs({ role: "status", ...sx(liveRegion.quiet, styles.notice) }).children(status === "offline" ? words : null))
+) =>
+	h.div
+		.attrs({ role: "status", ...sx(liveRegion.quiet, styles.notice) })
+		.children(status === "offline" ? words : null)

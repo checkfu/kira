@@ -1,7 +1,8 @@
 import { Mount } from "effect/ui"
 import { Effect, Stream } from "effect"
 
-const focusable = "button:not([aria-disabled=true]), select, input, a[href], [tabindex]:not([tabindex='-1'])"
+const focusable =
+	"button:not([aria-disabled=true]), select, input, a[href], [tabindex]:not([tabindex='-1'])"
 
 /**
  * Keeps focus in a list when the row that had it goes away (an invitation revoked, a member
@@ -21,7 +22,8 @@ export const KeepFocus = /* @__PURE__ */ Mount.makeStream("KeepFocus", {}, (node
 				}
 				const observer = new MutationObserver(() => {
 					const active = document.activeElement
-					if (last === -1 || (active !== null && active !== document.body && active.isConnected)) return
+					if (last === -1 || (active !== null && active !== document.body && active.isConnected))
+						return
 					const now = rows()
 					const row = now[Math.min(last, now.length - 1)]
 					const target = row?.querySelector<HTMLElement>(focusable) ?? row

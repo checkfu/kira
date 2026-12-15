@@ -28,7 +28,13 @@ const runOf = (text: string, at: number, char: string, step: 1 | -1) => {
  * Whether the words between `start` and `end` are marked with `char` delimiters: for bold two of
  * them on each side (`**`, or `***` with italic too), for italic one (`*`, or `***` with bold too).
  */
-const markedBy = (text: string, start: number, end: number, char: string, mark: "bold" | "italic") => {
+const markedBy = (
+	text: string,
+	start: number,
+	end: number,
+	char: string,
+	mark: "bold" | "italic",
+) => {
 	const before = runOf(text, start, char, -1)
 	const after = runOf(text, end, char, 1)
 	return mark === "bold" ? before >= 2 && after >= 2 : before % 2 === 1 && after % 2 === 1
@@ -61,7 +67,8 @@ const pairsIn = (line: string, char: string, mark: "bold" | "italic") => {
 		}
 		const length = runOf(line, at, char, 1)
 		const inWords = char === "_" && inWord(line[at - 1]) && inWord(line[at + length])
-		const bullet = char === "*" && length === 1 && line.slice(0, at).trim() === "" && line[at + 1] === " "
+		const bullet =
+			char === "*" && length === 1 && line.slice(0, at).trim() === "" && line[at + 1] === " "
 		if (runIsMark(length, mark) && !inWords && !bullet) {
 			if (open === null) {
 				open = { at, length }
@@ -229,7 +236,11 @@ export const wrapped = (text: string, start: number, end: number, mark: FieldMar
 	if (mark === "link") {
 		const address = ADDRESS.exec(after)
 		if (text[s - 1] === "[" && address !== null) {
-			return { text: `${text.slice(0, s - 1)}${inner}${after.slice(address[0].length)}`, start: s - 1, end: e - 1 }
+			return {
+				text: `${text.slice(0, s - 1)}${inner}${after.slice(address[0].length)}`,
+				start: s - 1,
+				end: e - 1,
+			}
 		}
 		const whole = WHOLE_LINK.exec(inner)
 		if (whole !== null) {
@@ -247,10 +258,19 @@ export const wrapped = (text: string, start: number, end: number, mark: FieldMar
 	const width = mark === "bold" ? 2 : 1
 	for (const char of ["*", "_"]) {
 		if (s !== e && markedBy(text, s, e, char, mark)) {
-			return { text: `${text.slice(0, s - width)}${inner}${text.slice(e + width)}`, start: s - width, end: e - width }
+			return {
+				text: `${text.slice(0, s - width)}${inner}${text.slice(e + width)}`,
+				start: s - width,
+				end: e - width,
+			}
 		}
 		const opens = char.repeat(width)
-		if (inner.length > 2 * width && inner.startsWith(opens) && inner.endsWith(opens) && markedBy(inner, width, inner.length - width, char, mark)) {
+		if (
+			inner.length > 2 * width &&
+			inner.startsWith(opens) &&
+			inner.endsWith(opens) &&
+			markedBy(inner, width, inner.length - width, char, mark)
+		) {
 			const words = inner.slice(width, -width)
 			return { text: `${before}${words}${after}`, start: s, end: s + words.length }
 		}

@@ -29,9 +29,21 @@ const BLACK = "#1E1E1E"
 
 /** The grid's order, five across: no color first, then the plain ones, then round the wheel. */
 const GRID: ReadonlyArray<"Transparent" | "White" | "Black" | Hue> = [
-	"Transparent", "White", "Gray", "Black", "Bronze",
-	"Cyan", "Blue", "Violet", "Grape", "Pink",
-	"Green", "Teal", "Yellow", "Orange", "Red",
+	"Transparent",
+	"White",
+	"Gray",
+	"Black",
+	"Bronze",
+	"Cyan",
+	"Blue",
+	"Violet",
+	"Grape",
+	"Pink",
+	"Green",
+	"Teal",
+	"Yellow",
+	"Orange",
+	"Red",
 ]
 
 /** The shade a hue starts at: the darkest for a line, a pastel for what words sit on. */
@@ -43,20 +55,38 @@ export interface PaletteColor {
 	readonly color: string | null
 }
 
-const pick = (hue: Hue, shade: 1 | 4): { readonly name: string; readonly color: string } => ({ name: hue, color: HUES[hue][shade] })
+const pick = (hue: Hue, shade: 1 | 4): { readonly name: string; readonly color: string } => ({
+	name: hue,
+	color: HUES[hue][shade],
+})
 
 /** The colors each row offers first. */
 export const QUICK_PICKS = {
-	stroke: [{ name: "Black", color: BLACK }, pick("Red", 4), pick("Green", 4), pick("Blue", 4), pick("Yellow", 4)],
-	background: [{ name: "Transparent", color: null }, pick("Red", 1), pick("Green", 1), pick("Blue", 1), pick("Yellow", 1)],
+	stroke: [
+		{ name: "Black", color: BLACK },
+		pick("Red", 4),
+		pick("Green", 4),
+		pick("Blue", 4),
+		pick("Yellow", 4),
+	],
+	background: [
+		{ name: "Transparent", color: null },
+		pick("Red", 1),
+		pick("Green", 1),
+		pick("Blue", 1),
+		pick("Yellow", 1),
+	],
 	note: [pick("Yellow", 1), pick("Green", 1), pick("Blue", 1), pick("Pink", 1), pick("Orange", 1)],
 } as const satisfies Readonly<Record<PaletteSlot, ReadonlyArray<PaletteColor>>>
 
 /** Whether two colors are the same, however their hex is written; null is no color. */
-export const sameColor = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").toUpperCase() === (b ?? "").toUpperCase()
+export const sameColor = (a: string | null | undefined, b: string | null | undefined) =>
+	(a ?? "").toUpperCase() === (b ?? "").toUpperCase()
 
 /** The hue a color is a shade of, and which; null for one outside the hues. */
-export const shadeOf = (color: string | null): { readonly hue: Hue; readonly shade: number } | null => {
+export const shadeOf = (
+	color: string | null,
+): { readonly hue: Hue; readonly shade: number } | null => {
 	if (color === null) return null
 	for (const hue of Object.keys(HUES) as ReadonlyArray<Hue>) {
 		const shade = HUES[hue].findIndex((each) => sameColor(each, color))
@@ -72,38 +102,58 @@ export const shadeOf = (color: string | null): { readonly hue: Hue; readonly sha
 export const gridFor = (slot: PaletteSlot): ReadonlyArray<PaletteColor> =>
 	GRID.flatMap((name): ReadonlyArray<PaletteColor> => {
 		switch (name) {
-			case "Transparent": return slot === "background" ? [{ name, color: null }] : []
-			case "White": return [{ name, color: WHITE }]
-			case "Black": return [{ name, color: BLACK }]
-			default: return [pick(name, FIRST_SHADE[slot])]
+			case "Transparent":
+				return slot === "background" ? [{ name, color: null }] : []
+			case "White":
+				return [{ name, color: WHITE }]
+			case "Black":
+				return [{ name, color: BLACK }]
+			default:
+				return [pick(name, FIRST_SHADE[slot])]
 		}
 	})
 
 /** The five shades of the hue a color is of; none for a color outside the hues. */
-export const shadesOf = (color: string | null): ReadonlyArray<{ readonly name: string; readonly color: string }> => {
+export const shadesOf = (
+	color: string | null,
+): ReadonlyArray<{ readonly name: string; readonly color: string }> => {
 	const at = shadeOf(color)
-	return at === null ? [] : HUES[at.hue].map((shade, n) => ({ name: `${at.hue}, shade ${n + 1}`, color: shade }))
+	return at === null
+		? []
+		: HUES[at.hue].map((shade, n) => ({ name: `${at.hue}, shade ${n + 1}`, color: shade }))
 }
 
-const inPalette = (color: string) => sameColor(color, WHITE) || sameColor(color, BLACK) || shadeOf(color) !== null
+const inPalette = (color: string) =>
+	sameColor(color, WHITE) || sameColor(color, BLACK) || shadeOf(color) !== null
 
 /** The color a shape wears in a slot, if it has one there. */
 const worn = (shape: Shape, slot: PaletteSlot): string | undefined => {
 	switch (slot) {
-		case "note": return shape.kind === "sticky" ? shape.fills?.[0]?.color : undefined
-		case "background": return shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" ? shape.fills?.[0]?.color : undefined
-		case "stroke": return shape.kind === "text" ? shape.fills?.[0]?.color : shape.strokes?.[0]?.color
+		case "note":
+			return shape.kind === "sticky" ? shape.fills?.[0]?.color : undefined
+		case "background":
+			return shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond"
+				? shape.fills?.[0]?.color
+				: undefined
+		case "stroke":
+			return shape.kind === "text" ? shape.fills?.[0]?.color : shape.strokes?.[0]?.color
 	}
 }
 
 /** The colors outside the palette most worn on the board in a slot, the most worn first: five at most. */
-export const customColors = (shapes: ReadonlyArray<Shape>, slot: PaletteSlot): ReadonlyArray<string> => {
+export const customColors = (
+	shapes: ReadonlyArray<Shape>,
+	slot: PaletteSlot,
+): ReadonlyArray<string> => {
 	const counts = new Map<string, number>()
 	for (const shape of shapes) {
 		const color = worn(shape, slot)?.toUpperCase()
 		if (color !== undefined && !inPalette(color)) counts.set(color, (counts.get(color) ?? 0) + 1)
 	}
-	return [...counts].toSorted((a, b) => b[1] - a[1]).slice(0, 5).map(([color]) => color)
+	return [...counts]
+		.toSorted((a, b) => b[1] - a[1])
+		.slice(0, 5)
+		.map(([color]) => color)
 }
 
 /** The keys that open a row's colors: the board hears them and the keys sheet lists them, both from here. */

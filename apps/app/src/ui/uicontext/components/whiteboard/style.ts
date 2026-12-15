@@ -1,5 +1,16 @@
 import { heldBy, holdsLabel as outlined } from "../canvas/Labels.ts"
-import { type ArrowHead, type CanvasChange, descendantsOf, type FillStyle, indexScene, isConnector, patch, type Shape, type ShapePatch, type VerticalAlign } from "../canvas/Scene.ts"
+import {
+	type ArrowHead,
+	type CanvasChange,
+	descendantsOf,
+	type FillStyle,
+	indexScene,
+	isConnector,
+	patch,
+	type Shape,
+	type ShapePatch,
+	type VerticalAlign,
+} from "../canvas/Scene.ts"
 import { isLoop } from "../canvas/Line.ts"
 import { ROUND, SKETCH_LEADING, sketchFonts } from "../canvas/Sketch.ts"
 import type { DrawStyle } from "../canvas/Viewport.core.ts"
@@ -9,11 +20,23 @@ import type { DrawStyle } from "../canvas/Viewport.core.ts"
 // people set it once and keep drawing. The panel shows the selection's own style while something is
 // selected.
 
-export const strokeWidths = [{ value: 1, label: "Thin" }, { value: 2, label: "Bold" }, { value: 4, label: "Extra bold" }] as const
-export const fontSizes = [{ value: 16, label: "S" }, { value: 20, label: "M" }, { value: 28, label: "L" }, { value: 36, label: "XL" }] as const
+export const strokeWidths = [
+	{ value: 1, label: "Thin" },
+	{ value: 2, label: "Bold" },
+	{ value: 4, label: "Extra bold" },
+] as const
+export const fontSizes = [
+	{ value: 16, label: "S" },
+	{ value: 20, label: "M" },
+	{ value: 28, label: "L" },
+	{ value: 36, label: "XL" },
+] as const
 /** The option nearest a value: a shape kept with a width or a size no longer offered still shows one picked. */
 export const nearest = (options: ReadonlyArray<{ readonly value: number }>, value: number) =>
-	options.reduce((best, each) => (Math.abs(each.value - value) < Math.abs(best - value) ? each.value : best), options[0]?.value ?? value)
+	options.reduce(
+		(best, each) => (Math.abs(each.value - value) < Math.abs(best - value) ? each.value : best),
+		options[0]?.value ?? value,
+	)
 export const fonts = [
 	{ value: sketchFonts.hand, label: "Hand-drawn" },
 	{ value: sketchFonts.sans, label: "Normal" },
@@ -21,8 +44,18 @@ export const fonts = [
 ] as const
 
 export const boardStyle: DrawStyle = {
-	stroke: "#1E1E1E", fill: null, strokeWidth: 2, dash: "solid", fontSize: 20, sticky: "#FFEC99", route: "curved",
-	fillStyle: "solid", opacity: 1, font: sketchFonts.hand, startHead: "none", endHead: "arrow",
+	stroke: "#1E1E1E",
+	fill: null,
+	strokeWidth: 2,
+	dash: "solid",
+	fontSize: 20,
+	sticky: "#FFEC99",
+	route: "curved",
+	fillStyle: "solid",
+	opacity: 1,
+	font: sketchFonts.hand,
+	startHead: "none",
+	endHead: "arrow",
 }
 
 export type StylePick =
@@ -45,41 +78,74 @@ export type StylePick =
 
 export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
 	switch (pick._tag) {
-		case "stroke": return { ...style, stroke: pick.color }
-		case "background": return { ...style, fill: pick.color }
-		case "fillStyle": return { ...style, fillStyle: pick.fillStyle }
-		case "strokeWidth": return { ...style, strokeWidth: pick.width }
-		case "dash": return { ...style, dash: pick.dash }
-		case "font": return { ...style, font: pick.font }
-		case "fontSize": return { ...style, fontSize: pick.size }
-		case "route": return { ...style, route: pick.route }
-		case "startHead": return { ...style, startHead: pick.head }
-		case "endHead": return { ...style, endHead: pick.head }
-		case "sticky": return { ...style, sticky: pick.color }
-		case "opacity": return { ...style, opacity: pick.opacity }
-		case "roughness": return { ...style, roughness: pick.roughness }
-		case "edges": return { ...style, edges: pick.edges }
-		case "align": return { ...style, align: pick.align }
-		case "valign": return { ...style, valign: pick.valign }
+		case "stroke":
+			return { ...style, stroke: pick.color }
+		case "background":
+			return { ...style, fill: pick.color }
+		case "fillStyle":
+			return { ...style, fillStyle: pick.fillStyle }
+		case "strokeWidth":
+			return { ...style, strokeWidth: pick.width }
+		case "dash":
+			return { ...style, dash: pick.dash }
+		case "font":
+			return { ...style, font: pick.font }
+		case "fontSize":
+			return { ...style, fontSize: pick.size }
+		case "route":
+			return { ...style, route: pick.route }
+		case "startHead":
+			return { ...style, startHead: pick.head }
+		case "endHead":
+			return { ...style, endHead: pick.head }
+		case "sticky":
+			return { ...style, sticky: pick.color }
+		case "opacity":
+			return { ...style, opacity: pick.opacity }
+		case "roughness":
+			return { ...style, roughness: pick.roughness }
+		case "edges":
+			return { ...style, edges: pick.edges }
+		case "align":
+			return { ...style, align: pick.align }
+		case "valign":
+			return { ...style, valign: pick.valign }
 	}
 }
 
 const cornered = (s: Shape) => s.kind === "rect" || s.kind === "diamond"
 /** The arrow type after this one, as pressing the Arrow tool's key again goes through them: sharp, round, elbow. */
-export const nextRoute = (route: DrawStyle["route"]): DrawStyle["route"] => (route === "straight" ? "curved" : route === "curved" ? "elbow" : "straight")
+export const nextRoute = (route: DrawStyle["route"]): DrawStyle["route"] =>
+	route === "straight" ? "curved" : route === "curved" ? "elbow" : "straight"
 
 const textual = (s: Shape) => s.kind === "text" || s.kind === "sticky"
-const defaultFont = { family: sketchFonts.hand, size: 20, weight: 400, lineHeight: SKETCH_LEADING, letterSpacing: 0, align: "left" as const }
+const defaultFont = {
+	family: sketchFonts.hand,
+	size: 20,
+	weight: 400,
+	lineHeight: SKETCH_LEADING,
+	letterSpacing: 0,
+	align: "left" as const,
+}
 
 /** The shapes a pick reaches: the selection, what's inside its groups, and the labels of its shapes. */
-export const styleTargets = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>): ReadonlyArray<Shape> => {
+export const styleTargets = (
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+): ReadonlyArray<Shape> => {
 	const index = indexScene(shapes)
 	const out = new Map<string, Shape>()
 	for (const id of ids) {
 		const s = index.byId.get(id)
 		if (s === undefined) continue
-		const inner = s.kind === "group" ? descendantsOf(index, id) : outlined(s) ? (index.children.get(id) ?? []).filter((c) => c.kind === "text") : []
-		for (const t of [s, ...inner]) if (t.locked !== true && t.kind !== "group" && t.kind !== "frame") out.set(t.id, t)
+		const inner =
+			s.kind === "group"
+				? descendantsOf(index, id)
+				: outlined(s)
+					? (index.children.get(id) ?? []).filter((c) => c.kind === "text")
+					: []
+		for (const t of [s, ...inner])
+			if (t.locked !== true && t.kind !== "group" && t.kind !== "frame") out.set(t.id, t)
 	}
 	return [...out.values()]
 }
@@ -89,9 +155,13 @@ const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null =
 	switch (pick._tag) {
 		case "stroke":
 			if (s.kind === "text") return { fills: [{ id: `${s.id}-f`, color: pick.color }] }
-			return s.kind === "sticky" || s.kind === "image" ? null : { strokes: [{ id: `${s.id}-s`, color: pick.color }] }
+			return s.kind === "sticky" || s.kind === "image"
+				? null
+				: { strokes: [{ id: `${s.id}-s`, color: pick.color }] }
 		case "background":
-			return outlined(s) || isLoop(s) ? { fills: pick.color === null ? [] : [{ id: `${s.id}-f`, color: pick.color }] } : null
+			return outlined(s) || isLoop(s)
+				? { fills: pick.color === null ? [] : [{ id: `${s.id}-f`, color: pick.color }] }
+				: null
 		case "fillStyle":
 			return outlined(s) || isLoop(s) ? { fillStyle: pick.fillStyle } : null
 		case "strokeWidth":
@@ -99,10 +169,18 @@ const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null =
 		case "dash":
 			return outlined(s) || isConnector(s) ? { dash: pick.dash } : null
 		case "font":
-			return textual(s) || isConnector(s) ? { font: { ...(s.font ?? defaultFont), family: pick.font } } : null
+			return textual(s) || isConnector(s)
+				? { font: { ...(s.font ?? defaultFont), family: pick.font } }
+				: null
 		case "fontSize":
-			if (s.kind === "text") return { font: { ...(s.font ?? defaultFont), size: pick.size }, h: Math.max(s.h, Math.ceil(pick.size * (s.font?.lineHeight ?? 1.3))) }
-			return isConnector(s) || s.kind === "sticky" ? { font: { ...(s.font ?? defaultFont), size: pick.size } } : null
+			if (s.kind === "text")
+				return {
+					font: { ...(s.font ?? defaultFont), size: pick.size },
+					h: Math.max(s.h, Math.ceil(pick.size * (s.font?.lineHeight ?? 1.3))),
+				}
+			return isConnector(s) || s.kind === "sticky"
+				? { font: { ...(s.font ?? defaultFont), size: pick.size } }
+				: null
 		case "route":
 			return isConnector(s) ? { route: pick.route } : null
 		case "startHead":
@@ -126,7 +204,12 @@ const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null =
 }
 
 /** The style after a pick, and the changes it makes to the selection as one step. */
-export const applyPick = (style: DrawStyle, shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>, pick: StylePick): { readonly style: DrawStyle; readonly changes: ReadonlyArray<CanvasChange> } => {
+export const applyPick = (
+	style: DrawStyle,
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+	pick: StylePick,
+): { readonly style: DrawStyle; readonly changes: ReadonlyArray<CanvasChange> } => {
 	const index = indexScene(shapes)
 	const patches = styleTargets(shapes, ids).flatMap((s) => {
 		const p = patchFor(s, pick, heldBy(index, s) !== undefined)
@@ -139,7 +222,11 @@ export const applyPick = (style: DrawStyle, shapes: ReadonlyArray<Shape>, ids: R
  * The style the panel shows: the first selected shape's, over the board's. `reached` is what a pick
  * would change (`styleTargets`): a box's words give the alignment shown for the box.
  */
-export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reached: ReadonlyArray<Shape> = selected): DrawStyle => {
+export const styleOf = (
+	style: DrawStyle,
+	selected: ReadonlyArray<Shape>,
+	reached: ReadonlyArray<Shape> = selected,
+): DrawStyle => {
 	const s = selected[0]
 	if (s === undefined) return style
 	const words = [s, ...reached].find((each) => each.kind === "text")
@@ -149,20 +236,25 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
 	return {
 		...style,
 		stroke: stroke ?? style.stroke,
-		fill: outlined(s) || isLoop(s) ? s.fills?.[0]?.color ?? null : style.fill,
-		fillStyle: outlined(s) || isLoop(s) ? s.fillStyle ?? "solid" : style.fillStyle,
+		fill: outlined(s) || isLoop(s) ? (s.fills?.[0]?.color ?? null) : style.fill,
+		fillStyle: outlined(s) || isLoop(s) ? (s.fillStyle ?? "solid") : style.fillStyle,
 		strokeWidth: s.strokeWidth ?? style.strokeWidth,
 		dash: s.dash ?? (outlined(s) || isConnector(s) ? "solid" : style.dash),
 		font: s.font?.family ?? style.font,
 		fontSize: s.font?.size ?? style.fontSize,
 		route: s.route ?? style.route,
-		startHead: headed === undefined ? style.startHead : headed.startHead ?? "none",
-		endHead: headed === undefined ? style.endHead : headed.endHead ?? "arrow",
-		sticky: s.kind === "sticky" ? s.fills?.[0]?.color ?? style.sticky : style.sticky,
+		startHead: headed === undefined ? style.startHead : (headed.startHead ?? "none"),
+		endHead: headed === undefined ? style.endHead : (headed.endHead ?? "arrow"),
+		sticky: s.kind === "sticky" ? (s.fills?.[0]?.color ?? style.sticky) : style.sticky,
 		opacity: s.opacity ?? 1,
-		roughness: outlined(s) || isConnector(s) ? s.roughness ?? 1 : style.roughness,
+		roughness: outlined(s) || isConnector(s) ? (s.roughness ?? 1) : style.roughness,
 		edges: cornered(s) ? ((s.radius ?? 0) > 0 ? "round" : "sharp") : style.edges,
-		align: words === undefined ? style.align : words.font?.align === "center" || words.font?.align === "right" ? words.font.align : "left",
+		align:
+			words === undefined
+				? style.align
+				: words.font?.align === "center" || words.font?.align === "right"
+					? words.font.align
+					: "left",
 		valign: words?.font?.valign ?? "middle",
 	}
 }
@@ -171,7 +263,11 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
  * Which rows of the Style panel apply: to what's selected, or to what the tool draws. `reached` is
  * what a pick would change (`styleTargets`): a box holding words offers their alignment.
  */
-export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached: ReadonlyArray<Shape> = selected) => {
+export const styleRows = (
+	tool: string,
+	selected: ReadonlyArray<Shape>,
+	reached: ReadonlyArray<Shape> = selected,
+) => {
 	const kinds = new Set(selected.flatMap((s) => (s.kind === "group" ? [] : [s.kind])))
 	if (selected.length === 0) {
 		if (tool === "rect" || tool === "ellipse" || tool === "diamond") kinds.add(tool)
@@ -184,7 +280,9 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached:
 	return {
 		stroke: has("rect", "ellipse", "diamond", "arrow", "line", "draw", "text"),
 		// a line has an inside once it goes all the way round, as one about to be drawn may
-		background: has("rect", "ellipse", "diamond") || (selected.length === 0 ? tool === "line" : selected.some(isLoop)),
+		background:
+			has("rect", "ellipse", "diamond") ||
+			(selected.length === 0 ? tool === "line" : selected.some(isLoop)),
 		strokeWidth: has("rect", "ellipse", "diamond", "arrow", "line", "draw"),
 		dash: has("rect", "ellipse", "diamond", "arrow", "line"),
 		font: has("text", "sticky", "arrow", "line"),
@@ -198,7 +296,9 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached:
 		// a note's words are always drawn centred: offering to align them would be a control that does nothing
 		align: has("text") || reached.some((s) => s.kind === "text"),
 		// only words inside a shape have room above and below them to move in
-		valign: reached.some((s) => s.kind === "text" && selected.some((each) => outlined(each) && each.id === s.parent)),
+		valign: reached.some(
+			(s) => s.kind === "text" && selected.some((each) => outlined(each) && each.id === s.parent),
+		),
 		any: kinds.size > 0,
 	}
 }

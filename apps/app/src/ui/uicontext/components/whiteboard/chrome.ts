@@ -1,5 +1,15 @@
 import * as stylex from "@stylexjs/stylex"
-import { color, corner, elevation, font, leading, motion, space, stroke, weight } from "../tokens.stylex.ts"
+import {
+	color,
+	corner,
+	elevation,
+	font,
+	leading,
+	motion,
+	space,
+	stroke,
+	weight,
+} from "../tokens.stylex.ts"
 import { visuallyHidden } from "../Sx.ts"
 
 // The board's floating chrome: islands that sit over the canvas in its corners, and the square icon
@@ -30,7 +40,13 @@ export const chrome = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover": color.hover,
+			},
+		},
 		color: { default: color.fg, ":disabled": color.faint },
 		fontFamily: "inherit",
 		cursor: { default: "pointer", ":disabled": "default" },
@@ -47,10 +63,22 @@ export const chrome = stylex.create({
 		color: color.accent,
 	},
 	iconSoft: {
-		backgroundColor: { default: color.selected, "@media (hover: hover) and (pointer: fine)": { default: color.selected, ":hover": color.selected } },
+		backgroundColor: {
+			default: color.selected,
+			"@media (hover: hover) and (pointer: fine)": {
+				default: color.selected,
+				":hover": color.selected,
+			},
+		},
 		color: color.accent,
 	},
-	sep: { flexShrink: 0, width: 1, height: 20, marginInline: space.xxs, backgroundColor: color.line },
+	sep: {
+		flexShrink: 0,
+		width: 1,
+		height: 20,
+		marginInline: space.xxs,
+		backgroundColor: color.line,
+	},
 	panel: {
 		display: "grid",
 		alignContent: "start",

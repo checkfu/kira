@@ -17,11 +17,22 @@ import { Outcome } from "./Outcome.ts"
 // - skipped: not run (a condition was false, a branch wasn't taken)
 // - refused: not allowed to run (a permission, a limit, a policy)
 
-export const RunStatus = /* @__PURE__ */ Schema.Literals(["queued", "running", "waiting", "held", "succeeded", "failed", "stopped", "skipped", "refused"])
+export const RunStatus = /* @__PURE__ */ Schema.Literals([
+	"queued",
+	"running",
+	"waiting",
+	"held",
+	"succeeded",
+	"failed",
+	"stopped",
+	"skipped",
+	"refused",
+])
 export type RunStatus = typeof RunStatus.Type
 
 /** Still going: it may change without anyone acting. */
-export const isLive = (status: RunStatus) => status === "queued" || status === "running" || status === "waiting"
+export const isLive = (status: RunStatus) =>
+	status === "queued" || status === "running" || status === "waiting"
 
 /** Finished, one way or another. */
 export const isSettled = (status: RunStatus) => !isLive(status)
@@ -30,7 +41,13 @@ export const isSettled = (status: RunStatus) => !isLive(status)
 // Runs: one execution and its steps, as run history lists them
 // ---------------------------------------------------------------------------
 
-export const RunAction = /* @__PURE__ */ Schema.Literals(["replay", "replayFromStart", "replayFromStep", "stop", "delete"])
+export const RunAction = /* @__PURE__ */ Schema.Literals([
+	"replay",
+	"replayFromStart",
+	"replayFromStep",
+	"stop",
+	"delete",
+])
 export type RunAction = typeof RunAction.Type
 
 export const RunSummary = /* @__PURE__ */ Schema.Struct({
@@ -119,12 +136,23 @@ const DAY_MS = 86_400_000
  * The `days` days ending on `now`'s day, oldest first, empty days included. Tests aren't counted:
  * they cost nothing and aren't the automation doing its job. A refused run counts as failed.
  */
-export const runsByDay = (runs: ReadonlyArray<Pick<RunSummary, "status" | "startedAt" | "test" | "cost">>, now: string, days = 30): ReadonlyArray<RunDay> => {
+export const runsByDay = (
+	runs: ReadonlyArray<Pick<RunSummary, "status" | "startedAt" | "test" | "cost">>,
+	now: string,
+	days = 30,
+): ReadonlyArray<RunDay> => {
 	const end = Date.parse(`${now.slice(0, 10)}T00:00:00Z`)
-	const series = Array.from({ length: days }, (_, i): RunDay => ({ day: new Date(end - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10), runs: 0, succeeded: 0, failed: 0, cost: 0 }))
+	const series = Array.from({ length: days }, (_, i): RunDay => ({
+		day: new Date(end - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10),
+		runs: 0,
+		succeeded: 0,
+		failed: 0,
+		cost: 0,
+	}))
 	const at = new Map(series.map((d, i) => [d.day, i]))
 	for (const run of runs) {
-		const i = run.test === true ? undefined : at.get(new Date(run.startedAt).toISOString().slice(0, 10))
+		const i =
+			run.test === true ? undefined : at.get(new Date(run.startedAt).toISOString().slice(0, 10))
 		if (i === undefined) continue
 		const d = series[i]!
 		series[i] = {
@@ -140,6 +168,17 @@ export const runsByDay = (runs: ReadonlyArray<Pick<RunSummary, "status" | "start
 
 /** The days added up, with the share of finished runs that succeeded (null before any). */
 export const runTotals = (days: ReadonlyArray<RunDay>) => {
-	const t = days.reduce((a, d) => ({ runs: a.runs + d.runs, succeeded: a.succeeded + d.succeeded, failed: a.failed + d.failed, cost: a.cost + d.cost }), { runs: 0, succeeded: 0, failed: 0, cost: 0 })
-	return { ...t, successRate: t.succeeded + t.failed === 0 ? null : t.succeeded / (t.succeeded + t.failed) }
+	const t = days.reduce(
+		(a, d) => ({
+			runs: a.runs + d.runs,
+			succeeded: a.succeeded + d.succeeded,
+			failed: a.failed + d.failed,
+			cost: a.cost + d.cost,
+		}),
+		{ runs: 0, succeeded: 0, failed: 0, cost: 0 },
+	)
+	return {
+		...t,
+		successRate: t.succeeded + t.failed === 0 ? null : t.succeeded / (t.succeeded + t.failed),
+	}
 }

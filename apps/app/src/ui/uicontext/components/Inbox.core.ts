@@ -52,7 +52,10 @@ export const InboxItem = /* @__PURE__ */ Schema.Struct({
 })
 export type InboxItem = typeof InboxItem.Type
 
-export const SnoozeChoice = /* @__PURE__ */ Schema.Struct({ label: Schema.String, until: Schema.String })
+export const SnoozeChoice = /* @__PURE__ */ Schema.Struct({
+	label: Schema.String,
+	until: Schema.String,
+})
 export type SnoozeChoice = typeof SnoozeChoice.Type
 
 export const InboxView = /* @__PURE__ */ Schema.Literals(["all", "unread", "snoozed"])
@@ -86,7 +89,9 @@ export const InboxProps = /* @__PURE__ */ Schema.Struct({
 	 * which row controls the app handles; both by default. A list whose rows have no read state you can
 	 * set (read: false) or no done (done: false) shows no such control, key or agent action.
 	 */
-	tools: Schema.optional(Schema.Struct({ read: Schema.optional(Schema.Boolean), done: Schema.optional(Schema.Boolean) })),
+	tools: Schema.optional(
+		Schema.Struct({ read: Schema.optional(Schema.Boolean), done: Schema.optional(Schema.Boolean) }),
+	),
 	/** how much of each row's summary shows: `one-line` (the default) or `two-lines`, for summaries that are messages */
 	preview: Schema.optional(Schema.Literals(["one-line", "two-lines"])),
 	/** how tightly rows sit: `comfortable` (the default) or `compact`, with shorter rows */
@@ -114,7 +119,6 @@ export const InboxProps = /* @__PURE__ */ Schema.Struct({
 	timeZone: Schema.optional(Schema.String),
 })
 export type InboxProps = typeof InboxProps.Type
-
 
 export const InboxModel = /* @__PURE__ */ Schema.Struct({
 	view: InboxView,
@@ -182,7 +186,12 @@ export const inboxRows = (
 	view: InboxView,
 	now: string | undefined,
 	current: string | null = null,
-) => items.filter((i) => (view === "snoozed" ? snoozed(i, now) : !snoozed(i, now) && (view === "all" || !i.read || i.id === current)))
+) =>
+	items.filter((i) =>
+		view === "snoozed"
+			? snoozed(i, now)
+			: !snoozed(i, now) && (view === "all" || !i.read || i.id === current),
+	)
 
 /** Whether a row still asks something of its person: an answer, or to be read. */
 const needsThem = (item: InboxItem) => item.needsYou === true || !item.read
@@ -201,13 +210,20 @@ export const arrangeRows = (
 	arrange: { readonly order?: InboxOrder | undefined; readonly unreadFirst?: boolean | undefined },
 ): ReadonlyArray<InboxItem> => {
 	const ordered = arrange.order === "oldest" ? [...rows].reverse() : rows
-	return arrange.unreadFirst === true ? [...ordered.filter((r) => !r.read), ...ordered.filter((r) => r.read)] : ordered
+	return arrange.unreadFirst === true
+		? [...ordered.filter((r) => !r.read), ...ordered.filter((r) => r.read)]
+		: ordered
 }
 
 /** The Display menu's entries, in the words the host passes. */
 export const displayEntries = (
 	model: InboxModel,
-	words: { readonly ordering: string; readonly newest: string; readonly oldest: string; readonly unreadFirst: string },
+	words: {
+		readonly ordering: string
+		readonly newest: string
+		readonly oldest: string
+		readonly unreadFirst: string
+	},
 ): ReadonlyArray<MenuEntry> => [
 	{
 		_tag: "Radio",
@@ -220,7 +236,12 @@ export const displayEntries = (
 		],
 	},
 	{ _tag: "Separator" },
-	{ _tag: "Checkbox", value: "unread-first", label: words.unreadFirst, checked: model.unreadFirst === true },
+	{
+		_tag: "Checkbox",
+		value: "unread-first",
+		label: words.unreadFirst,
+		checked: model.unreadFirst === true,
+	},
 ]
 
 /** The rows the list shows now: its view, in its order. */
@@ -230,24 +251,38 @@ export const shownRows = (props: InboxProps, model: InboxModel) =>
 /** A row's answer, while the row is open. */
 export const actionOf = (props: InboxProps, item: string, action: string) => {
 	const found = props.items.find((i) => i.id === item)
-	return found === undefined || found.closed !== undefined ? undefined : found.actions?.find((a) => a.id === action)
+	return found === undefined || found.closed !== undefined
+		? undefined
+		: found.actions?.find((a) => a.id === action)
 }
 
 export const canRead = (props: InboxProps) => props.tools?.read !== false
 export const canDone = (props: InboxProps) => props.tools?.done !== false
 
 /** A row as one sentence, for agents and screen readers. */
-export const itemText = (i: InboxItem) => `${i.summary}: ${i.prefix === undefined ? "" : `${i.prefix} `}${i.title}`
+export const itemText = (i: InboxItem) =>
+	`${i.summary}: ${i.prefix === undefined ? "" : `${i.prefix} `}${i.title}`
 
 /** The row the view highlights: the focused one while it's listed, else the first. */
 export const focusedRow = (rows: ReadonlyArray<InboxItem>, focus: string | null) =>
 	rows.some((r) => r.id === focus) ? focus : (rows[0]?.id ?? null)
 
 /** The keys that move between rows; a host moves its own focus after them. */
-export const MOVE_KEYS: ReadonlySet<string> = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k"])
+export const MOVE_KEYS: ReadonlySet<string> = new Set([
+	"ArrowDown",
+	"ArrowUp",
+	"Home",
+	"End",
+	"j",
+	"k",
+])
 
 /** Where a move key goes from the row at `at` among `rows`; undefined past either end, or for another key. */
-export const movedTo = (rows: ReadonlyArray<InboxItem>, at: number, key: string): string | undefined => {
+export const movedTo = (
+	rows: ReadonlyArray<InboxItem>,
+	at: number,
+	key: string,
+): string | undefined => {
 	switch (key) {
 		case "ArrowDown":
 		case "j":
@@ -352,9 +387,9 @@ export const InboxLogic = InboxDefinition.logic({
 		/** done with a row: out of the inbox, focus on the row the host goes on to when it was open */
 		const done = (id: string) => {
 			const onward = onwardFrom(rows, id)
-			return (props.current === id ? $.evolve({ focus: onward[0] ?? null, snoozing: null }) : moveOn(id)).emit(
-				InboxEvents.RequestedDone({ item: id, onward }),
-			)
+			return (
+				props.current === id ? $.evolve({ focus: onward[0] ?? null, snoozing: null }) : moveOn(id)
+			).emit(InboxEvents.RequestedDone({ item: id, onward }))
 		}
 		return InboxCoreMessage.match(message, {
 			PickedView: ({ view }) => $.evolve({ view, focus: null }),
@@ -363,7 +398,10 @@ export const InboxLogic = InboxDefinition.logic({
 			FocusedItem: ({ item }) => (model.focus === item ? $.model : $.evolve({ focus: item })),
 			PressedKey: ({ key }) => {
 				// undo works on an empty list too: the last row done is the one to bring back
-				if (key === "z") return props.undo == null ? $.model : $.emit(InboxEvents.RequestedUndo({ id: props.undo.id }))
+				if (key === "z")
+					return props.undo == null
+						? $.model
+						: $.emit(InboxEvents.RequestedUndo({ id: props.undo.id }))
 				const at = Math.max(
 					0,
 					rows.findIndex((r) => r.id === model.focus),
@@ -386,12 +424,17 @@ export const InboxLogic = InboxDefinition.logic({
 					case "e":
 						return canDone(props) ? done(row.id) : $.model
 					case "u":
-						return !canRead(props) ? $.model : $.emit(InboxEvents.RequestedRead({ items: [row.id], read: !row.read }))
+						return !canRead(props)
+							? $.model
+							: $.emit(InboxEvents.RequestedRead({ items: [row.id], read: !row.read }))
 					case "s":
 						// on a snoozed row the key wakes it, as its Wake button does
-						if (snoozed(row, props.now)) return moveOn(row.id).emit(InboxEvents.RequestedSnooze({ item: row.id, until: null }))
+						if (snoozed(row, props.now))
+							return moveOn(row.id).emit(InboxEvents.RequestedSnooze({ item: row.id, until: null }))
 						// the choices open; the host lets the person pick one
-						return (props.snoozeChoices ?? []).length === 0 ? $.model : $.evolve({ snoozing: row.id, focus: row.id })
+						return (props.snoozeChoices ?? []).length === 0
+							? $.model
+							: $.evolve({ snoozing: row.id, focus: row.id })
 					default:
 						return $.model
 				}
@@ -399,23 +442,29 @@ export const InboxLogic = InboxDefinition.logic({
 			ClickedOpen: ({ item }) =>
 				has(item) ? $.evolve({ focus: item }).emit(InboxEvents.RequestedOpen({ item })) : $.model,
 			ClickedRead: ({ item, read }) =>
-				free(item) && canRead(props) ? $.emit(InboxEvents.RequestedRead({ items: [item], read })) : $.model,
-			ClickedDone: ({ item }) =>
-				free(item) && canDone(props) ? done(item) : $.model,
+				free(item) && canRead(props)
+					? $.emit(InboxEvents.RequestedRead({ items: [item], read }))
+					: $.model,
+			ClickedDone: ({ item }) => (free(item) && canDone(props) ? done(item) : $.model),
 			ClickedItemAction: ({ item, action }) =>
-				actionOf(props, item, action) === undefined ? $.model : $.emit(InboxEvents.RequestedAction({ item, action })),
+				actionOf(props, item, action) === undefined
+					? $.model
+					: $.emit(InboxEvents.RequestedAction({ item, action })),
 			ClickedSnooze: ({ item, until }) =>
 				free(item) && (props.snoozeChoices ?? []).some((c) => c.until === until)
 					? moveOn(item).emit(InboxEvents.RequestedSnooze({ item, until }))
 					: $.model,
 			ClickedUnsnooze: ({ item }) =>
 				has(item) ? moveOn(item).emit(InboxEvents.RequestedSnooze({ item, until: null })) : $.model,
-			ClickedUndo: () => (props.undo == null ? $.model : $.emit(InboxEvents.RequestedUndo({ id: props.undo.id }))),
+			ClickedUndo: () =>
+				props.undo == null ? $.model : $.emit(InboxEvents.RequestedUndo({ id: props.undo.id })),
 			ClickedMarkAllRead: () => {
 				const unread = inboxRows(props.items, "all", props.now)
 					.filter((i) => !i.read && i.fixed !== true)
 					.map((i) => i.id)
-				return unread.length === 0 || !canRead(props) ? $.model : $.emit(InboxEvents.RequestedRead({ items: unread, read: true }))
+				return unread.length === 0 || !canRead(props)
+					? $.model
+					: $.emit(InboxEvents.RequestedRead({ items: unread, read: true }))
 			},
 		})
 	},

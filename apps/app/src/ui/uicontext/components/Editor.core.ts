@@ -61,7 +61,11 @@ export type Trigger = typeof Trigger.Type
 
 const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
-export const EditorChangeToken = /* @__PURE__ */ Schema.Struct({ session: Schema.String, sequence: Revision, revision: Revision })
+export const EditorChangeToken = /* @__PURE__ */ Schema.Struct({
+	session: Schema.String,
+	sequence: Revision,
+	revision: Revision,
+})
 export type EditorChangeToken = typeof EditorChangeToken.Type
 
 export const EditorSync = /* @__PURE__ */ Schema.Struct({
@@ -118,9 +122,18 @@ export type MentionOption = typeof MentionOption.Type
 export { EditorComment }
 
 /** Every option `@` can pick for what was typed: the app's, and the dates the words name. */
-export const mentionChoicesOf = (props: Pick<EditorProps, "mentionOptions" | "dates">, query: string): ReadonlyArray<MentionOption> => [
+export const mentionChoicesOf = (
+	props: Pick<EditorProps, "mentionOptions" | "dates">,
+	query: string,
+): ReadonlyArray<MentionOption> => [
 	...(props.mentionOptions ?? []),
-	...(props.dates === undefined ? [] : dateMentions(query, new Date(props.dates.now), props.dates.reminders === true ? { reminders: true } : {})),
+	...(props.dates === undefined
+		? []
+		: dateMentions(
+				query,
+				new Date(props.dates.now),
+				props.dates.reminders === true ? { reminders: true } : {},
+			)),
 ]
 
 /** A file on its way into the page: how much of it the app has sent, or why it stopped. */
@@ -180,7 +193,9 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	 * `now` in the reader's zone, and with `reminders`, reminders ("remind me tomorrow 9am"). A date
 	 * mention's id is its day (or instant), a reminder's its instant.
 	 */
-	dates: Schema.optional(Schema.Struct({ now: Schema.String, reminders: Schema.optional(Schema.Boolean) })),
+	dates: Schema.optional(
+		Schema.Struct({ now: Schema.String, reminders: Schema.optional(Schema.Boolean) }),
+	),
 	/** shows a loading row in the mention menu while results for the query arrive */
 	mentionsLoading: Schema.optional(Schema.Boolean),
 	/** the app's buttons on the selection toolbar, sent as `RequestedAction` */
@@ -199,13 +214,27 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	 */
 	blockAnchors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	/** pages the block menu's "Move to" offers; a pick sends `RequestedMoveBlocks` */
-	moveTargets: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String, icon: Schema.optional(Schema.String) }))),
+	moveTargets: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				id: Schema.String,
+				label: Schema.String,
+				icon: Schema.optional(Schema.String),
+			}),
+		),
+	),
 	/** how tall each database block's view will be, by block, so the page doesn't move as views arrive */
 	databaseHeights: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
 	/** the databases a button block can add rows to, with their fields; without them a button only puts blocks in */
-	buttonTargets: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, fields: Schema.Array(Property) }))),
+	buttonTargets: Schema.optional(
+		Schema.Array(
+			Schema.Struct({ id: Schema.String, title: Schema.String, fields: Schema.Array(Property) }),
+		),
+	),
 	/** the database this page is a row of, with its fields: a button can then set the page's own fields */
-	buttonRow: Schema.optional(Schema.Struct({ id: Schema.String, title: Schema.String, fields: Schema.Array(Property) })),
+	buttonRow: Schema.optional(
+		Schema.Struct({ id: Schema.String, title: Schema.String, fields: Schema.Array(Property) }),
+	),
 	/**
 	 * the block menu offers Sync, which makes the chosen blocks a synced block (`Block.synced`), and
 	 * Unsync. The app keeps a synced block alike on every page that holds it
@@ -214,7 +243,11 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	/** discussions on ranges of the text: highlighted, with a bubble each in the margin */
 	comments: Schema.optional(Schema.Array(EditorComment)),
 	/** where other people are in the text: each one's caret in their color, named, and what they selected */
-	carets: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, range: Range, color: Schema.String, name: Schema.String }))),
+	carets: Schema.optional(
+		Schema.Array(
+			Schema.Struct({ id: Schema.String, range: Range, color: Schema.String, name: Schema.String }),
+		),
+	),
 	/** the discussion that is open now: its highlight is stronger */
 	activeComment: Schema.optional(Schema.NullOr(Schema.String)),
 	/** block menu keys picked lately (newest first), shown as "Recent" in the `/` menu */
@@ -237,7 +270,11 @@ export type EditorProps = typeof EditorProps.Type
 
 export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** Keep blocks immediately. Native edits include an acknowledgement token in revisioned mode. */
-	RequestedChange: { id: Schema.String, blocks: Schema.Array(Block), change: Schema.optional(EditorChangeToken) },
+	RequestedChange: {
+		id: Schema.String,
+		blocks: Schema.Array(Block),
+		change: Schema.optional(EditorChangeToken),
+	},
 	/** one of the app's `/` commands; the `/query` is already gone from the line */
 	RequestedPickCommand: { id: Schema.String, command: Schema.String, block: Schema.String },
 	/** the person typed after `@`: answer with `mentionOptions` */
@@ -245,7 +282,13 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** a web address was pasted on a line of its own, and `linkChoices` are offered for it: a choice that needs the page read can join them once it is */
 	RequestedLinkChoices: { id: Schema.String, href: Schema.String },
 	/** a toolbar action on the selection */
-	RequestedAction: { id: Schema.String, action: Schema.String, range: Range, text: Schema.String, markdown: Schema.String },
+	RequestedAction: {
+		id: Schema.String,
+		action: Schema.String,
+		range: Range,
+		text: Schema.String,
+		markdown: Schema.String,
+	},
 	/** Mod+click on a link, or a click on a card */
 	RequestedOpenLink: { id: Schema.String, href: Schema.String },
 	/** a click on a mention of a person, agent or page: open it */
@@ -267,7 +310,11 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	 * A button block was pressed. The blocks its steps put in are already there, with a
 	 * `RequestedChange`; add the rows `steps` asks for (`setValues` gives each row's values).
 	 */
-	RequestedPressButton: { id: Schema.String, block: Schema.String, steps: Schema.Array(ButtonStep) },
+	RequestedPressButton: {
+		id: Schema.String,
+		block: Schema.String,
+		steps: Schema.Array(ButtonStep),
+	},
 	/**
 	 * A picture or another file was pasted, dropped or chosen. Its block shows the local `preview`
 	 * while uploading; store the file (fetch it from `preview`), then send the block back with its
@@ -323,31 +370,186 @@ export const blockColorLabels: Readonly<Record<NonNullable<Block["color"]>, stri
 }
 
 export const itemKey = (item: BlockItem) =>
-	item.columns !== undefined ? `t:columns-${item.columns}` : item.toggle === true ? `t:${item.type}-toggle` : `t:${item.type}`
+	item.columns !== undefined
+		? `t:columns-${item.columns}`
+		: item.toggle === true
+			? `t:${item.type}-toggle`
+			: `t:${item.type}`
 
 /** The block types, as the `/` menu offers them. */
 export const blockItems: ReadonlyArray<BlockItem> = [
-	{ type: "paragraph", label: "Text", description: "Just start writing with plain text.", key: "0", glyph: "Aa", keywords: ["plain", "paragraph"] },
-	{ type: "heading1", label: "Heading 1", description: "Big section heading.", hint: "#", key: "1", glyph: "H1", keywords: ["h1", "title"] },
-	{ type: "heading2", label: "Heading 2", description: "Medium section heading.", hint: "##", key: "2", glyph: "H2", keywords: ["h2", "subtitle"] },
-	{ type: "heading3", label: "Heading 3", description: "Small section heading.", hint: "###", key: "3", glyph: "H3", keywords: ["h3"] },
-	{ type: "bulleted", label: "Bulleted list", description: "A simple bulleted list.", hint: "-", key: "5", glyph: "•", keywords: ["bullet", "ul", "unordered"] },
-	{ type: "numbered", label: "Numbered list", description: "A list with numbering.", hint: "1.", key: "6", glyph: "1.", keywords: ["ol", "ordered", "number"] },
-	{ type: "todo", label: "To-do list", description: "Track tasks with check boxes.", hint: "[]", key: "4", glyph: "☐", keywords: ["todo", "task", "checkbox", "check"] },
-	{ type: "toggle", label: "Toggle list", description: "Hide and show what's inside.", hint: ">", key: "7", glyph: "▶", keywords: ["collapse", "details", "fold"] },
-	{ type: "heading1", toggle: true, label: "Toggle heading 1", description: "A heading that hides what’s under it.", glyph: "▶H1", keywords: ["toggle", "collapse", "fold", "h1"] },
-	{ type: "heading2", toggle: true, label: "Toggle heading 2", description: "A heading that hides what’s under it.", glyph: "▶H2", keywords: ["toggle", "collapse", "fold", "h2"] },
-	{ type: "heading3", toggle: true, label: "Toggle heading 3", description: "A heading that hides what’s under it.", glyph: "▶H3", keywords: ["toggle", "collapse", "fold", "h3"] },
-	{ type: "quote", label: "Quote", description: "Capture a quote.", hint: "\"", glyph: "❝", keywords: ["blockquote", "citation"] },
-	{ type: "callout", label: "Callout", description: "Make writing stand out.", hint: "!", glyph: "💡", keywords: ["note", "info", "tip", "warning"] },
-	{ type: "code", label: "Code", description: "Capture a code snippet.", hint: "```", key: "8", glyph: "</>", keywords: ["snippet", "pre"] },
-	{ type: "table", label: "Simple table", description: "Rows and columns of text.", glyph: "▦", keywords: ["table", "grid", "rows", "columns", "cells"] },
-	{ type: "divider", label: "Divider", description: "Visually divide blocks.", hint: "---", glyph: "—", keywords: ["hr", "line", "separator", "rule"] },
-	{ type: "image", label: "Image", description: "Upload or paste a picture.", glyph: "▣", keywords: ["picture", "photo", "screenshot", "img", "upload"] },
-	{ type: "paragraph", columns: 2, label: "2 columns", description: "Two columns side by side.", glyph: "▥", keywords: ["columns", "layout", "side by side", "split"] },
-	{ type: "paragraph", columns: 3, label: "3 columns", description: "Three columns side by side.", glyph: "▥", keywords: ["columns", "layout", "side by side", "split"] },
-	{ type: "toc", label: "Table of contents", description: "Links to every heading on the page.", glyph: "≡", keywords: ["toc", "contents", "outline", "headings"] },
-	{ type: "button", label: "Button", description: "Runs its steps when pressed.", glyph: "▷", keywords: ["button", "action", "template", "automation", "add row"] },
+	{
+		type: "paragraph",
+		label: "Text",
+		description: "Just start writing with plain text.",
+		key: "0",
+		glyph: "Aa",
+		keywords: ["plain", "paragraph"],
+	},
+	{
+		type: "heading1",
+		label: "Heading 1",
+		description: "Big section heading.",
+		hint: "#",
+		key: "1",
+		glyph: "H1",
+		keywords: ["h1", "title"],
+	},
+	{
+		type: "heading2",
+		label: "Heading 2",
+		description: "Medium section heading.",
+		hint: "##",
+		key: "2",
+		glyph: "H2",
+		keywords: ["h2", "subtitle"],
+	},
+	{
+		type: "heading3",
+		label: "Heading 3",
+		description: "Small section heading.",
+		hint: "###",
+		key: "3",
+		glyph: "H3",
+		keywords: ["h3"],
+	},
+	{
+		type: "bulleted",
+		label: "Bulleted list",
+		description: "A simple bulleted list.",
+		hint: "-",
+		key: "5",
+		glyph: "•",
+		keywords: ["bullet", "ul", "unordered"],
+	},
+	{
+		type: "numbered",
+		label: "Numbered list",
+		description: "A list with numbering.",
+		hint: "1.",
+		key: "6",
+		glyph: "1.",
+		keywords: ["ol", "ordered", "number"],
+	},
+	{
+		type: "todo",
+		label: "To-do list",
+		description: "Track tasks with check boxes.",
+		hint: "[]",
+		key: "4",
+		glyph: "☐",
+		keywords: ["todo", "task", "checkbox", "check"],
+	},
+	{
+		type: "toggle",
+		label: "Toggle list",
+		description: "Hide and show what's inside.",
+		hint: ">",
+		key: "7",
+		glyph: "▶",
+		keywords: ["collapse", "details", "fold"],
+	},
+	{
+		type: "heading1",
+		toggle: true,
+		label: "Toggle heading 1",
+		description: "A heading that hides what’s under it.",
+		glyph: "▶H1",
+		keywords: ["toggle", "collapse", "fold", "h1"],
+	},
+	{
+		type: "heading2",
+		toggle: true,
+		label: "Toggle heading 2",
+		description: "A heading that hides what’s under it.",
+		glyph: "▶H2",
+		keywords: ["toggle", "collapse", "fold", "h2"],
+	},
+	{
+		type: "heading3",
+		toggle: true,
+		label: "Toggle heading 3",
+		description: "A heading that hides what’s under it.",
+		glyph: "▶H3",
+		keywords: ["toggle", "collapse", "fold", "h3"],
+	},
+	{
+		type: "quote",
+		label: "Quote",
+		description: "Capture a quote.",
+		hint: '"',
+		glyph: "❝",
+		keywords: ["blockquote", "citation"],
+	},
+	{
+		type: "callout",
+		label: "Callout",
+		description: "Make writing stand out.",
+		hint: "!",
+		glyph: "💡",
+		keywords: ["note", "info", "tip", "warning"],
+	},
+	{
+		type: "code",
+		label: "Code",
+		description: "Capture a code snippet.",
+		hint: "```",
+		key: "8",
+		glyph: "</>",
+		keywords: ["snippet", "pre"],
+	},
+	{
+		type: "table",
+		label: "Simple table",
+		description: "Rows and columns of text.",
+		glyph: "▦",
+		keywords: ["table", "grid", "rows", "columns", "cells"],
+	},
+	{
+		type: "divider",
+		label: "Divider",
+		description: "Visually divide blocks.",
+		hint: "---",
+		glyph: "—",
+		keywords: ["hr", "line", "separator", "rule"],
+	},
+	{
+		type: "image",
+		label: "Image",
+		description: "Upload or paste a picture.",
+		glyph: "▣",
+		keywords: ["picture", "photo", "screenshot", "img", "upload"],
+	},
+	{
+		type: "paragraph",
+		columns: 2,
+		label: "2 columns",
+		description: "Two columns side by side.",
+		glyph: "▥",
+		keywords: ["columns", "layout", "side by side", "split"],
+	},
+	{
+		type: "paragraph",
+		columns: 3,
+		label: "3 columns",
+		description: "Three columns side by side.",
+		glyph: "▥",
+		keywords: ["columns", "layout", "side by side", "split"],
+	},
+	{
+		type: "toc",
+		label: "Table of contents",
+		description: "Links to every heading on the page.",
+		glyph: "≡",
+		keywords: ["toc", "contents", "outline", "headings"],
+	},
+	{
+		type: "button",
+		label: "Button",
+		description: "Runs its steps when pressed.",
+		glyph: "▷",
+		keywords: ["button", "action", "template", "automation", "add row"],
+	},
 ]
 
 // each block's name and description, by its menu key
@@ -377,19 +579,44 @@ export const blockWords: Readonly<Record<string, readonly [LabelKey, LabelKey]>>
 }
 
 /** A file, as a card the app uploads: offered when the app takes files (`files`). */
-export const fileItem: BlockItem = { type: "embed", label: "File", description: "Upload a PDF or any other file.", glyph: "⎘", keywords: ["file", "pdf", "upload", "attach", "attachment", "documents"] }
+export const fileItem: BlockItem = {
+	type: "embed",
+	label: "File",
+	description: "Upload a PDF or any other file.",
+	glyph: "⎘",
+	keywords: ["file", "pdf", "upload", "attach", "attachment", "documents"],
+}
 
 /** The block types with their names and descriptions in the reader's language. */
 export const localBlockItems = (from: object): ReadonlyArray<BlockItem> =>
 	blockItems.map((item) => {
 		const words = blockWords[itemKey(item)]
-		return words === undefined ? item : { ...item, label: t(from, words[0]), description: t(from, words[1]) }
+		return words === undefined
+			? item
+			: { ...item, label: t(from, words[0]), description: t(from, words[1]) }
 	})
 
 export type MenuItem =
-	| { readonly _tag: "Type"; readonly key: string; readonly item: BlockItem; readonly group: string; readonly match?: ReadonlyArray<number> }
-	| { readonly _tag: "Command"; readonly key: string; readonly command: SlashCommand; readonly group: string; readonly match?: ReadonlyArray<number> }
-	| { readonly _tag: "Mention"; readonly key: string; readonly option: MentionOption; readonly group: string }
+	| {
+			readonly _tag: "Type"
+			readonly key: string
+			readonly item: BlockItem
+			readonly group: string
+			readonly match?: ReadonlyArray<number>
+	  }
+	| {
+			readonly _tag: "Command"
+			readonly key: string
+			readonly command: SlashCommand
+			readonly group: string
+			readonly match?: ReadonlyArray<number>
+	  }
+	| {
+			readonly _tag: "Mention"
+			readonly key: string
+			readonly option: MentionOption
+			readonly group: string
+	  }
 
 /** The menu heading for each kind of mention. */
 const kindGroups: ReadonlyMap<string, string> = new Map([
@@ -448,7 +675,12 @@ export const fuzzyScore = (query: string, label: string, keywords: ReadonlyArray
 	if (l.includes(q)) return 60
 	const indexes = fuzzyIndexes(q, label)
 	// the first letters of its words: "bl" for Bulleted list
-	if (indexes !== null && q.length > 1 && indexes.every((i) => i === 0 || /\s/u.test(label[i - 1] ?? ""))) return 75
+	if (
+		indexes !== null &&
+		q.length > 1 &&
+		indexes.every((i) => i === 0 || /\s/u.test(label[i - 1] ?? ""))
+	)
+		return 75
 	if (indexes !== null) {
 		// tighter runs and earlier letters rank higher
 		const spread = indexes.at(-1)! - indexes[0]!
@@ -461,24 +693,36 @@ export const fuzzyScore = (query: string, label: string, keywords: ReadonlyArray
  * The pages a link can go to for what's typed in the link form: the `mentionOptions` pages with an
  * address whose title matches, best first. None while it reads as an address: a scheme, a path, a domain.
  */
-export const linkPages = (options: ReadonlyArray<MentionOption> | undefined, draft: string, limit = 6): ReadonlyArray<MentionOption> => {
+export const linkPages = (
+	options: ReadonlyArray<MentionOption> | undefined,
+	draft: string,
+	limit = 6,
+): ReadonlyArray<MentionOption> => {
 	const q = draft.trim()
 	if (q === "" || safeHref(q) !== undefined || /^[a-z][a-z0-9+.-]*:/iu.test(q)) return []
-	return (options ?? [])
-		.filter((o) => o.kind === "page" && o.href !== undefined)
-		.map((o) => ({ o, score: fuzzyScore(q, o.label, []) }))
-		// a name that holds what's typed, or whose words start with it; scattered letters are too loose here
-		.filter((x) => x.score >= 60)
-		.sort((a, b) => b.score - a.score)
-		.slice(0, limit)
-		.map((x) => x.o)
+	return (
+		(options ?? [])
+			.filter((o) => o.kind === "page" && o.href !== undefined)
+			.map((o) => ({ o, score: fuzzyScore(q, o.label, []) }))
+			// a name that holds what's typed, or whose words start with it; scattered letters are too loose here
+			.filter((x) => x.score >= 60)
+			.sort((a, b) => b.score - a.score)
+			.slice(0, limit)
+			.map((x) => x.o)
+	)
 }
 
 /**
  * A field's Markdown with `start`..`end` linked to `href`: the picked words, or `label` (a page's
  * name, the address) when none are picked. Brackets in the words are escaped. The caret lands after.
  */
-export const linkInField = (text: string, start: number, end: number, href: string, label: string): { readonly text: string; readonly start: number; readonly end: number } => {
+export const linkInField = (
+	text: string,
+	start: number,
+	end: number,
+	href: string,
+	label: string,
+): { readonly text: string; readonly start: number; readonly end: number } => {
 	const from = Math.max(0, Math.min(start, end, text.length))
 	const to = Math.min(text.length, Math.max(start, end))
 	const words = (to > from ? text.slice(from, to) : label).replaceAll(/[[\]]/gu, (c) => `\\${c}`)
@@ -509,38 +753,73 @@ export const menuItems = (
 ): ReadonlyArray<MenuItem> => {
 	if (trigger === null) return []
 	if (trigger.kind === "link") {
-		return (props.linkChoices ?? []).map((command) => ({ _tag: "Command", key: `l:${command.id}`, command, group: t(from, "editor.showAs") }))
+		return (props.linkChoices ?? []).map((command) => ({
+			_tag: "Command",
+			key: `l:${command.id}`,
+			command,
+			group: t(from, "editor.showAs"),
+		}))
 	}
 	if (trigger.kind === "mention" || trigger.kind === "page") {
 		// `[[` links a page: people and agents aren't offered
 		// what's typed narrows the list, best match first, also when the app answers with every option
 		const options = (props.mentionOptions ?? [])
-			.filter((option) => trigger.kind === "mention" || !isPerson({ kind: option.kind, id: option.id, label: option.label }))
-			.map((option) => ({ option, score: trigger.query === "" ? 1 : fuzzyScore(trigger.query, option.label, option.detail === undefined ? [] : [option.detail]) }))
+			.filter(
+				(option) =>
+					trigger.kind === "mention" ||
+					!isPerson({ kind: option.kind, id: option.id, label: option.label }),
+			)
+			.map((option) => ({
+				option,
+				score:
+					trigger.query === ""
+						? 1
+						: fuzzyScore(
+								trigger.query,
+								option.label,
+								option.detail === undefined ? [] : [option.detail],
+							),
+			}))
 			.filter(({ score }) => score > 0)
 			.sort((a, b) => b.score - a.score)
 			.map(({ option }) => option)
 		// dates come from the words themselves, so they skip the fuzzy match; first when the words name one
 		const dates: ReadonlyArray<MentionOption> =
 			trigger.kind === "mention" && props.dates !== undefined
-				? dateMentions(trigger.query, new Date(props.dates.now), props.dates.reminders === true ? { reminders: true } : {})
+				? dateMentions(
+						trigger.query,
+						new Date(props.dates.now),
+						props.dates.reminders === true ? { reminders: true } : {},
+					)
 				: []
-		const ordered = trigger.query.trim() !== "" && dates.length > 0 ? [...dates, ...options] : [...options, ...dates]
+		const ordered =
+			trigger.query.trim() !== "" && dates.length > 0
+				? [...dates, ...options]
+				: [...options, ...dates]
 		return gather<MenuItem>(
 			ordered.map((option) => ({
 				_tag: "Mention",
 				key: `${option.kind}:${option.id}`,
 				option,
-				group: kindGroups.get(option.kind) ?? `${option.kind.slice(0, 1).toUpperCase()}${option.kind.slice(1)}`,
+				group:
+					kindGroups.get(option.kind) ??
+					`${option.kind.slice(0, 1).toUpperCase()}${option.kind.slice(1)}`,
 			})),
 		)
 	}
 	const allowed = new Set(props.blockTypes ?? [...blockItems.map((i) => i.type), "embed"])
 	const fileWords = blockWords[itemKey(fileItem)]!
-	const offeredItems = files ? [...localBlockItems(from), { ...fileItem, label: t(from, fileWords[0]), description: t(from, fileWords[1]) }] : localBlockItems(from)
+	const offeredItems = files
+		? [
+				...localBlockItems(from),
+				{ ...fileItem, label: t(from, fileWords[0]), description: t(from, fileWords[1]) },
+			]
+		: localBlockItems(from)
 	const types = offeredItems.flatMap((item) => {
 		// columns are a layout, not a type: an app that takes only some types says whether it keeps them
-		const offered = (allowed.has(item.type) || itemKey(item) === itemKey(fileItem)) && (item.columns === undefined || (props.columns ?? props.blockTypes === undefined))
+		const offered =
+			(allowed.has(item.type) || itemKey(item) === itemKey(fileItem)) &&
+			(item.columns === undefined || (props.columns ?? props.blockTypes === undefined))
 		const score = offered ? fuzzyScore(trigger.query, item.label, [...item.keywords, item.type]) : 0
 		return score > 0 ? [{ item, score }] : []
 	})
@@ -549,38 +828,67 @@ export const menuItems = (
 		return score > 0 ? [{ command, score }] : []
 	})
 	const query = trigger.query.trim() !== ""
-	const ranked = <T extends { readonly score: number }>(xs: ReadonlyArray<T>) => (query ? [...xs].sort((a, b) => b.score - a.score) : xs)
+	const ranked = <T extends { readonly score: number }>(xs: ReadonlyArray<T>) =>
+		query ? [...xs].sort((a, b) => b.score - a.score) : xs
 	const commandItem = (command: SlashCommand, key: string, group: string): MenuItem => {
 		const match = labelMatch(trigger.query, command.label)
-		return match === undefined ? { _tag: "Command", key, command, group } : { _tag: "Command", key, command, group, match }
+		return match === undefined
+			? { _tag: "Command", key, command, group }
+			: { _tag: "Command", key, command, group, match }
 	}
 	const typeItem = (item: BlockItem, key: string, group: string): MenuItem => {
 		const match = labelMatch(trigger.query, item.label)
-		return match === undefined ? { _tag: "Type", key, item, group } : { _tag: "Type", key, item, group, match }
+		return match === undefined
+			? { _tag: "Type", key, item, group }
+			: { _tag: "Type", key, item, group, match }
 	}
 	const basic = t(from, "editor.groupBasicBlocks")
 	const media = t(from, "editor.groupMedia")
 	const advanced = t(from, "editor.groupAdvanced")
-	const groupOf = (item: BlockItem) => (item.type === "image" || item.type === "embed" ? media : item.columns !== undefined || item.type === "toc" || item.type === "button" ? advanced : basic)
-	const typeItems = ranked(types).map(({ item, score }) => ({ score, item: typeItem(item, itemKey(item), groupOf(item)) }))
-	const commandItems = ranked(commands).map(({ command, score }) => ({ score, item: commandItem(command, `c:${command.id}`, command.group ?? t(from, "editor.groupActions")) }))
+	const groupOf = (item: BlockItem) =>
+		item.type === "image" || item.type === "embed"
+			? media
+			: item.columns !== undefined || item.type === "toc" || item.type === "button"
+				? advanced
+				: basic
+	const typeItems = ranked(types).map(({ item, score }) => ({
+		score,
+		item: typeItem(item, itemKey(item), groupOf(item)),
+	}))
+	const commandItems = ranked(commands).map(({ command, score }) => ({
+		score,
+		item: commandItem(command, `c:${command.id}`, command.group ?? t(from, "editor.groupActions")),
+	}))
 	if (query) {
 		// best match first; each group stays together, the group of the best match leading
-		return gather([...commandItems, ...typeItems].sort((a, b) => b.score - a.score).map((x) => x.item))
+		return gather(
+			[...commandItems, ...typeItems].sort((a, b) => b.score - a.score).map((x) => x.item),
+		)
 	}
 	const recentItems = recent.slice(0, 3).flatMap((key): ReadonlyArray<MenuItem> => {
 		const type = types.find(({ item }) => itemKey(item) === key)
 		if (type !== undefined) return [typeItem(type.item, `r:${key}`, t(from, "editor.groupRecent"))]
 		const command = commands.find(({ command }) => `c:${command.id}` === key)
-		return command === undefined ? [] : [commandItem(command.command, `r:${key}`, t(from, "editor.groupRecent"))]
+		return command === undefined
+			? []
+			: [commandItem(command.command, `r:${key}`, t(from, "editor.groupRecent"))]
 	})
 	// recent first, then the basic blocks, the app's own groups ("Databases", "AI"), media and the advanced ones
-	const byGroup = (group: string) => typeItems.filter((x) => x.item.group === group).map((x) => x.item)
-	return [...recentItems, ...byGroup(basic), ...gather(commandItems.map((x) => x.item)), ...byGroup(media), ...byGroup(advanced)]
+	const byGroup = (group: string) =>
+		typeItems.filter((x) => x.item.group === group).map((x) => x.item)
+	return [
+		...recentItems,
+		...byGroup(basic),
+		...gather(commandItems.map((x) => x.item)),
+		...byGroup(media),
+		...byGroup(advanced),
+	]
 }
 
 /** Items with the same heading together, in the order each heading first shows up, so no heading shows twice. */
-const gather = <T extends { readonly group: string }>(items: ReadonlyArray<T>): ReadonlyArray<T> => {
+const gather = <T extends { readonly group: string }>(
+	items: ReadonlyArray<T>,
+): ReadonlyArray<T> => {
 	const groups = new Map<string, Array<T>>()
 	for (const item of items) {
 		const list = groups.get(item.group)
@@ -592,7 +900,10 @@ const gather = <T extends { readonly group: string }>(items: ReadonlyArray<T>): 
 
 /** The text a trigger covers: `/query`, `@query`, or `[[query`. */
 export const triggerRange = (trigger: Trigger): Range => ({
-	anchor: { block: trigger.block, offset: trigger.kind === "page" ? trigger.from - 1 : trigger.from },
+	anchor: {
+		block: trigger.block,
+		offset: trigger.kind === "page" ? trigger.from - 1 : trigger.from,
+	},
 	focus: { block: trigger.block, offset: trigger.from + 1 + trigger.query.length },
 })
 
@@ -600,7 +911,13 @@ export const triggerRange = (trigger: Trigger): Range => ({
 export const recentKey = (item: MenuItem) => item.key.replace(/^r:/u, "")
 
 /** Picks a block type from the `/` menu: an empty line becomes it; otherwise it goes below. */
-export const applyBlockType = (blocks: ReadonlyArray<Block>, trigger: Trigger, type: BlockType, makeId: MakeId = newBlockId, toggle = false) => {
+export const applyBlockType = (
+	blocks: ReadonlyArray<Block>,
+	trigger: Trigger,
+	type: BlockType,
+	makeId: MakeId = newBlockId,
+	toggle = false,
+) => {
 	const cleared = deleteRange(blocks, triggerRange(trigger))
 	const index = cleared.blocks.findIndex((b) => b.id === trigger.block)
 	const block = cleared.blocks[index]
@@ -609,11 +926,12 @@ export const applyBlockType = (blocks: ReadonlyArray<Block>, trigger: Trigger, t
 	if (type === "image") return insertImage(cleared.blocks, block.id, undefined, makeId)
 	if (type === "divider" || type === "toc" || type === "button" || type === "table") {
 		const next = paragraph(makeId())
-		const divider: Block = type === "button"
-			? { id: empty ? block.id : makeId(), type, content: [], button: { steps: [] } }
-			: type === "table"
-				? { id: empty ? block.id : makeId(), type, content: [], table: emptyTable() }
-				: { id: empty ? block.id : makeId(), type, content: [] }
+		const divider: Block =
+			type === "button"
+				? { id: empty ? block.id : makeId(), type, content: [], button: { steps: [] } }
+				: type === "table"
+					? { id: empty ? block.id : makeId(), type, content: [], table: emptyTable() }
+					: { id: empty ? block.id : makeId(), type, content: [] }
 		const out = empty
 			? [...cleared.blocks.slice(0, index), divider, next, ...cleared.blocks.slice(index + 1)]
 			: [...cleared.blocks.slice(0, index + 1), divider, next, ...cleared.blocks.slice(index + 1)]
@@ -623,7 +941,11 @@ export const applyBlockType = (blocks: ReadonlyArray<Block>, trigger: Trigger, t
 	if (empty || cleared.caret.offset === 0) {
 		return { blocks: setType(cleared.blocks, block.id, type, { toggle }), caret: cleared.caret }
 	}
-	const fresh = makeBlock(makeId(), type, [], { indent: block.indent, checked: type === "todo" ? false : undefined, toggle })
+	const fresh = makeBlock(makeId(), type, [], {
+		indent: block.indent,
+		checked: type === "todo" ? false : undefined,
+		toggle,
+	})
 	return {
 		blocks: [...cleared.blocks.slice(0, index + 1), fresh, ...cleared.blocks.slice(index + 1)],
 		caret: { block: fresh.id, offset: 0 },
@@ -634,18 +956,34 @@ export const applyBlockType = (blocks: ReadonlyArray<Block>, trigger: Trigger, t
  * A press of button block `id`: the blocks its insert steps write go under it, nested as it is,
  * after whatever it put in before stays; `steps` are the ones the app carries out (rows to add).
  */
-export const pressButton = (blocks: ReadonlyArray<Block>, id: string, makeId: MakeId = newBlockId): { readonly blocks: ReadonlyArray<Block>; readonly steps: ReadonlyArray<ButtonStep> } => {
+export const pressButton = (
+	blocks: ReadonlyArray<Block>,
+	id: string,
+	makeId: MakeId = newBlockId,
+): { readonly blocks: ReadonlyArray<Block>; readonly steps: ReadonlyArray<ButtonStep> } => {
 	const index = blocks.findIndex((b) => b.id === id)
 	const button = blocks[index]
 	if (button === undefined || button.type !== "button") return { blocks, steps: [] }
-	const made = (button.button?.steps ?? []).flatMap((step) => (step.kind === "insert" ? fromMarkdown(step.markdown, makeId) : []))
+	const made = (button.button?.steps ?? []).flatMap((step) =>
+		step.kind === "insert" ? fromMarkdown(step.markdown, makeId) : [],
+	)
 	const lift = indentOf(button)
-	const placed = made.map((b) => ({ ...b, ...(lift + indentOf(b) === 0 ? {} : { indent: lift + indentOf(b) }), ...(button.column === undefined ? {} : { column: button.column }) }))
-	return { blocks: [...blocks.slice(0, index + 1), ...placed, ...blocks.slice(index + 1)], steps: appSteps(button.button) }
+	const placed = made.map((b) => ({
+		...b,
+		...(lift + indentOf(b) === 0 ? {} : { indent: lift + indentOf(b) }),
+		...(button.column === undefined ? {} : { column: button.column }),
+	}))
+	return {
+		blocks: [...blocks.slice(0, index + 1), ...placed, ...blocks.slice(index + 1)],
+		steps: appSteps(button.button),
+	}
 }
 
 /** Ids for the blocks one update makes: the editor's prefix and a count, so update stays pure. */
-export const mintIds = (state: { readonly seed: string; readonly minted: number }, editorId: string) => {
+export const mintIds = (
+	state: { readonly seed: string; readonly minted: number },
+	editorId: string,
+) => {
 	let minted = state.minted
 	const prefix = state.seed === "" ? editorId.replaceAll(/[^a-zA-Z0-9]/gu, "") : state.seed
 	return {
@@ -679,7 +1017,11 @@ export const fieldText = (block: Block): string => {
 	return block.content
 		.map((inline) => {
 			if (inline.mention !== undefined) return `@${inline.mention.label}`
-			const marked = WRAPS.reduce((text, [mark, open, close]) => (inline.marks?.includes(mark) === true ? `${open}${text}${close}` : text), inline.text)
+			const marked = WRAPS.reduce(
+				(text, [mark, open, close]) =>
+					inline.marks?.includes(mark) === true ? `${open}${text}${close}` : text,
+				inline.text,
+			)
 			return inline.href === undefined ? marked : `[${marked}](${inline.href})`
 		})
 		.join("")
@@ -691,19 +1033,32 @@ const underlined = (content: ReadonlyArray<Inline>): ReadonlyArray<Inline> => {
 	const out: Array<Inline> = []
 	for (const inline of content) {
 		if (inline.mention !== undefined || inline.marks?.includes("code") === true) {
-			out.push(on && inline.mention === undefined ? { ...inline, marks: [...(inline.marks ?? []), "underline"] } : inline)
+			out.push(
+				on && inline.mention === undefined
+					? { ...inline, marks: [...(inline.marks ?? []), "underline"] }
+					: inline,
+			)
 			continue
 		}
 		inline.text.split(/(<\/?u>)/u).forEach((part) => {
 			if (part === "<u>" || part === "</u>") on = part === "<u>"
-			else if (part !== "") out.push({ ...inline, text: part, ...(on ? { marks: [...(inline.marks ?? []), "underline" as const] } : {}) })
+			else if (part !== "")
+				out.push({
+					...inline,
+					text: part,
+					...(on ? { marks: [...(inline.marks ?? []), "underline" as const] } : {}),
+				})
 		})
 	}
 	return normalize(out)
 }
 
 /** A field's text read back into the block's content: marks, links, and "@Name" for each ref. */
-export const fieldContent = (block: Block, text: string, refs: ReadonlyArray<MentionRef>): ReadonlyArray<Inline> => {
+export const fieldContent = (
+	block: Block,
+	text: string,
+	refs: ReadonlyArray<MentionRef>,
+): ReadonlyArray<Inline> => {
 	if (block.type === "code") return text === "" ? [] : [{ text }]
 	// Return makes a new block, so a line break only arrives pasted
 	return linkMentions(underlined(parseInline(text.replaceAll(/\r\n|[\r\n]/gu, " "))), refs)
@@ -713,30 +1068,58 @@ export const fieldContent = (block: Block, text: string, refs: ReadonlyArray<Men
 export const cellContent = (text: string, refs: ReadonlyArray<MentionRef>): ReadonlyArray<Inline> =>
 	text === "" ? [] : linkMentions(underlined(parseInline(text)), refs)
 
-const withText = (blocks: ReadonlyArray<Block>, block: Block, text: string, refs: ReadonlyArray<MentionRef>) =>
-	blocks.map((b) => (b.id === block.id ? { ...b, content: fieldContent(block, text, refs) } : b))
+const withText = (
+	blocks: ReadonlyArray<Block>,
+	block: Block,
+	text: string,
+	refs: ReadonlyArray<MentionRef>,
+) => blocks.map((b) => (b.id === block.id ? { ...b, content: fieldContent(block, text, refs) } : b))
 
 /** Where a place in a field's text falls in its block's content. */
-export const fieldOffset = (block: Block, text: string, at: number, refs: ReadonlyArray<MentionRef>) =>
-	contentLength(fieldContent(block, text.slice(0, at), refs))
+export const fieldOffset = (
+	block: Block,
+	text: string,
+	at: number,
+	refs: ReadonlyArray<MentionRef>,
+) => contentLength(fieldContent(block, text.slice(0, at), refs))
 
 /** Who and what "@" can name: the app's options, and everything the document already mentions. */
-export const mentionRefsOf = (props: Pick<EditorProps, "mentionOptions">, blocks: ReadonlyArray<Block>): ReadonlyArray<MentionRef> => {
+export const mentionRefsOf = (
+	props: Pick<EditorProps, "mentionOptions">,
+	blocks: ReadonlyArray<Block>,
+): ReadonlyArray<MentionRef> => {
 	const refs = new Map<string, MentionRef>()
-	for (const block of blocks) for (const inline of block.content) if (inline.mention !== undefined) refs.set(`${inline.mention.kind}:${inline.mention.id}`, inline.mention)
-	for (const o of props.mentionOptions ?? []) refs.set(`${o.kind}:${o.id}`, mentionRef(o.kind, o.id, o.label, o.href, o.icon))
+	for (const block of blocks)
+		for (const inline of block.content)
+			if (inline.mention !== undefined)
+				refs.set(`${inline.mention.kind}:${inline.mention.id}`, inline.mention)
+	for (const o of props.mentionOptions ?? [])
+		refs.set(`${o.kind}:${o.id}`, mentionRef(o.kind, o.id, o.label, o.href, o.icon))
 	return [...refs.values()]
 }
 
 /** The `/` or `@` the caret is just after a word of: at the line's start or after a space. */
-export const fieldTrigger = (block: Block, text: string, caret: number, refs: ReadonlyArray<MentionRef>, mentions: boolean): Trigger | null => {
+export const fieldTrigger = (
+	block: Block,
+	text: string,
+	caret: number,
+	refs: ReadonlyArray<MentionRef>,
+	mentions: boolean,
+): Trigger | null => {
 	if (block.type === "code" || !isTextBlock(block)) return null
 	// `@` takes a few words ("next friday 3pm"), as the browser's editor does; `/` takes one
 	const before = text.slice(0, caret)
-	const match = (mentions ? /(^|\s)(@)([^\s/@]*(?: [^\s/@]+){0,3} ?)$/u.exec(before) : null) ?? /(^|\s)([/@])([^\s/@]*)$/u.exec(before)
+	const match =
+		(mentions ? /(^|\s)(@)([^\s/@]*(?: [^\s/@]+){0,3} ?)$/u.exec(before) : null) ??
+		/(^|\s)([/@])([^\s/@]*)$/u.exec(before)
 	if (match === null || (match[2] === "@" && !mentions)) return null
 	const at = match.index + match[1]!.length
-	return { kind: match[2] === "/" ? "slash" : "mention", block: block.id, from: fieldOffset(block, text, at, refs), query: match[3]! }
+	return {
+		kind: match[2] === "/" ? "slash" : "mention",
+		block: block.id,
+		from: fieldOffset(block, text, at, refs),
+		query: match[3]!,
+	}
 }
 
 /**
@@ -755,7 +1138,11 @@ export const typeInField = (
 	const block = blocks.find((b) => b.id === id)
 	if (block === undefined || !isTextBlock(block)) return { blocks, caret: null }
 	const typed = withText(blocks, block, text, refs)
-	const shortcut = blockShortcut(typed, { block: id, offset: fieldOffset(block, text, caret, refs) }, makeId)
+	const shortcut = blockShortcut(
+		typed,
+		{ block: id, offset: fieldOffset(block, text, caret, refs) },
+		makeId,
+	)
 	return shortcut === null ? { blocks: typed, caret: null } : shortcut
 }
 
@@ -776,18 +1163,39 @@ export const splitField = (
 }
 
 /** A new block of `type` under `after` (or at the end), as the `/` menu makes it. */
-export const insertBlockAfter = (blocks: ReadonlyArray<Block>, after: string | null, type: BlockType, makeId: MakeId = newBlockId): Edit => {
+export const insertBlockAfter = (
+	blocks: ReadonlyArray<Block>,
+	after: string | null,
+	type: BlockType,
+	makeId: MakeId = newBlockId,
+): Edit => {
 	const index = after === null ? blocks.length - 1 : blocks.findIndex((b) => b.id === after)
 	const above = blocks[index]
-	const line: Block = { ...paragraph(makeId()), content: [{ text: "/" }], ...(above?.indent === undefined ? {} : { indent: above.indent }) }
+	const line: Block = {
+		...paragraph(makeId()),
+		content: [{ text: "/" }],
+		...(above?.indent === undefined ? {} : { indent: above.indent }),
+	}
 	const placed = inColumnOf(above, line)
-	return applyBlockType([...blocks.slice(0, index + 1), placed, ...blocks.slice(index + 1)], { kind: "slash", block: placed.id, from: 0, query: "" }, type, makeId)
+	return applyBlockType(
+		[...blocks.slice(0, index + 1), placed, ...blocks.slice(index + 1)],
+		{ kind: "slash", block: placed.id, from: 0, query: "" },
+		type,
+		makeId,
+	)
 }
 
 /** The block menu's kinds a plain field can make: pictures and files only when the app picks them (`files`). */
-export const fieldMenuItems = (props: EditorProps, trigger: Trigger, recent: ReadonlyArray<string> = [], from: object = {}) => {
+export const fieldMenuItems = (
+	props: EditorProps,
+	trigger: Trigger,
+	recent: ReadonlyArray<string> = [],
+	from: object = {},
+) => {
 	const items = menuItems(props, trigger, recent, from, props.files === true)
-	return props.files === true ? items : items.filter((item) => item._tag !== "Type" || item.item.type !== "image")
+	return props.files === true
+		? items
+		: items.filter((item) => item._tag !== "Type" || item.item.type !== "image")
 }
 
 /**
@@ -818,6 +1226,11 @@ export const pastedPart = (was: string, now: string) => {
 	let start = 0
 	while (start < was.length && start < now.length && was[start] === now[start]) start += 1
 	let end = 0
-	while (end < was.length - start && end < now.length - start && was[was.length - 1 - end] === now[now.length - 1 - end]) end += 1
+	while (
+		end < was.length - start &&
+		end < now.length - start &&
+		was[was.length - 1 - end] === now[now.length - 1 - end]
+	)
+		end += 1
 	return now.slice(start, now.length - end)
 }

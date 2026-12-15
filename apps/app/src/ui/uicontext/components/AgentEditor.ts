@@ -37,17 +37,40 @@ const avatarStyles = stylex.create({
 
 // Eight hues, tinted from the theme so they hold in light and dark.
 const hues = stylex.create({
-	h0: { backgroundColor: `color-mix(in srgb, ${color.accent} 12%, ${color.panel})`, color: color.accent },
-	h1: { backgroundColor: `color-mix(in srgb, ${color.agent} 12%, ${color.panel})`, color: color.agent },
-	h2: { backgroundColor: `color-mix(in srgb, ${color.info} 12%, ${color.panel})`, color: color.info },
-	h3: { backgroundColor: `color-mix(in srgb, ${color.success} 12%, ${color.panel})`, color: color.success },
-	h4: { backgroundColor: `color-mix(in srgb, ${color.warning} 12%, ${color.panel})`, color: color.warning },
-	h5: { backgroundColor: `color-mix(in srgb, ${color.danger} 12%, ${color.panel})`, color: color.danger },
-	h6: { backgroundColor: `color-mix(in srgb, ${color.caution} 12%, ${color.panel})`, color: color.caution },
-	h7: { backgroundColor: `color-mix(in srgb, ${color.done} 12%, ${color.panel})`, color: color.done },
+	h0: {
+		backgroundColor: `color-mix(in srgb, ${color.accent} 12%, ${color.panel})`,
+		color: color.accent,
+	},
+	h1: {
+		backgroundColor: `color-mix(in srgb, ${color.agent} 12%, ${color.panel})`,
+		color: color.agent,
+	},
+	h2: {
+		backgroundColor: `color-mix(in srgb, ${color.info} 12%, ${color.panel})`,
+		color: color.info,
+	},
+	h3: {
+		backgroundColor: `color-mix(in srgb, ${color.success} 12%, ${color.panel})`,
+		color: color.success,
+	},
+	h4: {
+		backgroundColor: `color-mix(in srgb, ${color.warning} 12%, ${color.panel})`,
+		color: color.warning,
+	},
+	h5: {
+		backgroundColor: `color-mix(in srgb, ${color.danger} 12%, ${color.panel})`,
+		color: color.danger,
+	},
+	h6: {
+		backgroundColor: `color-mix(in srgb, ${color.caution} 12%, ${color.panel})`,
+		color: color.caution,
+	},
+	h7: {
+		backgroundColor: `color-mix(in srgb, ${color.done} 12%, ${color.panel})`,
+		color: color.done,
+	},
 })
 const hueList = [hues.h0, hues.h1, hues.h2, hues.h3, hues.h4, hues.h5, hues.h6, hues.h7]
-
 
 /** An agent's avatar. Decorative: the agent's name always sits beside it. */
 export const AgentAvatar = <M>(

@@ -9,7 +9,17 @@ import { motionStyles } from "./Motion.ts"
 import { color, corner, density, elevation, font, space, stroke, weight } from "./tokens.stylex.ts"
 import { only } from "./Emit.ts"
 import { labels } from "./Locale.ts"
-import { AccountMenuLogic, AccountMenuMessage, type AccountMenuModel, type AccountMenuProps, entriesOf, markOf, SIGN_OUT, WORKSPACE, workspacesOf } from "./AccountMenu.core.ts"
+import {
+	AccountMenuLogic,
+	AccountMenuMessage,
+	type AccountMenuModel,
+	type AccountMenuProps,
+	entriesOf,
+	markOf,
+	SIGN_OUT,
+	WORKSPACE,
+	workspacesOf,
+} from "./AccountMenu.core.ts"
 import { accountMenuLabels } from "./locale/en/accountMenu.ts"
 
 const { t } = labels(accountMenuLabels)
@@ -20,7 +30,12 @@ const { t } = labels(accountMenuLabels)
 // Sign out last. Items with an `href` are real links. The app owns every change: the menu asks
 // (`RequestedItem`, `RequestedWorkspace`, `RequestedSignOut`).
 
-export { AccountMenuEvents, AccountMenuItem, AccountMenuProps, AccountWorkspace } from "./AccountMenu.core.ts"
+export {
+	AccountMenuEvents,
+	AccountMenuItem,
+	AccountMenuProps,
+	AccountWorkspace,
+} from "./AccountMenu.core.ts"
 
 const AccountMenuAgent = Agent.contract({
 	component: "AccountMenu",
@@ -62,7 +77,6 @@ const AccountMenuAgent = Agent.contract({
 	},
 })
 
-
 const styles = stylex.create({
 	// the mark is drawn, so the button is named by the workspace alone
 	markGlyph: { "::before": { content: "attr(data-mark)" } },
@@ -77,7 +91,10 @@ const styles = stylex.create({
 		paddingInline: space.md,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.fg,
 		fontFamily: "inherit",
 		fontSize: font.base,
@@ -90,12 +107,39 @@ const styles = stylex.create({
 	},
 	triggerOpen: { backgroundColor: color.hover },
 	// the person and a line about them, filling the sidebar's foot
-	footTrigger: { width: "100%", height: "auto", minHeight: `calc(${density.control} + 12px)`, paddingBlock: space.xs, fontSize: font.sm, fontWeight: weight.medium, letterSpacing: "normal" },
+	footTrigger: {
+		width: "100%",
+		height: "auto",
+		minHeight: `calc(${density.control} + 12px)`,
+		paddingBlock: space.xs,
+		fontSize: font.sm,
+		fontWeight: weight.medium,
+		letterSpacing: "normal",
+	},
 	footText: { display: "grid", flexGrow: 1, minWidth: 0, lineHeight: 1.3 },
 	footName: { color: color.fg },
-	footMeta: { color: color.faint, fontSize: font.xs, fontWeight: weight.regular, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	name: { flexShrink: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	chevron: { flexShrink: 0, color: color.faint, fontSize: font.sm, fontWeight: weight.regular, lineHeight: 1 },
+	footMeta: {
+		color: color.faint,
+		fontSize: font.xs,
+		fontWeight: weight.regular,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	name: {
+		flexShrink: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	chevron: {
+		flexShrink: 0,
+		color: color.faint,
+		fontSize: font.sm,
+		fontWeight: weight.regular,
+		lineHeight: 1,
+	},
 	mark: {
 		display: "inline-flex",
 		flexShrink: 0,
@@ -137,7 +181,13 @@ const styles = stylex.create({
 		boxShadow: elevation.menu,
 		outline: { default: "none", ":focus": "2px solid transparent" },
 	},
-	who: { display: "flex", flexDirection: "column", gap: space.xxs, paddingInline: space.md, paddingBlock: space.sm },
+	who: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xxs,
+		paddingInline: space.md,
+		paddingBlock: space.sm,
+	},
 	whoName: { fontSize: font.base, fontWeight: weight.medium, color: color.fg },
 	whoEmail: { fontSize: font.sm, color: color.muted, overflow: "hidden", textOverflow: "ellipsis" },
 	separator: {
@@ -147,7 +197,13 @@ const styles = stylex.create({
 		borderWidth: 0,
 		backgroundColor: color.line,
 	},
-	groupLabel: { paddingInline: space.md, paddingBlock: space.xs, fontSize: font.xs, fontWeight: weight.medium, color: color.muted },
+	groupLabel: {
+		paddingInline: space.md,
+		paddingBlock: space.xs,
+		fontSize: font.xs,
+		fontWeight: weight.medium,
+		color: color.muted,
+	},
 	entry: {
 		boxSizing: "border-box",
 		display: "flex",
@@ -168,9 +224,21 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus": "2px solid transparent" },
 	},
-	entryLabel: { flexGrow: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	entryLabel: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	entryText: { display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0 },
-	entryDetail: { fontSize: font.xs, color: color.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	entryDetail: {
+		fontSize: font.xs,
+		color: color.muted,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	check: { color: color.fg },
 	shortcut: { color: color.faint, fontSize: font.xs, letterSpacing: "0.02em" },
 })
@@ -204,23 +272,41 @@ export const AccountMenu = /* @__PURE__ */ Html.component(AccountMenuLogic).make
 						.trigger({ element: h.button })
 						.attrs({
 							// the words the trigger shows (a name, and the team under it), then what it opens
-							"aria-label": t(h, "accountMenu.valueAccountMenu", { value: footRow ? [props.person.name, props.meta].filter((x) => x !== undefined && x !== "").join(", ") : (props.workspace?.name ?? props.person.name) }),
-							...sx(styles.trigger, footRow && styles.footTrigger, model.open && styles.triggerOpen),
+							"aria-label": t(h, "accountMenu.valueAccountMenu", {
+								value: footRow
+									? [props.person.name, props.meta]
+											.filter((x) => x !== undefined && x !== "")
+											.join(", ")
+									: (props.workspace?.name ?? props.person.name),
+							}),
+							...sx(
+								styles.trigger,
+								footRow && styles.footTrigger,
+								model.open && styles.triggerOpen,
+							),
 						})
 						.children(
 							props.workspace === undefined
 								? Avatar(h, { id: props.person.id, name: props.person.name }, footRow ? 24 : 20)
-								: h.span.attrs({ "aria-hidden": "true", "data-mark": markOf(props.workspace), ...sx(styles.mark, styles.markGlyph) }),
+								: h.span.attrs({
+										"aria-hidden": "true",
+										"data-mark": markOf(props.workspace),
+										...sx(styles.mark, styles.markGlyph),
+									}),
 							footRow
 								? h.span.attrs(sx(styles.footText)).children(
-									h.span.attrs(sx(styles.name, styles.footName)).children(props.person.name),
-									// two lines, read as two phrases
-									" ",
-									h.span.attrs(sx(styles.footMeta)).children(props.meta),
-								)
-								: h.span.attrs(sx(styles.name)).children(props.workspace?.name ?? props.person.name),
+										h.span.attrs(sx(styles.name, styles.footName)).children(props.person.name),
+										// two lines, read as two phrases
+										" ",
+										h.span.attrs(sx(styles.footMeta)).children(props.meta),
+									)
+								: h.span
+										.attrs(sx(styles.name))
+										.children(props.workspace?.name ?? props.person.name),
 							// a menu over the row points up, one under it points down
-							h.span.attrs({ "aria-hidden": "true", ...sx(styles.chevron) }).children(footRow ? "⌃" : "⌄"),
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.chevron) })
+								.children(footRow ? "⌃" : "⌄"),
 						),
 					menu
 						.positioner(h.div)
@@ -246,20 +332,26 @@ export const AccountMenu = /* @__PURE__ */ Html.component(AccountMenuLogic).make
 														.attrs({ "aria-label": t(h, "accountMenu.workspaces") })
 														.children(
 															menu.separator(h.div).attrs(sx(styles.separator)),
-															h.div.attrs({ "aria-hidden": "true", ...sx(styles.groupLabel) }).children(t(h, "accountMenu.workspaces")),
+															h.div
+																.attrs({ "aria-hidden": "true", ...sx(styles.groupLabel) })
+																.children(t(h, "accountMenu.workspaces")),
 															...workspaces.map((w) => {
 																const value = WORKSPACE + w.id
 																return menu
 																	.radioItem({ element: h.div, value, closeOnClick: true })
 																	.attrs(sx(styles.entry))
 																	.children(
-																		h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children(markOf(w)),
+																		h.span
+																			.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+																			.children(markOf(w)),
 																		w.detail === undefined
 																			? h.span.attrs(sx(styles.entryLabel)).children(w.name)
-																			: h.span.attrs(sx(styles.entryText)).children(
-																					h.span.attrs(sx(styles.entryLabel)).children(w.name),
-																					h.span.attrs(sx(styles.entryDetail)).children(w.detail),
-																				),
+																			: h.span
+																					.attrs(sx(styles.entryText))
+																					.children(
+																						h.span.attrs(sx(styles.entryLabel)).children(w.name),
+																						h.span.attrs(sx(styles.entryDetail)).children(w.detail),
+																					),
 																		menu
 																			.radioItemIndicator({ element: h.span, value })
 																			?.attrs(sx(styles.check))
@@ -280,21 +372,34 @@ export const AccountMenu = /* @__PURE__ */ Html.component(AccountMenuLogic).make
 																	item.glyph !== undefined && GlyphView(h, item.glyph),
 																	h.span.attrs(sx(styles.entryLabel)).children(item.label),
 																	item.shortcut !== undefined &&
-																		h.kbd.attrs({ dir: "ltr", ...sx(styles.shortcut) }).children(item.shortcut),
+																		h.kbd
+																			.attrs({ dir: "ltr", ...sx(styles.shortcut) })
+																			.children(item.shortcut),
 																]
-																const entry = item.href !== undefined
-																	? // Enter follows the link, as a link does
-																		menu
-																			.linkItem({ element: h.a, value: item.id, closeOnClick: true })
-																			.attrs({ href: item.href, ...sx(styles.entry) })
-																			.children(...content)
-																	: menu
-																			.item({ element: h.div, value: item.id })
-																			.attrs(sx(styles.entry))
-																			.children(...content)
-																return breaks ? [menu.separator(h.div.key(`line:${item.id}`)).attrs(sx(styles.separator)), entry] : [entry]
+																const entry =
+																	item.href !== undefined
+																		? // Enter follows the link, as a link does
+																			menu
+																				.linkItem({
+																					element: h.a,
+																					value: item.id,
+																					closeOnClick: true,
+																				})
+																				.attrs({ href: item.href, ...sx(styles.entry) })
+																				.children(...content)
+																		: menu
+																				.item({ element: h.div, value: item.id })
+																				.attrs(sx(styles.entry))
+																				.children(...content)
+																return breaks
+																	? [
+																			menu
+																				.separator(h.div.key(`line:${item.id}`))
+																				.attrs(sx(styles.separator)),
+																			entry,
+																		]
+																	: [entry]
 															}),
-
 														),
 												props.signOut !== false &&
 													h.div
@@ -305,7 +410,11 @@ export const AccountMenu = /* @__PURE__ */ Html.component(AccountMenuLogic).make
 															menu
 																.item({ element: h.div, value: SIGN_OUT })
 																.attrs(sx(styles.entry))
-																.children(h.span.attrs(sx(styles.entryLabel)).children(t(h, "accountMenu.signOut"))),
+																.children(
+																	h.span
+																		.attrs(sx(styles.entryLabel))
+																		.children(t(h, "accountMenu.signOut")),
+																),
 														),
 											]
 										: []),

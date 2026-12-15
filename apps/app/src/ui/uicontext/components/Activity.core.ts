@@ -84,8 +84,12 @@ export const groupEntries = (entries: ReadonlyArray<ActivityEntry>) => {
 }
 
 /** "2 hours ago" from `now`, a date from a week away, or the date and time when there's no `now`. */
-export const timeText = (at: string, now: string | undefined, locale: string | undefined, timeZone?: string) =>
-	relativeTime(at, now, { locale, timeZone })
+export const timeText = (
+	at: string,
+	now: string | undefined,
+	locale: string | undefined,
+	timeZone?: string,
+) => relativeTime(at, now, { locale, timeZone })
 
 /** An entry as one sentence, for agents and screen readers. */
 export const entryText = (entry: ActivityEntry) =>
@@ -100,9 +104,8 @@ export const entryText = (entry: ActivityEntry) =>
 		.filter((part) => part !== false)
 		.join(" ")
 
-export const newestWindow = (props: ActivityProps, limit: number) => props.order === "newest-first"
-	? props.entries.slice(0, limit)
-	: props.entries.slice(-limit)
+export const newestWindow = (props: ActivityProps, limit: number) =>
+	props.order === "newest-first" ? props.entries.slice(0, limit) : props.entries.slice(-limit)
 
 export const pageSize = (props: ActivityProps) => Math.max(1, props.shown ?? 20)
 
@@ -114,27 +117,44 @@ export const FOLDED_SHOWN = 3
 export const dayOf = (at: string, timeZone?: string) => {
 	const date = new Date(at)
 	if (Number.isNaN(date.getTime())) return ""
-	const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", ...(timeZone === undefined ? {} : { timeZone }) }).formatToParts(date)
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		...(timeZone === undefined ? {} : { timeZone }),
+	}).formatToParts(date)
 	const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ""
 	return `${part("year")}-${part("month")}-${part("day")}`
 }
 
 /** A day's heading: "Today", "Yesterday", "Friday, Nov 27", with the year when it isn't this one. */
-export const dayLabel = (at: string, now: string | undefined, locale: string | undefined, timeZone?: string) => {
+export const dayLabel = (
+	at: string,
+	now: string | undefined,
+	locale: string | undefined,
+	timeZone?: string,
+) => {
 	const day = dayOf(at, timeZone)
 	if (now !== undefined) {
 		const today = dayOf(now, timeZone)
 		if (day === today) return "Today"
-		const yesterday = dayOf(new Date(new Date(now).getTime() - 24 * 3600 * 1000).toISOString(), timeZone)
+		const yesterday = dayOf(
+			new Date(new Date(now).getTime() - 24 * 3600 * 1000).toISOString(),
+			timeZone,
+		)
 		if (day === yesterday) return "Yesterday"
 	}
 	const sameYear = now !== undefined && day.slice(0, 4) === dayOf(now, timeZone).slice(0, 4)
-	return formatTime(at, { locale, timeZone }, {
-		weekday: "long",
-		month: "short",
-		day: "numeric",
-		...(sameYear ? {} : { year: "numeric" }),
-	})
+	return formatTime(
+		at,
+		{ locale, timeZone },
+		{
+			weekday: "long",
+			month: "short",
+			day: "numeric",
+			...(sameYear ? {} : { year: "numeric" }),
+		},
+	)
 }
 
 /** Entries split by day, in the order given. */
@@ -151,7 +171,14 @@ export const byDay = (entries: ReadonlyArray<ActivityEntry>, timeZone?: string) 
 
 /** Whether Restore on `entry` asks the app for it: the feed allows it, and the entry has a version. */
 export const canRestore = (props: ActivityProps, entry: string) =>
-	props.restoreDisabled === undefined && props.entries.some((e) => e.id === entry && e.restore !== undefined)
+	props.restoreDisabled === undefined &&
+	props.entries.some((e) => e.id === entry && e.restore !== undefined)
 
 /** The marks for who acted, when it wasn't a person. */
-export const ACTOR_MARKS = { person: "", agent: "✦", routine: "↻", integration: "⇄", system: "⚙" } as const
+export const ACTOR_MARKS = {
+	person: "",
+	agent: "✦",
+	routine: "↻",
+	integration: "⇄",
+	system: "⚙",
+} as const
