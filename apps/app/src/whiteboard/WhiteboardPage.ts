@@ -72,6 +72,8 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	Refused: { reason: Schema.String },
 	/** a picture of the board was saved or copied, or could not be */
 	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
+	/** something to say: a file saved or opened, or that could not be */
+	Noted: { ok: Schema.Boolean, title: Schema.String },
 	/** where this person points on the board, null off it, and whether they draw with the laser */
 	Aimed: { at: Schema.NullOr(Spot), laser: Schema.Boolean },
 	/** the part of the board in view changed, and by what */
@@ -290,6 +292,11 @@ export const WhiteboardPage = Html.component({
 				$.set($.model).send(
 					ToastProvider,
 					showToast({ id: "picture:refused", title: reason, variant: "danger" }),
+				),
+			Noted: ({ ok, title }) =>
+				$.set($.model).send(
+					ToastProvider,
+					showToast({ id: "board:noted", title, variant: ok ? "success" : "danger" }),
 				),
 			Pictured: ({ how, ok }) =>
 				$.set($.model).send(
@@ -542,11 +549,13 @@ export const WhiteboardPage = Html.component({
 										? WhiteboardPageMessage.OpenedComment({ id: event.id, show: true })
 										: event._tag === "Refused"
 											? WhiteboardPageMessage.Refused({ reason: event.reason })
-											: event._tag === "Pictured"
-												? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
-												: event._tag === "Showed"
-													? WhiteboardPageMessage.Showed({ view: event.view, by: event.by })
-													: WhiteboardPageMessage.Aimed({ at: event.at, laser: event.laser }),
+											: event._tag === "Noted"
+												? WhiteboardPageMessage.Noted({ ok: event.ok, title: event.title })
+												: event._tag === "Pictured"
+													? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
+													: event._tag === "Showed"
+														? WhiteboardPageMessage.Showed({ view: event.view, by: event.by })
+														: WhiteboardPageMessage.Aimed({ at: event.at, laser: event.laser }),
 					}),
 				model.side._tag === "Comments" &&
 					h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(

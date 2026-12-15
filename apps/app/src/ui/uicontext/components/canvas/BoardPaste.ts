@@ -1,11 +1,41 @@
+import { Option, Schema } from "effect"
 import { placeLine } from "./Line.ts"
-import type { ArrowHead, Dash, FillStyle, Paint, Shape } from "./Scene.ts"
+import { type ArrowHead, type Dash, type FillStyle, type Paint, Shape } from "./Scene.ts"
 import { ROUND, sketchFonts } from "./Sketch.ts"
 
-// Elements copied on another whiteboard: JSON text of a `type` ending "/clipboard" and a list of
-// `elements` (rectangles, diamonds, ellipses, text, arrows, lines, freehand strokes, frames and
-// pictures, each with its own box, colors and stroke). Text bound in a shape becomes its label;
-// pictures come with the copy as data. Pure, so a phone reads the paste the same way.
+// Elements copied on another whiteboard, or saved from one as a file: JSON text of a `type` and a
+// list of `elements` (rectangles, diamonds, ellipses, text, arrows, lines, freehand strokes, frames
+// and pictures, each with its own box, colors and stroke). Text bound in a shape becomes its label,
+// and a line's becomes the line's own; a group id elements share becomes a group; pictures come as
+// data. Pure, so a phone reads the paste the same way. BoardFile.ts writes it.
+
+/** What a board keeps in an element's `customData`, for what the layout has no place for. */
+const Extra = /* @__PURE__ */ Schema.Struct({
+	name: Schema.optional(Schema.String),
+	/** the element is out of sight, and this is how it fades when it isn't */
+	hidden: Schema.optional(Schema.Boolean),
+	opacity: Schema.optional(Schema.Number),
+	/** a rectangle that is a note */
+	note: Schema.optional(Schema.Boolean),
+	/** a freehand stroke that is a highlighter's */
+	highlight: Schema.optional(Schema.Boolean),
+	/** a line, not an arrow, that turns square */
+	elbow: Schema.optional(Schema.Boolean),
+	/** the ends of a line with no place of their own on their shape: they face the other end */
+	slides: Schema.optional(Schema.Array(Schema.Literals(["from", "to"]))),
+	/** a picture that is of a path: the path itself */
+	curves: Schema.optional(Schema.Struct({ path: Shape.fields.path, subpaths: Shape.fields.subpaths, fillRule: Shape.fields.fillRule, fills: Shape.fields.fills, strokes: Shape.fields.strokes, strokeWidth: Shape.fields.strokeWidth })),
+})
+export type BoardExtra = typeof Extra.Type
+const extraOf = /* @__PURE__ */ Schema.decodeUnknownOption(Extra)
+
+/** The numbers fonts go by: the ones written. Older ones are read too. */
+export const BOARD_FONTS = { hand: 5, sans: 6, mono: 8 } as const
+const fontFor = (n: number) => (n === BOARD_FONTS.mono || n === 3 ? sketchFonts.mono : n === BOARD_FONTS.sans || n === 2 || n === 9 ? sketchFonts.sans : sketchFonts.hand)
+
+/** Whether a place on a shape is on its line: one further in only says which way a line goes. */
+const onEdge = (type: string, x: number, y: number) =>
+	(type === "ellipse" ? Math.abs(Math.hypot(x - 0.5, y - 0.5) - 0.5) : type === "diamond" ? Math.abs(Math.abs(x - 0.5) + Math.abs(y - 0.5) - 0.5) : Math.min(Math.abs(x), Math.abs(1 - x), Math.abs(y), Math.abs(1 - y))) < 0.03
 
 type Rec = { readonly [key: string]: unknown }
 const rec = (v: unknown): Rec | undefined => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : undefined)
@@ -13,18 +43,21 @@ const num = (v: unknown, fallback = 0) => (typeof v === "number" && Number.isFin
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback)
 const r2 = (n: number) => Math.round(n * 100) / 100
 
-/** The board's elements, if `text` is a copy from another whiteboard. */
+/** The board's elements, if `text` is a copy from another whiteboard or a file of one. */
 const elementsOf = (text: string): ReadonlyArray<Rec> | null => {
-	if (!/^\s*\{/u.test(text) || !text.includes("/clipboard")) return null
+	if (!/^\s*\{/u.test(text) || !text.includes("\"elements\"")) return null
 	try {
 		const data = rec(JSON.parse(text))
-		if (data === undefined || !str(data["type"]).endsWith("/clipboard") || !Array.isArray(data["elements"])) return null
+		if (data === undefined || !Array.isArray(data["elements"])) return null
+		// a copy says so; a file says which version of the layout it is in
+		if (!str(data["type"]).endsWith("/clipboard") && typeof data["version"] !== "number") return null
 		const files = rec(data["files"]) ?? {}
 		return (data["elements"] as ReadonlyArray<unknown>).flatMap((e) => {
 			const el = rec(e)
 			if (el === undefined || el["isDeleted"] === true) return []
-			const file = rec(files[str(el["fileId"])])
-			return [file === undefined ? el : { ...el, src: str(file["dataURL"]) }]
+			// a picture comes as data and no other way: an address in a file is somebody else's server
+			const data = str(rec(files[str(el["fileId"])])?.["dataURL"])
+			return [{ ...el, src: data.startsWith("data:image/") ? data : "" }]
 		})
 	} catch {
 		return null
@@ -47,13 +80,54 @@ const head = (v: unknown): ArrowHead => heads[str(v).replace(/^(?:crowfoot|cardi
 const dashes: Readonly<Record<string, Dash>> = { dashed: "dashed", dotted: "dotted" }
 const fills: Readonly<Record<string, FillStyle>> = { hachure: "hachure", "cross-hatch": "cross-hatch", zigzag: "hachure" }
 
+/** What an element says that a layer here can't: a crop, a flip, an address it opens. */
+const losesSome = (e: Rec) => str(e["link"]) !== "" || rec(e["crop"]) !== undefined || (Array.isArray(e["scale"]) && e["scale"].some((each) => num(each, 1) < 0))
+
 /** Copied whiteboard elements as layers, or null when the text isn't such a copy. */
-export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape> | null => {
+export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape> | null => readBoard(text, prefix)?.shapes ?? null
+
+/**
+ * A copy or a file of a whiteboard as layers, and how many of its elements came without all they
+ * said or not at all. Null when the text isn't one, or holds nothing that can be drawn.
+ */
+export const readBoard = (text: string, prefix = "board"): { readonly shapes: ReadonlyArray<Shape>; readonly left: number } | null => {
 	const elements = elementsOf(text)
 	if (elements === null) return null
 	const ids = new Map(elements.map((e, i) => [str(e["id"], `${i}`), `${prefix}-${i + 1}`]))
 	const kinds = new Map(elements.map((e) => [str(e["id"]), str(e["type"])]))
-	const out = elements.flatMap((e, i): ReadonlyArray<Shape> => {
+	const byId = new Map(elements.map((e) => [str(e["id"]), e]))
+	const extras = new Map(elements.map((e) => [e, Option.getOrElse(extraOf(e["customData"]), (): BoardExtra => ({}))]))
+	// the words of a note and of a line are their own, not a layer in them
+	const ownsWords = (e: Rec | undefined) => e !== undefined && (e["type"] === "arrow" || e["type"] === "line" || extras.get(e)?.note === true)
+	const own = new Map<string, Rec>()
+	for (const e of elements) if (e["type"] === "text" && ownsWords(byId.get(str(e["containerId"])))) own.set(str(e["containerId"]), e)
+	const fontOf = (e: Rec) => {
+		const align = str(e["textAlign"]), valign = str(e["verticalAlign"])
+		return {
+			family: fontFor(num(e["fontFamily"], 1)), size: r2(num(e["fontSize"], 20)), weight: 400, lineHeight: r2(num(e["lineHeight"], 1.25)), letterSpacing: 0,
+			align: align === "center" ? "center" as const : align === "right" ? "right" as const : "left" as const,
+			...(str(e["containerId"]) !== "" && (valign === "top" || valign === "bottom") && { valign: valign as "top" | "bottom" }),
+		}
+	}
+	const wordsOf = (e: Rec) => str(e["originalText"], str(e["text"]))
+	const ownWords = (e: Rec) => {
+		const words = own.get(str(e["id"]))
+		return words === undefined ? {} : { text: wordsOf(words), font: fontOf(words) }
+	}
+	// a group is an id its members share, the nearest first; it goes just under the first of them
+	const groupIds = (e: Rec) => (Array.isArray(e["groupIds"]) ? (e["groupIds"] as ReadonlyArray<unknown>).filter((g): g is string => typeof g === "string" && g !== "") : [])
+	const groups = new Map<string, string>()
+	for (const e of elements) for (const g of groupIds(e)) if (!groups.has(g)) groups.set(g, `${prefix}-g${groups.size + 1}`)
+	const opened = new Set<string>()
+	const groupsOver = (e: Rec, frame: string | undefined): ReadonlyArray<Shape> => {
+		const over = groupIds(e)
+		return over.flatMap((g, at): ReadonlyArray<Shape> => {
+			if (opened.has(g)) return []
+			opened.add(g)
+			return [{ id: groups.get(g)!, kind: "group", name: "Group", parent: groups.get(over[at + 1] ?? "") ?? frame ?? null, x: 0, y: 0, w: 0, h: 0 }]
+		}).toReversed()
+	}
+	const drawn = elements.map((e, i): ReadonlyArray<Shape> => {
 		const type = str(e["type"])
 		const id = `${prefix}-${i + 1}`
 		const x = r2(num(e["x"])), y = r2(num(e["y"])), w = r2(Math.abs(num(e["width"]))), h = r2(Math.abs(num(e["height"])))
@@ -63,34 +137,35 @@ export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape
 		const back = color(e["backgroundColor"])
 		const paint = (c: string, k: string): Paint => ({ id: `${id}-${k}`, color: c.slice(0, 7), ...(c.length === 9 && { opacity: r2(Number.parseInt(c.slice(7), 16) / 255) }) })
 		const stroke = { strokes: [paint(ink, "s")], strokeWidth: r2(num(e["strokeWidth"], 2)), ...(dashes[str(e["strokeStyle"])] !== undefined && { dash: dashes[str(e["strokeStyle"])]! }) }
+		const holder = byId.get(str(e["containerId"]))
 		const container = ids.get(str(e["containerId"]))
 		const frame = str(e["frameId"]) !== "" ? ids.get(str(e["frameId"])) : undefined
+		const extra = extras.get(e)!
+		// words in a shape turn, fade and stay put with it
+		const faded = extra.hidden === true ? (extra.opacity ?? 1) : holder === undefined ? opacity : Math.min(1, opacity / (num(holder["opacity"], 100) / 100 || 1))
+		const named = (name: string) => ({ name: extra.name ?? name })
 		const base = {
-			id, parent: container ?? frame ?? null, x, y, w, h,
-			...(Math.abs(turn) >= 0.05 && { rotation: turn }),
-			...(opacity < 1 && { opacity: r2(opacity) }),
-			...(e["locked"] === true && { locked: true }),
+			id, parent: container ?? groups.get(groupIds(e)[0] ?? "") ?? frame ?? null, x, y, w, h,
+			...(Math.abs(turn) >= 0.05 && container === undefined && { rotation: turn }),
+			...(faded < 1 && { opacity: r2(faded) }),
+			...(e["locked"] === true && container === undefined && { locked: true }),
+			...(extra.hidden === true && { hidden: true }),
 		}
+		const rough = num(e["roughness"], 1) === 1 ? {} : { roughness: num(e["roughness"], 1) }
 		const filled = back === null ? { fills: [] } : { fills: [paint(back, "f")], ...(fills[str(e["fillStyle"])] !== undefined && { fillStyle: fills[str(e["fillStyle"])]! }) }
 		const rounded = rec(e["roundness"]) !== undefined
 		switch (type) {
 			case "rectangle":
 			case "diamond":
 			case "ellipse":
-				return [{ ...base, kind: type === "rectangle" ? "rect" : type, name: type === "rectangle" ? "Rectangle" : type === "diamond" ? "Diamond" : "Ellipse", ...filled, ...stroke, ...(rounded && type !== "ellipse" && { radius: ROUND }) }]
+				if (extra.note === true) return [{ ...base, kind: "sticky", ...named("Sticky"), text: "", ...(back !== null && { fills: [paint(back, "f")] }), ...ownWords(e) }]
+				return [{ ...base, kind: type === "rectangle" ? "rect" : type, ...named(type === "rectangle" ? "Rectangle" : type === "diamond" ? "Diamond" : "Ellipse"), ...filled, ...stroke, ...rough, ...(str(e["strokeColor"]) === "transparent" && { strokes: [] }), ...(rounded && type !== "ellipse" && { radius: ROUND }) }]
 			case "text": {
-				const body = str(e["text"], str(e["originalText"]))
-				const family = num(e["fontFamily"], 1)
-				const align = str(e["textAlign"])
-				const inShape = container !== undefined && kinds.get(str(e["containerId"])) !== "arrow"
+				if (own.get(str(e["containerId"])) === e) return []
 				return [{
-					...base, kind: "text", name: inShape ? "Label" : "Text", text: body, fills: [paint(ink, "f")],
+					...base, kind: "text", ...named(container === undefined ? "Text" : "Label"), text: wordsOf(e), fills: [paint(ink, "f")],
 					...(container === undefined && { textBox: e["autoResize"] === false ? "wrap" as const : "hug" as const }),
-					font: {
-						family: family === 3 ? sketchFonts.mono : family === 2 || family === 6 ? sketchFonts.sans : sketchFonts.hand,
-						size: r2(num(e["fontSize"], 20)), weight: 400, lineHeight: r2(num(e["lineHeight"], 1.25)), letterSpacing: 0,
-						align: align === "center" ? "center" : align === "right" ? "right" : "left",
-					},
+					font: fontOf(e),
 				}]
 			}
 			case "arrow":
@@ -98,20 +173,23 @@ export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape
 				const points = (Array.isArray(e["points"]) ? e["points"] as ReadonlyArray<unknown> : []).flatMap((p) => Array.isArray(p) && p.length >= 2 ? [[num(p[0]), num(p[1])] as const] : [])
 				if (points.length < 2) return []
 				const [first, last] = [points[0]!, points[points.length - 1]!]
-				const bound = (v: unknown) => {
-					const shape = ids.get(str(rec(v)?.["elementId"]))
-					const at = rec(v)?.["fixedPoint"]
-					// an end kept at a place inside its shape stays there; any other faces where the line goes
-					return shape === undefined ? undefined : { shape, ...(rec(v)?.["mode"] === "inside" && Array.isArray(at) && { fixed: [num(at[0]), num(at[1])] as const, mode: "inside" as const }) }
+				const bound = (v: unknown, end: "from" | "to") => {
+					const on = str(rec(v)?.["elementId"])
+					const shape = ids.get(on)
+					const at = rec(v)?.["fixedPoint"], mode = rec(v)?.["mode"]
+					if (shape === undefined) return undefined
+					// an end kept at a place inside its shape, or on its line, stays there; any other faces where the line goes
+					const stays = Array.isArray(at) && extra.slides?.includes(end) !== true && (mode === "inside" || (mode === "orbit" && onEdge(kinds.get(on) ?? "", num(at[0]), num(at[1]))))
+					return { shape, ...(stays && { fixed: [num(at[0]), num(at[1])] as const, mode: mode as "inside" | "orbit" }) }
 				}
-				const fromShape = bound(e["startBinding"]), toShape = bound(e["endBinding"])
-				const elbow = e["elbowed"] === true
+				const fromShape = bound(e["startBinding"], "from"), toShape = bound(e["endBinding"], "to")
+				const elbow = e["elbowed"] === true || extra.elbow === true
 				const { points: between, ...placed } = placeLine({ x: r2(x + first[0]), y: r2(y + first[1]), ...fromShape }, { x: r2(x + last[0]), y: r2(y + last[1]), ...toShape }, elbow ? [] : points.slice(1, -1).map((p) => ({ x: r2(x + p[0]), y: r2(y + p[1]) })))
 				return [{
-					...base, kind: type, name: type === "arrow" ? "Arrow" : "Line", ...stroke, ...(type === "line" && filled), ...placed,
+					...base, kind: type, ...named(type === "arrow" ? "Arrow" : "Line"), ...stroke, ...rough, ...(type === "line" && filled), ...placed,
 					...(between.length > 0 && { points: between }),
-					route: elbow ? "elbow" : points.length > 2 && rounded ? "curved" : "straight",
-					startHead: head(e["startArrowhead"]), endHead: type === "arrow" ? head(e["endArrowhead"]) : "none",
+					route: elbow ? "elbow" : rounded ? "curved" : "straight",
+					startHead: head(e["startArrowhead"]), endHead: type === "arrow" ? head(e["endArrowhead"]) : "none", ...ownWords(e),
 				}]
 			}
 			case "freedraw": {
@@ -119,10 +197,11 @@ export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape
 				if (points.length < 2) return []
 				const xs = points.map((p) => p[0]), ys = points.map((p) => p[1])
 				const [left, top] = [Math.min(...xs), Math.min(...ys)]
-				return [{ ...base, kind: "draw", name: "Drawing", x: r2(x + left), y: r2(y + top), w: r2(Math.max(...xs) - left), h: r2(Math.max(...ys) - top), points: points.map(([px, py]) => [r2(px - left), r2(py - top)]), ...stroke }]
+				return [{ ...base, kind: "draw", ...named("Drawing"), ...(extra.highlight === true && { highlight: true }), x: r2(x + left), y: r2(y + top), w: r2(Math.max(...xs) - left), h: r2(Math.max(...ys) - top), points: points.map(([px, py]) => [r2(px - left), r2(py - top)]), ...stroke }]
 			}
 			case "image":
-				return str(e["src"]) === "" ? [] : [{ ...base, kind: "image", name: "Image", src: str(e["src"]) }]
+				if (extra.curves !== undefined) return [{ ...base, kind: "path", ...named("Path"), ...extra.curves }]
+				return str(e["src"]) === "" ? [] : [{ ...base, kind: "image", ...named("Image"), src: str(e["src"]) }]
 			case "frame":
 			case "magicframe":
 				return [{ ...base, kind: "frame", name: str(e["name"]) || "Frame", fills: [], clip: true }]
@@ -130,8 +209,10 @@ export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape
 				return []
 		}
 	})
+	const left = elements.filter((e, i) => losesSome(e) || (drawn[i]!.length === 0 && own.get(str(e["containerId"])) !== e)).length
+	const out = elements.flatMap((e, i) => (drawn[i]!.length === 0 ? [] : [...groupsOver(e, str(e["frameId"]) === "" ? undefined : ids.get(str(e["frameId"]))), ...drawn[i]!]))
 	// a frame comes before what it holds, so its layers draw on top of it
 	const frames = new Set(out.filter((s) => s.kind === "frame").map((s) => s.id))
 	const ordered = [...out.filter((s) => frames.has(s.id)), ...out.filter((s) => !frames.has(s.id))]
-	return ordered.length === 0 ? null : ordered
+	return ordered.length === 0 ? null : { shapes: ordered, left }
 }

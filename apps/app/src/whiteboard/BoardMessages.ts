@@ -1,7 +1,12 @@
 import { Box } from "../ui/uicontext/components/canvas/Geometry.ts"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { ArrowHead, FillStyle, VerticalAlign } from "../ui/uicontext/components/canvas/Scene.ts"
+import {
+	ArrowHead,
+	FillStyle,
+	Shape,
+	VerticalAlign,
+} from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
 import { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
 import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
@@ -142,6 +147,21 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	Opened: {},
 	/** the board, or what is picked on it, copied as a picture */
 	ClickedPicture: { way: PictureWay },
+	/** the board saved as a file, and one opened onto it: picked, or let go at a place on the canvas's screen */
+	ClickedSaveFile: {},
+	ClickedOpenFile: {},
+	PickedFile: {
+		uri: Schema.String,
+		at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+	},
+	ReadFile: {
+		shapes: Schema.Array(Shape),
+		/** what is said of it, when not all of it could come */
+		said: Schema.NullOr(Schema.String),
+		at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+	},
+	/** something done in the background went well, or did not: said on the page */
+	Noted: { ok: Schema.Boolean, title: Schema.String },
 	/** Export image was asked for, and its dialog closed again */
 	OpenedExport: {},
 	ClosedExport: {},
@@ -175,6 +195,8 @@ export const BoardEvents = UiSchema.TaggedEnum({
 	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	/** a picture could not be put on the board, and why */
 	Refused: { reason: Schema.String },
+	/** something to say that is over: a file saved or opened, or that could not be */
+	Noted: { ok: Schema.Boolean, title: Schema.String },
 	/** the shapes picked changed */
 	Selected: { ids: Schema.Array(Schema.String) },
 	/** a comment's pin was pressed */

@@ -81,13 +81,16 @@ import { BoardEvents, BoardMessage, COMMANDS, LookPick, Screen } from "./BoardMe
 import {
 	CopyPicture,
 	CopySvg,
+	dataIn,
 	fileName,
 	MeasurePicture,
 	drawingOf,
 	PLAIN,
 	SavePicture,
 	storePicture,
+	waiting,
 } from "./BoardPictures.ts"
+import { OpenFile, SaveBoard } from "./BoardFiles.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
 import { isPictureKey } from "./PictureKey.ts"
 import { AskKeys } from "../KeysAsked.ts"
@@ -122,6 +125,7 @@ const settled = (shapes: ReadonlyArray<Shape>) => shapes.filter((shape) => shape
 /** The board's scene as it is worked on here: in the fonts it goes by now, its words in place. */
 const taken = (shapes: ReadonlyArray<Shape>) => settle(inBoardFonts(shapes))
 
+const FileInput = Html.ref("WhiteboardBoard.file", "input")
 const PictureInput = Html.ref("WhiteboardBoard.picture", "input")
 
 /** What an empty board says of pictures: one pastes, drops, or comes from the Image tool. */
@@ -468,6 +472,23 @@ export const Board = Html.component({
 								file: `${fileName($.props.label)}.${to}`,
 							}),
 				),
+			ClickedSaveFile: () =>
+				$.set(m).run(
+					SaveBoard.make({ shapes: settled(m.canvas.shapes), name: fileName($.props.label) }),
+				),
+			ClickedOpenFile: () =>
+				$.set(m).run(HtmlCommand.showPicker(FileInput, () => BoardMessage.Opened())),
+			PickedFile: (file) => $.set(m).run(OpenFile.make({ uri: file.uri, at: file.at })),
+			ReadFile: ({ shapes, said, at }) => {
+				const next = $.evolve({
+					paste: {
+						ask: (m.paste?.ask ?? 0) + 1,
+						what: { _tag: "Layers", shapes, outside: true, source: "a whiteboard", ...at },
+					},
+				})
+				return said === null ? next : next.emit(BoardEvents.Noted({ ok: true, title: said }))
+			},
+			Noted: ({ ok, title }) => $.set(m).emit(BoardEvents.Noted({ ok, title })),
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
 			Shown: ({ id }) =>
 				m.canvas.shapes.some((shape) => shape.id === id)
@@ -541,12 +562,20 @@ export const Board = Html.component({
 						// the clipboard holding this board's own copy is that copy; another board's is its shapes
 						const from = clipboardWith(m.clipboard, event.shapes)
 						const own = from === m.clipboard
-						const pasted = pasteCanvas(m.canvas, from, prefix)
+						// a picture that came as data is kept with the board first, as one dropped on it is
+						const pictures = own ? [] : dataIn(from.shapes)
+						const pasted = pasteCanvas(
+							m.canvas,
+							own ? from : { ...from, shapes: waiting(from.shapes) },
+							prefix,
+						)
 						return stepped(
 							aside(m.canvas, pasted.canvas),
 							own ? { clipboard: pasted.clipboard } : {},
-						)
+						).run(...pictures.map((picture) => storePicture($.props.id, picture)))
 					}
+					case "RequestedFile":
+						return $.set(m).run(OpenFile.make({ uri: event.uri, at: { x: event.x, y: event.y } }))
 					case "RequestedChange": {
 						if ($.props.locked) {
 							return m
@@ -944,6 +973,23 @@ export const Board = Html.component({
 							step("Undo", "undo", BoardMessage.ClickedUndo(), !canUndo(m.canvas.history)),
 							step("Redo", "redo", BoardMessage.ClickedRedo(), !canRedo(m.canvas.history)),
 						),
+				!locked &&
+					h.input
+						.key("file")
+						.ref(FileInput)
+						.attrs({
+							type: "file",
+							tabindex: "-1",
+							"aria-label": "Open a whiteboard",
+							...sx(visuallyHidden),
+						})
+						.value("")
+						.on("change", ({ files }) => {
+							const [file] = files
+							return file === undefined
+								? undefined
+								: BoardMessage.PickedFile({ uri: URL.createObjectURL(file), at: null })
+						}),
 				!locked &&
 					h.input
 						.key("picture")

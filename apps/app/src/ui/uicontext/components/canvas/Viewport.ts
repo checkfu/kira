@@ -439,9 +439,12 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 				const drop = (e: DragEvent) => {
 					const images = imagesIn(e.dataTransfer)
 					const svgs = svgsIn(e.dataTransfer)
-					if (images.length === 0 && svgs.length === 0) return
+					// a whiteboard reads other files too: a saved board
+					const others = node.dataset.files === undefined ? [] : filesIn(e.dataTransfer).filter((f) => !images.includes(f) && !svgs.includes(f))
+					if (images.length === 0 && svgs.length === 0 && others.length === 0) return
 					e.preventDefault()
 					const at = local(e)
+					others.forEach((file) => offer(CanvasViewportMessage.DroppedFile({ uri: URL.createObjectURL(file), ...at })))
 					svgs.forEach((file) => readSvg(file, (shapes) => offer(CanvasViewportMessage.PastedLayers({ shapes, outside: true, ...at }))))
 					images.forEach((file, i) => readImage(file, node.dataset.uploads !== undefined, (image) => offer(CanvasViewportMessage.DroppedImage({ ...image, ...at, at: true, index: i }))))
 				}
@@ -1388,6 +1391,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			"data-selected": String(props.selection.length),
 			// pictures dropped and pasted become local previews the app stores
 			...(props.uploads === true && { "data-uploads": "" }),
+			...(props.sketch !== undefined && { "data-files": "" }),
 			...sx(styles.root, props.sketch === true && styles.sheet, model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
 		}).onMount(Track()).children(
 			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && props.follow.w === undefined && styles.following, dyn.plane(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`, String(camera.zoom)))).children(
