@@ -8,7 +8,7 @@ import { HOSTED_SLOTS, isLive, standingIn, startFailedWords } from "@kira/board/
 import { cloneRoot } from "@kira/board/Projects"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -78,6 +78,8 @@ import {
 } from "./CodeWork.ts"
 import type { WorkShown } from "./CodeWork.ts"
 import { FilesPanel } from "./CodeFiles.ts"
+import { shellOf, ShellPanel } from "./CodeShell.ts"
+import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
 import type { Landing, LandingAsk } from "./CodeLanding.ts"
@@ -290,6 +292,9 @@ export const FEED_GONE =
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
 /** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
+/** A turn of the conversation: the Shell panel brings it into view. */
+const TurnAt = Html.ref("CodeSession.turn", "article")
+
 const NARROW_SHELL = "@container shell (max-width: 639px)"
 
 /** The chip of a session that stops to ask its person, and what it says in full. */
@@ -539,6 +544,11 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	CodeEnded: { error: Schema.NullOr(Schema.String) },
 	ToggledChanges: {},
 	ToggledFiles: {},
+	ToggledShell: {},
+	/** a command in the Shell panel was pressed: its turn is brought into view */
+	ShowedTurn: { turn: Schema.String },
+	/** the window turned as narrow as the phone layout, or wide again */
+	ChangedWidth: { narrow: Schema.Boolean },
 	/** Its person says they have looked it over, or takes that back. */
 	ClickedReviewed: { to: Schema.Boolean },
 	CodeReviewed: { error: Schema.NullOr(Schema.String) },
@@ -586,6 +596,10 @@ export const CodeSessionPage = Html.component({
 		changesOpen: Schema.Boolean,
 		/** the files the agent service saved of a hosted session, open beside the conversation instead */
 		filesOpen: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** every command its agent ran, open beside the conversation instead */
+		shellOpen: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** the panels cover the conversation: a command's jump closes the panel first */
+		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -642,12 +656,15 @@ export const CodeSessionPage = Html.component({
 			action: IDLE,
 			changesOpen: false,
 			filesOpen: false,
+			shellOpen: false,
+			narrow: false,
 			held: [],
 		}),
-		subscriptions: ($) =>
+		subscriptions: ($) => [
+			onNarrow((narrow) => CodeSessionMessage.ChangedWidth({ narrow })),
 			// a session on a machine has no feed: its terminal is its own line. Until the session
 			// is read nobody knows which it is, so the feed waits for it.
-			(["live", "whole"] as const).map((read) =>
+			...(["live", "whole"] as const).map((read) =>
 				Subscription.make(
 					// one that is going is followed as it goes; one that is over is read once
 					read === "live" ? "code-feed" : "code-feed-whole",
@@ -674,6 +691,7 @@ export const CodeSessionPage = Html.component({
 								),
 				),
 			),
+		],
 		update: ($, message) =>
 			CodeSessionMessage.match(message, {
 				GotEvent: ({ event }) =>
@@ -765,8 +783,18 @@ export const CodeSessionPage = Html.component({
 				CanceledEnd: () =>
 					$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
 				// the two panels share the room beside the conversation: one opens as the other closes
-				ToggledChanges: () => $.evolve({ changesOpen: (open) => !open, filesOpen: false }),
-				ToggledFiles: () => $.evolve({ filesOpen: (open) => !open, changesOpen: false }),
+				ToggledChanges: () =>
+					$.evolve({ changesOpen: (open) => !open, filesOpen: false, shellOpen: false }),
+				ToggledFiles: () =>
+					$.evolve({ filesOpen: (open) => !open, changesOpen: false, shellOpen: false }),
+				ToggledShell: () =>
+					$.evolve({ shellOpen: (open) => !open, changesOpen: false, filesOpen: false }),
+				ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
+				// over the conversation on a phone, the panel goes so the turn can be read
+				ShowedTurn: ({ turn }) =>
+					($.model.narrow ? $.evolve({ shellOpen: false }) : $.set($.model)).run(
+						HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "start" }),
+					),
 				ConfirmedEnd: () =>
 					$.evolve({ action: IDLE, error: null }).run(
 						EndCode.make({ id: $.props.id }).pipe(
@@ -945,6 +973,7 @@ export const CodeSessionPage = Html.component({
 			const changesOpen = model.changesOpen && (changed > 0 || work._tag === "unread")
 			// a session on the agents' host: the files its host saved of it, read beside the conversation
 			const filesOpen = model.filesOpen && card !== undefined && !onMachine
+			const shellOpen = model.shellOpen && card !== undefined && !onMachine
 			// how its work lands, and the one thing its person can ask of its agent about that
 			const landing =
 				card === undefined
@@ -983,7 +1012,7 @@ export const CodeSessionPage = Html.component({
 				landing._tag === "NoRepository" && !changesOpen && !onMachine
 					? (firstChangedIn(model.events) ?? turns[0]?.id)
 					: undefined
-			return h.div.attrs(sx(styles.session, (changesOpen || filesOpen) && styles.withChanges)).children(
+			return h.div.attrs(sx(styles.session, (changesOpen || filesOpen || shellOpen) && styles.withChanges)).children(
 				// in front of its person, what it tells them is read as it comes
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
 				// the hidden sidebar comes back from the row's start, as a page's bar has it
@@ -1077,6 +1106,12 @@ export const CodeSessionPage = Html.component({
 						card !== undefined &&
 							card.machine !== null &&
 							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
+						card !== undefined &&
+							!onMachine &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": shellOpen ? "true" : "false" })
+								.on("click", CodeSessionMessage.ToggledShell())
+								.children("Shell"),
 						card !== undefined &&
 							!onMachine &&
 							Button(h, { size: "sm", emphasis: "ghost" })
@@ -1231,6 +1266,17 @@ export const CodeSessionPage = Html.component({
 								},
 							}),
 				),
+				shellOpen &&
+					h.aside
+						.attrs({ "aria-label": "Shell", ...sx(styles.changes) })
+						.children(
+							changesHead(h, CodeSessionMessage.ToggledShell(), "Shell", "Close shell"),
+							ShellPanel(h, {
+								key: `shell:${h.props.id}`,
+								props: { entries: shellOf(turns) },
+								onEmit: ({ turn }) => CodeSessionMessage.ShowedTurn({ turn }),
+							}),
+						),
 				filesOpen &&
 					h.aside
 						.attrs({ "aria-label": "Files", ...sx(styles.changes) })
@@ -1496,6 +1542,7 @@ const turnView = <M>(
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt) - turn.waited
 	return h.article
 		.key(turn.id)
+		.ref(TurnAt.at(turn.id))
 		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
 		.children(
 			bot !== undefined && h.span.attrs(sx(styles.saidBy)).children(`${bot} said`),
