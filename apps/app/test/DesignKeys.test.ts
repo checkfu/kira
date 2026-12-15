@@ -249,6 +249,12 @@ describe("a design's keys", () => {
 		assert.strictEqual(actionOf(press("r", "KeyR", { mod: true })), "rename")
 		assert.isUndefined(actionOf(press("o", "KeyO", { mod: true })))
 		assert.strictEqual(actionOf(press("¬", "KeyL", { alt: true })), "foldAll")
+		// locking one layer, and unlocking the whole page: told apart by alt
+		assert.strictEqual(actionOf(press("L", "KeyL", { mod: true, shift: true })), "toggleLocked")
+		assert.strictEqual(
+			actionOf(press("Ò", "KeyL", { mod: true, shift: true, alt: true })),
+			"unlockAll",
+		)
 		assert.isUndefined(actionOf(press("T", "KeyT", { shift: true })))
 	})
 })

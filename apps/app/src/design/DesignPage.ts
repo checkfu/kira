@@ -181,7 +181,8 @@ import { layerEntries, layerPicked } from "./LayerMenu.ts"
 import { Clipped, ReadClipboard } from "./ReadClipboard.ts"
 import { cameWithout, mayHoldLayers, ReadAs, ReadLayers } from "./ReadLayers.ts"
 import { OpenTab } from "../OpenTab.ts"
-import { after, copiedTo, copiesOf, heldIn } from "./Copies.ts"
+import { after, copiedTo, copiesOf, duplicatesOf, heldIn } from "./Copies.ts"
+import { lockedOn } from "./Unlock.ts"
 import {
 	Began,
 	boxAround,
@@ -1753,7 +1754,6 @@ const DesignPageMade = Html.component({
 				const fresh = `${selected.id}-i${minted}`
 				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh, made })
 			}
-			const engine = engineCanvas(canvas)
 			const beside = layers
 				.filter(
 					(each) =>
@@ -1763,10 +1763,11 @@ const DesignPageMade = Html.component({
 						each.page === selected.page,
 				)
 				.toSorted(byPlace)
-			return paste(
-				selected.parent === null ? { page: selected.page ?? "" } : { parent: selected.parent },
-				beside.map((each) => layerHtml(engine, each.id)).join(""),
-			)
+			if (beside.length === 0 || readFile($.queries)?.archived === true) {
+				return $.model
+			}
+			const { changes, made: copies } = duplicatesOf(layers, beside, `copy-${minted}`)
+			return addCopies(changes, copies)
 		}
 		// the layers picked, put in a new frame where the first of them stood
 		/** Every layer picked given the styles `of` says for it; "" clears one. */
@@ -3092,6 +3093,20 @@ const DesignPageMade = Html.component({
 							: edit([
 									{ _tag: "SetLayer", layer: selected.id, slot, value: selected[slot] ? "" : "1" },
 								])
+					}
+					// every layer of the page is let go of, the ones inside frames too
+					case "unlockAll": {
+						const locked = lockedOn(layers, shownPage()?.id)
+						return locked.length === 0 || readFile($.queries)?.archived === true
+							? $.model
+							: atOnce(
+									locked.map((layer) => ({
+										_tag: "SetLayer" as const,
+										layer,
+										slot: "locked" as const,
+										value: "",
+									})),
+								)
 					}
 					case "forward":
 						return order(1)
