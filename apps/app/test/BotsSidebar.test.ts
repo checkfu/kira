@@ -5,7 +5,14 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { botsListed, BotsSidebar, SESSIONS_SHOWN, sessionStanding } from "../src/bots/Sidebar.ts"
+import { BotsNeedYou } from "../src/bots/NeedYou.ts"
+import {
+	botGroups,
+	botsListed,
+	BotsSidebar,
+	SESSIONS_SHOWN,
+	sessionStanding,
+} from "../src/bots/Sidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -257,6 +264,100 @@ describe("what a bot's row says", () => {
 		assert.strictEqual(wordsOf({ standing: "waiting" }), "Needs you")
 		assert.strictEqual(wordsOf({ standing: "idle" }), null)
 		assert.strictEqual(wordsOf({ standing: null }), null)
+	})
+})
+
+describe("the Bots sidebar's groups", () => {
+	const running = (
+		made: ReturnType<typeof twoBots>["board"],
+		id: string,
+		standing: "working" | "waiting",
+	) => {
+		made.hosted.attach(id, `run_${id}`, 9)
+		made.hosted.stood(id, standing, 10)
+	}
+	it("puts a bot that waits on its person on top, with the session that waits, and counts it on the rail", async () => {
+		const { board, layer } = world((made) => {
+			made.hosted.make(
+				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(OWL, { agent: "host-owl", vault: "v", keyDigest: "d2" }, 4)
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 5),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "v", keyDigest: "d1" }, 6)
+			made.hosted.startChat({ id: FIRST, bot: MAX, text: "Hello", main: true }, person(BEA, 7))
+			made.hosted.startChat({ id: SECOND, bot: MAX, text: "Morning check" }, person(BEA, 8))
+		})
+		board.hosted.attach(FIRST, "run_1", 9)
+		board.hosted.stood(FIRST, "idle", 10)
+		running(board, SECOND, "waiting")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
+			const needs = HtmlLocator.role("list", { name: "Needs you" })
+			// the row still opens the conversation; what waits is under it
+			yield* page
+				.expect(Locator.inside(needs, HtmlLocator.role("link", { name: /^Max/u })))
+				.toHaveAttribute("href", `/bots/chats/${FIRST}`)
+			yield* page
+				.expect(Locator.inside(needs, HtmlLocator.role("link", { name: "Morning check" })))
+				.toHaveAttribute("href", `/bots/chats/${SECOND}`)
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("list", { name: "Idle" }),
+						HtmlLocator.role("link", { name: /^Owl/u }),
+					),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const Rail = Html.component({
+			name: "TheRail",
+			model: Schema.Struct({}),
+			message: StageMessage,
+		}).make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) => h.div.children(BotsNeedYou(h, { key: "count" })),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Rail, {})
+			yield* page.expect(Locator.text("1", { exact: true })).toExist()
+			board.hosted.stood(SECOND, "idle", 11)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Rail, {})
+			yield* page.expect(Locator.text("1", { exact: true })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names no group while every bot rests, and puts each bot in one", () => {
+		const named = (title: string, standing: BotChat["standing"]) => ({
+			title,
+			listed: botsListed([BOT], [chat(title, { standing })])[0] ?? assert.fail("no bot"),
+		})
+		const names = (groups: ReturnType<typeof botGroups>) =>
+			groups.map(({ name, bots }) => [name, bots.map((each) => each.title)])
+		assert.deepStrictEqual(names(botGroups([named("a", "idle")], [])), [[null, ["a"]]])
+		assert.deepStrictEqual(
+			names(
+				botGroups(
+					[named("a", "idle"), named("b", "working"), named("c", "waiting")],
+					[named("d", "waiting"), named("e", "idle")],
+				),
+			),
+			[
+				["Needs you", ["c", "d"]],
+				["Working", ["b"]],
+				["Idle", ["a"]],
+				["Shared with you", ["e"]],
+			],
+		)
 	})
 })
 
