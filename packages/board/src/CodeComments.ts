@@ -227,6 +227,11 @@ export interface CommentBatch {
 	readonly text: string
 }
 
+const batchOf = (batch: string, taken: ReadonlyArray<CodeComment>): CommentBatch => ({
+	batch,
+	text: commentsMessage(taken),
+})
+
 export const makeCodeComments = (
 	sql: Sql,
 	records: Records,
@@ -257,10 +262,6 @@ export const makeCodeComments = (
 			`SELECT ${COLUMNS} FROM code_comments WHERE session = ? AND archived = 0 ORDER BY created_at, id`,
 			session,
 		)
-	const batchOf = (batch: string, taken: ReadonlyArray<CodeComment>): CommentBatch => ({
-		batch,
-		text: commentsMessage(taken),
-	})
 	return {
 		/** A session's comments, oldest first, and the files this reader looked at. None where its changes are not theirs to read. */
 		of: (session: string, actor: Actor): CodeNotes => {

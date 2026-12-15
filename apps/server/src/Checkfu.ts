@@ -1,3 +1,4 @@
+import type { configOf } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import type { CodeAsks } from "@kira/board/CodeSessions"
 import { CAP_ERRORS, CARRY_ON, isCarryOn } from "@kira/board/CarryOn"
@@ -1098,7 +1099,7 @@ export const makeCheckfu = (
 		 * return to the host's own network policy.) Made again with the same settings, the host answers
 		 * with the same environment. The script and packages are sent to the host and kept nowhere here.
 		 */
-		const cloudEnvironment = (project: string, config: object) =>
+		const cloudEnvironment = (project: string, config: ReturnType<typeof configOf>) =>
 			Effect.gen(function* () {
 				const digest = yield* digestOf(JSON.stringify(config))
 				const made = yield* json(

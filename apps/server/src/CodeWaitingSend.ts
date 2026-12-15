@@ -2,8 +2,8 @@ import type { Board } from "@kira/board/Board"
 import { waitingName } from "@kira/board/CodeWaiting"
 import type { WaitingMessage } from "@kira/board/CodeWaiting"
 import * as Effect from "effect/Effect"
-import { CheckfuError, hostSaid } from "./Checkfu.ts"
-import type { Checkfu } from "./Checkfu.ts"
+import { hostSaid } from "./Checkfu.ts"
+import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 
 // What waits for a session's agent, sent when it rests. One message goes at a time, the oldest, and
 // it goes once: it is claimed in the step that picks it, and sent under a name of its own, which
@@ -35,9 +35,9 @@ const deliver = (
 			board.codeWaiting.delivered(message.id)
 			return "sent" as const
 		}),
-		Effect.catch((failed) =>
+		Effect.catch((error) =>
 			Effect.sync((): Sending => {
-				if (notTaken(failed)) {
+				if (notTaken(error)) {
 					board.codeWaiting.putBack(message.id)
 					return "refused"
 				}

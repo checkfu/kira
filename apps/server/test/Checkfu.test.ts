@@ -10,6 +10,7 @@ import * as Redacted from "effect/Redacted"
 import * as Stream from "effect/Stream"
 import * as UrlParams from "effect/http/UrlParams"
 import { TestClock } from "effect/testing"
+import { configOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
 import {
 	changeOf,
@@ -1119,30 +1120,17 @@ describe("the environment made for a project's cloud settings", () => {
 						}),
 					),
 				)
-				const config = {
-					type: "cloud",
-					packages: { apt: ["jq"] },
-					machine: { instance_type: "standard-1" },
-				}
+				const config = configOf({ ...NO_CLOUD, apt: ["jq"] })
+				const withBrowser = configOf({ ...NO_CLOUD, apt: ["jq"], browser: true })
 				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", config), "env_9")
 				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", config), "env_9")
-				assert.strictEqual(
-					yield* checkfu.cloudEnvironment("p1", {
-						...config,
-						type: "cloud",
-						browser: { type: "cloud" },
-					}),
-					"env_9",
-				)
+				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", withBrowser), "env_9")
 				assert.deepStrictEqual(
 					sent.map(({ path, body }) => [path, JSON.parse(body)]),
 					[
 						["/v1/environments", { name: "kira-code-p1", config }],
 						["/v1/environments", { name: "kira-code-p1", config }],
-						[
-							"/v1/environments",
-							{ name: "kira-code-p1", config: { ...config, browser: { type: "cloud" } } },
-						],
+						["/v1/environments", { name: "kira-code-p1", config: withBrowser }],
 					],
 				)
 				// the same settings carry the same key (the host answers one environment), others another

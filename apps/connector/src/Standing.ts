@@ -64,6 +64,8 @@ const waitsFor = (kind: string | null | undefined): StandingDetail["kind"] => {
 	}
 }
 
+const isBlocked = (each: Status) => each.state === "blocked"
+
 /**
  * How a terminal stands. A terminal that finished, or is gone, has ended. One whose program is
  * blocked waits on its person, and so does one where something under it is (a dialog of its
@@ -76,7 +78,6 @@ export const standingOf = (terminal: Terminal | undefined): Standing => {
 	}
 	const { status } = terminal
 	const since = terminal.status_ms ?? null
-	const isBlocked = (each: Status) => each.state === "blocked"
 	if (status !== null && status !== undefined && isBlocked(status)) {
 		return {
 			state: "waiting",

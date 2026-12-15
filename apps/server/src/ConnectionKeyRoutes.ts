@@ -92,18 +92,14 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			const connection = board.connections.get(id)
 			const bot = connection === undefined ? undefined : board.hosted.get(connection.owner)
 			if (connection === undefined || bot === undefined || bot.owner !== emailOf(actor.by)) {
-				return yield* Effect.fail(
-					new Answered({ status: 404, message: "There is no such connection." }),
-				)
+				return yield* new Answered({ status: 404, message: "There is no such connection." })
 			}
 			const on = board.hosted.onHost(bot.id)
 			if (on === null) {
-				return yield* Effect.fail(
-					new Answered({
-						status: 409,
-						message: `${bot.name} isn't on the agent service yet, so it has no vault to keep a key in.`,
-					}),
-				)
+				return yield* new Answered({
+					status: 409,
+					message: `${bot.name} isn't on the agent service yet, so it has no vault to keep a key in.`,
+				})
 			}
 			const name = board.people.list().find((each) => each.email === emailOf(actor.by))?.name
 			return { connection, vault: on.vault, by: name ?? "A teammate", bot: bot.id }
@@ -152,13 +148,11 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			const value = Redacted.make(secret)
 			const [only] = held
 			if (held.length > 1 || (only !== undefined && only.auth.type !== "static_secret")) {
-				return yield* Effect.fail(
-					new Answered({
-						status: 409,
-						message:
-							"The agent service holds a sign-in, or more than one key, for this server: remove it first.",
-					}),
-				)
+				return yield* new Answered({
+					status: 409,
+					message:
+						"The agent service holds a sign-in, or more than one key, for this server: remove it first.",
+				})
 			}
 			if (only === undefined) {
 				yield* Effect.mapError(

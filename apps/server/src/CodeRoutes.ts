@@ -119,7 +119,7 @@ const FILES_ROUTE =
 const SEARCH_LINES = 50
 /** Nothing of a message arrived: the host turned it away, or it never got that far. */
 const notTaken = (failed: Answered | CheckfuError): boolean =>
-	failed instanceof Answered || turnedAway(failed)
+	failed._tag === "Answered" || turnedAway(failed)
 
 /** Setting a project's cloud environment: the host's environment is made first, then the field is set. */
 const CLOUD_ROUTE = /^\/api\/code\/projects\/([0-9A-Za-z_-]{1,100})\/cloud$/u
@@ -222,6 +222,14 @@ export const keepingEnd =
 /** The host no longer has the run. */
 const isGone = (error: { readonly _tag: string }) =>
 	error instanceof CheckfuError && (error.status === 404 || error.status === 410)
+
+/** A path in a session's workspace, as the host takes it: absolute, in a sensible length. */
+const pathAsked = (request: HttpServerRequest, fallback: string | null) => {
+	const asked = new URL(request.url, "http://kira").searchParams.get("path") ?? fallback
+	return asked !== null && asked.startsWith("/") && asked.length <= 2000 && !asked.includes("\0")
+		? Effect.succeed(asked)
+		: Effect.fail(new Answered({ status: 400, message: "Give the path from the top: /src/app.ts" }))
+}
 
 export const makeCodeRoutes = (
 	board: Board,
@@ -356,7 +364,7 @@ export const makeCodeRoutes = (
 				}),
 			),
 			Effect.mapError((failed) =>
-				failed instanceof Answered
+				failed._tag === "Answered"
 					? failed
 					: hostSaid(failed)._tag === "AwaitsAction"
 						? new Answered({ status: 409, message: WAITS_ON_A_YES })
@@ -426,7 +434,7 @@ export const makeCodeRoutes = (
 									}),
 							),
 						)
-			const text = Schema.encodeSync(CloudText)({ cloud: body.cloud, env })
+			const text = yield* Effect.orDie(Schema.encodeEffect(CloudText)({ cloud: body.cloud, env }))
 			yield* askBoard(() => board.projects.edit(project, "cloud", body.was, text, actor, body.key))
 			return HttpServerResponse.empty({ status: 204 })
 		})
@@ -655,15 +663,6 @@ export const makeCodeRoutes = (
 	 * What a session's runs changed in its workspace, by its edit tool or its commands: each file
 	 * once, over the whole session, read from the host now and kept nowhere.
 	 */
-	/** A path in a session's workspace, as the host takes it: absolute, in a sensible length. */
-	const pathAsked = (request: HttpServerRequest, fallback: string | null) => {
-		const asked = new URL(request.url, "http://kira").searchParams.get("path") ?? fallback
-		return asked !== null && asked.startsWith("/") && asked.length <= 2000 && !asked.includes("\0")
-			? Effect.succeed(asked)
-			: Effect.fail(
-					new Answered({ status: 400, message: "Give the path from the top: /src/app.ts" }),
-				)
-	}
 	/**
 	 * One folder of a hosted session's workspace as last saved, a page at a time. Any member may read
 	 * it, as they read its feed; what is saved follows each command, so a sleeping session is read
@@ -881,11 +880,7 @@ export const makeCodeRoutes = (
 			// held for its start; one that cannot be held (too many, a person's alone) is not left on the host
 			yield* askBoard(() =>
 				board.code.holdFile({ session: id, file: placed.file, path: placed.mount, name }, actor),
-			).pipe(
-				Effect.tapError(() =>
-					checkfu.dropFile(placed.file).pipe(Effect.catchCause(() => Effect.void)),
-				),
-			)
+			).pipe(Effect.tapError(() => checkfu.dropFile(placed.file).pipe(Effect.ignoreCause)))
 			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
 		})
 

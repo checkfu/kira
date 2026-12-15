@@ -60,6 +60,12 @@ const titled = (tool: MachineTool | null, taken: ReadonlyArray<string>, agent: s
 	return `${name} ${number}`
 }
 
+/** A session that goes, and the machine it is on. */
+interface Going {
+	readonly machine: string
+	readonly of: CodeSession
+}
+
 export const makeCodeTerminals = (
 	sql: Sql,
 	records: Records,
@@ -79,10 +85,7 @@ export const makeCodeTerminals = (
 		sql.run("DELETE FROM code_terminals WHERE id = ?", id)
 	}
 	/** The session, for who may type in it and while it goes: the rule its own terminal has. */
-	const going = (
-		session: string,
-		actor: Actor,
-	): { readonly machine: string; readonly of: CodeSession } => {
+	const going = (session: string, actor: Actor): Going => {
 		const { machine, over } = code.steered(
 			session,
 			actor,
