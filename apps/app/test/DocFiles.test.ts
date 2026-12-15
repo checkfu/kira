@@ -4,7 +4,7 @@ import { Effect, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import { DocBodyMessage } from "../src/doc/Body.ts"
 import { withCards, withoutCards } from "../src/DocCards.ts"
 import { StoreFile } from "../src/Kira.ts"
@@ -265,7 +265,6 @@ describe("a file in a doc", () => {
 			made.docs.create({ id: "d", title: "Plan", text: `${LINE}\n` }, person(BEA, 2), "k")
 		})
 		const pressed: Array<unknown> = []
-		const was = globalThis.document
 		const link = {
 			href: "",
 			download: undefined as string | undefined,
@@ -273,7 +272,7 @@ describe("a file in a doc", () => {
 				pressed.push([this.href, this.download])
 			},
 		}
-		globalThis.document = { createElement: () => link } as unknown as Document
+		vi.stubGlobal("document", { createElement: () => link })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
 			page.root.send(DocBodyMessage.Followed({ href: `/api/files/${MINE}` }))
@@ -283,7 +282,7 @@ describe("a file in a doc", () => {
 			Effect.provide(withOutside(layer)),
 			Effect.ensuring(
 				Effect.sync(() => {
-					globalThis.document = was
+					vi.unstubAllGlobals()
 				}),
 			),
 			Effect.runPromise,

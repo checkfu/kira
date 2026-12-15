@@ -1,6 +1,7 @@
 import type { Api } from "@kira/board/Api"
 import { Refused } from "@kira/board/Refused"
 import { Effect, Stream } from "effect"
+import type { Scope } from "effect"
 import type { RpcClient, RpcClientError } from "effect/rpc"
 
 /** What a page is told when a call broke on its own side: whether it was saved is not known. */
@@ -9,9 +10,17 @@ export const BROKEN =
 
 type Client = RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>
 
+/** What any call of it answers: once, or a stream of answers. */
+type Answer =
+	| Effect.Effect<unknown, Refused | RpcClientError.RpcClientError, Scope.Scope>
+	| Stream.Stream<unknown, Refused | RpcClientError.RpcClientError>
+
+/** Any one of its calls, whatever it is sent. */
+type Call = (...sent: ReadonlyArray<never>) => Answer
+
 /** The fault in the log, and the refusal the screen gets for it. */
-const broken = (name: string | symbol, fault: unknown) =>
-	Effect.logError(`The call ${String(name)} broke in the page`, fault).pipe(
+const broken = (name: string, fault: unknown) =>
+	Effect.logError(`The call ${name} broke in the page`, fault).pipe(
 		Effect.andThen(Effect.fail(new Refused({ tag: "Unavailable", message: BROKEN }))),
 	)
 
@@ -23,25 +32,17 @@ const broken = (name: string | symbol, fault: unknown) =>
  */
 export const readable = (client: Client): Client =>
 	new Proxy(client, {
-		get: (target, name, self) => {
-			const call: unknown = Reflect.get(target, name, self)
-			if (typeof call !== "function") {
-				return call
-			}
-			return (...args: ReadonlyArray<unknown>) => {
-				try {
-					const answer: unknown = Reflect.apply(call, target, args)
-					if (Stream.isStream(answer)) {
-						return answer.pipe(
-							Stream.catchDefect((fault) => Stream.fromEffect(broken(name, fault))),
-						)
+		get: (target, name: keyof Client) =>
+			new Proxy<Call>(target[name], {
+				apply: (call, _self, sent: ReadonlyArray<never>) => {
+					try {
+						const answer = call(...sent)
+						return Stream.isStream(answer)
+							? answer.pipe(Stream.catchDefect((fault) => Stream.fromEffect(broken(name, fault))))
+							: answer.pipe(Effect.catchDefect((fault) => broken(name, fault)))
+					} catch (error) {
+						return broken(name, error)
 					}
-					return Effect.isEffect(answer)
-						? answer.pipe(Effect.catchDefect((fault) => broken(name, fault)))
-						: answer
-				} catch (fault) {
-					return broken(name, fault)
-				}
-			}
-		},
+				},
+			}),
 	})
