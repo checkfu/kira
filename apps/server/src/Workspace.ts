@@ -53,6 +53,7 @@ import { makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
 import { makeLocalRunner } from "./AutomationLocalRunner.ts"
+import { checkTool } from "./ToolCredentials.ts"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
@@ -481,6 +482,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 														refusal("Unavailable", "The agent service couldn't be read just now."),
 												}),
 											),
+								(connection, tool) =>
+									checkfu === undefined
+										? Effect.succeed("Tools can't be checked here: there is no agent service.")
+										: checkTool(board, checkfu, connection, tool),
 							),
 						),
 						RpcSerialization.layerNdjson,

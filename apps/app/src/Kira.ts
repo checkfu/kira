@@ -268,6 +268,7 @@ export {
 	ConnectionsOf,
 	StartConnection,
 	ConfirmTools,
+	NameTool,
 	SetToolPolicy,
 	ReconnectTool,
 	DisconnectTool,

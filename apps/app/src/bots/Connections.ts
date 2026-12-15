@@ -12,6 +12,7 @@ import {
 	ConfirmTools,
 	ConnectionsOf,
 	DisconnectTool,
+	NameTool,
 	failureText,
 	GetMe,
 	People,
@@ -46,6 +47,8 @@ const ConnectionsMessage = UiSchema.TaggedEnum({
 	ClickedConnect: { owner: Schema.String, me: Schema.NullOr(Schema.String) },
 	ToggledTool: { connection: Schema.String, tool: Schema.String, on: Schema.Boolean },
 	ClickedConfirm: { connection: Schema.String, was: Schema.String },
+	TypedToolName: { connection: Schema.String, value: Schema.String },
+	ClickedNameTool: { connection: Schema.String },
 	PickedPolicy: {
 		connection: Schema.String,
 		tool: Schema.String,
@@ -141,6 +144,8 @@ export const Connections = Html.component({
 		own: Schema.Boolean,
 		/** the found tools a person left out, by connection */
 		leftOut: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+		/** the name of a tool a person is typing, by connection */
+		named: Schema.Record(Schema.String, Schema.String),
 		/** what was last asked about a connection: on its way, or why it did not happen */
 		asked: Asked,
 	}),
@@ -158,6 +163,7 @@ export const Connections = Html.component({
 		bringsOutside: true,
 		own: false,
 		leftOut: {},
+		named: {},
 		asked: IDLE,
 	}),
 	head: () => [Head.title("Tools from other apps")],
@@ -203,6 +209,16 @@ export const Connections = Html.component({
 						tools: found.map((tool) => tool.name).filter((name) => !out.has(name)),
 					}).pipe(settled),
 				)
+			},
+			TypedToolName: ({ connection, value }) =>
+				$.evolve({ named: { ...$.model.named, [connection]: value } }),
+			ClickedNameTool: ({ connection }) => {
+				const tool = ($.model.named[connection] ?? "").trim()
+				return isBusy($.model.asked) || tool === ""
+					? $.model
+					: $.evolve({ asked: BUSY, named: { ...$.model.named, [connection]: "" } }).run(
+							NameTool.make({ id: connection, tool }).pipe(settled),
+						)
 			},
 			PickedPolicy: ({ connection, tool, was, to }) =>
 				was === to
@@ -359,6 +375,37 @@ export const Connections = Html.component({
 										)
 										.children("Confirm tools"),
 								),
+							),
+					// the agent service checks a tool by its name and can't list a server's tools: a person
+					// types the name, and it is listed only when the service finds no problem calling it
+					theirs || connection.state === "disconnected" || connection.state === "broken"
+						? h.div.attrs({ hidden: "" })
+						: h.div.children(
+								h.p
+									.attrs(sx(styles.warn))
+									.children(
+										"The agent service can check a tool by its name, but it can't list a server's tools. Type a tool's name: it is listed only when the service finds no problem calling it with this connection's credential. Its policy starts where a call that may change something does, and is yours to change below.",
+									),
+								h.div.attrs(sx(styles.actions)).children(
+									Input(h, { size: "sm" })
+										.attrs({ "aria-label": "A tool's name", placeholder: "search" })
+										.value(model.named[connection.id] ?? "")
+										.on("input", ({ value }) =>
+											ConnectionsMessage.TypedToolName({ connection: connection.id, value }),
+										),
+									Button(h, { size: "sm" })
+										.attrs({
+											disabled:
+												busy || (model.named[connection.id] ?? "").trim() === "" ? "" : undefined,
+										})
+										.on("click", ConnectionsMessage.ClickedNameTool({ connection: connection.id }))
+										.children("Check and confirm"),
+								),
+								h.p
+									.attrs(sx(styles.warn))
+									.children(
+										"Automations already running keep the tools and policies they started with; the next one to start uses what is here.",
+									),
 							),
 					connection.tools.length === 0
 						? h.div.attrs({ hidden: "" })

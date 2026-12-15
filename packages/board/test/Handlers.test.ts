@@ -521,6 +521,74 @@ describe("the server's answers", () => {
 			}),
 	)
 
+	// A tool is confirmed by its name only on the agent service's word that it can call it.
+	it.effect(
+		"confirms a tool by its name only when the agent service finds no problem with it",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				let says: string | null = "No credential in the bot's vault is for that server."
+				const asked: Array<string> = []
+				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+					Effect.provide(
+						Api.toLayer(
+							Effect.sync(() =>
+								handlers(
+									board,
+									PLAIN_HEADERS,
+									undefined,
+									undefined,
+									true,
+									undefined,
+									(connection, tool) =>
+										Effect.sync(() => {
+											asked.push(`${connection.id} ${tool}`)
+											return says
+										}),
+								),
+							),
+						),
+					),
+				)
+				yield* api.ConnectionStart(
+					{
+						connection: { id: "c1", owner: AGENT, server: "https://tools.example.com/mcp" },
+						key: "cs",
+					},
+					ADA,
+				)
+				// the host found a problem: refused, in its words, and nothing is confirmed
+				assert.strictEqual(
+					yield* refusedTag(api.ConnectionToolName({ id: "c1", tool: "search", key: "t1" }, ADA)),
+					"BadInput",
+				)
+				assert.deepStrictEqual(
+					[board.connections.get("c1")?.state, board.connections.get("c1")?.tools.length],
+					["checking", 0],
+				)
+				// the host finds none: the tool is listed, never read-only, and the connection works
+				says = null
+				const made = yield* api.ConnectionToolName({ id: "c1", tool: "search", key: "t2" }, ADA)
+				assert.deepStrictEqual(
+					[made.state, made.tools.map((tool) => [tool.name, tool.readOnly, tool.policy])],
+					["working", [["search", false, "each"]]],
+				)
+				assert.deepStrictEqual(asked, ["c1 search", "c1 search"])
+				// a bot acting for its person does not confirm a tool, and the host is not asked for it
+				assert.strictEqual(
+					yield* refusedTag(api.ConnectionToolName({ id: "c1", tool: "send", key: "t3" }, CLAUDE)),
+					"PeopleOnly",
+				)
+				assert.strictEqual(asked.length, 2)
+				// a name that is no tool's name is refused before the host is asked
+				assert.strictEqual(
+					yield* refusedTag(api.ConnectionToolName({ id: "c1", tool: "a b/c", key: "t4" }, ADA)),
+					"BadInput",
+				)
+				assert.strictEqual(asked.length, 2)
+			}),
+	)
+
 	it.effect("every person-only operation is refused to a bot acting for its person", () =>
 		Effect.gen(function* () {
 			const board = joined()

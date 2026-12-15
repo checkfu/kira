@@ -1,3 +1,4 @@
+import type { Connection } from "./Connections.ts"
 import { admitRpc } from "./Gate.ts"
 import type { Rpc } from "./Gate.ts"
 import { outwardOf } from "./Automations.ts"
@@ -121,6 +122,12 @@ export const handlers = (
 	 */
 	stepsOf: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused> = () =>
 		Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
+	/**
+	 * Whether the agent service can call a tool of a connection by its name, with the credential it
+	 * holds for the server: null when it can, else why not, in words. Unsaid, nothing can be checked.
+	 */
+	checkTool: (connection: Connection, tool: string) => Effect.Effect<string | null> = () =>
+		Effect.succeed("Tools can't be checked here: there is no agent service."),
 ) => {
 	/** A refusal in words where there is no host: never a session that nothing will run. */
 	const hosting = (headers: Headers.Headers) =>
@@ -636,6 +643,20 @@ export const handlers = (
 		ConnectionConfirm: ({ id, was, tools, key }, { headers }) =>
 			change("ConnectionConfirm", headers, (actor) =>
 				board.connections.confirm(id, was, tools, actor, key),
+			),
+		ConnectionToolName: ({ id, tool, key }, { headers }) =>
+			Effect.flatMap(
+				read("ConnectionToolName", headers, (actor) =>
+					board.connections.toolToName(id, tool, actor),
+				),
+				(found) =>
+					Effect.flatMap(checkTool(found, tool), (problem) =>
+						problem === null
+							? change("ConnectionToolName", headers, (actor) =>
+									board.connections.nameTool(id, tool, actor, key),
+								)
+							: Effect.fail(refusal("BadInput", problem)),
+					),
 			),
 		ConnectionBringsOutside: ({ id, was, to, key }, { headers }) =>
 			change("ConnectionBringsOutside", headers, (actor) =>
