@@ -660,7 +660,7 @@ export const app = createApp({
 							href: AppRoute.print(AppRoute.Dashboards()),
 							current: route._tag === "Dashboards" || route._tag === "Dashboard",
 							icon: "chart",
-							label: "Dashboards",
+							label: "Views",
 						}),
 						SavedViewLinks(h, {
 							key: "saved-views",
