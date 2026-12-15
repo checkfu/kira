@@ -105,5 +105,5 @@ export type RepoAccessShown = typeof RepoAccessShown.Type
 export const REPO_ACCESS_HELP = {
 	where: "https://github.com/settings/personal-access-tokens/new",
 	read: "To let the agent read the repository: a fine-grained token for this repository alone, with Contents: Read-only.",
-	push: "To let it also push branches and open pull requests: the same token with Contents: Read and write, and Pull requests: Read and write.",
+	push: "To let it also push branches: the same token with Contents: Read and write. It is sent to github.com for this repository and nowhere else, so it does not open a pull request: that is a call to api.github.com, which takes a secret named GH_TOKEN for the host api.github.com, with Pull requests: Read and write.",
 } as const
