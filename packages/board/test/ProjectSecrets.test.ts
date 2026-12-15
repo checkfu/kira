@@ -41,14 +41,14 @@ describe("a project's secret", () => {
 	})
 
 	it("is wrapped as a route reads it: nothing written of what was sent says the value", () => {
-		const read = Schema.decodeUnknownSync(GivenSecret)({
+		const read = Schema.decodeSync(GivenSecret)({
 			value: "tok-12345678",
 			hosts: ["api.example.com"],
 		})
 		assert.strictEqual(Redacted.value(read.value), "tok-12345678")
 		assert.notInclude(`${JSON.stringify(read)} ${String(read.value)}`, "tok-12345678")
 		// nor does what is thrown of one that could not be read
-		const refused = Schema.decodeUnknownExit(SentSecret)("has space 1234")
+		const refused = Schema.decodeExit(SentSecret)("has space 1234")
 		assert.notInclude(`${JSON.stringify(refused)} ${String(refused)}`, "has space 1234")
 	})
 })
