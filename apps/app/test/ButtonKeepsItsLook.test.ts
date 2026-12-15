@@ -34,11 +34,11 @@ const styledByAttrs = (text: string, at: number): boolean => {
 
 /** The lines where a kit button is given its styles by `.attrs`. */
 const replaced = (text: string): ReadonlyArray<number> =>
-	text
-		.matchAll(/\bButton(?:Link)?\(h,/g)
-		.filter((found) => styledByAttrs(text, closing(text, found.index + found[0].length)))
-		.map((found) => text.slice(0, found.index).split("\n").length)
-		.toArray()
+	Array.from(text.matchAll(/\bButton(?:Link)?\(h,/g)).flatMap((found) =>
+		styledByAttrs(text, closing(text, found.index + found[0].length))
+			? [text.slice(0, found.index).split("\n").length]
+			: [],
+	)
 
 test("the check sees styles given by attrs, and not those given as style", () => {
 	expect(replaced('Button(h, { size: "sm" }).attrs(sx(styles.more))')).toEqual([1])
