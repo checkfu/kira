@@ -12,7 +12,9 @@ import {
 	Docs,
 	failureText,
 	liveProjectsOf,
+	MoveDoc,
 	Projects,
+	settledAs,
 	TablesOf,
 	UNTITLED,
 	UNTITLED_TABLE,
@@ -21,6 +23,20 @@ import { ago } from "./Dates.ts"
 import { failedRead } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { docsAbove } from "./doc/Above.ts"
+import {
+	aimedAt,
+	Move,
+	movedToast,
+	notMovedToast,
+	NOWHERE,
+	placeOf,
+	RowDrag,
+	samePlace,
+	STILL,
+} from "./doc/Moving.ts"
+import type { Aim, Place } from "./doc/Moving.ts"
+import { dragSort, dragSortAttrs } from "./ui/uicontext/components/DragSort.ts"
+import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { docBranch } from "./docBranch.stylex.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
@@ -37,7 +53,7 @@ import {
 	toggledShelf,
 } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Docs' sidebar: every doc at the top, with the docs inside each under it, and a way to
 // start one. Docs on an issue are listed on their issue. A doc with docs inside folds them away
@@ -48,6 +64,11 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 // open and on under each project's name, and Home and End to the first and the last. The first and
 // the last doc leave the key they have no use for to the page, and so does any arrow held with
 // another key.
+//
+// A doc moves by dragging its row (doc/Moving.ts): onto the middle of another it goes inside it, and
+// near a row's top or bottom edge it goes to that row's level. The doc or the level it would go to
+// is marked while dragging. Docs keep no order, so no line promises a place between two rows. A
+// finger rests on a row to pick it up.
 //
 // Design files are docs of another kind and have the same sidebar: listed flat under their
 // project, since nothing sits inside one.
@@ -93,8 +114,22 @@ const styles = stylex.create({
 	// when it last changed, dim at the row's end: what tells one "Untitled" from the next
 	when: { marginInlineStart: "auto", flexShrink: 0, fontSize: font.meta, color: color.faint },
 	error: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.danger },
-	// a doc with docs inside: its row, and the chevron over its icon
-	branch: { position: "relative", display: "flex", flexDirection: "column" },
+	// a doc's row, with the chevron over its icon when it has docs inside. The space between two
+	// rows is inside the rows, so a drag between them is always over one
+	branch: {
+		position: "relative",
+		display: "flex",
+		flexDirection: "column",
+		flexShrink: 0,
+		paddingBlockEnd: 2,
+		WebkitTouchCallout: "none",
+		userSelect: { default: null, "@media (pointer: coarse)": "none" },
+	},
+	// the row of the doc a dragged one would go inside
+	into: { backgroundColor: color.pressed, boxShadow: `inset 0 0 0 2px ${color.focusRing}` },
+	// the rows of one level: the top of the workspace, or of a project
+	level: { display: "flex", flexDirection: "column", borderRadius: 6 },
+	intoLevel: { boxShadow: `inset 0 0 0 2px ${color.focusRing}` },
 	// the doc's icon gives way to the chevron while the row is pointed at or focused
 	icon: {
 		display: "flex",
@@ -111,7 +146,8 @@ const styles = stylex.create({
 	},
 	fold: {
 		position: "absolute",
-		insetBlockStart: 4,
+		// in the middle of the row, whose height a finger's is more than a mouse's
+		insetBlockStart: `calc((${density.navRow} - 20px) / 2)`,
 		display: "grid",
 		placeItems: "center",
 		width: 20,
@@ -158,7 +194,10 @@ const indent = stylex.create({
 })
 const INDENT = [indent.l0, indent.l1, indent.l2, indent.l3, indent.l4]
 
-const DocsSidebarMessage = UiSchema.TaggedEnum({
+/** Where a dragged row is: over doc `into`'s row, `y` down its `height`. */
+const Over = { item: Schema.String, into: Schema.String, y: Schema.Finite, height: Schema.Finite }
+
+export const DocsSidebarMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	ClickedNewTable: {},
@@ -171,6 +210,44 @@ const DocsSidebarMessage = UiSchema.TaggedEnum({
 	MovedTo: { id: Schema.String },
 	ToggledFold: { id: Schema.String, fold: Schema.Boolean },
 	ToggledArchived: {},
+	/** a doc's row was picked up, is over another row or over none, and was let go on one or put back */
+	PickedUp: { id: Schema.String },
+	DraggedOver: Over,
+	DraggedOff: {},
+	DroppedOn: Over,
+	PutBack: {},
+	Moved: {
+		move: Move,
+		title: Schema.String,
+		to: Schema.String,
+		reason: Schema.NullOr(Schema.String),
+	},
+})
+
+/** Dragging a doc's row onto the others. */
+export const DocRowDrag = dragSort("DocsSidebar.Drag", (event) => {
+	switch (event.phase) {
+		case "start": {
+			return DocsSidebarMessage.PickedUp({ id: event.item })
+		}
+		case "over": {
+			return DocsSidebarMessage.DraggedOver(event)
+		}
+		case "leave": {
+			return DocsSidebarMessage.DraggedOff()
+		}
+		case "dropOn": {
+			return DocsSidebarMessage.DroppedOn(event)
+		}
+		case "cancel": {
+			return DocsSidebarMessage.PutBack()
+		}
+		// the list has no zones, so nothing is sorted into one
+		case "drop":
+		case "sorted": {
+			return undefined
+		}
+	}
 })
 
 /** A doc's row, by the doc's id: where the arrow keys put focus. */
@@ -205,6 +282,13 @@ export const docsUnder = (docs: ReadonlyArray<DocListed>) => {
 	return under
 }
 
+/** The docs read, or none yet. */
+const docsOf = (read: AsyncResult.AsyncResult<ReadonlyArray<DocListed>, unknown>) =>
+	Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<DocListed> => [])
+
+const sameAim = (a: Aim, b: Aim): boolean =>
+	a._tag === "To" && b._tag === "To" ? samePlace(a.place, b.place) : a._tag === b._tag
+
 export const DocsSidebar = Html.component({
 	name: "DocsSidebar",
 	// its words in the reader's language, and the shell's shared time for "5m ago"
@@ -223,6 +307,8 @@ export const DocsSidebar = Html.component({
 		making: Making,
 		folded: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
 		archived: Shelf,
+		/** a page kept by an earlier build has none */
+		drag: RowDrag.pipe(Schema.withDecodingDefaultKey(Effect.succeed<RowDrag>(STILL))),
 	}),
 	message: DocsSidebarMessage,
 	queries: {
@@ -235,7 +321,15 @@ export const DocsSidebar = Html.component({
 		allTables: { query: TablesOf, args: () => ({ archived: true }) },
 	},
 }).make({
-	init: () => ({ error: null, making: "ready" as const, folded: {}, archived: SHUT }),
+	// a drag is not after Back, forward or a reload: nothing holds the row then
+	restore: (model) => ({ ...model, drag: STILL }),
+	init: () => ({
+		error: null,
+		making: "ready" as const,
+		folded: {},
+		archived: SHUT,
+		drag: STILL,
+	}),
 	update: ($, message) =>
 		DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
@@ -292,11 +386,66 @@ export const DocsSidebar = Html.component({
 					folded: ({ [id]: _, ...rest }) => (fold ? { ...rest, [id]: $.props.current } : rest),
 				}),
 			ToggledArchived: () => $.evolve({ archived: toggledShelf }),
+			PickedUp: ({ id }) => $.evolve({ drag: { _tag: "Dragging", doc: id, aim: NOWHERE } }),
+			DraggedOver: (over) => {
+				const aim = aimedAt(docsOf($.queries.docs), over.item, over)
+				// each pixel is told: only a new aim draws anything
+				return $.model.drag._tag === "Dragging" && sameAim($.model.drag.aim, aim)
+					? $.model
+					: $.evolve({ drag: { _tag: "Dragging", doc: over.item, aim } })
+			},
+			DraggedOff: () =>
+				$.evolve({ drag: (drag) => (drag._tag === "Still" ? drag : { ...drag, aim: NOWHERE }) }),
+			PutBack: () => $.evolve({ drag: STILL }),
+			DroppedOn: (over) => {
+				const docs = docsOf($.queries.docs)
+				const doc = docs.find((each) => each.id === over.item)
+				const aim = aimedAt(docs, over.item, over)
+				const put = $.evolve({ drag: STILL })
+				if (doc === undefined || aim._tag === "Nowhere") {
+					return put
+				}
+				if (aim._tag === "Refused") {
+					return put.send(ToastProvider, notMovedToast(aim.why))
+				}
+				const parent = docs.find((each) => `doc:${each.id}` === aim.place.home)
+				const project = liveProjectsOf($.queries.projects).find(
+					(each) => each.id === aim.place.project,
+				)
+				const move: Move = { id: doc.id, from: placeOf(doc), to: aim.place }
+				return put
+					.evolve({
+						// a doc folded away opens, to show what went inside it
+						folded: ({ [parent?.id ?? ""]: _, ...rest }) => rest,
+					})
+					.run(
+						MoveDoc.make(move).pipe(
+							settledAs((reason) =>
+								DocsSidebarMessage.Moved({
+									move,
+									title: doc.title,
+									to:
+										parent !== undefined
+											? `into ${parent.title}`
+											: project !== undefined
+												? `to the top of ${project.title}`
+												: "to the top",
+									reason,
+								}),
+							),
+						),
+					)
+			},
+			Moved: ({ move, title, to, reason }) =>
+				$.set($.model).send(
+					ToastProvider,
+					reason === null ? movedToast(move, title, to) : notMovedToast(reason),
+				),
 		}),
 	view: (h, model) => {
 		const props = h.props
 		const kind = KINDS[props.kind]
-		const listed = Option.getOrElse(AsyncResult.value(h.queries.docs), () => [])
+		const listed = docsOf(h.queries.docs)
 		// a design file or a whiteboard is listed flat, wherever it sits
 		const docs = props.kind === "doc" ? listed : listed.map((doc) => ({ ...doc, home: null }))
 		const under = docsUnder(docs)
@@ -358,6 +507,20 @@ export const DocsSidebar = Html.component({
 					)
 				: []),
 		]
+		// where letting go now would put the dragged doc, and whether that is this place
+		const aim = model.drag._tag === "Dragging" ? model.drag.aim : NOWHERE
+		const goes = (place: Place) => aim._tag === "To" && samePlace(aim.place, place)
+		/** The rows at the top of the workspace, or of a project: marked while a doc would go there. */
+		const level = (project: string | null, rows: ReadonlyArray<Shown>) => {
+			const here = goes({ home: null, project })
+			return h.div
+				.key(`level:${project ?? ""}`)
+				.attrs({
+					"data-drop": here ? "level" : undefined,
+					...sx(styles.level, here && styles.intoLevel),
+				})
+				.children(rows.map(row))
+		}
 		const link = (doc: DocListed, level: number, branch: boolean) =>
 			h.a
 				.attrs({
@@ -367,6 +530,7 @@ export const DocsSidebar = Html.component({
 						sidebar.link,
 						INDENT[level] ?? indent.l4,
 						props.current === doc.id && sidebar.current,
+						goes({ home: `doc:${doc.id}`, project: null }) && styles.into,
 					),
 				})
 				.ref(Row.at(doc.id))
@@ -405,29 +569,42 @@ export const DocsSidebar = Html.component({
 						.attrs({ "aria-hidden": "true", ...sx(styles.when) })
 						.children(ago(doc.updatedAt, now)),
 				)
-		const row = ({ doc, level }: Shown) =>
-			inside(doc)
-				? h.div
-						.key(doc.id)
-						.attrs(sx(styles.branch, docBranch))
-						.children(
-							link(doc, level, true),
-							h.button
-								.attrs({
-									type: "button",
-									"aria-label": `${shut(doc) ? "Unfold" : "Fold"} ${doc.title}`,
-									"aria-expanded": shut(doc) ? "false" : "true",
-									...sx(styles.fold, FOLD_AT[level] ?? foldAt.l4),
-								})
-								.on("click", DocsSidebarMessage.ToggledFold({ id: doc.id, fold: !shut(doc) }))
-								.children(
-									h.span
-										.attrs(sx(styles.chevron, shut(doc) && styles.folded))
-										.children(FrameIcon(h, "chevronDown", 14)),
-								),
-						)
-				: link(doc, level, false).key(doc.id)
-		return h.nav.attrs({ "aria-label": kind.heading, ...sx(styles.root) }).children(
+		const row = ({ doc, level }: Shown) => {
+			const branch = inside(doc)
+			return h.div
+				.key(doc.id)
+				.attrs({
+					...(props.kind === "doc"
+						? { ...dragSortAttrs.item(doc.id), ...dragSortAttrs.into(doc.id) }
+						: {}),
+					"data-drop": goes({ home: `doc:${doc.id}`, project: null }) ? "inside" : undefined,
+					...sx(styles.branch, branch && docBranch),
+				})
+				.children(
+					link(doc, level, branch),
+					branch &&
+						h.button
+							.attrs({
+								type: "button",
+								"aria-label": `${shut(doc) ? "Unfold" : "Fold"} ${doc.title}`,
+								"aria-expanded": shut(doc) ? "false" : "true",
+								...sx(styles.fold, FOLD_AT[level] ?? foldAt.l4),
+							})
+							.on("click", DocsSidebarMessage.ToggledFold({ id: doc.id, fold: !shut(doc) }))
+							.children(
+								h.span
+									.attrs(sx(styles.chevron, shut(doc) && styles.folded))
+									.children(FrameIcon(h, "chevronDown", 14)),
+							),
+				)
+		}
+		const nav = h.nav.attrs({
+			"aria-label": kind.heading,
+			...dragSortAttrs.outerScroll,
+			...sx(styles.root),
+		})
+		// only docs of words nest: design files and whiteboards are flat lists
+		return (props.kind === "doc" ? nav.onMount(DocRowDrag({})) : nav).children(
 			props.bare !== true && sidebarHeading(h, kind.heading),
 			h.button
 				.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
@@ -437,12 +614,15 @@ export const DocsSidebar = Html.component({
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 			failedRead(h, kind.failed, h.queries.docs),
 			// with none yet, its New row above is all it holds: a sidebar holds rows, not sentences
-			loose.map(row),
+			loose.length > 0 && level(null, loose),
 			sections.map(({ project, docs: inside }) =>
 				h.section
 					.key(project.id)
 					.attrs({ "aria-label": project.title, ...sx(sidebar.group) })
-					.children(h.h3.attrs(sx(sidebar.groupName)).children(project.title), inside.map(row)),
+					.children(
+						h.h3.attrs(sx(sidebar.groupName)).children(project.title),
+						level(project.id, inside),
+					),
 			),
 			// tables sit beside docs: at the top of the workspace, each a page of rows
 			props.kind === "doc" &&

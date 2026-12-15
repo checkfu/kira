@@ -56,6 +56,7 @@ import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { Settings, settingsTitle } from "./Settings.ts"
 import { ForMembers } from "./Welcome.ts"
 import { UndoKey, workspaceUndoOn } from "./UndoKey.ts"
+import { UndoDocMove } from "./doc/Moving.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxCount, InboxDot } from "./InboxCount.ts"
 import { BotHome } from "./bots/Bot.ts"
@@ -742,6 +743,7 @@ export const app = createApp({
 													},
 												}),
 											workspaceUndoOn(route._tag) && UndoKey(h, { key: "undo-key" }),
+											UndoDocMove(h, { key: "undo-doc-move" }),
 											Settings(h, {
 												key: "settings",
 												props: {
