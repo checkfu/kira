@@ -1,6 +1,7 @@
 import { Route } from "effect/ui"
 import { ChatId } from "@kira/board/HostedBots"
 import type { MessageFound } from "@kira/board/Messages"
+import { LAYOUTS_IN_ADDRESS, ViewLayout } from "@kira/board/IssueLayouts"
 import { Schema } from "effect"
 import type { Issue } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
@@ -49,7 +50,7 @@ export const MINE_TABS = ["assigned", "created", "subscribed", "activity"] as co
 export type MineTab = (typeof MINE_TABS)[number]
 
 /** An issue list's layout as its address holds it: the list has none, the board says so. */
-const LayoutInAddress = Schema.optional(Schema.Literals(["board"]))
+const LayoutInAddress = Schema.optional(Schema.Literals(LAYOUTS_IN_ADDRESS))
 
 export const AppRoute = Route.union(
 	{
@@ -91,7 +92,7 @@ export const AppRoute = Route.union(
 		// a saved view of an issue list; `?layout=` is the layout chosen on its page, over the saved one
 		View: Route.make("/view/:id", {
 			params: { id: Schema.String },
-			search: { layout: Schema.optional(Schema.Literals(["list", "board"])) },
+			search: { layout: Schema.optional(ViewLayout) },
 		}),
 		// `?write=on`: come to write one, from "Post an update": its field has the keyboard
 		ProjectUpdates: Route.make("/project/:id/updates", {
