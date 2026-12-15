@@ -445,6 +445,16 @@ export const makeBotTasks = (
 			at,
 		)
 	}
+	/** Whether a task is a main bot's check-in, which has put no card to its person since `since`. */
+	const checkedInQuietly = (task: string, since: number): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM main_bots m WHERE m.task = ? AND NOT EXISTS (
+				SELECT 1 FROM bot_suggestions s WHERE s.bot = m.bot AND s.person = m.person AND s.at >= ?)`,
+			task,
+			since,
+		)
+
 	/** A person's conversation with a bot, if it has begun and has its run on the host. */
 	const conversationOf = (bot: string, person: string): string | undefined =>
 		rows(
@@ -1082,6 +1092,16 @@ export const makeBotTasks = (
 				}
 				// woken by a message that names it, it answered where it was named: nothing for the inbox
 				if (found.namedAt !== null && !stopped(heard)) {
+					return
+				}
+				// a check-in that suggested nothing is read in its conversation, and makes no inbox line;
+				// one tried by hand is told of, as any try is
+				const task = ran?.source === "task" && ran.kind !== "tried" ? ran.sourceId : found.task
+				if (
+					task !== null &&
+					!stopped(heard) &&
+					checkedInQuietly(task, ran?.slot ?? found.wokenAt)
+				) {
 					return
 				}
 				const text =

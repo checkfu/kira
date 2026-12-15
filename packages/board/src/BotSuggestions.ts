@@ -17,7 +17,8 @@ import type { Actor } from "./Values.ts"
 // issue as that person, or dismisses it; either can be undone from the card.
 //
 // And the one bot of a person's that checks in with them each weekday morning: their main bot. It
-// is off until they turn it on, and is a task like any other, held to once a day.
+// is off until they turn it on, and is a task like any other, held to once a day. A day it suggests
+// nothing makes no inbox line (BotTasks.ts, `told`).
 
 /** How many suggestions of one bot's are open at once: past it the oldest fall away. */
 export const SUGGESTIONS_OPEN = 5

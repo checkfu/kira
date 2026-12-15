@@ -14,6 +14,7 @@ const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const MAX = `agent_${"a".repeat(32)}`
 const REX = `agent_${"b".repeat(32)}`
+const CHAT = `chat_${"1".repeat(32)}`
 const NOW = Date.UTC(2026, 11, 14, 8, 0)
 const HOUR = 60 * 60_000
 const TASK = {
@@ -53,8 +54,14 @@ const world = () => {
 		link: (path) => path,
 		newId: (type) => `${type}_${(ids += 1)}`,
 	}
-	const suggest = (key: string, more: Partial<typeof TASK> = {}) =>
-		door.act({ command: "TaskSuggest", input: { ...TASK, ...more }, key }, call)
+	const suggest = (key: string, more: Partial<typeof TASK> = {}, at = NOW) =>
+		door.act(
+			{ command: "TaskSuggest", input: { ...TASK, ...more }, key },
+			{
+				...call,
+				actor: { ...call.actor, at },
+			},
+		)
 	const offer = (key: string) =>
 		door.act(
 			{ command: "WorkOffer", input: { issue: "KIR-1", plan: "Find it, fix it." }, key },
@@ -251,5 +258,80 @@ describe("a main bot's check-in", () => {
 		assert.isFalse(board.botSuggestions.checkIn(MAX, person(ADA, NOW)).on)
 		board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
 		assert.isTrue(board.botSuggestions.checkIn(MAX, person(ADA, NOW)).on)
+	})
+
+	const nine = NOW + HOUR
+	const lines = (board: ReturnType<typeof world>["board"]) =>
+		board.notices
+			.inbox(ADA)
+			.entries.filter((entry) => entry.subjectType === "bot")
+			.map((entry) => entry.excerpt)
+
+	for (const where of ["a chat of its own", "its conversation"] as const) {
+		/** The check-in started, and what its run is told of at the end. */
+		const started = () => {
+			const made = world()
+			const { board } = made
+			if (where === "its conversation") {
+				board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main: true }, person(ADA, NOW))
+				board.hosted.attach(CHAT, "sesn_main", NOW)
+				board.tasks.told(CHAT, { _tag: "Said", text: "Hello." }, NOW)
+			}
+			board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
+			const [own] = board.tasks.due(nine)
+			for (const { run } of board.conversationRuns.due()) {
+				board.conversationRuns.sent(run.id, CHAT, nine)
+			}
+			const chat = own ?? CHAT
+			if (own !== undefined) {
+				board.hosted.attach(own, "sesn_own", nine)
+			}
+			assert.strictEqual(own === undefined, where === "its conversation")
+			const before = lines(board).length
+			return { ...made, chat, told: () => lines(board).slice(before) }
+		}
+
+		it(`makes no inbox line when it suggests nothing, in ${where}`, () => {
+			const { board, chat, told } = started()
+			board.tasks.told(chat, { _tag: "Said", text: "Nothing needs you." }, nine + 60_000)
+			assert.deepStrictEqual(told(), [])
+			// the answer is in the conversation all the same, and the run is over
+			assert.strictEqual(board.hosted.chat(chat)?.standing, "idle")
+		})
+
+		it(`makes one inbox line when it suggests something, in ${where}`, () => {
+			const { board, chat, told, suggest } = started()
+			suggest("s1", {}, nine + 30_000)
+			board.tasks.told(chat, { _tag: "Said", text: "One idea." }, nine + 60_000)
+			assert.deepStrictEqual(told(), ["One idea."])
+		})
+
+		it(`is still heard of when it stops short, in ${where}`, () => {
+			const { board, chat, told } = started()
+			board.tasks.told(chat, { _tag: "Capped" }, nine + 60_000)
+			assert.lengthOf(told(), 1)
+		})
+	}
+
+	it("is told of when its person tries it by hand, whatever it suggests", () => {
+		const { board } = world()
+		board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
+		const { task } = board.botSuggestions.checkIn(MAX, person(ADA, NOW))
+		const chat = board.tasks.runNow(task ?? "", person(ADA, NOW)).lastChat ?? ""
+		board.hosted.attach(chat, "sesn_3", NOW)
+		board.tasks.told(chat, { _tag: "Said", text: "Nothing needs you." }, NOW + 1)
+		assert.deepStrictEqual(lines(board), ["Nothing needs you."])
+	})
+
+	it("leaves the bot's other tasks their inbox line", () => {
+		const { board } = world()
+		board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
+		const other = { bot: MAX, prompt: "What is due?", cron: "0 10 * * *", timezone: "UTC" }
+		board.tasks.add({ ...other, id: `task_${"1".repeat(32)}` }, person(ADA, NOW))
+		board.tasks.due(nine)
+		const [chat = ""] = board.tasks.due(nine + HOUR)
+		board.hosted.attach(chat, "sesn_2", nine + HOUR)
+		board.tasks.told(chat, { _tag: "Said", text: "Nothing is due." }, nine + HOUR + 1)
+		assert.deepStrictEqual(lines(board), ["Nothing is due."])
 	})
 })
