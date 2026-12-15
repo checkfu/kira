@@ -1,4 +1,5 @@
 import { actWords } from "@kira/board/ActCatalog"
+import { PageLoading } from "./PageLoading.ts"
 import { flow, triggerIcon } from "./AutomationFlow.ts"
 import { atOnceWords } from "./AutomationPaceFields.ts"
 import { turnedAway, TurnedAwayList } from "./AutomationTurnedAway.ts"
@@ -1688,7 +1689,7 @@ export const AutomationPage = Html.component({
 									density: "comfortable",
 									placement: "page",
 								})
-							: h.p.attrs(sx(record.muted)).children("Loading…"),
+							: PageLoading(h, "this automation"),
 					),
 				)
 			}

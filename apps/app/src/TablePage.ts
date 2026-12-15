@@ -1,4 +1,5 @@
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
+import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
@@ -1424,7 +1425,7 @@ export const TablePage = Html.component({
 					.children(
 						readFailed(h.queries.table)
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this table", page: true } })
-							: h.p.attrs(sx(record.muted)).children("Loading…"),
+							: PageLoading(h, "this table"),
 					),
 			)
 		}

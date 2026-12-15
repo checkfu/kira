@@ -1,4 +1,5 @@
 import type { AutomationVersion } from "@kira/board/Automations"
+import { PageLoading } from "./PageLoading.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -286,7 +287,7 @@ export const AutomationVersionPage = Html.component({
 					h,
 					{ width: "reading", style: styles.section },
 					detail === undefined && !AsyncResult.isFailure(h.queries.detail)
-						? h.p.attrs(sx(record.muted)).children("Loading…")
+						? PageLoading(h, "this version")
 						: detail !== undefined || refusedAs(h.queries.detail, "NotFound")
 							? EmptyState(h, {
 									title: "No version like that",
