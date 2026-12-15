@@ -27,6 +27,7 @@ import type {
 	ReviewsRead,
 	PictureAsked,
 } from "./DoorSchemas.ts"
+import type { DesignAsked } from "./DesignReads.ts"
 import { REVIEWS_READ, SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
@@ -532,9 +533,32 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			readonly code?: string | undefined
 			readonly automation?: string | undefined
 			readonly picture?: PictureAsked | undefined
+			readonly read?: DesignAsked | undefined
 		},
 		call: DoorCall,
 	) => {
+		if (given.read !== undefined) {
+			if (given.picture !== undefined) {
+				throw refusal("BadInput", "Send read or picture, one at a time.")
+			}
+			if (given.doc === undefined) {
+				throw refusal("BadInput", "read is of a design: send the design's id as doc.")
+			}
+			const doc = findDoc(given.doc)
+			if (doc.kind !== "design") {
+				throw refusal("NotAllowedHere", "read is of a design: get with doc alone reads this.")
+			}
+			// what was asked is answered beside this by the server: some of it only an open page knows
+			return {
+				design: {
+					id: doc.id,
+					title: doc.title,
+					url: call.link(`/design/${doc.id}`),
+					origin: call.link("/").replace(/\/$/u, ""),
+					...outsideOf("doc", doc.id, call.actor.by),
+				},
+			}
+		}
 		if (given.picture !== undefined) {
 			if (given.doc === undefined) {
 				throw refusal("BadInput", "picture is of a design's layer: send the design's id as doc.")

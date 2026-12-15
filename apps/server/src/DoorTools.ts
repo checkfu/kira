@@ -22,14 +22,17 @@ import {
 	IssueInFull,
 	ActLine,
 	IssueSummary,
+	DesignRead,
 	PictureAsked,
 	PictureShown,
 } from "@kira/board/Door"
 import { runIn } from "@kira/board/CodeSessions"
 import type { DoorCall } from "@kira/board/Door"
+import { DesignAsked } from "@kira/board/DesignReads"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import type { Checkfu } from "./Checkfu.ts"
-import type { LookDrawn, Looks } from "./Looks.ts"
+import { answerDesign } from "./DesignAnswers.ts"
+import type { Looks } from "./Looks.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
 import { isRefused, refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
@@ -47,6 +50,7 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import { changedFiles } from "@kira/board/CodeFeed"
 import { MEMORY_MOST } from "@kira/board/Docs"
 import { cloneRoot } from "@kira/board/Projects"
@@ -200,7 +204,7 @@ export const PICTURE_BYTES_SHOWN = 3_000_000
 
 const Get = Tool.make("get", {
 	description:
-		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you; or, with reviews: true, the open pull requests waiting on a person. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html, or with picture what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, issues, activity, links, newest updates and thread.",
+		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you; or, with reviews: true, the open pull requests waiting on a person. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html; with read, only a part of it (an overview, what a person has selected, one layer, where something is used); with picture, what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, issues, activity, links, newest updates and thread.",
 	parameters: Schema.Struct({
 		mentions: Schema.optional(
 			Schema.Boolean.annotate({
@@ -243,6 +247,12 @@ const Get = Tool.make("get", {
 				description: "An automation's id: whether it is on, and its newest version's definition",
 			}),
 		),
+		read: Schema.optional(
+			DesignAsked.annotate({
+				description:
+					"With doc, a design's id: only this part of the design, instead of every page's html",
+			}),
+		),
 		picture: Schema.optional(
 			PictureAsked.annotate({
 				description:
@@ -260,6 +270,7 @@ const Get = Tool.make("get", {
 		mentions: Schema.optional(MentionsRead),
 		reviews: Schema.optional(ReviewsRead),
 		picture: Schema.optional(PictureShown),
+		design: Schema.optional(DesignRead),
 		waiting: Waiting,
 	}),
 	failure: DoorRefused,
@@ -424,9 +435,12 @@ export const doorHandlers = (
 	hosted = false,
 	host?: Pick<Checkfu, "latest" | "calls">,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
-	looks?: Pick<Looks, "look">,
+	looks?: Pick<Looks, "look" | "measure" | "selections">,
 ) => {
 	const door = makeDoor(board, hosted)
+	// no page to ask: what needs one is refused as a read that can't be made now
+	const unseen = () => Effect.fail(refusal("Unavailable"))
+	const eyes = looks ?? { look: unseen, measure: unseen, selections: unseen }
 	/** The host said the run is over: kept as the feed keeps it. Already said, nothing changes. */
 	const ended = (id: string, at: number) => {
 		try {
@@ -574,28 +588,33 @@ export const doorHandlers = (
 			return pictures
 		})
 
+	/** Work that may be refused, its refusal in the words any of the door's has. */
+	const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
+		Effect.flatMap(Effect.result(work), (done) =>
+			Effect.fromResult(
+				answering((): A => {
+					if (Result.isFailure(done)) {
+						throw done.failure
+					}
+					return done.success
+				}),
+			),
+		)
+
 	/** A design's layer as a picture a page drew, with its bytes as data; or why there is none. */
 	const lookAt = (design: string, asked: PictureAsked) =>
 		Effect.gen(function* () {
 			const { name: _, ...layer } = yield* Effect.fromResult(
 				answering(() => board.designs.looked(design, asked.layer)),
 			)
-			const refused = (why: Refused) =>
-				Effect.fromResult(
-					answering((): LookDrawn => {
-						throw why
-					}),
-				)
-			return yield* looks === undefined
-				? refused(refusal("Unavailable"))
-				: Effect.catch(
-						looks.look(design, {
-							...layer,
-							scale: asked.scale ?? 1,
-							region: asked.region ?? null,
-						}),
-						refused,
-					)
+			return yield* worded(
+				eyes.look(design, {
+					_tag: "Picture",
+					...layer,
+					scale: asked.scale ?? 1,
+					region: asked.region ?? null,
+				}),
+			)
 		})
 
 	const handlers = DoorTools.toLayer({
@@ -621,6 +640,11 @@ export const doorHandlers = (
 						}),
 					])
 					return shown
+				}
+				if (answer.design !== undefined && given.read !== undefined) {
+					const { origin, ...design } = answer.design
+					const read = yield* worded(answerDesign(board, eyes, design.id, given.read, origin))
+					return { ...answer, design: { ...design, read } }
 				}
 				const pictures = yield* picturesOf(answer.issue?.key, caller)
 				if (pictures.length > 0) {
@@ -648,7 +672,7 @@ export const doorMcp = (
 	hosted = false,
 	host?: Pick<Checkfu, "latest" | "calls">,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
-	looks?: Pick<Looks, "look">,
+	looks?: Pick<Looks, "look" | "measure" | "selections">,
 ) => {
 	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks)
 	return McpServer.toolkit(DoorTools).pipe(

@@ -691,6 +691,15 @@ export const makeDesigns = (
 			return held.name !== "" ? held.name : held.kind === "text" && words !== "" ? words : held.kind
 		},
 
+		/** A design's canvas as it is now, to read. */
+		canvas: (id: string): Canvas => {
+			if (docs.get(id)?.kind !== "design") {
+				throw refusal("NotAllowedHere", "Only a design file has a canvas.")
+			}
+			opened(sql, id)
+			return canvasOf(sql, id)
+		},
+
 		/** A layer with what draws it, for an agent to see (Looks.ts). */
 		looked: (id: string, layer: string) => {
 			if (docs.get(id)?.kind !== "design") {

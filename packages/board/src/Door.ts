@@ -40,6 +40,7 @@ import {
 	saidOf,
 } from "./DoorSchemas.ts"
 
+import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
@@ -749,6 +750,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly code?: string | undefined
 				readonly automation?: string | undefined
 				readonly picture?: PictureAsked | undefined
+				readonly read?: DesignAsked | undefined
 			},
 			call: DoorCall,
 			/** For a hosted session: how the host said its turn stands, read by whoever holds the board. */
