@@ -589,12 +589,22 @@ export const ProjectPage = Html.component({
 				contained: true,
 				...(Option.isSome(project)
 					? {
+							beside: ProjectActions(h, {
+								key: `beside:${project.value.id}`,
+								props: {
+									id: project.value.id,
+									title: project.value.title,
+									archived: project.value.archived,
+									part: "start",
+								},
+							}),
 							actions: ProjectActions(h, {
 								key: `actions:${project.value.id}`,
 								props: {
 									id: project.value.id,
 									title: project.value.title,
 									archived: project.value.archived,
+									part: "end",
 								},
 							}),
 						}

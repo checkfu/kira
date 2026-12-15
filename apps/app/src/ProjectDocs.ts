@@ -169,12 +169,22 @@ export const ProjectDocs = Html.component({
 				...(detail === undefined
 					? {}
 					: {
+							beside: ProjectActions(h, {
+								key: `beside:${detail.project.id}`,
+								props: {
+									id: detail.project.id,
+									title: detail.project.title,
+									archived: detail.project.archived,
+									part: "start",
+								},
+							}),
 							actions: ProjectActions(h, {
 								key: `actions:${detail.project.id}`,
 								props: {
 									id: detail.project.id,
 									title: detail.project.title,
 									archived: detail.project.archived,
+									part: "end",
 								},
 							}),
 						}),

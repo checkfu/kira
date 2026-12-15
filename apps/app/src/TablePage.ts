@@ -1477,7 +1477,8 @@ export const TablePage = Html.component({
 					},
 				],
 				// as a doc's bar: its link, and the rest behind one quiet More
-				actions: recordActions(h, "Table", [
+				// the record's link and "…" stand beside the breadcrumb; the layout is the end of the bar
+				actions: recordActions(h, "Table view", [
 					status !== undefined &&
 						SegmentedControl(h, {
 							key: "layout",
@@ -1491,6 +1492,7 @@ export const TablePage = Html.component({
 							onChange: (value) =>
 								TablePageMessage.ChoseLayout({ layout: value === "board" ? "board" : "grid" }),
 						}),
+
 					CopyButton(h, {
 						key: `copy:${table.id}`,
 						props: {
@@ -1502,6 +1504,8 @@ export const TablePage = Html.component({
 							emphasis: "ghost",
 						},
 					}),
+				]),
+				beside: recordActions(h, "Table", [
 					// archived or not, as every record's bar: Archive, or Restore, is in More
 					recordMore(h, {
 						key: `more:${table.id}`,

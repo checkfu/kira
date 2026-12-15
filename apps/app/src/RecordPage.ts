@@ -6,7 +6,7 @@ import * as stylex from "@stylexjs/stylex"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { choice, color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 
 /**
@@ -88,7 +88,8 @@ const styles = stylex.create({
 	// in the page's bar, at its end
 	toolbar: { display: "flex", alignItems: "center", gap: 6 },
 	onAccent: { color: color.accent },
-	onWarning: { color: color.warning },
+	// a starred record's star is yellow, filled
+	onWarning: { color: choice.yellow },
 	filled: { display: "grid", fill: "currentColor" },
 	iconButton: {
 		display: "grid",
@@ -224,9 +225,16 @@ export const recordToggle = <M>(
 		})
 		.on("click", message)
 		.children(
-			h.span
-				.attrs(sx(options.on && options.filled === true && styles.filled))
-				.children(FrameIcon(h, options.icon, 15)),
+			h.span.attrs(sx(options.on && options.filled === true && styles.filled)).children(
+				// the icon's own fill attribute is what a filled star is drawn by: a style on the span
+				// above it does not reach an svg that sets its own
+				FrameIcon(
+					h,
+					options.icon,
+					15,
+					options.on && options.filled === true ? "currentColor" : "none",
+				),
+			),
 		)
 
 /** A record's actions, for the end of its page's bar: star, follow, copy its link, archive. */

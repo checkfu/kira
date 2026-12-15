@@ -1249,37 +1249,14 @@ export const DocBody = Html.component({
 				id: email,
 				name: peopleOf(h.queries.people).find((person) => person.email === email)?.name ?? email,
 			}))
-		const actions = recordActions(h, "Doc", [
-			others.length > 0 &&
-				h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
-					others.map((who) =>
-						h.span
-							.key(who.id)
-							.attrs({ title: who.name })
-							.children(Avatar(h, who, 20)),
-					),
-				),
+		// a record's star, its link and its "…" stand beside the breadcrumb; the others at the doc, and
+		// the thread, are the end of the bar
+		// the star and the "…" stand beside the breadcrumb; the link, who is here and the thread are
+		// the end of the bar
+		const beside = recordActions(h, "Doc", [
 			// a doc of one's own to come back to: listed in the Home sidebar's Favorites
 			!props.archived &&
 				StarButton(h, { key: `star:${props.id}`, props: { type: "doc", id: props.id } }),
-			// its whole address; the button itself says it's copied. The round link icon of every
-			// record's bar (an issue's, a project's, a table's), named for the doc
-			CopyButton(h, {
-				key: `copy:${props.id}`,
-				props: {
-					value: `${props.site}${docHref(props.id)}`,
-					label: "Copy doc link",
-					iconOnly: true,
-					glyph: "link",
-					round: true,
-					emphasis: "ghost",
-				},
-			}),
-			// an archived doc keeps it, so the bar does not shift: its comments are read there, and the
-			// thread says why it takes no new one
-			Button(h, { size: "sm", emphasis: "ghost" })
-				.on("click", DocBodyMessage.ClickedComment())
-				.children("Comments"),
 			// the rest waits behind one quiet button, last in the bar; an archived doc can only be
 			// downloaded, until it is restored
 			Menu(h, {
@@ -1302,6 +1279,35 @@ export const DocBody = Html.component({
 				},
 				onEmit: only({ RequestedPick: ({ value }) => moreMessage(value) }),
 			}),
+		])
+		const actions = recordActions(h, "Doc view", [
+			others.length > 0 &&
+				h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
+					others.map((who) =>
+						h.span
+							.key(who.id)
+							.attrs({ title: who.name })
+							.children(Avatar(h, who, 20)),
+					),
+				),
+			// its whole address; the button itself says it's copied. The round link icon of every
+			// record's bar (an issue's, a project's, a table's), named for the doc
+			CopyButton(h, {
+				key: `copy:${props.id}`,
+				props: {
+					value: `${props.site}${docHref(props.id)}`,
+					label: "Copy doc link",
+					iconOnly: true,
+					glyph: "link",
+					round: true,
+					emphasis: "ghost",
+				},
+			}),
+			// an archived doc keeps it, so the bar does not shift: its comments are read there, and the
+			// thread says why it takes no new one
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.on("click", DocBodyMessage.ClickedComment())
+				.children("Comments"),
 		])
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
@@ -1673,6 +1679,7 @@ export const DocBody = Html.component({
 						href: docHref(props.id),
 					},
 				],
+				beside,
 				actions,
 				// the side goes under the text when the page is too narrow for both
 				contained: true,

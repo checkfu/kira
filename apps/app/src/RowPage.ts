@@ -286,7 +286,7 @@ export const RowPage = Html.component({
 					{ label: title },
 				],
 				heading: false,
-				actions: recordActions(h, "Row", [
+				beside: recordActions(h, "Row", [
 					// archived or not, as every record's bar: Archive, or Restore, is in More
 					recordMore(h, {
 						key: `more:${row.id}`,
