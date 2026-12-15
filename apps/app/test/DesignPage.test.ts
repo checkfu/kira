@@ -49,6 +49,7 @@ import {
 	frameName,
 	wrapperName,
 	PHONE_LOOKS,
+	EMPTY_PASTE,
 } from "../src/design/DesignPageRead.ts"
 import { GradientBarTrack } from "../src/design/GradientBar.ts"
 import { GradientPullTrack } from "../src/design/GradientHandles.ts"
@@ -1937,6 +1938,12 @@ describe("a design file's page", () => {
 			// a wider screen adds a frame from here; a phone, which only looks, says where to add
 			yield* page.expect(HtmlLocator.role("button", { name: "Add a frame" })).toExist()
 			yield* page.expect(Locator.text("Add to it on a wider screen.")).toExist()
+			// SEEN as a newcomer: it said only "Add a frame". The keys that draw, and that a picture
+			// pastes or drops, are said as the whiteboard's empty page says them
+			for (const key of ["F", "R", "O", "T"]) {
+				yield* page.expect(Locator.and(Locator.tag("kbd"), Locator.text(key))).toExist()
+			}
+			yield* page.expect(Locator.text(EMPTY_PASTE)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(inCard(), ["Text", "Hello there"])
 	})
