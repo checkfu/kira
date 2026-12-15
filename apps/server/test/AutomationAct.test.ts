@@ -110,9 +110,9 @@ const setUp = (definition: Definition = filing, outside = false) =>
 		const asked = (values: ReadonlyArray<string>, key = "kira-run-file", extra = {}) =>
 			send(
 				{
-					"x-kira-act-secret": proof,
-					"x-kira-act-run": run,
-					"x-kira-act-step": "file",
+					"x-act-secret": proof,
+					"x-act-run": run,
+					"x-act-step": "file",
 					"idempotency-key": key,
 					...extra,
 				},
@@ -167,16 +167,16 @@ describe("an automation's act step, called by the agent service", () => {
 			const { board, run, send } = yield* setUp()
 			const wrong = yield* send(
 				{
-					"x-kira-act-secret": `sha256=${"0".repeat(64)}`,
-					"x-kira-act-run": run,
-					"x-kira-act-step": "file",
+					"x-act-secret": `sha256=${"0".repeat(64)}`,
+					"x-act-run": run,
+					"x-act-step": "file",
 					"idempotency-key": "k",
 				},
 				bodyOf(BOUNDARY, ["x"]),
 			)
 			assert.strictEqual(wrong.status, 404)
 			const none = yield* send(
-				{ "x-kira-act-run": run, "x-kira-act-step": "file", "idempotency-key": "k" },
+				{ "x-act-run": run, "x-act-step": "file", "idempotency-key": "k" },
 				bodyOf(BOUNDARY, ["x"]),
 			)
 			assert.strictEqual(none.status, 404)
@@ -188,9 +188,9 @@ describe("an automation's act step, called by the agent service", () => {
 	it.effect("refuses a run that is not going or is not this automation's", () =>
 		Effect.gen(function* () {
 			const { board, run, asked } = yield* setUp()
-			assert.strictEqual((yield* asked(["x"], "k1", { "x-kira-act-run": "a1.99" })).status, 409)
-			assert.strictEqual((yield* asked(["x"], "k2", { "x-kira-act-run": "other.1" })).status, 409)
-			assert.strictEqual((yield* asked(["x"], "k3", { "x-kira-act-step": "nope" })).status, 409)
+			assert.strictEqual((yield* asked(["x"], "k1", { "x-act-run": "a1.99" })).status, 409)
+			assert.strictEqual((yield* asked(["x"], "k2", { "x-act-run": "other.1" })).status, 409)
+			assert.strictEqual((yield* asked(["x"], "k3", { "x-act-step": "nope" })).status, 409)
 			board.automations.ended(run, "done", 0, 8)
 			assert.strictEqual((yield* asked(["x"], "k4")).status, 409)
 			assert.strictEqual(board.issues.byNumber(1), undefined)
@@ -216,9 +216,9 @@ describe("an automation's act step, called by the agent service", () => {
 			Effect.gen(function* () {
 				const { board, send, run, proof } = yield* setUp()
 				const headers = {
-					"x-kira-act-secret": proof,
-					"x-kira-act-run": run,
-					"x-kira-act-step": "file",
+					"x-act-secret": proof,
+					"x-act-run": run,
+					"x-act-step": "file",
 					"idempotency-key": "k",
 				}
 				assert.strictEqual((yield* send(headers, bodyOf(BOUNDARY, ["a", "b"]))).status, 400)
@@ -237,7 +237,7 @@ describe("an automation's act step, called by the agent service", () => {
 			const { board, asked } = yield* setUp()
 			// nothing in the request can name a command: a header that tries is not read
 			assert.strictEqual(
-				(yield* asked(["x"], "k", { "x-kira-act-command": "IssueArchive" })).status,
+				(yield* asked(["x"], "k", { "x-act-command": "IssueArchive" })).status,
 				200,
 			)
 			assert.strictEqual(board.issues.byNumber(1)?.archived, false)
@@ -280,7 +280,7 @@ describe("an automation's act step, called by the agent service", () => {
 	it.effect("says a command held for a person's yes waits, and does not fail its step", () =>
 		Effect.gen(function* () {
 			const { asked } = yield* setUp(coding)
-			const answered = yield* asked(["Fix the bug"], "kira-run-code", { "x-kira-act-step": "code" })
+			const answered = yield* asked(["Fix the bug"], "kira-run-code", { "x-act-step": "code" })
 			// the step succeeds, saying it waits: the run goes on, and the command runs when they say yes
 			assert.strictEqual(answered.status, 200)
 			const text = yield* Effect.promise(() => HttpServerResponse.toWeb(answered).text())
