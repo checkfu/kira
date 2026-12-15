@@ -15,8 +15,7 @@ import {
 	shownChange,
 } from "../src/CodeReviewing.ts"
 import { startRun } from "../src/CodeRuns.ts"
-import { makeCodeStandings } from "../src/CodeStandings.ts"
-import { scriptedHost, toldOf } from "./host.ts"
+import { scriptedHost, standingsClocks, toldOf } from "./host.ts"
 
 // A review of a session's changes, on the host: what its agent is given, and its findings as comments.
 
@@ -55,7 +54,7 @@ const setUp = () => {
 	board.code.stood("code_1", "idle", START)
 	host.changed("run_1", [FIRST], { [APP]: "one\n2\nextra\nthree\n", [ENV]: "KEY=new\n" })
 	const review = board.codeReviews.ask("code_1", "code_r", person(ADA, START), "r1")
-	const [clock] = makeCodeStandings(board, host, Effect.void)
+	const [clock] = standingsClocks(board, host)
 	return {
 		board,
 		host,

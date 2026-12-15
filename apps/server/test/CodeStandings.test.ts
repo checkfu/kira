@@ -8,13 +8,8 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
 import { Board, Host } from "../src/Services.ts"
 import * as Layer from "effect/Layer"
-import {
-	LOOK_AT_REST_EVERY,
-	LOOK_AT_WORK_EVERY,
-	makeCodeStandings,
-	STANDINGS_A_RING,
-} from "../src/CodeStandings.ts"
-import { scriptedHost } from "./host.ts"
+import { LOOK_AT_REST_EVERY, LOOK_AT_WORK_EVERY, STANDINGS_A_RING } from "../src/CodeStandings.ts"
+import { scriptedHost, standingsClocks } from "./host.ts"
 
 const ADA = "ada@example.com"
 const MINUTE = 60_000
@@ -60,7 +55,7 @@ const setUp = (count = 1, planFirst = false, askOnly = false) => {
 	let told = 0
 	const telling = Effect.sync(() => void told++)
 	const clockOf = () => {
-		const [clock] = makeCodeStandings(board, host, telling)
+		const [clock] = standingsClocks(board, host, telling)
 		if (clock === undefined) {
 			throw new Error("no clock")
 		}
@@ -299,7 +294,7 @@ describe("how a live session stands, with no page open", () => {
 	it.effect("is no clock at all where no host is set up", () =>
 		Effect.sync(() => {
 			const { board, telling } = setUp()
-			assert.deepStrictEqual(makeCodeStandings(board, undefined, telling), [])
+			assert.deepStrictEqual(standingsClocks(board, undefined, telling), [])
 		}),
 	)
 })
