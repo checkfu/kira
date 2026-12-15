@@ -3,10 +3,12 @@ import type { VersionSeen } from "@kira/board/Deploys"
 import type { Seen } from "@kira/board/Errors"
 import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
+import * as Telemetry from "alchemy/Telemetry"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import {
 	LINE_HEADER,
@@ -17,6 +19,7 @@ import {
 	TERMINAL_HEADER,
 } from "./Machine.ts"
 import type { Mail } from "./AutomationMail.ts"
+import { jsonLogs } from "./Logs.ts"
 import { nameIn } from "./MachineRoutes.ts"
 import { KiraServer } from "./Server.ts"
 import { CONNECT_PATH, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
@@ -127,5 +130,6 @@ export default KiraServer.make(
 				return HttpServerResponse.text("Not Found", { status: 404 })
 			}),
 		}
-	}).pipe(Effect.provide(Cloudflare.Telemetry())),
+		// spans go to Cloudflare's trace, and what is logged is JSON: here, and in the objects it holds
+	}).pipe(Effect.provide(Layer.mergeAll(Cloudflare.Telemetry(), Telemetry.layer(jsonLogs)))),
 )
