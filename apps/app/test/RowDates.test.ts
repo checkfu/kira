@@ -100,10 +100,9 @@ describe("an issue row's dates", () => {
 				.toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(seed().layer), Effect.runPromise)
 		const inside = due.flatMap((cell) => Locator.elements(cell))
-		// the words sit in a danger-toned span, and nothing inside it dims them again
+		// the words and their calendar are danger-toned, and nothing inside dims them again
 		const toned = inside.filter((node) => carries(node, tones.danger))
-		assert.lengthOf(toned, 1)
-		assert.include(toned.map(Locator.textOf).join(""), "Jan 1")
+		assert.include(toned[0] === undefined ? "" : Locator.textOf(toned[0]), "Jan 1")
 		const under = toned.flatMap((span) => Locator.elements(span).filter((node) => node !== span))
 		assert.isEmpty(under.filter((node) => carries(node, tones.muted)))
 		// the status mark draws in its status's own colour, not the cell's dim one

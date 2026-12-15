@@ -187,7 +187,7 @@ describe("an issue row at a phone's width", () => {
 		)
 		assert.isDefined(calendar, "no calendar")
 		const toned = within.filter((node) => carries(node, places.danger))
-		assert.lengthOf(toned, 1)
+		assert.isAbove(toned.length, 0)
 		assert.include(Locator.elements(toned[0]!), calendar)
 		// the filed day has none
 		const filed = Locator.elements(slotOf(inside, "Created").cell)
