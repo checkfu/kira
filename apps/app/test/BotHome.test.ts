@@ -451,7 +451,7 @@ describe("what a bot remembers", () => {
 
 describe("a bot with no conversation yet, but something set", () => {
 	/** Max, made, with `set` done to it, and nothing said to it. */
-	const withSet = (set: (made: Parameters<Parameters<typeof world>[0]>[0]) => void) =>
+	const withSet = (set: (made: ReturnType<typeof makeBoard>) => void) =>
 		world((made) => {
 			made.hosted.make(
 				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
@@ -461,11 +461,7 @@ describe("a bot with no conversation yet, but something set", () => {
 			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
 			set(made)
 		})
-	const seen = (
-		name: string,
-		set: (made: Parameters<Parameters<typeof world>[0]>[0]) => void,
-		region: string,
-	) =>
+	const seen = (name: string, set: (made: ReturnType<typeof makeBoard>) => void, region: string) =>
 		it(`shows ${name} without a press on More`, async () => {
 			const { layer } = withSet(set)
 			await Effect.gen(function* () {
