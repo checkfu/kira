@@ -250,8 +250,10 @@ export const makeUpload = Effect.gen(function* () {
 /** A file's bytes, to send up: read from the browser, which may no longer have them. */
 export const bytesOf = (file: globalThis.File) =>
 	HtmlFiles.readAsBytes(file).pipe(
-		Effect.map((bytes) => new Uint8Array(bytes).buffer),
-		Effect.mapError(() => uploadRefused(`${file.name} couldn't be read. Pick it again.`)),
+		Effect.mapBoth({
+			onSuccess: (bytes) => new Uint8Array(bytes).buffer,
+			onFailure: () => uploadRefused(`${file.name} couldn't be read. Pick it again.`),
+		}),
 	)
 
 /**

@@ -213,10 +213,6 @@ describe("an import on its way", () => {
 			yield* threeSeconds
 			yield* threeSeconds
 			assert.strictEqual(reads, 3)
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layer, imports, TestClock.layer())),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([layer, imports, TestClock.layer()]), Effect.runPromise)
 	})
 })
