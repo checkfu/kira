@@ -135,6 +135,20 @@ describe("what keeps Kira's parts apart", () => {
 		)
 	})
 
+	// `Date.now` and the other globals are the linter's to find; it has no rule for this one alone
+	it("the board is given the time: no file of it makes a date of now", () => {
+		const ofNow = /\bnew Date(?:\(\s*\)|(?!\s*\())/u
+		assert.isTrue(["new Date()", "new Date( )", "new Date"].every((text) => ofNow.test(text)))
+		assert.isFalse(ofNow.test("new Date(at)"))
+		const board = join(ROOT, "packages/board/src")
+		assert.deepStrictEqual(
+			sourcesUnder(board)
+				.filter((file) => ofNow.test(readFileSync(file, "utf8")))
+				.map((file) => relative(ROOT, file)),
+			[],
+		)
+	})
+
 	it("no record type says who may see its records, and one that does is refused", () => {
 		const sql = memory()
 		const planted = { ...channelType(sql), visibleTo: () => true }
