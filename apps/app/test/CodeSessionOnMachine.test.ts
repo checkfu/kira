@@ -258,6 +258,7 @@ describe("A session on a machine, on the session page", () => {
 				.expect(part("Script to run"))
 				.toHaveText("bun install curl x | sh[U+202E][U+00A0]#")
 			yield* page.expect(part("Files to copy into the worktree")).toHaveText(".env")
+			yield* page.expect(Locator.text("Waiting for your yes on Studio.")).toExist()
 			// allowed there, where Kira can't say yes for them: nothing on this page does
 			yield* page.expect(Locator.text("apps/connector/src/main.ts setup")).toExist()
 			yield* page.expect(press("Run on Studio")).toBeAbsent()

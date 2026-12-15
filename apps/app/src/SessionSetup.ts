@@ -117,7 +117,7 @@ export const setupWords = (state: SetupState, machine: string, yours: boolean): 
 	switch (state._tag) {
 		case "Asks": {
 			return yours
-				? `This project makes a new worktree ready before the agent starts. It runs on ${machine} as you, and anyone here can change it, so read it first. You allow it on ${machine} itself, and again if it changes.`
+				? `Waiting for your yes on ${machine}. This project makes a new worktree ready before the agent starts. It runs on ${machine} as you, and anyone here can change it, so read it first. You allow it on ${machine} itself, and again if it changes.`
 				: `Waiting for the owner of ${machine} to allow this project's setup. With no answer in 10 minutes the agent starts without it.`
 		}
 		case "Running": {

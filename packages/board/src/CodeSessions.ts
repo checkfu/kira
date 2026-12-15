@@ -534,6 +534,15 @@ export const CodeSession = Schema.Struct({
 		Schema.catchDecoding(() => Effect.succeedSome(null)),
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/**
+	 * What a session that has not started on a machine waits on its owner for: their yes to its
+	 * project's setup, or what to do after the setup failed. Null otherwise, also once they answered.
+	 */
+	setupWaits: Schema.optionalKey(
+		Schema.NullOr(Schema.Literals(["asks", "failed"])).pipe(
+			Schema.catchDecoding(() => Effect.succeedSome(null)),
+		),
+	),
 	/** Where on its machine it works, once the machine has said; null on the host, and before. */
 	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** What it stops to ask its person before; "never" from before it could ask. */
@@ -638,8 +647,18 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
-const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, base, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
+/**
+ * Read from what its machine last said of the setup (CodeSetup.ts), while it has not started and is
+ * not to end. One that failed waits until its owner answered for that run; one that asks, until its
+ * machine says it goes on.
+ */
+const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_at IS NULL AND json_valid(setup)
+	THEN CASE json_extract(setup, '$._tag')
+		WHEN 'Asks' THEN 'asks'
+		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
+	END END AS setupWaits`
+
+const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, base, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({

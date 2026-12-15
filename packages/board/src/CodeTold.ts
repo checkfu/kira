@@ -213,6 +213,13 @@ export const TOLD_WORDS: ToldWords = {
 	not_started: "Didn't start.",
 }
 
+/** What the owner of a machine is told while a session there can't start without them (CodeSetup.ts). */
+export const SETUP_NEEDS = {
+	asks: (machine: string) =>
+		`Needs you: allow its project's setup on ${machine}, or start without it.`,
+	failed: (machine: string) => `Needs you: its project's setup script failed on ${machine}.`,
+} as const
+
 /**
  * What a notice that a session came to rest says once the session has ended, and once its person
  * looked it over: how it stands now, in place of "Ready for you". Read from the session, never stored.

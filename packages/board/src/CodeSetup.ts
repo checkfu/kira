@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
 import type { makeCodeSessions } from "./CodeSessions.ts"
+import { SETUP_NEEDS } from "./CodeTold.ts"
 import type { makeProjects } from "./Projects.ts"
 import type { Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
@@ -29,6 +30,32 @@ interface ToldTo {
 	readonly machine: string
 }
 
+/** How its owner hears of it. */
+interface Hears {
+	/** a machine's name, as they know it */
+	readonly nameOf: (owner: string, machine: string) => string
+	/** tells the session's person, once under a key */
+	readonly told: (person: string, session: string, said: string, key: string, at: number) => void
+	/** what the session told them is no longer so, or is dealt with */
+	readonly settled: (person: string, session: string) => void
+}
+
+/** Whether the agent doesn't start until its owner does something. */
+const needs = (state: SetupState | null) => state?._tag === "Asks" || state?._tag === "Failed"
+
+/**
+ * What its owner is told of a change, and the key that makes it once: each time it begins to wait for
+ * their yes, and each run that failed, however often its machine says so.
+ */
+const needsOwner = (now: SetupState, was: SetupState | null, at: number) => {
+	if (now._tag === "Failed") {
+		return { what: "failed", key: `failed:${now.run}` } as const
+	}
+	return now._tag === "Asks" && was?._tag !== "Asks"
+		? ({ what: "asks", key: `asks:${at}` } as const)
+		: null
+}
+
 export const makeCodeSetup = (
 	sql: Sql,
 	records: Records,
@@ -36,6 +63,7 @@ export const makeCodeSetup = (
 	projects: Pick<ReturnType<typeof makeProjects>, "get">,
 	/** whether a person may type on a machine: its owner, and nobody else */
 	steers: (machine: string, actor: Actor) => boolean,
+	hears: Hears,
 ) => {
 	/** What is kept; one that can't be read is none, and the machine says it again. */
 	const kept = (id: string) => {
@@ -69,14 +97,36 @@ export const makeCodeSetup = (
 			return { plan: planOf(session.project), ...kept(id) }
 		},
 
-		/** Its machine says how far it is; the caller has checked the session is that machine's. */
-		told: (id: string, state: SetupState): void => {
+		/**
+		 * Its machine says how far it is; the caller has checked the session is that machine's. Its
+		 * owner is told, in the same write, when it waits for them or a run failed, and what they were
+		 * told is settled once it goes on.
+		 */
+		told: (id: string, state: SetupState, at: number): void => {
 			const text = JSON.stringify(state)
-			if (JSON.stringify(kept(id).state) === text) {
+			const was = kept(id).state
+			if (JSON.stringify(was) === text) {
 				return
 			}
-			records.beat()
-			sql.run("UPDATE code_sessions SET setup = ? WHERE id = ?", text, id)
+			sql.atomically(() => {
+				records.beat()
+				sql.run("UPDATE code_sessions SET setup = ? WHERE id = ?", text, id)
+				const { session, machine } = onMachine(id)
+				const news = needsOwner(state, was, at)
+				if (news === null) {
+					if (!needs(state) && needs(was)) {
+						hears.settled(session.owner, id)
+					}
+				} else if (session.endAskedAt === null && !session.archived) {
+					hears.told(
+						session.owner,
+						id,
+						SETUP_NEEDS[news.what](hears.nameOf(session.owner, machine)),
+						news.key,
+						at,
+					)
+				}
+			})
 		},
 
 		/**
@@ -103,8 +153,16 @@ export const makeCodeSetup = (
 			} else if (state._tag !== "Failed" || state.run !== answer.run) {
 				throw refusal("Changed", "This is not asked any more.")
 			}
-			records.beat()
-			sql.run("UPDATE code_sessions SET setup_answer = ? WHERE id = ?", JSON.stringify(answer), id)
+			sql.atomically(() => {
+				records.beat()
+				sql.run(
+					"UPDATE code_sessions SET setup_answer = ? WHERE id = ?",
+					JSON.stringify(answer),
+					id,
+				)
+				// answered, so what it told them is read
+				hears.settled(session.owner, id)
+			})
 			return { machine }
 		},
 

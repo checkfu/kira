@@ -34,7 +34,7 @@ const asked = () => {
 		ada(4),
 		"k1",
 	)
-	made.codeSetup.told("s1", { _tag: "Asks" })
+	made.codeSetup.told("s1", { _tag: "Asks" }, 4)
 	return { made, sql, setup: made.codeSetup }
 }
 const refusedAs = (work: () => void) => {
@@ -95,7 +95,7 @@ describe("what makes a worktree ready", () => {
 	it("is run again, or gone without, for the run that failed and no other", () => {
 		const { sql, setup } = asked()
 		const failed = (run: number) =>
-			setup.told("s1", { _tag: "Failed", run, code: 1, copied: COPIED, output: "no network" })
+			setup.told("s1", { _tag: "Failed", run, code: 1, copied: COPIED, output: "no network" }, 5)
 		const again = { _tag: "RunAgain", run: 1 } as const
 		assert.strictEqual(
 			refusedAs(() => setup.answer("s1", again, ada(5))),
@@ -119,15 +119,72 @@ describe("what makes a worktree ready", () => {
 
 	it("keeps its session in its machine's sight while the script runs, also once archived", () => {
 		const { made, setup } = asked()
-		setup.told("s1", { _tag: "Running", run: 1, copied: COPIED, output: "" })
+		setup.told("s1", { _tag: "Running", run: 1, copied: COPIED, output: "" }, 5)
 		made.code.askEnd("s1", 5)
 		made.code.edit("s1", "archived", false, true, ada(5), "a1")
 		assert.deepStrictEqual(
 			made.code.onMachine(MINI).map(({ id, endAskedAt }) => [id, endAskedAt]),
 			[["s1", 5]],
 		)
-		setup.told("s1", { _tag: "Failed", run: 1, code: null, copied: COPIED, output: "" })
+		setup.told("s1", { _tag: "Failed", run: 1, code: null, copied: COPIED, output: "" }, 6)
 		assert.deepStrictEqual(made.code.onMachine(MINI), [])
+	})
+
+	it("tells the machine's owner alone that it waits for them, or failed, once each, until it doesn't", () => {
+		const { made, setup } = asked()
+		const unread = (who: string) =>
+			made.notices
+				.inbox(who)
+				.entries.flatMap(({ state, excerpt }) => (state === "unread" ? [excerpt] : []))
+		const listed = () => made.code.list(ADA, {}, { take: 5 }).entries[0]?.setupWaits
+		const run = (tag: "Running" | "Failed", of: number, output = "", at = 9) => {
+			const how = { run: of, copied: COPIED, output }
+			setup.told(
+				"s1",
+				tag === "Failed" ? { _tag: tag, ...how, code: 1 } : { _tag: tag, ...how },
+				at,
+			)
+		}
+		assert.deepStrictEqual(unread(ADA), [
+			"Needs you: allow its project's setup on Studio, or start without it.",
+		])
+		assert.strictEqual(listed(), "asks")
+		// allowed there: what they were told is settled, and nobody is told it runs
+		run("Running", 1)
+		assert.deepStrictEqual([unread(ADA), listed()], [[], null])
+		run("Failed", 1, "no network")
+		const failed = ["Needs you: its project's setup script failed on Studio."]
+		assert.deepStrictEqual([unread(ADA), listed()], [failed, "failed"])
+		// read, and the same run said again: not told twice
+		for (const { id } of made.notices.inbox(ADA).entries) {
+			made.notices.mark(id, "read", ada(10))
+		}
+		run("Failed", 1, "no network at all", 11)
+		assert.deepStrictEqual(unread(ADA), [])
+		// answered: it is the machine's turn. The next run that fails is told anew
+		setup.answer("s1", { _tag: "RunAgain", run: 1 }, ada(12))
+		assert.isNull(listed())
+		run("Running", 2, "", 13)
+		run("Failed", 2, "no network", 14)
+		assert.deepStrictEqual([unread(ADA), listed()], [failed, "failed"])
+		setup.answer("s1", { _tag: "StartAnyway", run: 2 }, ada(15))
+		assert.deepStrictEqual(unread(ADA), [])
+		assert.deepStrictEqual(made.notices.inbox(BEN).entries, [])
+		// what it wrote is in no notice
+		assert.notInclude(JSON.stringify(made.notices.inbox(ADA)), "no network")
+	})
+
+	it("tells nobody of a script cut off because its owner ended the session", () => {
+		const { made, setup } = asked()
+		setup.told("s1", { _tag: "Running", run: 1, copied: COPIED, output: "" }, 5)
+		made.code.askEnd("s1", 6)
+		setup.told("s1", { _tag: "Failed", run: 1, code: null, copied: COPIED, output: "" }, 7)
+		const { entries } = made.notices.inbox(ADA)
+		assert.deepStrictEqual(
+			entries.filter(({ state }) => state === "unread"),
+			[],
+		)
+		assert.isNull(made.code.get("s1")?.setupWaits)
 	})
 
 	it("copies files from inside the repository only", () => {
