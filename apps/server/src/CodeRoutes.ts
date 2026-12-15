@@ -1,10 +1,8 @@
 import type { Board } from "@kira/board/Board"
-import { COMMENTS_A_SESSION } from "@kira/board/CodeComments"
 import { runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
-import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -15,6 +13,7 @@ import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, feedBody, hostSaid } from "./Checkfu.ts"
+import { sendComments } from "./CommentSending.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
 import type { makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
@@ -40,7 +39,7 @@ import type {
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
  *   POST /api/code/sessions/:id/browser    a link to watch and use its agent's browser, its owner's alone → { url, expiresAt }
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
- *   POST /api/code/sessions/:id/comments   { ids }: sends those comments on its changes to its agent
+ *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
@@ -99,11 +98,6 @@ const FILES_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/files(?:\/(content|search))?$/u
 /** The most lines a search of a session's files answers with. */
 const SEARCH_LINES = 50
-/** The comments a person asks to send, as their page shows them. */
-const CommentsRequest = Schema.Struct({
-	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(COMMENTS_A_SESSION)),
-})
-
 /**
  * The host answered that it did not take a message: nothing of it arrived. Any other failure (it did
  * not answer in time, it fell over, it was already taking the same one) leaves that unknown.
@@ -338,42 +332,21 @@ export const makeCodeRoutes = (
 				: HttpServerResponse.empty({ status: 204 })
 		})
 	/**
-	 * Its owner sends comments on its changes to its agent, as one message (as several, where they
-	 * are longer than one may be). They are marked sent only once the host took them. A message whose
-	 * end is not known keeps its name, and is sent again under it first: the host takes it once.
+	 * Its owner sends comments on its changes to its agent. Open pages are told whatever came of it.
 	 */
 	const comments = (id: string): Answer =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(sessionOf(id), runOf)
-			const request = yield* HttpServerRequest
-			const { ids } = yield* Effect.mapError(
-				Effect.flatMap(request.json, Schema.decodeUnknownEffect(CommentsRequest)),
-				() => new Answered({ status: 400, message: "Say which comments to send" }),
+			return yield* sendComments(board, id, (text, name) =>
+				Effect.match(say(id, run, text, [], name), {
+					onSuccess: () => ({ _tag: "Taken" as const }),
+					onFailure: (failed) => ({
+						_tag: notTaken(failed) ? ("TurnedAway" as const) : ("NotKnown" as const),
+						failed,
+					}),
+				}),
 			)
-			const claim = Effect.gen(function* () {
-				const name = `kira-comments-${(yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()}`
-				return yield* askBoard(() => board.codeComments.claim(id, ids, name))
-			}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
-			let next = yield* claim
-			while (next !== undefined) {
-				const { batch, text } = next
-				yield* say(id, run, text, [], batch).pipe(
-					Effect.tapError((failed) =>
-						notTaken(failed)
-							? Effect.andThen(
-									askBoard(() => board.codeComments.refused(batch)),
-									told,
-								)
-							: told,
-					),
-				)
-				const at = yield* Clock.currentTimeMillis
-				yield* askBoard(() => board.codeComments.sent(batch, at))
-				next = yield* claim
-			}
-			yield* told
-			return HttpServerResponse.empty({ status: 204 })
-		})
+		}).pipe(Effect.ensuring(told))
 	/**
 	 * Its owner stops its turn. Once the host has taken the stop the session rests, and the board
 	 * keeps that now, as its owner's doing: a rest they brought about is not news to them, and the

@@ -128,7 +128,8 @@ export const HISTORY_IN_A_DIRECT = {
 	project: "never",
 	// a session can't start from a direct conversation (CodeStart)
 	code_session: "never",
-	// what is said of a session's lines: no session starts from a direct conversation
+	// what is said of a session's lines: no session starts from a direct conversation. One on a
+	// person's machine has a rule of its own (`readable.comment`)
 	code_comment: "never",
 	message: "held back by its channel",
 	suggestion: "never",
@@ -207,11 +208,18 @@ export const readable = {
 	message: (alias = "messages", reader = "?") =>
 		`(${alias}.home_type <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ${alias}.home AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ${alias}.home AND member.person = ${reader}))`,
 	/**
+	 * A comment on a session's lines, under `alias`: on a session of a person's machine only theirs
+	 * to read, as the files it is on are (CodeComments.ts).
+	 */
+	comment: (alias = "code_comments", reader = "?") =>
+		`EXISTS (SELECT 1 FROM code_sessions AS talked WHERE talked.id = ${alias}.session AND (talked.machine IS NULL OR talked.owner = ${reader}))`,
+	/**
 	 * A line of history under `alias`: a direct conversation's own lines, its messages' and the
-	 * files said in it are held back from anyone not in it.
+	 * files said in it are held back from anyone not in it, and a comment's from who may not read
+	 * the comment. The reader is named once, so it stays one bind however many rules ask for it.
 	 */
 	change: (alias = "changes", reader = "?") =>
-		`(${alias}.type NOT IN (${HELD_TYPES.map(({ type }) => `'${type}'`).join(", ")}) OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = ${reader})))`,
+		`(${alias}.type NOT IN (${["code_comment", ...HELD_TYPES.map(({ type }) => type)].map((type) => `'${type}'`).join(", ")}) OR EXISTS (SELECT 1 FROM (SELECT ${reader} AS person) AS reading WHERE CASE WHEN ${alias}.type = 'code_comment' THEN EXISTS (SELECT 1 FROM code_comments AS said_there WHERE said_there.id = ${alias}.record AND ${readable.comment("said_there", "reading.person")}) ELSE NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = reading.person)) END))`,
 	/** A thread's home: a home type and an id, as two binds ahead of the reader. */
 	home: () =>
 		`(?1 <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ?2 AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ?2 AND member.person = ?3))`,

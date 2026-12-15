@@ -178,7 +178,8 @@ const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AN
 /**
  * What a person's own backup leaves out: the direct conversations they are not in, and every
  * row that is of one (what was said there, its files, emoji, follows, marks, notices and lines of
- * history). The whole workspace is the deployer's dump, and the database's.
+ * history); what others said of the files on their own machines, and which files they looked at.
+ * The whole workspace is the deployer's dump, and the database's.
  */
 const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	channels: `id NOT IN ${HIDDEN_CHANNELS}`,
@@ -195,6 +196,10 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	notices: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`,
 	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
 	changes: readable.change("changes", "?1"),
+	// comments on what is on a person's machine are theirs
+	code_comments: readable.comment("code_comments", "?1"),
+	// which files someone looked at is their own
+	code_viewed: "person = ?1",
 }
 
 /**

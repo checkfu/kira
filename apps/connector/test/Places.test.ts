@@ -200,7 +200,13 @@ describe("what Kira has not taken", () => {
 				writeFileSync(join(cwd, "ignored", "build.txt"), "out\n")
 				const work = yield* places.work("code_a")
 				expect(work?.more).toBe(0)
-				expect([...(work?.files ?? [])].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+				const files = [...(work?.files ?? [])].sort((a, b) => a.path.localeCompare(b.path))
+				// each names its version, but for a secret; written again, it is another
+				expect(files.flatMap(({ path, mark }) => (mark === undefined ? [path] : []))).toEqual([
+					".env.local",
+				])
+				expect(files.find(({ path }) => path === "gone.txt")?.mark).toBe("removed")
+				expect(files.map(({ mark: _, ...file }) => file)).toEqual([
 					// a file whose name says it holds a secret: named, never opened, no counts
 					{ path: ".env.local", kind: "added", lines: null },
 					{ path: "app/a.txt", kind: "changed", lines: { added: 1, removed: 0 } },
@@ -214,6 +220,11 @@ describe("what Kira has not taken", () => {
 					{ path: "gone.txt", kind: "removed", lines: { added: 0, removed: 1 } },
 					{ path: "pic.bin", kind: "added", lines: null },
 				])
+				const markOf = (read: typeof work) =>
+					read?.files.find(({ path }) => path === "fresh.txt")?.mark
+				expect(markOf(yield* places.work("code_a"))).toBe(markOf(work))
+				writeFileSync(join(cwd, "fresh.txt"), "1\n2\n3\n4")
+				expect(markOf(yield* places.work("code_a"))).not.toBe(markOf(work))
 				// what git ignores is no part of it
 				expect(work?.files.some((file) => file.path.startsWith("ignored"))).toBe(false)
 			}),
@@ -292,7 +303,14 @@ describe("what Kira has not taken", () => {
 				{
 					session: "code_a",
 					work: {
-						files: [{ path: "made.txt", kind: "added", lines: { added: 1, removed: 0 } }],
+						files: [
+							{
+								path: "made.txt",
+								kind: "added",
+								lines: { added: 1, removed: 0 },
+								mark: expect.any(String),
+							},
+						],
 						more: 0,
 					},
 				},
