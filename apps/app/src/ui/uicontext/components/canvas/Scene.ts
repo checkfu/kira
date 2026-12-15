@@ -450,6 +450,21 @@ const elbowEnd = (
 	}
 }
 
+/**
+ * The boxes of the other shapes an elbow between two may have to go round: each that is not a line
+ * and not one of the two it joins, as it stands on the board.
+ */
+const shapesInTheWay = (
+	index: SceneIndex,
+	line: Shape,
+	joined: ReadonlyArray<string | undefined>,
+): ReadonlyArray<Box> =>
+	[...index.byId.values()].flatMap((each) =>
+		each.id === line.id || joined.includes(each.id) || isConnector(each)
+			? []
+			: [rotatedBounds(box(each.x, each.y, each.w, each.h), each.rotation ?? 0)],
+	)
+
 export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute => {
 	const from = shape.from ?? { x: shape.x, y: shape.y }
 	const to = shape.to ?? { x: shape.x + shape.w, y: shape.y + shape.h }
@@ -474,6 +489,7 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 		const way = elbowWay(
 			elbowEnd(from, fromShape, fromPlace, gap),
 			elbowEnd(to, toShape, toPlace, gap),
+			shapesInTheWay(index, shape, [from.shape, to.shape]),
 		)
 		return { a: way[0]!, b: way.at(-1)!, via: way.length > 2 ? way.slice(1, -1) : undefined }
 	}
