@@ -25,8 +25,10 @@ import {
 	save,
 	Saved,
 	savedRef,
+	stays,
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
+import type { Stay } from "@kira/board/StayWords"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 
@@ -120,6 +122,8 @@ const Kept = Schema.Struct({
 	settled: Schema.optional(Schema.Literal("read")),
 	/** what was saved of it: of a `saved` one, and of a `kept` one while it is being put away */
 	saved: Schema.optional(Saved),
+	/** why it stayed when it was last put away, or did not come back whole (StayWords.ts) */
+	stays: Schema.optional(Schema.String),
 	/** how much is in its folder, in bytes, read once its session ended; null when it could not be */
 	size: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** its folder has been removed since: one there now is being brought back */
@@ -138,18 +142,21 @@ export const isNameable = (session: string) => NAMEABLE.test(session)
 /** Where this machine keeps the worktrees it makes: `worktrees`, beside the sign-in. */
 export const worktreesPath = () => join(dirname(keptPath()), "worktrees")
 
-const placeOf = (record: Kept): SessionPlace =>
-	record.state === "cleared"
+const placeOf = (record: Kept): SessionPlace => {
+	const stayed = record.stays === undefined ? {} : { stays: record.stays }
+	return record.state === "cleared"
 		? { _tag: "Cleared", branch: record.branch }
 		: record.state === "saved"
-			? { _tag: "Cleared", branch: record.branch, saved: true }
+			? { _tag: "Cleared", branch: record.branch, saved: true, ...stayed }
 			: {
 					_tag: "Worktree",
 					path: record.cwd,
 					branch: record.branch,
 					base: record.base,
 					...(typeof record.size === "number" ? { size: record.size } : {}),
+					...stayed,
 				}
+}
 
 /** The most files said of one session; the rest are counted. The board takes no more. */
 export const WORK_FILES_MOST = 200
@@ -513,10 +520,11 @@ export const makePlaces = (run: Git = git) => {
 	const clear = (session: string, record: Kept): Effect.Effect<SessionPlace | Stays> =>
 		Effect.gen(function* () {
 			if (!(yield* remove(run, record))) {
-				return { _tag: "Stays", why: "its folder could not be removed" } as const
+				return stays("folder_left")
 			}
-			yield* write(session, { ...record, gone: true })
-			return placeOf(record)
+			const gone: Kept = { ...record, gone: true, stays: undefined }
+			yield* write(session, gone)
+			return placeOf(gone)
 		})
 
 	/**
@@ -525,7 +533,7 @@ export const makePlaces = (run: Git = git) => {
 	 * there the next time: nothing is removed before the record says it is saved whole, and once it
 	 * says so nothing is read from the folder again. Answers nothing where there is nothing to do.
 	 */
-	const putAway = (session: string): Effect.Effect<SessionPlace | Stays | undefined> =>
+	const putting = (session: string): Effect.Effect<SessionPlace | Stays | undefined> =>
 		Effect.gen(function* () {
 			const record = yield* read(session)
 			if (record === undefined) {
@@ -556,7 +564,7 @@ export const makePlaces = (run: Git = git) => {
 				(yield* read(session))?.saved?.commit === saved.commit &&
 				(yield* moveOut(record, aside, saved)) &&
 				(yield* isAllSaved(run, record, saved))
-			const away: Kept = { ...record, state: "saved", saved }
+			const away: Kept = { ...record, state: "saved", saved, stays: undefined }
 			if (whole) {
 				yield* write(session, away)
 			}
@@ -566,7 +574,7 @@ export const makePlaces = (run: Git = git) => {
 					yield* write(session, record)
 					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
 				}
-				return { _tag: "Stays", why: "something in it changed, or could not be saved" } as const
+				return stays("changed")
 			}
 			return yield* clear(session, away)
 		})
@@ -575,7 +583,7 @@ export const makePlaces = (run: Git = git) => {
 	 * Brings back the worktree of a session that was put away, as it was. Answers its place, and
 	 * whether all of it is back: what is not stays saved. Nothing for a session with none put away.
 	 */
-	const restore = (
+	const restoring = (
 		session: string,
 	): Effect.Effect<
 		| { readonly _tag: "Back"; readonly place: SessionPlace; readonly whole: boolean }
@@ -587,7 +595,7 @@ export const makePlaces = (run: Git = git) => {
 			if (record?.saved === undefined) {
 				return undefined
 			}
-			const { saved, gone: _, size: __, ...rest } = record
+			const { saved, gone: _, size: __, stays: ___, ...rest } = record
 			const aside = asidePath(session)
 			if (record.state === "kept") {
 				// archived and restored before its folder went
@@ -596,7 +604,11 @@ export const makePlaces = (run: Git = git) => {
 					yield* write(session, rest)
 					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
 				}
-				return { _tag: "Back", place: placeOf(record), whole } as const
+				const now: Kept = whole ? rest : { ...record, stays: "not_all_back" satisfies Stay }
+				if (!whole) {
+					yield* write(session, now)
+				}
+				return { _tag: "Back", place: placeOf(now), whole } as const
 			}
 			if (record.state !== "saved") {
 				return undefined
@@ -607,17 +619,36 @@ export const makePlaces = (run: Git = git) => {
 					return cleared
 				}
 				if ((yield* read(session))?.gone !== true) {
-					return { _tag: "Stays", why: "what is kept of it could not be written" } as const
+					return stays("unwritten")
 				}
 			}
 			const back = yield* bringBack(run, session, record, aside, saved)
 			if (back._tag === "Stays") {
 				return back
 			}
-			const open: Kept = { ...rest, state: "kept", branch: back.branch }
+			const open: Kept = {
+				...rest,
+				state: "kept",
+				branch: back.branch,
+				...(back.whole ? {} : { stays: "not_all_back" satisfies Stay }),
+			}
 			yield* write(session, open)
 			return { _tag: "Back", place: placeOf(open), whole: back.whole } as const
 		})
+
+	/** What came of it, with why it stays written down, so its place says so in Kira. */
+	const noting = <A extends { readonly _tag: string }>(
+		session: string,
+		work: Effect.Effect<A | Stays | undefined>,
+	) =>
+		Effect.tap(work, (came) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				if (came !== undefined && "why" in came && record !== undefined) {
+					yield* write(session, { ...record, stays: came.why })
+				}
+			}),
+		)
 
 	/** The sessions whose records say so. */
 	const having = (is: (record: Kept) => boolean) =>
@@ -638,8 +669,8 @@ export const makePlaces = (run: Git = git) => {
 		})
 
 	return {
-		putAway,
-		restore,
+		putAway: (session: string) => noting(session, putting(session)),
+		restore: (session: string) => noting(session, restoring(session)),
 		/**
 		 * Reads how much the worktree of one ended session takes, where that was not read yet: one at
 		 * a look, since a folder with much in it takes a while.

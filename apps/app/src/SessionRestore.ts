@@ -1,0 +1,77 @@
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { ArchivedBanner } from "./ArchivedBanner.ts"
+import { CodeGet, EditCode, failureText, GetMe } from "./Kira.ts"
+import type { Failure } from "./kira/Client.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// What the page of an archived session on a machine says first, with Restore for its owner: the
+// session is back at once, and its machine brings back its worktree when it next looks.
+
+const styles = stylex.create({
+	bar: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		flexShrink: 0,
+		paddingInline: space.xl,
+		paddingBlockStart: space.lg,
+	},
+})
+
+const SessionRestoreMessage = UiSchema.TaggedEnum({
+	ClickedRestore: {},
+	Restored: { error: Schema.NullOr(Schema.String) },
+})
+
+export const SessionRestore = Html.component({
+	name: "SessionRestore",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({ busy: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
+	message: SessionRestoreMessage,
+	queries: {
+		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
+		me: { query: GetMe, args: () => ({}) },
+	},
+}).make({
+	init: () => ({ busy: false, error: null }),
+	update: ($, message) =>
+		SessionRestoreMessage.match(message, {
+			ClickedRestore: () =>
+				$.evolve({ busy: true, error: null }).run(
+					EditCode.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
+						Command.match({
+							onSuccess: () => SessionRestoreMessage.Restored({ error: null }),
+							onFailure: (failure: typeof Failure.Type) =>
+								SessionRestoreMessage.Restored({ error: failureText(failure) }),
+						}),
+					),
+				),
+			Restored: ({ error }) => $.evolve({ busy: false, error }),
+		}),
+	view: (h, model) => {
+		const session = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.session
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		return session?.archived === true
+			? h.div.attrs(sx(styles.bar)).children(
+					ArchivedBanner(h, {
+						what: "session",
+						...(session.owner === me
+							? {
+									restore: {
+										pressed: SessionRestoreMessage.ClickedRestore(),
+										busy: model.busy,
+									},
+								}
+							: {}),
+					}),
+					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				)
+			: h.span.attrs({ hidden: "" })
+	},
+})

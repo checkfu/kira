@@ -100,6 +100,7 @@ const everything = (cwd: string) => {
 	put(cwd, "with space\tand ü.txt", "a name\n")
 	symlinkSync("a.txt", join(cwd, "link"))
 	put(cwd, ".env", "KEY=mine\n")
+	chmodSync(join(cwd, ".env"), 0o600)
 	put(cwd, "local/db.sqlite", "rows")
 	put(cwd, "node_modules/x/index.js", "installed")
 }
@@ -120,6 +121,10 @@ describe("an archived session's worktree", () => {
 			})
 			assert.isFalse(existsSync(cwd))
 			assert.notInclude(sh(repo, "worktree", "list"), "code_a")
+			// an ignored file may hold a secret: it keeps its permissions, in a folder for its owner alone
+			const aside = join(worktreesPath(), "code_a.saved")
+			assert.strictEqual(lstatSync(aside).mode & 0o777, 0o700)
+			assert.strictEqual(lstatSync(join(aside, ".env")).mode & 0o777, 0o600)
 			// the branch stays, with its commits and nothing its person had not committed
 			assert.strictEqual(sh(repo, "rev-parse", "kira/code_a"), before.head)
 			assert.notInclude(sh(repo, "for-each-ref", "--format=%(refname)", "refs/heads"), "saved")
@@ -130,6 +135,7 @@ describe("an archived session's worktree", () => {
 			const back = yield* makePlaces().restore("code_a")
 			assert.deepInclude(back, { _tag: "Back", whole: true })
 			assert.deepStrictEqual(filesIn(cwd), before.files)
+			assert.strictEqual(lstatSync(join(cwd, ".env")).mode & 0o777, 0o600)
 			assert.isTrue(before.files.some(([path]) => path === ".env"))
 			assert.strictEqual(sh(cwd, "status", "--porcelain"), before.status)
 			assert.strictEqual(sh(cwd, "show", ":a.txt"), "staged")
@@ -182,7 +188,7 @@ describe("an archived session's worktree", () => {
 		}),
 	)
 
-	const stays = (name: string, work: (cwd: string, repo: string) => void) =>
+	const stays = (name: string, why: string, work: (cwd: string, repo: string) => void) =>
 		it.effect(`stays where it is with ${name}`, () =>
 			Effect.gen(function* () {
 				const { places, repo, cwd } = yield* ended((at, of) => {
@@ -191,18 +197,21 @@ describe("an archived session's worktree", () => {
 				})
 				const files = filesIn(cwd)
 				const status = sh(cwd, "status", "--porcelain")
-				assert.strictEqual((yield* places.putAway("code_a"))?._tag, "Stays")
+				assert.deepStrictEqual(yield* places.putAway("code_a"), { _tag: "Stays", why })
+				// and its place says so, for the page
+				const [said] = yield* places.unsaid
+				assert.deepInclude(said?.place, { _tag: "Worktree", stays: why })
 				assert.deepStrictEqual(filesIn(cwd), files)
 				assert.strictEqual(sh(cwd, "status", "--porcelain"), status)
 				assert.strictEqual(sh(repo, "for-each-ref", "refs/kira"), "")
 			}),
 		)
 
-	stays("a merge half done", (cwd) => {
+	stays("a merge half done", "half_done", (cwd) => {
 		const at = sh(cwd, "rev-parse", "--absolute-git-dir")
 		writeFileSync(join(at, "MERGE_HEAD"), sh(cwd, "rev-parse", "HEAD"))
 	})
-	stays("another repository in it", (cwd) => {
+	stays("another repository in it", "repository_inside", (cwd) => {
 		mkdirSync(join(cwd, "inner"))
 		sh(join(cwd, "inner"), "init", "-q")
 		put(cwd, "inner/theirs.txt", "only here\n")
@@ -210,19 +219,19 @@ describe("an archived session's worktree", () => {
 		sh(join(cwd, "inner"), "commit", "-q", "-m", "inner")
 		put(cwd, "inner/unsaved.txt", "only here too\n")
 	})
-	stays("another worktree in it", (cwd, repo) =>
+	stays("another worktree in it", "worktree_inside", (cwd, repo) =>
 		sh(repo, "worktree", "add", "-q", "--detach", join(cwd, "local/other")),
 	)
-	stays("a filter that takes something out of its files", (cwd) => {
+	stays("a filter that takes something out of its files", "filtered", (cwd) => {
 		sh(cwd, "config", "filter.strip.clean", "sed s/secret//")
 		put(cwd, ".gitattributes", "*.note filter=strip\n")
 		put(cwd, "mine.note", "a secret\n")
 	})
-	stays("line endings git would change", (cwd) => {
+	stays("line endings git would change", "files_unsaved", (cwd) => {
 		sh(cwd, "config", "core.autocrlf", "input")
 		put(cwd, "dos.txt", "one\r\ntwo\r\n")
 	})
-	stays("a lock on it", (cwd, repo) => sh(repo, "worktree", "lock", cwd))
+	stays("a lock on it", "locked", (cwd, repo) => sh(repo, "worktree", "lock", cwd))
 
 	it.effect("stays when something is written in it while it is saved", () =>
 		Effect.gen(function* () {
