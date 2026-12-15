@@ -31,7 +31,7 @@ import * as Schema from "effect/Schema"
 import type * as Stream from "effect/Stream"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
-import type { PatchAsked } from "./Machine.ts"
+import type { PatchAsked, StopAsked } from "./Machine.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 
 /**
@@ -60,12 +60,16 @@ import { answeringFault, recovering } from "./Recover.ts"
  * door names it, its owner and what it called itself, and the board makes
  * its row then. A sign-in that is never used leaves nothing behind.
  *
- * And two routes for a page, answered here because the same gate guards them:
+ * And four routes for a page, answered here because the same gate guards them:
  *
  *   GET /api/code/sessions/:id/shown   what its terminal showed, to whoever may watch it
  *   GET /api/code/sessions/:id/patch?path=…   one file its work changed, read from its
  *                                      machine now, for the person whose session and machine
  *                                      it is, and nobody else
+ *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
+ *   POST /api/code/sessions/:id/end         ends its terminal, now or when its machine is back;
+ *                                      both its owner's alone, and here only for a session on
+ *                                      a machine: one on the host is CodeRoutes'
  *
  * A machine acts as nobody but its owner, and only to say where a session's
  * terminal is and how it stands. It reads no issue, message or file. A changed file its
@@ -147,6 +151,44 @@ export const PATCH_UNANSWERED =
 export const PATCH_OFFLINE =
 	"Its machine is not connected right now. Run the Kira connector there, then open the file again."
 
+/** What the routes need of a machine's own object to stop and end a session there. */
+export interface MachineHand {
+	/** Stops what a session's agent is doing. */
+	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
+	/** The board has something new for the machine: it looks, if its line is up. */
+	readonly poke: (machine: string) => Effect.Effect<void>
+}
+const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(interrupt|end)$/u
+
+/** Why a stop did not stop it, in words; null when it did. */
+export const stopRefused = (asked: StopAsked): string | null => {
+	switch (asked._tag) {
+		case "Offline": {
+			return "Its machine is not connected right now, so nothing was stopped."
+		}
+		case "Unanswered": {
+			return "Its machine did not answer. Update the connector on that machine to stop it from here."
+		}
+		case "Answered": {
+			switch (asked.outcome) {
+				case "stopped":
+				case "exited": {
+					return null
+				}
+				case "still_working": {
+					return "Its stop key was pressed, and it is still working. Try again, or type in its terminal."
+				}
+				case "unknown": {
+					return "Its stop key was pressed. Its tool doesn't say whether it stopped: look in its terminal."
+				}
+				case "no_terminal": {
+					return "Its terminal is no longer there."
+				}
+			}
+		}
+	}
+}
+
 /** What a page is answered for a file: what the machine said, or why it said nothing. */
 export const patchAnswered = (asked: PatchAsked): FilePatch =>
 	asked._tag === "Answered"
@@ -156,8 +198,9 @@ const utf8 = new TextEncoder()
 
 /** A page's route answered: a refusal as its sentence, a fault of ours as one too. */
 const answering = <R2>(
-	path: string,
+	asked: string,
 	found: Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, R2>,
+	fault: string,
 ) =>
 	found.pipe(
 		Effect.catchTag("Answered", (refused) =>
@@ -165,7 +208,7 @@ const answering = <R2>(
 				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 			),
 		),
-		answeringFault(`code: GET ${path} failed`, "Kira couldn't read that."),
+		answeringFault(`code: ${asked} failed`, fault),
 	)
 
 export const makeMachineRoutes = <E, R, BodyE>(
@@ -173,6 +216,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	bucket: ShownBucket<E, R, BodyE>,
 	/** how a machine is asked for a file; without it no machine is, and every one reads as not connected */
 	askPatch: AskPatch = () => Effect.succeed({ _tag: "Offline" }),
+	/** how a machine is asked to stop and end; without it every one reads as not connected */
+	hand: MachineHand = {
+		stop: () => Effect.succeed({ _tag: "Offline" }),
+		poke: () => Effect.void,
+	},
 ) => {
 	/**
 	 * The machine, if this is still the one its sign-in was for. Connects it
@@ -242,6 +290,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										// what to ask first, only until its terminal has started
 										prompt: terminalIn(session.life) === null ? session.prompt : null,
 										project: projectOf(session.project),
+										ending: session.endAskedAt !== null,
 									},
 								],
 					),
@@ -372,13 +421,65 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})
 		})
 
+	/** Its owner stops or ends a session on their machine. */
+	const act = (id: string, action: "interrupt" | "end") =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const email = yield* Effect.mapError(
+				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+				() => new Answered({ status: 401, message: "Signed out" }),
+			)
+			const at = yield* Clock.currentTimeMillis
+			const { machine, over } = yield* askBoard(() =>
+				board.code.steered(id, board.bots.admit(email, null, "screen", at)),
+			)
+			if (over) {
+				return HttpServerResponse.empty({ status: 204 })
+			}
+			if (action === "end") {
+				yield* askBoard(() => board.code.askEnd(id, at))
+				yield* hand.poke(machine)
+				return HttpServerResponse.empty({ status: 204 })
+			}
+			const asked = yield* hand.stop(machine, id)
+			const why = stopRefused(asked)
+			if (why !== null) {
+				return yield* new Answered({ status: 409, message: why })
+			}
+			// it rests by its owner's own hand, and they are not told of it. One whose program ended
+			// is said to be over by its machine
+			if (asked._tag === "Answered" && asked.outcome === "stopped") {
+				yield* askBoard(() =>
+					board.code.told(id, "idle", person(email, at), at, undefined, "owner"),
+				)
+			}
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	return {
+		/**
+		 * Answers the routes that stop and end a session on a machine, or None when the path is
+		 * neither or the session is not on one.
+		 */
+		act: (path: string, method: string) => {
+			const [, id = "", action] = ACT_ROUTE.exec(path) ?? []
+			return Option.map(
+				Option.fromUndefinedOr(
+					method === "POST" &&
+						(action === "interrupt" || action === "end") &&
+						(board.code.get(id)?.machine ?? null) !== null
+						? act(id, action)
+						: undefined,
+				),
+				(found) => answering(`POST ${path}`, found, "Kira couldn't do that."),
+			)
+		},
 		/** Answers the route for one changed file, or None when the path is not it. */
 		patch: (path: string, method: string) => {
 			const [, id] = PATCH_ROUTE.exec(path) ?? []
 			return Option.map(
 				Option.fromUndefinedOr(id === undefined || method !== "GET" ? undefined : patch(id)),
-				(found) => answering(path, found),
+				(found) => answering(`GET ${path}`, found, "Kira couldn't read that."),
 			)
 		},
 		/** Answers the route for what a terminal showed, or None when the path is not it. */

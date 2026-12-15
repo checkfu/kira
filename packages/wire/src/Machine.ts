@@ -74,8 +74,28 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
 	}),
+	/**
+	 * A session's owner stops what its agent is doing, as its stop key does. A machine built
+	 * before this answers nothing, as with `patch`. That a session is to end is not said here: it
+	 * is on the session as its machine reads it, so one that was away reads it too.
+	 */
+	Schema.TaggedStruct("stop", { ask: Ask, session: Schema.String.check(Schema.isMaxLength(200)) }),
 ])
 export type ToMachine = typeof ToMachine.Type
+
+/**
+ * What stopping an agent came to, as the machine saw it: it left its work; its program ended; it
+ * was still at work when the machine stopped looking; its program does not say how it stands; or
+ * the session has no terminal there.
+ */
+export const StopOutcome = Schema.Literals([
+	"stopped",
+	"exited",
+	"still_working",
+	"unknown",
+	"no_terminal",
+])
+export type StopOutcome = typeof StopOutcome.Type
 
 /** A machine to Kira. */
 export const FromMachine = Schema.Union([
@@ -85,6 +105,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("closed", { view: View, reason: Schema.String }),
 	/** The file a `patch` asked for, as the machine read it just now. */
 	Schema.TaggedStruct("patched", { ask: Ask, patch: FilePatch }),
+	/** What a `stop` came to. */
+	Schema.TaggedStruct("stopped", { ask: Ask, outcome: StopOutcome }),
 ])
 export type FromMachine = typeof FromMachine.Type
 

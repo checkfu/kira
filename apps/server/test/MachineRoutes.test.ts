@@ -10,10 +10,10 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
-import { SHOWN_MOST } from "@kira/board/CodeSessions"
+import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
-import type { PatchAsked } from "../src/Machine.ts"
+import type { PatchAsked, StopAsked } from "../src/Machine.ts"
 import { makeMachineRoutes, PATCH_OFFLINE, PATCH_UNANSWERED } from "../src/MachineRoutes.ts"
 
 const ADA = "ada@example.com"
@@ -361,7 +361,7 @@ describe("a connector built before the calls were declared", () => {
 			// what the machine is told of its sessions is what it always was: nothing new to read
 			assert.deepStrictEqual(
 				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
-				["id", "title", "harness", "terminal", "state", "prompt", "project"],
+				["id", "title", "harness", "terminal", "state", "prompt", "project", "ending"],
 			)
 			// what is no place is not taken
 			assert.strictEqual(
@@ -396,7 +396,7 @@ describe("a connector built before the calls were declared", () => {
 				assert.deepStrictEqual(board.code.work("s1"), work)
 				assert.deepStrictEqual(
 					Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
-					["id", "title", "harness", "terminal", "state", "prompt", "project"],
+					["id", "title", "harness", "terminal", "state", "prompt", "project", "ending"],
 				)
 				// what a file holds is no part of it, and is not taken
 				assert.strictEqual(
@@ -447,7 +447,7 @@ describe("a connector built before the calls were declared", () => {
 				// what a machine reads of its sessions is as it was
 				assert.deepStrictEqual(
 					Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
-					["id", "title", "harness", "terminal", "state", "prompt", "project"],
+					["id", "title", "harness", "terminal", "state", "prompt", "project", "ending"],
 				)
 				// more than is kept of one is not taken, nor nothing, and what was kept stays
 				assert.strictEqual(
@@ -820,3 +820,143 @@ const sending = (gate: ReturnType<typeof makeMachineRoutes<string, never, never>
 					}),
 				),
 	)
+
+describe("a session on a machine, stopped and ended from Kira", () => {
+	const STOPPED: StopAsked = { _tag: "Answered", outcome: "stopped" }
+	/** Ada's working session on her machine, which answers a stop as `answer` says. */
+	const working = (answer: StopAsked = STOPPED) => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.people.invite(BEN, person(ADA, 1))
+		board.people.join(BEN, "Ben", person(BEN, 1))
+		const heard: Array<string> = []
+		const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket, undefined, {
+			stop: (machine, session) =>
+				Effect.sync(() => {
+					heard.push(`stop ${machine} ${session}`)
+					return answer
+				}),
+			poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
+		})
+		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+		board.code.start(
+			{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code" },
+			person(ADA, 3),
+			"k1",
+		)
+		const placed = () => {
+			board.code.placed("s1", "t1", person(ADA, 4), "k2")
+			board.code.told("s1", "working", person(ADA, 5), 5)
+		}
+		const route = (action: string, as: string, id = "s1") => {
+			const path = `/api/code/sessions/${id}/${action}`
+			return Option.getOrThrow(gate.act(path, "POST")).pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request(`http://kira${path}`, { method: "POST", headers: { [ACTOR_HEADER]: as } }),
+					),
+				),
+				Effect.flatMap((response) => {
+					const web = HttpServerResponse.toWeb(response)
+					return Effect.promise(async () => ({ status: web.status, said: await web.text() }))
+				}),
+			)
+		}
+		/** What the machine reads of its sessions: whether each is to end. */
+		const read = gate.calls.pipe(
+			Effect.flatMap((calls) =>
+				calls.pipe(
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/machine/sessions", {
+								headers: { [ACTOR_HEADER]: ADA, [MACHINE_HEADER]: MINI },
+							}),
+						),
+					),
+				),
+			),
+			Effect.flatMap((response) => Effect.promise(() => HttpServerResponse.toWeb(response).json())),
+			Effect.flatMap(
+				Schema.decodeUnknownEffect(
+					Schema.Struct({
+						sessions: Schema.Array(Schema.Struct({ id: Schema.String, ending: Schema.Boolean })),
+					}),
+				),
+			),
+			Effect.map(({ sessions }) => sessions),
+			Effect.scoped,
+		)
+		return { board, gate, heard, placed, route, read }
+	}
+
+	it.effect("is stopped by its owner alone, and nobody is told of what they did themselves", () =>
+		Effect.gen(function* () {
+			const { board, gate, heard, placed, route } = working()
+			placed()
+			// a session that is not on a machine, and every other path, is left to the others
+			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s2/end", "POST")))
+			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s1/messages", "POST")))
+			assert.strictEqual((yield* route("interrupt", BEN)).status, 403)
+			assert.strictEqual((yield* route("interrupt", "eve@example.com")).status, 403)
+			assert.deepStrictEqual(heard, [])
+			assert.strictEqual((yield* route("interrupt", ADA)).status, 204)
+			assert.deepStrictEqual(heard, [`stop ${MINI} s1`])
+			assert.deepStrictEqual(board.code.get("s1")?.life, {
+				_tag: "Terminal",
+				terminal: "t1",
+				standing: "idle",
+			})
+			// its machine says the same a moment later: still nothing to tell
+			board.code.told("s1", "idle", person(ADA, 9), 9)
+			assert.strictEqual(board.notices.inbox(ADA).entries.length, 0)
+		}),
+	)
+
+	it.effect("says why when its machine is away, does not know the word, or could not stop it", () =>
+		Effect.gen(function* () {
+			for (const [answer, words] of [
+				[{ _tag: "Offline" }, "not connected"],
+				[{ _tag: "Unanswered" }, "Update the connector"],
+				[{ _tag: "Answered", outcome: "still_working" }, "still working"],
+				[{ _tag: "Answered", outcome: "unknown" }, "doesn't say"],
+				[{ _tag: "Answered", outcome: "no_terminal" }, "no longer there"],
+			] as const) {
+				const { board, placed, route } = working(answer)
+				placed()
+				const { status, said } = yield* route("interrupt", ADA)
+				assert.strictEqual(status, 409)
+				assert.include(said, words)
+				assert.strictEqual(stateIn(board.code.get("s1")?.life ?? { _tag: "Starting" }), "working")
+			}
+		}),
+	)
+
+	it.effect(
+		"is ended by its owner alone: kept until its machine says it is over, however late it hears",
+		() =>
+			Effect.gen(function* () {
+				const { board, heard, placed, route, read } = working()
+				// before it has a terminal there is nothing to end
+				assert.strictEqual((yield* route("end", ADA)).status, 409)
+				placed()
+				assert.strictEqual((yield* route("end", BEN)).status, 403)
+				assert.deepStrictEqual(yield* read, [{ id: "s1", ending: false }])
+				assert.strictEqual((yield* route("end", ADA)).status, 204)
+				assert.deepStrictEqual(heard, [`poke ${MINI}`])
+				const asked = board.code.get("s1")?.endAskedAt
+				assert.isNumber(asked)
+				// its machine was away: what it reads when it is back says to end it
+				assert.deepStrictEqual(yield* read, [{ id: "s1", ending: true }])
+				// asked again it stands as first asked
+				assert.strictEqual((yield* route("end", ADA)).status, 204)
+				assert.strictEqual(board.code.get("s1")?.endAskedAt, asked)
+				board.code.told("s1", "ended", person(ADA, 9), 9)
+				assert.strictEqual(board.code.get("s1")?.life._tag, "Closed")
+				assert.strictEqual(board.code.get("s1")?.endedWhy, "stopped")
+				assert.strictEqual(board.notices.inbox(ADA).entries.length, 0)
+				assert.strictEqual((yield* route("end", ADA)).status, 204)
+			}),
+	)
+})

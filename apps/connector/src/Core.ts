@@ -92,6 +92,14 @@ const Message = Schema.fromJsonString(
 const decodeMessage = Schema.decodeUnknownOption(Message)
 
 const Listed = Schema.Struct({ terminals: Schema.Array(Terminal) })
+/**
+ * What pressing a program's stop key came to, in the core's words; a word added to the core
+ * since is one this connector does not know the meaning of.
+ */
+const Interrupted = Schema.Struct({ outcome: Schema.String })
+const StopSeen = Schema.Literals(["stopped", "exited", "still_working", "unknown"])
+export type StopSeen = typeof StopSeen.Type
+const readStopSeen = Schema.decodeUnknownOption(StopSeen)
 /** A terminal's screen and history, as the core reads it out. */
 const Read = Schema.Struct({ text: Schema.String })
 const Attachment = Schema.Struct({ channel: Schema.Finite, terminal: Terminal })
@@ -350,6 +358,20 @@ export const connectCore = (command: readonly [string, ...Array<string>] = ["hc"
 				Effect.map(
 					Effect.flatMap(call("terminal.read", { terminal, lines }), shaped(Read, "terminal.read")),
 					(read) => read.text,
+				),
+
+			/**
+			 * Press a program's stop key (esc, or ctrl+c for one that does not say how it stands) and
+			 * watch for `seconds` what comes of it.
+			 */
+			interrupt: (terminal: string, seconds: number) =>
+				Effect.map(
+					Effect.flatMap(
+						call("terminal.interrupt", { terminal, timeout: seconds }),
+						shaped(Interrupted, "terminal.interrupt"),
+					),
+					({ outcome }): StopSeen =>
+						Option.getOrElse(readStopSeen(outcome), (): StopSeen => "unknown"),
 				),
 
 			/** End a terminal's program. */
