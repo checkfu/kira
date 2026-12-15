@@ -4607,14 +4607,14 @@ const DesignPageMade = Html.component({
 						naming: model.naming ?? NAME_SHOWN,
 						wrap: (step) => DesignPageMessage.Naming({ step }),
 					})
-		// who else is here: the bots at work, then the people, each pressed to follow. The header
-		// shows them on a phone only while the right panel that holds them is there
-		const faces = (label: string, phone: boolean) =>
+		// who else is here: the bots at work, then the people, each pressed to follow. They are drawn
+		// once: in the right panel's top row while the panel is there, else in the header
+		const faces = () =>
 			h.div
 				.attrs({
 					role: "group",
-					"aria-label": label,
-					...sx(phone ? styles.hereOnPhone : styles.here),
+					"aria-label": "Also here",
+					...sx(styles.here),
 				})
 				.children(
 					// a bot is here while it works: its face beside the people's
@@ -4669,7 +4669,7 @@ const DesignPageMade = Html.component({
 				}),
 				current: title,
 				actions: [
-					(others.length > 0 || working.length > 0) && faces("Also here", zoomInPanel),
+					(others.length > 0 || working.length > 0) && !zoomInPanel && faces(),
 					file !== undefined &&
 						!locked &&
 						FileMenu(h, {
@@ -5211,8 +5211,7 @@ const DesignPageMade = Html.component({
 								? false
 								: Inspector(h, {
 										top: PanelTop(h, {
-											here:
-												(others.length > 0 || working.length > 0) && faces("People here", false),
+											here: (others.length > 0 || working.length > 0) && faces(),
 											zoom: model.camera.zoom,
 											selection: selected !== undefined,
 											actualSizeKey: keysOf("zoomReset"),
