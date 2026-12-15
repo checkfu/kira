@@ -1,12 +1,22 @@
 import * as stylex from "@stylexjs/stylex"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Dashboard } from "@kira/board/Dashboards"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { LIST_ROW } from "./Density.ts"
-import { CreateDashboard, DashboardsOf, failureText, NOT_LOADED, readFailed } from "./Kira.ts"
+import {
+	CreateDashboard,
+	DashboardsOf,
+	failureText,
+	NOT_LOADED,
+	readFailed,
+	ViewsOf,
+} from "./Kira.ts"
+import { viewsOf } from "./SavedViews.ts"
+import { PillRow } from "./ui/uicontext/components/PillRow.ts"
+import type { View as SavedView } from "@kira/board/Views"
 import { NotLoaded } from "./NotLoaded.ts"
 import { AppRoute } from "./routes.ts"
 import { NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
@@ -16,11 +26,16 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
-// The workspace's dashboards, newest first: each a page of charts asked of the lake. Anyone reads
+// Views: the workspace's saved views of its issue lists, and its dashboards, two pills of one page.
+// A saved view is a list as its reader left it, kept under a name; one saved from a list's Views
+// menu is listed here, and opening one goes to its page. Dashboards are as they were: the
+// workspace's dashboards, newest first: each a page of charts asked of the lake. Anyone reads
 // them; a person starts one with New dashboard and lands on it to add charts.
 
 const styles = stylex.create({
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+	// the page's two pills, with the room the list's own toolbar gives its views
+	pills: { paddingInline: 12, paddingBlock: 6 },
 })
 
 const FIELDS: ReadonlyArray<Property> = [
@@ -37,7 +52,23 @@ const itemOf = (dashboard: Dashboard): Item => ({
 	},
 })
 
+/** The page's two pills, in order. */
+const SHOWS = ["views", "dashboards"] as const
+
+const VIEW_FIELDS: ReadonlyArray<Property> = [
+	{ key: "owner", label: "Owner", kind: "text", readOnly: "Who saved it" },
+	{ key: "shared", label: "Shared", kind: "text", readOnly: "Whether every member sees it" },
+]
+
+const viewItem = (view: SavedView): Item => ({
+	id: view.id,
+	title: view.name,
+	href: AppRoute.print(AppRoute.View({ params: { id: view.id }, search: {} })),
+	values: { owner: view.owner ?? "", shared: view.shared === true ? "Shared" : "Only you" },
+})
+
 const DashboardsMessage = UiSchema.TaggedEnum({
+	ChosePill: { show: Schema.Literals(SHOWS) },
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Went: {},
@@ -48,13 +79,23 @@ export const DashboardsPage = Html.component({
 	name: "DashboardsPage",
 	reads: { locale: localeSource },
 	props: Schema.Struct({}),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({
+		error: Schema.NullOr(Schema.String),
+		/** which pill is lit: the saved views, or the dashboards */
+		show: Schema.Literals(SHOWS).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed("views" as const)),
+		),
+	}),
 	message: DashboardsMessage,
-	queries: { dashboards: { query: DashboardsOf, args: () => ({}) } },
+	queries: {
+		dashboards: { query: DashboardsOf, args: () => ({}) },
+		views: { query: ViewsOf, args: () => ({}) },
+	},
 }).make({
-	init: () => ({ error: null }),
+	init: () => ({ error: null, show: "views" as const }),
 	update: ($, message) =>
 		DashboardsMessage.match(message, {
+			ChosePill: ({ show }) => $.evolve({ show }),
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
 					CreateDashboard.make({ dashboard: { title: "Untitled dashboard" } }).pipe(
@@ -75,48 +116,92 @@ export const DashboardsPage = Html.component({
 						),
 			Went: () => $.model,
 		}),
-	head: () => [Head.title("Dashboards")],
+	head: () => [Head.title("Views")],
 	view: (h, model) => {
 		const failed = readFailed(h.queries.dashboards)
+		const views = viewsOf(h.queries.views)
+		const pills = PillRow(h, {
+			key: "show",
+			label: "Views",
+			value: model.show,
+			options: [
+				{ value: "views", label: "Views" },
+				{ value: "dashboards", label: "Dashboards" },
+			],
+			onChange: (value) =>
+				DashboardsMessage.ChosePill({ show: value === "dashboards" ? "dashboards" : "views" }),
+		})
 		return Page(
 			h,
 			{
-				trail: [{ label: "Dashboards" }],
-				actions: NewInHeader(h)
-					.on("click", DashboardsMessage.ClickedNew())
-					.children(...newInHeaderLabel(h, "New dashboard")),
+				trail: [{ label: "Views" }],
+				// only the dashboards are started here: a view is saved from the list it is of
+				...(model.show === "dashboards"
+					? {
+							actions: NewInHeader(h)
+								.on("click", DashboardsMessage.ClickedNew())
+								.children(...newInHeaderLabel(h, "New dashboard")),
+						}
+					: {}),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-			h.div.attrs(sx(styles.list)).children(
-				RecordList(h, {
-					props: {
-						pageKeys: true,
-						rowHeight: LIST_ROW,
-						label: "Dashboards",
-						heads: "Dashboard",
-						records: AsyncResult.getOrElse(h.queries.dashboards, () => []).map(itemOf),
-						loading: AsyncResult.isInitial(h.queries.dashboards),
-						fields: FIELDS,
-						columns: [{ key: "charts" }],
-						barFields: false,
-						noPeekButton: true,
-						selectable: false,
-						noun: { one: "dashboard", other: "dashboards" },
-						empty: failed
-							? { title: "Couldn't load the dashboards", hint: NOT_LOADED, art: "statuses" }
-							: {
-									title: "No dashboards yet",
-									hint: "A dashboard is a page of charts: issues by status, sessions a day, errors by service. Start one with New dashboard.",
-									art: "statuses",
+			h.div.attrs(sx(styles.pills)).children(pills),
+			model.show === "views"
+				? h.div.attrs(sx(styles.list)).children(
+						RecordList(h, {
+							key: "views",
+							props: {
+								pageKeys: true,
+								rowHeight: LIST_ROW,
+								label: "Views",
+								heads: "View",
+								records: views.map(viewItem),
+								loading: AsyncResult.isInitial(h.queries.views),
+								fields: VIEW_FIELDS,
+								columns: [{ key: "owner" }, { key: "shared" }],
+								barFields: false,
+								noPeekButton: true,
+								selectable: false,
+								noun: { one: "view", other: "views" },
+								empty: {
+									title: "No saved views yet",
+									hint: "A view is an issue list as you left it: its filters, its layout. Filter a list, then Views › Save view.",
+									art: "views",
 								},
-					},
-					slots: {
-						empty: failed
-							? NotLoaded(h, { key: "not-loaded", props: { what: "the dashboards" } })
-							: null,
-					},
-				}),
-			),
+							},
+						}),
+					)
+				: h.div.attrs(sx(styles.list)).children(
+						RecordList(h, {
+							key: "dashboards",
+							props: {
+								pageKeys: true,
+								rowHeight: LIST_ROW,
+								label: "Dashboards",
+								heads: "Dashboard",
+								records: AsyncResult.getOrElse(h.queries.dashboards, () => []).map(itemOf),
+								loading: AsyncResult.isInitial(h.queries.dashboards),
+								fields: FIELDS,
+								columns: [{ key: "charts" }],
+								barFields: false,
+								noPeekButton: true,
+								selectable: false,
+								noun: { one: "dashboard", other: "dashboards" },
+								empty: failed
+									? { title: "Couldn't load the dashboards", hint: NOT_LOADED, art: "statuses" }
+									: {
+											title: "No dashboards yet",
+											hint: "A dashboard is a page of charts: issues by status, sessions a day, errors by service. Start one with New dashboard.",
+											art: "statuses",
+										},
+							},
+							slots: {
+								empty: failed
+									? NotLoaded(h, { key: "not-loaded", props: { what: "the dashboards" } })
+									: null,
+							},
+						}),
+					),
 		)
 	},
 })
