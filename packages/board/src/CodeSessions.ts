@@ -512,6 +512,8 @@ export const CodeSession = Schema.Struct({
 	base: Schema.NullOr(SessionBase).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Whether its person keeps it at the top of their list. */
 	pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** Whether it was started to plan first and its person has not yet approved the plan: it may change nothing. */
+	planning: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
 	endedWhy: EndedWhyRead.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
@@ -593,6 +595,8 @@ export const NewHostedSession = Schema.Struct({
 	asks: Schema.optional(CodeAsks),
 	/** Where it starts from; left out, its project's base branch. */
 	base: Schema.optional(StartFrom),
+	/** Plan first: it may read and search, and proposes a plan; it changes nothing until its person approves it. */
+	planFirst: Schema.optional(Schema.Boolean),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
@@ -640,6 +644,7 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 	pinned: Flag,
 	/** as JSON */
 	base: Schema.NullOr(Schema.String),
+	planning: Flag,
 	/** as JSON, both */
 	doing: Schema.NullOr(Schema.String),
 	place: Schema.NullOr(Schema.String),
@@ -658,7 +663,7 @@ const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_
 		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
 	END END AS setupWaits`
 
-const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, base, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt`
+const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, base, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -879,6 +884,7 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 			reviewed: row.reviewed === 1,
 			pinned: row.pinned === 1,
 			base: baseIn(row.base),
+			planning: row.planning === 1,
 			place: placeIn(row.place),
 			// what it asks is never in a session as it is read: only `asksTo` puts it there
 			doing: doing === null ? null : { ...doing, message: null },
@@ -1158,8 +1164,8 @@ export const makeCodeSessions = (
 					const asks = session.asks ?? "never"
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personOf(actor),
 						session.title,
@@ -1173,6 +1179,7 @@ export const makeCodeSessions = (
 						session.issue ?? null,
 						asks,
 						base === undefined ? null : writeBase(base),
+						session.planFirst === true ? 1 : 0,
 						actor.at,
 						actor.at,
 					)
@@ -1281,6 +1288,33 @@ export const makeCodeSessions = (
 		/** A held file is gone from the host: it is forgotten here. */
 		forgetHeld: (file: string): void => {
 			sql.run("DELETE FROM code_start_files WHERE file = ?", file)
+		},
+
+		/**
+		 * Its person approved the plan its agent proposed: it is no longer to plan first. The only way
+		 * the flag clears (a message, a wake, a carry-on, a restart leave it as it is), once, for a session
+		 * that has not yet been approved; a reading kept on the session, no line of history.
+		 */
+		planApproved: (id: string, at: number): CodeSession => {
+			const session = existing(id)
+			if (session.planning) {
+				records.beat()
+				sql.run("UPDATE code_sessions SET planning = 0, updated_at = ? WHERE id = ?", at, id)
+			}
+			return existing(id)
+		},
+
+		/**
+		 * Its plan was turned down after it had been given its tools (an approval whose answer did not
+		 * go): it is planning again, with the reading tools alone. Once more only a Approve ends it.
+		 */
+		planTurnedDown: (id: string, at: number): CodeSession => {
+			const session = existing(id)
+			if (!session.planning) {
+				records.beat()
+				sql.run("UPDATE code_sessions SET planning = 1, updated_at = ? WHERE id = ?", at, id)
+			}
+			return existing(id)
 		},
 
 		/** Its run started on the host: one run, never another. */

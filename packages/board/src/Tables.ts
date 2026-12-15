@@ -2239,8 +2239,7 @@ CREATE TABLE code_start_files (
 	PRIMARY KEY (session, file)
 ) STRICT;
 CREATE INDEX code_start_files_age ON code_start_files (created_at);
-`,
-	// what a bot keeps from one conversation to the next (BotNotes.ts): notes by path, private to the
+`, // what a bot keeps from one conversation to the next (BotNotes.ts): notes by path, private to the
 	// bot and its person, with a line of history for each change (a note's changes are not lines in
 	// `changes`, which many readers see). A change with `was` null made the note, `now` null dropped
 	// it; `kind` says who: the bot, its person, an undo (`undoes` names the line) or the move of
@@ -2322,5 +2321,9 @@ CREATE TABLE bot_conversation_runs (
 CREATE INDEX bot_conversation_runs_state ON bot_conversation_runs (state, slot);
 CREATE INDEX bot_conversation_runs_of ON bot_conversation_runs (source, source_id, slot);
 CREATE INDEX bot_conversation_runs_chat ON bot_conversation_runs (chat, state);
+`, // a session started with "Plan first": 1 until its person approves the plan its agent proposed (CODE-24),
+	// 0 once approved, and for every session before this. It reads as a chip, not as a line of history.
+	`
+ALTER TABLE code_sessions ADD COLUMN planning INTEGER NOT NULL DEFAULT 0;
 `,
 ]

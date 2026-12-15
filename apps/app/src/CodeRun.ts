@@ -117,6 +117,8 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		issue: Schema.NullOr(Schema.String),
 		/** what it stops to ask its person before; nothing when left out */
 		asks: Schema.optionalKey(AskChoice),
+		/** plan first: it reads and proposes a plan, and changes nothing until its person approves it */
+		planFirst: Schema.optionalKey(Schema.Boolean),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -135,7 +137,7 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ id: chosen, prompt, project, model, askedIn, issue, asks }) =>
+			return ({ id: chosen, prompt, project, model, askedIn, issue, asks, planFirst }) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
@@ -149,6 +151,7 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 							model,
 							...(issue === null ? {} : { issue }),
 							...(asks === undefined || asks === "never" ? {} : { asks }),
+							...(planFirst === true ? { planFirst: true } : {}),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
@@ -595,6 +598,39 @@ export class AnswerCodeAsk extends Command.Service<AnswerCodeAsk>()("kira/Answer
 	)
 }
 
+/**
+ * A session's owner answers the plan its agent proposed: approves it, approves it with changes (the
+ * note says them), or turns it down (the note may say why). The server gives the session its tools
+ * before the agent is told, so a failure leaves the plan waiting.
+ */
+export class AnswerCodePlan extends Command.Service<AnswerCodePlan>()("kira/AnswerCodePlan", {
+	args: {
+		id: Schema.String,
+		ask: Schema.String,
+		decision: Schema.Literals(["approve", "changes", "reject"]),
+		note: Schema.NullOr(Schema.String),
+	},
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: () => [CodeAsks, CodeSessions, TeamCodeSessions, CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, ask, decision, note }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${id}/asks/${encodeURIComponent(ask)}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe(note === null ? { decision } : { decision, note }),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
 /** A session's owner answers the question its agent asked: the words are the agent's to read. */
 export class AnswerCodeQuestion extends Command.Service<AnswerCodeQuestion>()(
 	"kira/AnswerCodeQuestion",
@@ -780,6 +816,7 @@ export const CodeCommands = Layer.mergeAll(
 	CloseTerminal.layer,
 	AnswerCodeAsk.layer,
 	AnswerCodeQuestion.layer,
+	AnswerCodePlan.layer,
 	ReadPatch.layer,
 	HostWork.layer,
 	SessionPatch.layer,

@@ -7,6 +7,7 @@ import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
 import {
+	PLAN_LABEL,
 	ASKS_LABEL,
 	KeepAsks,
 	ReadAsks,
@@ -342,6 +343,36 @@ describe("starting a session", () => {
 					files: [attached],
 				})
 				.fail(HoldForNewSession, "Couldn't reach the server.")
+		})
+	})
+
+	it("on the host, starts to plan first when the switch is on (an ordinary start sends no such word)", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.mounted(ReadAsks, NEVER_CHOSEN)
+				.click(HtmlLocator.role("switch", { name: PLAN_LABEL }))
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Fix the login bug",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(
+					HostCode.make({
+						prompt: "Fix the login bug",
+						project: null,
+						model: "sonnet",
+						askedIn: null,
+						issue: null,
+						asks: "commands_and_files",
+						planFirst: true,
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
 	})
 

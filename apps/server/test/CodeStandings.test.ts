@@ -19,7 +19,7 @@ const MINUTE = 60_000
 const START = 1_800_000_000_000
 
 /** A board with `count` sessions placed on a scripted host at START, and the clock: no page open. */
-const setUp = (count = 1) => {
+const setUp = (count = 1, planFirst = false) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	const host = scriptedHost()
@@ -34,7 +34,11 @@ const setUp = (count = 1) => {
 					board.people.join(owner, `P${n}`, person(owner, 3))
 				}
 				const id = `code_${n}`
-				board.code.host({ id, title: "Go", prompt: "Build it" }, person(owner, START), `k${n}`)
+				board.code.host(
+					{ id, title: "Go", prompt: "Build it", ...(planFirst ? { planFirst: true } : {}) },
+					person(owner, START),
+					`k${n}`,
+				)
 				return Effect.map(
 					host.start({ kiraId: id, attempt: id, model: "m", title: "Go", text: "Build it" }),
 					(run) => {
@@ -397,6 +401,24 @@ describe("a turn that ended at the host's cap", () => {
 			assert.deepStrictEqual(host.carriedOn, [])
 			assert.deepStrictEqual(host.heard, [{ run, text: "do this next" }])
 		}),
+	)
+
+	// CODE-24: planning ends only when its person approves the plan
+	it.effect(
+		"is carried on at its cap while it plans, and is still planning: no tools are given back",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, host, runs } = setUp(1, true)
+				const [run = ""] = runs
+				const restored: Array<string> = []
+				Object.assign(host, { restoreTools: (session: string) => void restored.push(session) })
+				host.moves(run, { ...CAPPED, at: START + 40_000 })
+				host.capped(run, { capped: true, carried: 0 })
+				yield* clock.tend(START + MINUTE)
+				assert.strictEqual(host.carriedOn.length, 1)
+				assert.isTrue(board.code.get("code_0")?.planning)
+				assert.deepStrictEqual(restored, [])
+			}),
 	)
 
 	it.effect("is carried on 20 times in a row at most, then needs its person", () =>

@@ -28,7 +28,14 @@ import { answeringFault, recovering } from "./Recover.ts"
 import { savedFiles } from "./SavedFiles.ts"
 import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import type { HostFile, HostRun } from "./HostWork.ts"
-import { ASK_TOOL, PLAN_TOOL, planOf, planProgress, QUESTION_SKIPPED } from "@kira/board/CodeFeed"
+import {
+	ASK_TOOL,
+	PLAN_TOOL,
+	planOf,
+	planProgress,
+	PROPOSE_PLAN_TOOL,
+	QUESTION_SKIPPED,
+} from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import { holdsSecret } from "@kira/board/MachineWords"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
@@ -81,6 +88,8 @@ type Checkfu = Pick<
 	| "attach"
 	| "dropFile"
 	| "answerQuestion"
+	| "restoreTools"
+	| "limitTools"
 >
 
 // pictures only once its agent is running: a session's first words go with its start, as text
@@ -138,6 +147,9 @@ const AnswerRequest = Schema.Struct({
 	why: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 	/** for the agent's question: the words its person answers with, and the agent is told */
 	answer: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
+	/** for the agent's proposed plan: approve it, approve it with changes (the note), or turn it down */
+	decision: Schema.optional(Schema.Literals(["approve", "changes", "reject"])),
+	note: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 })
 
 /** A file of a session's workspace as the host read it now: its text (null when gone), or too large to read. */
@@ -473,7 +485,12 @@ export const makeCodeRoutes = (
 				const waiting = yield* checkfu
 					.asks(run)
 					.pipe(recovering("Code: what a session waits on could not be read", []))
-				if (waiting.length > 0 && waiting.every((each) => each.tool === ASK_TOOL)) {
+				// a plan is no approved by a message, and a message does not end planning: it skips the
+				// proposal, which stays read-only
+				if (
+					waiting.length > 0 &&
+					waiting.every((each) => each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL)
+				) {
 					yield* Effect.forEach(waiting, (each) =>
 						checkfu.answerQuestion(run, each.id, QUESTION_SKIPPED),
 					)
@@ -721,7 +738,8 @@ export const makeCodeRoutes = (
 	 */
 	const answer = (id: string, ask: string): Answer =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(sessionOf(id), runOf)
+			const session = yield* sessionOf(id)
+			const run = yield* runOf(session)
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(AnswerRequest)),
@@ -735,7 +753,66 @@ export const makeCodeRoutes = (
 					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
 				})
 			}
-			if (asked.tool === ASK_TOOL) {
+			if (asked.tool === PROPOSE_PLAN_TOOL) {
+				// the agent's plan: approving gives the session its tools first (it is idle on the held call, which
+				// the host allows), then the board forgets it was planning, then the call is answered: a step that
+				// fails leaves the call open to approve again
+				const note = body.note?.trim() ?? ""
+				if (body.decision === undefined) {
+					return yield* new Answered({
+						status: 400,
+						message: "Approve it, ask for changes, or turn it down.",
+					})
+				}
+				if (body.decision === "reject") {
+					// turned down: it plans again with the reading tools alone, whatever it was left with (an
+					// approval whose answer did not go leaves it with its tools and no approval), before it is told
+					yield* checkfu.limitTools(run).pipe(
+						Effect.mapError(
+							() =>
+								new Answered({
+									status: 502,
+									message:
+										"The agent service did not limit it to reading. The plan is still waiting: try again.",
+								}),
+						),
+					)
+					if (!session.planning) {
+						const at = yield* Clock.currentTimeMillis
+						yield* askBoard(() => board.code.planTurnedDown(id, at))
+					}
+					yield* checkfu.answerQuestion(
+						run,
+						ask,
+						`Not this${note === "" ? "" : `: ${note}`}. Change nothing; read more if you need to, and propose another plan with propose_plan.`,
+					)
+				} else {
+					if (body.decision === "changes" && note === "") {
+						return yield* new Answered({ status: 400, message: "Say what to change." })
+					}
+					if (session.planning) {
+						yield* checkfu.restoreTools(run).pipe(
+							Effect.mapError(
+								() =>
+									new Answered({
+										status: 502,
+										message:
+											"The agent service did not give it its tools. The plan is still waiting: try again.",
+									}),
+							),
+						)
+						const at = yield* Clock.currentTimeMillis
+						yield* askBoard(() => board.code.planApproved(id, at))
+					}
+					yield* checkfu.answerQuestion(
+						run,
+						ask,
+						body.decision === "approve"
+							? "Approved. Go ahead: you may change files and run commands now."
+							: `Approved with these changes: ${note}. Go ahead with the plan as changed: you may change files and run commands now.`,
+					)
+				}
+			} else if (asked.tool === ASK_TOOL) {
 				// the agent's question: its answer is the call's result, sent once
 				const given = body.answer?.trim() ?? ""
 				if (given === "") {
