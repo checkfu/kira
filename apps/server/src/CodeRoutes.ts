@@ -1,7 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -18,6 +18,16 @@ import { SecureRandom } from "effect/crypto"
 import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
 import { sendNext, sendOne } from "./CodeWaitingSend.ts"
+import {
+	askToMerge,
+	checksSentence,
+	Commit,
+	Doubt,
+	doubtOf,
+	STANDARD_MERGE,
+	unmergeable,
+} from "@kira/board/PullMerge"
+import { pullFromHost } from "./PullFromHost.ts"
 import { refusal } from "@kira/board/Refused"
 import type { makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
@@ -48,6 +58,8 @@ import type {
  *   POST /api/code/sessions/:id/uploads    a file (name in x-file-name) for a session that has not begun: kept on the host for its start → { name, path }
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
  *   POST /api/code/sessions/:id/reviews    { ids }: sends those comments on its pull request to its agent
+ *   GET  /api/code/sessions/:id/merge?pull=…   that pull request as the code host says it stands now → PullNow
+ *   POST /api/code/sessions/:id/merge      { pull, head, anyway? }: its owner merges it at that commit, by its agent
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
@@ -89,13 +101,23 @@ const MessageRequest = Schema.Struct({
 	/** what the host does with it while the agent works; none, from a page that cannot say: as before */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
+/** What Kira says when somebody pushed between the question and the press. */
+export const PULL_MOVED =
+	"Somebody pushed to it since you looked, so it was not merged. Press Merge to see it as it is now."
+const MergeRequest = Schema.Struct({
+	pull: Schema.String.check(Schema.isMaxLength(300)),
+	/** the commit its owner was shown */
+	head: Commit,
+	/** how its checks stood when its owner said to merge it all the same: a yes to that and no worse */
+	anyway: Schema.optional(Schema.NullOr(Doubt)),
+})
 const WAITING_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/waiting(?:\/([0-9a-z_]{1,200})(\/send)?)?$/u
 /** What Kira says of a picture sent to wait: only words are kept. */
 export const PICTURES_CANT_WAIT =
 	"A picture can't wait for its turn. Send it with Steer, or once the agent has finished."
 const SESSION_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|reviews|interrupt|end|asks|work|browser)$/u
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|reviews|merge|interrupt|end|asks|work|browser)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
 /** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
@@ -223,6 +245,8 @@ export const makeCodeRoutes = (
 	board: Board,
 	checkfu: Checkfu,
 	told: Effect.Effect<void> = Effect.void,
+	/** a pull request as the code host says it stands now */
+	readPull: typeof pullFromHost = pullFromHost,
 ) => {
 	/**
 	 * The agent of a session came to rest: what waits for it goes, the oldest, once. A message whose
@@ -494,6 +518,68 @@ export const makeCodeRoutes = (
 			const run = yield* Effect.flatMap(sessionOf(id), runOf)
 			return yield* sendPullComments(board, id, actor, saying(id, run, "queue"))
 		}).pipe(Effect.ensuring(told))
+	/** A pull request of the caller's own session, read from the code host now: never as Kira kept it. */
+	const pullNow = (id: string, pull: string) =>
+		Effect.gen(function* () {
+			const session = yield* sessionOf(id)
+			const kept = yield* askBoard(() => board.pullRequests.ofTheSession(pull, id))
+			if (kept === undefined) {
+				return yield* new Answered({ status: 404, message: "No such pull request" })
+			}
+			const now = yield* Effect.mapError(
+				readPull(kept.repo, kept.number),
+				(failed) =>
+					new Answered({ status: 502, message: `${failed.why} It can't be merged from here.` }),
+			)
+			return { session, now }
+		})
+	const mergeLook = (id: string): Answer =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const pull = new URL(request.url, "http://kira").searchParams.get("pull") ?? ""
+			const { now } = yield* pullNow(id, pull)
+			return HttpServerResponse.jsonUnsafe(now, { headers: { "cache-control": "no-store" } })
+		})
+	/**
+	 * Its owner merges its pull request, at the commit they were shown: its agent is told to, with
+	 * that commit in the command. A person's press alone: no app's sign-in, whoever's it is. Read
+	 * again first, so one that moved, or whose checks stopped passing, is refused here already.
+	 */
+	const merge = (id: string): Answer =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			if (Option.isSome(Headers.get(request.headers, AGENT_HEADER))) {
+				return yield* new Answered({ status: 403, message: "Only a person merges from Kira." })
+			}
+			const { pull, head, anyway } = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MergeRequest)),
+				() => new Answered({ status: 400, message: "Say which pull request to merge" }),
+			)
+			const { session, now } = yield* pullNow(id, pull)
+			const run = yield* runOf(session)
+			const nothing = unmergeable(now)
+			if (nothing !== null) {
+				return yield* new Answered({
+					status: 409,
+					message: `${nothing} There is nothing to merge.`,
+				})
+			}
+			if (now.head !== head) {
+				return yield* new Answered({ status: 409, message: PULL_MOVED })
+			}
+			const doubt = doubtOf(now)
+			if (doubt !== null && anyway !== doubt) {
+				return yield* new Answered({
+					status: 409,
+					message: `${checksSentence(now.checks)} It was not merged.`,
+				})
+			}
+			const method = yield* askBoard(() =>
+				session.project === null ? undefined : board.projects.get(session.project)?.merge_method,
+			)
+			yield* say(id, run, askToMerge(now, method ?? STANDARD_MERGE), [], undefined, "queue")
+			return HttpServerResponse.empty({ status: 204 })
+		})
 	/** What waits for a session's agent: its owner's to read, oldest first. */
 	const waitingList = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -890,6 +976,12 @@ export const makeCodeRoutes = (
 		}
 		if (action === "reviews" && method === "POST") {
 			return reviews(id)
+		}
+		if (action === "merge" && method === "GET") {
+			return mergeLook(id)
+		}
+		if (action === "merge" && method === "POST") {
+			return merge(id)
 		}
 		if (action === "interrupt" && method === "POST") {
 			return interrupt(id)

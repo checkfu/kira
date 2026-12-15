@@ -278,6 +278,8 @@ describe("a project's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Reviews and failed checks: Ask me" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Tell the agent" }))
 			yield* page.expect(Locator.text(REVIEW_TELLS_NOTE)).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Merge method: Squash" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rebase" }))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
 		assert.deepStrictEqual(
 			[
@@ -285,8 +287,9 @@ describe("a project's page", () => {
 				hosted.board.projects.get("p1")?.vaults,
 				hosted.board.projects.get("p1")?.session_hours,
 				hosted.board.projects.get("p1")?.review_tells,
+				hosted.board.projects.get("p1")?.merge_method,
 			],
-			["env_node", "vault_gh", 8, "agent"],
+			["env_node", "vault_gh", 8, "agent", "rebase"],
 		)
 		// no host: neither is offered
 		await Effect.gen(function* () {

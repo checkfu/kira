@@ -2240,4 +2240,9 @@ CREATE TABLE code_start_files (
 ) STRICT;
 CREATE INDEX code_start_files_age ON code_start_files (created_at);
 `,
+	// how a project merges its sessions' pull requests (PullMerge.ts): squash, merge or rebase, null
+	// for squash
+	`
+ALTER TABLE projects ADD COLUMN merge_method TEXT;
+`,
 ]

@@ -442,6 +442,12 @@ export const makePullRequests = (
 
 		checksOf,
 
+		/** One pull request, when it is from this session's branch. */
+		ofTheSession: (id: string, session: string): PullRequest | undefined => {
+			const row = read(id)
+			return row === undefined || row.session !== session ? undefined : shown(row)
+		},
+
 		/** The pull requests that say they fix an issue, newest first. */
 		fixing: (issue: string): ReadonlyArray<PullRequest> =>
 			rows(
