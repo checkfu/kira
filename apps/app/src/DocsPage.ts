@@ -116,7 +116,7 @@ const KINDS = {
 		noneHint:
 			"Sketch an idea by hand: shapes, arrows, notes and a pen. A whiteboard can sit on its own, in a project or on an issue. Start one with New whiteboard.",
 		art: "board",
-		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
+		route: (id: string) => AppRoute.Whiteboard({ params: { id }, search: {} }),
 	},
 } as const
 

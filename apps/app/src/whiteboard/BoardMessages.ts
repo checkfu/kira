@@ -187,6 +187,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	SavedLink: { address: Schema.String },
 	RemovedLink: {},
 	ClosedLink: {},
+	/** the address of the one shape picked was asked for, from its menu */
+	ClickedCopyLink: {},
 	/** a picture chosen in the dialog: where it goes, its drawing and its size */
 	Exported: {
 		to: Schema.Literals(["png", "svg", "clipboard"]),
@@ -221,6 +223,8 @@ export const BoardEvents = UiSchema.TaggedEnum({
 	Noted: { ok: Schema.Boolean, title: Schema.String },
 	/** the shapes picked changed */
 	Selected: { ids: Schema.Array(Schema.String) },
+	/** the address that opens the board at this shape was asked for */
+	AskedShapeLink: { shape: Schema.String },
 	/** a comment's pin was pressed */
 	OpenedPin: { id: Schema.String },
 	/** one step of this person's, as the changes that make it on the board */

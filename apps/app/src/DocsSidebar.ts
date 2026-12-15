@@ -113,7 +113,7 @@ const KINDS = {
 		failed: "the whiteboards",
 		icon: "shapes",
 		href: whiteboardHref,
-		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
+		route: (id: string) => AppRoute.Whiteboard({ params: { id }, search: {} }),
 	},
 } as const
 

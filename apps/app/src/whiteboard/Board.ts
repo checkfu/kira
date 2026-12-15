@@ -414,6 +414,11 @@ export const Board = Html.component({
 		Subscription.make("WhiteboardBoard.fonts", "", () =>
 			fontsArrive.pipe(Stream.map(() => BoardMessage.FontsArrived())),
 		),
+		// the shape asked for, as the board opens or later
+		$.props.shown !== null &&
+			Subscription.make("WhiteboardBoard.shown", $.props.shown, () =>
+				Stream.make(BoardMessage.Shown({ id: $.props.shown?.split(":")[0] ?? "" })),
+			),
 		// Mod+K on the one shape picked is its link's: heard first (capture) and cancelled, so the
 		// workspace's search, which listens after it, never sees it. With nothing or several picked,
 		// or on a locked board, this listens to nothing and the key is search's
@@ -458,11 +463,9 @@ export const Board = Html.component({
 			? BoardMessage.Refused()
 			: props.mark !== previous.mark || props.sending !== previous.sending
 				? BoardMessage.Told()
-				: props.shown !== previous.shown && props.shown !== null
-					? BoardMessage.Shown({ id: props.shown.split(":")[0] ?? "" })
-					: (props.exporting ?? 0) > (previous.exporting ?? 0)
-						? BoardMessage.OpenedExport()
-						: undefined,
+				: (props.exporting ?? 0) > (previous.exporting ?? 0)
+					? BoardMessage.OpenedExport()
+					: undefined,
 	update: ($, message) => {
 		const m = $.model
 		// an archived board, and one in view mode, is looked at and not changed
@@ -530,6 +533,10 @@ export const Board = Html.component({
 			OpenedLink: () =>
 				still || m.canvas.selection.length !== 1 ? m : $.evolve({ linking: true }),
 			ClosedLink: () => $.evolve({ linking: false }),
+			ClickedCopyLink: () => {
+				const [shape] = m.canvas.selection
+				return shape === undefined ? m : $.set(m).emit(BoardEvents.AskedShapeLink({ shape }))
+			},
 			SavedLink: ({ address }) => linked(address),
 			// no link is an empty one: a patch sets what it names
 			RemovedLink: () => linked(""),
