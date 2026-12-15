@@ -146,7 +146,13 @@ export const DesignAnswer = Schema.Union([
 			}),
 		).annotate({ description: "width and height are the frame's styles: info reads them drawn" }),
 		components: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-		tokens: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+		tokens: Schema.Array(
+			Schema.Struct({
+				name: Schema.String,
+				value: Schema.String,
+				description: Schema.optional(Schema.String),
+			}),
+		),
 		textStyles: Schema.Array(Schema.String),
 		fonts: Schema.Struct({
 			carried: Schema.Array(Schema.String).annotate({
@@ -285,7 +291,11 @@ const overview = (canvas: Canvas): DesignAnswer => {
 			}),
 		})),
 		components: live.flatMap(({ component, id, name }) => (component ? [{ id, name }] : [])),
-		tokens: tokensOf(canvas).map(({ name, value }) => ({ name, value })),
+		tokens: tokensOf(canvas).map(({ name, value, description }) => ({
+			name,
+			value,
+			...(description !== undefined && { description }),
+		})),
 		textStyles: textStylesOf(canvas).map(({ name }) => name),
 		fonts: {
 			carried: fontsOf(canvas).map(({ family }) => family),

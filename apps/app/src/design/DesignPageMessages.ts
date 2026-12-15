@@ -230,6 +230,13 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** a color of what is picked becomes a token, and everything picked that uses it names it */
 	NamedColor: { color: Schema.String },
 	CopiedToken: { name: Schema.String },
+	/** what a token is for is being written; null when that is given up */
+	DescribingToken: { name: Schema.NullOr(Schema.String) },
+	DescribedToken: { name: Schema.String, words: Schema.String },
+	/** the tokens as CSS, to the clipboard and from it: null when the browser would not say */
+	CopiedTheme: {},
+	PressedPasteTheme: {},
+	PastedTheme: { css: Schema.NullOr(Schema.String) },
 	/** what the side shows: the pages and layers, or the theme */
 	PickedSideTab: { tab: Schema.Literals(SIDE_TABS) },
 	SearchedTheme: { query: Schema.String },

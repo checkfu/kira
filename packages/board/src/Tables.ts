@@ -1990,4 +1990,9 @@ CREATE TABLE whiteboard_items (
 ALTER TABLE issues ADD COLUMN place TEXT;
 CREATE INDEX issues_place ON issues (place) WHERE place IS NOT NULL;
 `,
+	// what a design's token is for, in words (ThemeCss.ts). Null where nothing is said, as for every
+	// token before this.
+	`
+ALTER TABLE design_tokens ADD COLUMN description TEXT;
+`,
 ]

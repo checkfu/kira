@@ -2,6 +2,7 @@ import type { CanvasEdited } from "@kira/board/Designs"
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import { renamedIn, TOKEN_KINDS } from "@kira/board/TokenKinds"
 import type { TokenKind } from "@kira/board/TokenKinds"
+import type { Themed } from "@kira/board/ThemeCss"
 import type { Change } from "./DesignPageRead.ts"
 import { nextToken } from "./Layers.ts"
 import { wordsSet } from "./TextParts.ts"
@@ -22,10 +23,7 @@ export const tokenAdded = (
 	)
 
 /** The edit that makes another token with a token's value, named after it. */
-export const tokenCopied = (
-	tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>,
-	name: string,
-): ReadonlyArray<Change> => {
+export const tokenCopied = (tokens: ReadonlyArray<Themed>, name: string): ReadonlyArray<Change> => {
 	const token = tokens.find((each) => each.name === name)
 	return token === undefined
 		? []
@@ -34,8 +32,31 @@ export const tokenCopied = (
 					_tag: "SetToken",
 					token: nextToken(tokens, name.replace(/-\d+$/u, "")),
 					value: token.value,
+					description: token.description ?? "",
 				},
 			]
+}
+
+/** The edits that give the design a theme's tokens: those it has not, or has as something else. */
+export const themePasted = (
+	tokens: ReadonlyArray<Themed>,
+	theme: ReadonlyArray<Themed>,
+): ReadonlyArray<Change> => {
+	const had = new Map(tokens.map((token) => [token.name, token]))
+	return theme.flatMap(({ name, value, description }): ReadonlyArray<Change> => {
+		const was = had.get(name)
+		return was?.value === value && (description ?? was.description) === was.description
+			? []
+			: [
+					{
+						_tag: "SetToken",
+						token: name,
+						value,
+						// a theme that says nothing of a token leaves what is said of it here
+						...(description !== undefined && { description }),
+					},
+				]
+	})
 }
 
 /**
@@ -49,7 +70,12 @@ export const tokenRenamed = (design: Design, from: string, to: string): Readonly
 	}
 	const now = (value: string) => renamedIn(value, from, to)
 	return [
-		{ _tag: "SetToken", token: to, value: token.value },
+		{
+			_tag: "SetToken",
+			token: to,
+			value: token.value,
+			description: token.description ?? "",
+		},
 		...design.tokens.flatMap((each): ReadonlyArray<Change> => {
 			const value = now(each.value)
 			return each.deleted || each.name === from || value === each.value

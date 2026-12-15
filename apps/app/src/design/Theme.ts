@@ -1,11 +1,15 @@
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Designs"
 import { kindOf, resolved, TOKEN_KINDS } from "@kira/board/TokenKinds"
-import type { TokenKind, Tokened } from "@kira/board/TokenKinds"
+import type { TokenKind } from "@kira/board/TokenKinds"
+import { DESCRIPTION_LIMIT } from "@kira/board/ThemeCss"
+import type { Themed } from "@kira/board/ThemeCss"
 import type { View } from "effect/ui"
 import { Html as HtmlMake, type Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
@@ -38,6 +42,10 @@ const theme = stylex.create({
 			"@media (hover: none)": 1,
 		},
 	},
+	token: { display: "flex", flexDirection: "column", gap: 2 },
+	// in from the token it is about, and as quiet as a caption
+	words: { marginInlineStart: 8, width: "auto", color: color.muted },
+	top: { display: "flex", alignItems: "center", gap: 4 },
 	named: { paddingInline: 8, display: "flex", flexDirection: "column", gap: 4 },
 	none: { margin: 0, paddingInline: 8, color: color.muted, lineHeight: 1.5 },
 })
@@ -58,6 +66,13 @@ export interface ThemeTo<M> {
 	readonly tokenAdded: (kind: TokenKind) => M
 	readonly tokenRenamed: (from: string, to: string) => M
 	readonly tokenCopied: (name: string) => M
+	/** what a token is for is to be written; null when that is given up */
+	readonly describing: (name: string | null) => M
+	/** what a token is for; "" says nothing */
+	readonly tokenDescribed: (name: string, words: string) => M
+	/** the tokens go to the clipboard as CSS, or come from it */
+	readonly themeCopied: () => M
+	readonly themePasted: () => M
 	/** a text style takes these values; null deletes it, its texts keeping their type */
 	readonly textStyleSet: (name: string, value: TextStyleValue | null) => M
 	readonly textStyleAdded: () => M
@@ -72,6 +87,9 @@ export interface ThemeTo<M> {
 /** The field that finds in the theme: what ⌘F goes to. */
 export const ThemeSearchRef = HtmlMake.ref("DesignTheme.search", "input")
 
+/** The field a description is about to be written in. */
+export const ThemeWordsRef = HtmlMake.ref("DesignTheme.words", "input")
+
 /** Whether a search finds something by any of its words. */
 const finds = (query: string, ...words: ReadonlyArray<string>): boolean => {
 	const asked = query.trim().toLowerCase()
@@ -84,7 +102,9 @@ export const Theme = <M>(
 	options: {
 		readonly locked: boolean
 		readonly query: string
-		readonly tokens: ReadonlyArray<Tokened>
+		readonly tokens: ReadonlyArray<Themed>
+		/** the token whose description is being written, though it has none yet */
+		readonly describing: string | null
 		readonly textStyles: ReadonlyArray<TextStyleValue & { readonly name: string }>
 		readonly fonts: ReadonlyArray<{ readonly family: string }>
 		readonly to: ThemeTo<M>
@@ -109,50 +129,87 @@ export const Theme = <M>(
 			.on("click", on)
 			.children(FrameIcon(h, "plus"))
 
-	const row = (token: Tokened, kind: TokenKind | undefined) =>
-		h.div
-			.key(token.name)
-			.attrs(sx(theme.row, stylex.defaultMarker()))
-			.children(
-				kind === "color" &&
-					h.span.attrs({
-						"aria-hidden": "true",
-						...sx(styles.swatch, styles.shade(resolved(token.value, tokens))),
+	/** What a token is for, under it: there once something is said, or is about to be. */
+	const describing = (token: Themed) => {
+		const now = options.describing === token.name
+		const field = Input(h, { size: "sm", style: [styles.control, theme.words] })
+			.key(`words:${token.name}:${token.description ?? ""}`)
+			.attrs({
+				"aria-label": `Description of ${token.name}`,
+				placeholder: "What it is for",
+				value: token.description ?? "",
+				maxlength: String(DESCRIPTION_LIMIT),
+				disabled: locked ? "" : undefined,
+			})
+			.on("change", ({ value }) => to.tokenDescribed(token.name, value))
+		// the one asked for takes the focus, and left with nothing written, it goes
+		return now
+			? field.ref(ThemeWordsRef).on("blur", to.describing(null))
+			: token.description !== undefined && field
+	}
+	const line = (token: Themed, kind: TokenKind | undefined) =>
+		h.div.attrs(sx(theme.row, stylex.defaultMarker())).children(
+			kind === "color" &&
+				h.span.attrs({
+					"aria-hidden": "true",
+					...sx(styles.swatch, styles.shade(resolved(token.value, tokens))),
+				}),
+			Input(h, { size: "sm", style: [styles.control, theme.part] })
+				.key(`name:${token.name}`)
+				.attrs({
+					"aria-label": `Name of ${token.name}`,
+					title: `--${token.name}`,
+					value: token.name,
+					disabled: locked ? "" : undefined,
+					spellcheck: "false",
+				})
+				.on("change", ({ value }) => to.tokenRenamed(token.name, value)),
+			Input(h, { size: "sm", style: [styles.control, theme.part] })
+				.key(`token:${token.name}:${token.value}`)
+				.attrs({
+					"aria-label": `Token ${token.name}`,
+					title: token.value,
+					value: token.value,
+					disabled: locked ? "" : undefined,
+					spellcheck: "false",
+				})
+				.on("change", ({ value }) =>
+					to.tokenSet(token.name, value.trim() === "" ? null : value.trim()),
+				),
+			!locked &&
+				h.div.attrs(sx(theme.asked)).children(
+					Menu(h, {
+						key: `menu:${token.name}`,
+						props: {
+							label: `Actions for ${token.name}`,
+							iconOnly: true,
+							emphasis: "ghost",
+							quiet: true,
+							size: "xs",
+							align: "end",
+							entries: [
+								{ _tag: "Item", value: "duplicate", label: "Duplicate" },
+								...(token.description === undefined
+									? [{ _tag: "Item" as const, value: "describe", label: "Add a description" }]
+									: []),
+								{ _tag: "Separator" },
+								{ _tag: "Item", value: "delete", label: "Delete", tone: "danger" },
+							],
+						},
+						onEmit: only({
+							RequestedPick: ({ value }) =>
+								value === "duplicate"
+									? to.tokenCopied(token.name)
+									: value === "describe"
+										? to.describing(token.name)
+										: to.tokenSet(token.name, null),
+						}),
 					}),
-				Input(h, { size: "sm", style: [styles.control, theme.part] })
-					.key(`name:${token.name}`)
-					.attrs({
-						"aria-label": `Name of ${token.name}`,
-						title: `--${token.name}`,
-						value: token.name,
-						disabled: locked ? "" : undefined,
-						spellcheck: "false",
-					})
-					.on("change", ({ value }) => to.tokenRenamed(token.name, value)),
-				Input(h, { size: "sm", style: [styles.control, theme.part] })
-					.key(`token:${token.name}:${token.value}`)
-					.attrs({
-						"aria-label": `Token ${token.name}`,
-						title: token.value,
-						value: token.value,
-						disabled: locked ? "" : undefined,
-						spellcheck: "false",
-					})
-					.on("change", ({ value }) =>
-						to.tokenSet(token.name, value.trim() === "" ? null : value.trim()),
-					),
-				!locked &&
-					h.div.attrs(sx(theme.asked)).children(
-						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-							.attrs({ "aria-label": `Duplicate token ${token.name}`, title: "Duplicate" })
-							.on("click", to.tokenCopied(token.name))
-							.children(FrameIcon(h, "copy")),
-						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-							.attrs({ "aria-label": `Delete token ${token.name}`, title: "Delete" })
-							.on("click", to.tokenSet(token.name, null))
-							.children("×"),
-					),
-			)
+				),
+		)
+
+	const row = (token: Themed, kind: TokenKind | undefined) =>
+		h.div.key(token.name).attrs(sx(theme.token)).children(line(token, kind), describing(token))
 
 	const kinds = new Map(tokens.map((token) => [token.name, kindOf(token, tokens)]))
 	const group = (
@@ -161,7 +218,9 @@ export const Theme = <M>(
 		add: View.Content<M> | false,
 	): View.Content<M> | false => {
 		const held = tokens.filter((token) => kinds.get(token.name) === kind)
-		const shown = held.filter((token) => finds(query, token.name, token.value, label))
+		const shown = held.filter((token) =>
+			finds(query, token.name, token.value, token.description ?? "", label),
+		)
 		// a search shows what it finds, and a kind of none is there to add the first of
 		return (searching || add === false) && shown.length === 0
 			? false
@@ -290,12 +349,39 @@ export const Theme = <M>(
 		fonts,
 	]
 	return [
-		Input(h, { size: "sm" })
+		h.div
 			.key("theme-search")
-			.attrs({ type: "search", "aria-label": "Find in the theme", placeholder: "Find…" })
-			.ref(ThemeSearchRef)
-			.value(query)
-			.on("input", ({ value }) => to.searched(value)),
+			.attrs(sx(theme.top))
+			.children(
+				Input(h, { size: "sm", style: theme.part })
+					.attrs({ type: "search", "aria-label": "Find in the theme", placeholder: "Find…" })
+					.ref(ThemeSearchRef)
+					.value(query)
+					.on("input", ({ value }) => to.searched(value)),
+				Menu(h, {
+					key: "theme-menu",
+					props: {
+						label: "Copy or paste the theme",
+						iconOnly: true,
+						emphasis: "ghost",
+						quiet: true,
+						size: "sm",
+						align: "end",
+						entries: [
+							{
+								_tag: "Item",
+								value: "copy",
+								label: "Copy theme as CSS",
+								disabled: tokens.length === 0,
+							},
+							{ _tag: "Item", value: "paste", label: "Paste theme", disabled: locked },
+						],
+					},
+					onEmit: only({
+						RequestedPick: ({ value }) => (value === "copy" ? to.themeCopied() : to.themePasted()),
+					}),
+				}),
+			),
 		...(searching && sections.every((each) => each === false)
 			? [h.p.key("none").attrs(sx(theme.none)).children("Nothing in the theme by that name.")]
 			: sections.flatMap((each) => (each === false ? [] : [each]))),
