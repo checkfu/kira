@@ -397,7 +397,10 @@ export const messageView = (
 							]),
 						),
 				// the chips, with the picker after them; with none yet the picker sits in the toolbar
+				// not while the message is being edited: its reactions (and their picker, which the press on
+				// Edit opened over the editor) come back with the edited message
 				!message.archived &&
+					editing?.id !== message.id &&
 					(message.emoji ?? []).length > 0 &&
 					Reactions(h, {
 						reactions: (message.emoji ?? []).map(({ emoji, members }) => ({

@@ -160,4 +160,25 @@ describe("a message's actions", () => {
 			yield* page.expect(more("Bea")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// SEEN by the owner: pressing Edit on a message with reactions opened its editor and the emoji picker
+	// over it. A message being edited does not draw its reactions row, so there is no picker to open.
+	it("hides the reactions row, and with it the picker, while the message is edited", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Lunch?" }, bea, "m1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /Add a reaction/ })).toExist()
+			yield* page.click(
+				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Edit" })),
+			)
+			yield* page.expect(HtmlLocator.role("button", { name: "Save" })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Reactions" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: /React with/ })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
