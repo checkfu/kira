@@ -777,7 +777,11 @@ export const handlers = (
 					policies: board.automations.policies(id),
 					history: board.history("automation", id),
 					runs: board.automations.runs(id, 20),
-					triggers: board.automations.triggers(id).slice(0, 20),
+					// those that started no run: one that did is among the runs
+					triggers: board.automations
+						.triggers(id)
+						.filter(({ outcome }) => outcome !== "admitted")
+						.slice(0, 20),
 					queueMatching: board.automations.queueMatching(id, automation.latest, actor.at),
 					offWhy: board.automations.offWhy(id),
 					remadeAt: board.automations.remadeAt(id),

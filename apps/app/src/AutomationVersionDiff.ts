@@ -3,6 +3,7 @@ import { NOTIFY_USUAL } from "@kira/board/AutomationTells"
 import type { Definition } from "@kira/board/Automations"
 import { hiddenHeader, SECRET_SHOWN } from "@kira/board/WebHeaders"
 import { Schema } from "effect"
+import { atOnceWords, busyWords, waitingWords } from "./AutomationPaceFields.ts"
 import { STEP_WORDS, stepCalled } from "./AutomationSteps.ts"
 import { capitalized } from "./ScheduleWords.ts"
 
@@ -190,6 +191,9 @@ export const versionDiffers = (
 			...differs("Budget a run", words.money(was.budget), words.money(now.budget)),
 			...differs("Turned off after", limit(was), limit(now)),
 			...differs("Told", toldWords(was), toldWords(now)),
+			...differs("Runs at once", atOnceWords(was), atOnceWords(now)),
+			...differs("Waiting", waitingWords(was), waitingWords(now)),
+			...differs("When one comes while it is busy", busyWords(was), busyWords(now)),
 		],
 		steps: names.flatMap((name): ReadonlyArray<StepDiffers> => {
 			const [before, after] = [was.steps[name], now.steps[name]]

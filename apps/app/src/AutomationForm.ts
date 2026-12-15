@@ -27,6 +27,7 @@ import {
 	unwrittenHeaders,
 	withHeaders,
 } from "./WebHeadersForm.ts"
+import { paceOf, paceWritten } from "./AutomationPaceFields.ts"
 import { notifyOf, tellsOf } from "./AutomationTells.ts"
 import { isDayField } from "@kira/board/AutomationDates"
 import { columnsIn } from "@kira/board/Questions"
@@ -262,6 +263,10 @@ export const Form = Schema.Struct({
 	tells: Schema.optional(Schema.String),
 	/** the channel they are told in, by its id; left out or empty, the inbox */
 	tellsIn: Schema.optional(Schema.String),
+	/** how many runs go at once, how many may wait, and what becomes of one that comes while it is busy; left out, the usual */
+	atOnce: Schema.optional(Schema.String),
+	queueMost: Schema.optional(Schema.String),
+	whenBusy: Schema.optional(Schema.String),
 })
 export type Form = typeof Form.Type
 
@@ -526,6 +531,7 @@ export const formOf = (definition: Definition): { form: Form } | { why: string }
 			budget: (definition.budget / 100).toFixed(2),
 			errorLimit: definition.errorLimit === undefined ? "" : String(definition.errorLimit),
 			...tellsOf(definition.notify),
+			...paceOf(definition),
 		},
 	}
 }
@@ -866,6 +872,10 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 			why: "Turning it off after failed runs takes a whole number from 1 to 20.",
 		}
 	}
+	const paced = paceWritten(form)
+	if ("why" in paced) {
+		return { step: null, why: paced.why }
+	}
 	// a draft with no bot yet is written all the same: the saved version says "Pick who it runs as"
 	// and cannot be turned on until a bot is picked
 	const undated = form.trigger.kind === "date" ? dateUnwritten(form.trigger.date) : null
@@ -899,6 +909,7 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 		budget: Math.round(budget * 100),
 		...(errorLimit === undefined ? {} : { errorLimit }),
 		...notifyOf(form),
+		...paced.pace,
 	})
 	return Option.isSome(definition)
 		? { definition: definition.value }
@@ -1022,7 +1033,17 @@ const TRIGGER_FIELDS = [
 	"whenField",
 ] as const
 const CONDITION_FIELDS = ["field", "op", "value"] as const
-const PLAIN_FIELDS = ["bot", "budget", "errorLimit", "tells", "tellsIn", "sample"] as const
+const PLAIN_FIELDS = [
+	"bot",
+	"budget",
+	"errorLimit",
+	"tells",
+	"tellsIn",
+	"atOnce",
+	"queueMost",
+	"whenBusy",
+	"sample",
+] as const
 
 /** One change a person makes to the form. */
 export const FormEdit = Schema.Union([

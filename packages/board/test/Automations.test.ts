@@ -4,16 +4,15 @@ import { Schema } from "effect"
 import {
 	AutomationGlance,
 	EVENT_TEXT_MOST,
-	NO_APPS,
 	standingOf,
 	TRIGGER_KEPT,
 	upTo,
-	WAITING_MOST,
 } from "../src/Automations.ts"
 import { FILTERED, filteredAt } from "../src/Automations.ts"
 import type { Definition, EventCondition, EventWhen, Trigger } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
+import { WAITING_MOST } from "../src/AutomationPace.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import { migrate } from "../src/Sql.ts"
@@ -253,7 +252,7 @@ describe("automations", () => {
 					null,
 					"Its trigger asks for colour, which isn't a field an issue has, so it never starts.",
 				],
-				["post", `A tool step calls a connected app: ${NO_APPS}`],
+				["post", "There is no connection kira here."],
 			],
 		)
 	})
@@ -718,7 +717,7 @@ describe("automations", () => {
 				outcome: "dropped",
 				why: "A slot no later than the last one taken.",
 			})
-			db.run("UPDATE automations SET run_in_flight = 'a1.1' WHERE id = 'a1'")
+			assert.isTrue(made.automations.startedHere("a1.1", 2003))
 			assert.deepStrictEqual(made.automations.admit("a1", slot(3000), 3001), { outcome: "skipped" })
 		})
 
