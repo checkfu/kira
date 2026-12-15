@@ -7,7 +7,9 @@ import {
 } from "@kira/board/MachineWords"
 import type { FolderEntry } from "@kira/board/MachineWords"
 import { Effect, Layer, Option, Schema } from "effect"
-import { Query, UiSchema } from "effect/ui"
+import { Query, UiHttpApi, UiSchema } from "effect/ui"
+import { CodeApi } from "@kira/wire/CodeApi"
+import { CodeClient } from "./CodeClient.ts"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
@@ -38,24 +40,13 @@ const savedAt = (kind: SavedKind, id: string): string =>
  * read. Not known yet, or not answered, is not offered; asked again now and then, so they appear by
  * themselves once the host is upgraded.
  */
-export class HostOffers extends Query.Service<HostOffers>()("kira/HostOffers", {
-	args: {},
-	success: Schema.Struct({ savedFiles: Schema.Boolean }),
-	error: Schema.String,
+export class HostOffers extends UiHttpApi.QueryService<HostOffers>()("kira/HostOffers", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "host",
+	endpoint: "offers",
 	staleTime: "5 minutes",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) => () =>
-				call(
-					http,
-					HttpClientRequest.get("/api/code/offers"),
-					Schema.Struct({ savedFiles: Schema.Boolean }),
-				),
-		),
-	)
-}
+}) {}
 
 /** One page of a folder of a session's saved files. */
 export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
@@ -629,7 +620,7 @@ export const FilesButton = Html.component({
 
 /** The reads the Files panel makes, wired once with the app's other Code services. */
 export const CodeFilesReads = Layer.mergeAll(
-	HostOffers.layer,
+	HostOffers.layer.pipe(Layer.provide(CodeClient.layer)),
 	FolderOf.layer,
 	FileOf.layer,
 	FoundIn.layer,

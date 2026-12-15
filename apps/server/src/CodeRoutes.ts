@@ -2,7 +2,6 @@ import type { Board } from "@kira/board/Board"
 import { CodePrompt, CodeTitle, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
@@ -27,15 +26,8 @@ import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
 import { noteOf } from "@kira/board/SentWith"
 import type { SentWith } from "@kira/board/SentWith"
-import {
-	CodeApi,
-	CodeFault,
-	CodeHostFailed,
-	CodeHostOlder,
-	CodeNotAllowed,
-	CodeNotFound,
-	CodeSignedOut,
-} from "@kira/wire/CodeApi"
+import { CodeApi } from "@kira/wire/CodeApi"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { pullFromHost } from "./PullFromHost.ts"
 import { makePullMerging } from "./PullMerging.ts"
 import { refusal } from "@kira/board/Refused"
@@ -398,57 +390,38 @@ export const makeCodeRoutes = (
 				: Effect.succeed(session)
 		})
 
-	/** The models the host can run, as the declared call answers them: every refusal is one the contract names. */
+	/** The calls `CodeApi` declares: each answers what the contract says, and refuses as it names. */
 	const modelsGroup = HttpApiBuilder.group(CodeApi, "models", (handlers) =>
-		handlers.handle("list", () =>
-			Effect.flatMap(HttpServerRequest, (request) =>
-				Effect.flatMap(caller, () => checkfu.models).pipe(
-					Effect.catchTags({
-						Answered: (refused) =>
-							refused.status === 401
-								? Effect.fail(new CodeSignedOut({ error: refused.message }))
-								: refused.status === 403
-									? Effect.fail(new CodeNotAllowed({ error: refused.message }))
-									: refused.status === 404
-										? Effect.fail(new CodeNotFound({ error: refused.message }))
-										: Effect.die(refused),
-						CheckfuError: (failed) => {
-							const { status, body } = passedOn(failed)
-							return status === 501
-								? Effect.fail(new CodeHostOlder(body))
-								: Effect.fail(new CodeHostFailed(body))
-						},
-					}),
-					// a fault of ours is logged with the call it was, and told as nothing more than that
-					Effect.catchDefect((defect) =>
-						Effect.logError("code: a request failed", Cause.die(defect)).pipe(
-							Effect.annotateLogs({
-								method: request.method,
-								path: new URL(request.url, "http://localhost").pathname,
-							}),
-							Effect.andThen(Effect.fail(new CodeFault({ error: "Code couldn't do that." }))),
+		handlers.handle("list", () => declared(Effect.flatMap(caller, () => checkfu.models))),
+	)
+	// what a project may pick, for members: ids and names, read from the host each time; what a
+	// page may offer: a screen the host's release can't fill is not shown, and is once it can
+	const hostGroup = HttpApiBuilder.group(CodeApi, "host", (handlers) =>
+		handlers
+			.handle("environments", () => declared(Effect.flatMap(caller, () => checkfu.environments)))
+			.handle("vaults", () => declared(Effect.flatMap(caller, () => checkfu.vaults)))
+			.handle("offers", () =>
+				declared(
+					Effect.flatMap(caller, () =>
+						Effect.map(checkfu.hasRoute("GET", SAVED_FILES), (savedFiles) => ({ savedFiles })),
+					),
+				),
+			),
+	)
+	const sessionGroup = HttpApiBuilder.group(CodeApi, "session", (handlers) =>
+		handlers
+			.handle("work", ({ params }) => Effect.andThen(unkeptAnswer, declared(workRead(params.id))))
+			.handle("review", ({ params }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(
+						Effect.flatMap(hostRunOf(params.id), (run) =>
+							reviewOffer(board, checkfu, params.id, run),
 						),
 					),
 				),
 			),
-		),
 	)
-	// what a page may offer: a screen the host's release can't fill is not shown, and is once it can
-	const offers: Answer = Effect.gen(function* () {
-		yield* caller
-		return HttpServerResponse.jsonUnsafe({
-			savedFiles: yield* checkfu.hasRoute("GET", SAVED_FILES),
-		})
-	})
-	// what a project may pick, for members: ids and names, read from the host each time
-	const environments: Answer = Effect.gen(function* () {
-		yield* caller
-		return HttpServerResponse.jsonUnsafe({ environments: yield* checkfu.environments })
-	})
-	const vaults: Answer = Effect.gen(function* () {
-		yield* caller
-		return HttpServerResponse.jsonUnsafe({ vaults: yield* checkfu.vaults })
-	})
 	const feed = (id: string): Answer =>
 		Effect.gen(function* () {
 			const session = yield* shown(id)
@@ -849,11 +822,11 @@ export const makeCodeRoutes = (
 	 * What a session's runs changed in its workspace, by its edit tool or its commands: each file
 	 * once, over the whole session, read from the host now and kept nowhere.
 	 */
-	const work = (id: string): Answer =>
+	const workRead = (id: string) =>
 		Effect.gen(function* () {
 			const run = yield* hostRunOf(id)
 			const diffs = run === null ? [] : yield* diffsOf(checkfu, run, yield* checkfu.runs(run))
-			return unkept(workOf(diffs))
+			return workOf(diffs)
 		})
 	/** The run of the caller's own session that has not ended: whose files they may put back. */
 	const filesRunOf = (id: string) =>
@@ -1167,12 +1140,9 @@ export const makeCodeRoutes = (
 	const SESSION = "/api/code/sessions/:id"
 	const routes = Layer.mergeAll(
 		HttpApiBuilder.layer(CodeApi).pipe(
-			Layer.provide(modelsGroup),
+			Layer.provide([modelsGroup, hostGroup, sessionGroup]),
 			Layer.provide(HttpServer.layerServices),
 		),
-		HttpRouter.add("GET", "/api/code/offers", answering(offers)),
-		HttpRouter.add("GET", "/api/code/environments", answering(environments)),
-		HttpRouter.add("GET", "/api/code/vaults", answering(vaults)),
 		HttpRouter.add("POST", `${SESSION}/uploads`, ofSession(upload)),
 		HttpRouter.add("GET", `${SESSION}/feed`, ofSession(feed)),
 		HttpRouter.add("POST", `${SESSION}/browser`, ofSession(browser)),
@@ -1187,16 +1157,6 @@ export const makeCodeRoutes = (
 		HttpRouter.add("DELETE", `${SESSION}/waiting/:waited`, ofWaiting(waitingRemove)),
 		HttpRouter.add("POST", `${SESSION}/waiting/:waited/send`, ofWaiting(waitingSend)),
 		HttpRouter.add("GET", `${SESSION}/asks`, ofSession(asks)),
-		HttpRouter.add("GET", `${SESSION}/work`, ofSession(work)),
-		HttpRouter.add(
-			"GET",
-			`${SESSION}/review`,
-			ofSession((id) =>
-				Effect.flatMap(hostRunOf(id), (run) =>
-					Effect.map(reviewOffer(board, checkfu, id, run), unkept),
-				),
-			),
-		),
 		HttpRouter.add("PUT", "/api/code/projects/:project/cloud", ofProject(cloud)),
 		HttpRouter.add(
 			"GET",

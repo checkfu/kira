@@ -17,16 +17,16 @@ import {
 	withOneOpening,
 } from "@kira/board/CodeFeed"
 import type { KiraNote } from "@kira/board/SentWith"
-import { ReviewOffer } from "@kira/board/CodeReviews"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
-import { FilePatch, MachineTool, SessionWork } from "@kira/board/MachineWords"
-import { CodeApi } from "@kira/wire/CodeApi"
+import { FilePatch, MachineTool } from "@kira/board/MachineWords"
+import { CodeApi, HostThing } from "@kira/wire/CodeApi"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
-import { CodeClient } from "./CodeClient.ts"
+import { askedWords, CodeClient } from "./CodeClient.ts"
+import { HttpApiClientError } from "effect/http-api"
 import { WhileRunning } from "./EnterKept.ts"
 import { CodeStarted, titleOf } from "./Code.ts"
 import {
@@ -61,9 +61,7 @@ export class CodeModels extends UiHttpApi.QueryService<CodeModels>()("kira/CodeM
 	staleTime: "5 minutes",
 }) {}
 
-/** Something of the host's a project may pick: its id and its name, nothing of what it holds. */
-const HostThing = Schema.Struct({ id: Schema.String, name: Schema.String })
-export type HostThing = typeof HostThing.Type
+export type { HostThing } from "@kira/wire/CodeApi"
 
 /** The host's environments and vaults, as a project picks them. None where no host is set up. */
 export class CodeHostSettings extends Query.Service<CodeHostSettings>()("kira/CodeHostSettings", {
@@ -77,26 +75,11 @@ export class CodeHostSettings extends Query.Service<CodeHostSettings>()("kira/Co
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) => () =>
-				Effect.all({
-					environments: Effect.map(
-						call(
-							http,
-							HttpClientRequest.get("/api/code/environments"),
-							Schema.Struct({ environments: Schema.Array(HostThing) }),
-						),
-						({ environments }) => environments,
-					),
-					vaults: Effect.map(
-						call(
-							http,
-							HttpClientRequest.get("/api/code/vaults"),
-							Schema.Struct({ vaults: Schema.Array(HostThing) }),
-						),
-						({ vaults }) => vaults,
-					),
-				}),
+			Effect.service(CodeClient),
+			(client) => () =>
+				HttpApiClientError.wrap(
+					Effect.all({ environments: client.host.environments(), vaults: client.host.vaults() }),
+				).pipe(Effect.mapError(askedWords)),
 		),
 	)
 }
@@ -885,40 +868,27 @@ export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
  * as the host saved it when each turn ended. `rests` moves on when a turn ended, so it is read
  * again then: how many times its feed has seen it rest, or when the session last changed.
  */
-export class HostWork extends Query.Service<HostWork>()("kira/HostWork", {
+export class HostWork extends UiHttpApi.QueryService<HostWork>()("kira/HostWork", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "session",
+	endpoint: "work",
 	args: { id: Schema.String, rests: Schema.Int },
-	success: SessionWork,
-	/** the server's words for why not */
-	error: Schema.String,
+	request: ({ id }) => ({ params: { id } }),
 	// a session's saved workspace changes only when a turn ends, and that is a new read
 	staleTime: "1 minute",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(http, HttpClientRequest.get(`/api/code/sessions/${id}/work`), SessionWork),
-		),
-	)
-}
+}) {}
 
 /** Whether what a session on the agents' host changed can be reviewed now; `rests` as HostWork's. */
-export class HostReview extends Query.Service<HostReview>()("kira/HostReview", {
+export class HostReview extends UiHttpApi.QueryService<HostReview>()("kira/HostReview", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "session",
+	endpoint: "review",
 	args: { id: Schema.String, rests: Schema.Int },
-	success: ReviewOffer,
-	error: Schema.String,
+	request: ({ id }) => ({ params: { id } }),
 	staleTime: "1 minute",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(http, HttpClientRequest.get(`/api/code/sessions/${id}/review`), ReviewOffer),
-		),
-	)
-}
+}) {}
 
 /** One file's change, from the agents' host or from the session's own machine. */
 const readPatch = (
@@ -1001,8 +971,8 @@ export const CodeCommands = Layer.mergeAll(
 	AnswerCodeQuestion.layer,
 	AnswerCodePlan.layer,
 	ReadPatch.layer,
-	HostWork.layer,
-	HostReview.layer,
+	HostWork.layer.pipe(Layer.provide(CodeClient.layer)),
+	HostReview.layer.pipe(Layer.provide(CodeClient.layer)),
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	ForkOffered.layer,

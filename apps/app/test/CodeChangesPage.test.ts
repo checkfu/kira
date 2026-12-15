@@ -1,4 +1,5 @@
 import { OLDER_HOST } from "@kira/board/MachineWords"
+import { CodeHostOlder } from "@kira/wire/CodeApi"
 import { person } from "@kira/board/Values"
 import type { ReviewOffer } from "@kira/board/CodeReviews"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
@@ -174,7 +175,9 @@ describe("a session's changes on a page of their own", () => {
 
 	it("says why its changes can't be read, and never that there are none", async () => {
 		const { layers } = page({ files: [], more: 0 }, shownText)
-		const older = HostWork.toLayer(Effect.succeed(() => Effect.fail(OLDER_HOST)))
+		const older = HostWork.toLayer(
+			Effect.succeed(() => Effect.fail(new CodeHostOlder({ error: OLDER_HOST }))),
+		)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
 			yield* play.expect(Locator.text(OLDER_HOST)).toExist()

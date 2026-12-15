@@ -1,4 +1,6 @@
-import { Schema, SchemaTransformation } from "effect"
+import { Effect, Schema, SchemaTransformation } from "effect"
+import { ReviewOffer } from "@kira/board/CodeReviews"
+import { SessionWork } from "@kira/board/MachineWords"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
 /**
@@ -24,6 +26,11 @@ export class CodeNotFound extends Schema.TaggedError<
 	CodeNotFound,
 	{ readonly brand: unique symbol }
 >()("CodeNotFound", said, { httpApiStatus: 404 }) {}
+/** It does not fit how things stand: the session is on a machine, which says what it changed itself. */
+export class CodeConflict extends Schema.TaggedError<
+	CodeConflict,
+	{ readonly brand: unique symbol }
+>()("CodeConflict", said, { httpApiStatus: 409 }) {}
 /** The agent service is of a release from before what was asked. */
 export class CodeHostOlder extends Schema.TaggedError<
 	CodeHostOlder,
@@ -47,14 +54,19 @@ export const CodeRefused = [
 	CodeSignedOut,
 	CodeNotAllowed,
 	CodeNotFound,
+	CodeConflict,
 	CodeHostOlder,
 	CodeHostFailed,
 	CodeFault,
 ] as const
 export type CodeRefused = InstanceType<(typeof CodeRefused)[number]>
 
+/** A list as an answer carries it: a Kira built before the list says nothing, and none is listed. */
+const listOf = <S extends Schema.Top>(item: S) =>
+	Schema.Array(item).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
+
 /** The models the agent service can run: sent as `{ models }`, as they have always been, and read as the list. */
-export const ModelsListed = Schema.Struct({ models: Schema.Array(Schema.String) }).pipe(
+export const ModelsListed = Schema.Struct({ models: listOf(Schema.String) }).pipe(
 	Schema.decodeTo(
 		Schema.Array(Schema.String),
 		SchemaTransformation.transform({
@@ -64,6 +76,39 @@ export const ModelsListed = Schema.Struct({ models: Schema.Array(Schema.String) 
 	),
 )
 
+/** Something of the host's a project may pick: its id and its name, nothing of what it holds. */
+export const HostThing = Schema.Struct({ id: Schema.String, name: Schema.String })
+export type HostThing = typeof HostThing.Type
+
+/** The host's environments, sent as `{ environments }` and read as the list. */
+export const EnvironmentsListed = Schema.Struct({ environments: listOf(HostThing) }).pipe(
+	Schema.decodeTo(
+		Schema.Array(HostThing),
+		SchemaTransformation.transform({
+			decode: ({ environments }) => environments,
+			encode: (environments: ReadonlyArray<HostThing>) => ({ environments }),
+		}),
+	),
+)
+/** The host's vaults, sent as `{ vaults }` and read as the list. */
+export const VaultsListed = Schema.Struct({ vaults: listOf(HostThing) }).pipe(
+	Schema.decodeTo(
+		Schema.Array(HostThing),
+		SchemaTransformation.transform({
+			decode: ({ vaults }) => vaults,
+			encode: (vaults: ReadonlyArray<HostThing>) => ({ vaults }),
+		}),
+	),
+)
+
+/** What the agents' host can answer, as its release says. Not said by a Kira built before it: none offered. */
+export const HostOffered = Schema.Struct({
+	savedFiles: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
+
+/** What a session's id looks like: one that does not is not Code's path. */
+export const CodeSessionId = Schema.String.check(Schema.isPattern(/^code_[0-9a-z_]{1,190}$/u))
+
 const CodeModelsGroup = HttpApiGroup.make("models").add(
 	/** The models the host can run here; the first is the default. */
 	HttpApiEndpoint.get("list", "/api/code/models", {
@@ -72,5 +117,40 @@ const CodeModelsGroup = HttpApiGroup.make("models").add(
 	}),
 )
 
+const CodeHostGroup = HttpApiGroup.make("host").add(
+	/** What a project may pick, for members: ids and names, read from the host each time. */
+	HttpApiEndpoint.get("environments", "/api/code/environments", {
+		success: EnvironmentsListed,
+		error: CodeRefused,
+	}),
+	HttpApiEndpoint.get("vaults", "/api/code/vaults", {
+		success: VaultsListed,
+		error: CodeRefused,
+	}),
+	/** What a page may offer: a screen the host's release can't fill is not shown, and is once it can. */
+	HttpApiEndpoint.get("offers", "/api/code/offers", {
+		success: HostOffered,
+		error: CodeRefused,
+	}),
+)
+
+const CodeSessionGroup = HttpApiGroup.make("session").add(
+	/** What a session on the agents' host changed in its workspace: each file once, read from the host now, kept nowhere. */
+	HttpApiEndpoint.get("work", "/api/code/sessions/:id/work", {
+		params: { id: CodeSessionId },
+		success: SessionWork,
+		error: CodeRefused,
+	}),
+	/** Whether what a session on the agents' host changed can be reviewed now. */
+	HttpApiEndpoint.get("review", "/api/code/sessions/:id/review", {
+		params: { id: CodeSessionId },
+		success: ReviewOffer,
+		error: CodeRefused,
+	}),
+)
+
 /** Everything the app asks Kira's server about Code that is declared here so far. */
-export class CodeApi extends HttpApi.make("kira-code").add(CodeModelsGroup) {}
+export class CodeApi extends HttpApi.make("kira-code")
+	.add(CodeModelsGroup)
+	.add(CodeHostGroup)
+	.add(CodeSessionGroup) {}

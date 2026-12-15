@@ -92,7 +92,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		filePickerLayer({}),
 		// the models the agents' host can run; asked of the server, which answers none where no host is set up
 		CodeModels.layer.pipe(Layer.provide(CodeClient.layer)),
-		CodeHostSettings.layer,
+		CodeHostSettings.layer.pipe(Layer.provide(CodeClient.layer)),
 		CodeAsks.layer,
 		// what was written while an agent worked, kept until it is read: listed, taken back, sent again
 		WaitingLayers,
