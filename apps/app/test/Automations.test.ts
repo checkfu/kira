@@ -1026,6 +1026,28 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-332: no one can type an automation's id: the step picks one by name
+	it("runs another automation picked by name, not typed by id", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* pickStep(page, "Flow", "Run another automation")
+			yield* inStep(
+				page,
+				"Run automation",
+				Effect.gen(function* () {
+					yield* page.expect(HtmlLocator.role("button", { name: "Pick an automation" })).toExist()
+					yield* page
+						.expect(HtmlLocator.role("textbox", { name: "The automation it runs" }))
+						.toBeAbsent()
+				}),
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("makes nothing for a draft that can't be written, nor for one left", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

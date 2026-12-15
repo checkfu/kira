@@ -39,6 +39,7 @@ import {
 import { triggerFrom } from "./AutomateLink.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
+import { AutomationsOf } from "./kira/Automations.ts"
 import { actorsOf, peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { PlainWordsDraft, UNTITLED } from "./PlainWordsDraft.ts"
 import { recipeDefinition, recipeOf } from "./AutomationRecipes.ts"
@@ -229,6 +230,8 @@ export const AutomationNewPage = Html.component({
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// a trigger may be in one project, said and picked by its name
 		projects: { query: Projects, args: () => ({}) },
+		// a "Run another automation" step picks one by its name
+		automations: { query: AutomationsOf, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({
@@ -541,6 +544,7 @@ export const AutomationNewPage = Html.component({
 									form: shown,
 									names,
 									projects: projectsOf(h.queries.projects),
+									automations: AsyncResult.getOrElse(h.queries.automations, () => []),
 									people: queuePeople(h.queries.people, h.queries.bots),
 									bots: choices,
 									channels: openChannels(

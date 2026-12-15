@@ -45,6 +45,8 @@ import { inserted, sampleFields } from "./AutomationSample.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
+import { AutomationPick, heldProblem } from "./AutomationPick.ts"
+import type { Pickable } from "./AutomationPick.ts"
 import { branchesHeld, locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
 import { chatPicked } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
@@ -177,6 +179,8 @@ export interface BuilderOptions<M> {
 	readonly readingBots?: boolean
 	/** the channels everyone reads, to tell how a run ends in */
 	readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	/** the workspace's automations but this one: a "Run another automation" step picks from the ones that are on */
+	readonly automations: ReadonlyArray<Pickable>
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
@@ -1104,14 +1108,22 @@ const stepFields = <M>(
 				.children(
 					"Each branch starts together and does its own steps; the run goes on after this step when every branch is over. A branch can't use a step another path uses.",
 				)
-		case "sub":
-			return h.label.attrs(sx(kit.label)).children(
-				"The automation it runs",
-				Input(h)
-					.attrs({ spellcheck: "false" })
-					.value(step.automation ?? "")
-					.on("input", ({ value }) => set("automation", value)),
-			)
+		case "sub": {
+			const held = step.automation ?? ""
+			const problem = heldProblem(held, options_.automations)
+			return [
+				h.div.attrs(sx(kit.label)).children(
+					h.span.children("The automation it runs"),
+					AutomationPick(h, {
+						key: `sub-${step.id}`,
+						held,
+						automations: options_.automations,
+						picked: (id) => set("automation", id),
+					}),
+				),
+				problem !== null && h.p.attrs(sx(styles.note)).children(problem),
+			]
+		}
 	}
 }
 
