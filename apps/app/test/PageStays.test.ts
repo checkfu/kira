@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ReloadPage, staying } from "../src/PageStays.ts"
+import { Reloading, staying } from "../src/PageStays.ts"
 
 // A fault in a page's own code takes down all it drew: what stands in its place then.
 
@@ -41,7 +41,8 @@ const Frame = Html.component({
 describe("a page a fault stopped", () => {
 	it("leaves a notice with Reload in its place, beside the rest of the app", async () => {
 		let reloads = 0
-		const reloading = ReloadPage.toLayer(() =>
+		const reloading = Layer.succeed(
+			Reloading,
 			Effect.sync(() => {
 				reloads += 1
 			}),

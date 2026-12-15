@@ -1,8 +1,9 @@
 import { Backup } from "@kira/board/Backup"
 import { Api } from "@kira/board/Api"
+import { AppCommand } from "../AppCommand.ts"
 import { saveFile } from "../Download.ts"
 import { DateTime, Effect, Schema } from "effect"
-import { Command, Query, UiRpc } from "effect/ui"
+import { Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
 	withClient,
@@ -58,7 +59,7 @@ export class Whoami extends UiRpc.QueryService<Whoami>()("kira/Whoami", {
  * the welcome as soon as the board reads them as a member, with no reload of the page between
  * (Welcome.ts reads the rest of what the screens hold again).
  */
-export class JoinWorkspace extends Command.Service<JoinWorkspace>()("kira/JoinWorkspace", {
+export class JoinWorkspace extends AppCommand.Service<JoinWorkspace>()("kira/JoinWorkspace", {
 	args: { name: Schema.String, prefix: Schema.optional(Schema.String) },
 	success: Settled,
 	invalidates: () => [Whoami, GetMe],
@@ -78,7 +79,7 @@ export class JoinWorkspace extends Command.Service<JoinWorkspace>()("kira/JoinWo
  * Puts a backup file into a workspace that holds nothing yet, then opens it
  * afresh. Refused once anything is here, so it is offered before joining.
  */
-export class RestoreBackup extends Command.Service<RestoreBackup>()("kira/RestoreBackup", {
+export class RestoreBackup extends AppCommand.Service<RestoreBackup>()("kira/RestoreBackup", {
 	args: { file: Schema.instanceOf(File) },
 	success: Settled,
 }) {
@@ -110,7 +111,7 @@ export class RestoreBackup extends Command.Service<RestoreBackup>()("kira/Restor
 }
 
 /** Everything the workspace holds, saved as a JSON file. Only a person may take it. */
-export class DownloadBackup extends Command.Service<DownloadBackup>()("kira/DownloadBackup", {
+export class DownloadBackup extends AppCommand.Service<DownloadBackup>()("kira/DownloadBackup", {
 	args: {},
 	success: Settled,
 }) {
@@ -220,7 +221,7 @@ export class WithdrawInvite extends UiRpc.CommandService<WithdrawInvite>()("kira
  * Removes a member: their bots disconnect, their issues are unassigned, their projects left without a
  * lead, and the automations that run as them turn off, offered to `automationsTo`.
  */
-export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePerson", {
+export class RemovePerson extends AppCommand.Service<RemovePerson>()("kira/RemovePerson", {
 	args: { email: Schema.String, automationsTo: Schema.optional(Schema.String) },
 	success: Schema.Void,
 	error: Failure,

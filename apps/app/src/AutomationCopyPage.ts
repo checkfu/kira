@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
+import { drawn } from "./Drawn.ts"
 import { AutomationNewPage } from "./AutomationNewPage.ts"
 import { AutomationOf } from "./Kira.ts"
 
@@ -20,7 +21,7 @@ export const AutomationCopyPage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => {
+	view: drawn((h) => {
 		if (AsyncResult.isFailure(h.queries.detail)) {
 			return AutomationNewPage(h, { key: "page", props: {} })
 		}
@@ -43,5 +44,5 @@ export const AutomationCopyPage = Html.component({
 							},
 						},
 		})
-	},
+	}),
 })

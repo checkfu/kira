@@ -1,6 +1,7 @@
 import { RunOn } from "@kira/board/AutomationHere"
 import { Context, Effect, Queue, Schema, Stream } from "effect"
-import { Command, Subscription } from "effect/ui"
+import { Subscription } from "effect/ui"
+import { AppCommand } from "./AppCommand.ts"
 import type { AppRoute } from "./routes.ts"
 
 // "Run automation…" in a record's menu, and in Search on a record's page, opens one dialog the
@@ -38,7 +39,7 @@ export const AutomationsOnAsks: Context.Reference<AutomationsOnAsksShape> =
 	Context.Reference<AutomationsOnAsksShape>("kira/AutomationsOnAsks", { defaultValue: makeAsks })
 
 /** Ask for a record's automations to be shown. */
-export const AskAutomationsOn = Command.make(
+export const AskAutomationsOn = AppCommand.make(
 	"AskAutomationsOn",
 	{ args: { of: OnRecord } },
 	({ of }) =>

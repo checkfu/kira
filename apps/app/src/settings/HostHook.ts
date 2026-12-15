@@ -5,6 +5,7 @@ import { Command, Query, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { call } from "../CodeRun.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -30,13 +31,16 @@ export class HostHookOf extends Query.Service<HostHookOf>()("kira/HostHookOf", {
 }
 
 /** Registers the webhook at the door's address: the person's press. */
-export class RegisterHostHook extends Command.Service<RegisterHostHook>()("kira/RegisterHostHook", {
-	args: { door: Schema.String },
-	success: Schema.Void,
-	/** the server's words for why not */
-	error: Schema.String,
-	invalidates: () => [HostHookOf.entry({})],
-}) {
+export class RegisterHostHook extends AppCommand.Service<RegisterHostHook>()(
+	"kira/RegisterHostHook",
+	{
+		args: { door: Schema.String },
+		success: Schema.Void,
+		/** the server's words for why not */
+		error: Schema.String,
+		invalidates: () => [HostHookOf.entry({})],
+	},
+) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
@@ -54,7 +58,7 @@ export class RegisterHostHook extends Command.Service<RegisterHostHook>()("kira/
 }
 
 /** Takes the webhook away: Kira asks on the timer again. */
-export class ForgetHostHook extends Command.Service<ForgetHostHook>()("kira/ForgetHostHook", {
+export class ForgetHostHook extends AppCommand.Service<ForgetHostHook>()("kira/ForgetHostHook", {
 	args: {},
 	success: Schema.Void,
 	error: Schema.String,

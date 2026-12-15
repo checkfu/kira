@@ -1,6 +1,7 @@
 import { CANVAS_OPS, HTML_LIMIT } from "@kira/board/Designs"
 import { Effect, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 
 // A paste of layers copied in another design app. They are a binary archive in a comment of the
 // HTML on the clipboard, and what reads it is loaded only then (LayersPaste.ts).
@@ -59,7 +60,7 @@ export const OnPage = Schema.Struct({
 	middle: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 })
 
-export const ReadLayers = Command.make(
+export const ReadLayers = AppCommand.make(
 	"design/ReadLayers",
 	{ args: { html: Schema.String, page: Schema.NullOr(OnPage) } },
 	({ html, page }) =>

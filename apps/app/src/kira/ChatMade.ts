@@ -1,6 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { Failure, held, KiraClient, refreshed, together, withClient } from "./Client.ts"
 import { DocGet, Docs } from "./Docs.ts"
 import { IssueCounts, IssueGet, Issues, ProjectGet, Projects } from "./Issues.ts"
@@ -19,7 +20,7 @@ export class BotChatMadeOf extends UiRpc.QueryService<BotChatMadeOf>()("kira/Bot
  * Puts back lines of history one after another, in the order given: the newest first, as each was
  * written over the one before it. One refused stops there, and what went back stays back.
  */
-export class UndoMade extends Command.Service<UndoMade>()("kira/UndoMade", {
+export class UndoMade extends AppCommand.Service<UndoMade>()("kira/UndoMade", {
 	args: { seqs: Schema.Array(Schema.Int) },
 	success: Schema.Void,
 	error: Failure,

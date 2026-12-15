@@ -1,8 +1,8 @@
 import { SecureRandom } from "effect/crypto"
-import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { withAttached } from "./bots/Chat.ts"
 import { call } from "./CodeRun.ts"
 
@@ -44,7 +44,7 @@ const give = (http: HttpClient.HttpClient, session: string, file: globalThis.Fil
  * with the id to start it with, its first words (with where each file that went is) and each file
  * that did not. Pictures go as files too: a first message to the host is words alone.
  */
-export class HoldForNewSession extends Command.Service<HoldForNewSession>()(
+export class HoldForNewSession extends AppCommand.Service<HoldForNewSession>()(
 	"kira/HoldForNewSession",
 	{
 		args: { text: Schema.String, files: Schema.Array(Schema.instanceOf(globalThis.File)) },

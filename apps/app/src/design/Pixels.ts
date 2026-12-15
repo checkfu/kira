@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
 import type { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 
@@ -90,7 +90,7 @@ export const readPixelsOff = Effect.sync((): ReadonlyArray<PixelChoice> => {
 })
 
 /** Keeps a choice for every design opened in this browser. */
-export const KeepPixels = Command.make(
+export const KeepPixels = AppCommand.make(
 	"design/KeepPixels",
 	{ args: { choice: PixelChoice, on: Schema.Boolean } },
 	({ choice, on }) =>

@@ -5,7 +5,8 @@ import { RunsIn } from "@kira/board/ConversationRuns"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
 import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { hookAddress } from "./Automations.ts"
 import { Failure, KiraClient, together, held, refreshed, withClient } from "./Client.ts"
 import { BotNames, Bots } from "./Workspace.ts"
@@ -78,7 +79,7 @@ export class BotChatHandoffs extends UiRpc.QueryService<BotChatHandoffs>()("kira
 }) {}
 
 /** Makes a bot of the caller's: its id made here, the host told by the server. */
-export class MakeHostedBot extends Command.Service<MakeHostedBot>()("kira/MakeHostedBot", {
+export class MakeHostedBot extends AppCommand.Service<MakeHostedBot>()("kira/MakeHostedBot", {
 	args: {
 		name: Schema.String,
 		emoji: Schema.String,
@@ -115,7 +116,7 @@ export class BotTemplates extends UiRpc.QueryService<BotTemplates>()("kira/BotTe
  * model, then its tasks (in the caller's time zone) and its watches. Nothing else of the
  * template comes with it.
  */
-export class CopyBotTemplate extends Command.Service<CopyBotTemplate>()("kira/CopyBotTemplate", {
+export class CopyBotTemplate extends AppCommand.Service<CopyBotTemplate>()("kira/CopyBotTemplate", {
 	args: { template: BotTemplateWhole },
 	success: HostedBotCopied,
 	error: Failure,
@@ -193,7 +194,7 @@ export class RetryHostedBot extends UiRpc.CommandService<RetryHostedBot>()("kira
 }) {}
 
 /** Starts a chat with a bot: its id made here, its run started by the server. */
-export class StartBotChat extends Command.Service<StartBotChat>()("kira/StartBotChat", {
+export class StartBotChat extends AppCommand.Service<StartBotChat>()("kira/StartBotChat", {
 	/** `id` when the chat's id is already made: files were sent ahead of it under that id */
 	args: {
 		bot: Schema.String,
@@ -228,7 +229,7 @@ export class StartBotChat extends Command.Service<StartBotChat>()("kira/StartBot
 }
 
 /** Renames one of the caller's chats with a bot, or puts it away or back: put away, it leaves their lists. */
-export class EditBotChat extends Command.Service<EditBotChat>()("kira/EditBotChat", {
+export class EditBotChat extends AppCommand.Service<EditBotChat>()("kira/EditBotChat", {
 	args: { id: Schema.String, field: BotChatField, was: Value, to: Value },
 	success: BotChat,
 	error: Failure,
@@ -284,7 +285,7 @@ export class BotTasks extends UiRpc.QueryService<BotTasks>()("kira/BotTasks", {
 }) {}
 
 /** Sets one of the caller's bots a task: its id made here. */
-export class AddBotTask extends Command.Service<AddBotTask>()("kira/AddBotTask", {
+export class AddBotTask extends AppCommand.Service<AddBotTask>()("kira/AddBotTask", {
 	args: {
 		bot: Schema.String,
 		prompt: Schema.String,
@@ -355,7 +356,7 @@ export class BotWatches extends UiRpc.QueryService<BotWatches>()("kira/BotWatche
 }) {}
 
 /** Sets one of the caller's bots to start a chat when a message says a phrase: its id made here. */
-export class AddBotWatch extends Command.Service<AddBotWatch>()("kira/AddBotWatch", {
+export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotWatch", {
 	args: {
 		bot: Schema.String,
 		prompt: Schema.String,
@@ -405,12 +406,15 @@ export class PauseBotWatch extends UiRpc.CommandService<PauseBotWatch>()("kira/P
  * Makes the address of a webhook watch anew, and answers it whole, to be shown once: on the public
  * door where the app knows it (`door`), else the app's own.
  */
-export class MakeWatchAddress extends Command.Service<MakeWatchAddress>()("kira/MakeWatchAddress", {
-	args: { id: Schema.String, door: Schema.NullOr(Schema.String) },
-	success: Schema.String,
-	error: Failure,
-	invalidates: () => [BotWatches],
-}) {
+export class MakeWatchAddress extends AppCommand.Service<MakeWatchAddress>()(
+	"kira/MakeWatchAddress",
+	{
+		args: { id: Schema.String, door: Schema.NullOr(Schema.String) },
+		success: Schema.String,
+		error: Failure,
+		invalidates: () => [BotWatches],
+	},
+) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>

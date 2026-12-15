@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Command, Mount } from "effect/ui"
+import { Mount } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { Kept } from "../Kept.ts"
 import type { KeptValue } from "../Kept.ts"
 
@@ -22,7 +23,7 @@ export const ReadDetailsOpen = Mount.make("DocDetailsOpen.Read", {}, () =>
 )
 
 /** Keeps the choice for this person's next docs. */
-export class KeepDetailsOpen extends Command.Service<KeepDetailsOpen>()("doc/KeepDetailsOpen", {
+export class KeepDetailsOpen extends AppCommand.Service<KeepDetailsOpen>()("doc/KeepDetailsOpen", {
 	args: { open: Schema.Boolean },
 }) {
 	static readonly layer = this.toLayer(

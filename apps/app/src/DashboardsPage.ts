@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { drawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Dashboard } from "@kira/board/Dashboards"
 import { Effect, Schema } from "effect"
@@ -113,7 +114,7 @@ export const DashboardsPage = Html.component({
 						),
 		}),
 	head: () => [Head.title("Views")],
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const failed = readFailed(h.queries.dashboards)
 		const views = viewsOf(h.queries.views)
 		const pills = PillRow(h, {
@@ -199,5 +200,5 @@ export const DashboardsPage = Html.component({
 						}),
 					),
 		)
-	},
+	}),
 })

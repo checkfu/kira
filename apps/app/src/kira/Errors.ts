@@ -2,7 +2,8 @@ import { Api } from "@kira/board/Api"
 import { ErrorGroup, ErrorState } from "@kira/board/Errors"
 import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Errors from the team's own Workers, as the screens read and change them: the groups in a state,
@@ -33,7 +34,7 @@ export class DeploysOf extends UiRpc.QueryService<DeploysOf>()("kira/Deploys", {
 }) {}
 
 /** Resolves, ignores or opens a group again: a line of its history. */
-export class SetErrorState extends Command.Service<SetErrorState>()("kira/SetErrorState", {
+export class SetErrorState extends AppCommand.Service<SetErrorState>()("kira/SetErrorState", {
 	args: { id: Id, was: ErrorState, to: ErrorState },
 	success: ErrorGroup,
 	error: Failure,
@@ -49,7 +50,7 @@ export class SetErrorState extends Command.Service<SetErrorState>()("kira/SetErr
 }
 
 /** Assigns a group to a member, or to no one. */
-export class AssignError extends Command.Service<AssignError>()("kira/AssignError", {
+export class AssignError extends AppCommand.Service<AssignError>()("kira/AssignError", {
 	args: { id: Id, was: Schema.NullOr(Schema.String), to: Schema.NullOr(Schema.String) },
 	success: Schema.Void,
 	error: Failure,

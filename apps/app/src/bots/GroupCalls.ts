@@ -3,7 +3,8 @@ import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Query } from "effect/ui"
+import { Query } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { call } from "../CodeRun.ts"
 
 // What a group's page reads and sends (Groups.ts), in a file of its own: the app provides these
@@ -48,7 +49,7 @@ export class GroupOf extends Query.Service<GroupOf>()("kira/GroupOf", {
 }
 
 /** Makes a group of the person's own bots. */
-export class MakeGroup extends Command.Service<MakeGroup>()("kira/MakeGroup", {
+export class MakeGroup extends AppCommand.Service<MakeGroup>()("kira/MakeGroup", {
 	args: { title: Schema.String, bots: Schema.Array(Schema.String), lead: Schema.String },
 	success: Schema.String,
 	error: Schema.String,
@@ -84,7 +85,7 @@ export class MakeGroup extends Command.Service<MakeGroup>()("kira/MakeGroup", {
 }
 
 /** Writes to the group: to the bot chosen, or the one the words name, or the lead. */
-export class SayToGroup extends Command.Service<SayToGroup>()("kira/SayToGroup", {
+export class SayToGroup extends AppCommand.Service<SayToGroup>()("kira/SayToGroup", {
 	args: { id: Schema.String, text: Schema.String, to: Schema.NullOr(Schema.String) },
 	success: Schema.Void,
 	error: Schema.String,
@@ -107,7 +108,7 @@ export class SayToGroup extends Command.Service<SayToGroup>()("kira/SayToGroup",
 }
 
 /** Says yes or no to a bot's suggestion that another answers next. */
-export class AnswerPass extends Command.Service<AnswerPass>()("kira/AnswerPass", {
+export class AnswerPass extends AppCommand.Service<AnswerPass>()("kira/AnswerPass", {
 	args: { id: Schema.String, seq: Schema.Int, yes: Schema.Boolean },
 	success: Schema.Void,
 	error: Schema.String,
@@ -128,7 +129,7 @@ export class AnswerPass extends Command.Service<AnswerPass>()("kira/AnswerPass",
 }
 
 /** Puts a group away. */
-export class PutAwayGroup extends Command.Service<PutAwayGroup>()("kira/PutAwayGroup", {
+export class PutAwayGroup extends AppCommand.Service<PutAwayGroup>()("kira/PutAwayGroup", {
 	args: { id: Schema.String },
 	success: Schema.Void,
 	error: Schema.String,

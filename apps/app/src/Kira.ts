@@ -1,6 +1,6 @@
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Command } from "effect/ui"
+import { AppCommand } from "./AppCommand.ts"
 import { together } from "./kira/Client.ts"
 import type { KiraClient } from "./kira/Client.ts"
 import { WorkspaceData } from "./kira/Workspace.ts"
@@ -471,7 +471,7 @@ const everything = together(
  * the open records, threads and stars. Run when the pulse says
  * someone changed something, and on Try again after a read failed.
  */
-export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll", {
+export class RefreshAll extends AppCommand.Service<RefreshAll>()("kira/RefreshAll", {
 	args: {},
 	success: Schema.Void,
 }) {

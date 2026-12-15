@@ -2,7 +2,8 @@ import { Api } from "@kira/board/Api"
 import { Id } from "@kira/board/Values"
 import { Shape, WhiteboardChange, WhiteboardRead } from "@kira/board/Whiteboards"
 import { Effect, Schema } from "effect"
-import { Command, Query, UiRpc } from "effect/ui"
+import { Query, UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // A whiteboard's shapes. The whiteboard itself is a doc of kind "whiteboard": it is listed,
@@ -71,12 +72,15 @@ export class Whiteboard extends Query.Service<Whiteboard>()("kira/Whiteboard", {
  * here, so sent again it is applied once. Answers the count of the whiteboard's steps after;
  * the whiteboard is read again.
  */
-export class ChangeWhiteboard extends Command.Service<ChangeWhiteboard>()("kira/ChangeWhiteboard", {
-	args: { id: Id, changes: Schema.Array(WhiteboardChange) },
-	success: Schema.Struct({ mark: Schema.Int }),
-	error: Failure,
-	invalidates: ({ id }) => [Whiteboard.entry({ id })],
-}) {
+export class ChangeWhiteboard extends AppCommand.Service<ChangeWhiteboard>()(
+	"kira/ChangeWhiteboard",
+	{
+		args: { id: Id, changes: Schema.Array(WhiteboardChange) },
+		success: Schema.Struct({ mark: Schema.Int }),
+		error: Failure,
+		invalidates: ({ id }) => [Whiteboard.entry({ id })],
+	},
+) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
@@ -90,10 +94,13 @@ export class ChangeWhiteboard extends Command.Service<ChangeWhiteboard>()("kira/
  * Reads a whiteboard again, now: for a page nudged because someone else changed it, so their
  * shapes show without waiting for the pulse's paced reading of everything.
  */
-export class RereadWhiteboard extends Command.Service<RereadWhiteboard>()("kira/RereadWhiteboard", {
-	args: { id: Id },
-	success: Schema.Void,
-}) {
+export class RereadWhiteboard extends AppCommand.Service<RereadWhiteboard>()(
+	"kira/RereadWhiteboard",
+	{
+		args: { id: Id },
+		success: Schema.Void,
+	},
+) {
 	static readonly layer = this.toLayer(Effect.succeed((args) => Whiteboard.invalidate(args)))
 }
 

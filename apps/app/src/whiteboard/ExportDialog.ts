@@ -1,7 +1,8 @@
 import { Effect, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { AppCommand } from "../AppCommand.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { svgDataUrl } from "../ui/uicontext/components/canvas/Export.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -30,7 +31,7 @@ const ExportEvents = UiSchema.TaggedEnum({
 	Picked: { to: Schema.Literals(["png", "svg", "clipboard"]), ...Snapshot },
 })
 
-const Draw = Command.make(
+const Draw = AppCommand.make(
 	"whiteboard/DrawExport",
 	{ args: { svg: Schema.String }, mode: "switch" },
 	({ svg }) =>

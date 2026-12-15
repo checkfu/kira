@@ -1,7 +1,7 @@
 import { FontSource } from "@kira/board/FontFile"
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
 import { HttpClient } from "effect/http"
+import { AppCommand } from "../AppCommand.ts"
 import { PictureCopied } from "./CopyFailed.ts"
 import { Format, MIME } from "../design/ExportSettings.ts"
 
@@ -40,7 +40,7 @@ export type ExportFile = typeof ExportFile.Type
  * fonts they name are read here first, since no file fetches anything. One file is saved as it
  * is, several in one zip called `name`. Answers whether they were saved: all, or none.
  */
-export class ExportLayers extends Command.Service<ExportLayers>()("kira/ExportLayers", {
+export class ExportLayers extends AppCommand.Service<ExportLayers>()("kira/ExportLayers", {
 	args: {
 		name: Schema.String,
 		files: Schema.Array(ExportFile),
@@ -81,7 +81,7 @@ export const formatsMade = Effect.sync((): ReadonlyArray<Format> => {
  * Puts a layer's picture on the clipboard as a PNG at twice its drawn size, to paste into a chat
  * or a doc. What it draws from this site is read into it first, as for a saved one.
  */
-export class CopyLayerPng extends Command.Service<CopyLayerPng>()("kira/CopyLayerPng", {
+export class CopyLayerPng extends AppCommand.Service<CopyLayerPng>()("kira/CopyLayerPng", {
 	args: {
 		html: Schema.String,
 		width: Schema.Finite,

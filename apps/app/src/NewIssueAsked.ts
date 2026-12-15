@@ -1,5 +1,6 @@
-import { Command, Subscription } from "effect/ui"
+import { Subscription } from "effect/ui"
 import { Context, Effect, Queue, Stream } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 
 // Search's New issue opens the very New issue C opens. Search and the New issue that takes C on a
 // page (the shell's NewIssueKey, or an issue list's own, which marks the row it files) sit apart in
@@ -34,7 +35,7 @@ export const NewIssueAsks: Context.Reference<NewIssueAsksShape> =
 	Context.Reference<NewIssueAsksShape>("kira/NewIssueAsks", { defaultValue: makeAsks })
 
 /** Ask the page's New issue to open. */
-export const AskNewIssue = Command.make("AskNewIssue", { args: {} }, () =>
+export const AskNewIssue = AppCommand.make("AskNewIssue", { args: {} }, () =>
 	Effect.map(Effect.service(NewIssueAsks), (asks) => {
 		asks.ask()
 	}),

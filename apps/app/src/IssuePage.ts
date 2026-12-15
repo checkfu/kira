@@ -1,3 +1,4 @@
+import { drawn } from "./Drawn.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
@@ -726,7 +727,7 @@ export const IssuePage = Html.component({
 						: issueKey(prefixShown(queries.me), { number: props.number })),
 			),
 		],
-		view: (h, model) => {
+		view: drawn((h, model) => {
 			const issue = issueOf(h.queries.detail)
 			const prefix = prefixShown(h.queries.me)
 			if (
@@ -820,7 +821,7 @@ export const IssuePage = Html.component({
 						.on("keydown", escapeWithin, { preventDefault: true })
 						.children(page),
 				)
-		},
+		}),
 	})
 	.pipe(Component.provide(CopyText.layer))
 

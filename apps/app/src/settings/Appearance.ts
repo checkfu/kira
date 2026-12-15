@@ -1,13 +1,14 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
+import { AppCommand } from "../AppCommand.ts"
 import { ChangeScheme, currentScheme, SchemeChoice } from "../ui/uicontext/components/AppTheme.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { header, part, row } from "./parts.ts"
 
 /** Reads the theme the page has on. */
-const ReadScheme = Command.make("settings/ReadScheme", {}, () => Effect.sync(currentScheme))
+const ReadScheme = AppCommand.make("settings/ReadScheme", {}, () => Effect.sync(currentScheme))
 
 const AppearanceMessage = UiSchema.TaggedEnum({
 	ReadScheme: { scheme: SchemeChoice },

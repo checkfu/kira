@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { panBy } from "../ui/uicontext/components/canvas/Camera.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { actionOf } from "./Keys.ts"
@@ -48,7 +48,7 @@ export const readNumberZoom = Effect.sync(() => {
 })
 
 /** Keeps the choice for every design opened in this browser. */
-export const KeepNumberZoom = Command.make(
+export const KeepNumberZoom = AppCommand.make(
 	"design/KeepNumberZoom",
 	{ args: { on: Schema.Boolean } },
 	({ on }) =>

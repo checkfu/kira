@@ -3,7 +3,8 @@ import { Dashboard, DashboardField, NewDashboard } from "@kira/board/Dashboards"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { Effect } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Dashboards as the screens read and change them: the list, one with its charts answered, a new
@@ -26,7 +27,7 @@ export class DashboardOf extends UiRpc.QueryService<DashboardOf>()("kira/Dashboa
 }) {}
 
 /** Makes a dashboard under a new id. */
-export class CreateDashboard extends Command.Service<CreateDashboard>()("kira/CreateDashboard", {
+export class CreateDashboard extends AppCommand.Service<CreateDashboard>()("kira/CreateDashboard", {
 	args: { dashboard: NewDashboard.mapFields(({ id: _, ...fields }) => fields) },
 	success: Dashboard,
 	error: Failure,
@@ -46,7 +47,7 @@ export class CreateDashboard extends Command.Service<CreateDashboard>()("kira/Cr
 }
 
 /** Renames a dashboard, changes its description or its charts, or archives it. */
-export class EditDashboard extends Command.Service<EditDashboard>()("kira/EditDashboard", {
+export class EditDashboard extends AppCommand.Service<EditDashboard>()("kira/EditDashboard", {
 	args: { id: Id, field: DashboardField, was: Value, to: Value },
 	success: Dashboard,
 	error: Failure,

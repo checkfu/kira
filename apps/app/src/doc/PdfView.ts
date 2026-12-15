@@ -1,6 +1,6 @@
 import { pdfViewOf } from "@kira/board/Files"
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 
 // A PDF kept with a doc, read where it is. Its own address (pdfViewOf) serves it to the browser's
 // viewer; pressing its card still downloads it.
@@ -16,8 +16,11 @@ export const showsPdfs = (): boolean =>
 	matchMedia("(hover: hover) and (pointer: fine)").matches
 
 /** Opens the PDF in a tab of its own, whole: what a browser without a viewer does there is its own. */
-export const OpenPdf = Command.make("doc/OpenPdf", { args: { file: Schema.String } }, ({ file }) =>
-	Effect.sync(() => {
-		window.open(pdfViewOf(file), "_blank", "noopener")
-	}),
+export const OpenPdf = AppCommand.make(
+	"doc/OpenPdf",
+	{ args: { file: Schema.String } },
+	({ file }) =>
+		Effect.sync(() => {
+			window.open(pdfViewOf(file), "_blank", "noopener")
+		}),
 )

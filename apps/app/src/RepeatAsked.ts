@@ -1,5 +1,6 @@
 import { Context, Effect, Queue, Schema, Stream } from "effect"
-import { Command, Subscription } from "effect/ui"
+import { Subscription } from "effect/ui"
+import { AppCommand } from "./AppCommand.ts"
 
 // "Repeat…" in an issue's menu, and Repeat in New issue, open one dialog the shell holds: they ask
 // here for an issue and the dialog hears it, as a record's automations are asked for
@@ -38,7 +39,7 @@ export const RepeatAsks: Context.Reference<RepeatAsksShape> = Context.Reference<
 )
 
 /** Ask for the dialog that makes an issue repeat. */
-export const AskRepeat = Command.make(
+export const AskRepeat = AppCommand.make(
 	"AskRepeat",
 	{ args: { issue: RepeatedIssue } },
 	({ issue }) =>

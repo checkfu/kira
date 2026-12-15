@@ -9,7 +9,8 @@ import {
 } from "@kira/board/Designs"
 import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
-import { Command, Query, UiRpc } from "effect/ui"
+import { Query, UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { ahead } from "../design/Ahead.ts"
 import { CopyLayerPng, ExportLayers } from "./DesignExport.ts"
 import { ListComputerFonts } from "./ComputerFonts.ts"
@@ -103,7 +104,7 @@ const edited = (id: string) => [whole(id), CanvasVersions.entry({ id })]
  * once. Answers each change's outcome; the canvas is read again after, and until then shows the
  * styles and parts set (Ahead.ts).
  */
-export class EditCanvas extends Command.Service<EditCanvas>()("kira/EditCanvas", {
+export class EditCanvas extends AppCommand.Service<EditCanvas>()("kira/EditCanvas", {
 	args: { id: Id, changes: Schema.Array(CanvasChange) },
 	success: Schema.Array(CanvasOutcome),
 	error: Failure,
@@ -135,7 +136,7 @@ export class EditCanvas extends Command.Service<EditCanvas>()("kira/EditCanvas",
  * Adds a layer to a canvas: a frame on a page, or any layer in a frame. The layer's id is made
  * here; the answer names it, so the screen can select what it added.
  */
-export class AddLayer extends Command.Service<AddLayer>()("kira/AddLayer", {
+export class AddLayer extends AppCommand.Service<AddLayer>()("kira/AddLayer", {
 	args: {
 		id: Id,
 		kind: Schema.Literals(["frame", "text", "image", "vector"]),
@@ -182,7 +183,7 @@ export class AddLayer extends Command.Service<AddLayer>()("kira/AddLayer", {
 }
 
 /** Adds a page to a canvas. The page's id is made here; the answer names it, to show it. */
-export class AddPage extends Command.Service<AddPage>()("kira/AddPage", {
+export class AddPage extends AppCommand.Service<AddPage>()("kira/AddPage", {
 	args: { id: Id, name: Schema.String, place: Schema.String },
 	success: Schema.Struct({ page: Schema.String, outcome: CanvasOutcome }),
 	error: Failure,
@@ -209,7 +210,7 @@ export class AddPage extends Command.Service<AddPage>()("kira/AddPage", {
 }
 
 /** Draws HTML with inline styles at the end of a page or a frame: a paste, or a copy of a layer. */
-export class PasteCanvas extends Command.Service<PasteCanvas>()("kira/PasteCanvas", {
+export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCanvas", {
 	args: { id: Id, home: CanvasHome, html: Schema.String },
 	success: CanvasPasted,
 	error: Failure,
@@ -225,7 +226,7 @@ export class PasteCanvas extends Command.Service<PasteCanvas>()("kira/PasteCanva
 }
 
 /** Shows an earlier version of a canvas again: one change, undone like any other. */
-export class RestoreCanvas extends Command.Service<RestoreCanvas>()("kira/RestoreCanvas", {
+export class RestoreCanvas extends AppCommand.Service<RestoreCanvas>()("kira/RestoreCanvas", {
 	args: { id: Id, mark: Schema.Int },
 	error: Failure,
 	invalidates: ({ id }) => edited(id),
@@ -243,7 +244,7 @@ export class RestoreCanvas extends Command.Service<RestoreCanvas>()("kira/Restor
  * Reads a design's canvas again, now: for a page nudged because someone else changed it, so
  * their layers show without waiting for the pulse's paced reading of everything.
  */
-export class RereadCanvas extends Command.Service<RereadCanvas>()("kira/RereadCanvas", {
+export class RereadCanvas extends AppCommand.Service<RereadCanvas>()("kira/RereadCanvas", {
 	args: { id: Id },
 	success: Schema.Void,
 }) {

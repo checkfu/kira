@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Command, Mount } from "effect/ui"
+import { Mount } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { MarqueeTakes } from "../ui/uicontext/components/canvas/Hit.ts"
 
 // How each person likes every board: the choice is theirs, kept by this browser, not the board's. A
@@ -73,7 +74,7 @@ export const ReadChoices = Mount.make("Board.ReadChoices", {}, () =>
 )
 
 /** Keeps what this person chose for their next boards. */
-export const KeepChoices = Command.make(
+export const KeepChoices = AppCommand.make(
 	"whiteboard/KeepChoices",
 	{ args: { choices: Choices } },
 	({ choices }) =>

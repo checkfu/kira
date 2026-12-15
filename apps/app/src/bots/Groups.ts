@@ -5,6 +5,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { drawn } from "../Drawn.ts"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { Bots, GetMe } from "../Kira.ts"
 import { botGroupHref, botsGroupsHref } from "../routes.ts"
@@ -190,7 +191,7 @@ export const BotGroupPage = Html.component({
 						? $.evolve({ asked: IDLE, text: "" })
 						: $.evolve({ asked: IDLE }),
 		}),
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const group = Option.getOrUndefined(AsyncResult.value(h.queries.group))
 		const failed = failureOf(model.asked)
 		if (group === undefined) {
@@ -365,7 +366,7 @@ export const BotGroupPage = Html.component({
 				),
 			),
 		)
-	},
+	}),
 })
 
 const ListMessage = UiSchema.TaggedEnum({
@@ -441,7 +442,7 @@ export const BotGroups = Html.component({
 					? $.evolve({ open: false, title: "", chosen: [], lead: "", asked: IDLE })
 					: $.evolve({ asked: ended(error) }),
 		}),
-	view: (h, model) => {
+	view: drawn((h, model) => {
 		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.groups))
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
@@ -557,7 +558,7 @@ export const BotGroups = Html.component({
 				),
 			),
 		)
-	},
+	}),
 })
 
 export { BotGroup }

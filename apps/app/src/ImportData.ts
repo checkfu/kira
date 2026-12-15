@@ -6,6 +6,7 @@ import type { RpcClientError } from "effect/rpc"
 import { NewProject } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import { ImportedIssue } from "@kira/board/Issues"
+import { AppCommand } from "./AppCommand.ts"
 import { KiraClient } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -57,7 +58,7 @@ const outcomeOf = <A>(
 	)
 
 /** Sends an export file's projects, then its issues, one at a time. */
-export class ImportFile extends Command.Service<ImportFile>()("kira/ImportFile", {
+export class ImportFile extends AppCommand.Service<ImportFile>()("kira/ImportFile", {
 	args: { file: Schema.instanceOf(File) },
 	success: Imported,
 }) {
