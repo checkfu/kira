@@ -48,7 +48,7 @@ import type { AgentConnection } from "./AgentConnections.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
-import { CURRENT_HOST, lacksOf, OpenApi, releaseOf } from "./HostCan.ts"
+import { CURRENT_HOST, lacksOf, OpenApi, releaseOf, takesBudgets } from "./HostCan.ts"
 import type { HostRelease } from "./HostCan.ts"
 import { MESSAGE_MOST, openingOf, piecesOf } from "./HostMessages.ts"
 import { accountOf, LOST, lostSpan } from "./LostTurns.ts"
@@ -1583,6 +1583,7 @@ export const makeCheckfu = (
 		/** What this host can do, which how Kira asks it is chosen from. */
 		const hostCan = Effect.map(releaseOfHost, (known) => known?.can ?? CURRENT_HOST)
 		const setsMachines = Effect.map(releaseOfHost, (known) => known?.can.machines ?? null)
+		const setsBudgets = Effect.map(releaseOfHost, (known) => known && takesBudgets(known))
 
 		// A session that asks runs on a second agent of its provider's, made only when one first
 		// chooses to: a workspace that never does makes nothing new on the host.
@@ -3831,6 +3832,8 @@ export const makeCheckfu = (
 				),
 			/** Whether its release sets a machine's size and sleep; null when it could not be asked. */
 			setsMachines,
+			/** Whether its release holds an agent to a budget; null when it could not be asked. */
+			setsBudgets,
 			/** What people here go without on this host's release, each in a sentence; none when it can't be read. */
 			lacks: Effect.map(releaseOfHost, (known) => (known === null ? [] : lacksOf(known))),
 			/**

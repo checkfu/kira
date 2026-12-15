@@ -199,6 +199,7 @@ describe("a project's cloud environment, in its page", () => {
 					heardAt: null,
 					lacks: [],
 					machines: false,
+					budgets: null,
 				}),
 			),
 		)

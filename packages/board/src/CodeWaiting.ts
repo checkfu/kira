@@ -26,8 +26,11 @@ export const WAITING_TEXT_MOST = 16_000
  */
 export const UNSURE_AFTER = 75_000
 
-/** Why a message is not sent by itself: its machine was away as it was written, or no longer ran the agent. */
-export const WaitingHeld = Schema.Literals(["offline"])
+/**
+ * Why a message is not sent by itself: its machine was away as it was written, or no longer ran the
+ * agent (`offline`); or its bot is at its monthly limit (`limit`), until that is raised that month.
+ */
+export const WaitingHeld = Schema.Literals(["offline", "limit"])
 export type WaitingHeld = typeof WaitingHeld.Type
 
 /**
@@ -274,6 +277,62 @@ export const makeCodeWaiting = (
 				session,
 			)
 		},
+
+		/** A bot reached its monthly limit: what waits in its conversations is held. */
+		holdAtLimit: (bot: string): void => {
+			sql.run(
+				`UPDATE code_waiting SET held = 'limit' WHERE held IS NULL AND sending_at IS NULL
+				AND session IN (SELECT id FROM code_sessions WHERE bot = ?)`,
+				bot,
+			)
+		},
+
+		/** It may go on: what was held for it since `month` began goes by itself. Older stays its person's. */
+		letGo: (bot: string, month: number): void => {
+			sql.run(
+				`UPDATE code_waiting SET held = NULL WHERE held = 'limit' AND at >= ?
+				AND session IN (SELECT id FROM code_sessions WHERE bot = ?)`,
+				month,
+				bot,
+			)
+		},
+
+		/** A bot's chats at rest with a message that can go. */
+		chatsToSend: (take: number): ReadonlyArray<{ readonly chat: string; readonly run: string }> =>
+			rows(
+				sql,
+				Schema.Struct({ chat: Id, run: Schema.String }),
+				`SELECT s.id AS chat, s.checkfu AS run FROM code_sessions s JOIN bots b ON b.id = s.bot
+				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND b.connected = 1
+				AND (SELECT w.held IS NULL AND w.sending_at IS NULL FROM code_waiting w
+					WHERE w.session = s.id ORDER BY w.at, w.rowid LIMIT 1) = 1
+				ORDER BY s.updated_at, s.id LIMIT ?`,
+				take,
+			),
+
+		/** What a bot's limit held in a month now over, in each conversation: its person's to send. */
+		heldBefore: (
+			month: number,
+		): ReadonlyArray<{
+			readonly chat: string
+			readonly bot: string
+			readonly person: string
+			readonly count: number
+		}> =>
+			rows(
+				sql,
+				Schema.Struct({
+					chat: Id,
+					bot: Schema.String,
+					person: Schema.String,
+					count: Schema.Int,
+				}),
+				`SELECT s.id AS chat, s.bot, s.owner AS person, COUNT(*) AS count
+				FROM code_waiting w JOIN code_sessions s ON s.id = w.session
+				JOIN bots b ON b.id = s.bot AND b.connected = 1
+				WHERE w.held = 'limit' AND w.at < ? GROUP BY s.id`,
+				month,
+			),
 
 		/** Its owner takes one back. Not one that is on its way now: that would say what is not so. */
 		remove: (id: string, actor: Actor): void =>

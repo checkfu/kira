@@ -1,6 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Schema from "effect/Schema"
-import { CURRENT_HOST, lacksOf, OpenApi, releaseOf, RUN_DIFF } from "../src/HostCan.ts"
+import {
+	CURRENT_HOST,
+	lacksOf,
+	OpenApi,
+	releaseOf,
+	RUN_DIFF,
+	takesBudgets,
+} from "../src/HostCan.ts"
 import live from "./fixtures/openapi-fc9c5a06.json" with { type: "json" }
 import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
@@ -19,6 +26,9 @@ describe("what the agent service's release can do", () => {
 
 	it("is read from the release before as all but what came since, said in sentences", () => {
 		const release = read(live)
+		// both hold a bot to a monthly limit; one with no such route has none to offer
+		assert.isTrue(takesBudgets(release))
+		assert.include(lacksOf(read({ paths: {} })), "A bot can't be given a monthly limit.")
 		assert.deepStrictEqual(release.can, {
 			...CURRENT_HOST,
 			machines: false,

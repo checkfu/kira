@@ -1,4 +1,4 @@
-import { monthOf } from "./BotBudgets.ts"
+import { cantBeginWords, monthOf } from "./BotBudgets.ts"
 import { MEMORY_NOTE } from "./BotNotes.ts"
 import type { Connection } from "./Connections.ts"
 import { cellsOf } from "./DataTables.ts"
@@ -383,6 +383,13 @@ export const handlers = (
 				personOnly("ChatWithBot", actor)
 				if (!hosted) {
 					throw refusal("Unavailable", NO_HOST)
+				}
+				const at =
+					board.hosted.chat(chat.id) === undefined
+						? board.botBudgets.atLimit(chat.bot, actor.by, actor.at)
+						: null
+				if (at !== null) {
+					throw refusal("BadInput", cantBeginWords(at))
 				}
 				return board.hosted.startChat(chat, actor)
 			}),

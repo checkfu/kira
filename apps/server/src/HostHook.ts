@@ -214,13 +214,20 @@ const decodePressed = Schema.decodeUnknownOption(Schema.fromJsonString(Pressed))
 export const makeHostHookScreen = (
 	board: Board,
 	checkfu:
-		| Pick<Checkfu, "addWebhook" | "dropWebhook" | "hasRoute" | "lacks" | "setsMachines">
+		| Pick<
+				Checkfu,
+				"addWebhook" | "dropWebhook" | "hasRoute" | "lacks" | "setsMachines" | "setsBudgets"
+		  >
 		| undefined,
 ) => {
-	const release: Effect.Effect<Pick<HostHookShown, "lacks" | "machines">> =
+	const release: Effect.Effect<Pick<HostHookShown, "lacks" | "machines" | "budgets">> =
 		checkfu === undefined
-			? Effect.succeed({ lacks: [], machines: null })
-			: Effect.all({ lacks: checkfu.lacks, machines: checkfu.setsMachines })
+			? Effect.succeed({ lacks: [], machines: null, budgets: null })
+			: Effect.all({
+					lacks: checkfu.lacks,
+					machines: checkfu.setsMachines,
+					budgets: checkfu.setsBudgets,
+				})
 	const shown = Effect.map(release, (known) =>
 		HttpServerResponse.jsonUnsafe({ ...board.hostHook.shown(), ...known } satisfies HostHookShown, {
 			headers: { "cache-control": "no-store" },

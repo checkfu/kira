@@ -1,12 +1,16 @@
 import type { BotChat } from "@kira/board/HostedBots"
 import { person } from "@kira/board/Values"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Layer, Option, Redacted, Schema } from "effect"
+import { HttpClient, HttpClientResponse } from "effect/http"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { Command, Component, Router } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
+import { makeBotBudgetClock } from "../../server/src/BotBudgetClock.ts"
+import { makeCheckfu } from "../../server/src/Checkfu.ts"
+import { HostHookOf } from "../src/settings/HostHook.ts"
 import { Refused } from "@kira/board/Refused"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { EditHostedBot, StartBotChat } from "../src/Kira.ts"
@@ -1012,22 +1016,25 @@ describe("what a bot costs", () => {
 	const field = HtmlLocator.role("textbox", { name: "Monthly limit, in dollars" })
 	/** Bea's bot, its limit, and what the agent service said was spent of it. */
 	const limited = (limit: number | null, spent: number) =>
-		world((made) => {
-			made.hosted.make(
-				{ id: MAX, name: "Max", emoji: "orange-blob", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			if (limit !== null) {
-				made.hosted.edit(MAX, { limit }, person(BEA, 5))
-				made.botBudgets.kept(
-					{ bot: MAX, agent: "host-agent" },
-					{ budget: "bdg_1", limit, spent },
-					NOW,
+		world(
+			(made) => {
+				made.hosted.make(
+					{ id: MAX, name: "Max", emoji: "orange-blob", instructions: "" },
+					person(BEA, 3),
+					null,
 				)
-			}
-		})
+				made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+				if (limit !== null) {
+					made.hosted.edit(MAX, { limit }, person(BEA, 5))
+					made.botBudgets.kept(
+						{ bot: MAX, agent: "host-agent" },
+						{ budget: "bdg_1", limit, spent },
+						NOW,
+					)
+				}
+			},
+			["anthropic/model-1"],
+		)
 
 	it("says this month's, what it can't price, and what a run of a task comes to", async () => {
 		const { board, layer } = limited(null, 0)
@@ -1088,6 +1095,92 @@ describe("what a bot costs", () => {
 				limit: 5_000_000,
 			})
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("typed as $5, is $5 to the agent service", async () => {
+		const { board, layer } = limited(null, 0)
+		const sent: Array<unknown> = []
+		const service = Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make((request) =>
+				Effect.sync(() => {
+					if (request.method === "POST" && request.body._tag === "Uint8Array") {
+						sent.push(JSON.parse(new TextDecoder().decode(request.body.body)))
+					}
+					return HttpClientResponse.fromWeb(request, Response.json({ data: [], next_page: null }))
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.type(field, "$5")
+			yield* page.click(
+				Locator.inside(section, HtmlLocator.role("button", { name: "Save the limit" })),
+			)
+			yield* page
+				.expect(Locator.inside(section, Locator.text("The limit is now $5.00 a month.")))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				service,
+			)
+			const [clock] = makeBotBudgetClock(board, checkfu, Effect.void)
+			yield* clock?.tend(NOW) ?? Effect.void
+		}).pipe(Effect.runPromise)
+		// the service counts in millionths of a dollar: five of them
+		const [budget] = sent
+		assert.deepInclude(budget, { metric: "total_spend_micro_usd", window_kind: "monthly" })
+		assert.deepInclude(budget, { hard_limit: 5 * 1_000_000 })
+	})
+
+	it("at its limit, begins no conversation and says why, the words still in the box", async () => {
+		const { board, layer } = limited(5_000_000, 5_000_000)
+		const box = HtmlLocator.role("textbox", { name: "Message Max" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.type(box, "What is stuck?")
+			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
+			yield* page
+				.expect(
+					Locator.text(
+						"Max reached its monthly limit of $5.00. Write to it once you raise the limit on its page",
+						{ exact: false },
+					),
+				)
+				.toExist()
+			yield* page.expect(box).toHaveValue("What is stuck?")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(board.hosted.chats(MAX, BEA), [])
+	})
+
+	it("offers no limit where the agent service holds none, and says so", async () => {
+		const { layer } = limited(null, 0)
+		const older = HostHookOf.toLayer(
+			Effect.succeed(() =>
+				Effect.succeed({
+					state: "off" as const,
+					registeredAt: null,
+					heardAt: null,
+					lacks: [],
+					machines: null,
+					budgets: false,
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(
+					Locator.inside(
+						section,
+						Locator.text("This agent service can't hold a bot to a monthly limit"),
+					),
+				)
+				.toExist()
+			yield* page.expect(field).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, older]), Effect.runPromise)
 	})
 
 	it("at its limit says why it stopped, and is raised to more than it has spent", async () => {

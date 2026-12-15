@@ -37,6 +37,8 @@ export const WaitingOne = Schema.Struct({
 	sendingAt: Schema.NullOr(Schema.Int),
 	/** why none of them can go now, the same on each: its machine needs something done first */
 	note: Schema.optionalKey(Schema.String),
+	/** why this one is its person's to send, where that is not its machine */
+	why: Schema.optionalKey(Schema.String),
 })
 export type WaitingOne = typeof WaitingOne.Type
 
@@ -269,9 +271,11 @@ export const WaitingMessages = Html.component({
 							? "These were written for the agent and not sent:"
 							: waiting.every(({ state }) => state === "Offline")
 								? "Yours to send:"
-								: waiting.length === 1
-									? "Waiting for the agent to finish:"
-									: `${waiting.length} waiting for the agent to finish:`,
+								: note !== undefined
+									? "Waiting:"
+									: waiting.length === 1
+										? "Waiting for the agent to finish:"
+										: `${waiting.length} waiting for the agent to finish:`,
 					),
 			note !== undefined && h.p.key("note").attrs(sx(styles.said)).children(note),
 			...waiting.map((one, at) => {
@@ -299,7 +303,8 @@ export const WaitingMessages = Html.component({
 									h.p
 										.attrs(sx(styles.said))
 										.children(
-											`Not sent: the agent on ${machine ?? "its machine"} couldn't be reached.`,
+											one.why ??
+												`Not sent: the agent on ${machine ?? "its machine"} couldn't be reached.`,
 										),
 								behind &&
 									!h.props.ended &&

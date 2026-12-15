@@ -4,7 +4,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { BUDGET_AGAIN_AFTER, makeBotBudgetClock } from "../src/BotBudgetClock.ts"
+import { BUDGET_AGAIN_AFTER, makeBotBudgetClock, SEND_AGAIN_AFTER } from "../src/BotBudgetClock.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { AgentBudget } from "../src/Checkfu.ts"
 
@@ -23,6 +23,11 @@ interface Host {
 	refuses: number | null
 }
 
+/** How the bot stands, by the service's word. */
+interface Turn {
+	now: "ready" | "working"
+}
+
 const setUp = Effect.gen(function* () {
 	const board = makeBoard(memory())
 	const ada = (at: number) => person(ADA, at)
@@ -39,7 +44,10 @@ const setUp = Effect.gen(function* () {
 				: Effect.fail(new CheckfuError({ status: host.refuses, message: "no" })),
 		)
 	let limit = 0
-	const [clock] = makeBotBudgetClock(
+	const sent: Array<string> = []
+	/** how the bot stands by the host's word */
+	const turn: Turn = { now: "ready" }
+	const [clock, waits] = makeBotBudgetClock(
 		board,
 		{
 			setBudget: ({ agent, name, limit: to, budget }) => {
@@ -55,15 +63,21 @@ const setUp = Effect.gen(function* () {
 				asked.push(`drop ${budget}`)
 				return answer(undefined)
 			},
+			latest: () => Effect.sync(() => ({ turn: turn.now, said: null, asks: false })),
+			message: (_run, text) =>
+				Effect.sync(() => {
+					sent.push(text)
+					return "asked" as const
+				}),
 		},
 		Effect.void,
 	)
-	if (clock === undefined) {
+	if (clock === undefined || waits === undefined) {
 		return yield* Effect.die("no clock")
 	}
 	const set = (to: number | null, at: number) => board.hosted.edit(MAX, { limit: to }, ada(at))
 	const stands = (at: number) => board.botBudgets.standing(MAX, at)._tag
-	return { board, clock, host, asked, set, stands }
+	return { board, clock, waits, host, asked, sent, turn, set, stands }
 })
 
 describe("a bot's monthly limit on the agent service", () => {
@@ -135,5 +149,33 @@ describe("a bot's monthly limit on the agent service", () => {
 				assert.strictEqual(yield* clock.nextDue(to), null)
 				assert.strictEqual(stands(to), "Within")
 			}),
+	)
+
+	it.effect("raised, what was written at it goes in order, one a turn, each once", () =>
+		Effect.gen(function* () {
+			const { board, clock, waits, host, sent, turn, set } = yield* setUp
+			board.hosted.attach(CHAT, "sesn_1", 5)
+			board.hosted.stood(CHAT, "idle", 6)
+			host.spent = FIVE
+			set(FIVE, T)
+			yield* clock.tend(T)
+			for (const id of ["one", "two"]) {
+				board.codeWaiting.add({ id, session: CHAT, text: id, held: "limit" }, person(ADA, T))
+			}
+			assert.strictEqual(yield* waits.nextDue(T), null)
+			set(2 * FIVE, T + 1)
+			yield* clock.tend(T + 1)
+			yield* waits.tend(T + 2)
+			assert.deepStrictEqual(sent, ["one"])
+			// at work on it: the other waits for its turn
+			turn.now = "working"
+			yield* waits.tend(T + 2 + SEND_AGAIN_AFTER)
+			assert.deepStrictEqual(sent, ["one"])
+			turn.now = "ready"
+			board.hosted.stood(CHAT, "idle", T + 3)
+			yield* waits.tend(T + 2 + 2 * SEND_AGAIN_AFTER)
+			assert.deepStrictEqual(sent, ["one", "two"])
+			assert.strictEqual(yield* waits.nextDue(T + 4), null)
+		}),
 	)
 })
