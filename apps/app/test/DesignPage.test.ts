@@ -3748,26 +3748,58 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(ungrouped(layers.slice(0, 3), "g"), [])
 	})
 
-	it("groups by the keys, and takes the group apart again", async () => {
+	it("wraps in a frame by the keys, and takes the frame apart again", async () => {
 		const { board, layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const title = () => read(board).find((each) => each.id === "title")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			yield* page.click(HtmlLocator.role("button", { name: /^Hello there/ }))
-			yield* page.keydown(canvas, "©", { meta: true, alt: true, code: "KeyG" })
+			yield* page.keydown(canvas, "A", { shift: true, code: "KeyA" })
+			yield* TestHost.settle
+			const around = read(board).find((each) => each.id === title()?.parent)
+			assert.deepStrictEqual([around?.name, around?.parent], ["Frame", "card"])
+			assert.strictEqual(around?.styles["display"], "flex")
+			// the new frame is what is picked
+			yield* page.keydown(canvas, "G", { meta: true, shift: true, code: "KeyG" })
+			yield* TestHost.settle
+			assert.strictEqual(title()?.parent, "card")
+			assert.ok(!read(board).some((each) => each.id === around?.id && each.deleted !== true))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const group = read(board).find((each) => each.name === "Group")
-		assert.deepStrictEqual(group?.parent, "card")
-		assert.deepStrictEqual(read(board).find((each) => each.id === "title")?.parent, group?.id)
+	})
+
+	it("stops a frame laying its layers out and starts it again, each time by one key", async () => {
+		const { board, layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const styles = (id: string) => read(board).find((each) => each.id === id)?.styles ?? {}
+		const spot = { layer: "title", left: 16, top: 24, width: 90, height: 20 }
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			const canvas = HtmlLocator.role("application", { name: "Canvas" })
-			yield* page.click(HtmlLocator.role("button", { name: "Group" }))
-			yield* page.keydown(canvas, "G", { meta: true, shift: true, code: "KeyG" })
+			yield* page.click(layerRow("Card"))
+			yield* page.mounted(Track, {
+				_tag: "MeasuredSpots",
+				spots: [],
+				held: {
+					frame: "card",
+					width: 390,
+					height: 844,
+					inner: { width: 390, height: 844 },
+					spots: [{ ...spot, wide: false, tall: false, slot: null }],
+				},
+			})
+			yield* page.keydown(canvas, "Å", { shift: true, alt: true, code: "KeyA" })
+			yield* TestHost.settle
+			assert.strictEqual(styles("card")["display"], "block")
+			assert.deepInclude(styles("title"), { position: "absolute", left: "16px", top: "24px" })
+			yield* page.keydown(canvas, "A", { shift: true, code: "KeyA" })
+			yield* TestHost.settle
+			assert.deepInclude(styles("card"), {
+				display: "flex",
+				"padding-left": "16px",
+				"padding-top": "24px",
+			})
+			assert.isUndefined(styles("title")["position"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.deepStrictEqual(read(board).find((each) => each.id === "title")?.parent, "card")
-		// a deleted layer is not among those read
-		assert.ok(!read(board).some((each) => each.id === group?.id && each.deleted !== true))
 	})
 
 	it("makes a color token, and a picker puts it on a layer by its name", async () => {

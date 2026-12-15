@@ -13,7 +13,9 @@ export interface Pressed {
 
 /** What a key on the canvas asks the page to do. */
 export type DesignAction =
-	| "group"
+	| "addFlex"
+	| "removeFlex"
+	| "wrap"
 	| "ungroup"
 	| "copyStyles"
 	| "pasteStyles"
@@ -398,15 +400,27 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	},
 	{
 		keys: "mod+alt+g",
-		label: "Group the selected layers in a frame",
-		action: "group",
+		label: "Put the selected layers in a frame, each where it is",
+		action: "wrap",
 		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyG",
 	},
 	{
+		keys: "shift+f",
+		label: "Frame the selected layers, as large as they are together",
+		action: "wrap",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyF",
+	},
+	{
 		keys: "shift+a",
-		label: "Stack the selected layers in a frame that lays them out",
-		action: "group",
+		label: "Add flex: the selected frame lays its layers out, or a new one around them does",
+		action: "addFlex",
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyA",
+	},
+	{
+		keys: "shift+alt+a",
+		label: "Remove flex: each layer stays where it is",
+		action: "removeFlex",
+		matches: (pressed) => held(false, true, true)(pressed) && pressed.code === "KeyA",
 	},
 	...ALIGN_KEYS.map(([letter, , label]) => ({
 		keys: `alt+${letter}`,
