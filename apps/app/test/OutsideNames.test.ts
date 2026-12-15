@@ -43,6 +43,7 @@ const line = (door: ActivityLine["door"]): ActivityLine => ({
 	undoes: null,
 	outside: door === "import",
 	along: null,
+	run: null,
 })
 
 describe("the first line of a record an import brought in", () => {

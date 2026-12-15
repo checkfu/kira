@@ -174,6 +174,8 @@ export const AppRoute = Route.union(
 			params: { by: Schema.String, from: Schema.FiniteFromString },
 		}),
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
+		/** What one run of an automation changed. */
+		BotsRun: Route.make("/bots/run/:id", { params: { id: Schema.String } }),
 		BotsRefused: Route.make("/bots/refused"),
 		BotsConnected: Route.make("/bots/connected"),
 		// the outside servers a person gave their bots, and the tools on each
@@ -493,6 +495,10 @@ export const noticeHref = (shows: InboxShows, notice: string) =>
 /** What an import brought in that still stands, to undo it all. */
 export const importChangesHref = (id: string) =>
 	AppRoute.print(AppRoute.BotsImport({ params: { id } }))
+
+/** What a run of an automation changed that still stands, to undo it all. */
+export const runChangesHref = (run: string) =>
+	AppRoute.print(AppRoute.BotsRun({ params: { id: run } }))
 
 export const changesSinceHref = (by: string, from: number) =>
 	AppRoute.print(AppRoute.BotsChanges({ params: { by, from } }))

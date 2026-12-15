@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Changes, ChangesShown, ImportShown, SessionShown } from "./bots/Changes.ts"
+import { Changes, ChangesShown, ImportShown, RunShown, SessionShown } from "./bots/Changes.ts"
 import { part } from "./bots/parts.ts"
 import { Refused } from "./bots/Refused.ts"
 import { Connections } from "./bots/Connections.ts"
@@ -26,6 +26,7 @@ export const BotsShows = Schema.Union([
 	Schema.TaggedStruct("Connections", {}),
 	ChangesShown,
 	ImportShown,
+	RunShown,
 ])
 export type BotsShows = typeof BotsShows.Type
 

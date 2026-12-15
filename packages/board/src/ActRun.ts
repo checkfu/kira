@@ -47,8 +47,9 @@ export const acted = (
 		const admitted = board.bots.admit(acting.person, acting.bot, "mcp", at)
 		return {
 			// a run started from outside (a webhook, a form, a stranger's words) marks what it writes as
-			// from outside, as a bot that has read outside words does
-			actor: acting.outside ? { ...admitted, outside: true } : admitted,
+			// from outside, as a bot that has read outside words does; what it changes is said to be this
+			// run's either way
+			actor: { ...admitted, run, ...(acting.outside ? { outside: true } : {}) },
 			inRun: run,
 			link: (where: string) => where,
 			newId: (type: string) => `${type}_${seed}`,

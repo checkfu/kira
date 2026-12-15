@@ -42,6 +42,12 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { along: null })
 	})
 
+	it("reads a line of history without its automation's run as made in none", () => {
+		const { run } = Change.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ run }))
+		assert.deepStrictEqual(read({}), { run: null })
+	})
+
 	it("reads an issue without the pull requests it gained", () => {
 		const { pullRequests } = IssueGet.successSchema.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ pullRequests }))

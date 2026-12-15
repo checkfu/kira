@@ -136,6 +136,32 @@ describe("an automation's act step, called by the agent service", () => {
 		}),
 	)
 
+	it.effect("says which run made the change, and undoes all the run did", () =>
+		Effect.gen(function* () {
+			const { board, run, asked } = yield* setUp()
+			assert.strictEqual((yield* asked(["Card declined"])).status, 200)
+			const id = board.issues.byNumber(1)?.id ?? ""
+			const made = board.activity("issue", id)
+			assert.deepStrictEqual(
+				made.map((line) => line.run),
+				made.map(() => ({ id: run, number: 1, automation: "a1", title: "Files" })),
+			)
+			assert.isNotEmpty(made)
+			// a person's own change is no run's, and stays
+			board.issues.file({ id: "mine", title: "Mine" }, person(ADA, 9), "mine")
+			const undone = board.undoGroups.run({ run }, person(ADA, 10), "undo-run")
+			assert.isAbove(undone.undone, 0)
+			assert.strictEqual(undone.left, 0)
+			assert.isEmpty(board.undoGroups.changes({ run }, person(ADA, 11)))
+			assert.strictEqual(board.issues.byNumber(1)?.archived, true)
+			assert.strictEqual(board.issues.get("mine")?.archived, false)
+			assert.throws(
+				() => board.undoGroups.changes({ run: "a1.99" }, person(ADA, 12)),
+				/no such run/u,
+			)
+		}),
+	)
+
 	it.effect("is not found for a wrong proof, and does nothing", () =>
 		Effect.gen(function* () {
 			const { board, run, send } = yield* setUp()

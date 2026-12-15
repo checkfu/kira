@@ -7,7 +7,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DESCRIPTION_RUN, foldedDescriptions } from "../src/ActivityFeed.ts"
+import { activityLines, DESCRIPTION_RUN, foldedDescriptions } from "../src/ActivityFeed.ts"
 import { descriptionFailed } from "../src/DescriptionOn.ts"
 import type { ActivityLine } from "../src/Issue.ts"
 import { IssuePage } from "../src/IssuePage.ts"
@@ -87,6 +87,7 @@ const lineOf = (seq: number, at: number, change: Partial<ActivityLine> = {}): Ac
 	undoes: null,
 	outside: false,
 	along: null,
+	run: null,
 	...change,
 })
 
@@ -262,6 +263,21 @@ describe("a description's saves in its activity", () => {
 		assert.deepStrictEqual(
 			folded.map((line) => line.seq),
 			[1, 2],
+		)
+	})
+
+	it("keeps an automation's run apart, and links its line to the run", () => {
+		const run = { id: "auto_1.12", number: 12, automation: "auto_1", title: "Triage urgent bugs" }
+		const lines = activityLines({
+			activity: [lineOf(1, 0), lineOf(2, 1000, { run })],
+			actors: [],
+			record: { what: "issue", fields: [] },
+			undo: false,
+			goBack: false,
+		})
+		assert.deepStrictEqual(
+			lines.map((line) => line.run),
+			[undefined, { words: "Triage urgent bugs, run 12", href: "/automation/auto_1/run/12" }],
 		)
 	})
 })
