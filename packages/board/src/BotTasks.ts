@@ -91,6 +91,22 @@ export type Heard =
 	| { readonly _tag: "Asked"; readonly what: string | null }
 	/** its turns kept ending at the service's cap, and it was carried on as often as it is */
 	| { readonly _tag: "Capped" }
+	/** it waited for a yes that nobody gave, and was refused for want of one: what it was to do, and how many */
+	| { readonly _tag: "Unanswered"; readonly what: string | null; readonly count: number }
+
+/** How long a run nobody watches waits for its person's yes before it is refused for want of one. */
+export const ASK_WAIT = 30 * 60_000
+
+/** What its person reads while a run waits for a yes: one notice per run, the first named and the count. */
+export const waitingWords = (what: string | null, count: number, name: string) =>
+	`${name} is waiting for your yes${what === null ? "" : ` to use ${what.slice(0, 40)}`}${count > 1 ? `, and ${count - 1} more` : ""}. Open the chat to allow or deny; it waits ${ASK_WAIT / 60_000} minutes.`
+
+/** What its person reads once nobody answered: what was not done, so they can ask again. */
+export const unansweredWords = (what: string | null, count: number) =>
+	`Stopped: nobody answered in ${ASK_WAIT / 60_000} minutes, so it did not ${what === null ? "do what it asked to" : `use ${what.slice(0, 40)}`}${count > 1 ? ` (nor ${count - 1} other ${count === 2 ? "call" : "calls"})` : ""}. Open the chat and ask it again to go on.`
+
+/** Whether a run was stopped short: it asked for what nobody could give, kept hitting the cap, or went unanswered. */
+const stopped = (heard: Heard): boolean => heard._tag !== "Said" && heard._tag !== "Silent"
 
 /** What its person reads of a bot that kept hitting the service's cap. */
 export const cappedWords =
@@ -684,6 +700,39 @@ export const makeBotTasks = (
 			).map((row) => ({ ...row, paused: row.paused === 1 })),
 
 		/**
+		 * A chat Kira woke its bot in waits for its person's yes: they are told once for the run, in
+		 * their inbox, however many calls it holds. Nothing else changes; the run is still woken.
+		 */
+		waitingOnYes: (chat: string, what: string | null, count: number, at: number): void => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({
+					bot: BotId,
+					person: Email,
+					wokenAt: Schema.NullOr(Schema.Int),
+					name: Schema.String,
+				}),
+				`SELECT s.bot AS bot, s.owner AS person, s.woken_at AS wokenAt, h.name AS name
+				FROM code_sessions s JOIN hosted_bots h ON h.bot = s.bot WHERE s.id = ? AND s.woken_at IS NOT NULL`,
+				chat,
+			)
+			if (found === undefined) {
+				return
+			}
+			notices.fromBot(
+				{
+					person: found.person,
+					bot: found.bot,
+					chat,
+					said: waitingWords(what, count, found.name),
+					key: `bot_chat_waits:${chat}:${found.wokenAt}`,
+				},
+				at,
+			)
+			beat()
+		},
+
+		/**
 		 * A chat Kira woke its bot in came to rest: its person hears of it, with how. Told once each
 		 * time it is woken. A bot that stopped to ask for a yes did not answer: its person is told
 		 * so wherever the chat began, since nothing was said where it was named either.
@@ -708,18 +757,18 @@ export const makeBotTasks = (
 				}
 				sql.run(
 					"UPDATE code_sessions SET told = ?, woken_at = NULL, standing = 'idle' WHERE id = ?",
-					heard._tag === "Asked" || heard._tag === "Capped" ? TOLD_STOPPED : TOLD_ANSWERED,
+					stopped(heard) ? TOLD_STOPPED : TOLD_ANSWERED,
 					chat,
 				)
 				if (found.task !== null) {
 					happened(
 						{ bot: found.bot, person: found.person, task: found.task, chat },
-						heard._tag === "Asked" || heard._tag === "Capped" ? "task_failed" : "task_finished",
+						stopped(heard) ? "task_failed" : "task_finished",
 						at,
 					)
 				}
 				// woken by a message that names it, it answered where it was named: nothing for the inbox
-				if (found.namedAt !== null && heard._tag !== "Asked" && heard._tag !== "Capped") {
+				if (found.namedAt !== null && !stopped(heard)) {
 					return
 				}
 				const text =
@@ -729,7 +778,9 @@ export const makeBotTasks = (
 							? askedWords(heard.what)
 							: heard._tag === "Capped"
 								? cappedWords
-								: ""
+								: heard._tag === "Unanswered"
+									? unansweredWords(heard.what, heard.count)
+									: ""
 				const said =
 					text === ""
 						? "It finished without saying anything."

@@ -1,0 +1,164 @@
+import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
+import * as stylex from "@stylexjs/stylex"
+import { Effect, Option, Schema } from "effect"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Query, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { AnswerBotAsk } from "../BrowserPane.ts"
+import { call } from "../CodeRun.ts"
+import { doingOf, readingOf } from "../HostAsks.ts"
+import { Approval } from "../ui/uicontext/components/Approval.ts"
+import { accepted, Outcome, pending, refused } from "../ui/uicontext/components/domain/Outcome.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+
+// What a bot's run waits on a yes for, on the agents' host: each tool call it stopped to ask about,
+// in the bot's conversation, for its person to allow once, or deny with a reason the bot is told.
+// (Always allow is a rule of its own, and not here.)
+
+const HeldCall = Schema.Struct({ id: Schema.String, tool: Schema.String, input: Schema.String })
+
+const ASKS_AWAITED = "1 second"
+const ASKS_HELD = "5 seconds"
+
+/** What the host holds a chat's run on, for its person: read afresh while the card is up. */
+export class BotAsksOf extends Query.Service<BotAsksOf>()("kira/BotAsks", {
+	args: { id: Schema.String },
+	success: Schema.Struct({ asks: Schema.Array(HeldCall) }),
+	error: Schema.String,
+	staleTime: 0,
+	refetchInterval: (result) =>
+		AsyncResult.isSuccess(result) && result.value.asks.length > 0 ? ASKS_HELD : ASKS_AWAITED,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(
+						http,
+						HttpClientRequest.get(`/api/bots/chats/${id}/asks`),
+						Schema.Struct({ asks: Schema.Array(HeldCall) }),
+					),
+		),
+	)
+}
+
+const styles = stylex.create({
+	list: { display: "flex", flexDirection: "column", gap: 8 },
+	ask: { display: "flex", flexDirection: "column", gap: 6 },
+	late: { margin: 0, color: color.muted, fontSize: font.sm },
+})
+
+const CHOICES = [
+	{ id: "allow", label: "Allow once", answered: "Allowed", primary: true },
+	{ id: "deny", label: "Deny", answered: "Denied", dismiss: true },
+] as const
+
+const BotAsksMessage = UiSchema.TaggedEnum({
+	Typed: { ask: Schema.String, why: Schema.String },
+	Picked: { ask: Schema.String, allow: Schema.Boolean },
+	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
+})
+
+export const BotAsks = Html.component({
+	name: "BotAsks",
+	props: Schema.Struct({ id: Schema.String, bot: Schema.String }),
+	model: Schema.Struct({
+		/** what its person typed as a reason, by call: told to the bot with a Deny */
+		why: Schema.Record(Schema.String, Schema.String),
+		outcome: Schema.NullOr(Outcome),
+	}),
+	message: BotAsksMessage,
+	queries: { asks: { query: BotAsksOf, args: ({ props }) => ({ id: props.id }) } },
+}).make({
+	init: () => ({ why: {}, outcome: null }),
+	update: ($, message) =>
+		BotAsksMessage.match(message, {
+			Typed: ({ ask, why }) => $.evolve({ why: { ...$.model.why, [ask]: why } }),
+			Picked: ({ ask, allow }) => {
+				const why = ($.model.why[ask] ?? "").trim()
+				return $.evolve({ outcome: pending(ask) }).run(
+					AnswerBotAsk.make({
+						id: $.props.id,
+						ask,
+						allow,
+						why: allow || why === "" ? null : why,
+					}).pipe(
+						Command.match({
+							onSuccess: () =>
+								BotAsksMessage.Answered({
+									ask,
+									failed: false,
+									text: allow ? "Allowed: it goes on." : "Denied: it was told.",
+								}),
+							onFailure: (said) => BotAsksMessage.Answered({ ask, failed: true, text: said }),
+						}),
+					),
+				)
+			},
+			Answered: ({ ask, failed, text }) =>
+				$.evolve({ outcome: failed ? refused(ask, text) : accepted(ask) }),
+		}),
+	view: (h, model) => {
+		const read = Option.getOrUndefined(AsyncResult.value(h.queries.asks))
+		// the take-over of its browser has a card of its own, beside the browser
+		const asks = (read?.asks ?? []).filter((ask) => ask.tool !== HANDOFF_TOOL)
+		const late =
+			model.outcome?._tag === "Refused" && !asks.some((ask) => ask.id === model.outcome?.request)
+				? model.outcome.reason
+				: null
+		if (read === undefined || asks.length === 0) {
+			return late === null
+				? h.div.attrs({ hidden: "" })
+				: h.p.attrs({ role: "status", ...sx(styles.late) }).children(late)
+		}
+		return h.section
+			.attrs({ "aria-label": "Waiting for your approval", ...sx(styles.list) })
+			.children(
+				late !== null && h.p.attrs({ role: "status", ...sx(styles.late) }).children(late),
+				...asks.map((ask) =>
+					h.div
+						.key(`ask:${ask.id}`)
+						.attrs(sx(styles.ask))
+						.children(
+							Approval(h, {
+								key: `approval:${ask.id}`,
+								props: {
+									id: ask.id,
+									title: `It wants to ${doingOf(ask.tool).wants}`,
+									fields: [
+										{ label: doingOf(ask.tool).label, value: readingOf(ask.input), kind: "code" },
+									],
+									digest: ask.id,
+									actor: { id: h.props.bot, name: "The bot", kind: "agent" },
+									choices: CHOICES,
+									can: ["answer"],
+									whoMayAnswer: "Only you: it is your conversation",
+									state: { _tag: "Pending" },
+									listed: true,
+									outcome: model.outcome,
+								},
+								onEmit: only({
+									RequestedPick: ({ choice }) =>
+										BotAsksMessage.Picked({ ask: ask.id, allow: choice === "allow" }),
+								}),
+							}),
+							Input(h, { size: "sm" })
+								.attrs({
+									type: "text",
+									"aria-label": "Why not, told to the bot with a Deny",
+									placeholder: "Why not (optional, sent with Deny)",
+									maxlength: "2000",
+									autocomplete: "off",
+								})
+								.value(model.why[ask.id] ?? "")
+								.on("input", ({ value }) => BotAsksMessage.Typed({ ask: ask.id, why: value })),
+						),
+				),
+			)
+	},
+})
