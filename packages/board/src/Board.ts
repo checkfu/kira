@@ -200,6 +200,12 @@ const delegationPrompt = (issueKey: string, bot: string, instructions: string): 
 /** What the lines that take a bot's issues and channels from it begin with: that one end of its access. */
 const endedKey = (id: string, at: number): string => `${id}:disconnect:${at}:`
 
+const IdRow = Schema.Struct({ id: Schema.String })
+const SeqRow = Schema.Struct({ seq: Schema.Int })
+const BodyRow = Schema.Struct({ body: Schema.String })
+const ValueRow = Schema.Struct({ value: Schema.String })
+const IdRepoRow = Schema.Struct({ id: Schema.String, repo: Schema.String })
+
 export const makeBoard = (
 	sql: Sql,
 	said: (line: string) => void = () => {},
@@ -265,7 +271,7 @@ export const makeBoard = (
 		const key = endedKey(id, actor.at)
 		for (const row of rows(
 			sql,
-			Schema.Struct({ id: Schema.String }),
+			IdRow,
 			"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
 			id,
 		)) {
@@ -274,7 +280,7 @@ export const makeBoard = (
 		// nor does it listen anywhere
 		for (const row of rows(
 			sql,
-			Schema.Struct({ id: Schema.String }),
+			IdRow,
 			"SELECT id FROM channels WHERE listener = ? AND archived = 0",
 			id,
 		)) {
@@ -293,7 +299,7 @@ export const makeBoard = (
 		bots.reconnect(id, actor)
 		for (const line of rows(
 			sql,
-			Schema.Struct({ seq: Schema.Int }),
+			SeqRow,
 			`SELECT c.seq FROM changes c WHERE c.key >= ?1 AND c.key < ?1 || char(1114111)
 				AND NOT EXISTS (SELECT 1 FROM changes u WHERE u.undoes = c.seq)
 				AND ((c.type = 'issue' AND EXISTS (SELECT 1 FROM issues i WHERE i.id = c.record AND i.delegate IS NULL AND i.archived = 0))
@@ -368,12 +374,7 @@ export const makeBoard = (
 		() => records.beat(),
 	)
 	const botMentions = makeBotMentions(sql, (bot, message, actor) => {
-		const [posted] = rows(
-			sql,
-			Schema.Struct({ body: Schema.String }),
-			"SELECT body FROM messages WHERE id = ?",
-			message,
-		)
+		const [posted] = rows(sql, BodyRow, "SELECT body FROM messages WHERE id = ?", message)
 		toBot(bot, "mentioned", `${message}:${actor.at}`, actor, {
 			about: { message, body: (posted?.body ?? "").slice(0, EVENT_TEXT_MOST) },
 			within: { type: "message", record: message },
@@ -443,12 +444,7 @@ export const makeBoard = (
 		},
 	)
 	const setting = (name: string): string | undefined =>
-		rows(
-			sql,
-			Schema.Struct({ value: Schema.String }),
-			"SELECT value FROM settings WHERE name = ?",
-			name,
-		)[0]?.value
+		rows(sql, ValueRow, "SELECT value FROM settings WHERE name = ?", name)[0]?.value
 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
@@ -694,12 +690,7 @@ export const makeBoard = (
 		done: A,
 		key: string,
 	): A | (A & { readonly line: number }) => {
-		const [written] = rows(
-			sql,
-			Schema.Struct({ seq: Schema.Int }),
-			"SELECT seq FROM changes WHERE key = ?",
-			key,
-		)
+		const [written] = rows(sql, SeqRow, "SELECT seq FROM changes WHERE key = ?", key)
 		return written === undefined ? done : { ...done, line: written.seq }
 	}
 	const putBack = (
@@ -883,7 +874,7 @@ export const makeBoard = (
 	const sessionsOn = (issue: string): ReadonlyArray<string> =>
 		rows(
 			sql,
-			Schema.Struct({ id: Schema.String }),
+			IdRow,
 			"SELECT id FROM code_sessions WHERE issue = ? AND bot IS NULL AND archived = 0 AND COALESCE(state, '') != 'ended'",
 			issue,
 		).map((row) => row.id)
@@ -1059,11 +1050,7 @@ export const makeBoard = (
 	const pullRequests = makePullRequests(sql, {
 		// one read of the standing projects that have a repository, matched on owner/name
 		projectsOn: (repo) =>
-			rows(
-				sql,
-				Schema.Struct({ id: Schema.String, repo: Schema.String }),
-				"SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL",
-			)
+			rows(sql, IdRepoRow, "SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL")
 				.filter((project) => repoName(project.repo).toLowerCase() === repo)
 				.map((project) => project.id),
 		prefix: () => prefix(),
@@ -1711,7 +1698,7 @@ export const makeBoard = (
 					gone,
 				)
 				const ids = (query: string, ...binds: Array<string>) =>
-					rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds).map((row) => row.id)
+					rows(sql, IdRow, query, ...binds).map((row) => row.id)
 				// the bots they muted, and below, whoever muted theirs
 				hosted.unmuteAllOf({ person: gone })
 				for (const bot of theirs) {
