@@ -9,10 +9,14 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
+import { GroupApi } from "@kira/wire/GroupApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
@@ -133,10 +137,10 @@ export const makeBotGroupRoutes = (
 			yield* told
 		})
 
-	const list = Effect.flatMap(actorOf, (actor) =>
+	const listRead = Effect.flatMap(actorOf, (actor) =>
 		Effect.map(
 			askBoard(() => board.botGroups.list(actor)),
-			(groups) => shown({ groups }),
+			(groups) => ({ groups }),
 		),
 	)
 	const make: Answer = Effect.gen(function* () {
@@ -145,10 +149,10 @@ export const makeBotGroupRoutes = (
 		const made = yield* askBoard(() => board.botGroups.create(input, actor, key))
 		return shown(yield* askBoard(() => board.botGroups.view(made.id, actor)), 201)
 	})
-	const view = (id: string): Answer =>
+	const viewRead = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
-			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
+			return yield* askBoard(() => board.botGroups.view(id, actor))
 		})
 	const edit = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -225,13 +229,28 @@ export const makeBotGroupRoutes = (
 	const ofPass = (answer: (id: string, seq: number) => Answer) =>
 		partsOf(OfPass).pipe(Effect.flatMap(({ id, seq }) => answering(answer(id, seq))))
 
+	const groupsGroup = HttpApiBuilder.group(GroupApi, "groups", (handlers) =>
+		handlers
+			.handle("list", () =>
+				Effect.andThen(unkeptAnswer, declared(listRead, "groups: a group's request failed")),
+			)
+			.handle("one", ({ params }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(viewRead(params.id), "groups: a group's request failed"),
+				),
+			),
+	)
+
 	const routes = Layer.mergeAll(
-		HttpRouter.add("GET", GROUPS, answering(list)),
+		HttpApiBuilder.layer(GroupApi).pipe(
+			Layer.provide(groupsGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
 		HttpRouter.add("POST", GROUPS, answering(make)),
 		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/take`, ofPass(take)),
 		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/decline`, ofPass(decline)),
 		HttpRouter.add("POST", `${GROUPS}/:id/messages`, ofGroup(say)),
-		HttpRouter.add("GET", `${GROUPS}/:id`, ofGroup(view)),
 		HttpRouter.add("PUT", `${GROUPS}/:id`, ofGroup(edit)),
 	)
 

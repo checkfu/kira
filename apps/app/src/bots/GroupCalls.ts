@@ -1,52 +1,39 @@
-import { GroupListed, GroupView } from "@kira/board/BotGroups"
+import { GroupApi } from "@kira/wire/GroupApi"
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { Query } from "effect/ui"
+import { UiHttpApi } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { call } from "../CodeRun.ts"
+import { GroupClient } from "../GroupClient.ts"
 
 // What a group's page reads and sends (Groups.ts), in a file of its own: the app provides these
 // from its start, and the page itself is fetched when it is opened.
 
-const Listed = Schema.Struct({ groups: Schema.Array(GroupListed) })
-
-const ONE = (id: string) => `/api/bots/groups/${encodeURIComponent(id)}`
-
 /** The groups of this person's, newest used first. */
-export class GroupsOf extends Query.Service<GroupsOf>()("kira/GroupsOf", {
-	args: {},
-	success: Listed,
-	error: Schema.String,
+export class GroupsOf extends UiHttpApi.QueryService<GroupsOf>()("kira/GroupsOf", {
+	api: GroupApi,
+	client: GroupClient,
+	group: "groups",
+	endpoint: "list",
 	staleTime: "5 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) => () => call(http, HttpClientRequest.get("/api/bots/groups"), Listed),
-		),
-	)
-}
+}) {}
 
 /** One group, read again as its bots work: faster while one answers. */
-export class GroupOf extends Query.Service<GroupOf>()("kira/GroupOf", {
+export class GroupOf extends UiHttpApi.QueryService<GroupOf>()("kira/GroupOf", {
+	api: GroupApi,
+	client: GroupClient,
+	group: "groups",
+	endpoint: "one",
 	args: { id: Schema.String },
-	success: GroupView,
-	error: Schema.String,
+	request: ({ id }) => ({ params: { id } }),
 	staleTime: 0,
 	refetchInterval: (result) =>
 		AsyncResult.isSuccess(result) && result.value.speaking !== null ? "2 seconds" : "8 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(http, HttpClientRequest.get(ONE(id)), GroupView),
-		),
-	)
-}
+}) {}
+
+const ONE = (id: string) => `/api/bots/groups/${encodeURIComponent(id)}`
 
 /** Makes a group of the person's own bots. */
 export class MakeGroup extends AppCommand.Service<MakeGroup>()("kira/MakeGroup", {

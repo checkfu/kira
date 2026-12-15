@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { framing } from "@kira/board/BotGroups"
+import { CodeHostFailed } from "@kira/wire/CodeApi"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema, Stream } from "effect"
@@ -139,7 +140,9 @@ const serving = (
 	}).layer
 	const read = <A>(from: (board: Board) => A) =>
 		Effect.suspend(() =>
-			board === undefined ? Effect.fail("No board") : Effect.succeed(from(board)),
+			board === undefined
+				? Effect.fail(new CodeHostFailed({ error: "No board" }))
+				: Effect.succeed(from(board)),
 		)
 	return Layer.mergeAll(
 		base,
