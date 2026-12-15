@@ -22,14 +22,6 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 // each opening the channel at that message, and each unpinned from here by anyone in the channel.
 
 const styles = stylex.create({
-	round: {
-		width: 28,
-		height: 28,
-		minWidth: 28,
-		padding: 0,
-		borderRadius: 999,
-		color: { default: color.muted, ":hover": color.fg },
-	},
 	panel: {
 		display: "flex",
 		flexDirection: "column",
@@ -104,7 +96,12 @@ export const ChannelPins = Html.component({
 		return h.div.children(
 			PopoverTrigger(h, {
 				target: "channel-pins",
-				style: buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.round }),
+				style: buttonStyle({
+					size: "sm",
+					emphasis: "ghost",
+					iconOnly: true,
+					style: headerPopover.button,
+				}),
 			})
 				.attrs({ "aria-label": "Pinned messages", title: "Pinned messages" })
 				.children(FrameIcon(h, "flag", 15)),

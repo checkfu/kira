@@ -1,4 +1,5 @@
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
+import { headerPopover } from "./HeaderPopover.ts"
 import * as stylex from "@stylexjs/stylex"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { ago } from "./Dates.ts"
@@ -46,7 +47,6 @@ import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.
 import { buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
-import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
@@ -98,23 +98,6 @@ const styles = stylex.create({
 		// (the wide values are the placement's own, said again so the narrow ones can stand beside them)
 		insetInlineStart: { default: "auto", "@media (max-width: 480px)": space.sm },
 		insetInlineEnd: { default: "anchor(self-end)", "@media (max-width: 480px)": space.sm },
-	},
-	// the size of a header.s round buttons, as other pages draw theirs, with no ring at rest;
-	// drawn 28px, a finger gets 44px around its middle
-	round: {
-		width: 28,
-		height: 28,
-		minWidth: 28,
-		padding: 0,
-		borderRadius: 999,
-		color: { default: color.muted, ":hover": color.fg },
-		position: "relative",
-		"::after": {
-			content: touchArea.content,
-			position: "absolute",
-			insetInline: touchArea.reach,
-			insetBlock: touchArea.reach,
-		},
 	},
 	settings: { display: "flex", flexDirection: "column", gap: space.md },
 	about: { display: "flex", flexDirection: "column", gap: space.xs, minInlineSize: 0 },
@@ -225,7 +208,12 @@ export const mirroredFrom = (bridged: string): string => {
 const detailsButton = <M>(h: Html.H<M>, icon: "settings" | "people") =>
 	PopoverTrigger(h, {
 		target: "channel-details",
-		style: buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.round }),
+		style: buttonStyle({
+			size: "sm",
+			emphasis: "ghost",
+			iconOnly: true,
+			style: headerPopover.button,
+		}),
 	})
 		.attrs({ "aria-label": "Details", title: "Details" })
 		.children(FrameIcon(h, icon, 15))

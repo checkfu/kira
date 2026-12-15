@@ -22,14 +22,6 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 // channel, so a direct conversation answers only its people.
 
 const styles = stylex.create({
-	round: {
-		width: 28,
-		height: 28,
-		minWidth: 28,
-		padding: 0,
-		borderRadius: 999,
-		color: { default: color.muted, ":hover": color.fg },
-	},
 	panel: {
 		display: "flex",
 		flexDirection: "column",
@@ -105,7 +97,12 @@ export const ChannelSearch = Html.component({
 		return h.div.children(
 			PopoverTrigger(h, {
 				target: "channel-search",
-				style: buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.round }),
+				style: buttonStyle({
+					size: "sm",
+					emphasis: "ghost",
+					iconOnly: true,
+					style: headerPopover.button,
+				}),
 			})
 				.attrs({ "aria-label": "Search this conversation", title: "Search this conversation" })
 				.children(FrameIcon(h, "search", 15)),
