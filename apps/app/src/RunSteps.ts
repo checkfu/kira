@@ -108,12 +108,26 @@ const KINDS = new Map<string, string>(
 		transform: "Format",
 		loop: "For each",
 		wait: "Wait",
-		approve: "Waits for approval",
+		approve: "Approval",
 		sub: "Another automation",
 		parallel: "Branches at once",
 		end: "End",
 	}),
 )
+/** What an approval step says while its question is open and its run is going. */
+const WAITS_FOR_APPROVAL = "Waits for approval"
+
+/**
+ * What a kind of step is, in a few words. An approval step says it waits only while its run goes
+ * and it has no answer yet: a run that ended, or a step not reached, has nothing waiting.
+ */
+const kindWords = (step: TraceStep, going: boolean): string | undefined =>
+	step.kind === null
+		? undefined
+		: step.kind === "approve" && going && step.reached && step.output === null
+			? WAITS_FOR_APPROVAL
+			: (KINDS.get(step.kind) ?? step.kind)
+
 /** The mark a kind of step takes among the tool-call marks. */
 const MARKS = new Map<string, string>(Object.entries({ web: "web", code: "code", agent: "read" }))
 
@@ -302,9 +316,8 @@ export const stepRows = (
 	inKira = false,
 ): ReadonlyArray<ToolCall> =>
 	steps.map((step, at): ToolCall => {
-		const kind = step.kind === null ? undefined : (KINDS.get(step.kind) ?? step.kind)
 		const notes = [
-			kind,
+			kindWords(step, going),
 			step.reached ? undefined : going ? "Not reached yet" : "Didn't run",
 			step.tookMs === null || untimed(step) ? undefined : formatElapsed(step.tookMs),
 			step.tokens === null ? undefined : `${step.tokens.toLocaleString("en")} tokens`,
