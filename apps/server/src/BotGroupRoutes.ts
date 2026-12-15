@@ -215,7 +215,9 @@ export const makeBotGroupRoutes = (
 					? null
 					: ((yield* askBoard(() => board.hosted.chat(fromChat)))?.run ?? null)
 			const quoted =
-				run === null || (notes.length > 0 && notes.every((note) => note.unread.length === 0))
+				run === null ||
+				(notes.length > 0 &&
+					notes.every((note) => note._tag === "GroupSaid" && note.unread.length === 0))
 					? ""
 					: ((yield* Effect.orElseSucceed(service.latest(run), () => undefined))?.said ?? "")
 			const sent = yield* askBoard(() =>

@@ -37,6 +37,7 @@ import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictur
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { savedFiles } from "./SavedFiles.ts"
+import { instructionsNote } from "./InstructionsNote.ts"
 
 /** A picture sent to a bot at its monthly limit: only words wait. */
 const PICTURES_CANT_WAIT_FOR_LIMIT =
@@ -327,6 +328,7 @@ export const makeBotRoutes = (
 					return yield* keepWaiting(id, body)
 				}
 			}
+			const instructions = instructionsNote(board, id)
 			const taken = yield* checkfu.message(
 				run,
 				text,
@@ -334,9 +336,11 @@ export const makeBotRoutes = (
 				undefined,
 				body.mode,
 				files.length === 0 ? undefined : { files },
+				instructions.notes,
 			)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
+				instructions.told()
 				board.hosted.touched(id, at)
 				board.tasks.goesOn(id, at)
 			})

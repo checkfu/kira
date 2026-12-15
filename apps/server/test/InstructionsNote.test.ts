@@ -1,0 +1,78 @@
+import { makeBoard } from "@kira/board/Board"
+import { appliedOf } from "@kira/board/HostedBots"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import { Effect } from "effect"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { sendNext } from "../src/CodeWaitingSend.ts"
+import type { Told } from "../src/ToldWith.ts"
+import { TOLD, toldWith } from "../src/ToldWith.ts"
+
+// A bot's conversation keeps the agent it was made with, so what its person changed of its
+// instructions reaches it as a note of Kira's with the next message, once.
+
+const ADA = "ada@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const CHAT = "chat_00000001"
+
+const start = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.hosted.make(
+		{ id: MAX, name: "Max", emoji: "🦊", instructions: "Be kind." },
+		person(ADA, 2),
+		null,
+	)
+	board.hosted.made(MAX, { agent: "agent_host", vault: "vlt", keyDigest: "d" }, 3)
+	board.hosted.heard(MAX, 10, appliedOf([], null, "Be kind."))
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello", main: true }, person(ADA, 11))
+	board.hosted.attach(CHAT, "sesn_1", 12)
+	board.hosted.stood(CHAT, "idle", 13)
+	return board
+}
+
+describe("what a conversation is told of its bot's changed instructions", () => {
+	it("goes with the next message that waited for it, once, as Kira's and not as the person's", () =>
+		Effect.gen(function* () {
+			const board = start()
+			board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 20))
+			board.hosted.heard(MAX, 21, appliedOf([], null, "Plan my week."))
+			board.codeWaiting.add({ id: "w1", session: CHAT, text: "What is due?" }, person(ADA, 22))
+			board.codeWaiting.add({ id: "w2", session: CHAT, text: "And then?" }, person(ADA, 23))
+			const sent: Array<{ text: string; told: string | null }> = []
+			const host = {
+				message: (
+					_run: string,
+					text: string,
+					_pictures: ReadonlyArray<unknown> = [],
+					_once?: string,
+					_mode?: unknown,
+					_withIt?: unknown,
+					notes?: ReadonlyArray<Told>,
+				) =>
+					Effect.sync(() => {
+						sent.push({ text, told: toldWith(notes ?? [], 8000) })
+						return "asked" as const
+					}),
+			}
+			assert.strictEqual(yield* sendNext(board, host, CHAT, "sesn_1", 30), "sent")
+			board.hosted.stood(CHAT, "idle", 31)
+			assert.strictEqual(yield* sendNext(board, host, CHAT, "sesn_1", 32), "sent")
+			assert.strictEqual(sent[0]?.text, "What is due?")
+			assert.isTrue(sent[0]?.told?.startsWith(TOLD) === true)
+			assert.include(sent[0]?.told ?? "", "> Plan my week.")
+			// said once: the next goes with nothing
+			assert.strictEqual(sent[1]?.told, null)
+			assert.isNull(board.hosted.instructionsToTell(CHAT))
+		}).pipe(Effect.runPromise))
+
+	it("says in words that they are taken away, and cuts what is too long to the room there is", () => {
+		assert.include(
+			toldWith([{ _tag: "InstructionsChanged", text: "  " }], 8000) ?? "",
+			"you have none now",
+		)
+		const long = toldWith([{ _tag: "InstructionsChanged", text: "x".repeat(20_000) }], 3000) ?? ""
+		assert.isBelow(long.length, 3001)
+		assert.include(long, "the rest is left out")
+	})
+})
