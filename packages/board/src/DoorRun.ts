@@ -1759,6 +1759,12 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
 				}
 			}
+			case "ErrorLinkIssue": {
+				const given = decode(Acts.ErrorLinkIssue.input, input)
+				const listed = findIssue(given.issue)
+				board.errors.link(given.error, listed.id, call.actor)
+				return issue(listed.number, "Linked an error to")
+			}
 			case "Remember": {
 				const given = decode(Acts.Remember.input, input)
 				board.botNotes.remember(given.path, given.text, call.actor)

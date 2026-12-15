@@ -494,6 +494,31 @@ export const makeErrors = (sql: Sql, records: Records, filing: Filing, releases:
 				state,
 			).map((row) => ({ ...shown(row), lastDay: row.lastDay })),
 
+		/**
+		 * Joins an issue someone filed for a group to it, so the board's own watch of a fix (`quiet`:
+		 * merged, deployed, and not seen since) judges that issue, and a spike posts on it. A group
+		 * keeps one open issue: one that has it is refused.
+		 */
+		link: (id: string, issue: string, actor: Actor): void => {
+			const group = read(id)
+			if (group === undefined) {
+				throw refusal("NotFound", "There's no error group with that id.")
+			}
+			if (group.issue === issue) {
+				return
+			}
+			if (group.issue !== null && filing.isOpen(group.issue)) {
+				throw refusal(
+					"IdTaken",
+					"This error already has an open issue: keep it, or close it first.",
+				)
+			}
+			if (!any(sql, "SELECT 1 FROM issues WHERE id = ? AND archived = 0", issue)) {
+				throw refusal("NotFound", "There's no issue like that.")
+			}
+			records.set("error", id, "issue", issue, actor, `error:${id}:link:${issue}`)
+		},
+
 		/** A group's samples, newest first. */
 		samples: (id: string): ReadonlyArray<ErrorSample> =>
 			rows(

@@ -670,6 +670,40 @@ export const ChannelInFull = Schema.Struct({
 })
 export type ChannelInFull = typeof ChannelInFull.Type
 
+/** One release's count of an error group, as get shows it. */
+export const ErrorRelease = Schema.Struct({
+	release: Schema.String,
+	count: Schema.Int,
+	lastDay: Schema.Int,
+})
+
+/**
+ * An error group as get shows it: how it stands and how many times it was seen in each release,
+ * the latest first. What a release shows of a group after its fix is how a fix is judged: a count
+ * of none in the release that has it, long enough after its deploy, is the evidence.
+ */
+export const ErrorInFull = Schema.Struct({
+	id: Schema.String,
+	/** the Worker it came from */
+	source: Schema.String,
+	title: Schema.String,
+	state: Schema.Literals(["open", "resolved", "ignored"]),
+	/** how it was resolved: by a person's hand, or as quiet after a deploy */
+	how: Schema.NullOr(Schema.Literals(["hand", "quiet"])),
+	firstRelease: Schema.String,
+	lastRelease: Schema.String,
+	resolvedRelease: Schema.NullOr(Schema.String),
+	/** how many times it has opened: 1 when first seen */
+	opened: Schema.Int,
+	/** the issue filed for it, by key, if one was */
+	issue: Schema.NullOr(Schema.String),
+	releases: Schema.Array(ErrorRelease),
+	url: Schema.String,
+	/** its title comes from an error's own message: words from outside */
+	outside: Schema.Boolean,
+})
+export type ErrorInFull = typeof ErrorInFull.Type
+
 /** An automation as get shows it: on or off, and its newest version, to save the next from. */
 export const AutomationInFull = Schema.Struct({
 	id: Schema.String,
@@ -1626,6 +1660,13 @@ export const Acts = {
 			text: CodePrompt.annotate({ description: "What to say to its agent" }),
 		}),
 	},
+	ErrorLinkIssue: {
+		does: "Say that an issue is the one filed for an error group, so that Kira watches the fix: once a pull request that says it fixes the issue is merged and a deploy has run long enough without the error, Kira resolves the group itself, and a spike posts on the issue. Use it right after you file an issue for an error group (get error reads the group). A group keeps one open issue: refused if it has one.",
+		input: Schema.Struct({
+			error: Schema.String.annotate({ description: "The error group's id" }),
+			issue: Key.annotate({ description: "The issue's key, such as KIR-12" }),
+		}),
+	},
 	Remember: {
 		does: `Keep a note for the person you act for, to read at the start of your next conversation: what they like, what they told you, how a job is done. whoami lists your notes (notes) and gives memory.md whole (memory); Recall reads another. A note is private to you and them: nobody else reads it, not their other bots, and not a teammate you talk to for a shared bot, for whom you keep and read none. The same path again replaces the note's text; at most ${NOTES_MOST.toLocaleString("en")} notes, ${NOTE_TEXT_MOST.toLocaleString("en")} characters each. Refused, and nothing kept, on a day you read words from outside the team: say so, don't tell them it was kept. Your person can read, correct and undo each note.`,
 		input: Schema.Struct({
@@ -1938,6 +1979,7 @@ export const COMMANDS = [
 	"Forget",
 	"Recall",
 	"Propose",
+	"ErrorLinkIssue",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */
