@@ -15,13 +15,12 @@ import {
 	UndoChange,
 } from "../Kira.ts"
 import { failedRead } from "../NotLoaded.ts"
-import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { compared, countsOf } from "@kira/board/VersionDiff"
 
 // A doc's history, opened from its "…" menu: the edits of its text, who made each, the blocks it
@@ -31,14 +30,20 @@ import { compared, countsOf } from "@kira/board/VersionDiff"
 
 const styles = stylex.create({
 	versions: { display: "flex", flexDirection: "column" },
-	version: { display: "flex", alignItems: "center", gap: 8, minHeight: 32, paddingInline: 8 },
+	version: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		minHeight: density.field,
+		paddingInline: 8,
+	},
 	versionWho: {
 		flexGrow: 1,
 		minWidth: 0,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	// the version's line is a button: pressed, it is compared with the text now
@@ -63,20 +68,20 @@ const styles = stylex.create({
 		listStyle: "none",
 	},
 	run: { display: "flex", flexDirection: "column", gap: 6 },
-	runLabel: { margin: 0, fontSize: text.base, color: color.muted },
-	words: { margin: 0, fontSize: text.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	runLabel: { margin: 0, fontSize: font.base, color: color.muted },
+	words: { margin: 0, fontSize: font.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 	gone: { color: color.muted, textDecorationLine: "line-through" },
 	edit: { display: "flex", flexDirection: "column", paddingBlock: 4 },
-	editNote: { paddingInline: 8, fontSize: text.base, color: color.muted },
+	editNote: { paddingInline: 8, fontSize: font.base, color: color.muted },
 	counts: {
 		flexShrink: 0,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		fontVariantNumeric: "tabular-nums",
 	},
 	undone: { textDecorationLine: "line-through" },
 	compareBody: { display: "flex", flexDirection: "column", gap: 12 },
-	empty: { margin: 0, fontSize: text.base, color: color.muted },
+	empty: { margin: 0, fontSize: font.base, color: color.muted },
 })
 
 /** What an edit was, in a few words: an undo, a version brought back, or undone since. */

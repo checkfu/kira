@@ -10,14 +10,13 @@ import { Docs, EditDoc, Projects, projectsOf, settledAs } from "../Kira.ts"
 import { DocMentionedIn } from "../MentionedIn.ts"
 import { NONE, PropertyPickers } from "../PropertyPickers.ts"
 import type { PickerRow } from "../PropertyPickers.ts"
-import { text } from "../text.stylex.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { withinOf } from "./Within.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // The side of a doc's page, closed until it is asked for: where the doc sits (its project, changed
 // here for a doc at the top; the doc it is under, or the top, changed here for any doc) and what
@@ -31,10 +30,10 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		minHeight: 32,
+		minHeight: density.field,
 		margin: 0,
 		paddingInline: 8,
-		fontSize: text.base,
+		fontSize: font.base,
 	},
 	detailLabel: { flexShrink: 0, width: 64, color: color.muted },
 	detailValue: {

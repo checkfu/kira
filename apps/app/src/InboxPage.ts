@@ -9,11 +9,10 @@ import { ApprovalsOf, InboxOf } from "./Kira.ts"
 import { InboxApproval } from "./InboxApproval.ts"
 import { onNarrow } from "./Narrow.ts"
 import { InboxOpen } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 import { EmptyArt } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	page: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 },
@@ -22,7 +21,13 @@ const styles = stylex.create({
 	// kept while a notice is open over it, so its filter and its place are as they were left
 	away: { display: "none" },
 	// the hidden side column's button, where a page's bar has it
-	bar: { display: "flex", alignItems: "center", height: 44, paddingInline: 16, flexShrink: 0 },
+	bar: {
+		display: "flex",
+		alignItems: "center",
+		height: density.header,
+		paddingInline: 16,
+		flexShrink: 0,
+	},
 	quiet: {
 		flexGrow: 1,
 		display: "flex",
@@ -32,7 +37,7 @@ const styles = stylex.create({
 		gap: 16,
 		// a bar's height again, so it sits in the middle of the page
 		paddingBlockEnd: 44,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	mark: { width: 112, opacity: 0.6 },

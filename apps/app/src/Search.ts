@@ -14,7 +14,7 @@ import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueFields } from "./fields.ts"
 import type { DetailedIssue, Issue, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
@@ -57,7 +57,6 @@ import { projectRing } from "./Project.ts"
 import { AppRoute, atMessage, placeRoute } from "./routes.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import type { PlaceRoute } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { commandsMatching } from "./PaletteCommands.ts"
@@ -460,19 +459,19 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: text.body,
+		fontSize: font.prose,
 	},
 	results: { listStyle: "none", margin: 0, padding: 6, display: "flex", flexDirection: "column" },
 	result: {
 		display: "flex",
 		alignItems: "center",
 		gap: 10,
-		height: 36,
+		height: density.row,
 		paddingInline: 10,
 		borderRadius: 6,
 		color: color.fg,
 		textDecoration: "none",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		// the active row is lit, by the keys or the pointer: one row at a time
 		backgroundColor: "transparent",
@@ -524,10 +523,10 @@ const styles = stylex.create({
 		paddingBlockStart: 10,
 		paddingInline: 16,
 		color: color.muted,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 	},
-	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: text.base },
+	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.base },
 })
 
 /**

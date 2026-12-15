@@ -6,11 +6,10 @@ import { AsyncResult } from "effect/reactivity"
 import { IssueCounts } from "./Kira.ts"
 import type { Status } from "./Issue.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { text } from "./text.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
-	count: { marginInlineStart: "auto", fontSize: text.base, color: color.muted },
+	count: { marginInlineStart: "auto", fontSize: font.base, color: color.muted },
 })
 
 const TRIAGE: Status = "triage"

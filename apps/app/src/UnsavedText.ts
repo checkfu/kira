@@ -5,13 +5,12 @@ import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { leavePrompt } from "./SaveAfterPause.ts"
-import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { KeepDraft, keptDraftLayer, ReadDraft } from "./ui/uicontext/components/KeptDraft.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Style } from "./ui/uicontext/components/Sx.ts"
-import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A form whose words are saved by its own Save (a bot's instructions, a task's prompt): until they
 // are, nothing is lost without a question. The words are kept in the tab's session storage for
@@ -120,7 +119,7 @@ export const UnsavedEvents = UiSchema.TaggedEnum({
 export const NOT_SAVED_YET = "Not saved yet"
 
 const styles = stylex.create({
-	notSaved: { color: color.muted, fontSize: text.base, whiteSpace: "nowrap" },
+	notSaved: { color: color.muted, fontSize: font.base, whiteSpace: "nowrap" },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 })
 

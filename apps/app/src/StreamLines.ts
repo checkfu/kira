@@ -5,11 +5,10 @@ import { ago } from "./Dates.ts"
 import type { Actor } from "./Issue.ts"
 import { nameOf } from "./Kira.ts"
 import { OutsideMark } from "./Outside.ts"
-import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar, Glyph, GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One quiet line of a stream: who, what they did, when. What can be done about a line shows
 // when the line is pointed at or holds the focus, at its end, so every line reads as one line.
@@ -61,7 +60,7 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "flex-start",
 		gap: 12,
-		minHeight: 32,
+		minHeight: density.field,
 		paddingInlineStart: 8,
 		// a mark drawn in the current color stays as dim as the words
 		color: color.muted,
@@ -154,7 +153,7 @@ const styles = stylex.create({
 		paddingBlock: 6,
 		paddingInline: 8,
 		color: color.muted,
-		fontSize: text.base,
+		fontSize: font.base,
 	},
 })
 

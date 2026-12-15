@@ -9,13 +9,12 @@ import { FileIssue, settledAs } from "../Kira.ts"
 import { QuietAction, quiet } from "../QuietRow.ts"
 import { record } from "../RecordPage.ts"
 import { issueHref } from "../routes.ts"
-import { text } from "../text.stylex.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // An issue's sub-issues, and the field that adds one. The part keeps what is being typed and
 // files the new issue itself; the page gives it the sub-issues it has read.
@@ -34,9 +33,9 @@ const SubIssuesMessage = UiSchema.TaggedEnum({
 const Field = Html.ref("SubIssues.field", "input")
 
 const styles = stylex.create({
-	root: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
-	head: { display: "flex", gap: 8, alignItems: "center", fontSize: text.base },
-	name: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	root: { display: "flex", flexDirection: "column", gap: 6, fontSize: font.base },
+	head: { display: "flex", gap: 8, alignItems: "center", fontSize: font.base },
+	name: { margin: 0, fontSize: font.base, fontWeight: 500 },
 	progress: { color: color.muted, fontWeight: 400 },
 	row: { display: "flex", alignItems: "center", gap: 8 },
 	grow: { flexGrow: 1 },

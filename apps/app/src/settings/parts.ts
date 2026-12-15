@@ -2,8 +2,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, corner } from "../ui/uicontext/components/tokens.stylex.ts"
-import { text } from "../text.stylex.ts"
+import { color, corner, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // What every section of Settings is made of: a title with a line under it, cards of rows,
 // and the words in them.
@@ -17,13 +16,13 @@ export const part = stylex.create({
 	formHint: {
 		margin: 0,
 		marginBlock: "-8px 16px",
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		lineHeight: 1.5,
 	},
 	title: {
 		margin: 0,
-		fontSize: text.title,
+		fontSize: font.xxl,
 		fontWeight: 500,
 		letterSpacing: "-0.01em",
 		color: color.fg,
@@ -31,14 +30,14 @@ export const part = stylex.create({
 	lede: {
 		margin: 0,
 		marginBlockStart: 6,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		lineHeight: 1.5,
 	},
 	heading: {
 		margin: 0,
 		marginBlock: "32px 12px",
-		fontSize: text.body,
+		fontSize: font.prose,
 		fontWeight: 500,
 		color: color.fg,
 	},
@@ -64,9 +63,9 @@ export const part = stylex.create({
 		borderBlockStartColor: color.line,
 	},
 	rowText: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
-	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
+	label: { fontSize: font.base, fontWeight: 500, color: color.fg },
 	hint: {
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
@@ -74,22 +73,22 @@ export const part = stylex.create({
 	},
 	// a hint that is a sentence, not a value: it wraps rather than cut off
 	hintWrap: { whiteSpace: "normal", lineHeight: 1.45 },
-	value: { fontSize: text.base, color: color.muted },
+	value: { fontSize: font.base, color: color.muted },
 	named: { display: "flex", alignItems: "center", gap: 8 },
 	code: {
 		fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-		fontSize: 12,
+		fontSize: font.meta,
 		color: color.fg,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
-	empty: { margin: 0, padding: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
-	error: { margin: 0, marginBlockStart: 12, fontSize: text.base, color: color.danger },
+	empty: { margin: 0, padding: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
+	error: { margin: 0, marginBlockStart: 12, fontSize: font.base, color: color.danger },
 	inlineLink: { color: color.fg, textDecoration: "underline" },
 	// a line under a card that says what to do next, with the one control that does it
 	note: { display: "flex", alignItems: "center", gap: 12, marginBlockStart: 12 },
-	noteText: { margin: 0, flexGrow: 1, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	noteText: { margin: 0, flexGrow: 1, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 })
 
 /** A section's title and the line under it. */

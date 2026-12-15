@@ -1,9 +1,8 @@
 import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
-import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { color, corner } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { tint } from "./ui/uicontext/components/tints.stylex.ts"
 
 /**
@@ -18,7 +17,7 @@ export const listToolbar = stylex.create({
 		justifyContent: "space-between",
 		columnGap: 8,
 		rowGap: 4,
-		minHeight: 44,
+		minHeight: density.header,
 		// 10, not 12: at a phone's 390 the views, the filter and the layout then share one line
 		paddingInline: 10,
 		paddingBlock: 4,
@@ -58,7 +57,7 @@ export const toolbarTrigger = (set: boolean) =>
 const newStyles = stylex.create({
 	button: {
 		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		gap: 6,
 	},

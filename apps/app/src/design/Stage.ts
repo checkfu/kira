@@ -4,7 +4,6 @@ import { Mount, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { text } from "../text.stylex.ts"
 import { CarryFonts } from "./Fonts.ts"
 import { unclamped } from "./Clamp.ts"
 import { textKeyOf } from "./Keys.ts"
@@ -15,7 +14,7 @@ import { touch } from "../ui/uicontext/components/Touch.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { pinchBetween } from "../ui/uicontext/components/canvas/Viewport.core.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
@@ -2178,7 +2177,7 @@ const styles = stylex.create({
 		insetInlineStart: 0,
 		margin: 0,
 		paddingBlockEnd: 6,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		whiteSpace: "nowrap",
 		transformOrigin: "0 100%",

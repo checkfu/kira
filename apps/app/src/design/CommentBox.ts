@@ -11,8 +11,7 @@ import { Composer } from "../ui/uicontext/components/Composer.ts"
 import { accepted, pending, refused } from "../ui/uicontext/components/domain/Outcome.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { text } from "../text.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BOX_WIDTH } from "./CommentTool.ts"
 
 // A new comment's box, open at the place on the canvas it is about. What was said already is read
@@ -35,7 +34,7 @@ const styles = stylex.create({
 	},
 	about: {
 		margin: 0,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		overflow: "hidden",
 		textOverflow: "ellipsis",

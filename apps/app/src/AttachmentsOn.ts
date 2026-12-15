@@ -5,7 +5,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { AttachLink, AttachmentsOf, DetachLink, failureText } from "./Kira.ts"
-import { text } from "./text.stylex.ts"
+import { font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { quiet } from "./QuietRow.ts"
@@ -20,7 +20,7 @@ const AttachmentsMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: 6 },
-	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	head: { margin: 0, fontSize: font.base, fontWeight: 500 },
 })
 
 /** What an address is called when no title is given: its last path part, or its host. */

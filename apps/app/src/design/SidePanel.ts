@@ -5,7 +5,6 @@ import { Component, Mount } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { text } from "../text.stylex.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { Popover, PopoverTrigger } from "../ui/uicontext/components/Popover.ts"
@@ -13,7 +12,7 @@ import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { isAbsolute, laysOut } from "./Flow.ts"
 import type { ContextMenuArea } from "../ui/uicontext/components/ContextMenu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { labelOf } from "./Layers.ts"
 import { ShowPicked } from "./Folds.ts"
 import { LayoutIcon, layoutOf } from "./LayoutIcon.ts"
@@ -127,7 +126,7 @@ export const panel = stylex.create({
 		borderRadius: 6,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		color: color.fg,
-		fontSize: text.base,
+		fontSize: font.base,
 		textAlign: "start",
 		cursor: "pointer",
 	},
@@ -150,11 +149,11 @@ export const panel = stylex.create({
 	linked: { display: "inline-flex", flexShrink: 0, color: color.muted },
 	talked: {
 		color: color.muted,
-		fontSize: text.base,
+		fontSize: font.base,
 		marginInlineStart: "auto",
 		paddingInlineEnd: 4,
 	},
-	rename: { flex: 1, minWidth: 0, height: 26, fontSize: text.base },
+	rename: { flex: 1, minWidth: 0, height: 26, fontSize: font.base },
 	flag: {
 		display: "grid",
 		placeItems: "center",
@@ -196,7 +195,7 @@ export const panel = stylex.create({
 	treeRow: { paddingInlineStart: 20 },
 	flagOn: { opacity: 1, color: color.fg },
 	inner: { paddingInlineStart: 14 },
-	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	none: { margin: 0, paddingInline: 8, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 })
 
 /** A layer placed by itself in a frame that lays the others out: a cross through a box's corner. */

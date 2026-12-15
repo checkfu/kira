@@ -14,7 +14,6 @@ import { quietList } from "./QuietRow.ts"
 import { codeHref, issueHref } from "./routes.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { ButtonLink } from "./ui/uicontext/components/Button.ts"
-import { text } from "./text.stylex.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -27,7 +26,7 @@ const styles = stylex.create({
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
 	newSession: {
 		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		gap: 6,
 	},

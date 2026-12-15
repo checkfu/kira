@@ -22,7 +22,7 @@ import { personColor } from "../PersonColor.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Box } from "../ui/uicontext/components/canvas/Geometry.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { WHITEBOARD_PAGE } from "@kira/board/Messages"
 import { whiteboardsHref } from "../routes.ts"
@@ -126,7 +126,7 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	saving: { color: color.muted, fontSize: 12, whiteSpace: "nowrap" },
+	saving: { color: color.muted, fontSize: font.meta, whiteSpace: "nowrap" },
 	root: { position: "relative", display: "flex", flex: 1, minHeight: 0, height: "100%" },
 	notice: {
 		position: "absolute",

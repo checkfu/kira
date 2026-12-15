@@ -17,7 +17,6 @@ import {
 	nameOf,
 	settledAs,
 } from "./Kira.ts"
-import { text } from "./text.stylex.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
@@ -27,7 +26,7 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { CHOICE_HINTS, sinceText } from "./bots/parts.ts"
 import { part as settings } from "./settings/parts.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The apps a person has connected as bots, the newest connection first: each with who it acts
 // for and when it was connected, and its person's choices about it. Kira keeps no time of an
@@ -71,17 +70,17 @@ const styles = stylex.create({
 	switches: { display: "flex", flexDirection: "column", gap: 8, paddingInlineStart: 36 },
 	choice: { display: "flex", alignItems: "center", gap: 12 },
 	// what the list says of itself, above it: at its edge, not under a row's avatar
-	note: { margin: 0, fontSize: text.base, color: color.muted },
+	note: { margin: 0, fontSize: font.base, color: color.muted },
 	words: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
-	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
+	label: { fontSize: font.base, fontWeight: 500, color: color.fg },
 	hint: {
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
-	empty: { margin: 0, padding: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	empty: { margin: 0, padding: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 })
 
 /**

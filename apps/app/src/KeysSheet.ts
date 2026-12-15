@@ -12,7 +12,6 @@ import type { Mark } from "./ui/uicontext/components/Blocks.ts"
 import { SHELL_KEYS } from "./ui/uicontext/components/AppShell.ts"
 import { LINK_KEY, MARK_KEYS } from "./ui/uicontext/components/EditorMount.ts"
 import { appShellLabels } from "./ui/uicontext/components/locale/en/appShell.ts"
-import { text } from "./text.stylex.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { INBOX_SETUP } from "./InboxNotices.ts"
@@ -21,7 +20,7 @@ import { boardKeymap } from "./ui/uicontext/components/RecordBoard.core.ts"
 import { collectionKeymap, gridKeymap, KeymapLegend } from "./ui/uicontext/components/RecordKeys.ts"
 import type { KeymapEntry } from "./ui/uicontext/components/RecordKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import {
 	WHITEBOARD_SHAPES,
 	WHITEBOARD_TOOLS,
@@ -126,7 +125,10 @@ const SHEETS = {
 		},
 		// the canvas's own keys, then the board's for a look: copied from one, pasted on others
 		{ heading: "Picked shapes", entries: [...WHITEBOARD_SHAPES, ...LOOK_KEYS] },
-		{ heading: "The board", entries: [...WHITEBOARD_VIEW, ...MODES, FIND_KEY, EXPORT_KEY, PICTURE_KEY] },
+		{
+			heading: "The board",
+			entries: [...WHITEBOARD_VIEW, ...MODES, FIND_KEY, EXPORT_KEY, PICTURE_KEY],
+		},
 	],
 	design: () => [...anywhere(ON_A_CANVAS()), ...DESIGN_PARTS],
 	inbox: () => [
@@ -198,7 +200,7 @@ const styles = stylex.create({
 	heading: {
 		gridColumn: "1 / -1",
 		margin: 0,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.fg,
 	},

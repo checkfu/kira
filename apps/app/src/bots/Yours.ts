@@ -28,7 +28,6 @@ import type { Unsaved } from "../UnsavedText.ts"
 import type { Failure } from "../kira/Client.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { AppRoute, hostedBotHref } from "../routes.ts"
-import { text } from "../text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
@@ -37,7 +36,7 @@ import { FormField, Input, Textarea } from "../ui/uicontext/components/FormContr
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { KeepDraft, keptDraftLayer } from "../ui/uicontext/components/KeptDraft.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, corner } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { PersonaAvatar } from "../ui/uicontext/components/Persona.ts"
 import { BotFace, FACES, faceMark, faceWords } from "./Face.ts"
 import { AS_YOU_MEANS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
@@ -99,7 +98,7 @@ const styles = stylex.create({
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
 	newBot: {
 		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		gap: 6,
 	},

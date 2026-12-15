@@ -32,7 +32,6 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { priorityLabel, statusLabel } from "./Issue.ts"
 import { record } from "./RecordPage.ts"
 import { dashboardsHref } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Chart } from "./ui/uicontext/components/charts/Chart.ts"
@@ -43,7 +42,7 @@ import { FormField, Input, Select } from "./ui/uicontext/components/FormControls
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, corner } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One dashboard: its title and its charts, each a question asked of the lake and drawn as bars, a
 // line, one number or a table. A person adds a chart from an example or from nothing, picks what it
@@ -67,19 +66,19 @@ const styles = stylex.create({
 		borderColor: color.line,
 		borderRadius: corner.card,
 	},
-	cardHead: { display: "flex", alignItems: "center", gap: 8, minHeight: 28 },
+	cardHead: { display: "flex", alignItems: "center", gap: 8, minHeight: density.control },
 	cardTitle: {
 		flexGrow: 1,
 		minWidth: 0,
 		margin: 0,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
-	failed: { margin: 0, fontSize: text.base, color: color.muted },
-	table: { width: "100%", borderCollapse: "collapse", fontSize: text.base },
+	failed: { margin: 0, fontSize: font.base, color: color.muted },
+	table: { width: "100%", borderCollapse: "collapse", fontSize: font.base },
 	cell: {
 		paddingBlock: 4,
 		paddingInline: 8,

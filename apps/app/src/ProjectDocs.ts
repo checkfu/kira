@@ -25,10 +25,9 @@ import { failedRead, NotLoaded } from "./NotLoaded.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { AppRoute, docHref, tableHref } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A project's docs: every doc at its top, with the docs inside each under it, the way Docs'
 // sidebar shows them under the project, the tables that name the project among them, and one New
@@ -49,18 +48,18 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		height: 32,
+		height: density.field,
 		paddingInlineEnd: 8,
 		borderRadius: 6,
 		color: color.fg,
-		fontSize: text.base,
+		fontSize: font.base,
 		textDecoration: "none",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	empty: { margin: 0, color: color.muted, fontSize: text.base },
-	error: { margin: 0, color: color.danger, fontSize: text.base },
+	empty: { margin: 0, color: color.muted, fontSize: font.base },
+	error: { margin: 0, color: color.danger, fontSize: font.base },
 })
 
 /** A doc sits further in for each doc it is inside: five levels at most. */

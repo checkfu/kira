@@ -26,7 +26,6 @@ import { record, recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
 import { docsHref, tableHref } from "./routes.ts"
 import type { StreamLine } from "./StreamLines.ts"
-import { text } from "./text.stylex.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -34,7 +33,7 @@ import { localeOf, localeSource } from "./ui/uicontext/components/Locale.ts"
 import { formatDate } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A row's own page, /row/:id: its cells under its table's live fields, then what changed and what
 // was said about it, with a composer. Its cells are written on the table's grid; here a change can
@@ -42,14 +41,14 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: 20, paddingBlock: 32 },
-	title: { margin: 0, fontSize: 24, fontWeight: 600, color: color.fg },
+	title: { margin: 0, fontSize: font.xxl, fontWeight: 600, color: color.fg },
 	fields: {
 		display: "grid",
 		gridTemplateColumns: "minmax(120px, max-content) 1fr",
 		columnGap: 24,
 		rowGap: 8,
 		margin: 0,
-		fontSize: text.base,
+		fontSize: font.base,
 	},
 	name: { color: color.muted },
 	value: { margin: 0, color: color.fg, overflowWrap: "anywhere" },

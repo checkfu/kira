@@ -8,7 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import { BotTemplates, CopyBotTemplate, failureText } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { AppRoute } from "../routes.ts"
-import { text } from "../text.stylex.ts"
+import { font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -28,7 +28,7 @@ const TemplatesMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	section: { marginBlockStart: 24 },
-	title: { margin: 0, marginBlockEnd: 8, fontSize: text.base, fontWeight: 600 },
+	title: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
 	// the same mark as a bot's row on Your bots
 	avatar: { flexShrink: 0 },
 	copy: { flexShrink: 0 },

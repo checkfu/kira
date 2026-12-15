@@ -21,7 +21,14 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	font,
+	space,
+	weight,
+} from "./ui/uicontext/components/tokens.stylex.ts"
 import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 
 // The machines people connected to run Code sessions on: a person's computer, or any machine or
@@ -41,7 +48,7 @@ const styles = stylex.create({
 		alignItems: "center",
 		// between the hidden sidebar's button and the title, as on a page's bar
 		gap: space.sm,
-		height: 44,
+		height: density.header,
 		paddingInline: space.xl,
 		borderBlockEndWidth: 1,
 		borderBlockEndStyle: "solid",

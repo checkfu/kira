@@ -9,12 +9,11 @@ import { AsyncResult } from "effect/reactivity"
 import { fullDay } from "../Dates.ts"
 import { failureText, GrantStanding, RevokeStanding, StandingsOf } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
-import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // A connection's standing approvals: a bot may use one tool without a person's yes each time, only
 // with the fields a person fixed, for so many uses, up to thirty days. Each shows what it covers,
@@ -34,7 +33,7 @@ const StandingMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 8, paddingBlockStart: 8 },
-	title: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
+	title: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -44,8 +43,8 @@ const styles = stylex.create({
 		listStyle: "none",
 	},
 	row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 },
-	words: { fontSize: text.base, color: color.fg, overflowWrap: "anywhere" },
-	note: { fontSize: text.base, color: color.muted },
+	words: { fontSize: font.base, color: color.fg, overflowWrap: "anywhere" },
+	note: { fontSize: font.base, color: color.muted },
 	form: { display: "flex", flexDirection: "column", gap: 8 },
 	fields: { display: "flex", gap: 8 },
 	actions: { display: "flex", justifyContent: "flex-end" },

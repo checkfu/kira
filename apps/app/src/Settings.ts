@@ -14,7 +14,6 @@ import { Members } from "./settings/Members.ts"
 import { Notifications } from "./settings/Notifications.ts"
 import { Profile } from "./settings/Profile.ts"
 import { Workspace } from "./settings/Workspace.ts"
-import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -22,7 +21,7 @@ import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Settings: one dialog, a list of sections at its side, and the open section beside it. Each
 // section is its own file under settings/, with its own state and its own reads; this file
@@ -165,7 +164,7 @@ const styles = stylex.create({
 		margin: 0,
 		paddingInline: 8,
 		paddingBlock: "14px 6px",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.muted,
 	},
@@ -174,13 +173,13 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		height: 28,
+		height: density.navRow,
 		paddingInline: 8,
 		borderRadius: 6,
 		borderWidth: 0,
 		textAlign: "start",
 		fontFamily: "inherit",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.fg,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
