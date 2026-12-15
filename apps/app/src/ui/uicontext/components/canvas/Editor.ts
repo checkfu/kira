@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { commit, type Edit, emptyHistory, redo, SceneHistory, undo } from "./History.ts"
-import { box, union } from "./Geometry.ts"
+import { box, type Point, union } from "./Geometry.ts"
+import { centeredOn } from "./Svg.ts"
 import { ancestorsOf, type CanvasChange, CanvasCommand, create, descendantsOf, indexScene, isContainer, runCommand, Shape, topmost } from "./Scene.ts"
 
 // The state an app keeps for one canvas, and how it answers the viewport's requests. It's the
@@ -40,6 +41,11 @@ export const commandCanvas = (state: CanvasState, command: CanvasCommand, prefix
 export const CanvasClipboard = /* @__PURE__ */ Schema.Struct({ shapes: Schema.Array(Shape), pastes: Schema.Number })
 export type CanvasClipboard = typeof CanvasClipboard.Type
 
+/** Where a paste goes: the middle of it, and the frame there. */
+export interface PastePlace extends Point {
+	readonly into: string | null
+}
+
 /** Copies the topmost of `ids` with everything inside them, in paint order. */
 export const copyShapes = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>): CanvasClipboard => {
 	const index = indexScene(shapes)
@@ -51,19 +57,21 @@ export const copyShapes = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<stri
  * Pastes the clipboard as new shapes and selects them. They land where they were copied from, on top
  * of the originals, in the parent they came from when it's still there. With one frame or group
  * selected (not one being pasted) they go into it instead: where they sat in their old frame, or in
- * its middle when that's outside it.
+ * its middle when that's outside it. Pasted `at` a place they are centred on it, in the frame `into`,
+ * whatever is selected; a frame being pasted isn't put in itself.
  */
-export const pasteCanvas = (state: CanvasState, clipboard: CanvasClipboard, prefix: string): { readonly canvas: CanvasState; readonly clipboard: CanvasClipboard } => {
+export const pasteCanvas = (state: CanvasState, clipboard: CanvasClipboard, prefix: string, at?: PastePlace): { readonly canvas: CanvasState; readonly clipboard: CanvasClipboard } => {
 	if (clipboard.shapes.length === 0) return { canvas: state, clipboard }
 	const index = indexScene(state.shapes)
 	const copied = new Set(clipboard.shapes.map((s) => s.id))
-	const rootShapes = clipboard.shapes.filter((s) => !copied.has(s.parent ?? ""))
+	const laid = at === undefined ? clipboard.shapes : centeredOn(clipboard.shapes, at)
+	const rootShapes = laid.filter((s) => !copied.has(s.parent ?? ""))
 	const picked = state.selection.length === 1 ? index.byId.get(state.selection[0]!) : undefined
 	const b = union(rootShapes.map((s) => box(s.x, s.y, s.w, s.h)))!
 	// a frame takes what's pasted when it's selected and bigger than the copy: a copy pasted over its
 	// twin lands beside it, not inside
 	const roomy = (c: Shape) => b.w <= c.w && b.h <= c.h && (b.w < c.w || b.h < c.h)
-	const into = picked !== undefined && isContainer(picked) && picked.kind !== "instance" && roomy(picked) && !copied.has(picked.id) && !ancestorsOf(index, picked.id).some((a) => copied.has(a.id)) ? picked : undefined
+	const into = at === undefined && picked !== undefined && isContainer(picked) && picked.kind !== "instance" && roomy(picked) && !copied.has(picked.id) && !ancestorsOf(index, picked.id).some((a) => copied.has(a.id)) ? picked : undefined
 	let dx = 0, dy = 0
 	if (into !== undefined && rootShapes.some((s) => (s.parent ?? null) !== into.id)) {
 		const old = index.byId.get(rootShapes[0]!.parent ?? "")
@@ -75,13 +83,18 @@ export const pasteCanvas = (state: CanvasState, clipboard: CanvasClipboard, pref
 	}
 	const ids = new Map(clipboard.shapes.map((s, n) => [s.id, `${prefix}-${state.made + n}`]))
 	const end = (e: Shape["from"]) => e === undefined ? undefined : { ...e, x: e.x + dx, y: e.y + dy, ...(e.shape !== undefined && { shape: ids.get(e.shape) ?? e.shape }) }
-	const shapes = clipboard.shapes.map((s): Shape => {
+	// where the top of what is pasted goes
+	const home = (parent: string | null) => {
+		if (at !== undefined) return at.into !== null && index.byId.has(at.into) && !copied.has(at.into) ? at.into : null
+		return into !== undefined ? into.id : parent !== null && index.byId.has(parent) ? parent : null
+	}
+	const shapes = laid.map((s): Shape => {
 		const parent = s.parent ?? null
 		const from = end(s.from), to = end(s.to)
 		return {
 			...s,
 			id: ids.get(s.id)!,
-			parent: parent !== null && copied.has(parent) ? ids.get(parent)! : into !== undefined ? into.id : parent !== null && index.byId.has(parent) ? parent : null,
+			parent: parent !== null && copied.has(parent) ? ids.get(parent)! : home(parent),
 			x: s.x + dx,
 			y: s.y + dy,
 			...(from !== undefined && { from }),

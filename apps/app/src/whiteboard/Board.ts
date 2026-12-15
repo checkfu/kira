@@ -570,6 +570,7 @@ export const Board = Html.component({
 							m.canvas,
 							own ? from : { ...from, shapes: waiting(from.shapes) },
 							prefix,
+							event.at,
 						)
 						return stepped(
 							aside(m.canvas, pasted.canvas),
@@ -609,7 +610,8 @@ export const Board = Html.component({
 			// with another tool picked a press is for drawing: a finger held still must not open it
 			ChangedMenu: ({ menu }) => (menu.open && m.canvas.tool !== "select" ? m : $.evolve({ menu })),
 			ClickedPaste: () => ($.props.locked ? m : $.set(m).run(ReadClipboard.make({}))),
-			ReadClipboard: ({ what }) => $.evolve({ paste: { ask: (m.paste?.ask ?? 0) + 1, what } }),
+			ReadClipboard: ({ what }) =>
+				$.evolve({ paste: { ask: (m.paste?.ask ?? 0) + 1, menu: true, what } }),
 			// the image tool first asks which picture
 			PickedTool: ({ tool }) =>
 				tool === "image" && m.picture._tag === "None"
