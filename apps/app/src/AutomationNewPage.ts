@@ -495,6 +495,8 @@ export const AutomationNewPage = Html.component({
 		const used = model.picked === null ? undefined : recipeOf(model.picked)
 		// what else it may begin from: a ready one, or a bot's draft from plain words
 		const others = [
+			// below a draft the ready ones need saying what they are; at the top they say it themselves
+			begun && h.h2.attrs(sx(styles.heading)).children("Or start from a ready one"),
 			// offered all along, but not over a copy: one picked over a changed draft asks first
 			h.props.copy === undefined &&
 				RecipeGallery(h, (recipe) =>
