@@ -1786,6 +1786,11 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 								: `Set the watch ${watch.id}: when a message says "${watch.phrase}"`,
 				}
 			}
+			case "InstructionsSet": {
+				const given = decode(Acts.InstructionsSet.input, input)
+				board.hosted.setInstructions(call.actor.by, given.text, call.actor)
+				return { done: "Updated what you should do. The next chat starts from the new words." }
+			}
 			case "SecretAsk": {
 				const given = decode(Acts.SecretAsk.input, input)
 				const asked = board.secretAsks.ask(

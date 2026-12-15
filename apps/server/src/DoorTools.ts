@@ -155,6 +155,12 @@ const Whoami = Tool.make("whoami", {
 					"Only for a bot that lives in Kira: what it starts on for its person: a phrase said in a channel, something that happens in Kira, or a delivery to a webhook address. WatchAdd and WatchRemove change them.",
 			}),
 		),
+		instructions: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"Only for a bot that lives in Kira: your standing instructions, whole, as your person has them now. InstructionsSet writes new ones.",
+			}),
+		),
 		timezone: Schema.optional(
 			Schema.NullOr(Schema.String).annotate({
 				description:

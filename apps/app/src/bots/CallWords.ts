@@ -103,6 +103,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	TaskRemove: ["Removing a task", "Removed a task"],
 	WatchAdd: ["Adding a watch", "Added a watch"],
 	WatchRemove: ["Removing a watch", "Removed a watch"],
+	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
 	Recall: ["Reading a note", "Read a note"],
