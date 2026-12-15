@@ -14,6 +14,7 @@ import {
 	EndCode,
 	endingWords,
 	OpenTerminal,
+	PushToPull,
 	PushWork,
 	ReadPatch,
 	SayOnMachine,
@@ -1261,6 +1262,114 @@ describe("A session on a machine, on the session page", () => {
 			yield* page.expect(Locator.text("Fix the login bug")).toExist()
 			yield* page.expect(open).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(over(ADA).layer), Effect.runPromise)
+	})
+
+	describe("started from a pull request", () => {
+		/** A session on Studio from pull request 8 of its project, in its repository or from a fork, ended with work. */
+		const fromPull = (fork: boolean) =>
+			world(
+				(board) => {
+					const who = person(BEA, 2)
+					board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+					board.projects.create({ id: "p1", title: "Shop" }, who, "p1")
+					board.projects.edit("p1", "repo", null, "https://github.com/acme/shop", who, "p1r")
+					board.pullRequests.seen(
+						{
+							repo: "acme/shop",
+							number: 8,
+							title: "Fix login",
+							url: "https://github.com/acme/shop/pull/8",
+							state: "open",
+							body: "",
+							branch: "fix/login",
+							fork,
+						},
+						5,
+					)
+					board.code.start(
+						{
+							id: "code_one",
+							title: "Fix the login bug",
+							machine: STUDIO,
+							harness: "codex",
+							project: "p1",
+							base: { kind: "pull", number: 8 },
+						},
+						who,
+						"s1",
+					)
+					board.code.placed("code_one", "t1", who, "p1k")
+					board.code.housed(
+						"code_one",
+						{
+							_tag: "Worktree",
+							path: "/Users/bea/worktrees/shop-code_one",
+							branch: "kira/code_one",
+							base: "0123456789abcdef0123456789abcdef01234567",
+						},
+						who,
+					)
+					board.code.worked(
+						"code_one",
+						{
+							files: [{ path: "a.ts", kind: "changed", lines: { added: 1, removed: 0 } }],
+							more: 0,
+						},
+						who,
+					)
+					board.code.told("code_one", "ended", who, 5)
+				},
+				[],
+				{ environments: [], vaults: [] },
+				null,
+				[],
+			)
+		const toPull = HtmlLocator.role("button", { name: "Push to pull request #8" })
+		const open = HtmlLocator.role("button", { name: "Open a pull request" })
+
+		it("offers to push onto that pull request's branch, with the exact command said before the press", async () => {
+			const pushed: Array<string> = []
+			const answers: Array<Effect.Effect<{ left: number }, string>> = [
+				Effect.fail("git didn't push to that pull request's branch."),
+				Effect.succeed({ left: 1 }),
+			]
+			const machinePushes = PushToPull.toLayer(
+				Effect.succeed(({ id }: { readonly id: string }) =>
+					Effect.suspend(() => {
+						pushed.push(id)
+						return answers.shift() ?? Effect.fail("asked too often")
+					}),
+				),
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				// no second pull request is opened for what is already open
+				yield* page.expect(open).toBeAbsent()
+				yield* page
+					.expect(HtmlLocator.role("note", { name: "What pushing to the pull request does" }))
+					.toHaveText(/git push origin kira\/code_one:fix\/login/u)
+				yield* page.click(toPull)
+				yield* page.expect(Locator.text("git didn't push to that pull request's branch.")).toExist()
+				yield* page.click(toPull)
+				yield* page
+					.expect(Locator.text("1 changed file was not committed, so only its machine has it."))
+					.toExist()
+				yield* page.expect(toPull).toBeAbsent()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([fromPull(false).layer, machinePushes]),
+				Effect.runPromise,
+			)
+			assert.deepStrictEqual(pushed, ["code_one", "code_one"])
+		})
+
+		it("offers it for none from a fork: that is someone else's code, and nothing is pushed to it", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(Locator.text("Fix the login bug")).toExist()
+				yield* page.expect(toPull).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(fromPull(true).layer), Effect.runPromise)
+		})
 	})
 
 	it("once its terminal is over, shows what it showed last where the terminal was, read only", async () => {
