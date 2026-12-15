@@ -10,7 +10,8 @@ import { NowProvider } from "../src/Now.ts"
 import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
-import { PICTURE_HINT } from "../src/whiteboard/Welcome.ts"
+import { BoardMessage } from "../src/whiteboard/BoardMessages.ts"
+import { PHONE_PICTURE_HINT, PICTURE_HINT, Welcome } from "../src/whiteboard/Welcome.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -296,5 +297,28 @@ describe("a picture on a whiteboard", () => {
 			yield* page.expect(Locator.text("Nothing on this board yet")).toExist()
 			yield* page.expect(Locator.text(PICTURE_HINT)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
+	})
+
+	it("says on a phone only how a phone adds a picture: nothing is dropped there", async () => {
+		const Said = (phone: boolean) =>
+			Html.component({
+				name: phone ? "WelcomePhone" : "WelcomeWide",
+				model: Schema.Struct({}),
+				message: BoardMessage,
+			}).make({
+				init: () => ({}),
+				update: ($) => $.model,
+				view: (h) => h.div.children(Welcome(h, { phone })),
+			})
+		for (const [phone, said, notSaid] of [
+			[true, PHONE_PICTURE_HINT, PICTURE_HINT],
+			[false, PICTURE_HINT, PHONE_PICTURE_HINT],
+		] as const) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Said(phone), {})
+				yield* page.expect(Locator.text(said)).toExist()
+				yield* page.expect(Locator.text(notSaid)).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
+		}
 	})
 })
