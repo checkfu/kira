@@ -33,10 +33,10 @@ const nested = () =>
 /** The sidebar as the app draws it: under the toasts, where a move's Undo is. */
 const Docs = Html.component({
 	name: "Docs",
-	props: {
+	props: Schema.Struct({
 		kind: Schema.Literals(["doc", "design", "whiteboard"]),
 		current: Schema.NullOr(Schema.String),
-	},
+	}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 }).make({
