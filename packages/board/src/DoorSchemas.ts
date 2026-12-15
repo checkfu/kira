@@ -908,6 +908,8 @@ export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"Remember",
 	"Forget",
 	"Recall",
+	"TaskSuggest",
+	"WorkOffer",
 	"TaskAdd",
 	"TaskChange",
 	"TaskRemove",
@@ -1714,6 +1716,31 @@ export const Acts = {
 			),
 		}),
 	},
+	TaskSuggest: {
+		does: "Only for a bot that lives in Kira: suggest something you could do on your own for your person, on a schedule. It puts a card in your conversation with them, with Add and Dismiss, and changes nothing: the task is made only when they press Add. Use it when you think of it yourself; when they asked for it, set it with TaskAdd. At most five of your suggestions wait at once (the oldest falls away), and one they dismissed is not to be made again.",
+		input: Schema.Struct({
+			what: Schema.String.annotate({
+				description:
+					"What you would be asked each time, written to yourself, as TaskAdd's prompt is: they read it whole",
+			}),
+			cron: Schema.String.annotate({
+				description: 'When, such as "0 9 * * 1-5" for weekdays at nine',
+			}),
+			timezone: Schema.String.annotate({
+				description: "Their time zone, which whoami gives (timezone)",
+			}),
+			why: Schema.String.annotate({ description: "Why it would help them, in one line" }),
+		}),
+	},
+	WorkOffer: {
+		does: "Only for a bot that lives in Kira: offer to take an issue. It puts a card in your conversation with your person, with your plan, Go ahead and Not now, and changes nothing: the issue is given to you only when they press Go ahead, and you are then started on it. At most five of your suggestions wait at once, and an issue they said no to is not to be offered again.",
+		input: Schema.Struct({
+			issue: Key.annotate({ description: "The issue's key, such as KIR-12" }),
+			plan: Schema.String.annotate({
+				description: "What you would do, in a few lines: what they get, and what you would leave",
+			}),
+		}),
+	},
 	TaskAdd: {
 		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round the prompt reaches you in your conversation with them, as a card that says which task and when (their words are not in it), and they hear what you answered in their inbox; a task set before runs in chats of its own. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For one time only, give `once`, a date and time as ISO 8601 with its offset: it runs then and is done. A time that came while Kira was away is skipped, unless `catchUp` is true: then it runs once when Kira is back. A task whose last three runs did not finish is paused, and your person is told. whoami lists your tasks.",
 		input: Schema.Struct({
@@ -1968,6 +1995,8 @@ export const COMMANDS = [
 	"AutomationTurnOff",
 	"AutomationArchive",
 	"AutomationRun",
+	"TaskSuggest",
+	"WorkOffer",
 	"TaskAdd",
 	"TaskChange",
 	"TaskRemove",

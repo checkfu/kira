@@ -59,6 +59,8 @@ const timeOf = (at: number, timezone: string): string => {
 
 /** The shortest a task waits between two times: anything sooner is refused. */
 export const TASK_EVERY_LEAST = 5 * 60_000
+/** A schedule with one time of day: what a main bot's check-in is held to (BotSuggestions.ts). */
+const ONCE_A_DAY = /^\d{1,2}\s+\d{1,2}\s/u
 /** How many tasks a bot keeps for its person. */
 export const TASKS_MOST = 50
 /** How many runs in a row may fail before the task is paused and its person told. */
@@ -602,6 +604,13 @@ export const makeBotTasks = (
 				const cron = edit.cron?.trim() ?? before.cron
 				const timezone = edit.timezone ?? before.timezone
 				const pausing = edit.paused ?? taskLifeOf(before)._tag === "Paused"
+				if (
+					edit.cron !== undefined &&
+					!ONCE_A_DAY.test(cron) &&
+					any(sql, "SELECT 1 FROM main_bots WHERE task = ?", id)
+				) {
+					throw refusal("BadInput", "A check-in comes at most once a day: give it one time.")
+				}
 				// one set for a date and time has no schedule to move: it runs then, or it has run
 				if (before.once === 1 && (edit.cron !== undefined || edit.timezone !== undefined)) {
 					throw refusal("BadInput", "A task set for one time can't be moved: set a new one.")

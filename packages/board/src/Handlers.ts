@@ -377,6 +377,12 @@ export const handlers = (
 		BotNoteProposals: ({ bot }) => acting((actor) => board.noteProposals.of(bot, actor)),
 		BotNoteProposalAnswer: ({ id, add }) =>
 			acting((actor) => board.noteProposals.answer(id, add, actor)),
+		BotSuggestions: ({ bot }) => acting((actor) => board.botSuggestions.of(bot, actor)),
+		BotSuggestionAnswer: ({ id, answer }) =>
+			acting((actor) => board.botSuggestions.answer(id, answer, actor)),
+		BotCheckIn: ({ bot }) => acting((actor) => board.botSuggestions.checkIn(bot, actor)),
+		BotCheckInSet: ({ bot, on, timezone }) =>
+			acting((actor) => board.botSuggestions.setCheckIn(bot, on, timezone, actor)),
 		BotNoteUndo: ({ bot, seq }) => acting((actor) => board.botNotes.undo(bot, seq, actor)),
 		BotTemplates: (_) =>
 			acting((actor) => {

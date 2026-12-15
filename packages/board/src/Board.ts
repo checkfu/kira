@@ -29,6 +29,7 @@ import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
+import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
@@ -745,6 +746,13 @@ export const makeBoard = (
 			}
 			return records.undo(seq, actor, key)
 		})
+	const botSuggestions = makeBotSuggestions(sql, {
+		hosted,
+		tasks,
+		issues,
+		undo,
+		beat: () => records.beat(),
+	})
 	/** Who wrote a message or started something, as the app names them. */
 	const nameOf = (author: string): string =>
 		people.everyone(0).find((each) => each.email === author)?.name || author
@@ -1354,6 +1362,7 @@ export const makeBoard = (
 		watches,
 		botNotes,
 		noteProposals,
+		botSuggestions,
 		chatChannels,
 		projectChat,
 		handoffs,
@@ -1678,6 +1687,8 @@ export const makeBoard = (
 					"bot_notes",
 					"bot_note_history",
 					"bot_note_proposals",
+					"bot_suggestions",
+					"main_bots",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}

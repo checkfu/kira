@@ -2616,4 +2616,31 @@ CREATE TABLE chat_app_sessions (
 	at INTEGER NOT NULL
 ) STRICT;
 `,
+	// what a bot suggests to its person, each a card in their conversation (BotSuggestions.ts): a task it
+	// would do or an issue it would take, and what adding it made. Kept once answered, so one dismissed
+	// is not suggested again. And each person's one main bot, with the task that checks in with them.
+	`
+CREATE TABLE bot_suggestions (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	issue TEXT,
+	words TEXT NOT NULL,
+	cron TEXT,
+	timezone TEXT,
+	why TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	state TEXT NOT NULL,
+	ended_at INTEGER,
+	made TEXT
+) STRICT;
+CREATE INDEX bot_suggestions_bot ON bot_suggestions (bot, person, state, at);
+CREATE TABLE main_bots (
+	person TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	task TEXT NOT NULL,
+	at INTEGER NOT NULL
+) STRICT;
+`,
 ]

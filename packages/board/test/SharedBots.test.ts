@@ -502,6 +502,12 @@ const ROWS = {
 		input: () => ({ prompt: "Morning list", cron: "0 9 * * *", timezone: "UTC" }),
 		expect: "NotYours",
 	},
+	// what a shared bot suggests is for its own person, never a teammate
+	TaskSuggest: {
+		input: () => ({ what: "Morning list", cron: "0 9 * * *", timezone: "UTC", why: "It helps" }),
+		expect: "NotYours",
+	},
+	WorkOffer: { input: () => ({ issue: "KIR-1", plan: "Fix it" }), expect: "NotYours" },
 	TaskChange: { input: () => ({ task: "task_1", paused: true }), expect: "NotYours" },
 	TaskRemove: { input: () => ({ task: "task_1" }), expect: "NotYours" },
 	// a shared bot keeps and reads no notes for a teammate: they are its person's
