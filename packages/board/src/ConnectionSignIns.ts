@@ -4,9 +4,12 @@ import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
 // A person signing in to an app for a connection, at the app's own page: one attempt, from the press to
-// the answer. Nothing secret is kept: the code the app gives back, and the tokens it then gives, pass
-// through the server to the bot's own vault and are written nowhere here. What is kept is who pressed,
-// for which connection, how it stands, and where to bring them back to.
+// the answer. The code the app gives back, and the tokens it then gives, pass through the server to the
+// bot's own vault and are written nowhere here. What is kept is who pressed, for which connection, how it
+// stands, where to bring them back to, and until the callback takes them, the proof the code is traded
+// with and where the app was told to send people: the workspace's object may sleep while a person is at
+// the app's page, and what it held in memory is gone when it wakes. A proof is of no use without the
+// code, and is cleared when taken, when the attempt is answered and when it has waited too long.
 
 /** How long the app's page is waited for, after which the attempt reads as not finished. */
 export const SIGN_IN_WAITS = 10 * 60 * 1000
@@ -60,12 +63,19 @@ export const makeConnectionSignIns = (sql: Sql) => ({
 	start: (
 		attempt: Omit<SignIn, "state" | "why" | "startedAt" | "endedAt" | "person"> & {
 			readonly person: string
+			readonly verifier: string
+			readonly redirect: string
 		},
 		at: number,
 	): void => {
+		// proofs of attempts that were never answered are forgotten
 		sql.run(
-			`INSERT INTO connection_signins (id, connection, person, state, return_to, client_id, token_endpoint, resource, scope, started_at)
-			VALUES (?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)`,
+			"UPDATE connection_signins SET verifier = NULL, redirect = NULL WHERE verifier IS NOT NULL AND started_at < ?",
+			at - SIGN_IN_WAITS,
+		)
+		sql.run(
+			`INSERT INTO connection_signins (id, connection, person, state, return_to, client_id, token_endpoint, resource, scope, started_at, verifier, redirect)
+			VALUES (?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?, ?)`,
 			attempt.id,
 			attempt.connection,
 			emailOf(attempt.person),
@@ -75,7 +85,30 @@ export const makeConnectionSignIns = (sql: Sql) => ({
 			attempt.resource,
 			attempt.scope,
 			at,
+			attempt.verifier,
+			attempt.redirect,
 		)
+	},
+
+	/**
+	 * The proof of an attempt, once: the callback that takes it is the one that trades the code. None
+	 * for a second callback while the first is at it, and for an attempt that began before proofs were kept.
+	 */
+	take: (id: string): { readonly verifier: string; readonly redirect: string } | undefined => {
+		const found = rows(
+			sql,
+			Schema.Struct({
+				verifier: Schema.NullOr(Schema.String),
+				redirect: Schema.NullOr(Schema.String),
+			}),
+			"SELECT verifier, redirect FROM connection_signins WHERE id = ?",
+			id,
+		)[0]
+		if (found === undefined || found.verifier === null || found.redirect === null) {
+			return undefined
+		}
+		sql.run("UPDATE connection_signins SET verifier = NULL, redirect = NULL WHERE id = ?", id)
+		return { verifier: found.verifier, redirect: found.redirect }
 	},
 
 	get: (id: string): SignIn | undefined =>
