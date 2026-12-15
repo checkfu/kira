@@ -2294,12 +2294,9 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Stroke")).toHaveValue("#18181b")
 			yield* page.change(HtmlLocator.label("Stroke"), "#2563eb")
 			yield* page.change(HtmlLocator.label("Stroke width"), "4")
-			yield* page.change(
-				HtmlLocator.label("Fill", { exact: true }).pipe(
-					Locator.inside(HtmlLocator.role("region", { name: "Vector" })),
-				),
-				"#fde68a",
-			)
+			// a drawing's own fill is the one named Fill; the layer's behind it is its Background
+			yield* page.expect(HtmlLocator.role("region", { name: "Background" })).toExist()
+			yield* page.change(HtmlLocator.label("Fill", { exact: true }), "#fde68a")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(
 			read(board).find((each) => each.id === "mark")?.content,
