@@ -89,19 +89,25 @@ export const makeScheduler = (
 				),
 		)
 	/**
-	 * When the alarm should come back for the clocks, after a ring: each clock when it is next
-	 * due, but one still due now (it failed, or left its row where it was) after RETRY_AFTER, and
-	 * one due later no sooner than DUE_AFTER.
+	 * When the alarm should come back for the clocks, after a ring that began and ended at these
+	 * moments: each clock when it is next due. One already due when the ring began, and due still,
+	 * failed (or left its row where it was): RETRY_AFTER from the end, since the work itself can
+	 * take longer than that. One due later comes no sooner than DUE_AFTER from the end, also when
+	 * its moment passed while the others worked: it has not failed, it has not had its turn.
 	 */
-	const nextAfterRing = (now: number) =>
+	const nextAfterRing = (began: number, ended: number) =>
 		Effect.map(
-			Effect.forEach(clocks, (clock) => dueOf(clock, now)),
+			Effect.forEach(clocks, (clock) => dueOf(clock, ended)),
 			(dues) =>
 				dues.reduce<number | null>(
 					(soonest, due) =>
 						sooner(
 							soonest,
-							due === null ? null : due <= now ? now + RETRY_AFTER : Math.max(due, now + DUE_AFTER),
+							due === null
+								? null
+								: due <= began
+									? ended + RETRY_AFTER
+									: Math.max(due, ended + DUE_AFTER),
 						),
 					null,
 				),
@@ -146,10 +152,22 @@ export const makeScheduler = (
 			// scheduler's to put off for long, but one still overdue after its own pass on this
 			// ring (a row it left where it was) must not ring again at once, for ever:
 			// OTHER_AFTER later at the soonest. A step a second late costs nothing; a loop costs.
-			const mine = yield* nextAfterRing(now)
-			const theirs = yield* otherDue(now)
-			const next = sooner(mine, theirs === null ? null : Math.max(theirs, now + OTHER_AFTER))
-			yield* next === null ? alarm.clear : alarm.set(next)
+			// All of it counts from when the work ended: a slow host can hold a clock for minutes, and a
+			// moment counted from the start would be past already.
+			const ended = yield* EffectClock.currentTimeMillis
+			const mine = yield* nextAfterRing(now, ended)
+			const theirs = yield* otherDue(ended)
+			const next = sooner(mine, theirs === null ? null : Math.max(theirs, ended + OTHER_AFTER))
+			// not recovered from: with no alarm set and nobody asking, every clock would stop. The ring
+			// fails instead, and the runtime rings again by itself
+			yield* (next === null ? alarm.clear : alarm.set(next)).pipe(
+				Effect.tapCause((cause) =>
+					Effect.logError(
+						"scheduler: the alarm could not be set after a ring, which rings again",
+						cause,
+					),
+				),
+			)
 		}),
 	}
 }

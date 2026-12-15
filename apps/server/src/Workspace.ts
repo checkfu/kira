@@ -542,12 +542,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							if (Option.getOrUndefined(Headers.get(request.headers, "upgrade")) !== "websocket") {
 								return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
 							}
-							const [response, socket] = yield* Cloudflare.upgrade()
 							// who the gate said this is, kept on the socket: a page is never asked who it is
 							const person = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+							// before the upgrade: a socket taken and then refused would stay open with no page
 							if (person !== undefined && board.people.get(person)?.state === "removed") {
 								return HttpServerResponse.text("No longer a member", { status: 403 })
 							}
+							const [response, socket] = yield* Cloudflare.upgrade()
 							if (person !== undefined) {
 								const tab = freeTab(
 									state.raw.getWebSockets().flatMap((each) => seatOf(each)?.tab ?? []),

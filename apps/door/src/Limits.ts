@@ -31,7 +31,7 @@ export type Limiters = { readonly [Name in LimitName]?: Limiter }
 const COUNTED = new Map<string, LimitName>([
 	["POST /register", "SIGN_IN_LIMIT"],
 	["GET /authorize", "SIGN_IN_LIMIT"],
-	["POST /token", "CALL_LIMIT"],
+	["POST /oauth/token", "CALL_LIMIT"],
 	["POST /dump", "CALL_LIMIT"],
 	["POST /seed", "CALL_LIMIT"],
 ])

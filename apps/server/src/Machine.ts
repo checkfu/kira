@@ -164,6 +164,20 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				machine,
 				pages: () => live("page").flatMap((socket) => pageOf(socket) ?? []),
 			})
+			/** A line has gone, whether it was closed or dropped: the other side of it is told. */
+			const left = (socket: Socket) => {
+				leaving = socket
+				try {
+					const page = pageOf(socket)
+					if (page === undefined) {
+						relay.machineLeft()
+					} else {
+						relay.pageLeft(page)
+					}
+				} finally {
+					leaving = undefined
+				}
+			}
 			/** A number no open view has. */
 			const freshView = () => {
 				const taken = new Set(live("page").map((socket) => lineOf(socket)))
@@ -321,21 +335,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}),
 				webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
 					Effect.sync(() => {
-						leaving = socket.ws
+						left(socket.ws)
 						try {
-							const page = pageOf(socket.ws)
-							if (page === undefined) {
-								relay.machineLeft()
-							} else {
-								relay.pageLeft(page)
-							}
 							socket.ws.close(code, reason)
 						} catch {
 							// a close the runtime will not repeat (no status, or abnormal) needs no answer
-						} finally {
-							leaving = undefined
 						}
 					}),
+				// a line that drops with no goodbye (a computer asleep, a lost network) has left too
+				webSocketError: (socket: Cloudflare.WebSocket) => Effect.sync(() => left(socket.ws)),
 			}
 		}),
 	),
