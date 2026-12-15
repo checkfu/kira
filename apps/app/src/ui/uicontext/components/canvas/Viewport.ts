@@ -18,6 +18,7 @@ import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } 
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
 import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
+import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
@@ -539,6 +540,7 @@ const styles = stylex.create({
 	shape: { position: "absolute", boxSizing: "border-box", transformOrigin: "center" },
 	clip: { overflow: "hidden" },
 	textBody: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 },
+	labelBody: { whiteSpace: "pre" },
 	// fixed shape: a sticky note is drawn on the canvas, the same paper in every theme
 	sticky: { boxSizing: "border-box", padding: 16, boxShadow: "0 1px 2px rgb(0 0 0 / 0.12), 0 6px 16px -6px rgb(0 0 0 / 0.25)", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" },
 	svg: { position: "absolute", overflow: "visible", pointerEvents: "none" },
@@ -959,8 +961,13 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		? dyn.type(`${font.family}, ${"Inter, ui-sans-serif, system-ui, sans-serif"}`, px(font.size), String(font.weight), String(font.lineHeight), px(font.letterSpacing), s.kind === "sticky" ? "center" : font.align, textColor)
 		: null
 	const deco = s.kind === "text" && (font.italic === true || (font.decoration ?? "none") !== "none") ? decoOf(font) : null
+	// a shape's words break where they were measured to, the same here as in an export
+	const held = s.kind === "text" ? heldBy(index, shape) : undefined
+	const words = held === undefined ? undefined : labelLines(preview.get(held.id) ?? held, s)
 	const body = s.kind === "text" || s.kind === "sticky"
-		? editing === s.id ? null : h.p.attrs(sx(styles.textBody)).children(s.text ?? "")
+		? editing === s.id ? null : words === undefined
+			? h.p.attrs(sx(styles.textBody)).children(s.text ?? "")
+			: h.p.attrs(sx(styles.textBody, styles.labelBody)).children(words.join("\n"))
 		: null
 	return h.div.key(s.id).attrs({
 		...attrs,
@@ -1224,9 +1231,13 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const moving = previewOf(props, index, gesture, model.dropped)
 		// a note being typed into grows with its lines as they wrap
 		const typing = model.editing === null ? undefined : index.byId.get(model.editing)
+		// and so does a shape whose words are being typed
+		const holder = typing === undefined ? undefined : heldBy(index, typing)
 		const preview: ReadonlyMap<string, Shape> = typing?.kind === "sticky" && props.sketch !== undefined
 			? new Map([...moving, [typing.id, { ...typing, h: Math.max(typing.h, stickyHeight(typing, model.draft)) }]])
-			: moving
+			: typing !== undefined && holder !== undefined
+				? new Map([...moving, ...fitLabel(moving.get(holder.id) ?? holder, { ...typing, text: model.draft }).map((each) => [each.id, each] as const)])
+				: moving
 		const live: SceneIndex = preview.size === 0 ? index : indexScene(props.shapes.map((s) => preview.get(s.id) ?? s))
 		const top = index.children.get(null) ?? []
 		const view = visibleBounds(camera, model.size)
@@ -1572,7 +1583,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					const mid = conn ? (() => { const [a, b] = connectorEnds(live, s); return routePath(a, b, s.route, connectorVia(s)).mid })() : null
 					const lines = Math.max(1, model.draft.split("\n").length)
 					const box0 = mid === null
-						? { x: s.x, y: s.y, w: Math.max(s.w, 40), h: Math.max(s.h, font.size * font.lineHeight) }
+						? { x: s.x, y: s.y, w: holder === undefined ? Math.max(s.w, 40) : s.w, h: Math.max(s.h, font.size * font.lineHeight) }
 						: { x: mid.x - 110, y: mid.y - (lines * font.size * 1.25) / 2, w: 220, h: lines * font.size * 1.25 }
 					const at = toScreen(camera, { x: box0.x, y: box0.y })
 					// SEEN on the live board in dark: words being typed were the stored ink, near black on a

@@ -3,6 +3,8 @@ import { type Box, mainCluster, union } from "./Geometry.ts"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
 import { boundsOf, connectorEnds, connectorVia, indexScene, isConnector, isHidden, type Paint, type SceneIndex, type Shape } from "./Scene.ts"
+import { heldBy, labelLines } from "./Labels.ts"
+import { wrapLines } from "./Measure.ts"
 import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
 
 // A scene as an SVG file: the shapes the canvas draws, written out as text, so an export looks like
@@ -35,24 +37,8 @@ const paint = (paints: Shape["fills"]) => {
 	return p === undefined ? null : toCss(p.color, p.opacity ?? 1)
 }
 
-/** Wraps text into lines that fit `width` at `size`, by an average glyph width: what the canvas shows. */
-export const wrapText = (text: string, width: number, size: number) => {
-	const per = Math.max(1, Math.floor(width / (size * 0.52)))
-	return text.split("\n").flatMap((para) => {
-		const words = para.split(/\s+/u)
-		const lines: Array<string> = []
-		let line = ""
-		for (const word of words) {
-			const next = line === "" ? word : `${line} ${word}`
-			if (next.length > per && line !== "") {
-				lines.push(line)
-				line = word
-			} else line = next
-		}
-		lines.push(line)
-		return lines
-	})
-}
+/** The font a text is measured in: what it is drawn in on the canvas. */
+const faceOf = (s: Shape, size: number) => s.font ?? { family: "Inter", size, weight: 400, letterSpacing: 0 }
 
 const textBlock = (lines: ReadonlyArray<string>, x: number, y: number, size: number, lh: number, anchor: "start" | "middle" | "end", fill: string, family: string, weight: number, spacing = 0, font?: Shape["font"]) =>
 	`<text x="${n(x)}" y="${n(y)}" font-size="${n(size)}" font-family="${esc(family)}" font-weight="${weight}"${spacing === 0 ? "" : ` letter-spacing="${n(spacing)}"`}${
@@ -189,24 +175,28 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			const paths = shapePaths(s, o.sketch, s.roughness ?? 1)
 			const hatch = paths.hatch !== "" && fill !== null
 			const clip = `wb-clip-${ctx.clips++}`
-			return `<g ${at}${opacity}>${
+			const drawn = `<g ${at}>${
 				hatch ? `<clipPath id="${clip}"><path d="${paths.area}"/></clipPath><path d="${paths.hatch}" fill="none" stroke="${fill}" stroke-width="${n(Math.max(1, Math.min(2, width / 2 + 0.5)))}" stroke-linecap="round" clip-path="url(#${clip})"/>`
 					: fill !== null ? `<path d="${paths.area}" fill="${fill}"/>` : ""}${
-				ink !== null && width > 0 ? `<path d="${paths.stroke}" fill="none" stroke="${ink}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>` : ""}</g>${kids}`
+				ink !== null && width > 0 ? `<path d="${paths.stroke}" fill="none" stroke="${ink}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>` : ""}</g>`
+			// what a shape holds turns and fades with it, as on the canvas
+			const spun = kids !== "" && (s.rotation ?? 0) !== 0 ? `<g transform="rotate(${n(s.rotation!)} ${n(s.x + s.w / 2)} ${n(s.y + s.h / 2)})">${kids}</g>` : kids
+			return `<g${opacity}>${drawn}${spun}</g>`
 		}
 		case "text": {
 			const size = s.font?.size ?? 16
 			const lh = size * (s.font?.lineHeight ?? 1.3)
 			const align = s.font?.align ?? "left"
 			const x = align === "center" ? s.w / 2 : align === "right" ? s.w : 0
-			const lines = wrapText(s.text ?? "", s.w, size)
+			const held = heldBy(index, s)
+			const lines = held === undefined ? wrapLines(s.text ?? "", s.w, faceOf(s, size)) : labelLines(held, s)
 			return `<g ${at}${opacity}>${textBlock(lines, x, (lh - size) / 2, size, lh, align === "center" ? "middle" : align === "right" ? "end" : "start", fill ?? defaultInk, familyOf(s, o.sketch), s.font?.weight ?? 400, s.font?.letterSpacing ?? 0, s.font)}</g>${kids}`
 		}
 		case "sticky": {
 			const size = s.font?.size ?? 18
 			const lh = size * (s.font?.lineHeight ?? 1.35)
 			const color = fill ?? defaultSticky
-			const lines = wrapText(s.text ?? "", s.w - 32, size)
+			const lines = wrapLines(s.text ?? "", s.w - 32, faceOf(s, size))
 			const h = Math.max(s.h, stickyHeight(s, s.text ?? ""))
 			const top = Math.max(16, (h - lines.length * lh) / 2)
 			return `<g ${at}${opacity}><rect y="3" width="${n(s.w)}" height="${n(h)}" fill="#000" opacity="0.08" rx="2"/><rect width="${n(s.w)}" height="${n(h)}" fill="${color}" rx="2"/>${

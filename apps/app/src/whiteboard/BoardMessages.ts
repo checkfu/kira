@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { ArrowHead, FillStyle } from "../ui/uicontext/components/canvas/Scene.ts"
+import { ArrowHead, FillStyle, VerticalAlign } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
 import { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
 import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
@@ -45,6 +45,7 @@ export const LookPick = Schema.Union([
 	Schema.TaggedStruct("roughness", { roughness: Schema.Finite }),
 	Schema.TaggedStruct("edges", { edges: Schema.Literals(["sharp", "round"]) }),
 	Schema.TaggedStruct("align", { align: Schema.Literals(["left", "center", "right"]) }),
+	Schema.TaggedStruct("valign", { valign: VerticalAlign }),
 ])
 
 /** What an arrange button asks. */

@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { type Box, box, boxFromPoints, center, edgePoint, type Point, rotatedBounds, union } from "./Geometry.ts"
+import { fitLabels } from "./Labels.ts"
 import { LayoutGrid } from "./LayoutGrid.ts"
 
 // The shape model every canvas shares: whiteboards, diagrams and design editors. A scene is a flat,
@@ -77,6 +78,8 @@ export const ShapeEffect = /* @__PURE__ */ Schema.Struct({
 export type ShapeEffect = typeof ShapeEffect.Type
 
 export const TextAlign = /* @__PURE__ */ Schema.Literals(["left", "center", "right"])
+export const VerticalAlign = /* @__PURE__ */ Schema.Literals(["top", "middle", "bottom"])
+export type VerticalAlign = typeof VerticalAlign.Type
 export const TextStyle = /* @__PURE__ */ Schema.Struct({
 	family: Schema.String,
 	size: Schema.Number,
@@ -88,6 +91,8 @@ export const TextStyle = /* @__PURE__ */ Schema.Struct({
 	align: TextAlign,
 	italic: Schema.optional(Schema.Boolean),
 	decoration: Schema.optional(Schema.Literals(["none", "underline", "strike"])),
+	/** where words inside a whiteboard's shape sit, up and down: the middle when not set */
+	valign: Schema.optional(VerticalAlign),
 })
 export type TextStyle = typeof TextStyle.Type
 
@@ -421,8 +426,8 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 export const applyChanges = (shapes: ReadonlyArray<Shape>, changes: ReadonlyArray<CanvasChange>): ReadonlyArray<Shape> =>
 	settle(changes.reduce(applyOne, shapes))
 
-/** Fits each group around its children, and lays out each auto-layout frame. */
-export const settle = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => fitGroups(layoutFrames(shapes))
+/** Fits each shape to the words it holds and each group around its children, and lays out each auto-layout frame. */
+export const settle = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => fitGroups(layoutFrames(fitLabels(shapes)))
 
 const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	const groups = shapes.filter((s) => s.kind === "group")

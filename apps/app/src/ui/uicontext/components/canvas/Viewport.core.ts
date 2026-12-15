@@ -11,10 +11,11 @@ import { attachNear, isBoard, marqueeCandidates, pickTarget } from "./Hit.ts"
 import {
 	type AlignEdge, alignChanges, ancestorsOf, applyChanges, ArrowHead, boundsOf, CanvasWire, type CanvasChange, CanvasChange as CanvasChangeSchema, CanvasCommand, create, Dash, descendantsOf, distributeChanges, FillStyle,
 	connectorEnds, HandleName, indexScene, isConnector, isContainer, isHidden, isInside, isLocked, moveChanges, namedByText, nextName, patch, textName, PathNode, reparent,
-	resizeBox, resizeChanges, runCommand, type SceneIndex, selectionBounds, Shape, type ShapeKind, type TextStyle, topmost, type VectorPath,
+	resizeBox, resizeChanges, runCommand, type SceneIndex, selectionBounds, Shape, type ShapeKind, type TextStyle, topmost, type VectorPath, VerticalAlign,
 } from "./Scene.ts"
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import { stickyHeight } from "./Sketch.ts"
+import { fitLabel, heightToHold, heldBy, labelOf } from "./Labels.ts"
 import { PasteSource } from "./Clipboard.ts"
 import { PasteAsk } from "./PasteAsk.ts"
 import { centeredOn } from "./Svg.ts"
@@ -116,6 +117,8 @@ export const DrawStyle = /* @__PURE__ */ Schema.Struct({
 	edges: Schema.optional(Schema.Literals(["sharp", "round"])),
 	/** where new text sits in its line: left when not set */
 	align: Schema.optional(Schema.Literals(["left", "center", "right"])),
+	/** where the words inside a shape sit in it: the middle when not set */
+	valign: Schema.optional(VerticalAlign),
 })
 export type DrawStyle = typeof DrawStyle.Type
 
@@ -738,6 +741,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const h = shape.h === stickyHeight(shape, shape.text ?? "") ? needed : Math.max(shape.h, needed)
 			return [change([patch([{ id: shape.id, patch: { text, h } }])])]
 		}
+		// a shape's words wrap to it, and it grows to hold them, as the scene settles (`fitLabels`)
+		if (heldBy(index, shape) !== undefined) return [change([patch([{ id: shape.id, patch: { text } }])])]
 		const lines = text.split("\n")
 		const fontSize = shape.font?.size ?? 16
 		const lh = fontSize * (shape.font?.lineHeight ?? 1.4)
@@ -1055,6 +1060,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					}
 					const x0 = Math.round(to.x), y0 = Math.round(to.y)
 					to = { x: x0, y: y0, w: Math.round(to.x + to.w) - x0, h: Math.round(to.y + to.h) - y0 }
+					// never shorter than its words: the side not being dragged stays where it is
+					const words = single === undefined ? undefined : labelOf(index, single)
+					if (single !== undefined && words !== undefined) {
+						const h = Math.max(to.h, heightToHold(single, words, Math.max(1, to.w)))
+						const rises = g.handle.includes("n") && to.y < g.from.y + g.from.h
+						to = { ...to, y: rises ? to.y + to.h - h : to.y, h }
+					}
 					// the distances from the sides being dragged to what's nearest them
 					const sides = [g.handle.includes("w") && "left", g.handle.includes("e") && "right", g.handle.includes("n") && "top", g.handle.includes("s") && "bottom"].filter((x): x is "left" | "right" | "top" | "bottom" => x !== false)
 					const hints = nearestGaps(to, snapTargets(index, g.ids, view), sides).filter((h) => !gaps.some((gap) => gap.axis === h.axis))
@@ -1612,6 +1624,12 @@ export const previewOf = (props: CanvasViewportProps, index: SceneIndex, g: Gest
 			const before = new Map(props.shapes.map((s) => [s.id, s]))
 			for (const s of applyChanges(props.shapes, [spacingChange(frame, g.handle, g.value, g.sides)])) if (before.get(s.id) !== s) out.set(s.id, s)
 		}
+	}
+	// a shape changing under the pointer keeps its words wrapped and in place, as it will once let go
+	for (const shape of [...out.values()]) {
+		const label = labelOf(index, shape)
+		if (label === undefined) continue
+		for (const fitted of fitLabel(shape, out.get(label.id) ?? label)) out.set(fitted.id, fitted)
 	}
 	return out
 }

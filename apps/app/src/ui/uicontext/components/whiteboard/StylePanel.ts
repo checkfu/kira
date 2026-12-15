@@ -173,6 +173,11 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("center", "Center", v.align === "center", { _tag: "align", align: "center" }, "textCenter"),
 			option("right", "Right", v.align === "right", { _tag: "align", align: "right" }, "textRight"),
 		]),
+		r.valign && row("verticalAlign", "Vertical align", [
+			option("top", "Top", v.valign === "top", { _tag: "valign", valign: "top" }, "alignTop"),
+			option("middle", "Middle", (v.valign ?? "middle") === "middle", { _tag: "valign", valign: "middle" }, "alignCenterV"),
+			option("bottom", "Bottom", v.valign === "bottom", { _tag: "valign", valign: "bottom" }, "alignBottom"),
+		]),
 		// named as every other row is; the slider keeps the name for a screen reader
 		r.any && h.div.key("opacity").attrs(sx(styles.row)).children(h.p.attrs({ "aria-hidden": "true", ...sx(chrome.heading, styles.headed) }).children(h.span.children("Opacity"), h.span.children(`${Math.round((v.opacity ?? 1) * 100)}%`)), h.div.attrs(sx(styles.slider)).children(Slider(h, {
 			key: "opacity",
