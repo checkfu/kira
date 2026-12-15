@@ -4501,6 +4501,28 @@ export const duplicateBlocks = (
 		: { blocks: [...out, ...blocks.slice(at)], ids: copied }
 }
 
+/**
+ * Puts pasted blocks under the last chosen one and what is nested in it, as deep as that one and in
+ * its column, with new ids. Nothing chosen is replaced.
+ */
+export const pasteAfter = (
+	blocks: ReadonlyArray<Block>,
+	ids: ReadonlyArray<string>,
+	pasted: ReadonlyArray<Block>,
+	makeId: MakeId = newBlockId,
+): { readonly blocks: ReadonlyArray<Block>; readonly ids: ReadonlyArray<string> } => {
+	const run = chosenRuns(blocks, ids).at(-1)
+	const beside = run === undefined ? undefined : blocks[run.start]
+	if (run === undefined || beside === undefined || pasted.length === 0) {
+		return { blocks, ids: [] }
+	}
+	const shift = indentOf(beside) - Math.min(...pasted.map(indentOf))
+	const fresh = pasted.map(({ column: _, ...block }) =>
+		inColumnOf(beside, setIndent({ ...block, id: makeId() }, indentOf(block) + shift)),
+	)
+	return { blocks: replaceAt(blocks, run.end, 0, ...fresh), ids: fresh.map((block) => block.id) }
+}
+
 /** Deletes the chosen blocks and what's nested under them; the document keeps one line. */
 export const deleteBlocks = (
 	blocks: ReadonlyArray<Block>,

@@ -4,6 +4,7 @@ import {
 	fromMarkdown,
 	fromText,
 	indentOf,
+	pasteAfter,
 	plainText,
 	toHtml,
 	toMarkdown,
@@ -237,5 +238,48 @@ describe("a paste of Markdown", () => {
 			fromText(own).map(({ id: _, ...block }) => block),
 			fromMarkdown(own).map(({ id: _, ...block }) => block),
 		)
+	})
+})
+
+describe("a paste while whole blocks are chosen", () => {
+	let made = 0
+	const makeId = () => `new${++made}`
+	const at = (id: string, text: string, more: Partial<Block> = {}): Block => ({
+		id,
+		type: "bulleted",
+		content: [{ text }],
+		...more,
+	})
+	const doc = [at("a", "One"), at("b", "Under one", { indent: 1 }), at("c", "Two")]
+
+	it("goes under the last one and all it holds, with ids of its own", () => {
+		const { blocks, ids } = pasteAfter(doc, ["a"], [at("a", "One", { color: "red" })], makeId)
+		assert.deepStrictEqual(blocks.map(line), [
+			"bulleted One",
+			"bulleted 1 Under one",
+			"bulleted One",
+			"bulleted Two",
+		])
+		assert.strictEqual(blocks[2]?.color, "red")
+		assert.deepStrictEqual(ids, [blocks[2]!.id])
+		assert.strictEqual(new Set(blocks.map((block) => block.id)).size, 4)
+	})
+
+	it("sits as deep as the block it goes under, its own nesting kept, and in the same column", () => {
+		const side = [at("a", "One"), at("b", "Beside", { indent: 1, column: 1 })]
+		const what = [at("x", "Deep", { indent: 3 }), at("y", "Deeper", { indent: 4 })]
+		const { blocks } = pasteAfter(side, ["b"], what, makeId)
+		assert.deepStrictEqual(blocks.slice(2).map(line), ["bulleted 1 Deep", "bulleted 2 Deeper"])
+		assert.deepStrictEqual(
+			blocks.slice(2).map((block) => block.column),
+			[1, 1],
+		)
+	})
+
+	it("changes nothing when the chosen ones are gone", () => {
+		assert.deepStrictEqual(pasteAfter(doc, ["gone"], [at("x", "X")], makeId), {
+			blocks: doc,
+			ids: [],
+		})
 	})
 })

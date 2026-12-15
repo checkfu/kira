@@ -58,6 +58,7 @@ import {
 	plainText,
 	offsetText,
 	ordered,
+	pasteAfter,
 	opensRule,
 	pressEnter,
 	Range,
@@ -500,6 +501,26 @@ const styles = stylex.create({
 })
 
 const decodeBlocks = Schema.decodeUnknownSync(Schema.Array(Block))
+
+/** What was copied, as blocks: an editor's own as they were, else the formatting, else the text. */
+const pastedBlocks = (data: DataTransfer): ReadonlyArray<Block> => {
+	const own = data.getData(BLOCKS_MIME)
+	if (own !== "") {
+		try {
+			const blocks = decodeBlocks(JSON.parse(own))
+			if (blocks.length > 0) {
+				return blocks
+			}
+		} catch {
+			// not blocks after all: the formatting or the text beside them is
+		}
+	}
+	const html = data.getData("text/html")
+	// an inert document: nothing in it runs or loads
+	const read = html === "" ? [] : fromHtml(new DOMParser().parseFromString(html, "text/html").body)
+	const text = data.getData("text/plain")
+	return read.length > 0 || text === "" ? read : fromText(text)
+}
 
 /** The comment bubbles sit this far beside the text, closer when the margin is narrow... */
 const BUBBLE_GAP = 20
@@ -1792,6 +1813,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let pressedCard = false
 	/** the line an address was just pasted on, until the next edit: the page may draw it as a card */
 	let pastedLink: string | null = null
+	/** whether the copy just asked of the browser reached `copy` */
+	let tookCopy = false
 	const redo: Array<Snapshot> = []
 	let lastKind = ""
 	let lastTime = 0
@@ -4077,8 +4100,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			return stop()
 		}
 		if (mod && (key.toLowerCase() === "c" || key.toLowerCase() === "x")) {
-			const part = chosenBlocks(doc, chosen)
-			void navigator.clipboard?.writeText(toMarkdown(part)).catch(() => undefined)
+			// asked of the browser, so `copy` can give every form of them; one that sends no copy with no
+			// text selected takes the words
+			tookCopy = false
+			document.execCommand("copy")
+			if (!tookCopy) {
+				void navigator.clipboard
+					?.writeText(toMarkdown(chosenBlocks(doc, chosen)))
+					.catch(() => undefined)
+			}
 			if (key.toLowerCase() === "x") {
 				clearBlocks()
 				rearrange(deleteBlocks(doc, chosen), "cut")
@@ -4944,40 +4974,34 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 	})
 
-	on<ClipboardEvent>(root, "paste", (event) => {
+	const paste = (event: ClipboardEvent) => {
 		const data = event.clipboardData
-		const sel = read()
-		if (data === null || sel === null) {
+		const chosen = withChildren(doc, blockSel)
+		const under = chosen.at(-1)
+		const sel = under === undefined ? read() : null
+		const place = under ?? sel?.focus.block
+		if (data === null || place === undefined) {
 			return
 		}
 		event.preventDefault()
 		// a picture (a screenshot, a copied image file) becomes an image block, and any other file a file's card
-		if (addFiles(Array.from(data.files), sel.focus.block)) {
+		if (addFiles(Array.from(data.files), place)) {
+			return clearBlocks()
+		}
+		if (sel === null) {
+			const placed = pasteAfter(doc, chosen, pastedBlocks(data))
+			if (placed.ids.length > 0) {
+				rearrange(placed.blocks, "paste")
+				const top = topmostOf(placed.blocks, placed.ids)
+				selectBlocks(top, top[0] ?? null, top.at(-1) ?? null)
+			}
 			return
 		}
-		const block = byId.get(sel.anchor.block)
 		const text = data.getData("text/plain")
-		if (block?.type === "code") {
+		if (byId.get(sel.anchor.block)?.type === "code") {
 			return apply(insertText(doc, sel, text), "paste")
 		}
-		let fragment: ReadonlyArray<Block> | null = null
-		const own = data.getData(BLOCKS_MIME)
-		if (own !== "") {
-			try {
-				fragment = decodeBlocks(JSON.parse(own))
-			} catch {
-				fragment = null
-			}
-		}
-		const html = data.getData("text/html")
-		if (fragment === null && html !== "") {
-			// an inert document: nothing in it runs or loads
-			const parsed = new DOMParser().parseFromString(html, "text/html")
-			fragment = fromHtml(parsed.body)
-		}
-		if (fragment === null || fragment.length === 0) {
-			fragment = text === "" ? [] : fromText(text)
-		}
+		let fragment = pastedBlocks(data)
 		if (fragment.length === 0) {
 			return
 		}
@@ -5014,28 +5038,61 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (line !== undefined && page === url && new URL(page).origin !== location.origin) {
 			setTrigger({ kind: "link", block: line.id, from: 0, query: page })
 		}
-	})
+	}
 
 	const copy = (event: ClipboardEvent, cut: boolean) => {
-		const sel = read()
-		if (sel === null || isCollapsed(sel) || event.clipboardData === null) {
+		const chosen = blockSel
+		const sel = chosen.length > 0 ? null : read()
+		if (
+			event.clipboardData === null ||
+			(chosen.length === 0 && (sel === null || isCollapsed(sel)))
+		) {
 			return
 		}
 		event.preventDefault()
-		const part = blocksIn(doc, sel)
+		tookCopy = true
+		const part = sel === null ? chosenBlocks(doc, chosen) : blocksIn(doc, sel)
 		event.clipboardData.setData(
 			"text/plain",
-			part.length === 1 ? textIn(doc, sel) : toMarkdown(part),
+			sel !== null && part.length === 1 ? textIn(doc, sel) : toMarkdown(part),
 		)
 		// other apps (mail, other documents) take the formatting from HTML
 		event.clipboardData.setData("text/html", toHtml(part))
 		event.clipboardData.setData(BLOCKS_MIME, JSON.stringify(part))
-		if (cut) {
+		if (!cut) {
+			return
+		}
+		if (sel === null) {
+			clearBlocks()
+			rearrange(deleteBlocks(doc, chosen), "cut")
+		} else {
 			apply(deleteRange(doc, sel), "cut")
 		}
 	}
+	on<ClipboardEvent>(root, "paste", paste)
 	on<ClipboardEvent>(root, "copy", (event) => copy(event, false))
 	on<ClipboardEvent>(root, "cut", (event) => copy(event, true))
+	// with whole blocks chosen there may be no text selected, and the browser tells the page, not the text
+	const forChosen = (take: (event: ClipboardEvent) => void) => (event: ClipboardEvent) => {
+		if (
+			blockSel.length > 0 &&
+			document.activeElement === root &&
+			!root.contains(event.target as Node | null)
+		) {
+			take(event)
+		}
+	}
+	on<ClipboardEvent>(document, "paste", forChosen(paste))
+	on<ClipboardEvent>(
+		document,
+		"copy",
+		forChosen((event) => copy(event, false)),
+	)
+	on<ClipboardEvent>(
+		document,
+		"cut",
+		forChosen((event) => copy(event, true)),
+	)
 	on<DragEvent>(root, "dragstart", (event) => event.preventDefault())
 	// files dragged in from outside may land here
 	on<DragEvent>(root, "dragover", (event) => {
