@@ -237,7 +237,13 @@ const textsOf = (step: Step): ReadonlyArray<string> => {
 
 /** What a text fills in at run time, each once in the order written: `trigger.body.title`. */
 export const pathsIn = (text: string): ReadonlyArray<string> => [
-	...new Set([...text.matchAll(FILLED)].map((found) => found[1] ?? "")),
+	...new Set(
+		[...text.matchAll(FILLED)].map((found) => {
+			const inside = found[1] ?? ""
+			// a format step's formatters follow the path: `trigger.body.title | trim`
+			return inside.includes("|") ? inside.slice(0, inside.indexOf("|")).trim() : inside
+		}),
+	),
 ]
 
 /** What a step fills in at run time, each once in the order written: `trigger.body.title`. */

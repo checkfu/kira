@@ -54,7 +54,16 @@ import {
 	withSteps,
 	stepsRunBefore,
 } from "./AutomationFormPaths.ts"
-import { FAILED, FOR_EACH, OTHERWISE, flowOf, payloadOf, stepsOf } from "./AutomationTree.ts"
+import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
+import {
+	AT_ONCE,
+	FAILED,
+	FOR_EACH,
+	OTHERWISE,
+	flowOf,
+	payloadOf,
+	stepsOf,
+} from "./AutomationTree.ts"
 import type { FlowBranch, FlowStep, Payload } from "./AutomationTree.ts"
 import {
 	BLANK_QUEUE,
@@ -84,6 +93,9 @@ export const FORM_KINDS = [
 	"approve",
 	"loop",
 	"sub",
+	"transform",
+	"filter",
+	"parallel",
 ] as const
 export type FormKind = (typeof FORM_KINDS)[number]
 
@@ -98,6 +110,9 @@ export const ADDABLE: ReadonlyArray<FormKind> = [
 	"approve",
 	"loop",
 	"sub",
+	"transform",
+	"filter",
+	"parallel",
 	"end",
 ]
 
@@ -115,6 +130,9 @@ export const KIND_WORDS = {
 	approve: "Approval",
 	loop: "Loop",
 	sub: "Run another automation",
+	transform: "Format",
+	filter: "Filter",
+	parallel: "At once",
 } as const satisfies Record<FormKind, string>
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
@@ -155,6 +173,8 @@ export const FormStep = Schema.Struct({
 	max: Schema.optional(Schema.String),
 	/** sub: the automation it runs, by id */
 	automation: Schema.optional(Schema.String),
+	/** transform (Format): what it makes, text or JSON, with `{{path | formatter}}` in it */
+	template: Schema.optional(Schema.String),
 	/** agent: the bot that does it, when not the automation's own; empty or none is its own */
 	bot: Schema.optional(Schema.String),
 	/** web or act: how it is tried again; kept as it was read */
@@ -279,6 +299,12 @@ export const blankBranches = (id: string, kind: FormKind): ReadonlyArray<FormBra
 			return [branch("Yes"), branch("No", false)]
 		case "loop":
 			return [branch(FOR_EACH, false)]
+		// a filter's one path is the words it goes on by; the run ends there when they don't hold
+		case "filter":
+			return [branch("")]
+		// each of an at-once step's branches is a chain of its own, none coming back
+		case "parallel":
+			return [branch(AT_ONCE, false), branch(AT_ONCE, false)]
 		default:
 			return []
 	}
@@ -339,7 +365,11 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 		case "end":
 			return Option.some({ ...blank("end"), result: payload.result ?? "" })
 		case "if":
-			return Option.some(blank("if"))
+			return Option.some(blank(payload.filter === true ? "filter" : "if"))
+		case "transform":
+			return Option.some({ ...blank("transform"), template: payload.template })
+		case "parallel":
+			return Option.some(blank("parallel"))
 		case "decide":
 			return Option.some({ ...blank("decide"), question: payload.question })
 		case "approve":
@@ -660,6 +690,16 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 		}
 		case "if":
 			return { kind: "if", rules: [], otherwise: null }
+		case "filter":
+			return { kind: "if", filter: true, rules: [], otherwise: null }
+		case "transform": {
+			const template = (step.template ?? "").trim()
+			return template === ""
+				? { step: step.id, why: "Say what it makes: text, or JSON." }
+				: { kind: "transform", template, next }
+		}
+		case "parallel":
+			return { kind: "parallel", branches: [], next }
 		case "decide": {
 			const question = (step.question ?? "").trim()
 			return question === ""
@@ -709,9 +749,6 @@ const treeOf = (form: Form, list: ReadonlyArray<FormStep>): ReadonlyArray<FlowSt
 		if (isUnwritten(written)) {
 			return written
 		}
-		if (written.kind === "parallel") {
-			return { step: step.id, why: "The builder can't write this kind of step." }
-		}
 		const payload = payloadOf(written)
 		const held = branchesOf(form, step.id)
 		const refused = branchProblem(step, held)
@@ -756,6 +793,16 @@ const branchProblem = (step: FormStep, held: ReadonlyArray<FormBranch>): string 
 						? "Two answers read the same."
 						: null
 		}
+		case "filter":
+			return held.length === 1 && (held.at(0)?.label.trim() ?? "") !== ""
+				? null
+				: "Say what a run must be like to go on."
+		case "parallel":
+			return held.length >= 2 && held.length <= BRANCHES_MOST
+				? held.every((branch) => branch.steps.length > 0)
+					? null
+					: "Each at-once branch needs a step to do."
+				: `An at-once step has two to ${BRANCHES_MOST} branches.`
 		case "approve":
 			return held.length === 2 ? null : "An approval has a Yes path and a No path."
 		case "loop":
@@ -845,6 +892,9 @@ const NAMED = {
 	approve: "approve",
 	loop: "loop",
 	sub: "run_automation",
+	transform: "format",
+	filter: "filter",
+	parallel: "at_once",
 } as const satisfies Record<FormKind, string>
 
 /** What a new bot step was named before it was named for what it does; drafts saved then keep it. */
@@ -915,6 +965,7 @@ const STEP_FIELDS = [
 	"max",
 	"automation",
 	"bot",
+	"template",
 ] as const
 const TRIGGER_FIELDS = [
 	"kind",
@@ -1004,6 +1055,7 @@ export const FormEdit = Schema.Union([
 			"question",
 			"message",
 			"items",
+			"template",
 		]),
 		text: Schema.String,
 	}),
@@ -1420,6 +1472,10 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 						newBranch(edit.owner, `Answer ${held.length + 1}`, true),
 						false,
 					)
+				case "parallel":
+					return held.length >= BRANCHES_MOST
+						? form
+						: withBranch(form, edit.owner, newBranch(edit.owner, AT_ONCE, false), false)
 				case "tool":
 				case "web":
 				case "code":
@@ -1449,12 +1505,14 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 		case "RemoveBranch": {
 			const owner = allSteps(form).find((step) => step.id === edit.owner)
 			const held = branchesHeld(form, edit.owner)
-			const least = owner?.kind === "if" || owner?.kind === "decide" ? 2 : 0
+			const least =
+				owner?.kind === "if" || owner?.kind === "decide" || owner?.kind === "parallel" ? 2 : 0
 			// an if keeps its otherwise: the last path is never taken away
 			const keepsLast = owner?.kind === "if" && edit.branch === held.length - 1
 			return held.length <= least ||
 				keepsLast ||
 				owner?.kind === "approve" ||
+				owner?.kind === "filter" ||
 				owner?.kind === "loop"
 				? form
 				: withoutBranch(form, edit.owner, edit.branch)

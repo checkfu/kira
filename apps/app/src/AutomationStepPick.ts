@@ -16,6 +16,9 @@ const FLOW: ReadonlyArray<FormKind> = [
 	"approve",
 	"loop",
 	"sub",
+	"transform",
+	"filter",
+	"parallel",
 	"end",
 ]
 
