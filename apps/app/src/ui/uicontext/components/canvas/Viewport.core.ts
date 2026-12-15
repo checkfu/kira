@@ -969,17 +969,19 @@ export const minimapFrame = (all: Box): Box => {
 	return { x: all.x - pad, y: all.y - pad, w: all.w + pad * 2, h: all.h + pad * 2 }
 }
 
+const apart = (pair: readonly [Point, Point]) =>
+	Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y)
+
+const middle = (pair: readonly [Point, Point]) => ({
+	x: (pair[0].x + pair[1].x) / 2,
+	y: (pair[0].y + pair[1].y) / 2,
+})
+
 /**
  * What two fingers did between two moments, as `PinchedViewport` takes it: how much further apart
  * they are (`scale`), where their middle is now, and how far it moved. Screen pixels.
  */
 export const pinchBetween = (was: readonly [Point, Point], now: readonly [Point, Point]) => {
-	const apart = (pair: readonly [Point, Point]) =>
-		Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y)
-	const middle = (pair: readonly [Point, Point]) => ({
-		x: (pair[0].x + pair[1].x) / 2,
-		y: (pair[0].y + pair[1].y) / 2,
-	})
 	const from = middle(was)
 	const to = middle(now)
 	// fingers that start on the same spot have no distance to scale by
@@ -1442,6 +1444,17 @@ const newShape = (
 	}
 }
 
+const sideEnd = (s: Shape, side: Side) => {
+	// a turned shape has its sides elsewhere: the arrow finds the one that faces
+	const fixed = SIDE_MIDDLE[side]
+	return {
+		x: s.x + s.w * fixed[0],
+		y: s.y + s.h * fixed[1],
+		shape: s.id,
+		...((s.rotation ?? 0) === 0 && { fixed, mode: "orbit" as const }),
+	}
+}
+
 /** The steps a flowchart grows, each a shape like the one it comes from with no words yet, and the arrow to it. */
 export const grownSteps = (
 	props: CanvasViewportProps,
@@ -1462,16 +1475,6 @@ export const grownSteps = (
 			y,
 			...(from.kind === "sticky" && { text: "" }),
 		}
-		const end = (s: Shape, side: Side) => {
-			// a turned shape has its sides elsewhere: the arrow finds the one that faces
-			const fixed = SIDE_MIDDLE[side]
-			return {
-				x: s.x + s.w * fixed[0],
-				y: s.y + s.h * fixed[1],
-				shape: s.id,
-				...((s.rotation ?? 0) === 0 && { fixed, mode: "orbit" as const }),
-			}
-		}
 		const {
 			points: _,
 			x: ax,
@@ -1479,7 +1482,7 @@ export const grownSteps = (
 			w,
 			h,
 			...ends
-		} = placeLine(end(from, g.side), end(step, opposite[g.side]))
+		} = placeLine(sideEnd(from, g.side), sideEnd(step, opposite[g.side]))
 		const arrow = newShape(
 			props,
 			"arrow",
@@ -1597,6 +1600,9 @@ const pastedFrom = (
 	}
 }
 
+const requestSelect = (ids: ReadonlyArray<string>): ViewportEvent =>
+	CanvasViewportEvents.RequestedSelect({ ids })
+
 const step = (
 	props: CanvasViewportProps,
 	model: CanvasViewportModel,
@@ -1607,8 +1613,6 @@ const step = (
 	const index = indexScene(props.shapes)
 	const mode = props.mode ?? "design"
 	const edit = canEdit(props)
-	const select = (ids: ReadonlyArray<string>): ViewportEvent =>
-		CanvasViewportEvents.RequestedSelect({ ids })
 	const change = (asked: ReadonlyArray<CanvasChange>, group?: string): ViewportEvent => {
 		const changes = props.sketch === undefined ? asked : withLinesFramed(props.shapes, asked)
 		return CanvasViewportEvents.RequestedChange(
@@ -1639,7 +1643,7 @@ const step = (
 			model: { ...done, counter: m.counter + 1 },
 			events: [
 				change([create([board === null ? shape : { ...shape, parent: board }])]),
-				select([id]),
+				requestSelect([id]),
 				CanvasViewportEvents.RequestedTool({ tool: "select" }),
 			],
 		}
@@ -1681,7 +1685,7 @@ const step = (
 			? none
 			: {
 					model: { ...m, gesture: { _tag: "PathEditing", id, active: null, drag: null } },
-					events: [select([id])],
+					events: [requestSelect([id])],
 				}
 	const world = (x: number, y: number) => toWorld(m.camera, { x, y })
 	const view = visibleBounds(m.camera, m.size)
@@ -1750,7 +1754,10 @@ const step = (
 		}
 		const text = m.draft
 		if (text.trim() === "" && shape.kind === "text") {
-			return { model: next, events: [change([{ _tag: "Remove", ids: [shape.id] }]), select([])] }
+			return {
+				model: next,
+				events: [change([{ _tag: "Remove", ids: [shape.id] }]), requestSelect([])],
+			}
 		}
 		return { model: next, events: written(shape, text) }
 	}
@@ -1792,7 +1799,7 @@ const step = (
 		)
 		return {
 			model: { ...base, counter: m.counter + 1, editing: id, draft: "", gesture: idle },
-			events: [change([create([label])]), select([shape.id])],
+			events: [change([create([label])]), requestSelect([shape.id])],
 			focusDraft: true,
 		}
 	}
@@ -1865,7 +1872,7 @@ const step = (
 					model: done,
 					events: [
 						change([create(shapes)]),
-						select(shapes.filter((s) => !isConnector(s)).map((s) => s.id)),
+						requestSelect(shapes.filter((s) => !isConnector(s)).map((s) => s.id)),
 					],
 				}
 	}
@@ -1884,7 +1891,7 @@ const step = (
 			? none
 			: {
 					model: { ...m, gesture: { _tag: "LineEditing", id, picked: [], drag: null } },
-					events: [select([id])],
+					events: [requestSelect([id])],
 				}
 	/** A whiteboard's picture that can be cropped: there, and not locked. */
 	const openPicture = (id: string) => {
@@ -1901,7 +1908,10 @@ const step = (
 	const startCrop = (id: string): Result =>
 		openPicture(id) === undefined
 			? none
-			: { model: { ...m, gesture: { _tag: "Cropping", id, drag: null } }, events: [select([id])] }
+			: {
+					model: { ...m, gesture: { _tag: "Cropping", id, drag: null } },
+					events: [requestSelect([id])],
+				}
 	/** What a line's drag has as the pointer goes to `p`. */
 	const pulled = (
 		line: Shape,
@@ -1962,7 +1972,7 @@ const step = (
 			model: { ...done, counter: m.counter + 1 },
 			events: [
 				change([create([board === null ? shape : { ...shape, parent: board }])]),
-				select([id]),
+				requestSelect([id]),
 				CanvasViewportEvents.RequestedTool({ tool: "select" }),
 			],
 		}
@@ -1986,7 +1996,7 @@ const step = (
 		}
 		return {
 			model: { ...m, editing: shape.id, draft: shape.text ?? "", gesture: idle },
-			events: [select([id])],
+			events: [requestSelect([id])],
 			focusDraft: true,
 		}
 	}
@@ -2656,7 +2666,7 @@ const step = (
 				) {
 					return {
 						model: { ...pre, editing: pick, draft: shape.name, gesture: idle },
-						events: [...preEvents, select([pick])],
+						events: [...preEvents, requestSelect([pick])],
 						focusDraft: true,
 					}
 				}
@@ -2695,7 +2705,7 @@ const step = (
 				}
 				if (isContainer(shape) && props.selection.includes(pick)) {
 					const inner = pickTarget(index, target, pick, false)
-					return out({ ...pre, scope: pick }, inner === null ? [] : [select([inner])])
+					return out({ ...pre, scope: pick }, inner === null ? [] : [requestSelect([inner])])
 				}
 			}
 			if (pick === null) {
@@ -2712,7 +2722,7 @@ const step = (
 						events: [
 							...preEvents,
 							change([create([board === null ? shape : { ...shape, parent: board }])]),
-							select([id]),
+							requestSelect([id]),
 						],
 						focusDraft: true,
 					}
@@ -2741,7 +2751,7 @@ const step = (
 							...(locked !== undefined && { locked: locked.id }),
 						},
 					},
-					!message.shift && props.selection.length > 0 ? [select([])] : [],
+					!message.shift && props.selection.length > 0 ? [requestSelect([])] : [],
 				)
 			}
 			// leaving the entered container when clicking outside it
@@ -2750,7 +2760,7 @@ const step = (
 				const selection = props.selection.includes(pick)
 					? props.selection.filter((id) => id !== pick)
 					: [...props.selection, pick]
-				return out({ ...pre, scope }, [select(selection)])
+				return out({ ...pre, scope }, [requestSelect(selection)])
 			}
 			const already = props.selection.includes(pick)
 			const ids = already ? props.selection : [pick]
@@ -2778,7 +2788,7 @@ const step = (
 							}
 						: idle,
 				},
-				already ? [] : [select([pick])],
+				already ? [] : [requestSelect([pick])],
 			)
 		}
 		case "MovedPointer": {
@@ -3326,7 +3336,7 @@ const step = (
 				}
 				case "Moving": {
 					if (!g.started) {
-						return { model: done, events: g.pick !== null ? [select([g.pick])] : [] }
+						return { model: done, events: g.pick !== null ? [requestSelect([g.pick])] : [] }
 					}
 					const ids = topmost(index, g.ids)
 					if (g.duplicate) {
@@ -3341,7 +3351,7 @@ const step = (
 						}))
 						return {
 							model: { ...done, counter: m.counter + created.length },
-							events: [change([create(shifted)]), select(copy.selection)],
+							events: [change([create(shifted)]), requestSelect(copy.selection)],
 						}
 					}
 					if (g.slot !== null) {
@@ -3402,7 +3412,7 @@ const step = (
 					const hits = shapesIn(index, area, g.scope, props.marquee).map((s) => s.id)
 					return {
 						model: done,
-						events: [select([...g.base, ...hits.filter((id) => !g.base.includes(id))])],
+						events: [requestSelect([...g.base, ...hits.filter((id) => !g.base.includes(id))])],
 					}
 				}
 				case "Creating": {
@@ -3525,7 +3535,7 @@ const step = (
 						}
 					}
 					const next = { ...done, counter: m.counter + 1 }
-					const events = [change(changes), select([id]), ...nextTool(props.tool)]
+					const events = [change(changes), requestSelect([id]), ...nextTool(props.tool)]
 					if (kind === "text" || kind === "sticky") {
 						return { model: { ...next, editing: id, draft: "" }, events, focusDraft: true }
 					}
@@ -3814,10 +3824,10 @@ const step = (
 				if (parents.length > 0) {
 					return {
 						model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null },
-						events: [select(parents)],
+						events: [requestSelect(parents)],
 					}
 				}
-				return { model: { ...m, scope: null }, events: ids.length > 0 ? [select([])] : [] }
+				return { model: { ...m, scope: null }, events: ids.length > 0 ? [requestSelect([])] : [] }
 			}
 			if (
 				props.sketch !== undefined &&
@@ -3861,7 +3871,7 @@ const step = (
 				}
 				if (next !== undefined) {
 					const seen = seeing(m, boundsOf(index, index.byId.get(next)!))
-					return { ...seen, events: [select([next]), ...seen.events] }
+					return { ...seen, events: [requestSelect([next]), ...seen.events] }
 				}
 			}
 			if (g._tag !== "Idle") {
@@ -3966,7 +3976,7 @@ const step = (
 						inBoard !== null && index.byId.has(inBoard)
 							? marqueeCandidates(index, inBoard).map((s) => s.id)
 							: all
-					return { model: m, events: [select(scoped)] }
+					return { model: m, events: [requestSelect(scoped)] }
 				}
 			}
 			if (k === "Enter" && !message.mod) {
@@ -3979,7 +3989,7 @@ const step = (
 					}
 					return {
 						model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null },
-						events: [select(parents)],
+						events: [requestSelect(parents)],
 					}
 				}
 				if (ids.length === 1) {
@@ -4002,7 +4012,9 @@ const step = (
 					const kids = (index.children.get(s.id) ?? [])
 						.filter((c) => !isHidden(index, c))
 						.map((c) => c.id)
-					return kids.length === 0 ? none : { model: { ...m, scope: s.id }, events: [select(kids)] }
+					return kids.length === 0
+						? none
+						: { model: { ...m, scope: s.id }, events: [requestSelect(kids)] }
 				}
 				return none
 			}
@@ -4020,7 +4032,7 @@ const step = (
 					return none
 				}
 				const next = siblings[(at + (message.shift ? -1 : 1) + siblings.length) % siblings.length]!
-				return { model: m, events: [select([next.id])] }
+				return { model: m, events: [requestSelect([next.id])] }
 			}
 			if (!edit) {
 				if (!message.mod && !message.alt && keysFor(props)[shortcut] !== undefined) {
@@ -4174,7 +4186,7 @@ const step = (
 						model: { ...m, unlocking: null },
 						events: [
 							change([patch([{ id: message.id, patch: { locked: false } }])]),
-							select([message.id]),
+							requestSelect([message.id]),
 						],
 					}
 		case "ClickedPin":
@@ -4222,7 +4234,7 @@ const step = (
 						]
 			return {
 				model: { ...m, counter: m.counter + 1 },
-				events: [change([create([shape])]), select([id]), ...upload],
+				events: [change([create([shape])]), requestSelect([id]), ...upload],
 			}
 		}
 		case "DroppedFile":
@@ -4313,7 +4325,7 @@ const step = (
 						)
 			return {
 				model: { ...m, counter: m.counter + 1 },
-				events: [change([create([shape])]), select([id])],
+				events: [change([create([shape])]), requestSelect([id])],
 			}
 		}
 		case "AskedPaste": {
@@ -4354,11 +4366,14 @@ const step = (
 			const pick = pickAimed(target, m.pointer, message.mod || mode === "inspect", message.held)
 			const menu = CanvasViewportEvents.RequestedMenu({ target: pick })
 			if (pick === null) {
-				return { model: opened, events: props.selection.length === 0 ? [menu] : [select([]), menu] }
+				return {
+					model: opened,
+					events: props.selection.length === 0 ? [menu] : [requestSelect([]), menu],
+				}
 			}
 			return {
 				model: opened,
-				events: props.selection.includes(pick) ? [menu] : [select([pick]), menu],
+				events: props.selection.includes(pick) ? [menu] : [requestSelect([pick]), menu],
 			}
 		}
 		case "ReviewedProposal":
@@ -4378,7 +4393,7 @@ const step = (
 			return moved(centerOn(m.camera, point, m.size))
 		}
 		case "PickedShapes":
-			return { model: m, events: [select(message.ids.filter((id) => index.byId.has(id)))] }
+			return { model: m, events: [requestSelect(message.ids.filter((id) => index.byId.has(id)))] }
 		case "PickedCommand":
 			return edit
 				? {
@@ -4418,7 +4433,7 @@ const step = (
 			)
 			return {
 				model: { ...m, counter: m.counter + 1 },
-				events: [change([create([shape])]), select([id])],
+				events: [change([create([shape])]), requestSelect([id])],
 			}
 		}
 	}

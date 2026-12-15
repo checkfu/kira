@@ -154,23 +154,52 @@ const afterTransition = (el: HTMLElement, done: () => void) => {
 const slide = `translate ${motion.move} ${motion.easeOut}`
 const glide = `transform ${motion.move} ${motion.easeOut}`
 
+const nativeDrag = (event: DragEvent) => {
+	const target = event.target instanceof Element ? event.target : null
+	if (target?.closest("[data-drag-item]") !== null) {
+		event.preventDefault()
+	}
+}
+
+// the click that ends a drag isn't a click on what's under it
+const swallowClick = (click: MouseEvent) => {
+	click.stopPropagation()
+	click.preventDefault()
+}
+
+const scrollSpeed = (pos: number, lo: number, hi: number) =>
+	pos < lo + EDGE
+		? -SPEED * Math.min(1, (lo + EDGE - pos) / EDGE)
+		: pos > hi - EDGE
+			? SPEED * Math.min(1, (pos - hi + EDGE) / EDGE)
+			: 0
+
+const pastEdge = (v: number, lo: number, hi: number) =>
+	v < lo ? lo - (lo - v) * ELASTIC : v > hi ? hi + (v - hi) * ELASTIC : v
+
+const gapOf = (zone: HTMLElement) => {
+	const gap = Number.parseFloat(getComputedStyle(listOf(zone)).rowGap)
+	return Number.isFinite(gap) ? gap : 0
+}
+
 /**
  * The drag mount: put it on the element around every zone, and map its events to the component's
  * messages.
  */
 export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M | undefined) =>
 	Mount.makeStream(name, {}, (node: HTMLElement) =>
-		Stream.callback<M>((queue) =>
-			Effect.acquireRelease(
+		Stream.callback<M>((queue) => {
+			const emit = (event: DragSortEvent) => {
+				const message = toMessage(event)
+				if (message !== undefined) {
+					Queue.offerUnsafe(queue, message)
+				}
+			}
+
+			return Effect.acquireRelease(
 				Effect.sync(() => {
 					const doc = node.ownerDocument
 					const view = doc.defaultView ?? window
-					const emit = (event: DragSortEvent) => {
-						const message = toMessage(event)
-						if (message !== undefined) {
-							Queue.offerUnsafe(queue, message)
-						}
-					}
 
 					type Press = {
 						id: number
@@ -223,11 +252,6 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 								(scope === null || el.getAttribute("data-drag-scope") === scope),
 						)
 
-					const gapOf = (zone: HTMLElement) => {
-						const gap = Number.parseFloat(getComputedStyle(listOf(zone)).rowGap)
-						return Number.isFinite(gap) ? gap : 0
-					}
-
 					/** an item's place in its list, measured before anything moved it */
 					const measure = (d: Drag, el: HTMLElement, list: HTMLElement): Measure => {
 						const known = d.measured.get(el)
@@ -243,10 +267,8 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					const place = (d: Drag) => {
 						// past the area's edge the copy follows the pointer only part of the way
 						const area = node.getBoundingClientRect()
-						const band = (v: number, lo: number, hi: number) =>
-							v < lo ? lo - (lo - v) * ELASTIC : v > hi ? hi + (v - hi) * ELASTIC : v
-						const x = band(d.x, area.left, area.right) - d.grab.x
-						const y = band(d.y, area.top, area.bottom) - d.grab.y
+						const x = pastEdge(d.x, area.left, area.right) - d.grab.x
+						const y = pastEdge(d.y, area.top, area.bottom) - d.grab.y
 						d.clone.style.transform = `translate3d(${x - d.origin.x}px, ${y - d.origin.y}px, 0)`
 						return y + d.box.height / 2
 					}
@@ -319,12 +341,6 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					}
 
 					const edgeScroll = (d: Drag) => {
-						const speed = (pos: number, lo: number, hi: number) =>
-							pos < lo + EDGE
-								? -SPEED * Math.min(1, (lo + EDGE - pos) / EDGE)
-								: pos > hi - EDGE
-									? SPEED * Math.min(1, (pos - hi + EDGE) / EDGE)
-									: 0
 						let moved = false
 						const zone = d.target?.zone ?? d.near ?? undefined
 						const down =
@@ -336,7 +352,7 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						d.down = down
 						if (down !== null) {
 							const r = down.getBoundingClientRect()
-							const by = speed(d.y, r.top, r.bottom)
+							const by = scrollSpeed(d.y, r.top, r.bottom)
 							if (by !== 0) {
 								const before = down.scrollTop
 								down.scrollTop += by
@@ -346,7 +362,7 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						const across = scrollerOf(zone ?? d.from, node.parentElement ?? node, "x")
 						if (across !== null) {
 							const r = across.getBoundingClientRect()
-							const by = speed(d.x, r.left, r.right)
+							const by = scrollSpeed(d.x, r.left, r.right)
 							if (by !== 0) {
 								if (!d.snapped.some(([el]) => el === across)) {
 									d.snapped.push([across, across.style.scrollSnapType])
@@ -591,13 +607,11 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						if (node.hasPointerCapture(d.pointer)) {
 							node.releasePointerCapture(d.pointer)
 						}
-						// the click that ends a drag isn't a click on what's under it
-						const swallow = (click: MouseEvent) => {
-							click.stopPropagation()
-							click.preventDefault()
-						}
-						node.addEventListener("click", swallow, { capture: true, once: true })
-						view.setTimeout(() => node.removeEventListener("click", swallow, { capture: true }), 0)
+						node.addEventListener("click", swallowClick, { capture: true, once: true })
+						view.setTimeout(
+							() => node.removeEventListener("click", swallowClick, { capture: true }),
+							0,
+						)
 						const into = d.into
 						if (into !== null && !cancelled) {
 							emit({ phase: "dropOn", item: d.id, into: into.id, y: into.y, height: into.height })
@@ -787,12 +801,6 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 							event.preventDefault()
 						}
 					}
-					const nativeDrag = (event: DragEvent) => {
-						const target = event.target instanceof Element ? event.target : null
-						if (target?.closest("[data-drag-item]") !== null) {
-							event.preventDefault()
-						}
-					}
 
 					node.addEventListener("pointerdown", down)
 					node.addEventListener("pointermove", move)
@@ -830,6 +838,6 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					}
 				}),
 				(cleanup) => Effect.sync(cleanup),
-			),
-		),
+			)
+		}),
 	)

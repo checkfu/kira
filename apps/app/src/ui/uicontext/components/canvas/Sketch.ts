@@ -361,12 +361,13 @@ export const squarePoints = (
 		: [a, { x: a.x, y: m }, { x: b.x, y: m }, b]
 }
 
+const toward = (p: Point, q: Point, by: number) => {
+	const run = Math.hypot(q.x - p.x, q.y - p.y) || 1
+	return { x: p.x + ((q.x - p.x) * by) / run, y: p.y + ((q.y - p.y) * by) / run }
+}
+
 /** An elbow in its straight runs and the round turns between them: where each turn starts, its corner, and where it ends. */
 const rounded = (pts: ReadonlyArray<Point>) => {
-	const toward = (p: Point, q: Point, by: number) => {
-		const run = Math.hypot(q.x - p.x, q.y - p.y) || 1
-		return { x: p.x + ((q.x - p.x) * by) / run, y: p.y + ((q.y - p.y) * by) / run }
-	}
 	const turns = pts.slice(1, -1).map((corner, i) => {
 		const from = pts[i]!,
 			to = pts[i + 2]!

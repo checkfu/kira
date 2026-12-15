@@ -975,6 +975,9 @@ const holds = (property: Property, condition: Condition, value: Value): boolean 
 	}
 }
 
+const fold = (results: ReadonlyArray<boolean>, match: Filter["match"]) =>
+	match === "all" ? results.every(Boolean) : results.some(Boolean)
+
 /** Whether an item passes a filter. Unknown properties and conditions without a value pass. */
 export const matches = (
 	item: Item,
@@ -992,8 +995,6 @@ export const matches = (
 				? []
 				: [holds(property, condition, readValue(item, condition.key))]
 		})
-	const fold = (results: ReadonlyArray<boolean>, match: Filter["match"]) =>
-		match === "all" ? results.every(Boolean) : results.some(Boolean)
 	const results = [
 		...tested(filter.conditions),
 		// a group counts as one condition; a group with nothing to test is left out like an empty condition

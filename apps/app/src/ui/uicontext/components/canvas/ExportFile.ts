@@ -126,6 +126,9 @@ const pixelsOf = (data: ImageData | null): Effect.Effect<PdfImage | null, string
 /** How sharp a blurred layer's picture is: two pixels to the point, at most 2048 on a side. A blur needs no more. */
 const BLUR_SCALE = 2
 
+const filterOf = (g: Element) =>
+	/^url\(\s*#([^)\s]+)\s*\)$/u.exec(g.getAttribute("filter") ?? "")?.[1]
+
 /**
  * Each blurred layer of `svg` (a group whose filter blurs, in document order) drawn alone by the browser over the
  * region its filter covers, in the group's own units; null for one it can't draw.
@@ -139,8 +142,6 @@ const blurredPictures = (
 		if (root.nodeName !== "svg") {
 			return Effect.succeed([])
 		}
-		const filterOf = (g: Element) =>
-			/^url\(\s*#([^)\s]+)\s*\)$/u.exec(g.getAttribute("filter") ?? "")?.[1]
 		const groups = [...root.querySelectorAll("g[filter]")].filter(
 			(g) =>
 				([...root.querySelectorAll("filter")]

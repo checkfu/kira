@@ -743,29 +743,30 @@ const rangeOf = (model: DataGridModel, layout: Layout): Range | null => {
 	return { rows, keys, single: rows.length === 1 && keys.length === 1 }
 }
 
+const onOneLine = (text: string) => text.replaceAll(/[\t\r\n]+/gu, " ")
+
 /** A value as copied text that pastes back as the same value: labels for choices, ISO dates, raw numbers. */
 const copiedText = (property: Property, value: Value, locale: string | undefined): string => {
 	if (value === null) {
 		return ""
 	}
 	const label = (v: string) => property.options?.find((o) => o.value === v)?.label ?? v
-	const flat = (text: string) => text.replaceAll(/[\t\r\n]+/gu, " ")
 	switch (property.kind) {
 		case "select":
 		case "person":
-			return typeof value === "string" ? flat(label(value)) : ""
+			return typeof value === "string" ? onOneLine(label(value)) : ""
 		case "multiSelect":
 		case "relation":
-			return Array.isArray(value) ? value.map((v) => flat(label(v))).join(", ") : ""
+			return Array.isArray(value) ? value.map((v) => onOneLine(label(v))).join(", ") : ""
 		case "attachment":
 			return Array.isArray(value) ? value.join(" ") : ""
 		case "checkbox":
 			return value === true ? "true" : "false"
 		case "rollup":
 		case "formula":
-			return flat(formatValue(property, value, locale))
+			return onOneLine(formatValue(property, value, locale))
 		default:
-			return Array.isArray(value) ? value.join(", ") : flat(String(value))
+			return Array.isArray(value) ? value.join(", ") : onOneLine(String(value))
 	}
 }
 

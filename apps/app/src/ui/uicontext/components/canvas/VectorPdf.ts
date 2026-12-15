@@ -222,6 +222,8 @@ const rgbOf = (value: string | undefined, filter: ColorFilter | null): Rgb | nul
 	return filter === null ? rgb : filter(rgb)
 }
 
+const clampUnit = (v: number) => Math.max(0, Math.min(1, v))
+
 /** A CSS `invert(p) hue-rotate(d)` filter (how a dark export turns a board's colors) as a color change. */
 const cssFilter = (style: string): ColorFilter | null => {
 	const inv = /invert\(\s*([\d.]+)(%?)\s*\)/u.exec(style)
@@ -244,7 +246,6 @@ const cssFilter = (style: string): ColorFilter | null => {
 		0.715 - cos * 0.715 + sin * 0.715,
 		0.072 + cos * 0.928 + sin * 0.072,
 	]
-	const clamp = (v: number) => Math.max(0, Math.min(1, v))
 	return (c) => {
 		const [r, g, b] = [c.r, c.g, c.b].map((v) => p * (1 - v) + (1 - p) * v) as [
 			number,
@@ -252,9 +253,9 @@ const cssFilter = (style: string): ColorFilter | null => {
 			number,
 		]
 		return {
-			r: clamp(m[0]! * r + m[1]! * g + m[2]! * b),
-			g: clamp(m[3]! * r + m[4]! * g + m[5]! * b),
-			b: clamp(m[6]! * r + m[7]! * g + m[8]! * b),
+			r: clampUnit(m[0]! * r + m[1]! * g + m[2]! * b),
+			g: clampUnit(m[3]! * r + m[4]! * g + m[5]! * b),
+			b: clampUnit(m[6]! * r + m[7]! * g + m[8]! * b),
 			a: c.a,
 		}
 	}
@@ -848,6 +849,8 @@ const walk = (
 	w.ops.push("Q")
 }
 
+const latin1 = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0) & 255)
+
 /**
  * An export's SVG as a one-page PDF its size (a CSS pixel to a point, as design files print), with `images` for its pictures by
  * address and `blurred` for its blurred layers, in document order (null for one the host couldn't draw). Says how many
@@ -908,7 +911,6 @@ export const svgToPdf = (
 		walk(writer, k, { fill: root.attrs["fill"], stroke: root.attrs["stroke"] }, 1, null)
 	}
 
-	const latin1 = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0) & 255)
 	const content = writer.ops.join("\n")
 	const fonts = [...writer.used]
 	const pictures = [...images.values(), ...writer.drawn]

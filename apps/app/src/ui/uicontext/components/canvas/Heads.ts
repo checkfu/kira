@@ -15,6 +15,9 @@ export interface Head {
 	readonly back: number
 }
 
+const wing = (size: number, angle: number) =>
+	[size * Math.cos(angle), size * Math.sin(angle)] as const
+
 /** The head at `tip`, on a line that comes from `from`. */
 export const headOf = (head: ArrowHead, from: Point, tip: Point, width: number): Head => {
 	const run = Math.hypot(tip.x - from.x, tip.y - from.y) || 1
@@ -23,8 +26,6 @@ export const headOf = (head: ArrowHead, from: Point, tip: Point, width: number):
 	/** The place `back` along the line from its tip, and `side` off it. */
 	const at = (back: number, side = 0) =>
 		`${r2(tip.x + ux * back - uy * side)} ${r2(tip.y + uy * back + ux * side)}`
-	const wing = (size: number, angle: number) =>
-		[size * Math.cos(angle), size * Math.sin(angle)] as const
 	const full = 8 + width * 2.2
 	// one the line stops short of is no longer than half of it, so some line is left
 	const s = Math.min(full, run / 2)

@@ -493,6 +493,17 @@ export interface ParseContext {
 	readonly firstDay?: number | undefined
 }
 
+const unitOf = (word: string) =>
+	word.startsWith("d")
+		? "d"
+		: word.startsWith("w")
+			? "w"
+			: word.startsWith("mo") || word === "m"
+				? "m"
+				: word.startsWith("y")
+					? "y"
+					: null
+
 /** A phrase like "today", "tomorrow", "next fri", "in 3 days", "2 weeks ago", "end of month", "+3d". */
 const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate | null => {
 	if (text === "today" || text === "now" || text === "tod") {
@@ -531,16 +542,6 @@ const parseRelative = (text: string, today: IsoDate, firstDay: number): IsoDate 
 		m: (n) => addMonths(today, n),
 		y: (n) => addYears(today, n),
 	}
-	const unitOf = (word: string) =>
-		word.startsWith("d")
-			? "d"
-			: word.startsWith("w")
-				? "w"
-				: word.startsWith("mo") || word === "m"
-					? "m"
-					: word.startsWith("y")
-						? "y"
-						: null
 	const ahead =
 		/^(?:in )?\+?(\d{1,3}) ?(d|days?|w|wks?|weeks?|m|mos?|months?|y|yrs?|years?)$/u.exec(text)
 	if (

@@ -974,6 +974,8 @@ const styles = stylex.create({
 const zoomStyle = { "50": styles.zoom50, "75": styles.zoom75, "100": undefined } as const
 const zoomLabel = (z: Zoom) => `${z}%`
 
+const stepName = (s: FlowStep) => `${s.number === undefined ? "" : `${s.number}. `}${s.title}`
+
 /**
  * A workflow on a board. Put it beside the step setup (Step Panel) and open the selected step there.
  *
@@ -1149,7 +1151,6 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 			p.maxSteps === undefined ? undefined : `A workflow can have at most ${p.maxSteps} steps.`
 		const confirming = model.confirming === null ? undefined : stepOf(p, model.confirming)
 		const confirmationAllowed = canRemove(p, confirming)
-		const name = (s: FlowStep) => `${s.number === undefined ? "" : `${s.number}. `}${s.title}`
 		const total = allSteps(p.steps).length
 		const toFix = problems(p.steps)
 		const zoomAt = zooms.indexOf(model.zoom)
@@ -1326,7 +1327,7 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 							Menu(h, {
 								key: `menu-${s.id}`,
 								props: {
-									label: t(h, "flowDiagram.actionsForName", { name: name(s) }),
+									label: t(h, "flowDiagram.actionsForName", { name: stepName(s) }),
 									entries,
 									iconOnly: true,
 									emphasis: "ghost",
@@ -1446,7 +1447,7 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 								.key("add-path")
 								.attrs({
 									type: "button",
-									"aria-label": t(h, "flowDiagram.addAPathTo", { name: name(s) }),
+									"aria-label": t(h, "flowDiagram.addAPathTo", { name: stepName(s) }),
 									...sx(styles.addPath),
 								})
 								.disabled(!adding)
@@ -1457,11 +1458,11 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 			}
 			const after = (s: FlowStep, index: number, last: boolean) =>
 				handlesErrors(s.kind)
-					? addButton(path, index, name(s), last, false, s.disabled === true)
+					? addButton(path, index, stepName(s), last, false, s.disabled === true)
 					: addButton(
 							path,
 							index,
-							name(s),
+							stepName(s),
 							last && (s.paths ?? []).length === 0,
 							(s.paths ?? []).length > 0,
 							s.disabled === true,
@@ -1540,7 +1541,9 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 																	tooltip
 																		.trigger(sortable.handle({ element: h.button, id: s.id }))
 																		.attrs({
-																			"aria-label": t(h, "flowDiagram.moveName", { name: name(s) }),
+																			"aria-label": t(h, "flowDiagram.moveName", {
+																				name: stepName(s),
+																			}),
 																			...sx(
 																				styles.handle,
 																				moving?.id === s.id && styles.handleMoving,
@@ -1583,24 +1586,24 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 										? ""
 										: announce._tag === "PickedUp"
 											? t(h, "flowDiagram.pickedUpNamePosition", {
-													name: name(announced),
+													name: stepName(announced),
 													position: announce.position + offset,
 													count: announce.count + offset,
 												})
 											: announce._tag === "Moved"
 												? t(h, "flowDiagram.namePositionPositionOf", {
-														name: name(announced),
+														name: stepName(announced),
 														position: announce.position + offset,
 														count: announce.count + offset,
 													})
 												: announce._tag === "Dropped"
 													? t(h, "flowDiagram.droppedNameAtPosition", {
-															name: name(announced),
+															name: stepName(announced),
 															position: announce.position + offset,
 															count: announce.count + offset,
 														})
 													: t(h, "flowDiagram.moveCancelledNameStays", {
-															name: name(announced),
+															name: stepName(announced),
 															position: announce.position + offset,
 														}),
 								),
@@ -1721,7 +1724,8 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 			ConfirmDialog(h, {
 				open: confirming !== undefined,
 				title: t(h, "flowDiagram.deleteValue", {
-					value: confirming === undefined ? t(h, "flowDiagram.thisStep") : `“${name(confirming)}”`,
+					value:
+						confirming === undefined ? t(h, "flowDiagram.thisStep") : `“${stepName(confirming)}”`,
 				}),
 				description:
 					confirming !== undefined && !stepAllows(confirming, "remove")

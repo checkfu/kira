@@ -2279,17 +2279,18 @@ const writeEmphasis = (given: ReadonlyArray<Piece>, crossing: Crossing): string 
 	return tokens.map(textOf).join("")
 }
 
+const markedChars = (content: ReadonlyArray<Inline>) =>
+	content.flatMap((inline) =>
+		Array.from(inline.text).map(
+			(char) =>
+				`${char}${/\s/u.test(char) ? "" : [...(inline.marks ?? [])].toSorted().join()}|${inline.href ?? ""}`,
+		),
+	)
+
 /** Whether Markdown reads back as the pieces it was written from, but for marks on spaces at their ends. */
 const readsAs = (written: string, pieces: ReadonlyArray<Piece>) => {
-	const chars = (content: ReadonlyArray<Inline>) =>
-		content.flatMap((inline) =>
-			Array.from(inline.text).map(
-				(char) =>
-					`${char}${/\s/u.test(char) ? "" : [...(inline.marks ?? [])].toSorted().join()}|${inline.href ?? ""}`,
-			),
-		)
 	const wanted = pieces.flatMap((piece) => parseInline(piece.body, piece.marks))
-	return chars(parseInline(written)).join("\n") === chars(wanted).join("\n")
+	return markedChars(parseInline(written)).join("\n") === markedChars(wanted).join("\n")
 }
 
 // Underline and the two colors have no delimiters in Markdown. Where they are kept they are written

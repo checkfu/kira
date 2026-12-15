@@ -42,10 +42,11 @@ const turnedBy = (s: Body, p: Point, by: number) =>
 const inShape = (s: Body, p: Point) => turnedBy(s, p, -1)
 const onBoard = (s: Body, p: Point) => turnedBy(s, p, 1)
 
+const shareAlong = (v: number, size: number) =>
+	Math.round(Math.max(0, Math.min(1, size === 0 ? 0.5 : v / size)) * 10_000) / 10_000
+
 const share = (s: Body, p: Point): readonly [number, number] => {
-	const of = (v: number, size: number) =>
-		Math.round(Math.max(0, Math.min(1, size === 0 ? 0.5 : v / size)) * 10_000) / 10_000
-	return [of(p.x - s.x, s.w), of(p.y - s.y, s.h)]
+	return [shareAlong(p.x - s.x, s.w), shareAlong(p.y - s.y, s.h)]
 }
 const at = (s: Body, [fx, fy]: readonly [number, number]): Point => ({
 	x: s.x + s.w * fx,
@@ -69,13 +70,14 @@ const sidesOf = (s: Body): ReadonlyArray<readonly [Point, Point]> => {
 	return corners.map((corner, i) => [corner, corners[(i + 1) % 4]!] as const)
 }
 
+const unit = (v: Point) => {
+	const len = Math.hypot(v.x, v.y) || 1
+	return { x: v.x / len, y: v.y / len }
+}
+
 /** The place on an unturned shape's line nearest a point, and the way out from it. */
 const onLine = (s: Body, p: Point): { readonly place: Point; readonly out: Point } => {
 	const c = center(box(s.x, s.y, s.w, s.h))
-	const unit = (v: Point) => {
-		const len = Math.hypot(v.x, v.y) || 1
-		return { x: v.x / len, y: v.y / len }
-	}
 	if (s.kind === "ellipse") {
 		const rx = Math.max(1, s.w / 2),
 			ry = Math.max(1, s.h / 2)

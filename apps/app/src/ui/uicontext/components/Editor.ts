@@ -1165,64 +1165,65 @@ export const blockMenuEntries = (
 	]
 }
 
+const sampleLine = (
+	id: string,
+	text: string,
+	t: BlockType = "paragraph",
+	extra: Partial<Block> = {},
+): Block => ({
+	id,
+	type: t,
+	content: [{ text }],
+	...extra,
+})
+
 /** A small sample of a block type, drawn in the `/` menu's preview. */
 const previewBlocks = (type: BlockType, toggle = false): ReadonlyArray<Block> => {
-	const line = (
-		id: string,
-		text: string,
-		t: BlockType = "paragraph",
-		extra: Partial<Block> = {},
-	): Block => ({
-		id,
-		type: t,
-		content: [{ text }],
-		...extra,
-	})
 	switch (type) {
 		case "heading1":
 		case "heading2":
 		case "heading3":
 			return toggle
 				? [
-						line("a", "Launch plan", type, { toggle: true }),
-						line("b", "Goals, owners and dates.", "paragraph", { indent: 1 }),
+						sampleLine("a", "Launch plan", type, { toggle: true }),
+						sampleLine("b", "Goals, owners and dates.", "paragraph", { indent: 1 }),
 					]
-				: [line("a", "Launch plan", type), line("b", "Goals, owners and dates.")]
+				: [sampleLine("a", "Launch plan", type), sampleLine("b", "Goals, owners and dates.")]
 		case "bulleted":
 		case "numbered":
 			return [
-				line("a", "Draft the brief", type),
-				line("b", "Review with design", type),
-				line("c", "Ship it", type),
+				sampleLine("a", "Draft the brief", type),
+				sampleLine("b", "Review with design", type),
+				sampleLine("c", "Ship it", type),
 			]
 		case "todo":
 			return [
-				line("a", "Write the spec", "todo", { checked: true }),
-				line("b", "Share for review", "todo", { checked: false }),
+				sampleLine("a", "Write the spec", "todo", { checked: true }),
+				sampleLine("b", "Share for review", "todo", { checked: false }),
 			]
 		case "toggle":
 			return [
-				line("a", "Open questions", "toggle"),
-				line("b", "Pricing for teams", "paragraph", { indent: 1 }),
+				sampleLine("a", "Open questions", "toggle"),
+				sampleLine("b", "Pricing for teams", "paragraph", { indent: 1 }),
 			]
 		case "quote":
-			return [line("a", "Make it simple, then make it fast.", "quote")]
+			return [sampleLine("a", "Make it simple, then make it fast.", "quote")]
 		case "callout":
-			return [line("a", "Ship behind a flag first.", "callout")]
+			return [sampleLine("a", "Ship behind a flag first.", "callout")]
 		case "code":
 			return [{ id: "a", type: "code", content: [{ text: "const ok = checks.every(Boolean)" }] }]
 		case "divider":
 			return [
-				line("a", "Above the line"),
+				sampleLine("a", "Above the line"),
 				{ id: "b", type: "divider", content: [] },
-				line("c", "Below it"),
+				sampleLine("c", "Below it"),
 			]
 		case "toc":
 			return [
 				{ id: "t", type: "toc", content: [] },
-				line("a", "Overview", "heading1"),
-				line("b", "How it works", "heading2"),
-				line("c", "Next steps", "heading2"),
+				sampleLine("a", "Overview", "heading1"),
+				sampleLine("b", "How it works", "heading2"),
+				sampleLine("c", "Next steps", "heading2"),
 			]
 		case "button":
 			return [
@@ -1254,7 +1255,7 @@ const previewBlocks = (type: BlockType, toggle = false): ReadonlyArray<Block> =>
 				},
 			]
 		default:
-			return [line("a", "Plain text, the way you'd write it.")]
+			return [sampleLine("a", "Plain text, the way you'd write it.")]
 	}
 }
 
@@ -1411,6 +1412,12 @@ const showToolbar = (model: EditorModel, props: EditorProps) =>
 	model.toolbar !== "hidden" &&
 	(model.toolbar === "link" || (model.selection !== null && !isCollapsed(model.selection)))
 
+const caretAt = (id: string, blocks: ReadonlyArray<Block>) => {
+	const block = blocks.find((b) => b.id === id)
+	const offset = block === undefined || !isTextBlock(block) ? 0 : contentLength(block.content)
+	return { anchor: { block: id, offset }, focus: { block: id, offset } }
+}
+
 export const Editor = /* @__PURE__ */ Html.component({
 	name: "Editor",
 	props: EditorProps,
@@ -1463,11 +1470,6 @@ export const Editor = /* @__PURE__ */ Html.component({
 				...(p.recent ?? []),
 				...$.model.recent.filter((k) => !(p.recent ?? []).includes(k)),
 			]
-			const caretAt = (id: string, blocks: ReadonlyArray<Block>) => {
-				const block = blocks.find((b) => b.id === id)
-				const offset = block === undefined || !isTextBlock(block) ? 0 : contentLength(block.content)
-				return { anchor: { block: id, offset }, focus: { block: id, offset } }
-			}
 			const remember = (item: MenuItem) => {
 				const key = recentKey(item)
 				return [key, ...$.model.recent.filter((k) => k !== key)].slice(0, 5)
