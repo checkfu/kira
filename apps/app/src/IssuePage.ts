@@ -764,6 +764,7 @@ type Detail = AsyncResult.AsyncResult<
 		readonly subIssues: ReadonlyArray<SubIssue>
 		readonly links: ReadonlyArray<LinkShown>
 		readonly pullRequests: ReadonlyArray<PullRequest>
+		readonly repeats: Repeating | null
 	},
 	{ readonly _tag: string }
 >
@@ -789,7 +790,7 @@ const NO_LINKS: Links = {
 	pullRequests: [],
 	repeats: null,
 }
-const linksOf = (detail: Detail) =>
+const linksOf = (detail: Detail): Links =>
 	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
 
 const issueOf = (detail: Detail): Option.Option<DetailedIssue> =>

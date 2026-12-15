@@ -18,7 +18,7 @@ export interface ListRow<M> {
 	/** the swatch and the values, on the row itself */
 	readonly cells: ReadonlyArray<View.Content<M>>
 	/** what is under them: a picker, a slider */
-	readonly under: View.Content<M>
+	readonly under: View.Input<M, never>
 	/** its eye was pressed; undefined for one that can't be hidden */
 	readonly hid: M | undefined
 	readonly removed: M

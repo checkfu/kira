@@ -142,7 +142,7 @@ export const lookFromDoor = (kind: string, given: Look): Shape => {
 }
 
 /** How words are written, as the screen keeps it. */
-export interface Hand {
+export type Hand = {
 	readonly family?: string
 	readonly size?: number
 	readonly align?: string

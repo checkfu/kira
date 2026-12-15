@@ -46,9 +46,12 @@ export const kept = (output: unknown): string | null => {
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
+const isObject = (value: Schema.Json): value is { readonly [key: string]: Schema.Json } =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+
 /** Why a failed visit failed, in the words its output holds. */
 const whyOf = (output: Schema.Json | null): string => {
-	if (typeof output === "object" && output !== null && !Array.isArray(output)) {
+	if (isObject(output)) {
 		const why = output["reason"] ?? output["refused"] ?? output["why"]
 		if (typeof why === "string") {
 			return why

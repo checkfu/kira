@@ -1,5 +1,5 @@
 import type { ConditionValue, Operator } from "./Conditions.ts"
-import type { Holds } from "./FieldWords.ts"
+import type { Holds, NamedKind } from "./FieldWords.ts"
 
 // A condition whose field is asked about and whose value was never given. Compared with nothing
 // picked it never holds, or always does, and nothing would say why: the builder says so on its line
@@ -15,7 +15,8 @@ const PICK = {
 	table: "pick a table",
 	issue: "pick an issue",
 	doc: "pick a doc",
-} as const
+	automation: "pick an automation",
+} as const satisfies Readonly<Record<NamedKind, string>>
 
 /** What a field that holds this is given. */
 const toGive = (holds: Holds): string => {

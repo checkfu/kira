@@ -27,6 +27,13 @@ const withAgent: Definition = {
 	steps: { ...flow.steps, say: { kind: "agent", prompt: "Hi", next: null } },
 }
 
+/** Run by hand, and admitted: the run's id. */
+const runOnce = (board: ReturnType<typeof makeBoard>) => {
+	const admitted = board.automations.runNow("a1", person(ADA, 6), "k1")
+	assert.strictEqual(admitted.outcome, "admitted")
+	return "run" in admitted ? admitted.run : ""
+}
+
 const setUp = (definition: Definition) => {
 	const sql = memory()
 	const board = makeBoard(sql)
@@ -46,21 +53,21 @@ describe("a flow Kira runs itself", () => {
 			board.automations.work().send.map((each) => each.id),
 			[],
 		)
-		const queued = board.automations.runNow("a1", person(ADA, 6), "k1")
+		const queued = runOnce(board)
 		const work = board.automations.work()
 		assert.deepStrictEqual(work.start, [])
 		assert.deepStrictEqual(
 			work.local.map((each) => [each.run.id, each.fresh, each.on]),
-			[[queued.run, true, true]],
+			[[queued, true, true]],
 		)
-		assert.isTrue(board.automations.startedHere(queued.run, 10))
+		assert.isTrue(board.automations.startedHere(queued, 10))
 		// told twice, it starts once
-		assert.isFalse(board.automations.startedHere(queued.run, 11))
+		assert.isFalse(board.automations.startedHere(queued, 11))
 		assert.deepStrictEqual(
 			board.automations.work().local.map((each) => [each.run.id, each.fresh]),
-			[[queued.run, false]],
+			[[queued, false]],
 		)
-		assert.strictEqual(board.automations.run(queued.run)?.state, "running")
+		assert.strictEqual(board.automations.run(queued)?.state, "running")
 	})
 
 	it("is said to be local in its glance, and one with an agent step is not", () => {
@@ -86,7 +93,7 @@ describe("a flow Kira runs itself", () => {
 
 	it("keeps what each visit of a step gave back, open while it waits, and drops it with its run", () => {
 		const { sql, board } = setUp(flow)
-		const { run } = board.automations.runNow("a1", person(ADA, 6), "k1")
+		const run = runOnce(board)
 		const out = board.automations.outputs
 		out.begin(run, "file", 1, 10)
 		out.finish(run, "file", 1, 11, { key: "KIR-1" }, false)

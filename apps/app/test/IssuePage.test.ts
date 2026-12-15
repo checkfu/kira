@@ -48,6 +48,7 @@ const detail = {
 	subIssues: [],
 	links: [],
 	pullRequests: [] as ReadonlyArray<PullRequest>,
+	repeats: null,
 }
 
 const me = { email: "ada@example.com", name: "Ada", prefix: "KIR" }

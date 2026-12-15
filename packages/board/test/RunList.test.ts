@@ -38,7 +38,7 @@ const two = () => {
 		made.automations.turnOn(id, 1, saved.digest, {}, ada(5), `on-${id}`)
 	}
 	const admit = (automation: string, key: string, cause: Cause, at: number) =>
-		made.automations.admit(automation, { key, cause, outside: false, input: null }, at)
+		made.automations.admit(automation, { key, cause, outside: false }, at)
 	const list = (filter: RunFilter, take = 50, after?: string) =>
 		made.automations.runsListed(filter, { take, after }, ada(100))
 	const ids = (filter: RunFilter) => list(filter).entries.map((run) => run.id)

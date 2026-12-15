@@ -150,7 +150,7 @@ export const FilterChipRow = <M, K extends string, R = never>(
 		readonly added: M
 		readonly cleared: M
 		/** after the chips: controls for a value that is not picked from a menu, such as two days */
-		readonly more?: View.Content<M, R> | null
+		readonly more?: View.Input<M, R>
 		/** at the end, after Clear */
 		readonly end?: View.Content<M, R> | null
 	},

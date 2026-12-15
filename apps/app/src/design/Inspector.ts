@@ -359,7 +359,7 @@ export const Inspector = <M, R>(
 		/** how to connect an agent, shown while nothing is picked */
 		readonly connect: View.Content<M, R>
 		/** how the selected layer is saved and copied: the last section */
-		readonly saves: View.Content<M, R>
+		readonly saves: View.Content<M, R> | false
 		/** how many layers are picked, the selected one among them */
 		readonly picked: number
 		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */

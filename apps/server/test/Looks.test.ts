@@ -45,7 +45,7 @@ const png = (width: number, height: number) => {
 const setUp = (seats: ReadonlyArray<string>) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
-	board.people.invite(EVE, person(ADA, 1), "i")
+	board.people.invite(EVE, person(ADA, 1))
 	board.people.join(EVE, "Eve", person(EVE, 1))
 	board.bots.connect(AGENT, "Claude", person(ADA, 2))
 	board.docs.create({ id: "d1", title: "Screens", kind: "design" }, person(ADA, 3), "d1")
