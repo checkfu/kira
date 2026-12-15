@@ -68,7 +68,25 @@ export default defineConfig({
 		},
 		{
 			files: ["packages/board/src/**"],
-			rules: { "no-restricted-imports": ["error", { patterns: boardStandsAlone }] },
+			rules: {
+				"no-restricted-imports": ["error", { patterns: boardStandsAlone }],
+				// the board is given the time, its ids and its log by whoever runs it. `new Date(at)` reads no
+				// clock, and effecttsgo/global-date flags it too: the clock is named here, and `new Date()`
+				// in Boundaries.test.ts.
+				"no-restricted-properties": [
+					"error",
+					{
+						object: "Date",
+						property: "now",
+						message: "The board is given the time: take it as `at` or `now`.",
+					},
+				],
+				"effecttsgo/crypto-random-uuid": "error",
+				"effecttsgo/global-console": "error",
+				"effecttsgo/global-fetch": "error",
+				"effecttsgo/global-random": "error",
+				"effecttsgo/global-timers": "error",
+			},
 		},
 		{
 			// an app imports the core and the shared contract, never another app (Boundaries.test.ts)
