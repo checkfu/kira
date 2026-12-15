@@ -200,6 +200,7 @@ export {
 	StartImport,
 	StartExportImport,
 	StartRowsImport,
+	UndoRowsImport,
 	ConfirmImport,
 	StopImport,
 	ImportsData,

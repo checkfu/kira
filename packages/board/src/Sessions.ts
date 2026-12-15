@@ -128,6 +128,16 @@ export const undoLines = (
 ): UndoRun => {
 	const lines = standing.map((line): UndoLine => {
 		try {
+			// a table row someone has changed since it was made stays: taking back its making would take their words too
+			if (
+				line.type === "row" &&
+				line.field === "created" &&
+				records
+					.history("row", line.record)
+					.some((later) => later.seq > line.seq && later.undoes === null)
+			) {
+				throw refusal("Changed", "Changed since it was made, so it stays.")
+			}
 			records.undo(line.seq, actor, `${key}:${line.seq}`)
 			return { seq: line.seq, outcome: "reverted", why: null }
 		} catch (error) {
