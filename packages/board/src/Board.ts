@@ -39,6 +39,8 @@ import type { Doer, Told } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
 import { makeApprovals } from "./Approvals.ts"
+import type { Approval } from "./Approvals.ts"
+import { askTold } from "./ApprovalWords.ts"
 import { attachmentType, makeAttachments } from "./Attachments.ts"
 import { contactType, makeContacts } from "./Contacts.ts"
 import { fileType, makeFiles } from "./Files.ts"
@@ -133,6 +135,9 @@ const collapseImports = <A extends { readonly door: string }>(lines: ReadonlyArr
  * `said` hears what the board has no one to refuse to: a stored row it had to
  * leave out of an answer. Whoever holds the board says where that goes.
  */
+/** What an automation is told of any ask for a yes: which one, and the command's name. */
+const aboutAsk = ({ id, command, why }: Approval) => ({ approval: id, command, why })
+
 /** Who hears each line of history besides people and bots: automations, once they are made. */
 interface Hearing {
 	automations?: Automations
@@ -170,25 +175,25 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			said(`automations: a change could not be heard: ${String(error)}`)
 		}
 	}
-	/** Tells automations of something that happened to a bot, which is said by its name. */
-	const toBot = (
+	/** Something that happened to a bot, which is said by its name. */
+	const ofBot = (
 		bot: string,
 		event: Happening,
 		key: string,
 		actor: Actor,
 		more: Pick<Happened, "about" | "within"> = {},
-	): void =>
-		hear(() =>
-			hearing.automations?.happened({
-				on: "bot",
-				record: bot,
-				event,
-				key,
-				...more,
-				about: { name: hosted.get(bot)?.name ?? bots.get(bot)?.client ?? bot, ...more.about },
-				actor,
-			}),
-		)
+	): Happened => ({
+		on: "bot",
+		record: bot,
+		event,
+		key,
+		...more,
+		about: { name: hosted.get(bot)?.name ?? bots.get(bot)?.client ?? bot, ...more.about },
+		actor,
+	})
+	/** Tells automations of something that happened to a bot. */
+	const toBot = (...told: Parameters<typeof ofBot>): void =>
+		hear(() => hearing.automations?.happened(ofBot(...told)))
 	const bots = makeBots(sql, people, (bot, event, actor) =>
 		toBot(bot, event, String(actor.at), actor),
 	)
@@ -308,6 +313,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const dashboards = makeDashboards(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
+	const nameOfPerson = (email: string): string => {
+		const name = people.list().find((each) => each.email === email)?.name ?? ""
+		return name === "" ? email : name
+	}
 	const approvals = makeApprovals(
 		sql,
 		() => records.beat(),
@@ -322,9 +331,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				{
 					// what it would run is for the person asked: only the command's name is told
 					about: {
-						approval: approval.id,
-						command: approval.command,
-						why: approval.why,
+						...aboutAsk(approval),
 						...(event === "approval_answered" ? { answer: approval.state } : {}),
 					},
 				},
@@ -358,10 +365,26 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					? found.tools.find((each) => each.name === tool)?.policy
 					: undefined
 			},
-			nameOf: (email) => {
-				const name = people.list().find((each) => each.email === email)?.name ?? ""
-				return name === "" ? email : name
-			},
+			nameOf: nameOfPerson,
+			askWaiting: (approval, reader) =>
+				ofBot(
+					approval.bot,
+					"approval_waiting",
+					approval.id,
+					{
+						...actorOf(approval.for, approval.bot, "mcp", approval.askedAt),
+						// the bot's own words for what it asks: marked as whatever else it wrote then
+						...(bots.writesOutside(approval.bot, approval.for, approval.askedAt)
+							? { outside: true }
+							: {}),
+					},
+					{
+						about: {
+							...aboutAsk(approval),
+							...askTold(approval, { by: reader, for: null }, nameOfPerson),
+						},
+					},
+				),
 		},
 		messages,
 	)

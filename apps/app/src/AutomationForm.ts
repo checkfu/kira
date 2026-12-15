@@ -5,7 +5,8 @@ import { pickInChat } from "./AutomationChatPick.ts"
 import { pickTable } from "./AutomationRowPick.ts"
 import { conditionWith, newCondition, waitsFor } from "./AutomationConditionForm.ts"
 import { subjectWords } from "@kira/board/FieldWords"
-import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
+import { isWaiting, pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
+import { FormWaited, formWaited, WAITED_WRONG, waitedMinutes } from "./AutomationWaited.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
@@ -229,6 +230,8 @@ export const FormTrigger = Schema.Struct({
 	when: Schema.Literals(WHEN),
 	/** for "changed": the one field; empty for any */
 	whenField: Schema.String,
+	/** for a bot's ask that nobody answers: how long it has waited */
+	waited: FormWaited.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => formWaited()))),
 	conditions: Schema.Array(FormCondition),
 	/** "Any of these": one of them must hold besides every condition above; none from before it */
 	any: Schema.Array(FormCondition).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -323,6 +326,7 @@ const BLANK_TRIGGER: FormTrigger = {
 	project: "",
 	when: "any",
 	whenField: "",
+	waited: formWaited(),
 	conditions: [],
 	any: [],
 	date: BLANK_DATE,
@@ -465,6 +469,7 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 						: trigger.when?.kind === "changed" && trigger.when.field !== undefined
 							? trigger.when.field
 							: "",
+				waited: formWaited(trigger.when?.kind === "happens" ? trigger.when.after : undefined),
 				conditions,
 				any: formConditions({ conditions: trigger.any }),
 			}
@@ -867,6 +872,9 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 	if (undated !== null) {
 		return { step: null, why: undated }
 	}
+	if (isWaiting(form.trigger) && waitedMinutes(form.trigger.waited) === undefined) {
+		return { step: null, why: WAITED_WRONG }
+	}
 	const unasked = unpickedIn(form.trigger)
 	if (unasked !== undefined) {
 		return { step: null, why: unasked }
@@ -1024,6 +1032,8 @@ export const FormEdit = Schema.Union([
 		/** with a turn to a schedule: the person's own time zone, for one that names none of theirs yet */
 		zone: Schema.optional(Schema.String),
 	}),
+	/** how long a bot's ask goes unanswered before it starts */
+	Schema.TaggedStruct("SetWaited", { waited: FormWaited }),
 	/** the date it waits for: which one, how long from it, on which side, at what time */
 	Schema.TaggedStruct("SetDate", {
 		field: Schema.Literals(["field", "amount", "unit", "side", "time"]),
@@ -1586,6 +1596,8 @@ const applied = (form: Form, edit: FormEdit): Form => {
 				? form
 				: withoutBranch(form, edit.owner, edit.branch)
 		}
+		case "SetWaited":
+			return { ...form, trigger: { ...form.trigger, waited: edit.waited } }
 		case "SetWait":
 			return withSteps(
 				form,

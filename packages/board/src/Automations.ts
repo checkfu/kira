@@ -73,8 +73,9 @@ import { cellFields, cellsMoved, cellsNamed, columnIn, columnsInWords } from "./
 import type { ColumnWords } from "./RowEvents.ts"
 import { fieldAsked, subjectWords } from "./FieldWords.ts"
 import { stillToGive } from "./UnpickedConditions.ts"
+import { nextWaited, WAITED_USUAL, Waited, waitedBetween } from "./ApprovalsWaiting.ts"
 import type { NewMessage } from "./Messages.ts"
-import type { Approvals } from "./Approvals.ts"
+import type { Approval, Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { REMADE_AGAIN_AFTER } from "./HostedBots.ts"
@@ -261,7 +262,12 @@ export const EventWhen = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("created") }),
 	Schema.Struct({ kind: Schema.Literal("changed"), field: Schema.optional(FieldName) }),
 	Schema.Struct({ kind: Schema.Literal("any") }),
-	Schema.Struct({ kind: Schema.Literal("happens"), event: Happening }),
+	Schema.Struct({
+		kind: Schema.Literal("happens"),
+		event: Happening,
+		/** for a bot's ask that nobody answers: how many minutes it has waited; left out, an hour */
+		after: Schema.optional(Waited),
+	}),
 ])
 export type EventWhen = typeof EventWhen.Type
 
@@ -621,6 +627,10 @@ const eventProblems = (
 	if (trigger.when?.kind === "happens") {
 		if (!canHappen(on, trigger.when.event)) {
 			never(`It waits for ${an(noun)} to be "${trigger.when.event}", which never happens to one.`)
+		} else if (trigger.when.after !== undefined && trigger.when.event !== "approval_waiting") {
+			never(
+				`It says how long to wait, but "${trigger.when.event}" starts it at once: only approval_waiting waits.`,
+			)
 		}
 	} else if (EVENT_RECORDS[on].happensOnly === true) {
 		never(
@@ -1673,7 +1683,15 @@ export interface Whose {
 		input: unknown,
 	) => string | null
 	readonly toolPolicy?: (bot: string, connection: string, tool: string) => OutwardPolicy | undefined
+	/**
+	 * an open ask for a yes, as a run for this person is told it (ApprovalWords.ts), as happening to
+	 * the bot that asks; absent, none is told
+	 */
+	readonly askWaiting?: (approval: Approval, person: string) => Happened
 }
+
+/** What is told of a bot's ask for a yes: what it made is of the moment it asked. */
+const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval_waiting"])
 
 /** Why someone else is refused acting on an automation: it runs as the person named. */
 const runsAsWords = (name: string): string =>
@@ -1821,6 +1839,26 @@ export const makeAutomations = (
 	 * its runs waiting are at their most.
 	 */
 	const dated = () =>
+		clocked().flatMap((each) =>
+			each.trigger.kind === "date" ? [{ ...each, trigger: each.trigger }] : [],
+		)
+	/** The same, of those that start by a bot's ask for a yes nobody answered, and after how long. */
+	const waitingOn = () =>
+		clocked().flatMap((each) =>
+			each.trigger.kind === "event" &&
+			each.trigger.when?.kind === "happens" &&
+			each.trigger.when.event === "approval_waiting"
+				? [
+						{
+							...each,
+							trigger: each.trigger,
+							minutes: each.trigger.when.after ?? WAITED_USUAL,
+						},
+					]
+				: [],
+		)
+	/** Every automation that is on, with how far its clock has looked. */
+	const clocked = () =>
 		rows(
 			sql,
 			Schema.Struct({
@@ -1835,18 +1873,12 @@ export const makeAutomations = (
 			JOIN automation_versions ON automation_versions.automation = automations.id
 				AND automation_versions.number = automations.live
 			WHERE automations.turned_on = 1 AND automations.archived = 0`,
-		).flatMap(({ id, definition, lastSlot, waiting }) =>
-			definition.trigger.kind === "date"
-				? [
-						{
-							id,
-							trigger: definition.trigger,
-							looked: lastSlot ?? 0,
-							full: waiting >= WAITING_MOST,
-						},
-					]
-				: [],
-		)
+		).map(({ id, definition, lastSlot, waiting }) => ({
+			id,
+			trigger: definition.trigger,
+			looked: lastSlot ?? 0,
+			full: waiting >= WAITING_MOST,
+		}))
 	/** A table as a row's trigger reads it: its name and its columns. */
 	const tableOf = (id: unknown) => {
 		const [found] = rows(
@@ -2473,7 +2505,7 @@ export const makeAutomations = (
 			}
 			default:
 				// a bot asks for a yes in its chats too, while a run of its own waits an hour or a day
-				return runsOf(it.actor, it.actor.at, it.event === "asked_approval" ? "going" : "in_flight")
+				return runsOf(it.actor, it.actor.at, ASKS.has(it.event) ? "going" : "in_flight")
 		}
 	}
 	/** The keys of the issues a query names, in its order. */
@@ -2754,6 +2786,53 @@ export const makeAutomations = (
 					},
 					record,
 				)
+	}
+	/** A trigger for each of these automations that a happening is one for (see `happened`). */
+	const admitHappened = (
+		it: Happened,
+		listening: ReturnType<typeof listeningTo>,
+		at: number,
+	): ReadonlyArray<Admitted> => {
+		if (
+			listening.length === 0 ||
+			it.actor.by === AUTOMATIONS ||
+			!heardOf(it.on, it.record) ||
+			(it.within !== undefined && !heardOf(it.within.type, it.within.record))
+		) {
+			return []
+		}
+		const record = rowOf(it.on, it.record)
+		const facts = { ...record, ...it.about, by: it.actor.by, by_kind: it.actor.kind }
+		const place = it.within ?? { type: it.on, record: it.record }
+		const chains = chainsBehind(it)
+		return listening.flatMap(({ id, trigger }) =>
+			isOn(trigger.on, record) &&
+			(trigger.project === undefined || isIn(place.type, place.record, trigger.project)) &&
+			holdsAll(trigger, facts)
+				? [
+						admit(
+							id,
+							{
+								key: `happened:${it.on}:${it.record}:${it.event}:${it.key}`,
+								input: eventBody(
+									{
+										type: trigger.on,
+										field: it.event,
+										actor: it.actor,
+										...(it.about === undefined ? {} : { about: it.about }),
+										...(it.within === undefined ? {} : { within: it.within }),
+									},
+									record,
+								),
+								cause: { kind: "event", type: trigger.on, record: it.record, field: it.event },
+								outside: it.actor.outside === true,
+								before: chainTo(id, chains),
+							},
+							at,
+						),
+					]
+				: [],
+		)
 	}
 	/**
 	 * What a run by hand on a record is given, and whether its words came from outside; null for an
@@ -3311,53 +3390,58 @@ export const makeAutomations = (
 		 * told twice starts one run. What it says beside the record, such as which check failed, is
 		 * read by the conditions and given to the run.
 		 */
-		happened: (it: Happened): ReadonlyArray<Admitted> => {
-			if (
-				it.actor.by === AUTOMATIONS ||
-				!heardOf(it.on, it.record) ||
-				(it.within !== undefined && !heardOf(it.within.type, it.within.record))
-			) {
-				return []
-			}
-			const listening = listeningTo(it.on).filter(
-				({ trigger }) => trigger.when?.kind === "happens" && trigger.when.event === it.event,
-			)
-			if (listening.length === 0) {
-				return []
-			}
-			const record = rowOf(it.on, it.record)
-			const facts = { ...record, ...it.about, by: it.actor.by, by_kind: it.actor.kind }
-			const place = it.within ?? { type: it.on, record: it.record }
-			const chains = chainsBehind(it)
-			return listening.flatMap(({ id, trigger }) =>
-				isOn(trigger.on, record) &&
-				(trigger.project === undefined || isIn(place.type, place.record, trigger.project)) &&
-				holdsAll(trigger, facts)
-					? [
-							admit(
-								id,
-								{
-									key: `happened:${it.on}:${it.record}:${it.event}:${it.key}`,
-									input: eventBody(
-										{
-											type: trigger.on,
-											field: it.event,
-											actor: it.actor,
-											...(it.about === undefined ? {} : { about: it.about }),
-											...(it.within === undefined ? {} : { within: it.within }),
-										},
-										record,
-									),
-									cause: { kind: "event", type: trigger.on, record: it.record, field: it.event },
-									outside: it.actor.outside === true,
-									before: chainTo(id, chains),
-								},
-								it.actor.at,
-							),
-						]
-					: [],
-			)
-		},
+		happened: (it: Happened): ReadonlyArray<Admitted> =>
+			admitHappened(
+				it,
+				listeningTo(it.on).filter(
+					({ trigger }) => trigger.when?.kind === "happens" && trigger.when.event === it.event,
+				),
+				it.actor.at,
+			),
+
+		/** When an open ask will next have waited as long as an automation that is on says; null with none. */
+		nextWaiting: (now: number): number | null =>
+			paused()
+				? null
+				: waitingOn().reduce<number | null>((soonest, { minutes, looked, full }) => {
+						const come = nextWaited(sql, minutes, looked)
+						if (come === null) {
+							return soonest
+						}
+						const due = full ? Math.max(come, now + DATES_EVERY) : come
+						return soonest === null ? due : Math.min(soonest, due)
+					}, null),
+
+		/**
+		 * Each ask for a yes that had waited as long as an automation says since it last looked, and is
+		 * open still, starts one run of it. One answered before this is no longer open. It stops short
+		 * of the waiting cap rather than drop one, and goes on from there the next time.
+		 */
+		tendWaiting: (now: number): ReadonlyArray<Admitted> =>
+			paused() || whose.askWaiting === undefined
+				? []
+				: waitingOn().flatMap(({ id, trigger, minutes, looked }) => {
+						const admitted: Array<Admitted> = []
+						let upToHere = now
+						for (const { approval, moment } of waitedBetween(sql, minutes, looked, now)) {
+							if (
+								any(
+									sql,
+									"SELECT 1 FROM automations WHERE id = ? AND waiting >= ?",
+									id,
+									WAITING_MOST,
+								)
+							) {
+								upToHere = moment - 1
+								break
+							}
+							const { turnedOnBy, createdBy } = existing(id)
+							const it = whose.askWaiting?.(approval, turnedOnBy ?? createdBy)
+							admitted.push(...(it === undefined ? [] : admitHappened(it, [{ id, trigger }], now)))
+						}
+						sql.run("UPDATE automations SET last_slot = ? WHERE id = ?", upToHere, id)
+						return admitted
+					}),
 
 		/** When a queue is next to be asked; null with none waiting to be. */
 		nextQueue: (): number | null =>

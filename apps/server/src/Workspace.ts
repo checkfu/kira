@@ -356,6 +356,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							tell,
 						),
 				}
+				/** A bot's asks for a yes that nobody answers: each told once it has waited long enough. */
+				const waitingClock: Timed = {
+					name: "asks waiting",
+					nextDue: (now) => Effect.sync(() => board.automations.nextWaiting(now)),
+					tend: (now) =>
+						Effect.andThen(
+							Effect.sync(() => board.automations.tendWaiting(now)),
+							tell,
+						),
+				}
 				/** Queues: asked at most once a minute after a change they name, each new match once. */
 				const queuesClock: Timed = {
 					name: "queues",
@@ -401,6 +411,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						errorsClock,
 						schedulesClock,
 						datesClock,
+						waitingClock,
 						queuesClock,
 						staleClock,
 						runsClock,

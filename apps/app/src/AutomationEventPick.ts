@@ -10,7 +10,9 @@ import type { EventWhen } from "@kira/board/Automations"
 import { EVENT_FIELDS } from "@kira/board/Automations"
 import { subjectWords } from "@kira/board/FieldWords"
 import { Schema } from "effect"
+import { WAITED_USUAL } from "@kira/board/ApprovalsWaiting"
 import { stillAsked } from "./AutomationChatPick.ts"
+import { waitedMinutes, WAITING_EVENT } from "./AutomationWaited.ts"
 import type { FormCondition, FormTrigger } from "./AutomationForm.ts"
 
 // Picking what starts an automation in the builder: the app first, then one of its events by name.
@@ -36,6 +38,10 @@ const conditionsIn = (trigger: FormTrigger) =>
 				: { field, hasNot: String(value ?? "") },
 	)
 
+/** Whether a trigger in the form waits for a bot's ask to go unanswered, so it says for how long. */
+export const isWaiting = (trigger: FormTrigger): boolean =>
+	trigger.kind === "event" && trigger.when === "happens" && trigger.whenField === WAITING_EVENT
+
 /** The change or the happening a trigger in the form waits for. */
 export const whenOf = (trigger: FormTrigger): EventWhen => {
 	const named = trigger.whenField.trim()
@@ -44,7 +50,14 @@ export const whenOf = (trigger: FormTrigger): EventWhen => {
 			return named === "" ? { kind: "changed" } : { kind: "changed", field: named }
 		case "happens":
 			// the form is only ever given one by its event's name
-			return Schema.is(Happening)(named) ? { kind: "happens", event: named } : { kind: "any" }
+			return Schema.is(Happening)(named)
+				? {
+						kind: "happens",
+						event: named,
+						// one typed that can't be written is said before the trigger is
+						...(isWaiting(trigger) ? { after: waitedMinutes(trigger.waited) ?? WAITED_USUAL } : {}),
+					}
+				: { kind: "any" }
 		case "created":
 		case "any":
 			return { kind: trigger.when }
