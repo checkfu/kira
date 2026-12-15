@@ -21,6 +21,12 @@ const ofColumn = (condition: FormCondition): boolean =>
 export const tablePicked = (trigger: Pick<FormTrigger, "on" | "conditions">): string | null =>
 	trigger.on === "row" ? String(trigger.conditions.find(isTable)?.value ?? "") : null
 
+/** The condition that keeps the table picked; undefined while any will do. */
+export const tablePickedBy = (
+	trigger: Pick<FormTrigger, "on" | "conditions">,
+): FormCondition | undefined =>
+	(tablePicked(trigger) ?? "") === "" ? undefined : trigger.conditions.find(isTable)
+
 /** The columns of the table picked, in words; none until one is. */
 export const columnsIn = (
 	trigger: Pick<FormTrigger, "on" | "conditions">,

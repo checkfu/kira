@@ -224,9 +224,9 @@ describe("what starts an automation, picked by name", () => {
 			yield* page.change(HtmlLocator.label("Which event"), "message.in_channel")
 			yield* page.change(HtmlLocator.label("Which channel"), "c9")
 			yield* page.click(HtmlLocator.role("button", { name: "And only if…" }))
-			yield* page.change(HtmlLocator.label("Field for condition 3"), "body")
-			yield* page.change(HtmlLocator.label("How condition 3 compares"), "contains")
-			yield* page.type(HtmlLocator.label("Value for condition 3"), "refund")
+			yield* page.change(HtmlLocator.label("Field for condition 2"), "body")
+			yield* page.change(HtmlLocator.label("How condition 2 compares"), "contains")
+			yield* page.type(HtmlLocator.label("Value for condition 2"), "refund")
 			yield* inStep(
 				page,
 				"Ask a bot",

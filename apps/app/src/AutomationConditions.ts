@@ -222,6 +222,8 @@ export const ConditionsPart = <M>(
 	group: ConditionGroup,
 	names: Names,
 	edit: (edit: FormEdit) => M,
+	/** the ones said in another place, so not drawn here */
+	said: ReadonlyArray<FormCondition> = [],
 ): View.Content<M> => {
 	const columns = columnsIn(trigger, names)
 	const kindOf = (field: string) =>
@@ -232,10 +234,14 @@ export const ConditionsPart = <M>(
 		...askedOfChange(trigger, any),
 	]
 	const called = any ? "any-of condition" : "condition"
+	// numbered as they are seen; an edit is to the one's place in the whole list
+	const drawn = conditions.flatMap((condition, index) =>
+		said.includes(condition) ? [] : [{ condition, index }],
+	)
 	return h.ul
 		.attrs({ "aria-label": any ? "Any of these" : "Only if", ...sx(styles.conditions) })
 		.children(
-			conditions.map((condition, at) => {
+			drawn.map(({ condition, index }, at) => {
 				const { holds } = fieldAsked(trigger.on, condition.field, columns).words
 				const operators = operatorsFor(holds)
 				const waits = waitsFor(trigger.on, condition, columns)
@@ -243,13 +249,13 @@ export const ConditionsPart = <M>(
 					edit({
 						_tag: "SetCondition",
 						...group,
-						index: at,
+						index,
 						field,
 						value,
 						column: kindOf(field === "field" ? value : condition.field),
 					})
 				return h.li
-					.key(String(at))
+					.key(String(index))
 					.attrs(sx(styles.condition))
 					.children(
 						picker(
@@ -296,7 +302,7 @@ export const ConditionsPart = <M>(
 								"aria-label": `Remove ${called} ${at + 1}`,
 								title: `Remove ${called} ${at + 1}`,
 							})
-							.on("click", edit({ _tag: "RemoveCondition", ...group, index: at }))
+							.on("click", edit({ _tag: "RemoveCondition", ...group, index }))
 							.children(FrameIcon(h, "trash")),
 						waits !== undefined &&
 							h.p

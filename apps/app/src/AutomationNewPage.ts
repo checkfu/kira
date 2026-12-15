@@ -164,6 +164,9 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 	LeftDraft: {},
 })
 
+/** Its name, above all the rest. */
+const NameField = Html.ref("AutomationNewPage.name", "input")
+
 /** The first draft written as text: it takes the caret each time it opens. */
 const DefinitionField = Html.ref("AutomationNewPage.definition", "textarea")
 const focusDefinition = HtmlCommand.Focus.make({ ref: DefinitionField }).pipe(Command.asNoop)
@@ -318,7 +321,12 @@ export const AutomationNewPage = Html.component({
 				filling: null,
 				replacing: null,
 				asked: IDLE,
-			})
+			}).run(
+				// picked from below the draft it fills: the page goes back up to it
+				...($.props.trigger === undefined
+					? []
+					: [HtmlCommand.Focus.make({ ref: NameField }).pipe(Command.asNoop)]),
+			)
 		}
 		/** The recipe put in the draft's place: after a yes when the draft was changed. */
 		const use = (picked: typeof PickedRecipe.Type) =>
@@ -483,7 +491,99 @@ export const AutomationNewPage = Html.component({
 			docs: Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),
 		})
 		const filling = model.filling === null ? undefined : recipeOf(model.filling.id)
+		const begun = h.props.trigger !== undefined
 		const used = model.picked === null ? undefined : recipeOf(model.picked)
+		// what else it may begin from: a ready one, or a bot's draft from plain words
+		const others = [
+			// offered all along, but not over a copy: one picked over a changed draft asks first
+			h.props.copy === undefined &&
+				RecipeGallery(h, (recipe) =>
+					Button(h, { size: "sm" })
+						.key(recipe.id)
+						.attrs({
+							title: recipe.says,
+							"aria-pressed": (model.filling?.id ?? model.picked) === recipe.id ? "true" : "false",
+						})
+						.on(
+							"click",
+							NewAutomationMessage.PickedRecipe({ id: recipe.id, zone: readerTimeZone() }),
+						)
+						.children(recipe.name),
+				),
+			model.filling !== null &&
+				filling !== undefined &&
+				RecipeFill(h, filling, model.filling.filled, names, {
+					fill: (key, value) => NewAutomationMessage.FilledBlank({ key, value }),
+					use: NewAutomationMessage.UsedRecipe(),
+					cancel: NewAutomationMessage.CanceledRecipe(),
+				}),
+			// the one the draft is of: what it does, and what has to be there for it
+			model.filling === null && used !== undefined && RecipeSays(h, used),
+			writing === null &&
+				PlainWordsDraft(h, {
+					key: "plain-words",
+					props: { id: null, title: UNTITLED, was: 0 },
+				}),
+		]
+		const draft = [
+			shown !== null
+				? h.section
+						.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
+						.children(
+							h.h2
+								.attrs({ id: "automation-builder", ...sx(styles.heading) })
+								.children(begun ? "Its first draft" : "Or write its first draft"),
+							Builder(h, {
+								form: shown,
+								names,
+								projects: projectsOf(h.queries.projects),
+								automations: AsyncResult.getOrElse(h.queries.automations, () => []),
+								people: queuePeople(h.queries.people, h.queries.bots),
+								bots: choices,
+								channels: openChannels(
+									Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+								),
+								botsHref: botsYoursHref(),
+								secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
+								readingBots:
+									AsyncResult.isInitial(h.queries.bots) || AsyncResult.isInitial(h.queries.hosted),
+								problem: unwritten !== null && "why" in unwritten ? unwritten : null,
+								edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
+								drag: StepDrag,
+								open: model.step,
+								onOpen: (step) => NewAutomationMessage.OpenedStep({ step }),
+							}),
+						)
+				: h.section.attrs(sx(styles.section)).children(
+						h.label
+							.attrs({ for: "automation-definition", ...sx(styles.heading) })
+							.children("First draft"),
+						Textarea(h)
+							.ref(DefinitionField)
+							.attrs({ id: "automation-definition", spellcheck: "false", ...sx(styles.editor) })
+							.value(writing ?? "")
+							.on("input", ({ value }) => NewAutomationMessage.TypedDefinition({ text: value })),
+					),
+			// beside what was pressed. SEEN: above the builder, it was off a 390 screen and Save looked dead
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+			h.div.attrs(sx(styles.actions)).children(
+				// SEEN across the apps: a view's one main act is filled in the accent
+				Button(h, { size: "sm", tone: "primary" })
+					.attrs({ disabled: busy ? "" : undefined })
+					.on("click", NewAutomationMessage.ClickedSave())
+					.children("Save draft"),
+				writing === null
+					? Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", NewAutomationMessage.ClickedAsText())
+							.children("Edit as text")
+					: Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", NewAutomationMessage.ClickedAsForm())
+							.children("Edit in the builder"),
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", NewAutomationMessage.ClickedCancel())
+					.children("Cancel"),
+			),
+		]
 		return Page(
 			h,
 			{
@@ -496,6 +596,7 @@ export const AutomationNewPage = Html.component({
 				{ width: "reading", style: [styles.column, record.alone] },
 				// its name leads, as a new issue's title does
 				h.input
+					.ref(NameField)
 					.attrs({
 						"aria-label": "Name",
 						placeholder: UNTITLED,
@@ -503,77 +604,8 @@ export const AutomationNewPage = Html.component({
 					})
 					.value(model.title)
 					.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
-				// offered all along, but not over a copy: one picked over a changed draft asks first
-				h.props.copy === undefined &&
-					RecipeGallery(h, (recipe) =>
-						Button(h, { size: "sm" })
-							.key(recipe.id)
-							.attrs({
-								title: recipe.says,
-								"aria-pressed":
-									(model.filling?.id ?? model.picked) === recipe.id ? "true" : "false",
-							})
-							.on(
-								"click",
-								NewAutomationMessage.PickedRecipe({ id: recipe.id, zone: readerTimeZone() }),
-							)
-							.children(recipe.name),
-					),
-				model.filling !== null &&
-					filling !== undefined &&
-					RecipeFill(h, filling, model.filling.filled, names, {
-						fill: (key, value) => NewAutomationMessage.FilledBlank({ key, value }),
-						use: NewAutomationMessage.UsedRecipe(),
-						cancel: NewAutomationMessage.CanceledRecipe(),
-					}),
-				// the one the draft is of: what it does, and what has to be there for it
-				model.filling === null && used !== undefined && RecipeSays(h, used),
-				writing === null &&
-					PlainWordsDraft(h, {
-						key: "plain-words",
-						props: { id: null, title: UNTITLED, was: 0 },
-					}),
-				shown !== null
-					? h.section
-							.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
-							.children(
-								h.h2
-									.attrs({ id: "automation-builder", ...sx(styles.heading) })
-									.children("Or write its first draft"),
-								Builder(h, {
-									form: shown,
-									names,
-									projects: projectsOf(h.queries.projects),
-									automations: AsyncResult.getOrElse(h.queries.automations, () => []),
-									people: queuePeople(h.queries.people, h.queries.bots),
-									bots: choices,
-									channels: openChannels(
-										Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-									),
-									botsHref: botsYoursHref(),
-									secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
-									readingBots:
-										AsyncResult.isInitial(h.queries.bots) ||
-										AsyncResult.isInitial(h.queries.hosted),
-									problem: unwritten !== null && "why" in unwritten ? unwritten : null,
-									edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
-									drag: StepDrag,
-									open: model.step,
-									onOpen: (step) => NewAutomationMessage.OpenedStep({ step }),
-								}),
-							)
-					: h.section.attrs(sx(styles.section)).children(
-							h.label
-								.attrs({ for: "automation-definition", ...sx(styles.heading) })
-								.children("First draft"),
-							Textarea(h)
-								.ref(DefinitionField)
-								.attrs({ id: "automation-definition", spellcheck: "false", ...sx(styles.editor) })
-								.value(writing ?? "")
-								.on("input", ({ value }) => NewAutomationMessage.TypedDefinition({ text: value })),
-						),
-				// beside what was pressed. SEEN: above the builder, it was off a 390 screen and Save looked dead
-				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+				// opened from a thing, what that filled in comes first; else the ways to begin do
+				...(begun ? [...draft, ...others] : [...others, ...draft]),
 				ConfirmDialog(h, {
 					key: "replace-draft",
 					open: model.replacing !== null,
@@ -593,23 +625,6 @@ export const AutomationNewPage = Html.component({
 					onCancel: NewAutomationMessage.StayedOnDraft(),
 					onConfirm: NewAutomationMessage.LeftDraft(),
 				}),
-				h.div.attrs(sx(styles.actions)).children(
-					// SEEN across the apps: a view's one main act is filled in the accent
-					Button(h, { size: "sm", tone: "primary" })
-						.attrs({ disabled: busy ? "" : undefined })
-						.on("click", NewAutomationMessage.ClickedSave())
-						.children("Save draft"),
-					writing === null
-						? Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", NewAutomationMessage.ClickedAsText())
-								.children("Edit as text")
-						: Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", NewAutomationMessage.ClickedAsForm())
-								.children("Edit in the builder"),
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", NewAutomationMessage.ClickedCancel())
-						.children("Cancel"),
-				),
 			),
 		)
 	}),

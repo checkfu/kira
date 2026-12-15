@@ -56,9 +56,9 @@ import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
 import { AutomationPick, heldProblem } from "./AutomationPick.ts"
 import type { Pickable } from "./AutomationPick.ts"
 import { branchesHeld, locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
-import { chatPicked } from "./AutomationChatPick.ts"
+import { chatPicked, chatPickedBy } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
-import { columnChoices, columnsIn, tablePicked } from "./AutomationRowPick.ts"
+import { columnChoices, columnsIn, tablePicked, tablePickedBy } from "./AutomationRowPick.ts"
 import type { NamedThing, Names } from "./AutomationNames.ts"
 import { PaceFields } from "./AutomationPaceFields.ts"
 import { TellsFields } from "./AutomationTells.ts"
@@ -337,10 +337,20 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetTrigger", field, value })
 	// the first card, as on its page: what starts it, by its icon, its kind and its words
-	const said = TRIGGER_WORDS.find(([kind]) => kind === trigger.kind)?.[1] ?? "Starts"
+	const starts = TRIGGER_WORDS.find(([kind]) => kind === trigger.kind)?.[1] ?? "Starts"
 	// the fields a change may be of, when the event picked is a change of any
 	const changed = trigger.kind === "event" ? fieldChoices(trigger) : null
 	const columns = columnChoices(trigger, options_.names)
+	// what a choice beside the event says is not said again under "Only if"
+	const said =
+		trigger.kind === "event"
+			? [
+					tablePickedBy(trigger),
+					chatPickedBy(trigger, "channel"),
+					chatPickedBy(trigger, "mentions"),
+				].filter((each) => each !== undefined)
+			: []
+	const asksMore = trigger.conditions.some((each) => !said.includes(each))
 	// a schedule picked by name, at its time, or one written as a cron line
 	const often = oftenOf(trigger.cron)
 	// the days of a schedule picked by name with a time: the time input writes them with its time
@@ -350,7 +360,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 			icon: triggerIcon(trigger.kind),
 			start: true,
 			kind: "Starts",
-			title: h.h3.attrs({ id: "path-starts", ...sx(flow.title) }).children(said),
+			title: h.h3.attrs({ id: "path-starts", ...sx(flow.title) }).children(starts),
 		}),
 		h.div.attrs(sx(styles.row)).children(
 			Select(h, { style: styles.fit })
@@ -500,18 +510,18 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				)
 			: []),
 		(trigger.kind === "event" || trigger.kind === "date") &&
-			trigger.conditions.length > 0 &&
+			asksMore &&
 			h.p
 				.attrs(sx(styles.note))
 				.children(trigger.kind === "date" ? "Only if, by then:" : "Only if, after the change:"),
 		(trigger.kind === "event" || trigger.kind === "date") &&
-			trigger.conditions.length > 0 &&
-			ConditionsPart(h, trigger, trigger.conditions, {}, options_.names, options_.edit),
+			asksMore &&
+			ConditionsPart(h, trigger, trigger.conditions, {}, options_.names, options_.edit, said),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			h.div.attrs(sx(styles.row)).children(
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", options_.edit({ _tag: "AddCondition" }))
-					.children(trigger.conditions.length === 0 ? "Only if…" : "And only if…"),
+					.children(asksMore ? "And only if…" : "Only if…"),
 			),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.any.length > 0 &&

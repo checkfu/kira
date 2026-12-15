@@ -25,6 +25,12 @@ export const chatPicked = (trigger: FormTrigger, pick: ChatPick): string | null 
 		: null
 }
 
+/** The condition that keeps the one picked; undefined while any will do. */
+export const chatPickedBy = (trigger: FormTrigger, pick: ChatPick): FormCondition | undefined =>
+	(chatPicked(trigger, pick) ?? "") === ""
+		? undefined
+		: trigger.conditions.find((condition) => isPicked(pick, condition))
+
 /** The trigger with another one picked, or with any ("") again. */
 export const pickInChat = (trigger: FormTrigger, pick: ChatPick, id: string): FormTrigger => {
 	const { field, op } = CHAT_PICKS[pick]
