@@ -925,6 +925,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly table?: string | undefined
 				readonly code?: string | undefined
 				readonly automation?: string | undefined
+				readonly error?: string | undefined
 				readonly picture?: PictureAsked | undefined
 				readonly read?: DesignAsked | undefined
 			} & RowsWanted,
@@ -948,6 +949,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					found.table?.title ??
 					(given_.code === undefined ? undefined : `coding session ${given_.code}`) ??
 					(given_.automation === undefined ? undefined : `automation ${given_.automation}`) ??
+					(given_.error === undefined ? undefined : `error ${given_.error}`) ??
 					(given_.channel === undefined ? "a record" : `# ${given_.channel.replace(/^#\s*/u, "")}`),
 				found.code === undefined || host === undefined
 					? found
