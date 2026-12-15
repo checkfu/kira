@@ -422,6 +422,8 @@ const readsOf = (
 		// a run's trace is read from the service that ran it, for the person it ran as alone: none of
 		// it is kept in this workspace's rows, so a copy of them has nothing of it to read
 		AutomationRunTrace: [],
+		// the list above reads every run's row; one run's page reads the same row
+		AutomationRunGet: [],
 		// asking a question runs a query a person wrote: there is no default one, and none is kept
 		QuestionAsk: [],
 		TableList: [

@@ -13,6 +13,7 @@ import {
 	DATES_FROM,
 	nextCome,
 } from "./AutomationDates.ts"
+import { changedInput, inputWords } from "./AutomationFill.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import {
 	END_REASON,
@@ -703,6 +704,8 @@ export interface Trigger_ {
 	readonly only?: string
 	/** A person's command that made it, as a retry is: its first line is theirs, under their key. */
 	readonly by?: { readonly actor: Actor; readonly key: string }
+	/** A delivery run again, by a person: its schedule slot was taken by the run before it. */
+	readonly again?: boolean
 	/**
 	 * A key that is the same delivery only this long: an older trigger under it keeps its row,
 	 * under a key of its own.
@@ -759,8 +762,9 @@ const readsOutside = (definition: Definition): boolean =>
 
 /**
  * One step of a run as a person reads it: what went wrong there and what it gave back, as Checkfu
- * ran it, and what the step is, as its version wrote it. Checkfu keeps no step's filled-in input,
- * so `written` is the step before anything was filled in, and says so on the page.
+ * ran it, and what the step is, as its version wrote it. Checkfu keeps no step's filled-in input:
+ * `written` is the step before anything was filled in, `filled` the same filled in by Kira, and
+ * the page says which it shows.
  */
 export const TraceStep = Schema.Struct({
 	step: Schema.String,
@@ -770,6 +774,8 @@ export const TraceStep = Schema.Struct({
 	kind: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** the step as its version wrote it, as text: its `{{…}}` are not filled in */
 	written: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** the same with what Kira holds filled in, credentials hidden; null when nothing was */
+	filled: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** false for a step of the version this run never came to */
 	reached: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 	/** how long it took, where Checkfu timed it */
@@ -785,6 +791,7 @@ export type TraceStep = typeof TraceStep.Type
 export interface Traced {
 	readonly checkfuRun: string
 	readonly definition: Definition | null
+	readonly run: AutomationRun
 	/** the body it started with, as kept: a webhook's, an event's, a person's; null with none */
 	readonly input: string | null
 }
@@ -830,6 +837,18 @@ export const automationRunType = (): RecordType => ({
 	fields: {},
 	facts: ["state", "ended_how", "spent", "checkfu_run", "waiting_on", "stop_by"],
 })
+
+/** What a run started with, as its page shows it: theirs alone to read whose it runs as. */
+export const StartedWith = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("input"), words: Schema.String }),
+	Schema.Struct({ kind: Schema.Literal("nothing") }),
+	Schema.Struct({ kind: Schema.Literal("theirs") }),
+])
+export type StartedWith = typeof StartedWith.Type
+
+/** One run with what it started with. */
+export const RunRead = Schema.Struct({ run: AutomationRun, started: StartedWith })
+export type RunRead = typeof RunRead.Type
 
 /** A run as the workspace's runs list it: with its automation's title, and what it waits on. */
 export const RunListed = Schema.Struct({
@@ -906,6 +925,8 @@ export const QUEUE_EVERY = 60_000
 const CHILD = "run:"
 /** A retry's trigger key, before the run it retries: what the runner knows it by. */
 export const RETRY = "retry:"
+/** How the key of a run again begins: the run it was, then the caller's key, so it can be done twice. */
+export const AGAIN = "again:"
 
 /** The UTC day a moment falls on. */
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
@@ -1604,7 +1625,7 @@ export const makeAutomations = (
 				"SELECT last_slot AS lastSlot, run_in_flight AS inFlight, waiting FROM automations WHERE id = ?",
 				id,
 			)[0]
-			if (trigger.cause.kind === "schedule") {
+			if (trigger.cause.kind === "schedule" && trigger.again !== true) {
 				const slot = trigger.cause.slot
 				if (state?.lastSlot !== null && state?.lastSlot !== undefined && slot <= state.lastSlot) {
 					const why = "A slot no later than the last one taken."
@@ -1686,6 +1707,29 @@ export const makeAutomations = (
 	const runOf = (run: string): AutomationRun | undefined => {
 		const row = rows(sql, RunRow, `${RUN} WHERE id = ?`, run)[0]
 		return row === undefined ? undefined : runFrom(row)
+	}
+	/** What a run was given when it was admitted, as kept: its body, and the automations before it. */
+	const deliveredTo = (run: string) =>
+		rows(
+			sql,
+			Schema.Struct({
+				input: Schema.NullOr(Schema.String),
+				before: Schema.fromJsonString(Schema.Array(Schema.String)),
+			}),
+			"SELECT input, before FROM automation_runs WHERE id = ?",
+			run,
+		)[0] ?? { input: null, before: [] }
+	/** One test at a time: a test may spend, and each waits on the one before it. */
+	const mustTestAlone = (id: string): void => {
+		if (
+			any(
+				sql,
+				"SELECT 1 FROM automation_runs WHERE automation = ? AND only_step IS NOT NULL AND state != 'ended'",
+				id,
+			)
+		) {
+			throw refusal("NotAllowedHere", "A test of it is still going. Wait for it to end.")
+		}
 	}
 	/** Where a run is; undefined for a run there is none of. */
 	const lifeOf = (run: string): RunLife | undefined => {
@@ -2740,16 +2784,7 @@ export const makeAutomations = (
 				if (!STOPS_AFTER.has(at.kind)) {
 					throw refusal("NotAllowedHere", "Try the whole draft to test a step of this kind.")
 				}
-				// one at a time: a test may spend, and each waits on the one before it
-				if (
-					any(
-						sql,
-						"SELECT 1 FROM automation_runs WHERE automation = ? AND only_step IS NOT NULL AND state != 'ended'",
-						id,
-					)
-				) {
-					throw refusal("NotAllowedHere", "A test of it is still going. Wait for it to end.")
-				}
+				mustTestAlone(id)
 			}
 			const sample = tried === undefined ? null : sampleOf(tried.trigger)
 			const forPerson = actor.kind === "agent" ? (actor.for ?? actor.by) : actor.by
@@ -2879,6 +2914,7 @@ export const makeAutomations = (
 		 * agents read it, and nobody else. Everyone reads the run itself (`runs`).
 		 */
 		traced: (run: string, actor: Actor): Traced => {
+			const ran = runOf(run)
 			const found = rows(
 				sql,
 				Schema.Struct({
@@ -2893,14 +2929,94 @@ export const makeAutomations = (
 				FROM automation_runs AS run WHERE run.id = ?`,
 				run,
 			)[0]
-			if (found === undefined) {
+			if (found === undefined || ran === undefined) {
 				throw refusal("NotFound")
 			}
 			mustRunAs(existing(found.automation), actor, traceWords)
 			if (found.checkfuRun === null) {
 				throw refusal("NotAllowedHere", "It hasn't started, so it has no steps yet.")
 			}
-			return { checkfuRun: found.checkfuRun, definition: found.definition, input: found.input }
+			return {
+				checkfuRun: found.checkfuRun,
+				definition: found.definition,
+				run: ran,
+				input: found.input,
+			}
+		},
+
+		/**
+		 * One run, whatever its age, and what it started with: everyone reads the run, and the
+		 * person it runs as, or an agent of theirs, what was delivered, with credentials hidden.
+		 */
+		runRead: (run: string, actor: Actor): RunRead => {
+			const found = runOf(run)
+			if (found === undefined) {
+				throw refusal("NotFound")
+			}
+			const person = runsAsPerson(existing(found.automation))
+			if (emailOf(actor.for ?? actor.by) !== person) {
+				return { run: found, started: { kind: "theirs" } }
+			}
+			const words = inputWords(deliveredTo(run).input)
+			return {
+				run: found,
+				started: words === null ? { kind: "nothing" } : { kind: "input", words },
+			}
+		},
+
+		/**
+		 * Runs an ended run's delivery again from the start, by a person: a new run of the live
+		 * version with what the old one was given, or with `changed` in its place. A try stays a
+		 * try, of the version it tried, as a retry's does. Marked outside when the old run was,
+		 * whatever was changed. What became of it, as Run now says it.
+		 */
+		runAgain: (
+			was: string,
+			actor: Actor,
+			key: string,
+			changed: string | undefined = undefined,
+		): Admitted => {
+			personOnly("RetryRun", actor)
+			const before = runOf(was)
+			if (before === undefined) {
+				throw refusal("NotFound")
+			}
+			const automation = existing(before.automation)
+			mustRunAs(automation, actor)
+			if (before.state !== "ended") {
+				throw refusal("NotAllowedHere", "Wait for it to end, then run it again.")
+			}
+			if (paused()) {
+				throw refusal("NotAllowedHere", PAUSED)
+			}
+			if (automation.archived) {
+				throw refusal("NotAllowedHere", "It is archived. Restore it to run it again.")
+			}
+			if (!automation.on && !before.dry) {
+				throw refusal("NotAllowedHere", "Turn it on to run this again.")
+			}
+			if (before.only !== null) {
+				mustTestAlone(before.automation)
+			}
+			const kept = deliveredTo(was)
+			const input = changed === undefined ? kept.input : changedInput(changed, kept.input)
+			return admit(
+				before.automation,
+				{
+					key: `${AGAIN}${was}:${key}`,
+					// the same delivery, so the same cause
+					cause: before.cause,
+					again: true,
+					outside: before.outside,
+					forPerson: actor.by,
+					by: { actor, key },
+					before: kept.before,
+					...(before.dry ? { dry: true, version: before.version } : {}),
+					...(before.only === null ? {} : { only: before.only }),
+					...(input === null ? {} : { input }),
+				},
+				actor.at,
+			)
 		},
 
 		retry: (was: string, actor: Actor, key: string): string => {
@@ -2948,6 +3064,7 @@ export const makeAutomations = (
 							key: `${RETRY}${was}`,
 							// the same cause: it is the same delivery, run again
 							cause: failed.cause,
+							again: true,
 							outside: failed.outside,
 							forPerson: actor.by,
 							budget: failed.budget,

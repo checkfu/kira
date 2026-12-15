@@ -1,4 +1,5 @@
-import { shownOutput } from "@kira/board/AutomationGraph"
+import { hiddenOutput } from "@kira/board/AutomationGraph"
+import { runInput } from "@kira/board/AutomationFill"
 import { ranStep } from "@kira/board/AutomationTrace"
 import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
@@ -66,42 +67,6 @@ const problemsWords = (
 ) =>
 	`It can't run: ${problems.map((each) => (each.step === null || each.step === "" ? each.why : `${each.step}: ${each.why}`)).join("; ")}`
 
-/** What a webhook delivered: its JSON as a value, or text that is not JSON as it came. */
-const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
-const bodyOf = (delivered: string): Schema.Json =>
-	Option.getOrElse(readJson(delivered), () => delivered)
-
-/**
- * What a run is started with, its trigger's body on the host: what was delivered, field by field,
- * so `{{trigger.body.title}}` reads as a person writes it, and whole as `body`; then Kira's own
- * fields, last, so nothing delivered can say it is a different run or came from inside.
- */
-export const runInput = (
-	run: {
-		readonly id: string
-		readonly automation: string
-		readonly cause: Schema.Json
-		readonly forPerson: string
-		readonly outside: boolean
-	},
-	delivered: string | null,
-) => {
-	const body = delivered === null ? null : bodyOf(delivered)
-	const fields: Readonly<Record<string, Schema.Json>> =
-		typeof body !== "object" || body === null || Array.isArray(body)
-			? {}
-			: Object.fromEntries(Object.entries(body))
-	return {
-		...fields,
-		run: run.id,
-		automation: run.automation,
-		cause: run.cause,
-		for: run.forPerson,
-		outside: run.outside,
-		...(body === null ? {} : { body }),
-	}
-}
-
 /** Refused outright: asking again will not change the answer. */
 const refused = (error: CheckfuError) =>
 	error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429
@@ -128,8 +93,8 @@ export const dryResult = (run: CheckfuRun): ReadonlyArray<DryStep> =>
 		}),
 	)
 /**
- * A run's steps as the host ran them: what went wrong at each, what it gave back, shown safely, how
- * long it took and which way it went. The host keeps no step's filled-in input, so none is given.
+ * A run's steps as the host ran them: what went wrong at each, what it gave back (whole but for
+ * its credentials; it is cut as it is shown), how long it took and which way it went. The host keeps no step's filled-in input, so none is given.
  */
 export const traceOf = (run: CheckfuRun): ReadonlyArray<TraceStep> =>
 	run.steps.map((step) => {
@@ -137,7 +102,7 @@ export const traceOf = (run: CheckfuRun): ReadonlyArray<TraceStep> =>
 		return ranStep({
 			step: step.node,
 			failed: step.error?.message ?? null,
-			output: step.output === undefined ? null : shownOutput(step.output),
+			output: step.output === undefined ? null : hiddenOutput(step.output),
 			tookMs:
 				step.started_at === undefined || step.finished_at === undefined
 					? null

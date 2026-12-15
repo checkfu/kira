@@ -183,6 +183,7 @@ const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 		{ agents: true, archived: true },
 	],
 	["AutomationRunRetry", (api, as) => api.AutomationRunRetry({ was: "a1.1", key: "t" }, as), {}],
+	["AutomationRunAgain", (api, as) => api.AutomationRunAgain({ was: "a1.1", key: "t" }, as), {}],
 	[
 		"AutomationRunStop",
 		(api, as) => api.AutomationRunStop({ run: "a1.2", key: "t" }, as),

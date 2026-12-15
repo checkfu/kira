@@ -2,6 +2,7 @@ import { admitRpc } from "./Gate.ts"
 import type { Rpc } from "./Gate.ts"
 import { outwardOf } from "./Automations.ts"
 import type { TraceStep } from "./Automations.ts"
+import { runInput } from "./AutomationFill.ts"
 import { startedWith, withWritten } from "./AutomationTrace.ts"
 import { Clock, Effect, Option } from "effect"
 import { Headers } from "effect/http"
@@ -795,6 +796,12 @@ export const handlers = (
 			change("AutomationRunRetry", headers, (actor) => ({
 				run: board.automations.retry(was, actor, key),
 			})),
+		AutomationRunGet: ({ run }, { headers }) =>
+			read("AutomationRunGet", headers, (actor) => board.automations.runRead(run, actor)),
+		AutomationRunAgain: ({ was, input, key }, { headers }) =>
+			change("AutomationRunAgain", headers, (actor) =>
+				board.automations.runAgain(was, actor, key, input),
+			),
 		AutomationRunsListed: (_, { headers }) =>
 			read("AutomationRunsListed", headers, () => board.automations.runsListed()),
 		AutomationRunTrace: ({ run: id }, { headers }) =>
@@ -802,7 +809,7 @@ export const handlers = (
 				read("AutomationRunTrace", headers, (actor) => board.automations.traced(id, actor)),
 				(traced) =>
 					Effect.map(stepsOf(traced.checkfuRun), (ran) => ({
-						steps: withWritten(traced.definition, ran),
+						steps: withWritten(traced.definition, ran, runInput(traced.run, traced.input)),
 						started: startedWith(traced.input),
 					})),
 			),

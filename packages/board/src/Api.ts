@@ -1,3 +1,4 @@
+import { AUTOMATION_HOOK_MOST } from "./HookSecret.ts"
 import { Label, LabelField, NewLabel } from "./Labels.ts"
 import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
@@ -62,6 +63,7 @@ import {
 	NewAutomation,
 	Policies,
 	RunListed,
+	RunRead,
 	TraceStep,
 } from "./Automations.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
@@ -1505,6 +1507,32 @@ export class AutomationRunRetry extends Rpc.make("AutomationRunRetry", {
 	error: Refused,
 }) {}
 
+/** One run, whatever its age, with what it started with for the person it runs as. */
+export class AutomationRunGet extends Rpc.make("AutomationRunGet", {
+	payload: { run: Schema.String },
+	success: RunRead,
+	error: Refused,
+}) {}
+
+/**
+ * Runs an ended run's delivery again from the start, by a person: a new run of the live version, with
+ * what the old one was given or with `input` in its place. Refused while the automation is off, or
+ * automations are paused.
+ */
+export class AutomationRunAgain extends Rpc.make("AutomationRunAgain", {
+	payload: {
+		was: Schema.String,
+		/**
+		 * JSON, in place of what it was given; a ‹secret› left where one was hidden is put back.
+		 * Twice what a delivery may weigh: laid out to be read, it is longer than it came.
+		 */
+		input: Schema.optional(Schema.String.check(Schema.isMaxLength(AUTOMATION_HOOK_MOST * 2))),
+		key: Key,
+	},
+	success: Admitted,
+	error: Refused,
+}) {}
+
 /** Every automation's runs going, then the newest ended: the workspace's runs list. */
 export class AutomationRunsListed extends Rpc.make("AutomationRunsListed", {
 	payload: {},
@@ -2126,6 +2154,8 @@ export const Api = RpcGroup.make(
 	AutomationsPaused,
 	AutomationsPause,
 	AutomationRunRetry,
+	AutomationRunGet,
+	AutomationRunAgain,
 	AutomationRunStop,
 	AutomationRunTrace,
 	AutomationRunsListed,
