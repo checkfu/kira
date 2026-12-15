@@ -10,8 +10,10 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
+import * as Terminal from "effect/Terminal"
 import { resolve } from "node:path"
 import { isAgreed, keepAgreed } from "./Agreed.ts"
+import { allowing } from "./Allowing.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
@@ -29,11 +31,14 @@ import type { Kept } from "./SignIn.ts"
  *   kira-connector connect <kira's door address> [--dir <folder>] [--name <name>] [models]
  *   kira-connector run [--dir <folder>] [models]
  *   kira-connector folder "<project name>" <folder>
+ *   kira-connector setup
  *
  * `connect` signs this machine in, then runs. `run` uses the sign-in kept
  * from before. Sessions start in `--dir`, or the folder this was run from.
  * `folder` keeps a folder on this machine for one project: sessions filed
  * under it start there, and nowhere else if that folder is ever gone.
+ * `setup` shows what a project would run and copy here before a session's agent
+ * starts, and asks whether it may. Nothing of it runs until it was allowed this way.
  * Where that folder is a git repository, each session works in a worktree and
  * on a branch of its own (see Places.ts); otherwise in the folder itself.
  * `--claude-model <model>` and `--codex-model <model>` start that tool on that
@@ -47,7 +52,8 @@ import type { Kept } from "./SignIn.ts"
 const USAGE = `Usage:
   kira-connector connect <kira's door address> [--dir <folder>] [--name <name>] [--claude-model <model>] [--codex-model <model>]
   kira-connector run [--dir <folder>] [--claude-model <model>] [--codex-model <model>]
-  kira-connector folder "<project name>" <folder>`
+  kira-connector folder "<project name>" <folder>
+  kira-connector setup`
 
 const NOT_CONNECTED =
 	"This machine is not connected yet. Run: kira-connector connect <kira's door address>"
@@ -61,6 +67,17 @@ const flag = (args: ReadonlyArray<string>, name: string) => {
 }
 
 const now = Clock.currentTimeMillis
+
+/** Asks whoever sits at this terminal. One that closes instead has answered nothing. */
+const asked = (line: string) =>
+	Effect.gen(function* () {
+		const terminal = yield* Terminal.Terminal
+		yield* terminal.display(line)
+		return yield* terminal.readLine
+	}).pipe(
+		Effect.orElseSucceed(() => ""),
+		Effect.provide(NodeServices.layer),
+	)
 
 /** Each coding tool's command where a model was named for it; the others keep their usual one. */
 const commandsOf = (args: ReadonlyArray<string>) => {
@@ -98,7 +115,6 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				places: makePlaces(),
 				agreed: {
 					is: (project, plan) => Effect.provide(isAgreed(project, plan), NodeServices.layer),
-					keep: (project, plan) => Effect.provide(keepAgreed(project, plan), NodeServices.layer),
 				},
 				typed,
 				pictures: yield* makePictures(picturesPath(kept.door)),
@@ -172,6 +188,23 @@ const main = Effect.gen(function* () {
 		return yield* Console.log(
 			`Sessions filed under "${project.title}" start in ${folder} on this machine. Kept in ${foldersPath()}.`,
 		)
+	}
+	if (command === "setup") {
+		const kept = yield* readKept
+		if (Option.isNone(kept)) {
+			return yield* Console.error(NOT_CONNECTED)
+		}
+		// read and answered by a person: not by what is piped in
+		if (!process.stdin.isTTY || !process.stdout.isTTY) {
+			return yield* Console.error("Run this in a terminal: it shows what would run, and asks you.")
+		}
+		return yield* allowing({
+			sessions: yield* kiraOf(yield* fresh(kept.value, now)).sessions,
+			is: isAgreed,
+			keep: keepAgreed,
+			say: (line) => Console.log(line),
+			ask: asked,
+		})
 	}
 	if (command === "run") {
 		const kept = yield* readKept

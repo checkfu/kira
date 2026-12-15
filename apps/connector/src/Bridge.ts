@@ -193,7 +193,7 @@ export interface BridgeOptions {
 	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
 	readonly places?: Places
-	/** What this machine's owner agreed may make a worktree ready. Left out, every text is asked about each time. */
+	/** What this machine's owner agreed may make a worktree ready. Left out, nothing is agreed to. */
 	readonly agreed?: Agreements
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures

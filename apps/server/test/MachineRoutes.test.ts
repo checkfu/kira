@@ -1208,7 +1208,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 		}),
 	)
 
-	it.effect("has its setup agreed to by its owner, and its machine told to look", () =>
+	it.effect("takes its owner's no to its setup, tells its machine to look, and takes no yes", () =>
 		Effect.gen(function* () {
 			const { board, heard, route } = working()
 			board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 4), "p1")
@@ -1220,15 +1220,17 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				state: null,
 			})
 			board.codeSetup.told("s1", { _tag: "Asks" })
-			const yes = { _tag: "Yes", plan: { script: "bun install", copy: null } }
-			assert.strictEqual((yield* route("setup", BEN, "s1", yes)).status, 403)
-			assert.strictEqual((yield* route("setup", ADA, "s1", { _tag: "Yes" })).status, 400)
-			const other = { _tag: "Yes", plan: { script: "bun install ", copy: null } }
+			const no = { _tag: "No", plan: { script: "bun install", copy: null } }
+			assert.strictEqual((yield* route("setup", BEN, "s1", no)).status, 403)
+			// a page from before this still offers it
+			const yes = yield* route("setup", ADA, "s1", { ...no, _tag: "Yes" })
+			assert.deepStrictEqual([yes.status, yes.said.includes("on the machine itself")], [400, true])
+			const other = { _tag: "No", plan: { script: "bun install ", copy: null } }
 			assert.strictEqual((yield* route("setup", ADA, "s1", other)).status, 409)
 			assert.deepStrictEqual(heard, [])
-			assert.strictEqual((yield* route("setup", ADA, "s1", yes)).status, 204)
+			assert.strictEqual((yield* route("setup", ADA, "s1", no)).status, 204)
 			assert.deepStrictEqual(heard, [`poke ${MINI}`])
-			assert.strictEqual(board.codeSetup.wanted("s1").answer?._tag, "Yes")
+			assert.strictEqual(board.codeSetup.wanted("s1").answer?._tag, "No")
 		}),
 	)
 
