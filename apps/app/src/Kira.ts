@@ -60,6 +60,7 @@ export {
 } from "./kira/Workspace.ts"
 export {
 	IssueCounts,
+	IssuePlace,
 	IssueGet,
 	ProjectGet,
 	Issues,

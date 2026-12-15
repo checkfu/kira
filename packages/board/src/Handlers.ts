@@ -368,6 +368,14 @@ export const handlers = (
 					...(after === undefined ? {} : { after }),
 				}),
 			),
+		IssuePlace: ({ number, filter, order, group, columns }, { headers }) =>
+			read("IssuePlace", headers, () =>
+				board.issues.place(number, filter, {
+					...(order === undefined ? {} : { order }),
+					...(group === undefined ? {} : { group }),
+					...(columns === undefined ? {} : { columns }),
+				}),
+			),
 		IssueCounts: ({ filter }, { headers }) =>
 			read("IssueCounts", headers, () => board.issues.counts(filter)),
 		IssueGet: ({ number }, { headers }) =>

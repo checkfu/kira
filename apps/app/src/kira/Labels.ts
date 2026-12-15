@@ -4,7 +4,7 @@ import { Label, LabelColor, LabelField, LabelName, labelIdsText } from "@kira/bo
 import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
-import { IssueCounts, IssueGet, Issues } from "./Issues.ts"
+import { IssueCounts, IssueGet, IssuePlace, Issues } from "./Issues.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Labels: the workspace's list, and the labels an issue carries. An issue's labels change as one
@@ -48,6 +48,7 @@ export class SetIssueLabels extends Command.Service<SetIssueLabels>()("kira/SetI
 	invalidates: ({ number, make }) => [
 		Issues,
 		IssueCounts,
+		IssuePlace,
 		IssueGet.entry({ number }),
 		...(make === undefined ? [] : [LabelsOf]),
 	],
