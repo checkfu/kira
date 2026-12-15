@@ -29,6 +29,11 @@ export type DesignAction =
 	| "toggleClip"
 	| "forward"
 	| "back"
+	| "toFront"
+	| "toBack"
+	| "pasteOnTop"
+	| "pasteInstead"
+	| "swapLook"
 	| "delete"
 	| "deselect"
 	| "selectAll"
@@ -365,6 +370,18 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	{ keys: "mod+c", label: "Copy the selected layers as HTML" },
 	{ keys: "mod+x", label: "Cut the selected layers" },
 	{ keys: "mod+v", label: "Paste HTML, pictures or words" },
+	{
+		keys: "mod+shift+v",
+		label: "Paste the layers copied right over themselves",
+		action: "pasteOnTop",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyV",
+	},
+	{
+		keys: "mod+shift+r",
+		label: "Paste the layers copied in place of the selected ones",
+		action: "pasteInstead",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyR",
+	},
 	{ keys: "mod+shift+k", label: "Add pictures from your computer" },
 	// the page's own too, as the frame's sidebar has this key while no text is picked
 	{ keys: "mod+b", label: "Bold the selected text, or regular again" },
@@ -571,7 +588,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		] as const
 	).map(([way, action]) => ({
 		keys: way,
-		label: `Move the selected layer ${way} a pixel, or ten with shift, when its Position is absolute`,
+		label: `Move the selected layer ${way} a pixel, or further with shift, when its Position is absolute`,
 		action,
 		matches: (pressed: Pressed) =>
 			!pressed.mod &&
@@ -587,22 +604,40 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		] as const
 	).map(([way, action]) => ({
 		keys: `mod+${way}`,
-		label: `Make the selected layer a pixel ${action}, or ten with shift`,
+		label: `Make the selected layer a pixel ${action}, or more with shift`,
 		action,
 		matches: (pressed: Pressed) =>
 			pressed.mod && !pressed.alt && pressed.key === `Arrow${way[0]?.toUpperCase()}${way.slice(1)}`,
 	})),
 	{
 		keys: "]",
-		label: "Move the selected layer forward among the layers beside it",
-		action: "forward",
+		label: "Bring the selected layer to the front of the layers beside it",
+		action: "toFront",
 		matches: (pressed) => !pressed.mod && pressed.key === "]",
 	},
 	{
 		keys: "[",
-		label: "Move the selected layer back among the layers beside it",
-		action: "back",
+		label: "Send the selected layer to the back of the layers beside it",
+		action: "toBack",
 		matches: (pressed) => !pressed.mod && pressed.key === "[",
+	},
+	{
+		keys: "mod+]",
+		label: "Bring it one step forward",
+		action: "forward",
+		matches: (pressed) => pressed.mod && !pressed.alt && pressed.key === "]",
+	},
+	{
+		keys: "mod+[",
+		label: "Send it one step backward",
+		action: "back",
+		matches: (pressed) => pressed.mod && !pressed.alt && pressed.key === "[",
+	},
+	{
+		keys: "shift+x",
+		label: "Swap the fill and stroke of the selected drawings",
+		action: "swapLook",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyX",
 	},
 	{
 		keys: "backspace",
