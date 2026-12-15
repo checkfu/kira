@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect"
 import * as Logger from "effect/Logger"
 import { DatabaseSync } from "node:sqlite"
 import { makeMachineTending } from "../src/MachineTending.ts"
+import { Board } from "../src/Services.ts"
 
 const ADA = "ada@example.com"
 const MINI = { id: `machine_${"a".repeat(32)}`, name: "Studio Mac mini" } as const
@@ -34,15 +35,17 @@ const standing = () => {
 	board.code.placed("m1", "t1", person(ADA, 4), "k2")
 	const told: Array<string> = []
 	const answers = { drop: true }
-	const tend = makeMachineTending(board, {
-		getByName: (id) => ({
-			drop: () =>
-				answers.drop
-					? Effect.sync(() => void told.push(`drop ${id}`))
-					: Effect.fail("the machine's object did not answer"),
-			poke: () => Effect.sync(() => void told.push(`poke ${id}`)),
-		}),
-	})
+	const tend = Effect.runSync(
+		makeMachineTending({
+			getByName: (id) => ({
+				drop: () =>
+					answers.drop
+						? Effect.sync(() => void told.push(`drop ${id}`))
+						: Effect.fail("the machine's object did not answer"),
+				poke: () => Effect.sync(() => void told.push(`poke ${id}`)),
+			}),
+		}).pipe(Effect.provideService(Board, board)),
+	)
 	return { board, told, answers, tend }
 }
 
