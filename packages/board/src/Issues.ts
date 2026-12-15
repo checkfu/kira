@@ -580,7 +580,7 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 	}
 	const typed = filter.title?.text.split(/\s+/u).filter((word) => word !== "") ?? []
 	if (filter.title !== undefined && typed.length > 0) {
-		const holds = typed.map(() => "issues.title LIKE ? ESCAPE '\\'").join(" AND ")
+		const holds = typed.map(() => String.raw`issues.title LIKE ? ESCAPE '\'`).join(" AND ")
 		where.push(`${filter.title.not === true ? "NOT " : ""}(${holds})`)
 		binds.push(...typed.map((word) => `%${word.replaceAll(/[\\%_]/gu, (each) => `\\${each}`)}%`))
 	}

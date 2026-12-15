@@ -83,10 +83,9 @@ export const fontChoices = (options: {
 	const apart = (family: string) => !has.has(family.toLowerCase()) && matches(family)
 	const stacks = [
 		...options.carried.map((family) => ({ stack: fontStack(family), hint: "In this design" })),
-		...FONTS.filter((stack) => !has.has(fontName(stack).toLowerCase())).map((stack) => ({
-			stack,
-			hint: "",
-		})),
+		...FONTS.flatMap((stack) =>
+			has.has(fontName(stack).toLowerCase()) ? [] : [{ stack, hint: "" }],
+		),
 	]
 	// a font written some other way stays a choice, so opening the menu does not lose it unseen
 	const other =

@@ -8,6 +8,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import type * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
 import { makeFontRoutes } from "../src/FontRoutes.ts"
 
@@ -34,35 +35,37 @@ const ref = (filename: string, file: string) => ({
 	filename,
 	url: `https://fonts.gstatic.com/s/${file}`,
 })
-const guarded = (value: object) => () => new Response(`)]}'\n${JSON.stringify(value)}`)
+const guarded = (value: Schema.Json) => () => new Response(`)]}'\n${JSON.stringify(value)}`)
 
-const GOOGLE: Readonly<Record<string, () => Response>> = {
-	"https://fonts.google.com/metadata/fonts": guarded({
-		familyMetadataList: [
-			family("Lobster Two", 40),
-			family("Inter", 5),
-			family("Shop Sans", 1, true, true),
-			family("Not Free", 2, false),
-		],
-	}),
-	"https://fonts.google.com/download/list?family=Inter": guarded({
-		manifest: {
-			fileRefs: [
-				ref("static/Inter-Thin.ttf", "inter/v1/thin.ttf"),
-				ref("Inter[wght].ttf", "inter/v1/whole.ttf"),
-				{ filename: "Inter-Other.ttf", url: "https://elsewhere.example.com/s/inter/v1/a.ttf" },
+const GOOGLE = new Map(
+	Object.entries({
+		"https://fonts.google.com/metadata/fonts": guarded({
+			familyMetadataList: [
+				family("Lobster Two", 40),
+				family("Inter", 5),
+				family("Shop Sans", 1, true, true),
+				family("Not Free", 2, false),
 			],
-		},
+		}),
+		"https://fonts.google.com/download/list?family=Inter": guarded({
+			manifest: {
+				fileRefs: [
+					ref("static/Inter-Thin.ttf", "inter/v1/thin.ttf"),
+					ref("Inter[wght].ttf", "inter/v1/whole.ttf"),
+					{ filename: "Inter-Other.ttf", url: "https://elsewhere.example.com/s/inter/v1/a.ttf" },
+				],
+			},
+		}),
+		"https://fonts.google.com/download/list?family=Lobster+Two": guarded({
+			manifest: {
+				fileRefs: [ref("LobsterTwo-Bold.ttf", "lobstertwo/v2/b.ttf"), ref("OFL.txt", "x.txt")],
+			},
+		}),
+		"https://fonts.gstatic.com/s/inter/v1/whole.ttf": () =>
+			new Response(new Uint8Array([0, 1, 0, 0, 7])),
+		"https://fonts.gstatic.com/s/inter/v1/page.ttf": () => new Response("<html></html>"),
 	}),
-	"https://fonts.google.com/download/list?family=Lobster+Two": guarded({
-		manifest: {
-			fileRefs: [ref("LobsterTwo-Bold.ttf", "lobstertwo/v2/b.ttf"), ref("OFL.txt", "x.txt")],
-		},
-	}),
-	"https://fonts.gstatic.com/s/inter/v1/whole.ttf": () =>
-		new Response(new Uint8Array([0, 1, 0, 0, 7])),
-	"https://fonts.gstatic.com/s/inter/v1/page.ttf": () => new Response("<html></html>"),
-}
+)
 
 const setUp = () => {
 	const board = makeBoard(memory())
@@ -85,9 +88,9 @@ const setUp = () => {
 				),
 			),
 			Effect.provideService(FetchHttpClient.Fetch, (async (input: URL | string | Request) => {
-				const address = String(input instanceof Request ? input.url : input)
+				const address = new Request(input).url
 				asked.push(address)
-				return GOOGLE[address]?.() ?? new Response("", { status: 404 })
+				return GOOGLE.get(address)?.() ?? new Response("", { status: 404 })
 			}) satisfies typeof fetch),
 		)
 	return { asked, get, routes }

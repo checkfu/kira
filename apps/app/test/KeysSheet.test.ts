@@ -95,7 +95,10 @@ describe("a shortcut looked for", () => {
 		keysFound(keysFor(page), sought).flatMap(({ entries }) => entries.map((each) => each.does))
 
 	it("is found by what it does, by its key's name, or by both", () => {
-		assert.deepStrictEqual(does("fit selected"), ["Fit the selected layer"])
+		assert.sameMembers(does("fit selected"), [
+			"Fit the selected layer",
+			"Size the selected layers to fit what is in them",
+		])
 		assert.isTrue(does("option").every((each) => each !== "Show these keys"))
 		assert.include(does("cmd duplicate"), "Duplicate the selected layer")
 		assert.deepStrictEqual(does("no such thing"), [])

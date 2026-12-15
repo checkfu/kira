@@ -1,4 +1,3 @@
-import { chosenText, displayText, PLAIN_DISPLAY } from "../src/Views.ts"
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -6,7 +5,7 @@ import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { NewView } from "../src/Views.ts"
-import { VIEWS_A_PERSON } from "../src/Views.ts"
+import { chosenText, displayText, PLAIN_DISPLAY, VIEWS_A_PERSON } from "../src/Views.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"

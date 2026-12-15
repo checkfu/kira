@@ -64,28 +64,31 @@ export const squareLines = (size: number, length: number): ReadonlyArray<number>
 	)
 }
 
+const edgesOf = (tracks: ReadonlyArray<Track>) =>
+	tracks.flatMap((each) => [each.at, each.at + each.size])
+
+/** Where upright lines are, and level ones. */
+interface Offered {
+	readonly xs: ReadonlyArray<number>
+	readonly ys: ReadonlyArray<number>
+}
+
 /**
  * The xs and ys, in the stage's pixels, that a frame's guides offer to what is carried or sized
  * in it: each column's and row's edges, and a square grid's lines. `scale` is how many stage
  * pixels one of the frame's own is.
  */
-export const guideLines = (
-	frame: Placed,
-	scale: number,
-	guides: ReadonlyArray<Guide>,
-): { readonly xs: ReadonlyArray<number>; readonly ys: ReadonlyArray<number> } => {
+export const guideLines = (frame: Placed, scale: number, guides: ReadonlyArray<Guide>): Offered => {
 	const across = frame.width / scale
 	const down = frame.height / scale
 	const along = (starts: ReadonlyArray<number>, from: number) =>
 		starts.map((each) => from + each * scale)
 	const shown = guides.filter((each) => each.visible !== false)
-	const edges = (tracks: ReadonlyArray<Track>) =>
-		tracks.flatMap((each) => [each.at, each.at + each.size])
 	return {
 		xs: shown.flatMap((guide) =>
 			along(
 				guide.pattern === "columns"
-					? edges(guideTracks(guide, across))
+					? edgesOf(guideTracks(guide, across))
 					: guide.pattern === "grid"
 						? squareLines(guide.size, across)
 						: [],
@@ -95,7 +98,7 @@ export const guideLines = (
 		ys: shown.flatMap((guide) =>
 			along(
 				guide.pattern === "rows"
-					? edges(guideTracks(guide, down))
+					? edgesOf(guideTracks(guide, down))
 					: guide.pattern === "grid"
 						? squareLines(guide.size, down)
 						: [],
@@ -128,6 +131,6 @@ export const withField = (
 	return field === "count"
 		? { ...guide, count: Math.max(1, Math.min(TRACKS_MOST, whole)) }
 		: field === "size"
-			? { ...guide, size: Math.max(1, Math.min(10000, whole)) }
-			: { ...guide, [field]: Math.max(0, Math.min(10000, whole)) }
+			? { ...guide, size: Math.max(1, Math.min(10_000, whole)) }
+			: { ...guide, [field]: Math.max(0, Math.min(10_000, whole)) }
 }

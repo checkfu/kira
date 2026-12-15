@@ -68,14 +68,17 @@ const ttf = (tables: ReadonlyArray<Table>) => {
 		...tables.map(([, bytes]) => bytes),
 	])
 }
-const deflated = async (bytes: Uint8Array<ArrayBuffer>) =>
-	new Uint8Array(
+/** A table as a WOFF holds it: packed, or as it is when packing makes it no smaller. */
+const packedOr = async (bytes: Uint8Array<ArrayBuffer>) => {
+	const packed = new Uint8Array(
 		await new Response(
 			new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate")),
 		).arrayBuffer(),
 	)
+	return packed.length < bytes.length ? packed : bytes
+}
 const woff = async (tables: ReadonlyArray<Table>, said = 0) => {
-	const packed = await Promise.all(tables.map(([, bytes]) => deflated(new Uint8Array(bytes))))
+	const packed = await Promise.all(tables.map(([, bytes]) => packedOr(new Uint8Array(bytes))))
 	let at = 44 + tables.length * 20
 	const records = tables.map(([tag, { length }], index) => {
 		const size = packed[index]?.length ?? 0

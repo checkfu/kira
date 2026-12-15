@@ -29,6 +29,14 @@ const LIST_KEPT = Duration.toMillis("1 day")
 const AWAY = new Answered({ status: 502, message: "Google's fonts couldn't be read just now." })
 const NONE = new Answered({ status: 404, message: "Google has no font by that name." })
 
+const read = (address: string) =>
+	Effect.mapBoth(bytesAt(address), {
+		onSuccess: ({ bytes }) => bytes,
+		onFailure: () => AWAY,
+	})
+const textAt = (address: string) =>
+	Effect.map(read(address), (bytes) => new TextDecoder().decode(bytes))
+
 export const makeFontRoutes = (board: Pick<Board, "bots">) => {
 	let kept: { readonly at: number; readonly families: ReadonlyArray<string> } | undefined
 
@@ -42,14 +50,6 @@ export const makeFontRoutes = (board: Pick<Board, "bots">) => {
 		const at = yield* Clock.currentTimeMillis
 		yield* askBoard(() => board.bots.admit(email, null, "screen", at))
 	})
-
-	const read = (address: string) =>
-		Effect.mapError(
-			Effect.map(bytesAt(address), ({ bytes }) => bytes),
-			() => AWAY,
-		)
-	const textAt = (address: string) =>
-		Effect.map(read(address), (bytes) => new TextDecoder().decode(bytes))
 
 	const families = Effect.gen(function* () {
 		const now = yield* Clock.currentTimeMillis

@@ -4,7 +4,8 @@ import { Effect, Schema } from "effect"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { Filter, Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
-import { FilterButton, type FilterButtonMessages, FilterChipRow } from "./FilterParts.ts"
+import { FilterButton, FilterChipRow } from "./FilterParts.ts"
+import type { FilterButtonMessages } from "./FilterParts.ts"
 import { healthField, priorityField } from "./fields.ts"
 import type { Person } from "./Issue.ts"
 import { leadField, projectStatusField } from "./ProjectPickers.ts"
@@ -92,11 +93,16 @@ export const ProjectFilterMenu = Schema.NullOr(
 export type ProjectFilterMenu = typeof ProjectFilterMenu.Type
 
 /** What a pick does: the next step of the menu, and what is chosen then. */
+interface ProjectPicked {
+	readonly menu: ProjectFilterMenu
+	readonly chosen: ProjectChosen
+}
+
 export const pickedProject = (
 	menu: ProjectFilterMenu,
 	chosen: ProjectChosen,
 	value: string,
-): { readonly menu: ProjectFilterMenu; readonly chosen: ProjectChosen } => {
+): ProjectPicked => {
 	if (menu === null) {
 		return { menu, chosen }
 	}
@@ -203,17 +209,23 @@ export const ProjectFilterChips = <M, R = never>(
 	const { chosen } = options
 	const fields = fieldsOf(options.people)
 	return FilterChipRow(h, {
-		chips: PROJECT_FILTER_FIELDS.filter((key) => chosen[key].length > 0).map((key) => ({
-			key,
-			label: LABELS[key],
-			icon: MARKS[key],
-			words:
-				key === "name"
-					? `${chosen.not.includes(key) ? "doesn't contain" : "contains"} “${chosen.name[0] ?? ""}”`
-					: chosen[key].map((value) => valueLabel(fields[key], value)).join(", "),
-			is: key !== "name",
-			not: chosen.not.includes(key),
-		})),
+		chips: PROJECT_FILTER_FIELDS.flatMap((key) =>
+			chosen[key].length === 0
+				? []
+				: [
+						{
+							key,
+							label: LABELS[key],
+							icon: MARKS[key],
+							words:
+								key === "name"
+									? `${chosen.not.includes(key) ? "doesn't contain" : "contains"} “${chosen.name[0] ?? ""}”`
+									: chosen[key].map((value) => valueLabel(fields[key], value)).join(", "),
+							is: key !== "name",
+							not: chosen.not.includes(key),
+						},
+					],
+		),
 		removed: options.removed,
 		reopened: options.reopened,
 		added: options.added,
@@ -236,16 +248,24 @@ export const ProjectFilterButton = <M>(
 		{ value: NOT, label: "Is not", checked: chosen.not.includes(field) },
 	]
 	const typed = menu?.query.trim() ?? ""
+	/** the field whose values are offered; null while the fields are */
+	const step = menu === null || menu.step === "fields" ? null : menu.step
 	const items =
 		menu === null
 			? []
-			: menu.step === "fields"
+			: step === null
 				? [
-						...PROJECT_FILTER_FIELDS.filter((key) => TAKES[key] !== "typed").map((key) => ({
-							value: key,
-							label: LABELS[key],
-							checked: chosen[key].length > 0,
-						})),
+						...PROJECT_FILTER_FIELDS.flatMap((key) =>
+							TAKES[key] === "typed"
+								? []
+								: [
+										{
+											value: key,
+											label: LABELS[key],
+											checked: chosen[key].length > 0,
+										},
+									],
+						),
 						// words typed are the name's
 						...(typed === ""
 							? []
@@ -263,22 +283,22 @@ export const ProjectFilterButton = <M>(
 										})),
 								)),
 					].slice(0, 20)
-				: TAKES[menu.step] === "typed"
-					? turn(menu.step)
+				: TAKES[step] === "typed"
+					? turn(step)
 					: [
-							...turn(menu.step),
-							...(TAKES[menu.step] === "many" || fields[menu.step].required === true
+							...turn(step),
+							...(TAKES[step] === "many" || fields[step].required === true
 								? []
 								: [
 										{
 											value: NONE,
-											label: fields[menu.step].empty ?? "None",
-											checked: chosen[menu.step][0] === NONE,
+											label: fields[step].empty ?? "None",
+											checked: chosen[step][0] === NONE,
 										},
 									]),
-							...choiceItems({ ...fields[menu.step], required: true }, null, NONE).map((item) => ({
+							...choiceItems({ ...fields[step], required: true }, null, NONE).map((item) => ({
 								...item,
-								checked: chosen[menu.step as ProjectFilterField].includes(item.value),
+								checked: chosen[step].includes(item.value),
 							})),
 						]
 	return FilterButton(h, {
@@ -287,8 +307,8 @@ export const ProjectFilterButton = <M>(
 		query: menu?.query ?? "",
 		items,
 		none: NONE,
-		field: menu === null || menu.step === "fields" ? undefined : LABELS[menu.step],
-		multi: menu !== null && (menu.step === "fields" || TAKES[menu.step] === "many"),
+		field: step === null ? undefined : LABELS[step],
+		multi: menu !== null && (step === null || TAKES[step] === "many"),
 		shortcut: "F",
 		messages: options.messages,
 	})

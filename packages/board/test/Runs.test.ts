@@ -62,6 +62,10 @@ const textOf = (html: string) => {
 	return { content: only?.content, runs: only?.runs }
 }
 
+const outcomeOf = (op: Op) => apply(page, op).outcome
+
+const titleDrawn = (canvas: Canvas) => drawnCanvas(canvas).layers.get(drawnId("one", "title"))
+
 describe("a text with parts of it drawn differently", () => {
 	it("keeps its words plain, and words written without runs take them off", () => {
 		assert.strictEqual(title(rich).content, "Hello world")
@@ -70,14 +74,13 @@ describe("a text with parts of it drawn differently", () => {
 	})
 
 	it("refuses runs past its words, over each other, with a box's style, or on a frame", () => {
-		const outcome = (op: Op) => apply(page, op).outcome
-		assert.strictEqual(outcome(words("5", "Hello", [RED])), "BadStyle")
-		assert.strictEqual(outcome(words("5", "Hello world", [RED, RED])), "BadStyle")
+		assert.strictEqual(outcomeOf(words("5", "Hello", [RED])), "BadStyle")
+		assert.strictEqual(outcomeOf(words("5", "Hello world", [RED, RED])), "BadStyle")
 		for (const styles of [{ padding: "4px" }, { color: "url(https://x.example)" }, {}]) {
 			const op = { ...words("5", "Hello world"), runs: [{ from: 0, to: 2, styles }] }
-			assert.strictEqual(outcome(op), "BadStyle", JSON.stringify(styles))
+			assert.strictEqual(outcomeOf(op), "BadStyle", JSON.stringify(styles))
 		}
-		assert.strictEqual(outcome(words("5", "Hello world", [RED], "card")), "BadKind")
+		assert.strictEqual(outcomeOf(words("5", "Hello world", [RED], "card")), "BadKind")
 	})
 
 	it("is undone with its words, unless it has been drawn another way since", () => {
@@ -108,8 +111,7 @@ describe("a text with parts of it drawn differently", () => {
 			{ id: "8", _tag: "AddLayer", layer: "one", kind: "frame", home: { page: "p" }, place: "j" },
 			{ id: "9", _tag: "SetLayer", layer: "one", slot: "master", value: "card" },
 		])
-		const drawn = (canvas: Canvas) => drawnCanvas(canvas).layers.get(drawnId("one", "title"))
-		assert.deepStrictEqual(drawn(made)?.runs, [RED])
+		assert.deepStrictEqual(titleDrawn(made)?.runs, [RED])
 		const own = ran(made, [
 			{
 				id: "10",
@@ -119,8 +121,8 @@ describe("a text with parts of it drawn differently", () => {
 				value: JSON.stringify({ title: "Hi" }),
 			},
 		])
-		assert.strictEqual(drawn(own)?.content, "Hi")
-		assert.isUndefined(drawn(own)?.runs)
+		assert.strictEqual(titleDrawn(own)?.content, "Hi")
+		assert.isUndefined(titleDrawn(own)?.runs)
 	})
 })
 

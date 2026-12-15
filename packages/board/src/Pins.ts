@@ -4,7 +4,6 @@ import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 // A pin keeps a message in view in its channel. Anyone in the channel pins and unpins; each is a line

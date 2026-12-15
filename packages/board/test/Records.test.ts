@@ -38,9 +38,9 @@ const tagOf = (work: () => void) => {
 	}
 }
 
-describe("words put back", () => {
-	const stranger = (at: number) => claude(at, { outside: true })
+const stranger = (at: number) => claude(at, { outside: true })
 
+describe("words put back", () => {
 	it("come back with the mark they had, in an issue and its comments", () => {
 		const made = board()
 		made.issues.edit("t", "title", "Fix", "Do this", stranger(3), "a")

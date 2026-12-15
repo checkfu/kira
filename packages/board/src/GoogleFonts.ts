@@ -64,7 +64,7 @@ const jsonOf = (text: string): string => text.slice(Math.max(0, text.indexOf("{"
 
 /** The families in Google's list that anyone may use and pass on, the most used first. */
 export const familiesIn = (text: string): ReadonlyArray<string> | undefined =>
-	Option.getOrUndefined(Schema.decodeUnknownOption(Listed)(jsonOf(text)))
+	Option.getOrUndefined(Schema.decodeOption(Listed)(jsonOf(text)))
 		?.familyMetadataList.filter((each) => each.isOpenSource && !each.isBrandFont)
 		.toSorted((one, other) => one.popularity - other.popularity)
 		.map((each) => each.family)
@@ -74,8 +74,7 @@ export const familiesIn = (text: string): ReadonlyArray<string> | undefined =>
  * weights, each in a file, where it has none.
  */
 export const filesIn = (text: string): GoogleFiles | undefined => {
-	const refs = Option.getOrUndefined(Schema.decodeUnknownOption(Manifest)(jsonOf(text)))?.manifest
-		.fileRefs
+	const refs = Option.getOrUndefined(Schema.decodeOption(Manifest)(jsonOf(text)))?.manifest.fileRefs
 	const files = refs?.flatMap(({ filename, url }) => {
 		const path = url.startsWith(FILES_SITE) ? url.slice(FILES_SITE.length) : ""
 		return googleFileAt(path) === undefined

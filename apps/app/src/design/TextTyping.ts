@@ -93,7 +93,8 @@ export const hearTyping = (node: HTMLElement, to: TypingTo): (() => void) => {
 		if (event.type === "pointerdown") {
 			pressedStyles = styles
 		}
-		const inside = event.target instanceof Node && node.contains(event.target)
+		const target = elementOf(event.target)
+		const inside = target !== undefined && node.contains(target)
 		if (caret._tag === "Styling" && !styles && !inside) {
 			close()
 		}

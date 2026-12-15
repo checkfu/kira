@@ -90,9 +90,10 @@ describe("requests read as one", () => {
 	})
 })
 
+const used = (count: number, result: string) => ({ count, state: "used" as const, result })
+
 describe("what came of them", () => {
 	it("counts what ran and what was refused, inside a batch too, and says why", () => {
-		const used = (count: number, result: string) => ({ count, state: "used" as const, result })
 		assert.strictEqual(
 			cameOf("IssueFile", [
 				used(6, batchRan(6, [])),

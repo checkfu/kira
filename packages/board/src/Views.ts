@@ -293,7 +293,7 @@ export const makeViews = (sql: Sql, records: Records) => {
 				view.home,
 				view.tab,
 				// read through the schema, so a filter from before its newer fields takes their defaults
-				chosenText(Schema.decodeUnknownSync(ViewChosen)(view.chosen)),
+				chosenText(Schema.decodeSync(ViewChosen)(view.chosen)),
 				view.layout,
 				view.grouping ?? null,
 				view.ordering ?? null,

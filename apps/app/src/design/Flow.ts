@@ -10,7 +10,7 @@ import type { Layer } from "./Stage.ts"
 // place nearest to where they are put, and go in and out of it without moving on the screen.
 
 type Change = typeof CanvasChange.Type
-type Styles = Readonly<Record<string, string>>
+type Styles = Layer["styles"]
 
 const LAID_OUT = new Set(["flex", "inline-flex", "grid", "inline-grid"])
 
@@ -137,14 +137,14 @@ const stretches = (own: string, frame: string) =>
 
 const inPixels = (said: string) => Number.parseFloat(said) || 0
 
+/** One part of a `translate` in pixels: a share of the element's own size, or a length. */
+const movedBy = (said: string, size: number) =>
+	said.endsWith("%") ? (inPixels(said) / 100) * size : inPixels(said)
+
 /** How far an element is moved by its own `translate`, which its offsets leave out. */
 const translated = (style: CSSStyleDeclaration, width: number, height: number) => {
 	const [x = "0", y = "0"] = (style.translate ?? "").split(" ")
-	const by = (said: string, size: number) => {
-		const read = Number.parseFloat(said) || 0
-		return said.endsWith("%") ? (read / 100) * size : read
-	}
-	return { x: by(x, width), y: by(y, height) }
+	return { x: movedBy(x, width), y: movedBy(y, height) }
 }
 
 /** Where a layer is in the frame that holds it; null for one on the page itself. */
@@ -351,14 +351,14 @@ export const sized = (
 const loose = (
 	layer: Layer,
 	size?: { readonly width: number; readonly height: number },
-): Readonly<Record<string, string>> => {
+): Styles => {
 	const across = loosened(layer.styles, "x", size?.width ?? null)
 	const down = loosened({ ...layer.styles, ...across }, "y", size?.height ?? null)
 	return { ...across, ...down }
 }
 
 /** Those styles as changes: "" takes one off. */
-const dressed = (layer: string, styles: Readonly<Record<string, string>>): ReadonlyArray<Change> =>
+const dressed = (layer: string, styles: Styles): ReadonlyArray<Change> =>
 	Object.entries(styles).map(([prop, value]) => set(layer, prop, value === "" ? null : value))
 
 /** A layer at an absolute position, as large as it is now. */
