@@ -565,6 +565,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			id,
 			notices.named(after).filter((person) => !had.has(person)),
 			actor,
+			after,
 		)
 	}
 	const read = (id: string): Doc | undefined => {
