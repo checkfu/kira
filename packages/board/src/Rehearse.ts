@@ -192,6 +192,11 @@ const readsOf = (
 			(chat) =>
 				api.BotChatMade({ id: chat.id, asked: { receipts: [], tasks: [], watches: [] } }, who),
 		),
+		BotChatHandoffs: each(
+			held.chats.filter((chat) => chat.person === me),
+			(chat) => `code_sessions ${chat.id}`,
+			(chat) => api.BotChatHandoffs({ id: chat.id }, who),
+		),
 		BotTasks: each(
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,

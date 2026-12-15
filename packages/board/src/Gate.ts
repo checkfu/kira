@@ -36,6 +36,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	CodeSay: "POST /api/code/sessions/:id/messages",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
+	// a bot hands work to another of its person's; the person writes to that bot in a chat of their own
+	Handoff: "POST /api/bots/chats/:id/messages",
 	// a bot writes its own instructions at the door; its person changes the same on its page (HostedBotEdit)
 	InstructionsSet: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
@@ -204,6 +206,7 @@ export const REACH = {
 	BotChatsMine: "read",
 	BotChatGet: "read",
 	BotChatMade: "read",
+	BotChatHandoffs: "read",
 	BotChatStart: { person: "ChatWithBot" },
 	BotChatEdit: { person: "ChatWithBot" },
 	BotChatSeen: { person: "ChatWithBot" },

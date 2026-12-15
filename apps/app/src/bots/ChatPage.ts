@@ -31,6 +31,7 @@ import {
 } from "../Kira.ts"
 import { ApprovalCards } from "../ApprovalCards.ts"
 import { BotAsks } from "./Asks.ts"
+import { HandoffCards } from "./Handoffs.ts"
 import { SecretAskCards } from "./SecretAsks.ts"
 import { Given, WaitingMessages } from "../WaitingMessages.ts"
 import { withLinks } from "../KeyLinks.ts"
@@ -854,6 +855,8 @@ export const BotChatPage = Html.component({
 								),
 							),
 						),
+					// what it handed to other bots of its person's, each with its face and a link to its run
+					HandoffCards(h, { key: `handoffs:${chat.id}`, props: { id: chat.id } }),
 					// what the host holds its run for a yes on: read while the turn rests on one
 					turns.at(-1)?.state === "asked" &&
 						BotAsks(h, { key: `host-asks:${chat.id}`, props: { id: chat.id, bot: chat.bot } }),
