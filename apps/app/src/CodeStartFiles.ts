@@ -2,6 +2,7 @@ import { SecureRandom } from "effect/crypto"
 import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { HtmlFiles } from "effect/ui/html"
 import { withAttached } from "./bots/Chat.ts"
 import { call } from "./CodeRun.ts"
 
@@ -21,14 +22,16 @@ const give = (http: HttpClient.HttpClient, session: string, file: globalThis.Fil
 	file.size > FILE_BYTES_MOST
 		? Effect.fail(`${file.name} is too big: a session takes files up to 20 MB.`)
 		: Effect.flatMap(
-				Effect.promise(() => file.arrayBuffer()),
+				HtmlFiles.readAsBytes(file).pipe(
+					Effect.mapError(() => `${file.name} couldn't be read. Pick it again.`),
+				),
 				(bytes) =>
 					call(
 						http,
 						HttpClientRequest.post(`/api/code/sessions/${session}/uploads`).pipe(
 							HttpClientRequest.setHeader("x-file-name", encodeURIComponent(file.name)),
 							HttpClientRequest.bodyUint8Array(
-								new Uint8Array(bytes),
+								bytes,
 								file.type === "" ? "application/octet-stream" : file.type,
 							),
 						),

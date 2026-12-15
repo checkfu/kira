@@ -1,4 +1,6 @@
 import { Effect } from "effect"
+import { Base64 } from "effect/encoding"
+import { HtmlFiles } from "effect/ui/html"
 
 // Pictures sent to a bot with a message. The host takes PNG, JPEG, GIF and WebP, eight to a
 // message and about a megabyte and a half in all. A big picture is drawn smaller and sent as
@@ -22,17 +24,13 @@ export interface Picture {
 
 const isKind = (type: string): type is Kind => KINDS.some((kind) => kind === type)
 
-const base64Of = (blob: Blob) =>
-	Effect.map(
-		Effect.promise(() => blob.arrayBuffer()),
-		(buffer) => {
-			const bytes = new Uint8Array(buffer)
-			let binary = ""
-			for (let at = 0; at < bytes.length; at += 0x80_00) {
-				binary += String.fromCharCode(...bytes.subarray(at, at + 0x80_00))
-			}
-			return btoa(binary)
-		},
+/** A picture's bytes as the host takes them; `name` is whose, for when they can't be read. */
+const base64Of = (blob: Blob, name: string) =>
+	HtmlFiles.readAsBytes(blob).pipe(
+		Effect.mapBoth({
+			onSuccess: Base64.encode,
+			onFailure: () => `${name} couldn't be read. Pick it again.`,
+		}),
 	)
 
 /** A picture drawn at most SIDE_MOST on its longest side, as JPEG. */
@@ -74,8 +72,11 @@ export const picturesOf = (
 			}
 			pictures.push(
 				isKind(file.type) && file.size <= KEEP_UNDER
-					? { mediaType: file.type, data: yield* base64Of(file) }
-					: { mediaType: "image/jpeg", data: yield* Effect.flatMap(smaller(file), base64Of) },
+					? { mediaType: file.type, data: yield* base64Of(file, file.name) }
+					: {
+							mediaType: "image/jpeg",
+							data: yield* Effect.flatMap(smaller(file), (made) => base64Of(made, file.name)),
+						},
 			)
 		}
 		if (pictures.reduce((sum, picture) => sum + picture.data.length, 0) > BYTES_MOST) {

@@ -5,13 +5,13 @@ import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Command, UiRpc, UiSchema } from "effect/ui"
 import { KiraClient } from "./Client.ts"
-import { FilesOf, HeldFile, makeUpload, uploadRefused } from "./Messages.ts"
+import { bytesOf, FilesOf, GivenFile, makeUpload, uploadRefused } from "./Messages.ts"
 import { failureText } from "./Selectors.ts"
 
 // Pictures brought to a design, from this computer or from another site, kept with it: a canvas
 // shows only files attached to its own design.
 
-/** How a picture went, by the address it was read from. */
+/** How a picture went, by the address it was read from; "" for one the browser gave itself. */
 export const Brought = UiSchema.TaggedEnum({
 	/** kept, under this file's id; `size` is its own, in pixels, where the browser could read it */
 	Stored: {
@@ -49,7 +49,7 @@ const sizeOf = (bytes: ArrayBuffer, type: string) =>
  * not be read or kept is said so, in its place, and the rest are kept.
  */
 export class BringPictures extends Command.Service<BringPictures>()("kira/BringPictures", {
-	args: { id: Id, pictures: Schema.Array(HeldFile) },
+	args: { id: Id, pictures: Schema.Array(GivenFile) },
 	success: Schema.Array(Brought),
 	error: Schema.Never,
 	invalidates: ({ id }) => [FilesOf.entry({ homeType: "doc", home: id })],
@@ -60,24 +60,36 @@ export class BringPictures extends Command.Service<BringPictures>()("kira/BringP
 			const client = yield* KiraClient
 			const http = yield* HttpClient.HttpClient
 			const upload = yield* makeUpload
-			const bring = (id: string, { name, type, uri }: HeldFile) =>
-				Effect.gen(function* () {
-					const answer = yield* http.get(uri).pipe(
-						Effect.flatMap(HttpClientResponse.filterStatusOk),
-						Effect.flatMap((got) =>
-							Effect.map(got.arrayBuffer, (bytes) => ({
-								bytes,
-								type:
-									type === ""
-										? (got.headers["content-type"] ?? "").replace(/;.*$/u, "").trim().toLowerCase()
-										: type,
-							})),
-						),
-						// a header of ours makes another site's server refuse a read it would have allowed
-						Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-						Effect.timeout(WAITS),
-						Effect.mapError(() => uploadRefused(`${name} couldn't be read.`)),
-					)
+			/** Its bytes and what kind they are: from the browser's own file, or from where it is. */
+			const readFrom = (picture: GivenFile) => {
+				const { name, type } = picture
+				return "uri" in picture
+					? http.get(picture.uri).pipe(
+							Effect.flatMap(HttpClientResponse.filterStatusOk),
+							Effect.flatMap((got) =>
+								Effect.map(got.arrayBuffer, (bytes) => ({
+									bytes,
+									type:
+										type === ""
+											? (got.headers["content-type"] ?? "")
+													.replace(/;.*$/u, "")
+													.trim()
+													.toLowerCase()
+											: type,
+								})),
+							),
+							// a header of ours makes another site's server refuse a read it would have allowed
+							Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+							Effect.timeout(WAITS),
+							Effect.mapError(() => uploadRefused(`${name} couldn't be read.`)),
+						)
+					: Effect.map(bytesOf(picture), (bytes) => ({ bytes, type }))
+			}
+			const bring = (id: string, picture: GivenFile) => {
+				const { name } = picture
+				const uri = "uri" in picture ? picture.uri : ""
+				return Effect.gen(function* () {
+					const answer = yield* readFrom(picture)
 					if (answer.type === "image/svg+xml") {
 						return Brought.Drawing({ uri, name, svg: new TextDecoder().decode(answer.bytes) })
 					}
@@ -94,6 +106,7 @@ export class BringPictures extends Command.Service<BringPictures>()("kira/BringP
 						Effect.succeed(Brought.Missed({ uri, reason: failureText(error) })),
 					),
 				)
+			}
 			return ({ id, pictures }) =>
 				Effect.forEach(pictures, (picture) => bring(id, picture), { concurrency: 4 })
 		}),

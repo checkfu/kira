@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { HtmlFiles } from "effect/ui/html"
 import { Command } from "effect/ui"
 import { BOARD_FILE, boardFile } from "../ui/uicontext/components/canvas/BoardFile.ts"
 import { readBoard } from "../ui/uicontext/components/canvas/BoardPaste.ts"
@@ -69,26 +70,34 @@ export const openedFrom = (text: string) => {
 			}
 }
 
-/** Reads a file picked or dropped (`at`: where, on the canvas's screen) for the canvas to put down. */
-export const OpenFile = Command.make(
-	"whiteboard/OpenFile",
-	{
-		args: {
-			uri: Schema.String,
-			at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
-		},
-	},
-	({ uri, at }) =>
-		HttpClient.get(uri).pipe(
-			Effect.flatMap((answer) => answer.text),
-			Effect.provide(FetchHttpClient.layer),
-			Effect.map((text) => openedFrom(text)),
-			Effect.orElseSucceed(() => null),
-			Effect.ensuring(Effect.sync(() => URL.revokeObjectURL(uri))),
-			Effect.map((opened) =>
-				opened === null
-					? BoardMessage.Noted({ ok: false, title: "That file isn't a whiteboard" })
-					: BoardMessage.ReadFile({ ...opened, at }),
-			),
+/** A file picked, or one dropped (`at`: where, on the canvas's screen), which the canvas holds at an address. */
+const Opens = Schema.Union([
+	Schema.TaggedStruct("Picked", { file: Schema.instanceOf(globalThis.File) }),
+	Schema.TaggedStruct("Dropped", {
+		uri: Schema.String,
+		at: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+	}),
+])
+
+/** A file's words; null when the browser no longer has it. */
+const textOf = (from: typeof Opens.Type) =>
+	from._tag === "Picked"
+		? HtmlFiles.readAsText(from.file).pipe(Effect.orElseSucceed(() => null))
+		: HttpClient.get(from.uri).pipe(
+				Effect.flatMap((answer) => answer.text),
+				Effect.provide(FetchHttpClient.layer),
+				Effect.orElseSucceed(() => null),
+				Effect.ensuring(Effect.sync(() => URL.revokeObjectURL(from.uri))),
+			)
+
+/** Reads a file picked or dropped, for the canvas to put down. */
+export const OpenFile = Command.make("whiteboard/OpenFile", { args: { from: Opens } }, ({ from }) =>
+	textOf(from).pipe(
+		Effect.map((text) => (text === null ? null : openedFrom(text))),
+		Effect.map((opened) =>
+			opened === null
+				? BoardMessage.Noted({ ok: false, title: "That file isn't a whiteboard" })
+				: BoardMessage.ReadFile({ ...opened, at: from._tag === "Dropped" ? from.at : null }),
 		),
+	),
 )

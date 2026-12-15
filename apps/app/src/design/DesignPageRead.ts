@@ -351,7 +351,7 @@ export const tokensOf = (canvas: CanvasEdited | undefined) =>
  */
 export const storedAs = <A>(
 	design: string,
-	file: { readonly name: string; readonly type: string; readonly uri: string },
+	file: File,
 	told: (file: string | null, reason: string | null) => A,
 ) =>
 	AttachFiles.make({ homeType: "doc", home: design, files: [file] }).pipe(

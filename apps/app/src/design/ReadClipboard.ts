@@ -1,6 +1,5 @@
 import { Effect, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
-import { HeldFile } from "../kira/Messages.ts"
 import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
 
 // The menu's Paste. The paste key is given the clipboard by the browser; a menu has to ask for it,
@@ -9,7 +8,7 @@ import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
 /** What the clipboard holds that a design takes. */
 export const Clipped = UiSchema.TaggedEnum({
 	Html: { html: Schema.String },
-	Pictures: { pictures: Schema.Array(HeldFile) },
+	Pictures: { pictures: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	/** nothing a design takes */
 	Nothing: {},
 	/** the browser would not say */
