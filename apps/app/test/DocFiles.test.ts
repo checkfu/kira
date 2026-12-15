@@ -138,4 +138,38 @@ describe("a file in a doc", () => {
 		)
 		assert.strictEqual(toMarkdown(withoutCards(drawn)), toMarkdown(blocks))
 	})
+
+	it("is read above its card when it is a PDF and the browser can, from the address that serves only PDFs", () => {
+		const blocks = fromMarkdown(`${LINE}\n`)
+		const embed = (pdf?: "page" | "card") =>
+			withCards(
+				blocks,
+				"https://kira.test",
+				{
+					issues: undefined,
+					docs: undefined,
+					files: new Map([[MINE, { name: "report.pdf", size: "2 KB", ...(pdf && { pdf }) }]]),
+				},
+				String,
+			)[0]?.embed
+		const page = embed("page")
+		assert.deepStrictEqual(
+			[page?.kind, page?.media, page?.src, page?.href],
+			["PDF", "pdf", `/api/files/${MINE}/pdf`, `/api/files/${MINE}`],
+		)
+		assert.deepStrictEqual(page?.actions, [
+			{ id: "open", label: "Open" },
+			{ id: "download", label: "Download" },
+		])
+		// a browser with no viewer: the card, and the same two things to do with it
+		const alone = embed("card")
+		assert.isUndefined(alone?.media)
+		assert.deepStrictEqual(alone?.actions, page?.actions)
+		// any other file is the card it was
+		const other = embed()
+		assert.deepStrictEqual(
+			[other?.kind, other?.media, other?.actions],
+			["File", undefined, undefined],
+		)
+	})
 })

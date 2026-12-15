@@ -6,7 +6,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
-import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { SecureRandom } from "effect/crypto"
@@ -46,9 +46,13 @@ const bucketOf = (held: Map<string, Buffer>) => ({
 					})
 				: Effect.fail("wrong digest"),
 		),
-	get: (key: string) =>
+	get: (
+		key: string,
+		part?: { readonly range: { readonly offset: number; readonly length: number } },
+	) =>
 		Effect.sync(() => {
-			const all = held.get(key)
+			const { offset, length } = part?.range ?? { offset: 0, length: Infinity }
+			const all = held.get(key)?.subarray(offset, offset + length)
 			return all === undefined ? null : { body: Stream.make(new Uint8Array(all)) }
 		}),
 	delete: (keys: Array<string>) =>
@@ -160,6 +164,59 @@ describe("a file's bytes", () => {
 		}),
 	)
 
+	it.effect("of a PDF are shown in a page of Kira's own, beside the download as it was", () =>
+		Effect.gen(function* () {
+			const { ask, put } = setUp()
+			const pdf = Buffer.from("%PDF-1.7\n…the rest")
+			yield* put("file_6", "Q3 report.pdf", "application/pdf", pdf, ADA)
+			const view = yield* ask("GET", "/api/files/file_6/pdf", ADA)
+			assert.strictEqual(view.status, 200)
+			const { date: _, ...headers } = view.headers
+			assert.deepInclude(headers, {
+				"content-type": "application/pdf",
+				"x-content-type-options": "nosniff",
+				"content-security-policy": "default-src 'none'; sandbox; frame-ancestors 'self'",
+				"x-frame-options": "SAMEORIGIN",
+				"content-disposition": "inline; filename*=UTF-8''Q3%20report.pdf",
+				"cache-control": "private, no-store",
+			})
+			const whole = yield* Effect.promise(() => HttpServerResponse.toWeb(view).text())
+			assert.strictEqual(whole, pdf.toString())
+
+			const download = yield* ask("GET", "/api/files/file_6", ADA)
+			assert.strictEqual(download.headers["content-type"], "application/octet-stream")
+			assert.match(download.headers["content-disposition"] ?? "", /^attachment/u)
+			assert.strictEqual(download.headers["content-security-policy"], "default-src 'none'; sandbox")
+
+			assert.strictEqual((yield* ask("GET", "/api/files/file_6/pdf", undefined)).status, 401)
+			assert.notStrictEqual((yield* ask("GET", "/api/files/file_6/pdf", EVE)).status, 200)
+		}),
+	)
+
+	it.effect.each([
+		// renamed to .pdf, a browser calls it a PDF too: its bytes say what it is
+		["a web page", "application/pdf", "<!doctype html><script>alert(1)</script>"],
+		["a drawing", "application/pdf", '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'],
+		["a page with a PDF's mark further in", "application/pdf", "<script>1</script>%PDF-1.7"],
+		["a page with a space before the mark", "application/pdf", " %PDF-1.7<script>1</script>"],
+		["fewer bytes than the mark", "application/pdf", "%PD"],
+		// and one stored as something else is not served as a PDF, whatever it begins with
+		["a page that begins as a PDF", "text/html", "%PDF-<script>alert(1)</script>"],
+		["a drawing that begins as a PDF", "image/svg+xml", "%PDF-<svg/>"],
+		["a picture", "image/png", "not really a picture"],
+	] as const)("of %s named .pdf are refused where PDFs are shown", ([, kind, bytes]) =>
+		Effect.gen(function* () {
+			const { ask, put } = setUp()
+			const stored = yield* put("file_7", "report.pdf", kind, Buffer.from(bytes), ADA)
+			assert.strictEqual(stored.status, 201)
+			const view = yield* ask("GET", "/api/files/file_7/pdf", ADA)
+			assert.strictEqual(view.status, 415)
+			assert.match(view.headers["content-type"] ?? "", /^application\/json/u)
+			// and it is still there to download
+			assert.strictEqual((yield* ask("GET", "/api/files/file_7", ADA)).status, 200)
+		}),
+	)
+
 	it.effect("are refused to someone signed out and to someone who is not a member", () =>
 		Effect.gen(function* () {
 			const { held, ask, put } = setUp()
@@ -192,5 +249,6 @@ describe("a file's bytes", () => {
 		assert.isTrue(Option.isNone(files.route("/api/files", "GET")))
 		assert.isTrue(Option.isNone(files.route("/api/files/a/b", "GET")))
 		assert.isTrue(Option.isNone(files.route("/api/files/file_1", "DELETE")))
+		assert.isTrue(Option.isNone(files.route("/api/files/file_1/pdf", "PUT")))
 	})
 })

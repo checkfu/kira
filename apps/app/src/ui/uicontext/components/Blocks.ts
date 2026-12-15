@@ -87,6 +87,8 @@ export const Embed = /* @__PURE__ */ Schema.Struct({
 	href: Schema.optional(Schema.String),
 	/** the file at `href` plays or opens in the page, above its card; without it, only the card shows. `math` shows `detail` as an equation and no card. */
 	media: Schema.optional(EmbedMedia),
+	/** where `media` loads from, when that is not `href`: an address that shows the file, where `href` downloads it */
+	src: Schema.optional(Schema.String),
 	/** a file the app is still storing: `href` is a local preview until `storedFile` gives its address */
 	uploading: Schema.optional(Schema.Boolean),
 	/** another page of the app, shown as a line of the text in place of a card: a page's outline and its name */

@@ -1157,7 +1157,7 @@ export const BlocksView = <M>(
 					h.span.attrs(sx(blockStyles.embedTitle, e.line === true && blockStyles.embedLineTitle)).children(e.title),
 					e.detail !== undefined && h.span.attrs(sx(blockStyles.embedDetail)).children(e.detail),
 				]
-				const media = e.media === undefined || e.href === undefined || e.uploading === true ? undefined : e.media === "frame" ? frameSrc(e.href) : mediaSrc(e.href)
+				const media = e.media === undefined || e.href === undefined || e.uploading === true ? undefined : e.media === "frame" ? frameSrc(e.src ?? e.href) : mediaSrc(e.src ?? e.href)
 				const player =
 					e.media === undefined || media === undefined
 						? false

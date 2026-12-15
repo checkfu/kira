@@ -857,7 +857,7 @@ const drawBlock = (
 				return node
 			}
 			// a video, a recording, a PDF or a web page plays or opens in the page, above its card; a file still uploading only shows its card
-			const media = e.media === undefined || e.href === undefined || e.uploading === true ? undefined : e.media === "frame" ? frameSrc(e.href) : mediaSrc(e.href)
+			const media = e.media === undefined || e.href === undefined || e.uploading === true ? undefined : e.media === "frame" ? frameSrc(e.src ?? e.href) : mediaSrc(e.src ?? e.href)
 			if (e.media !== undefined && media !== undefined) {
 				if (e.media === "frame") {
 					const page = el("iframe", classOf(blockStyles.media, blockStyles.mediaFrame))
