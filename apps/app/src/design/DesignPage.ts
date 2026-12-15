@@ -197,6 +197,7 @@ import {
 	PictureSpot,
 	withKept,
 } from "./Pictures.ts"
+import { BringFonts } from "../kira/DesignFonts.ts"
 import { BringPictures } from "../kira/DesignPictures.ts"
 import type { HeldFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
@@ -206,6 +207,7 @@ import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu }
 import { layerOfMenuRow, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
+import { fontSources } from "@kira/board/FontFile"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
@@ -223,7 +225,7 @@ import { unread } from "./FileUnread.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
-import { familyOf, fontKindOf, fontsOf } from "./Fonts.ts"
+import { fontChanges, fontKindOf, fontsOf } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
@@ -1763,7 +1765,7 @@ const DesignPageMade = Html.component({
 				height: at.height / camera.zoom,
 			}))
 		}
-		const carriedFonts = () => fontsOf(canvas).map(({ family, file }) => ({ family, file }))
+		const carriedFonts = () => fontSources(fontsOf(canvas))
 		const htmlOf = (layer: string) => layerHtml(engineCanvas(canvas), layer, true)
 		const takenPicture = () => {
 			const [first] = drawnNow()
@@ -3591,20 +3593,33 @@ const DesignPageMade = Html.component({
 				selected === undefined || selected.master === null
 					? $.model
 					: edit(detached(layers, selected, `${selected.id}-d${minted}-`)).evolve({ made }),
-			PickedFont: ({ name, type, uri }) => {
-				const kind = fontKindOf(name, type)
-				return kind === undefined
+			PickedFonts: ({ files }) => {
+				const fonts = files.flatMap((file) => {
+					const kind = fontKindOf(file.name, file.type)
+					return kind === undefined ? [] : [{ ...file, type: kind }]
+				})
+				return fonts.length < files.length
 					? $.evolve({ error: "A font is a .woff2, .woff, .ttf or .otf file." })
 					: $.evolve({ error: null }).run(
-							storedAs($.props.id, { name, type: kind, uri }, (file, reason) =>
-								DesignPageMessage.StoredFont({ family: familyOf(name), file, reason }),
+							BringFonts.make({ id: $.props.id, files: fonts }).pipe(
+								Command.map((brought) => DesignPageMessage.BroughtFonts({ brought })),
 							),
 						)
 			},
-			StoredFont: ({ family, file, reason }) =>
-				file === null
-					? $.evolve({ error: reason ?? "That font could not be stored." })
-					: edit([{ _tag: "SetFont", family, file: `/api/files/${file}` }]),
+			BroughtFonts: ({ brought }) => {
+				const missed = brought.flatMap((font) =>
+					font._tag === "Missed" ? [`${font.name}: ${font.reason}`] : [],
+				)
+				const changes = fontChanges(fontsOf(canvas), brought)
+				const put = changes.length === 0 ? $.evolve({ error: null }) : edit(changes)
+				// in a toast: the page's own line of what went wrong goes as the ones kept are carried
+				return missed.length === 0
+					? put
+					: put.send(
+							ToastProvider,
+							showToast({ id: "fonts:missed", title: missed.join("\n"), variant: "danger" }),
+						)
+			},
 			RemovedFont: ({ family }) => edit([{ _tag: "SetFont", family, file: null }]),
 			PickedFill: ({ name, type, uri }) => {
 				if (selected === undefined) {
@@ -4567,7 +4582,7 @@ const DesignPageMade = Html.component({
 										wentToComponent: () => DesignPageMessage.WentToComponent(),
 										detached: () => DesignPageMessage.Detached(),
 										worded: (text, words) => DesignPageMessage.Worded({ text, words }),
-										fontPicked: (picked) => DesignPageMessage.PickedFont(picked),
+										fontsPicked: (files) => DesignPageMessage.PickedFonts({ files: [...files] }),
 										fillPicked: (picked) => DesignPageMessage.PickedFill(picked),
 										fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),
 										aligned: (how) => DesignPageMessage.Aligned({ how }),

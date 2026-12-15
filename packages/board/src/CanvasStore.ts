@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import type { Canvas, Font, Kind, Layer, Page, TextStyle, Token } from "./Canvas.ts"
+import { FontFaces, sameFaces } from "./FontFile.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -49,6 +50,7 @@ const TokenRow = Schema.Struct({
 const FontRow = Schema.Struct({
 	family: Schema.String,
 	file: Schema.String,
+	faces: Schema.NullOr(Schema.fromJsonString(FontFaces)),
 	deleted: Flag,
 	seq: Schema.Int,
 })
@@ -97,10 +99,10 @@ export const fontsOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		FontRow,
-		"SELECT family, address AS file, deleted, seq FROM design_fonts WHERE file = ? AND seq > ?",
+		"SELECT family, address AS file, faces, deleted, seq FROM design_fonts WHERE file = ? AND seq > ?",
 		file,
 		after,
-	)
+	).map(({ faces, ...font }) => ({ ...font, ...(faces !== null && { faces }) }))
 
 export const textStylesOf = (sql: Sql, file: string, after: number) =>
 	rows(
@@ -185,12 +187,13 @@ const writeToken = (sql: Sql, file: string, token: Token, seq: number) =>
 
 const writeFont = (sql: Sql, file: string, font: Font, seq: number) =>
 	sql.run(
-		`INSERT INTO design_fonts (file, family, address, deleted, seq) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (file, family) DO UPDATE SET address = excluded.address, deleted = excluded.deleted,
+		`INSERT INTO design_fonts (file, family, address, faces, deleted, seq) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (file, family) DO UPDATE SET address = excluded.address, faces = excluded.faces, deleted = excluded.deleted,
 			seq = excluded.seq`,
 		file,
 		font.family,
 		font.file,
+		font.faces === undefined ? null : JSON.stringify(font.faces),
 		font.deleted ? 1 : 0,
 		seq,
 	)
@@ -312,7 +315,12 @@ const Version = Schema.fromJsonString(
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		// nor fonts, before a file could carry any
 		fonts: Schema.Array(
-			Schema.Struct({ family: Schema.String, file: Schema.String, deleted: Schema.Boolean }),
+			Schema.Struct({
+				family: Schema.String,
+				file: Schema.String,
+				faces: Schema.optional(FontFaces),
+				deleted: Schema.Boolean,
+			}),
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		// nor text styles
 		textStyles: Schema.Array(
@@ -498,7 +506,12 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 	const fonts = new Map(kept.canvas.fonts.map((font) => [font.family, font]))
 	for (const font of fonts.values()) {
 		const held = now.fonts.get(font.family)
-		if (held === undefined || held.file !== font.file || held.deleted !== font.deleted) {
+		if (
+			held === undefined ||
+			held.file !== font.file ||
+			held.deleted !== font.deleted ||
+			!sameFaces(held.faces, font.faces)
+		) {
 			writeFont(sql, file, font, seq)
 			wrote = true
 		}

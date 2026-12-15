@@ -20,6 +20,9 @@
 // This file is the engine alone: plain values in, plain values out, no tables. The rules it
 // keeps are tested on generated op sequences in test/Canvas.test.ts.
 
+import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
+import type { FontFaces } from "./FontFile.ts"
+
 export const KINDS = ["frame", "text", "image", "vector"] as const
 export type Kind = (typeof KINDS)[number]
 
@@ -120,6 +123,8 @@ export interface Font {
 	readonly family: string
 	/** the font file's address: /api/files/ and the id of a file attached to this design */
 	readonly file: string
+	/** the family's files, when they have been read: `file` is the first. None for a font of one file unread */
+	readonly faces?: FontFaces | undefined
 	readonly deleted: boolean
 }
 
@@ -219,6 +224,10 @@ export type Op =
 			readonly family: string
 			/** the font file's address; null deletes the font */
 			readonly file: string | null
+			/** the family's files, `file` the first; left out, it is drawn from `file` alone */
+			readonly faces?: FontFaces | undefined
+			/** with `strict`, the files it had; left out, they are not looked at */
+			readonly beforeFaces?: FontFaces | null | undefined
 	  } & Strict<string | null>)
 	| ({
 			readonly id: string
@@ -475,11 +484,6 @@ export const checkStyle = (
  */
 export const TOKEN_NAME = /^[a-z][a-z0-9-]{0,39}$/u
 
-/**
- * A font's family name: letters, digits, spaces and hyphens, as `font-family` names it in
- * quotes. Never a generic family or a keyword, so a font carried never stands for one.
- */
-export const FONT_FAMILY = /^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u
 const NOT_A_FAMILY = new Set([
 	"serif",
 	"sans-serif",
@@ -1033,7 +1037,12 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			}
 			const held = canvas.fonts.get(op.family)
 			const was = held === undefined || held.deleted ? null : held.file
-			if (op.strict === true && was !== (op.before ?? null)) {
+			const drew = was === null ? undefined : held?.faces
+			if (
+				op.strict === true &&
+				(was !== (op.before ?? null) ||
+					(op.beforeFaces !== undefined && !sameFaces(drew, op.beforeFaces ?? undefined)))
+			) {
 				return refuse("Changed")
 			}
 			if (op.file === null) {
@@ -1041,9 +1050,18 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					? refuse("NotThere")
 					: applied(withFont(canvas, op.id, { ...held, deleted: true }))
 			}
-			// a font is drawn from a file of this design's, as an image is
-			return mayLoad(op.file)
-				? applied(withFont(canvas, op.id, { family: op.family, file: op.file, deleted: false }))
+			// a font is drawn from files of this design's, as an image is
+			const faces = op.faces
+			return [op.file, ...(faces?.files ?? []).map((each) => each.file)].every(mayLoad) &&
+				(faces === undefined || faces.files[0]?.file === op.file)
+				? applied(
+						withFont(canvas, op.id, {
+							family: op.family,
+							file: op.file,
+							...(faces !== undefined && { faces }),
+							deleted: false,
+						}),
+					)
 				: refuse("BadValue")
 		}
 	}

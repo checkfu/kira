@@ -13,6 +13,7 @@ import {
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
+import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas } from "./Instances.ts"
 import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
 
@@ -136,8 +137,8 @@ const written = (
  * needs escaping beyond what was checked.
  */
 export const fontFaces = (canvas: Canvas): string =>
-	fontsOf(canvas)
-		.map((font) => `@font-face { font-family: "${font.family}"; src: url("${font.file}"); }`)
+	fontSources(fontsOf(canvas))
+		.map((font) => fontRule(font, font.file))
 		.join("\n")
 
 /**

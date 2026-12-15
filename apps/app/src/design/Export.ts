@@ -1,3 +1,5 @@
+import { fontRule } from "@kira/board/FontFile"
+import type { FontSource } from "@kira/board/FontFile"
 import { isFamily } from "./Fonts.ts"
 
 /** A stored file's address in a layer's HTML: an image's, or a fill's in its style. */
@@ -12,8 +14,7 @@ export const storedIn = (html: string): ReadonlyArray<string> => [
 ]
 
 /** A font the design carries, as the picture is given it: its family, and its bytes as data. */
-export interface HeldFont {
-	readonly family: string
+export interface HeldFont extends Omit<FontSource, "file"> {
 	readonly data: string
 }
 
@@ -125,7 +126,7 @@ export const facesOf = (fonts: ReadonlyArray<HeldFont>): string =>
 		: `<style>${fonts
 				.flatMap((font) =>
 					isFamily(font.family) && /^data:[\w/+.-]+;base64,[\w+/=]*$/u.test(font.data)
-						? [`@font-face { font-family: "${font.family}"; src: url("${font.data}"); }`]
+						? [fontRule(font, font.data)]
 						: [],
 				)
 				.join(" ")}</style>`
