@@ -273,6 +273,51 @@ const VaultCredential = Schema.Struct({
 export const covers = (targets: ReadonlyArray<string>, repo: string): boolean =>
 	targets.includes(repo)
 
+/** An app in the service's catalogue, as its list gives it. */
+const CatalogSummary = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	domain: Schema.NullOr(Schema.String),
+	kinds: Schema.Array(Schema.String),
+	categories: Schema.Array(Schema.String),
+})
+/** What a catalogue entry's setting says. */
+const CatalogSettingRead = Schema.Struct({
+	id: Schema.String,
+	label: Schema.String,
+	help: Schema.optional(Schema.String),
+	placeholder: Schema.optional(Schema.String),
+	default: Schema.optional(Schema.String),
+	choices: Schema.optional(
+		Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
+	),
+})
+/** One entry as the service gives it whole: only what a connection of Kira's uses of it. */
+const CatalogEntryRead = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	domain: Schema.NullOr(Schema.String),
+	kinds: Schema.Array(Schema.String),
+	categories: Schema.Array(Schema.String),
+	mcp: Schema.optional(
+		Schema.Struct({
+			url: Schema.String,
+			settings: Schema.optional(Schema.Array(CatalogSettingRead)),
+			authentication: Schema.optional(
+				Schema.Array(
+					Schema.Struct({
+						kind: Schema.Literals(["oauth", "header", "basic", "manual"]),
+						permissions: Schema.optional(Schema.String),
+						header: Schema.optional(Schema.String),
+					}),
+				),
+			),
+		}),
+	),
+})
+export type CatalogSummary = typeof CatalogSummary.Type
+export type CatalogEntryRead = typeof CatalogEntryRead.Type
+
 const Created = Schema.Struct({ id: Schema.String })
 /** The one-time token that wakes a run waiting at a signal. */
 const SignalToken = Schema.Struct({ token: Schema.String })
@@ -1122,6 +1167,28 @@ export const makeCheckfu = (
 					orElse: () => Effect.fail(notInTime),
 				}),
 			)
+
+		/**
+		 * One page of the service's own catalogue of apps a server can be connected to, filtered by
+		 * text; the service puts curated entries first. Only servers (`kind=mcp`) are asked for.
+		 */
+		const catalogEntries = (options: { readonly query?: string; readonly page?: string }) =>
+			json(
+				Page(CatalogSummary),
+				HttpClientRequest.get("/v1/catalog_entries").pipe(
+					HttpClientRequest.setUrlParams({
+						kind: "mcp",
+						limit: "30",
+						...(options.query === undefined || options.query === ""
+							? {}
+							: { query: options.query }),
+						...(options.page === undefined ? {} : { page: options.page }),
+					}),
+				),
+			)
+		/** One catalogue entry whole: the address, settings and ways to sign in a connection form needs. */
+		const catalogEntry = (id: string) =>
+			json(CatalogEntryRead, HttpClientRequest.get(`/v1/catalog_entries/${encodeURIComponent(id)}`))
 
 		/** Every item of a list, following its pages. */
 		const all = <S extends Schema.Top & { readonly DecodingServices: never }>(
@@ -2638,6 +2705,8 @@ export const makeCheckfu = (
 			answerPlans,
 			unanswered,
 			cloudEnvironment,
+			catalogEntries,
+			catalogEntry,
 			findProjectVault,
 			projectVault,
 			addRepoAccess,

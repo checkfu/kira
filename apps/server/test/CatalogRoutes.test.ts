@@ -1,0 +1,272 @@
+import { makeBoard } from "@kira/board/Board"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as UrlParams from "effect/http/UrlParams"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
+import { TestClock } from "effect/testing"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { makeCheckfu } from "../src/Checkfu.ts"
+import { CATALOG_KEPT_FOR, detailOf, makeCatalogRoutes } from "../src/CatalogRoutes.ts"
+
+// The apps a bot can be connected to are the agent service's own list, read live and kept an hour.
+// Every name here is made up: none is in the code.
+
+const ADA = "ada@example.com"
+
+interface Entry {
+	readonly id: string
+	readonly name: string
+	readonly kinds: ReadonlyArray<string>
+	readonly mcp?: unknown
+}
+
+const ENTRIES: ReadonlyArray<Entry> = [
+	{
+		id: "keyed",
+		name: "Keyed App",
+		kinds: ["mcp", "api"],
+		mcp: {
+			url: "https://keyed.example/mcp",
+			authentication: [
+				{ kind: "header", label: "Key", header: "X-Keyed", permissions: "read only is enough" },
+			],
+		},
+	},
+	{
+		id: "signs",
+		name: "Signing App",
+		kinds: ["mcp"],
+		mcp: {
+			url: "https://{region}.signs.example/mcp",
+			settings: [{ id: "region", label: "Region" }],
+			authentication: [{ kind: "oauth", label: "Sign in" }],
+		},
+	},
+	{ id: "open", name: "Open App", kinds: ["mcp"], mcp: { url: "https://open.example/mcp" } },
+	{ id: "apionly", name: "Api Only", kinds: ["api"] },
+]
+
+const setUp = (
+	options: { readonly catalogue?: boolean; readonly broken?: ReadonlyArray<string> } = {},
+) =>
+	Effect.gen(function* () {
+		const sql = memory()
+		const board = makeBoard(sql)
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		const sent: Array<string> = []
+		const broken = new Set(options.broken ?? [])
+		const client = Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make((request) =>
+				Effect.sync(() => {
+					const url = new URL(request.url)
+					const asked = new URLSearchParams(UrlParams.toString(request.urlParams))
+					sent.push(`${request.method} ${url.pathname}?${asked.toString()}`)
+					const answer = (status: number, said: unknown) =>
+						HttpClientResponse.fromWeb(request, new Response(JSON.stringify(said), { status }))
+					if (options.catalogue === false) {
+						return answer(404, { error: { message: "no" } })
+					}
+					if (url.pathname === "/v1/catalog_entries") {
+						const text = (asked.get("query") ?? "").toLowerCase()
+						const data = ENTRIES.filter(
+							(each) =>
+								each.kinds.includes(asked.get("kind") ?? "mcp") &&
+								each.name.toLowerCase().includes(text),
+						).map((each) => ({
+							id: each.id,
+							type: "catalog_entry",
+							name: each.name,
+							domain: null,
+							kinds: each.kinds,
+							tier: "curated",
+							categories: ["made-up"],
+						}))
+						return answer(200, { data, next_page: null })
+					}
+					const id = /^\/v1\/catalog_entries\/(.+)$/u.exec(url.pathname)?.[1]
+					const found = ENTRIES.find((each) => each.id === id)
+					if (id !== undefined && broken.has(id)) {
+						return answer(503, { error: { message: "later" } })
+					}
+					return found === undefined
+						? answer(404, { error: { message: "no" } })
+						: answer(200, { ...found, domain: null, tier: "curated", categories: ["made-up"] })
+				}),
+			),
+		)
+		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
+		const routes = makeCatalogRoutes(board, checkfu)
+		const call = (who: string | null, target: string) => {
+			// the route is given the path alone, as the workspace does; the request carries its query
+			const path = target.split("?")[0] ?? target
+			return Option.match(routes(path, "GET"), {
+				onNone: () => Effect.succeed({ status: 0, said: "" }),
+				onSome: (answer) =>
+					Effect.flatMap(
+						Effect.provideService(
+							answer,
+							HttpServerRequest.HttpServerRequest,
+							HttpServerRequest.fromWeb(
+								new Request(`http://kira${target}`, {
+									headers: who === null ? {} : { [ACTOR_HEADER]: who },
+								}),
+							),
+						),
+						(response) =>
+							Effect.promise(async () => ({
+								status: response.status,
+								said: await HttpServerResponse.toWeb(response).text(),
+							})),
+					),
+			})
+		}
+		return { board, sent, call, none: makeCatalogRoutes(board, undefined) }
+	})
+
+describe("the list of apps", () => {
+	it.effect("is the service's own, servers only, each saying how it signs in", () =>
+		Effect.gen(function* () {
+			const { sent, call } = yield* setUp()
+			const listed = yield* call(ADA, "/api/catalog")
+			assert.strictEqual(listed.status, 200)
+			const body = JSON.parse(listed.said)
+			assert.strictEqual(body._tag, "Listed")
+			// an app that only has an api is not a server to connect
+			assert.deepStrictEqual(
+				body.rows.map((row: { id: string; how: string }) => [row.id, row.how]),
+				[
+					["keyed", "key"],
+					["signs", "sign_in"],
+					["open", "open"],
+				],
+			)
+			assert.include(sent[0] ?? "", "kind=mcp")
+		}),
+	)
+
+	it.effect("passes the search on, and is kept an hour: asked once, again after it", () =>
+		Effect.gen(function* () {
+			const { sent, call } = yield* setUp()
+			const first = yield* call(ADA, "/api/catalog?query=keyed")
+			assert.deepStrictEqual(
+				JSON.parse(first.said).rows.map((row: { id: string }) => row.id),
+				["keyed"],
+			)
+			const before = sent.length
+			yield* call(ADA, "/api/catalog?query=keyed")
+			yield* call(ADA, "/api/catalog?query=keyed")
+			assert.strictEqual(sent.length, before)
+			yield* TestClock.adjust(CATALOG_KEPT_FOR + 1000)
+			yield* call(ADA, "/api/catalog?query=keyed")
+			assert.isAbove(sent.length, before)
+		}),
+	)
+
+	it.effect("says so when the service has no catalogue, or the workspace has no service", () =>
+		Effect.gen(function* () {
+			const none = yield* setUp({ catalogue: false })
+			assert.deepStrictEqual(JSON.parse((yield* none.call(ADA, "/api/catalog")).said), {
+				_tag: "Unavailable",
+			})
+			const bare = yield* setUp()
+			const answer = Option.getOrThrow(bare.none("/api/catalog", "GET"))
+			const response = yield* Effect.provideService(
+				answer,
+				HttpServerRequest.HttpServerRequest,
+				HttpServerRequest.fromWeb(
+					new Request("http://kira/api/catalog", { headers: { [ACTOR_HEADER]: ADA } }),
+				),
+			)
+			assert.deepStrictEqual(
+				JSON.parse(yield* Effect.promise(() => HttpServerResponse.toWeb(response).text())),
+				{
+					_tag: "Unavailable",
+				},
+			)
+		}),
+	)
+
+	it.effect(
+		"leaves how one signs in unsaid when its entry can't be read, and asks again next time",
+		() =>
+			Effect.gen(function* () {
+				const { sent, call } = yield* setUp({ broken: ["signs"] })
+				const rows = JSON.parse((yield* call(ADA, "/api/catalog")).said).rows
+				assert.deepStrictEqual(
+					rows.map((row: { id: string; how: string | null }) => [row.id, row.how]),
+					[
+						["keyed", "key"],
+						["signs", null],
+						["open", "open"],
+					],
+				)
+				const before = sent.length
+				yield* call(ADA, "/api/catalog")
+				assert.isAbove(sent.length, before)
+			}),
+	)
+
+	it.effect("is for a member only, and a search that can't be read is refused", () =>
+		Effect.gen(function* () {
+			const { sent, call } = yield* setUp()
+			assert.strictEqual((yield* call(null, "/api/catalog")).status, 401)
+			assert.strictEqual((yield* call(ADA, `/api/catalog?query=${"x".repeat(101)}`)).status, 400)
+			assert.strictEqual((yield* call(ADA, "/api/catalog?page=a b")).status, 400)
+			assert.deepStrictEqual(sent, [])
+		}),
+	)
+})
+
+describe("one app", () => {
+	it.effect("gives its address, its settings, and the header its key goes in", () =>
+		Effect.gen(function* () {
+			const { call } = yield* setUp()
+			const keyed = JSON.parse((yield* call(ADA, "/api/catalog/keyed")).said)
+			assert.strictEqual(keyed.how, "key")
+			assert.strictEqual(keyed.url, "https://keyed.example/mcp")
+			assert.strictEqual(keyed.header, "X-Keyed")
+			assert.strictEqual(keyed.permissions, "read only is enough")
+			const signs = JSON.parse((yield* call(ADA, "/api/catalog/signs")).said)
+			assert.strictEqual(signs.url, "https://{region}.signs.example/mcp")
+			assert.deepStrictEqual(
+				signs.settings.map((setting: { id: string }) => setting.id),
+				["region"],
+			)
+		}),
+	)
+
+	it.effect("is not found for an app with no server, or none by that name", () =>
+		Effect.gen(function* () {
+			const { call } = yield* setUp()
+			assert.strictEqual((yield* call(ADA, "/api/catalog/apionly")).status, 404)
+			assert.strictEqual((yield* call(ADA, "/api/catalog/nothing")).status, 404)
+		}),
+	)
+})
+
+describe("what an entry says", () => {
+	it("is turned into what a form needs, and none for an entry with no server", () => {
+		assert.isUndefined(
+			detailOf({ id: "a", name: "A", domain: null, kinds: ["api"], categories: [] }),
+		)
+		const made = detailOf({
+			id: "a",
+			name: "A",
+			domain: null,
+			kinds: ["mcp"],
+			categories: [],
+			mcp: { url: "https://a.example/mcp" },
+		})
+		assert.strictEqual(made?.how, "open")
+		assert.isNull(made?.header)
+	})
+})

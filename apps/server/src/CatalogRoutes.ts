@@ -1,0 +1,231 @@
+import type { Board } from "@kira/board/Board"
+import { CatalogDetail, CatalogRow, howOf } from "@kira/board/Catalog"
+import type { CatalogList } from "@kira/board/Catalog"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import * as Clock from "effect/Clock"
+import * as Effect from "effect/Effect"
+import * as Headers from "effect/http/Headers"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+import { Answered, askBoard } from "./Answered.ts"
+import type { CatalogEntryRead, CatalogSummary, makeCheckfu } from "./Checkfu.ts"
+import { answeringFault } from "./Recover.ts"
+
+/**
+ * The apps a bot can be connected to: the agent service's own catalogue, read live when asked and
+ * kept for an hour, so a person searching types without a call to the service for each letter. It
+ * is the service's list and never copied into Kira. Each line says how the app signs in, read from
+ * its entry (a page of the list reads its entries, a few at once).
+ *
+ *   GET /api/catalog?query=&page=   a page of the list, or that the service has no catalogue
+ *   GET /api/catalog/:id            one app, with what the form to connect it needs
+ *
+ * Any member may read it; connecting is the connections page's own rule.
+ */
+
+type Checkfu = Pick<
+	Effect.Success<ReturnType<typeof makeCheckfu>>,
+	"catalogEntries" | "catalogEntry"
+>
+
+export const CATALOG_PATH = "/api/catalog"
+/** How long what the service said is kept. */
+export const CATALOG_KEPT_FOR = 60 * 60 * 1000
+/** How many entries are read at once to say how each app signs in. */
+const READ_AT_ONCE = 8
+
+const QUERY = Schema.String.check(Schema.isMaxLength(100))
+const PAGE = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,512}$/u))
+const ENTRY = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.:/-]{1,256}$/u))
+
+/** What a catalogue entry says of how to connect it, or none when it has no server to connect. */
+export const detailOf = (entry: CatalogEntryRead): CatalogDetail | undefined => {
+	const { mcp } = entry
+	if (mcp === undefined) {
+		return undefined
+	}
+	const auth = mcp.authentication ?? []
+	const keyed = auth.find((each) => each.kind === "header")
+	return {
+		id: entry.id,
+		name: entry.name,
+		domain: entry.domain,
+		categories: entry.categories,
+		how: howOf(auth),
+		url: mcp.url,
+		settings: (mcp.settings ?? []).map((setting) => ({
+			id: setting.id,
+			label: setting.label,
+			help: setting.help ?? null,
+			placeholder: setting.placeholder ?? null,
+			default: setting.default ?? null,
+			choices: setting.choices ?? [],
+		})),
+		header: keyed?.header ?? null,
+		permissions:
+			auth.map((each) => each.permissions).find((words) => words !== undefined && words !== "") ??
+			null,
+	}
+}
+
+const noCatalogue = (status: number) => status === 404 || status === 405 || status === 501
+
+type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
+
+const shown = (body: unknown) =>
+	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, max-age=60" } })
+
+export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) => {
+	const pages = new Map<string, { readonly at: number; readonly list: CatalogList }>()
+	const entries = new Map<string, { readonly at: number; readonly detail: CatalogDetail | null }>()
+
+	const unread = new Answered({
+		status: 502,
+		message: "The agent service couldn't be read just now: try again.",
+	})
+
+	const signedIn = Effect.gen(function* () {
+		const request = yield* HttpServerRequest
+		const email = yield* Effect.mapError(
+			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+			() => new Answered({ status: 401, message: "Signed out" }),
+		)
+		const at = yield* Clock.currentTimeMillis
+		yield* askBoard(() => board.bots.admit(email, null, "screen", at))
+		return request
+	})
+
+	/** One entry, read once an hour; null when it is not a server Kira can connect or could not be read. */
+	const detail = (service: Checkfu, id: string) =>
+		Effect.gen(function* () {
+			const now = yield* Clock.currentTimeMillis
+			const kept = entries.get(id)
+			if (kept !== undefined && now - kept.at < CATALOG_KEPT_FOR) {
+				return kept.detail
+			}
+			const read = yield* service.catalogEntry(id).pipe(
+				Effect.map((entry) => ({ _tag: "Read" as const, entry })),
+				Effect.catch((failed) =>
+					Effect.succeed(
+						// one the service does not have is none; one it could not answer is tried again
+						failed.status === 404 ? { _tag: "Gone" as const } : { _tag: "Unread" as const },
+					),
+				),
+			)
+			if (read._tag === "Unread") {
+				return null
+			}
+			const made = read._tag === "Read" ? (detailOf(read.entry) ?? null) : null
+			entries.set(id, { at: now, detail: made })
+			return made
+		})
+
+	const rowOf = (summary: CatalogSummary, found: CatalogDetail | null): CatalogRow => ({
+		id: summary.id,
+		name: summary.name,
+		domain: summary.domain,
+		categories: summary.categories,
+		how: found === null ? null : found.how,
+	})
+
+	const list = (request: HttpServerRequest): Answer =>
+		Effect.gen(function* () {
+			const service = checkfu
+			if (service === undefined) {
+				return shown({ _tag: "Unavailable" } satisfies CatalogList)
+			}
+			const url = new URL(request.url, "http://kira")
+			const query = url.searchParams.get("query") ?? ""
+			const page = url.searchParams.get("page")
+			if (!Schema.is(QUERY)(query) || (page !== null && !Schema.is(PAGE)(page))) {
+				return yield* Effect.fail(
+					new Answered({ status: 400, message: "That search can't be read." }),
+				)
+			}
+			const now = yield* Clock.currentTimeMillis
+			const key = `${query}\u0000${page ?? ""}`
+			const kept = pages.get(key)
+			if (kept !== undefined && now - kept.at < CATALOG_KEPT_FOR) {
+				return shown(kept.list)
+			}
+			const read = yield* service
+				.catalogEntries({ query, ...(page === null ? {} : { page }) })
+				.pipe(
+					Effect.catch((failed) =>
+						noCatalogue(failed.status) ? Effect.succeed(undefined) : Effect.fail(unread),
+					),
+				)
+			if (read === undefined) {
+				// said at once, and kept as long as an answer is: the list is not asked for again each keystroke
+				const none: CatalogList = { _tag: "Unavailable" }
+				pages.set(key, { at: now, list: none })
+				return shown(none)
+			}
+			const found = yield* Effect.forEach(
+				read.data.filter((each) => each.kinds.includes("mcp")),
+				(summary) => Effect.map(detail(service, summary.id), (one) => rowOf(summary, one)),
+				{ concurrency: READ_AT_ONCE },
+			)
+			const listed: CatalogList = { _tag: "Listed", rows: found, next: read.next_page }
+			// a page with an app whose entry could not be read is not kept, so it is read again
+			if (found.every((row) => row.how !== null)) {
+				pages.set(key, { at: now, list: listed })
+			}
+			return shown(listed)
+		})
+
+	const one = (id: string): Answer =>
+		Effect.gen(function* () {
+			if (checkfu === undefined) {
+				return yield* Effect.fail(
+					new Answered({ status: 409, message: "This workspace has no agent service." }),
+				)
+			}
+			const found = yield* detail(checkfu, id)
+			return found === null
+				? yield* Effect.fail(
+						new Answered({
+							status: 404,
+							message: "That app can't be read or can't be connected from here.",
+						}),
+					)
+				: shown(found)
+		})
+
+	const route = (path: string, method: string): Answer | undefined => {
+		if (method !== "GET") {
+			return undefined
+		}
+		if (path === CATALOG_PATH) {
+			return Effect.flatMap(signedIn, list)
+		}
+		if (path.startsWith(`${CATALOG_PATH}/`)) {
+			let id = ""
+			try {
+				id = decodeURIComponent(path.slice(CATALOG_PATH.length + 1))
+			} catch {
+				return undefined
+			}
+			return Schema.is(ENTRY)(id) ? Effect.flatMap(signedIn, () => one(id)) : undefined
+		}
+		return undefined
+	}
+
+	/** Answers a catalogue route, or None when the path is not one. */
+	return (path: string, method: string) =>
+		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
+			answer.pipe(
+				Effect.catchTag("Answered", (refused) =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+					),
+				),
+				answeringFault(
+					"catalog: reading the catalogue failed",
+					"Kira couldn't read the catalogue.",
+				),
+			),
+		)
+}

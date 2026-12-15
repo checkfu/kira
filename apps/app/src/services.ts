@@ -8,6 +8,7 @@ import { BotAsksOf } from "./bots/Asks.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
+import { CatalogEntryOf, CatalogOf } from "./bots/ConnectApp.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
 import {
 	RemoveRepoAccess,
@@ -57,6 +58,9 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		BrowserLink.layer,
 		// a project's cloud environment, saved through the server
 		SaveCloud.layer,
+		// the apps a bot can be connected to: the agent service's own list, read through the server
+		CatalogOf.layer,
+		CatalogEntryOf.layer,
 		// a project's repository access and secrets: each value goes to the agent service's vault, kept nowhere else
 		RepoAccessOf.layer,
 		SecretsOf.layer,
