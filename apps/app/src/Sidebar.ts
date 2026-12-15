@@ -5,7 +5,7 @@ import type { Html } from "effect/ui/html"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
-import { color, density } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { shellTones } from "./ui/uicontext/components/appShell.stylex.ts"
 
 /**
@@ -61,6 +61,8 @@ export const sidebar = stylex.create({
 	},
 	/** the row of the page that is open */
 	current: { backgroundColor: shellTones.navCurrent, color: color.fg },
+	/** a row with something new in it: bold, as a channel with new messages is */
+	fresh: { color: color.fg, fontWeight: weight.semibold },
 	/** a row's icon: dim beside its words */
 	icon: { display: "grid", placeItems: "center", flexShrink: 0, color: color.muted },
 	/** a group of rows under the first, with its name above it */
@@ -100,6 +102,8 @@ export const sidebarLink = <M, R = never>(
 		readonly current: boolean
 		readonly icon: Parameters<typeof FrameIcon>[1]
 		readonly label: string
+		/** something new is in it: the row is bold */
+		readonly fresh?: boolean
 	},
 	...after: ReadonlyArray<View.Input<M, R>>
 ) =>
@@ -107,7 +111,7 @@ export const sidebarLink = <M, R = never>(
 		.attrs({
 			href: to.href,
 			"aria-current": to.current ? "page" : undefined,
-			...sx(sidebar.link, to.current && sidebar.current),
+			...sx(sidebar.link, to.current && sidebar.current, to.fresh === true && sidebar.fresh),
 		})
 		.children(sidebarIcon(h, to.icon), to.label, ...after)
 
