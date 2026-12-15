@@ -17,6 +17,7 @@ import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { INBOX_SETUP } from "./InboxPage.ts"
 import { INBOX_KEYMAP, toolsOf } from "./ui/uicontext/components/Inbox.core.ts"
+import { boardKeymap } from "./ui/uicontext/components/RecordBoard.core.ts"
 import { collectionKeymap, gridKeymap, KeymapLegend } from "./ui/uicontext/components/RecordKeys.ts"
 import type { KeymapEntry } from "./ui/uicontext/components/RecordKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -136,6 +137,7 @@ const SHEETS = {
 	issues: () => [
 		...anywhere(),
 		{ heading: "In an issue list", entries: IN_A_LIST },
+		{ heading: "On an issue board", entries: ON_A_BOARD },
 		{ heading: "On an issue", entries: ON_AN_ISSUE },
 		{ heading: "In a description", entries: IN_A_DESCRIPTION },
 	],
@@ -157,6 +159,12 @@ export const IN_A_LIST: ReadonlyArray<KeymapEntry> = [
 	// the list's own keys, read from the table the list binds them from
 	...ISSUE_LIST_KEYS.map(({ key, does }) => ({ keys: [key], does })),
 ]
+
+/** What works on the issues drawn as a board, read from the table the board binds them from. */
+export const ON_A_BOARD: ReadonlyArray<KeymapEntry> = boardKeymap(
+	ISSUE_KEYS.map((shortcut) => ({ ...shortcut, label: FIELD_NAMES[shortcut.field] })),
+	"issue",
+)
 
 /** What works on an issue's page, read from the table the page binds them from. */
 export const ON_AN_ISSUE: ReadonlyArray<KeymapEntry> = ISSUE_PAGE_KEYS.map(({ key, does }) => ({

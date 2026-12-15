@@ -197,7 +197,7 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 export type RecordListMessage = typeof RecordListMessage.Type
 
 /** The record views' shared events. A list changes its own view only to clear its filter (`RequestedView`). */
-const NONE = ":none"
+export const NONE = ":none"
 
 /** How many rows from the end the reader is when the list asks the app for more. */
 const MORE_WITHIN = 40
@@ -288,7 +288,7 @@ const holds = (value: Value, choice: string) =>
  * the field holds nothing too, ticked, so the menu says what it has; for several rows at once none
  * is ticked.
  */
-const pickerItems = (property: Property, value: Value, bulk: number, noLabel: string): ReadonlyArray<ChoicePickerItem> => [
+export const pickerItems = (property: Property, value: Value, bulk: number, noLabel: string): ReadonlyArray<ChoicePickerItem> => [
 	...(!picksMany(property) && property.kind !== "rating" && property.empty !== undefined
 		? [{ value: NONE, label: property.empty ?? noLabel, checked: bulk <= 1 && isEmpty(value) }]
 		: []),
