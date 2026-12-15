@@ -1,5 +1,12 @@
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { FACES, faceIn, faceMark, faceOf, faceWords } from "../src/bots/Face.ts"
+import { botDoing, doingWords, faceState, stepOf } from "../src/bots/Doing.ts"
+import type { BotDoing } from "../src/bots/Doing.ts"
+import { BotFace, FACES, faceIn, faceMark, faceOf, faceWords } from "../src/bots/Face.ts"
+import { StageMessage } from "./world.ts"
 
 // A bot's face is the kit's persona: a shape in a color. It is kept in the bot's stored mark, and a
 // bot whose mark is not a face (one made when a mark was an emoji) gets one fixed by its id.
@@ -41,5 +48,79 @@ describe("a bot's face", () => {
 
 	it("is said in words for a picker", () => {
 		assert.strictEqual(faceWords({ shape: "blob", color: "orange" }), "Orange blob")
+	})
+})
+
+const MADE = { state: "ready", paused: false } as const
+const chat = (standing: "working" | "waiting" | "idle", updatedAt = 1000) => ({
+	run: "run_1",
+	failure: null,
+	standing,
+	updatedAt,
+})
+const MINUTE = 60_000
+
+describe("what a bot's face shows", () => {
+	it("is one state at a time: failed, needs you, working, paused, or resting", () => {
+		const shown = (
+			bot: Parameters<typeof botDoing>[0],
+			...chats: Parameters<typeof botDoing>[1]
+		): ReadonlyArray<string | null> => {
+			const doing = botDoing(bot, chats)
+			return [faceState(doing), doingWords(doing, 1000 + 3 * MINUTE)]
+		}
+		assert.deepStrictEqual(shown(MADE), ["idle", null])
+		assert.deepStrictEqual(shown(MADE, chat("idle")), ["idle", null])
+		assert.deepStrictEqual(shown(MADE, chat("working")), ["working", "Working for 3m"])
+		assert.deepStrictEqual(shown(MADE, chat("working"), chat("waiting")), ["waiting", "Needs you"])
+		assert.deepStrictEqual(shown({ ...MADE, paused: true }, chat("idle")), ["paused", "Paused"])
+		assert.deepStrictEqual(shown({ ...MADE, state: "failed" }, chat("working")), [
+			"blocked",
+			"Needs a look",
+		])
+	})
+
+	it("says the step it is on in the chat's words, and for how long once that is a minute", () => {
+		const turn = {
+			state: "running",
+			items: [
+				{
+					_tag: "Tools",
+					id: "t1",
+					calls: [
+						{ id: "c1", kind: "other", target: "", status: "running", label: "Called browser" },
+					],
+				},
+			],
+		} as const
+		const step = stepOf(turn, new Map([["c1", "browser"]]))
+		assert.strictEqual(step, "Using the browser")
+		const doing = { _tag: "Working", step, since: 1000 } as const
+		assert.strictEqual(doingWords(doing, 1000), "Using the browser")
+		assert.strictEqual(doingWords(doing, 1000 + 3 * MINUTE), "Using the browser for 3m")
+		assert.isNull(stepOf({ ...turn, state: "done" }, new Map()))
+	})
+
+	it("is marked still where motion is reduced, dimmed when paused", () => {
+		const drawn = (doing: BotDoing) =>
+			Html.component({ name: "AFace", model: Schema.Struct({}), message: StageMessage }).make({
+				init: () => ({}),
+				update: ($) => $.model,
+				view: (h) => BotFace(h, { bot: { id: "b", emoji: "drop-blue" }, doing, now: 1000 }),
+			})
+		Effect.runSync(
+			Effect.scoped(
+				Effect.gen(function* () {
+					const still = Locator.attr("data-still-mark", "")
+					const working = yield* HtmlScene.make(
+						drawn({ _tag: "Working", step: null, since: null }),
+						{},
+					)
+					working.expect(still).toExist().expect(Locator.attr("title", "Working")).toExist()
+					const paused = yield* HtmlScene.make(drawn({ _tag: "Paused" }), {})
+					paused.expect(still).toBeAbsent().expect(Locator.attr("data-state", "paused")).toExist()
+				}),
+			),
+		)
 	})
 })

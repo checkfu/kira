@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import {
 	PersonaAvatar,
@@ -8,7 +9,10 @@ import {
 	personaWords,
 } from "../ui/uicontext/components/Persona.ts"
 import type { Persona, PersonaState } from "../ui/uicontext/components/Persona.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
 import type { Style } from "../ui/uicontext/components/Sx.ts"
+import { doingWords, faceState } from "./Doing.ts"
+import type { BotDoing } from "./Doing.ts"
 
 // A bot's face: the kit's persona, a flat shape in one color with two eyes, so a list of bots is
 // told apart at a glance and each says what it is doing by how it moves. A bot keeps its face in
@@ -55,16 +59,31 @@ export interface BotFaceOptions {
 	readonly bot: Faced
 	/** 16, 20, 32, 44 or 96 pixels; 32 by default */
 	readonly size?: "xs" | "sm" | "md" | "lg" | "xl" | undefined
-	/** what the bot is doing; idle by default */
+	/** how the face moves, where only that is known; idle by default */
 	readonly state?: PersonaState | undefined
+	/** what the bot is doing: its motion or mark, and what hovering it says */
+	readonly doing?: BotDoing | undefined
+	/** the time, for how long it has been at it */
+	readonly now?: number | null | undefined
 	readonly style?: Style | undefined
 }
 
+const styles = stylex.create({
+	hover: { display: "inline-flex", flexShrink: 0 },
+})
+
 /** A bot's face beside its name: hidden from a screen reader, which has the name. */
-export const BotFace = <M>(h: Html.H<M>, options: BotFaceOptions) =>
-	PersonaAvatar(h, {
+export const BotFace = <M>(h: Html.H<M>, options: BotFaceOptions) => {
+	const { doing } = options
+	const words = doing === undefined ? null : doingWords(doing, options.now ?? null)
+	const face = PersonaAvatar(h, {
 		persona: faceOf(options.bot),
 		size: options.size,
-		state: options.state,
+		state: doing === undefined ? options.state : faceState(doing),
 		style: options.style,
 	})
+	// the name beside it, and what its row says, are what a screen reader reads
+	return words === null
+		? face
+		: h.span.attrs({ title: words, "aria-hidden": "true", ...sx(styles.hover) }).children(face)
+}
