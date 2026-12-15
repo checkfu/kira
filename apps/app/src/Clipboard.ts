@@ -12,14 +12,22 @@ export class CopyText extends Command.Service<CopyText>()("kira/CopyText", {
 		title: Schema.String,
 		/** the text is a path on this site: its whole address is what's copied */
 		here: Schema.optional(Schema.Boolean),
+		/** the page now, at this #hash: its whole address, then, is what's copied (the text is not used) */
+		atHash: Schema.optional(Schema.String),
 	},
 	success: CopySettled,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.succeed(({ text, title, here }) =>
+		Effect.succeed(({ text, title, here, atHash }) =>
 			Effect.tryPromise({
 				try: () =>
-					navigator.clipboard.writeText(here === true ? `${location.origin}${text}` : text),
+					navigator.clipboard.writeText(
+						atHash !== undefined
+							? `${location.origin}${location.pathname}${location.search}${atHash}`
+							: here === true
+								? `${location.origin}${text}`
+								: text,
+					),
 				catch: () => "clipboard refused" as const,
 			}).pipe(
 				Effect.match({

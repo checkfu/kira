@@ -11,8 +11,10 @@ import { messageView, namedIn } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Queue, Schema, Stream } from "effect"
-import { Command, Mount, Router, Subscription, UiSchema } from "effect/ui"
-import { AppRoute } from "./routes.ts"
+import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
+import { CopyText } from "./Clipboard.ts"
+import { AppRoute, atMessage, messageLinkPath } from "./routes.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { mentionablesOf, storedMentions, typedMentions } from "./Mentions.ts"
@@ -489,7 +491,7 @@ const boxWords = (replying: boolean, to: string | undefined, homeType: HomeType)
 const archivedWhat = (props: { readonly homeType: HomeType; readonly to?: string | undefined }) =>
 	props.homeType === "channel" && props.to !== undefined ? "conversation" : props.homeType
 
-export const ThreadPanel = Html.component({
+const ThreadPanelShown = Html.component({
 	name: "ThreadPanel",
 	// the shell's clock: this screen says how long ago things were
 	reads: { now: nowSource },
@@ -783,6 +785,26 @@ export const ThreadPanel = Html.component({
 								AppRoute.Channel({ params: { id: $.props.home }, search: {} }),
 							).pipe(Command.as(ThreadMessage.Reread())),
 						),
+			PickedCopyLink: ({ id }) =>
+				$.evolve({}).run(
+					$.props.homeType === "channel"
+						? CopyText.make({
+								text: messageLinkPath("channel", $.props.home, id, ""),
+								here: true,
+								title: "Copied the link to the message",
+							})
+						: // elsewhere the page it is read on, at its anchor
+							CopyText.make({
+								text: "",
+								atHash: atMessage(id),
+								title: "Copied the link to the message",
+							}),
+				),
+			CopySettled: ({ title, copied }) =>
+				$.set($.model).send(
+					ToastProvider,
+					showToast({ id: "copy:message", title, variant: copied ? "success" : "danger" }),
+				),
 			PickedStartSession: ({ id }) =>
 				$.evolve({}).run(
 					Router.push(AppRoute, AppRoute.CodeFromMessage({ params: { message: id } })).pipe(
@@ -1368,6 +1390,9 @@ export const ThreadPanel = Html.component({
 						.children(heading, finding, ...stream, ...dock, viewer)
 	},
 })
+
+/** The thread, with the clipboard Copy link uses. */
+export const ThreadPanel = ThreadPanelShown.pipe(Component.provide(CopyText.layer))
 
 /** The element id of the line over what is new to the reader in a channel. */
 const UNREAD_LINE = "unread-line"
