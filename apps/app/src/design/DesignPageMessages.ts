@@ -89,6 +89,8 @@ export const pageMessages = {
 	PutToolAway: {},
 	/** the view moved while others are here: they are told */
 	ViewMoved: {},
+	/** a page whoever is followed had gone to has been read here */
+	LeaderPageRead: {},
 	/** a few words at the pointer: begun, typed, and done with, by a key, by leaving them, or in time */
 	PressedSay: {},
 	SaidWords: { words: Schema.String },

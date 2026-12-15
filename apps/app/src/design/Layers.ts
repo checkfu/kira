@@ -15,7 +15,7 @@ import type { Layer, Where } from "./Stage.ts"
 // from the screen so each is read, and tested, on its own.
 
 /** A page or a layer: what has a place among others. */
-interface Placed {
+export interface Placed {
 	readonly id: string
 	readonly place: string
 }
@@ -26,6 +26,15 @@ type Home = { readonly page: string } | { readonly parent: string }
 /** Pages, or layers, in their order. */
 export const byPlace = (one: Placed, other: Placed) =>
 	one.place < other.place ? -1 : one.place > other.place ? 1 : one.id < other.id ? -1 : 1
+
+/** The page a design shows: the one asked for once it is read, and the first until then. */
+export const pageShown = <Page extends Placed>(
+	pages: ReadonlyArray<Page>,
+	asked: string | null,
+): Page | undefined => {
+	const sorted = [...pages].sort(byPlace)
+	return sorted.find((each) => each.id === asked) ?? sorted[0]
+}
 
 /** What a row calls its layer: its name, a nameless text's words, or its kind. */
 export const labelOf = (layer: Layer) =>
