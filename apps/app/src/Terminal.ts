@@ -17,11 +17,12 @@ export const KeptState = Schema.Struct({ read: Schema.Literals(["shown", "gone",
 export type KeptState = typeof KeptState.Type
 
 /**
- * A Code session's terminal, by the session's id: its line while it runs (`session`), or,
+ * A Code session's terminal, by the session's id: its line while it runs (`session`, with
+ * `terminal` for one it has besides its agent's), or,
  * once it is over, what Kira kept of what it showed (`kept`), which nobody types into.
  */
 export const TerminalView = Html.customElement({
 	tag: TERMINAL_TAG,
-	properties: { session: Schema.String, kept: Schema.String },
+	properties: { session: Schema.String, terminal: Schema.String, kept: Schema.String },
 	events: { line: LineState, kept: KeptState },
 })

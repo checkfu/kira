@@ -7,7 +7,7 @@ import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import { callStates, CodeFeedLine, pathIn, PLAN_TOOL } from "@kira/board/CodeFeed"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import type { Approval } from "@kira/board/Approvals"
-import { FilePatch, SessionWork } from "@kira/board/MachineWords"
+import { FilePatch, MachineTool, SessionWork } from "@kira/board/MachineWords"
 import { SecureRandom } from "effect/crypto"
 import { WhileRunning } from "./EnterKept.ts"
 import { CodeStarted, titleOf } from "./Code.ts"
@@ -276,6 +276,62 @@ export class SayOnMachine extends Command.Service<SayOnMachine>()("kira/SayOnMac
 	)
 }
 
+/**
+ * Open another terminal in a session on your machine: your shell where it works (`tool` null), or
+ * another agent there. Its machine starts it.
+ */
+export class OpenTerminal extends Command.Service<OpenTerminal>()("kira/OpenTerminal", {
+	args: { session: Schema.String, tool: Schema.NullOr(MachineTool) },
+	/** the new terminal's id */
+	success: Schema.String,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: () => [CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const http = yield* HttpClient.HttpClient
+			const random = yield* SecureRandom.SecureRandom
+			return ({ session, tool }) =>
+				Effect.gen(function* () {
+					const id = `term_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					yield* call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${session}/terminals`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ id, tool }),
+						),
+						Schema.Unknown,
+					)
+					return id
+				})
+		}),
+	)
+}
+
+/** Close one of them: what runs in it is stopped on its machine. */
+export class CloseTerminal extends Command.Service<CloseTerminal>()("kira/CloseTerminal", {
+	args: { session: Schema.String, terminal: Schema.String },
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: () => [CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ session, terminal }) =>
+					Effect.asVoid(
+						call(
+							http,
+							HttpClientRequest.delete(`/api/code/sessions/${session}/terminals/${terminal}`),
+							Schema.Unknown,
+						),
+					),
+		),
+	)
+}
+
 /** End a session's run on the host, for good. */
 export class EndCode extends Command.Service<EndCode>()("kira/EndCode", {
 	args: { id: Schema.String },
@@ -407,9 +463,16 @@ export class ReadPatch extends Command.Service<ReadPatch>()("kira/ReadPatch", {
 export const END_WORDS =
 	"Its agent stops for good, and its workspace on the agent service is thrown away with anything not pushed. What it said stays here to read. This can't be undone."
 
+/**
+ * What ending or archiving a session does on its machine, with how many terminals close: its
+ * agent's and the `others`.
+ */
+export const closesWords = (machine: string, up: boolean, others: number): string =>
+	`Its agent stops and ${others === 0 ? "its terminal closes" : `all ${others + 1} of its terminals close`} on ${machine}${up ? "" : ", once that machine is back"}.`
+
 /** What ending a session on a person's own machine costs, said before it is done. */
-export const endOnMachineWords = (machine: string, up: boolean): string =>
-	`Its agent stops and its terminal closes on ${machine}${up ? "" : ", once that machine is back"}. If it changed anything, its worktree and its branch are kept there. This can't be undone.`
+export const endOnMachineWords = (machine: string, up: boolean, others = 0): string =>
+	`${closesWords(machine, up, others)} If it changed anything, its worktree and its branch are kept there. This can't be undone.`
 
 /** How long a machine that is connected is given to end a session before its page says it has not. */
 const ENDS_WITHIN = 60_000
@@ -517,6 +580,8 @@ export const CodeCommands = Layer.mergeAll(
 	SendComments.layer,
 	SayOnMachine.layer,
 	EndCode.layer,
+	OpenTerminal.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+	CloseTerminal.layer,
 	AnswerCodeAsk.layer,
 	ReadPatch.layer,
 	HostWork.layer,

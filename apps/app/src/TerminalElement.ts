@@ -12,8 +12,8 @@ import { closed, fitsToPage, heard, keptToDraw, keysToSend, UNHEARD } from "./Te
  * Kira, draws what the terminal shows and, when the person may steer it,
  * sends what they type.
  *
- * The page never names a terminal: it asks for a session, and Kira says
- * whether it may type. Someone watching a session that is not their own
+ * The page never names a terminal on the machine: it asks for a session, or for one of its other
+ * terminals by its id in Kira (`terminal`), and Kira says whether it may type. Someone watching a session that is not their own
  * sees it at the size its owner has it, and their keys go nowhere.
  *
  * It tells its page how the line stands with a `line` event:
@@ -56,6 +56,7 @@ const themeOf = (element: HTMLElement) => {
 const define = () => {
 	class KiraTerminal extends HTMLElement {
 		#session = ""
+		#other = ""
 		#kept = ""
 		/** Stops the reading of what was kept that is under way, when another begins or the element leaves. */
 		#reading: AbortController | undefined
@@ -76,6 +77,20 @@ const define = () => {
 				return
 			}
 			this.#session = id
+			if (this.isConnected) {
+				this.#dial()
+			}
+		}
+
+		/** One of the session's other terminals, by its id in Kira; empty for its agent's. */
+		get terminal() {
+			return this.#other
+		}
+		set terminal(id: string) {
+			if (id === this.#other) {
+				return
+			}
+			this.#other = id
 			if (this.isConnected) {
 				this.#dial()
 			}
@@ -256,7 +271,7 @@ const define = () => {
 			this.#tell(UNHEARD)
 			const scheme = location.protocol === "https:" ? "wss:" : "ws:"
 			const socket = new WebSocket(
-				`${scheme}//${location.host}/api/code/sessions/${encodeURIComponent(this.#session)}/terminal`,
+				`${scheme}//${location.host}/api/code/sessions/${encodeURIComponent(this.#session)}/terminal${this.#other === "" ? "" : `?terminal=${encodeURIComponent(this.#other)}`}`,
 			)
 			socket.binaryType = "arraybuffer"
 			this.#socket = socket
