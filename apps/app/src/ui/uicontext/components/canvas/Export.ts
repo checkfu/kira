@@ -2,13 +2,14 @@ import { defaultInk, defaultSticky, inDark, inkOn, isLight, parseHex, SHEET, toC
 import { type Box, mainCluster, union } from "./Geometry.ts"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
+import { arrowLabel } from "./ArrowLabel.ts"
 import { boundsOf, connectorRoute, indexScene, isConnector, isHidden, type Paint, type SceneIndex, type Shape } from "./Scene.ts"
 import { headedLine } from "./Heads.ts"
 import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
 import { textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
-import { BOARD_FRAME, dashArray, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
+import { BOARD_FRAME, dashArray, inkOutline, inkSize, loopHatch, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
 
 // A scene as an SVG file: the shapes the canvas draws, written out as text, so an export looks like
 // the canvas. A board's hand-drawn or clean paths, or a design's frames and boxes with their stacked
@@ -159,12 +160,11 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			.map((h) => `<path d="${h.d}" fill="${h.filled ? color : "none"}" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"/>`).join("")
 		const text = s.text ?? ""
 		const size = s.font?.size ?? 16
-		const label = text === "" ? "" : (() => {
-			const box = labelBox(text, size)
-			const ground = o.dark === true ? SHEET.dark : o.background ?? SHEET.light
-			return `<rect x="${n(path.mid.x - box.w / 2)}" y="${n(path.mid.y - box.h / 2)}" width="${n(box.w)}" height="${n(box.h)}" rx="4" fill="${ground}"/>${
-				textBlock(box.lines, path.mid.x, path.mid.y - box.h / 2 + 3, size, size * 1.25, "middle", color, familyOf(s, o.sketch), 400)}`
-		})()
+		const words = text === "" ? null : arrowLabel(s, { a, b, via }, path.mid, text)
+		const label = words === null ? "" : textBlock(words.lines, path.mid.x, path.mid.y - (words.lines.length * words.leading) / 2, size, words.leading, "middle", color, familyOf(s, o.sketch), 400)
+		// the line is left out where its words are
+		const cut = words === null ? null : `cut-${ctx.clips++}`
+		if (cut !== null && words !== null) ctx.defs.push(`<clipPath id="${cut}"><path d="${words.rest}"/></clipPath>`)
 		// a line that goes all the way round is filled inside, as on the canvas
 		const inside = !isLoop(s) || fill === null ? "" : (() => {
 			const hatch = loopHatch(s, o.sketch, s.roughness ?? 1)
@@ -172,7 +172,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			const clip = `wb-clip-${ctx.clips++}`
 			return `<clipPath id="${clip}"><path d="${path.d}"/></clipPath><g clip-path="url(#${clip})"><path d="${hatch}" transform="translate(${n(s.x)} ${n(s.y)})" fill="none" stroke="${fill}" stroke-width="${n(Math.max(1, Math.min(2, width / 2 + 0.5)))}" stroke-linecap="round"/></g>`
 		})()
-		return `<g${opacity}>${inside}<path d="${o.sketch ? sketchRoute(s.id, drawn.a, drawn.b, drawn.route, s.roughness ?? 1, drawn.via) : routePath(drawn.a, drawn.b, drawn.route, drawn.via).d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${heads}${label}</g>`
+		return `<g${opacity}>${inside}<path d="${o.sketch ? sketchRoute(s.id, drawn.a, drawn.b, drawn.route, s.roughness ?? 1, drawn.via) : routePath(drawn.a, drawn.b, drawn.route, drawn.via).d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}${cut === null ? "" : ` clip-path="url(#${cut})"`}/>${heads}${label}</g>`
 	}
 	if (o.look === "design" && isBox(s)) return designBox(index, s, o, ctx, kids)
 	switch (s.kind) {
