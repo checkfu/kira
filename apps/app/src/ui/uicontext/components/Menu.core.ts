@@ -192,6 +192,16 @@ export const eventOf = (
 	return undefined
 }
 
+/** Whether the kit's `value` is the radio option its group already has. */
+const isChosen = (entries: ReadonlyArray<MenuEntry>, value: string): boolean =>
+	entries.some((entry) =>
+		entry._tag === "Submenu"
+			? isChosen(entry.entries, value)
+			: entry._tag === "Radio" &&
+				entry.value !== null &&
+				radioValue(entry.group, entry.value) === value,
+	)
+
 /** Text as a search compares it: lower case, without accents, spaces or punctuation. */
 const searchable = (text: string) =>
 	text
@@ -282,14 +292,18 @@ export const MenuLogic = MenuDefinition.logic({
 				$.model.submenu === value ? $.evolve({ submenu: null }) : $.model,
 			PickedMenuItem: ({ value, checked }) => {
 				const event = eventOf($.props.entries, value, checked)
+				const closed = { open: false, submenu: null, query: "" }
 				if (event === undefined) {
-					return $.model
+					// the option it already has: nothing to ask for, but a picker's menu is done all the same
+					return $.props.closeOnPick === true && isChosen($.props.entries, value)
+						? $.evolve(closed)
+						: $.model
 				}
 				// an action closes every menu; a checkbox or a radio item leaves them open to pick again
 				return event._tag === "RequestedPick" ||
 					$.model.query !== "" ||
 					(event._tag === "RequestedPickRadio" && $.props.closeOnPick === true)
-					? $.evolve({ open: false, submenu: null, query: "" }).emit(event)
+					? $.evolve(closed).emit(event)
 					: $.emit(event)
 			},
 			TypedMenuQuery: ({ query }) =>
