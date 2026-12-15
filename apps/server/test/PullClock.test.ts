@@ -81,7 +81,7 @@ const setUp = () => {
 				Effect.suspend(() => {
 					asked.push({ run, text, name, mode })
 					const failed = fails.shift()
-					return failed === undefined ? Effect.succeed("taken" as const) : Effect.fail(failed)
+					return failed === undefined ? Effect.succeed("asked" as const) : Effect.fail(failed)
 				}),
 		},
 		Effect.void,

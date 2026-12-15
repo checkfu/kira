@@ -4,7 +4,8 @@ import type { CodeSession } from "./CodeSessions.ts"
 import { UNSURE_AFTER } from "./CodeWaiting.ts"
 import { reviewBotsOf } from "./Projects.ts"
 import type { Project } from "./Projects.ts"
-import { Checks, onGitHub } from "./PullRequests.ts"
+import { onGitHub } from "./PullRequests.ts"
+import type { Checks } from "./PullRequests.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -215,6 +216,31 @@ export const pullMessage = (
 
 const nameFor = (id: string): string => `kira-review-${id.replaceAll(/[^A-Za-z0-9]+/gu, "-")}`
 
+/** Whether Kira sends this one by itself: an approval asks for nothing, and waits on the page. */
+const wakes = (
+	row: Pick<Row, "writer" | "author" | "verdict">,
+	bots: ReadonlyArray<string>,
+): boolean =>
+	row.verdict !== "approved" &&
+	(row.writer === "member" ||
+		(row.writer === "bot" && bots.some((each) => each.toLowerCase() === row.author.toLowerCase())))
+
+/** As many of these as one message holds, oldest first. */
+const fitting = (
+	about: { readonly number: number; readonly session: string },
+	from: ReadonlyArray<Row>,
+	failing: Failing | null,
+): ReadonlyArray<Row> => {
+	const taken: Array<Row> = []
+	for (const row of from) {
+		if (pullMessage(about, [...taken, row], failing).length > PULL_MESSAGE_MOST) {
+			break
+		}
+		taken.push(row)
+	}
+	return taken
+}
+
 export const makePullComments = (
 	sql: Sql,
 	board: {
@@ -258,15 +284,6 @@ export const makePullComments = (
 			? undefined
 			: { session, run, bots: reviewBotsOf(project.review_bots) }
 	}
-	/** Whether Kira sends this one by itself: an approval asks for nothing, and waits on the page. */
-	const wakes = (
-		row: Pick<Row, "writer" | "author" | "verdict">,
-		bots: ReadonlyArray<string>,
-	): boolean =>
-		row.verdict !== "approved" &&
-		(row.writer === "member" ||
-			(row.writer === "bot" &&
-				bots.some((each) => each.toLowerCase() === row.author.toLowerCase())))
 	const spent = (session: string, at: number): boolean =>
 		(rows(
 			sql,
@@ -303,21 +320,6 @@ export const makePullComments = (
 		any(sql, "SELECT 1 FROM code_change_tells WHERE change = ? AND sha = ?", change, sha)
 	const unsent = (change: string): ReadonlyArray<Row> =>
 		rows(sql, Row, `${SELECT} WHERE c.change = ? AND c.sent_at IS NULL ORDER BY c.at, c.id`, change)
-	/** As many of these as one message holds, oldest first. */
-	const fitting = (
-		about: { readonly number: number; readonly session: string },
-		from: ReadonlyArray<Row>,
-		failing: Failing | null,
-	): ReadonlyArray<Row> => {
-		const taken: Array<Row> = []
-		for (const row of from) {
-			if (pullMessage(about, [...taken, row], failing).length > PULL_MESSAGE_MOST) {
-				break
-			}
-			taken.push(row)
-		}
-		return taken
-	}
 	const claimed = (batch: string, taken: ReadonlyArray<Row>) => {
 		for (const { id } of taken) {
 			sql.run("UPDATE code_change_comments SET batch = ? WHERE id = ?", batch, id)

@@ -95,7 +95,7 @@ const CloudFieldText = Schema.String.check(
 /** What a project does when a review asks for changes or checks fail; null is to ask its session's owner. */
 export const ReviewTells = Schema.Literals(["agent"])
 
-const BOT_NAME = "[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?"
+const BOT_NAME = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?`
 /** The bots a project listens to: their names at the code host, a space between each, none twice. */
 export const ReviewBots = Schema.String.check(
 	Schema.isPattern(new RegExp(`^${BOT_NAME}( ${BOT_NAME}){0,9}$`, "u")),
