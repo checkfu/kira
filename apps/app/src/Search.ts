@@ -1,4 +1,4 @@
-import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
+import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -50,7 +50,8 @@ import { channelName, directName } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
 import { saidIn } from "./Mentions.ts"
 import { projectRing } from "./Project.ts"
-import { AppRoute, placeRoute } from "./routes.ts"
+import { AppRoute, atMessage, placeRoute } from "./routes.ts"
+import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import type { PlaceRoute } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -82,8 +83,8 @@ const ASKS = "Search everything…"
 /** One line of the palette: where it opens, and what it shows. */
 interface Hit {
 	readonly id: string
-	/** the record's own page; a message's, where it was said */
-	readonly route: PlaceRoute
+	/** the record's own page; a message's, where it was said, at the message */
+	readonly href: string
 	/** An issue's key, which Enter opens when the words name it; empty for the rest. */
 	readonly key: string
 	/** What kind of thing it is, first on every row: an issue's status, a project's ring, an icon. */
@@ -350,6 +351,7 @@ const groupsOf = (
 						// found by its words, never by a title
 						rank: BY_WORDS,
 					},
+					message.id,
 				),
 			),
 		},
@@ -392,8 +394,13 @@ const byName = <A extends { readonly title: string; readonly archived: boolean }
 }
 
 /** A hit where its record opens; none for a record with no page of its own. */
-const placed = (route: PlaceRoute | undefined, hit: Omit<Hit, "route">): ReadonlyArray<Hit> =>
-	route === undefined ? [] : [{ ...hit, route }]
+const placed = (
+	route: PlaceRoute | undefined,
+	hit: Omit<Hit, "href">,
+	/** a message: its page opens at it, as an inbox notice of it does */
+	at: string | null = null,
+): ReadonlyArray<Hit> =>
+	route === undefined ? [] : [{ ...hit, href: `${AppRoute.print(route)}${atMessage(at)}` }]
 
 const bestOf = (group: Group) => Math.min(...group.hits.map((hit) => hit.rank))
 
@@ -766,16 +773,17 @@ const SearchShown = Html.component({
 						? undefined
 						: issueKey(prefix, { number })
 				const hits = rows.flatMap((each) => ("hit" in each ? [each.hit] : []))
-				const route =
+				const href =
 					key === undefined
-						? row?.hit.route
-						: (hits.find((hit) => hit.key === key)?.route ??
-							AppRoute.IssueByKey({ params: { key } }))
-				if (route === undefined) {
+						? row?.hit.href
+						: (hits.find((hit) => hit.key === key)?.href ??
+							AppRoute.print(AppRoute.IssueByKey({ params: { key } })))
+				if (href === undefined) {
 					return $.model
 				}
+				// followed as its link is, #message and all
 				return $.evolve({ open: false, query: "", active: 0 }).run(
-					Router.push(AppRoute, route).pipe(Command.as(SearchMessage.Navigated())),
+					FollowLink.make({ href }).pipe(Command.as(SearchMessage.Navigated())),
 				)
 			},
 			Navigated: () => $.model,
@@ -877,7 +885,7 @@ const SearchShown = Html.component({
 				.children(
 					h.a
 						.attrs({
-							href: AppRoute.print(hit.route),
+							href: hit.href,
 							...option(index),
 							...sx(styles.result, index === active && styles.active),
 						})

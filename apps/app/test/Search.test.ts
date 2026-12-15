@@ -143,6 +143,38 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN on the stage: a comment found on an issue opened the issue at its top, not at the comment,
+	// though an inbox notice of the same comment lands on it.
+	it("opens a comment found on an issue at the comment, by its link and by Enter", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "i1", title: "Fix the login" }, person(BEA, 2), "k1")
+			board.messages.post(
+				{ id: "m1", homeType: "issue", home: "i1", body: "the rollout plan is here" },
+				person(BEA, 3),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const box = HtmlLocator.role("searchbox", { name: "Search" })
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "rollout plan")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page
+				.expect(option("the rollout plan is here"))
+				.toHaveAttribute("href", "/issue/KIR-1/fix-the-login#message-m1")
+			yield* page.submit(box)
+			yield* TestHost.settle
+			const router = yield* Effect.service(Router.Router)
+			assert.strictEqual(router.location().hash, "#message-m1")
+			assert.deepStrictEqual(
+				yield* Router.currentRoute(AppRoute),
+				AppRoute.Issue({ params: { key: "KIR-1", slug: "fix-the-login" } }),
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// A key names one issue: Enter opens it, never another whose words hold its number, and never a
 	// hit left from what was typed before the search caught up.
 	it("opens the issue a key names on Enter, not a later one whose title holds the number", async () => {
