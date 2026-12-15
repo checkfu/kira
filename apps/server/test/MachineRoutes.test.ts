@@ -259,6 +259,21 @@ describe("a connector built before the calls were declared", () => {
 				yield* send("POST", "/machine/told", { session: "s1", state: "working" }),
 				{ status: 200, text: '{"state":"working"}' },
 			)
+			// what it waits on goes with it, for its owner; one said beside the wrong standing is refused
+			const detail = { kind: "question", since: 8, message: "Which one?" }
+			const told = { session: "s1", state: "waiting", detail }
+			assert.strictEqual((yield* send("POST", "/machine/told", told)).status, 200)
+			const asks = board.code.get("s1")
+			assert.deepStrictEqual(asks?.doing, { kind: "question", since: 8, message: null })
+			assert.deepStrictEqual(
+				asks === undefined ? null : board.code.asksTo(asks, person(ADA, 9)).doing,
+				detail,
+			)
+			assert.strictEqual(
+				(yield* send("POST", "/machine/told", { ...told, state: "working" })).status,
+				400,
+			)
+			yield* send("POST", "/machine/told", { session: "s1", state: "working" })
 			assert.deepStrictEqual(read((yield* send("GET", "/machine/sessions")).text).sessions[0], {
 				id: "s1",
 				title: "Fix login",

@@ -2,6 +2,7 @@ import * as Context from "effect/Context"
 import * as Schema from "effect/Schema"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
 import {
+	ASKED_MOST,
 	FilePatch,
 	holdsSecret,
 	MachineTool,
@@ -11,6 +12,7 @@ import {
 	SessionState,
 	SessionWork,
 	SHOWN_MOST,
+	StandingDetail,
 	StartFailed,
 	TerminalAddress,
 } from "@kira/board/MachineWords"
@@ -26,6 +28,7 @@ import {
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
 export {
+	ASKED_MOST,
 	FilePatch,
 	holdsSecret,
 	MachineTool,
@@ -35,6 +38,7 @@ export {
 	SessionState,
 	SessionWork,
 	SHOWN_MOST,
+	StandingDetail,
 	StartFailed,
 	TerminalAddress,
 }
@@ -140,6 +144,11 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 				session: Schema.String,
 				state: SessionState,
 				why: Schema.optional(StartFailed),
+				/**
+				 * What the standing alone does not say. A machine built before it says none, and a
+				 * Kira built before it leaves it unread.
+				 */
+				detail: Schema.optional(StandingDetail),
 			}),
 			success: Schema.Struct({ state: Schema.NullOr(SessionState) }),
 			error: MachineRefused,

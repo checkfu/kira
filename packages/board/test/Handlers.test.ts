@@ -375,6 +375,34 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect(
+		"what an agent on a person's machine asks is answered to that person, not to others or agents",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const ada = person("ada@example.com", 3)
+				board.people.invite("bob@example.com", ada)
+				board.people.join("bob@example.com", "Bob", person("bob@example.com", 3))
+				const BOB = { headers: { [ACTOR_HEADER]: "bob@example.com" } }
+				const machine = `machine_${"a".repeat(32)}`
+				board.machines.connect({ id: machine, name: "Studio" }, ada)
+				board.code.start({ id: "s1", title: "Fix", machine, harness: "codex" }, ada, "k1")
+				board.code.placed("s1", "t7", ada, "k2")
+				const asked = { kind: "permission", since: 4, message: "npm test" } as const
+				board.code.told("s1", "waiting", ada, 4, undefined, "host", asked)
+				const api = yield* clientOf(board)
+				const seen = (who: typeof ADA) =>
+					Effect.gen(function* () {
+						const { session } = yield* api.CodeGet({ id: "s1" }, who)
+						const list = yield* api.CodeList({ filter: { everyone: true }, take: 10 }, who)
+						return [session, ...list.entries].map((each) => each.doing?.message)
+					})
+				assert.deepStrictEqual(yield* seen(ADA), ["npm test", "npm test"])
+				assert.deepStrictEqual(yield* seen(BOB), [null, null])
+				assert.deepStrictEqual(yield* seen(CLAUDE), [null, null])
+			}),
+	)
+
 	it.effect("a person starts a coding session and sees only their own", () =>
 		Effect.gen(function* () {
 			const board = joined()

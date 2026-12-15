@@ -151,6 +151,14 @@ const columnsOf = (sql: Sql, table: string) =>
 		(column) => column.name,
 	)
 
+/**
+ * The columns a backup leaves out, of tables it holds. How an agent on a person's machine stands
+ * just now is a reading its machine sends again, and what it asks is for that person alone.
+ */
+export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyArray<string>>> = {
+	code_sessions: ["standing_detail"],
+}
+
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */
 const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("channels", "?1")})`
 /** What was said in them. */
@@ -194,6 +202,7 @@ export const backup = (sql: Sql, reader?: string): Backup =>
 						sql,
 						Row,
 						`SELECT ${columnsOf(sql, table)
+							.filter((column) => LEFT_OUT_COLUMNS[table]?.includes(column) !== true)
 							.map((column) => `"${column}"`)
 							.join(", ")} FROM ${table}${held === undefined ? "" : ` WHERE ${held}`}`,
 						...(held === undefined ? [] : [reader ?? ""]),
