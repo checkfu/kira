@@ -98,6 +98,12 @@ const threw = () => {
 const hostSaid = (status: number, message = '{"error":{"message":"no"}}') =>
 	new CheckfuError({ status, message })
 
+/** What a start tells the host, as much of it as a test keeps. */
+type Told<Key extends keyof Parameters<Checkfu["start"]>[0]> = Pick<
+	Parameters<Checkfu["start"]>[0],
+	Key
+>
+
 describe("starting a run", () => {
 	it.effect(
 		"runs a session that names no model on the host's first, and fails in words when it lists none",
@@ -136,13 +142,13 @@ describe("starting a run", () => {
 			Effect.gen(function* () {
 				const board = makeBoard(memory())
 				board.people.join(ADA, "Ada", ada)
-				const starts: Array<{ readonly plan?: boolean; readonly text: string }> = []
+				const starts: Array<Told<"plan" | "text">> = []
 				const host = (fails: boolean) => ({
 					models: () => Effect.succeed(["first"]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
 					end: () => Effect.void,
-					start: (options: { readonly plan?: boolean; readonly text: string }) => {
+					start: (options: Told<"plan" | "text">) => {
 						starts.push({ plan: options.plan, text: options.text })
 						return fails
 							? Effect.fail(new CheckfuError({ status: 500, message: "down" }))
@@ -184,13 +190,13 @@ describe("starting a run", () => {
 				board.people.join(ADA, "Ada", ada)
 				board.projects.create({ id: "p", title: "Launch", description: "Ship it." }, ada, "kp")
 				board.projects.edit("p", "repo", null, "https://github.com/acme/app", ada, "kr")
-				const starts: Array<{ readonly askOnly?: boolean; readonly text: string }> = []
+				const starts: Array<Told<"askOnly" | "text">> = []
 				const host = {
 					models: () => Effect.succeed(["first"]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
 					end: () => Effect.void,
-					start: (options: { readonly askOnly?: boolean; readonly text: string }) => {
+					start: (options: Told<"askOnly" | "text">) => {
 						starts.push({ askOnly: options.askOnly, text: options.text })
 						return Effect.succeed("cf_1")
 					},
@@ -217,13 +223,13 @@ describe("starting a run", () => {
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
 			board.people.join(ADA, "Ada", ada)
-			const starts: Array<{ readonly askOnly?: boolean; readonly plan?: boolean }> = []
+			const starts: Array<Told<"askOnly" | "plan">> = []
 			const host = (fails: boolean) => ({
 				models: () => Effect.succeed(["first"]),
 				environments: () => Effect.succeed([]),
 				vaults: () => Effect.succeed([]),
 				end: () => Effect.void,
-				start: (options: { readonly askOnly?: boolean; readonly plan?: boolean }) => {
+				start: (options: Told<"askOnly" | "plan">) => {
 					starts.push({ askOnly: options.askOnly, plan: options.plan })
 					return fails
 						? Effect.fail(new CheckfuError({ status: 500, message: "down" }))
