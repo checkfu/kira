@@ -2689,4 +2689,9 @@ CREATE TABLE connection_signins (
 ) STRICT;
 CREATE INDEX connection_signins_by_connection ON connection_signins (connection, person, started_at);
 `,
+	// how many bytes a file given to a session before it began is, when it is a picture its agent can be
+	// shown in the first message (CODE-32); null for any other file, and for those given before this
+	`
+ALTER TABLE code_start_files ADD COLUMN picture INTEGER;
+`,
 ]

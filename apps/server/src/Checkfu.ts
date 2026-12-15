@@ -50,7 +50,7 @@ import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
 import { CURRENT_HOST, lacksOf, OpenApi, releaseOf } from "./HostCan.ts"
 import type { HostRelease } from "./HostCan.ts"
-import { MESSAGE_MOST, openingOf, piecesOf } from "./HostMessages.ts"
+import { MESSAGE_MOST, openingOf, piecesOf, seenAtFirst } from "./HostMessages.ts"
 import { accountOf, LOST, lostSpan } from "./LostTurns.ts"
 import type { LostEvent } from "./LostTurns.ts"
 import { faultOf } from "./HostWhy.ts"
@@ -1325,6 +1325,26 @@ const userMessage = (
 	],
 })
 
+/** A message with pictures that are files on the host already, each named by its id. */
+const withStored = (message: ReturnType<typeof userMessage>, files: ReadonlyArray<string>) => ({
+	...message,
+	content: [
+		...message.content,
+		...files.map((file_id) => ({ type: "image", source: { type: "file", file_id } })),
+	],
+})
+
+/**
+ * Whether the host would not start a session for the pictures in its first message: its model takes
+ * none, it can't tell whether it does, or they are too big together. Nothing was made then, so it is
+ * asked again without them, under the same key: the files are in the session either way. A key
+ * already used for another request is that second start being sent again.
+ */
+const refusesPictures = (error: CheckfuError) =>
+	error.note !== undefined &&
+	(((error.status === 400 || error.status === 503) && /\bimages?\b/iu.test(error.message)) ||
+		(error.status === 409 && error.note.code === "idempotency_key_reused"))
+
 /**
  * Where the host is and the key to it, when this workspace was given both. Without them Code's
  * hosted sessions are refused in words and the rest of Kira runs as it does.
@@ -1913,8 +1933,18 @@ export const makeCheckfu = (
 			 * the repository mounted so that nothing can be pushed.
 			 */
 			readonly review?: true | undefined
-			/** Files already on the host, each placed in the session's uploads at its path. */
-			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }> | undefined
+			/**
+			 * Files already on the host, each placed in the session's uploads at its path. The pictures
+			 * among them (`picture`: the size in bytes) are in the first message too, where the model
+			 * takes pictures: its agent sees them without opening a file.
+			 */
+			readonly files?:
+				| ReadonlyArray<{
+						readonly file: string
+						readonly path: string
+						readonly picture?: number | null | undefined
+				  }>
+				| undefined
 			/** Plan first: it starts with the reading tools alone (`readOnlyTools`). */
 			readonly plan?: boolean | undefined
 			/** Its project turned the browser on: it runs as the make of agent that has one. */
@@ -1944,65 +1974,76 @@ export const makeCheckfu = (
 				const vaultIds = [
 					...new Set([...(options.vaults ?? []), ...(access === undefined ? [] : [access.vault])]),
 				]
-				const session = yield* json(
-					Created,
-					HttpClientRequest.post("/v1/sessions").pipe(
-						HttpClientRequest.setHeader("idempotency-key", options.attempt),
-						HttpClientRequest.bodyJsonUnsafe({
-							agent: {
-								type: "agent",
-								id: agent,
-								overrides: {
-									model: options.model,
-									...(options.effort === undefined ? {} : { effort: options.effort }),
-									...(options.review === true
-										? { tools: reviewTools }
-										: options.askOnly === true
-											? { tools: askOnlyTools }
-											: options.plan === true
-												? { tools: readOnlyTools }
-												: {}),
+				const opening = openingOf(options)
+				/** Makes it, its agent shown these of its files in the last of its first messages. */
+				const made = (seen: ReadonlyArray<string>) =>
+					json(
+						Created,
+						HttpClientRequest.post("/v1/sessions").pipe(
+							HttpClientRequest.setHeader("idempotency-key", options.attempt),
+							HttpClientRequest.bodyJsonUnsafe({
+								agent: {
+									type: "agent",
+									id: agent,
+									overrides: {
+										model: options.model,
+										...(options.effort === undefined ? {} : { effort: options.effort }),
+										...(options.review === true
+											? { tools: reviewTools }
+											: options.askOnly === true
+												? { tools: askOnlyTools }
+												: options.plan === true
+													? { tools: readOnlyTools }
+													: {}),
+									},
 								},
-							},
-							environment_id,
-							title: options.title,
-							metadata: { kira_session: options.kiraId },
-							...(options.spendLimit === undefined
-								? {}
-								: { model_spend_limit_micro_usd: options.spendLimit }),
-							...(options.repo === undefined && (options.files ?? []).length === 0
-								? {}
-								: {
-										resources: [
-											...(options.repo === undefined
-												? []
-												: [
-														{
-															type: "github_repository",
-															url: options.repo,
-															...(options.branch === undefined
-																? {}
-																: { checkout: { type: "branch", name: options.branch } }),
-															...(options.askOnly === true || options.review === true
-																? { access: "read_only" }
-																: {}),
-														},
-													]),
-											...(options.files ?? []).map(({ file, path }) => ({
-												type: "file",
-												file_id: file,
-												mount_path: path,
-											})),
-										],
-									}),
-							...(vaultIds.length === 0 ? {} : { vault_ids: vaultIds }),
-							...(access === undefined
-								? {}
-								: { machine_credentials: [{ credential_id: access.credential }] }),
-							initial_events: openingOf(options).map((text) => userMessage(text)),
-						}),
-					),
-				)
+								environment_id,
+								title: options.title,
+								metadata: { kira_session: options.kiraId },
+								...(options.spendLimit === undefined
+									? {}
+									: { model_spend_limit_micro_usd: options.spendLimit }),
+								...(options.repo === undefined && (options.files ?? []).length === 0
+									? {}
+									: {
+											resources: [
+												...(options.repo === undefined
+													? []
+													: [
+															{
+																type: "github_repository",
+																url: options.repo,
+																...(options.branch === undefined
+																	? {}
+																	: { checkout: { type: "branch", name: options.branch } }),
+																...(options.askOnly === true || options.review === true
+																	? { access: "read_only" }
+																	: {}),
+															},
+														]),
+												...(options.files ?? []).map(({ file, path }) => ({
+													type: "file",
+													file_id: file,
+													mount_path: path,
+												})),
+											],
+										}),
+								...(vaultIds.length === 0 ? {} : { vault_ids: vaultIds }),
+								...(access === undefined
+									? {}
+									: { machine_credentials: [{ credential_id: access.credential }] }),
+								initial_events: opening.map((text, at) =>
+									at === opening.length - 1
+										? withStored(userMessage(text), seen)
+										: userMessage(text),
+								),
+							}),
+						),
+					)
+				const seen = seenAtFirst(options.files ?? [], opening)
+				const session = yield* seen.length === 0
+					? made(seen)
+					: made(seen).pipe(Effect.catchIf(refusesPictures, () => made([])))
 				return session.id
 			}).pipe(Effect.withSpan("Checkfu.start", { attributes: { "kira.session": options.kiraId } }))
 

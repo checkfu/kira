@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { ABOUT_SESSION, withOneOpening } from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { MESSAGE_MOST, openingOf, piecesOf } from "../src/HostMessages.ts"
+import { MESSAGE_MOST, openingOf, piecesOf, seenAtFirst } from "../src/HostMessages.ts"
 
 // The host refuses a message over its length, the same each time: nothing longer is ever sent.
 
@@ -69,5 +69,27 @@ describe("a message too long for the host", () => {
 		])
 		assert.deepStrictEqual(asked(["One", "Two"]), ["One", "Two"])
 		assert.deepStrictEqual(asked([`${ABOUT_SESSION}all of it`]), [`${ABOUT_SESSION}all of it`])
+	})
+})
+
+describe("the pictures among a session's files", () => {
+	const MB = 1_000_000
+
+	it("are shown in the first message as they fit, the rest being files alone", () => {
+		const files = [
+			{ file: "notes", picture: null },
+			{ file: "shot", picture: 600_000 },
+			{ file: "poster", picture: 5 * MB },
+			{ file: "icon", picture: 2000 },
+			{ file: "second", picture: 600_000 },
+		]
+		assert.deepStrictEqual(seenAtFirst(files, ["Look"]), ["shot", "icon"])
+		// the words take of the same room, counted as they are sent
+		assert.deepStrictEqual(seenAtFirst(files, ["\n".repeat(400_000)]), ["icon"])
+	})
+
+	it("are eight at most", () => {
+		const files = Array.from({ length: 12 }, (_, at) => ({ file: `p${at}`, picture: 1000 }))
+		assert.strictEqual(seenAtFirst(files, ["Look"]).length, 8)
 	})
 })

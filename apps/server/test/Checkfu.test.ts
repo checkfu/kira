@@ -45,6 +45,8 @@ const host = (
 	credentials: ReadonlyArray<{ readonly id: string; readonly auth: unknown }>,
 	/** an older host: its document has no tools, and it refuses an agent made with any */
 	older = false,
+	/** what it answers a session asked for with pictures in its first message, when it won't start it */
+	blind?: { readonly status: number; readonly error: Record<string, string> },
 ) => {
 	const made: Array<string> = []
 	/** each agent the host made, as it was asked for */
@@ -62,7 +64,12 @@ const host = (
 					made.push(
 						request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
 					)
-					return answer({ id: "cf_1" })
+					return blind !== undefined && made.at(-1)?.includes('"type":"image"') === true
+						? HttpClientResponse.fromWeb(
+								request,
+								Response.json({ type: "error", error: blind.error }, { status: blind.status }),
+							)
+						: answer({ id: "cf_1" })
 				}
 				if (request.method === "POST" && path === "/v1/agents") {
 					const body =
@@ -119,6 +126,85 @@ const start = (
 				...more,
 			}),
 	)
+
+describe("a session started with pictures among its files", () => {
+	const files = [
+		{ file: "file_1", path: "a/notes.txt", picture: null },
+		{ file: "file_2", path: "b/shot.png", picture: 70_000 },
+	]
+	const asked = (body: string | undefined) =>
+		Schema.decodeSync(
+			Schema.fromJsonString(
+				Schema.Struct({
+					resources: Schema.Array(Schema.Struct({ file_id: Schema.String })),
+					initial_events: Schema.Array(Schema.Struct({ content: Schema.Array(Schema.Unknown) })),
+				}),
+			),
+		)(body ?? "")
+	const WORDS = { type: "text", text: "Build it" }
+
+	it.effect(
+		"shows its agent each of them beside what its person asked, as the files they are",
+		() =>
+			Effect.gen(function* () {
+				const { made, layer } = host([])
+				yield* start(undefined, layer, { files, about: "The project." })
+				const { resources, initial_events } = asked(made[0])
+				assert.deepStrictEqual(
+					resources.map(({ file_id }) => file_id),
+					["file_1", "file_2"],
+				)
+				assert.deepStrictEqual(initial_events.at(-1)?.content, [
+					WORDS,
+					{ type: "image", source: { type: "file", file_id: "file_2" } },
+				])
+				assert.strictEqual(initial_events[0]?.content.length, 1)
+			}),
+	)
+
+	it.effect("starts with them as files alone when its model takes no pictures", () =>
+		Effect.gen(function* () {
+			const no = [
+				{
+					status: 400,
+					error: {
+						type: "invalid_request_error",
+						message: 'The model "m" does not accept images. Choose a model with image input.',
+					},
+				},
+				// that start being sent again: it was made without them, under this key
+				{
+					status: 409,
+					error: {
+						type: "invalid_request_error",
+						code: "idempotency_key_reused",
+						message: "Idempotency-Key was already used for a different request.",
+					},
+				},
+			]
+			for (const blind of no) {
+				const { made, layer } = host([], false, blind)
+				assert.strictEqual(yield* start(undefined, layer, { files }), "cf_1")
+				assert.strictEqual(made.length, 2)
+				const { resources, initial_events } = asked(made[1])
+				assert.strictEqual(resources.length, 2)
+				assert.deepStrictEqual(initial_events.at(-1)?.content, [WORDS])
+			}
+		}),
+	)
+
+	it.effect("is refused once, and not asked for again, when it is not the pictures", () =>
+		Effect.gen(function* () {
+			const { made, layer } = host([], false, {
+				status: 400,
+				error: { type: "invalid_request_error", message: "No such environment." },
+			})
+			const failed = yield* Effect.flip(start(undefined, layer, { files }))
+			assert.strictEqual(failed.message, "No such environment.")
+			assert.strictEqual(made.length, 1)
+		}),
+	)
+})
 
 const prefix = (id: string, ...targets: ReadonlyArray<string>) => ({
 	id,
