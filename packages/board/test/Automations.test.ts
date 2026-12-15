@@ -1285,7 +1285,7 @@ describe("running on Checkfu", () => {
 		)
 	})
 
-	it("turns off one Checkfu cannot run, saying why", () => {
+	it("says as it is saved what would stop it being sent, and turns on once that is put right", () => {
 		const made = board()
 		made.automations.create({ id: "a2", title: "Other" }, ada(10), "a2")
 		const saved = made.automations.saveDraft(
@@ -1302,15 +1302,26 @@ describe("running on Checkfu", () => {
 			ada(11),
 			"d1",
 		)
+		assert.deepStrictEqual(saved.problems, [
+			{ step: "x", why: "It runs a2, which has not been turned on yet." },
+		])
+		assert.throws(() => made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on"), {
+			message: "Refused: Fix its problems before turning it on.",
+		})
+		// the one it runs is turned on once: the draft that waited for it has nothing wrong any more
+		const other = made.automations.saveDraft("a2", 0, morning, ada(13), "d2")
+		made.automations.turnOn("a2", 1, other.digest, {}, ada(14), "on-a2")
+		assert.strictEqual(made.automations.get("a1")?.problems, 0)
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(15), "on")
+		assert.isTrue(made.automations.work().send.every(({ translated }) => "graph" in translated))
+	})
+
+	it("turns off one Checkfu cannot run any more, saying why", () => {
+		const made = board()
+		const saved = made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
 		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
 		manual(made, "k1", 20)
-		const sending = made.automations.work().send[0]
-		assert.ok(sending !== undefined && "problems" in sending.translated)
-		made.automations.unsendable(
-			"a1",
-			"problems" in sending.translated ? sending.translated.problems : [],
-			21,
-		)
+		made.automations.unsendable("a1", [{ step: "x", why: "Its connection is gone." }], 21)
 		assert.strictEqual(made.automations.get("a1")?.on, false)
 		assert.strictEqual(made.automations.run("a1.1")?.endedHow, "stopped")
 		// the page says why it is off: what it told its person

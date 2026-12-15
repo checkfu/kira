@@ -548,6 +548,8 @@ export interface Checking {
 	readonly botOwner?: (bot: string) => string | undefined
 	/** Whether this automation stands, for a sub step. */
 	readonly automationStands: (id: string) => boolean
+	/** Whether another automation was ever turned on, for a step that runs it; absent, not asked. */
+	readonly turnedOnOnce?: (id: string) => boolean
 	/** The automation being checked: a sub step may not run itself. */
 	readonly self: string
 	/**
@@ -870,7 +872,31 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			}
 		}
 	}
-	return problems
+	return [...problems, ...unsendableOf(definition, checking, problems)]
+}
+
+/**
+ * What would stop this flow being sent to the agent service, for the steps nothing is said of yet:
+ * a person hears it as they save, not once they turn it on. A flow Kira runs itself is never sent.
+ */
+const unsendableOf = (
+	definition: Definition,
+	checking: Checking,
+	said: ReadonlyArray<Problem>,
+): ReadonlyArray<Problem> => {
+	if (definition.steps[definition.start] === undefined || localSafe(definition)) {
+		return []
+	}
+	const made = graphOf(
+		definition,
+		checking.turnedOnOnce ?? (() => true),
+		startingPolicies(definition),
+		checking.secretOf === undefined ? { dry: true } : { secretOf: checking.secretOf },
+	)
+	const steps = new Set(said.map(({ step }) => step))
+	return "graph" in made
+		? []
+		: made.problems.filter(({ step }) => step === null || !steps.has(step))
 }
 
 /**
@@ -2453,6 +2479,13 @@ export const makeAutomations = (
 		(definition: Definition, or: string): SecretOf =>
 		(name) =>
 			whose.secretOf(emailOf(whose.ownerOf(definition.bot) ?? or), name)
+	/**
+	 * Whether another automation has ever been turned on, which is all a step that runs it asks: Kira
+	 * starts that run itself, and it may be one Kira runs, or one whose copy was let go. Off, the
+	 * run's step says so.
+	 */
+	const turnedOnOnce = (other: string): boolean =>
+		any(sql, "SELECT 1 FROM automations WHERE id = ? AND live IS NOT NULL", other)
 	/** Why this definition can't be turned on, as the workspace stands now. */
 	const checked = (id: string, definition: Definition, person: string) =>
 		problemsOf(definition, {
@@ -2461,6 +2494,7 @@ export const makeAutomations = (
 			botOwner: whose.ownerOf,
 			automationStands: (other) =>
 				any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
+			turnedOnOnce,
 			self: id,
 			// a list is kept as JSON, starting as an empty one
 			fieldOf: (type, field, table) => {
@@ -2600,6 +2634,39 @@ export const makeAutomations = (
 			)
 		}
 		return mine
+	}
+	/**
+	 * The newest version of each automation whose steps hold these words is looked at again, and what
+	 * is wrong with it kept as it is now. With `person`, only of those that run as them.
+	 */
+	const checkAgain = (words: string, person?: string): void => {
+		for (const { id } of rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			`SELECT automations.id FROM automations
+			JOIN automation_versions AS version ON version.automation = automations.id
+				AND version.number = automations.latest
+			WHERE automations.archived = 0 AND instr(version.definition, ?) > 0`,
+			words,
+		)) {
+			const newest = version(id, existing(id).latest)
+			const runsAs = newest === undefined ? undefined : versionRunsAs(newest)
+			if (
+				newest === undefined ||
+				runsAs === undefined ||
+				(person !== undefined && runsAs !== emailOf(person))
+			) {
+				continue
+			}
+			const problems = checked(id, newest.definition, person ?? runsAs)
+			sql.run(
+				"UPDATE automation_versions SET problems = ? WHERE automation = ? AND number = ?",
+				JSON.stringify(problems),
+				id,
+				newest.number,
+			)
+			sql.run("UPDATE automations SET latest_problems = ? WHERE id = ?", problems.length, id)
+		}
 	}
 	const paused = (): boolean => settingOf(PAUSED_SETTING) === "1"
 	/** A label's id, from its id or its name, whatever its case; undefined for none standing. */
@@ -3633,6 +3700,20 @@ export const makeAutomations = (
 					if (Object.keys(picked).some((step) => !outward.has(step))) {
 						throw refusal("BadInput", "A policy names a step that doesn't reach outside.")
 					}
+					// a yes before a step is a step too: what was picked may be more than can be sent
+					const sent = localSafe(shown.definition)
+						? null
+						: graphOf(shown.definition, turnedOnOnce, picked, {
+								secretOf: secretsFor(shown.definition, ""),
+							})
+					if (sent !== null && "problems" in sent) {
+						throw refusal(
+							"NotAllowedHere",
+							sent.problems
+								.map(({ step, why }) => (step === null ? why : `${step}: ${why}`))
+								.join(" "),
+						)
+					}
 					sql.run(
 						`UPDATE automations SET live_digest = ?, turned_on_by = ?, policies = ?, error_limit = ?,
 							errors_in_row = 0, last_slot = MAX(COALESCE(last_slot, 0), ?) WHERE id = ?`,
@@ -3667,6 +3748,10 @@ export const makeAutomations = (
 						)
 					}
 					records.set("automation", id, "live", shown.number, actor, key)
+					if (automation.live === null) {
+						// a draft that runs this one waited for it to be turned on once
+						checkAgain(`"automation":${JSON.stringify(id)}`)
+					}
 					if (!automation.on) {
 						records.set("automation", id, "turned_on", true, actor, `${key}:on`)
 					}
@@ -4718,28 +4803,7 @@ export const makeAutomations = (
 		 * is added, and says what is missing once it is taken away.
 		 */
 		secretsMoved: (person: string): void => {
-			for (const { id } of rows(
-				sql,
-				Schema.Struct({ id: Schema.String }),
-				`SELECT automations.id FROM automations
-				JOIN automation_versions AS version ON version.automation = automations.id
-					AND version.number = automations.latest
-				WHERE automations.archived = 0 AND instr(version.definition, 'secrets.') > 0`,
-			)) {
-				const automation = existing(id)
-				const newest = version(id, automation.latest)
-				if (newest === undefined || versionRunsAs(newest) !== emailOf(person)) {
-					continue
-				}
-				const problems = checked(id, newest.definition, person)
-				sql.run(
-					"UPDATE automation_versions SET problems = ? WHERE automation = ? AND number = ?",
-					JSON.stringify(problems),
-					id,
-					newest.number,
-				)
-				sql.run("UPDATE automations SET latest_problems = ? WHERE id = ?", problems.length, id)
-			}
+			checkAgain("secrets.", person)
 		},
 
 		/** The policies the live version was turned on with. */
@@ -4853,10 +4917,6 @@ export const makeAutomations = (
 					AND automations.live_digest IS NOT NULL
 					AND automations.checkfu_digest IS NOT ${SENT}`,
 			)
-			// a step that runs another asks only that it was ever turned on: Kira starts that run itself,
-			// and it may be one Kira runs, or one whose copy was let go. Off, the run's step says so
-			const turnedOnOnce = (other: string) =>
-				any(sql, "SELECT 1 FROM automations WHERE id = ? AND live IS NOT NULL", other)
 			// a flow with no step that needs the agent service has no twin there: Kira runs it
 			const send = twins
 				.filter(({ definition }) => !localSafe(definition))

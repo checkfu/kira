@@ -35,7 +35,7 @@ describe("an automation as Checkfu's workflow", () => {
 				tell: { kind: "agent", prompt: "Say what is down: {{nodes.fetch.output}}", next: "pause" },
 				pause: { kind: "wait", seconds: 60, next: "ask" },
 				ask: { kind: "approve", message: "Page the on-call?", yes: "done", no: null },
-				done: { kind: "end", result: "{{nodes.tell.output}}" },
+				done: { kind: "end", result: "{{trigger.body.service}}" },
 			}),
 			none,
 		)
@@ -75,7 +75,7 @@ describe("an automation as Checkfu's workflow", () => {
 						message: "Page the on-call?",
 						then: { approved: "done", declined: null, timed_out: null },
 					},
-					done: { type: "end", result: "{{nodes.tell.output}}" },
+					done: { type: "end", result: "{{trigger.body.service}}" },
 				},
 			},
 		})
@@ -116,20 +116,30 @@ describe("an automation as Checkfu's workflow", () => {
 			},
 			then: { billing: "e", sign_in: null, other: null, unsure: null },
 		})
-		assert.deepStrictEqual(
-			graphOf(
-				definition({ d: { kind: "decide", question: "?", paths: { "Not sure": null, no: null } } }),
-				none,
-			),
-			{
-				problems: [
-					{
-						step: "d",
-						why: 'The answer "Not sure" must be lower-case letters, digits and _, starting with a letter.',
-					},
-				],
+	})
+
+	it("sends answers in a person's own words under names the service takes, each with its words", () => {
+		const decided = (paths: Readonly<Record<string, null>>) => {
+			const made = graphOf(definition({ d: { kind: "decide", question: "?", paths } }), none)
+			return "graph" in made ? made.graph.nodes["d"] : made.problems
+		}
+		// as the page writes a new one: SEEN, this was refused as it was turned on
+		assert.deepStrictEqual(decided({ Yes: null, No: null }), {
+			type: "decide",
+			input: "{{trigger.body}}",
+			question: { type: "yes_no", ask: "?" },
+			then: { yes: null, no: null, unsure: null },
+		})
+		assert.deepStrictEqual(decided({ "Not sure": null, unsure: null, "Ünter!": null, no: null }), {
+			type: "decide",
+			input: "{{trigger.body}}",
+			question: {
+				type: "choose",
+				ask: "?",
+				options: { not_sure: "Not sure", answer_2: "unsure", nter: "Ünter!", no: "no" },
 			},
-		)
+			then: { not_sure: null, answer_2: null, nter: null, no: null, unsure: null },
+		})
 	})
 
 	it("puts a loop's step inside it, and waits for another automation Kira runs as a step", () => {
