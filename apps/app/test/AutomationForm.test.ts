@@ -399,6 +399,52 @@ describe("filling in the form", () => {
 		])
 	})
 
+	// SEEN: a bot step never named ("Ask a bot") turned into a web request kept the bot's name:
+	// "Step 1 · Web request · Ask a bot", and a failed run said "Failed at Ask a bot."
+	it("names a step by its new kind when its kind changes, unless it was named; what took from it follows", () => {
+		const form = after(
+			start,
+			{ _tag: "AddStep", kind: "agent" },
+			{ _tag: "AddStep", kind: "code" },
+			{ _tag: "SetStep", index: 2, field: "script", value: "return {{nodes.ask_a_bot.output}}" },
+		)
+		const web = after(form, { _tag: "SetStep", index: 1, field: "kind", value: "web" })
+		assert.deepStrictEqual(
+			web.steps.map((step) => [step.id, step.kind]),
+			[
+				["work", "agent"],
+				["web", "web"],
+				["code", "code"],
+			],
+		)
+		// the step after it still takes from it, under its new name
+		assert.strictEqual(web.steps[2]?.script, "return {{nodes.web.output}}")
+		assert.deepStrictEqual(
+			usersOf(web, "web").map((step) => step.id),
+			["code"],
+		)
+		// another of that kind already has its name: the next one, as a new step would have it
+		assert.strictEqual(
+			after(web, { _tag: "SetStep", index: 2, field: "kind", value: "web" }).steps[2]?.id,
+			"web_2",
+		)
+		// a step its person named keeps its name
+		const named = after(form, { _tag: "SetStep", index: 0, field: "kind", value: "web" })
+		assert.deepStrictEqual(
+			named.steps.map((step) => [step.id, step.kind]),
+			[
+				["work", "web"],
+				["ask_a_bot", "agent"],
+				["code", "code"],
+			],
+		)
+		// the same kind again changes nothing
+		assert.deepStrictEqual(
+			after(form, { _tag: "SetStep", index: 1, field: "kind", value: "agent" }),
+			form,
+		)
+	})
+
 	it("offers what started it field by field: an issue's key and labels, a webhook's delivery whole", () => {
 		const event = formFrom(held(2)).trigger
 		const words = startedFields(event).map((each) => each.words)

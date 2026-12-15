@@ -627,11 +627,34 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 						),
 					}
 		}
-		case "SetStep":
+		case "SetStep": {
+			const steps = replaced(form.steps, edit.index, (step) =>
+				setStep(step, edit.field, edit.value),
+			)
+			const was = form.steps[edit.index]
+			const now = steps[edit.index]
+			// a step never named, named only for what it did, is named for what it does now, as a new
+			// step of its kind would be ("web", then "web_2"); what took from it follows. SEEN: a bot step
+			// made a web request said "Web request · Ask a bot", and its failure "Failed at Ask a bot"
+			if (
+				was === undefined ||
+				now === undefined ||
+				now.kind === was.kind ||
+				!unnamed(was.id, was.kind)
+			) {
+				return { ...form, steps }
+			}
+			const id = freshId(
+				steps.filter((_, at) => at !== edit.index),
+				now.kind,
+			)
 			return {
 				...form,
-				steps: replaced(form.steps, edit.index, (step) => setStep(step, edit.field, edit.value)),
+				steps: steps.map((each, at) =>
+					withRefsTo(at === edit.index ? { ...each, id } : each, was.id, id),
+				),
 			}
+		}
 		case "AppendToStep":
 			return {
 				...form,
