@@ -598,7 +598,28 @@ describe("running automations on Checkfu", () => {
 				id: "agent_decides_model-9",
 				version: 2,
 			})
-			assert.deepStrictEqual(judge["vault_ids"], [])
+			assert.deepStrictEqual(judge?.["vault_ids"], [])
+		}),
+	)
+
+	it.effect("never tells a person the name of a setting of the agent service's own", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, host } = setUp()
+			const runner = runnerOf(board, {
+				...host,
+				twin: () =>
+					Effect.fail(
+						new CheckfuError({
+							status: 400,
+							message: "Set SOME_API_KEY on the deployment to use these nodes.",
+						}),
+					),
+			})
+			yield* runner.pass
+			const why = board.automations.offWhy("a1") ?? ""
+			assert.include(why, "it isn't set up for one of these steps")
+			assert.notInclude(why, "SOME_API_KEY")
 		}),
 	)
 

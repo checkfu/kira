@@ -112,8 +112,8 @@ describe("a run's steps with what their version wrote", () => {
 		assert.deepStrictEqual(seen([{ step: "left" }]), [
 			["both", null, false, null],
 			["left", "both", true, null],
-			["right", "both", false, null],
 			["left_too", "both", false, null],
+			["right", "both", false, null],
 			["each", null, false, null],
 			["tell", "each", false, null],
 			["done", null, false, null],

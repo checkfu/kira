@@ -190,7 +190,7 @@ const inAll = (steps: ReadonlyArray<TraceStep>, field: "tookMs" | "tokens" | "mi
 
 /** The answer a decision gave: none while it has none, or gave one that is not among its own. */
 const answerOf = (output: Json | null): string | null => {
-	const answer = isRecord(output ?? undefined) ? output["answer"] : undefined
+	const answer = output !== null && isRecord(output) ? output["answer"] : undefined
 	return typeof answer === "string" && answer !== "" ? answer : null
 }
 

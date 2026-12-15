@@ -175,6 +175,21 @@ const NO_ACT_DOOR =
 export const FULL =
 	"The agent service holds as many automations as it takes. Archive ones you no longer need, then try again."
 
+/** The name of a setting of the agent service's own, as it writes one in what it says. */
+const SETTING = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/u
+
+/**
+ * What the agent service said when it would not have something, for a person. One that names a
+ * setting of its deployment is for whoever runs it, who finds it whole in the log: nobody who reads
+ * it here can act on that name.
+ */
+const saidNo = (error: CheckfuError): string => {
+	const words = hostWords(error)
+	return SETTING.test(words)
+		? "it isn't set up for one of these steps. Whoever runs the agent service can see which in Kira's log."
+		: words
+}
+
 /**
  * Why the agent service will not have it, when asking again will not change the answer; undefined
  * when it might. A 429 says to wait, but for one: it is full, and only archiving makes room.
@@ -183,7 +198,7 @@ const refusedWhy = (error: CheckfuError): string | undefined =>
 	hostSaid(error)._tag === "Full"
 		? FULL
 		: error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429
-			? `The agent service refused it: ${hostWords(error)}`
+			? `The agent service refused it: ${saidNo(error)}`
 			: undefined
 
 type Calls = Pick<
@@ -630,6 +645,10 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 					{ automation: run.automation },
 				)
 			} else if (refusedWhy(queued.failure) !== undefined) {
+				yield* Effect.logWarning("automations: a run was refused as it started", {
+					run: run.id,
+					...faultOf(queued.failure),
+				})
 				// it never started: counted as a failure, so a run that can never start turns it off
 				board.automations.ended(
 					run.id,
@@ -638,7 +657,7 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 					yield* Clock.currentTimeMillis,
 					undefined,
 					undefined,
-					`The agent service would not start it: ${hostWords(queued.failure)}`,
+					`The agent service would not start it: ${saidNo(queued.failure)}`,
 				)
 			} else {
 				yield* Effect.logWarning("automations: a run could not start", {

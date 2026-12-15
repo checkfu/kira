@@ -82,8 +82,8 @@ const waysOut = (
 /**
  * The steps in the order a run takes them from the start: each once, after the last step that leads
  * to it, so a step several paths join at comes after all of them and never under the first alone.
- * Paths are followed main path first, then what branches off it; a way that goes back to a step
- * already on the path (a retry) does not move anything. A step nothing leads to comes last, said to
+ * All that branches off a step, or that a loop holds, comes right after it and before the main path
+ * goes on; a way that goes back to a step already on the path (a retry) does not move anything. A step nothing leads to comes last, said to
  * be unreached. Every step says each way out of it, and which step that is.
  */
 export const stepsInOrder = (
@@ -95,9 +95,8 @@ export const stepsInOrder = (
 	}
 	const known = (to: string | null): to is string =>
 		to !== null && definition.steps[to] !== undefined
-	// 1. walk from the start, main path first: the order found, the finishing order, and the ways
+	// 1. walk from the start, main path first: the order they are done with, and the ways
 	// that lead back to a step still being walked (a retry or a loop), which are left out of the order
-	const found: Array<string> = []
 	const finished: Array<string> = []
 	const walking = new Set<string>()
 	const seen = new Set<string>()
@@ -105,7 +104,6 @@ export const stepsInOrder = (
 	const walk = (name: string) => {
 		seen.add(name)
 		walking.add(name)
-		found.push(name)
 		ways(name).forEach((way, at) => {
 			if (!known(way.to)) {
 				return
@@ -122,32 +120,41 @@ export const stepsInOrder = (
 	if (known(definition.start)) {
 		walk(definition.start)
 	}
-	// 2. how far along each step is: the longest path to it from the start
-	const rank = new Map<string, number>(known(definition.start) ? [[definition.start, 0]] : [])
-	const into = new Map<string, Array<{ from: string; at: number }>>()
-	for (const name of finished.toReversed()) {
+	// 2. the ways into each step, but for those that go back
+	const into = new Map<string, number>()
+	for (const name of finished) {
 		ways(name).forEach((way, at) => {
 			if (known(way.to) && !back.has(`${name}\u0000${at}`)) {
-				rank.set(way.to, Math.max(rank.get(way.to) ?? 0, (rank.get(name) ?? 0) + 1))
-				into.set(way.to, [...(into.get(way.to) ?? []), { from: name, at }])
+				into.set(way.to, (into.get(way.to) ?? 0) + 1)
 			}
 		})
 	}
-	// 3. each step goes after the last step that leads to it, under it; a tie goes to the one found first
-	const rankOf = (name: string) => rank.get(name) ?? 0
-	const order = found.toSorted(
-		(a, b) => rankOf(a) - rankOf(b) || found.indexOf(a) - found.indexOf(b),
-	)
+	// 3. each step goes after the last step that leads to it, and all that sits under a step before
+	// what comes after it: a path's steps and a loop's own stand together, never among another's
+	const order: Array<string> = []
 	const parent = new Map<string, { from: string; at: number }>()
-	for (const name of order) {
-		const best = (into.get(name) ?? []).reduce<{ from: string; at: number } | undefined>(
-			(chosen, each) =>
-				chosen === undefined || rankOf(each.from) > rankOf(chosen.from) ? each : chosen,
-			undefined,
-		)
-		if (best !== undefined) {
-			parent.set(name, best)
-		}
+	const place = (name: string) => {
+		order.push(name)
+		const next = ways(name).map((way, at) => ({ ...way, at }))
+		// two ways may go to one step: it is come to by the first of them
+		const ready = [
+			...next.filter(({ via }) => via !== null),
+			...next.filter(({ via }) => via === null),
+		].flatMap(({ to, at }) => {
+			if (!known(to) || back.has(`${name}\u0000${at}`)) {
+				return []
+			}
+			const left = (into.get(to) ?? 0) - 1
+			into.set(to, left)
+			if (parent.get(to)?.from !== name) {
+				parent.set(to, { from: name, at })
+			}
+			return left === 0 ? [to] : []
+		})
+		ready.forEach(place)
+	}
+	if (known(definition.start)) {
+		place(definition.start)
 	}
 	const holders = heldIn(definition)
 	/** What a path that stops at this step is inside of; null on the run's own path, where it ends the run. */

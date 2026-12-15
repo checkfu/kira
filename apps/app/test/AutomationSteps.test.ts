@@ -86,6 +86,24 @@ describe("an automation's steps in order", () => {
 		budget: 100,
 	}
 
+	// SEEN on a real deployment: "No" was drawn between a For each and the bot's step inside it
+	it("keeps a branch's steps, and a loop's own, together under their step", () => {
+		const step = { kind: "agent", prompt: "Do it.", next: null } as const
+		const steps: Definition["steps"] = {
+			shape: { kind: "transform", template: "x", next: "urgent" },
+			urgent: { kind: "decide", question: "Urgent?", paths: { Yes: "each", No: "say_no" } },
+			each: { kind: "loop", items: "{{trigger.body.list}}", max: 5, each: "one", next: "after" },
+			one: step,
+			after: { ...step, next: "last" },
+			say_no: { ...step, next: "last" },
+			last: step,
+		}
+		assert.deepStrictEqual(
+			stepsInOrder({ start: "shape", steps }).map(({ name }) => name),
+			["shape", "urgent", "each", "one", "after", "say_no", "last"],
+		)
+	})
+
 	it("numbers a step several paths join at after the last step that leads to it, with no step missing", () => {
 		const placed = stepsInOrder(branching)
 		assert.deepStrictEqual(
