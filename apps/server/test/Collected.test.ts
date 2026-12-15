@@ -21,7 +21,9 @@ interface TraceChange {
 		readonly message: ReadonlyArray<unknown>
 	}>
 	readonly scriptVersion?: { readonly id: string; readonly tag: string; readonly message: string }
-	readonly event?: { readonly request: { readonly method: string; readonly url: string } }
+	readonly event?:
+		| { readonly request: { readonly method: string; readonly url: string } }
+		| { readonly rpcMethod: string }
 }
 
 const trace = (more: TraceChange = {}) => ({
@@ -36,6 +38,24 @@ const trace = (more: TraceChange = {}) => ({
 })
 
 describe("the collector", () => {
+	it("never hands over that a hand-over failed, which would go round for ever", () => {
+		const failed = { outcome: "exception", exceptions: [] }
+		const seen = seenOf(
+			[
+				trace({ ...failed, event: { rpcMethod: "errorsSeen" } }),
+				trace({ ...failed, event: { rpcMethod: "deploysSeen" } }),
+				trace({
+					...failed,
+					event: { request: { method: "POST", url: "https://kira/rpc/errorsSeen?x=1" } },
+				}),
+				// any other call to the server that failed is an error as ever
+				trace({ ...failed, event: { rpcMethod: "mailed" } }),
+			],
+			NOW,
+		)
+		assert.strictEqual(seen.length, 1)
+	})
+
 	it("keeps only calls that threw or ended badly", () => {
 		const seen = seenOf(
 			[
