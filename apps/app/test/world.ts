@@ -25,7 +25,7 @@ import type { TraceStep } from "@kira/board/Automations"
 import { ranStep } from "@kira/board/AutomationTrace"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
-import { servicesOver } from "../src/services.ts"
+import { askedOver } from "../src/services.ts"
 
 /** The models read of a world whose agents' host is set up and does not answer. */
 export const UNREACHED = "unreached"
@@ -256,7 +256,7 @@ export const world = (
 	const layer = said.pipe(
 		// every other service is the app's own, so one the app gains is here too. What they ask of the
 		// server fails if asked: there is none here
-		Layer.provideMerge(servicesOver(client)),
+		Layer.provideMerge(askedOver(client)),
 		Layer.provideMerge(TestHost.layer()),
 		// a record drawn as a link opens by following it, as in the browser
 		Layer.provideMerge(FollowLink.layer),

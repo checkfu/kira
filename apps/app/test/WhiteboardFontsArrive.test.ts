@@ -79,7 +79,7 @@ describe("a board opened before its fonts have come", () => {
 		vi.stubGlobal("document", { fonts, createElement: () => ({ getContext: () => pen }) })
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page)
+			const page = yield* HtmlPlay.make(Page, {})
 			yield* TestHost.settle
 			// in the stand-in the words take more lines than the shape has room for
 			yield* page.expect(drawn(/height:191px/u)).toBeAbsent()
