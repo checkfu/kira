@@ -129,9 +129,32 @@ describe("a bot's tasks", () => {
 		assert.deepStrictEqual(b.tasks.due(MONDAY_8 + HOUR), [])
 		assert.strictEqual(b.tasks.get(TASK)?.runs, 0)
 		assert.strictEqual(b.tasks.get(TASK)?.nextAt, MONDAY_8 + 25 * HOUR)
+		// the time that passed is on the task, not gone without a word
+		assert.deepStrictEqual(
+			b.tasks.history(TASK, person(ADA, MONDAY_8 + HOUR)).map((each) => [each.state, each.why]),
+			[["skipped", "its bot was paused"]],
+		)
 		const paused = b.tasks.edit(TASK, { paused: true }, person(ADA, MONDAY_8 + 2 * HOUR))
 		assert.strictEqual(paused.nextAt, null)
 		assert.strictEqual(b.tasks.nextDue(), null)
+	})
+
+	it("skips a time while its bot is not made yet, and says so, and tells its person when it was set for one time", () => {
+		const b = board()
+		b.hosted.make(
+			{ id: `agent_${"9".repeat(32)}`, name: "Kit", emoji: "🦊", instructions: "" },
+			person(ADA, MONDAY_8),
+			null,
+		)
+		const kit = `agent_${"9".repeat(32)}`
+		b.tasks.add({ ...MORNINGS, id: `task_${"7".repeat(32)}`, bot: kit }, person(ADA, MONDAY_8))
+		assert.deepStrictEqual(b.tasks.due(MONDAY_8 + HOUR), [])
+		assert.deepStrictEqual(
+			b.tasks
+				.history(`task_${"7".repeat(32)}`, person(ADA, MONDAY_8 + HOUR))
+				.map((each) => [each.state, each.why]),
+			[["skipped", "its bot was not ready"]],
+		)
 	})
 
 	it("runs now when its person asks, a chat like any of its times, and its schedule is as it was", () => {
