@@ -1141,13 +1141,7 @@ export const makeBoard = (
 		sql.atomically(() => {
 			const before = issues.get(id)?.delegate
 			const edited = issues.edit(id, field, was, to, actor, key)
-			// sent again after the bot was taken off, it changes nothing, so nothing starts
-			if (
-				field === "delegate" &&
-				typeof to === "string" &&
-				before !== to &&
-				edited.delegate === to
-			) {
+			if (field === "delegate" && typeof to === "string" && before !== to) {
 				delegated(edited, to, actor, key)
 				// as it is now: the session may have moved it on
 				return issues.get(id) ?? edited
