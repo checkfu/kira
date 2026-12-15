@@ -27,7 +27,7 @@ const notTaken = (failed: CheckfuError): boolean =>
 const deliver = (
 	board: Board,
 	checkfu: Pick<Checkfu, "message">,
-	message: WaitingMessage,
+	message: WaitingMessage & { readonly sentBefore: number | null },
 	run: string,
 ): Effect.Effect<Sending> =>
 	checkfu.message(run, message.text, [], waitingName(message.id)).pipe(
@@ -38,7 +38,7 @@ const deliver = (
 		Effect.catch((error) =>
 			Effect.sync((): Sending => {
 				if (notTaken(error)) {
-					board.codeWaiting.putBack(message.id)
+					board.codeWaiting.putBack(message.id, message.sentBefore)
 					return "refused"
 				}
 				return "unsure"
@@ -59,7 +59,7 @@ export const sendNext = (
 		return Effect.succeed("none")
 	}
 	const next = board.codeWaiting.next(session)
-	const claimed = next === undefined ? undefined : board.codeWaiting.claim(next.id, at)
+	const claimed = next === undefined ? undefined : board.codeWaiting.claim(next.id, at, "byItself")
 	return claimed === undefined ? Effect.succeed("none") : deliver(board, checkfu, claimed, run)
 }
 
@@ -74,6 +74,6 @@ export const sendOne = (
 	run: string,
 	at: number,
 ): Effect.Effect<Sending> => {
-	const claimed = board.codeWaiting.claim(id, at)
+	const claimed = board.codeWaiting.claim(id, at, "pressed")
 	return claimed === undefined ? Effect.succeed("none") : deliver(board, checkfu, claimed, run)
 }

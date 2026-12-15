@@ -173,19 +173,27 @@ export const makeCodeWaiting = (
 
 		/**
 		 * Takes a message to send it, in one step: of two that ask, one has it. One claimed and still
-		 * not heard of after UNSURE_AFTER may be claimed again, to send it again under its name.
+		 * not heard of after UNSURE_AFTER may be claimed again, to send it again under its name, by
+		 * its person alone: one that goes `byItself` is taken only if it still waits for just that.
+		 * `sentBefore` is when it was claimed before this, for `putBack`: what was read of it earlier
+		 * may no longer be so.
 		 */
-		claim: (id: string, at: number): WaitingMessage | undefined =>
+		claim: (
+			id: string,
+			at: number,
+			how: "pressed" | "byItself",
+		): (WaitingMessage & { readonly sentBefore: number | null }) | undefined =>
 			sql.atomically(() => {
 				const found = one(id)
 				if (
 					found === undefined ||
+					(how === "byItself" && found.state !== "Waiting") ||
 					(found.sendingAt !== null && found.sendingAt > at - UNSURE_AFTER)
 				) {
 					return undefined
 				}
 				sql.run("UPDATE code_waiting SET sending_at = ? WHERE id = ?", at, id)
-				return one(id)
+				return { ...found, sendingAt: at, state: "Sending", sentBefore: found.sendingAt }
 			}),
 
 		/** The host took it: it is no longer waiting. */
@@ -198,7 +206,7 @@ export const makeCodeWaiting = (
 		 * before with no word of its end is put back to that (`sentBefore`, when it was): this
 		 * refusal says nothing of the first time.
 		 */
-		putBack: (id: string, sentBefore: number | null = null): void => {
+		putBack: (id: string, sentBefore: number | null): void => {
 			sql.run("UPDATE code_waiting SET sending_at = ? WHERE id = ?", sentBefore, id)
 		},
 
