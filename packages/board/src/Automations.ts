@@ -2299,7 +2299,10 @@ export const makeAutomations = (
 		// what is saved is read by everyone here and kept in backups: a credential never gets that far
 		const secret = credentialWritten(asked.steps)
 		if (secret !== undefined) {
-			throw refusal("BadInput", `At ${secret.step}: ${writtenOutWords(secret.header)}`)
+			throw refusal(
+				"BadInput",
+				`At ${secret.step}: ${writtenOutWords(secret.header, secret.in === "address" ? "address" : "header")}`,
+			)
 		}
 		// it acts and spends as its bot's person: a bot of someone else's would act as them
 		const owner = whose.ownerOf(asked.bot)
