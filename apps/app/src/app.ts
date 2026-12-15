@@ -69,6 +69,7 @@ import { UndoKey, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxDot } from "./InboxCount.ts"
+import { SessionsMark } from "./SessionsMark.ts"
 import { BotHome } from "./bots/Bot.ts"
 import { BotChatPage } from "./bots/ChatPage.ts"
 import { Yours } from "./bots/Yours.ts"
@@ -858,7 +859,8 @@ export const app = createApp({
 												key: "whiteboard-saver",
 												open: route._tag === "Whiteboard" ? route.params.id : null,
 												style: styles.through,
-												children: page,
+												// the tab's title and icon say how their coding sessions stand, on every page
+												children: SessionsMark(h, { key: "sessions-mark", view: () => page }),
 											}),
 										),
 									},

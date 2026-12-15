@@ -6,6 +6,7 @@ import {
 	AskNotifyPermission,
 	NotifySettingsOf,
 	notifyPermission,
+	PlaySessionSound,
 	SetNotifySettings,
 	settledAs,
 } from "../Kira.ts"
@@ -15,6 +16,8 @@ import { failed, header, part, row } from "./parts.ts"
 
 const NotificationsMessage = UiSchema.TaggedEnum({
 	ToggledBrowserNotify: { on: Schema.Boolean },
+	ToggledSound: { on: Schema.Boolean },
+	Played: {},
 	Permitted: { state: Schema.String },
 	NotifySaved: { reason: Schema.NullOr(Schema.String) },
 })
@@ -51,6 +54,16 @@ export const Notifications = Html.component({
 							),
 						)
 					: $.evolve({ error: null }).run(SetNotifySettings.make({ browser: false }).pipe(saved)),
+			// turned on, it plays once: the person hears what they asked for
+			ToggledSound: ({ on }) => {
+				const next = $.evolve({ error: null }).run(
+					SetNotifySettings.make({ sound: on }).pipe(saved),
+				)
+				return on
+					? next.run(PlaySessionSound.make({}).pipe(Command.as(NotificationsMessage.Played())))
+					: next
+			},
+			Played: () => $.model,
 			Permitted: ({ state }) =>
 				state === "granted"
 					? $.evolve({ permission: state }).run(
@@ -62,7 +75,8 @@ export const Notifications = Html.component({
 	},
 	view: (h, model) => {
 		// whether the person wants browser notices; undefined while it loads
-		const notify = Option.getOrUndefined(AsyncResult.value(h.queries.notify))?.browser
+		const settings = Option.getOrUndefined(AsyncResult.value(h.queries.notify))
+		const notify = settings?.browser
 		// on here and allowed by this browser: a browser that blocks them can't show one, whatever is saved
 		const on = notify === true && model.permission === "granted"
 		return h.div.attrs(sx(part.section)).children(
@@ -82,6 +96,22 @@ export const Notifications = Html.component({
 						disabled: notify === undefined || model.permission === "unsupported",
 						ariaLabel: "Browser notices",
 						onToggle: (to) => NotificationsMessage.ToggledBrowserNotify({ on: to }),
+					}),
+				),
+				row(
+					h,
+					"Session sound",
+					h.span
+						.attrs(sx(part.hint, part.hintWrap))
+						.children(
+							"A short sound when one of your coding sessions comes to rest or asks you something, while Kira is open in a tab.",
+						),
+					Switch(h, {
+						key: "notify-sound",
+						checked: settings?.sound === true,
+						disabled: settings === undefined,
+						ariaLabel: "Session sound",
+						onToggle: (to) => NotificationsMessage.ToggledSound({ on: to }),
 					}),
 				),
 			),

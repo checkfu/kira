@@ -107,7 +107,7 @@ import {
 	NewDirect,
 	ThreadMine,
 } from "./Channels.ts"
-import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
+import { Inbox, NoticeState, NotifyChange, NotifySettings, SubjectType } from "./Notices.ts"
 import {
 	HomeType,
 	ImportedMessage,
@@ -2157,7 +2157,7 @@ export class NotificationsGet extends Rpc.make("NotificationsGet", {
 
 /** Changes how the caller hears of things. A person's own. */
 export class NotificationsSet extends Rpc.make("NotificationsSet", {
-	payload: NotifySettings.fields,
+	payload: NotifyChange.fields,
 	success: NotifySettings,
 	error: Refused,
 }) {}

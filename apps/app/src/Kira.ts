@@ -174,6 +174,7 @@ export {
 	notifyPermission,
 	AskNotifyPermission,
 	ShowBrowserNotice,
+	PlaySessionSound,
 	ApprovalsOf,
 	AnswerApproval,
 	AnswerApprovals,
