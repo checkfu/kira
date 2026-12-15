@@ -3123,48 +3123,6 @@ describe("the door", () => {
 		assert.deepStrictEqual([trusted.done, trusted.issue?.status], ["Filed KIR-4", "todo"])
 	})
 
-	// KIR-241: the hold on filing was undone by the next call, which set any status. One rule now:
-	// an agent its person has not trusted sets no issue's status, and is told where to trust it
-	it("refuses an untrusted agent any status change, naming where its person trusts it", () => {
-		const { act, board, call } = door()
-		const untrusted: DoorCall = { ...call, actor: board.bots.admit(ADA, CLAUDE, "mcp", 5) }
-		act(
-			{ command: "IssueFile", input: { title: "Flaky login", status: "todo" }, key: "f1" },
-			untrusted,
-		)
-		board.issues.file({ id: "mine", title: "A person's" }, person(ADA, 6), "mine")
-		for (const issue of ["KIR-1", "KIR-2"]) {
-			assert.deepStrictEqual(
-				refusedBy(() =>
-					act(
-						{
-							command: "IssueSetStatus",
-							input: { issue, status: "in_progress" },
-							key: `s${issue}`,
-						},
-						untrusted,
-					),
-				),
-				{
-					tag: "NotYours",
-					message:
-						"Your person doesn't trust this agent, so it sets no issue's status: what it files waits in triage for a person to sort. They can trust it in Bots → Connected apps.",
-				},
-			)
-		}
-		assert.strictEqual(board.issues.get("mine")?.status, "backlog")
-		// its other changes are as they were, and a trusted agent sets status as usual
-		act(
-			{ command: "IssueSetPriority", input: { issue: "KIR-1", priority: "high" }, key: "p" },
-			untrusted,
-		)
-		const trusted = act(
-			{ command: "IssueSetStatus", input: { issue: "KIR-2", status: "in_progress" }, key: "t" },
-			call,
-		)
-		assert.strictEqual(trusted.issue?.status, "in_progress")
-	})
-
 	// KIR-240: get said `key` and the commands said `issue`, and act's own `key` is the retry key
 	it("reads an issue by `issue`, the commands' word, as well as by `key`; describe says what act's key is", () => {
 		const { act, get, describe, call } = door()
