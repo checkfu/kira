@@ -1,0 +1,373 @@
+import { FIRST_PAGE } from "@kira/board/Designs"
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { actionOf, DESIGN_PARTS } from "../src/design/Keys.ts"
+import { DesignPage } from "../src/design/DesignPage.ts"
+import {
+	heldPictures,
+	leftBehind,
+	missedWords,
+	nameElsewhere,
+	pastesPictures,
+	pictureLayers,
+	picturesElsewhere,
+	PictureSpot,
+	withKept,
+} from "../src/design/Pictures.ts"
+import { Track } from "../src/design/Stage.ts"
+import { BringPictures, Brought } from "../src/kira/DesignPictures.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// Pictures put on a design by a paste, a drop or the picture tool, and those a pasted page shows
+// from other sites: kept with the design, then drawn as its layers.
+
+const File = Html.component({
+	name: "File",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, { children: [DesignPage(h, { key: "page", props: { id: "f" } })] }),
+				}),
+		}),
+})
+
+/** A design of one frame, with files already kept with it: `pic-0` to `pic-5`. */
+const seeded = () =>
+	world((board) => {
+		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o1",
+					_tag: "AddLayer",
+					layer: "card",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "i",
+					name: "Card",
+				},
+			],
+			person(BEA, 4),
+		)
+		for (const nth of [0, 1, 2, 3, 4, 5]) {
+			const id = `pic-${nth}`
+			board.files.begin(
+				{ id, name: `${id}.png`, kind: "image/png", size: 10, digest: "a".repeat(64) },
+				`blob-${nth}`,
+				person(BEA, 5),
+			)
+			board.files.attach(id, "doc", "f", person(BEA, 6), `a${nth}`)
+		}
+	})
+
+/** Keeps each picture as the server would, the nth as `pic-n`; an address with "gone" is missed. */
+const keeps = BringPictures.toLayer(
+	Effect.succeed(({ pictures }) =>
+		Effect.succeed(
+			pictures.map(({ name, uri }, nth) =>
+				uri.includes("gone")
+					? Brought.Missed({ uri, reason: `${name} couldn't be read.` })
+					: Brought.Stored({ uri, name, file: `pic-${nth}`, size: { width: 400, height: 200 } }),
+			),
+		),
+	),
+)
+
+const held = (count: number) =>
+	Array.from({ length: count }, (_, nth) => ({
+		name: `shot-${nth}.png`,
+		type: "image/png",
+		uri: `blob:shot-${nth}`,
+	}))
+
+type Seeded = ReturnType<typeof seeded>
+const layersOf = (board: Seeded["board"]) =>
+	board.designs.edit("f", 0, [], person(BEA, 9)).layers.filter((each) => !each.deleted)
+const picturesOf = (board: Seeded["board"]) =>
+	layersOf(board).filter((each) => each.kind === "image")
+const lines = (board: Seeded["board"]) =>
+	board.history("doc", "f").filter((each) => each.field === "canvas").length
+
+const onPage = (
+	{ layer }: Seeded,
+	work: (
+		page: Effect.Success<ReturnType<typeof start>>,
+	) => Effect.Effect<void, unknown, TestHost.TestHost>,
+) =>
+	Effect.gen(function* () {
+		const page = yield* start()
+		yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+		yield* work(page)
+		yield* TestHost.settle
+	}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, keeps)), Effect.runPromise)
+const start = () => HtmlPlay.make(File, {})
+
+describe("pictures put on a design", () => {
+	it("puts five dropped on a frame in it, about the point, as one step for undo", async () => {
+		const seed = seeded()
+		const before = lines(seed.board)
+		await onPage(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.mounted(Track, {
+					_tag: "DroppedPictures",
+					pictures: held(5),
+					x: 400,
+					y: 300,
+					frame: { id: "card", x: 100, y: 100, width: 200 },
+				})
+				yield* TestHost.settle
+				assert.strictEqual(lines(seed.board), before + 1)
+				const put = picturesOf(seed.board)
+				assert.deepStrictEqual(
+					put.map((each) => each.parent),
+					["card", "card", "card", "card", "card"],
+				)
+				// no wider than the frame, its shape kept, its middle where it was let go
+				assert.deepStrictEqual(put[0]?.styles, {
+					position: "absolute",
+					left: "200px",
+					top: "150px",
+					width: "200px",
+				})
+				assert.strictEqual(put[1]?.styles["left"], "224px")
+				assert.strictEqual(
+					layersOf(seed.board).find((each) => each.id === "card")?.styles["position"],
+					"relative",
+				)
+				yield* page.press("z", { code: "KeyZ", meta: true })
+				yield* TestHost.settle
+				assert.strictEqual(picturesOf(seed.board).length, 0)
+			}),
+		)
+	})
+
+	it("puts one pasted with nothing picked in a frame of its own, and in the frame picked", async () => {
+		const seed = seeded()
+		await onPage(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.mounted(Track, { _tag: "PastedPictures", pictures: held(1) })
+				yield* TestHost.settle
+				const [alone] = picturesOf(seed.board)
+				const around = layersOf(seed.board).find((each) => each.id === alone?.parent)
+				assert.strictEqual(around?.parent, null)
+				assert.notStrictEqual(around?.id, "card")
+				assert.strictEqual(alone?.styles["width"], "400px")
+				yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+				yield* page.mounted(Track, { _tag: "PastedPictures", pictures: held(1) })
+				yield* TestHost.settle
+				assert.strictEqual(
+					picturesOf(seed.board).filter((each) => each.parent === "card").length,
+					1,
+				)
+			}),
+		)
+	})
+
+	it("keeps the rest when one can't be, and says so; what is no picture is turned away", async () => {
+		const seed = seeded()
+		await onPage(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.mounted(Track, {
+					_tag: "PastedPictures",
+					pictures: [...held(1), { name: "lost.png", type: "image/png", uri: "blob:gone" }],
+				})
+				yield* page.expect(Locator.text("lost.png couldn't be read.")).toExist()
+				assert.strictEqual(picturesOf(seed.board).length, 1)
+				yield* page.mounted(Track, {
+					_tag: "DroppedPictures",
+					pictures: [],
+					x: 10,
+					y: 10,
+					frame: null,
+				})
+				yield* page.expect(Locator.text("Only a picture can be put on a canvas.")).toExist()
+			}),
+		)
+	})
+
+	it("keeps a pasted page's pictures with the design, and says how many stayed behind", async () => {
+		const seed = seeded()
+		const before = lines(seed.board)
+		await onPage(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.mounted(Track, {
+					_tag: "Pasted",
+					near: null,
+					html:
+						`<div style="background-image: url('https://a.test/back.png'); width: 300px">` +
+						`<img src="https://a.test/one.png?w=2&amp;h=3" alt="One">` +
+						`<img src="https://a.test/gone.png" alt="Two"></div>`,
+				})
+				yield* page
+					.expect(
+						Locator.text("1 picture couldn't be copied from where it is, so its place is empty."),
+					)
+					.toExist()
+				assert.deepStrictEqual(
+					picturesOf(seed.board).map((each) => [each.name, each.content]),
+					[
+						["One", "/api/files/pic-1"],
+						["Two", ""],
+					],
+				)
+				assert.isTrue(
+					layersOf(seed.board).some(
+						(each) => each.styles["background-image"] === 'url("/api/files/pic-0")',
+					),
+				)
+				assert.strictEqual(lines(seed.board), before + 1)
+			}),
+		)
+	})
+
+	it("takes several from the picture tool", async () => {
+		const seed = seeded()
+		await onPage(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.change(HtmlLocator.label("Add a picture"), {
+					files: ["one.png", "two.png"].map(
+						(name) => new globalThis.File(["png"], name, { type: "image/png" }),
+					),
+				})
+				yield* TestHost.settle
+				assert.deepStrictEqual(
+					picturesOf(seed.board).map((each) => each.name),
+					["one.png", "two.png"],
+				)
+			}),
+		)
+	})
+})
+
+describe("which pictures a design takes", () => {
+	it("takes every kind it can show, and drawings", () => {
+		const file = (name: string, type: string) => new globalThis.File(["x"], name, { type })
+		const kinds = ["png", "jpeg", "webp", "avif", "gif", "svg+xml"]
+		assert.strictEqual(
+			heldPictures([
+				...kinds.map((kind) => file(kind, `image/${kind}`)),
+				file("notes.txt", "text/plain"),
+				file("photo.tiff", "image/tiff"),
+			]).length,
+			kinds.length,
+		)
+	})
+
+	it("pastes the pictures only when the clipboard holds no words that go with HTML", () => {
+		// copied from a page; a file copied, with its name; a table, with a picture of itself
+		assert.isTrue(pastesPictures({ plain: "", rich: '<img src="https://a.test/a.png">' }))
+		assert.isTrue(pastesPictures({ plain: "photo.png", rich: "" }))
+		assert.isFalse(pastesPictures({ plain: "1\t2", rich: "<table></table>" }))
+	})
+
+	it("says its key with the tools, and leaves the canvas out of it", () => {
+		const add = DESIGN_PARTS.find((part) => part.heading === "Add")
+		assert.isTrue(add?.entries.some((each) => each.keys.includes("mod+shift+k")))
+		assert.isUndefined(actionOf({ key: "K", code: "KeyK", mod: true, shift: true, alt: false }))
+	})
+})
+
+describe("the layers pictures become", () => {
+	const on = { page: "p", minted: "m", last: "", around: { display: "flex" }, room: 16 }
+	const stored = (width: number, height: number) =>
+		Brought.Stored({ uri: "u", name: "a.png", file: "x", size: { width, height } })
+
+	it("stands several on the page side by side, each about its middle and no wider than it starts", () => {
+		const { changes, picked } = pictureLayers(
+			[stored(1600, 800), stored(100, 100)],
+			PictureSpot.Free({ at: { x: 1000, y: 500 } }),
+			on,
+		)
+		assert.strictEqual(picked.length, 2)
+		const frames = changes.flatMap((each) =>
+			each._tag === "AddLayer" && each.kind === "frame" ? [each.styles] : [],
+		)
+		assert.deepStrictEqual(
+			frames.map((each) => [each?.["left"], each?.["top"]]),
+			[
+				// 800 by 400 about 1000, 500, with 16 around
+				["584px", "284px"],
+				["1806px", "434px"],
+			],
+		)
+	})
+
+	it("makes a drawing's file a drawing, as wide as it says, without what is around the svg", () => {
+		const svg = `<?xml version="1.0"?>\n<svg viewBox="0 0 24 24"><path d="M0 0h24"/></svg>`
+		const { changes } = pictureLayers(
+			[Brought.Drawing({ uri: "u", name: "icon.svg", svg })],
+			PictureSpot.Into({ frame: "card" }),
+			on,
+		)
+		const [drawing] = changes
+		assert.isTrue(drawing?._tag === "AddLayer" && drawing.kind === "vector")
+		if (drawing?._tag === "AddLayer") {
+			assert.isTrue(drawing.content?.startsWith("<svg"))
+			assert.strictEqual(drawing.styles?.["width"], "24px")
+		}
+	})
+
+	it("counts what was missed", () => {
+		const missed = Brought.Missed({ uri: "u", reason: "a.png couldn't be read." })
+		assert.isUndefined(missedWords([stored(1, 1)]))
+		assert.strictEqual(missedWords([missed]), "a.png couldn't be read.")
+		assert.strictEqual(
+			missedWords([missed, missed]),
+			"2 pictures couldn't be added. a.png couldn't be read.",
+		)
+		assert.isUndefined(leftBehind([stored(1, 1)]))
+	})
+})
+
+describe("the pictures of a pasted page", () => {
+	const html =
+		`<img alt="a > b" src='https://a.test/a.png'>` +
+		`<p data-src="https://a.test/no.png">src="https://a.test/words.png"</p>` +
+		`<div style="background-image: url(&quot;https://a.test/b.png&quot;)"></div>` +
+		`<img src="/api/files/mine"><img src=data:image/png;base64,AA==>` +
+		`<img src="https://a.test/a.png">`
+
+	it("finds each once, in its tags and not in its words, and leaves the design's own", () => {
+		assert.deepStrictEqual(picturesElsewhere(html), [
+			"https://a.test/a.png",
+			"https://a.test/b.png",
+			"data:image/png;base64,AA==",
+		])
+	})
+
+	it("changes only those kept", () => {
+		const kept = withKept(html, [
+			Brought.Stored({ uri: "https://a.test/a.png", name: "a", file: "one", size: null }),
+			Brought.Missed({ uri: "https://a.test/b.png", reason: "no" }),
+		])
+		assert.strictEqual(kept.split(`src="/api/files/one"`).length, 3)
+		assert.include(kept, "https://a.test/b.png")
+		assert.include(kept, `alt="a > b"`)
+		assert.include(kept, `>src="https://a.test/words.png"<`)
+	})
+
+	it("names one by the end of its address", () => {
+		assert.strictEqual(nameElsewhere("https://a.test/x/photo.png?w=2"), "photo.png")
+		assert.strictEqual(nameElsewhere("data:image/png;base64,AA/b"), "picture")
+		assert.strictEqual(nameElsewhere("https://a.test/"), "picture")
+	})
+})
