@@ -22,7 +22,8 @@ import type { FormCondition, FormTrigger } from "./AutomationForm.ts"
 /** Said for a trigger on docs of every kind, which no event names any more. */
 const EVERY_DOC = "A doc, a design or a whiteboard, as saved"
 
-const isApp = (app: string): app is EventApp => app in EVENT_APPS
+/** Whether a name is one of the picker's apps. */
+export const isApp = (app: string): app is EventApp => app in EVENT_APPS
 
 /** The apps, as the first choice lists them. */
 export const APP_CHOICES: ReadonlyArray<readonly [EventApp, string]> = Object.entries(

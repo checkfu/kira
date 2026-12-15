@@ -1,8 +1,8 @@
 import { EVENT_APPS, eventsIn } from "@kira/board/AutomationEvents"
-import type { EventApp } from "@kira/board/AutomationEvents"
 import type { BotWatch } from "@kira/board/BotWatches"
 import { FILTERS_MOST } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
+import { isApp } from "../AutomationEventPick.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import type { Failure } from "../kira/Client.ts"
 import { failureText } from "../kira/Selectors.ts"
@@ -452,7 +452,10 @@ export const Watches = Html.component({
 								.attrs(attrs)
 								.on("change", ({ value }) => WatchesMessage.PickedEvent({ value }))
 								.children(
-									(Object.keys(EVENT_APPS) as ReadonlyArray<EventApp>).flatMap((app) => {
+									Object.keys(EVENT_APPS).flatMap((app) => {
+										if (!isApp(app)) {
+											return []
+										}
 										const events = eventsIn(app)
 										return events.length === 0
 											? []
