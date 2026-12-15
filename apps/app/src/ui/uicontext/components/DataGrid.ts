@@ -3257,7 +3257,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					sideOffset: 0,
 				},
 				onEmit: only({
-					RequestedClose: () => DataGridMessage.RequestedCloseEditor(),
+					// the open cell is the menu's editor: pressing it again (a double-click's second press)
+					// keeps the menu open; Escape, a press outside and a pick shut it
+					RequestedClose: ({ reason }) => (reason === "trigger-press" ? undefined : DataGridMessage.RequestedCloseEditor()),
 					RequestedQuery: ({ query }) => DataGridMessage.RequestedEditorQuery({ query }),
 					Picked: ({ value, checked }) => DataGridMessage.PickedEditorOption({ value, checked }),
 				}),
