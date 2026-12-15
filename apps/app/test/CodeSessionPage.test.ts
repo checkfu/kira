@@ -979,7 +979,11 @@ describe("which turns a bot asked for", () => {
 		const asked: Array<unknown> = []
 		const read = ReadPatch.toLayer(
 			Effect.succeed(
-				(args: { readonly id: string; readonly path: string; readonly hosted?: boolean }) =>
+				(args: {
+					readonly id: string
+					readonly path: string
+					readonly hosted?: boolean | undefined
+				}) =>
 					Effect.sync(() => {
 						asked.push(args)
 						return { _tag: "Shown", before: "", after: "make all\n" } as const
