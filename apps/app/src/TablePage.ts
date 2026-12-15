@@ -51,8 +51,11 @@ import { AppRoute, docsHref, rowHref, tableHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
-import { Page } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
+import { toolbarTrigger } from "./ListToolbar.ts"
+import { menuTriggerStyle } from "./ui/uicontext/components/Menu.ts"
+import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
@@ -220,6 +223,105 @@ const COLUMN_ACTIONS = [
 	{ id: "retire", label: "Retire column" },
 ]
 
+/** A column menu's sorts, by the action's id: each orders the rows on this page alone. */
+const SORT_ASCENDING = { id: "sort-ascending", label: "Sort ascending" }
+const SORT_DESCENDING = { id: "sort-descending", label: "Sort descending" }
+const CLEAR_SORT = { id: "clear-sort", label: "Clear sort" }
+
+const Direction = Schema.Literals(["asc", "desc"])
+
+/**
+ * The order the rows show in: as made, or by one column (the title's is `TITLE`), up or down. It is
+ * this page's, not the table's: nothing about it is sent to the board. A page kept by an earlier
+ * build has none.
+ */
+const RowOrder = Schema.Union([
+	Schema.TaggedStruct("Unsorted", {}),
+	Schema.TaggedStruct("Sorted", { column: Schema.String, direction: Direction }),
+]).pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Unsorted" as const })))
+type RowOrder = typeof RowOrder.Type
+
+const UNSORTED: RowOrder = { _tag: "Unsorted" }
+
+/**
+ * Which rows show: all, or those with the words in any cell. `kept` are rows made or edited here
+ * while the words were set: they stay shown, whatever they hold, until the words change, so a
+ * new row or an edit never vanishes under the caret. Its field is open while Filtered, even with
+ * no words yet. This page's alone, as the order is.
+ */
+const RowFilter = Schema.Union([
+	Schema.TaggedStruct("Unfiltered", {}),
+	Schema.TaggedStruct("Filtered", { words: Schema.String, kept: Schema.Array(Schema.String) }),
+]).pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Unfiltered" as const })))
+type RowFilter = typeof RowFilter.Type
+
+const UNFILTERED: RowFilter = { _tag: "Unfiltered" }
+
+/** The filter's words, trimmed and lowercased, or null when they narrow nothing. */
+const wordsOf = (filter: RowFilter): string | null => {
+	if (filter._tag === "Unfiltered") {
+		return null
+	}
+	const words = filter.words.trim().toLowerCase()
+	return words === "" ? null : words
+}
+
+/** The filter with `id` kept shown: a row made or edited while it narrows the rows. */
+const keeping = (filter: RowFilter, id: string): RowFilter =>
+	filter._tag === "Unfiltered" || filter.kept.includes(id)
+		? filter
+		: { ...filter, kept: [...filter.kept, id] }
+
+/** Whether the rows are drawn as a board: asked for, and the table has a status to group by. */
+const drawnAsBoard = (layout: typeof Layout.Type | null, table: DataTable | undefined) =>
+	layout === "board" &&
+	table?.fields.some((field) => !field.retired && field.kind === "status") === true
+
+/** The grid's sort for the page's order: one key, or none. */
+const sortOf = (order: RowOrder) =>
+	order._tag === "Unsorted" ? [] : [{ key: order.column, direction: order.direction }]
+
+/** The page's order from the grid's sort, as a header press asks for it: its first key. */
+const orderOf = (sort: ReadonlyArray<{ key: string; direction: "asc" | "desc" }>): RowOrder => {
+	const first = sort[0]
+	return first === undefined
+		? UNSORTED
+		: { _tag: "Sorted", column: first.key, direction: first.direction }
+}
+
+/** A column's menu: its sorts (Clear sort on the column sorted), then rename and retire. */
+const columnActionsFor = (order: RowOrder, columns: ReadonlyArray<string>) => [
+	SORT_ASCENDING,
+	SORT_DESCENDING,
+	...(order._tag === "Sorted" && columns.includes(order.column)
+		? [{ ...CLEAR_SORT, columns: [order.column] }]
+		: []),
+	...COLUMN_ACTIONS,
+]
+
+/**
+ * What a row's cells say, as one lowercased text the filter's words are looked for in: its words,
+ * numbers and dates as shown, a choice's name, and a person's name and address.
+ */
+const rowText = (
+	row: DataRow,
+	fields: ReadonlyArray<TableField>,
+	people: ReadonlyArray<{ email: string; name: string }>,
+): string =>
+	fields
+		.flatMap((field) => {
+			const value = shown(row.cells[field.id])
+			if (value === null) {
+				return []
+			}
+			const said = String(value)
+			return field.kind === "person"
+				? [said, people.find((each) => each.email === said)?.name ?? ""]
+				: [said]
+		})
+		.join("\n")
+		.toLowerCase()
+
 /** How many settled edits the grid is told about: enough for those still on screen. */
 const OUTCOMES_KEPT = 50
 
@@ -379,6 +481,11 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Restored: { field: Schema.String },
 	FieldDone: { reason: Schema.NullOr(Schema.String) },
 	ChangedView: { view: View },
+	/** Filter pressed, or F: its field opens with the caret in it */
+	OpenedFilter: {},
+	TypedFilter: { words: Schema.String },
+	/** Clear filter, or Escape in its field: every row shows again */
+	ClearedFilter: {},
 	OpenedRow: { item: Schema.String },
 	/** the grid's Archive (from its bar or Delete) or Restore on the picked rows */
 	AskedArchiveRows: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
@@ -405,6 +512,9 @@ const NARROW_PAGE = "@container page (max-width: 759px)"
 
 /** The table's name, where Enter leaves it when there is no row to go on to. */
 const TitleField = Html.ref("TablePage.title", "textarea")
+
+/** The filter's field, which takes the caret as Filter or F opens it. */
+const FilterField = Html.ref("TablePage.filter", "input")
 
 /** The column form's name, which takes the caret each time the form opens. */
 const ColumnName = Html.ref("TablePage.columnName", "input")
@@ -479,7 +589,10 @@ const styles = stylex.create({
 		paddingBlock: { default: "40px 16px", [NARROW_PAGE]: "24px 12px" },
 		paddingInline: { default: 56, [NARROW_PAGE]: 16 },
 	},
-	grid: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+	grid: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: space.sm },
+	filters: { display: "flex", alignItems: "center", gap: space.sm },
+	filterField: { maxWidth: 280 },
+	filterCount: { color: color.muted, fontSize: font.sm },
 	foot: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: space.sm },
 	retired: { color: color.muted, fontSize: font.sm },
 	form: { display: "flex", flexDirection: "column", gap: space.md },
@@ -612,6 +725,56 @@ const choicesOf = (text: string): ReadonlyArray<Choice> => [
 	).values(),
 ]
 
+/**
+ * The rows' filter, over the grid: Filter, as a list of issues has it (F too), and once pressed a
+ * field whose words keep the rows with them in any cell, how many that leaves, and Clear filter.
+ */
+const filterBar = (
+	h: Html.H<typeof TablePageMessage.Type>,
+	filter: RowFilter,
+	count: { readonly shown: number; readonly of: number },
+) => {
+	if (filter._tag === "Unfiltered") {
+		const trigger = toolbarTrigger(false)
+		return h.div.attrs(sx(styles.filters)).children(
+			h.button
+				.attrs({
+					type: "button",
+					"aria-keyshortcuts": "F",
+					...sx(
+						...buttonStyle({ size: trigger.size, emphasis: trigger.emphasis }),
+						menuTriggerStyle.quiet,
+					),
+				})
+				.on("click", TablePageMessage.OpenedFilter())
+				.children(FrameIcon(h, "plus"), "Filter"),
+		)
+	}
+	return h.div.attrs(sx(styles.filters)).children(
+		Input(h)
+			.ref(FilterField)
+			.attrs({
+				type: "search",
+				"aria-label": "Filter rows",
+				placeholder: "Filter rows…",
+				...sx(styles.filterField),
+			})
+			.value(filter.words)
+			.on("input", ({ value }) => TablePageMessage.TypedFilter({ words: value }))
+			// Escape lets the filter go, as Clear filter does
+			.on("keydown", ({ key }) =>
+				key === "Escape" ? TablePageMessage.ClearedFilter() : undefined,
+			),
+		wordsOf(filter) !== null &&
+			h.span
+				.attrs({ role: "status", ...sx(styles.filterCount) })
+				.children(`${count.shown} of ${count.of} rows`),
+		Button(h, { size: "sm", emphasis: "ghost" })
+			.on("click", TablePageMessage.ClearedFilter())
+			.children("Clear filter"),
+	)
+}
+
 /** A table's page: its rows in a grid. */
 export const TablePage = Html.component({
 	name: "TablePage",
@@ -643,6 +806,10 @@ export const TablePage = Html.component({
 		rowsArchiving: ArchivingManyField,
 		/** the live rows alone, or the archived ones too */
 		rowsShown: RowsShown,
+		/** the order the rows show in, on this page */
+		order: RowOrder,
+		/** which rows show, on this page */
+		filter: RowFilter,
 	}),
 	message: TablePageMessage,
 	// Back, forward and a reload start no call again
@@ -678,6 +845,8 @@ export const TablePage = Html.component({
 		archiving: AS_READ,
 		rowsArchiving: AS_READ,
 		rowsShown: "live",
+		order: UNSORTED,
+		filter: UNFILTERED,
 	}),
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -710,6 +879,9 @@ export const TablePage = Html.component({
 			onToastAction(rowsUndoEvent($.props.id, false), (ids) =>
 				TablePageMessage.AskedArchiveRows({ items: ids, archived: true }),
 			),
+			// F opens the filter, as on a list of issues: a cell's own keys come first where one has focus
+			!drawnAsBoard($.props.layout, table) &&
+				pageKeys([{ key: "f", message: TablePageMessage.OpenedFilter() }]),
 			// Undo on the toast of a dropped field form opens it again
 			onToastAction(formUndoEvent($.props.id), ([written]) =>
 				Option.match(readForm(written), {
@@ -768,7 +940,11 @@ export const TablePage = Html.component({
 						outcomes: settle(request, { _tag: "Refused", request, reason: TOO_LONG }),
 					})
 				}
-				return $.evolve({ outcomes: settle(request, { _tag: "Pending", request }) }).run(
+				// an edited row stays shown while the filter's words are as they were
+				return $.evolve({
+					outcomes: settle(request, { _tag: "Pending", request }),
+					filter: keeping($.model.filter, item),
+				}).run(
 					SetCells.make({
 						table: $.props.id,
 						id: item,
@@ -822,7 +998,11 @@ export const TablePage = Html.component({
 					),
 				)
 			},
-			MadeRow: ({ id, reason }) => $.evolve(id === null ? { error: reason } : { focus: id }),
+			// a row made while filtered stays shown, whatever it holds, until the words change
+			MadeRow: ({ id, reason }) =>
+				$.evolve(
+					id === null ? { error: reason } : { focus: id, filter: keeping($.model.filter, id) },
+				),
 			EnteredTitle: ({ first }) =>
 				first === null
 					? $.run(HtmlCommand.blur(TitleField, () => TablePageMessage.LeftTitle()))
@@ -843,6 +1023,18 @@ export const TablePage = Html.component({
 							.run(HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()))
 					: $.model,
 			ColumnAction: ({ key, action }) => {
+				if (action === SORT_ASCENDING.id || action === SORT_DESCENDING.id) {
+					return $.evolve({
+						order: {
+							_tag: "Sorted",
+							column: key,
+							direction: action === SORT_ASCENDING.id ? "asc" : "desc",
+						},
+					})
+				}
+				if (action === CLEAR_SORT.id) {
+					return $.evolve({ order: UNSORTED })
+				}
 				const field =
 					key === TITLE
 						? table === undefined
@@ -946,7 +1138,18 @@ export const TablePage = Html.component({
 							reason === null ? { form: SHUT, error: null } : { form: form.sent, error: reason },
 						)
 			},
-			ChangedView: ({ view }) => $.evolve({ view }),
+			// a header pressed sorts by its column: the order is the page's own, the rest the grid's
+			ChangedView: ({ view }) =>
+				$.evolve({ view: { ...view, sort: [] }, order: orderOf(view.sort) }),
+			OpenedFilter: () =>
+				$.evolve({
+					filter:
+						$.model.filter._tag === "Filtered"
+							? $.model.filter
+							: { _tag: "Filtered", words: "", kept: [] },
+				}).run(focusOpened(FilterField)),
+			TypedFilter: ({ words }) => $.evolve({ filter: { _tag: "Filtered", words, kept: [] } }),
+			ClearedFilter: () => $.evolve({ filter: UNFILTERED }),
 			ChoseLayout: ({ layout }) =>
 				$.run(
 					Router.replace(
@@ -1185,6 +1388,13 @@ export const TablePage = Html.component({
 				: (Option.getOrUndefined(AsyncResult.value(h.queries.archivedRows))?.items ?? []).filter(
 						(row) => !leaving(model.rowsArchiving, row.id),
 					)
+		// the rows the filter's words leave, and those kept shown while they are set
+		const words = wordsOf(model.filter)
+		const kept = model.filter._tag === "Filtered" ? model.filter.kept : []
+		const passes = (row: DataRow) =>
+			words === null || kept.includes(row.id) || rowText(row, live, people).includes(words)
+		const liveLeft = rows.filter(passes)
+		const archivedLeft = archivedRows.filter(passes)
 		// a sent form shows what it sent until the board answers
 		const form = model.form._tag === "Sending" ? model.form.sent : model.form
 		const retired = table.fields.filter((field) => field.retired)
@@ -1327,19 +1537,24 @@ export const TablePage = Html.component({
 									: TablePageMessage.AskedMore(),
 						})
 					: h.div.attrs(sx(styles.grid)).children(
+							filterBar(h, model.filter, {
+								shown: liveLeft.length + archivedLeft.length,
+								of: rows.length + archivedRows.length,
+							}),
 							DataGrid(h, {
 								key: "grid",
 								props: {
 									label: table.title,
 									records: [
-										...rows.map((row) => itemOf(row, columns, title)),
-										...archivedRows.map((row) => ({
+										...liveLeft.map((row) => itemOf(row, columns, title)),
+										...archivedLeft.map((row) => ({
 											...itemOf(row, columns, title),
 											locked: ROW_ARCHIVED,
 										})),
 									],
 									fields: columns.map((field) => propertyOf(field, people)),
-									...(model.view === null ? {} : { view: model.view }),
+									// the page's order over the grid's widths and the rest
+									view: { ...model.view, sort: sortOf(model.order) },
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
 									// rows are picked by their numbers, for the bar's Archive (or Delete)
 									selectable: !table.archived,
@@ -1358,7 +1573,10 @@ export const TablePage = Html.component({
 											}),
 									create: "New row",
 									addColumn: "Add a column",
-									columnActions: COLUMN_ACTIONS,
+									columnActions: columnActionsFor(model.order, [
+										TITLE,
+										...columns.map((field) => field.id),
+									]),
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
 									peek: "sheet",
