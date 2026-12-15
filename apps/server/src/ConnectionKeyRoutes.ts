@@ -106,7 +106,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 				)
 			}
 			const name = board.people.list().find((each) => each.email === emailOf(actor.by))?.name
-			return { connection, vault: on.vault, by: name ?? "A teammate" }
+			return { connection, vault: on.vault, by: name ?? "A teammate", bot: bot.id }
 		})
 
 	/** The keys the bot's vault holds for the connection's address, and what the page says of them. */
@@ -183,6 +183,8 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 					)
 				}
 			}
+			// the bot's agent is told at the next look: its connection may now be used, or no longer
+			board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
 			return shown((yield* state(found.vault, found.connection.server)).shown)
 		})
 
@@ -196,6 +198,8 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 				(each) => Effect.mapError(service.removeKey(found.vault, each.id), unkept),
 				{ discard: true },
 			)
+			// the bot's agent is told at the next look: its connection may now be used, or no longer
+			board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
 			return shown((yield* state(found.vault, found.connection.server)).shown)
 		})
 

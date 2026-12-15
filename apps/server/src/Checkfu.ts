@@ -31,6 +31,8 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
+import { serversOf, toolsetsOf } from "./AgentConnections.ts"
+import type { AgentConnection } from "./AgentConnections.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "./HostWork.ts"
@@ -1796,7 +1798,16 @@ export const makeCheckfu = (
 			)
 
 		/** Tells the host a bot's new name, instructions or model: a new version of its agent. */
-		const updateBot = (agent: string, bot: BotOnHost) =>
+		const updateBot = (
+			agent: string,
+			bot: BotOnHost,
+			/**
+			 * The servers its person connected to it: the door, then each, with its tools. Given, the
+			 * agent holds exactly these (so a connection that went is gone from it too); left out, its
+			 * servers are as they were. A host that cannot read tools named so is told the door alone.
+			 */
+			apps?: { readonly door: string; readonly connections: ReadonlyArray<AgentConnection> },
+		) =>
 			Effect.gen(function* () {
 				const model = yield* modelOf(bot.model)
 				yield* withTools((tools, doorOnly) =>
@@ -1806,7 +1817,21 @@ export const makeCheckfu = (
 								name: bot.name.slice(0, 200),
 								model,
 								system: botSystem(bot, doorOnly),
-								tools,
+								...(apps === undefined
+									? { tools }
+									: doorOnly
+										? { tools }
+										: {
+												mcp_servers: [
+													{
+														type: "url",
+														name: DOOR_SERVER,
+														url: `${apps.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
+													},
+													...serversOf(apps.connections),
+												],
+												tools: [...tools, ...toolsetsOf(apps.connections)],
+											}),
 							}),
 						),
 					),
@@ -1826,6 +1851,12 @@ export const makeCheckfu = (
 			readonly text: string
 			/** files already on the host, each placed in the session's uploads at its path */
 			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }>
+			/**
+			 * A teammate's chat on a bot that is not theirs: its session holds the door alone, whatever
+			 * the bot's agent holds of its owner's connections. Its vault is theirs, and has no keys of
+			 * the owner's either.
+			 */
+			readonly teammate?: { readonly door: string }
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
@@ -1834,7 +1865,21 @@ export const makeCheckfu = (
 					HttpClientRequest.post("/v1/sessions").pipe(
 						HttpClientRequest.setHeader("idempotency-key", options.attempt),
 						HttpClientRequest.bodyJsonUnsafe({
-							agent: options.agent,
+							agent:
+								options.teammate === undefined
+									? options.agent
+									: {
+											type: "agent",
+											id: options.agent,
+											mcp_servers: [
+												{
+													type: "url",
+													name: DOOR_SERVER,
+													url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
+												},
+											],
+											tools: botTools,
+										},
 							environment_id,
 							title: options.title,
 							metadata: { kira_chat: options.kiraId },

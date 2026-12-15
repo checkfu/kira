@@ -301,6 +301,10 @@ export interface UnstartedChat {
 	readonly agent: string
 	readonly vault: string
 	readonly model: string | null
+	/** a teammate's chat on a bot that is not theirs: it holds none of its owner's connections */
+	readonly teammate: boolean
+	/** where the bot's door is, as the screens knew when it was made */
+	readonly door: string | null
 }
 
 const TITLE_MOST = 80
@@ -644,6 +648,32 @@ export const makeHostedBots = (
 			})),
 
 		/** Bots the host has yet to make, or to hear about since they changed: the server's work. */
+		/**
+		 * The bots that live on the host and may act, with where their agents are: what the server
+		 * reads to keep an agent's connections as the board has them. Not those still being made, or
+		 * failed.
+		 */
+		onTheHost: (take = 200): ReadonlyArray<HostedBotWork> =>
+			rows(
+				sql,
+				BotRow,
+				`${BOT_SELECT} WHERE b.connected = 1 AND h.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL
+				ORDER BY h.created_at, h.bot LIMIT ?`,
+				take,
+			).map((found) => ({
+				bot: shownBot(found),
+				door: found.door,
+				agent: found.agent,
+				vault: found.vault,
+				asOf: found.updatedAt,
+			})),
+
+		/** Something outside the board moved what an agent should hold (a key set): looked at again. */
+		nudge: (id: string, at: number): void => {
+			sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ? AND updated_at < ?", at, id, at)
+			beat()
+		},
+
 		work: (): ReadonlyArray<HostedBotWork> =>
 			rows(
 				sql,
@@ -1022,11 +1052,14 @@ export const makeHostedBots = (
 					agent: Schema.String,
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
+					teammate: Flag,
+					door: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model,
+					c.owner <> b.owner AS teammate, h.door AS door
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
 				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND ${LIVE}
@@ -1034,7 +1067,9 @@ export const makeHostedBots = (
 					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
-			).map(({ first, agent, vault, model, ...found }) => ({
+			).map(({ first, agent, vault, model, teammate, door, ...found }) => ({
+				teammate: teammate === 1,
+				door,
 				chat: shownChat(found),
 				files: rows(
 					sql,
