@@ -167,6 +167,7 @@ export {
 	ChannelPinsOf,
 	SetPin,
 	AttachFiles,
+	StoreFile,
 	ArchiveFile,
 	AttachmentsOf,
 	AttachLink,

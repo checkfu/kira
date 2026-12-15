@@ -1,13 +1,14 @@
 import { person } from "@kira/board/Values"
-import { Effect } from "effect"
-import type { Layer } from "effect"
+import { Refused } from "@kira/board/Refused"
+import { Effect, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocBodyMessage } from "../src/doc/Body.ts"
 import { withCards, withoutCards } from "../src/DocCards.ts"
-import { AttachFiles } from "../src/Kira.ts"
+import { StoreFile } from "../src/Kira.ts"
+import type { Storing } from "../src/kira/Messages.ts"
 import { fileEmbed, fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
@@ -29,28 +30,60 @@ const card: Block = {
 	embed: fileEmbed({ name: "report.pdf", size: 2048, type: "application/pdf" }, "blob:local"),
 }
 
-/** The doc's text after the card of a file on its way up is put in it, and what the page says. */
-const dropped = (answer: Layer.Layer<AttachFiles>) => {
+const sending = (loaded: number) => ({ _tag: "Sending" as const, loaded })
+const STORED = { _tag: "Stored" as const, id: MINE }
+
+/** A doc with the card of a file on its way up put in it. `tries` is what each try of it answers. */
+const dropped = <A>(
+	tries: ReadonlyArray<Stream.Stream<typeof Storing.Type, Refused>>,
+	then: (page: {
+		readonly send: (message: typeof DocBodyMessage.Type) => Effect.Effect<void>
+		readonly seen: () => {
+			readonly at: ReadonlyArray<unknown> | undefined
+			readonly cards: number
+			readonly text: string | undefined
+			readonly error: string | null | undefined
+		}
+	}) => Effect.Effect<A>,
+) => {
 	const { board, layer } = world((made) => {
 		made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
 	})
+	let tried = 0
+	const answer = StoreFile.toLayer(() => {
+		tried += 1
+		return tries[tried - 1] ?? Stream.empty
+	})
 	return Effect.gen(function* () {
 		const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
+		const send = (message: typeof DocBodyMessage.Type) =>
+			Effect.gen(function* () {
+				page.root.send(message)
+				yield* TestHost.settle
+				yield* TestClock.adjust("8 seconds")
+				yield* TestHost.settle
+			})
 		page.root.send(
 			DocBodyMessage.ChangedBlocks({ blocks: [...(page.root.model()?.blocks ?? []), card] }),
 		)
-		page.root.send(
+		yield* send(
 			DocBodyMessage.AddedFile({
 				block: "up",
 				name: "report.pdf",
+				size: 2048,
 				type: "application/pdf",
 				preview: "blob:local",
 			}),
 		)
-		yield* TestHost.settle
-		yield* TestClock.adjust("8 seconds")
-		yield* TestHost.settle
-		return { text: board.docs.get("d")?.text, error: page.root.model()?.error }
+		return yield* then({
+			send,
+			seen: () => ({
+				at: page.root.model()?.uploads.map((upload) => upload.at),
+				cards: page.root.model()?.blocks.filter((block) => block.type === "embed").length ?? 0,
+				text: board.docs.get("d")?.text,
+				error: page.root.model()?.error,
+			}),
+		})
 	}).pipe(
 		Effect.scoped,
 		Effect.provide([withOutside(layer), TestClock.layer(), answer]),
@@ -60,21 +93,66 @@ const dropped = (answer: Layer.Layer<AttachFiles>) => {
 
 describe("a file in a doc", () => {
 	it("is a line of the text that links to it, once stored", async () => {
-		const done = await dropped(
-			AttachFiles.toLayer(
-				Effect.succeed(({ files }) =>
-					Effect.succeed(files.map(({ name, type }) => ({ id: MINE, name, type }))),
-				),
-			),
+		const done = await dropped([Stream.make(sending(1024), STORED)], ({ seen }) =>
+			Effect.sync(seen),
 		)
-		assert.strictEqual(done.text, `Before.\n\n${LINE}\n`)
-		assert.isNull(done.error)
+		assert.deepStrictEqual(done, {
+			at: [],
+			cards: 0,
+			text: `Before.\n\n${LINE}\n`,
+			error: null,
+		})
 	})
 
-	it("that could not be stored leaves the text as it was, and says so", async () => {
-		const done = await dropped(AttachFiles.toLayer(Effect.succeed(() => Effect.succeed([]))))
-		assert.strictEqual(done.text, "Before.\n")
-		assert.strictEqual(done.error, "report.pdf couldn't be stored.")
+	it("says how much of it has gone up, and nothing of it is in the text till it is stored", async () => {
+		const going = Stream.concat(Stream.make(sending(512), sending(1024)), Stream.never)
+		const done = await dropped([going], ({ seen }) => Effect.sync(seen))
+		assert.deepStrictEqual(done, {
+			at: [sending(1024)],
+			cards: 1,
+			text: "Before.\n",
+			error: null,
+		})
+	})
+
+	it("that could not be stored keeps its card, which says why and sends it again", async () => {
+		const refused = Stream.concat(
+			Stream.make(sending(512)),
+			Stream.fail(new Refused({ tag: "BadInput", message: "report.pdf couldn't be sent." })),
+		)
+		await dropped([refused, Stream.make(STORED)], ({ send, seen }) =>
+			Effect.gen(function* () {
+				assert.deepStrictEqual(seen(), {
+					at: [{ _tag: "Stopped", reason: "report.pdf couldn't be sent." }],
+					cards: 1,
+					text: "Before.\n",
+					error: null,
+				})
+				yield* send(DocBodyMessage.RetriedFile({ block: "up" }))
+				assert.strictEqual(seen().text, `Before.\n\n${LINE}\n`)
+				assert.deepStrictEqual(seen().at, [])
+			}),
+		)
+	})
+
+	it("stops being sent when it is canceled", async () => {
+		let stopped = false
+		const going = Stream.concat(Stream.make(sending(512)), Stream.never).pipe(
+			Stream.ensuring(
+				Effect.sync(() => {
+					stopped = true
+				}),
+			),
+		)
+		await dropped([going], ({ send, seen }) =>
+			Effect.gen(function* () {
+				assert.isFalse(stopped)
+				yield* send(DocBodyMessage.CanceledFile({ block: "up" }))
+				assert.isTrue(stopped)
+				assert.deepStrictEqual(seen().at, [{ _tag: "Stopped", reason: "Canceled" }])
+				assert.strictEqual(seen().text, "Before.\n")
+			}),
+		)
 	})
 
 	it("is asked for from the / menu: the words asked with go, and no card comes until one is picked", async () => {
