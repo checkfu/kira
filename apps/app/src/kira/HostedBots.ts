@@ -345,6 +345,54 @@ export class RemoveBotTask extends UiRpc.CommandService<RemoveBotTask>()("kira/R
 	invalidates: () => [BotTasks],
 }) {}
 
+/** What one of the caller's bots keeps: its notes by path. Private to the bot and its person. */
+export class BotNotes extends UiRpc.QueryService<BotNotes>()("kira/BotNotes", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotNotes",
+	staleTime: "15 seconds",
+}) {}
+
+/** One note, whole. */
+export class BotNoteGet extends UiRpc.QueryService<BotNoteGet>()("kira/BotNoteGet", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotNoteGet",
+	staleTime: "15 seconds",
+}) {}
+
+/** The latest changes of a bot's notes, by it and by its person. */
+export class BotNoteHistory extends UiRpc.QueryService<BotNoteHistory>()("kira/BotNoteHistory", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotNoteHistory",
+	staleTime: "15 seconds",
+}) {}
+
+/** Saves a note as its person edited it, against what they read. */
+export class SaveBotNote extends UiRpc.CommandService<SaveBotNote>()("kira/SaveBotNote", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotNoteSave",
+	invalidates: () => [BotNotes, BotNoteGet, BotNoteHistory],
+}) {}
+
+/** Drops a note: its text stays in its history, to undo. */
+export class DropBotNote extends UiRpc.CommandService<DropBotNote>()("kira/DropBotNote", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotNoteDrop",
+	invalidates: () => [BotNotes, BotNoteGet, BotNoteHistory],
+}) {}
+
+/** Undoes the newest change of a note. */
+export class UndoBotNote extends UiRpc.CommandService<UndoBotNote>()("kira/UndoBotNote", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotNoteUndo",
+	invalidates: () => [BotNotes, BotNoteGet, BotNoteHistory],
+}) {}
+
 /** Where the work on an issue given to a bot stands, for the line under its delegate. */
 export class IssueDelegationOf extends UiRpc.QueryService<IssueDelegationOf>()(
 	"kira/IssueDelegation",
@@ -354,6 +402,12 @@ export class IssueDelegationOf extends UiRpc.QueryService<IssueDelegationOf>()(
 /** This file's services. */
 export const HostedBotsData = together(
 	refreshed(IssueDelegationOf),
+	refreshed(BotNotes),
+	refreshed(BotNoteGet),
+	refreshed(BotNoteHistory),
+	held(SaveBotNote),
+	held(DropBotNote),
+	held(UndoBotNote),
 	refreshed(HostedBots),
 	refreshed(HostedBotsShared),
 	refreshed(BotChats),

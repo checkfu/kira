@@ -85,6 +85,8 @@ export const TABLES = [
 	"bot_mentions",
 	"hosted_bots",
 	"hosted_bot_keys",
+	"bot_notes",
+	"bot_note_history",
 	"bot_tasks",
 	"bot_watches",
 	"bot_code",
@@ -179,6 +181,11 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */
 const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("channels", "?1")})`
+/**
+ * A bot's old memory doc is its person's: a backup of someone else's leaves it, its versions and its
+ * lines of history out. True for a doc that is no one's memory, or the backup's own person's.
+ */
+const OTHERS_MEMORY = `({id} NOT IN (SELECT id FROM docs WHERE memory_of IS NOT NULL AND memory_of NOT IN (SELECT id FROM bots WHERE owner = ?1)))`
 /** What was said in them. */
 const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
 
@@ -202,7 +209,12 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	notices: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`,
 	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
-	changes: readable.change("changes", "?1"),
+	// a bot's notes are its person's alone, and so is the old memory doc they came from
+	bot_notes: "person = ?1",
+	bot_note_history: "person = ?1",
+	docs: OTHERS_MEMORY.replaceAll("{id}", "docs.id"),
+	doc_versions: OTHERS_MEMORY.replaceAll("{id}", "doc_versions.doc"),
+	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${OTHERS_MEMORY.replaceAll("{id}", "changes.record")} IS NOT TRUE)`,
 	// comments on what is on a person's machine are theirs
 	code_comments: readable.comment("code_comments", "?1"),
 	// which files someone looked at is their own

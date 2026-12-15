@@ -464,6 +464,10 @@ const ROWS = {
 	},
 	TaskChange: { input: () => ({ task: "task_1", paused: true }), expect: "NotYours" },
 	TaskRemove: { input: () => ({ task: "task_1" }), expect: "NotYours" },
+	// a shared bot keeps and reads no notes for a teammate: they are its person's
+	Remember: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NotYours" },
+	Forget: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
+	Recall: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
 	WatchAdd: { input: () => ({ phrase: "outage", prompt: "Look into it" }), expect: "NotYours" },
 	WatchRemove: { input: () => ({ watch: "watch_1" }), expect: "NotYours" },
 	SecretAsk: {

@@ -722,6 +722,7 @@ describe("the door", () => {
 			marked: false,
 			mentions: 0,
 			memory: { id: memoryId(CLAUDE), base: board.docs.memory(CLAUDE)?.body ?? "", text: "" },
+			notes: { all: 0, latest: [] },
 			// what an automation may run as for Ada: here, only Claude, an app connected from outside
 			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true }],
 		})
