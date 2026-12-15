@@ -273,6 +273,34 @@ describe("a member's chat app linked to a bot", () => {
 	)
 
 	it.effect(
+		"lets go of the channel it made when the board then refuses the link, so none is left that nothing of Kira's names",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, call } = yield* setUp()
+				// a link made while this press was on its way, which it does not see: as when pressed twice at once
+				board.chatChannels.made(
+					{
+						id: "inc_other",
+						bot: MAX,
+						person: BEN,
+						type: "chatapp",
+						space: "D0BEN",
+						path: "/other",
+						application: "A0APP",
+						team: "T0TEAM",
+					},
+					6,
+				)
+				board.chatChannels.of = () => undefined
+				const pressed = yield* call(BEN, "POST", link)
+				assert.notStrictEqual(pressed.status, 201)
+				assert.isTrue(sent.some((each) => each.line === "POST /v1/inbound_channels"))
+				// the channel just made is revoked, and the token it held is let go
+				assert.isTrue(sent.some((each) => each.line.startsWith("DELETE /v1/inbound_channels/inc_")))
+			}),
+	)
+
+	it.effect(
 		"offers the chat apps the service lists, and refuses one it doesn't list as a chat app",
 		() =>
 			Effect.gen(function* () {
