@@ -933,9 +933,9 @@ export const BotChatPage = Html.component({
 						),
 					// what it handed to other bots of its person's, each with its face and a link to its run
 					HandoffCards(h, { key: `handoffs:${chat.id}`, props: { id: chat.id } }),
-					// what it suggests: added or dismissed here, where it said so, and nowhere else
+					// what it suggests: added or dismissed here. In any chat with it, as a check-in has one of
+					// its own until its person has a conversation with the bot
 					ended === undefined &&
-						chat.main === true &&
 						Suggestions(h, { key: `suggestions:${chat.id}`, props: { bot: chat.bot } }),
 					// what the host holds its run for a yes on: read while the turn rests on one
 					ended === undefined &&
