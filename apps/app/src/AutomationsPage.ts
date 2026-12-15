@@ -156,6 +156,12 @@ const fieldsFor = (
 		kind: "text",
 		readOnly: "What today's runs spent, since midnight UTC",
 	},
+	{
+		key: "month",
+		label: "This month",
+		kind: "text",
+		readOnly: "What this month's runs spent, since the 1st, UTC",
+	},
 	{ key: "draft", label: "Draft", kind: "text", readOnly: "Its newest version" },
 ]
 
@@ -187,6 +193,10 @@ export const lastWords = (glance: AutomationGlance | undefined, now: number | nu
 			: `Not run yet · tested ${ago(tested, now)}`
 }
 
+/** Cents as the list says them: nothing for none. */
+const spentWords = (cents: number | undefined): string =>
+	cents === undefined || cents === 0 ? "" : `$${(cents / 100).toFixed(2)}`
+
 /** What the list's columns say of one automation beyond its own fields. */
 const glanceValues = (
 	glance: AutomationGlance | undefined,
@@ -200,10 +210,8 @@ const glanceValues = (
 		bot: by === null ? "" : bot(by),
 		last: lastWords(glance, now),
 		next: next === null ? "" : ahead(next, now),
-		spent:
-			glance === undefined || glance.spentToday === 0
-				? ""
-				: `$${(glance.spentToday / 100).toFixed(2)}`,
+		spent: spentWords(glance?.spentToday),
+		month: spentWords(glance?.spentMonth),
 	}
 }
 
@@ -352,6 +360,7 @@ export const AutomationsPage = Html.component({
 							{ key: "last" },
 							{ key: "next" },
 							{ key: "spent" },
+							{ key: "month" },
 							{ key: "draft" },
 						],
 						barFields: false,

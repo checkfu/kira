@@ -758,6 +758,7 @@ export const handlers = (
 					offWhy: board.automations.offWhy(id),
 					remadeAt: board.automations.remadeAt(id),
 					runsAs: board.automations.runsAs(automation),
+					spentMonth: board.automations.spentMonth(id, actor.at),
 				}
 			}),
 		AutomationCreate: ({ automation, key }, { headers }) =>
