@@ -121,7 +121,7 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 	...(run.state === "ended" && run.endedHow === "failed" && run.why !== null
 		? // SEEN: the engine's own lines here (raw JSON, "Recovery strike budget exhausted"); the
 			// run's page keeps them behind Details and says what this says
-			{ note: runWhyWords(run.why) }
+			{ note: runWhyWords({ why: run.why, inKira: run.inKira }) }
 		: {}),
 	href: automationRunHref(run.automation, run.number),
 	values: {

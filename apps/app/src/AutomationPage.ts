@@ -2479,7 +2479,7 @@ export const AutomationPage = Html.component({
 																		RunFailure(
 																			h,
 																			runFailed(
-																				run.why,
+																				{ why: run.why, inKira: run.inKira },
 																				versions.find((version) => version.number === run.version)
 																					?.definition.steps,
 																			),

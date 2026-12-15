@@ -13,6 +13,7 @@ import {
 	endedWith,
 	failedAt,
 	NO_STEP_FAILED,
+	runWhyWords,
 	STEP_FAILED,
 	stepRows,
 	tryingAgain,
@@ -341,5 +342,17 @@ describe("a run's steps as rows", () => {
 		// any other kind of step is timed as it ran
 		const web = ranStep({ step: "file", kind: "web", tookMs: 100 })
 		assert.strictEqual(stepRows([web], false)[0]?.summary, "Web request · 0.1s")
+	})
+
+	it("says in full why a step Kira ran itself failed, and the agent service's line under Details", () => {
+		const failed = ranStep({ step: "set_it", kind: "act", failed: "No such issue." })
+		const [ours] = stepRows([failed], false, true)
+		assert.deepStrictEqual([ours?.error, ours?.result], ["No such issue.", undefined])
+		const [theirs] = stepRows([failed], false)
+		assert.deepStrictEqual([theirs?.error, theirs?.result], [STEP_FAILED, "No such issue."])
+		assert.strictEqual(
+			runWhyWords({ why: "set_it: No such issue.", inKira: true }),
+			"Failed at Set it. No such issue.",
+		)
 	})
 })

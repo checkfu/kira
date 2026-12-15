@@ -177,6 +177,41 @@ describe("a run's own page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says why a run Kira ran itself failed, in its own words and not under Details", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Set it" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...hooked,
+					trigger: { kind: "manual" },
+					start: "set_it",
+					steps: {
+						set_it: {
+							kind: "act",
+							command: "IssueFile",
+							input: { title: "After" },
+							next: null,
+						},
+					},
+				},
+				person(BEA, 4),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.startedHere("a1.1", 7)
+			made.automations.ended("a1.1", "failed", 0, 9, undefined, undefined, "set_it: No such issue.")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page.expect(Locator.text("Failed at Set it. No such issue.")).toExist()
+			yield* page.expect(Locator.text("Details")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("runs it again with changes, saying in the dialog what is wrong with them", async () => {
 		const { board, layer } = world((made) => {
 			started()(made)
