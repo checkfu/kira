@@ -39,7 +39,6 @@ import {
 	QUESTION_SKIPPED,
 } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
-import { holdsSecret } from "@kira/board/MachineWords"
 import { REVIEW_TOOL } from "@kira/board/CodeReviews"
 import type { ReviewOffer } from "@kira/board/CodeReviews"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"

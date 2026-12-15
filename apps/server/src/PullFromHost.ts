@@ -40,12 +40,13 @@ const Compared = Schema.Struct({
 		),
 	),
 })
-const KINDS: Readonly<Record<string, WorkFile["kind"]>> = {
-	added: "added",
-	copied: "added",
-	removed: "removed",
-	renamed: "renamed",
-}
+/** What the code host calls a file's change, as Kira has it; any other is a file that changed. */
+const KINDS = new Map<string, WorkFile["kind"]>([
+	["added", "added"],
+	["copied", "added"],
+	["removed", "removed"],
+	["renamed", "renamed"],
+])
 const Runs = Schema.Struct({
 	total_count: Schema.Int,
 	check_runs: Schema.Array(
@@ -153,7 +154,7 @@ export const pullChanges = (repo: string, base: string, head: string) =>
 	Effect.map(asked(`/repos/${repo}/compare/${base}...${head}`, Compared), ({ files = [] }) =>
 		files.map(({ filename, status, patch }) => ({
 			path: filename,
-			kind: KINDS[status] ?? ("changed" as const),
+			kind: KINDS.get(status) ?? ("changed" as const),
 			patch: patch ?? null,
 		})),
 	)

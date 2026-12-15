@@ -340,7 +340,7 @@ describe("what is said of a session's changes", () => {
 			yield* play.expect(button("Edit")).toBeAbsent()
 			yield* play.click(button("Send to the agent"))
 			yield* TestHost.settle
-			assert.deepStrictEqual(sent, [[first?.id]])
+			assert.deepStrictEqual(sent, [first === undefined ? [] : [first.id]])
 			yield* play.click(button("1 comment on line 4"))
 			yield* TestHost.settle
 			yield* play.click(button("Dismiss the comment by Reviewer"))
