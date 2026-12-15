@@ -252,7 +252,7 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		gap: 4,
-		marginBlockStart: 16,
+		marginBlockStart: 28,
 		fontSize: text.base,
 	},
 })
