@@ -1,9 +1,11 @@
 import * as stylex from "@stylexjs/stylex"
+import type { CodeComment, CodeNotes } from "@kira/board/CodeComments"
 import type { SessionWork } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Mount, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import {
 	DIFF_LAYOUTS,
 	DiffLayout,
@@ -12,7 +14,19 @@ import {
 	layoutNamed,
 	ReadDiffLayout,
 } from "./CodeDiffLayout.ts"
-import { HostWork, SessionPatch } from "./CodeRun.ts"
+import {
+	byViewed,
+	isViewed,
+	CodeThread,
+	linesWords,
+	markersOf,
+	Place,
+	quotedAt,
+	stateWords,
+	stillThere,
+	unsent,
+} from "./CodeComments.ts"
+import { HostWork, SendComments, SessionPatch } from "./CodeRun.ts"
 import {
 	hostedWorkNote,
 	openedOf,
@@ -26,14 +40,27 @@ import {
 	workTotal,
 } from "./CodeWork.ts"
 import type { Opened, WorkShown } from "./CodeWork.ts"
-import { CodeGet, GetMe, readFailed } from "./Kira.ts"
+import {
+	CodeGet,
+	CodeNotesOf,
+	EditCodeComment,
+	GetMe,
+	nameOf,
+	People,
+	readFailed,
+	SetCodeViewed,
+} from "./Kira.ts"
+import { settledAs } from "./kira/Edits.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { codeHref, codeSessionHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
-import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink, buttonStyle } from "./ui/uicontext/components/Button.ts"
+import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Diff } from "./ui/uicontext/components/Diff.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -41,6 +68,9 @@ import { color, corner, family, font, space } from "./ui/uicontext/components/to
 // A session's changes over the whole page: its files at the side, and the one being read beside
 // them, its old text next to its new. On a phone the two take turns: the files, then the file
 // opened from them, with a way back. Read from where the session's work is, and kept nowhere.
+//
+// On a session of the agents' host its lines take comments, kept on the board until the session's
+// owner sends them to its agent together, and each reader marks the files they have looked at.
 
 type File = SessionWork["files"][number]
 
@@ -50,6 +80,8 @@ const Reading = Schema.Union([
 	Schema.TaggedStruct("File", { path: Schema.String }),
 ])
 type Reading = typeof Reading.Type
+
+const NO_NOTES: CodeNotes = { comments: [], viewed: [] }
 
 /** The file shown: the one opened while the session still changed it, else the first. */
 export const fileShown = (files: ReadonlyArray<File>, reading: Reading): File | undefined =>
@@ -82,15 +114,42 @@ export const fileByKey = (
 	}
 }
 
+/** The comments open under a line, or none. */
+const Talk = Schema.Union([
+	Schema.TaggedStruct("Closed", {}),
+	Schema.TaggedStruct("Open", { place: Place }),
+])
+
+/** Where words not yet kept as a comment were being written. */
+const placeKey = (place: Place): string => `${place.path}:${place.side}:${place.to}`
+
+const COMMENTS = "session-comments"
+const CAN_COMMENT = ["comment"] as const
+
 const Message = UiSchema.TaggedEnum({
 	OpenedFile: { path: Schema.String },
 	ClickedBack: {},
 	PickedLayout: { layout: DiffLayout },
 	ReadLayout: { layout: DiffLayout },
+	ToggledViewed: { path: Schema.String, mark: Schema.NullOr(Schema.String) },
+	/** to comment on some lines, or to read what is said there */
+	OpenedLines: { place: Place },
+	ClosedLines: {},
+	/** a comment not yet kept, so far */
+	Wrote: { place: Place, text: Schema.String },
+	ToggledComments: { open: Schema.Boolean },
+	/** from the list of them all: to its file, at its line */
+	OpenedComment: { place: Place },
+	ClickedDelete: { id: Schema.String },
+	ClickedSend: { comments: Schema.Array(Schema.String) },
+	/** what was asked of the board or the agent happened, or why it did not */
+	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
 /** The page is narrow, below AppShell's NARROW (640px), as on a phone. */
 const NARROW = "@container page (max-width: 639px)"
+
+const settled = settledAs((reason) => Message.Settled({ reason }))
 
 const ShownRow = Html.ref("CodeChanges.shown", "button")
 
@@ -184,8 +243,44 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: space.md,
 	},
+	fileHead: { display: "flex", alignItems: "center", gap: space.md, minHeight: 28 },
 	// beside the files there is nothing to go back to
-	back: { display: { default: "none", [NARROW]: "block" } },
+	back: { display: { default: "none", [NARROW]: "inline-flex" } },
+	change: { display: "flex", flexDirection: "column", gap: space.lg },
+	heading: {
+		margin: 0,
+		paddingBlock: space.sm,
+		paddingInline: space.md,
+		fontSize: font.xs,
+		fontWeight: 500,
+		color: color.muted,
+	},
+	// every comment, and what sends them
+	bar: {
+		display: "flex",
+		alignItems: "center",
+		flexWrap: "wrap",
+		gap: space.md,
+		paddingBlockEnd: space.md,
+		paddingInline: space.xl,
+	},
+	comments: {
+		listStyle: "none",
+		margin: 0,
+		padding: space.md,
+		inlineSize: "min(84vw, 330px)",
+		maxBlockSize: "60vh",
+		overflowY: "auto",
+	},
+	comment: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		padding: space.md,
+	},
+	commentHead: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+	where: { minWidth: 0, marginInlineStart: `calc(-1 * ${space.md})`, overflowWrap: "anywhere" },
+	words: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 	said: { margin: 0, fontSize: font.sm, color: color.muted },
 	path: { fontFamily: family.mono, fontSize: font.sm, color: color.fg, overflowWrap: "anywhere" },
 })
@@ -200,9 +295,26 @@ export const CodeChangesPage = Html.component({
 	name: "CodeChangesPage",
 	reads: { locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Struct({ reading: Reading, layout: DiffLayout }),
+	model: Schema.Struct({
+		reading: Reading,
+		layout: DiffLayout,
+		talk: Talk,
+		drafts: Schema.Record(Schema.String, Schema.String),
+		/** the list of every comment is open */
+		listing: Schema.Boolean,
+		asked: Asked,
+	}),
 	message: Message,
 	queries: {
+		people: { query: People, args: () => ({}) },
+		// what is said of a hosted session's changes: one on a machine has none
+		notes: {
+			query: CodeNotesOf,
+			args: ({ props, queries }) =>
+				Option.getOrUndefined(AsyncResult.value(queries.detail))?.session.machine === null
+					? { session: props.id }
+					: undefined,
+		},
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
 		// what one on the agents' host changed: read again when the session itself moved on
@@ -228,7 +340,9 @@ export const CodeChangesPage = Html.component({
 				}
 				const hosted = detail.session.machine === null
 				const work = hosted ? Option.getOrNull(AsyncResult.value(queries.work)) : detail.work
-				const file = fileShown(work?.files ?? [], model.reading)
+				const { viewed } = Option.getOrElse(AsyncResult.value(queries.notes), () => NO_NOTES)
+				const { toReview, viewed: done } = byViewed(work?.files ?? [], viewed)
+				const file = fileShown([...toReview, ...done], model.reading)
 				return file === undefined || (!hosted && detail.session.owner !== me?.email)
 					? undefined
 					: { id: props.id, path: file.path, hosted, changed: detail.session.updatedAt }
@@ -236,18 +350,62 @@ export const CodeChangesPage = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ reading: { _tag: "Files" }, layout: FIRST_LAYOUT }),
+	init: () => ({
+		reading: { _tag: "Files" },
+		layout: FIRST_LAYOUT,
+		talk: { _tag: "Closed" },
+		drafts: {},
+		listing: false,
+		asked: IDLE,
+	}),
 	update: ($, message) =>
 		Message.match(message, {
 			// the caret goes with the file, so the arrows go on from it
 			OpenedFile: ({ path }) =>
-				$.evolve({ reading: { _tag: "File", path } }).run(
+				$.evolve({ reading: { _tag: "File", path }, talk: { _tag: "Closed" } }).run(
 					HtmlCommand.focus(ShownRow, () => Component.noop),
 				),
 			ClickedBack: () => $.evolve({ reading: { _tag: "Files" } }),
 			PickedLayout: ({ layout }) =>
 				$.evolve({ layout }).run(KeepDiffLayout.make({ layout }).pipe(Command.asNoop)),
 			ReadLayout: ({ layout }) => $.evolve({ layout }),
+			// the file stays open, whichever list it goes to
+			ToggledViewed: ({ path, mark }) =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ reading: { _tag: "File", path }, asked: BUSY }).run(
+							SetCodeViewed.make({ session: $.props.id, path, mark }).pipe(settled),
+						),
+			OpenedLines: ({ place }) => $.evolve({ talk: { _tag: "Open", place } }),
+			ClosedLines: () => $.evolve({ talk: { _tag: "Closed" } }),
+			Wrote: ({ place, text }) =>
+				$.evolve({ drafts: (drafts) => ({ ...drafts, [placeKey(place)]: text }) }),
+			ToggledComments: ({ open }) => $.evolve({ listing: open }),
+			OpenedComment: ({ place }) =>
+				$.evolve({
+					reading: { _tag: "File", path: place.path },
+					talk: { _tag: "Open", place },
+					listing: false,
+				}),
+			ClickedDelete: ({ id }) =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							EditCodeComment.make({ id, field: "archived", was: false, to: true }).pipe(settled),
+						),
+			// one press at a time: the next waits for what became of this one
+			ClickedSend: ({ comments }) =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							SendComments.make({ id: $.props.id, comments }).pipe(
+								Command.match({
+									onSuccess: () => Message.Settled({ reason: null }),
+									onFailure: (reason) => Message.Settled({ reason }),
+								}),
+							),
+						),
+			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	head: ($) => {
 		const title = Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.title ?? ""
@@ -264,7 +422,13 @@ export const CodeChangesPage = Html.component({
 			session === undefined
 				? { _tag: "none" }
 				: workShown(hosted ? null : session.place, hosted ? hostWork : (detail?.work ?? null))
-		const files = work._tag === "files" ? work.work.files : []
+		const notes = Option.getOrElse(AsyncResult.value(h.queries.notes), () => NO_NOTES)
+		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+		const groups = byViewed(work._tag === "files" ? work.work.files : [], notes.viewed)
+		const files = [...groups.toReview, ...groups.viewed]
+		const waiting = unsent(notes.comments)
+		const busy = isBusy(model.asked)
+		const failure = failureOf(model.asked)
 		const shown = fileShown(files, model.reading)
 		const failed = readFailed(h.queries.detail) || (hosted && readFailed(h.queries.work))
 		const reading =
@@ -273,13 +437,15 @@ export const CodeChangesPage = Html.component({
 		const row = (file: File) => {
 			const { folder, name } = pathParts(file.path)
 			const on = file.path === shown?.path
+			const said = notes.comments.filter((comment) => comment.path === file.path).length
+			const saidWords = said === 0 ? "" : `${said} ${said === 1 ? "comment" : "comments"}`
 			const button = Button(h, {
 				size: "sm",
 				emphasis: "ghost",
 				style: [styles.row, on && styles.rowOn],
 			})
 				.attrs({
-					"aria-label": workFileWords(file),
+					"aria-label": `${workFileWords(file)}${said === 0 ? "" : `, ${saidWords}`}`,
 					"aria-current": on ? "true" : undefined,
 					title: file.path,
 				})
@@ -302,10 +468,86 @@ export const CodeChangesPage = Html.component({
 									WorkLines(h, { additions: file.lines.added, deletions: file.lines.removed }),
 								),
 					h.span.attrs(sx(styles.quiet)).children(folder),
-					h.span.attrs(sx(styles.quiet, styles.atEnd)).children(workKindWords(file)),
+					h.span
+						.attrs(sx(styles.quiet, styles.atEnd))
+						.children(said === 0 ? workKindWords(file) : `${workKindWords(file)}, ${saidWords}`),
 				)
 			return h.li.key(file.path).children(on ? button.ref(ShownRow) : button)
 		}
+
+		/** Files under what they are: to look at still, or looked at. Nothing for none. */
+		const group = (id: string, title: string, inIt: ReadonlyArray<File>) =>
+			inIt.length > 0 &&
+			h.section
+				.key(id)
+				.attrs({ "aria-labelledby": `changes-${id}` })
+				.children(
+					h.h2
+						.attrs({ id: `changes-${id}`, ...sx(styles.heading) })
+						.children(`${title} ${inIt.length}`),
+					h.ul.attrs(sx(styles.list)).children(inIt.map(row)),
+				)
+
+		/** One comment among all of them: where it is, who wrote what, and what became of it. */
+		const listed = (comment: CodeComment) => {
+			const { name } = pathParts(comment.path)
+			const where = `${name}, ${linesWords(comment)}`
+			const became = stateWords(comment)
+			const { path, side, from, to } = comment
+			return h.li
+				.key(comment.id)
+				.attrs(sx(styles.comment))
+				.children(
+					h.div.attrs(sx(styles.commentHead)).children(
+						Button(h, { size: "sm", emphasis: "ghost", style: styles.where })
+							.attrs({ title: path })
+							.on("click", Message.OpenedComment({ place: { path, side, from, to } }))
+							.children(where),
+						comment.state._tag !== "Sending" &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attr("aria-label", `Delete the comment on ${where}`)
+								.on("click", Message.ClickedDelete({ id: comment.id }))
+								.children("Delete"),
+					),
+					h.p.attrs(sx(styles.words)).children(comment.text),
+					h.p
+						.attrs(sx(styles.said))
+						.children(
+							[nameOf(people, comment.by), ...(became === null ? [] : [became])].join(" · "),
+						),
+				)
+		}
+
+		/** Every comment on the session's changes, and for its owner the button that sends them. */
+		const commentsBar =
+			notes.comments.length > 0 &&
+			h.div.attrs(sx(styles.bar)).children(
+				PopoverTrigger(h, {
+					target: COMMENTS,
+					style: buttonStyle({ size: "sm", emphasis: "ghost" }),
+				}).children(
+					`${notes.comments.length} ${notes.comments.length === 1 ? "comment" : "comments"}`,
+				),
+				Popover(h, {
+					id: COMMENTS,
+					open: model.listing,
+					onToggle: (open) => Message.ToggledComments({ open }),
+					label: "Comments on these changes",
+					children: h.ul.attrs(sx(styles.comments)).children(notes.comments.map(listed)),
+				}),
+				mine &&
+					waiting.length > 0 &&
+					(session.life._tag === "Ended"
+						? h.span
+								.attrs(sx(styles.said))
+								.children("The session ended, so its agent takes no comments.")
+						: Button(h, { size: "sm", tone: "accent" })
+								.disabled(busy)
+								.on("click", Message.ClickedSend({ comments: waiting.map(({ id }) => id) }))
+								.children(
+									`Send ${waiting.length} ${waiting.length === 1 ? "comment" : "comments"} to the agent`,
+								)),
+			)
 
 		/** The file being read: its change, or why there is none to draw. */
 		const fileRead = (file: File) => {
@@ -326,8 +568,17 @@ export const CodeChangesPage = Html.component({
 								),
 							}
 						: { _tag: "Loading", path: file.path }
-			return opened._tag === "Shown"
-				? Diff(h, {
+			if (opened._tag === "Shown") {
+				const here = notes.comments.filter((comment) => comment.path === file.path)
+				// on lines that still read as they did; the others are told apart below
+				const placed = here.filter((comment) => stillThere(comment, opened))
+				const moved = here.filter((comment) => !stillThere(comment, opened))
+				const open =
+					model.talk._tag === "Open" && model.talk.place.path === file.path
+						? model.talk.place
+						: null
+				return h.div.attrs(sx(styles.change)).children(
+					Diff(h, {
 						key: `change:${file.path}`,
 						props: {
 							id: `${h.props.id}:${file.path}`,
@@ -336,14 +587,73 @@ export const CodeChangesPage = Html.component({
 							after: opened.after,
 							title: file.path,
 							layout: model.layout,
+							...(hosted ? { can: CAN_COMMENT } : {}),
+							comments: markersOf(placed),
+							openComment:
+								open === null
+									? null
+									: {
+											side: open.side,
+											line: open.to,
+											...(open.from === open.to ? {} : { from: open.from }),
+										},
 						},
-					})
-				: h.div.children(
-						h.span.attrs(sx(styles.path)).children(file.path),
-						h.p
-							.attrs({ role: opened._tag === "Failed" ? "alert" : "status", ...sx(styles.said) })
-							.children(openedWords(opened, hosted)),
-					)
+						onEmit: only({
+							RequestedComment: ({ side, line, from = line }) =>
+								Message.OpenedLines({ place: { path: file.path, side, from, to: line } }),
+							// its marker opens the line, and shuts it again
+							OpenedComment: ({ comment }) => {
+								const first = placed.find(({ side, to }) => `${side}:${to}` === comment)
+								return first === undefined || (open?.side === first.side && open.to === first.to)
+									? Message.ClosedLines()
+									: Message.OpenedLines({
+											place: {
+												path: file.path,
+												side: first.side,
+												from: first.from,
+												to: first.to,
+											},
+										})
+							},
+						}),
+						slots: {
+							thread:
+								open === null
+									? null
+									: CodeThread(h, {
+											key: `thread:${placeKey(open)}:${open.from}`,
+											props: {
+												session: h.props.id,
+												place: open,
+												quoted: quotedAt(opened, open),
+												comments: placed.filter(
+													({ side, to }) => side === open.side && to === open.to,
+												),
+												draft: model.drafts[placeKey(open)] ?? "",
+												me: me?.email ?? null,
+											},
+											onEmit: {
+												Wrote: ({ text }) => Message.Wrote({ place: open, text }),
+												Closed: () => Message.ClosedLines(),
+											},
+										}),
+						},
+					}),
+					moved.length > 0 &&
+						h.section
+							.attrs({ "aria-label": "Comments on code that changed since" })
+							.children(
+								h.h3.attrs(sx(styles.heading)).children("On code that changed since"),
+								h.ul.attrs(sx(styles.list)).children(moved.map(listed)),
+							),
+				)
+			}
+			return h.div.children(
+				h.span.attrs(sx(styles.path)).children(file.path),
+				h.p
+					.attrs({ role: opened._tag === "Failed" ? "alert" : "status", ...sx(styles.said) })
+					.children(openedWords(opened, hosted)),
+			)
 		}
 
 		const total = work._tag === "files" ? workTotal(work.work) : { additions: 0, deletions: 0 }
@@ -379,6 +689,12 @@ export const CodeChangesPage = Html.component({
 					work._tag === "unread" && workNote(work, mine),
 					reading && "Reading what it changed…",
 				),
+			commentsBar,
+			readFailed(h.queries.notes) &&
+				h.p
+					.attrs({ role: "alert", ...sx(styles.note) })
+					.children("Its comments could not be read. Try again in a moment."),
+			failure !== null && h.p.attrs({ role: "alert", ...sx(styles.note) }).children(failure),
 			failed
 				? NotLoaded(h, { key: "not-loaded", props: { what: "its changes", page: true } })
 				: shown === undefined
@@ -398,20 +714,38 @@ export const CodeChangesPage = Html.component({
 									"aria-label": "Files this session changed",
 									...sx(styles.files, model.reading._tag === "File" && styles.away),
 								})
-								.children(h.ul.attrs(sx(styles.list)).children(files.map(row))),
+								.children(
+									// what each reader looked at is kept for a session on the agents' host
+									...(hosted
+										? [
+												group("to-review", "To review", groups.toReview),
+												group("viewed", "Viewed", groups.viewed),
+											]
+										: [h.ul.attrs(sx(styles.list)).children(files.map(row))]),
+								),
 							h.section
 								.attrs({
 									"aria-label": `The change to ${shown.path}`,
 									...sx(styles.file, model.reading._tag === "Files" && styles.away),
 								})
 								.children(
-									h.div
-										.attrs(sx(styles.back))
-										.children(
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.on("click", Message.ClickedBack())
-												.children("Back to the files"),
-										),
+									h.div.attrs(sx(styles.fileHead)).children(
+										Button(h, { size: "sm", emphasis: "ghost", style: styles.back })
+											.on("click", Message.ClickedBack())
+											.children("Back to the files"),
+										shown.mark !== undefined &&
+											Checkbox(h, {
+												key: `viewed:${shown.path}`,
+												checked: isViewed(shown, notes.viewed),
+												disabled: busy,
+												label: "Viewed",
+												onToggle: (on) =>
+													Message.ToggledViewed({
+														path: shown.path,
+														mark: on ? (shown.mark ?? null) : null,
+													}),
+											}),
+									),
 									hosted || mine
 										? fileRead(shown)
 										: h.p.attrs(sx(styles.said)).children(workNote(work, false)),

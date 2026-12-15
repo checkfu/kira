@@ -504,6 +504,10 @@ const styles = stylex.create({
 	},
 	markerOpen: { borderColor: color.info, color: color.info },
 	markerResolved: { opacity: 0.6 },
+	// the lines a comment is being put on, or the open one is on
+	picked: { boxShadow: `inset 2px 0 0 ${color.info}` },
+	// a drag down the lines picks lines, not their text
+	picking: { userSelect: "none" },
 	threadCell: {
 		paddingBlock: space.md,
 		paddingInline: { default: space.lg, [tiny]: space.sm },
@@ -601,6 +605,28 @@ export type DiffComment = typeof DiffComment.Type
 export const DiffLineRef = Schema.Struct({ side: DiffSide, line: Schema.Number })
 export type DiffLineRef = typeof DiffLineRef.Type
 
+/** Some lines of one side, by their last: `from` is the first of them, where there is more than one. */
+export const DiffLinesRef = Schema.Struct({ ...DiffLineRef.fields, from: Schema.optional(Schema.Number) })
+export type DiffLinesRef = typeof DiffLinesRef.Type
+
+/**
+ * The lines being picked for a comment: from the line it began at (`anchor`) to the one reached.
+ * `Dragging` with the pointer held, `Reaching` with Shift and the arrows, until the button is pressed.
+ */
+const Picking = Schema.Union([
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Dragging", { side: DiffSide, anchor: Schema.Number, line: Schema.Number }),
+	Schema.TaggedStruct("Reaching", { side: DiffSide, anchor: Schema.Number, line: Schema.Number }),
+])
+type Picking = typeof Picking.Type
+
+/** The lines between where a pick began and where it is, whichever way it went. */
+const pickedLines = (picking: Exclude<Picking, { readonly _tag: "None" }>): DiffLinesRef => {
+	const from = Math.min(picking.anchor, picking.line)
+	const line = Math.max(picking.anchor, picking.line)
+	return { side: picking.side, line, ...(from === line ? {} : { from }) }
+}
+
 export const DiffProps = Schema.Struct({
 	/** this diff's id for agents, unique on the page; `diff:<id>` by default */
 	agentId: Schema.optional(Schema.String),
@@ -632,8 +658,8 @@ export const DiffProps = Schema.Struct({
 	largeLines: Schema.optional(Schema.Number),
 	/** discussions on lines: a marker with its count on each */
 	comments: Schema.optional(Schema.Array(DiffComment)),
-	/** the line whose thread shows under it, in the `thread` slot */
-	openComment: Schema.optional(Schema.NullOr(DiffLineRef)),
+	/** the line whose thread shows under it, in the `thread` slot; with `from`, the last of some lines */
+	openComment: Schema.optional(Schema.NullOr(DiffLinesRef)),
 	/** "comment" offers a button on each line to start a discussion */
 	can: Schema.optional(Schema.Array(Schema.Literals(["comment"]))),
 })
@@ -651,6 +677,7 @@ const DiffModel = Schema.Struct({
 	folded: Schema.Boolean,
 	/** the line whose comment button takes Tab: `${side}:${line}` */
 	cursor: Schema.NullOr(Schema.String),
+	picking: Picking,
 	/** the diff's box is too narrow for side by side (measured) */
 	narrow: Schema.Boolean,
 })
@@ -675,7 +702,13 @@ export const DiffMessage = UiSchema.TaggedEnum({
 	ClickedFold: {},
 	ClickedAddComment: { side: DiffSide, line: Schema.Number },
 	ClickedComment: { comment: Schema.String },
-	PressedCommentKey: { key: Schema.String, side: DiffSide, line: Schema.Number },
+	/** with Shift, the arrows take more lines instead of moving on */
+	PressedCommentKey: { key: Schema.String, shift: Schema.Boolean, side: DiffSide, line: Schema.Number },
+	/** the pointer went down on a line's comment button: a drag from here picks the lines it passes */
+	PressedLine: { side: DiffSide, line: Schema.Number },
+	DraggedTo: { line: Schema.Number },
+	/** the pointer was let go over the lines, or (`kept` false) left them */
+	EndedDrag: { kept: Schema.Boolean },
 	MeasuredWidth: { narrow: Schema.Boolean },
 })
 
@@ -703,8 +736,8 @@ export const DiffEvents = UiSchema.TaggedEnum({
 	Decided: { id: Schema.String, hunk: Schema.String, decision: Decision },
 	/** the person accepted or rejected every hunk at once */
 	DecidedAll: { id: Schema.String, decision: Decision },
-	/** start a discussion on a line: open a comment box there (`openComment` and the `thread` slot) */
-	RequestedComment: { id: Schema.String, side: DiffSide, line: Schema.Number },
+	/** start a discussion on a line, or on the lines `from` to `line`: open a comment box there (`openComment` and the `thread` slot) */
+	RequestedComment: { id: Schema.String, ...DiffLinesRef.fields },
 	/** a line's comment marker was clicked: show its thread */
 	OpenedComment: { id: Schema.String, comment: Schema.String },
 })
@@ -1009,9 +1042,9 @@ export const Diff = Html.component({
 	events: DiffEvents,
 	slots: ["thread"],
 	// folds, pages and loads are cheap to redo and depend on texts that may change while away
-	restore: (model) => ({ ...model, cursor: null, narrow: false }),
+	restore: (model) => ({ ...model, cursor: null, picking: { _tag: "None" as const }, narrow: false }),
 }).make({
-	init: () => ({ revealed: {}, limit: DIFF_PAGE, loaded: false, folded: false, cursor: null, narrow: false }),
+	init: () => ({ revealed: {}, limit: DIFF_PAGE, loaded: false, folded: false, cursor: null, picking: { _tag: "None" as const }, narrow: false }),
 	subscriptions: ($) => [$.props.final === true ? FinalDiffAgent($) : DiffAgent($)],
 	update: {
 		ClickedAccept: ($, { hunk }) =>
@@ -1037,18 +1070,48 @@ export const Diff = Html.component({
 		MeasuredWidth: ($, { narrow }) => $.evolve({ narrow }),
 		ClickedFold: ($) => ($.props.collapsible === true ? $.evolve({ folded: (f) => !f }) : $.model),
 		ClickedAddComment: ($, ref) =>
-			canComment($.props) ? $.evolve({ cursor: lineKey(ref) }).emit(DiffEvents.RequestedComment({ id: $.props.id, ...ref })) : $.model,
+			canComment($.props)
+				? $.evolve({ cursor: lineKey(ref), picking: { _tag: "None" } }).emit(
+						DiffEvents.RequestedComment({
+							id: $.props.id,
+							// the lines Shift and the arrows took, when this is where they ended
+							...($.model.picking._tag === "Reaching" && $.model.picking.side === ref.side && $.model.picking.line === ref.line
+								? pickedLines($.model.picking)
+								: ref),
+						}),
+					)
+				: $.model,
+		PressedLine: ($, { side, line }) => (canComment($.props) ? $.evolve({ picking: { _tag: "Dragging", side, anchor: line, line } }) : $.model),
+		DraggedTo: ($, { line }) => {
+			const { picking } = $.model
+			return picking._tag === "Dragging" && picking.line !== line ? $.evolve({ picking: { ...picking, line } }) : $.model
+		},
+		// let go on the line it began at is a click, which the button hears itself
+		EndedDrag: ($, { kept }) => {
+			const { picking } = $.model
+			if (picking._tag !== "Dragging") return $.model
+			const ended = $.evolve({ picking: { _tag: "None" } })
+			return kept && picking.line !== picking.anchor ? ended.emit(DiffEvents.RequestedComment({ id: $.props.id, ...pickedLines(picking) })) : ended
+		},
 		ClickedComment: ($, { comment }) =>
 			($.props.comments ?? []).some((c) => c.id === comment) ? $.emit(DiffEvents.OpenedComment({ id: $.props.id, comment })) : $.model,
 		// one comment button takes Tab; the arrows move it from line to line
-		PressedCommentKey: ($, { key, side, line }) => {
+		PressedCommentKey: ($, { key, shift, side, line }) => {
 			const targets = commentTargets($.props, $.model)
 			const here = targets.findIndex((t) => t.side === side && t.line === line)
 			const to =
 				key === "ArrowDown" ? here + 1 : key === "ArrowUp" ? here - 1 : key === "Home" ? 0 : key === "End" ? targets.length - 1 : -1
 			const target = targets[to]
 			if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") return $.model
-			return target === undefined ? $.model : $.evolve({ cursor: lineKey(target) }).run(HtmlCommand.focus(CommentCursor, () => Component.noop))
+			if (target === undefined) return $.model
+			const { picking } = $.model
+			return $.evolve({
+				cursor: lineKey(target),
+				picking:
+					!shift || target.side !== side
+						? { _tag: "None" }
+						: { _tag: "Reaching", side, anchor: picking._tag === "Reaching" && picking.side === side ? picking.anchor : line, line: target.line },
+			}).run(HtmlCommand.focus(CommentCursor, () => Component.noop))
 		},
 	},
 	view: (h, model) => {
@@ -1067,6 +1130,16 @@ export const Diff = Html.component({
 		const targets = commenting && diffed !== null ? commentTargets(p, model) : []
 		const cursor = targets.some((t) => lineKey(t) === model.cursor) ? model.cursor : targets[0] === undefined ? null : lineKey(targets[0])
 
+		const { picking } = model
+		const picked = picking._tag === "None" ? (p.openComment ?? null) : pickedLines(picking)
+		const inPicked = (side: DiffSide, line: number | undefined) =>
+			picked !== null && line !== undefined && picked.side === side && line >= (picked.from ?? picked.line) && line <= picked.line
+		/** A line's row, which a drag over it takes the lines up to. */
+		const dragged = (row: Html.Element<typeof DiffMessage.Type>, before: number | undefined, after: number | undefined) => {
+			const line = picking._tag !== "Dragging" ? undefined : picking.side === "before" ? before : after
+			return line === undefined ? row : row.on("pointerenter", DiffMessage.DraggedTo({ line }))
+		}
+
 		const addButton = (ref: DiffLineRef) => {
 			if (!commenting) return false
 			const current = lineKey(ref) === cursor
@@ -1075,13 +1148,15 @@ export const Diff = Html.component({
 					type: "button",
 					tabindex: current ? "0" : "-1",
 					"aria-label": `Comment on line ${ref.line}${ref.side === "before" ? " of the old version" : ""}`,
-					title: "Comment on this line",
+					title: "Comment on this line, or drag down for more lines",
 					...sx(styles.addComment, addVisible.on),
 				})
 				.on("click", DiffMessage.ClickedAddComment(ref))
+				.on("pointerdown", ({ button: pressed }) => (pressed === 0 ? DiffMessage.PressedLine(ref) : undefined))
 				.on(
 					"keydown",
-					({ key }) => (key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End" ? DiffMessage.PressedCommentKey({ key, ...ref }) : undefined),
+					({ key, shift }) =>
+						key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End" ? DiffMessage.PressedCommentKey({ key, shift, ...ref }) : undefined,
 					{ preventDefault: true },
 				)
 				.children("+")
@@ -1118,9 +1193,9 @@ export const Diff = Html.component({
 
 		const unifiedRow = (line: DiffLine, dim: boolean, key: string) => {
 			const ref = unifiedRef(line)
-			return h.tr
-				.key(key)
-				.attrs(sx(line.op === "insert" && styles.added, line.op === "delete" && styles.removed, dim && styles.dim, stylex.defaultMarker()))
+			const here = inPicked("after", line.after) || inPicked("before", line.before)
+			return dragged(h.tr.key(key), line.before, line.after)
+				.attrs(sx(line.op === "insert" && styles.added, line.op === "delete" && styles.removed, dim && styles.dim, here && styles.picked, stylex.defaultMarker()))
 				.children(
 					code && h.td.attrs(sx(styles.num)).children(line.before === undefined ? "" : String(line.before)),
 					code && h.td.attrs(sx(styles.num)).children(line.after === undefined ? "" : String(line.after)),
@@ -1139,7 +1214,7 @@ export const Diff = Html.component({
 			const ref = line === null || n === undefined ? null : { side: which, line: n }
 			const tint = line?.op === "insert" ? styles.added : line?.op === "delete" ? styles.removed : line === null ? styles.empty : null
 			return [
-				code && h.td.attrs(sx(styles.num, tint)).children(n === undefined ? "" : String(n)),
+				code && h.td.attrs(sx(styles.num, tint, inPicked(which, n) && styles.picked)).children(n === undefined ? "" : String(n)),
 				h.td
 					.attrs(sx(styles.sign, tint, line?.op === "insert" && styles.plus, line?.op === "delete" && styles.minus))
 					.children(
@@ -1244,8 +1319,7 @@ export const Diff = Html.component({
 							row.right?.after === undefined ? null : lineKey({ side: "after", line: row.right.after }),
 						].filter((k): k is string => k !== null)
 						return [
-							h.tr
-								.key(row.key)
+							dragged(h.tr.key(row.key), row.left?.before, row.right?.after)
 								.attrs(sx(row.dim && styles.dim, stylex.defaultMarker()))
 								.children(...splitSide(row.left, "before"), ...splitSide(row.right, "after")),
 							threadRow(keys, row.key, cols),
@@ -1253,9 +1327,14 @@ export const Diff = Html.component({
 					}
 				}
 			})
-			return h.table
+			const table = h.table
 				.key(asSplit ? "split" : "unified")
-				.attrs(sx(styles.table, code ? styles.mono : styles.prose))
+				.attrs(sx(styles.table, code ? styles.mono : styles.prose, picking._tag === "Dragging" && styles.picking))
+			return (
+				picking._tag === "Dragging"
+					? table.on("pointerup", DiffMessage.EndedDrag({ kept: true })).on("pointerleave", DiffMessage.EndedDrag({ kept: false }))
+					: table
+			)
 				.children(
 					h.colgroup.children(
 						...(asSplit
