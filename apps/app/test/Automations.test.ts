@@ -1802,7 +1802,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page
-				.expect(Locator.text("A bot its person doesn't trust saved this version"))
+				.expect(Locator.text("A bot its person doesn't trust wrote this version"))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -3126,7 +3126,13 @@ describe("a copy of an automation", () => {
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
 			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
 			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
-			made.automations.saveDraft("a1", 1, evening, person(BEA, 6), "d2")
+			made.automations.saveDraft(
+				"a1",
+				1,
+				evening,
+				{ ...person(BEA, 6), outside: true, untrusted: true },
+				"d2",
+			)
 		})
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCopy, {})
@@ -3151,6 +3157,8 @@ describe("a copy of an automation", () => {
 			[copy?.title, copy?.latest, copy?.on],
 			["Copy of Morning summary", 1, false],
 		)
+		// copied as it was, its words are still the untrusted bot's
+		assert.isTrue(board.automations.version(copy?.id ?? "", 1)?.outside)
 		const definition = board.automations.version(copy?.id ?? "", 1)?.definition
 		assert.deepStrictEqual(
 			[definition?.trigger, definition?.start, definition?.steps, definition?.bot],
