@@ -169,7 +169,7 @@ describe("a frame on a whiteboard", () => {
 			[made[0]?.x, made[0]?.y, made[0]?.w, made[0]?.h, made[0]?.name],
 			[100, 100, 300, 200, "Frame 1"],
 		)
-		assert.deepStrictEqual(it.selection(), [made[0]?.id])
+		assert.deepStrictEqual(it.selection(), [made[0]?.id ?? ""])
 	})
 
 	it("takes in what its middle is drawn around, and lies behind everything else", () => {
