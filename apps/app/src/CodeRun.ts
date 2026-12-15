@@ -28,7 +28,15 @@ import { AppCommand } from "./AppCommand.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { WhileRunning } from "./EnterKept.ts"
 import { CodeStarted, titleOf } from "./Code.ts"
-import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
+import {
+	CodeListed,
+	CodeSessions,
+	KiraClient,
+	TeamCodeSessions,
+	Thread,
+	ChannelPages,
+	ChannelThreadOf,
+} from "./Kira.ts"
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
@@ -144,6 +152,8 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 		CodeSessions,
 		TeamCodeSessions,
 		Thread,
+		ChannelPages,
+		ChannelThreadOf,
 		CodeListed,
 		IssueGet,
 		Issues,

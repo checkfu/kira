@@ -30,7 +30,7 @@ import {
 	nameOf,
 	People,
 	Projects,
-	Thread,
+	ChannelPages,
 	ThreadsMine,
 } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
@@ -39,6 +39,7 @@ import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.
 import type { Failure } from "./kira/Client.ts"
 import { ChannelFiles } from "./ChannelFiles.ts"
 import { ChannelPins } from "./ChannelPins.ts"
+import { startOf } from "./thread/ChannelRead.ts"
 import { ChannelSearch } from "./ChannelSearch.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
@@ -478,12 +479,18 @@ export const ChatPage = Html.component({
 		channels: { query: Channels, args: () => ({ archived: true }) },
 		projects: { query: Projects, args: () => ({}) },
 		threads: { query: ThreadsMine, args: () => ({}) },
-		// the channel's messages, which its panel shows: asked for here too, so they are read with the
-		// channel (and as its link is pointed at), not once the channel has come
+		// what its panel shows first where nothing is new: asked for here too, so it is read as the
+		// channel's link is pointed at. Once the visit has begun the panel asks for what it shows
 		messages: {
-			query: Thread,
-			args: ({ props }) =>
-				props.id === null ? undefined : { homeType: "channel" as const, home: props.id },
+			query: ChannelPages,
+			args: ({ model, props }) =>
+				props.id === null || model.since?.channel === props.id
+					? undefined
+					: {
+							id: props.id,
+							from: startOf({ thread: props.thread, seenAt: null, unread: 0 }),
+							way: "older" as const,
+						},
 		},
 		// the bots connected now: any of them may listen
 		bots: { query: BotNames, args: () => ({}) },
@@ -1109,6 +1116,11 @@ export const ChatPage = Html.component({
 								opening: openingOf(channel, me, people),
 								// the board's mark until this visit keeps its own
 								since: model.since?.channel === channel.id ? model.since.at : channel.seenAt,
+								start: startOf({
+									thread: h.props.thread,
+									seenAt: channel.seenAt,
+									unread: channel.unread,
+								}),
 								// only where the address holds it: elsewhere the panel keeps it
 								...(h.props.thread === undefined ? {} : { thread: h.props.thread }),
 							},

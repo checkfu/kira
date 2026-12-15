@@ -7,7 +7,15 @@ import { MachineId, MachineName } from "@kira/board/Machines"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
-import { CodeSessions, KiraClient, Machines, TeamCodeSessions, Thread } from "./Kira.ts"
+import {
+	CodeSessions,
+	KiraClient,
+	Machines,
+	TeamCodeSessions,
+	Thread,
+	ChannelPages,
+	ChannelThreadOf,
+} from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
 
 // Code's side of the screen: start a session in a terminal on one of your machines, and see how
@@ -54,7 +62,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 	success: CodeStarted,
 	error: Failure,
 	// a session started from a message shows under it: the threads read again
-	invalidates: () => [CodeSessions, TeamCodeSessions, Thread],
+	invalidates: () => [CodeSessions, TeamCodeSessions, Thread, ChannelPages, ChannelThreadOf],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {

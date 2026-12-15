@@ -11,7 +11,7 @@ import { ChatPage } from "../src/ChatPage.ts"
 import { ChatSidebar } from "../src/ChatSidebar.ts"
 import { DocsPage } from "../src/DocsPage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
-import { Channels, Docs, People, RowsOf, Thread, ThreadsMine } from "../src/Kira.ts"
+import { Channels, Docs, People, RowsOf, ChannelPages, ThreadsMine } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { Members } from "../src/settings/Members.ts"
 import { TablePage } from "../src/TablePage.ts"
@@ -264,7 +264,7 @@ describe("a read that failed", () => {
 			yield* page.expect(Locator.text("Nobody has written here yet.")).toHaveCount(0)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(Layer.merge(withOutside(layer), Thread.toLayer(Effect.succeed(down)))),
+			Effect.provide(Layer.merge(withOutside(layer), ChannelPages.toLayer(Effect.succeed(down)))),
 			Effect.runPromise,
 		)
 	})
