@@ -2,7 +2,7 @@ import type { HostedBot } from "@kira/board/HostedBots"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { EditHostedBot, settledAs } from "../Kira.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
@@ -45,6 +45,7 @@ export const Look = Html.component({
 		asked: Asked,
 	}),
 	message: LookMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
 	init: ({ props }) => ({
 		open: false,

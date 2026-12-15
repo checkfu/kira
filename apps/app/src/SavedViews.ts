@@ -21,7 +21,16 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "./Asked.ts"
 import { Chosen } from "./FilterBar.ts"
 import { toolbarTrigger } from "./ListToolbar.ts"
 import {
@@ -179,6 +188,7 @@ export const SavedViews = Html.component({
 		asked: Asked,
 	}),
 	message: SavedViewsMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		views: { query: ViewsOf, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },

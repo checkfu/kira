@@ -3,7 +3,16 @@ import type { BotWatch } from "@kira/board/BotWatches"
 import { FILTERS_MOST } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { isApp } from "../AutomationEventPick.ts"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "../Asked.ts"
 import type { Failure } from "../kira/Client.ts"
 import { failureText } from "../kira/Selectors.ts"
 import { GetDoor } from "../settings/Door.ts"
@@ -173,6 +182,9 @@ export const Watches = Html.component({
 		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: WatchesMessage,
+	// nothing is on its way after Back or a reload, and an address shown once is never written to
+	// the browser's history
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked), address: null }),
 	queries: {
 		watches: { query: BotWatches, args: ({ props }) => ({ bot: props.bot }) },
 		// who is typing: what a new watch should do is kept for them alone until it is set

@@ -1,5 +1,5 @@
 import type { HostedBot } from "@kira/board/HostedBots"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { Command, Component, Router, UiSchema } from "effect/ui"
@@ -186,6 +186,7 @@ const PlainWordsShown = Html.component({
 		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: PlainWordsMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
 		// who is typing: the words are kept for them alone until a bot is asked

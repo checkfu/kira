@@ -14,7 +14,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { Bots, failureText, GetMe, StartConnection } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -157,6 +157,7 @@ export const ConnectApp = Html.component({
 		asked: Asked,
 	}),
 	message: Message,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		me: { query: GetMe, args: ({ model }) => (model.open ? {} : undefined) },
 		bots: { query: Bots, args: ({ model }) => (model.open ? {} : undefined) },

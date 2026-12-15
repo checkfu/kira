@@ -1,5 +1,5 @@
 import type { Fixed, Standing } from "@kira/board/Standing"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { STANDING_USES_MOST } from "@kira/board/Standing"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -99,6 +99,7 @@ export const StandingList = Html.component({
 		asked: Asked,
 	}),
 	message: StandingMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		standings: { query: StandingsOf, args: ({ props }) => ({ connection: props.connection }) },
 	},

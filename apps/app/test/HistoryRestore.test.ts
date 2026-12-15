@@ -1,9 +1,16 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { Effect, Layer, Schema } from "effect"
+import { Router } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { Naming } from "../src/design/FileTitle.ts"
 import { NO_STEPS, stepsAtRest } from "../src/design/Steps.ts"
 import { DocBody } from "../src/doc/Body.ts"
+import { ImportTracker } from "../src/ImportTracker.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
+import { StartImport } from "../src/Kira.ts"
 import { closedDraft, draftAtRest, MAY_BE_FILED, writing } from "../src/NewIssue.ts"
 import type { Draft } from "../src/NewIssue.ts"
 import {
@@ -14,11 +21,15 @@ import {
 } from "../src/NewProject.ts"
 import type { ProjectDraft } from "../src/NewProject.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
+import { AppRoute } from "../src/routes.ts"
 import { MAY_BE_PASTED, pasteAtRest, TablePage } from "../src/TablePage.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { UndoKey } from "../src/UndoKey.ts"
 import { Board } from "../src/whiteboard/Board.ts"
 import { Side } from "../src/whiteboard/PageState.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { StageMessage, world } from "./world.ts"
 
 // Back, forward and a reload bring a screen's Model back, and none of the calls that were out.
 // So a Model saved while it said "a call is on its way" would wait for ever on an answer that
@@ -144,5 +155,97 @@ describe("a screen whose Model holds a call on its way", () => {
 	it("starts the workspace's undo key and a whiteboard's canvas afresh", () => {
 		assert.strictEqual(UndoKey.definition.restore, false)
 		assert.strictEqual(Board.definition.restore, false)
+	})
+})
+
+const ROOT = new URL("../src/", import.meta.url)
+
+/** Every file of Kira's own under src, as a path from it: the kit's hold no request. */
+const files = (dir = ""): ReadonlyArray<string> =>
+	readdirSync(new URL(dir, ROOT), { withFileTypes: true }).flatMap((entry) =>
+		entry.isDirectory()
+			? entry.name === "uicontext"
+				? []
+				: files(`${dir}${entry.name}/`)
+			: entry.name.endsWith(".ts")
+				? [`${dir}${entry.name}`]
+				: [],
+	)
+
+/** A Model's field that says a request is out. */
+const HOLDS_ONE =
+	/\b(?:asked: Asked(?:Said)?|(?:sending|saving|busy): Schema\.Boolean|sending: Schema\.NullOr\(Outcome\))/u
+
+/** The components in a file's text whose Model says a request is out and that leave `restore` unsaid. */
+const silent = (text: string) =>
+	text
+		.split("Html.component({")
+		.slice(1)
+		.map((rest) => rest.split(/\n\}\)/u)[0] ?? "")
+		.filter((definition) => HOLDS_ONE.test(definition) && !/\n\trestore:/u.test(definition))
+		.map((definition) => /name: "([^"]+)"/u.exec(definition)?.[1] ?? "a component with no name")
+
+describe("a component that says in its Model that a request is out", () => {
+	it("says what Back and a reload bring back, every one", () => {
+		const left = files().flatMap((path) => silent(readFileSync(new URL(path, ROOT), "utf8")))
+		assert.deepStrictEqual(
+			left,
+			[],
+			`${left.join(", ")}: the request is not asked again by Back or a reload, so it would wait for ever. Give it \`restore: (model) => ({ ...model, asked: askedAtRest(model.asked) })\`, or \`restore: false\` to keep nothing.`,
+		)
+	})
+
+	it("is caught when it leaves that unsaid", () => {
+		const planted = (more: string) =>
+			`const A = Html.component({\n\tname: "A",\n\tmodel: Schema.Struct({ asked: Asked }),\n${more}})`
+		assert.deepStrictEqual(silent(planted("")), ["A"])
+		assert.deepStrictEqual(silent(planted("\trestore: false,\n")), [])
+	})
+
+	it("takes a new request when its person comes back to it while the first was still out", async () => {
+		const TheImport = Html.component({
+			name: "TheImport",
+			model: Schema.Struct({}),
+			message: StageMessage,
+		}).make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) =>
+				LocaleProvider(h, {
+					props: { locale: "en", labels: KIRA_WORDS },
+					view: () => ImportTracker(h, { key: "import" }),
+				}),
+		})
+		const history = Router.memoryHistory("/")
+		const started: Array<string> = []
+		// each start is taken and never answered, as one whose page was left is
+		const starts = StartImport.toLayer(
+			Effect.succeed(({ key }) =>
+				Effect.andThen(
+					Effect.sync(() => started.push(key)),
+					Effect.never,
+				),
+			),
+		)
+		const layer = () =>
+			Layer.mergeAll(world().layer, starts, Router.memory({ routes: AppRoute, history }))
+		const start = HtmlLocator.role("button", { name: "Start" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			const router = yield* Router.Router
+			yield* page.click(HtmlLocator.role("radio", { name: "GitHub" }))
+			yield* page.type(HtmlLocator.label("Repositories"), "acme/app")
+			yield* page.click(start)
+			yield* page.expect(HtmlLocator.role("button", { name: "Starting…" })).toExist()
+			yield* router.push(AppRoute.Projects())
+		}).pipe(Effect.scoped, Effect.provide(layer()), Effect.runPromise)
+		history.go(-1)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.expect(HtmlLocator.label("Repositories")).toHaveValue("acme/app")
+			yield* page.click(start)
+			yield* page.expect(HtmlLocator.role("button", { name: "Starting…" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer()), Effect.runPromise)
+		assert.deepStrictEqual(started, ["acme/app", "acme/app"])
 	})
 })

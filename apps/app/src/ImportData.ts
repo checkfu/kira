@@ -148,6 +148,8 @@ export const ImportData = Html.component({
 		),
 	}),
 	message: ImportDataMessage,
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, busy: false }),
 })
 	.make({
 		init: () => ({ name: null, busy: false, result: null }),

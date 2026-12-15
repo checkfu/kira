@@ -164,6 +164,11 @@ export const MachineSetup = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({ editing: Editing, came: Came }),
 	message: SetupMessage,
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({
+		...model,
+		came: model.came._tag === "Sending" ? NOTHING : model.came,
+	}),
 	queries: {
 		setup: { query: MachineSetupOf, args: ({ props }) => ({ id: props.id }) },
 		projects: { query: Projects, args: () => ({}) },

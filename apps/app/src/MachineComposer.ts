@@ -78,6 +78,8 @@ export const MachineComposer = Html.component({
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: MachineComposerMessage,
+	// no message is on its way after Back or a reload, and the pictures picked are not kept
+	restore: (model) => ({ ...model, sending: null, held: [] }),
 	events: MachineComposerEvents,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },

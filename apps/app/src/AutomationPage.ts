@@ -1008,8 +1008,9 @@ export const AutomationPage = Html.component({
 		refused: Schema.NullOr(Schema.Struct({ run: Schema.String, text: Schema.String })),
 	}),
 	message: AutomationPageMessage,
-	// Back, forward and a reload start no call again: nothing is on its way
-	restore: (model) => ({ ...model, turning: AS_READ, runAsk: NOT_ASKING }),
+	// Back, forward and a reload start no call again: nothing is on its way. An address shown once
+	// is never written to the browser's history
+	restore: (model) => ({ ...model, turning: AS_READ, runAsk: NOT_ASKING, address: null }),
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app

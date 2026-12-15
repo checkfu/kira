@@ -127,6 +127,8 @@ export const ProjectCloud = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: CloudMessage,
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, saving: false }),
 }).make({
 	init: () => ({ open: false, draft: NO_DRAFT, saving: false, error: null }),
 	update: ($, message) => {
