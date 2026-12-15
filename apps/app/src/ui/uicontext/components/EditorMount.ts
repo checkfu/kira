@@ -3567,8 +3567,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (picked === null) return
 		const line = endingInWords(doc, picked)
 		if (line === picked) return
+		// said here: what is written is the selection already, so reading it again finds nothing new to say
 		write(line)
-		syncSelection()
+		pendingMarks = null
+		report({ _tag: "Selected", selection: line })
+		follow()
 	})
 
 	on<MouseEvent>(root, "click", (event) => {
