@@ -2,9 +2,14 @@ name: check
 
 # Pull requests are merged at once and checked after, on main and on a candidate, so a run for each
 # pull request's push only held the runners a candidate was waiting for.
+#
+# A merge queue's batch is checked before it lands (`merge_group`), once a repository admin has
+# imported .github/rulesets/main.json. Until then the run on main stays: take `main` out of
+# `push` in the same change that turns the queue on.
 on:
   push:
     branches: [main, "candidate/**"]
+  merge_group:
 
 # One run at a time for each ref: a pull request, main, or a candidate branch. A newer push to the
 # same ref cancels the older run, so a string of merges costs one run on main's newest head, not
@@ -80,3 +85,13 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run --cwd apps/server conformance
+
+  # The one status the merge queue requires: it fails unless every job above it succeeded, a
+  # skipped or a cancelled one among them.
+  gate:
+    if: always()
+    needs: [check, conformance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.check.result }}" = success && test "${{ needs.conformance.result }}" = success
