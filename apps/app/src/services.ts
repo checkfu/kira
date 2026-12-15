@@ -32,6 +32,7 @@ import {
 } from "./ProjectSecrets.ts"
 import { FilesBackLive } from "./CodeFilesBack.ts"
 import { BotClient } from "./BotClient.ts"
+import { ConnectionClient } from "./ConnectionClient.ts"
 import { ProjectClient } from "./ProjectClient.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
@@ -149,7 +150,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		ChatAppsOf.layer,
 		LinkChatApp.layer,
 		UnlinkChatApp.layer,
-		ConnectionKeyOf.layer,
+		ConnectionKeyOf.layer.pipe(Layer.provide(ConnectionClient.layer)),
 		KeepConnectionKey.layer,
 		RemoveConnectionKey.layer,
 		BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
