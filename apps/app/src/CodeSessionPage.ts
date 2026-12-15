@@ -101,6 +101,7 @@ import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
+import { MachineComposer } from "./MachineComposer.ts"
 import { asking, endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -1047,7 +1048,7 @@ export const CodeSessionPage = Html.component({
 					h.div.attrs(sx(styles.titleLine)).children(
 						ShowSidebarButton(h),
 						h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
-						// on the host the composer stops it; on a machine there is none, so it is stopped here
+						// on the host the composer stops it; on a machine it is stopped here
 						steers &&
 							machineUp &&
 							standingIn(card.life) === "working" &&
@@ -1423,7 +1424,7 @@ export const CodeSessionPage = Html.component({
 									),
 							),
 					// only once the session is read: before, whether it ended or whose it is is unknown
-					// on a machine its terminal is what is typed in: the line below says whose it is
+					// on a machine the line below says whose terminal it is, and who types in it
 					!ended &&
 						card !== undefined &&
 						card.endAskedAt !== null &&
@@ -1447,8 +1448,15 @@ export const CodeSessionPage = Html.component({
 								: // its row says it needs you: its tool asks in its terminal (a first run's folder trust)
 									standingIn(card.life) === "waiting"
 									? "Its tool is asking you something in the terminal: answer it there."
-									: "Type in the terminal to steer it.",
+									: "Type in the terminal, or send a message from here.",
 						),
+					// what is typed into its terminal may also be said from here, by its owner alone
+					steers &&
+						machineUp &&
+						MachineComposer(h, {
+							key: `say:${h.props.id}`,
+							props: { session: h.props.id, machine: machineName, stands: standingIn(card.life) },
+						}),
 					// what its turn waits on a yes for, where its person acts: allowed or denied here.
 					// It draws nothing once nothing waits.
 					(asking || model.action._tag === "Answering" || model.action._tag === "AnswerRefused") &&

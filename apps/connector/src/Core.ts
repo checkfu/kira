@@ -402,6 +402,21 @@ export const connectCore = (
 						Option.getOrElse(readStopSeen(outcome), (): StopSeen => "unknown"),
 				),
 
+			/**
+			 * Paste a message into a terminal and press enter, once what its person has half typed
+			 * there is sent or cleared. Never into a program that waits on an answer: the core
+			 * refuses that (`blocked`), and is never told to force it. With `onlyIdle`, only while
+			 * the program says it is idle (`status_mismatch` otherwise).
+			 */
+			send: (terminal: string, said: string, { onlyIdle }: { readonly onlyIdle: boolean }) =>
+				Effect.asVoid(
+					call("terminal.send", {
+						terminal,
+						text: said,
+						...(onlyIdle ? { if: "idle" } : {}),
+					}),
+				),
+
 			/** End a terminal's program. */
 			kill: (terminal: string) => Effect.asVoid(call("terminal.kill", { terminal })),
 

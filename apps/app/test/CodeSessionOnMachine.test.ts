@@ -5,7 +5,14 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { FilePatch } from "@kira/board/MachineWords"
-import { CodeAsks, EndCode, endingWords, ReadPatch, SendCode } from "../src/CodeRun.ts"
+import {
+	CodeAsks,
+	EndCode,
+	endingWords,
+	ReadPatch,
+	SayOnMachine,
+	SendCode,
+} from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { placeSaid, shownWords } from "../src/SessionTerminal.ts"
 import {
@@ -162,7 +169,7 @@ describe("A session on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says it starts when its machine is back, and offers no box to type in, and no end before there is a terminal to end", async () => {
+	it("says it starts when its machine is back, and offers no box to write in, and no end before there is a terminal to end", async () => {
 		const { layer } = onStudio(BEA)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
@@ -207,6 +214,51 @@ describe("A session on a machine, on the session page", () => {
 			}).pipe(Effect.scoped, Effect.provide([layer, commands]), Effect.runPromise)
 			assert.deepStrictEqual(ended, ["code_one"])
 			assert.deepStrictEqual(sent, state === "working" ? [null] : [])
+		}
+	})
+
+	it("takes messages for its agent from its owner, says when one waits for it to rest, and why one was not sent", async () => {
+		const { layer } = onStudio(BEA, standing("working"), true)
+		const said: Array<string> = []
+		const answers = SayOnMachine.toLayer(
+			Effect.succeed(({ id, text }: { readonly id: string; readonly text: string }) => {
+				said.push(`${id} ${text}`)
+				return said.length === 1
+					? Effect.succeed({ outcome: "queued" } as const)
+					: Effect.fail("Its machine is not connected right now, so this was not sent.")
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const box = HtmlLocator.role("textbox", { name: "Message the agent" })
+			yield* page.type(box, "and the logout one")
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(Locator.text("Your message waits on Studio.")).toExist()
+			yield* page.type(box, "and this")
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(Locator.text("so this was not sent.")).toExist()
+			yield* page.expect(Locator.text("Your message waits on Studio.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, answers]), Effect.runPromise)
+		assert.deepStrictEqual(said, ["code_one and the logout one", "code_one and this"])
+	})
+
+	it("takes no message while its agent waits on an answer, while its machine is away, or from a teammate", async () => {
+		const box = HtmlLocator.role("textbox", { name: "Message the agent" })
+		const asks = onStudio(BEA, running, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Answer in the terminal first.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(asks.layer), Effect.runPromise)
+		const theirs = (board: Board) => {
+			board.code.placed("code_one", "t1", person(ADA, 3), "p1")
+			board.code.told("code_one", "idle", person(ADA, 4), 4)
+		}
+		for (const { layer } of [onStudio(BEA, standing("idle")), onStudio(ADA, theirs, true)]) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+				yield* page.expect(box).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		}
 	})
 
@@ -313,7 +365,9 @@ describe("A session on a machine, on the session page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
+			yield* page
+				.expect(Locator.text("Type in the terminal, or send a message from here."))
+				.toExist()
 			yield* page.expect(Locator.text(ASKING)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(mine.layer), Effect.runPromise)
 		// its tool asks her something in its terminal (a first run's folder trust): said so, plainly
@@ -330,7 +384,9 @@ describe("A session on a machine, on the session page", () => {
 			// the same words a waiting session on the host has, and the list's: it is hers
 			yield* page.expect(Locator.text(", needs you")).toExist()
 			yield* page.expect(Locator.text(ASKING)).toExist()
-			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toBeAbsent()
+			yield* page
+				.expect(Locator.text("Type in the terminal, or send a message from here."))
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(asked.layer), Effect.runPromise)
 		const theirs = onStudio(
 			ADA,

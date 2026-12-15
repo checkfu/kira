@@ -6,7 +6,7 @@ import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { MACHINE_HEADER, MACHINE_NAME_HEADER } from "@kira/wire/Machine"
+import { MACHINE_HEADER, MACHINE_NAME_HEADER, SAID_MOST } from "@kira/wire/Machine"
 import {
 	Admitted,
 	CallingMachine,
@@ -31,7 +31,7 @@ import * as Schema from "effect/Schema"
 import type * as Stream from "effect/Stream"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
-import type { PatchAsked, StopAsked } from "./Machine.ts"
+import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 
 /**
@@ -66,6 +66,8 @@ import { answeringFault, recovering } from "./Recover.ts"
  *   GET /api/code/sessions/:id/patch?path=…   one file its work changed, read from its
  *                                      machine now, for the person whose session and machine
  *                                      it is, and nobody else
+ *   POST /api/code/sessions/:id/messages    { text } says it to its agent, in its terminal →
+ *                                           { outcome }: "sent", or "queued" until it rests
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
  *   POST /api/code/sessions/:id/end         ends its terminal, now or when its machine is back;
  *                                      both its owner's alone, and here only for a session on
@@ -155,10 +157,49 @@ export const PATCH_OFFLINE =
 export interface MachineHand {
 	/** Stops what a session's agent is doing. */
 	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
+	/** Says something to a session's agent. */
+	readonly say: (machine: string, session: string, text: string) => Effect.Effect<SayAsked>
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
-const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(interrupt|end)$/u
+const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|interrupt|end)$/u
+const SayRequest = Schema.Struct({
+	text: Schema.String,
+	/** refused here: a page from before offers none on a machine */
+	pictures: Schema.optional(Schema.Array(Schema.Unknown)),
+})
+
+/** Why a message did not reach an agent, in words; null when it did, or is held for it. */
+export const sayRefused = (asked: SayAsked): string | null => {
+	switch (asked._tag) {
+		case "Offline": {
+			return "Its machine is not connected right now, so this was not sent."
+		}
+		case "Unanswered": {
+			return "Its machine did not answer. If this is not in its terminal, update the connector on that machine."
+		}
+		case "Answered": {
+			switch (asked.outcome) {
+				case "sent":
+				case "queued": {
+					return null
+				}
+				case "asks": {
+					return "It waits on an answer. Answer in the terminal first."
+				}
+				case "full": {
+					return "Too many messages wait for it already. Send this once it has read some."
+				}
+				case "no_terminal": {
+					return "Its terminal is no longer there."
+				}
+				case "failed": {
+					return "This could not be typed into its terminal. Look there before you send it again."
+				}
+			}
+		}
+	}
+}
 
 /** Why a stop did not stop it, in words; null when it did. */
 export const stopRefused = (asked: StopAsked): string | null => {
@@ -219,6 +260,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** how a machine is asked to stop and end; without it every one reads as not connected */
 	hand: MachineHand = {
 		stop: () => Effect.succeed({ _tag: "Offline" }),
+		say: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
 	},
 ) => {
@@ -458,20 +500,67 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/** Its owner says something to the agent of a session on their machine. Nothing of it is kept. */
+	const message = (id: string) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const email = yield* Effect.mapError(
+				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+				() => new Answered({ status: 401, message: "Signed out" }),
+			)
+			const at = yield* Clock.currentTimeMillis
+			const { machine, over } = yield* askBoard(() =>
+				board.code.steered(
+					id,
+					board.bots.admit(email, null, "screen", at),
+					"Its terminal is not open yet. Send this once it is.",
+				),
+			)
+			if (over) {
+				return yield* new Answered({ status: 409, message: "This session has ended." })
+			}
+			const { text, pictures = [] } = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(SayRequest)),
+				() => new Answered({ status: 400, message: "Say something to send" }),
+			)
+			if (text.trim() === "" || text.length > SAID_MOST) {
+				return yield* new Answered({
+					status: 400,
+					message: text.trim() === "" ? "Say something to send" : "This is too long to send.",
+				})
+			}
+			if (pictures.length > 0) {
+				return yield* new Answered({
+					status: 400,
+					message: "Pictures can't be sent to a session on a machine.",
+				})
+			}
+			const asked = yield* hand.say(machine, id, text.trim())
+			const why = sayRefused(asked)
+			return why === null
+				? HttpServerResponse.jsonUnsafe({
+						outcome: asked._tag === "Answered" ? asked.outcome : "sent",
+					})
+				: yield* new Answered({ status: 409, message: why })
+		})
+
 	return {
 		/**
-		 * Answers the routes that stop and end a session on a machine, or None when the path is
+		 * Answers the routes that speak to, stop and end a session on a machine, or None when the path is
 		 * neither or the session is not on one.
 		 */
 		act: (path: string, method: string) => {
 			const [, id = "", action] = ACT_ROUTE.exec(path) ?? []
+			const onMachine = method === "POST" && (board.code.get(id)?.machine ?? null) !== null
 			return Option.map(
 				Option.fromUndefinedOr(
-					method === "POST" &&
-						(action === "interrupt" || action === "end") &&
-						(board.code.get(id)?.machine ?? null) !== null
-						? act(id, action)
-						: undefined,
+					!onMachine
+						? undefined
+						: action === "messages"
+							? message(id)
+							: action === "interrupt" || action === "end"
+								? act(id, action)
+								: undefined,
 				),
 				(found) => answering(`POST ${path}`, found, "Kira couldn't do that."),
 			)
