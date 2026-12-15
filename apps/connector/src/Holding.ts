@@ -31,10 +31,10 @@ export const holding = <
 }: {
 	/** herdr-core, for one try */
 	readonly core: Effect.Effect<C, CoreError, RC>
-	/** Dials, and answers once the line is up; `ended` settles when it goes. */
+	/** Dials, and answers once the line is up; `ended` settles when it goes or is of no more use. */
 	readonly start: (
 		core: C,
-	) => Effect.Effect<{ readonly ended: Effect.Effect<LineEnded> }, E | SignedOut, R>
+	) => Effect.Effect<{ readonly ended: Effect.Effect<LineEnded, E> }, E | SignedOut, R>
 	/** when to try again */
 	readonly again: Schedule.Schedule<unknown>
 	readonly say: (line: string) => Effect.Effect<void>

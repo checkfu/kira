@@ -52,6 +52,26 @@ describe("holding the line", () => {
 			}),
 	)
 
+	it.live("tries again when Kira refused a call while the line was up", () =>
+		Effect.gen(function* () {
+			let tries = 0
+			const end = yield* holding({
+				core: Effect.succeed({ lost: Effect.never }),
+				start: () => {
+					tries += 1
+					return tries === 1
+						? Effect.succeed({
+								ended: Effect.fail({ _tag: "KiraError" as const, message: "Kira answered 401" }),
+							})
+						: Effect.fail(new SignedOut({ message: "signed out" }))
+				},
+				again,
+				say: silent,
+			}).pipe(Effect.flip)
+			assert.deepStrictEqual([end._tag, tries], ["SignedOut", 2])
+		}),
+	)
+
 	it.live("ends at once where herdr-core is not on this machine", () =>
 		Effect.gen(function* () {
 			const end = yield* holding({
