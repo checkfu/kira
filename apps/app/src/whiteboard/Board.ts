@@ -34,6 +34,7 @@ import {
 	distributeChanges,
 	indexScene,
 	patch,
+	settle,
 	Shape,
 	topmost,
 } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -338,7 +339,7 @@ export const Board = Html.component({
 	restore: false,
 }).make({
 	init: ({ props }) => ({
-		canvas: canvasState(props.shapes),
+		canvas: canvasState(settle(props.shapes)),
 		style: boardStyle,
 		toolLocked: false,
 		screen: Screen.Wide(),
@@ -397,22 +398,21 @@ export const Board = Html.component({
 			return copy === null ? next : next.run(KeepCopy.make(copy).pipe(Command.asNoop))
 		}
 		// the board's scene replaces the one here
-		const takeBoard = () =>
-			$.evolve({
+		const takeBoard = () => {
+			// settled as every step here is: the words in a shape are measured on this machine, and a
+			// scene taken as it was kept would read as somebody's change to each of them
+			const theirs = settle($.props.shapes)
+			return $.evolve({
 				mark: $.props.mark,
 				canvas: {
 					...m.canvas,
-					history: carriedOver(m.canvas.history, settled(m.canvas.shapes), $.props.shapes, alike),
+					history: carriedOver(m.canvas.history, settled(m.canvas.shapes), theirs, alike),
 					// a picture still on its way here is not the board's yet: it stays
-					shapes: [
-						...$.props.shapes,
-						...m.canvas.shapes.filter((shape) => shape.uploading === true),
-					],
-					selection: m.canvas.selection.filter((id) =>
-						$.props.shapes.some((shape) => shape.id === id),
-					),
+					shapes: [...theirs, ...m.canvas.shapes.filter((shape) => shape.uploading === true)],
+					selection: m.canvas.selection.filter((id) => theirs.some((shape) => shape.id === id)),
 				},
 			})
+		}
 		return BoardMessage.match(message, {
 			// what is picked, or the whole board when nothing is
 			ClickedPicture: ({ way }) => {

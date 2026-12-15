@@ -77,6 +77,7 @@ export const lookOf = (
 		...(value.font === undefined ? [] : when(rows.font, { _tag: "font", font: value.font })),
 		...when(rows.font, { _tag: "fontSize", size: value.fontSize }),
 		...when(rows.align, { _tag: "align", align: value.align ?? "left" }),
+		...when(rows.valign, { _tag: "valign", valign: value.valign ?? "middle" }),
 		...when(rows.any, { _tag: "opacity", opacity: value.opacity ?? 1 }),
 	]
 }
