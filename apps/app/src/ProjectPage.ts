@@ -95,7 +95,6 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { pickerEmpty, pickerIcon, PickerSearch, pickerTrigger } from "./PropertyPickers.ts"
 import { ProjectCloud } from "./ProjectCloud.ts"
-import { ProjectRepoAccess, ProjectSecrets } from "./ProjectSecrets.ts"
 import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 
 /** Where the page draws the project's properties: the pills under its name, and the side column. */
@@ -1075,18 +1074,5 @@ const projectView = (
 				key: `cloud:${project.id}`,
 				props: { id: project.id, archived: project.archived, stored: project.cloud ?? null },
 			}),
-			// the token its sessions use for the repository, and the secrets they may use: the lead's to set
-			host !== undefined &&
-				project.repo !== null &&
-				ProjectRepoAccess(h, {
-					key: `repo-access:${project.id}`,
-					props: { id: project.id, archived: project.archived, repo: project.repo },
-				}),
-			host !== undefined &&
-				project.repo !== null &&
-				ProjectSecrets(h, {
-					key: `secrets:${project.id}`,
-					props: { id: project.id, archived: project.archived },
-				}),
 		],
 	})

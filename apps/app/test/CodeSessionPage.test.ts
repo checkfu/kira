@@ -3018,7 +3018,7 @@ describe("How a hosted session's work lands", () => {
 			[
 				BEA,
 				null,
-				/its agent cannot open a pull request: this project gives its sessions no access to its repository/u,
+				/its agent cannot open a pull request: this project gives its sessions no vault/u,
 			],
 			[ADA, "vault_1", /No pull request is open for it\./u],
 		] as const) {

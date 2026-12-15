@@ -219,6 +219,11 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	 * person picks one per column; the pick comes back as `RequestedView`, in the view's `calculations`
 	 */
 	calculate: Schema.optional(Schema.Boolean),
+	/**
+	 * the app has put `records` in the order of the view's sort: the grid shows which columns they are
+	 * sorted by, asks for another sort as it always does, and leaves the records as they come
+	 */
+	sorted: Schema.optional(Schema.Boolean),
 	/** the locale numbers and dates are formatted in; the browser's by default */
 	locale: Schema.optional(Schema.String),
 })
@@ -495,7 +500,8 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 			return { key: property.key, property, width, left }
 		}),
 	]
-	const sorted = sortItems(filterItems(props.records, view.filter, props.fields), props.fields, view.sort, props.locale)
+	const filtered = filterItems(props.records, view.filter, props.fields)
+	const sorted = props.sorted === true ? filtered : sortItems(filtered, props.fields, view.sort, props.locale)
 	const grouped = view.groupBy === null ? undefined : props.fields.find((p) => p.key === view.groupBy)
 	const entries: Array<Entry> = []
 	const order: Array<Item> = []

@@ -19,8 +19,6 @@ import { dayFromIso } from "../Project.ts"
 import type { ChoicePickerItem } from "../ui/uicontext/components/ChoicePicker.ts"
 import { IsoDate } from "../ui/uicontext/components/DateField.ts"
 import { DatePicker, datePickerTrigger } from "../ui/uicontext/components/DatePicker.ts"
-import type { Item, Property } from "../ui/uicontext/components/domain/Record.ts"
-import { matches, TITLE } from "../ui/uicontext/components/domain/RecordQuery.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import type { IconName } from "../ui/uicontext/components/icons/paths.ts"
@@ -226,25 +224,6 @@ export const askedBy = (
 			? TableFilterMenu.Values({ filter: filter.id, query: "" })
 			: filtering.menu
 	return edited(of, { ...filtering, menu }, { ...filter, op, value })
-}
-
-/** The test a row passes to be shown: every filter kept. */
-export const passesAll = (
-	filters: ReadonlyArray<ViewFilter>,
-	properties: ReadonlyArray<Property>,
-	title: TableField | undefined,
-) => {
-	const filter = {
-		match: "all" as const,
-		conditions: filters.map(({ field, op, value }) => {
-			const key = field === title?.id ? TITLE : field
-			// a box is asked by whether it is checked: one that isn't holds nothing, or false
-			return properties.some((each) => each.key === key && each.kind === "checkbox")
-				? { key, op: "is" as const, value: op === "isNotEmpty" }
-				: { key, op, value }
-		}),
-	}
-	return (item: Item) => matches(item, filter, properties)
 }
 
 const ICONS: Readonly<Record<FieldKind, IconName>> = {

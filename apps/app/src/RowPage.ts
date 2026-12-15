@@ -24,7 +24,8 @@ import {
 	undoToast,
 } from "./Kira.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
-import { linkHref, linkSaid, linkWord } from "./TableLinks.ts"
+import { linkSaid } from "@kira/board/RowsAsked"
+import { linkHref, linkWord } from "./TableLinks.ts"
 import type { LinkWords } from "./TableLinks.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordActions } from "./RecordPage.ts"

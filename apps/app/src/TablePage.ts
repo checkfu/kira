@@ -17,6 +17,7 @@ import {
 	isLinkedKind,
 	linkedCell,
 } from "@kira/board/DataTables"
+import { linkSaid, passesFilters, rowOrder } from "@kira/board/RowsAsked"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import { FilterOp, ViewFilter } from "@kira/board/TableFilters"
 import { ViewChange } from "@kira/board/TableViews"
@@ -62,7 +63,7 @@ import {
 } from "./Archiving.ts"
 import { isMember } from "./Members.ts"
 import { docsNamed, issuesNamed } from "./Naming.ts"
-import { linkOptions, linkRead, linkSaid, linkWord } from "./TableLinks.ts"
+import { linkOptions, linkRead, linkWord } from "./TableLinks.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
 import { NameFirst, record, recordActions } from "./RecordPage.ts"
@@ -114,7 +115,6 @@ import {
 	FilterValue,
 	filteringOf,
 	notFiltering,
-	passesAll,
 	picked,
 	removed,
 	TableFilterMenu,
@@ -1713,14 +1713,23 @@ export const TablePage = Html.component({
 		const words = wordsOf(model.filter)
 		const filtered = filteredOf(table, view.id)
 		const narrowed = words !== null || filtered.filters.length > 0
-		const passesFilters = passesAll(filtered.filters, properties, title)
+		const passesView = passesFilters(table.fields, filtered.filters)
 		const passes = (row: DataRow) =>
 			!narrowed ||
 			filtering.kept.includes(row.id) ||
 			((words === null || rowText(row, live, people, prefix).includes(words)) &&
-				passesFilters(itemOf(row, columns, title)))
+				passesView(row.cells))
 		const liveLeft = rows.filter(passes)
 		const archivedLeft = archivedRows.filter(passes)
+		// the order a connected agent is answered in too (RowsAsked.ts): unsorted, as they were read,
+		// the archived ones last
+		const left = [...liveLeft, ...archivedLeft]
+		const called = {
+			person: (email: string) => people.find((each) => each.email === email)?.name ?? email,
+			prefix,
+		}
+		const inOrder =
+			view.sort.length === 0 ? left : left.toSorted(rowOrder(table.fields, view.sort, called))
 		const archivedRead =
 			model.rowsShown === "live" || table.archived
 				? undefined
@@ -1944,13 +1953,11 @@ export const TablePage = Html.component({
 								key: "grid",
 								props: {
 									label: table.title,
-									records: [
-										...liveLeft.map((row) => itemOf(row, columns, title)),
-										...archivedLeft.map((row) => ({
-											...itemOf(row, columns, title),
-											locked: ROW_ARCHIVED,
-										})),
-									],
+									records: inOrder.map((row) => ({
+										...itemOf(row, columns, title),
+										...(row.archived ? { locked: ROW_ARCHIVED } : {}),
+									})),
+									sorted: true,
 									fields: properties,
 									view: { ...model.view, ...arranged(view, title) },
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
