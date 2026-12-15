@@ -66,7 +66,6 @@ const says = (url: string, words: string | null, board = three()) =>
 	Effect.gen(function* () {
 		const page = yield* opened
 		yield* page.expect(HtmlLocator.label("Title")).toExist()
-		yield* TestHost.settle
 		yield* words === null
 			? page.expect(steps).toBeAbsent()
 			: page.expect(Locator.inside(steps, place(words))).toExist()
@@ -82,18 +81,14 @@ describe("an issue opened from a list", () => {
 			yield* page.expect(Locator.inside(steps, place("1 / 3"))).toExist()
 			yield* page.expect(previous).toHaveAttribute("disabled", "")
 			yield* page.click(next)
-			yield* TestHost.settle
 			assert.strictEqual(yield* at, "KIR-2")
 			yield* page.expect(Locator.inside(steps, place("2 / 3"))).toExist()
 			yield* page.press("j")
-			yield* TestHost.settle
 			assert.strictEqual(yield* at, "KIR-1")
 			yield* page.expect(next).toHaveAttribute("disabled", "")
 			yield* page.press("k")
-			yield* TestHost.settle
 			assert.strictEqual(yield* at, "KIR-2")
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			assert.strictEqual(yield* at, "Issues")
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/", { board: three() })), Effect.runPromise)
 	}, 30_000)
@@ -127,7 +122,6 @@ describe("an issue opened from a list", () => {
 			yield* TestHost.settle
 			yield* page.expect(Locator.inside(steps, place("1 / 2"))).toExist()
 			yield* page.press("j")
-			yield* TestHost.settle
 			assert.strictEqual(yield* at, "KIR-1")
 			yield* page.expect(Locator.inside(steps, place("2 / 2"))).toExist()
 			yield* page.expect(next).toHaveAttribute("disabled", "")
@@ -177,7 +171,6 @@ describe("an issue opened from a list", () => {
 				["k", "99 / 105"],
 			] as const) {
 				yield* page.press(key)
-				yield* TestHost.settle
 				yield* page.expect(Locator.inside(steps, place(words))).toExist()
 			}
 			assert.strictEqual(yield* at, "KIR-7")

@@ -186,7 +186,6 @@ describe("a file in a doc", () => {
 				trigger: { kind: "slash", block: "two", from: 0, query: "file" },
 			})
 			yield* page.mounted(AttachEditor, { _tag: "PressedMenuKey", key: "Enter", blocks: asking })
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				page.root
 					.model()

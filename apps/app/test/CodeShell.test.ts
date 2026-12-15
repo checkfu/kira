@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { turnsOf } from "../src/CodeRun.ts"
@@ -140,7 +140,6 @@ describe("a command whose output was not received", () => {
 		]
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(list, []), {})
-			yield* TestHost.settle
 			for (const [command, said] of [
 				["lost", "What it printed was not received, so it can't be shown."],
 				["quiet", "It printed nothing."],
@@ -165,7 +164,6 @@ describe("the Shell panel", () => {
 		const jumped: Array<string> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(list, jumped), {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "bun install" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "bun test, failed" })).toExist()
 			yield* page.expect(Locator.text("installed 40 packages")).toBeAbsent()
@@ -185,7 +183,6 @@ describe("the Shell panel", () => {
 		const jumped: Array<string> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(list.slice(2), jumped), {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Show where it ran: bun test" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(jumped, ["e9"])
@@ -194,7 +191,6 @@ describe("the Shell panel", () => {
 	it("says it could not read what ran, not that nothing ran, while its feed is not coming through", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage([], [], true), {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't read what it ran")).toExist()
 			yield* page.expect(Locator.text("No commands yet")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -203,7 +199,6 @@ describe("the Shell panel", () => {
 	it("says there are no commands yet, and that this is a record", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage([], []), {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("No commands yet")).toExist()
 			yield* page.expect(Locator.text("has no terminal to type in", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

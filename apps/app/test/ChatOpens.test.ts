@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { afterEach, assert, describe, it, vi } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { opening } from "../src/LastChannel.ts"
@@ -63,7 +63,6 @@ const landed = (id: string | null) => {
 	return Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(Chat, { id })
 		yield* page.expect(Locator.text(id === "c1" ? "design" : "general")).toExist()
-		yield* TestHost.settle
 		const at = yield* Router.currentRoute(AppRoute)
 		return at._tag === "Channel" ? at.params.id : at._tag
 	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

@@ -5,7 +5,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Browse } from "../src/bots/Browse.ts"
 import { Memory } from "../src/bots/Memory.ts"
@@ -76,7 +76,6 @@ describe("a bot a person shares", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(BrowseStage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Shared by teammates")).toExist()
 			yield* page.expect(Locator.text("Reviews pull requests.")).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Max" })).toExist()
@@ -98,7 +97,6 @@ describe("a bot a person shares", () => {
 			yield* page.expect(Locator.text(DRAFT)).toExist()
 			assert.strictEqual(held?.hosted.get(MAX)?.instructions, "Be brief.")
 			yield* page.click(HtmlLocator.role("button", { name: "Publish" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
 			[held?.hosted.get(MAX)?.instructions, held?.hosted.get(MAX)?.draft],
@@ -139,13 +137,11 @@ describe("a bot a person shares", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ProposalStage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Two people look at each change.")).toExist()
 			yield* page
 				.expect(Locator.text("Proposed: review.md, from a conversation with ada@example.com"))
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add review.md" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
 			held?.botNotes.list(MAX, BEA).map((note) => note.path),

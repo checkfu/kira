@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -93,7 +93,6 @@ describe("an archived project's page", () => {
 			// its thread is read; the composer says why it takes nothing
 			yield* page.expect(thread).toBeDisabled()
 			yield* page.click(restore)
-			yield* TestHost.settle
 			assert.strictEqual(board.projects.get("p1")?.archived, false)
 			yield* page.expect(Locator.text("This project is archived.")).toBeAbsent()
 			assert.isUndefined(page.root.get(thread).attrs?.["disabled"])
@@ -111,7 +110,6 @@ describe("an archived row's page", () => {
 			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
 			yield* page.expect(thread).toBeDisabled()
 			yield* page.click(restore)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.archived, false)
 			yield* page.expect(Locator.text("This row is archived.")).toBeAbsent()
 			assert.isUndefined(page.root.get(thread).attrs?.["disabled"])

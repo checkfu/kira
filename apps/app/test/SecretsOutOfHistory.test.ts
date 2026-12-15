@@ -64,7 +64,6 @@ describe("a key typed in Import and not yet sent", () => {
 			yield* page.expect(token).toHaveValue("")
 			yield* page.type(HtmlLocator.label("Repositories"), "acme/app")
 			yield* page.click(HtmlLocator.role("button", { name: "Start" }))
-			yield* TestHost.settle
 			// it asks at once, and is answered: boardApp's server takes uploads alone, so it says no
 			yield* page.expect(Locator.text("Couldn't reach the workspace")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(appLayer(at, { history })), Effect.runPromise)
@@ -88,7 +87,6 @@ describe("a project's token and secret typed and not yet sent", () => {
 			const page = yield* opened
 			const router = yield* Router.Router
 			yield* page.click(HtmlLocator.role("button", { name: opens }))
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label(field), SECRET)
 			yield* router.push(AppRoute.Projects())
 			yield* TestHost.settle

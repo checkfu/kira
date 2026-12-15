@@ -40,7 +40,6 @@ describe("a file picked in the page", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.change(HtmlLocator.label("Add cover"), { files: [gone] })
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("sea.png couldn't be read. Pick it again.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/doc/d1", { board })), Effect.runPromise)
 		assert.isNull(board.docs.get("d1")?.cover)

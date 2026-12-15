@@ -146,7 +146,6 @@ describe("pasting in a known place", () => {
 			assert.deepStrictEqual([first?.id, second?.name, read().length], ["title", "Title", 4])
 			assert.deepInclude(second?.styles ?? {}, { left: "20px", top: "10px" })
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* TestHost.settle
 			assert.lengthOf(read(), 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -217,7 +216,6 @@ describe("an arrow with shift", () => {
 			yield* page.click(row("Card"))
 			const right = press("ArrowRight", "ArrowRight", { shift: true })
 			yield* page.mounted(Track, right)
-			yield* TestHost.settle
 			assert.strictEqual(left(), "8px")
 			yield* page.click(HtmlLocator.role("button", { name: "File" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Nudge settings" }))
@@ -225,7 +223,6 @@ describe("an arrow with shift", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Done" }))
 			yield* page.expect(HtmlLocator.label("Arrow with shift")).toBeAbsent()
 			yield* page.mounted(Track, right)
-			yield* TestHost.settle
 			assert.strictEqual(left(), "28px")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -262,7 +259,6 @@ describe("a drawing's fill and stroke", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(row("Dot"))
 			yield* page.mounted(Track, press("X", "KeyX", { shift: true }))
-			yield* TestHost.settle
 			assert.deepInclude(lookOf(read()[1]?.content ?? "") ?? {}, { stroke: "#ff0000" })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(

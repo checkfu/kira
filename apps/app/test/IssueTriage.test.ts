@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -62,7 +62,6 @@ describe("an issue in Triage", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(HtmlLocator.role("button", { name: /^Accept/ }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("group", { name: "Triage" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
@@ -77,7 +76,6 @@ describe("an issue in Triage", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.press("2")
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(layer, sampleFilePicker())),
@@ -91,7 +89,6 @@ describe("an issue in Triage", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.press("3")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Find an issue…")).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -113,7 +110,6 @@ describe("an issue not in Triage", () => {
 			yield* page.expect(Locator.text("Planned")).toExist()
 			yield* page.expect(HtmlLocator.role("group", { name: "Triage" })).toBeAbsent()
 			yield* page.press("2")
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(layer, sampleFilePicker())),

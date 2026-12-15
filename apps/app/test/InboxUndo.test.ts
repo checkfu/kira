@@ -82,11 +82,9 @@ describe("a notice marked done", () => {
 			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page.expect(undo).toBeAbsent()
 			yield* page.click(doneOn("general"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), { launch: "unread" })
 			yield* page.expect(Locator.text("Done: general")).toExist()
 			yield* page.click(undo)
-			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
 			// taken back, its notice goes with it
 			yield* page.expect(leaving).toExist()
@@ -98,11 +96,8 @@ describe("a notice marked done", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Mark read: general" }))
-			yield* TestHost.settle
 			yield* page.click(doneOn("general"))
-			yield* TestHost.settle
 			yield* page.click(undo)
-			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), { general: "read", launch: "unread" })
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -112,14 +107,11 @@ describe("a notice marked done", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page.click(doneOn("general"))
-			yield* TestHost.settle
 			yield* page.click(doneOn("launch"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), {})
 			yield* page.expect(Locator.text("Done: launch")).toExist()
 			yield* page.expect(Locator.text("Done: general")).toBeAbsent()
 			yield* page.click(undo)
-			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), { launch: "unread" })
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -129,9 +121,7 @@ describe("a notice marked done", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page.click(doneOn("general"))
-			yield* TestHost.settle
 			yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
-			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -141,7 +131,6 @@ describe("a notice marked done", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page.click(doneOn("general"))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Done: general")).toExist()
 			yield* TestClock.adjust("3 seconds")
 			yield* TestHost.settle
@@ -151,7 +140,6 @@ describe("a notice marked done", () => {
 			yield* page.expect(leaving).toExist()
 			// gone from the screen, not from reach
 			yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
-			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
 		}).pipe(
 			Effect.scoped,
@@ -176,7 +164,6 @@ describe("a notice marked done", () => {
 			yield* page.expect(Locator.text("Done: general")).toBeAbsent()
 			yield* page.expect(leaving).toBeAbsent()
 			yield* page.click(undo)
-			yield* TestHost.settle
 			yield* page.expect(leaving).toExist()
 		}).pipe(
 			Effect.scoped,

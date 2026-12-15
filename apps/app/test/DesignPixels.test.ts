@@ -108,7 +108,6 @@ describe("whole pixels", () => {
 				yield* page.mounted(Track, { _tag: "PressedStageKey", key: "=", code: "Equal", ...MOD })
 			}
 			yield* page.mounted(Track, carry)
-			yield* TestHost.settle
 			assert.match(left() ?? "", /^\d+px$/u)
 			yield* page.mounted(Track, {
 				_tag: "PressedStageKey",
@@ -117,7 +116,6 @@ describe("whole pixels", () => {
 				shift: true,
 			})
 			yield* page.mounted(Track, { ...carry, from: { x: 0.25, y: 0 } })
-			yield* TestHost.settle
 			assert.match(left() ?? "", /^\d+\.\d+px$/u)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

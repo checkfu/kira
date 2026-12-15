@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -43,7 +43,6 @@ describe("an issue's breadcrumb", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Launch" }))
 				.toHaveAttribute("href", "/project/p1/issues")
@@ -58,7 +57,6 @@ describe("an issue's breadcrumb", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("link", { name: "Issues" })).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Launch" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -74,7 +72,6 @@ describe("an issue's header", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* TestHost.settle
 			const bar = HtmlLocator.role("banner")
 			const beside = HtmlLocator.role("toolbar", { name: "Issue" })
 			const end = HtmlLocator.role("toolbar", { name: "Issue link" })
@@ -124,13 +121,10 @@ describe("an issue's star", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* TestHost.settle
 			yield* page.expect(icon("Star")).toHaveAttribute("fill", "none")
 			yield* page.click(HtmlLocator.role("button", { name: "Star" }))
-			yield* TestHost.settle
 			yield* page.expect(icon("Unstar")).toHaveAttribute("fill", "currentColor")
 			yield* page.click(HtmlLocator.role("button", { name: "Unstar" }))
-			yield* TestHost.settle
 			yield* page.expect(icon("Star")).toHaveAttribute("fill", "none")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

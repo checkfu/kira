@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -59,7 +59,6 @@ const lookOf = async (layout: "list" | "board") => {
 	const found = { key: [""], time: [""], project: [""] }
 	await Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(issuesAs(layout), {})
-		yield* TestHost.settle
 		yield* page
 			.expect(
 				Locator.make("the project's chip, its status said on hover", (root) => {

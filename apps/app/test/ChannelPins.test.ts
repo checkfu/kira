@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChannelPins } from "../src/ChannelPins.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -50,7 +50,6 @@ describe("a channel's pins", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Pinned messages" }))
-			yield* TestHost.settle
 			const list = HtmlLocator.role("list", { name: "Pinned" })
 			yield* page.expect(Locator.inside(list, Locator.text("Release is Friday"))).toExist()
 			yield* page.expect(Locator.text("Lunch?")).toBeAbsent()
@@ -58,7 +57,6 @@ describe("a channel's pins", () => {
 				.expect(Locator.inside(list, HtmlLocator.role("link")))
 				.toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
 			yield* page.click(HtmlLocator.role("button", { name: /^Unpin/u }))
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Nothing is pinned here. Pin a message from its More menu."))
 				.toExist()

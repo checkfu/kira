@@ -4,7 +4,6 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { OpenedByKey } from "../src/doc/OpenedByKey.ts"
@@ -67,13 +66,10 @@ describe("a doc opened from the docs list", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
-			yield* TestHost.settle
 			yield* page.keydown(HtmlLocator.role("link", { name: "Plan" }), "Enter")
-			yield* TestHost.settle
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual([at._tag, at._tag === "Doc" ? at.params.id : null], ["Doc", "doc_a"])
 			yield* page.click(show)
-			yield* TestHost.settle
 			yield* page.expect(title).toHaveValue("Plan")
 			yield* page.expect(title).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -83,10 +79,8 @@ describe("a doc opened from the docs list", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
-			yield* TestHost.settle
 			yield* page.focus(show)
 			yield* page.click(show)
-			yield* TestHost.settle
 			yield* page.expect(title).toHaveValue("Plan")
 			yield* page.expect(show).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -109,12 +103,10 @@ describe("a doc opened from the docs list", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
-			yield* TestHost.settle
 			yield* page.keydown(HtmlLocator.role("link", { name: "Plan" }), "Enter", { meta: true })
 			yield* page.expectIgnored()
 			yield* page.focus(show)
 			yield* page.click(show)
-			yield* TestHost.settle
 			yield* page.expect(title).toHaveValue("Plan")
 			yield* page.expect(show).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

@@ -5,7 +5,7 @@ import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { ChatSidebar } from "../src/ChatSidebar.ts"
@@ -68,7 +68,6 @@ describe("every channel is open", () => {
 			yield* page.expect(Locator.text("Private: only people you add can see it")).toBeAbsent()
 			yield* page.type(name, "plans")
 			yield* page.submit(name)
-			yield* TestHost.settle
 			const made = board.channels.list(BEA).find((each) => each.title === "plans")
 			assert.deepStrictEqual([made?.private, made?.members], [false, []])
 			assert.isTrue(board.channels.mayRead(made?.id ?? "", SAM))

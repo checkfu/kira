@@ -86,7 +86,6 @@ describe("an issue list's filter and its address", () => {
 	it("follows the address while the page stays: a link to a filter, then the plain list", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Lists, { route: AppRoute.Issues({ search: {} }) })
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Done and gone")).toExist()
 			yield* go(AppRoute.Issues({ search: { status: "todo" } }))
 			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
@@ -114,12 +113,10 @@ describe("an issue list's filter and its address", () => {
 			const at = Router.currentRoute(AppRoute)
 			yield* go(AppRoute.MyIssues({ search: { status: "todo" } }))
 			yield* page.click(HtmlLocator.role("radio", { name: "Created" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual((yield* at).search, { tab: "created", status: "todo" })
 			yield* page.expect(Locator.text("Still to do")).toExist()
 			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("radio", { name: "All" }))
-			yield* TestHost.settle
 			const all = yield* at
 			assert.deepStrictEqual([all._tag, all.search], ["Issues", { status: "todo" }])
 			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
@@ -129,11 +126,9 @@ describe("an issue list's filter and its address", () => {
 	it("keeps the filter menu open as a choice goes into the address", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Lists, { route: AppRoute.Issues({ search: {} }) })
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /^Status/u }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /^Todo/u }))
-			yield* TestHost.settle
 			const chosen = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(chosen.search, { status: "todo" })
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: /^Done/u })).toExist()

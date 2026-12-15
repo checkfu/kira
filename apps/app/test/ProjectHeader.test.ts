@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
@@ -56,7 +56,6 @@ describe("a project's header", () => {
 			yield* page.click(inHeader("More"))
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Follow" })).toExist()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive project" }))
-			yield* TestHost.settle
 			assert.isTrue(board.projects.get("p1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

@@ -141,7 +141,6 @@ describe("lining up with other shapes", () => {
 			yield* TestHost.settle
 			yield* page.expect(choice).toHaveAttribute("aria-checked", "true")
 			yield* page.click(choice)
-			yield* TestHost.settle
 			yield* page.expect(choice).toHaveAttribute("aria-checked", "false")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

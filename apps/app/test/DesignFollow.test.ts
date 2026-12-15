@@ -199,7 +199,6 @@ describe("following someone on a design", () => {
 				assert.property(told(seed), "view")
 				yield* ada({ ...point, view: [100, 50, 2000, 600] })
 				yield* page.click(follow)
-				yield* TestHost.settle
 				assert.isNull(told(seed))
 			}),
 		)
@@ -215,7 +214,6 @@ describe("a few words at the pointer", () => {
 			Effect.gen(function* () {
 				yield* page.press("/")
 				yield* page.type(field, "Look here")
-				yield* TestHost.settle
 				// the pointer is off the stage: they are said in its middle
 				assert.deepInclude(told(seed), {
 					words: "Look here",
@@ -224,7 +222,6 @@ describe("a few words at the pointer", () => {
 				})
 				yield* page.keydown(field, "Escape")
 				yield* page.expect(field).toBeAbsent()
-				yield* TestHost.settle
 				assert.notProperty(told(seed), "words")
 			}),
 		)

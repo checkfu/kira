@@ -424,7 +424,6 @@ describe("a doc whose page is hidden", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One."))
 			yield* page.type(HtmlLocator.label("Title"), "Plan, renamed")
-			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("d")?.title, "Plan")
 			yield* TestHost.setVisible(false)
 			yield* TestHost.settle

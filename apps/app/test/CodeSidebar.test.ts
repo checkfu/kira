@@ -63,7 +63,6 @@ describe("Code's sidebar", () => {
 				.toExist()
 			assert.isFalse(archived())
 			yield* page.click(HtmlLocator.role("button", { name: "Archive and close" }))
-			yield* TestHost.settle
 			assert.isTrue(archived())
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -299,14 +298,12 @@ describe("Code's sidebar pins", () => {
 			// someone else's is not yours to pin
 			yield* page.expect(HtmlLocator.role("button", { name: "Pin Ada's one" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Pin Second one" }))
-			yield* TestHost.settle
 			assert.isTrue(board.code.get("h2")?.pinned)
 			// it moves to the top, out of the group it was in
 			yield* page.expect(inGroup("Pinned", "Second one")).toExist()
 			yield* page.expect(inGroup("No project", "Second one")).toBeAbsent()
 			yield* page.expect(inGroup("No project", "First one")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Unpin Second one" }))
-			yield* TestHost.settle
 			assert.isFalse(board.code.get("h2")?.pinned)
 			yield* page.expect(HtmlLocator.role("list", { name: "Pinned" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)

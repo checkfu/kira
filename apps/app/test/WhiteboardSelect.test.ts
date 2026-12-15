@@ -214,7 +214,6 @@ const checked = (name: string) =>
 const opened = <Model, Msg, Events, Props>(page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>) =>
 	Effect.gen(function* () {
 		yield* page.click(HtmlLocator.role("button", { name: "Board menu" }))
-		yield* TestHost.settle
 		yield* page.fire(HtmlLocator.role("menuitem", { name: "Preferences" }), "keydown", {
 			key: "ArrowRight",
 		})
@@ -295,7 +294,6 @@ describe("a drag over the board", () => {
 			yield* opened(page)
 			yield* page.expect(checked("Wrap")).toExist()
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Overlap" }))
-			yield* TestHost.settle
 			assert.strictEqual(kept.get("whiteboard-marquee"), "touched")
 			const next = yield* HtmlPlay.make(Board, props)
 			yield* next.mounted(ReadChoices, { ...FIRST, grid: false, marquee: "touched" })

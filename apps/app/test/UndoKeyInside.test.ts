@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Clock, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { UndoKey, undoInside } from "../src/UndoKey.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -52,7 +52,6 @@ describe("the workspace's undo key on a doc's page", () => {
 			yield* changed(board)
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(Locator.text("Undone")).toExist()
-			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("d")?.title, "Launch plan")
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(Locator.text("Nothing of yours to undo here.")).toExist()

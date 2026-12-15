@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { boardShapes } from "../src/ui/uicontext/components/canvas/BoardPaste.ts"
 import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
@@ -145,11 +145,9 @@ describe("the list of heads", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Picker, {})
 			yield* page.click(HtmlLocator.role("button", { name: "End: Arrow" }))
-			yield* TestHost.settle
 			yield* page.expect(within("Arrowheads")).toHaveCount(9)
 			yield* page.expect(within("How many")).toHaveCount(6)
 			yield* page.click(HtmlLocator.role("button", { name: "Diamond (outline)" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(picked, ["diamond-outline"])
 			yield* page.expect(within("Arrowheads")).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

@@ -308,7 +308,6 @@ describe("a channel's page", () => {
 			const box = Locator.inside(HtmlLocator.label("Message the channel"), Locator.tag("textarea"))
 			yield* page.type(box, "Lunch?")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(pane).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Close thread" }))
 			yield* page.expect(pane).toBeAbsent()
@@ -330,7 +329,6 @@ describe("a channel's page", () => {
 			const box = Locator.inside(HtmlLocator.label("Write a reply"), Locator.tag("textarea"))
 			yield* page.type(box, "Friday then")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Close thread" }))
 			const router = yield* Router.Router
 			return router.location().url
@@ -412,7 +410,6 @@ describe("an archived channel's page", () => {
 			const page = yield* HtmlPlay.make(TheChannel, {})
 			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toExist()
 			yield* page.click(restore)
-			yield* TestHost.settle
 			assert.isFalse(board.channels.get("c1")?.archived)
 			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toBeAbsent()
 			yield* page.expect(restore).toBeAbsent()
@@ -430,7 +427,6 @@ describe("an archived channel's page", () => {
 			const page = yield* HtmlPlay.make(TheChannel, {})
 			yield* page.expect(Locator.text(DIRECT_ARCHIVED)).toExist()
 			yield* page.click(restore)
-			yield* TestHost.settle
 			assert.isFalse(board.channels.get("c1")?.archived)
 			yield* page.expect(Locator.text(DIRECT_ARCHIVED)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -610,7 +606,6 @@ describe("a channel's name and what it is for", () => {
 			yield* page.expect(name).toHaveValue("general")
 			yield* page.type(name, "launch")
 			yield* page.change(name, "launch")
-			yield* TestHost.settle
 			assert.strictEqual(board.channels.get("c1")?.title, "launch")
 			yield* page.expect(HtmlLocator.role("heading", { name: "launch" })).toExist()
 			yield* page.expect(name).toHaveValue("launch")
@@ -626,7 +621,6 @@ describe("a channel's name and what it is for", () => {
 			yield* page.expect(about).toHaveValue("")
 			yield* page.type(about, "Where the launch is planned")
 			yield* page.change(about, "Where the launch is planned")
-			yield* TestHost.settle
 			assert.strictEqual(board.channels.get("c1")?.description, "Where the launch is planned")
 			yield* page.expect(about).toHaveValue("Where the launch is planned")
 			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(0)
@@ -645,7 +639,6 @@ describe("a channel's name and what it is for", () => {
 			yield* heard(pulse)
 			yield* page.type(name, "launch-week")
 			yield* page.change(name, "launch-week")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			// theirs is kept, and was never replaced
 			assert.strictEqual(board.channels.get("c1")?.title, "spring")
@@ -663,7 +656,6 @@ describe("a channel's name and what it is for", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
 			yield* page.type(name, "random")
 			yield* page.change(name, "random")
-			yield* TestHost.settle
 			assert.strictEqual(board.channels.get("c1")?.title, "general")
 			yield* page
 				.expect(Locator.text("There's already a channel named random.", { exact: false }))

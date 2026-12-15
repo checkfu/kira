@@ -71,7 +71,6 @@ describe("the kit's flow diagram", () => {
 			yield* page.expect(Locator.text("Add a label")).toExist()
 			yield* page.expect(Locator.text("Assign to a bot")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: /^2\. .*, Add a label/u }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("selected: s_label")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
 	})

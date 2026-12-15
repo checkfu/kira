@@ -101,7 +101,6 @@ describe("a thread", () => {
 			// behind the message's own More: starting one spends model time, so it is not one slip away
 			yield* page.click(HtmlLocator.role("button", { name: MESSAGE_MORE }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Start a session/u }))
-			yield* TestHost.settle
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(AppRoute.print(at), codeFromMessageHref("m1"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -184,7 +183,6 @@ describe("a thread", () => {
 				yield* page.change(mode, "agent")
 				yield* page.type(box, "Use the new session cookie")
 				yield* page.keydown(box, "Enter")
-				yield* TestHost.settle
 				// no host answers here: it says the agent didn't get it, and the reply is posted
 				yield* page
 					.expect(HtmlLocator.role("alert"))

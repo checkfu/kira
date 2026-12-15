@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { factsOf } from "../src/doc/Entries.ts"
 import { projectTree, ProjectDocs } from "../src/ProjectDocs.ts"
@@ -61,7 +61,6 @@ describe("a project's docs", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage, {})
-			yield* TestHost.settle
 			const list = HtmlLocator.role("list", { name: "Docs" })
 			yield* page
 				.expect(Locator.inside(list, HtmlLocator.role("link", { name: "Plan" })))
@@ -83,7 +82,6 @@ describe("a project's docs", () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage, {})
-			yield* TestHost.settle
 			const tables = HtmlLocator.role("list", { name: "Docs" })
 			yield* page
 				.expect(Locator.inside(tables, HtmlLocator.role("link", { name: "Launch tasks" })))
@@ -91,7 +89,6 @@ describe("a project's docs", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: "Other tasks" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "New" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Table" }))
-			yield* TestHost.settle
 			const made = board.tables.list("p1").find((table) => table.id !== "t1")
 			assert.strictEqual(made?.title, "Untitled table")
 			// it starts with a Name field, the title column of its page
@@ -120,7 +117,6 @@ describe("a project's docs", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("No docs in this project yet")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "New" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

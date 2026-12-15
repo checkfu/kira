@@ -63,11 +63,9 @@ describe("a row the app just added", () => {
 			yield* page.expect(Locator.text("Row 0")).toExist()
 			// filed: the list has not read it yet
 			yield* page.click(HtmlLocator.role("button", { name: "File" }))
-			yield* TestHost.settle
 			yield* page.expect(newRow).toBeAbsent()
 			// read: it lands far down, and the view goes there
 			yield* page.click(HtmlLocator.role("button", { name: "Read" }))
-			yield* TestHost.settle
 			yield* page.expect(newRow).toExist()
 		}).pipe(
 			Effect.scoped,

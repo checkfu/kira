@@ -126,13 +126,11 @@ describe("a stylus on a whiteboard", () => {
 			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, ...press })
 			yield* page.expect(mode).toBeAbsent()
 			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, pen: true, ...press })
-			yield* TestHost.settle
 			yield* page.expect(mode).toHaveAttribute("aria-pressed", "true")
 			yield* page.click(mode)
 			yield* page.expect(mode).toHaveAttribute("aria-pressed", "false")
 			// turned off, the pen does not turn it on again
 			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, pen: true, ...press })
-			yield* TestHost.settle
 			yield* page.expect(mode).toHaveAttribute("aria-pressed", "false")
 			// on a phone its button takes a tool's place, so what is after it stays on the screen: the
 			// tool is in More

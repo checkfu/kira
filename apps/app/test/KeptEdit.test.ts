@@ -4,7 +4,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { EditMessage } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -65,11 +65,9 @@ describe("a message rewritten", () => {
 		const services = Layer.merge(layer, EditMessage.toLayer(Effect.succeed(down)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChannel, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
 			yield* page.type(box, "New words")
 			yield* page.click(save)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("alert")).toHaveText(WHY)
 			yield* page.expect(box).toHaveValue("New words")
 			assert.strictEqual(board.messages.get("m1")?.body, "Old words")
@@ -80,11 +78,9 @@ describe("a message rewritten", () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChannel, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
 			yield* page.type(box, "New words")
 			yield* page.click(save)
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveCount(0)
 			yield* page.expect(Locator.text("New words")).toExist()
 			assert.strictEqual(board.messages.get("m1")?.body, "New words")

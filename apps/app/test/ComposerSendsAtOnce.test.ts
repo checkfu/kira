@@ -76,17 +76,14 @@ describe("the message box, while a message is on its way", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.type(box, "first words")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("")
 			yield* page.expect(onItsWay).toExist()
 			// its words are not echoed above the box: they show once, where the thread puts them
 			yield* page.expect(Locator.text("first words")).toBeAbsent()
 			yield* page.type(box, "next")
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("next")
 			// taken: the line goes, and what was typed meanwhile stays
 			yield* page.click(accept)
-			yield* TestHost.settle
 			yield* page.expect(onItsWay).toBeAbsent()
 			yield* page.expect(box).toHaveValue("next")
 		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
@@ -98,7 +95,6 @@ describe("the message box, while a message is on its way", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.type(box, "first words")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(besideSend).toExist()
 		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
 	})
@@ -108,9 +104,7 @@ describe("the message box, while a message is on its way", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.type(box, "first words")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.click(refuse)
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("first words")
 			yield* page.expect(onItsWay).toBeAbsent()
 			yield* page.expect(Locator.text("The channel is archived.")).toExist()
@@ -122,16 +116,13 @@ describe("the message box, while a message is on its way", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.type(box, "first words")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.type(box, "next")
 			yield* page.click(refuse)
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("next")
 			yield* page.expect(Locator.text("Couldn't send: The channel is archived.")).toExist()
 			yield* page.expect(Locator.text("first words")).toExist()
 			const putBack = HtmlLocator.role("button", { name: "Put it back" })
 			yield* page.click(putBack)
-			yield* TestHost.settle
 			// nothing is lost: the first words come back before the new ones
 			yield* page.expect(box).toHaveValue("first words\nnext")
 			yield* page.expect(putBack).toBeAbsent()
@@ -144,14 +135,11 @@ describe("the message box, while a message is on its way", () => {
 			const sendButton = HtmlLocator.role("button", { name: "Send" })
 			yield* page.type(box, "first words")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.type(box, "next")
-			yield* TestHost.settle
 			yield* page
 				.expect(sendButton)
 				.toHaveAttributes({ "aria-busy": false, "aria-disabled": false, "data-look": "filled" })
 			yield* page.click(sendButton)
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("")
 			yield* page.expect(Locator.text("Waiting to send")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)

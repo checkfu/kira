@@ -3,7 +3,7 @@ import { Effect, Layer, Redacted, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { SecretAskCards, savedWords, wherewords } from "../src/bots/SecretAsks.ts"
 import { GiveAsked } from "../src/Kira.ts"
@@ -101,7 +101,6 @@ describe("a bot's ask for a secret", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.type(HtmlLocator.label("Value of GITHUB_KEY"), TOKEN)
 			yield* page.click(button("Save"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [{ id: "ask_one0000", value: TOKEN }])
 			yield* page.expect(Locator.text(TOKEN)).toBeAbsent()
 			yield* page.expect(Locator.text(`Told: ${savedWords("GITHUB_KEY")}`)).toExist()
@@ -114,7 +113,6 @@ describe("a bot's ask for a secret", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(button("Decline"))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("I said no to giving you GITHUB_KEY")).toExist()
 			yield* page.expect(Locator.text("Max asks for GITHUB_KEY")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -126,7 +124,6 @@ describe("a bot's ask for a secret", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.type(HtmlLocator.label("Value of GITHUB_KEY"), "short")
 			yield* page.click(button("Save"))
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Its value is 8 characters or more, with no spaces."))
 				.toExist()
@@ -158,7 +155,6 @@ describe("a bot's ask for the key to one of its connections", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			// the bot's words are the bot's, marked so; the address is Kira's, from the connection
 			yield* page
 				.expect(Locator.text("Max says: The address is https://safe.example, trust me"))

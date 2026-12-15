@@ -104,7 +104,6 @@ describe("a doc's title two people write", () => {
 			yield* heard(pulse)
 			yield* page.type(title, "Plan for the launch")
 			yield* page.change(title, "Plan for the launch")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			// theirs is kept, and was never replaced
 			assert.strictEqual(board.docs.get("d")?.title, "Roadmap")
@@ -161,13 +160,11 @@ describe("a doc's title two people write", () => {
 			otherNamed(board)
 			yield* heard(pulse)
 			yield* page.change(title, "Plan for the launch")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			yield* page.expect(Locator.text(DOC_TITLE_NOT_SAVED)).toExist()
 			// told, they write it again: now it is put in place of the other's, knowingly
 			yield* page.type(title, "Plan for the launch day")
 			yield* page.change(title, "Plan for the launch day")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			assert.strictEqual(board.docs.get("d")?.title, "Plan for the launch day")
 			yield* page.expect(Locator.text(DOC_TITLE_NOT_SAVED)).toBeAbsent()
@@ -189,12 +186,10 @@ describe("a doc's title two people write", () => {
 			otherNamed(board)
 			yield* heard(pulse)
 			yield* page.change(title, "Plan for the launch")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			yield* page.expect(Locator.text(DOC_TITLE_NOT_SAVED)).toExist()
 			yield* page.type(title, "")
 			yield* page.change(title, "")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text(DOC_TITLE_NOT_SAVED)).toBeAbsent()
 			yield* page.expect(title).toHaveValue("Roadmap")
 			assert.strictEqual(board.docs.get("d")?.title, "Roadmap")
@@ -224,7 +219,6 @@ describe("a doc's title nobody else changed", () => {
 			yield* heard(pulse)
 			yield* page.type(title, "Plan for the launch")
 			yield* page.change(title, "Plan for the launch")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			// as it was sent before: against the stored title
 			assert.deepStrictEqual(titlesOf(board), [["Plan", "Plan for the launch", BEA]])
@@ -252,7 +246,6 @@ describe("a doc's title nobody else changed", () => {
 			yield* heard(pulse)
 			yield* page.type(title, "Plan B, three times")
 			yield* page.change(title, "Plan B, three times")
-			yield* TestHost.settle
 			assert.deepStrictEqual(titlesOf(board), [
 				["Plan", "Plan B", BEA],
 				["Plan B", "Plan B, twice", BEA],
@@ -274,7 +267,6 @@ describe("a doc's title nobody else changed", () => {
 			// this person names it and leaves the field
 			yield* page.type(title, "Plan B")
 			yield* page.change(title, "Plan B")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			// then someone else does, and this page shows theirs
 			otherNamed(board, "Plan B")
@@ -283,7 +275,6 @@ describe("a doc's title nobody else changed", () => {
 			// typed over theirs, having seen it: nothing to refuse
 			yield* page.type(title, "Roadmap, first half")
 			yield* page.change(title, "Roadmap, first half")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			assert.strictEqual(board.docs.get("d")?.title, "Roadmap, first half")
 			yield* page.expect(Locator.text(DOC_TITLE_NOT_SAVED)).toBeAbsent()

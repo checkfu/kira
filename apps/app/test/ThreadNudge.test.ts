@@ -87,7 +87,6 @@ describe("a thread someone else writes in", () => {
 		const { board, layer, nudge, seated } = made()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage("project", "p1"), {})
-			yield* TestHost.settle
 			assert.include(seated, "p1")
 			board.messages.post(
 				{ id: "m3", homeType: "project", home: "p1", body: "On track" },

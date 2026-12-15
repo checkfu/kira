@@ -96,7 +96,6 @@ describe("a new doc's page", () => {
 			const ahead = yield* Effect.service(TypedAhead)
 			ahead.hold({ value: () => "Check typed at once", remove: () => undefined }, "doc_a")
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			const title = HtmlLocator.label("Title")
 			yield* page.expect(title).toHaveValue("Check typed at once")
 			yield* page.expect(title).toBeFocused()

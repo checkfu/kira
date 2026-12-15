@@ -653,7 +653,6 @@ describe("in every text field, the shortcut keys type themselves and do nothing 
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.press("k", { code: "KeyK", meta: true })
-			yield* TestHost.settle
 			assert.deepStrictEqual(yield* typeShortcutsIn(page), [])
 		}).pipe(Effect.scoped, Effect.provide(appLayer("/")), Effect.runPromise)
 	})

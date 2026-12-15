@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { drawingOf, PLAIN } from "../src/whiteboard/BoardPictures.ts"
@@ -76,13 +76,11 @@ describe("Export image", () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("296 by 296 pixels")).toExist()
 			yield* page.click(HtmlLocator.role("radio", { name: "3x" }))
 			yield* page.expect(Locator.text("444 by 444 pixels")).toExist()
 			yield* page.click(toggle("Background"))
 			yield* page.click(toggle("Dark"))
-			yield* TestHost.settle
 			const shown = drawingOf(shapes, ["a"], {
 				only: true,
 				background: false,

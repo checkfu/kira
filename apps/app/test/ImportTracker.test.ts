@@ -54,7 +54,6 @@ describe("starting an import from GitHub", () => {
 			yield* page.type(HtmlLocator.label("Repositories"), "acme/app, acme/site")
 			yield* page.type(HtmlLocator.label("Token, for a private repository"), "fake-token-1")
 			yield* page.click(start)
-			yield* TestHost.settle
 			assert.strictEqual(started.length, 1)
 			assert.strictEqual(started[0]?.source, "github")
 			assert.deepStrictEqual(readKey(Redacted.value(started[0]?.key ?? Redacted.make(""))), {

@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	AnswerBotAsk,
@@ -90,7 +90,6 @@ describe("the card of the agent's request", () => {
 		const sent: Array<string> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage({ _tag: "Asked", ...ASKED }, "code", took, []), {})
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Max needs you in its browser: Sign in to the dashboard"))
 				.toExist()
@@ -105,10 +104,8 @@ describe("the card of the agent's request", () => {
 		const sent: Array<string> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage({ _tag: "Mine", ...ASKED }, "code", [], answered), {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text(HOLDING_NOTE)).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "I'm done" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, answering(sent))), Effect.runPromise)
 		assert.deepStrictEqual(sent, ["code evt_1 true -"])
 		assert.deepStrictEqual(answered, ["evt_1"])
@@ -119,11 +116,9 @@ describe("the card of the agent's request", () => {
 		const sent: Array<string> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage({ _tag: "Mine", ...ASKED }, "bot", [], answered), {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "I can't do this" }))
 			yield* page.type(HtmlLocator.label("Why you can't"), "It wants a code sent to my phone")
 			yield* page.click(HtmlLocator.role("button", { name: "Tell it you can't" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, answering(sent))), Effect.runPromise)
 		assert.deepStrictEqual(sent, ["bot evt_1 false It wants a code sent to my phone"])
 		assert.deepStrictEqual(answered, ["evt_1"])
@@ -133,9 +128,7 @@ describe("the card of the agent's request", () => {
 		const answered: Array<string> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage({ _tag: "Mine", ...ASKED }, "code", [], answered), {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "I'm done" }))
-			yield* TestHost.settle
 			yield* page
 				.expect(
 					Locator.text("It is no longer waiting on this: it was answered, or its turn moved on."),
@@ -182,7 +175,6 @@ describe("the live view's frame", () => {
 	it("shows the link it is given in a frame that sends no referrer, with what a sign-in lasts", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(FrameStage(), {})
-			yield* TestHost.settle
 			const frame = Locator.attr("title", "The browser Max drives")
 			yield* page.expect(frame).toHaveAttribute("src", "https://live.example/view")
 			yield* page.expect(frame).toHaveAttribute("referrerpolicy", "no-referrer")
@@ -200,7 +192,6 @@ describe("the live view's frame", () => {
 	it("says in words when no link can be had", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(FrameStage(), {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("The browser can't be opened", { exact: false })).toExist()
 		}).pipe(
 			Effect.scoped,

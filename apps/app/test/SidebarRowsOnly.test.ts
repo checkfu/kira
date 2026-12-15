@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -54,7 +54,6 @@ describe("a sidebar with nothing in it yet", () => {
 			const { layer } = world(() => {})
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(kindOf(kind), {})
-				yield* TestHost.settle
 				yield* page.expect(HtmlLocator.role("button", { name: create })).toExist()
 				yield* page.expect(Locator.text(words)).toBeAbsent()
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

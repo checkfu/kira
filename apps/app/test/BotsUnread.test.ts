@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { BotsNeedYou, BotsNeedYouMessage } from "../src/bots/NeedYou.ts"
 import { BotsSidebar } from "../src/bots/Sidebar.ts"
@@ -72,7 +72,6 @@ describe("what a bot said that its person has not read", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(TALK), {})
-			yield* TestHost.settle
 			yield* page.expect(dot).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isNull(board.hosted.chatsOf(BEA).find((chat) => chat.id === TALK)?.unreadAt ?? null)
@@ -102,7 +101,6 @@ describe("a bot's bell", () => {
 			const page = yield* HtmlPlay.make(stage(null), {})
 			yield* page.expect(dot).toHaveCount(1)
 			yield* page.click(HtmlLocator.role("button", { name: "Mute Max" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Unmute Max" })).toExist()
 			yield* page.expect(dot).toHaveCount(0)
 			assert.deepStrictEqual(board.hosted.muted(BEA), [MAX])
@@ -113,7 +111,6 @@ describe("a bot's bell", () => {
 			yield* page.expect(HtmlLocator.role("list", { name: "Needs you" })).toExist()
 			yield* page.expect(Locator.text("1", { exact: true })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Unmute Max" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Mute Max" })).toExist()
 			assert.deepStrictEqual(board.hosted.muted(BEA), [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

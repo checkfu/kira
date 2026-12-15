@@ -154,7 +154,6 @@ const sendFirst = <Model, Msg, Events, Props>(
 		yield* page.focus(boxNamed(box))
 		yield* page.type(boxNamed(box), FIRST)
 		yield* page.click(sendButton)
-		yield* TestHost.settle
 	})
 
 /** Writes the next message while the first is on its way. */
@@ -276,7 +275,6 @@ describe("a message refused while the next is written", () => {
 					yield* page.expect(Locator.inside(main, Locator.text(FIRST, { exact: false }))).toExist()
 					const putBack = Locator.inside(main, HtmlLocator.role("button", { name: "Put it back" }))
 					yield* page.click(putBack)
-					yield* TestHost.settle
 					yield* page.expect(boxNamed(box)).toHaveValue(`${FIRST}\n${SECOND}`)
 				}),
 			)
@@ -293,7 +291,6 @@ describe("one message on its way at a time, the next waiting behind it", () => {
 				yield* sendFirst(page, box)
 				yield* writeSecond(page, box)
 				yield* page.keydown(boxNamed(box), "Enter")
-				yield* TestHost.settle
 				// queued: the box is empty, and nothing more is sent while the first is on its way
 				yield* page.expect(boxNamed(box)).toHaveValue("")
 				assert.strictEqual(send.asked.times, 1, "one send on its way")

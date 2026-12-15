@@ -78,7 +78,6 @@ describe("a project's name two people write", () => {
 			yield* heard(pulse)
 			yield* page.type(name, "Launch week one")
 			yield* page.change(name, "Launch week one")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			// theirs is kept, and was never replaced
 			assert.strictEqual(board.projects.get("p1")?.title, "Spring launch")
@@ -99,7 +98,6 @@ describe("a project's name two people write", () => {
 			yield* page.expect(name).toHaveValue("Launch")
 			yield* page.type(name, "Launch week")
 			yield* page.change(name, "Launch week")
-			yield* TestHost.settle
 			assert.strictEqual(board.projects.get("p1")?.title, "Launch week")
 			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(0)
 		}).pipe(

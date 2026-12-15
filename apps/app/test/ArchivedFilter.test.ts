@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { archivedChoice, Chosen } from "../src/FilterBar.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
@@ -86,7 +86,6 @@ describe("the issue filter's archived choice", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Archived" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Only archived" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Put away")).toExist()
 			yield* page.expect(Locator.text("Also put away")).toExist()
 			yield* page.expect(Locator.text("Still open")).toBeAbsent()

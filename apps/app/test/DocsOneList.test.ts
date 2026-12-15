@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { aimedAt } from "../src/doc/Moving.ts"
 import { DocsPage } from "../src/DocsPage.ts"
@@ -59,7 +59,6 @@ describe("docs and tables in the sidebar", () => {
 		const { layer } = mixed()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Side, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("heading", { name: "Tables" })).toBeAbsent()
 			const order = page.root
 				.all(
@@ -84,11 +83,9 @@ describe("docs and tables in the sidebar", () => {
 			yield* page.expect(button("New table")).toBeAbsent()
 			yield* page.click(button("New"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Table" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.list().length, 2)
 			yield* page.click(button("New"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Doc" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -109,7 +106,6 @@ describe("docs and tables on Docs' own page", () => {
 		const { layer } = mixed()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Whole, {})
-			yield* TestHost.settle
 			const order = page.root
 				.all(Locator.inside(HtmlLocator.role("treegrid"), HtmlLocator.role("link")))
 				.map((node) => node.attrs?.["href"])

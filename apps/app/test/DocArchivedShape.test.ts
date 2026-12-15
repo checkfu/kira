@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -63,7 +63,6 @@ describe("an archived doc", () => {
 			const comments = HtmlLocator.role("button", { name: "Comments" })
 			yield* page.expect(comments).toExist()
 			yield* page.click(comments)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("heading", { name: "Comments" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

@@ -86,7 +86,6 @@ describe("a bot's instructions, typed and not saved", () => {
 		await scene(
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheBot, {})
-				yield* TestHost.settle
 				yield* page.click(HtmlLocator.role("button", { name: "Change" }))
 				yield* page.type(field, "Be brief. Answer in lists.")
 				yield* TestClock.adjust("1 second")
@@ -100,7 +99,6 @@ describe("a bot's instructions, typed and not saved", () => {
 		await scene(
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheBot, {})
-				yield* TestHost.settle
 				yield* page.expect(field).toHaveValue("Be brief. Answer in lists.")
 				yield* page.expect(notSaved).toExist()
 				yield* page.click(HtmlLocator.role("button", { name: "Save" }))
@@ -118,7 +116,6 @@ describe("a bot's instructions, typed and not saved", () => {
 		await scene(
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheBot, {})
-				yield* TestHost.settle
 				yield* page.expect(field).toBeAbsent()
 				yield* page.expect(notSaved).toBeAbsent()
 			}),
@@ -136,14 +133,12 @@ describe("a bot's instructions, typed and not saved", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
 			yield* page.type(field, "Something else")
 			yield* TestClock.adjust("1 second")
 			yield* TestHost.settle
 			assert.strictEqual(kept.size, 1)
 			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
-			yield* TestHost.settle
 			yield* page.expect(field).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		assert.strictEqual(kept.size, 0)
