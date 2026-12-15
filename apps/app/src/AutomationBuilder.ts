@@ -394,7 +394,9 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					.children(trigger.conditions.length === 0 ? "Only if…" : "And only if…"),
 			),
 		trigger.kind === "webhook" &&
-			h.p.attrs(sx(styles.note)).children("Its address is made once it's turned on."),
+			h.p
+				.attrs(sx(styles.note))
+				.children("Once it's turned on, make its address on its page: it is shown once."),
 		trigger.kind === "email" &&
 			h.p
 				.attrs({ role: "status", ...sx(styles.note) })
