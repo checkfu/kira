@@ -98,6 +98,9 @@ jobs:
             bun run --cwd "$part" test || failed=1
           done
           exit "$failed"
+      # each life the board's tests check, drawn from its table, on the run's page
+      - if: ${{ !cancelled() && matrix.part == 'test the rest' }}
+        run: node tools/lives.ts >> "$GITHUB_STEP_SUMMARY"
 
   # The official MCP conformance suite against the door on a local address (KIR-128): every
   # server scenario passes but the reviewed list in apps/server/test/conformance/baseline.yml.
