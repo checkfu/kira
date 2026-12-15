@@ -73,7 +73,7 @@ const setUp = (
 	/** what the host's events say of a turn that ended `retries_exhausted`; and what it was sent */
 	const cap = { read: { capped: false, carried: 0 } }
 	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
-	const [tasks, heard, code, named, said, rest] = makeBotClocks(
+	const [tasks, heard, code, named, said, rest, delegated] = makeBotClocks(
 		board,
 		{
 			latest: (run: string) => {
@@ -106,7 +106,8 @@ const setUp = (
 		code === undefined ||
 		named === undefined ||
 		said === undefined ||
-		rest === undefined
+		rest === undefined ||
+		delegated === undefined
 	) {
 		throw new Error("no clocks")
 	}
@@ -118,6 +119,7 @@ const setUp = (
 		named,
 		said,
 		rest,
+		delegated,
 		asked,
 		told,
 		stopped,
@@ -664,6 +666,36 @@ describe("a bot's turn that ended at the service's cap", () => {
 			yield* heard.tend(NINE + 5 * ASK_EVERY)
 			assert.strictEqual(toldOf(board).length, 1)
 			assert.include(toldOf(board)[0] ?? "", "service's limit")
+		}),
+	)
+})
+
+describe("an issue given to a bot", () => {
+	it.effect("wakes it in a chat, then stops its run when the issue is taken off it", () =>
+		Effect.gen(function* () {
+			const { board, delegated, starts, stopped } = setUp()
+			board.issues.file(
+				{ id: "i1", title: "Sort the invoices", status: "todo" },
+				person(ADA, NINE),
+				"i1",
+			)
+			board.issues.edit("i1", "delegate", null, MAX, person(ADA, NINE + 1), "d1")
+			assert.isNotNull(yield* delegated.nextDue(NINE + 2))
+			yield* delegated.tend(NINE + 2)
+			assert.strictEqual(starts(), 1)
+			// its run began; nothing stops while the issue is still its
+			const [chat] = board.hosted.chats(MAX, ADA)
+			board.hosted.attach(chat?.id ?? "", "sess_d", NINE + 3)
+			yield* delegated.tend(NINE + 4)
+			assert.deepStrictEqual(stopped, [])
+			// taken off it: its run is stopped once, and the clock wants nothing more
+			board.issues.edit("i1", "delegate", MAX, null, person(ADA, NINE + 10), "d2")
+			assert.strictEqual(yield* delegated.nextDue(NINE + 11), NINE + 11)
+			yield* delegated.tend(NINE + 11)
+			assert.deepStrictEqual(stopped, ["sess_d"])
+			assert.isNull(yield* delegated.nextDue(NINE + 12))
+			yield* delegated.tend(NINE + 12)
+			assert.deepStrictEqual(stopped, ["sess_d"])
 		}),
 	)
 })

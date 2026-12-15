@@ -123,33 +123,33 @@ export const makeBotClocks = (
 									// chat Kira started to give one, so the turn would wait for ever. It is stopped on
 									// the host, and its person told it stopped to ask: never that it finished.
 									turn.turn === "ready" && turn.asks
-							? Effect.gen(function* () {
-									// what it wanted the yes for, if the host can say: the telling does not wait on it
-									const what = yield* Effect.option(checkfu.wanted(chat.run))
-									yield* checkfu.interrupt(chat.run)
-									board.tasks.told(
-										chat.chat,
-										{ _tag: "Asked", what: what._tag === "Some" ? what.value : null },
-										now,
-									)
-								})
-							: Effect.sync(() => {
-									// a turn that stopped before the bot was woken is not its answer; without the
-									// host's time, idle before it said anything may be its run not begun yet
-									const early =
-										turn.at === undefined
-											? turn.turn === "ready" &&
-												turn.said === null &&
-												now - chat.startedAt < ASK_EVERY * 4
-											: turn.at <= chat.startedAt
-									if (turn.turn !== "working" && !early) {
-										board.tasks.told(chat.chat, heardOf(turn.said), now)
-									} else if (now - Math.max(chat.startedAt, turn.at ?? 0) > GIVE_UP_AFTER) {
-										// a run carried on turn after turn is not waited on from when it began, but
-										// from when its turn did
-										board.tasks.told(chat.chat, { _tag: "Silent" }, now)
-									}
-								}),
+									? Effect.gen(function* () {
+											// what it wanted the yes for, if the host can say: the telling does not wait on it
+											const what = yield* Effect.option(checkfu.wanted(chat.run))
+											yield* checkfu.interrupt(chat.run)
+											board.tasks.told(
+												chat.chat,
+												{ _tag: "Asked", what: what._tag === "Some" ? what.value : null },
+												now,
+											)
+										})
+									: Effect.sync(() => {
+											// a turn that stopped before the bot was woken is not its answer; without the
+											// host's time, idle before it said anything may be its run not begun yet
+											const early =
+												turn.at === undefined
+													? turn.turn === "ready" &&
+														turn.said === null &&
+														now - chat.startedAt < ASK_EVERY * 4
+													: turn.at <= chat.startedAt
+											if (turn.turn !== "working" && !early) {
+												board.tasks.told(chat.chat, heardOf(turn.said), now)
+											} else if (now - Math.max(chat.startedAt, turn.at ?? 0) > GIVE_UP_AFTER) {
+												// a run carried on turn after turn is not waited on from when it began, but
+												// from when its turn did
+												board.tasks.told(chat.chat, { _tag: "Silent" }, now)
+											}
+										}),
 					),
 					// a host that can't be reached is asked again next time, until it has waited too long
 					Effect.catch(() =>
@@ -347,5 +347,31 @@ export const makeBotClocks = (
 		tend: (now) =>
 			Effect.suspend(() => (board.watches.wake(now).length > 0 ? started : Effect.void)),
 	}
-	return [tasks, heard, code, named, said, rest]
+	// an issue given to a bot starts it on the work; one taken from it while it works stops it
+	const delegated: Clock = {
+		name: "bot delegations",
+		nextDue: (now) =>
+			Effect.sync(() =>
+				board.delegations.released().length > 0 ? now : board.delegations.due(now),
+			),
+		tend: (now) =>
+			Effect.suspend(() => {
+				const woken = board.delegations.wake(now)
+				return Effect.forEach(
+					board.delegations.released(),
+					({ chat, run }) =>
+						checkfu.interrupt(run).pipe(
+							// the run is released either way: a host that would not stop it is said, not asked again
+							Effect.catch((error) =>
+								Effect.logWarning(
+									`bots: a run for an issue taken away could not be stopped: ${error.message}`,
+								),
+							),
+							Effect.andThen(Effect.sync(() => board.delegations.release(chat))),
+						),
+					{ discard: true, concurrency: 4 },
+				).pipe(Effect.andThen(woken.length > 0 ? started : Effect.void))
+			}),
+	}
+	return [tasks, heard, code, named, said, rest, delegated]
 }

@@ -104,7 +104,7 @@ describe("delegating an issue to a bot that lives in Kira", () => {
 		assert.deepStrictEqual([made.issues.get("i1")?.delegate, sessionsOn(made).length], [MAX, 0])
 	})
 
-	it("starts none on an issue with no repository to work in, and says why: the delegation stands", () => {
+	it("starts no session on an issue with no repository to work in: the delegation stands, and the bot is woken in a chat instead", () => {
 		const made = board()
 		made.issues.file({ id: "i2", title: "Loose", status: "todo" }, ada(3), "i2")
 		delegate(made, MAX, 10, "i2")
@@ -112,9 +112,9 @@ describe("delegating an issue to a bot that lives in Kira", () => {
 			[made.issues.get("i2")?.delegate, sessionsOn(made, "i2").length],
 			[MAX, 0],
 		)
-		const [told] = made.notices.inbox(ADA).entries
-		assert.deepStrictEqual([told?.subject, told?.reason], ["i2", "status"])
-		assert.include(told?.excerpt ?? "", "No session started for Max")
+		// no notice that nothing started: something did
+		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
+		assert.strictEqual(made.delegations.wake(11).length, 1)
 	})
 
 	it("queues past a person's slots as a session started by hand does", () => {
