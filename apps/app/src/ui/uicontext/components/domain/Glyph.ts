@@ -35,7 +35,7 @@ export const Glyph = /* @__PURE__ */ Schema.Union([
 	 */
 	Schema.TaggedStruct("Text", {
 		text: Schema.String,
-		icon: Schema.optional(Schema.Literals(["lock", "mail", "chat", "form", "phone", "calendar", "link", "pulse", "person", "inbox", "doc", "table", "tag", "star", "copy", "archive", "open", "cube"])),
+		icon: Schema.optional(Schema.Literals(["lock", "mail", "chat", "form", "phone", "calendar", "clock", "link", "pulse", "person", "inbox", "doc", "table", "tag", "star", "copy", "archive", "open", "cube"])),
 		/** an icon's color: it is drawn in a small tile of that color, as an app's mark */
 		tint: Schema.optional(Schema.String),
 	}),

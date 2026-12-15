@@ -51,6 +51,7 @@ import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
 import { DatePart } from "./AutomationDatePart.ts"
 import { QueuePart } from "./AutomationQueuePart.ts"
+import type { QueueNeeds } from "./AutomationQueuePart.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -241,7 +242,7 @@ const onePart = <M>(
 		readonly gone: string
 		readonly names: ReadonlyArray<NamedThing> | undefined
 	},
-): View.Child<M> => {
+): View.Content<M> | false => {
 	const { picked } = asked
 	const names = asked.names ?? []
 	return (
@@ -268,7 +269,7 @@ const onePart = <M>(
 	)
 }
 
-const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetTrigger", field, value })
@@ -425,13 +426,14 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				),
 		trigger.kind === "date" && DatePart(h, trigger, options_.edit),
 		trigger.kind === "date" && h.div.attrs(sx(styles.row)).children(inProject(h, options_)),
-		trigger.kind === "queue" &&
-			QueuePart(
-				h,
-				trigger.queue,
-				{ people: options_.people, projects: options_.projects },
-				options_.edit,
-			),
+		...(trigger.kind === "queue"
+			? QueuePart(
+					h,
+					trigger.queue,
+					{ people: options_.people, projects: options_.projects },
+					options_.edit,
+				)
+			: []),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.conditions.length > 0 &&
 			h.p
@@ -722,7 +724,7 @@ const actFields = <M>(
 	step: FormStep,
 	at: number,
 	within?: Within,
-): View.Children<M> => {
+): View.Children<M, never> => {
 	const command = step.command ?? ""
 	const fields = actFieldsOf(command)
 	const name = nameWords(step.id)
@@ -1227,7 +1229,7 @@ const listPart = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
 	within?: Within,
-): View.Children<M> => {
+): View.Children<M, never> => {
 	const steps = stepsIn(options_.form, within)
 	const endsWithEnd = steps.at(-1)?.kind === "end"
 	return [
@@ -1253,7 +1255,7 @@ const listPart = <M>(
 }
 
 /** The path a run takes: what starts it, then each step on a line, a "+" between each two. */
-const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
 	const found = options_.open === null ? undefined : locate(options_.form, options_.open)
 	const open = found === undefined ? undefined : stepsIn(options_.form, found.within)[found.index]
 	const number =
@@ -1364,5 +1366,8 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 }
 
 /** The draft as the path a run takes, and each run's bot and budget. */
-export const Builder = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> =>
+export const Builder = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+): View.Content<M, QueueNeeds> =>
 	h.div.attrs(sx(styles.builder)).children(pathPart(h, options_), runsPart(h, options_))

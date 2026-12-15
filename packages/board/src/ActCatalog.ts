@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import type { Schema } from "effect"
 import type { Command } from "./DoorSchemas.ts"
 
@@ -80,10 +81,7 @@ export const appOf = (each: CatalogAction) => CATALOG_APPS.find((app) => app.key
 const MAIN_FIELDS = ["title", "name", "body", "text", "prompt", "markdown", "description"] as const
 
 const fieldText = (input: JsonValue, field: string): string | undefined => {
-	if (typeof input !== "object" || input === null || Array.isArray(input)) {
-		return undefined
-	}
-	const value = input[field]
+	const value = Predicate.hasProperty(input, field) ? input[field] : undefined
 	return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined
 }
 

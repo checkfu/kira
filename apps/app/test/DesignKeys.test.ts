@@ -283,7 +283,7 @@ describe("⌘B on a design", () => {
 			assert.strictEqual(weight("plain"), "400")
 			yield* page.expect(hide).toExist()
 			// two picked, one bold already: both end up bold
-			yield* page.mounted(Track, { _tag: "PickedLayer", layer: "heavy", shift: true })
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "heavy", shift: true })
 			yield* bold
 			assert.deepStrictEqual([weight("plain"), weight("heavy")], ["700", "700"])
 			// a frame alone is no text: the key is the sidebar's

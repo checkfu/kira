@@ -99,7 +99,7 @@ export const TellsFields = <M>(
 		readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
 		readonly set: (field: "tells" | "tellsIn", value: string) => M
 	},
-): View.Content<M> => {
+): View.Input<M, never> => {
 	const tells = given.form.tells ?? USUAL
 	const where = given.form.tellsIn ?? ""
 	const offered = OFFERED.includes(tells) ? OFFERED : [tells, ...OFFERED]

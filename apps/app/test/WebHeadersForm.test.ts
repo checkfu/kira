@@ -52,6 +52,10 @@ describe("a web request's headers in the builder", () => {
 			on({ _tag: "Added" }),
 		)
 		const written = definitionOf(made)
+		const post = held.steps["post"]
+		if (post?.kind !== "web") {
+			assert.fail("the step held is a web request")
+		}
 		assert.deepStrictEqual("definition" in written && written.definition.steps["post"], {
 			...post,
 			headers: { "X-From": "{{nodes.read.output.body}}", Accept: "text/plain" },
