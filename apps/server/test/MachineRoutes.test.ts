@@ -852,9 +852,14 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 					heard.push(`stop ${machine} ${session}`)
 					return answer
 				}),
-			say: (machine, session, text) =>
+			say: (machine, session, { text, pictures }) =>
 				Effect.sync(() => {
-					heard.push(`say ${machine} ${session} ${text}`)
+					heard.push(
+						[
+							`say ${machine} ${session} ${text}`,
+							...(pictures ?? []).map((each) => each.kind),
+						].join(" "),
+					)
 					return said
 				}),
 			poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
@@ -951,11 +956,19 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			for (const body of [{}, { text: "  " }, { text: "a".repeat(100_001) }]) {
 				assert.strictEqual((yield* say(ADA, body)).status, 400)
 			}
+			const picture = { mediaType: "image/jpeg", data: "aGk=" }
+			const many = Array.from({ length: 9 }, () => picture)
 			assert.strictEqual((yield* say(ADA, { text: "look", pictures: [{}] })).status, 400)
+			assert.strictEqual((yield* say(ADA, { text: "look", pictures: many })).status, 400)
+			const big = [{ ...picture, data: "a".repeat(1_400_001) }]
+			assert.strictEqual((yield* say(ADA, { text: "look", pictures: big })).status, 413)
 			assert.deepStrictEqual(heard, [])
 			const sent = yield* say(ADA, { text: " fix it " })
 			assert.deepStrictEqual([sent.status, sent.said], [200, '{"outcome":"sent"}'])
 			assert.deepStrictEqual(heard, [`say ${MINI} s1 fix it`])
+			// a picture may go without a word
+			assert.strictEqual((yield* say(ADA, { text: "", pictures: [picture] })).status, 200)
+			assert.strictEqual(heard.at(-1), `say ${MINI} s1  jpg`)
 			// what was said is kept nowhere
 			assert.notInclude(JSON.stringify(board.backup()), "fix it")
 			board.code.told("s1", "ended", person(ADA, 9), 9)

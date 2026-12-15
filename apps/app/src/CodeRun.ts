@@ -200,7 +200,11 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
  * it rests (`sent`), or when it next does (`queued`).
  */
 export class SayOnMachine extends Command.Service<SayOnMachine>()("kira/SayOnMachine", {
-	args: { id: Schema.String, text: Schema.String },
+	args: {
+		id: Schema.String,
+		text: Schema.String,
+		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+	},
 	success: Schema.Struct({ outcome: Schema.Literals(["sent", "queued"]) }),
 	/** the server's words for why not */
 	error: Schema.String,
@@ -209,14 +213,19 @@ export class SayOnMachine extends Command.Service<SayOnMachine>()("kira/SayOnMac
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, text }) =>
-					call(
-						http,
-						HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ text }),
-						),
-						Schema.Struct({ outcome: Schema.Literals(["sent", "queued"]) }),
-					),
+				({ id, text, files = [] }) =>
+					Effect.gen(function* () {
+						const pictures = files.length === 0 ? [] : yield* picturesOf(files)
+						return yield* call(
+							http,
+							HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
+								HttpClientRequest.bodyJsonUnsafe(
+									pictures.length === 0 ? { text } : { text, pictures },
+								),
+							),
+							Schema.Struct({ outcome: Schema.Literals(["sent", "queued"]) }),
+						)
+					}),
 		),
 	)
 }

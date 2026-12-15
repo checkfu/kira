@@ -54,6 +54,16 @@ const Ask = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_
 /** The most one message to an agent may hold, in characters. */
 export const SAID_MOST = 100_000
 
+/** The most pictures one message to an agent may have. */
+export const SAID_PICTURES_MOST = 8
+
+/** A picture sent to an agent: what kind of file it is, and its bytes in base64. */
+export const SaidPicture = Schema.Struct({
+	kind: Schema.Literals(["png", "jpg", "gif", "webp"]),
+	data: Schema.String,
+})
+export type SaidPicture = typeof SaidPicture.Type
+
 /** Kira to a machine. */
 export const ToMachine = Schema.Union([
 	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
@@ -90,7 +100,12 @@ export const ToMachine = Schema.Union([
 	Schema.TaggedStruct("say", {
 		ask: Ask,
 		session: Schema.String.check(Schema.isMaxLength(200)),
-		text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(SAID_MOST)),
+		/** empty when only pictures were sent */
+		text: Schema.String.check(Schema.isMaxLength(SAID_MOST)),
+		/** put in files beside its terminal, whose paths go in after the words */
+		pictures: Schema.optionalKey(
+			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),
+		),
 	}),
 ])
 export type ToMachine = typeof ToMachine.Type

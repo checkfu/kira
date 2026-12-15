@@ -240,11 +240,11 @@ describe("a changed file asked of a machine", () => {
 	it("has it say something to an agent the same way", () => {
 		const { relay, words, setOnline } = setUp()
 		const heard: Array<SayAnswer> = []
-		relay.askSay("s1", "fix it", (answer) => void heard.push(answer))
+		relay.askSay("s1", { text: "fix it" }, (answer) => void heard.push(answer))
 		assert.deepStrictEqual(words(), [{ _tag: "say", ask: 1, session: "s1", text: "fix it" }])
 		relay.machineSaid(JSON.stringify({ _tag: "said", ask: 1, outcome: "queued" }))
 		setOnline(false)
-		relay.askSay("s1", "and this", (answer) => void heard.push(answer))
+		relay.askSay("s1", { text: "and this" }, (answer) => void heard.push(answer))
 		assert.deepStrictEqual(heard, [{ _tag: "Answered", outcome: "queued" }, { _tag: "Offline" }])
 	})
 

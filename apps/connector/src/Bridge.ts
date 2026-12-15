@@ -660,7 +660,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						case "say": {
 							// typed apart from the line: the core may wait for its person to finish typing
 							return Effect.forkScoped(
-								saying.say(words.session, words.text).pipe(
+								saying.say(words.session, words.text, words.pictures).pipe(
 									Effect.catch((error: CoreError) =>
 										Effect.as(
 											log(`Could not type to ${words.session}: ${error.message}`),
