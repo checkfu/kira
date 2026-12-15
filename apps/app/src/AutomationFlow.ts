@@ -144,6 +144,7 @@ const STEP_ICONS = new Map<string, FrameIconName>([
 	["if", "branch"],
 	["decide", "branch"],
 	["transform", "sliders"],
+	["filter", "branch"],
 	["loop", "flow"],
 	["wait", "clock"],
 	["approve", "check"],
@@ -198,6 +199,7 @@ const STEP_TINTS = new Map<string, keyof typeof tints>([
 	["parallel", "logic"],
 	["sub", "logic"],
 	["transform", "logic"],
+	["filter", "logic"],
 	["wait", "wait"],
 	["approve", "approve"],
 ])

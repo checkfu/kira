@@ -10,6 +10,8 @@ import type { RuleTest } from "@kira/board/RuleTests"
 //   decide    one branch for each answer
 //   approve   "Yes", then "No"
 //   loop      "For each": the steps done for every item; it never rejoins, the loop goes on after
+//   parallel  "At once": each branch a chain of its own, none rejoining; the step goes on after them all
+//   filter    (an if with `filter`) one branch: the words and comparison for going on; it holds no steps
 //   a step that can fail ("If it fails"): that path, when it has one
 //
 // A definition whose steps don't fit that shape is not read: it is written as text, and says why.
@@ -28,7 +30,7 @@ type Pointers =
 type Without<T> = T extends unknown ? Omit<T, Pointers> : never
 
 /** What a step is and does, without where it goes on to. */
-export type Payload = Without<Exclude<Step, { readonly kind: "parallel" }>>
+export type Payload = Without<Step>
 
 /** The steps a branch holds, and whether it goes on to the step after its parent or ends the run. */
 export interface FlowBranch {
@@ -54,6 +56,7 @@ export interface Unwritten {
 export const FAILED = "If it fails"
 export const OTHERWISE = "Otherwise"
 export const FOR_EACH = "For each"
+export const AT_ONCE = "At once"
 
 const named = (next: string | null | undefined): ReadonlyArray<string> =>
 	typeof next === "string" ? [next] : []
@@ -85,7 +88,7 @@ const exitsOf = (step: Step): ReadonlyArray<string> => {
  * What a step is and does, without where it goes on to. Every other field of a kind comes along, so
  * one it gains later is kept without this having to know it.
  */
-export const payloadOf = (step: Exclude<Step, { readonly kind: "parallel" }>): Payload => {
+export const payloadOf = (step: Step): Payload => {
 	switch (step.kind) {
 		case "agent":
 		case "transform":
@@ -115,6 +118,10 @@ export const payloadOf = (step: Exclude<Step, { readonly kind: "parallel" }>): P
 		}
 		case "loop": {
 			const { each: _each, next: _next, ...rest } = step
+			return rest
+		}
+		case "parallel": {
+			const { branches: _branches, next: _next, ...rest } = step
 			return rest
 		}
 		default:
@@ -262,6 +269,27 @@ export const flowOf = (
 			case "act":
 				return failing(payloadOf(step), step.next, step.failed)
 			case "if": {
+				if (step.filter === true) {
+					// a filter: one rule, whose way on is the step after it, and no otherwise
+					const rule = step.rules.at(0)
+					return rule === undefined || step.rules.length !== 1 || step.otherwise !== null
+						? refuse("A filter has one comparison and no otherwise, so it is written as text.")
+						: {
+								step: {
+									id,
+									payload: { kind: "if", filter: true },
+									branches: [
+										{
+											label: rule.when,
+											...(rule.test === undefined ? {} : { test: rule.test }),
+											steps: [],
+											rejoins: true,
+										},
+									],
+								},
+								next: rule.next,
+							}
+				}
 				const fork = readFork(
 					[...step.rules.map((rule) => rule.when), OTHERWISE],
 					[...step.rules.map((rule) => rule.next), step.otherwise],
@@ -320,10 +348,18 @@ export const flowOf = (
 							next: step.next,
 						}
 			}
-			default:
-				return refuse(
-					"It runs steps at once, or has a kind of step the builder doesn't show, so it is written as text.",
-				)
+			case "parallel": {
+				// each branch is a chain of its own that ends where it ends: none comes back
+				const branches: Array<FlowBranch> = []
+				for (const start of step.branches) {
+					const branch = readBranch(AT_ONCE, start, new Set())
+					if (branch === null) {
+						return null
+					}
+					branches.push({ ...branch, rejoins: false })
+				}
+				return { step: { id, payload: { kind: "parallel" }, branches }, next: step.next }
+			}
 		}
 	}
 
@@ -394,6 +430,26 @@ export const stepsOf = (
 					break
 				}
 				case "if":
+					if (payload.filter === true) {
+						const rule = each.branches.at(0)
+						if (rule === undefined || each.branches.length !== 1) {
+							refuse(each.id, "A filter has one comparison.")
+							break
+						}
+						out[each.id] = {
+							kind: "if",
+							filter: true,
+							rules: [
+								{
+									when: rule.label,
+									next: cont,
+									...(rule.test === undefined ? {} : { test: rule.test }),
+								},
+							],
+							otherwise: null,
+						}
+						break
+					}
 					if (each.branches.length < 1) {
 						refuse(each.id, "An if has at least its otherwise path.")
 						break
@@ -446,8 +502,16 @@ export const stepsOf = (
 					}
 					break
 				}
-				default:
-					refuse(each.id, "The builder can't write this kind of step.")
+				case "parallel": {
+					const starts = each.branches.map((branch) => entryOf(branch, null))
+					const named = starts.filter((start) => start !== null)
+					if (named.length !== starts.length || named.length < 2) {
+						refuse(each.id, "An at-once step has at least two branches, each with a step to do.")
+						break
+					}
+					out[each.id] = { kind: "parallel", branches: named, next: cont }
+					break
+				}
 			}
 		}
 	}
