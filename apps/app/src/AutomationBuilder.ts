@@ -278,15 +278,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				.on("change", ({ value }) =>
 					options_.edit({ _tag: "SetTrigger", field: "kind", value, zone: zoneHere() }),
 				)
-				.children(
-					options(
-						h,
-						// nothing delivers an email to an automation yet, so that start is not offered; a
-						// draft that already has it keeps it shown, and is told below
-						TRIGGER_WORDS.filter(([kind]) => kind !== "email" || trigger.kind === "email"),
-						trigger.kind,
-					),
-				),
+				.children(options(h, TRIGGER_WORDS, trigger.kind)),
 			trigger.kind === "event" && [
 				Select(h, { style: styles.fit })
 					.attrs({ "aria-label": "Which app" })
@@ -417,9 +409,9 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				.children("Once it's turned on, make its address on its page: it is shown once."),
 		trigger.kind === "email" &&
 			h.p
-				.attrs({ role: "status", ...sx(styles.note) })
+				.attrs(sx(styles.note))
 				.children(
-					"Nothing delivers email to an automation yet, so this one would never start. Pick another start.",
+					"Once it's turned on, make its address on its page: it is shown once. It works once the workspace has a mail address; its page says if there is none.",
 				),
 	)
 }

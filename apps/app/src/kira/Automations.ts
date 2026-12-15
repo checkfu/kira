@@ -1,3 +1,4 @@
+import { mailAddressWith } from "@kira/board/HookSecret"
 import { Api } from "@kira/board/Api"
 import {
 	Admitted,
@@ -415,18 +416,24 @@ export const hookAddress = (door: string | null, app: string, path: string): str
 	`${(door ?? app).replace(/\/+$/u, "")}${path}`
 
 /**
- * A new webhook address for an automation: the whole address, answered only this once; null when
+ * What a new address takes. A webhook's is on the public door (`door`), where the app knows it, since
+ * sign-in stands in front of the app; null, the app's own address is given: it takes the same path,
+ * for whoever has opened a way past sign-in themselves. An email's is the workspace's own with a secret in it.
+ */
+export const AddressFor = Schema.Union([
+	Schema.TaggedStruct("Webhook", { door: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("Email", { address: Schema.String }),
+])
+export type AddressFor = typeof AddressFor.Type
+
+/**
+ * A new webhook or email address for an automation: the whole address, answered only this once; null when
  * the same try was sent before and nothing new was made.
  */
 export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 	"kira/MakeAutomationHook",
 	{
-		/**
-		 * `door`: the public door's address, where the app knows it. A webhook is delivered there,
-		 * since sign-in stands in front of the app. Null, the app's own address is given: it takes
-		 * the same path, for whoever has opened a way past sign-in themselves.
-		 */
-		args: { id: Id, door: Schema.NullOr(Schema.String) },
+		args: { id: Id, takes: AddressFor },
 		success: Schema.NullOr(Schema.String),
 		error: Failure,
 		invalidates: ({ id }) => [AutomationOf.entry({ id })],
@@ -435,12 +442,18 @@ export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id, door }) =>
+				({ id, takes }) =>
 					UiRpc.wrap(
 						keyed((key) =>
-							Effect.map(client.AutomationHookMake({ id, key }), ({ path }) =>
-								path === null ? null : hookAddress(door, globalThis.location?.origin ?? "", path),
-							),
+							takes._tag === "Email"
+								? Effect.map(client.AutomationHookMake({ id, key, by: "email" }), ({ secret }) =>
+										secret === null ? null : mailAddressWith(takes.address, secret),
+									)
+								: Effect.map(client.AutomationHookMake({ id, key, by: "webhook" }), ({ path }) =>
+										path === null
+											? null
+											: hookAddress(takes.door, globalThis.location?.origin ?? "", path),
+									),
 						),
 					),
 		),

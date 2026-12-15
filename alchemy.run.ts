@@ -1,6 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import { MAIL_ADDRESS } from "@kira/board/HookSecret"
 import { signInRules } from "@kira/board/ScreensDoor"
 import KiraCollector from "@kira/server/KiraCollector"
+import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
 import { KiraServer } from "@kira/server/Server"
 import * as Alchemy from "alchemy"
@@ -8,6 +10,7 @@ import * as Output from "alchemy/Output"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as Schema from "effect/Schema"
 
 export default Alchemy.Stack(
 	"Kira",
@@ -39,6 +42,15 @@ export default Alchemy.Stack(
 				.toLowerCase() !== "off"
 		const collector = collected ? yield* KiraCollector : undefined
 		const tailed = collector === undefined ? {} : { tailConsumers: [collector] }
+		// Kira's mail worker, for automations started by an email: made only for a workspace with a
+		// mail address. It changes nothing of the domain's own routing, where its person points that
+		// one address at the worker by hand (see the README). Set to what is no address, or one with a
+		// "+" of its own, it fails the deploy.
+		const mailAddress = yield* Config.schema(
+			Schema.String.check(Schema.isPattern(MAIL_ADDRESS)),
+			"KIRA_EMAIL_ADDRESS",
+		).pipe(Config.withDefault(""))
+		const mail = mailAddress === "" ? undefined : yield* KiraMail
 		// Sign-ins waiting for their person, and the door's clients, grants and tokens (hashed).
 		const oauth = yield* Cloudflare.KV.Namespace("OAuth")
 		// Sign-in in front of the screens: its own application, so the screens' worker can be
@@ -65,6 +77,7 @@ export default Alchemy.Stack(
 				OAUTH_KV: oauth,
 				...(signIn === undefined ? {} : { ACCESS_AUD: signIn.aud }),
 				...(dev && doorUrl !== "" ? { DOOR_URL: doorUrl } : {}),
+				...(mailAddress === "" ? {} : { MAIL_ADDRESS: mailAddress.toLowerCase() }),
 			},
 			...(signIn === undefined ? {} : { access: signIn }),
 			dev: { access: { identity: { email: owner } } },
@@ -84,6 +97,11 @@ export default Alchemy.Stack(
 			workersDev: { enabled: true, previewsEnabled: false },
 			...tailed,
 		})
-		return { app: app.url.as<string>(), door: door.url.as<string>() }
+		return {
+			app: app.url.as<string>(),
+			door: door.url.as<string>(),
+			// the worker to send the mail address's email to, in its domain's Email Routing
+			...(mail === undefined ? {} : { mail: mail.workerName }),
+		}
 	}),
 )

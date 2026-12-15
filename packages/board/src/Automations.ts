@@ -737,7 +737,7 @@ export const TRIGGER_KEPT = 30 * 24 * 60 * 60 * 1000
 /** How long the same body again is the same delivery, a sender's retry. After it, the same body is news. */
 export const BODY_SAME_WITHIN = 10 * 60 * 1000
 
-/** A webhook delivery as the hook knows it: by the sender's own key, or by the digest of what it carried. */
+/** A webhook delivery or an email as it is known: by the sender's own key (an email's Message-ID), or by the digest of what it carried. */
 export const Delivery = Schema.Union([
 	Schema.TaggedStruct("Named", { key: Schema.String }),
 	Schema.TaggedStruct("Carried", { digest: Schema.String }),
@@ -3899,6 +3899,51 @@ export const makeAutomations = (
 							? `webhook:key:${delivery.key}`
 							: `webhook:body:${delivery.digest}`,
 					cause: { kind: "webhook" },
+					outside: true,
+					input,
+					...(delivery._tag === "Carried" ? { sameWithin: BODY_SAME_WITHIN } : {}),
+				},
+				at,
+			),
+
+		/**
+		 * The automation an email address is for, by the digest of its secret: on, started by email,
+		 * and its address the newest or one just retired. The digest is found, not compared: what a
+		 * sender could learn from how long it takes is of a digest, which says nothing of the secret.
+		 */
+		mailedTo: (digest: string, at: number): string | undefined =>
+			rows(
+				sql,
+				Schema.Struct({ automation: Schema.String }),
+				`SELECT automation FROM automation_hooks
+				WHERE secret_digest = ? AND (retired_at IS NULL OR retired_at > ?)`,
+				digest,
+				at - HOOK_OVERLAP,
+			)
+				.map((row) => row.automation)
+				.find((id) => {
+					const automation = existing(id)
+					return (
+						automation.on &&
+						automation.live !== null &&
+						version(id, automation.live)?.definition.trigger.kind === "email"
+					)
+				}),
+
+		/**
+		 * An email to its address, already found to be its own: a trigger marked outside, carrying
+		 * what the email said. One email is one trigger however many times it is sent on: it is known
+		 * by its Message-ID, or by what it carried when it has none.
+		 */
+		mailed: (id: string, delivery: Delivery, input: string, at: number): Admitted =>
+			admit(
+				id,
+				{
+					key:
+						delivery._tag === "Named"
+							? `email:key:${delivery.key}`
+							: `email:body:${delivery.digest}`,
+					cause: { kind: "email" },
 					outside: true,
 					input,
 					...(delivery._tag === "Carried" ? { sameWithin: BODY_SAME_WITHIN } : {}),

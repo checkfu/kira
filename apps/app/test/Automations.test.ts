@@ -25,6 +25,7 @@ import {
 } from "../src/AutomationPage.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
+import { GetDoor } from "../src/settings/Door.ts"
 import { AutomationsPage, lastWords, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
@@ -753,16 +754,15 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("picks a schedule by name, and offers no start that nothing delivers", async () => {
+	it("picks a schedule by name, and offers a start by email", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			// an email starts nothing yet, so it is not a choice
 			yield* page
 				.expect(HtmlLocator.role("option", { name: "When its address gets an email" }))
-				.toBeAbsent()
+				.toExist()
 			yield* page.change(HtmlLocator.label("What starts it"), "schedule")
 			yield* page.change(HtmlLocator.label("How often"), "monday")
 			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
@@ -1784,7 +1784,7 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says an automation started by email never starts, since nothing delivers mail to one", async () => {
+	it("says an automation started by email never starts in a workspace with no mail address", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Inbox triage" }, person(BEA, 3), "a1")
@@ -2636,6 +2636,50 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.text("won't show it again")).toExist()
 			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("makes an email address at the workspace's own", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Inbox" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{ ...morning, trigger: { kind: "email" } },
+				person(BEA, 4),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		const takesMail = GetDoor.toLayer(
+			Effect.succeed(() => Effect.succeed({ url: null, mail: "kira@example.com" })),
+		)
+		// the secret is random: what the page asks for is checked, and what it is given is shown
+		const shown = "kira+secret@example.com"
+		const asked: Array<unknown> = []
+		const made = MakeAutomationHook.toLayer(
+			Effect.succeed((args) =>
+				Effect.sync(() => {
+					asked.push(args)
+					return shown
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text(EMAIL_STARTS_NOTHING)).toBeAbsent()
+			const press = HtmlLocator.role("button", { name: "Make a new address" })
+			yield* page.click(press)
+			yield* page.click(Locator.inside(ask, press))
+			yield* page.expect(HtmlLocator.label("Email address")).toHaveValue(shown)
+			assert.deepStrictEqual(asked, [
+				{ id: "a1", takes: { _tag: "Email", address: "kira@example.com" } },
+			])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.mergeAll(layer, takesMail, made)),
+			Effect.runPromise,
+		)
 	})
 
 	// SEEN: a second press cleared the address shown at once, its secret not yet copied and gone for good
