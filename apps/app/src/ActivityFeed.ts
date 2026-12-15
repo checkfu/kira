@@ -264,6 +264,21 @@ export const foldedDescriptions = (
 }
 
 /**
+ * Whether a change only picked among what the board offers (a status, a person, labels, a day) or
+ * archived the record: nobody's words came in with it, so the mark that says whose words these are
+ * has nothing to say. The board keeps who made it, outside or not.
+ */
+const pickedOnly = (line: ActivityLine, record: Described): boolean => {
+	const field = record.fields.find((each) => each.key === line.field)
+	return (
+		line.field === "archived" ||
+		field?.options !== undefined ||
+		field?.kind === "person" ||
+		field?.kind === "date"
+	)
+}
+
+/**
  * A record's history as lines, oldest first, for any record: its own changes
  * and its links'. Nothing in it is about one type: the record's field
  * descriptions word every line. A run of description saves is one line.
@@ -294,7 +309,9 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 					}),
 			said: shown,
 			...(glyph === undefined ? {} : { glyph }),
-			...(line.outside === undefined ? {} : { outside: line.outside }),
+			...(line.outside === undefined || pickedOnly(line, options.record)
+				? {}
+				: { outside: line.outside }),
 			actions: [
 				...(options.undo && undoable
 					? [{ key: "undo", label: "Undo", name: `Undo: ${said}`, title: "Undo this change" }]
