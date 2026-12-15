@@ -21,6 +21,7 @@ import type { NewSecret } from "@kira/board/SecretRefs"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
+import { SecureRandom } from "effect/crypto"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Sse from "effect/encoding/Sse"
@@ -35,6 +36,7 @@ import * as Result from "effect/Result"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Schedule from "effect/Schedule"
+import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import { FINDINGS_SCHEMA, REVIEW_TOOL } from "@kira/board/CodeReviews"
 import { serversOf, toolsetsOf } from "./AgentConnections.ts"
@@ -1203,6 +1205,25 @@ export const makeCheckfu = (
 				}),
 			)
 
+		const random = yield* SecureRandom.SecureRandom
+		/**
+		 * Makes a thing on the host under a key of this one making, so a try whose answer was lost and
+		 * the try after it make one thing, not two. The key is new each time on purpose: the host names
+		 * a thing by its key for ever, so a fixed one would answer with the thing somebody has since
+		 * archived, or be refused. Where a later call must find what an earlier one made, its own key
+		 * says so (a session's attempt, a bot's vault).
+		 */
+		const making = <S extends Schema.Top & { readonly DecodingServices: never }>(
+			schema: S,
+			request: HttpClientRequest.HttpClientRequest,
+		) =>
+			Effect.flatMap(random.ulid, (id) =>
+				json(
+					schema,
+					HttpClientRequest.setHeader(request, "idempotency-key", `kira-make-${id.toLowerCase()}`),
+				),
+			)
+
 		/**
 		 * One page of the service's own catalogue of apps a server can be connected to, filtered by
 		 * text; the service puts curated entries first. Only servers (`kind=mcp`) are asked for.
@@ -1261,8 +1282,24 @@ export const makeCheckfu = (
 
 		// One Checkfu agent per harness and provider (an agent holds one provider's key; each session
 		// names its own model), and one environment, made the first time they're needed.
-		const agents = new Map<string, string>()
-		let environment: string | undefined
+		const kept = new Map<string, { readonly turn: Semaphore.Semaphore; id?: string }>()
+		/** A thing of Kira's on the host by name: found or made once, however many ask at one time. */
+		const keptAs = <E>(name: string, find: Effect.Effect<string, E>) =>
+			Effect.suspend(() => {
+				const held = kept.get(name) ?? { turn: Semaphore.makeUnsafe(1) }
+				kept.set(name, held)
+				return held.turn.withPermits(1)(
+					Effect.suspend(() =>
+						held.id === undefined
+							? Effect.tap(find, (id) =>
+									Effect.sync(() => {
+										held.id = id
+									}),
+								)
+							: Effect.succeed(held.id),
+					),
+				)
+			})
 
 		/**
 		 * The routes this host's release has, from its own OpenAPI document (a public path on every
@@ -1301,21 +1338,17 @@ export const makeCheckfu = (
 		// A session that asks runs on a second agent of its provider's, made only when one first
 		// chooses to: a workspace that never does makes nothing new on the host.
 		// One that has a browser is a third make, for the projects that turned it on.
-		const agentFor = Effect.fn("Checkfu.agentFor")(function* (
+		const agentFor = (model: string, asks: AgentMake = "never", browser = false) =>
+			keptAs(
+				["agent", providerOf(model), asks, ...(browser ? ["browser"] : [])].join(":"),
+				findAgent(model, asks, browser),
+			)
+		const findAgent = Effect.fn("Checkfu.agentFor")(function* (
 			model: string,
-			asks: AgentMake = "never",
-			browser = false,
+			asks: AgentMake,
+			browser: boolean,
 		) {
 			const provider = providerOf(model)
-			const key = [
-				provider,
-				...(asks === "never" ? [] : [asks]),
-				...(browser ? ["browser"] : []),
-			].join(":")
-			const known = agents.get(key)
-			if (known !== undefined) {
-				return known
-			}
 			const existing = (yield* all("/v1/agents", Agent)).find(
 				(agent) =>
 					!agent.archived_at &&
@@ -1328,7 +1361,6 @@ export const makeCheckfu = (
 					agent.metadata["kira_plan"] === PLAN_VERSION,
 			)
 			if (existing !== undefined) {
-				agents.set(key, existing.id)
 				return existing.id
 			}
 			// a saved key for the provider, or none: then the deployment's own key pays
@@ -1336,7 +1368,7 @@ export const makeCheckfu = (
 				(c) => c.provider === provider && !c.revoked_at,
 			)
 			const make = (tools: ReadonlyArray<object> | undefined) =>
-				json(
+				making(
 					Created,
 					HttpClientRequest.post("/v1/agents").pipe(
 						HttpClientRequest.bodyJsonUnsafe({
@@ -1380,7 +1412,6 @@ export const makeCheckfu = (
 									error.status === 400 ? new CantAsk({ said: error.message }) : error,
 								),
 							)
-			agents.set(key, created.id)
 			return created.id
 		})
 
@@ -1407,24 +1438,21 @@ export const makeCheckfu = (
 				entries.map((entry) => entry.id),
 			)
 
-		const environmentId = Effect.gen(function* () {
-			if (environment !== undefined) {
-				return environment
-			}
+		const findEnvironment = Effect.gen(function* () {
 			const existing = (yield* all("/v1/environments", Environment)).find(
 				(e) => e.name === ENVIRONMENT && !e.archived_at,
 			)
-			const id =
+			return (
 				existing?.id ??
-				(yield* json(
+				(yield* making(
 					Created,
 					HttpClientRequest.post("/v1/environments").pipe(
 						HttpClientRequest.bodyJsonUnsafe({ name: ENVIRONMENT }),
 					),
 				)).id
-			environment = id
-			return id
+			)
 		})
+		const environmentId = keptAs(`environment:${ENVIRONMENT}`, findEnvironment)
 
 		/**
 		 * Makes the host's environment for a project's cloud settings: always a new one, named for the
@@ -1521,7 +1549,7 @@ export const makeCheckfu = (
 			access: { readonly repo: string; readonly project: string; readonly by: string },
 			value: Redacted.Redacted,
 		) =>
-			json(
+			making(
 				Created,
 				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
 					HttpClientRequest.bodyJsonUnsafe({
@@ -1556,7 +1584,7 @@ export const makeCheckfu = (
 			},
 			value: Redacted.Redacted,
 		) =>
-			json(
+			making(
 				Created,
 				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
 					HttpClientRequest.bodyJsonUnsafe({
@@ -2133,18 +2161,14 @@ export const makeCheckfu = (
 			readonly type: "cloud"
 			readonly browser?: { readonly type: "cloud" }
 		}) =>
-			json(
+			making(
 				Created,
 				HttpClientRequest.post("/v1/environments").pipe(
 					HttpClientRequest.bodyJsonUnsafe({ name: BOT_ENVIRONMENT, config }),
 				),
 			)
 
-		let botEnvironment: string | undefined
-		const botEnvironmentId = Effect.gen(function* () {
-			if (botEnvironment !== undefined) {
-				return botEnvironment
-			}
+		const findBotEnvironment = Effect.gen(function* () {
 			const existing = (yield* all("/v1/environments", Environment)).find(
 				(e) => e.name === BOT_ENVIRONMENT && !e.archived_at,
 			)
@@ -2161,14 +2185,14 @@ export const makeCheckfu = (
 					() => Effect.void,
 				)
 			}
-			const id =
+			return (
 				existing?.id ??
 				(yield* orWhenUnread(makeBotEnvironment(config), () =>
 					makeBotEnvironment({ type: "cloud" }),
 				)).id
-			botEnvironment = id
-			return id
+			)
 		})
+		const botEnvironmentId = keptAs(`environment:${BOT_ENVIRONMENT}`, findBotEnvironment)
 
 		/** A bot's model, and a saved key for its provider when there is one. */
 		const modelOf = (wanted: string | null) =>
@@ -2226,10 +2250,10 @@ export const makeCheckfu = (
 				const held = (yield* all(`/v1/vaults/${vault.id}/credentials`, HeldCredential)).find(
 					(credential) => credential.display_name === DOOR_CREDENTIAL,
 				)
-				yield* json(
-					Created,
-					held === undefined
-						? HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials`).pipe(
+				yield* held === undefined
+					? making(
+							Created,
+							HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials`).pipe(
 								HttpClientRequest.bodyJsonUnsafe({
 									display_name: DOOR_CREDENTIAL,
 									auth: {
@@ -2239,11 +2263,14 @@ export const makeCheckfu = (
 										token: key,
 									},
 								}),
-							)
-						: HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials/${held.id}`).pipe(
+							),
+						)
+					: json(
+							Created,
+							HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials/${held.id}`).pipe(
 								HttpClientRequest.bodyJsonUnsafe({ token: key }),
 							),
-				)
+						)
 				return vault.id
 			})
 
@@ -2321,7 +2348,7 @@ export const makeCheckfu = (
 		 */
 		const makeSecret = (secret: NewSecret, value: Redacted.Redacted) =>
 			Effect.gen(function* () {
-				const { id: vault } = yield* json(
+				const { id: vault } = yield* making(
 					Created,
 					HttpClientRequest.post("/v1/vaults").pipe(
 						HttpClientRequest.bodyJsonUnsafe({
@@ -2330,7 +2357,7 @@ export const makeCheckfu = (
 						}),
 					),
 				)
-				const { id: credential } = yield* json(
+				const { id: credential } = yield* making(
 					Created,
 					HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
 						HttpClientRequest.bodyJsonUnsafe({
@@ -2381,7 +2408,7 @@ export const makeCheckfu = (
 			},
 			value: Redacted.Redacted,
 		) =>
-			json(
+			making(
 				Created,
 				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
 					HttpClientRequest.bodyJsonUnsafe({
@@ -2938,7 +2965,7 @@ export const makeCheckfu = (
 				folder: string,
 			) =>
 				Effect.gen(function* () {
-					const stored = yield* json(
+					const stored = yield* making(
 						Created,
 						HttpClientRequest.post("/v1/files").pipe(
 							HttpClientRequest.setUrlParam("filename", file.name),
@@ -2974,7 +3001,7 @@ export const makeCheckfu = (
 			 * signing secret is in this one answer and nowhere else: the caller keeps it, and never says it.
 			 */
 			addWebhook: (url: string, events: ReadonlyArray<string>) =>
-				json(
+				making(
 					Webhook,
 					HttpClientRequest.post("/v1/webhooks").pipe(
 						HttpClientRequest.bodyJsonUnsafe({
@@ -3018,7 +3045,7 @@ export const makeCheckfu = (
 				send(HttpClientRequest.post(`/v1/sessions/${session}/archive`)).pipe(Effect.asVoid),
 			follow,
 		}
-	}).pipe(Effect.provide(client))
+	}).pipe(Effect.provide([client, SecureRandom.layerWebCrypto]))
 export type Checkfu = Effect.Success<ReturnType<typeof makeCheckfu>>
 
 /** One feed item as a server-sent event. */
