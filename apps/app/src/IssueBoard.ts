@@ -15,6 +15,7 @@ import {
 } from "./fields.ts"
 import { labelsOf } from "./ActionsPalette.ts"
 import { dayLabel, slaLeft } from "./Dates.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import {
 	ALL_LABELS,
 	EditIssue,
@@ -111,7 +112,8 @@ const cardOf = (
 		readonly hidden: ReadonlyArray<string>
 	},
 	on = today(),
-	now = Date.now(),
+	/** the shared time, for what an SLA leaves; null before its first reading */
+	now: number | null = null,
 ) => {
 	const shows = (key: string) => !hidden.includes(key)
 	return (issue: IssueListed): BoardCard => {
@@ -138,7 +140,7 @@ const cardOf = (
 			...(priority === undefined || !shows("priority") ? {} : { level: priority }),
 			chips: [
 				...(shows("labels") ? (named ?? []) : []),
-				...((issue.slaBy ?? null) === null
+				...((issue.slaBy ?? null) === null || now === null
 					? []
 					: [
 							{
@@ -179,6 +181,7 @@ const cardOf = (
 
 const IssueBoardShown = Html.component({
 	name: "IssueBoard",
+	reads: { now: nowSource },
 	props: Schema.Struct({
 		filter: IssueFilter,
 		statuses: Schema.Array(Status),
@@ -300,7 +303,14 @@ const IssueBoardShown = Html.component({
 								// a card dropped elsewhere leaves at once: its status changed before the read
 								cards: loadedIssues(h.queries[status])
 									.filter((issue) => issue.status === status)
-									.map(cardOf(prefix, { people, projects, labels, hidden: h.props.hidden })),
+									.map(
+										cardOf(
+											prefix,
+											{ people, projects, labels, hidden: h.props.hidden },
+											today(),
+											nowOf(h),
+										),
+									),
 								more: hasMoreIssues(h.queries[status]),
 							},
 						]

@@ -1,6 +1,7 @@
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { issueSearch, mentionedIssues } from "./MentionIssues.ts"
 import { LIST_ROW } from "./Density.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -32,7 +33,7 @@ import {
 } from "./FilterBar.ts"
 import { BOARD_COLUMNS, IssueBoard } from "./IssueBoard.ts"
 import { OpenRows } from "./OpenRows.ts"
-import { changeOf, listFields, ISSUE_KEYS, toItem } from "./fields.ts"
+import { changeOf, listFields, ISSUE_KEYS, toItem, today } from "./fields.ts"
 import type { Status as StatusType } from "./Issue.ts"
 import { Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
@@ -388,8 +389,8 @@ const projectOf = (id: string | null) => (id === null ? null : id)
 
 const IssuesPageShown = Html.component({
 	name: "IssuesPage",
-	// the pieces' words: Kira's, from the shell
-	reads: { locale: localeSource },
+	// the pieces' words: Kira's, from the shell; and its time, for what an SLA leaves
+	reads: { locale: localeSource, now: nowSource },
 	/** The project whose issues to list, or null for every issue. */
 	props: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
@@ -1071,7 +1072,7 @@ const IssuesPageShown = Html.component({
 								pageKeys: true,
 								rowHeight: LIST_ROW,
 								label: "Issues",
-								records: issues.map(toItem(prefixShown(h.queries.me))),
+								records: issues.map(toItem(prefixShown(h.queries.me), today(), nowOf(h))),
 								more: hasMoreIssues(h.queries.issues),
 								// the counts are by status: they head a group only when the groups are statuses
 								...(countsOf(h.queries.counts) === undefined ||
