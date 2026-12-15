@@ -9,6 +9,7 @@ import { NowProvider } from "../src/Now.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
 import { nothingChosenProjects, pickedProject, projectFilterOf } from "../src/ProjectFilter.ts"
 import { projectViewOf } from "../src/ProjectDisplay.ts"
+import { rowEnterPresses } from "../src/ui/uicontext/components/ChoicePicker.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -105,6 +106,35 @@ describe("what is chosen becomes the list's own filter", () => {
 				ordering: "name",
 				emptyGroups: false,
 			}).groupBy,
+		)
+	})
+})
+
+describe("Enter in a picker's search", () => {
+	// the rows are a stand-in for the popup's: each selector answers what the popup would
+	const popup = (rows: Readonly<Record<string, string>>) => ({
+		querySelector: (selector: string) => rows[selector] ?? null,
+	})
+	const FIRST = '[data-menu-item]:not([aria-disabled="true"])'
+
+	it("presses the first row the search found when nothing is lit, as a filter's typed words are", () => {
+		assert.strictEqual(
+			rowEnterPresses(popup({ [FIRST]: "Title contains refund" }), true),
+			"Title contains refund",
+		)
+	})
+
+	it("presses the new-choice row first, and nothing when no words are typed or a row is lit", () => {
+		assert.strictEqual(
+			rowEnterPresses(popup({ "[data-new-choice]": "Make Bug", [FIRST]: "Other" }), true),
+			"Make Bug",
+		)
+		assert.isNull(rowEnterPresses(popup({ [FIRST]: "Status" }), false))
+		assert.isNull(
+			rowEnterPresses(
+				popup({ "[data-menu-item][data-highlighted]": "lit", [FIRST]: "Status" }),
+				true,
+			),
 		)
 	})
 })
