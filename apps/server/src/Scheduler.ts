@@ -60,18 +60,22 @@ export const makeScheduler = (
 	other: Effect.Effect<number | null> = Effect.succeed(null),
 ): Scheduler => {
 	/**
-	 * When a clock is next due. One whose read fails is logged and asked again after RETRY_AFTER:
-	 * it must not stop the others, or leave the alarm unset, which would stop them all for good.
+	 * When something is next due. One whose read fails is logged and asked again after RETRY_AFTER:
+	 * it must not stop the others, or leave the alarm unset, which would stop them all for good. An
+	 * answer that is no time (NaN, or without end) is a failed read too: NaN comes through every
+	 * Math.max and Math.min here, so one clock's would be the alarm's.
 	 */
+	const readDue = (name: string, read: Effect.Effect<number | null>, now: number) =>
+		read.pipe(
+			Effect.filterOrFail(
+				(due) => due === null || Number.isFinite(due),
+				(due) => new Error(`it answered ${due}, which is no time`),
+			),
+			recovering(`scheduler: ${name} could not say when it is due`, now + RETRY_AFTER),
+		)
 	const dueOf = (clock: Clock, now: number) =>
-		clock
-			.nextDue(now)
-			.pipe(
-				recovering(
-					`scheduler: the ${clock.name} clock could not say when it is due`,
-					now + RETRY_AFTER,
-				),
-			)
+		readDue(`the ${clock.name} clock`, clock.nextDue(now), now)
+	const otherDue = (now: number) => readDue("the alarm's other user", other, now)
 	const earliest = (now: number) =>
 		Effect.map(
 			Effect.forEach(clocks, (clock) => dueOf(clock, now)),
@@ -103,7 +107,7 @@ export const makeScheduler = (
 	return {
 		wake: Effect.gen(function* () {
 			const now = yield* EffectClock.currentTimeMillis
-			const due = sooner(yield* earliest(now), yield* other)
+			const due = sooner(yield* earliest(now), yield* otherDue(now))
 			if (due === null) {
 				return
 			}
@@ -141,7 +145,7 @@ export const makeScheduler = (
 			// ring (a row it left where it was) must not ring again at once, for ever:
 			// OTHER_AFTER later at the soonest. A step a second late costs nothing; a loop costs.
 			const mine = yield* nextAfterRing(now)
-			const theirs = yield* other
+			const theirs = yield* otherDue(now)
 			const next = sooner(mine, theirs === null ? null : Math.max(theirs, now + OTHER_AFTER))
 			yield* next === null ? alarm.clear : alarm.set(next)
 		}),

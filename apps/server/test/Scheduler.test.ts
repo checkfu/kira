@@ -64,6 +64,50 @@ describe("the scheduler", () => {
 		}),
 	)
 
+	// SEEN on a stage: one clock's bad time failed every request. NaN is the worst of them: neither
+	// Math.max nor Math.min takes it out, and no comparison with it is true
+	for (const bad of [Number.NaN, -Infinity, Infinity]) {
+		it.effect(`takes a clock due at ${bad} as one that could not say, and runs the others`, () =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW)
+				const ran: Array<string> = []
+				const set: Array<number> = []
+				const store = memoryAlarm()
+				const alarm: Alarm = {
+					...store.alarm,
+					set: (to) =>
+						Effect.andThen(
+							Effect.sync(() => void set.push(to)),
+							store.alarm.set(to),
+						),
+				}
+				const broken = everyClock("broken", bad, 60_000, ran)
+				const good = everyClock("good", NOW, 600_000, ran)
+				const scheduler = makeScheduler(alarm, [broken.clock, good.clock])
+				yield* scheduler.wake
+				assert.strictEqual(store.at(), NOW)
+				yield* scheduler.ring
+				assert.deepStrictEqual(ran, [`good@${NOW}`])
+				// it is asked again soon, and does not ring in a loop meanwhile
+				assert.strictEqual(store.at(), NOW + RETRY_AFTER)
+				assert.deepStrictEqual(set, [NOW, NOW + RETRY_AFTER])
+			}),
+		)
+	}
+
+	it.effect("takes the other user's wake the same way when it is no time", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			const store = memoryAlarm()
+			const good = everyClock("good", NOW + 30_000, 600_000, [])
+			const scheduler = makeScheduler(store.alarm, [good.clock], Effect.succeed(Number.NaN))
+			yield* scheduler.wake
+			assert.strictEqual(store.at(), NOW + 30_000)
+			yield* scheduler.ring
+			assert.strictEqual(store.at(), NOW + 30_000)
+		}),
+	)
+
 	it.effect("brings a clock due at 0 up to now before it meets the alarm already set", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW)
