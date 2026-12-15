@@ -169,6 +169,7 @@ export {
 	SetPin,
 	AttachFiles,
 	StoreFile,
+	UploadPasted,
 	ArchiveFile,
 	AttachmentsOf,
 	AttachLink,

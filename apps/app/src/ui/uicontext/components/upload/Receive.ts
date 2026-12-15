@@ -22,9 +22,19 @@ const editable = (target: EventTarget | null) =>
 	target instanceof HTMLElement &&
 	(target.isContentEditable || target.matches("input:not([type=file]), textarea, select"))
 
+/** A pasted file with a name: an image pasted has none, and gets one from its type, "Pasted image.png". */
+export const pastedNamed = (file: File): File => {
+	if (file.name !== "" && file.name !== "image.png") return file
+	const ext = file.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "bin"
+	return new File([file], `Pasted ${file.type.startsWith("image/") ? "image" : "file"}.${ext}`, {
+		type: file.type,
+		lastModified: file.lastModified,
+	})
+}
+
 /**
- * Pasted files: those on the clipboard, or images copied from a page or a screenshot tool, which
- * arrive as items. A pasted image has no name; it gets one from its type, "Pasted image.png".
+ * Pasted files, each with a name: those on the clipboard, or images copied from a page or a
+ * screenshot tool, which arrive as items.
  */
 export const pastedFiles = (data: DataTransfer | null): ReadonlyArray<File> => {
 	if (data === null) return []
@@ -36,14 +46,7 @@ export const pastedFiles = (data: DataTransfer | null): ReadonlyArray<File> => {
 					.filter((i) => i.kind === "file")
 					.map((i) => i.getAsFile())
 					.filter((f): f is File => f !== null)
-	return [...files, ...fromItems].map((file) => {
-		if (file.name !== "" && file.name !== "image.png") return file
-		const ext = file.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "bin"
-		return new File([file], `Pasted ${file.type.startsWith("image/") ? "image" : "file"}.${ext}`, {
-			type: file.type,
-			lastModified: file.lastModified,
-		})
-	})
+	return [...files, ...fromItems].map(pastedNamed)
 }
 
 export const ReceiveArgs = {

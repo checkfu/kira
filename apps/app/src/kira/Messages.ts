@@ -8,6 +8,7 @@ import { Id } from "@kira/board/Values"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { HtmlFiles } from "effect/ui/html"
 import { Command, UiRpc } from "effect/ui"
 import { sendBytes } from "./SendBytes.ts"
 import type { Sent } from "./SendBytes.ts"
@@ -96,10 +97,7 @@ export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessag
 			return ({ message, uploads = [] }) =>
 				Effect.gen(function* () {
 					const files = yield* Effect.forEach(uploads, (file) =>
-						Effect.tryPromise({
-							try: () => file.arrayBuffer(),
-							catch: () => uploadRefused(`${file.name} couldn't be read. Pick it again.`),
-						}).pipe(Effect.flatMap((bytes) => upload(file.name, file.type, bytes))),
+						Effect.flatMap(bytesOf(file), (bytes) => upload(file.name, file.type, bytes)),
 					)
 					const key = yield* random.uuidV4()
 					const id = `message_${(yield* random.uuidV4()).replaceAll("-", "")}`
@@ -248,6 +246,32 @@ export const makeUpload = Effect.gen(function* () {
 			return id
 		})
 })
+
+/** A file's bytes, to send up: read from the browser, which may no longer have them. */
+export const bytesOf = (file: globalThis.File) =>
+	HtmlFiles.readAsBytes(file).pipe(
+		Effect.map((bytes) => new Uint8Array(bytes).buffer),
+		Effect.mapError(() => uploadRefused(`${file.name} couldn't be read. Pick it again.`)),
+	)
+
+/**
+ * Sends a picture up under no record, for a text not filed yet: the board attaches it to the issue
+ * whose description names it, as that is filed. Answers the id the text names it by.
+ */
+export class UploadPasted extends Command.Service<UploadPasted>()("kira/UploadPasted", {
+	args: { file: Schema.instanceOf(globalThis.File) },
+	success: Schema.String,
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			makeUpload,
+			(upload) =>
+				({ file }) =>
+					Effect.flatMap(bytesOf(file), (bytes) => upload(file.name, file.type, bytes)),
+		),
+	)
+}
 
 /**
  * A file its person picked, as the browser holds it until it goes up: its name, its kind, and the
@@ -430,6 +454,7 @@ export const MessagesData = together(
 	held(RereadThread),
 	// the rest: commands
 	held(PostMessage),
+	held(UploadPasted),
 	held(SetEmoji),
 	held(EditMessage),
 	held(AttachFiles),
