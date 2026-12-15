@@ -115,12 +115,7 @@ describe("a thread someone else writes in", () => {
 			yield* page.expect(Locator.text("The last one")).toExist()
 			// the first read, then one for all that came during it, and one for what came during that
 			assert.isAtMost(asked.count, 3)
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.merge(layer, slow)),
-			Effect.provide(TestClock.layer()),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([layer, slow, TestClock.layer()]), Effect.runPromise)
 	})
 
 	it("in a project's thread too", async () => {
