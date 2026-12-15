@@ -1,9 +1,10 @@
 import { Api } from "@kira/board/Api"
 import { NoticeState } from "@kira/board/Notices"
-import { Approval } from "@kira/board/Approvals"
+import { Approval, ApprovalState } from "@kira/board/Approvals"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { Command, UiRpc, UiSchema } from "effect/ui"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import { failureText } from "./Selectors.ts"
 import { outliving } from "./Outliving.ts"
 
 /** The signed-in person's inbox: their notices and how many are unread. */
@@ -161,6 +162,40 @@ export class AnswerApproval extends Command.Service<AnswerApproval>()("kira/Answ
 	)
 }
 
+/** What one of several answers came to: the command's end, or why the answer was not taken. */
+export const ApprovalAnswered = UiSchema.TaggedEnum({
+	Settled: { id: Schema.String, state: ApprovalState, result: Schema.NullOr(Schema.String) },
+	NotTaken: { id: Schema.String, why: Schema.String },
+})
+
+/**
+ * Answers several held commands, each through the same call as one answer. They land though the page
+ * is left before the last is in, and the lists are read again once, after all of them.
+ */
+export class AnswerApprovals extends Command.Service<AnswerApprovals>()("kira/AnswerApprovals", {
+	args: { ids: Schema.Array(Schema.String), yes: Schema.Boolean },
+	success: Schema.Array(ApprovalAnswered),
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ ids, yes }) =>
+					outliving(
+						Effect.forEach(ids, (id) =>
+							UiRpc.wrap(client.ApprovalAnswer({ id, yes })).pipe(
+								Effect.match({
+									onSuccess: ({ state, result }) => ApprovalAnswered.Settled({ id, state, result }),
+									onFailure: (failure) =>
+										ApprovalAnswered.NotTaken({ id, why: failureText(failure) }),
+								}),
+							),
+						),
+						Effect.all([ApprovalsOf.invalidate(), ApprovalsPastOf.invalidate()], { discard: true }),
+					),
+		),
+	)
+}
+
 /** Reads the inbox and the held commands again: when the tab comes back, as nothing else would tell it. */
 export class RefreshInbox extends Command.Service<RefreshInbox>()("kira/RefreshInbox", {
 	args: {},
@@ -187,5 +222,6 @@ export const NoticesData = together(
 	held(AskNotifyPermission),
 	held(ShowBrowserNotice),
 	held(AnswerApproval),
+	held(AnswerApprovals),
 	held(RefreshInbox),
 )

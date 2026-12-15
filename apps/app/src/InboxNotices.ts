@@ -3,7 +3,8 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
 import type { InboxNotice } from "@kira/board/Notices"
-import type { Approval as HeldCommand } from "@kira/board/Approvals"
+import { askedTogether, groupOf, waitingIn } from "@kira/board/ApprovalGroups"
+import type { Waiting } from "@kira/board/ApprovalGroups"
 import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import type { RowCard } from "@kira/board/DataTables"
 import { Effect, Option, Schema } from "effect"
@@ -247,22 +248,25 @@ export const openRow = (open: InboxOpen): string | null =>
 	open._tag === "None" ? null : open._tag === "Approval" ? approvalRow(open.id) : open.id
 
 /**
- * A command a bot sent that waits for a yes, as an inbox row: what is asked, who asks, and a link to
- * it in full, where it is answered. It leaves when it is answered, never by being read or done with.
+ * What a bot sent that waits for a yes, as an inbox row: what is asked, who asks, and a link to it
+ * in full, where it is answered. Many requests for the same kind of thing are one row. It leaves
+ * when it is answered, never by being read or done with.
  */
 const heldRow = (
-	approval: HeldCommand,
+	{ id, approvals }: Waiting,
 	actors: ReadonlyArray<Actor>,
 	me: string | null,
 	shows: "all" | "approvals",
 ): InboxItem => {
+	const [approval] = approvals
 	const client = approval.client ?? nameOf(actors, approval.bot)
+	const many = approvals.length
 	return {
-		id: approvalRow(approval.id),
-		title: saidOf(approval).title,
-		summary: `Asked by ${askerOf(approval, actors)}`,
+		id: approvalRow(id),
+		title: many === 1 ? saidOf(approval).title : askedTogether(approvals),
+		summary: `Asked by ${askerOf(approval, actors)}${many === 1 ? "" : `, in ${many} requests`}`,
 		actor: { id: approval.bot, name: client, kind: "agent" },
-		href: approvalHref(shows, approval.id),
+		href: approvalHref(shows, id),
 		at: new Date(approval.askedAt).toISOString(),
 		read: false,
 		fixed: true,
@@ -465,7 +469,17 @@ export const InboxNotices = Html.component({
 		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
 		const held = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))
-		const waiting = (held ?? []).filter((approval) => approval.state === "asked")
+		const waiting = waitingIn(held ?? [])
+		// what is open is one request, or a group of them by its own address, which may be down to one
+		const current =
+			waiting
+				.filter(({ id, approvals }) =>
+					[id, ...approvals.flatMap((each) => [each.id, groupOf(each)])].some(
+						(each) => each !== undefined && approvalRow(each) === h.props.open,
+					),
+				)
+				.map(({ id }) => approvalRow(id))
+				.at(0) ?? h.props.open
 		const rowCards = Option.getOrElse(AsyncResult.value(h.queries.rows), () => [])
 		const titled = (notice: InboxNotice): InboxNotice =>
 			notice.subjectType === "channel"
@@ -479,7 +493,7 @@ export const InboxNotices = Html.component({
 		const items = [
 			// what waits for a yes first, the one that has waited longest on top
 			...(shows === "all" || shows === "approvals"
-				? waiting.map((approval) => heldRow(approval, actors, me, shows))
+				? waiting.map((each) => heldRow(each, actors, me, shows))
 				: []),
 			...(shows === "approvals"
 				? []
@@ -525,7 +539,7 @@ export const InboxNotices = Html.component({
 				// the page's list: j and k reach it from anywhere on the page
 				pageKeys: true,
 				items,
-				current: h.props.open,
+				current,
 				...(silent ? { empty: "" } : {}),
 				// the shell's shared time; before its first reading the list goes without
 				...(now === null ? {} : { now: new Date(now).toISOString() }),
