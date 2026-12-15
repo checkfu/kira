@@ -144,7 +144,7 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page
-				.expect(Locator.text("it is listed only when it is found", { exact: false }))
+				.expect(Locator.text("it is used only once it is found", { exact: false }))
 				.toExist()
 			yield* page.expect(Locator.text("holds from the bot's next turn", { exact: false })).toExist()
 			// this workspace has no agent service, so nothing can be checked: nothing is listed

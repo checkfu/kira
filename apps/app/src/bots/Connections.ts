@@ -99,7 +99,15 @@ const styles = stylex.create({
 	server: { fontSize: font.base, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
 	state: { fontSize: font.base, color: color.muted, flexShrink: 0 },
 	// a long list scrolls, and a person narrows it
-	scrolled: { maxBlockSize: 360, overflowY: "auto" },
+	scrolled: {
+		maxBlockSize: 360,
+		overflowY: "auto",
+		padding: 12,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+	},
 	tools: {
 		display: "flex",
 		flexDirection: "column",
@@ -427,6 +435,25 @@ export const Connections = Html.component({
 										"This server lists these tools. The ones switched on are used: read each, and switch off any you do not want.",
 									),
 								h.p.attrs(sx(styles.warn)).children(writeWords(connection.found)),
+								// the one press first: what is switched on is used, and the switches are for picking fewer
+								h.div.attrs(sx(styles.actions)).children(
+									Button(h, { size: "sm" })
+										.attrs({
+											disabled: busy || connection.found.length === out.size ? "" : undefined,
+										})
+										.on(
+											"click",
+											ConnectionsMessage.ClickedConfirm({
+												connection: connection.id,
+												was: connection.foundDigest,
+											}),
+										)
+										.children(
+											connection.found.length - out.size === 1
+												? "Use this tool"
+												: `Use these ${connection.found.length - out.size} tools`,
+										),
+								),
 								connection.found.length > 8 &&
 									Input(h, { size: "sm" })
 										.attrs({ "aria-label": "Filter tools", placeholder: "Filter tools" })
@@ -452,7 +479,7 @@ export const Connections = Html.component({
 													.children(
 														toolWords(h, tool),
 														Switch(h, {
-															label: `List ${tool.name}`,
+															ariaLabel: `List ${tool.name}`,
 															checked: !out.has(tool.name),
 															onToggle: (on) =>
 																ConnectionsMessage.ToggledTool({
@@ -463,59 +490,6 @@ export const Connections = Html.component({
 														}),
 													),
 											),
-									),
-								h.div.attrs(sx(styles.actions)).children(
-									Button(h, { size: "sm" })
-										.attrs({
-											disabled: busy || connection.found.length === out.size ? "" : undefined,
-										})
-										.on(
-											"click",
-											ConnectionsMessage.ClickedConfirm({
-												connection: connection.id,
-												was: connection.foundDigest,
-											}),
-										)
-										.children(
-											connection.found.length - out.size === 1
-												? "Use this tool"
-												: `Use these ${connection.found.length - out.size} tools`,
-										),
-								),
-							),
-					// the agent service checks a tool by its name and can't list a server's tools: a person
-					// types the name, and it is listed only when the service finds no problem calling it
-					theirs ||
-						connection.state === "disconnected" ||
-						connection.state === "broken" ||
-						// one that listed its tools needs no name typed
-						connection.foundDigest !== null
-						? h.div.attrs({ hidden: "" })
-						: h.div.attrs(sx(styles.stack)).children(
-								h.p
-									.attrs(sx(styles.warn))
-									.children(
-										"Type a tool's name: it is listed only when it is found. A server that needs no key is asked for its tools; one with a key is checked by the agent service, calling the tool with this connection's credential. Its policy starts where a call that may change something does, and is yours to change below.",
-									),
-								h.div.attrs(sx(styles.actions)).children(
-									Input(h, { size: "sm" })
-										.attrs({ "aria-label": "A tool's name", placeholder: "search" })
-										.value(model.named[connection.id] ?? "")
-										.on("input", ({ value }) =>
-											ConnectionsMessage.TypedToolName({ connection: connection.id, value }),
-										),
-									Button(h, { size: "sm" })
-										.attrs({
-											disabled:
-												busy || (model.named[connection.id] ?? "").trim() === "" ? "" : undefined,
-										})
-										.on("click", ConnectionsMessage.ClickedNameTool({ connection: connection.id }))
-										.children("Check and confirm"),
-								),
-								h.p
-									.attrs(sx(styles.warn))
-									.children(
-										"A change to a tool, or a new one, holds from the bot's next turn, in your conversations with it too: a turn already running finishes under the rules it started with. Where the agent service can't change a conversation already begun, it holds in the ones begun after.",
 									),
 							),
 					connection.tools.length === 0
@@ -557,6 +531,44 @@ export const Connections = Html.component({
 															),
 													),
 										),
+								),
+							),
+					// said once under what is listed: what a change to a tool does to a conversation already begun
+					connection.state === "disconnected" || theirs
+						? h.div.attrs({ hidden: "" })
+						: h.p
+								.attrs(sx(styles.warn))
+								.children(
+									"A change to a tool, or a new one, holds from the bot's next turn, in your conversations with it too: a turn already running finishes under the rules it started with. Where the agent service can't change a conversation already begun, it holds in the ones begun after.",
+								),
+					// the agent service checks a tool by its name and can't list a server's tools: a person
+					// types the name, and it is listed only when the service finds no problem calling it
+					theirs ||
+						connection.state === "disconnected" ||
+						connection.state === "broken" ||
+						// one that listed its tools needs no name typed
+						connection.foundDigest !== null
+						? h.div.attrs({ hidden: "" })
+						: h.div.attrs(sx(styles.stack)).children(
+								h.p
+									.attrs(sx(styles.warn))
+									.children(
+										"This server did not list its tools. If you know one, type its name: it is used only once it is found. A call that may change something asks first until you let it run.",
+									),
+								h.div.attrs(sx(styles.actions)).children(
+									Input(h, { size: "sm" })
+										.attrs({ "aria-label": "A tool's name", placeholder: "search" })
+										.value(model.named[connection.id] ?? "")
+										.on("input", ({ value }) =>
+											ConnectionsMessage.TypedToolName({ connection: connection.id, value }),
+										),
+									Button(h, { size: "sm" })
+										.attrs({
+											disabled:
+												busy || (model.named[connection.id] ?? "").trim() === "" ? "" : undefined,
+										})
+										.on("click", ConnectionsMessage.ClickedNameTool({ connection: connection.id }))
+										.children("Check and confirm"),
 								),
 							),
 					// what may run without a yes: only on a working connection, for tools set to ask
