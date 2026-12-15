@@ -3,7 +3,8 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
+import { HOUR, slaFact } from "../src/Dates.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -61,6 +62,43 @@ describe("an issue's side column", () => {
 			yield* page.click(button("Labels: Bug"))
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("says the time its SLA leaves it as one of its properties, and only while one does", async () => {
+		const { layer } = world((board) => {
+			board.slas.keep(
+				{
+					id: "s1",
+					project: null,
+					conditions: [{ field: "priority", is: "urgent" }],
+					to: "in_progress",
+					hours: 4,
+				},
+				person(BEA, Date.now() - 2),
+				"s",
+			)
+			board.issues.file(
+				{ id: "i1", title: "Down", priority: "urgent" },
+				person(BEA, Date.now()),
+				"i",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("SLA: 4h left")).toExist()
+			yield* page.click(button("Status: Backlog"))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "In Progress" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("SLA: ")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("reads its SLA in red once it is late", () => {
+		assert.deepStrictEqual(slaFact(null, 5), [])
+		assert.strictEqual(slaFact(2 * HOUR, HOUR)[0]?.tone, "plain")
+		assert.strictEqual(slaFact(HOUR, 2 * HOUR)[0]?.tone, "danger")
+		assert.match(slaFact(HOUR, 2 * HOUR)[0]?.words ?? "", /^SLA: 1h late, /)
 	})
 
 	it("offers to add what it has none of", async () => {

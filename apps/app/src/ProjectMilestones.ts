@@ -36,8 +36,14 @@ const fillWidth = stylex.create({
 	at: (percent: number) => ({ width: `${percent}%` }),
 })
 
+// a list too narrow for a milestone on one line: its name and Delete are the first, how far along
+// it is and its day the second
+const NARROW = "@container milestones (max-width: 519px)"
+
 const styles = stylex.create({
 	box: {
+		containerName: "milestones",
+		containerType: "inline-size",
 		display: "flex",
 		flexDirection: "column",
 		gap: 10,
@@ -62,10 +68,19 @@ const styles = stylex.create({
 		padding: 0,
 		listStyle: "none",
 	},
-	row: { display: "flex", alignItems: "center", gap: 8, minHeight: 32 },
+	row: {
+		display: "flex",
+		flexWrap: { default: "nowrap", [NARROW]: "wrap" },
+		alignItems: "center",
+		gap: 8,
+		minHeight: 32,
+		paddingBlockEnd: { default: 0, [NARROW]: 8 },
+	},
 	mark: {
 		display: "flex",
 		flexShrink: 0,
+		flexGrow: { default: 0, [NARROW]: 1 },
+		order: { default: 0, [NARROW]: 1 },
 		width: 56,
 		height: 6,
 		borderRadius: 3,
@@ -73,9 +88,23 @@ const styles = stylex.create({
 		backgroundColor: color.hover,
 	},
 	filled: { height: "100%", borderRadius: 3, backgroundColor: color.accent },
-	name: { display: "flex", flexGrow: 1, minWidth: 0 },
-	count: { flexShrink: 0, width: 64, color: color.muted, fontSize: font.base, textAlign: "end" },
-	day: { display: "flex", flexShrink: 0 },
+	name: {
+		display: "flex",
+		flexGrow: 1,
+		// wide enough on a narrow line that only Delete fits beside it
+		flexBasis: { default: "auto", [NARROW]: "calc(100% - 110px)" },
+		flexShrink: 1,
+		minWidth: 0,
+	},
+	count: {
+		flexShrink: 0,
+		order: { default: 0, [NARROW]: 1 },
+		width: { default: 64, [NARROW]: "auto" },
+		color: color.muted,
+		fontSize: font.base,
+		textAlign: "end",
+	},
+	day: { display: "flex", flexShrink: 0, order: { default: 0, [NARROW]: 1 } },
 	form: { display: "flex", gap: 8, alignItems: "center" },
 	empty: { margin: 0, color: color.muted, fontSize: font.base },
 	error: { margin: 0, color: color.muted, fontSize: font.base },

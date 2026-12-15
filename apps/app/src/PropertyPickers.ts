@@ -180,6 +180,8 @@ export interface Fact {
 	readonly label: string
 	readonly words: string
 	readonly icon: FrameIconName
+	/** "danger" for one that is owed and late, as a day past is; plain when left out */
+	readonly tone?: "plain" | "danger"
 }
 
 /**
@@ -195,7 +197,7 @@ export const PropertyFact = <M>(h: Html.H<M>, fact: Fact, look: "chips" | "rows"
 		})
 		.children(
 			h.span.attrs(sx(styles.empty, styles.icon)).children(FrameIcon(h, fact.icon, 14)),
-			h.span.attrs(sx(styles.words)).children(fact.words),
+			h.span.attrs(sx(styles.words, fact.tone === "danger" && styles.danger)).children(fact.words),
 		)
 
 /**
