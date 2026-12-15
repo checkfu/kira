@@ -23,8 +23,8 @@ export const issueNumberOf = (href: string, origin: string): number | undefined 
 	return found?.[1] === undefined ? undefined : Number(found[1])
 }
 
-/** A doc's address in this app. */
-const DOC_PATH = /^\/doc\/(doc_[0-9a-f]{32})$/u
+/** A doc's address in this app. One a bot made has an id of another length than a page's. */
+const DOC_PATH = /^\/doc\/(doc_[0-9a-z_]{1,190})$/u
 
 /** The id of the doc an address is the page of, when it is this workspace's own. */
 export const docIdOf = (href: string, origin: string): string | undefined => {

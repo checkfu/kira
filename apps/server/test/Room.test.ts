@@ -77,13 +77,23 @@ const workspace = () => {
 describe("who is here", () => {
 	it("reads only where a page is: a record's id or nowhere, in a short message", () => {
 		assert.deepStrictEqual(saidOf(JSON.stringify({ here: DOC })), { here: DOC })
+		// what a bot makes has an id of the door's: one alone, one of a list, one a person said yes to
+		for (const made of [
+			"doc_01m9wmngx24e6k5wjszc66092m",
+			"doc_01m9wmngx24e6k5wjszc66092m_2",
+			"doc_for_approval_01m9wmngx24e6k5wjszc66092m_0",
+		]) {
+			assert.deepStrictEqual(saidOf(JSON.stringify({ here: made })), { here: made })
+		}
 		assert.deepStrictEqual(saidOf(JSON.stringify({ here: null })), { here: null })
 		for (const stray of [
 			"12",
 			"not json",
 			JSON.stringify({}),
 			JSON.stringify({ here: 7 }),
-			JSON.stringify({ here: "doc_short" }),
+			JSON.stringify({ here: "doc" }),
+			JSON.stringify({ here: "doc_" }),
+			JSON.stringify({ here: `doc_${"a".repeat(191)}` }),
 			JSON.stringify({ here: `${DOC}'; DROP` }),
 			JSON.stringify({ here: DOC, pad: "x".repeat(SAID_LIMIT) }),
 			JSON.stringify({ at: 1, here: DOC }),
