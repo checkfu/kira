@@ -27,6 +27,51 @@ export const withCopied = (
 	return named.length === 0 ? shown : { ...shown, [COPIED_OUTSIDE]: named }
 }
 
+const Line = Schema.Struct({ seq: Schema.Int, field: Schema.String, outside: Schema.Int })
+const Left = Schema.Struct({ was: Schema.NullOr(Schema.String) })
+
+/**
+ * Whether what a field is put back to is from outside: words come back with the mark they had just
+ * before the change `seq`, which they are put back from. `now` is the value as its line holds it,
+ * and `parts` says the line holds only the parts that moved. Where other changes since are kept
+ * beside what comes back, the mark the field has now counts too.
+ */
+export const putBackOutside = (
+	sql: Sql,
+	type: string,
+	record: string,
+	field: string,
+	seq: number,
+	now: string,
+	parts: boolean,
+): boolean => {
+	// whether a record is archived is nobody's words
+	if (field === "archived") {
+		return false
+	}
+	const lineBefore = (end: number) =>
+		rows(
+			sql,
+			Line,
+			`SELECT seq, field, CASE WHEN outside = 1 OR (field = 'created' AND EXISTS (
+				SELECT 1 FROM json_each(now, '$.${COPIED_OUTSIDE}') WHERE value = ?)) THEN 1 ELSE 0 END AS outside
+			FROM changes WHERE type = ? AND record = ? AND field IN (?, 'created') AND seq < ?
+			ORDER BY seq DESC LIMIT 1`,
+			field,
+			type,
+			record,
+			field,
+			end,
+		)[0]
+	if (lineBefore(seq)?.outside === 1) {
+		return true
+	}
+	const latest = lineBefore(Number.MAX_SAFE_INTEGER)
+	const [left] = rows(sql, Left, "SELECT was FROM changes WHERE seq = ?", seq)
+	const whole = latest?.seq === seq || (!parts && left?.was === now)
+	return !whole && latest?.outside === 1
+}
+
 const Latest = Schema.Struct({ field: Schema.String, outside: Schema.Int, named: Schema.Int })
 
 /**

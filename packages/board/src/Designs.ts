@@ -1063,7 +1063,7 @@ export const makeDesigns = (
 					throw refusal("Archived")
 				}
 				if (file.canvas !== mark) {
-					records.edit("doc", id, "canvas", file.canvas, mark, actor, key)
+					records.bringBack("doc", id, "canvas", file.canvas, mark, actor, key)
 				}
 			}),
 

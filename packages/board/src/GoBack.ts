@@ -29,15 +29,15 @@ export const makeGoBack = (sql: Sql, records: Records) => {
 			throw refusal("NotFound", "That record has no such version.")
 		}
 		// a field's value then is what its first later change replaced; its value now is what its last one set
-		const then = new Map<string, unknown>()
+		const then = new Map<string, { readonly was: unknown; readonly from: number }>()
 		const now = new Map<string, unknown>()
 		for (const line of history.filter((each) => each.seq > seq)) {
 			if (!then.has(line.field)) {
-				then.set(line.field, line.was)
+				then.set(line.field, { was: line.was, from: line.seq })
 			}
 			now.set(line.field, line.now)
 		}
-		return [...then].flatMap(([field, was]): ReadonlyArray<GoBackLine> => {
+		return [...then].flatMap(([field, { was, from }]): ReadonlyArray<GoBackLine> => {
 			const current = now.get(field)
 			if (JSON.stringify(was) === JSON.stringify(current)) {
 				return []
@@ -46,7 +46,7 @@ export const makeGoBack = (sql: Sql, records: Records) => {
 				if (!Schema.is(Value)(was) || !Schema.is(Value)(current)) {
 					throw refusal("CannotUndo")
 				}
-				records.edit(typeName, id, field, current, was, actor, `${key}:${field}`)
+				records.setBack(typeName, id, field, current, was, from, actor, `${key}:${field}`)
 				return [{ field, outcome: "reverted", why: null }]
 			} catch (error) {
 				if (!isRefused(error)) {
