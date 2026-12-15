@@ -232,14 +232,14 @@ const readsOf = (
 			(bot) => api.BotNoteProposals({ bot: bot.id }, who),
 		),
 		BotSuggestions: each(
-			held.botOwners.filter((bot) => bot.owner === me),
-			(bot) => `bots ${bot.id}`,
-			(bot) => api.BotSuggestions({ bot: bot.id }, who),
+			held.hosted,
+			(bot) => `hosted_bots ${bot}`,
+			(bot) => api.BotSuggestions({ bot }, who),
 		),
 		BotCheckIn: each(
-			held.botOwners.filter((bot) => bot.owner === me),
-			(bot) => `bots ${bot.id}`,
-			(bot) => api.BotCheckIn({ bot: bot.id }, who),
+			held.hosted,
+			(bot) => `hosted_bots ${bot}`,
+			(bot) => api.BotCheckIn({ bot }, who),
 		),
 		BotNoteHistory: each(
 			held.botOwners.filter((bot) => bot.owner === me),
