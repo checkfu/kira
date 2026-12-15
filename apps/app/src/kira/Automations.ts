@@ -460,6 +460,18 @@ export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 	)
 }
 
+/** An automation's runs, read and changed: apart, since one pipe is typed for twenty steps at most. */
+const RunsData = pipe(
+	refreshed(AutomationRunsOf),
+	and(held(RunAutomationNow)),
+	and(held(RetryAutomationRun)),
+	and(held(StopAutomationRun)),
+	and(held(RunAutomationAgain)),
+	and(refreshed(AutomationRunOf)),
+	and(refreshed(AutomationRunStepsOf)),
+	and(held(RefreshRunSteps)),
+)
+
 /** Everything automations need, read and changed. */
 export const AutomationsData = pipe(
 	refreshed(AutomationsOf),
@@ -471,7 +483,6 @@ export const AutomationsData = pipe(
 	and(held(SaveAutomationDraft)),
 	and(held(TurnOnAutomation)),
 	and(held(TurnOffAutomation)),
-	and(held(RunAutomationNow)),
 	and(held(MakeAutomationHook)),
 	and(held(PauseAutomations)),
 	and(refreshed(BuiltInRulesOf)),
@@ -479,11 +490,5 @@ export const AutomationsData = pipe(
 	and(refreshed(StaleRulesOf)),
 	and(refreshed(StaleRuleCountOf)),
 	and(held(SetStaleRule)),
-	and(held(RetryAutomationRun)),
-	and(held(StopAutomationRun)),
-	and(held(RunAutomationAgain)),
-	and(refreshed(AutomationRunOf)),
-	and(refreshed(AutomationRunStepsOf)),
-	and(held(RefreshRunSteps)),
-	and(refreshed(AutomationRunsOf)),
+	and(RunsData),
 )
