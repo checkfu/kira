@@ -9,6 +9,7 @@ import { bundled, insideOf } from "../DocDownload.ts"
 import { saveFile } from "../Download.ts"
 import { TypedAhead } from "../doc/TypedAhead.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import { ReadPageTitle } from "./PageTitles.ts"
 
 /** Every doc, without its text: the tree the sidebar draws. */
 export class Docs extends UiRpc.QueryService<Docs>()("kira/Docs", {
@@ -331,6 +332,7 @@ export const DocsData = together(
 	held(RereadDoc),
 	held(CreateDoc),
 	held(EditDoc),
+	held(ReadPageTitle),
 	held(MoveDoc),
 	held(DiscardDoc),
 	held(SaveDoc),

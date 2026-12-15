@@ -41,6 +41,7 @@ import {
 	settledAs,
 	UNTITLED,
 	UNTITLED_TABLE,
+	ReadPageTitle,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
 import { CopyLink } from "../CopyLink.ts"
@@ -84,6 +85,8 @@ import {
 	mentionedNumbers,
 	ownPaths,
 	soleLink,
+	titled,
+	toTitle,
 	withCards,
 	withoutCards,
 } from "../DocCards.ts"
@@ -404,6 +407,12 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 		block: Schema.String,
 		action: Schema.String,
 		issue: Schema.NullOr(Schema.Struct({ id: Schema.String, number: Schema.Int, status: Status })),
+	},
+	/** what a previewed link's page calls itself; null when it would not say */
+	TitledLink: {
+		block: Schema.String,
+		href: Schema.String,
+		title: Schema.NullOr(Schema.String),
 	},
 	/** the picture or file was stored with the doc's files, or could not be, with why */
 	StoredFile: {
@@ -963,13 +972,22 @@ export const DocBody = Html.component({
 					$.model.blocks,
 					$.props.site,
 				)
-				const typed = $.evolve({
+				const edited = $.evolve({
 					blocks: next,
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
 					wait: SAVE_AFTER,
 					stopped: false,
 					tick: (tick) => tick + 1,
 				})
+				const previewed = toTitle($.model.blocks, next)
+				const typed =
+					previewed === undefined
+						? edited
+						: edited.run(
+								ReadPageTitle.make({ url: previewed.href }).pipe(
+									Command.map((title) => DocBodyMessage.TitledLink({ ...previewed, title })),
+								),
+							)
 				const items = foldedIn(blocks, $.model.owners)
 				const before = $.model.folded
 				// nothing is kept until what was kept is read: it would be written over
@@ -982,6 +1000,18 @@ export const DocBody = Html.component({
 					.evolve({ folded: items })
 					.run(KeepFolds.make({ id: $.props.id, items }).pipe(Command.asNoop))
 			},
+			TitledLink: ({ block, href, title }) =>
+				title === null
+					? $.model
+					: $.evolve({
+							blocks: (blocks) => titled(blocks, block, href, title),
+							// a step of its own to undo: the address comes back as the card's words
+							placed: (placed) => placed + 1,
+							sync: (sync) => moved(sync, { _tag: "Typed" }),
+							wait: SAVE_AFTER,
+							stopped: false,
+							tick: (tick) => tick + 1,
+						}),
 			ReadFolds: ({ items }) =>
 				$.evolve({
 					folded: items,
