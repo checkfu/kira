@@ -1287,6 +1287,18 @@ const SearchShown = Html.component({
 			.children(
 				`Type words from a title, a doc or a message, or an issue's key like ${issueKey(prefixShown(h.queries.me), { number: 12 })}.`,
 			)
+		// the field keeps the focus while the keys move through its list: said as such, so a screen
+		// reader reads each row as it is reached. A channel's name is only typed: it has no list
+		const listed =
+			stepping && model.step === "channel"
+				? {}
+				: ({
+						role: "combobox",
+						"aria-haspopup": "listbox",
+						"aria-autocomplete": "list",
+						"aria-expanded": rows.length === 0 ? "false" : "true",
+						"aria-controls": rows.length === 0 ? undefined : listId,
+					} as const)
 		return Dialog(h, {
 			key: "search",
 			open: model.open,
@@ -1345,7 +1357,7 @@ const SearchShown = Html.component({
 							"aria-label": stepping ? asked : "Search",
 							autocomplete: "off",
 							autofocus: "",
-							"aria-controls": listId,
+							...listed,
 							"aria-activedescendant": rows.length === 0 ? undefined : optionId(active),
 							...sx(styles.input),
 						})
