@@ -1,7 +1,8 @@
-import { hiddenOutput } from "@kira/board/AutomationGraph"
+import { FILTERED_NODE, hiddenOutput } from "@kira/board/AutomationGraph"
 import { runInput } from "@kira/board/AutomationFill"
 import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
 import { ranStep } from "@kira/board/AutomationTrace"
+import { FILTERED } from "@kira/board/Automations"
 import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
@@ -38,6 +39,15 @@ export const endedHowOf = (status: string): EndedHow | undefined => {
 		default:
 			return undefined
 	}
+}
+
+/**
+ * What a run a filter stopped says of itself: the reason kept with it, this and the filter's name.
+ * Such a run is done, not failed: the host ended it at the filter's own end.
+ */
+export const filteredWhy = (run: CheckfuRun): string | undefined => {
+	const step = run.steps.find((each) => each.node.endsWith(FILTERED_NODE))
+	return step === undefined ? undefined : `${FILTERED}${step.node.slice(0, -FILTERED_NODE.length)}`
 }
 
 /** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
@@ -366,7 +376,7 @@ export const makeAutomationRunner = (
 					now(),
 					undefined,
 					dryResult(read.success),
-					whyOf(read.success),
+					how === "done" ? filteredWhy(read.success) : whyOf(read.success),
 				)
 			} else if (spent > going.budget) {
 				if (yield* cancel(going)) {

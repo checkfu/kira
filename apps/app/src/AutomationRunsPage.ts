@@ -1,4 +1,5 @@
 import type { RunListed } from "@kira/board/Automations"
+import { filteredAt } from "@kira/board/Automations"
 import { ENDED } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -97,6 +98,9 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 	// automation read alike
 	title: `#${run.number} · ${run.title}`,
 	// why a failed run failed, after its title, muted: the state stays a word and its mark
+	...(run.state === "ended" && run.endedHow === "done" && filteredAt(run.why) !== null
+		? { note: "Filtered out" }
+		: {}),
 	...(run.state === "ended" && run.endedHow === "failed" && run.why !== null
 		? // SEEN: the engine's own lines here (raw JSON, "Recovery strike budget exhausted"); the
 			// run's page keeps them behind Details and says what this says
