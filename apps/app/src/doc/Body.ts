@@ -67,12 +67,15 @@ import {
 	cardIssueOf,
 	cardNumbers,
 	cardRowIds,
+	docIdOf,
 	mentionedNumbers,
 	ownPaths,
+	soleLink,
 	withCards,
 	withoutCards,
 } from "../DocCards.ts"
 import type { CardRow } from "../DocCards.ts"
+import { DocsOn } from "../DocsOn.ts"
 import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import { DocView } from "../DocView.ts"
 import { DocTable } from "../DocTable.ts"
@@ -1542,6 +1545,9 @@ export const DocBody = Html.component({
 					emptyPlaceholder: "Write something, or press / for blocks",
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
+					// a block is found again by its item: the board keeps that, not the id it was typed under
+					blockLink: `${props.site}${docHref(props.id)}`,
+					blockAnchors: model.owners,
 					actions: props.archived ? [] : [{ id: "comment", label: "Comment", icon: "chat" }],
 					comments: places.flatMap(({ id, found, count }) =>
 						found._tag === "Words" ? [{ id, range: found.range, count }] : [],
@@ -1609,6 +1615,21 @@ export const DocBody = Html.component({
 							? undefined
 							: DocBodyMessage.Followed({ href: mention.href }),
 				}),
+			}),
+			// the docs and tables inside it, each a link: the sidebar's tree is not beside it on a phone,
+			// nor at hand when the doc is opened from a link
+			DocsOn(h, {
+				key: `inside:${props.id}`,
+				props: {
+					homeType: "doc",
+					home: props.id,
+					readOnly: props.archived,
+					shown: model.blocks.flatMap((block) => {
+						const only = soleLink(block)
+						const doc = only === undefined ? undefined : docIdOf(only.href, props.site)
+						return doc === undefined ? [] : [doc]
+					}),
+				},
 			}),
 			// a doc is a page: its comments are there once it has some, or when asked for
 			(model.commentAsks > 0 ||

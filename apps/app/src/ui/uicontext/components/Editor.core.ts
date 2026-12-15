@@ -173,8 +173,13 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	aside: Schema.optional(Schema.Boolean),
 	/** block handles, the block menu and block selection; on unless `density` is `compact` */
 	handles: Schema.optional(Schema.Boolean),
-	/** the page's address: "Copy link to block" copies it with `#` and the block's id */
+	/** the page's address: "Copy link to block" copies it with `#` and the block's anchor (`blockElementId`) */
 	blockLink: Schema.optional(Schema.String),
+	/**
+	 * the id each block is found by when the page is next read, by its id here, for an app whose
+	 * stored ids differ from the ones made while typing. One left out has none yet: no link is offered
+	 */
+	blockAnchors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	/** pages the block menu's "Move to" offers; a pick sends `RequestedMoveBlocks` */
 	moveTargets: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String, icon: Schema.optional(Schema.String) }))),
 	/** how tall each database block's view will be, by block, so the page doesn't move as views arrive */

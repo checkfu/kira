@@ -246,6 +246,9 @@ export const inlineLength = (inline: Inline) => (inline.mention === undefined ? 
 export const contentLength = (content: ReadonlyArray<Inline>) =>
 	content.reduce((total, inline) => total + inlineLength(inline), 0)
 
+/** The element id of the block `id` on its page: what a link to the block ends in, after `#`. */
+export const blockElementId = (id: string) => `block-${id}`
+
 /** The block's text; a mention reads as its label. */
 export const plainText = (content: ReadonlyArray<Inline>) => content.map((inline) => inline.text).join("")
 

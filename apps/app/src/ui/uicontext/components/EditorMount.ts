@@ -84,6 +84,7 @@ import {
 	columnRuns,
 	settleColumns,
 	type Inline,
+	blockElementId,
 } from "./Blocks.ts"
 import { inlineKey } from "./Direction.ts"
 import { EditorChangeToken, EditorSync, Trigger } from "./Editor.core.ts"
@@ -1346,6 +1347,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	/** file blocks the app is still storing */
 	let uploadingBlocks: ReadonlyArray<string> = []
+	/**
+	 * whether the editor shows yet: its blocks take their element ids only then, since a page opened
+	 * at a block scrolls to it the moment the id is there, and a hidden one is nowhere
+	 */
+	let shown = false
 	const draw = () => {
 		const inCell = cellCaret()
 		drawBlocks()
@@ -1366,6 +1372,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				const old = !inPlace || seen.has(block.id) ? undefined : entry?.el
 				entry = { el: drawBlock(block, index === 0, numbers.get(block.id), hidden.has(block.id), headings, args.words), key }
 				nodes.set(block.id, entry)
+				if (shown) entry.el.id = blockElementId(block.id)
 				// a block drawn again takes its old element's place, so the blocks after it stay where they are
 				// rather than each being moved up past the old one
 				if (old !== undefined && old.parentNode === root) old.replaceWith(entry.el)
@@ -4265,6 +4272,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const takeEarly = () => {
 		if (root.offsetParent === null) return
 		shows.disconnect()
+		shown = true
+		for (const [id, { el: node }] of nodes) node.id = blockElementId(id)
 		const early = (globalThis as Record<string, unknown>)[EARLY_INPUT] as EarlyInput | undefined
 		if (early === undefined || early.taken || early.editor !== root.dataset.editor) return
 		early.taken = true
