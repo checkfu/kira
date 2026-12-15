@@ -2482,7 +2482,7 @@ export const asWritten = (block: Block): Block => {
 }
 
 /** Mentions named by what they point at: the name drawn follows the record, and is no one's typing. */
-const NAMED_BY_ID: ReadonlySet<string> = new Set(["person", "agent", "user", "page", "issue"])
+const NAMED_BY_ID: ReadonlySet<string> = new Set(["person", "agent", "user", "page", "issue", "project"])
 
 /**
  * A block's words, as two people would compare them: not how it is drawn (a link's card and the

@@ -2,13 +2,22 @@ import { nowOf, nowSource } from "./Now.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { keptAs } from "./Drafts.ts"
-import { docsNamed, issuesNamed, thingsNamed } from "./Naming.ts"
+import { docsNamed, issuesNamed, OFFERED_FIRST, thingsNamed } from "./Naming.ts"
+import {
+	Editing,
+	editingOf,
+	movedIn,
+	namingOf,
+	offeredTo,
+	putAway,
+	takenIn,
+} from "./thread/EditNaming.ts"
 
 import { HomeType, Spot } from "@kira/board/Messages"
 import { ThreadMessage } from "./thread/Messages.ts"
 import { CLOSED, pictureViewer, picturesOf, viewingField } from "./thread/PictureViewer.ts"
 import { SHOWINGS, Showing, threadsShown } from "./thread/Finding.ts"
-import { messageView, namedIn } from "./thread/MessageView.ts"
+import { EditBox, messageView, namedIn } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Queue, Schema, Stream } from "effect"
@@ -17,7 +26,7 @@ import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
 import { AppRoute, atMessage, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { mentionablesOf, storedMentions, typedMentions } from "./Mentions.ts"
 import {
@@ -462,6 +471,12 @@ const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
 const retracted = settledAs((reason) => ThreadMessage.Retracted({ reason }))
 const wordsSaved = settledAs((reason) => ThreadMessage.SavedWords({ reason }))
 
+/** The letters after an "@" or "#" being typed here: in the box a message is rewritten in, else in a composer. */
+const queryIn = (model: {
+	readonly editing: Editing | null
+	readonly naming: { readonly query: string } | null
+}): string | null => (namingOf(model.editing) ?? model.naming)?.query ?? null
+
 /** The thread a message of it opens: the address may name a reply, and its thread is the one. */
 const openedBy = <M extends { readonly id: string; readonly parent: string | null }>(
 	messages: ReadonlyArray<M>,
@@ -563,18 +578,8 @@ const ThreadPanelShown = Html.component({
 	}),
 	model: Schema.Struct({
 		replyTo: Schema.NullOr(Schema.String),
-		/**
-		 * the message being rewritten and its words as typed. `sending` once they are on their way:
-		 * the box stays, holding them, until the board has kept them. A write that fails leaves
-		 * them there with why, to send again or copy.
-		 */
-		editing: Schema.NullOr(
-			Schema.Struct({
-				id: Schema.String,
-				body: Schema.String,
-				sending: Schema.optional(Schema.Boolean),
-			}),
-		),
+		/** the message being rewritten, its words as typed */
+		editing: Schema.NullOr(Editing),
 		/** the message on its way, if one is, and what came of the last */
 		send: Send,
 		/** why the last thing asked did not happen, or what a posted reply's telling came to */
@@ -624,13 +629,13 @@ const ThreadPanelShown = Html.component({
 		// what an "@" or "#" in a box here names
 		mentioned: {
 			query: Issues,
-			args: ({ model }) => issuesNamed(model.naming?.query ?? null),
+			args: ({ model }) => issuesNamed(queryIn(model)),
 			debounce: "150 millis",
 		},
-		docs: { query: Docs, args: ({ model }) => docsNamed(model.naming?.query ?? null) },
+		docs: { query: Docs, args: ({ model }) => docsNamed(queryIn(model)) },
 		projects: {
 			query: Projects,
-			args: ({ model }) => (model.naming === null ? undefined : {}),
+			args: ({ model }) => (queryIn(model) === null ? undefined : {}),
 		},
 		// the sessions started here: a reply may also tell its person's own
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
@@ -843,7 +848,7 @@ const ThreadPanelShown = Html.component({
 						Command.as(ThreadMessage.Reread()),
 					),
 				),
-			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
+			ClickedEdit: ({ id, body }) => $.evolve({ editing: editingOf(id, body), error: null }),
 			// not while the box takes nothing, or there is only the open thread's
 			PressedListSpace: () =>
 				$.props.archived || $.props.repliesOnly === true
@@ -857,17 +862,42 @@ const ThreadPanelShown = Html.component({
 				return last === undefined
 					? $.model
 					: $.evolve({
-							editing: { id: last.id, body: typedMentions(last.body, namedIn($.queries)) },
+							editing: editingOf(last.id, typedMentions(last.body, namedIn($.queries))),
 							error: null,
 						})
 			},
 			// words on their way are not typed over: the answer settles what was sent
 			Named: ({ box, query }) => $.evolve({ naming: query === null ? null : { box, query } }),
-			TypedEdit: ({ body }) =>
+			TypedEdit: ({ body, caret }) =>
 				$.evolve({
 					editing: (editing) =>
-						editing === null || editing.sending === true ? editing : { ...editing, body },
+						editing === null || editing.sending === true
+							? editing
+							: { ...editing, body, caret, menu: OFFERED_FIRST },
 				}),
+			MovedEditCaret: ({ caret }) =>
+				$.evolve({ editing: (editing) => (editing === null ? null : { ...editing, caret }) }),
+			MovedEditName: ({ by }) => {
+				const count = offeredTo($.queries, namedIn($.queries), $.model.editing).length
+				return $.evolve({
+					editing: (editing) => (editing === null ? null : movedIn(editing, by, count)),
+				})
+			},
+			PickedEditName: ({ index }) => {
+				const taken = offeredTo($.queries, namedIn($.queries), $.model.editing)[index]
+				if (taken === undefined || $.model.editing === null) {
+					return $.model
+				}
+				const editing = takenIn($.model.editing, taken)
+				return $.evolve({ editing }).run(
+					HtmlCommand.select(EditBox, () => ThreadMessage.PlacedEditCaret(), {
+						start: editing.caret ?? editing.body.length,
+					}),
+				)
+			},
+			DismissedEditNames: () =>
+				$.evolve({ editing: (editing) => (editing === null ? null : putAway(editing)) }),
+			PlacedEditCaret: () => $.model,
 			CanceledEdit: () => $.evolve({ editing: null }),
 			SavedEdit: ({ id, was }) => {
 				// names typed back as the emails they mention, as the composer sends them
@@ -897,8 +927,7 @@ const ThreadPanelShown = Html.component({
 				reason === null
 					? $.evolve({ editing: null })
 					: $.evolve({
-							editing: (editing) =>
-								editing === null ? null : { id: editing.id, body: editing.body },
+							editing: (editing) => (editing === null ? null : { ...editing, sending: false }),
 							error: reason,
 						}),
 			ClickedRetract: ({ id, archived }) =>
@@ -961,6 +990,7 @@ const ThreadPanelShown = Html.component({
 			people: namedIn(h.queries),
 			me: me?.email,
 			editing: model.editing,
+			offered: offeredTo(h.queries, namedIn(h.queries), model.editing),
 			prefix: prefixShown(h.queries.me),
 			picking: model.picking,
 			homeArchived: h.props.archived,
@@ -1064,7 +1094,11 @@ const ThreadPanelShown = Html.component({
 					hints: false,
 					mentionables: mentionablesOf(namedIn(h.queries)),
 					// and the issues, docs and projects "@" and "#" name
-					names: { query, items: thingsNamed(h.queries, query, "key") },
+					names: {
+						query,
+						// while a message is rewritten, what was read is for its box
+						items: namingOf(model.editing) === null ? thingsNamed(h.queries, query, "key") : [],
+					},
 					attachments: true,
 					// ↑ in the empty box edits what I last said here
 					editLast: true,
