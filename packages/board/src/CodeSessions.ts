@@ -1371,8 +1371,8 @@ export const makeCodeSessions = (
 					}
 					type.check?.("project", first.project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						fork.id,
 						first.owner,
 						fork.title,
@@ -1387,6 +1387,10 @@ export const makeCodeSessions = (
 						first.mode === "only_asks" ? 1 : 0,
 						first.id,
 						fork.from.at,
+						// the service copies the limit it holds: one changed since it was told is sent again
+						first.spend_limit,
+						first.limitSent,
+						first.effort,
 						actor.at,
 						actor.at,
 					)
@@ -1402,6 +1406,8 @@ export const makeCodeSessions = (
 							...(first.issue === null ? {} : { issue: first.issue }),
 							...(first.asks === "never" ? {} : { asks: first.asks }),
 							...(first.base === null ? {} : { base: writeBase(first.base) }),
+							...(first.spend_limit === null ? {} : { spend_limit: first.spend_limit }),
+							...(first.effort === null ? {} : { effort: first.effort }),
 						},
 						actor,
 						key,

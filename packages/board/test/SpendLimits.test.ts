@@ -179,4 +179,17 @@ describe("a session the service stopped for its limit", () => {
 		assert.strictEqual(made.spendLimits.stopOf("h1"), null)
 		assert.deepStrictEqual(told(made), [[TOLD_WORDS.ready, 1, "unread"]])
 	})
+
+	it("goes to a fork with the first one's, and is told again where the service was not told yet", () => {
+		const made = limited()
+		made.code.stood("h1", "idle", 5)
+		made.code.edit("h1", "spend_limit", FIVE, TEN, ada(6), "e1")
+		made.code.fork(
+			{ id: "h2", title: "Fork", prompt: "Again", from: { session: "h1", at: 4 } },
+			ada(7),
+			"f1",
+		)
+		const fork = made.code.get("h2")
+		assert.deepStrictEqual([fork?.spend_limit, fork?.limitSent, fork?.effort], [TEN, FIVE, "high"])
+	})
 })
