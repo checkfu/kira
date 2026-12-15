@@ -128,6 +128,10 @@ const Kept = Schema.Struct({
 	size: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** its folder has been removed since: one there now is being brought back */
 	gone: Schema.optional(Schema.Literal(true)),
+	/** why it did not begin where it was asked to, and what was asked for: said again with its place */
+	fellBack: Schema.optional(
+		Schema.Struct({ why: Schema.String, name: Schema.optional(Schema.String) }),
+	),
 })
 type Kept = typeof Kept.Type
 const readRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Kept))
@@ -154,6 +158,14 @@ const placeOf = (record: Kept): SessionPlace => {
 					branch: record.branch,
 					base: record.base,
 					...(typeof record.size === "number" ? { size: record.size } : {}),
+					...(record.fellBack === undefined
+						? {}
+						: {
+								fellBack: {
+									why: record.fellBack.why,
+									...(record.fellBack.name === undefined ? {} : { name: record.fellBack.name }),
+								},
+							}),
 					...stayed,
 				}
 }
@@ -174,7 +186,13 @@ const PULL_MOST = 10_000_000
  * argument of `execFile`, never as part of a shell command; `refs/...` in front keeps one from
  * being read as an option.
  */
-type Beginning = { readonly from: string; readonly note?: string }
+type Beginning = {
+	readonly from: string
+	/** in words, for this program's own log */
+	readonly note?: string
+	/** as a word the page says: why it did not begin where it was asked to, and what was asked for */
+	readonly fellBack?: { readonly why: string; readonly name?: string }
+}
 
 type WorkFile = SessionWork["files"][number]
 
@@ -487,7 +505,10 @@ export const makePlaces = (run: Git = git) => {
 		head: string,
 		start: MachineStart | undefined,
 	): Effect.Effect<Beginning> => {
-		const fallback = (why: string): Beginning => ({ from: head, note: why })
+		const fallback = (
+			note: string,
+			fellBack: { readonly why: string; readonly name?: string },
+		): Beginning => ({ from: head, note, fellBack })
 		return Effect.gen(function* () {
 			const at = (ref: string) =>
 				Effect.map(run(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]), (found) =>
@@ -496,7 +517,12 @@ export const makePlaces = (run: Git = git) => {
 			const base = start?.base ?? null
 			if (base !== null && base.kind === "pull") {
 				if (!Number.isSafeInteger(base.number) || base.number < 1 || base.number > PULL_MOST) {
-					return fallback("Not started from the pull request: its number is not a pull request's.")
+					return fallback(
+						"Not started from the pull request: its number is not a pull request's.",
+						{
+							why: "bad_number",
+						},
+					)
 				}
 				// the host keeps every pull request's head here, a fork's too; a name of the fork's is never used
 				const fetched = yield* run(top, [
@@ -509,6 +535,7 @@ export const makePlaces = (run: Git = git) => {
 				return found === undefined
 					? fallback(
 							`Not started from pull request #${base.number}: it could not be fetched from origin.`,
+							{ why: "pull_unreachable", name: String(base.number) },
 						)
 					: { from: found }
 			}
@@ -517,7 +544,9 @@ export const makePlaces = (run: Git = git) => {
 				return { from: head }
 			}
 			if (!isRefName(name)) {
-				return fallback("Not started from the branch asked for: it is not a branch name.")
+				return fallback("Not started from the branch asked for: it is not a branch name.", {
+					why: "bad_name",
+				})
 			}
 			const fetched = yield* run(top, ["fetch", "--no-tags", "origin", `refs/heads/${name}`])
 			const remote = fetched.code === 0 ? yield* at("FETCH_HEAD") : undefined
@@ -526,10 +555,14 @@ export const makePlaces = (run: Git = git) => {
 			}
 			const local = yield* at(`refs/heads/${name}`)
 			return local === undefined
-				? fallback(`Not started from ${name}: it is nowhere on origin or here.`)
+				? fallback(`Not started from ${name}: it is nowhere on origin or here.`, {
+						why: "not_found",
+						name,
+					})
 				: {
 						from: local,
 						note: `Started from ${name} as it is here: origin could not be reached for it.`,
+						fellBack: { why: "origin_unreachable", name },
 					}
 		})
 	}
@@ -733,6 +766,7 @@ export const makePlaces = (run: Git = git) => {
 					branch,
 					base: beginning.from,
 					said: null,
+					...(beginning.fellBack === undefined ? {} : { fellBack: beginning.fellBack }),
 				}
 				yield* write(session, record)
 				return {

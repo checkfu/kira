@@ -996,6 +996,22 @@ describe("A session on a machine, on the session page", () => {
 		)
 		// a reason from a machine newer than this page
 		assert.include(words({ ...worktree, stays: "new_reason" }, true), "it could not be saved whole")
+		// it did not begin where it was asked to: said in plain words ahead of where it works
+		const fell = (why: string, name?: string) =>
+			words(
+				{ ...worktree, fellBack: { why, ...(name === undefined ? {} : { name }) } } as never,
+				false,
+			)
+		assert.strictEqual(
+			fell("origin_unreachable", "release/2"),
+			"Origin could not be reached, so this started from your local copy of release/2. Its work is kept on Studio, on branch kira/s, in its worktree:",
+		)
+		assert.include(fell("not_found", "nowhere") ?? "", "nowhere is not on origin or here")
+		assert.include(fell("pull_unreachable", "12") ?? "", "Pull request #12 could not be fetched")
+		assert.include(fell("bad_name") ?? "", "not a branch name")
+		assert.include(fell("bad_number") ?? "", "not a pull request's number")
+		// a reason from a machine newer than this page is still said, as a start that is not as asked
+		assert.include(fell("new_reason") ?? "", "did not start where it was asked to")
 		assert.strictEqual(
 			words(saved, false),
 			"Its work is saved on Studio. Its worktree is made again, on branch kira/s, when the connector there next looks.",

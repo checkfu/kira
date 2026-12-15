@@ -116,6 +116,9 @@ describe("where a session starts from", () => {
 			})
 			expect(sh(housed.cwd, "rev-parse", "HEAD")).toBe(head)
 			expect(housed.note).toMatch(/origin/u)
+			expect(housed.place).toMatchObject({
+				fellBack: { why: "origin_unreachable", name: "local-only" },
+			})
 			// and one that is nowhere starts from the folder's HEAD, saying so
 			const lost = yield* places.house("code_b", repo, {
 				base: { kind: "branch", name: "nowhere" },
@@ -123,6 +126,11 @@ describe("where a session starts from", () => {
 			})
 			expect(sh(lost.cwd, "rev-parse", "HEAD")).toBe(head)
 			expect(lost.note).toMatch(/nowhere/u)
+			expect(lost.place).toMatchObject({ fellBack: { why: "not_found", name: "nowhere" } })
+			// said again with the place, for one the board has not heard
+			expect(readFileSync(join(worktreesPath(), "code_a.json"), "utf8")).toContain(
+				"origin_unreachable",
+			)
 		}),
 	)
 
@@ -149,12 +157,16 @@ describe("where a session starts from", () => {
 					})
 					expect(sh(housed.cwd, "rev-parse", "HEAD")).toBe(head)
 					expect(housed.note).toMatch(/not a branch name/u)
+					expect(housed.place).toMatchObject({ fellBack: { why: "bad_name" } })
+					// a name that was refused is never said back, not even to the page
+					expect(JSON.stringify(housed.place)).not.toContain("HACKED")
 				}
 				const pull = yield* places.house("code_p", repo, {
 					base: { kind: "pull", number: -1, branch: "x", fork: false },
 					baseBranch: null,
 				})
-				expect(pull.note).toMatch(/not a branch name|pull request/u)
+				expect(pull.note).toMatch(/pull request/u)
+				expect(pull.place).toMatchObject({ fellBack: { why: "bad_number" } })
 				expect(existsSync(join(root, "HACKED"))).toBe(false)
 				expect(existsSync(join(repo, "HACKED"))).toBe(false)
 			}),

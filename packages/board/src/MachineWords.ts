@@ -92,6 +92,17 @@ const PlaceBranch = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._/-]{1,200
 const Stays = Schema.String.check(Schema.isPattern(/^[a-z_]{1,40}$/u))
 
 /**
+ * Why a worktree did not begin where its session was asked to, as a word the page says in plain
+ * words: a word of a newer machine's is still taken, and said as a start that was not as asked. The
+ * name is the branch, or the pull request's number, that was asked for; left out where it was
+ * refused as no name, so what was refused is never said back.
+ */
+const FellBack = Schema.Struct({
+	why: Schema.String.check(Schema.isPattern(/^[a-z_]{1,40}$/u)),
+	name: Schema.optionalKey(PlaceBranch),
+})
+
+/**
  * Where on its machine a session works, as the machine says:
  *
  * - `Folder`: in the folder itself, shared with whatever else works there. The folder is not
@@ -111,6 +122,8 @@ export const SessionPlace = Schema.Union([
 		size: Schema.optionalKey(Schema.Int),
 		/** why it stayed when its session was archived, or is not whole after it was restored */
 		stays: Schema.optionalKey(Stays),
+		/** said when it did not begin where it was asked to: left out when it did */
+		fellBack: Schema.optionalKey(FellBack),
 	}),
 	/** Its folder is gone: it was left as it was found, or all in it was saved when it was archived. */
 	Schema.TaggedStruct("Cleared", {
