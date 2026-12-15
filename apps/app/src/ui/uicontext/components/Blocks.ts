@@ -463,9 +463,30 @@ export const textIn = (blocks: ReadonlyArray<Block>, range: Range) => {
 		.join("\n")
 }
 
+/**
+ * A range that ends at the very start of a later block, ended in the words before it: a triple-click
+ * picks a line so in every browser, and the line after is no part of it. Any other range as it is.
+ */
+export const endingInWords = (blocks: ReadonlyArray<Block>, range: Range): Range => {
+	const { from, to } = ordered(blocks, range)
+	if (to.offset !== 0 || from.block === to.block) return range
+	const start = indexOf(blocks, from.block)
+	const end = blocks.slice(start, indexOf(blocks, to.block)).findLast((block) => isTextBlock(block))
+	if (start < 0 || end === undefined) return range
+	const last = { block: end.id, offset: contentLength(end.content) }
+	return range.focus === to ? { anchor: range.anchor, focus: last } : { anchor: last, focus: range.focus }
+}
+
+/** Where a range starts and ends, less a block of words it only reaches the start of. */
+const reached = (blocks: ReadonlyArray<Block>, range: Range) => {
+	const last = blocks[indexOf(blocks, ordered(blocks, range).to.block)]
+	const whole = last === undefined || !isTextBlock(last) || contentLength(last.content) === 0
+	return ordered(blocks, whole ? range : endingInWords(blocks, range))
+}
+
 /** The blocks a range touches, cut to the range (for copying, or for an AI to rewrite). */
 export const blocksIn = (blocks: ReadonlyArray<Block>, range: Range): ReadonlyArray<Block> => {
-	const { from, to } = ordered(blocks, range)
+	const { from, to } = reached(blocks, range)
 	const start = indexOf(blocks, from.block)
 	const end = indexOf(blocks, to.block)
 	if (start < 0 || end < 0) return []
@@ -732,7 +753,7 @@ export const indentBlocks = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<st
 
 /** The ids of the blocks a range touches. */
 export const idsIn = (blocks: ReadonlyArray<Block>, range: Range) => {
-	const { from, to } = ordered(blocks, range)
+	const { from, to } = reached(blocks, range)
 	const start = indexOf(blocks, from.block)
 	const end = indexOf(blocks, to.block)
 	return start < 0 || end < 0 ? [] : blocks.slice(start, end + 1).map((b) => b.id)
