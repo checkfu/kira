@@ -101,6 +101,8 @@ const styles = stylex.create({
 		"::after": { content: touchArea.content, position: "absolute", insetInline: 0, insetBlock: -3 },
 	},
 	segmentSm: { paddingInline: space.md, fontSize: font.xs },
+	// its width is shared out, not its label's: the room is for the word
+	segmentShared: { paddingInline: space.xs },
 	text: { overflow: "hidden", textOverflow: "ellipsis" },
 	icon: { flexShrink: 0, fontSize: font.sm, lineHeight: 1 },
 	count: { flexShrink: 0, color: color.muted, fontVariantNumeric: "tabular-nums" },
@@ -200,7 +202,7 @@ export const SegmentedControl = <M>(h: Html.H<M>, options: SegmentedControlOptio
 					...segments.map((segment) =>
 						radioGroup
 							.radio({ element: h.button, value: segment.value })
-							.attrs({ title: segment.title ?? segment.label, ...sx(styles.segment, size === "sm" && styles.segmentSm) })
+							.attrs({ title: segment.title ?? segment.label, ...sx(styles.segment, size === "sm" && styles.segmentSm, size === "sm" && options.fullWidth === true && styles.segmentShared) })
 							.children(
 								segment.icon !== undefined &&
 									h.span.attrs({ "aria-hidden": "true", ...sx(styles.icon) }).children(segment.icon),
