@@ -13,10 +13,20 @@
 				var s = localStorage.getItem("uicontext-scheme")
 				if (s === "light" || s === "dark") document.documentElement.dataset.scheme = s
 			} catch (e) {}
+			// A file of the app that does not come, or one that fails as it starts: the app will not
+			// start, and the page says so. On the window, since the build writes the files' own tags.
+			addEventListener(
+				"error",
+				function () {
+					document.documentElement.dataset.boot = "stopped"
+				},
+				true,
+			)
 		</script>
 		<!--
 			What shows before the app has loaded: its background and its name, so a cold load is
-			never a white page. src/entry.ts takes it away as the app starts. The colours
+			never a white page. A line shows it is getting on after a second, words after ten, and
+			Reload when the app's code did not come. src/entry.ts takes it away as the app starts. The colours
 			are the theme's `app` and `muted` (test/BootPlaceholder.test.ts holds them equal).
 		-->
 		<style>
@@ -35,7 +45,9 @@
 			}
 			.boot {
 				display: grid;
-				place-items: center;
+				place-content: center;
+				justify-items: center;
+				gap: 12px;
 				min-height: 100dvh;
 				color: light-dark(#5c5c66, #a1a1aa);
 				font:
@@ -44,10 +56,96 @@
 					-apple-system,
 					sans-serif;
 			}
+			.boot-line {
+				visibility: hidden;
+				overflow: hidden;
+				width: 96px;
+				height: 2px;
+				border-radius: 1px;
+				background: light-dark(#e4e4e7, #27272a);
+				animation: boot-show 0s 1s forwards;
+			}
+			.boot-line::after {
+				content: "";
+				display: block;
+				width: 40%;
+				height: 100%;
+				background: currentColor;
+				animation: boot-pass 1.4s ease-in-out infinite;
+			}
+			/* the room for either is kept from the start, so the name does not move */
+			.boot-below {
+				display: grid;
+				justify-items: center;
+				align-content: start;
+				min-height: 96px;
+				padding-inline: 24px;
+				font-weight: 400;
+				text-align: center;
+			}
+			.boot-slow {
+				visibility: hidden;
+				animation: boot-show 0s 10s forwards;
+			}
+			.boot-stopped {
+				display: none;
+				justify-items: center;
+				gap: 12px;
+			}
+			:root[data-boot="stopped"] .boot-stopped {
+				display: grid;
+			}
+			:root[data-boot="stopped"] .boot-slow {
+				display: none;
+			}
+			:root[data-boot="stopped"] .boot-line {
+				animation: none;
+			}
+			.boot button {
+				padding: 6px 12px;
+				border: 1px solid light-dark(#e4e4e7, #27272a);
+				border-radius: 8px;
+				background: light-dark(#ffffff, #18181b);
+				color: light-dark(#18181b, #fafafa);
+				font: inherit;
+				font-weight: 500;
+				cursor: pointer;
+			}
+			@keyframes boot-show {
+				to {
+					visibility: visible;
+				}
+			}
+			@keyframes boot-pass {
+				from {
+					transform: translateX(-100%);
+				}
+				to {
+					transform: translateX(250%);
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.boot-line::after {
+					width: 100%;
+					animation: none;
+				}
+			}
 		</style>
 	</head>
 	<body>
-		<div id="app"><div class="boot" aria-hidden="true">Kira</div></div>
+		<div id="app">
+			<div class="boot">
+				<div aria-hidden="true">Kira</div>
+				<div class="boot-line" aria-hidden="true"></div>
+				<div class="boot-below">
+					<div class="boot-slow">Still loading. A slow connection can take a while.</div>
+					<div class="boot-stopped" role="alert">
+						<div>Kira could not be loaded. Check your connection, then reload.</div>
+						<button type="button" onclick="location.reload()">Reload</button>
+					</div>
+				</div>
+			</div>
+		</div>
 		<script type="module" src="/src/entry.ts"></script>
 	</body>
 </html>

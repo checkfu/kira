@@ -15,7 +15,7 @@ const token = (name: string) => new RegExp(`\\t${name}: "([^"]+)"`, "u").exec(to
 
 describe("what a cold load shows before the app", () => {
 	it("is #app's one child, and the entry removes exactly that before it starts the app", () => {
-		assert.match(page, /<div id="app"><div class="boot"[^>]*>Kira<\/div><\/div>/u)
+		assert.match(page, /<div id="app">\s*<div class="boot">/u)
 		assert.strictEqual(page.split('class="boot"').length - 1, 1)
 		const remove = entry.indexOf('document.querySelector("#app > .boot")?.remove()')
 		assert.isAbove(remove, -1)
@@ -31,7 +31,31 @@ describe("what a cold load shows before the app", () => {
 		assert.include(page, `color: ${muted}`)
 	})
 
-	it("says nothing to a screen reader: the app names the page once it is there", () => {
-		assert.match(page, /class="boot" aria-hidden="true"/u)
+	it("shows it is getting on: a line after a second, words after ten", () => {
+		assert.match(
+			page,
+			/\.boot-line \{[^}]*visibility: hidden;[^}]*animation: boot-show 0s 1s forwards;/u,
+		)
+		assert.match(
+			page,
+			/\.boot-slow \{[^}]*visibility: hidden;[^}]*animation: boot-show 0s 10s forwards;/u,
+		)
+		assert.include(page, "Still loading.")
+	})
+
+	it("offers Reload when the app's code can't be fetched, from a listener the files come after", () => {
+		// the build writes the app's own tags anew, so the listener is the page's and not on the tag
+		const listens = page.indexOf('addEventListener(\n\t\t\t\t"error"')
+		assert.isAbove(listens, -1)
+		assert.isBelow(listens, page.indexOf('src="/src/entry.ts"'))
+		assert.include(page, 'document.documentElement.dataset.boot = "stopped"')
+		assert.match(page, /:root\[data-boot="stopped"\] \.boot-stopped \{\s*display: grid;/u)
+		assert.match(page, /<button type="button" onclick="location\.reload\(\)">Reload<\/button>/u)
+	})
+
+	it("tells a screen reader only what needs doing: the app names the page once it is there", () => {
+		assert.match(page, /<div aria-hidden="true">Kira<\/div>/u)
+		assert.match(page, /class="boot-line" aria-hidden="true"/u)
+		assert.match(page, /class="boot-stopped" role="alert"/u)
 	})
 })

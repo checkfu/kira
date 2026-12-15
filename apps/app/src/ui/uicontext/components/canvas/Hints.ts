@@ -5,19 +5,24 @@ import type { CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.t
 
 const finishing = "Click on last point or press Escape or Enter to finish"
 
-const END_HINT = "Hold Cmd or Ctrl to keep the end off shapes, Alt to fix it where you let go"
-
-/** The line for what is being done now, or null where nothing needs saying. */
+/**
+ * The line for what is being done now, or null where nothing needs saying. `mac` says which keys
+ * this person has: a hint names the key to hold, and not another system's.
+ */
 export const hintOf = (
 	props: Pick<CanvasViewportProps, "tool" | "shapes" | "selection" | "drawStyle">,
 	model: Pick<CanvasViewportModel, "gesture" | "editing">,
+	mac: boolean,
 ): string | null => {
+	const mod = mac ? "Cmd" : "Ctrl"
+	const alt = mac ? "Option" : "Alt"
+	const endHint = `Hold ${mod} to keep the end off shapes, ${alt} to fix it where you let go`
 	const g = model.gesture
 	const kindOf = (id: string | undefined) => props.shapes.find((s) => s.id === id)?.kind
 	if (model.editing !== null) {
 		return kindOf(model.editing) === "frame"
 			? "Press Escape or Enter to finish editing"
-			: "Press Escape or Ctrl/Cmd+Enter to finish editing"
+			: `Press Escape or ${mod}+Enter to finish editing`
 	}
 	switch (g._tag) {
 		case "Pointing":
@@ -25,13 +30,13 @@ export const hintOf = (
 		// a picture keeps its proportions until Shift lets them go
 		case "Resizing":
 			return g.ids.length === 1 && kindOf(g.ids[0]) === "image"
-				? "Hold Shift to change the proportions, Alt to size from the middle"
-				: "Hold Shift to keep proportions, Alt to size from the middle"
+				? `Hold Shift to change the proportions, ${alt} to size from the middle`
+				: `Hold Shift to keep proportions, ${alt} to size from the middle`
 		case "Ending":
-			return END_HINT
+			return endHint
 		case "Creating":
 			if (g.kind === "arrow" || g.kind === "line") {
-				return END_HINT
+				return endHint
 			}
 			break
 		case "Cropping":
@@ -51,7 +56,7 @@ export const hintOf = (
 		case "rect":
 		case "ellipse":
 		case "diamond":
-			return "Hold Shift to keep proportions, Alt to draw from the middle"
+			return `Hold Shift to keep proportions, ${alt} to draw from the middle`
 		case "pen":
 			return "Click and drag, release when you're finished"
 		case "laser":
@@ -60,7 +65,7 @@ export const hintOf = (
 			return "Tip: you can also add text by double-clicking anywhere with the selection tool"
 		case "select":
 			return props.selection.length > 0
-				? "Hold Alt and drag to duplicate"
+				? `Hold ${alt} and drag to duplicate`
 				: "To move the board, hold the mouse wheel or Space while dragging, or use the Hand tool"
 		default:
 			return null

@@ -50,6 +50,7 @@ import {
 } from "./Scene.ts"
 import type { HandleName, PathNode, SceneIndex, Shape } from "./Scene.ts"
 import { hintOf } from "./Hints.ts"
+import { isMac } from "../Kbd.ts"
 import { linkAddress } from "./ShapeLink.ts"
 import { headedLine } from "./Heads.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
@@ -301,8 +302,6 @@ const keyOf = (e: KeyboardEvent) => {
 /** How long a finger is held still for the menu, in milliseconds, and how far it may stray, in pixels. */
 const HOLD = 500
 const HOLD_SLOP = 10
-
-const isMac = () => /Mac|iPhone|iPad/u.test(navigator.platform)
 
 /**
  * Follows the pointer, the wheel, the keys and the viewport's size. Moves and wheel deltas are
@@ -2834,7 +2833,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			model.size.w > 0 &&
 			seen.length > 0 &&
 			!seen.some((s) => intersects(boundsOf(live, s), view))
-		const hint = props.hints === true && edit ? hintOf(props, model) : null
+		const hint = props.hints === true && edit ? hintOf(props, model, isMac()) : null
 		const peers = props.peers ?? []
 		const generating = new Set(props.generating ?? [])
 		// what an agent proposed, waiting for Keep or Discard

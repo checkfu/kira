@@ -8,6 +8,7 @@ import type {
 	CanvasTool,
 	CanvasViewportModel,
 } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import { isMac } from "../src/ui/uicontext/components/Kbd.ts"
 import { Board } from "../src/whiteboard/Board.ts"
 import { mainParts } from "../src/whiteboard/MainMenu.ts"
 import { messageOf } from "../src/whiteboard/MenuParts.ts"
@@ -27,11 +28,13 @@ const hint = (
 		readonly selection?: ReadonlyArray<string>
 		readonly gesture?: CanvasViewportModel["gesture"]
 		readonly editing?: string
+		readonly mac?: boolean
 	} = {},
 ) =>
 	hintOf(
 		{ tool, shapes: [box, photo], selection: more.selection ?? [] },
 		{ gesture: more.gesture ?? idle, editing: more.editing ?? null },
+		more.mac ?? true,
 	) ?? ""
 
 const resizing = (id: string): CanvasViewportModel["gesture"] => ({
@@ -93,6 +96,31 @@ describe("the line under the tools", () => {
 		assert.include(hint("select", { editing: "a" }), "finish editing")
 	})
 
+	it("names the keys this person has, and no other system's", () => {
+		const gesture: CanvasViewportModel["gesture"] = {
+			_tag: "Ending",
+			id: "l",
+			end: "to",
+			current: { x: 0, y: 0 },
+			onto: null,
+		}
+		const said = (mac: boolean) => [
+			hint("select", { gesture, mac }),
+			hint("select", { editing: "a", mac }),
+			hint("rect", { mac }),
+			hint("select", { gesture: resizing("a"), mac }),
+			hint("select", { selection: ["a"], mac }),
+		]
+		for (const line of said(true)) {
+			assert.notMatch(line, /\b(?:Ctrl|Alt)\b/u)
+		}
+		for (const line of said(false)) {
+			assert.notMatch(line, /\b(?:Cmd|Option)\b/u)
+		}
+		assert.include(hint("select", { gesture, mac: true }), "Hold Cmd to keep")
+		assert.include(hint("select", { gesture, mac: false }), "Hold Ctrl to keep")
+	})
+
 	it("is on the board with each tool's key, and goes when it is turned off", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
@@ -100,7 +128,7 @@ describe("the line under the tools", () => {
 			const rectangle = HtmlLocator.role("button", { name: "Rectangle, 2 or R" })
 			yield* page.expect(Locator.inside(rectangle, Locator.text("2"))).toExist()
 			yield* page.click(rectangle)
-			const line = Locator.text("Hold Shift to keep proportions, Alt to draw from the middle")
+			const line = Locator.text(hint("rect", { mac: isMac() }))
 			yield* page.expect(line).toExist()
 			yield* page.mounted(ReadChoices, { ...FIRST, hints: false })
 			yield* page.expect(line).toBeAbsent()
