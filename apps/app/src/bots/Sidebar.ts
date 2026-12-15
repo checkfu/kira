@@ -404,13 +404,17 @@ export const BotsSidebar = Html.component({
 										.children(preview),
 								),
 						),
-					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+					Button(h, {
+						size: "sm",
+						emphasis: "ghost",
+						iconOnly: true,
+						style: [styles.bell, listed.muted && styles.bellKept],
+					})
 						.attrs({
 							"aria-label": `${listed.muted ? "Unmute" : "Mute"} ${title}`,
 							title: listed.muted
 								? "Muted: it tells you only when it needs you"
 								: "Mute: it tells you only when it needs you",
-							...sx(styles.bell, listed.muted && styles.bellKept),
 						})
 						.on("click", BotsSidebarMessage.PressedMute({ id: bot.id, on: !listed.muted }))
 						.children(listed.muted ? mutedMark(h) : FrameIcon(h, "bell", 13)),
