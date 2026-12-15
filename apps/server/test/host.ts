@@ -174,7 +174,7 @@ export const scriptedHost = () => {
 			files.set(run, now)
 		},
 		/** A run's agent calls one of Kira's own tools, and waits on its answer. */
-		calls: (run: string, id: string, name: string, input: unknown) =>
+		toolCalled: (run: string, id: string, name: string, input: unknown) =>
 			void calls.set(run, [
 				{ id, seq: 1, type: "agent.custom_tool_use", name, input },
 				...(calls.get(run) ?? []),

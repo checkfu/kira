@@ -132,7 +132,7 @@ describe("a review of a hosted session's changes", () => {
 		Effect.gen(function* () {
 			const { begin, comments, host, ring, stands } = setUp()
 			yield* begin
-			host.calls("run_code_r", "sevt_1", REVIEW_TOOL, {
+			host.toolCalled("run_code_r", "sevt_1", REVIEW_TOOL, {
 				findings: [
 					{ path: APP, line: 3, comment: "Never used" },
 					// by the end of its path, and a line the changes do not show
@@ -177,7 +177,7 @@ describe("a review of a hosted session's changes", () => {
 					APP,
 				)
 				host.changed("run_1", [FIRST, second], { [APP]: "zero\none\n2\nextra\nthree\n" })
-				host.calls("run_code_r", "sevt_1", REVIEW_TOOL, {
+				host.toolCalled("run_code_r", "sevt_1", REVIEW_TOOL, {
 					findings: [{ path: APP, line: 3, comment: "Never used" }],
 				})
 				yield* ring(60_000)
@@ -226,7 +226,7 @@ describe("a review of a hosted session's changes", () => {
 		Effect.gen(function* () {
 			const { begin, comments, host, ring, stands } = setUp()
 			yield* begin
-			host.calls("run_code_r", "sevt_1", REVIEW_TOOL, { notes: "Looks fine" })
+			host.toolCalled("run_code_r", "sevt_1", REVIEW_TOOL, { notes: "Looks fine" })
 			yield* ring(60_000)
 			assert.include(host.answers[0]?.text ?? "", "isn't a list of findings")
 			assert.deepStrictEqual(comments(), [])
@@ -323,7 +323,7 @@ describe("where the agent service can't show what a session changed", () => {
 				],
 				more: 1,
 			})
-			host.calls("run_code_r", "sevt_1", REVIEW_TOOL, {
+			host.toolCalled("run_code_r", "sevt_1", REVIEW_TOOL, {
 				findings: [
 					{ path: "src/app.ts", line: 12, comment: "Never used" },
 					{ path: "src/app.ts", line: 2, comment: "Not shown" },

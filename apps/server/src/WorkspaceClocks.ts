@@ -53,9 +53,14 @@ export interface WorkspaceClocksGiven {
  * and what runs on it has no clock) and the pulse that tells open pages, as the services give them.
  */
 export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
-	Effect.map(Effect.all([Board, Effect.serviceOption(Host), Pulse]), ([board, host, { tell }]) =>
-		clocksOf({ ...given, board, checkfu: Option.getOrUndefined(host), tell }),
-	)
+	Effect.gen(function* () {
+		const board = yield* Board
+		const checkfu = Option.getOrUndefined(yield* Effect.serviceOption(Host))
+		const { tell } = yield* Pulse
+		// the clocks that read their own services, one at a time, as they move off parameters
+		const made = [...(yield* makeLimitClock(given.settle))]
+		return clocksOf({ ...given, board, checkfu, tell, made })
+	})
 
 const clocksOf = ({
 	board,
@@ -66,9 +71,12 @@ const clocksOf = ({
 	tell,
 	settle,
 	other,
+	made,
 }: WorkspaceClocksGiven & {
 	readonly board: TheBoard
 	readonly checkfu: Checkfu | undefined
+	/** clocks already made from the services */
+	readonly made: ReadonlyArray<Timed>
 	/** tells every open page the pulse, if it moved */
 	readonly tell: Effect.Effect<void>
 }) => {
@@ -216,7 +224,7 @@ const clocksOf = ({
 			...makeCodeDeadlines(board, checkfu, settle),
 			...makeCodeStandings(board, checkfu, settle),
 			...makePullClock(board, checkfu, settle),
-			...makeLimitClock(board, checkfu, settle),
+			...made,
 			...makeBotBudgetClock(board, checkfu, settle),
 		],
 		other,
