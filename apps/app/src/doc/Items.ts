@@ -308,7 +308,7 @@ const inOrder = (ids: ReadonlyArray<string>, rank: ReadonlyMap<string, number>) 
 		let high = ends.length
 		while (low < high) {
 			const middle = (low + high) >> 1
-			if (at[ends[middle] ?? 0]! < value) {
+			if ((at[ends[middle] ?? 0] ?? 0) < value) {
 				low = middle + 1
 			} else {
 				high = middle
@@ -319,7 +319,10 @@ const inOrder = (ids: ReadonlyArray<string>, rank: ReadonlyMap<string, number>) 
 	})
 	const kept = new Set<string>()
 	for (let index = ends.at(-1); index !== undefined; index = before[index]) {
-		kept.add(ids[index]!)
+		const id = ids[index]
+		if (id !== undefined) {
+			kept.add(id)
+		}
 	}
 	return kept
 }
