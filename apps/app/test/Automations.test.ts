@@ -2514,6 +2514,34 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("starts from every unassigned High issue, built by hand, with how many match as it is built", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			for (const [id, priority, assignee] of [
+				["t1", "high", null],
+				["t2", "high", BEA],
+				["t3", "low", null],
+			] as const) {
+				made.issues.file({ id, title: id, priority, assignee }, person(BEA, 3), id)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.change(HtmlLocator.label("What starts it"), "queue")
+			yield* page.change(HtmlLocator.label("Field for filter 1"), "assignee")
+			yield* page.change(HtmlLocator.label("How filter 1 compares"), "empty")
+			yield* page.expect(Locator.text("2 issues match now.", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "And where…" }))
+			yield* page.change(HtmlLocator.label("Field for filter 2"), "priority")
+			yield* page.change(HtmlLocator.label("Value for filter 2"), "high")
+			yield* page.expect(Locator.text("1 issue matches now.", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		assert.strictEqual(board.automations.queueMatching(made?.id ?? "", 1, 10), 1)
+	})
+
 	it("turning on a queue says how many match now, and can leave them for only new ones", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

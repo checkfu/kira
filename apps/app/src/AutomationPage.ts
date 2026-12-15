@@ -63,6 +63,8 @@ import { RunFailure, runFailed, RunSteps } from "./RunSteps.ts"
 import { RunStepsUnread } from "./RunStepsUnread.ts"
 import { Builder, StepCard } from "./AutomationBuilder.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
+import { queueWords } from "./AutomationQueueForm.ts"
+import { queuePeople } from "./AutomationQueuePart.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
 	Building,
@@ -286,6 +288,7 @@ export const triggerWords = (
 	trigger: Trigger,
 	labelName: (id: string) => string = (id) => id,
 	projectName: (id: string) => string = () => "a project",
+	personName: (id: string) => string = (id) => id,
 ): string => {
 	switch (trigger.kind) {
 		case "manual":
@@ -324,11 +327,7 @@ export const triggerWords = (
 		case "email":
 			return "When its address gets an email"
 		case "queue":
-			return `For each ${trigger.view === "lake_issues" ? "issue" : "coding session"} that ${
-				trigger.filters.length === 0
-					? "there is"
-					: `matches ${trigger.filters.length} ${trigger.filters.length === 1 ? "filter" : "filters"}`
-			}, once; asked again after a ${trigger.on.join(" or ")} changes`
+			return queueWords(trigger, { person: personName, project: projectName })
 	}
 }
 
@@ -348,6 +347,9 @@ export const causeWords = (cause: Cause): string => {
 			return "On schedule"
 		case "event": {
 			// SEEN: "A issue changed" for a run on a label put on
+			if (cause.field === "queue") {
+				return `${cause.type === "code_session" ? "A coding session" : "An issue"} in its queue`
+			}
 			const record = Schema.is(EventOn)(cause.type) ? EVENT_RECORDS[cause.type] : undefined
 			// what happened to it is said as its event is: "A coding session ends"
 			const happened = EVENT_CATALOG.find(
@@ -1570,6 +1572,7 @@ export const AutomationPage = Html.component({
 			const labelName = (id: string) => labels.find((label) => label.id === id)?.name ?? id
 			const projectName = (id: string) =>
 				projectsOf(h.queries.projects).find((project) => project.id === id)?.title ?? "a project"
+			const personName = (id: string) => nameOf(actors, id)
 			const now = nowOf(h)
 			const latest: AutomationVersion | undefined = versions.find(
 				(version) => version.number === automation.latest,
@@ -1734,7 +1737,9 @@ export const AutomationPage = Html.component({
 					: [
 							{
 								label: "Starts",
-								words: capitalized(triggerWords(latest.definition.trigger, labelName, projectName)),
+								words: capitalized(
+									triggerWords(latest.definition.trigger, labelName, projectName, personName),
+								),
 								// what starts it, by its own mark. SEEN: a clock for a webhook too
 								icon: triggerIcon(latest.definition.trigger.kind),
 							},
@@ -1926,6 +1931,7 @@ export const AutomationPage = Html.component({
 											form: written.form,
 											labels,
 											projects: projectsOf(h.queries.projects),
+											people: queuePeople(h.queries.people, h.queries.bots),
 											bots: choices,
 											channels: openChannels(
 												Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
@@ -2071,6 +2077,7 @@ export const AutomationPage = Html.component({
 																				latest.definition.trigger,
 																				labelName,
 																				projectName,
+																				personName,
 																			),
 																		),
 																	),

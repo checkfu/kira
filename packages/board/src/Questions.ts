@@ -67,7 +67,8 @@ export const Filter = Schema.Struct({
 	column: Column,
 	/** since: the time column is within that many days of now */
 	op: Schema.Literals(["eq", "ne", "lt", "gt", "in", "since"]),
-	value: Schema.Union([Scalar, Schema.Array(Scalar).check(Schema.isMaxLength(50))]),
+	/** null with eq or ne: nothing is there, or something is, such as an issue with no assignee */
+	value: Schema.Union([Scalar, Schema.Null, Schema.Array(Scalar).check(Schema.isMaxLength(50))]),
 })
 export type Filter = typeof Filter.Type
 
@@ -132,8 +133,10 @@ const whereOf = (
 	filters: ReadonlyArray<Filter>,
 	now: number,
 	binds: Array<Bind>,
-): ReadonlyArray<string> =>
-	filters.map((filter) => {
+): ReadonlyArray<string> => [
+	// a chat with a bot is kept beside the coding sessions, and is none
+	...(view === "lake_sessions" ? ["id IN (SELECT id FROM code_sessions WHERE bot IS NULL)"] : []),
+	...filters.map((filter) => {
 		if (filter.op === "since") {
 			if (typeof filter.value !== "number") {
 				throw refusal("BadInput", "since takes a number of days.")
@@ -144,6 +147,9 @@ const whereOf = (
 		const column = columnOf(view, filter.column)
 		if (filter.op === "in") {
 			const given = filter.value
+			if (given === null) {
+				throw refusal("BadInput", "in takes at least one value.")
+			}
 			const values = typeof given === "object" ? given : [given]
 			if (values.length === 0) {
 				throw refusal("BadInput", "in takes at least one value.")
@@ -154,12 +160,19 @@ const whereOf = (
 			return `${column} IN (SELECT value FROM json_each(?))`
 		}
 		const one = filter.value
+		if (one === null) {
+			if (filter.op !== "eq" && filter.op !== "ne") {
+				throw refusal("BadInput", `${filter.op} takes one value.`)
+			}
+			return `${column} IS ${filter.op === "eq" ? "" : "NOT "}NULL`
+		}
 		if (typeof one === "object") {
 			throw refusal("BadInput", `${filter.op} takes one value.`)
 		}
 		binds.push(one)
 		return `${column} ${OPS[filter.op]} ?`
-	})
+	}),
+]
 
 /** A question compiled: one SELECT, and the values it binds in order. */
 export interface Compiled {
