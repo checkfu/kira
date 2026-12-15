@@ -1,3 +1,4 @@
+import { holdsSecret } from "@kira/board/MachineWords"
 import type { FilesFound, FolderRead, WorkFile } from "@kira/board/MachineWords"
 import { valueOr } from "./kira/Selectors.ts"
 import type { Loaded } from "./kira/Selectors.ts"
@@ -7,6 +8,7 @@ import type { NameOffered } from "./ui/uicontext/components/MentionMenu.ts"
 // What "@" offers in a session's message: its files, by path. What its agent changed comes first,
 // from anywhere in its work. On the agents' host the saved files follow: a folder at a time, as the
 // path is typed, and the files whose text holds the words. A machine says only what changed there.
+// A file whose name says it holds a secret is never offered, as the Files panel never lists one.
 
 /** The most of each kind offered: enough to pick from, few enough to read. */
 const OFFERED = 6
@@ -63,6 +65,7 @@ export const changedNamed = (
 				.filter(
 					(file) =>
 						file.kind !== "removed" &&
+						!holdsSecret(file.path) &&
 						within(root, file.path).toLowerCase().includes(query.toLowerCase()),
 				)
 				.slice(0, OFFERED)
@@ -90,6 +93,7 @@ export const filesNamed = (
 			(entry) =>
 				parentOf(entry.path) === folder &&
 				!seen.has(entry.path) &&
+				(entry.kind === "folder" || !holdsSecret(entry.path)) &&
 				entry.name.toLowerCase().startsWith(begun.toLowerCase()),
 		)
 		.slice(0, OFFERED)
@@ -115,7 +119,12 @@ export const filesNamed = (
 					.filter((match, at, all) => {
 						const first = all.findIndex((other) => other.path === match.path) === at
 						// one read for other words may be held a moment longer
-						return first && match.text.includes(query) && !seen.has(match.path)
+						return (
+							first &&
+							!holdsSecret(match.path) &&
+							match.text.includes(query) &&
+							!seen.has(match.path)
+						)
 					})
 					.slice(0, OFFERED)
 					.map((match) => fileOffered("With these words", match.path, root, match.text.trim()))
