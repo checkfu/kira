@@ -1,0 +1,149 @@
+import { assert, describe, it } from "vitest"
+import { backup } from "../src/Backup.ts"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import { copyRefused } from "../src/SetupWords.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// What makes a new worktree ready on a person's machine: anyone may write it, and only the machine's
+// owner says that it may run there.
+
+const ADA = "ada@example.com"
+const BEN = "ben@example.com"
+const MINI = `machine_${"a".repeat(32)}`
+const ada = (at: number) => person(ADA, at)
+const ben = (at: number) => person(BEN, at)
+const PLAN = { script: "bun install", copy: ".env\nconfig/*.json" } as const
+const COPIED = { names: [".env"], count: 1 }
+
+/** Ada's session on her machine, not started there yet, in a project whose setup Ben wrote. */
+const asked = () => {
+	const sql = memory()
+	const made = makeBoard(sql)
+	made.people.join(ADA, "Ada", ada(1))
+	made.people.invite(BEN, ada(1))
+	made.people.join(BEN, "Ben", ben(1))
+	made.machines.connect({ id: MINI, name: "Studio" }, ada(2))
+	made.projects.create({ id: "p1", title: "Launch" }, ada(2), "p1")
+	made.projects.edit("p1", "setup_script", null, PLAN.script, ben(3), "p2")
+	made.projects.edit("p1", "copy_files", null, PLAN.copy, ben(3), "p3")
+	made.code.start(
+		{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code", project: "p1" },
+		ada(4),
+		"k1",
+	)
+	made.codeSetup.told("s1", { _tag: "Asks" })
+	return { made, sql, setup: made.codeSetup }
+}
+const refusedAs = (work: () => void) => {
+	try {
+		work()
+		return "done"
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+}
+
+describe("what makes a worktree ready", () => {
+	it("is agreed to by the machine's owner alone, as a person", () => {
+		const { setup } = asked()
+		const yes = { _tag: "Yes", plan: PLAN } as const
+		assert.strictEqual(
+			refusedAs(() => setup.answer("s1", yes, ben(5))),
+			"NotYours",
+		)
+		assert.strictEqual(
+			refusedAs(() => setup.answer("s1", yes, { ...ada(5), kind: "agent" })),
+			"PeopleOnly",
+		)
+		assert.isNull(setup.wanted("s1").answer)
+		assert.deepStrictEqual(setup.shown("s1", ben(5)), {
+			state: { _tag: "Asks" },
+			asked: null,
+			yours: false,
+		})
+		assert.deepStrictEqual(setup.shown("s1", ada(5)).asked, PLAN)
+		assert.deepStrictEqual(setup.answer("s1", yes, ada(6)), { machine: MINI })
+		assert.deepStrictEqual(setup.wanted("s1").answer, yes)
+	})
+
+	it("is agreed to as it was read: one character changed is refused, and the yes given stays for the old text", () => {
+		const { made, setup } = asked()
+		const yes = { _tag: "Yes", plan: PLAN } as const
+		setup.answer("s1", yes, ada(5))
+		made.projects.edit("p1", "setup_script", PLAN.script, "bun install;", ben(6), "p4")
+		assert.strictEqual(
+			refusedAs(() => setup.answer("s1", yes, ada(7))),
+			"Changed",
+		)
+		// what its machine reads: the new text beside a yes that is not for it
+		const wanted = setup.wanted("s1")
+		assert.strictEqual(wanted.plan.script, "bun install;")
+		assert.deepStrictEqual(wanted.answer, yes)
+	})
+
+	it("is run again, or gone without, for the run that failed and no other", () => {
+		const { sql, setup } = asked()
+		const failed = (run: number) =>
+			setup.told("s1", { _tag: "Failed", run, code: 1, copied: COPIED, output: "no network" })
+		const again = { _tag: "RunAgain", run: 1 } as const
+		assert.strictEqual(
+			refusedAs(() => setup.answer("s1", again, ada(5))),
+			"Changed",
+		)
+		failed(1)
+		setup.answer("s1", again, ada(6))
+		failed(2)
+		assert.strictEqual(
+			refusedAs(() => setup.answer("s1", again, ada(7))),
+			"Changed",
+		)
+		setup.answer("s1", { _tag: "StartAnyway", run: 2 }, ada(8))
+		// what the script wrote is for the machine's owner alone, and in no backup
+		assert.include(JSON.stringify(setup.shown("s1", ada(9))), "no network")
+		assert.notInclude(JSON.stringify(setup.shown("s1", ben(9))), "no network")
+		const kept = JSON.stringify(backup(sql))
+		assert.include(kept, "Fix login")
+		assert.notInclude(kept, "no network")
+	})
+
+	it("keeps its session in its machine's sight while the script runs, also once archived", () => {
+		const { made, setup } = asked()
+		setup.told("s1", { _tag: "Running", run: 1, copied: COPIED, output: "" })
+		made.code.askEnd("s1", 5)
+		made.code.edit("s1", "archived", false, true, ada(5), "a1")
+		assert.deepStrictEqual(
+			made.code.onMachine(MINI).map(({ id, endAskedAt }) => [id, endAskedAt]),
+			[["s1", 5]],
+		)
+		setup.told("s1", { _tag: "Failed", run: 1, code: null, copied: COPIED, output: "" })
+		assert.deepStrictEqual(made.code.onMachine(MINI), [])
+	})
+
+	it("copies files from inside the repository only", () => {
+		const { made } = asked()
+		for (const name of [".env", ".env*", "config/*.json", "apps/web/.env.local", "a..b"]) {
+			assert.isNull(copyRefused(name), name)
+		}
+		for (const [at, name] of [
+			"../other/.env",
+			"config/../../.env",
+			"..",
+			"/etc/passwd",
+			"~/.ssh/id_ed25519",
+			String.raw`C:\keys`,
+			String.raw`a\..\b`,
+			"!.env",
+			"--exclude-from=/etc/passwd",
+		].entries()) {
+			assert.isNotNull(copyRefused(name), name)
+			assert.strictEqual(
+				refusedAs(() =>
+					made.projects.edit("p1", "copy_files", PLAN.copy, `.env\n${name}`, ben(6), `b${at}`),
+				),
+				"BadInput",
+			)
+		}
+	})
+})

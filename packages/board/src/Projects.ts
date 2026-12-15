@@ -5,6 +5,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { PromptsText } from "./SavedPrompts.ts"
+import { CopyFiles, SetupScript } from "./SetupWords.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing } from "./Issues.ts"
@@ -141,6 +142,9 @@ export const ProjectFields = {
 	cloud: Schema.NullOr(CloudFieldText),
 	review_tells: Schema.NullOr(ReviewTells),
 	review_bots: Schema.NullOr(ReviewBots),
+	/** what makes a new worktree of its repository ready on a person's machine: see SetupWords.ts */
+	setup_script: Schema.NullOr(SetupScript),
+	copy_files: Schema.NullOr(CopyFiles),
 }
 
 export const ProjectField = Schema.Literals([
@@ -159,6 +163,8 @@ export const ProjectField = Schema.Literals([
 	"cloud",
 	"review_tells",
 	"review_bots",
+	"setup_script",
+	"copy_files",
 	"archived",
 ])
 
@@ -181,6 +187,9 @@ export const Project = Schema.Struct({
 	/** absent from a server from before they were settings: it asks, and listens to no bot */
 	review_tells: Schema.optional(Schema.NullOr(ReviewTells)),
 	review_bots: Schema.optional(Schema.NullOr(ReviewBots)),
+	/** absent from a server from before they could be set: none */
+	setup_script: Schema.optional(Schema.NullOr(Schema.String)),
+	copy_files: Schema.optional(Schema.NullOr(Schema.String)),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -190,7 +199,16 @@ export type Project = typeof Project.Type
 /** A project as lists show it, with how far along its issues are: without its long words. */
 export const ProjectListed = Schema.Struct({
 	// a project's script and packages, and its saved prompts, are read with the project, not with every row of a list
-	...Project.mapFields(({ description: _, prompts: __, cloud: ___, ...fields }) => fields).fields,
+	...Project.mapFields(
+		({
+			description: _,
+			prompts: __,
+			cloud: ___,
+			setup_script: ____,
+			copy_files: _____,
+			...fields
+		}) => fields,
+	).fields,
 	issues: Schema.Int,
 	done: Schema.Int,
 	/**
@@ -291,7 +309,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
