@@ -266,6 +266,10 @@ export const botGroupType = (sql: Sql): RecordType => ({
 	},
 })
 
+/** The chat a group's member works in: named by the group and its place in it. */
+const chatIdOf = (id: string, position: number) =>
+	`chat_g${id.slice("group_".length).slice(-40)}${position.toString(36)}`
+
 export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) => {
 	const membersOf = (id: string) =>
 		rows(
@@ -328,8 +332,6 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 		)
 		return busy
 	}
-	const chatIdOf = (id: string, position: number) =>
-		`chat_g${id.slice("group_".length).slice(-40)}${position.toString(36)}`
 
 	/** Keeps a message for a bot of the group, and says what is to be done to deliver it. */
 	const keep = (
