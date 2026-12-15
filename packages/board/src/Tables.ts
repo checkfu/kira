@@ -2408,4 +2408,16 @@ ALTER TABLE bot_tasks ADD COLUMN catch_up INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE bot_tasks ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE bot_conversation_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'due';
 `,
+	// a review of a session's changes (CodeReviews.ts): what a project looks for; on the session that
+	// reviews, whose changes and how many findings it gave (null until it has); on a comment, the
+	// review that found it (null for a person's). review_saw is what its reviewer was given, as JSON
+	// (ReviewGiven): where from, so its findings are placed in that text, and which files were left out
+	`
+ALTER TABLE projects ADD COLUMN review_looks TEXT;
+ALTER TABLE code_sessions ADD COLUMN reviews TEXT;
+ALTER TABLE code_sessions ADD COLUMN review_found INTEGER;
+ALTER TABLE code_sessions ADD COLUMN review_saw TEXT;
+ALTER TABLE code_comments ADD COLUMN review TEXT;
+CREATE INDEX code_sessions_reviews ON code_sessions (reviews) WHERE reviews IS NOT NULL;
+`,
 ]

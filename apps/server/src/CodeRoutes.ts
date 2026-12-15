@@ -26,9 +26,10 @@ import { refusal } from "@kira/board/Refused"
 import type { makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault, recovering } from "./Recover.ts"
+import { reviewOffer, settleReview } from "./CodeReviewing.ts"
+import { changeIn, diffsOf } from "./HostChanges.ts"
 import { savedFiles } from "./SavedFiles.ts"
-import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
-import type { HostFile, HostRun } from "./HostWork.ts"
+import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import {
 	ASK_TOOL,
 	PLAN_TOOL,
@@ -39,6 +40,8 @@ import {
 } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import { holdsSecret } from "@kira/board/MachineWords"
+import { REVIEW_TOOL } from "@kira/board/CodeReviews"
+import type { ReviewOffer } from "@kira/board/CodeReviews"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 
 /**
@@ -61,6 +64,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
  *   POST /api/code/sessions/:id/asks/:ask  { allow, why? }: its owner's answer to one
  *   GET  /api/code/sessions/:id/work       what its runs changed in its workspace → SessionWork
+ *   GET  /api/code/sessions/:id/review     whether its changes can be reviewed now → ReviewOffer
  *   GET  /api/code/sessions/:id/work/file?path=…   one file's change over the session → FilePatch
  *
  * A session is its owner's alone: anyone else's is not found. Starting a
@@ -92,6 +96,8 @@ type Checkfu = Pick<
 	| "restoreTools"
 	| "limitTools"
 	| "turnCosts"
+	| "unanswered"
+	| "hasRoute"
 >
 
 // pictures only once its agent is running: a session's first words go with its start, as text
@@ -107,7 +113,7 @@ const WAITING_ROUTE =
 export const PICTURES_CANT_WAIT =
 	"A picture can't wait for its turn. Send it with Steer, or once the agent has finished."
 const SESSION_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|reviews|merge|interrupt|end|asks|work|browser)$/u
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|reviews|merge|interrupt|end|asks|work|review|browser)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
 /** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
@@ -154,13 +160,8 @@ const AnswerRequest = Schema.Struct({
 	note: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 })
 
-/** A file of a session's workspace as the host read it now: its text (null when gone), or too large to read. */
-type FileNow =
-	| { readonly _tag: "Read"; readonly file: HostFile | null }
-	| { readonly _tag: "Large" }
-
 /** An answer read from the host for one page: kept by no cache. */
-const unkept = (body: SessionWork | FilePatch) =>
+const unkept = (body: SessionWork | FilePatch | ReviewOffer) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
 
 type Answer = Effect.Effect<
@@ -339,11 +340,19 @@ export const makeCodeRoutes = (
 							// a call of the plan tool is answered as the feed sees it: the agent's turn goes on at
 							// once, and how far its plan is is kept for the session's row
 							Stream.tap((item) => {
-								if (
-									item._tag !== "Event" ||
-									item.event.type !== "agent.custom_tool_use" ||
-									item.event.tool !== PLAN_TOOL
-								) {
+								if (item._tag !== "Event" || item.event.type !== "agent.custom_tool_use") {
+									return Effect.void
+								}
+								// so is a review's answer: its findings are on the changes as it gives them
+								if (session.reviews !== null && item.event.tool === REVIEW_TOOL) {
+									return Effect.flatMap(Clock.currentTimeMillis, (at) =>
+										settleReview(board, checkfu, session, run, at),
+									).pipe(
+										Effect.flatMap((taken) => (taken ? told : Effect.void)),
+										recovering(`code: the findings of ${id} could not be taken yet`, undefined),
+									)
+								}
+								if (item.event.tool !== PLAN_TOOL) {
 									return Effect.void
 								}
 								const plan = planOf([item.event])
@@ -692,13 +701,6 @@ export const makeCodeRoutes = (
 			}
 			return runIn(session.life)
 		})
-	/** What each run of a session changed, oldest first: a run still going has saved nothing yet. */
-	const diffsOf = (run: string, runs: ReadonlyArray<HostRun>) =>
-		Effect.forEach(
-			runs.filter((each) => !runGoing(each)),
-			(each) => Effect.map(checkfu.runDiff(run, each.id), (diff) => ({ ...diff, run: each.id })),
-			{ concurrency: 4 },
-		)
 	/** What a hosted session saved: any member may read it, as they read its feed (SavedFiles.ts). */
 	const saved = savedFiles(checkfu)
 	const savedOf = (id: string, read: (run: string | null) => Answer): Answer =>
@@ -710,7 +712,7 @@ export const makeCodeRoutes = (
 	const work = (id: string): Answer =>
 		Effect.gen(function* () {
 			const run = yield* hostRunOf(id)
-			const diffs = run === null ? [] : yield* diffsOf(run, yield* checkfu.runs(run))
+			const diffs = run === null ? [] : yield* diffsOf(checkfu, run, yield* checkfu.runs(run))
 			return unkept(workOf(diffs))
 		})
 	/** One file's change over the whole session: its text before the session, and now. */
@@ -724,30 +726,14 @@ export const makeCodeRoutes = (
 			if (runs.some(runGoing)) {
 				return unkept({ _tag: "Failed", why: TURN_GOING })
 			}
-			const diffs = run === null ? [] : yield* diffsOf(run, runs)
-			if (!diffs.some((diff) => diff.files.some((file) => file.path === path))) {
+			const diffs = run === null ? [] : yield* diffsOf(checkfu, run, runs)
+			if (run === null || !diffs.some((diff) => diff.files.some((file) => file.path === path))) {
 				return yield* new Answered({
 					status: 404,
 					message: "Its session did not change that file.",
 				})
 			}
-			// a secret by its name is never read, and a removed file has no text now
-			const now: FileNow =
-				run === null || holdsSecret(path)
-					? { _tag: "Read", file: null }
-					: yield* checkfu.workspaceFile(run, path).pipe(
-							Effect.map((file): FileNow => ({ _tag: "Read", file: Option.getOrNull(file) })),
-							// past the size the host reads a file at: too large to show
-							Effect.catchIf(
-								(error) => error.status === 400,
-								(): Effect.Effect<FileNow> => Effect.succeed({ _tag: "Large" }),
-							),
-						)
-			return unkept(
-				now._tag === "Large"
-					? { _tag: "TooLarge" }
-					: fileChange(path, now.file, diffs.toReversed()),
-			)
+			return unkept(yield* changeIn(checkfu, run, path, diffs))
 		})
 	/**
 	 * Its owner's answer to one thing its turn waits on: yes, and the tool runs; no, and the agent
@@ -970,6 +956,11 @@ export const makeCodeRoutes = (
 		}
 		if (action === "work" && method === "GET") {
 			return work(id)
+		}
+		if (action === "review" && method === "GET") {
+			return Effect.flatMap(hostRunOf(id), (run) =>
+				Effect.map(reviewOffer(board, checkfu, id, run), unkept),
+			)
 		}
 		const [, projected] = CLOUD_ROUTE.exec(path) ?? []
 		if (projected !== undefined && method === "PUT") {

@@ -564,6 +564,10 @@ export const CodeSession = Schema.Struct({
 	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** What it stops to ask its person before; "never" from before it could ask. */
 	asks: CodeAsks.pipe(Schema.withDecodingDefaultKey(Effect.succeed("never" as const))),
+	/** The session whose changes it reviews, for one that is a review (CodeReviews.ts); null otherwise. */
+	reviews: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** How many findings a review gave; null until it has, and for one that is not a review. */
+	reviewFound: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -681,7 +685,7 @@ const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_
 		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
 	END END AS setupWaits`
 
-const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, base, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt`
+const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, base, place, asks, reviews, review_found AS reviewFound, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -1169,6 +1173,8 @@ export const makeCodeSessions = (
 			key: string,
 			/** The message that asked for it: the door's to say, having checked it; never a caller's word. */
 			askedIn: string | null = null,
+			/** The session whose changes it reviews: `review`'s to say, having checked it. */
+			reviews: string | null = null,
 		): CodeSession =>
 			existing(
 				records.once(key, () => {
@@ -1195,8 +1201,8 @@ export const makeCodeSessions = (
 					const asks = session.asks ?? "never"
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, reviews, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personOf(actor),
 						session.title,
@@ -1212,6 +1218,7 @@ export const makeCodeSessions = (
 						base === undefined ? null : writeBase(base),
 						session.planFirst === true ? 1 : 0,
 						session.askOnly === true ? 1 : 0,
+						reviews,
 						actor.at,
 						actor.at,
 					)
@@ -1228,6 +1235,7 @@ export const makeCodeSessions = (
 								: { issue: session.issue }),
 							...(asks === "never" ? {} : { asks }),
 							...(base === undefined ? {} : { base: writeBase(base) }),
+							...(reviews === null ? {} : { reviews }),
 						},
 						actor,
 						key,

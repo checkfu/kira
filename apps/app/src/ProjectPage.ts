@@ -55,6 +55,7 @@ import type { LinkShown } from "@kira/board/Links"
 import { ProjectMilestones } from "./ProjectMilestones.ts"
 import { ProjectPrompts } from "./ProjectPrompts.ts"
 import { ProjectBase } from "./ProjectBase.ts"
+import { ProjectReviewLooks } from "./ProjectReviewLooks.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
@@ -1000,6 +1001,10 @@ const projectView = (
 			}),
 			ProjectSetup(h, {
 				key: `setup:${project.id}`,
+				props: { project: project.id, archived: project.archived },
+			}),
+			ProjectReviewLooks(h, {
+				key: `review:${project.id}`,
 				props: { project: project.id, archived: project.archived },
 			}),
 			channelsView(h, channels),

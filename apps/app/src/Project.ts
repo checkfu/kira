@@ -29,6 +29,7 @@ export interface ProjectChange {
 	readonly review_tells?: "agent" | null
 	readonly review_bots?: string | null
 	readonly merge_method?: MergeMethod | null
+	readonly review_looks?: string | null
 }
 
 export const PROJECT_STATUSES: ReadonlyArray<ProjectStatus> = ProjectStatus.literals

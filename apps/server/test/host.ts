@@ -1,7 +1,9 @@
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import { CheckfuError } from "../src/Checkfu.ts"
-import type { HostTurn } from "../src/Checkfu.ts"
 import type { TurnCost } from "@kira/board/Costs"
+import type { HostTurn, StoredEvent } from "../src/Checkfu.ts"
+import type { HostRunDiff } from "../src/HostWork.ts"
 
 const gone = (run: string) => new CheckfuError({ status: 404, message: `no run ${run}` })
 
@@ -29,8 +31,15 @@ export const scriptedHost = () => {
 	const costs = new Map<string, ReadonlyArray<TurnCost>>()
 	/** each reading of a run's costs: from which turn on */
 	const costsRead: Array<{ readonly run: string; readonly from: number | null }> = []
+	/** what each turn of a run changed, the oldest first, and the files of its workspace now */
+	const turns = new Map<string, ReadonlyArray<HostRunDiff>>()
+	const files = new Map<string, Readonly<Record<string, string>>>()
+	/** the calls of Kira's own tools that nothing has answered, and each answer given */
+	const calls = new Map<string, ReadonlyArray<typeof StoredEvent.Type>>()
+	const answers: Array<{ readonly run: string; readonly call: string; readonly text: string }> = []
 	let deaf = false
 	let down = false
+	let old = false
 	return {
 		// what the server's pieces ask of the host
 		models: () => Effect.succeed(["first"]),
@@ -98,6 +107,56 @@ export const scriptedHost = () => {
 		/** What a run's turns cost from now on. */
 		costs: (run: string, turns: ReadonlyArray<TurnCost>) => void costs.set(run, turns),
 		costsRead,
+		/** What this release can do: everything, unless it is an old one. */
+		hasRoute: () => Effect.sync(() => !old),
+		/** A run's turns, each by its place: all over. */
+		runs: (run: string) =>
+			Effect.sync(() =>
+				(turns.get(run) ?? []).map((_, at) => ({ id: `turn_${at}`, status: "completed" })),
+			),
+		runDiff: (run: string, turn: string) =>
+			Effect.suspend(() => {
+				const diff = turns.get(run)?.[Number(turn.slice("turn_".length))]
+				return diff === undefined ? Effect.fail(gone(run)) : Effect.succeed(diff)
+			}),
+		workspaceFile: (run: string, path: string) =>
+			Effect.sync(() =>
+				Option.map(Option.fromUndefinedOr(files.get(run)?.[path]), (content) => ({
+					encoding: "utf8" as const,
+					content,
+				})),
+			),
+		unanswered: (run: string, tool: string) =>
+			Effect.sync(() => (calls.get(run) ?? []).filter(({ name }) => name === tool)),
+		answerQuestion: (run: string, call: string, text: string) =>
+			Effect.sync(() => {
+				calls.set(
+					run,
+					(calls.get(run) ?? []).filter(({ id }) => id !== call),
+				)
+				answers.push({ run, call, text })
+			}),
+		// what a story tells it, and reads of it
+		/** Its release has no call for what a run changed. */
+		isOld: () => {
+			old = true
+		},
+		/** What a run's turns changed, the oldest first, and its files as the last left them. */
+		changed: (
+			run: string,
+			diffs: ReadonlyArray<HostRunDiff>,
+			now: Readonly<Record<string, string>>,
+		) => {
+			turns.set(run, diffs)
+			files.set(run, now)
+		},
+		/** A run's agent calls one of Kira's own tools, and waits on its answer. */
+		calls: (run: string, id: string, name: string, input: unknown) =>
+			void calls.set(run, [
+				{ id, seq: 1, type: "agent.custom_tool_use", name, input },
+				...(calls.get(run) ?? []),
+			]),
+		answers,
 		/** How a run stands from now on, as its agent moved. */
 		moves: (run: string, turn: HostTurn) => {
 			const found = runs.get(run)
@@ -171,4 +230,8 @@ interface StartAsked {
 	readonly repo?: string | undefined
 	readonly environment?: string | undefined
 	readonly vaults?: ReadonlyArray<string> | undefined
+	readonly branch?: string | undefined
+	readonly project?: string | undefined
+	readonly bare?: true | undefined
+	readonly review?: true | undefined
 }
