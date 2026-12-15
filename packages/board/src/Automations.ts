@@ -1155,7 +1155,14 @@ const runsAs = (definition: string) =>
 			JOIN hosted_bots ON hosted_bots.bot = json_extract(step.value, '$.bot')
 				AND hosted_bots.agent IS NOT NULL AND hosted_bots.vault IS NOT NULL
 			WHERE json_extract(step.value, '$.kind') = 'agent'
-				AND json_extract(step.value, '$.bot') IS NOT json_extract(${definition}, '$.bot')), '')`
+				AND json_extract(step.value, '$.bot') IS NOT json_extract(${definition}, '$.bot')), '')
+		|| COALESCE((SELECT group_concat(link.id || ':' || link.state || ':' || link.owner || ':'
+				|| COALESCE(tool.policy, '-') || ':' || COALESCE(tool.archived, '-'), ',')
+			FROM json_each(${definition}, '$.steps') AS call
+			JOIN connections AS link ON link.id = json_extract(call.value, '$.connection')
+			LEFT JOIN connection_tools AS tool ON tool.connection = link.id
+				AND tool.name = json_extract(call.value, '$.tool')
+			WHERE json_extract(call.value, '$.kind') = 'tool'), '')`
 const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(
 	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)",
 )})`
