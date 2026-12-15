@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { CHECK_LASTS, CONNECTIONS_MOST, WORKSPACE } from "../src/Connections.ts"
+import { CHECK_LASTS, CONNECTIONS_MOST, TOOLS_MOST, WORKSPACE } from "../src/Connections.ts"
 import type { FoundTool } from "../src/Connections.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -204,7 +204,42 @@ describe("connections", () => {
 		assert.strictEqual(board.connections.get("c1")?.state, "disconnected")
 	})
 
-	it("an agent holds at most twenty, and only its own person gives it one", () => {
+	// the agent service takes twenty servers on an agent, and Kira's door is one of them: one more is refused
+	// whole, and the agent then holds none of its connections, while its cards say Working
+	it("holds a server and its tools only as many as the agent service takes", () => {
+		assert.strictEqual(CONNECTIONS_MOST, 19)
+		assert.strictEqual(TOOLS_MOST, 128)
+		const board = setUp()
+		const many = Array.from({ length: TOOLS_MOST + 1 }, (_, at) => ({
+			name: `tool_${at}`,
+			description: "A tool.",
+			readOnly: true,
+		}))
+		board.connections.start({ id: "c9", owner: AGENT, server: SERVER }, person(ADA, 10), "k9")
+		board.connections.checked("c9", { attempt: 1, ok: true, tools: many }, 11)
+		const was = board.connections.get("c9")?.foundDigest ?? ""
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.confirm(
+					"c9",
+					was,
+					many.map((tool) => tool.name),
+					person(ADA, 12),
+					"k-all",
+				),
+			),
+			"BadInput",
+		)
+		board.connections.confirm(
+			"c9",
+			was,
+			many.slice(0, TOOLS_MOST).map((tool) => tool.name),
+			person(ADA, 13),
+			"k-some",
+		)
+	})
+
+	it("an agent holds at most nineteen, and only its own person gives it one", () => {
 		const board = setUp()
 		assert.strictEqual(
 			refusedOf(() =>
