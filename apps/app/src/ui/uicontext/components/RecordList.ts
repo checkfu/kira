@@ -672,8 +672,9 @@ const styles = stylex.create({
 	w128: { width: { default: 128, [NARROW]: "auto" } },
 	chip: {
 		maxWidth: "100%",
-		// one chip height for the row's chips: a label's, a project's, a date's (24px at the usual row)
-		height: `calc(${density.control} - 4px)`,
+		// one chip height for the row's chips: a label's, a project's, a date's (24px at the usual row).
+		// On a phone it stays 24px, though a control there is a finger tall: it stands in a line of chips
+		height: { default: `calc(${density.control} - 4px)`, [NARROW]: 24 },
 		paddingInline: space.sm,
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
@@ -694,7 +695,9 @@ const styles = stylex.create({
 	// a short name over a column of glyphs, centred on them; it may reach a little past the glyph's width
 	headOverGlyph: { justifyContent: "center", overflow: "visible" },
 	// a chip that shows its border always, as wide as its own words
-	chipOwn: { borderColor: color.lineStrong, color: color.muted, fontSize: font.xs },
+	chipOwn: { borderColor: color.lineStrong, borderRadius: corner.pill, paddingInline: space.md, color: color.muted, fontSize: font.xs },
+	// around values that are chips themselves (labels): no edge or padding to cut theirs
+	chipBare: { borderWidth: 0, paddingInline: 0 },
 	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: 1, minWidth: 28 },
 	chipOpen: { borderColor: color.line, backgroundColor: color.panel },
 	chipLocked: { borderColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "transparent" } }, backgroundColor: "transparent" },
@@ -742,9 +745,8 @@ const styles = stylex.create({
 	rowBodyOneLine: { flexWrap: "nowrap" },
 	// a row of two lines on a phone keeps its marks on the first, beside the title
 	rowTwoLines: { alignItems: { default: "center", [NARROW]: "flex-start" } },
-	// the second line is a quiet line of text close under the title: its chips keep their own
-	// height for a finger and overflow the line, so the two lines read as one row
-	lineTwo: { order: { default: 0, [NARROW]: 1 }, height: { default: null, [NARROW]: 20 }, alignItems: { default: null, [NARROW]: "center" } },
+	// the second line is close under the title and as tall as its chips, so no line of chips meets another
+	lineTwo: { order: { default: 0, [NARROW]: 1 }, height: { default: null, [NARROW]: 26 }, alignItems: { default: null, [NARROW]: "center" } },
 	lineBreak: { display: { default: "none", [NARROW]: "block" }, order: 1, flexBasis: "100%", height: 0 },
 	// The second line ends where the first does, so a row has one right edge: what the line holds
 	// first (the pills), then this, which takes the room between, then the trailing dates and last
@@ -2002,6 +2004,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									trailing && styles.chip,
 									// a value that is already a chip (labels) keeps its own outline, not a second one around it
 									trailing && column.own === true && !isEmpty(value) && property.kind !== "multiSelect" && styles.chipOwn,
+									trailing && property.kind === "multiSelect" && !editing && styles.chipBare,
 									trailing && editing && styles.chipOpen,
 									trailing && locked !== undefined && styles.chipLocked,
 									!trailing && locked === undefined && styles.cellEditable,
