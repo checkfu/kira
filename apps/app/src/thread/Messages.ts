@@ -2,6 +2,7 @@ import type { File as StoredFile } from "@kira/board/Files"
 import type { Message as Stored } from "@kira/board/Messages"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { Showing } from "./Finding.ts"
 
 /** A message as the Thread read gives it: whether its words are from outside, and its files, come with it. */
 export type Message = Stored & {
@@ -66,6 +67,10 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	/** a doc's comment thread settled, or opened again */
 	ClickedResolve: { id: Schema.String, resolved: Schema.Boolean },
 	ToggledResolved: {},
+	/** which threads to show: those open, those settled, or all */
+	PickedShowing: { showing: Showing },
+	/** typed in the search over them */
+	TypedSought: { words: Schema.String },
 	CanceledSpot: {},
 	ClickedQuote: { id: Schema.String },
 	PressedLine: { line: Schema.String, action: Schema.String },

@@ -202,6 +202,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		const quoteOutside = type === "doc" && shownOutside("doc", id, "body")
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		const all = board.messages.thread(type, id)
+		const drawn = type === "doc" && board.docs.get(id)?.kind !== "doc"
 		return {
 			thread: all.slice(-THREAD_SHOWN).map((message) => {
 				const person = names.get(message.author) ?? message.author
@@ -218,7 +219,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 						: {}),
 					...(message.spot === null
 						? {}
-						: { quote: message.spot.quote, ...(quoteOutside ? { quoteOutside: true } : {}) }),
+						: {
+								quote: message.spot.quote,
+								...(quoteOutside ? { quoteOutside: true } : {}),
+								// on a design or a whiteboard, what it is pinned to: a layer or shape, or a point
+								...(drawn && message.spot.item !== undefined ? { layer: message.spot.item } : {}),
+								...(message.spot.place === undefined ? {} : { pin: message.spot.place }),
+							}),
 					...(message.resolved ? { resolved: true } : {}),
 				}
 			}),

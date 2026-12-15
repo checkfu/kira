@@ -6,6 +6,7 @@ import { keptAs } from "./Drafts.ts"
 import { HomeType, Spot } from "@kira/board/Messages"
 import { ThreadMessage } from "./thread/Messages.ts"
 import { CLOSED, pictureViewer, picturesOf, viewingField } from "./thread/PictureViewer.ts"
+import { SHOWINGS, Showing, threadsShown } from "./thread/Finding.ts"
 import { messageView, namedIn } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -42,6 +43,8 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { ago, dayHeading, sameDay } from "./Dates.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import type { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -174,6 +177,7 @@ const styles = stylex.create({
 		flexShrink: 0,
 		paddingBlockStart: 8,
 	},
+	finding: { display: "flex", flexDirection: "column", gap: 8 },
 	headRow: { display: "flex", alignItems: "baseline" },
 	/** a record's whole stream, set apart from what is above it */
 	stream: {
@@ -525,6 +529,8 @@ export const ThreadPanel = Html.component({
 		changed: Schema.optional(Schema.Array(Schema.String)),
 		/** in a doc: the open comments in the order their places come in the text */
 		order: Schema.optional(Schema.Array(Schema.String)),
+		/** in a design: a search over the comments, and which of them show: open, settled or all */
+		finds: Schema.optional(Schema.Boolean),
 		/** in a doc: the comment whose words are shown in the text now */
 		open: Schema.optional(Schema.NullOr(Schema.String)),
 		/**
@@ -579,8 +585,10 @@ export const ThreadPanel = Html.component({
 		retracting: Schema.NullOr(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
-		/** in a doc: settled threads are shown too */
-		resolvedShown: Schema.Boolean,
+		/** in a doc: the threads shown, those open alone until asked for */
+		showing: Showing.pipe(Schema.withDecodingDefaultKey(Effect.succeed("open" as const))),
+		/** with `finds`: the words looked for in them */
+		sought: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		/** how many messages the reader has sent here this visit: each one, the view follows */
 		sends: Schema.Int,
 		/** how many times a press in the message list gave the caret back to the box */
@@ -614,7 +622,8 @@ export const ThreadPanel = Html.component({
 		held: [],
 		picking: null,
 		retracting: null,
-		resolvedShown: false,
+		showing: "open" as const,
+		sought: "",
 		sends: 0,
 		refocused: 0,
 		viewing: CLOSED,
@@ -732,7 +741,10 @@ export const ThreadPanel = Html.component({
 						to: resolved,
 					}).pipe(edited),
 				),
-			ToggledResolved: () => $.evolve({ resolvedShown: (shown) => !shown }),
+			ToggledResolved: () =>
+				$.evolve({ showing: (showing) => (showing === "open" ? "all" : "open") }),
+			PickedShowing: ({ showing }) => $.evolve({ showing }),
+			TypedSought: ({ words }) => $.evolve({ sought: words }),
 			CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
 			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
 			PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
@@ -882,8 +894,7 @@ export const ThreadPanel = Html.component({
 		const order = h.props.order ?? []
 		// in a doc the threads read down the page as the text does; the rest keep their time
 		const placed = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
-		const top = firsts
-			.filter((m) => !m.resolved || model.resolvedShown)
+		const top = threadsShown(messages, model.showing, h.props.finds === true ? model.sought : "")
 			.map((m, at) => ({ m, at }))
 			.toSorted((a, b) => placed(a.m.id) - placed(b.m.id) || a.at - b.at)
 			.map(({ m }) => m)
@@ -1022,6 +1033,31 @@ export const ThreadPanel = Html.component({
 								: undefined,
 			})
 		}
+		// in a design, whose comments are many and all over it: those that say something, open or settled
+		const finding =
+			h.props.finds === true &&
+			firsts.length > 0 &&
+			h.div.attrs(sx(styles.finding)).children(
+				Input(h)
+					.attrs({
+						type: "search",
+						"aria-label": "Search comments",
+						placeholder: "Search comments…",
+					})
+					.value(model.sought)
+					.on("input", ({ value }) => ThreadMessage.TypedSought({ words: value })),
+				SegmentedControl(h, {
+					label: "Comments shown",
+					size: "sm",
+					fullWidth: true,
+					value: model.showing,
+					options: SHOWINGS,
+					onChange: (value) =>
+						ThreadMessage.PickedShowing({
+							showing: SHOWINGS.find((each) => each.value === value)?.value ?? "open",
+						}),
+				}),
+			)
 		const stream = [
 			...byTime(
 				top.map((first) => ({
@@ -1082,11 +1118,16 @@ export const ThreadPanel = Html.component({
 					],
 				})),
 			),
+			h.props.finds === true &&
+				top.length === 0 &&
+				firsts.length > 0 &&
+				h.p.attrs(sx(styles.nobody)).children("No comments like that."),
 			settled > 0 &&
+				h.props.finds !== true &&
 				h.div.children(
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", ThreadMessage.ToggledResolved())
-						.children(model.resolvedShown ? "Hide resolved" : `Show resolved (${settled})`),
+						.children(model.showing !== "open" ? "Hide resolved" : `Show resolved (${settled})`),
 				),
 		]
 		const dock = [
@@ -1325,7 +1366,7 @@ export const ThreadPanel = Html.component({
 							"aria-label": label,
 							...sx(styles.thread, h.props.lines !== undefined && styles.stream),
 						})
-						.children(heading, ...stream, ...dock, viewer)
+						.children(heading, finding, ...stream, ...dock, viewer)
 	},
 })
 

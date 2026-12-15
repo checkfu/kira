@@ -367,6 +367,7 @@ describe("a design file's page", () => {
 			for (const [name, keys, shown] of [
 				["Move", "V", "V"],
 				["Pan", "H", "H"],
+				["Comment", "C", "C"],
 				["Add frame", "F A", "F or A"],
 				["Add rectangle", "R", "R"],
 				["Add ellipse", "O", "O"],
@@ -3311,6 +3312,57 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Comments" })).toExist()
 			yield* page.expect(Locator.text("Make the title bigger")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("pins a comment to the layer clicked with the comment tool, or to a point of the page", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const tool = toolInBar("Comment")
+			const box = HtmlLocator.role("group", { name: "New comment" })
+			const field = HtmlLocator.role("combobox", { name: "Write a comment" })
+			const send = HtmlLocator.role("button", { name: "Send" }).pipe(Locator.inside(box))
+			yield* page.click(tool)
+			yield* page.expect(tool).toHaveAttribute("aria-pressed", "true")
+			// what was said already shows beside the canvas
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Comments" })).toExist()
+			yield* page.expect(box).toBeAbsent()
+			yield* page.mounted(Track, { _tag: "CommentedAt", x: 30, y: 20, layer: "title" })
+			yield* page.expect(box).toExist()
+			yield* page.type(field, "Make it bigger")
+			yield* page.click(send)
+			// the tool stays in hand for the next: on no layer, it is about the point
+			yield* page.expect(box).toBeAbsent()
+			yield* page.expect(tool).toHaveAttribute("aria-pressed", "true")
+			yield* page.mounted(Track, { _tag: "CommentedAt", x: 400, y: 300, layer: null })
+			yield* page.type(field, "Room for a footer here")
+			yield* page.click(send)
+			const pin = HtmlLocator.role("button", { name: /^Open comment at a point on/ })
+			yield* page.expect(pin).toExist()
+			// Escape lets the tool go, and shift+C the pins
+			const press = { mod: false, alt: false }
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				key: "Escape",
+				code: "Escape",
+				shift: false,
+				...press,
+			})
+			yield* page.expect(tool).toHaveAttribute("aria-pressed", "false")
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				key: "C",
+				code: "KeyC",
+				shift: true,
+				...press,
+			})
+			yield* page.expect(pin).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [first, second] = board.messages.thread("doc", "f").map((each) => each.spot)
+		assert.strictEqual(first?.item, "title")
+		assert.isDefined(first?.place)
+		assert.isUndefined(second?.item)
+		assert.strictEqual(second?.place?.page, FIRST_PAGE)
 	})
 
 	it("brings a pin that is out of sight to the middle of the stage, and leaves one in sight alone", () => {

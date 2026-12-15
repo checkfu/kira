@@ -37,7 +37,7 @@ export const styles = stylex.create({
 	// nothing held them
 	both: { display: "contents" },
 	// the area that menu opens over on the canvas: the stage fills it
-	around: { display: "flex", flex: 1, minWidth: 0, minHeight: 0 },
+	around: { position: "relative", display: "flex", flex: 1, minWidth: 0, minHeight: 0 },
 	hint: {
 		position: "absolute",
 		// clear of the zoom: beside it while there is room, on a phone above it
@@ -74,6 +74,18 @@ export const styles = stylex.create({
 	},
 	// what the empty page offers is pressed as ever
 	emptyAction: { pointerEvents: "auto" },
+	// a new comment's box, beside the place it is about, and the dot that marks the place
+	commentBox: { position: "absolute", zIndex: 3 },
+	commentDot: {
+		position: "absolute",
+		zIndex: 3,
+		width: 12,
+		height: 12,
+		transform: "translate(-50%, -50%)",
+		borderRadius: "6px 6px 6px 1px",
+		backgroundColor: color.accent,
+		pointerEvents: "none",
+	},
 	// the canvas kit's zoom, in the stage's corner
 	zoom: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
 })
