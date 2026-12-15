@@ -317,6 +317,7 @@ const ROWS = {
 	GoBack: { none: "goes back on an issue or a project" },
 	GoBackPlan: { none: "goes back on an issue or a project" },
 	UndoLast: { none: "the caller's own last change" },
+	WorkspaceSizeGet: { none: "how large the database is" },
 	BackupTake: { ask: (api, as) => api.BackupTake(undefined, as), bobSees: true },
 	BackupRestore: { none: "fills an empty workspace" },
 	SessionUndoPlan: { none: "a bot's lines" },

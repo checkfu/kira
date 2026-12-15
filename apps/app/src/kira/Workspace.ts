@@ -133,6 +133,14 @@ export class DownloadBackup extends Command.Service<DownloadBackup>()("kira/Down
 	)
 }
 
+/** How much the workspace's database holds. */
+export class WorkspaceSizeOf extends UiRpc.QueryService<WorkspaceSizeOf>()("kira/WorkspaceSize", {
+	group: Api,
+	client: KiraClient,
+	tag: "WorkspaceSizeGet",
+	staleTime: "1 minute",
+}) {}
+
 export class People extends UiRpc.QueryService<People>()("kira/People", {
 	group: Api,
 	client: KiraClient,
@@ -236,6 +244,7 @@ export class SetBot extends UiRpc.CommandService<SetBot>()("kira/SetBot", {
 export const WorkspaceData = together(
 	// read again by a refresh
 	refreshed(People),
+	refreshed(WorkspaceSizeOf),
 	refreshed(Bots),
 	refreshed(BotNames),
 	refreshed(Contacts),
