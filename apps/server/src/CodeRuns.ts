@@ -522,4 +522,8 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			`run:${attempt}:${board.history("code_session", session.id).length}:failed`,
 		)
 		return true
-	}).pipe(recovering("Code: starting a run failed", false))
+	}).pipe(
+		recovering("code: starting a run failed", false),
+		Effect.annotateLogs({ session: session.id }),
+		Effect.withSpan("CodeRuns.startRun", { attributes: { "kira.session": session.id } }),
+	)

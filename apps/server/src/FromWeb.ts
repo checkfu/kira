@@ -48,8 +48,8 @@ const WRONG_KIND: Readonly<Record<Wanted, NotBrought>> = {
 }
 
 /** A file's bytes and headers from its address, redirects followed here so each is checked. */
-export const bytesAt = (address: string) =>
-	Effect.gen(function* () {
+export const bytesAt = Effect.fn("FromWeb.bytesAt")(
+	function* (address: string) {
 		const http = yield* HttpClient.HttpClient
 		let url = webAddress(address)
 		for (let sent = 0; sent <= REDIRECTS; sent += 1) {
@@ -84,17 +84,17 @@ export const bytesAt = (address: string) =>
 			return { bytes, url, headers: response.headers }
 		}
 		return yield* new NotBrought({ why: "the site sends on too many times" })
-	}).pipe(
-		Effect.provide(FetchHttpClient.layer),
-		// a redirect comes back as its own answer, to be checked before it is followed
-		Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-		Effect.timeoutOrElse({
-			duration: READ_WITHIN,
-			orElse: () => Effect.fail(new NotBrought({ why: "the site didn't answer in time" })),
-		}),
-		// an error's own text is the site's: what is said of it is fixed words
-		Effect.mapError((error) => (error._tag === "NotBrought" ? error : UNREAD)),
-	)
+	},
+	Effect.provide(FetchHttpClient.layer),
+	// a redirect comes back as its own answer, to be checked before it is followed
+	Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+	Effect.timeoutOrElse({
+		duration: READ_WITHIN,
+		orElse: () => Effect.fail(new NotBrought({ why: "the site didn't answer in time" })),
+	}),
+	// an error's own text is the site's: what is said of it is fixed words
+	Effect.mapError((error) => (error._tag === "NotBrought" ? error : UNREAD)),
+)
 
 const hexOf = (bytes: ArrayBuffer): string =>
 	[...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
