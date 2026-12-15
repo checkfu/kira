@@ -1,30 +1,37 @@
 import { Cells } from "@kira/board/DataTables"
 import { Api } from "@kira/board/Api"
 import { PeopleMatches } from "@kira/board/Imports"
+import type { Import } from "@kira/board/Imports"
 import { Id } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { AsyncResult } from "effect/reactivity"
 import { Command, UiRpc } from "effect/ui"
 import { makeUpload, uploadRefused } from "./Messages.ts"
 import { KiraClient, withClient, Failure, Settled, together, held, refreshed } from "./Client.ts"
 import { RowsOf } from "./Tables.ts"
 
-/** Every import, newest first. People only. */
+/** How often a page showing the imports reads them again while one can still move. */
+const WATCH = "3 seconds"
+
+/** Whether an import can still move: started, and not yet ended. */
+export const isOpenImport = (each: Import) => each.state === "uploaded" || each.state === "running"
+
+/**
+ * Every import, newest first. People only. A running import's progress moves no pulse, so they are
+ * read again while one runs; by the last list that was read, so one read that failed does not end it.
+ */
 export class ImportsOf extends UiRpc.QueryService<ImportsOf>()("kira/Imports", {
 	group: Api,
 	client: KiraClient,
 	tag: "ImportList",
 	staleTime: "0 seconds",
+	refetchInterval: (result) =>
+		Option.exists(AsyncResult.value(result), (imports) => imports.some(isOpenImport))
+			? WATCH
+			: undefined,
 }) {}
-
-/** Reads the imports again: a running import's progress moves no pulse. */
-export class RefreshImports extends Command.Service<RefreshImports>()("kira/RefreshImports", {
-	args: {},
-	success: Schema.Void,
-}) {
-	static readonly layer = this.toLayer(Effect.succeed(() => ImportsOf.invalidate()))
-}
 
 /**
  * Starts an import from the tracker with the person's key. The key goes in
@@ -229,7 +236,6 @@ export const ImportsData = together(
 	// read again by a refresh
 	refreshed(ImportsOf),
 	// the rest: commands
-	held(RefreshImports),
 	held(StartRowsImport),
 	held(UndoRowsImport),
 	held(StartImport),

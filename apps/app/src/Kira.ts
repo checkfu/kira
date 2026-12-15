@@ -209,7 +209,7 @@ export {
 } from "./kira/Undo.ts"
 export {
 	ImportsOf,
-	RefreshImports,
+	isOpenImport,
 	StartImport,
 	StartExportImport,
 	StartRowsImport,
