@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import type { Actor } from "./Values.ts"
 
 // Words from outside stay marked when they are copied into a new record. A record filed whole by an
 // untrusted writer is marked on its "created" line; one whose copied words are only partly from
@@ -112,3 +113,26 @@ export const wordsFromOutside = <Field extends string>(
 		? ["created", ...marked.flatMap((each) => (each.whole ? [] : [each.field]))]
 		: marked.map((each) => each.field)
 }
+
+/** The attribute a design's copied HTML carries: the design it was copied from. */
+const COPIED_FROM = "data-copied-from"
+
+/** A design's HTML for the clipboard, saying which design it is from. */
+export const copiedHtml = (html: string, design: string): string =>
+	html.replace(/^<[a-z]+/u, (tag) => `${tag} ${COPIED_FROM}="${design}"`)
+
+const COPIED = new RegExp(`${COPIED_FROM}="([\\w-]{1,200})"`, "gu")
+/** The designs some pasted HTML says it was copied from. */
+export const copiedFromIn = (html: string): ReadonlyArray<string> =>
+	[...html.matchAll(COPIED)].flatMap((found) => found[1] ?? [])
+
+/**
+ * Who pastes what was copied from these designs or whiteboards: marked outside where what is drawn
+ * on one of them is. Only a label on what is drawn: the paste is made all the same. An agent's
+ * session is marked by what it reads, so this is for people.
+ */
+export const pasting = (sql: Sql, from: ReadonlyArray<string>, actor: Actor): Actor =>
+	actor.kind === "person" &&
+	[...new Set(from)].some((doc) => wordsFromOutside(sql, "doc", doc, ["canvas"]).length > 0)
+		? { ...actor, outside: true }
+		: actor

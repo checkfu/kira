@@ -19,21 +19,21 @@ const dot: Shape = {
 const shapes: ReadonlyArray<Shape> = [box, dot]
 
 describe("a whiteboard's copy", () => {
-	it("goes out as what another board reads back: the same shapes, and a picture for other apps", () => {
-		const out = forClipboard(shapes, ["a"])
+	it("goes out as what another board reads back: the same shapes, the board they are from, and a picture for other apps", () => {
+		const out = forClipboard(shapes, ["a"], "w1")
 		assert.isNotNull(out)
 		const read = readPaste({ html: out?.html ?? "", text: "" })
-		assert.deepStrictEqual(read, { _tag: "Layers", shapes: [box] })
+		assert.deepStrictEqual(read, { _tag: "Layers", shapes: [{ ...box, copiedFrom: "w1" }] })
 		// the text alone carries them too, where a clipboard takes no HTML
 		assert.deepStrictEqual(readPaste({ html: "", text: out?.json ?? "" }), {
 			_tag: "Layers",
-			shapes: [box],
+			shapes: [{ ...box, copiedFrom: "w1" }],
 		})
 		assert.match(out?.html ?? "", /<svg/u)
 	})
 
 	it("has nothing to put out when nothing is picked", () => {
-		assert.isNull(forClipboard(shapes, []))
+		assert.isNull(forClipboard(shapes, [], "w1"))
 	})
 
 	// SEEN in a browser: a duplicate, and a paste of the board's own copy, landed exactly on the
