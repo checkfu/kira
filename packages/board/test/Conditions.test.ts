@@ -4,6 +4,7 @@ import {
 	Condition,
 	holdsCondition,
 	OPERATORS,
+	fits,
 	OPERATORS_FOR,
 	OPERATOR_WORDS,
 	operatorOf,
@@ -159,9 +160,10 @@ describe("the operators on offer", () => {
 	})
 
 	it("fit what a column keeps: no more or less than on text, no contains on a number, a list has or has not", () => {
-		assert.isFalse(OPERATORS_FOR.text.includes("gt"))
-		assert.isFalse(OPERATORS_FOR.number.includes("contains"))
-		assert.isFalse(OPERATORS_FOR.flag.includes("isEmpty"))
+		assert.isFalse(fits("text", "gt"))
+		assert.isFalse(fits("number", "contains"))
+		assert.isFalse(fits("flag", "isEmpty"))
+		assert.isTrue(fits("list", "has"))
 		assert.deepStrictEqual(OPERATORS_FOR.list, ["has", "hasNot", "isEmpty", "isNotEmpty"])
 		for (const operators of Object.values(OPERATORS_FOR)) {
 			for (const operator of operators) {
