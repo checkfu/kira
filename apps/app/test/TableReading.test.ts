@@ -69,6 +69,24 @@ const rows = (root: TestHost.TestElement) =>
 	)
 
 describe("a table of more rows than one page", () => {
+	// SEEN: 260 rows said "200 rows" at the foot of the grid, over Show more rows
+	it("says how many rows there are, not how many were read, until it has them all", async () => {
+		const { layer } = long()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("200 of 450 rows")).toExist()
+			const more = HtmlLocator.role("button", { name: "Show more rows" })
+			yield* page.click(more)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("400 of 450 rows")).toExist()
+			yield* page.click(more)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("450 rows")).toExist()
+			yield* page.expect(Locator.text("of 450", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}, 30_000)
+
 	it("a filter finds the match on the last page, and counts every row", async () => {
 		const { board, layer } = long()
 		const filter = { id: "f", field: "state", op: "is" as const, value: "Overdue" }
