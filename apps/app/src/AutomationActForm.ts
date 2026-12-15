@@ -59,17 +59,23 @@ const kindOf = (name: string, ast: SchemaAST.AST): ActFieldKind => {
 	}
 }
 
-/** The fields of a command's input, in the order its schema lists them; none for a command that isn't one. */
+/**
+ * The fields of a command's input: those it needs first, then those that may be left out, each in
+ * the order its schema lists them; none for a command that isn't one. SEEN: a message's "Body", the
+ * one thing it needs, under six optional fields.
+ */
 export const actFieldsOf = (command: string): ReadonlyArray<ActField> => {
 	const named = actOf(command)
 	const ast = named === undefined ? undefined : Acts[named].input.ast
-	return ast !== undefined && SchemaAST.isObjects(ast)
-		? ast.propertySignatures.map((field) => ({
-				name: String(field.name),
-				optional: SchemaAST.isOptional(field.type),
-				kind: kindOf(String(field.name), field.type),
-			}))
-		: []
+	const fields =
+		ast !== undefined && SchemaAST.isObjects(ast)
+			? ast.propertySignatures.map((field) => ({
+					name: String(field.name),
+					optional: SchemaAST.isOptional(field.type),
+					kind: kindOf(String(field.name), field.type),
+				}))
+			: []
+	return [...fields.filter((field) => !field.optional), ...fields.filter((field) => field.optional)]
 }
 
 /** The record an app's actions change, whose fields say how a value of theirs reads. */

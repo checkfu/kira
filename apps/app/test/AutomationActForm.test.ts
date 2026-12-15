@@ -34,6 +34,18 @@ describe("a step that does something in Kira, as a form", () => {
 		assert.deepStrictEqual(actFieldsOf("Undo"), [])
 	})
 
+	it("asks first for what a command needs", () => {
+		assert.strictEqual(actFieldsOf("MessagePost")[0]?.name, "body")
+		for (const { command } of CATALOG) {
+			const optional = actFieldsOf(command).map((each) => each.optional)
+			assert.deepStrictEqual(
+				optional,
+				optional.toSorted((a, b) => Number(a) - Number(b)),
+				command,
+			)
+		}
+	})
+
 	it("says each choice as the record's own page does", () => {
 		const said = (command: string, name: string) => {
 			const { kind } = field(command, name)
