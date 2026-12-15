@@ -67,11 +67,13 @@ export const filteredWhy = (run: CheckfuRun): string | undefined => {
  * What is said of a step the host stopped for a limit on spending that is not its run's budget,
  * where its own words say only that the agent did not finish.
  */
-const LIMIT_WORDS: Readonly<Record<string, string>> = {
-	budget_reached: "The agent service stopped it at a spending limit of its own.",
-	budget_unavailable:
+const LIMIT_WORDS = new Map([
+	["budget_reached", "The agent service stopped it at a spending limit of its own."],
+	[
+		"budget_unavailable",
 		"The agent service stopped it: a request had no price, so its spending limit can't be checked.",
-}
+	],
+])
 
 /** Whether the host stopped a run at a limit on spending: the step it failed at says so. */
 const stoppedAtLimit = (run: CheckfuRun): boolean =>
@@ -80,7 +82,8 @@ const stoppedAtLimit = (run: CheckfuRun): boolean =>
 /** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
 export const whyOf = (run: CheckfuRun): string | undefined => {
 	const step = run.steps.findLast((each) => each.error !== undefined)
-	const said = LIMIT_WORDS[step?.error?.type ?? ""] ?? run.error?.message ?? step?.error?.message
+	const said =
+		LIMIT_WORDS.get(step?.error?.type ?? "") ?? run.error?.message ?? step?.error?.message
 	// the step is named when the host's words don't: which one failed is the first thing to know
 	const named = step?.node.replace(/__ask$/u, "")
 	return said === undefined || named === undefined || said.includes(named)

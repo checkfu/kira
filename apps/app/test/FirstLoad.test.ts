@@ -45,9 +45,7 @@ describe("the first load", () => {
 		const asked = [...from.keys()].flatMap(lazies)
 		assert.isAbove(asked.length, 30, "the lazy pages are found")
 		assert.deepStrictEqual(
-			asked
-				.filter((file) => from.has(file))
-				.map((file) => `${file} is imported by ${from.get(file)}`),
+			asked.flatMap((file) => (from.has(file) ? [`${file} is imported by ${from.get(file)}`] : [])),
 			[],
 		)
 	})
