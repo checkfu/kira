@@ -332,6 +332,16 @@ export type CatalogEntryRead = typeof CatalogEntryRead.Type
 const Created = Schema.Struct({ id: Schema.String })
 /** A webhook as the host makes it: its id, and the secret it signs with, shown the once. */
 const Webhook = Schema.Struct({ id: Schema.String, signing_secret: Schema.String })
+/** The conversations a channel has received messages in: when each last had one. */
+const ChannelConversations = Schema.Struct({
+	data: Schema.Array(
+		Schema.Struct({
+			kind: Schema.String,
+			session_id: Schema.String,
+			last_activity_at: Schema.String,
+		}),
+	),
+})
 /** A bound incoming channel: its id, and the path (and address) its app calls. */
 const BoundChannel = Schema.Struct({
 	id: Schema.String,
@@ -2439,6 +2449,15 @@ export const makeCheckfu = (
 				)
 			})
 
+		/** When a channel's conversations last had a message: what is shown of what came in by it. */
+		const channelConversations = (channel: string) =>
+			json(
+				ChannelConversations,
+				HttpClientRequest.get(
+					`/v1/inbound_channels/${encodeURIComponent(channel)}/conversations`,
+				).pipe(HttpClientRequest.setUrlParams({ limit: "20" })),
+			).pipe(Effect.map(({ data }) => data))
+
 		/** Ends a bound channel: no message in it starts the agent again. One already gone is done. */
 		const revokeChannel = (channel: string) =>
 			send(HttpClientRequest.delete(`/v1/inbound_channels/${encodeURIComponent(channel)}`)).pipe(
@@ -2765,6 +2784,7 @@ export const makeCheckfu = (
 			removeKey,
 			bindChannel,
 			revokeChannel,
+			channelConversations,
 			updateBot,
 			startChat,
 			twin,

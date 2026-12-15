@@ -35,7 +35,7 @@ export const CHAT_APP_API = "https://slack.com/api/"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"addKey" | "removeKey" | "bindChannel" | "revokeChannel"
+	"addKey" | "removeKey" | "bindChannel" | "revokeChannel" | "channelConversations"
 >
 
 const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/u))
@@ -84,6 +84,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				link === undefined
 					? null
 					: { type: link.type, space: link.space, path: link.path, at: link.createdAt },
+			conversations: [] as ReadonlyArray<{ readonly at: string }>,
 			groups: false,
 		}
 	}
@@ -119,7 +120,17 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 	const read = (bot: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
-			return shown(linkOf(bot, actor.by))
+			const state = linkOf(bot, actor.by)
+			const link = board.chatChannels.of(bot, actor.by)
+			// when messages last came in by the app: not read where the service can't say
+			const said =
+				link === undefined || checkfu === undefined
+					? []
+					: yield* checkfu.channelConversations(link.id).pipe(
+							Effect.map((all) => all.map((each) => ({ at: each.last_activity_at }))),
+							Effect.orElseSucceed(() => []),
+						)
+			return shown({ ...state, conversations: said })
 		})
 
 	const give = (bot: string): Answer =>

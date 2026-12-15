@@ -21,9 +21,10 @@ import { StageMessage, world } from "./world.ts"
 const TOKEN = "xoxb-9f3a71-token-never-shown"
 const SIGNING = "sign-5c11-secret-never-shown"
 const BOT = `agent_${"a".repeat(32)}`
-const none: LinkState = { link: null, groups: false }
+const none: LinkState = { link: null, conversations: [], groups: false }
 const linked: LinkState = {
 	link: { type: "slack", space: "D0BEN", path: "/v1/incoming/inc_1", at: 1 },
+	conversations: [{ at: "2026-12-15T09:00:00.000Z" }],
 	groups: false,
 }
 const button = (name: string) => HtmlLocator.role("button", { name })
@@ -77,10 +78,13 @@ const server = (answers: { state: LinkState; error?: string | null }) => {
 
 describe("a member's chat app linked to a bot", () => {
 	it("says what linking does and that a group is out, or which conversation is linked, never a secret", () => {
-		assert.include(linkWords(none, "Max"), "A group conversation in the app can't be linked.")
+		assert.include(linkWords(none, "Max"), "a group conversation in it can't be linked")
 		assert.include(linkWords(none, "Max"), "your own sign-ins")
 		assert.include(linkWords(linked, "Max"), "D0BEN")
 		assert.include(linkWords(linked, "Max"), "never shown again")
+		assert.include(linkWords(linked, "Max"), "Last message from the app: ")
+		assert.notInclude(linkWords(none, "Max"), "Last message")
+		assert.include(linkWords(none, "Max"), "made once by someone on your team")
 	})
 
 	it("is linked with the bot's id and the member's own conversation, and keeps neither secret on the page", async () => {

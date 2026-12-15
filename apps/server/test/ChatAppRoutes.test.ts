@@ -82,6 +82,18 @@ const setUp = () =>
 									path: `/v1/incoming/inc_${String(sent.length).padStart(24, "0")}`,
 								})
 					}
+					if (request.method === "GET" && path.endsWith("/conversations")) {
+						return answer(200, {
+							data: [
+								{
+									kind: "direct",
+									session_id: "sess_1",
+									last_activity_at: "2026-12-15T09:00:00.000Z",
+								},
+							],
+							next_page: null,
+						})
+					}
 					if (request.method === "DELETE" && path.startsWith("/v1/inbound_channels/")) {
 						return answer(200, { id: path.split("/").at(-1), type: "inbound_channel_deleted" })
 					}
@@ -139,6 +151,7 @@ describe("a member's chat app linked to a bot", () => {
 				const { board, sent, call } = yield* setUp()
 				assert.deepStrictEqual(JSON.parse((yield* call(BEN, "GET")).said), {
 					link: null,
+					conversations: [],
 					groups: false,
 				})
 				const made = yield* call(BEN, "POST", link)
@@ -155,10 +168,14 @@ describe("a member's chat app linked to a bot", () => {
 				// nothing went to the owner's vault
 				assert.isUndefined(sent.find((each) => each.line.includes("vlt_ada")))
 				assert.strictEqual(board.chatChannels.of(MAX, BEN)?.space, "D0BEN")
+				// what came in by the app is read from the service: when, never what
+				const seen = JSON.parse((yield* call(BEN, "GET")).said)
+				assert.deepStrictEqual(seen.conversations, [{ at: "2026-12-15T09:00:00.000Z" }])
 				// theirs alone: Ada has none of Ben's
 				assert.isUndefined(board.chatChannels.of(MAX, ADA))
 				assert.deepStrictEqual(JSON.parse((yield* call(ADA, "GET")).said), {
 					link: null,
+					conversations: [],
 					groups: false,
 				})
 			}),
@@ -200,7 +217,11 @@ describe("a member's chat app linked to a bot", () => {
 				yield* call(BEN, "POST", link)
 				assert.strictEqual((yield* call(BEN, "POST", { ...link, space: "D0OTHER" })).status, 409)
 				const gone = yield* call(BEN, "DELETE")
-				assert.deepStrictEqual(JSON.parse(gone.said), { link: null, groups: false })
+				assert.deepStrictEqual(JSON.parse(gone.said), {
+					link: null,
+					conversations: [],
+					groups: false,
+				})
 				assert.isTrue(sent.some((each) => each.line.startsWith("DELETE /v1/inbound_channels/inc_")))
 				assert.isUndefined(board.chatChannels.of(MAX, BEN))
 				assert.strictEqual((yield* call(BEN, "POST", { ...link, space: "D0OTHER" })).status, 201)
