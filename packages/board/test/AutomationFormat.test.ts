@@ -140,7 +140,7 @@ describe("a format step", () => {
 			bot: "bot_1",
 			budget: 100,
 		}
-		const made = graphOf(definition, () => undefined)
+		const made = graphOf(definition, () => false)
 		assert.strictEqual("graph" in made ? made.graph.nodes["make"]?.["type"] : made, "code")
 		assert.isTrue(STEPS_RUN.has("transform"))
 		assert.deepStrictEqual(formatProblemsOf(definition), [])

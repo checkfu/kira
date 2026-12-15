@@ -160,6 +160,8 @@ const NOT_MOVES = {
 	sent: "the host holds its version",
 	offWhy: "a read: why it turned itself off",
 	hostLost: "the host forgot its copy: it is sent again, and a queued run waits for it, unmoved",
+	copiesOver: "a read: copies on the host nothing needs any more",
+	copyArchived: "the host archived a copy with no run going on it",
 	remade: "its copy was made again on the host: its page says so",
 	remadeAt: "a read: when its copy was made again",
 	outputs: "what each step Kira ran itself gave back: where the run stands is not changed",

@@ -117,7 +117,7 @@ describe("a tool step", () => {
 	})
 
 	it("goes to the agent service with placeholders for its server and credential, never an id of Kira's", () => {
-		const translated = graphOf(calling("c1", "search", { q: "x" }), () => undefined)
+		const translated = graphOf(calling("c1", "search", { q: "x" }), () => false)
 		const node = "graph" in translated ? translated.graph.nodes["call"] : undefined
 		assert.deepStrictEqual(node?.["target"], {
 			type: "mcp",
@@ -135,7 +135,7 @@ describe("a tool step", () => {
 	it("sends nothing in a try: it says what it would call", () => {
 		const translated = graphOf(
 			calling("c1", "send", { text: "hi" }),
-			() => undefined,
+			() => false,
 			{},
 			{ dry: true },
 		)
@@ -146,7 +146,7 @@ describe("a tool step", () => {
 	})
 
 	it("asks a person first when its policy says so, showing its exact input", () => {
-		const translated = graphOf(calling("c1", "send", { text: "hi" }), () => undefined, {
+		const translated = graphOf(calling("c1", "send", { text: "hi" }), () => false, {
 			call: "ask",
 		})
 		const nodes = "graph" in translated ? translated.graph.nodes : {}

@@ -23,7 +23,7 @@ const saved = (headers: unknown, method = "POST") =>
 		budget: 100,
 	})
 const nodeOf = (definition: Definition) => {
-	const made = graphOf(definition, () => undefined)
+	const made = graphOf(definition, () => false)
 	return "graph" in made ? made.graph.nodes["post"] : undefined
 }
 
@@ -53,7 +53,7 @@ describe("a web request's headers", () => {
 				each: { kind: "loop", items: "{{trigger.body.list}}", max: 5, each: "post", next: null },
 			},
 		}
-		const made = graphOf(definition, () => undefined)
+		const made = graphOf(definition, () => false)
 		const each = "graph" in made ? made.graph.nodes["each"] : undefined
 		assert.deepStrictEqual(each?.["do"], {
 			type: "http",

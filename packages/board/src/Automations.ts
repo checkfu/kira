@@ -1278,6 +1278,8 @@ const QUEUE = "queue:"
 export const QUEUE_EVERY = 60_000
 /** A child run's trigger key, before its parent run, step and visit. */
 const CHILD = "run:"
+/** How long the dry copy of a try that failed is kept on the agent service, for its retry. */
+export const TRY_KEPT = 24 * 60 * 60_000
 /** A run an act step started: its key is the change key the request carried. */
 const ACTED = "act:"
 /** A retry's trigger key, before the run it retries: what the runner knows it by. */
@@ -1347,6 +1349,8 @@ export interface Work {
 		readonly title: string
 		readonly digest: string
 		readonly checkfuId: string | null
+		/** how many copies of it were let go before: the next one's key says so */
+		readonly copiesGone: number
 		readonly translated: Translated
 	}>
 	/**
@@ -1360,6 +1364,8 @@ export interface Work {
 		readonly title: string
 		readonly digest: string
 		readonly checkfuId: string | null
+		/** how many copies of it were let go before: the next one's key says so */
+		readonly copiesGone: number
 		readonly translated: Translated
 	}>
 	readonly start: ReadonlyArray<{
@@ -3161,6 +3167,19 @@ export const makeAutomations = (
 			},
 		}
 	}
+	/** Lets go of an automation's copy on the host, live or dry, whichever it is: the next is made anew. */
+	const letGoCopy = (id: string, checkfuId: string) =>
+		sql.run(
+			`UPDATE automations SET
+				checkfu_id = CASE WHEN checkfu_id = ?1 THEN NULL ELSE checkfu_id END,
+				checkfu_digest = CASE WHEN checkfu_id = ?1 THEN NULL ELSE checkfu_digest END,
+				dry_checkfu_id = CASE WHEN dry_checkfu_id = ?1 THEN NULL ELSE dry_checkfu_id END,
+				dry_sent = CASE WHEN dry_checkfu_id = ?1 THEN NULL ELSE dry_sent END,
+				copies_gone = copies_gone + 1
+			WHERE id = ?2 AND (checkfu_id = ?1 OR dry_checkfu_id = ?1)`,
+			checkfuId,
+			id,
+		)
 	/** What became of the question a run's step asked; undefined while it waits for an answer. */
 	const answerTo = (
 		run: AutomationRun,
@@ -4648,11 +4667,13 @@ export const makeAutomations = (
 					title: Schema.String,
 					digest: Schema.String,
 					checkfuId: Schema.NullOr(Schema.String),
+					copiesGone: Schema.Int,
 					definition: Schema.fromJsonString(Definition),
 					policies: Schema.fromJsonString(Policies),
 				}),
 				`SELECT automations.id, automations.title, ${SENT} AS digest,
-					automations.checkfu_id AS checkfuId, automation_versions.definition, automations.policies
+					automations.checkfu_id AS checkfuId, automations.copies_gone AS copiesGone,
+					automation_versions.definition, automations.policies
 				FROM automations
 				JOIN automation_versions ON automation_versions.automation = automations.id
 					AND automation_versions.number = automations.live
@@ -4660,13 +4681,10 @@ export const makeAutomations = (
 					AND automations.live_digest IS NOT NULL
 					AND automations.checkfu_digest IS NOT ${SENT}`,
 			)
-			const checkfuOf = (other: string) =>
-				rows(
-					sql,
-					Schema.Struct({ checkfuId: Schema.NullOr(Schema.String) }),
-					"SELECT checkfu_id AS checkfuId FROM automations WHERE id = ?",
-					other,
-				)[0]?.checkfuId ?? undefined
+			// a step that runs another asks only that it was ever turned on: Kira starts that run itself,
+			// and it may be one Kira runs, or one whose copy was let go. Off, the run's step says so
+			const turnedOnOnce = (other: string) =>
+				any(sql, "SELECT 1 FROM automations WHERE id = ? AND live IS NOT NULL", other)
 			// a flow with no step that needs the agent service has no twin there: Kira runs it
 			const send = twins
 				.filter(({ definition }) => !localSafe(definition))
@@ -4686,7 +4704,7 @@ export const makeAutomations = (
 						translated:
 							stopped.length > 0
 								? { problems: stopped }
-								: graphOf(definition, checkfuOf, tooled(definition, policies), {
+								: graphOf(definition, turnedOnOnce, tooled(definition, policies), {
 										// the bot's person alone: with no such person, no secret
 										secretOf: secretsFor(definition, ""),
 									}),
@@ -4701,12 +4719,14 @@ export const makeAutomations = (
 					title: Schema.String,
 					digest: Schema.String,
 					checkfuId: Schema.NullOr(Schema.String),
+					copiesGone: Schema.Int,
 					definition: Schema.fromJsonString(Definition),
 					only: Schema.NullOr(Schema.String),
 				}),
 				`SELECT automations.id, run.id AS run, automations.title,
 					version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY} AS digest,
-					automations.dry_checkfu_id AS checkfuId, version.definition, run.only_step AS only
+					automations.dry_checkfu_id AS checkfuId, automations.copies_gone AS copiesGone,
+					version.definition, run.only_step AS only
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
 				JOIN automation_versions AS version ON version.automation = run.automation
@@ -4721,7 +4741,7 @@ export const makeAutomations = (
 					bot: definition.bot,
 					translated: graphOf(
 						only === null ? definition : upTo(definition, only),
-						checkfuOf,
+						turnedOnOnce,
 						{},
 						{
 							dry: true,
@@ -5154,20 +5174,36 @@ export const makeAutomations = (
 				if (found.remadeAt !== null && at - found.remadeAt < REMADE_AGAIN_AFTER) {
 					return false
 				}
-				sql.run(
-					`UPDATE automations SET
-						checkfu_id = CASE WHEN checkfu_id = ?1 THEN NULL ELSE checkfu_id END,
-						checkfu_digest = CASE WHEN checkfu_id = ?1 THEN NULL ELSE checkfu_digest END,
-						dry_checkfu_id = CASE WHEN dry_checkfu_id = ?1 THEN NULL ELSE dry_checkfu_id END,
-						dry_sent = CASE WHEN dry_checkfu_id = ?1 THEN NULL ELSE dry_sent END,
-						remade_at = ?2
-					WHERE id = ?3`,
-					checkfuId,
-					at,
-					id,
-				)
+				letGoCopy(id, checkfuId)
+				sql.run("UPDATE automations SET remade_at = ? WHERE id = ?", at, id)
 				return true
 			}),
+
+		/**
+		 * Copies on the agent service nothing needs any more, to be archived there: it holds only so
+		 * many at once. Both of an archived automation, and the dry one of any other once no try of it
+		 * waits or goes. A try that failed keeps it for TRY_KEPT, as a retry goes on from there. None
+		 * with a run going on it: that one is stopped, or ends, first.
+		 */
+		copiesOver: (at: number): ReadonlyArray<{ readonly id: string; readonly checkfuId: string }> =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, checkfuId: Schema.String }),
+				`SELECT id, checkfu_id AS checkfuId FROM automations
+				WHERE checkfu_id IS NOT NULL AND archived = 1 AND NOT EXISTS (
+					SELECT 1 FROM automation_runs AS run
+					WHERE run.automation = automations.id AND run.dry = 0 AND run.state != 'ended')
+				UNION ALL
+				SELECT id, dry_checkfu_id FROM automations
+				WHERE dry_checkfu_id IS NOT NULL AND NOT EXISTS (
+					SELECT 1 FROM automation_runs AS run
+					WHERE run.automation = automations.id AND run.dry = 1 AND (run.state != 'ended'
+						OR (automations.archived = 0 AND run.ended_how = 'failed' AND run.ended_at > ?)))`,
+				at - TRY_KEPT,
+			),
+
+		/** The agent service archived this copy: it is made anew there when next needed. */
+		copyArchived: (id: string, checkfuId: string): void => letGoCopy(id, checkfuId),
 
 		/** When its copy on the host was last made again, the one before unknown there; null if never. */
 		remadeAt: (id: string): number | null =>
@@ -5236,7 +5272,7 @@ export const makeAutomations = (
 					automationsActor(at),
 					`unsendable:${id}:${at}`,
 				)
-				const why = `The agent service cannot run it: ${problems.map((problem) => `${problem.step}: ${problem.why}`).join(" ")}`
+				const why = `The agent service cannot run it: ${problems.map(({ step, why: said }) => (step === null || step === "" ? said : `${step}: ${said}`)).join(" ")}`
 				stopQueued(id, why, at)
 				told(id, "automation_off", `It turned itself off. ${why}`, `off:${id}:${at}`, at)
 			}),

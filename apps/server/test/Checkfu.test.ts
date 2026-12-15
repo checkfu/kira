@@ -1684,6 +1684,7 @@ describe("sending an automation to the host", () => {
 				title: "Every morning",
 				digest,
 				checkfuId: null,
+				copiesGone: 0,
 				graph: { start: "a", nodes: {} },
 				as: { agent: `agent_${"a".repeat(40)}`, vault: "vlt_1" },
 			})
@@ -1711,6 +1712,7 @@ describe("sending an automation to the host", () => {
 					title: "Every morning",
 					digest: "d".repeat(16),
 					checkfuId: "aut_known",
+					copiesGone: 0,
 					graph: { start: "a", nodes: {} },
 					as: { agent: "agent_host_1", vault: "vlt_1" },
 				}),
@@ -1727,12 +1729,13 @@ describe("sending an automation to the host", () => {
 				{ url: "http://host.test", key: Redacted.make("k") },
 				layer,
 			)
-			const sending = (checkfuId: string | null) =>
+			const sending = (checkfuId: string | null, copiesGone = 0) =>
 				checkfu.twin({
 					kiraId: `auto_${"0".repeat(32)}`,
 					title: "Every morning",
 					digest: "d".repeat(16),
 					checkfuId,
+					copiesGone,
 					graph: { start: "a", nodes: {} },
 					as: { agent: "agent_host_1", vault: "vlt_1" },
 				})
@@ -1745,8 +1748,27 @@ describe("sending an automation to the host", () => {
 			assert.strictEqual(keys.length, 2)
 			assert.notStrictEqual(keys[0], keys[1])
 			assert.isAtMost(keys[0]?.length ?? 999, 128)
+			// nor is one made after its copy was archived: the key says how many went before
+			yield* sending(null, 1)
+			yield* sending(null, 2)
+			assert.strictEqual(new Set(keys).size, 4)
 		}),
 	)
+
+	it("is told when the host is full, and when the copy was archived there", () => {
+		const said = (status: number, message: string, code?: string) =>
+			hostSaid(
+				failureOf(status, JSON.stringify({ type: "error", error: { type: "e", message, code } })),
+			)
+		assert.deepStrictEqual(said(429, "100 live automations.", "automation_capacity_reached"), {
+			_tag: "Full",
+		})
+		assert.deepStrictEqual(said(429, "Slow down."), { _tag: "Other" })
+		assert.deepStrictEqual(said(409, "Automation aut_1 is archived."), {
+			_tag: "Forgot",
+			id: "aut_1",
+		})
+	})
 })
 
 describe("what a session's runs saved, as the host answers", () => {

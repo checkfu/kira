@@ -30,7 +30,7 @@ const ada = (at: number) => person("ada@example.com", at)
 
 describe("an If rule's comparison", () => {
 	it("is judged by the agent service as the comparison, in its own words", () => {
-		const made = graphOf(flow({ when: testWords(over100), test: over100 }), () => undefined)
+		const made = graphOf(flow({ when: testWords(over100), test: over100 }), () => false)
 		assert.deepStrictEqual("graph" in made ? made.graph.nodes["check"] : made, {
 			type: "if",
 			cases: [
