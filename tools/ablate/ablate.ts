@@ -236,6 +236,26 @@ const prepare = (id: string, rule: string, arm: Arm) => {
 			symlinkSync(modules, join(dir, base, "node_modules"))
 		}
 	}
+	// the rules a checkout carries of its own are not in either run: the rule is the one thing that differs
+	const own = ["AGENTS.md", "CLAUDE.md"].filter((name) => existsSync(join(dir, name)))
+	if (own.length > 0) {
+		execFileSync("git", ["rm", "-q", ...own], { cwd: dir })
+		execFileSync(
+			"git",
+			[
+				"-c",
+				"user.name=ablate",
+				"-c",
+				"user.email=ablate@example.invalid",
+				"commit",
+				"-q",
+				"--no-verify",
+				"-m",
+				"the checkout without its own rules",
+			],
+			{ cwd: dir },
+		)
+	}
 	const text = arm === "with" ? readFileSync(join(RULES, `${rule}.md`), "utf8") : null
 	writeFileSync(join(dir, "PROMPT.md"), promptOf(task, text))
 	console.log(dir)
