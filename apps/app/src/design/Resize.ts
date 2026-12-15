@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { constraintOf, heldStill, shifted } from "./Constraints.ts"
 import type { Axis } from "./Constraints.ts"
+import { keptSize } from "./FixedSize.ts"
 import { isAbsolute } from "./Flow.ts"
 import type { Layer } from "./Stage.ts"
 import { kept } from "./Pixels.ts"
@@ -222,6 +223,7 @@ export const resized = (
 		if (layer === undefined) {
 			return []
 		}
+		const parent = layers.find((found) => found.id === layer.parent)
 		const width = to.wide ? Math.max(1, kept(each.width * to.across, whole)) : each.width
 		const height = to.tall ? Math.max(1, kept(each.height * to.down, whole)) : each.height
 		// by how much it grew: alone, by its size as written, in whole pixels
@@ -248,6 +250,10 @@ export const resized = (
 				layer,
 				draggedSize(layer.styles, to.wide ? width : null, to.tall ? height : null),
 			),
+			...Object.fromEntries([
+				...(to.wide ? keptSize(layer, parent, "width") : []),
+				...(to.tall ? keptSize(layer, parent, "height") : []),
+			]),
 			...(each.place === null
 				? {}
 				: {
@@ -306,7 +312,8 @@ export const resizedBy = (
 		const styles = Object.hasOwn(own, axis)
 			? own
 			: { ...own, ...shifted(layer.styles, axis === "width" ? "x" : "y", 0, by) }
-		return [sizedTo(layer, styles)]
+		const parent = layers.find((found) => found.id === layer.parent)
+		return [sizedTo(layer, { ...styles, ...Object.fromEntries(keptSize(layer, parent, axis)) })]
 	})
 
 /** A layer drawn as it is being sized, while it still holds what it held when that began. */

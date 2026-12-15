@@ -1,4 +1,5 @@
 import { constraintOf } from "./Constraints.ts"
+import { inFlex, keptSize, looseSize, mainAxisOf } from "./FixedSize.ts"
 import { isAbsolute } from "./Flow.ts"
 import { sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
@@ -496,17 +497,6 @@ export const topOf = (layers: ReadonlyArray<Layer>, layer: Layer): Layer | undef
 export const SIZINGS = ["fixed", "fit", "fill", "relative"] as const
 export type Sizing = (typeof SIZINGS)[number]
 
-/** The axis a frame lays its layers along: a row unless it says column. */
-const mainAxisOf = (parent: Layer | undefined): "width" | "height" =>
-	parent !== undefined &&
-	(parent.styles["display"] ?? "") === "flex" &&
-	(parent.styles["flex-direction"] ?? "row").startsWith("column")
-		? "height"
-		: "width"
-
-/** Whether the frame a layer is in lays its layers out as a flex box. */
-const inFlex = (parent: Layer | undefined) => (parent?.styles["display"] ?? "") === "flex"
-
 /** How a layer is sized along an axis, read from its CSS; null when it is left as CSS has it. */
 export const sizingOf = (
 	layer: Layer,
@@ -583,6 +573,7 @@ export const sizedAs = (
 	const main = mainAxisOf(parent) === axis
 	const flex = inFlex(parent) && !isAbsolute(layer.styles)
 	const off = unfilled(layer, parent, axis)
+	const loose = looseSize(layer, parent, axis)
 	switch (sizing) {
 		case "fixed": {
 			const now = layer.styles[axis] ?? ""
@@ -591,23 +582,19 @@ export const sizedAs = (
 				: drawn === null
 					? ""
 					: `${Math.round(drawn)}px`
-			return px === "" ? [] : [[axis, px], ...off]
+			return px === "" ? [] : [[axis, px], ...off, ...keptSize(layer, parent, axis)]
 		}
 		case "fit":
-			return [[axis, "fit-content"], ...off]
+			return [[axis, "fit-content"], ...off, ...loose]
 		case "relative":
 			return drawn === null || room === null || room <= 0
 				? []
-				: [[axis, `${Math.round((drawn / room) * 10_000) / 100}%`], ...off]
+				: [[axis, `${Math.round((drawn / room) * 10_000) / 100}%`], ...off, ...loose]
 		case "fill":
 			return !flex
 				? [[axis, "100%"], ...off]
 				: main
-					? [
-							[axis, ""],
-							["flex-grow", "1"],
-							["flex-basis", "0"],
-						]
+					? [[axis, ""], ["flex-grow", "1"], ["flex-basis", "0"], ...loose]
 					: [
 							[axis, ""],
 							["align-self", "stretch"],
