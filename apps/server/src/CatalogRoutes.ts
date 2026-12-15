@@ -7,11 +7,14 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CatalogEntryRead, CatalogSummary, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
+import { notOurs, orNotOurs } from "./RouteCalls.ts"
 
 /**
  * The apps a bot can be connected to: the agent service's own catalogue, read live when asked and
@@ -84,6 +87,17 @@ type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, Htt
 
 const shown = (body: unknown) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, max-age=60" } })
+
+/** What a route answers with: a refusal in its words, any other fault plainly. */
+const answering = (answer: Answer) =>
+	answer.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault("catalog: reading the catalogue failed", "Kira couldn't read the catalogue."),
+	)
 
 export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) => {
 	const pages = new Map<string, { readonly at: number; readonly list: CatalogList }>()
@@ -188,38 +202,22 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				: shown(found)
 		})
 
-	const route = (path: string, method: string): Answer | undefined => {
-		if (method !== "GET") {
-			return undefined
+	/** One app: its id is what follows the catalogue's path, as a person's browser wrote it, and may hold slashes. */
+	const entry = Effect.flatMap(HttpServerRequest, (request) => {
+		const path = new URL(request.url, "http://localhost").pathname
+		let id = ""
+		try {
+			id = decodeURIComponent(path.slice(CATALOG_PATH.length + 1))
+		} catch {
+			return notOurs
 		}
-		if (path === CATALOG_PATH) {
-			return Effect.flatMap(signedIn, list)
-		}
-		if (path.startsWith(`${CATALOG_PATH}/`)) {
-			let id = ""
-			try {
-				id = decodeURIComponent(path.slice(CATALOG_PATH.length + 1))
-			} catch {
-				return undefined
-			}
-			return Schema.is(ENTRY)(id) ? Effect.flatMap(signedIn, () => one(id)) : undefined
-		}
-		return undefined
-	}
+		return Schema.is(ENTRY)(id) ? answering(Effect.flatMap(signedIn, () => one(id))) : notOurs
+	})
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", CATALOG_PATH, answering(Effect.flatMap(signedIn, list))),
+		HttpRouter.add("GET", `${CATALOG_PATH}/*`, entry),
+	)
 
-	/** Answers a catalogue route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTag("Answered", (refused) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-					),
-				),
-				answeringFault(
-					"catalog: reading the catalogue failed",
-					"Kira couldn't read the catalogue.",
-				),
-			),
-		)
+	/** Answers a catalogue call, or None when it is not one. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
