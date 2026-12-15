@@ -44,6 +44,7 @@ import {
 import { WAIT_UNIT_WORDS, WAIT_UNITS, waitParts } from "./AutomationWait.ts"
 import type { WaitUnit } from "./AutomationWait.ts"
 import { PillField, pillFocus, saidBy } from "./AutomationPillField.ts"
+import { spokenOf } from "./AutomationPills.ts"
 import { dragSort, dragSortAttrs } from "./ui/uicontext/components/DragSort.ts"
 import { inserted, sampleFields } from "./AutomationSample.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
@@ -1268,7 +1269,7 @@ const stepCard = <M>(
 	within?: Within,
 ) => {
 	const name = nameWords(step.id)
-	const said = stepSummary(step)
+	const said = spokenOf(stepSummary(step), saidBy(options_.form))
 	const number = stepsRunBefore(options_.form, within, at).length + 1
 	return h.li
 		.key(`step-${step.id}`)
@@ -1288,6 +1289,8 @@ const stepCard = <M>(
 						type: "button",
 						"aria-label": `Edit ${name}`,
 						"aria-haspopup": "dialog",
+						// the title is a grip too: pressed it opens the step, dragged it moves it
+						"data-drag-grip": "",
 						...sx(flow.title, styles.openStep),
 					})
 					.on("click", options_.onOpen(step.id))
