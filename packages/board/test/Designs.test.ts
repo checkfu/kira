@@ -800,6 +800,33 @@ describe("a design file", () => {
 		)
 	})
 
+	it("keeps how parts of a text are drawn: stored, undone with its words, and put back by a version", () => {
+		const made = board()
+		made.designs.edit("f", 0, [frame, title], ada(20))
+		const runs = () =>
+			made.designs.edit("f", 0, [], ada(40)).layers.find((each) => each.id === "title")?.runs
+		const red = [{ from: 0, to: 2, styles: { color: "#ff0000" } }]
+		const words = (id: string, drawn?: typeof red) =>
+			({
+				id,
+				_tag: "SetLayer",
+				layer: "title",
+				slot: "content",
+				value: "Hello",
+				...(drawn !== undefined && { runs: drawn }),
+			}) satisfies Op
+		made.designs.edit("f", 0, [words("r1", red)], ada(1_000_000))
+		assert.deepStrictEqual(runs(), red)
+		const [shown] = made.designs.history("f")
+		made.designs.edit("f", 0, [words("r2")], ada(2_000_000))
+		assert.isUndefined(runs())
+		made.undo(made.history("doc", "f").at(-1)?.seq ?? 0, ada(2_000_001), "undo-runs")
+		assert.deepStrictEqual(runs(), red)
+		made.designs.edit("f", 0, [words("r3")], ada(3_000_000))
+		made.designs.restore("f", shown?.mark ?? 0, ada(3_000_001), "back-runs")
+		assert.deepStrictEqual(runs(), red)
+	})
+
 	// SEEN in a browser: a text was written, then duplicated (the page pastes its copy); one ⌘Z took
 	// the copy away and the words with it. A paste carries a key so a retry draws nothing twice, and
 	// a keyed edit was folded into the person's line before it as a bot's calls are.
