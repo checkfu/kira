@@ -26,6 +26,8 @@ import { changedInput, inputWords } from "./AutomationFill.ts"
 import { couldHold, RunOn, watchesInside } from "./AutomationHere.ts"
 import type { AutomationsOnRecord } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
+import { localSafe } from "./AutomationLocal.ts"
+import { makeStepOutputs } from "./AutomationOutputs.ts"
 import {
 	END_REASON,
 	endMessage,
@@ -1248,6 +1250,22 @@ export interface Work {
 		readonly input: string | null
 		/** A retry: the run it retries, as Checkfu knows it, to continue from its failed step. */
 		readonly retrying: string | null
+	}>
+	/**
+	 * Runs of automations whose steps all need no agent service, which Kira runs itself: queued
+	 * ones to start (`fresh`), and the ones going or waiting. Never in `start` or `follow`.
+	 */
+	readonly local: ReadonlyArray<{
+		readonly run: AutomationRun
+		readonly definition: Definition
+		/** what a webhook delivered, as JSON */
+		readonly input: string | null
+		/** queued: to be started now */
+		readonly fresh: boolean
+		/** the automation is on, or the run is a try */
+		readonly on: boolean
+		/** a person asked it to stop */
+		readonly stopBy: string | null
 	}>
 	/** Automations are paused: runs going are stopped, and none starts. */
 	readonly paused: boolean
@@ -2766,6 +2784,8 @@ export const makeAutomations = (
 		version,
 
 		/** Automations, the newest first; archived ones only when asked for. */
+		/** What each step of a run Kira runs itself took in and gave back. */
+		outputs: makeStepOutputs(sql),
 		list: (archived = false): ReadonlyArray<Automation> =>
 			rows(
 				sql,
@@ -4022,11 +4042,14 @@ export const makeAutomations = (
 					"SELECT checkfu_id AS checkfuId FROM automations WHERE id = ?",
 					other,
 				)[0]?.checkfuId ?? undefined
-			const send = twins.map(({ definition, policies, ...twin }) => ({
-				...twin,
-				bot: definition.bot,
-				translated: graphOf(definition, checkfuOf, policies),
-			}))
+			// a flow with no step that needs the agent service has no twin there: Kira runs it
+			const send = twins
+				.filter(({ definition }) => !localSafe(definition))
+				.map(({ definition, policies, ...twin }) => ({
+					...twin,
+					bot: definition.bot,
+					translated: graphOf(definition, checkfuOf, policies),
+				}))
 			// the dry twin takes the dry graph of the version its next run tries, when it holds another
 			const drySend = rows(
 				sql,
@@ -4051,18 +4074,20 @@ export const makeAutomations = (
 					AND run.number = (SELECT MIN(number) FROM automation_runs
 						WHERE automation = run.automation AND state = 'queued')
 					AND automations.dry_sent IS NOT version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY}`,
-			).map(({ definition, only, ...twin }) => ({
-				...twin,
-				bot: definition.bot,
-				translated: graphOf(
-					only === null ? definition : upTo(definition, only),
-					checkfuOf,
-					{},
-					{
-						dry: true,
-					},
-				),
-			}))
+			)
+				.filter(({ definition }) => !localSafe(definition))
+				.map(({ definition, only, ...twin }) => ({
+					...twin,
+					bot: definition.bot,
+					translated: graphOf(
+						only === null ? definition : upTo(definition, only),
+						checkfuOf,
+						{},
+						{
+							dry: true,
+						},
+					),
+				}))
 			const start = rows(
 				sql,
 				Schema.Struct({
@@ -4108,7 +4133,53 @@ export const makeAutomations = (
 				ORDER BY run.started_at, run.id`,
 			)
 			const stopped = paused()
+			const LocalRow = Schema.Struct({
+				...RunRow.fields,
+				definition: Schema.fromJsonString(Definition),
+				input: Schema.NullOr(Schema.String),
+				on: Flag,
+				stopBy: Schema.NullOr(Schema.String),
+			})
+			const localSelect = `SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
+					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
+					run.depth, run.state, run.ended_how AS endedHow, run.why, run.created_at AS createdAt,
+					run.started_at AS startedAt, run.ended_at AS endedAt, run.input, run.stop_by AS stopBy,
+					version.definition, (automations.turned_on = 1 OR run.dry = 1) AS "on"
+				FROM automation_runs AS run
+				JOIN automations ON automations.id = run.automation
+				JOIN automation_versions AS version ON version.automation = run.automation
+					AND version.number = run.version
+				WHERE run.checkfu_run IS NULL AND `
+			const local = [
+				...rows(
+					sql,
+					LocalRow,
+					`${localSelect} run.state IN ('running', 'waiting') ORDER BY run.started_at, run.id`,
+				).map((each) => ({ ...each, fresh: false })),
+				...(stopped
+					? []
+					: rows(
+							sql,
+							LocalRow,
+							`${localSelect} run.state = 'queued' AND automations.run_in_flight IS NULL
+								AND ((run.dry = 0 AND automations.turned_on = 1 AND run.version = automations.live)
+									OR (run.dry = 1 AND automations.archived = 0))
+								AND run.number = (SELECT MIN(number) FROM automation_runs
+									WHERE automation = run.automation AND state = 'queued')
+							ORDER BY run.created_at, run.id`,
+						).map((each) => ({ ...each, fresh: true }))),
+			]
+				.filter(({ definition }) => localSafe(definition))
+				.map(({ definition, input, on, stopBy, fresh, ...run }) => ({
+					run: runFrom(run),
+					definition,
+					input,
+					fresh,
+					on: on === 1,
+					stopBy,
+				}))
 			return {
+				local,
 				paused: stopped,
 				pausedBy: stopped ? (settingOf(PAUSED_BY) ?? null) : null,
 				send,
@@ -4515,6 +4586,26 @@ export const makeAutomations = (
 		 * waiting to start (a person stopped it while it was being started): the host's run is
 		 * then the caller's to stop.
 		 */
+		/**
+		 * A run Kira runs itself begins: the one in flight, as for a run on the host, with no run
+		 * of the host's to name. False when it is no longer waiting to start.
+		 */
+		startedHere: (run: string, at: number): boolean =>
+			sql.atomically(() => {
+				const known = runOf(run)
+				if (known === undefined || lifeOf(run)?._tag !== "Queued") {
+					return false
+				}
+				sql.run("UPDATE automation_runs SET started_at = ? WHERE id = ?", at, run)
+				sql.run(
+					"UPDATE automations SET run_in_flight = ?, waiting = MAX(waiting - 1, 0) WHERE id = ?",
+					run,
+					known.automation,
+				)
+				records.set("automation_run", run, "state", "running", automationsActor(at), `start:${run}`)
+				return true
+			}),
+
 		started: (run: string, checkfuRun: string, at: number): boolean =>
 			sql.atomically(() => {
 				const known = runOf(run)
