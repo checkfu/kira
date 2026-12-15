@@ -39,6 +39,8 @@ export type DesignAction =
 	| "previousFrame"
 	| "nextPage"
 	| "previousPage"
+	| "rename"
+	| "foldAll"
 	| "togglePins"
 	| "zoomIn"
 	| "zoomOut"
@@ -698,6 +700,18 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Pan: drag the canvas, until another tool is picked; Space held does the same",
 	},
 	{ keys: "z", label: "Held, click to zoom in there, or out with alt" },
+	{
+		keys: "mod+r",
+		label: "Rename the selected layer",
+		action: "rename",
+		matches: (pressed) => held(true, false, false)(pressed) && pressed.code === "KeyR",
+	},
+	{
+		keys: "alt+l",
+		label: "Collapse every frame in Layers, or expand them all",
+		action: "foldAll",
+		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "KeyL",
+	},
 	{ keys: "f2", label: "On a layer's row in Layers: rename it" },
 ]
 

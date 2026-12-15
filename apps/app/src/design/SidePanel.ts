@@ -15,6 +15,8 @@ import type { ContextMenuArea } from "../ui/uicontext/components/ContextMenu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { labelOf } from "./Layers.ts"
+import { ShowPicked } from "./Folds.ts"
+import { LayoutIcon, layoutOf } from "./LayoutIcon.ts"
 import { treeDrag } from "./LayerTree.ts"
 import type { TreeDrop } from "./LayerTree.ts"
 import { shortWhen, side } from "./SideRows.ts"
@@ -50,10 +52,13 @@ export const FocusRow = Mount.make(
 const shownOrder = (
 	tops: ReadonlyArray<Layer>,
 	inside: (frame: string) => ReadonlyArray<Layer>,
+	folded: ReadonlySet<string>,
 ): ReadonlyArray<string> => {
 	const walk = (layer: Layer): ReadonlyArray<string> => [
 		layer.id,
-		...(layer.kind === "frame" ? inside(layer.id).toReversed().flatMap(walk) : []),
+		...(layer.kind === "frame" && !folded.has(layer.id)
+			? inside(layer.id).toReversed().flatMap(walk)
+			: []),
 	]
 	return tops.toReversed().flatMap(walk)
 }
@@ -172,6 +177,23 @@ export const panel = stylex.create({
 			"@media (hover: none)": 1,
 		},
 	},
+	// the chevron stands in the room before the row's icon, over the row's own button
+	fold: {
+		position: "absolute",
+		insetInlineStart: 3,
+		insetBlock: 0,
+		display: "grid",
+		placeItems: "center",
+		width: 16,
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		color: { default: color.muted, ":hover": color.fg },
+		cursor: "pointer",
+	},
+	foldShut: { transform: "rotate(-90deg)" },
+	// every row of the tree leaves that room, so names line up whether or not there is a chevron
+	treeRow: { paddingInlineStart: 20 },
 	flagOn: { opacity: 1, color: color.fg },
 	inner: { paddingInlineStart: 14 },
 	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
@@ -212,6 +234,10 @@ interface SidePanelTo<M> {
 	readonly renamed: (layer: string, name: string) => M
 	readonly flagged: (layer: string, slot: "hidden" | "locked") => M
 	readonly dropped: (drop: TreeDrop) => M
+	/** a frame's chevron: fold it, or open it */
+	readonly folded: (frame: string) => M
+	/** a layer was picked, here or on the canvas: its row is to be seen */
+	readonly shown: (layer: string) => M
 	readonly versionPicked: (mark: number) => M
 	/** the versions' list opened or closed (its button, Escape, a click outside) */
 	readonly versionsToggled: (open: boolean) => M
@@ -236,6 +262,8 @@ export const SidePanel = <M, R = never>(
 		readonly selected: string | null
 		/** the layers picked beside the selected one */
 		readonly also: ReadonlySet<string>
+		/** the frames whose layers are not listed: see Folds.ts */
+		readonly folded: ReadonlySet<string>
 		/** the layer pointed at on the canvas */
 		readonly hovered: string | null
 		/** the layer whose name is being typed over */
@@ -260,7 +288,7 @@ export const SidePanel = <M, R = never>(
 ) => {
 	const { locked, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
 	const also = options.also
-	const order = shownOrder(tops, inside)
+	const order = shownOrder(tops, inside, options.folded)
 	// ↑ and ↓ go along the rows as they show; the canvas's keys act on the layer picked
 	const rowKey = (layer: Layer, pressed: Pressed) => {
 		// a row gone to with Tab is not picked yet: Enter picks it, as on any button
@@ -293,6 +321,27 @@ export const SidePanel = <M, R = never>(
 			})
 			.on("click", to.flagged(layer.id, slot))
 			.children(FrameIcon(h, slot === "hidden" ? (layer.hidden ? "eyeOff" : "eye") : "lock", 13))
+	const layerIcon = (layer: Layer) => {
+		const icon = layer.component
+			? "component"
+			: layer.master === null
+				? iconOf(layer, inside(layer.id).length > 0)
+				: "instance"
+		return icon === "panel" ? LayoutIcon(h, layoutOf(layer.styles)) : FrameIcon(h, icon)
+	}
+	// over the start of the row, in the room before its icon: the button beside it is the row's own
+	const foldButton = (layer: Layer) => {
+		const folded = options.folded.has(layer.id)
+		return h.button
+			.attrs({
+				type: "button",
+				"aria-label": `${folded ? "Expand" : "Collapse"} ${labelOf(layer)}`,
+				"aria-expanded": folded ? "false" : "true",
+				...sx(panel.fold, folded && panel.foldShut),
+			})
+			.on("click", to.folded(layer.id))
+			.children(FrameIcon(h, "chevronDown", 12))
+	}
 	const rows = (
 		layer: Layer,
 		depth: number,
@@ -329,12 +378,7 @@ export const SidePanel = <M, R = never>(
 									"aria-pressed": layer.id === options.selected ? "true" : "false",
 									"data-row": layer.id,
 									"data-kind": layer.kind,
-									...sx(
-										panel.row,
-										depth > 0 && panel.inner,
-										panel.inLine,
-										layer.hidden && panel.faded,
-									),
+									...sx(panel.row, panel.treeRow, panel.inLine, layer.hidden && panel.faded),
 								})
 								.on("click", ({ shift }) => to.picked(layer.id, shift))
 								.on("dblclick", to.renaming(layer.id))
@@ -349,14 +393,7 @@ export const SidePanel = <M, R = never>(
 								)
 								.onMount(FocusRow({ want: layer.id === options.stepped }))
 								.children(
-									FrameIcon(
-										h,
-										layer.component
-											? "component"
-											: layer.master === null
-												? iconOf(layer, inside(layer.id).length > 0)
-												: "instance",
-									),
+									layerIcon(layer),
 									h.span.attrs(sx(side.name)).children(labelOf(layer)),
 									// out of the flow of the frame it is in: its order there is not where it is
 									parent !== null &&
@@ -387,10 +424,12 @@ export const SidePanel = <M, R = never>(
 											})
 											.children(String(talkedOf(layer))),
 								),
+					layer.kind === "frame" && inside(layer.id).length > 0 && foldButton(layer),
 					flagButton(layer, "locked"),
 					flagButton(layer, "hidden"),
 				),
 			layer.kind === "frame" &&
+				!options.folded.has(layer.id) &&
 				inside(layer.id).length > 0 &&
 				h.ul.attrs(sx(side.list, panel.inner)).children(
 					// the front layer first, as a stack is read
@@ -403,15 +442,18 @@ export const SidePanel = <M, R = never>(
 
 	return h.aside.attrs({ "aria-label": "Pages and layers", ...sx(panel.side) }).children(
 		options.pages,
-		h.section.attrs({ "aria-label": "Layers" }).children(
-			h.h2.attrs(sx(side.heading)).children("Layers"),
-			tops.length === 0
-				? h.p.attrs(sx(panel.none)).children("No layers on this page.")
-				: h.ul
-						.attrs(sx(side.list))
-						.onMount(treeDrag(to.dropped))
-						.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
-		),
+		h.section
+			.attrs({ "aria-label": "Layers" })
+			.onMount(ShowPicked({ layer: options.selected }).pipe(Mount.map(to.shown)))
+			.children(
+				h.h2.attrs(sx(side.heading)).children("Layers"),
+				tops.length === 0
+					? h.p.attrs(sx(panel.none)).children("No layers on this page.")
+					: h.ul
+							.attrs(sx(side.list))
+							.onMount(treeDrag(to.dropped))
+							.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
+			),
 		// out of the layers' way: a button at the foot of the side, and the list over it when pressed
 		versions.length > 1 &&
 			h.div.attrs(sx(panel.versions)).children(
