@@ -395,13 +395,13 @@ export const makePlaces = (run: Git = git) => {
 		top: string,
 		head: string,
 		start: MachineStart | undefined,
-	): Effect.Effect<Beginning> =>
-		Effect.gen(function* () {
+	): Effect.Effect<Beginning> => {
+		const fallback = (why: string): Beginning => ({ from: head, note: why })
+		return Effect.gen(function* () {
 			const at = (ref: string) =>
 				Effect.map(run(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]), (found) =>
 					found.code === 0 && line(found) !== "" ? line(found) : undefined,
 				)
-			const fallback = (why: string): Beginning => ({ from: head, note: why })
 			const base = start?.base ?? null
 			if (base !== null && base.kind === "pull") {
 				if (!Number.isSafeInteger(base.number) || base.number < 1 || base.number > PULL_MOST) {
@@ -441,6 +441,7 @@ export const makePlaces = (run: Git = git) => {
 						note: `Started from ${name} as it is here: origin could not be reached for it.`,
 					}
 		})
+	}
 
 	return {
 		/**
