@@ -504,7 +504,15 @@ describe.skipIf(!installed)("the bridge", () => {
 				)
 				yield* bridge.reconcile
 				expect(worked.get(id)).toEqual({
-					files: [{ path: "made.txt", kind: "added", lines: { added: 1, removed: 0 } }],
+					files: [
+						{
+							path: "made.txt",
+							kind: "added",
+							lines: { added: 1, removed: 0 },
+							// which version of it this is: its size and when it was changed
+							mark: expect.any(String),
+						},
+					],
 					more: 0,
 				})
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

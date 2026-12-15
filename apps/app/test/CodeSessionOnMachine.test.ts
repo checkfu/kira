@@ -441,6 +441,21 @@ describe("A session on a machine, on the session page", () => {
 		assert.deepStrictEqual(sent, ["w1"])
 	})
 
+	it("says once why what waits can't go to a machine whose connector is too old", async () => {
+		const { layer } = onStudio(BEA, standing("idle"))
+		const note = "Update the connector on this machine to send messages from here."
+		const list = [
+			{ id: "w1", text: "first", at: 5, state: "Waiting", sendingAt: null, note },
+			{ id: "w2", text: "second", at: 6, state: "Waiting", sendingAt: null, note },
+		] as const
+		const waits = CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed(list)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(note)).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("button", { name: "Take back: first" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, waits]), Effect.runPromise)
+	})
+
 	it("takes no message while its agent waits on an answer, or from a teammate", async () => {
 		const asks = onStudio(BEA, running, true)
 		await Effect.gen(function* () {
