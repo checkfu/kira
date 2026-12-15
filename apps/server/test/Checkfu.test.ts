@@ -796,6 +796,92 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("is given a key with everything it is asked to make, the same on each try", () =>
+		Effect.gen(function* () {
+			const made: Array<{ path: string; key: string | undefined }> = []
+			let lost = true
+			const checkfu = yield* client(
+				slow((path, request) => {
+					if (request.method === "GET") {
+						return Effect.succeed(
+							Response.json({
+								data: path === "/v1/models" ? [{ id: "a/m" }] : [],
+								next_page: null,
+							}),
+						)
+					}
+					made.push({ path, key: request.headers["idempotency-key"] })
+					// every other answer is lost on its way, after the host made the thing
+					lost = !lost
+					return Effect.succeed(
+						lost
+							? Response.json({ id: "made_1", signing_secret: "s" })
+							: new Response("", { status: 502 }),
+					)
+				}),
+			)
+			const value = Redacted.make("v")
+			const bot = { kiraId: "b1", name: "Max", instructions: "", model: "a/m", person: "Ada" }
+			const makes = [
+				checkfu.start({ kiraId: "s1", attempt: "s1", model: "a/m", title: "Go", text: "Go" }),
+				checkfu.makeBot(bot, "https://kira.test", "kbt_1"),
+				checkfu.startChat({
+					kiraId: "c1",
+					attempt: "c1",
+					agent: "agent_1",
+					vault: "vlt_1",
+					title: "Hi",
+					text: "Hi",
+				}),
+				checkfu.makeSecret(
+					{ name: "Desk", site: "https://desk.test", header: "X-Key", before: "" },
+					value,
+				),
+				checkfu.addKey(
+					"vlt_1",
+					{ server: "https://app.test", header: "X-Key", before: "", by: "Ada" },
+					value,
+				),
+				checkfu.addRepoAccess("vlt_1", { repo: REPO, project: "p1", by: "Ada" }, value),
+				checkfu.attach(null, { name: "a.txt", type: "text/plain", bytes: new Uint8Array(1) }, "f"),
+				checkfu.addWebhook("https://kira.test/hook", []),
+			]
+			yield* waitedOut(Effect.forEach(makes, (each) => Effect.asVoid(each), { discard: true }))
+			const tries = made.filter((_, index) => index % 2 === 0)
+			const again = made.filter((_, index) => index % 2 === 1)
+			assert.deepStrictEqual(again, tries)
+			assert.isTrue(tries.every(({ key }) => key !== undefined))
+			// each thing's key is its own
+			assert.strictEqual(new Set(tries.map(({ key }) => key)).size, tries.length)
+			assert.deepStrictEqual([...new Set(tries.map(({ path }) => path))].toSorted(), [
+				"/v1/agents",
+				"/v1/environments",
+				"/v1/files",
+				"/v1/sessions",
+				"/v1/vaults",
+				"/v1/vaults/made_1/credentials",
+				"/v1/vaults/vlt_1/credentials",
+				"/v1/webhooks",
+			])
+		}),
+	)
+
+	it.effect("makes one agent and one environment for starts that come together", () =>
+		Effect.gen(function* () {
+			const { layer, paths, made } = host([])
+			const checkfu = yield* client(layer)
+			yield* Effect.forEach(
+				["s1", "s2", "s3"],
+				(id) =>
+					checkfu.start({ kiraId: id, attempt: id, model: "anthropic/m", title: "Go", text: "Go" }),
+				{ concurrency: 3 },
+			)
+			assert.strictEqual(made.length, 3)
+			assert.strictEqual(paths.filter((path) => path === "POST /v1/agents").length, 1)
+			assert.strictEqual(paths.filter((path) => path === "POST /v1/environments").length, 1)
+		}),
+	)
+
 	it.effect("that says to wait long has its answer given at once, not after the wait", () =>
 		Effect.gen(function* () {
 			let sent = 0
