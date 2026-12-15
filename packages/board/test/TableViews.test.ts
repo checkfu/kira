@@ -3,7 +3,10 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { DataTable } from "../src/DataTables.ts"
 import { isRefused } from "../src/Refused.ts"
+import { FILTERS_A_VIEW } from "../src/TableFilters.ts"
+import type { ViewFilter } from "../src/TableFilters.ts"
 import { FIRST_VIEW } from "../src/TableViews.ts"
+import type { ViewChange } from "../src/TableViews.ts"
 import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -66,6 +69,7 @@ describe("how a table is shown", () => {
 		)
 		assert.deepStrictEqual(view(), {
 			id: "first",
+			filters: [],
 			order: ["due", "size"],
 			hidden: ["due"],
 			widths: { size: 240 },
@@ -172,6 +176,55 @@ describe("how a table is shown", () => {
 		copy.restore(made.backup())
 		const kept = [{ ...FIRST_VIEW, hidden: ["due"] }]
 		assert.deepStrictEqual([tables.get("t1")?.views, copy.tables.get("t1")?.views], [kept, kept])
+	})
+
+	it("a filter is kept by its id, changed in place, and undone alone", () => {
+		const made = tasks()
+		const { tables } = made
+		const change = (what: ViewChange, at: number) =>
+			tables.changeView("t1", what, person(ADA, at), `f${at}`)
+		const filtered = (filter: ViewFilter): ViewChange => ({
+			_tag: "Filtered",
+			view: "first",
+			filter,
+		})
+		const filters = () => tables.get("t1")?.views[0].filters
+		const big: ViewFilter = { id: "a", field: "size", op: "contains", value: "big" }
+		const due: ViewFilter = { id: "b", field: "due", op: "isEmpty", value: null }
+		change(filtered(big), 20)
+		const seq = Math.max(...made.history("table", "t1").map((line) => line.seq))
+		change(filtered(due), 21)
+		change(filtered({ ...due, op: "isNotEmpty" }), 22)
+		assert.deepStrictEqual(filters(), [big, { ...due, op: "isNotEmpty" }])
+		made.undo(seq, person(ADA, 23), "u1")
+		assert.deepStrictEqual(filters(), [{ ...due, op: "isNotEmpty" }])
+		change({ _tag: "Unfiltered", view: "first", filter: "b" }, 24)
+		const off = Math.max(...made.history("table", "t1").map((line) => line.seq))
+		assert.deepStrictEqual(filters(), [])
+		made.undo(off, person(ADA, 25), "u2")
+		assert.deepStrictEqual(filters(), [{ ...due, op: "isNotEmpty" }])
+		// what the column can't be asked, or a test with nothing to compare with, is refused
+		for (const bad of [
+			{ ...big, op: "before" as const },
+			{ ...big, value: " " },
+			{ ...big, value: 3 },
+			{ ...due, value: "x" },
+		]) {
+			assert.strictEqual(
+				tagOf(() => change(filtered(bad), 30)),
+				"BadInput",
+			)
+		}
+		for (let n = 1; n < FILTERS_A_VIEW; n++) {
+			change(filtered({ ...big, id: `n${n}` }), 30 + n)
+		}
+		assert.strictEqual(
+			tagOf(() => change(filtered({ ...big, id: "over" }), 90)),
+			"BadInput",
+		)
+		// its column retired, a filter holds nothing back
+		tables.editField("t1", "due", { retired: true }, person(ADA, 91), "r")
+		assert.isFalse(filters()?.some((filter) => filter.field === "due"))
 	})
 
 	it("refuses a view or a field the table does not have, and a width past the grid's", () => {
