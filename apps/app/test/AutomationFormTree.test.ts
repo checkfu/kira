@@ -168,4 +168,35 @@ describe("the form's steps as a tree", () => {
 		const saved = definitionOf(base)
 		assert.isTrue("why" in saved)
 	})
+
+	it("keeps a rule that is a comparison through the form and back", () => {
+		const test = { all: [{ value: "{{trigger.body.priority}}", op: "is", to: "urgent" }] }
+		const rule = Schema.decodeUnknownSync(Definition)({
+			trigger: { kind: "manual" },
+			start: "check",
+			steps: {
+				check: {
+					kind: "if",
+					rules: [{ when: "it has the bug label", next: "end_yes", test }],
+					otherwise: "end_no",
+				},
+				end_yes: { kind: "end", result: "yes" },
+				end_no: { kind: "end", result: "no" },
+			},
+			bot: "bot_1",
+			budget: 100,
+		})
+		assert.deepStrictEqual(written(formFor(rule))?.steps, rule.steps)
+		// words typed over it are the rule instead
+		const typed = after(formFor(rule), {
+			_tag: "SetBranch",
+			owner: "check",
+			branch: 0,
+			label: "it is urgent",
+		})
+		const saved = written(typed)?.steps.check
+		assert.deepStrictEqual(saved?.kind === "if" ? saved.rules : null, [
+			{ when: "it is urgent", next: "end_yes" },
+		])
+	})
 })
