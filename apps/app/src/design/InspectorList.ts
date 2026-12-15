@@ -21,8 +21,7 @@ export interface ListRow<M> {
 	readonly under: View.Input<M, never>
 	/** its eye was pressed; undefined for one that can't be hidden */
 	readonly hid: M | undefined
-	/** its "−" was pressed; undefined for one that has to stay */
-	readonly removed: M | undefined
+	readonly removed: M
 }
 
 export const InspectorList = <M>(
@@ -70,9 +69,7 @@ export const InspectorList = <M>(
 									pressed: row.hidden,
 									on: row.hid,
 								}),
-							!locked &&
-								row.removed !== undefined &&
-								IconButton(h, { label: `Remove ${name}`, icon: "minus", on: row.removed }),
+							!locked && IconButton(h, { label: `Remove ${name}`, icon: "minus", on: row.removed }),
 						),
 						row.under,
 					)

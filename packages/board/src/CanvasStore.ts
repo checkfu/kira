@@ -1,5 +1,4 @@
 import { Effect, Schema } from "effect"
-import { KINDS } from "./Canvas.ts"
 import type { Canvas, Font, Kind, Layer, Page, TextStyle, Token } from "./Canvas.ts"
 import { FontFaces, sameFaces } from "./FontFile.ts"
 import { Run, sameRuns } from "./Runs.ts"
@@ -28,7 +27,7 @@ const PageRow = Schema.Struct({
 })
 const LayerRow = Schema.Struct({
 	id: Schema.String,
-	kind: Schema.Literals(KINDS),
+	kind: Schema.Literals(["frame", "text", "image", "vector"]),
 	page: Schema.NullOr(Schema.String),
 	parent: Schema.NullOr(Schema.String),
 	place: Schema.String,
@@ -293,7 +292,7 @@ const Version = Schema.fromJsonString(
 		layers: Schema.Array(
 			Schema.Struct({
 				id: Schema.String,
-				kind: Schema.Literals(KINDS),
+				kind: Schema.Literals(["frame", "text", "image", "vector"]),
 				page: Schema.NullOr(Schema.String),
 				parent: Schema.NullOr(Schema.String),
 				place: Schema.String,
