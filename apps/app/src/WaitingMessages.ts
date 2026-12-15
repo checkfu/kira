@@ -85,7 +85,7 @@ export class TakeBackWaiting extends Command.Service<TakeBackWaiting>()("kira/Ta
 				({ id, waiting, kind }) =>
 					call(
 						http,
-						HttpClientRequest.del(`${waitingPath(kind)}/${id}/waiting/${waiting}`),
+						HttpClientRequest.delete(`${waitingPath(kind)}/${id}/waiting/${waiting}`),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
 		),
@@ -129,7 +129,7 @@ const styles = stylex.create({
 		gap: space.sm,
 		paddingBlock: space.xs,
 		paddingInline: space.sm,
-		borderRadius: corner.md,
+		borderRadius: corner.control,
 		backgroundColor: color.panel,
 	},
 	body: { flex: 1, minWidth: 0 },

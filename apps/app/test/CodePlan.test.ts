@@ -40,6 +40,10 @@ describe("the agent's plan", () => {
 			for (const name of ["Read the code, done", "Fix the bug, doing", "Run the tests, to do"]) {
 				yield* page.expect(HtmlLocator.role("listitem", { name })).toExist()
 			}
-		}).pipe(Effect.scoped, Effect.provide(Layer.merge(world().layer, Layer.empty)), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(world().layer, Layer.empty)),
+			Effect.runPromise,
+		)
 	})
 })

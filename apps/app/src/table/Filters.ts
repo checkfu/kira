@@ -124,6 +124,7 @@ const pillsOf = ({ filters }: Filtered, { draft }: Filtering) =>
 
 /** A filter as it now is: kept once it has all it asks with, a draft until then. */
 export const edited = (of: Filtered, filtering: Filtering, filter: ViewFilter): FilterStep => {
+	const { id } = filter
 	const kind = of.fields.find((field) => field.id === filter.field)?.kind
 	if (kind === undefined) {
 		return { filtering, changes: [] }
@@ -140,8 +141,8 @@ export const edited = (of: Filtered, filtering: Filtering, filter: ViewFilter): 
 	return {
 		filtering: { ...filtering, draft: filter },
 		// one that was kept no longer asks anything: it comes off the table, and waits here
-		changes: of.filters.some((each) => each.id === filter.id)
-			? [{ _tag: "Unfiltered", view: of.view, filter: filter.id }]
+		changes: of.filters.some((each) => each.id === id)
+			? [{ _tag: "Unfiltered", view: of.view, filter: id }]
 			: [],
 	}
 }

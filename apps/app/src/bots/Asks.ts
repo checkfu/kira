@@ -59,6 +59,12 @@ export class BotAsksOf extends Query.Service<BotAsksOf>()("kira/BotAsks", {
 export const appNameOf = (server: string): string =>
 	URL.canParse(server) ? new URL(server).hostname : server
 
+/** A held call in words, and the address it goes to: null for one that goes to no app. */
+export interface AskWords {
+	readonly title: string
+	readonly goesTo: string | null
+}
+
 /**
  * A held call as the card says it: what the bot wants to do, in Kira's words, and where it would
  * go. A tool of a connection is said by the app's name (from its address, which Kira holds: the bot
@@ -68,7 +74,7 @@ export const appNameOf = (server: string): string =>
 export const askWords = (
 	ask: { readonly tool: string; readonly server?: string | undefined },
 	connections: ReadonlyArray<Pick<Connection, "id" | "server">>,
-): { readonly title: string; readonly goesTo: string | null } => {
+): AskWords => {
 	const connection =
 		ask.server === undefined
 			? undefined

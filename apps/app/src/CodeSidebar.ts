@@ -325,10 +325,11 @@ export const CodeSidebar = Html.component({
 			if (pinnedIds.size === 0) {
 				return listed
 			}
-			const pinned = [...listed.flatMap((g) => g.workspaces)].filter((w) => pinnedIds.has(w.id))
-			const rest = listed
-				.map((g) => ({ ...g, workspaces: g.workspaces.filter((w) => !pinnedIds.has(w.id)) }))
-				.filter((g) => g.workspaces.length > 0)
+			const pinned = listed.flatMap((g) => g.workspaces.filter((w) => pinnedIds.has(w.id)))
+			const rest = listed.flatMap((g) => {
+				const workspaces = g.workspaces.filter((w) => !pinnedIds.has(w.id))
+				return workspaces.length > 0 ? [{ ...g, workspaces }] : []
+			})
 			return [
 				{
 					id: PINNED,

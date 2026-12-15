@@ -25,7 +25,7 @@ export const ShellEntry = Schema.Struct({
 	/** it has not finished */
 	running: Schema.Boolean,
 	/** in milliseconds, when the host said */
-	duration: Schema.NullOr(Schema.Number),
+	duration: Schema.NullOr(Schema.Finite),
 	output: Schema.String,
 })
 export type ShellEntry = typeof ShellEntry.Type
