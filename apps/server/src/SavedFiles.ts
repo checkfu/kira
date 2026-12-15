@@ -5,7 +5,6 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import { Answered } from "./Answered.ts"
-import { hostSaid } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import type { HostFile } from "./HostWork.ts"
 
@@ -29,10 +28,6 @@ type Answer = Effect.Effect<
 /** The most lines a search answers with. */
 const SEARCH_LINES = 50
 
-/** What is said where the agents' host cannot show what it saved: never that nothing is. */
-export const NO_SAVED_FILES =
-	"The agent service here can't show saved files yet. They are kept, and show here once it is updated."
-
 /** An answer of what was read now: kept by nobody on the way. */
 const unkept = (body: FolderRead | FileRead | FilesFound) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
@@ -44,14 +39,6 @@ const pathAsked = (request: HttpServerRequest, fallback: string | null) => {
 		? Effect.succeed(asked)
 		: Effect.fail(new Answered({ status: 400, message: "Give the path from the top: /src/app.ts" }))
 }
-
-/** A read the host's release does not have, said as that. */
-const orNotYet = <A, R>(read: Effect.Effect<A, Answered | CheckfuError, R>) =>
-	Effect.catchIf(
-		read,
-		(error) => error._tag === "CheckfuError" && hostSaid(error)._tag === "NoRoute",
-		() => Effect.fail(new Answered({ status: 501, message: NO_SAVED_FILES })),
-	)
 
 /** The three reads of a run's saved files; a run not started yet (null) has saved nothing. */
 export const savedFiles = (checkfu: Checkfu) => ({
@@ -79,7 +66,7 @@ export const savedFiles = (checkfu: Checkfu) => ({
 				hidden: read.value.data.length - shown.length,
 				saved: true,
 			})
-		}).pipe(orNotYet),
+		}),
 
 	/** One file, to read: never a secret by its name, and none past the host's size. */
 	file: (run: string | null): Answer =>
@@ -110,7 +97,7 @@ export const savedFiles = (checkfu: Checkfu) => ({
 					? { _tag: "Binary", path, size }
 					: { _tag: "Text", path, size, text: read.value.content },
 			)
-		}).pipe(orNotYet),
+		}),
 
 	/** The lines of the saved files that hold some text. */
 	search: (run: string | null): Answer =>
@@ -133,5 +120,5 @@ export const savedFiles = (checkfu: Checkfu) => ({
 				matches: found.matches.filter((match) => !holdsSecret(match.path)),
 				truncated: found.truncated,
 			})
-		}).pipe(orNotYet),
+		}),
 })

@@ -1,3 +1,4 @@
+import { OLDER_HOST } from "@kira/board/MachineWords"
 import { makeBoard } from "@kira/board/Board"
 import { cloudOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
@@ -191,10 +192,12 @@ const setUp = (
 						: Effect.sync(() => void sent.push(`${run}: end`)),
 			asks: () => Effect.sync(() => [...waiting]),
 			runs: () => Effect.sync(() => [...hostRuns]),
-			runDiff: (_run, id) =>
-				Effect.succeed(
-					hostDiffs.get(id) ?? { files: [], file_count: 0, patch: "", patch_truncated: false },
-				),
+			runDiff: (run, id) =>
+				run === "cf_old"
+					? Effect.fail(noRoute)
+					: Effect.succeed(
+							hostDiffs.get(id) ?? { files: [], file_count: 0, patch: "", patch_truncated: false },
+						),
 			workspaceFile: (run, path) => {
 				if (run === "cf_old") {
 					return Effect.fail(noRoute)
@@ -1499,6 +1502,18 @@ describe("what a session on the host changed in its workspace", () => {
 				before: "",
 				after: "make all\n",
 			})
+		}),
+	)
+
+	it.effect("says the agent service is too old to tell, never that nothing changed", () =>
+		Effect.gen(function* () {
+			const { board, ask, read, hostRuns } = setUp()
+			board.code.attach(SESSION, "cf_old", person(ADA, 3), "k2")
+			hostRuns.push({ id: "run_1", status: "completed" })
+			for (const path of [work, `${work}/file?path=${encodeURIComponent(PATH)}`]) {
+				assert.strictEqual(yield* ask(BEN, "GET", path), 501, path)
+				assert.deepStrictEqual(yield* read(BEN, path), { error: OLDER_HOST })
+			}
 		}),
 	)
 

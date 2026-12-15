@@ -16,7 +16,7 @@ import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
 import { usedBy } from "./BotUse.ts"
-import { feedBody, hostWords } from "./Checkfu.ts"
+import { feedBody, passedOn } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
@@ -559,13 +559,10 @@ export const makeBotRoutes = (
 						Effect.succeed(
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
-					CheckfuError: (failed) =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe(
-								{ error: `The agent service answered ${failed.status}: ${hostWords(failed)}` },
-								{ status: 502 },
-							),
-						),
+					CheckfuError: (failed) => {
+						const { status, body } = passedOn(failed)
+						return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
+					},
 				}),
 				answeringFault(`bots: ${method} ${path} failed`, "The bot couldn't do that."),
 			),

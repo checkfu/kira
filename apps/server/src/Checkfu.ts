@@ -1,5 +1,6 @@
 import type { configOf } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
+import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks } from "@kira/board/CodeSessions"
 import { CAP_ERRORS, CARRY_ON, isCarryOn } from "@kira/board/CarryOn"
 import { digestOf } from "@kira/board/HookSecret"
@@ -163,6 +164,19 @@ export const forgets = (
 	const said = hostSaid(error)
 	return said._tag === "Forgot" && ids.includes(said.id)
 }
+
+/**
+ * A failed answer of the host's as Kira's server passes it on. A call the host's release does not
+ * have is said as that, in one sentence (`OLDER_HOST`); any other failure, a true "not found" too,
+ * is in the host's own words.
+ */
+export const passedOn = (error: CheckfuError) =>
+	hostSaid(error)._tag === "NoRoute"
+		? { status: 501, body: { error: OLDER_HOST } }
+		: {
+				status: 502,
+				body: { error: `The agent service answered ${error.status}: ${hostWords(error)}` },
+			}
 
 /**
  * How long the host has to answer any one request: to begin its answer, and, for an answer
