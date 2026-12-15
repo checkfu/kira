@@ -97,9 +97,7 @@ export const emptyState = <M>(h: Html.H<M>, shows: keyof typeof EMPTY) =>
 		...(shows === "approvals"
 			? {}
 			: {
-					actions: ButtonLink(h, inboxNextHref(), { size: "sm", emphasis: "ghost" }).children(
-						INBOX_NEXT,
-					),
+					actions: ButtonLink(h, inboxNextHref(), { size: "sm" }).children(INBOX_NEXT),
 				}),
 	})
 

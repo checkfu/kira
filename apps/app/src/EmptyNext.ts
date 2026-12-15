@@ -51,7 +51,7 @@ export const EmptyReadme = <M>(
 		hint: empty.hint,
 		art: empty.art,
 		density: "compact",
-		actions: ButtonLink(h, readmeAt(part), { size: "sm", emphasis: "ghost" })
+		actions: ButtonLink(h, readmeAt(part), { size: "sm" })
 			.attrs({ target: "_blank", rel: "noopener noreferrer" })
 			.children(empty.next),
 	})
