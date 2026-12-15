@@ -44,6 +44,15 @@ const memory = (): Sql => {
 }
 
 /** Ada's session with a run attached, Ben a member too, and a Checkfu that keeps what it was sent. */
+/** The host's answer for a call its release does not have: `cf_old` is a run on such a host. */
+const noRoute = new CheckfuError({
+	status: 404,
+	message: JSON.stringify({
+		type: "error",
+		error: { type: "not_found_error", message: "Route GET /v1/sessions/cf_old not found." },
+	}),
+})
+
 const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => Stream.empty) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -169,24 +178,31 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 				Effect.succeed(
 					hostDiffs.get(id) ?? { files: [], file_count: 0, patch: "", patch_truncated: false },
 				),
-			workspaceFile: (_run, path) => {
+			workspaceFile: (run, path) => {
+				if (run === "cf_old") {
+					return Effect.fail(noRoute)
+				}
 				const file = hostFiles.get(path)
 				return file === "large"
 					? Effect.fail(new CheckfuError({ status: 400, message: "too large" }))
 					: Effect.succeed(Option.fromUndefinedOr(file))
 			},
-			workspaceFolder: (_run, path, page) =>
-				Effect.sync(() => {
-					hostAsked.push(`folder ${path} ${page ?? ""}`)
-					return Option.fromUndefinedOr(
-						hostFolders.get(`${path}${page === null ? "" : `@${page}`}`),
-					)
-				}),
-			workspaceSearch: (_run, query, path, limit) =>
-				Effect.sync(() => {
-					hostAsked.push(`search ${query} ${path} ${limit}`)
-					return hostSearch
-				}),
+			workspaceFolder: (run, path, page) =>
+				run === "cf_old"
+					? Effect.fail(noRoute)
+					: Effect.sync(() => {
+							hostAsked.push(`folder ${path} ${page ?? ""}`)
+							return Option.fromUndefinedOr(
+								hostFolders.get(`${path}${page === null ? "" : `@${page}`}`),
+							)
+						}),
+			workspaceSearch: (run, query, path, limit) =>
+				run === "cf_old"
+					? Effect.fail(noRoute)
+					: Effect.sync(() => {
+							hostAsked.push(`search ${query} ${path} ${limit}`)
+							return hostSearch
+						}),
 			answerQuestion: (run, ask, text) =>
 				Effect.sync(() => {
 					sent.push(`${run}: answer ${ask} (${text})`)
@@ -1456,6 +1472,16 @@ describe("browsing a hosted session's saved files", () => {
 				assert.strictEqual(yield* ask(ADA, "GET", `${files}/search`), 400)
 				assert.strictEqual(yield* ask(ADA, "GET", `${files}/search?query=${"x".repeat(501)}`), 400)
 			}),
+	)
+
+	it.effect("says the agent service can't show them where its release has no such call", () =>
+		Effect.gen(function* () {
+			const { board, ask } = setUp()
+			board.code.attach(SESSION, "cf_old", person(ADA, 3), "k2")
+			for (const path of ["", "/content?path=/a.txt", "/search?query=token"]) {
+				assert.strictEqual(yield* ask(BEN, "GET", `${files}${path}`), 501, path)
+			}
+		}),
 	)
 })
 

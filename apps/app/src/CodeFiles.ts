@@ -113,6 +113,10 @@ export const fileWords = (read: Exclude<FileRead, { readonly _tag: "Text" }>): s
 	}
 }
 
+/** Why a read of the saved files failed: what could not be read, then the server's words for it. */
+const unread = (what: string, read: AsyncResult.AsyncResult<unknown, string>): string =>
+	[`Couldn't read ${what} just now.`, ...Option.toArray(AsyncResult.error(read))].join(" ")
+
 /** A size in words: "40 B", "3 KB", "1 MB". */
 export const bytesWords = (bytes: number): string =>
 	bytes < 1024
@@ -235,7 +239,7 @@ export const FolderPage = Html.component({
 			return AsyncResult.isFailure(h.queries.folder)
 				? h.p
 						.attrs({ role: "alert", ...sx(styles.note) })
-						.children("Couldn't read this folder just now.")
+						.children(unread("this folder", h.queries.folder))
 				: SkeletonList(h, { label: "Loading the files", shape: "rows", count: 3 })
 		}
 		if (!read.saved) {
@@ -327,7 +331,7 @@ export const FileView = Html.component({
 			return AsyncResult.isFailure(h.queries.file)
 				? h.p
 						.attrs({ role: "alert", ...sx(styles.note) })
-						.children("Couldn't read this file just now.")
+						.children(unread("this file", h.queries.file))
 				: SkeletonList(h, { label: "Reading the file", count: 5 })
 		}
 		return read._tag === "Text"
@@ -366,7 +370,9 @@ export const SearchResults = Html.component({
 		const found = Option.getOrUndefined(AsyncResult.value(h.queries.found))
 		if (found === undefined) {
 			return AsyncResult.isFailure(h.queries.found)
-				? h.p.attrs({ role: "alert", ...sx(styles.note) }).children("Couldn't search just now.")
+				? h.p
+						.attrs({ role: "alert", ...sx(styles.note) })
+						.children(unread("the files to search them", h.queries.found))
 				: SkeletonList(h, { label: "Searching the files", count: 3 })
 		}
 		return found.matches.length === 0

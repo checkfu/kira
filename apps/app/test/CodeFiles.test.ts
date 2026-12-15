@@ -219,6 +219,31 @@ describe("a hosted session's files", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(asked, ["folder /", "search token", "file /src/app.ts"])
 	})
+
+	it("says why it can't show the files, and never that nothing is saved", async () => {
+		const why = "The agent service here can't show saved files yet."
+		const layer = Layer.mergeAll(
+			world().layer,
+			FolderOf.toLayer(Effect.succeed(() => Effect.fail(why))),
+			FileOf.toLayer(Effect.succeed(() => Effect.fail(why))),
+			FoundIn.toLayer(Effect.succeed(() => Effect.fail(why))),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(`Couldn't read this folder just now. ${why}`)).toExist()
+			yield* page
+				.expect(Locator.text("Nothing is saved yet: its agent has not run a command."))
+				.toBeAbsent()
+			yield* page.type(HtmlLocator.label("Search for text in the files"), "token")
+			yield* page.click(HtmlLocator.role("button", { name: "Search" }))
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text(`Couldn't read the files to search them just now. ${why}`))
+				.toExist()
+			yield* page.expect(Locator.text("No lines like that")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("the words of the panel", () => {
