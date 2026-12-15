@@ -395,7 +395,10 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 		"/automations/new",
 		[
 			fill("Name", "Daily", main),
-			fill("What its bot is asked", "Sum up", main),
+			// a step's settings open beside the path from its card, and are closed to go on
+			press("Edit Ask a bot", main),
+			fill("What its bot is asked", "Sum up"),
+			press("Close"),
 			press("Save draft"),
 			press("Turn on version 1", main),
 		],

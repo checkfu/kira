@@ -8,7 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
-import { Builder } from "./AutomationBuilder.ts"
+import { Builder, StepCard } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
 	Building,
@@ -18,6 +18,7 @@ import {
 	formOf,
 	savedOf,
 	STARTER,
+	stepAfter,
 	turned,
 	Writing,
 } from "./AutomationForm.ts"
@@ -88,6 +89,8 @@ const copied = (definition: Definition): Draft => {
 const NewAutomationMessage = UiSchema.TaggedEnum({
 	TypedTitle: { value: Schema.String },
 	EditedForm: { edit: FormEdit },
+	/** a step's settings opened beside the path, or (null) closed */
+	OpenedStep: { step: Schema.NullOr(Schema.String) },
 	TypedDefinition: { text: Schema.String },
 	/** a starting draft, by its name, with the clock of the person who picked it */
 	PickedStartingDraft: { name: Schema.String, zone: Schema.String },
@@ -136,6 +139,8 @@ export const AutomationNewPage = Html.component({
 		picked: Schema.NullOr(Schema.String),
 		/** whether the draft was changed since the page opened or a starting draft was picked */
 		edited: Schema.Boolean,
+		/** the step whose settings are open beside the path, by its id; none when null */
+		step: Schema.NullOr(Schema.String),
 		/** a move away held while the draft holds changes, until the person says to leave or stay */
 		leaving: Schema.NullOr(Router.Attempt),
 		/** a starting draft picked over a changed draft, waiting for a yes before it replaces it */
@@ -165,6 +170,7 @@ export const AutomationNewPage = Html.component({
 		picked: null,
 		edited: false,
 		replacing: null,
+		step: null,
 		leaving: null,
 		made: { _tag: "NotYet" as const },
 	}),
@@ -252,11 +258,19 @@ export const AutomationNewPage = Html.component({
 				return now._tag === "Building"
 					? $.evolve({
 							draft: { _tag: "Building", form: edited(now.form, edit) },
+							step: stepAfter(edit, now.form, edited(now.form, edit), $.model.step),
 							edited: true,
 							asked: IDLE,
 						})
 					: $.model
 			},
+			// closed: focus goes back to the step's card
+			OpenedStep: ({ step }) =>
+				step === null && $.model.step !== null
+					? $.evolve({ step: null }).run(
+							HtmlCommand.Focus.make({ ref: StepCard.at($.model.step) }).pipe(Command.asNoop),
+						)
+					: $.evolve({ step }),
 			TypedDefinition: ({ text }) =>
 				$.model.draft._tag === "Writing"
 					? $.evolve({ draft: { _tag: "Writing", text }, edited: true })
@@ -418,6 +432,8 @@ export const AutomationNewPage = Html.component({
 										AsyncResult.isInitial(h.queries.hosted),
 									problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 									edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
+									open: model.step,
+									onOpen: (step) => NewAutomationMessage.OpenedStep({ step }),
 								}),
 							)
 					: h.section.attrs(sx(styles.section)).children(

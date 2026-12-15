@@ -541,6 +541,25 @@ const setTrigger = (
 }
 
 /** The form after one change. A change that names nothing there leaves it as it was. */
+/**
+ * The step whose settings are open, once an edit is made: it stays open through a rename, a move
+ * and a step added before it, and closes when the edit took it away.
+ */
+export const stepAfter = (
+	edit: FormEdit,
+	before: Form,
+	after: Form,
+	open: string | null,
+): string | null => {
+	if (open === null) {
+		return null
+	}
+	if (edit._tag === "RenameStep" && before.steps[edit.index]?.id === open) {
+		return after.steps[edit.index]?.id ?? null
+	}
+	return after.steps.some((step) => step.id === open) ? open : null
+}
+
 export const edited = (form: Form, edit: FormEdit): Form => {
 	switch (edit._tag) {
 		case "SetTrigger": {

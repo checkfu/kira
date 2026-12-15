@@ -25,6 +25,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
+import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -33,8 +34,11 @@ import { color, font, space, weight } from "./ui/uicontext/components/tokens.sty
 // step, a "+" on the line between two to add one there, and below it each run's bot and budget.
 // Each change is a FormEdit the page applies; the page saves what it says.
 
-/** Each step's name field, by its step's id: a draft opened at a step starts there. */
+/** Each step's name field, by its step's id. */
 export const StepName = Html.ref("AutomationBuilder.stepName", "input")
+
+/** Each step's card, by its step's id: its settings' close puts focus back on it. */
+export const StepCard = Html.ref("AutomationBuilder.stepCard", "button")
 
 const styles = stylex.create({
 	builder: { display: "flex", flexDirection: "column", gap: space.lg },
@@ -55,21 +59,6 @@ const styles = stylex.create({
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
-	name: {
-		flexGrow: 1,
-		minInlineSize: 0,
-		inlineSize: "auto",
-		fontSize: font.base,
-		fontWeight: weight.semibold,
-		// read as the card's title at rest, its words where the kind's above them start
-		// its words where the kind's above them start; its edge, when focused, clear of the tile
-		marginInlineStart: -5,
-		paddingInlineStart: 4,
-		backgroundColor: { default: "transparent", ":hover": color.panel, ":focus": color.panel },
-		borderColor: { default: "transparent", ":hover": color.line, ":focus": color.line },
-		boxShadow: { default: "none", ":focus": null },
-	},
-	tools: { display: "flex", flexShrink: 0, gap: space.xxs, marginInlineStart: "auto" },
 	up: { transform: "rotate(180deg)" },
 	/** a prompt grows with what is written in it */
 	prose: { fieldSizing: "content", minBlockSize: "3lh", maxBlockSize: "24lh", resize: "none" },
@@ -104,6 +93,31 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	condition: { listStyle: "none", display: "flex", flexWrap: "wrap", gap: space.sm },
+	/** a card's title, which opens the step's settings */
+	openStep: {
+		appearance: "none",
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		color: "inherit",
+		fontFamily: "inherit",
+		textAlign: "start",
+		cursor: "pointer",
+		textDecorationLine: { default: "none", ":hover": "underline" },
+		textUnderlineOffset: 3,
+	},
+	/** what a step does, in a line, under its head */
+	summary: {
+		margin: 0,
+		fontSize: font.sm,
+		color: color.muted,
+		overflowWrap: "anywhere",
+		whiteSpace: "pre-line",
+	},
+	/** the settings in the panel: one column of fields */
+	panel: { display: "flex", flexDirection: "column", gap: space.md },
+	/** the panel's own actions: kind, and where the step goes */
+	panelTools: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 })
 
 export interface BuilderOptions<M> {
@@ -123,6 +137,10 @@ export interface BuilderOptions<M> {
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
+	/** the step whose settings are open beside the path, by its id; null when none is */
+	readonly open: string | null
+	/** a step's settings asked to open, or (null) to close */
+	readonly onOpen: (step: string | null) => M
 }
 
 const TRIGGER_WORDS = [
@@ -644,10 +662,30 @@ const link = <M>(h: Html.H<M>, options_: BuilderOptions<M>, at: number, last: bo
 			!last && h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 		)
 
+/** What a step does, in a line: the first of what it is set to. */
+const firstLine = (text: string) => text.trim().split("\n")[0] ?? ""
+
+const stepSummary = (step: FormStep): string => {
+	switch (step.kind) {
+		case "agent":
+			return firstLine(step.prompt)
+		case "web":
+			return `${step.method} ${step.url}`.trim()
+		case "code":
+			return firstLine(step.script)
+		case "tool":
+			return [step.connection, step.tool].filter((part) => part !== "").join(" · ")
+		case "wait":
+			return step.seconds === "" ? "" : `${step.seconds} seconds`
+		case "end":
+			return firstLine(step.result)
+	}
+}
+
+/** A step on the path: its tile, what it is and does, and its name, which opens its settings. */
 const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, at: number) => {
-	const { steps } = options_.form
 	const name = nameWords(step.id)
-	const users = usersOf(options_.form, step.id)
+	const said = stepSummary(step)
 	return h.li
 		.key(`step-${at}`)
 		.attrs({
@@ -655,76 +693,112 @@ const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, 
 			...sx(flow.card, options_.problem?.step === step.id && flow.cardProblem),
 		})
 		.children(
-			h.div.attrs(sx(flow.head)).children(
-				h.span
-					.attrs({ "aria-hidden": "true", ...sx(flow.tile, stepTint(step.kind)) })
-					.children(FrameIcon(h, stepIcon(step.kind), 16)),
-				h.div.attrs(sx(flow.words)).children(
-					h.span.attrs(sx(flow.kind)).children(`Step ${at + 1}`),
-					Input(h, { size: "sm", style: styles.name })
-						.ref(StepName.at(step.id))
-						.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
-						.value(name)
-						.on("input", ({ value }) =>
-							options_.edit({ _tag: "RenameStep", index: at, name: value }),
-						),
-				),
-				// its kind and what may be done to it, at the card's end
-				h.div.attrs(sx(styles.tools)).children(
-					Select(h, { size: "sm", style: styles.fit })
-						.attrs({ "aria-label": `${name}'s kind` })
-						.on("change", ({ value }) =>
-							options_.edit({ _tag: "SetStep", index: at, field: "kind", value }),
-						)
-						.children(
-							options(
-								h,
-								[...new Set<FormKind>([...ADDABLE, step.kind])].map(
-									(kind) => [kind, KIND_WORDS[kind]] as const,
-								),
-								step.kind,
-							),
-						),
-					at > 0 &&
-						iconButton(h, {
-							label: `Move ${name} up`,
-							icon: "chevronDown",
-							up: true,
-							press: options_.edit({ _tag: "MoveStep", index: at, by: -1 }),
-						}),
-					at < steps.length - 1 &&
-						iconButton(h, {
-							label: `Move ${name} down`,
-							icon: "chevronDown",
-							press: options_.edit({ _tag: "MoveStep", index: at, by: 1 }),
-						}),
-					iconButton(h, {
-						label: `Remove ${name}`,
-						icon: "trash",
-						press: options_.edit({ _tag: "RemoveStep", index: at }),
-					}),
-				),
-			),
-			users.length > 0 &&
-				h.p
-					.attrs(sx(styles.note))
-					.children(
-						`${users.map((each) => nameWords(each.id)).join(", ")} ${users.length === 1 ? "takes" : "take"} what it gives: renaming it changes ${users.length === 1 ? "that step" : "those steps"} too.`,
-					),
-			stepFields(h, options_, step, at),
+			FlowHead(h, {
+				icon: stepIcon(step.kind),
+				tint: stepTint(step.kind),
+				kind: [`Step ${at + 1}`, KIND_WORDS[step.kind]],
+				title: h.button
+					.ref(StepCard.at(step.id))
+					.attrs({
+						type: "button",
+						"aria-label": `Edit ${name}`,
+						"aria-haspopup": "dialog",
+						...sx(flow.title, styles.openStep),
+					})
+					.on("click", options_.onOpen(step.id))
+					.children(name),
+			}),
+			said !== "" && h.p.attrs(sx(styles.summary)).children(said),
 			options_.problem?.step === step.id &&
 				h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(options_.problem.why),
 		)
+}
+
+/** A step's settings, beside the path: what the card says of it, written. */
+const stepPanel = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, at: number) => {
+	const { steps } = options_.form
+	const name = nameWords(step.id)
+	const users = usersOf(options_.form, step.id)
+	return h.div.attrs(sx(styles.panel)).children(
+		h.div.attrs(sx(styles.panelTools)).children(
+			Select(h, { size: "sm", style: styles.fit })
+				.attrs({ "aria-label": `${name}'s kind` })
+				.on("change", ({ value }) =>
+					options_.edit({ _tag: "SetStep", index: at, field: "kind", value }),
+				)
+				.children(
+					options(
+						h,
+						[...new Set<FormKind>([...ADDABLE, step.kind])].map(
+							(kind) => [kind, KIND_WORDS[kind]] as const,
+						),
+						step.kind,
+					),
+				),
+			at > 0 &&
+				iconButton(h, {
+					label: `Move ${name} up`,
+					icon: "chevronDown",
+					up: true,
+					press: options_.edit({ _tag: "MoveStep", index: at, by: -1 }),
+				}),
+			at < steps.length - 1 &&
+				iconButton(h, {
+					label: `Move ${name} down`,
+					icon: "chevronDown",
+					press: options_.edit({ _tag: "MoveStep", index: at, by: 1 }),
+				}),
+			iconButton(h, {
+				label: `Remove ${name}`,
+				icon: "trash",
+				press: options_.edit({ _tag: "RemoveStep", index: at }),
+			}),
+		),
+		h.label.attrs(sx(kit.label)).children(
+			`Step ${at + 1}'s name`,
+			Input(h, { size: "sm" })
+				.ref(StepName.at(step.id))
+				.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
+				.value(name)
+				.on("input", ({ value }) => options_.edit({ _tag: "RenameStep", index: at, name: value })),
+		),
+		users.length > 0 &&
+			h.p
+				.attrs(sx(styles.note))
+				.children(
+					`${users.map((each) => nameWords(each.id)).join(", ")} ${users.length === 1 ? "takes" : "take"} what it gives: renaming it changes ${users.length === 1 ? "that step" : "those steps"} too.`,
+				),
+		stepFields(h, options_, step, at),
+		options_.problem?.step === step.id &&
+			h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(options_.problem.why),
+	)
 }
 
 /** The path a run takes: what starts it, then each step on a line, a "+" between each two. */
 const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
 	const { steps } = options_.form
 	const endsWithEnd = steps.at(-1)?.kind === "end"
-	return h.ol.attrs({ "aria-label": "What it does, in order", ...sx(flow.board) }).children(
-		triggerPart(h, options_),
-		steps.flatMap((step, at) => [link(h, options_, at, false), stepCard(h, options_, step, at)]),
-		!endsWithEnd && link(h, options_, steps.length, true),
+	const at = steps.findIndex((step) => step.id === options_.open)
+	const open = steps[at]
+	return h.div.children(
+		h.ol.attrs({ "aria-label": "What it does, in order", ...sx(flow.board) }).children(
+			triggerPart(h, options_),
+			steps.flatMap((step, place) => [
+				link(h, options_, place, false),
+				stepCard(h, options_, step, place),
+			]),
+			!endsWithEnd && link(h, options_, steps.length, true),
+		),
+		// the open step's settings, over the page's end, the path still beside them
+		Sheet(h, {
+			key: "step-settings",
+			open: open !== undefined,
+			side: "end",
+			size: "md",
+			title: open === undefined ? "Step" : `Step ${at + 1}: ${nameWords(open.id)}`,
+			onOpenChange: (opens) => (opens ? undefined : options_.onOpen(null)),
+			children: [open === undefined ? null : stepPanel(h, options_, open, at)],
+		}),
 	)
 }
 

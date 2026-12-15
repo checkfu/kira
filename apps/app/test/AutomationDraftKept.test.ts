@@ -9,6 +9,7 @@ import { AutomationPage } from "../src/AutomationPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { closeStep, stepCard, stepSettings } from "./stepPanel.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN: Edit as a new draft, change a step, reload: the draft was gone. A draft that holds changes
@@ -107,6 +108,7 @@ describe("an automation's open draft", () => {
 			const page = yield* HtmlPlay.make(ThePage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page.click(stepCard("Summarize"))
 			yield* page.type(stepName, " tidy")
 			yield* rested
 			assert.isTrue(kept.has(KEPT_AT), "changed and rested: kept for a reload")
@@ -115,6 +117,7 @@ describe("an automation's open draft", () => {
 		await Effect.gen(function* () {
 			const page = yield* reopened
 			yield* page.expect(Locator.text("Draft from version 1")).toExist()
+			yield* page.click(stepCard("Tidy"))
 			yield* page.expect(stepName).toHaveValue("Tidy")
 			yield* page.expect(saveDraft).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -126,9 +129,11 @@ describe("an automation's open draft", () => {
 			const page = yield* HtmlPlay.make(ThePage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page.click(stepCard("Summarize"))
 			yield* page.type(stepName, " tidy")
 			yield* rested
 			assert.isTrue(kept.has(KEPT_AT))
+			yield* page.click(Locator.inside(stepSettings(1, "Tidy"), closeStep))
 			yield* page.click(saveDraft)
 			yield* page.expect(saveDraft).toBeAbsent()
 			yield* TestHost.settle
@@ -147,9 +152,11 @@ describe("an automation's open draft", () => {
 			const page = yield* HtmlPlay.make(ThePage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page.click(stepCard("Summarize"))
 			yield* page.type(stepName, " tidy")
 			yield* rested
 			assert.isTrue(kept.has(KEPT_AT))
+			yield* page.click(Locator.inside(stepSettings(1, "Tidy"), closeStep))
 			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
 			yield* TestHost.settle
 			assert.isFalse(kept.has(KEPT_AT), "discarded: let go")
