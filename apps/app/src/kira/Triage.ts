@@ -2,10 +2,10 @@ import { Api } from "@kira/board/Api"
 import { RulePlace } from "@kira/board/TriageOrder"
 import { NewTriageRule, TriageRulesShown } from "@kira/board/TriageRules"
 import { Id } from "@kira/board/Values"
-import { Effect, pipe, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { AutomationGlancesOf, AutomationsOf } from "./Automations.ts"
-import { and, Failure, held, KiraClient, refreshed, withClient } from "./Client.ts"
+import { together, Failure, held, KiraClient, refreshed, withClient } from "./Client.ts"
 
 // Triage's rules as its page reads and changes them, and who takes turns there.
 
@@ -88,10 +88,10 @@ export class TakeTriageTurns extends Command.Service<TakeTriageTurns>()("kira/Ta
 	)
 }
 
-export const TriageData = pipe(
+export const TriageData = together(
 	refreshed(TriageRulesOf),
-	and(held(AddTriageRule)),
-	and(held(ArrangeTriageRules)),
-	and(held(RemoveTriageRule)),
-	and(held(TakeTriageTurns)),
+	held(AddTriageRule),
+	held(ArrangeTriageRules),
+	held(RemoveTriageRule),
+	held(TakeTriageTurns),
 )

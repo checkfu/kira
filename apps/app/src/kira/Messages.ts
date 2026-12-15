@@ -5,11 +5,11 @@ import { FileHome } from "@kira/board/Files"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, problemOf, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, problemOf, refreshed } from "./Client.ts"
 
 /** The channels, by name, each with how much is new to the reader. */
 export class Channels extends UiRpc.QueryService<Channels>()("kira/Channels", {
@@ -328,23 +328,23 @@ export class DetachLink extends Command.Service<DetachLink>()("kira/DetachLink",
 }
 
 /** This file's services, threads, channels, files and attachments. */
-export const MessagesData = pipe(
+export const MessagesData = together(
 	// read again by a refresh
 	refreshed(Channels),
-	and(refreshed(ProjectChannels)),
-	and(refreshed(ThreadsMine)),
-	and(refreshed(ProjectThreads)),
-	and(refreshed(Thread)),
-	and(refreshed(GetMessage)),
-	and(refreshed(FilesOf)),
-	and(refreshed(AttachmentsOf)),
-	and(held(RereadThread)),
+	refreshed(ProjectChannels),
+	refreshed(ThreadsMine),
+	refreshed(ProjectThreads),
+	refreshed(Thread),
+	refreshed(GetMessage),
+	refreshed(FilesOf),
+	refreshed(AttachmentsOf),
+	held(RereadThread),
 	// the rest: commands
-	and(held(PostMessage)),
-	and(held(SetEmoji)),
-	and(held(EditMessage)),
-	and(held(AttachFiles)),
-	and(held(ArchiveFile)),
-	and(held(AttachLink)),
-	and(held(DetachLink)),
+	held(PostMessage),
+	held(SetEmoji),
+	held(EditMessage),
+	held(AttachFiles),
+	held(ArchiveFile),
+	held(AttachLink),
+	held(DetachLink),
 )

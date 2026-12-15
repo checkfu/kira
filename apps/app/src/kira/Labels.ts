@@ -2,10 +2,10 @@ import { Api } from "@kira/board/Api"
 import { Issue } from "@kira/board/Issues"
 import { Label, LabelColor, LabelField, LabelName, labelIdsText } from "@kira/board/Labels"
 import { Id } from "@kira/board/Values"
-import { Effect, pipe, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { IssueCounts, IssueGet, Issues } from "./Issues.ts"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Labels: the workspace's list, and the labels an issue carries. An issue's labels change as one
 // field, its whole list at a time, so an undo puts back the list it had.
@@ -148,11 +148,11 @@ export const nextLabelColor = (labels: ReadonlyArray<Label>): LabelColor => {
 	return tones.reduce((best, tone) => (uses(tone) < uses(best) ? tone : best))
 }
 
-export const LabelsData = pipe(
+export const LabelsData = together(
 	// read again by a refresh
 	refreshed(LabelsOf),
 	// the rest: commands
-	and(held(SetIssueLabels)),
-	and(held(CreateLabel)),
-	and(held(EditLabel)),
+	held(SetIssueLabels),
+	held(CreateLabel),
+	held(EditLabel),
 )

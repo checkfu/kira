@@ -2,12 +2,12 @@ import { Cells } from "@kira/board/DataTables"
 import { Api } from "@kira/board/Api"
 import { PeopleMatches } from "@kira/board/Imports"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, UiRpc } from "effect/ui"
 import { makeUpload, uploadRefused } from "./Messages.ts"
-import { KiraClient, withClient, Failure, Settled, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, Settled, together, held, refreshed } from "./Client.ts"
 
 /** Every import, newest first. People only. */
 export class ImportsOf extends UiRpc.QueryService<ImportsOf>()("kira/Imports", {
@@ -190,14 +190,14 @@ export class StopImport extends Command.Service<StopImport>()("kira/StopImport",
 }
 
 /** This file's services, imports from another tracker. */
-export const ImportsData = pipe(
+export const ImportsData = together(
 	// read again by a refresh
 	refreshed(ImportsOf),
 	// the rest: commands
-	and(held(RefreshImports)),
-	and(held(StartRowsImport)),
-	and(held(StartImport)),
-	and(held(StartExportImport)),
-	and(held(ConfirmImport)),
-	and(held(StopImport)),
+	held(RefreshImports),
+	held(StartRowsImport),
+	held(StartImport),
+	held(StartExportImport),
+	held(ConfirmImport),
+	held(StopImport),
 )

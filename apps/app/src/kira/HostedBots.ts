@@ -3,9 +3,9 @@ import { BotTask } from "@kira/board/BotTasks"
 import { BotWatch } from "@kira/board/BotWatches"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
 import { Value } from "@kira/board/Sql"
-import { Effect, pipe, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
-import { Failure, KiraClient, and, held, refreshed, withClient } from "./Client.ts"
+import { Failure, KiraClient, together, held, refreshed, withClient } from "./Client.ts"
 import { BotNames, Bots } from "./Workspace.ts"
 
 // Bots that live in Kira: each a bot of its person's, made on the agents' host, that they chat
@@ -334,35 +334,31 @@ export class RemoveBotTask extends UiRpc.CommandService<RemoveBotTask>()("kira/R
 }) {}
 
 /** This file's services. */
-export const HostedBotsData = pipe(
+export const HostedBotsData = together(
 	refreshed(HostedBots),
-	and(refreshed(HostedBotsShared)),
-	and(refreshed(BotChats)),
-	and(refreshed(BotChatGet)),
-	and(held(MakeHostedBot)),
-	and(held(EditHostedBot)),
-	and(held(RemoveHostedBot)),
-	and(held(RetryHostedBot)),
-	and(held(StartBotChat)),
-	and(held(RetryBotChat)),
-	and(held(EditBotChat)),
-	and(refreshed(BotTasks)),
-	and(held(AddBotTask)),
-	and(held(EditBotTask)),
-	and(held(RunBotTask)),
-	and(refreshed(BotTaskRuns)),
-	and(held(RemoveBotTask)),
+	refreshed(HostedBotsShared),
+	refreshed(BotChats),
+	refreshed(BotChatGet),
+	held(MakeHostedBot),
+	held(EditHostedBot),
+	held(RemoveHostedBot),
+	held(RetryHostedBot),
+	held(StartBotChat),
+	held(RetryBotChat),
+	held(EditBotChat),
+	refreshed(BotTasks),
+	held(AddBotTask),
+	held(EditBotTask),
+	held(RunBotTask),
+	refreshed(BotTaskRuns),
+	held(RemoveBotTask),
 	// a pipe takes twenty steps: what a bot does when something is said, and templates, in their own
-	and(
-		pipe(
-			refreshed(BotWatches),
-			and(held(AddBotWatch)),
-			and(held(PauseBotWatch)),
-			and(held(SetHostedBot)),
-			and(held(RemoveBotWatch)),
-			and(refreshed(BotChatsMine)),
-			and(refreshed(BotTemplates)),
-			and(held(CopyBotTemplate)),
-		),
-	),
+	refreshed(BotWatches),
+	held(AddBotWatch),
+	held(PauseBotWatch),
+	held(SetHostedBot),
+	held(RemoveBotWatch),
+	refreshed(BotChatsMine),
+	refreshed(BotTemplates),
+	held(CopyBotTemplate),
 )
