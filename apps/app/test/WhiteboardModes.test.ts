@@ -63,6 +63,36 @@ describe("a board's modes", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("zen asks the frame to step aside, and Escape always ends it, after what is picked", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* opened()
+			const alone = Locator.attr("data-frame-alone", "")
+			yield* page.expect(alone).toBeAbsent()
+			yield* page.mounted(Track, {
+				_tag: "PressedPointer",
+				...at,
+				button: 0,
+				clicks: 1,
+				handle: null,
+				label: false,
+			})
+			yield* page.mounted(Track, { _tag: "ReleasedPointer", ...at })
+			yield* TestHost.settle
+			assert.deepStrictEqual(page.root.model()?.canvas.selection, ["a"])
+			yield* page.press("Ω", { alt: true, code: "KeyZ" })
+			yield* page.expect(alone).toExist()
+			yield* page.press("Escape")
+			yield* page.expectIgnored()
+			yield* page.expect(alone).toExist()
+			yield* page.mounted(Track, { _tag: "PressedKey", key: "Escape", repeat: false, ...held })
+			yield* TestHost.settle
+			yield* page.press("Escape")
+			yield* page.expect(alone).toBeAbsent()
+			yield* page.expect(steps).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("view changes nothing, and a drag moves around", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {

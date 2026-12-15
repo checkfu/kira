@@ -1,6 +1,7 @@
 import { Command, Component, Mount, UiSchema, type View } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { frameHost } from "./frameAlone.stylex.ts"
 import { Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { type Style, sx, varName } from "./Sx.ts"
@@ -589,6 +590,11 @@ const styles = stylex.create({
 	rail: {
 		gridArea: "rail",
 		boxSizing: "border-box",
+		// something in the page has the frame to itself (frameAlone.stylex.ts): the rail takes no room, but is still there, as
+		// its dialogs and keys are in it, and comes back while a key has the focus in it
+		width: { default: null, [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: { default: 0, ":focus-within": "auto" } },
+		height: { default: null, [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: { default: 0, ":focus-within": "auto" } },
+		overflow: { default: null, [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: { default: "hidden", ":focus-within": "visible" } },
 		display: "flex",
 		flexDirection: { default: "column", [narrowQuery]: "row" },
 		alignItems: "stretch",
@@ -608,7 +614,7 @@ const styles = stylex.create({
 	sidebar: {
 		gridArea: { default: "sidebar", [narrowQuery]: "auto" },
 		boxSizing: "border-box",
-		display: { default: shellVars.sidebarDisplay as "flex", [narrowQuery]: { default: "none", ":popover-open": "flex" } },
+		display: { default: shellVars.sidebarDisplay as "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: { default: "none", ":popover-open": "flex" } },
 		flexDirection: "column",
 		flexShrink: 0,
 		position: { default: "relative", [narrowQuery]: "fixed" },
@@ -1189,7 +1195,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 					: styles.toggleBarNoBar
 				: onRail ? collapsed && styles.toggleBarShown : styles.toggleBarRail
 		return h.div
-			.attrs({ id: frameId(props), "data-shell-frame": "true", ...sx(styles.frame, model.heard && layout.frame(
+			.attrs({ id: frameId(props), "data-shell-frame": "true", ...sx(styles.frame, frameHost, model.heard && layout.frame(
 				// until someone sets a width, the theme's density says how wide the sidebar is
 				props.sidebarWidth === undefined && model.sidebar === THEMED_SIDEBAR ? themedSidebar : `${model.sidebar}px`,
 				`${model.panel}px`,

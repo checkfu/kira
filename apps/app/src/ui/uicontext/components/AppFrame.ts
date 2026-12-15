@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { frameHost } from "./frameAlone.stylex.ts"
 import { AppShell, ShowSidebarButton, SidebarButton } from "./AppShell.ts"
 import { sx } from "./Sx.ts"
 import { shellTones } from "./appShell.stylex.ts"
@@ -57,7 +58,8 @@ export const frame = stylex.create({
 	middle: { justifyContent: "center" },
 	scroll: { flexGrow: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" },
 	bar: {
-		display: "flex", flexWrap: "nowrap", justifyContent: "space-between", alignItems: "center", gap: space.md, flexShrink: 0,
+		// gone while something in the page has the frame to itself (frameAlone.stylex.ts)
+		display: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none" }, flexWrap: "nowrap", justifyContent: "space-between", alignItems: "center", gap: space.md, flexShrink: 0,
 		minHeight: density.header, paddingBlock: space.sm, paddingInline: { default: space.xl, [compact]: space.lg },
 		borderBottomWidth: stroke.hairline, borderBottomStyle: "solid", borderBottomColor: color.line,
 	},
