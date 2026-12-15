@@ -126,6 +126,41 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("keeps what makes its new worktrees ready: a script, and files from inside the repository", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		const held = () => [
+			board.projects.get("p1")?.setup_script,
+			board.projects.get("p1")?.copy_files,
+		]
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const script = HtmlLocator.role("textbox", { name: "Setup script" })
+		const copies = HtmlLocator.role("textbox", { name: "Files to copy" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(heading("New worktrees")).toBeAbsent()
+			yield* page.click(button("Set up new worktrees"))
+			yield* page.type(script, "bun install")
+			yield* page.click(button("Save"))
+			yield* page.expect(script).toBeAbsent()
+			yield* page.click(button("Add files to copy"))
+			yield* page.type(copies, ".env\n../other/.env")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("files come from inside the repository only")).toExist()
+			assert.deepStrictEqual(held(), ["bun install", null])
+			yield* page.type(copies, ".env\nkeys/*.json")
+			yield* page.click(button("Save"))
+			yield* page.expect(copies).toBeAbsent()
+			assert.deepStrictEqual(held(), ["bun install", ".env\nkeys/*.json"])
+			yield* page.click(button("Remove setup script"))
+			yield* page.expect(Locator.text("Setup script: none")).toExist()
+			assert.deepStrictEqual(held(), [null, ".env\nkeys/*.json"])
+			yield* page.expect(Locator.text("changed the setup script")).toExist()
+			yield* page.expect(Locator.text("removed the setup script")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("says its status in its pills and its side column, and nowhere else", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
