@@ -69,7 +69,8 @@ import { answeringFault, recovering } from "./Recover.ts"
  *                                      machine now, for the person whose session and machine
  *                                      it is, and nobody else
  *   POST /api/code/sessions/:id/messages    { text, pictures? } says it to its agent, in its terminal →
- *                                           { outcome }: "sent", or "queued" until it rests
+ *                                           { outcome }: "sent", or "queued" until it rests;
+ *                                           with mode "steer", "steered" when it went into its work
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
  *   POST /api/code/sessions/:id/end         ends its terminal, now or when its machine is back;
  *                                      both its owner's alone, and here only for a session on
@@ -168,6 +169,8 @@ const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|interrup
 const SayRequest = Schema.Struct({
 	text: Schema.String,
 	pictures: Schema.optional(MessagePictures),
+	/** into its work now, or once it rests; left out, once it rests */
+	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
 /** A picture's kind as the end of its file's name on the machine. */
 const FILE_KINDS = {
@@ -189,11 +192,15 @@ export const sayRefused = (asked: SayAsked): string | null => {
 		case "Answered": {
 			switch (asked.outcome) {
 				case "sent":
+				case "steered":
 				case "queued": {
 					return null
 				}
 				case "asks": {
 					return "It waits on an answer. Answer in the terminal first."
+				}
+				case "busy": {
+					return "It is at work, so this was not sent. Send it once it rests."
 				}
 				case "full": {
 					return "Too many messages wait for it already. Send this once it has read some."
@@ -527,7 +534,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session has ended." })
 			}
-			const { text, pictures = [] } = yield* Effect.mapError(
+			const {
+				text,
+				pictures = [],
+				mode,
+			} = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(SayRequest)),
 				() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 			)
@@ -541,6 +552,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}
 			const asked = yield* hand.say(machine, id, {
 				text: words,
+				...(mode === "steer" ? { mode } : {}),
 				...(pictures.length === 0
 					? {}
 					: {

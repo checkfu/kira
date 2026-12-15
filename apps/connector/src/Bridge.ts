@@ -17,6 +17,8 @@ import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
+import { makeDelivering, makeTyped } from "./Delivering.ts"
+import type { TypedNames } from "./Delivering.ts"
 import { PicturesError } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
@@ -174,6 +176,8 @@ export interface BridgeOptions {
 	readonly places?: Places
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures
+	/** The messages typed here already. Left out, they are remembered for as long as this bridge is. */
+	readonly typed?: TypedNames
 	/** How often a going session's terminal is read for what it showed, in milliseconds. Left out, every two minutes. */
 	readonly shownEvery?: number
 	readonly log?: (line: string) => Effect.Effect<void>
@@ -335,12 +339,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					(each) => each.labels?.[SESSION_LABEL] === session && stateOf(each) !== "ended",
 				),
 			)
-		const saying = makeSaying(
-			core,
-			terminalOf,
-			pictures?.keep ?? (() => new PicturesError({ message: "This machine keeps no pictures." })),
-			log,
-		)
+		const keep: Pictures["keep"] =
+			pictures?.keep ?? (() => new PicturesError({ message: "This machine keeps no pictures." }))
+		const saying = makeSaying(core, terminalOf, keep, log)
+		const deliver = makeDelivering(core, terminalOf, keep, options.typed ?? makeTyped())
 
 		/** Stops what a session's agent is doing, and says what came of it. */
 		const stop = (session: string) =>
@@ -671,7 +673,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						case "say": {
 							// typed apart from the line: the core may wait for its person to finish typing
 							return Effect.forkScoped(
-								saying.say(words.session, words.text, words.pictures).pipe(
+								(words.mode === undefined
+									? saying.say(words.session, words.text, words.pictures)
+									: deliver(words.session, { ...words, mode: words.mode })
+								).pipe(
 									Effect.catch((error: CoreError | PicturesError) =>
 										Effect.as(
 											log(`Could not type to ${words.session}: ${error.message}`),
