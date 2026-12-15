@@ -35,6 +35,8 @@ export interface ChannelRead {
 	readonly messages: ReadonlyArray<Message>
 	readonly older: Left
 	readonly newer: Left
+	/** how many pages of older messages are held */
+	readonly pages: number
 }
 
 /** The pages of both ways as one list. From the newest there is no newer way, and it is not asked. */
@@ -48,6 +50,7 @@ export const channelRead = (from: PageFrom, older: Pages, newer: Pages): Channel
 		// nothing more is asked for either way until what there is can be shown
 		older: settled ? before.more._tag : "Loading",
 		newer: from._tag === "Newest" ? "End" : settled ? (after?.more._tag ?? "End") : "Loading",
+		pages: before?.pages.length ?? 0,
 	}
 }
 
