@@ -3,7 +3,14 @@ import { Command, Mount, Subscription } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
-import { color, font, leading, space, weight } from "../ui/uicontext/components/tokens.stylex.ts"
+import {
+	color,
+	density,
+	font,
+	leading,
+	space,
+	weight,
+} from "../ui/uicontext/components/tokens.stylex.ts"
 import {
 	ContextMenu,
 	contextMenuClosed,
@@ -59,7 +66,11 @@ import {
 	styleTargets,
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
-import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
+import {
+	BoardToolbar,
+	boardTools,
+	ToolButton,
+} from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { offered } from "./Offered.ts"
 import { fontsArrive, inBoardFonts } from "./BoardFonts.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
@@ -84,7 +95,9 @@ import {
 	storePicture,
 } from "./BoardPictures.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
+import { AskKeys } from "../KeysAsked.ts"
 import { lineToEdit, menuEntries, menuMessage } from "./BoardMenu.ts"
+import { MainMenu } from "./MainMenu.ts"
 import { ReadClipboard } from "./ReadClipboard.ts"
 import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
@@ -153,9 +166,10 @@ const styles = stylex.create({
 		insetBlockEnd: { default: "auto", [NARROW]: 12 },
 		insetInlineStart: "50%",
 		transform: "translateX(-50%)",
-		maxWidth: "calc(100% - 24px)",
-		// narrower than a phone's bar: it slides under the finger
-		overflowX: { default: "visible", [NARROW]: "auto" },
+		// on a wide screen the menu has the corner beside it
+		maxWidth: { default: "calc(100% - 128px)", [NARROW]: "calc(100% - 24px)" },
+		// narrower than its bar: it slides under the finger
+		overflowX: "auto",
 		scrollbarWidth: "none",
 	},
 	// the room the look has: on a wide screen from under the tools to clear of the steps, by the
@@ -203,7 +217,11 @@ const styles = stylex.create({
 	steps: {
 		position: "absolute",
 		insetBlockEnd: { default: 12, [NARROW]: 80 },
-		insetInlineStart: { default: 12, [NARROW]: "auto" },
+		// after the zoom, which is two buttons and its level wide
+		insetInlineStart: {
+			default: `calc(${space.lg} * 2 + ${density.control} * 2 + 4.5rem)`,
+			[NARROW]: "auto",
+		},
 		insetInlineEnd: { default: "auto", [NARROW]: 12 },
 	},
 	// a phone's look sheet lies over the bottom half of the board, the steps' place with it: while
@@ -212,6 +230,8 @@ const styles = stylex.create({
 		insetBlockEnd: { default: 12, [NARROW]: "auto" },
 		insetBlockStart: { default: "auto", [NARROW]: 12 },
 	},
+	mainMenu: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12 },
+	help: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
 	// what to do on a board with nothing on it: in its middle, and never in the pointer's way
 	empty: {
 		position: "absolute",
@@ -321,6 +341,8 @@ export const Board = Html.component({
 		asked: Schema.Struct({ stroke: Schema.Int, background: Schema.Int }),
 		/** the line last asked to be opened, and how many times one was: the canvas acts on each once */
 		editLine: Schema.NullOr(Schema.Struct({ id: Schema.String, ask: Schema.Int })),
+		/** the zoom last asked for in the main menu, and how many times one was: the canvas acts on each once */
+		zoomTo: Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Int })),
 		/** the canvas's menu: for what is picked, or for the board when nothing is */
 		menu: ContextMenuState,
 		/** what the menu's Paste last read, for the canvas to put down */
@@ -343,6 +365,7 @@ export const Board = Html.component({
 		menu: contextMenuClosed,
 		asked: { stroke: 0, background: 0 },
 		editLine: null,
+		zoomTo: null,
 		choices: FIRST,
 	}),
 	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
@@ -603,6 +626,8 @@ export const Board = Html.component({
 					: m,
 			ReadChoices: ({ choices }) => $.evolve({ choices }),
 			Chose: ({ more }) => chose(more),
+			ClickedZoom: ({ value }) => $.evolve({ zoomTo: { value, ask: (m.zoomTo?.ask ?? 0) + 1 } }),
+			ClickedHelp: () => $.set(m).run(AskKeys.make({}).pipe(Command.asNoop)),
 			PressedPaletteKey: ({ opens }) =>
 				$.evolve({ asked: { ...m.asked, [opens]: m.asked[opens] + 1 } }),
 			// not a step: the same words in the same shapes, in the font they were always in
@@ -768,12 +793,14 @@ export const Board = Html.component({
 										drawStyle: m.style,
 										sketch: true,
 										background: m.choices.grid ? "dots" : "plain",
-										gridChoice: true,
 										marquee: m.choices.marquee,
 										hints: m.choices.hints,
 										...(m.paste !== undefined && { paste: m.paste }),
 										// on a phone the zoom sits in the row the undo pair is in, just above the tools
 										narrowZoom: { above: 80 },
+										zoomSide: "start",
+										zoomTo: m.zoomTo,
+										gridChoice: true,
 										minimap: false,
 										// the bars float over the board: fitting keeps clear of them
 										insets: { top: 64, bottom: 60, left: 12, right: 12 },
@@ -808,6 +835,33 @@ export const Board = Html.component({
 						// SEEN in a bug bash: nobody found that a picture pastes or drops onto the board
 						h.p.attrs(sx(styles.emptyHint)).children(PICTURE_HINT),
 					),
+				h.div
+					.key("main-menu")
+					.attrs(sx(chrome.island, styles.mainMenu))
+					.children(
+						MainMenu(h, {
+							choices: m.choices,
+							toolLocked: m.toolLocked,
+							locked,
+							empty: m.canvas.shapes.length === 0,
+							picked: !locked && m.canvas.selection.length > 0,
+							phone,
+						}),
+					),
+				// a phone has no keys to show
+				!phone &&
+					h.div
+						.key("help")
+						.attrs(sx(chrome.island, styles.help))
+						.children(
+							ToolButton(h, {
+								key: "help",
+								label: "Keyboard shortcuts",
+								icon: "help",
+								keys: ["?"],
+								message: BoardMessage.ClickedHelp(),
+							}),
+						),
 				!locked &&
 					BoardToolbar(h, {
 						tool,

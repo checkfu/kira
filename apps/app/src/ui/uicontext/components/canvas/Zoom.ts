@@ -29,6 +29,7 @@ const styles = stylex.create({
 	// the level keeps one width from 10% to 999%, so the buttons beside it stay under a pointer
 	// that presses them again and again
 	zoomLevel: { display: "flex", justifyContent: "center", minInlineSize: "4.5rem", fontVariantNumeric: "tabular-nums" },
+	zoomReset: { display: "grid", width: "4.5rem", fontSize: font.sm, fontVariantNumeric: "tabular-nums" },
 	// on a canvas as narrow as a phone the level's menu zooms, and fingers pinch: the steps go
 	zoomButton: {
 		display: { default: "grid", "@container (max-width: 560px)": "none" },
@@ -61,13 +62,17 @@ export interface ZoomControlOptions<M> {
 	readonly onZoomOut: M
 	readonly onZoomIn: M
 	readonly onPick: (value: string) => M
+	/** a press on the level goes to 100%, and it has no menu: for an app whose own menu has the rest */
+	readonly levelResets?: boolean | undefined
 }
 
 /** A canvas's zoom: −, the level with its menu, +. */
 export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) =>
 	h.div.key("zoom").attrs({ role: "group", "aria-label": t(h, "viewport.zoom"), ...sx(styles.zoom) }).children(
 		h.button.attrs({ type: "button", "aria-label": t(h, "viewport.zoomOut"), title: t(h, "viewport.zoomOut"), ...sx(styles.zoomButton) }).on("click", options.onZoomOut).children("−"),
-		h.div.attrs(sx(styles.zoomLevel)).children(Menu(h, {
+		options.levelResets === true
+			? h.button.key("level").attrs({ type: "button", "aria-label": `${zoomLabel(options.zoom)}, ${t(h, "viewport.zoomReset")}`, title: t(h, "viewport.zoomReset"), ...sx(styles.zoomButton, styles.zoomReset) }).on("click", options.onPick("1")).children(zoomLabel(options.zoom))
+			: h.div.key("level").attrs(sx(styles.zoomLevel)).children(Menu(h, {
 			props: {
 				label: zoomLabel(options.zoom),
 				emphasis: "ghost",

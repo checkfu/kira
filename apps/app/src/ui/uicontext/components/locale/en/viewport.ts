@@ -45,6 +45,7 @@ export const viewportLabels = {
 	"viewport.textFormat": "Text format",
 	"viewport.underline": "Underline",
 	"viewport.zoom": "Zoom",
+	"viewport.zoomReset": "Zoom to 100%",
 	"viewport.zoomIn": "Zoom in",
 	"viewport.zoomOut": "Zoom out",
 	"viewport.zoomToFit": "Zoom to fit",

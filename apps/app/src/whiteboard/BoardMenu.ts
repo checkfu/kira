@@ -3,12 +3,13 @@ import type { CanvasCommand, Shape } from "../ui/uicontext/components/canvas/Sce
 import { hasPoints } from "../ui/uicontext/components/canvas/LineEdit.ts"
 import { marqueeCandidates } from "../ui/uicontext/components/canvas/Hit.ts"
 import { alignKeys, commandKeys } from "../ui/uicontext/components/canvas/Viewport.core.ts"
-import type { FlatEntry, MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
+import type { MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardMessage } from "./BoardMessages.ts"
 import type { Choices } from "./Choices.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
 import { LOOK_KEYS } from "./Look.ts"
+import { entriesOf, type MenuItem, type Message, messageOf, type Part } from "./MenuParts.ts"
 
 // The board's right-click menu (a long press on a touch screen): for the shapes picked, or for the
 // board when none are. Each item sends what its key sends, and shows that key from the table the
@@ -25,27 +26,6 @@ export interface OnMenu {
 	/** what this person chose for every board */
 	readonly choices: Choices
 }
-
-type Message = typeof BoardMessage.Type
-
-/** An item: what it says, the key that does the same, when it applies, and what it sends. */
-interface MenuItem {
-	readonly label: string
-	readonly shortcut?: string | undefined
-	readonly off?: boolean
-	readonly danger?: boolean
-	readonly checked?: boolean
-	readonly sends: Message
-}
-
-type Part =
-	| MenuItem
-	| "line"
-	| { readonly label: string; readonly parts: ReadonlyArray<MenuItem | "line"> }
-	// one of these holds: the one `checked`
-	| { readonly label: string; readonly oneOf: ReadonlyArray<MenuItem> }
-
-const LINE = { _tag: "Separator" } as const
 
 /** The first key a table gives for what is done. */
 const keyOf = <A extends string>(table: Readonly<Record<string, A>>, does: A) =>
@@ -91,11 +71,7 @@ const paste = (locked: boolean): MenuItem => ({
 })
 
 /** The menu with nothing picked: what is done to the whole board. */
-const onBoard = ({
-	shapes,
-	locked,
-	choices: { grid, marquee, hints },
-}: OnMenu): ReadonlyArray<Part> => {
+const onBoard = ({ shapes, locked, choices: { grid } }: OnMenu): ReadonlyArray<Part> => {
 	const all = marqueeCandidates(indexScene(shapes), null).map((shape) => shape.id)
 	return [
 		paste(locked),
@@ -124,26 +100,6 @@ const onBoard = ({
 			shortcut: "mod+'",
 			checked: grid,
 			sends: canvas({ _tag: "RequestedGrid", shown: !grid }),
-		},
-		{
-			label: "Show hints",
-			checked: hints,
-			sends: BoardMessage.Chose({ more: { hints: !hints } }),
-		},
-		{
-			label: "Select on",
-			oneOf: [
-				{
-					label: "Wrap",
-					checked: marquee === "enclosed",
-					sends: BoardMessage.Chose({ more: { marquee: "enclosed" } }),
-				},
-				{
-					label: "Overlap",
-					checked: marquee === "touched",
-					sends: BoardMessage.Chose({ more: { marquee: "touched" } }),
-				},
-			],
 		},
 	]
 }
@@ -237,52 +193,9 @@ const onShapes = ({ shapes, selection, locked, look }: OnMenu): ReadonlyArray<Pa
 
 const parts = (on: OnMenu) => (on.selection.length === 0 ? onBoard(on) : onShapes(on))
 
-// an item's words name it: no two items of one menu say the same
-const entry = (part: MenuItem | "line"): FlatEntry => {
-	if (part === "line") {
-		return LINE
-	}
-	const item = {
-		value: part.label,
-		label: part.label,
-		disabled: part.off === true,
-		...(part.shortcut !== undefined && { shortcut: part.shortcut }),
-	}
-	return part.checked === undefined
-		? { _tag: "Item", ...item, ...(part.danger === true && { tone: "danger" as const }) }
-		: { _tag: "Checkbox", ...item, checked: part.checked }
-}
-
-const drawn = (part: Part): MenuEntry => {
-	if (part === "line" || "sends" in part) {
-		return entry(part)
-	}
-	const { label } = part
-	if ("parts" in part) {
-		return { _tag: "Submenu", value: label, label, entries: part.parts.map(entry) }
-	}
-	const options = part.oneOf.map((each) => ({ value: each.label, label: each.label }))
-	const value = part.oneOf.find((each) => each.checked === true)?.label ?? null
-	return {
-		_tag: "Submenu",
-		value: label,
-		label,
-		entries: [{ _tag: "Radio", group: label, value, options }],
-	}
-}
-
 /** The menu's entries, as it draws them. */
-export const menuEntries = (on: OnMenu): ReadonlyArray<MenuEntry> => parts(on).map(drawn)
-
-const itemsOf = (part: Part): ReadonlyArray<MenuItem | "line"> =>
-	part === "line" || "sends" in part ? [part] : "parts" in part ? part.parts : part.oneOf
+export const menuEntries = (on: OnMenu): ReadonlyArray<MenuEntry> => entriesOf(parts(on))
 
 /** What a pick in the menu sends. */
-export const menuMessage = (event: typeof MenuEvents.Type, on: OnMenu): Message | undefined => {
-	for (const part of parts(on).flatMap(itemsOf)) {
-		if (part !== "line" && part.label === event.value && part.off !== true) {
-			return part.sends
-		}
-	}
-	return undefined
-}
+export const menuMessage = (event: typeof MenuEvents.Type, on: OnMenu): Message | undefined =>
+	messageOf(parts(on), event)

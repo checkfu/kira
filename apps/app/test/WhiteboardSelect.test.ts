@@ -249,13 +249,9 @@ describe("a drag over the board", () => {
 			page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
 		) =>
 			Effect.gen(function* () {
-				yield* page.fire(Locator.attr("data-board-canvas", ""), "contextmenu", {
-					clientX: 40,
-					clientY: 40,
-					button: 2,
-				})
+				yield* page.click(HtmlLocator.role("button", { name: "Board menu" }))
 				yield* TestHost.settle
-				yield* page.fire(HtmlLocator.role("menuitem", { name: "Select on" }), "keydown", {
+				yield* page.fire(HtmlLocator.role("menuitem", { name: "Preferences" }), "keydown", {
 					key: "ArrowRight",
 				})
 				yield* TestHost.settle

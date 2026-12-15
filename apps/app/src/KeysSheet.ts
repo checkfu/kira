@@ -28,6 +28,7 @@ import {
 	WHITEBOARD_VIEW,
 } from "./ui/uicontext/components/whiteboard/keys.ts"
 import { LOOK_KEYS } from "./whiteboard/Look.ts"
+import { onKeysAsked } from "./KeysAsked.ts"
 import { offeredByName } from "./whiteboard/Offered.ts"
 
 // ? or ⌘/ shows the keys, the app's one list of them: what works from anywhere and in Search; in an
@@ -205,7 +206,7 @@ const KeysSheetMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 })
 
-/** Listens for ? and ⌘/ and shows the keys. */
+/** Listens for ? and ⌘/, and for a page's own button (KeysAsked), and shows the keys. */
 export const KeysSheet = Html.component({
 	name: "KeysSheet",
 	model: Schema.Struct({ open: Schema.Boolean }),
@@ -221,6 +222,7 @@ export const KeysSheet = Html.component({
 				message: KeysSheetMessage.ChangedOpen({ open: true }),
 			})),
 		),
+		onKeysAsked(KeysSheetMessage.ChangedOpen({ open: true })),
 	],
 	update: ($, message) =>
 		KeysSheetMessage.match(message, { ChangedOpen: ({ open }) => $.evolve({ open }) }),

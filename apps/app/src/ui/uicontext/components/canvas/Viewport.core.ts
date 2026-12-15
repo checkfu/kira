@@ -150,6 +150,10 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * Where the zoom goes on a narrow canvas: at the top (the default), or at the start just above
 	 * a bar of tools at the bottom, `above` pixels up, so nothing floats over the drawing's top
 	 */
+	/** where the zoom sits: at the end of the canvas's foot, or at its start, where its level is a press to 100% */
+	zoomSide: Schema.optional(Schema.Literals(["start", "end"])),
+	/** a zoom asked for from outside: what the zoom's menu picks ("fit", "selection", "2"), and a count that asks again */
+	zoomTo: Schema.optional(Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Number }))),
 	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Number })),
 	/** offer the grid as a choice, in the zoom menu and by Mod+': the app keeps what is chosen */
 	gridChoice: Schema.optional(Schema.Boolean),
@@ -1919,6 +1923,7 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		$.props.show !== undefined && $.props.show !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.show", $.props.show, () => Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! }))),
 		$.props.editLine !== undefined && $.props.editLine !== null && Subscription.make("CanvasViewport.editLine", $.props.editLine, () => Stream.make(CanvasViewportMessage.AskedLineEdit({ id: $.props.editLine!.split(":")[0]! }))),
 		$.props.follow !== undefined && $.props.follow !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.follow", `${$.props.follow.x},${$.props.follow.y},${$.props.follow.w},${$.props.follow.h}`, () => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!))),
+		$.props.zoomTo !== undefined && $.props.zoomTo !== null && Subscription.make("CanvasViewport.zoomTo", String($.props.zoomTo.ask), () => Stream.make(CanvasViewportMessage.PickedZoom({ value: $.props.zoomTo!.value }))),
 		$.props.paste !== undefined && $.props.paste !== null && Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () => Stream.make(CanvasViewportMessage.AskedPaste({ what: $.props.paste!.what }))),
 		$.model.dropped !== undefined && $.model.dropped !== null && Subscription.make("CanvasViewport.drop", $.model.dropped.shapes.map((s) => s.id).join(), () => Stream.fromEffect(Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()))),
 		$.model.trail.length > 0 && Subscription.make("CanvasViewport.fade", String($.model.trail.length), () => Stream.fromEffect(Effect.as(Effect.sleep("700 millis"), CanvasViewportMessage.FadedTrail()))),

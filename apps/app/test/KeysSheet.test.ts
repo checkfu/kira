@@ -4,6 +4,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DESIGN_KEYS, DESIGN_PARTS } from "../src/design/Keys.ts"
+import { KeysAsks } from "../src/KeysAsked.ts"
 import { ANYWHERE, KeysSheet } from "../src/KeysSheet.ts"
 import { appShellLabels } from "../src/ui/uicontext/components/locale/en/appShell.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -45,6 +46,18 @@ describe("?, from any page", () => {
 			yield* page.expect(Locator.text("New issue; inside a project, in that project")).toExist()
 			yield* page.expect(Locator.text("Open the issue")).toExist()
 			yield* page.expect(Locator.text("Back to where you opened it from")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("opens when a page asks for it, from a button of its own", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "whiteboard" })
+			yield* TestHost.settle
+			const asks = yield* Effect.service(KeysAsks)
+			asks.ask()
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
