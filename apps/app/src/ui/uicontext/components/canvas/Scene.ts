@@ -755,7 +755,21 @@ const movedEnds = (s: Shape, dx: number, dy: number, moving: ReadonlySet<string>
 	return { ...(s.from && { from: end(s.from)! }), ...(s.to && { to: end(s.to)! }) }
 }
 
-/** Moves shapes and everything inside them. Attached connector ends follow their shapes. */
+/**
+ * Whether a connector stays while the shapes `moving` go: each end is on a shape that stays, and it
+ * has no places of its own between them, which would go.
+ */
+const heldInPlace = (index: SceneIndex, s: Shape, moving: ReadonlySet<string>) =>
+	isConnector(s) &&
+	connectorVia(s) === undefined &&
+	[s.from?.shape, s.to?.shape].every(
+		(on) => on !== undefined && index.byId.has(on) && !moving.has(on),
+	)
+
+/**
+ * Moves shapes and everything inside them. Attached connector ends follow their shapes, so a
+ * connector held at both ends is left out.
+ */
 export const moveChanges = (
 	shapes: ReadonlyArray<Shape>,
 	ids: ReadonlyArray<string>,
@@ -766,12 +780,20 @@ export const moveChanges = (
 	const roots = topmost(index, ids).filter((id) => !isLocked(index, index.byId.get(id)!))
 	const all = new Set(roots.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
 	return patch(
-		[...all].map((id) => {
+		[...all].flatMap((id) => {
 			const s = index.byId.get(id)!
-			return {
-				id,
-				patch: { x: s.x + dx, y: s.y + dy, ...(isConnector(s) ? movedEnds(s, dx, dy, all) : {}) },
-			}
+			return heldInPlace(index, s, all)
+				? []
+				: [
+						{
+							id,
+							patch: {
+								x: s.x + dx,
+								y: s.y + dy,
+								...(isConnector(s) ? movedEnds(s, dx, dy, all) : {}),
+							},
+						},
+					]
 		}),
 	)
 }
