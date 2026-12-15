@@ -320,6 +320,25 @@ export const makeFiles = (sql: Sql, records: Records) => {
 		},
 
 		/**
+		 * Where the bytes of a picture or a font are, for a link's visitor: one attached to the very record
+		 * the link shows, not put away, of a kind that cannot run script. A visitor is no member, so this
+		 * is the one rule that decides, and it names the record.
+		 */
+		bytesSharedWith: (id: string, doc: string) => {
+			const row = read(id)
+			if (
+				row === undefined ||
+				row.archived === 1 ||
+				row.homeType !== "doc" ||
+				row.home !== doc ||
+				!(SHOWN_PICTURES.has(row.kind) || FONTS.has(row.kind))
+			) {
+				throw refusal("NotFound")
+			}
+			return { file: shown(row), blob: row.blob }
+		},
+
+		/**
 		 * The keys of bytes nothing points at any more, for the server to
 		 * delete: uploads nobody attached within the hour, and the bytes of
 		 * files that were purged. A key is answered again until the server says

@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { ShareState } from "@kira/board/DocShares"
+import { filesNamedIn, forVisitor, ShareState } from "@kira/board/DocShares"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import * as Clock from "effect/Clock"
@@ -9,6 +9,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import type * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import { answeringFault } from "./Recover.ts"
 
@@ -31,8 +32,13 @@ import { answeringFault } from "./Recover.ts"
 export const SHARE_PATH = "/api/share/"
 const DOC_ROUTE = /^\/api\/docs\/([A-Za-z0-9_-]{1,120})\/share$/u
 const SECRET = /^[0-9a-f]{64}$/u
+const FILE_ROUTE = /^\/api\/share\/([0-9a-f]{64})\/file\/([A-Za-z0-9_-]{1,64})$/u
 
-type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
+type Answer<R> = Effect.Effect<
+	HttpServerResponse.HttpServerResponse,
+	Answered,
+	HttpServerRequest | R
+>
 
 const HEADERS = {
 	"cache-control": "no-store",
@@ -43,7 +49,14 @@ const HEADERS = {
 const shown = (body: unknown, status = 200) =>
 	HttpServerResponse.jsonUnsafe(body, { status, headers: HEADERS })
 
-export const makeShareRoutes = (board: Board) => {
+/** What the routes need of the bucket: a file's bytes under its key. */
+export interface ShareBucket<E, R, BodyE> {
+	readonly get: (
+		key: string,
+	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, BodyE> } | null, E, R>
+}
+
+export const makeShareRoutes = <E, R, BodyE>(board: Board, bucket: ShareBucket<E, R, BodyE>) => {
 	const actorOf = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
 		const email = yield* Effect.mapError(
@@ -54,13 +67,13 @@ export const makeShareRoutes = (board: Board) => {
 		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
 	})
 
-	const state = (id: string): Answer =>
+	const state = (id: string): Answer<never> =>
 		Effect.gen(function* () {
 			yield* actorOf
 			return shown(Schema.encodeSync(ShareState)(board.shares.state(id)))
 		})
 
-	const turnOn = (id: string): Answer =>
+	const turnOn = (id: string): Answer<never> =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			const made = yield* newHookSecret
@@ -69,40 +82,95 @@ export const makeShareRoutes = (board: Board) => {
 			return shown({ ...board.shares.state(id), secret: made.secret })
 		})
 
-	const turnOff = (id: string): Answer =>
+	const turnOff = (id: string): Answer<never> =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			yield* askBoard(() => board.shares.turnOff(id, actor))
 			return shown(board.shares.state(id))
 		})
 
-	/** What the address shows, for anyone: nothing of the workspace but the one record. */
-	const read = (secret: string): Answer =>
+	const notOn = new Answered({ status: 404, message: "This link is not on." })
+
+	/** The record a secret opens, or the same refusal for any secret that opens none. */
+	const opened = (secret: string) =>
 		Effect.gen(function* () {
 			if (!SECRET.test(secret)) {
-				return yield* new Answered({ status: 404, message: "This link is not on." })
+				return yield* notOn
 			}
-			const opened = board.shares.opens(yield* digestOf(secret))
-			if (opened === undefined) {
-				return yield* new Answered({ status: 404, message: "This link is not on." })
-			}
-			const doc = board.docs.get(opened.doc)
-			const title = doc?.title ?? ""
-			return opened.kind === "design"
-				? shown({
-						kind: "design",
-						title,
-						pages: board.designs.html(opened.doc).map(({ id, name, html, background }) => ({
-							id,
-							name,
-							html,
-							...(background === undefined ? {} : { background }),
-						})),
-					})
-				: shown({ kind: "whiteboard", title, ...board.whiteboards.read(opened.doc) })
+			const found = board.shares.opens(yield* digestOf(secret))
+			return found === undefined ? yield* notOn : found
 		})
 
-	const route = (path: string, method: string): Answer | undefined => {
+	/** The text of what a link shows, whole: where its pictures and fonts are named. */
+	const textOf = (found: { readonly doc: string; readonly kind: "design" | "whiteboard" }) =>
+		found.kind === "design"
+			? board.designs
+					.html(found.doc)
+					.map((page) => page.html)
+					.join("\n")
+			: JSON.stringify(board.whiteboards.read(found.doc).shapes)
+
+	/** What the address shows, for anyone: nothing of the workspace but the one record. */
+	const read = (secret: string): Answer<never> =>
+		Effect.gen(function* () {
+			const found = yield* opened(secret)
+			const title = board.docs.get(found.doc)?.title ?? ""
+			if (found.kind === "design") {
+				return shown({
+					kind: "design",
+					title,
+					pages: board.designs.html(found.doc).map(({ id, name, html, background }) => ({
+						id,
+						name,
+						html: forVisitor(html, secret),
+						...(background === undefined ? {} : { background }),
+					})),
+				})
+			}
+			const whole = board.whiteboards.read(found.doc)
+			return shown({
+				kind: "whiteboard",
+				title,
+				mark: whole.mark,
+				shapes: JSON.parse(forVisitor(JSON.stringify(whole.shapes), secret)),
+				...(whole.background === undefined ? {} : { background: whole.background }),
+			})
+		})
+
+	/** One picture or font the shown record itself names, and no other file of the workspace. */
+	const file = (secret: string, id: string): Answer<R> =>
+		Effect.gen(function* () {
+			const found = yield* opened(secret)
+			if (!filesNamedIn(textOf(found)).has(id)) {
+				return yield* notOn
+			}
+			const { file: shownFile, blob } = yield* Effect.mapError(
+				Effect.try({
+					try: () => board.files.bytesSharedWith(id, found.doc),
+					catch: () => notOn,
+				}),
+				() => notOn,
+			)
+			const object = yield* Effect.mapError(
+				bucket.get(blob),
+				() => new Answered({ status: 502, message: "The file's bytes couldn't be read." }),
+			)
+			if (object === null) {
+				return yield* notOn
+			}
+			return HttpServerResponse.stream(object.body, {
+				contentType: shownFile.kind,
+				headers: {
+					...HEADERS,
+					"content-length": String(shownFile.size),
+					// a picture or a font, never run as a page
+					"x-content-type-options": "nosniff",
+					"content-security-policy": "default-src 'none'; sandbox",
+				},
+			})
+		})
+
+	const route = (path: string, method: string): Answer<R> | undefined => {
 		const doc = DOC_ROUTE.exec(path)?.[1]
 		if (doc !== undefined) {
 			return method === "GET"
@@ -113,9 +181,14 @@ export const makeShareRoutes = (board: Board) => {
 						? turnOff(doc)
 						: undefined
 		}
-		return path.startsWith(SHARE_PATH) && method === "GET"
-			? read(path.slice(SHARE_PATH.length))
-			: undefined
+		if (method !== "GET") {
+			return undefined
+		}
+		const picture = FILE_ROUTE.exec(path)
+		if (picture !== null) {
+			return file(picture[1] ?? "", picture[2] ?? "")
+		}
+		return path.startsWith(SHARE_PATH) ? read(path.slice(SHARE_PATH.length)) : undefined
 	}
 
 	/** Answers a share route, or None when the path is not one. */

@@ -33,6 +33,17 @@ const Row = Schema.Struct({
 	at: Schema.Int,
 })
 
+/** A workspace file's address in a design or a whiteboard: its id is what follows. */
+const FILE_ADDRESS = /\/api\/files\/([A-Za-z0-9_-]{1,64})/gu
+
+/** The files a record's text names, by id: the pictures and fonts its link may serve, and no others. */
+export const filesNamedIn = (text: string): ReadonlySet<string> =>
+	new Set([...text.matchAll(FILE_ADDRESS)].flatMap((match) => match[1] ?? []))
+
+/** A record's text as its link's visitor reads it: each file at the link's own address, never the workspace's. */
+export const forVisitor = (text: string, secret: string): string =>
+	text.replaceAll(FILE_ADDRESS, (_, id: string) => `/share/${secret}/file/${id}`)
+
 export const makeDocShares = (sql: Sql, docs: Docs) => {
 	/** A design or a whiteboard that is there, not put away and not hidden. */
 	const shareable = (id: string) => {
