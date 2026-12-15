@@ -464,6 +464,9 @@ export const ActionsPalette = <M>(
 		if (key === "ArrowUp") {
 			return messages.moved((highlight - 1 + shown.length) % Math.max(1, shown.length))
 		}
+		if (shown.length > 0 && (key === "Home" || key === "End")) {
+			return messages.moved(key === "Home" ? 0 : shown.length - 1)
+		}
 		if (key === "Enter") {
 			const entry = shown[highlight]
 			return entry === undefined ? undefined : messages.chose(entry.id)
@@ -491,7 +494,13 @@ export const ActionsPalette = <M>(
 					type: "text",
 					placeholder: paletteHint[state.step],
 					"aria-label": paletteHint[state.step],
-					"aria-controls": listId,
+					// the field keeps the focus while the keys move through its list: said as such, so
+					// a screen reader reads each choice as it is reached
+					role: "combobox",
+					"aria-haspopup": "listbox",
+					"aria-autocomplete": "list",
+					"aria-expanded": shown.length === 0 ? "false" : "true",
+					"aria-controls": shown.length === 0 ? undefined : listId,
 					"aria-activedescendant":
 						shown[highlight] === undefined ? undefined : `${listId}-${highlight}`,
 					autocomplete: "off",

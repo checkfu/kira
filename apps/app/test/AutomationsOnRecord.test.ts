@@ -123,7 +123,7 @@ describe("a record's automations", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePage, {})
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "run auto")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "run auto")
 			yield* page.click(HtmlLocator.role("option", { name: /Run automation/u }))
 			yield* TestHost.settle
 			yield* page.expect(dialog).toExist()
