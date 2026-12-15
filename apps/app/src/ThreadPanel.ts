@@ -57,6 +57,7 @@ import {
 	TeamCodeSessions,
 } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
+import { PageLoading } from "./PageLoading.ts"
 import { SendCode } from "./CodeRun.ts"
 import { Presence } from "./PulseLine.ts"
 import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
@@ -393,7 +394,12 @@ export const ThreadEvents = UiSchema.TaggedEnum({
 	OpenedSpot: { id: Schema.String },
 	/** one of the caller's lines had an action pressed */
 	PressedLine: { line: Schema.String, action: Schema.String },
+	/** in a channel: its newest message is in view, said every few seconds while it is */
+	SawNewest: {},
 })
+
+/** How often a channel says its newest message is in view: what marks it seen (ChatPage.ts). */
+const SEEN_EVERY = "3 seconds"
 
 /**
  * The message the panel is sending, one state at a time: none; one on its way, with the session
@@ -632,6 +638,8 @@ const ThreadPanelShown = Html.component({
 		),
 		/** in a channel: where its pages start, going out from there both ways */
 		from: PageFrom.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Newest" as const }))),
+		/** in a channel: the view is at the last message it has, until its reader scrolls back */
+		following: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** in a channel: the open thread its list was last brought to, so each is gone to once */
 		placed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the posted picture open in the viewer, if any */
@@ -702,6 +710,7 @@ const ThreadPanelShown = Html.component({
 }).make({
 	init: ($) => ({
 		from: $.props.start ?? { _tag: "Newest" as const },
+		following: false,
 		placed: $.props.thread ?? null,
 		replyTo: null,
 		editing: null,
@@ -719,6 +728,7 @@ const ThreadPanelShown = Html.component({
 	}),
 	subscriptions: ($) => {
 		const home = $.props.home
+		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
 		return $.props.archived
 			? []
 			: [
@@ -736,6 +746,15 @@ const ThreadPanelShown = Html.component({
 							Effect.map(Effect.service(Presence), (presence) => presence.nudges(home)),
 						).pipe(Stream.map(() => ThreadMessage.Nudged())),
 					),
+					// SEEN: an open channel was marked seen whatever was in view. What came in below a
+					// reader who had scrolled back, or before anything was drawn, was never new to them
+					listsChannel($.props) &&
+						$.model.following &&
+						read.settled &&
+						read.newer === "End" &&
+						Subscription.make("saw-newest", home, () =>
+							Stream.tick(SEEN_EVERY).pipe(Stream.map(() => ThreadMessage.SawNewest())),
+						),
 					// Escape leaves the thread open beside the channel, from its reply box too; an Escape
 					// something took first (an edit given up, a list of names shut, a menu) never comes here
 					typeof $.props.thread === "string" &&
@@ -864,6 +883,8 @@ const ThreadPanelShown = Html.component({
 			},
 			NearedEnd: ({ way }) => (asksFor(read[way]) ? $.set($.model).loadMore(way) : $.model),
 			AskedLatest: () => $.evolve({ from: { _tag: "Newest" } }),
+			Followed: ({ following }) => $.evolve({ following }),
+			SawNewest: () => $.emit(ThreadEvents.SawNewest()),
 			// the emoji picker, a light popup, shuts on this same Escape: the thread stays
 			PressedLeaveThread: () =>
 				$.model.picking !== null
@@ -1453,6 +1474,8 @@ const ThreadPanelShown = Html.component({
 			(openIn(h.props, model.replyTo) === model.from.message || openedFirst === model.from.message)
 				? messageAnchor(openedFirst ?? model.from.message)
 				: undefined
+		const notRead = failedRead(h, "the messages", h.queries.older, h.queries.newer)
+		const loading = chat && !read.settled && notRead === null
 		const replyCount = replyingTo === undefined ? 0 : repliesTo(replyingTo.id).length
 		// the open thread with nothing beside it: drawn beside the inbox
 		const alone = h.props.place === "inbox" && h.props.thread !== undefined
@@ -1524,6 +1547,7 @@ const ThreadPanelShown = Html.component({
 												label: "Messages in the channel",
 												bottom: true,
 												...(read.newer === "End" ? {} : { unfinished: true }),
+												...(loading ? { loading: true } : {}),
 												...(openAt === undefined ? {} : { openAt }),
 												// each message the reader sends: the view follows it down; loading is not one
 												...(model.sends === 0 ? {} : { latest: String(model.sends) }),
@@ -1537,7 +1561,9 @@ const ThreadPanelShown = Html.component({
 											slots: {
 												content: h.div.attrs(sx(styles.chatList)).children(
 													// a read that failed says so, in the messages' own place
-													failedRead(h, "the messages", h.queries.older, h.queries.newer),
+													notRead,
+													// SEEN: an empty box with only "Jump to latest" in it while they were on their way
+													loading && PageLoading(h, "the messages"),
 													read.settled && leftToRead("older"),
 													// a channel nobody has written in says so, not nothing
 													empty &&
@@ -1554,6 +1580,7 @@ const ThreadPanelShown = Html.component({
 												ReachedStart: () => ThreadMessage.NearedEnd({ way: "older" }),
 												ReachedEnd: () => ThreadMessage.NearedEnd({ way: "newer" }),
 												AskedLatest: () => ThreadMessage.AskedLatest(),
+												Following: ({ following }) => ThreadMessage.Followed({ following }),
 											}),
 										}),
 									),

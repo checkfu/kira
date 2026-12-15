@@ -5,7 +5,7 @@ import { Waiting } from "./kira/Waiting.ts"
 import { closeToast, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // While the server is being updated, a change the client has to ask again for goes through once the
-// update is done, and for up to about half a minute nothing on the page says so. This says it, in
+// update is done, and for as long as a few minutes nothing on the page says so. This says it, in
 // a toast kept until the wait is over, and says nothing for a call answered the first time.
 
 const UpdatingMessage = UiSchema.TaggedEnum({ Counted: { count: Schema.Int } })

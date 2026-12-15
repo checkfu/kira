@@ -62,11 +62,15 @@ export const refusedInstead = (
 			}
 		: exit
 
-/** How long to wait before asking again, the nth time: growing, over about twenty seconds in all. */
+/** How long to wait before asking again, the nth time: growing to four seconds. */
 export const waitBefore = (tries: number) => Duration.millis(Math.min(4000, 250 * 1.6 ** tries))
 
-/** How many times a call is asked again before its answer is taken as it is. */
-const TRIES = 10
+/**
+ * How many times a call is asked again before its answer is taken as it is: about five minutes in
+ * all. SEEN: an object kept its old code for minutes after a deploy, and after half a minute a page
+ * said it couldn't load.
+ */
+const TRIES = 80
 
 /**
  * The transport, asking again while the server is still on the version before. For a while
