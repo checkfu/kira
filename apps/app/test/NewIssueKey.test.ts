@@ -311,6 +311,13 @@ describe("an @ in the new issue dialog's description", () => {
 	})
 })
 
+/** Two issues an "@" can find, by their words and by their keys. */
+const withIssues = () =>
+	world((made) => {
+		made.issues.file({ id: "i1", title: "Merging two docs drops a line" }, person(BEA, 3), "k1")
+		made.issues.file({ id: "i2", title: "Search is slow" }, person(BEA, 4), "k2")
+	})
+
 // SEEN by the tester: @Merging or @KIR-17 in the new issue dialog closed the list and showed
 // nothing; an @ in a doc finds issues, by key and by words. The dialog offers the issues beside the
 // people, and what is taken is the link to the issue, as a doc keeps it.
@@ -325,12 +332,6 @@ describe("an @ in the new issue dialog's description finds issues", () => {
 		),
 		TestHost.settle,
 	)
-
-	const withIssues = () =>
-		world((made) => {
-			made.issues.file({ id: "i1", title: "Merging two docs drops a line" }, person(BEA, 3), "k1")
-			made.issues.file({ id: "i2", title: "Search is slow" }, person(BEA, 4), "k2")
-		})
 
 	it("by words and by key, and takes one as its link", async () => {
 		const { layer, board } = withIssues()
