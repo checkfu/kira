@@ -568,11 +568,6 @@ const readsOf = (
 				(home) => api.Files({ homeType: "doc", home }, who),
 			),
 		],
-		Updates: each(
-			held.projects,
-			(id) => `projects ${id}`,
-			(project) => api.Updates({ project }, who),
-		),
 		Thread: held.threads.flatMap((thread) =>
 			isHome(thread.homeType)
 				? [
