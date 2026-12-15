@@ -20,6 +20,7 @@ import { Approval } from "./ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { Prose } from "./ui/uicontext/components/Prose.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -42,6 +43,8 @@ const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 	},
+	// the plan is markdown, set as the conversation's own text is: its blocks space themselves
+	plan: { whiteSpace: "normal" },
 	askedBy: { margin: 0, color: color.muted, fontSize: font.sm },
 	choices: { display: "flex", flexWrap: "wrap", gap: 6 },
 	answerRow: { display: "flex", gap: 8, alignItems: "center" },
@@ -399,7 +402,7 @@ export const HostAsks = Html.component({
 				.attrs({ role: "group", "aria-label": `A plan from ${named}`, ...sx(styles.ask) })
 				.children(
 					h.p.attrs(sx(styles.askedBy)).children(`${agent} proposes this plan and waits:`),
-					h.blockquote.attrs(sx(styles.quote)).children(plan),
+					h.blockquote.attrs(sx(styles.quote, styles.plan)).children(Prose(h, plan)),
 					read.answerable
 						? [
 								Input(h, { size: "sm" })

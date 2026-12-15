@@ -12,6 +12,7 @@ import type { Sql } from "@kira/board/Sql"
 import { HELD_AT_LIMIT } from "@kira/board/SpendLimits"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
@@ -79,6 +80,8 @@ interface CodeHost {
 	busy: boolean
 	/** the service takes no context for the session's agent */
 	deaf: boolean
+	/** how its agent's turn stands, when asked */
+	turn: "working" | "ready"
 }
 
 const setUp = (
@@ -152,12 +155,14 @@ const setUp = (
 		forks: true,
 		busy: false,
 		deaf: false,
+		turn: "ready",
 	}
 	const made = makeCodeRoutes(
 		board,
 		{
 			models: Effect.succeed(["m"]),
 			forks: Effect.sync(() => host.forks),
+			latest: () => Effect.sync(() => ({ turn: host.turn, said: null, asks: false })),
 			restoreFiles: (run, save) =>
 				Effect.suspend(() =>
 					host.busy
@@ -285,9 +290,9 @@ const setUp = (
 						1,
 					)
 				}),
-			approvePlan: (run, ask, goAhead) =>
+			approvePlan: (run, ask) =>
 				Effect.sync(() => {
-					sent.push(`${run}: plan ${ask} approved, then said (${goAhead})`)
+					sent.push(`${run}: plan ${ask} approved`)
 					waiting.splice(
 						waiting.findIndex((each) => each.id === ask),
 						1,
@@ -882,11 +887,55 @@ describe("Code's routes", () => {
 					const { board, sent, ask } = planning()
 					assert.strictEqual(board.code.get(SESSION)?.mode, "plans_first")
 					assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
-					assert.deepStrictEqual(sent, [
-						"cf_1: tools back",
-						"cf_1: plan sevt_p approved, then said (Go ahead with the plan.)",
-					])
+					assert.deepStrictEqual(sent, ["cf_1: tools back", "cf_1: plan sevt_p approved"])
 					assert.notStrictEqual(board.code.get(SESSION)?.mode, "plans_first")
+				}),
+		)
+
+		it.effect(
+			"an earlier turn's rest, read over as a page opens, sends no go-ahead into the turn that runs",
+			() =>
+				Effect.gen(function* () {
+					// a response is read on the real clock, and only a rest of the last minute counts
+					const real = yield* TestClock.withLive(Clock.currentTimeMillis)
+					const rest = (at: number) =>
+						Stream.succeed({
+							_tag: "Event" as const,
+							event: {
+								seq: 3,
+								id: "e3",
+								type: "session.status_idle",
+								at: DateTime.formatIso(DateTime.makeUnsafe(at)),
+								text: "end_turn",
+								tool: null,
+								toolId: null,
+								kind: null,
+								isError: false,
+								tokens: 0,
+							},
+						})
+					const { board, host, routes, sent } = setUp(() => rest(real - 1000), true)
+					/** A page opens and reads the feed to its end. */
+					const opens = Effect.flatMap(
+						answeredBy(
+							routes,
+							new Request(`http://kira/api/code/sessions/${SESSION}/feed`, {
+								headers: { [ACTOR_HEADER]: ADA },
+							}),
+						),
+						Option.match({
+							onNone: () => Effect.die("no such route"),
+							onSome: (response) => Effect.promise(() => HttpServerResponse.toWeb(response).text()),
+						}),
+					)
+					board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+					board.code.approvePlan(SESSION, "sevt_p", "Go ahead with the plan.", person(ADA, real))
+					host.turn = "working"
+					yield* opens
+					assert.deepStrictEqual(sent, [])
+					host.turn = "ready"
+					yield* opens
+					assert.deepStrictEqual(sent, ["cf_1: Go ahead with the plan."])
 				}),
 		)
 
@@ -901,7 +950,10 @@ describe("Code's routes", () => {
 					204,
 				)
 				assert.strictEqual(sent[0], "cf_1: tools back")
-				assert.include(sent[1] ?? "", "Go ahead with the plan, with these changes: Skip the tests")
+				assert.deepStrictEqual(
+					board.codeWaiting.list(SESSION, person(ADA, 99)).map(({ text }) => text),
+					["Go ahead with the plan, with these changes: Skip the tests"],
+				)
 				assert.notStrictEqual(board.code.get(SESSION)?.mode, "plans_first")
 			}),
 		)
@@ -952,9 +1004,7 @@ describe("Code's routes", () => {
 				const { board, sent, ask } = planning()
 				board.code.planApproved(SESSION, 10)
 				assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
-				assert.deepStrictEqual(sent, [
-					"cf_1: plan sevt_p approved, then said (Go ahead with the plan.)",
-				])
+				assert.deepStrictEqual(sent, ["cf_1: plan sevt_p approved"])
 			}),
 		)
 

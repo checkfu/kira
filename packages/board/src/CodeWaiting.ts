@@ -74,6 +74,12 @@ const shaped = (row: typeof Row.Type): WaitingMessage => ({
 	state: row.sendingAt !== null ? "Sending" : row.held === null ? "Waiting" : "Offline",
 })
 
+/** SOON: how long after a message was written its agent's rest is looked for closely, in ms. */
+export const SOON = 60_000
+
+/** The go-ahead a plan's approval leaves for its agent's next turn: one for each plan proposed. */
+const goAheadOf = (session: string, ask: string): string => `go_ahead_${session}_${ask}`
+
 /** The name the host knows one message by: sent under it again, it is taken once. */
 export const waitingName = (id: string): string => `kira-waiting-${id}`
 
@@ -150,6 +156,40 @@ export const makeCodeWaiting = (
 				}
 				return kept
 			}),
+
+		/**
+		 * The go-ahead for a plan its person approved, for the agent's next turn: the one that proposed
+		 * it keeps its reading tools to its end. One for each plan: approved again before it went (its
+		 * call's answer did not reach the host), it says what was said last. It waits however many do.
+		 */
+		goAhead: (session: string, ask: string, text: string, actor: Actor): void => {
+			ownedBy(session, actor)
+			sql.run(
+				`INSERT INTO code_waiting (id, session, text, by, at, held) VALUES (?, ?, ?, ?, ?, NULL)
+				ON CONFLICT (id) DO UPDATE SET text = excluded.text WHERE sending_at IS NULL`,
+				goAheadOf(session, ask),
+				session,
+				text,
+				actor.for ?? actor.by,
+				actor.at,
+			)
+		},
+
+		/** The plan was turned down after all: no go-ahead for it is left to send. */
+		noGoAhead: (session: string, ask: string): void => {
+			sql.run("DELETE FROM code_waiting WHERE id = ?", goAheadOf(session, ask))
+		},
+
+		/** The sessions something was written to within SOON that goes by itself once the agent rests. */
+		goingSoon: (now: number): ReadonlySet<string> =>
+			new Set(
+				rows(
+					sql,
+					Schema.Struct({ session: Id }),
+					"SELECT DISTINCT session FROM code_waiting WHERE held IS NULL AND sending_at IS NULL AND at > ?",
+					now - SOON,
+				).map(({ session }) => session),
+			),
 
 		/**
 		 * The message to send when the agent rests: the oldest, if it waits for exactly that. One

@@ -2224,12 +2224,12 @@ describe("the plan tool of a coding session's agent", () => {
 	)
 
 	it.effect(
-		"says yes to a plan by ending the turn that has the reading tools alone, and says go ahead after it",
+		"says yes to a plan by ending the turn that has the reading tools alone, and sends nothing with it",
 		() =>
 			Effect.gen(function* () {
 				sent.length = 0
 				const checkfu = yield* client(events())
-				yield* checkfu.approvePlan("sesn_1", "p1", "Go ahead with the plan.")
+				yield* checkfu.approvePlan("sesn_1", "p1")
 				assert.deepStrictEqual(
 					sent.map(({ key, body }) => [key, jsonOf(body)]),
 					[
@@ -2241,10 +2241,6 @@ describe("the plan tool of a coding session's agent", () => {
 										type: "user.custom_tool_result",
 										custom_tool_use_id: "p1",
 										content: [{ type: "text", text: PLAN_APPROVED }],
-									},
-									{
-										type: "user.message",
-										content: [{ type: "text", text: "Go ahead with the plan." }],
 									},
 								],
 							},

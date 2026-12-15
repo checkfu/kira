@@ -115,6 +115,7 @@ type Checkfu = Pick<
 	| "dropFile"
 	| "answerQuestion"
 	| "approvePlan"
+	| "latest"
 	| "restoreTools"
 	| "limitTools"
 	| "turnCosts"
@@ -252,7 +253,7 @@ export const keepingEnd =
 		board: Board,
 		told: Effect.Effect<void> = Effect.void,
 		/** the session's agent came to rest, by the host's word: what waits for it can go */
-		atRest: (id: string) => Effect.Effect<void> = () => Effect.void,
+		atRest: (id: string, restedAt: number) => Effect.Effect<void> = () => Effect.void,
 		/** its turn ended, or stopped to ask its person: what it cost so far can be read */
 		stopped: (id: string) => Effect.Effect<void> = () => Effect.void,
 	) =>
@@ -293,7 +294,9 @@ export const keepingEnd =
 										told,
 									).pipe(
 										Effect.andThen(standing === "working" ? Effect.void : stopped(id)),
-										Effect.andThen(standing === "idle" ? atRest(id) : Effect.void),
+										Effect.andThen(
+											standing === "idle" ? atRest(id, Date.parse(item.event.at)) : Effect.void,
+										),
 									),
 						)
 			}),
@@ -315,14 +318,25 @@ export const makeCodeRoutes = (
 	const merging = makePullMerging(board, readPull)
 	/**
 	 * The agent of a session came to rest: what waits for it goes, the oldest, once. A message whose
-	 * end is not known is left as it is.
+	 * end is not known is left as it is. One written after that rest may have found the agent at work
+	 * again (a page that opens reads earlier rests over), so the host is asked first.
 	 */
-	const atRest = (id: string) =>
+	const atRest = (id: string, restedAt: number) =>
 		Effect.gen(function* () {
 			const session = board.code.get(id)
 			const run = session === undefined ? null : runIn(session.life)
 			if (run === null) {
 				return
+			}
+			const next = board.codeWaiting.next(id)
+			if (next === undefined) {
+				return
+			}
+			if (next.at > restedAt) {
+				const now = yield* checkfu.latest(run)
+				if (now.turn !== "ready" || now.asks) {
+					return
+				}
 			}
 			const at = yield* Clock.currentTimeMillis
 			if ((yield* sendNext(board, checkfu, id, run, at)) !== "none") {
@@ -947,10 +961,8 @@ export const makeCodeRoutes = (
 								}),
 						),
 					)
-					if (session.mode === "works") {
-						const at = yield* Clock.currentTimeMillis
-						yield* askBoard(() => board.code.planTurnedDown(id, at))
-					}
+					const at = yield* Clock.currentTimeMillis
+					yield* askBoard(() => board.code.turnDownPlan(id, ask, at))
 					yield* checkfu.answerQuestion(
 						run,
 						ask,
@@ -971,16 +983,21 @@ export const makeCodeRoutes = (
 									}),
 							),
 						)
-						const at = yield* Clock.currentTimeMillis
-						yield* askBoard(() => board.code.planApproved(id, at))
 					}
-					yield* checkfu.approvePlan(
-						run,
-						ask,
-						body.decision === "approve"
-							? "Go ahead with the plan."
-							: `Go ahead with the plan, with these changes: ${note}`,
+					// kept before the call is answered, so an approval is never without its go-ahead: it goes
+					// when this turn ends, as the first words of one with every tool
+					const actor = yield* caller
+					yield* askBoard(() =>
+						board.code.approvePlan(
+							id,
+							ask,
+							body.decision === "approve"
+								? "Go ahead with the plan."
+								: `Go ahead with the plan, with these changes: ${note}`,
+							actor,
+						),
 					)
+					yield* checkfu.approvePlan(run, ask)
 				}
 			} else if (asked.tool === ASK_TOOL) {
 				// the agent's question: its answer is the call's result, sent once
