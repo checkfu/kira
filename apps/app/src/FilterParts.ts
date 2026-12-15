@@ -92,6 +92,16 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		outlineOffset: -2,
 	},
+	inset: { height: "100%" },
+	typed: {
+		width: 140,
+		height: "100%",
+		fontWeight: weight.medium,
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		outlineOffset: -2,
+	},
+	// a control in a chip, set off from the part before it
+	control: { display: "inline-flex", alignItems: "stretch", minWidth: 0 },
 	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
 	remove: {
 		display: "grid",
@@ -130,7 +140,7 @@ const styles = stylex.create({
 })
 
 /** One field the list is narrowed by, as its chip says it. */
-export interface FilterChip<K extends string> {
+export interface FilterChip<K extends string, M = never, R = never> {
 	readonly key: K
 	readonly label: string
 	readonly icon: IconName
@@ -140,7 +150,19 @@ export interface FilterChip<K extends string> {
 	readonly is: boolean
 	/** turned round: "is not" */
 	readonly not?: boolean
+	/**
+	 * a filter asked in more ways than "is" and "is not": the control that says how, and the one
+	 * that holds what it compares with. With no `value` of its own, it is picked from the menu as
+	 * any other; null for a test that compares with nothing ("is empty")
+	 */
+	readonly asks?: { readonly how: View.Input<M, R>; readonly value?: View.Input<M, R> | null }
 }
+
+/** A value control inside a chip: a part of it, with no box of its own. */
+export const chipValue = (empty: boolean) =>
+	sx(styles.part, styles.value, styles.inset, empty && styles.field)
+/** The same for one that is typed in. */
+export const chipInput = () => sx(styles.part, styles.typed)
 
 /**
  * What is chosen, as a bar of its own under the toolbar: a chip per filter (its field, "is", its
@@ -150,7 +172,7 @@ export interface FilterChip<K extends string> {
 export const FilterChipRow = <M, K extends string, R = never>(
 	h: Html.H<M>,
 	options: {
-		readonly chips: ReadonlyArray<FilterChip<K>>
+		readonly chips: ReadonlyArray<FilterChip<K, M, R>>
 		readonly removed: (key: K) => M
 		readonly reopened: (key: K) => M
 		readonly added: M
@@ -164,24 +186,32 @@ export const FilterChipRow = <M, K extends string, R = never>(
 	options.chips.length > 0 &&
 	h.div.attrs({ role: "group", "aria-label": "Filters", ...sx(styles.row) }).children(
 		h.div.attrs(sx(styles.chips)).children(
-			...options.chips.map(({ key, label, icon, words, is, not }) =>
+			...options.chips.map(({ key, label, icon, words, is, not, asks }) =>
 				h.span
 					.key(key)
-					.attrs(sx(styles.chip))
+					.attrs({
+						...(asks === undefined ? {} : { role: "group", "aria-label": `${label} filter` }),
+						...sx(styles.chip),
+					})
 					.children(
 						h.span.attrs(sx(styles.part, styles.field)).children(FrameIcon(h, icon, 14), label),
 						is &&
 							h.span
 								.attrs(sx(styles.part, styles.apart, styles.field))
 								.children(not === true ? "is not" : "is"),
-						h.button
-							.attrs({
-								type: "button",
-								"aria-label": `Change the ${label.toLowerCase()} filter: ${words}`,
-								...sx(styles.part, styles.apart, styles.value),
-							})
-							.on("click", options.reopened(key))
-							.children(h.span.attrs(sx(styles.words)).children(words)),
+						asks !== undefined && h.span.attrs(sx(styles.control, styles.apart)).children(asks.how),
+						asks?.value !== undefined &&
+							asks.value !== null &&
+							h.span.attrs(sx(styles.control, styles.apart)).children(asks.value),
+						asks?.value === undefined &&
+							h.button
+								.attrs({
+									type: "button",
+									"aria-label": `Change the ${label.toLowerCase()} filter: ${words}`,
+									...sx(styles.part, styles.apart, styles.value),
+								})
+								.on("click", options.reopened(key))
+								.children(h.span.attrs(sx(styles.words)).children(words)),
 						h.button
 							.attrs({
 								type: "button",

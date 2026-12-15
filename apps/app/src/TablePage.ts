@@ -18,6 +18,7 @@ import {
 	linkedCell,
 } from "@kira/board/DataTables"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
+import { FilterOp, ViewFilter } from "@kira/board/TableFilters"
 import { ViewChange } from "@kira/board/TableViews"
 import {
 	AddField,
@@ -90,6 +91,21 @@ import {
 	ToastProvider,
 } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import {
+	askedBy,
+	cleared,
+	edited,
+	filterButton,
+	Filtering,
+	filterPills,
+	FilterValue,
+	NOT_FILTERING,
+	passesAll,
+	picked,
+	removed,
+	TableFilterMenu,
+} from "./table/Filters.ts"
+import type { Filtered, FilterStep } from "./table/Filters.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
@@ -266,14 +282,13 @@ type RowOrder = typeof RowOrder.Type
 const UNSORTED: RowOrder = { _tag: "Unsorted" }
 
 /**
- * Which rows show: all, or those with the words in any cell. `kept` are rows made or edited here
- * while the words were set: they stay shown, whatever they hold, until the words change, so a
- * new row or an edit never vanishes under the caret. Its field is open while Filtered, even with
- * no words yet. This page's alone, as the order is.
+ * Find: every row, or those with the words in any cell. Its field is open while Filtered, even with
+ * no words yet. This page's alone, as the order is; the filters on columns are the table's
+ * (table/Filters.ts), and a row is shown when both let it through.
  */
 const RowFilter = Schema.Union([
 	Schema.TaggedStruct("Unfiltered", {}),
-	Schema.TaggedStruct("Filtered", { words: Schema.String, kept: Schema.Array(Schema.String) }),
+	Schema.TaggedStruct("Filtered", { words: Schema.String }),
 ]).pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Unfiltered" as const })))
 type RowFilter = typeof RowFilter.Type
 
@@ -288,16 +303,11 @@ const wordsOf = (filter: RowFilter): string | null => {
 	return words === "" ? null : words
 }
 
-/** The filter with `id` kept shown: a row made or edited while it narrows the rows. */
-const keeping = (filter: RowFilter, id: string): RowFilter =>
-	filter._tag === "Unfiltered" || filter.kept.includes(id)
-		? filter
-		: { ...filter, kept: [...filter.kept, id] }
-
-/** Whether the rows are drawn as a board: asked for, and the table has a status to group by. */
-const drawnAsBoard = (layout: typeof Layout.Type | null, table: DataTable | undefined) =>
-	layout === "board" &&
-	table?.fields.some((field) => !field.retired && field.kind === "status") === true
+/** A table's filters and live columns, as the filters' steps read them. */
+const filteredOf = (table: DataTable): Filtered => {
+	const { id, filters } = shownView(table)
+	return { view: id, filters, fields: table.fields.filter((field) => !field.retired) }
+}
 
 /** The grid's sort for the page's order: one key, or none. */
 const sortOf = (order: RowOrder) =>
@@ -552,11 +562,24 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Arranged: { changes: Schema.Array(ViewChange) },
 	/** the board answered one of those: null when it took it */
 	ArrangedDone: { reason: Schema.NullOr(Schema.String) },
-	/** Filter pressed, or F: its field opens with the caret in it */
+	/** Find pressed: its field opens with the caret in it */
+	OpenedFind: {},
+	TypedFind: { words: Schema.String },
+	/** Clear find, or Escape in its field: its words hold no row back */
+	ClearedFind: {},
+	/** Filter pressed, F, or the pills' +: the menu of columns */
 	OpenedFilter: {},
-	TypedFilter: { words: Schema.String },
-	/** Clear filter, or Escape in its field: every row shows again */
-	ClearedFilter: {},
+	ClosedFilter: {},
+	TypedFilter: { query: Schema.String },
+	/** a column, or a choice of the one being filtered */
+	PickedFilter: { value: Schema.String },
+	/** a pill's choices, opened again */
+	ReopenedFilter: { filter: Schema.String },
+	/** a filter asked another way, or compared with something else */
+	AskedFilter: { filter: ViewFilter, op: FilterOp },
+	ValuedFilter: { filter: ViewFilter },
+	RemovedFilter: { filter: Schema.String },
+	ClearedFilters: {},
 	OpenedRow: { item: Schema.String },
 	/** the grid's Archive (from its bar or Delete) or Restore on the picked rows */
 	AskedArchiveRows: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
@@ -591,8 +614,8 @@ const NARROW_PAGE = "@container page (max-width: 759px)"
 /** The table's name, where Enter leaves it when there is no row to go on to. */
 const TitleField = Html.ref("TablePage.title", "textarea")
 
-/** The filter's field, which takes the caret as Filter or F opens it. */
-const FilterField = Html.ref("TablePage.filter", "input")
+/** Find's field, which takes the caret as Find opens it. */
+const FindField = Html.ref("TablePage.find", "input")
 
 /** The column form's name, which takes the caret each time the form opens. */
 const ColumnName = Html.ref("TablePage.columnName", "input")
@@ -831,53 +854,37 @@ const choicesOf = (text: string): ReadonlyArray<Choice> => [
 	).values(),
 ]
 
-/**
- * The rows' filter, over the grid: Filter, as a list of issues has it (F too), and once pressed a
- * field whose words keep the rows with them in any cell, how many that leaves, and Clear filter.
- */
-const filterBar = (
-	h: Html.H<typeof TablePageMessage.Type>,
-	filter: RowFilter,
-	count: { readonly shown: number; readonly of: number },
-) => {
+/** Find, beside Filter: once pressed, a field whose words keep the rows with them in any cell. */
+const findBar = (h: Html.H<typeof TablePageMessage.Type>, filter: RowFilter) => {
 	if (filter._tag === "Unfiltered") {
 		const trigger = toolbarTrigger(false)
-		return h.div.attrs(sx(styles.filters)).children(
-			h.button
-				.attrs({
-					type: "button",
-					"aria-keyshortcuts": "F",
-					...sx(
-						...buttonStyle({ size: trigger.size, emphasis: trigger.emphasis }),
-						menuTriggerStyle.quiet,
-					),
-				})
-				.on("click", TablePageMessage.OpenedFilter())
-				.children(FrameIcon(h, "plus"), "Filter"),
-		)
+		return h.button
+			.attrs({
+				type: "button",
+				...sx(
+					...buttonStyle({ size: trigger.size, emphasis: trigger.emphasis }),
+					menuTriggerStyle.quiet,
+				),
+			})
+			.on("click", TablePageMessage.OpenedFind())
+			.children(FrameIcon(h, "search"), "Find")
 	}
 	return h.div.attrs(sx(styles.filters)).children(
 		Input(h)
-			.ref(FilterField)
+			.ref(FindField)
 			.attrs({
 				type: "search",
-				"aria-label": "Filter rows",
-				placeholder: "Filter rows…",
+				"aria-label": "Find rows",
+				placeholder: "Find rows…",
 				...sx(styles.filterField),
 			})
 			.value(filter.words)
-			.on("input", ({ value }) => TablePageMessage.TypedFilter({ words: value }))
-			// Escape lets the filter go, as Clear filter does
-			.on("keydown", ({ key }) =>
-				key === "Escape" ? TablePageMessage.ClearedFilter() : undefined,
-			),
-		wordsOf(filter) !== null &&
-			h.span
-				.attrs({ role: "status", ...sx(styles.filterCount) })
-				.children(`${count.shown} of ${count.of} rows`),
+			.on("input", ({ value }) => TablePageMessage.TypedFind({ words: value }))
+			// Escape lets the words go, as Clear find does
+			.on("keydown", ({ key }) => (key === "Escape" ? TablePageMessage.ClearedFind() : undefined)),
 		Button(h, { size: "sm", emphasis: "ghost" })
-			.on("click", TablePageMessage.ClearedFilter())
-			.children("Clear filter"),
+			.on("click", TablePageMessage.ClearedFind())
+			.children("Clear find"),
 	)
 }
 
@@ -914,8 +921,17 @@ export const TablePage = Html.component({
 		order: RowOrder,
 		/** how the rows are gathered, on this page */
 		grouping: RowGrouping,
-		/** which rows show, on this page */
+		/** the words looked for in the rows, on this page */
 		filter: RowFilter,
+		/** the Filter menu, and a filter not finished; those kept are the table's */
+		filtering: Filtering.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOT_FILTERING))),
+		/**
+		 * rows made or edited here while something narrowed them: they stay shown, whatever they hold,
+		 * until what narrows them changes, so a new row or an edit never vanishes under the caret
+		 */
+		kept: Schema.Array(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([])),
+		),
 	}),
 	message: TablePageMessage,
 	// Back, forward and a reload start no call again
@@ -954,6 +970,8 @@ export const TablePage = Html.component({
 		order: UNSORTED,
 		grouping: UNGROUPED,
 		filter: UNFILTERED,
+		filtering: NOT_FILTERING,
+		kept: [],
 	}),
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -987,7 +1005,8 @@ export const TablePage = Html.component({
 				TablePageMessage.AskedArchiveRows({ items: ids, archived: true }),
 			),
 			// F opens the filter, as on a list of issues: a cell's own keys come first where one has focus
-			!drawnAsBoard($.props.layout, table) &&
+			table !== undefined &&
+				!table.archived &&
 				pageKeys([{ key: "f", message: TablePageMessage.OpenedFilter() }]),
 			// Undo on the toast of a dropped field form opens it again
 			onToastAction(formUndoEvent($.props.id), ([written]) =>
@@ -1036,6 +1055,23 @@ export const TablePage = Html.component({
 					),
 				),
 			)
+		/** rows kept shown with this one among them, while something narrows the rows */
+		const keeping = (id: string) =>
+			wordsOf($.model.filter) === null &&
+			(table === undefined || shownView(table).filters.length === 0)
+				? []
+				: [...$.model.kept.filter((each) => each !== id), id]
+		/** A step of the filters, as `step` works it out from the table as it is. */
+		const filterTo = (step: (of: Filtered, filtering: Filtering) => FilterStep) => {
+			if (table === undefined) {
+				return $.evolve({ filtering: NOT_FILTERING })
+			}
+			const { filtering, changes } = step(filteredOf(table), $.model.filtering)
+			return arrange(changes).evolve({
+				filtering,
+				...(changes.length === 0 ? {} : { kept: [] }),
+			})
+		}
 		return TablePageMessage.match(message, {
 			Edited: ({ request, item, key, value, before }) => {
 				const field =
@@ -1059,10 +1095,10 @@ export const TablePage = Html.component({
 						outcomes: settle(request, { _tag: "Refused", request, reason: TOO_LONG }),
 					})
 				}
-				// an edited row stays shown while the filter's words are as they were
+				// an edited row stays shown while what narrows the rows is as it was
 				return $.evolve({
 					outcomes: settle(request, { _tag: "Pending", request }),
-					filter: keeping($.model.filter, item),
+					kept: keeping(item),
 				}).run(
 					SetCells.make({
 						table: $.props.id,
@@ -1122,11 +1158,9 @@ export const TablePage = Html.component({
 					),
 				)
 			},
-			// a row made while filtered stays shown, whatever it holds, until the words change
+			// a row made while filtered stays shown, whatever it holds, until what narrows the rows does
 			MadeRow: ({ id, reason }) =>
-				$.evolve(
-					id === null ? { error: reason } : { focus: id, filter: keeping($.model.filter, id) },
-				),
+				$.evolve(id === null ? { error: reason } : { focus: id, kept: keeping(id) }),
 			EnteredTitle: ({ first }) =>
 				first === null
 					? $.run(HtmlCommand.blur(TitleField, () => TablePageMessage.LeftTitle()))
@@ -1281,15 +1315,42 @@ export const TablePage = Html.component({
 				}),
 			Arranged: ({ changes }) => arrange(changes),
 			ArrangedDone: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
-			OpenedFilter: () =>
+			OpenedFind: () =>
 				$.evolve({
 					filter:
-						$.model.filter._tag === "Filtered"
-							? $.model.filter
-							: { _tag: "Filtered", words: "", kept: [] },
-				}).run(focusOpened(FilterField)),
-			TypedFilter: ({ words }) => $.evolve({ filter: { _tag: "Filtered", words, kept: [] } }),
-			ClearedFilter: () => $.evolve({ filter: UNFILTERED }),
+						$.model.filter._tag === "Filtered" ? $.model.filter : { _tag: "Filtered", words: "" },
+				}).run(focusOpened(FindField)),
+			TypedFind: ({ words }) => $.evolve({ filter: { _tag: "Filtered", words }, kept: [] }),
+			ClearedFind: () => $.evolve({ filter: UNFILTERED, kept: [] }),
+			OpenedFilter: () =>
+				$.evolve({
+					filtering: { ...$.model.filtering, menu: TableFilterMenu.Fields({ query: "" }) },
+				}),
+			ClosedFilter: () =>
+				$.evolve({ filtering: { ...$.model.filtering, menu: TableFilterMenu.Closed() } }),
+			TypedFilter: ({ query }) => {
+				const { menu } = $.model.filtering
+				return menu._tag === "Closed"
+					? $.model
+					: $.evolve({ filtering: { ...$.model.filtering, menu: { ...menu, query } } })
+			},
+			PickedFilter: ({ value }) => {
+				const next = filterTo((of, filtering) => picked(of, filtering, value))
+				const kind = table?.fields.find((field) => field.id === value)?.kind
+				// words or a number are typed in the new pill: the caret goes there
+				return $.model.filtering.menu._tag === "Fields" && (kind === "text" || kind === "number")
+					? next.run(focusOpened(FilterValue))
+					: next
+			},
+			ReopenedFilter: ({ filter }) =>
+				$.evolve({
+					filtering: { ...$.model.filtering, menu: TableFilterMenu.Values({ filter, query: "" }) },
+				}),
+			AskedFilter: ({ filter, op }) =>
+				filterTo((of, filtering) => askedBy(of, filtering, filter, op)),
+			ValuedFilter: ({ filter }) => filterTo((of, filtering) => edited(of, filtering, filter)),
+			RemovedFilter: ({ filter }) => filterTo((of, filtering) => removed(of, filtering, filter)),
+			ClearedFilters: () => filterTo(cleared),
 			ChoseLayout: ({ layout }) =>
 				$.run(
 					Router.replace(
@@ -1558,11 +1619,17 @@ export const TablePage = Html.component({
 				: (Option.getOrUndefined(AsyncResult.value(h.queries.archivedRows))?.items ?? []).filter(
 						(row) => !leaving(model.rowsArchiving, row.id),
 					)
-		// the rows the filter's words leave, and those kept shown while they are set
+		const properties = columns.map((field) => propertyOf(field, people))
+		// the rows that pass the table's filters and hold the words, and those kept shown meanwhile
 		const words = wordsOf(model.filter)
-		const kept = model.filter._tag === "Filtered" ? model.filter.kept : []
+		const filtered = filteredOf(table)
+		const narrowed = words !== null || filtered.filters.length > 0
+		const passesFilters = passesAll(filtered.filters, properties, title)
 		const passes = (row: DataRow) =>
-			words === null || kept.includes(row.id) || rowText(row, live, people).includes(words)
+			!narrowed ||
+			model.kept.includes(row.id) ||
+			((words === null || rowText(row, live, people).includes(words)) &&
+				passesFilters(itemOf(row, columns, title)))
 		const liveLeft = rows.filter(passes)
 		const archivedLeft = archivedRows.filter(passes)
 		// a sent form shows what it sent until the board answers
@@ -1697,11 +1764,55 @@ export const TablePage = Html.component({
 					InlineNotice(h, { tone: "danger", text: model.error }),
 				model.title?._tag === "NotSaved" &&
 					InlineNotice(h, { tone: "danger", text: NAME_NOT_SAVED }),
+				h.div.attrs(sx(styles.bar)).children(
+					h.div.attrs(sx(styles.filters)).children(
+						!table.archived &&
+							filterButton(h, {
+								of: filtered,
+								filtering: model.filtering,
+								people,
+								messages: {
+									opened: TablePageMessage.OpenedFilter(),
+									closed: TablePageMessage.ClosedFilter(),
+									typed: (query) => TablePageMessage.TypedFilter({ query }),
+									picked: (value) => TablePageMessage.PickedFilter({ value }),
+								},
+							}),
+						findBar(h, model.filter),
+						narrowed &&
+							h.span
+								.attrs({ role: "status", ...sx(styles.filterCount) })
+								.children(
+									`${liveLeft.length + archivedLeft.length} of ${rows.length + archivedRows.length} rows`,
+								),
+					),
+					!asBoard &&
+						propertiesMenu(h, {
+							columns: visibleFields(
+								columns.map((field) => ({ ...field, key: field.id })),
+								{ order: view.order },
+							),
+							view,
+							disabled: table.archived,
+							onChange: (changes) => TablePageMessage.Arranged({ changes }),
+						}),
+				),
+				filterPills(h, {
+					of: filtered,
+					filtering: model.filtering,
+					people,
+					asked: (filter, op) => TablePageMessage.AskedFilter({ filter, op }),
+					valued: (filter) => TablePageMessage.ValuedFilter({ filter }),
+					removed: (filter) => TablePageMessage.RemovedFilter({ filter }),
+					reopened: (filter) => TablePageMessage.ReopenedFilter({ filter }),
+					added: TablePageMessage.OpenedFilter(),
+					cleared: TablePageMessage.ClearedFilters(),
+				}),
 				asBoard
 					? RecordBoard(h, {
 							props: {
 								label: table.title,
-								columns: boardColumns(status, rows, title, person, people),
+								columns: boardColumns(status, liveLeft, title, person, people),
 							},
 							onEmit: only({
 								Moved: ({ item, to }) => TablePageMessage.MovedCard({ item, field: status.id, to }),
@@ -1709,21 +1820,6 @@ export const TablePage = Html.component({
 							}),
 						})
 					: h.div.attrs(sx(styles.grid)).children(
-							h.div.attrs(sx(styles.bar)).children(
-								filterBar(h, model.filter, {
-									shown: liveLeft.length + archivedLeft.length,
-									of: rows.length + archivedRows.length,
-								}),
-								propertiesMenu(h, {
-									columns: visibleFields(
-										columns.map((field) => ({ ...field, key: field.id })),
-										{ order: view.order },
-									),
-									view,
-									disabled: table.archived,
-									onChange: (changes) => TablePageMessage.Arranged({ changes }),
-								}),
-							),
 							DataGrid(h, {
 								key: "grid",
 								props: {
@@ -1735,7 +1831,7 @@ export const TablePage = Html.component({
 											locked: ROW_ARCHIVED,
 										})),
 									],
-									fields: columns.map((field) => propertyOf(field, people)),
+									fields: properties,
 									// the page's order of rows over the table's columns
 									view: {
 										...model.view,
@@ -1781,9 +1877,15 @@ export const TablePage = Html.component({
 										"the rows",
 										table.archived
 											? { title: "This table has no rows." }
-											: words !== null && rows.length + archivedRows.length > 0
+											: narrowed && rows.length + archivedRows.length > 0
 												? // a filter that keeps nothing of rows that are there: say so, not that there are none
-													{ title: "No rows match", hint: "Change the words, or Clear filter." }
+													{
+														title: "No rows match",
+														hint:
+															loaded?.more._tag === "Available"
+																? "Only the rows read so far were looked through: Show more rows reads on."
+																: "Change the filters or the words, or clear them.",
+													}
 												: { title: "No rows yet", hint: "Add one with New row." },
 									),
 									outcomes: model.outcomes,
