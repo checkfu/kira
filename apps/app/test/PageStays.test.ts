@@ -22,7 +22,7 @@ const Page = Html.component({
 	init: () => ({}),
 	update: ($, message) =>
 		FaultyMessage.match(message, {
-			Clicked: () => $.evolve({}).run(Faulty.make({}).pipe(Command.as(FaultyMessage.Done()))),
+			Clicked: () => $.set($.model).run(Faulty.make({}).pipe(Command.as(FaultyMessage.Done()))),
 			Done: () => $.model,
 		}),
 	view: (h) => h.button.on("click", FaultyMessage.Clicked()).children("Save"),

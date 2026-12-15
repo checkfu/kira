@@ -32,17 +32,17 @@ const broken = (name: string, fault: unknown) =>
  */
 export const readable = (client: Client): Client =>
 	new Proxy(client, {
-		get: (target, name: keyof Client) =>
-			new Proxy<Call>(target[name], {
-				apply: (call, _self, sent: ReadonlyArray<never>) => {
-					try {
-						const answer = call(...sent)
-						return Stream.isStream(answer)
-							? answer.pipe(Stream.catchDefect((fault) => Stream.fromEffect(broken(name, fault))))
-							: answer.pipe(Effect.catchDefect((fault) => broken(name, fault)))
-					} catch (error) {
-						return broken(name, error)
-					}
-				},
-			}),
+		get: (target, name: keyof Client) => {
+			const call: Call = target[name]
+			return (...sent: ReadonlyArray<never>) => {
+				try {
+					const answer = call(...sent)
+					return Stream.isStream(answer)
+						? answer.pipe(Stream.catchDefect((fault) => Stream.fromEffect(broken(name, fault))))
+						: answer.pipe(Effect.catchDefect((fault) => broken(name, fault)))
+				} catch (error) {
+					return broken(name, error)
+				}
+			}
+		},
 	})
