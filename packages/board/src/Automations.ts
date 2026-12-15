@@ -83,6 +83,8 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Description, Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import { secretProblems } from "./SecretRefs.ts"
+import type { HeldSecret, SecretOf } from "./SecretRefs.ts"
 import { credentialWritten, WebHeaders, writtenOutWords } from "./WebHeaders.ts"
 
 // Automations: a trigger and steps that Checkfu runs, while Kira keeps the record and decides.
@@ -564,6 +566,8 @@ export interface Checking {
 	) => string | null
 	/** Whether a channel of this id stands and is everyone's, to tell how runs end; absent, not asked. */
 	readonly channelOpen?: (id: string) => boolean
+	/** A secret of the person it runs as, by its name; absent, not asked. */
+	readonly secretOf?: SecretOf
 }
 
 /** A record type with its article: "an issue", "a doc". */
@@ -737,6 +741,9 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		)
 	}
 	problems.push(...parallelProblems(definition), ...formatProblemsOf(definition))
+	if (checking.secretOf !== undefined) {
+		problems.push(...secretProblems(definition.steps, checking.secretOf))
+	}
 	if (definition.bot === "") {
 		problems.push({ step: null, why: NO_BOT })
 	} else {
@@ -1177,9 +1184,19 @@ const runsAs = (definition: string) =>
 			LEFT JOIN connection_tools AS tool ON tool.connection = link.id
 				AND tool.name = json_extract(call.value, '$.tool')
 			WHERE json_extract(call.value, '$.kind') = 'tool'), '')`
-const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(
-	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)",
-)})`
+/**
+ * Where the agent service keeps each secret a version names: part of what was sent, so one added
+ * again or taken away sends the version again. Nothing for a version that names none.
+ */
+const secretsOf = (definition: string) =>
+	`COALESCE((SELECT '|secrets:' || group_concat(kept.pair, ',') FROM (
+		SELECT secret.name || '=' || secret.credential AS pair FROM automation_secrets AS secret
+		WHERE secret.owner = (SELECT lower(owner) FROM bots WHERE id = json_extract(${definition}, '$.bot'))
+			AND instr(${definition}, 'secrets.' || secret.name) > 0
+		ORDER BY secret.name) AS kept), '')`
+const LIVE =
+	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)"
+const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(LIVE)} || ${secretsOf(LIVE)})`
 
 /** The pause as Workspace settings shows it. */
 export interface Pause {
@@ -1658,6 +1675,8 @@ const VERSION = `SELECT automation, number, digest, definition, problems, by, ou
 export interface Whose {
 	/** a bot's person, by its id; undefined for anything that isn't a bot of this workspace */
 	readonly ownerOf: (bot: string) => string | undefined
+	/** one of a person's secrets, by its name, and where the agent service keeps its value */
+	readonly secretOf: (person: string, name: string) => HeldSecret | undefined
 	/** a person's name, by their email, or the email when they have none */
 	readonly nameOf: (person: string) => string
 	/** why an act step's input does not fit its command, or null (AutomationActs.ts); absent, not asked */
@@ -2217,45 +2236,15 @@ export const makeAutomations = (
 			"SELECT value FROM settings WHERE name = ?",
 			name,
 		)[0]?.value
-	/**
-	 * Saves a new version inside the caller's one change: refused if the automation is put away, the
-	 * definition isn't one, or a newer version was saved since `was`.
-	 */
-	const saveVersion = (
-		id: string,
-		was: number,
-		asked: Definition,
-		actor: Actor,
-		key: string,
-	): DraftSaved => {
-		const automation = existing(id)
-		if (automation.archived) {
-			throw refusal("Archived")
-		}
-		if (!Schema.is(Definition)(asked)) {
-			throw refusal("BadInput")
-		}
-		if (was !== automation.latest) {
-			throw refusal("Changed")
-		}
-		// what is saved is read by everyone here and kept in backups: a credential never gets that far
-		const secret = credentialWritten(asked.steps)
-		if (secret !== undefined) {
-			throw refusal("BadInput", `At ${secret.step}: ${writtenOutWords(secret.header)}`)
-		}
-		// it acts and spends as its bot's person: a bot of someone else's would act as them
-		const owner = whose.ownerOf(asked.bot)
-		if (owner !== undefined && emailOf(owner) !== emailOf(actor.for ?? actor.by)) {
-			throw refusal(
-				"NotYours",
-				`That bot is ${whose.nameOf(emailOf(owner))}'s: an automation runs as a bot of the person who saves it. Pick one of yours.`,
-			)
-		}
-		// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
-		const definition = withAgentWords(withLabelIds(asked))
-		const text = canonicalText(definition)
-		const digest = digestOf(text)
-		const problems = problemsOf(definition, {
+	/** A bot's person's secrets; `or` is whose they are while it names no bot this workspace has. */
+	const secretsFor =
+		(definition: Definition, or: string): SecretOf =>
+		(name) =>
+			whose.secretOf(emailOf(whose.ownerOf(definition.bot) ?? or), name)
+	/** Why this definition can't be turned on, as the workspace stands now. */
+	const checked = (id: string, definition: Definition, person: string) =>
+		problemsOf(definition, {
+			secretOf: secretsFor(definition, person),
 			botCannot,
 			botOwner: whose.ownerOf,
 			automationStands: (other) =>
@@ -2298,6 +2287,46 @@ export const makeAutomations = (
 			...(whose.toolProblem === undefined ? {} : { toolProblem: whose.toolProblem }),
 			channelOpen,
 		})
+
+	/**
+	 * Saves a new version inside the caller's one change: refused if the automation is put away, the
+	 * definition isn't one, or a newer version was saved since `was`.
+	 */
+	const saveVersion = (
+		id: string,
+		was: number,
+		asked: Definition,
+		actor: Actor,
+		key: string,
+	): DraftSaved => {
+		const automation = existing(id)
+		if (automation.archived) {
+			throw refusal("Archived")
+		}
+		if (!Schema.is(Definition)(asked)) {
+			throw refusal("BadInput")
+		}
+		if (was !== automation.latest) {
+			throw refusal("Changed")
+		}
+		// what is saved is read by everyone here and kept in backups: a credential never gets that far
+		const secret = credentialWritten(asked.steps)
+		if (secret !== undefined) {
+			throw refusal("BadInput", `At ${secret.step}: ${writtenOutWords(secret.header)}`)
+		}
+		// it acts and spends as its bot's person: a bot of someone else's would act as them
+		const owner = whose.ownerOf(asked.bot)
+		if (owner !== undefined && emailOf(owner) !== emailOf(actor.for ?? actor.by)) {
+			throw refusal(
+				"NotYours",
+				`That bot is ${whose.nameOf(emailOf(owner))}'s: an automation runs as a bot of the person who saves it. Pick one of yours.`,
+			)
+		}
+		// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
+		const definition = withAgentWords(withLabelIds(asked))
+		const text = canonicalText(definition)
+		const digest = digestOf(text)
+		const problems = checked(id, definition, emailOf(actor.for ?? actor.by))
 		const number = automation.latest + 1
 		sql.run(
 			`INSERT INTO automation_versions (automation, number, digest, definition, problems, by, outside, at)
@@ -4107,6 +4136,35 @@ export const makeAutomations = (
 				id,
 				monthOf(at),
 			)[0]?.spent ?? 0,
+		/**
+		 * A person's secrets changed: the newest version of each automation that runs as them and
+		 * names one is looked at again, so a draft that waited for a secret can be turned on once it
+		 * is added, and says what is missing once it is taken away.
+		 */
+		secretsMoved: (person: string): void => {
+			for (const { id } of rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				`SELECT automations.id FROM automations
+				JOIN automation_versions AS version ON version.automation = automations.id
+					AND version.number = automations.latest
+				WHERE automations.archived = 0 AND instr(version.definition, 'secrets.') > 0`,
+			)) {
+				const automation = existing(id)
+				const newest = version(id, automation.latest)
+				if (newest === undefined || runsAsPerson(automation) !== emailOf(person)) {
+					continue
+				}
+				const problems = checked(id, newest.definition, person)
+				sql.run(
+					"UPDATE automation_versions SET problems = ? WHERE automation = ? AND number = ?",
+					JSON.stringify(problems),
+					id,
+					newest.number,
+				)
+				sql.run("UPDATE automations SET latest_problems = ? WHERE id = ?", problems.length, id)
+			}
+		},
 
 		/** The policies the live version was turned on with. */
 		policies: (id: string): Policies =>
@@ -4182,7 +4240,10 @@ export const makeAutomations = (
 						translated:
 							stopped.length > 0
 								? { problems: stopped }
-								: graphOf(definition, checkfuOf, tooled(definition, policies)),
+								: graphOf(definition, checkfuOf, tooled(definition, policies), {
+										// the bot's person alone: with no such person, no secret
+										secretOf: secretsFor(definition, ""),
+									}),
 					}
 				})
 			// the dry twin takes the dry graph of the version its next run tries, when it holds another

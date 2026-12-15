@@ -18,6 +18,8 @@ import { stepBotAt } from "./AutomationStepBots.ts"
 import { TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "./AutomationTools.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
+import { secretHeader, secretProblems } from "./SecretRefs.ts"
+import type { SecretOf } from "./SecretRefs.ts"
 import {
 	hiddenHeader,
 	requestWords,
@@ -60,9 +62,13 @@ export const graphOf = (
 	definition: Definition,
 	checkfuOf: (automation: string) => string | undefined,
 	policies: Policies = {},
-	how: { readonly dry?: boolean } = {},
+	how: { readonly dry?: boolean; readonly secretOf?: SecretOf } = {},
 ): Translated => {
-	const problems: Array<Problem> = []
+	// a dry run sends nothing, so it needs no secret: where one would go, it says so. A real one
+	// is given each by the agent service, which is told only where the value is kept
+	const secretOf = how.dry === true ? undefined : (how.secretOf ?? (() => undefined))
+	const problems: Array<Problem> =
+		secretOf === undefined ? [] : [...secretProblems(definition.steps, secretOf)]
 	const nodes: Record<string, Node> = {}
 	// a step a loop runs for each item lives inside that loop, not as a node of its own
 	const inline = new Set(
@@ -72,7 +78,7 @@ export const graphOf = (
 		if (inline.has(id)) {
 			continue
 		}
-		const node = nodeOf(id, step, definition, checkfuOf)
+		const node = nodeOf(id, step, definition, checkfuOf, secretOf)
 		if ("why" in node) {
 			problems.push({ step: id, why: node.why })
 		} else {
@@ -344,6 +350,7 @@ const nodeOf = (
 	step: Step,
 	definition: Definition,
 	checkfuOf: (automation: string) => string | undefined,
+	secretOf: SecretOf | undefined,
 ): Made => {
 	switch (step.kind) {
 		case "agent":
@@ -364,7 +371,7 @@ const nodeOf = (
 		case "web":
 			return {
 				node: {
-					...webOf(step, keyOf(step, id)),
+					...webOf(step, secretOf, keyOf(step, id)),
 					then: { out: step.next, error: step.failed ?? null },
 				},
 			}
@@ -433,7 +440,7 @@ const nodeOf = (
 			// retry may send such a request again (KIR-179).
 			const action =
 				each.kind === "web"
-					? webOf(each)
+					? webOf(each, secretOf)
 					: each.kind === "code" && each.tools.length === 0
 						? { type: "code", script: each.script }
 						: undefined
@@ -502,7 +509,6 @@ const nodeOf = (
 
 type Web = Extract<Step, { readonly kind: "web" }>
 
-/** A request as Checkfu sends it: its own headers, then Kira's key unless it names one itself. */
 /**
  * A Kira action as a request to Kira's own door: the run and the step in headers, a secret in
  * another, and a body of nothing but the values filled in at run time (AutomationActs.ts). Where
@@ -588,8 +594,17 @@ const dryActOf = (step: Extract<Step, { readonly kind: "act" }>) =>
 		script: `${FILL}\nconst text = ${filled(JSON.stringify(step.input))};\nlet input;\ntry { input = JSON.parse(text); } catch (_) { input = text; }\nreturn { dry: true, would_do: { command: ${JSON.stringify(step.command)}, input } };`,
 	}) satisfies Node
 
-const webOf = (step: Web, key?: string) => {
-	const own = step.headers ?? {}
+/**
+ * A request as Checkfu sends it: its own headers, then Kira's key unless it names one itself. A
+ * header that names a secret is left out, and the request names where the secret is kept instead:
+ * Checkfu writes the header as the request goes out, so its value is in no workflow, run or trace.
+ */
+const webOf = (step: Web, secretOf: SecretOf | undefined, key?: string) => {
+	const named = secretOf === undefined ? undefined : secretHeader(step)
+	const secret = named === undefined ? undefined : secretOf?.(named.name)
+	const own = Object.fromEntries(
+		Object.entries(step.headers ?? {}).filter(([name]) => name !== named?.header),
+	)
 	const keyed = Object.keys(own).some((name) => name.toLowerCase() === "idempotency-key")
 	const headers = key === undefined || keyed ? own : { ...own, "Idempotency-Key": key }
 	return {
@@ -597,6 +612,9 @@ const webOf = (step: Web, key?: string) => {
 		method: step.method,
 		url: step.url,
 		...(Object.keys(headers).length === 0 ? {} : { headers }),
+		...(secret === undefined
+			? {}
+			: { credential: { vault_id: secret.vault, credential_id: secret.credential } }),
 		...(step.body === undefined ? {} : { body: step.body }),
 		...(step.method === "GET" ? retryOf(step.retries) : {}),
 	} satisfies Node

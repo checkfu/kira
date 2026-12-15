@@ -3,6 +3,7 @@ import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
+import type { NewSecret } from "@kira/board/SecretRefs"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
@@ -175,6 +176,8 @@ export interface BuilderOptions<M> {
 	readonly readingBots?: boolean
 	/** the channels everyone reads, to tell how a run ends in */
 	readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	/** the person's secrets, for a web request's headers */
+	readonly secrets: ReadonlyArray<NewSecret>
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
@@ -994,6 +997,7 @@ const stepFields = <M>(
 						...stepFieldsBefore(options_.form, at, within),
 						...startedFrom(options_),
 					],
+					secrets: options_.secrets,
 					edit: (edit) => options_.edit({ _tag: "SetHeaders", index: at, ...where(within), edit }),
 				}),
 				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose", within),

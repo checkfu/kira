@@ -4,6 +4,7 @@ import { digestOf } from "@kira/board/HookSecret"
 import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedBroke, CodeFeedItem } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
+import type { NewSecret } from "@kira/board/SecretRefs"
 import * as Cause from "effect/Cause"
 import * as Config from "effect/Config"
 import * as Data from "effect/Data"
@@ -1493,6 +1494,59 @@ export const makeCheckfu = (
 				),
 			)
 
+		/**
+		 * Keeps an automation's secret in a vault of its own, bound to its address and its header. No
+		 * session is ever given that vault: only a workflow's request names it, and the host writes
+		 * the header as the request goes out. The value is in this one request and nowhere else.
+		 */
+		const makeSecret = (secret: NewSecret, value: Redacted.Redacted) =>
+			Effect.gen(function* () {
+				const { id: vault } = yield* json(
+					Created,
+					HttpClientRequest.post("/v1/vaults").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							display_name: `Kira automation secret: ${secret.name}`,
+							metadata: { kira: "automation_secret" },
+						}),
+					),
+				)
+				const { id: credential } = yield* json(
+					Created,
+					HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							display_name: secret.name,
+							auth: {
+								type: "static_secret",
+								scope: { match: "prefix", targets: [secret.site] },
+								send: { type: "header", name: secret.header, value: `${secret.before}{token}` },
+								token: Redacted.value(value),
+							},
+						}),
+					),
+				).pipe(
+					// refused: the vault made for it holds nothing, and goes. One that stays is empty
+					Effect.tapError(() => Effect.ignore(dropVault(vault))),
+				)
+				return { vault, credential }
+			})
+
+		/** Gives a kept secret a new value, bound as it was; false when the host no longer has it. */
+		const replaceSecret = (
+			held: { readonly vault: string; readonly credential: string },
+			value: Redacted.Redacted,
+		) =>
+			send(
+				HttpClientRequest.post(`/v1/vaults/${held.vault}/credentials/${held.credential}`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({ token: Redacted.value(value) }),
+				),
+			).pipe(
+				Effect.as(true),
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.succeed(false),
+				),
+			)
+
 		/** Tells the host a bot's new name, instructions or model: a new version of its agent. */
 		const updateBot = (agent: string, bot: BotOnHost) =>
 			Effect.gen(function* () {
@@ -1750,6 +1804,8 @@ export const makeCheckfu = (
 			makeBot,
 			makeTeammateKey,
 			dropVault,
+			makeSecret,
+			replaceSecret,
 			updateBot,
 			startChat,
 			twin,

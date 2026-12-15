@@ -59,6 +59,7 @@ import {
 } from "./Automations.ts"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Automations, Happened } from "./Automations.ts"
+import { makeAutomationSecrets } from "./AutomationSecrets.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
@@ -330,6 +331,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				},
 			),
 	)
+	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
 	const automations = makeAutomations(
 		sql,
 		records,
@@ -358,6 +360,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					? found.tools.find((each) => each.name === tool)?.policy
 					: undefined
 			},
+			secretOf: (person, name) => secrets.held(person, name),
 			nameOf: (email) => {
 				const name = people.list().find((each) => each.email === email)?.name ?? ""
 				return name === "" ? email : name
@@ -940,6 +943,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		deploys,
 		dashboards,
 		automations,
+		secrets,
 		deliveries,
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number) => ask(sql, question, now),

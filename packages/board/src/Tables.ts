@@ -1888,4 +1888,29 @@ END;
 ALTER TABLE issues ADD COLUMN repeats TEXT;
 CREATE INDEX issues_repeats ON issues (repeats, number) WHERE repeats IS NOT NULL;
 `,
+	// a secret a person's automations sign in with (AutomationSecrets.ts): its name, the address and
+	// the header it is bound to, and where the agent service keeps its value. Never the value, nor
+	// its digest: one of a short key can be guessed. A secret that goes, with its person too, has
+	// its vault dropped on the host as a teammate's key has (hosted_vaults_gone).
+	`
+CREATE TABLE automation_secrets (
+	owner TEXT NOT NULL,
+	name TEXT NOT NULL,
+	site TEXT NOT NULL,
+	header TEXT NOT NULL,
+	before TEXT NOT NULL,
+	vault TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	made_at INTEGER NOT NULL,
+	replaced_at INTEGER,
+	PRIMARY KEY (owner, name)
+) STRICT;
+CREATE TRIGGER automation_secrets_gone BEFORE DELETE ON automation_secrets BEGIN
+	INSERT OR IGNORE INTO hosted_vaults_gone (vault) VALUES (old.vault);
+END;
+CREATE TRIGGER automation_secrets_person_left AFTER UPDATE OF state ON people
+WHEN new.state != 'active' BEGIN
+	DELETE FROM automation_secrets WHERE owner = old.email;
+END;
+`,
 ]

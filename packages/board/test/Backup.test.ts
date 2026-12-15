@@ -145,6 +145,9 @@ describe("a backup", () => {
 			hosted_bots:
 				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
+			// an automation's secret: where the agent service keeps it, and not even a digest of it
+			automation_secrets:
+				"owner, name, site, header, before, vault, credential, made_at, replaced_at",
 		}
 		for (const [table, columns] of Object.entries(LOOKED_AT)) {
 			assert.strictEqual(

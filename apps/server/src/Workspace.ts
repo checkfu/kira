@@ -60,6 +60,7 @@ import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeBotClocks } from "./BotClocks.ts"
 import { makeCodeDeadlines } from "./CodeDeadlines.ts"
 import { makeCodeStandings } from "./CodeStandings.ts"
+import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
@@ -167,6 +168,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
+				// where a person gives an automation's secret, which goes on to the agent service
+				const secretRoutes = makeAutomationSecretRoutes(board, checkfu)
 				// what the code host says of pull requests: signed, or nothing is read
 				const hook = makeGitHubHook(board, secret)
 				// an automation's own address: its secret is its only gate
@@ -629,6 +632,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const chatted = botChats?.(path, request.method)
 						if (chatted !== undefined && Option.isSome(chatted)) {
 							return yield* chatted.value
+						}
+						const keptSecret = secretRoutes(path, request.method)
+						if (Option.isSome(keptSecret)) {
+							return yield* Effect.ensuring(keptSecret.value, settled)
 						}
 						const coded = code?.(path, request.method)
 						if (coded !== undefined && Option.isSome(coded)) {

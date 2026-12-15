@@ -59,7 +59,7 @@ export const writtenOut = (name: string, value: string): boolean => {
 
 /** Why a header with a credential written out in it is refused. */
 export const writtenOutWords = (name: string): string =>
-	`The ${name} header carries a secret, and everyone here can read a saved automation. Take it out, or fill it in from what started the run.`
+	`The ${name} header carries a secret, and everyone here can read a saved automation. Save it under Secrets and write {{secrets.ITS_NAME}} in its place.`
 
 /** The first header, of all a definition's requests, with a credential written out in it. */
 export const credentialWritten = (

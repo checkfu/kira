@@ -3,6 +3,7 @@ import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import { openChannels } from "./AutomationTells.ts"
 import {
+	AutomationSecretsOf,
 	HostedBots,
 	BotNames,
 	Bots,
@@ -226,6 +227,7 @@ export const AutomationNewPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		tables: { query: TablesOf, args: () => ({ archived: true, inDocs: true }) },
+		secrets: { query: AutomationSecretsOf, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// a trigger may be in one project, said and picked by its name
 		projects: { query: Projects, args: () => ({}) },
@@ -547,6 +549,7 @@ export const AutomationNewPage = Html.component({
 										Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 									),
 									botsHref: botsYoursHref(),
+									secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
 									readingBots:
 										AsyncResult.isInitial(h.queries.bots) ||
 										AsyncResult.isInitial(h.queries.hosted),
