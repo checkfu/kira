@@ -1347,6 +1347,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let pendingMarks: ReadonlyArray<Mark> | null = null
 	let frame = 0
 	const undo: Array<Snapshot> = []
+	/** a card's action was just pressed, with no finger: the change it makes brings the caret to the text */
+	let pressedCard = false
 	const redo: Array<Snapshot> = []
 	let lastKind = ""
 	let lastTime = 0
@@ -3606,6 +3608,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	})
 
 	on<MouseEvent>(root, "click", (event) => {
+		pressedCard = false
 		const target = event.target as Element | null
 		if (target === null) return
 		const comment = args.comments.find((c) =>
@@ -3627,6 +3630,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		if (action?.dataset.action === "embed-action" && root.contains(action)) {
 			event.preventDefault()
+			// a finger's press asks for no keyboard
+			pressedCard = (event as Partial<PointerEvent>).pointerType !== "touch"
 			const id = blockElementOf(action)?.dataset.block
 			if (id !== undefined && action.dataset.id !== undefined) report({ _tag: "PressedEmbedAction", block: id, action: action.dataset.id })
 			return
@@ -4453,6 +4458,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					// the caret's block went: it goes to the change, not to the top of the page
 					const caret = caretAtChange(was, doc, null)
 					if (caret !== null) write(caret)
+				}
+				if (pressedCard && arrival === "own") {
+					pressedCard = false
+					// the pressed button went with its card: the text has the keys now, so Cmd+Z takes the press back
+					if (document.activeElement === null || document.activeElement === document.body) {
+						const caret = caretAtChange(was, doc, null)
+						root.focus({ preventScroll: true })
+						if (caret !== null) write(caret)
+					}
 				}
 			}
 		}
