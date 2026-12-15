@@ -3,6 +3,7 @@ import {
 	anchors,
 	alsoOf,
 	textsPicked,
+	zoomPivot,
 	holderFor,
 	NO_FRAME,
 	PHONE_LOOKS,
@@ -1056,14 +1057,19 @@ const DesignPageMade = Html.component({
 				),
 			})
 		}
-		// one step in or out about the corner, or back to the first view
+		// to a level, about the middle of what is picked or of the stage: your place is kept
+		const zoomTo = (level: number) => {
+			const { view, box, camera, alsoBoxes } = $.model
+			const also = new Set(alsoOf($.model))
+			const picked =
+				selected === undefined || box === null
+					? []
+					: [box, ...alsoBoxes.flatMap((each) => (also.has(each.layer) ? [each.box] : []))]
+			return $.evolve({ camera: zoomAt(camera, zoomPivot(view, picked), level) })
+		}
+		// one step in or out, or to 100%
 		const zoom = (direction: 1 | -1 | 0) =>
-			$.evolve({
-				camera:
-					direction === 0
-						? FIRST_VIEW
-						: zoomAt($.model.camera, { x: 0, y: 0 }, stepZoom($.model.camera.zoom, direction)),
-			})
+			zoomTo(direction === 0 ? 1 : stepZoom($.model.camera.zoom, direction))
 		// a copy of the selected layer beside it, with what is in it
 		// the layers picked beside the selected one, in their order, drawn again after them
 		const duplicate = () => {
@@ -1856,7 +1862,7 @@ const DesignPageMade = Html.component({
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			Pinched: (pinch) => $.evolve({ camera: pinched($.model.camera, pinch) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
-			// the zoom's menu does what its keys do; 50% and 200% are levels about the corner, as the steps
+			// the zoom's menu does what its keys do; 50% and 200% are levels about the same point as the steps
 			PickedZoom: ({ value }) => {
 				// SEEN: after a pick the keys stayed with the menu's button, so Mod+0 and the others
 				// did nothing until the canvas was pressed: a pick hands the keys back to the canvas
@@ -1869,16 +1875,14 @@ const DesignPageMade = Html.component({
 						return fit(true).run(backToCanvas())
 					case "selection":
 						return fit(false).run(backToCanvas())
-					// 100% is what Mod+0 does: the design at its own size, from its corner
+					// 100% is what Mod+0 does: the design at its own size, where you are
 					case "1":
 						return zoom(0).run(backToCanvas())
 				}
 				const level = Number(value)
-				return (
-					Number.isFinite(level) && level > 0
-						? $.evolve({ camera: zoomAt($.model.camera, { x: 0, y: 0 }, level) })
-						: $.evolve({})
-				).run(backToCanvas())
+				return (Number.isFinite(level) && level > 0 ? zoomTo(level) : $.evolve({})).run(
+					backToCanvas(),
+				)
 			},
 			// as the toolbar offers them: a frame on a page; a text, rectangle or ellipse in a frame
 			// a tool's letter adds its layer wherever there is a page: into a frame, or in one of its own
