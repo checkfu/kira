@@ -5,7 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { ago } from "../Dates.ts"
 import {
@@ -169,6 +169,7 @@ export const RetiredHome = Html.component({
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 	},
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
 	init: () => ({ deleting: false, asked: IDLE }),
 	update: ($, message) =>

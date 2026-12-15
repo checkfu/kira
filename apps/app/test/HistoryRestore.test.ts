@@ -173,7 +173,7 @@ const files = (dir = ""): ReadonlyArray<string> =>
 
 /** A Model's field that says a request is out. */
 const HOLDS_ONE =
-	/\b(?:draft: \w*DraftSchema|asked: Asked(?:Said)?|(?:sending|saving|busy): Schema\.Boolean|sending: Schema\.NullOr\(Outcome\))/u
+	/\b(?:draft: \w*DraftSchema|writing: Writing,|asked: Asked(?:Said)?|(?:sending|saving|busy): Schema\.Boolean|sending: Schema\.NullOr\(Outcome\))/u
 
 /** The components in a file's text whose Model says a request is out and that leave `restore` unsaid. */
 const silent = (text: string) =>
