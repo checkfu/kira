@@ -4,7 +4,14 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { leavePrompt, SAVE_AFTER, SAVED, saveAfterPause, savedFades } from "../SaveAfterPause.ts"
+import {
+	leavePrompt,
+	SAVE_AFTER,
+	SAVE_AT_MOST,
+	SAVED,
+	saveAfterPause,
+	savedFades,
+} from "../SaveAfterPause.ts"
 import {
 	AttachFiles,
 	CreateDoc,
@@ -624,6 +631,17 @@ export const DocBody = Html.component({
 				!$.model.stopped &&
 				Subscription.make("doc-save", `${$.model.tick}:${$.model.wait}`, () =>
 					Stream.fromEffect(Effect.sleep(`${$.model.wait} millis`)).pipe(
+						Stream.map(() => DocBodyMessage.SaveDue()),
+					),
+				),
+			// and typing that never pauses is saved at the longest wait: one wait for the whole run of
+			// unsent words, not started over by a key; it ends when they are sent. A save that did not
+			// get through waits as long as its back-off says instead.
+			sync._tag === "Dirty" &&
+				!$.model.stopped &&
+				$.model.wait === SAVE_AFTER &&
+				Subscription.make("doc-save-at-most", "", () =>
+					Stream.fromEffect(Effect.sleep(`${SAVE_AT_MOST} millis`)).pipe(
 						Stream.map(() => DocBodyMessage.SaveDue()),
 					),
 				),

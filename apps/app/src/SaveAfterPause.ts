@@ -9,6 +9,12 @@ import { Subscription } from "effect/ui"
 /** How long typing pauses before what was typed is saved, in milliseconds. */
 export const SAVE_AFTER = 1500
 
+/**
+ * The longest a doc's words go unsent while typing never pauses, in milliseconds: a long run of
+ * typing is kept as it goes, not only once it stops.
+ */
+export const SAVE_AT_MOST = 5000
+
 /** Said, dim, for a moment after a save lands. */
 export const SAVED = "Saved"
 
