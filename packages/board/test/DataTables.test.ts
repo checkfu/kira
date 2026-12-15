@@ -138,6 +138,23 @@ describe("undo inside a table, and on a row's page", () => {
 		assert.throws(() => made.undoLast(person(ADA, 41), 0, "u2", inRow), nothing)
 		assert.strictEqual(tables.row("r1")?.archived, false)
 	})
+
+	it("brings back what its person archived on its own page, and never puts it away again", () => {
+		const made = tasks()
+		const { tables } = made
+		const inRow = { type: "row", id: "r1" } as const
+		tables.editRow("r1", "archived", false, true, person(ADA, 30), "k-away")
+		// later, elsewhere
+		tables.edit("t1", "title", "Launch tasks", "Launch", person(ADA, 31), "k-title")
+		made.undoLast(person(ADA, 40), 0, "u1", inRow)
+		assert.strictEqual(tables.row("r1")?.archived, false)
+		assert.strictEqual(tables.get("t1")?.title, "Launch")
+		// restored by its button instead: that is not taken back, as it would put the row away
+		tables.editRow("r1", "archived", false, true, person(ADA, 41), "k-away-2")
+		tables.editRow("r1", "archived", true, false, person(ADA, 42), "k-back")
+		assert.throws(() => made.undoLast(person(ADA, 43), 0, "u2", inRow), nothing)
+		assert.strictEqual(tables.row("r1")?.archived, false)
+	})
 })
 
 // SEEN: every New table pressed and left stayed in the sidebar as "Untitled table"
