@@ -1368,6 +1368,7 @@ export const DocBody = Html.component({
 									// a title has room for 256 characters: a long one gives up its end
 									title: `${$.props.title.slice(0, 251).trimEnd()} copy`,
 									text: $.props.text,
+									copyOf: $.props.id,
 									home: $.props.home,
 									...($.props.home === null ? { project: $.props.projectId } : {}),
 								},
