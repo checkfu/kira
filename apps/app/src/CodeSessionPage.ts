@@ -33,6 +33,7 @@ import {
 	failureText,
 	GetMe,
 	liveProjectsOf,
+	Machines,
 	nameOf,
 	People,
 	Projects,
@@ -565,6 +566,20 @@ export const CodeSessionPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		// whether the machine one runs on is up: nothing is typed into a terminal whose machine is gone.
+		// Read only for one on a machine
+		machines: {
+			query: Machines,
+			args: ({ queries }) =>
+				Option.isSome(
+					Option.filter(
+						AsyncResult.value(queries.detail),
+						({ session }) => session.machine !== null,
+					),
+				)
+					? {}
+					: undefined,
+		},
 	},
 })
 	.make({
@@ -764,6 +779,10 @@ export const CodeSessionPage = Html.component({
 			}
 			// on a person's machine: the same page, with its terminal where the conversation is
 			const onMachine = card !== undefined && card.machine !== null
+			const machineUp =
+				Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
+					(each) => each.id === card?.machine,
+				)?.online === true
 			const project =
 				card?.project === null || card === undefined
 					? undefined
@@ -1158,7 +1177,7 @@ export const CodeSessionPage = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"What its agent changed in this session, as it asked for it: not a diff of its branch.",
+								"What its agent changed with its edit tool in this session. Changes made by its commands are not shown here.",
 								changes.cut ? " Some long text is cut short." : "",
 								changes.more ? " There are more changes than shown." : "",
 							),
@@ -1233,14 +1252,16 @@ export const CodeSessionPage = Html.component({
 					!ended &&
 						card !== undefined &&
 						onMachine &&
+						machineUp &&
 						run === "running" &&
-						h.p
-							.attrs({ role: "note", ...sx(styles.note) })
-							.children(
-								card.owner === me?.email
-									? "Type in the terminal to steer it. It ends when its terminal does, on its machine."
-									: `Only ${person} types in this terminal. You are watching.`,
-							),
+						h.p.attrs({ role: "note", ...sx(styles.note) }).children(
+							card.owner !== me?.email
+								? `Only ${person} types in this terminal. You are watching.`
+								: // its row says it needs you: its tool asks in its terminal (a first run's folder trust)
+									standingIn(card.life) === "waiting"
+									? "Its tool is asking you something in the terminal: answer it there."
+									: "Type in the terminal to steer it. It ends when its terminal does, on its machine.",
+						),
 					// what its turn waits on a yes for, where its person acts: allowed or denied here.
 					// It draws nothing once nothing waits.
 					(asking || model.action._tag === "Answering" || model.action._tag === "AnswerRefused") &&
