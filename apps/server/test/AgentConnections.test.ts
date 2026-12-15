@@ -129,6 +129,9 @@ describe("what the host is sent of a bot's connections", () => {
 					if (path === "/v1/environments") {
 						return answer({ data: [{ id: "env_1", name: "kira-bots" }], next_page: null })
 					}
+					if (request.method === "GET" && path.startsWith("/v1/agents/")) {
+						return answer({ version: 1, tools: [] })
+					}
 					if (request.method === "GET") {
 						return answer({ data: [], next_page: null })
 					}
