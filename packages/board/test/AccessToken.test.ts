@@ -202,7 +202,7 @@ describe("a team's keys", () => {
 		assert.isUndefined(await keyOf(TEAM, "k1"))
 		assert.isUndefined(await keyOf(TEAM, "k1"))
 		assert.strictEqual(asked.length, 1)
-		pass(6_000)
+		pass(6000)
 		answers(() => Response.json({ keys: [key("k1")] }))
 		assert.deepStrictEqual(await keyOf(TEAM, "k1"), key("k1"))
 		pass(11 * 60_000)
@@ -217,7 +217,7 @@ describe("a team's keys", () => {
 			answers(broken)
 			assert.deepStrictEqual(await keyOf(TEAM, "k1"), key("k1"))
 			assert.isUndefined(await keyOf(TEAM, "k9"))
-			pass(6_000)
+			pass(6000)
 		}
 		assert.strictEqual(asked.length, 6)
 	})

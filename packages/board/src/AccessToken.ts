@@ -67,9 +67,9 @@ const KEYS_LAST = 10 * 60_000
 /** How soon a team is asked again for a key it didn't have: teams change keys every few weeks. */
 const MISSING_WAIT = 60_000
 /** How soon a team that didn't answer is asked again: nobody new is let in meanwhile. */
-const FAILED_WAIT = 5_000
+const FAILED_WAIT = 5000
 /** The longest a team may take to answer, and the most it may say. */
-const KEYS_WAIT = 5_000
+const KEYS_WAIT = 5000
 const KEYS_MOST = 128 * 1024
 /** The most teams remembered. A deployment has one. */
 const TEAMS_MOST = 8
