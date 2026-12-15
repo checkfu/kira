@@ -45,7 +45,7 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 				return "without" as const
 			}),
 		latest: () =>
-			Effect.succeed({ said: "Draft: Monday is for planning.", turn: "ready" as const }),
+			Effect.succeed({ said: "Draft: Monday is for planning.", turn: "ready" as const, asks: false }),
 	}
 	const routes = makeBotGroupRoutes(
 		board,
