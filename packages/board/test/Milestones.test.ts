@@ -76,7 +76,7 @@ describe("a project's milestones", () => {
 		made.milestones.edit("m1", "archived", false, true, ada(7), "e3")
 		assert.deepStrictEqual(milestonesOf(made), [])
 		assert.deepStrictEqual(
-			made.activity("milestone", "m1").map((line) => line.field),
+			made.history("milestone", "m1").map((line) => line.field),
 			["created", "name", "target", "archived"],
 		)
 	})
@@ -102,7 +102,7 @@ describe("a project's milestones", () => {
 			made.milestones.of("p1").toReversed().toSorted(inPlace),
 			made.milestones.of("p1"),
 		)
-		const line = made.activity("milestone", "m2").find((each) => each.field === "position")
+		const line = made.history("milestone", "m2").find((each) => each.field === "position")
 		made.undo(line?.seq ?? 0, ada(10), "u")
 		assert.deepStrictEqual(milestonesOf(made), ["Alpha", "Beta", "Gamma"])
 		// before one that is not there: no place
@@ -150,7 +150,7 @@ describe("an issue's milestone", () => {
 		made.milestones.edit("m1", "archived", false, true, ada(6), "e2")
 		assert.isNull(made.issues.get("a")?.milestone)
 		assert.deepStrictEqual(made.issues.list({ milestone: "m1" }, { take: 9 }).entries, [])
-		const line = made.activity("milestone", "m1").find((each) => each.field === "archived")
+		const line = made.history("milestone", "m1").find((each) => each.field === "archived")
 		made.undo(line?.seq ?? 0, ada(7), "u1")
 		assert.strictEqual(made.issues.get("a")?.milestone, "m1")
 	})

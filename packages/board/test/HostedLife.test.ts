@@ -60,6 +60,7 @@ const MOVES = {
 	"its person resumes it": ({ bots }) => void bots.set(MAX, "paused", false, ada(30)),
 	"its person disconnects it": ({ bots }) => void bots.disconnect(MAX, ada(30)),
 	"hostLost: the host forgot its agent": ({ hosted }) => void hosted.hostLost(MAX, HOST.agent, 30),
+	"nudge: what its agent should hold moved": ({ hosted }) => hosted.nudge(MAX, 30),
 } satisfies { readonly [name: string]: (board: Board) => void }
 type Move = keyof typeof MOVES
 
@@ -68,7 +69,7 @@ type Move = keyof typeof MOVES
  * here for not doing so. A new method fails to compile at `EVERY_METHOD` until it is placed.
  * (Pausing and disconnecting are moves of any bot, on the board's bots: they are in the table.)
  */
-const MOVED_BY = ["make", "edit", "made", "heard", "failed", "retry", "hostLost"] as const
+const MOVED_BY = ["make", "edit", "made", "heard", "failed", "retry", "hostLost", "nudge"] as const
 const NOT_MOVES = {
 	get: "a read",
 	life: "a read: where a bot is",
@@ -102,6 +103,9 @@ const NOT_MOVES = {
 	teammate: "a read: whether a person is a teammate of a bot",
 	doorOf: "a read: the bot's own door, for a step Kira sends as it",
 	used: "a count of what a chat has used: where the chat or its bot stands is not changed",
+	onTheHost:
+		"a read: the bots on the host whose agents' connections are kept as the board has them",
+	conversation: "a read: a person's one conversation with a bot",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true
@@ -155,6 +159,7 @@ const moved = (state: State, move: Move) => {
  * - Disconnected, it is gone from here.
  * - The host forgetting the agent it made (a host replaced) makes a bot Making again, its failure
  *   gone, whatever it was: it is made there again as new. One never made holds no agent to forget.
+ * - A key set for one of its connections has its agent looked at again, and leaves it where it is.
  * - The host making a bot that was marked failed makes it Ready: that it exists there outranks
  *   an older "couldn't". (A bot made before that failed since keeps its failure: `made` is once.)
  */
@@ -172,6 +177,7 @@ const TABLE = {
 		"its person resumes it": "Making",
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
+		"nudge: what its agent should hold moved": "Making",
 	},
 	"Failed, never made": {
 		"make again": "Failed, never made",
@@ -186,6 +192,7 @@ const TABLE = {
 		"its person resumes it": "Failed, never made",
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Failed, never made",
+		"nudge: what its agent should hold moved": "Failed, never made",
 	},
 	"Failed, made before": {
 		"make again": "Failed, made before",
@@ -200,6 +207,7 @@ const TABLE = {
 		"its person resumes it": "Failed, made before",
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
+		"nudge: what its agent should hold moved": "Failed, made before",
 	},
 	"Ready: Live": {
 		"make again": "Ready: Live",
@@ -214,6 +222,7 @@ const TABLE = {
 		"its person resumes it": "Ready: Live",
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
+		"nudge: what its agent should hold moved": "Ready: Live",
 	},
 	"Ready: Updating": {
 		"make again": "Ready: Updating",
@@ -228,6 +237,7 @@ const TABLE = {
 		"its person resumes it": "Ready: Updating",
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
+		"nudge: what its agent should hold moved": "Ready: Updating",
 	},
 	"Ready: Paused": {
 		"make again": "Ready: Paused",
@@ -242,6 +252,7 @@ const TABLE = {
 		"its person resumes it": "Ready: Live",
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
+		"nudge: what its agent should hold moved": "Ready: Paused",
 	},
 } satisfies {
 	readonly [S in State]: { readonly [M in Move]: State | "gone" | `refused: ${string}` }

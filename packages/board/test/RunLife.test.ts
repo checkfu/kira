@@ -171,6 +171,9 @@ const NOT_MOVES = {
 	yesDue: "a read: when an approval it waits for is next looked at",
 	claimed: "lines of history are said to be its own: where it stands is not changed",
 	secretsMoved: "its newest version is looked at again: no run moves",
+	leftOnHost: "the host still has a run that is over here: it is asked again, the run stays ended",
+	stoppedOnHost: "the host let go of such a run: nothing is left to ask, the run stays ended",
+	neverStart: "a read: queued runs that can never start, for the runner to end by `ended`",
 	actingFor: "a read: the run an action is made for, and whom as",
 } as const
 type Unplaced = Exclude<

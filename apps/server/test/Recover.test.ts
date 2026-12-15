@@ -72,7 +72,7 @@ describe("a route's last resort", () => {
 				environments: () => Effect.succeed([]),
 				vaults: () => Effect.succeed([]),
 				follow: () => Stream.empty,
-				message: () => Effect.void,
+				message: () => Effect.succeed("asked"),
 				interrupt: () => Effect.void,
 				end: () => Effect.void,
 				asks: () => Effect.succeed([]),
@@ -81,6 +81,14 @@ describe("a route's last resort", () => {
 				runDiff: () =>
 					Effect.succeed({ files: [], file_count: 0, patch: "", patch_truncated: false }),
 				workspaceFile: () => Effect.succeedNone,
+				workspaceFolder: () => Effect.succeedNone,
+				workspaceSearch: () => Effect.succeed({ matches: [], truncated: false }),
+				answerPlans: () => Effect.succeed({ answered: 0, plan: null }),
+				answerQuestion: () => Effect.void,
+				liveView: () => Effect.die("no browser is watched here"),
+				cloudEnvironment: () => Effect.die("no environment is made here"),
+				attach: () => Effect.die("no file is sent here"),
+				dropFile: () => Effect.void,
 			})
 			const answer = Option.getOrThrow(routes("/api/code/models", "GET"))
 			const { status, body, logged } = yield* sentAndLogged(
