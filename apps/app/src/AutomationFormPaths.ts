@@ -1,4 +1,5 @@
 import type { Form, FormBranch, FormStep, Within } from "./AutomationForm.ts"
+import { outOf, wayOf } from "./AutomationTree.ts"
 
 // Where a step is in a form: on its path, or inside one of the branches of another step. Every list
 // of steps is addressed the same way, so a change names its list and a place in it.
@@ -79,6 +80,89 @@ export const stepsRunBefore = (
 	return owner === undefined
 		? mine
 		: [...stepsRunBefore(form, owner.within, owner.index + 1), ...mine]
+}
+
+const outs = (form: Form) =>
+	outOf((step: FormStep) => ({ way: wayOf(step.kind), paths: branchesHeld(form, step.id) }))
+
+/** Where a path that stops at a step stops: the run, or the item or the branch it is inside of. */
+export type Ends = "run" | "item" | "branch"
+
+/** What ends where a path of a step does: a loop's item and an at-once branch end there, else the run. */
+export const endsAt = (form: Form, owner: string): Ends => {
+	const within = locate(form, owner)?.within
+	if (within === undefined) {
+		return "run"
+	}
+	const around = allSteps(form).find((step) => step.id === within.owner)
+	return around?.kind === "loop"
+		? "item"
+		: around?.kind === "parallel"
+			? "branch"
+			: endsAt(form, within.owner)
+}
+
+/** Whether a step follows this one, for its paths to go on to: in its list, or after the steps around it. */
+const isFollowed = (form: Form, id: string): boolean => {
+	const at = locate(form, id)
+	if (at === undefined) {
+		return false
+	}
+	if (at.index < stepsIn(form, at.within).length - 1) {
+		return true
+	}
+	const around = at.within === undefined ? undefined : heldAt(form, at.within)
+	return around !== undefined && afterPath(form, around) === "goes on"
+}
+
+const heldAt = (form: Form, within: Within): FormBranch | undefined =>
+	branchesHeld(form, within.owner)[within.branch]
+
+/**
+ * What a path comes to, by what the steps do and not by how each was said to end: "nothing to
+ * choose" where no step follows or its last steps all end it. So one graph is always drawn one way:
+ * a path that ends, and one whose last step's paths all end, are the same.
+ */
+export const afterPath = (
+	form: Form,
+	branch: FormBranch,
+): "goes on" | "ends" | "nothing to choose" => {
+	const { goesPast, mayGoPast } = outs(form)
+	return !isFollowed(form, branch.owner) || !mayGoPast(branch.steps)
+		? "nothing to choose"
+		: branch.rejoins && goesPast(branch.steps)
+			? "goes on"
+			: "ends"
+}
+
+/**
+ * The form with a path said to go on, or to end. To go on it needs a way through its last step: where
+ * every path of that one ends, they go on too, but an approval's No.
+ */
+export const withPathAfter = (form: Form, within: Within, rejoins: boolean): Form => {
+	const held = ownedBy(form, within.owner).at(within.branch)
+	if (held === undefined) {
+		return form
+	}
+	const said: Form = {
+		...form,
+		branches: (form.branches ?? []).map((branch, at) =>
+			at === held.at ? { ...branch, rejoins } : branch,
+		),
+	}
+	const last = held.branch.steps.at(-1)
+	const { goesPast, mayGoPast } = outs(said)
+	if (!rejoins || last === undefined || goesPast(held.branch.steps)) {
+		return said
+	}
+	const open = branchesHeld(said, last.id).flatMap((branch, at) =>
+		mayGoPast(branch.steps) ? [at] : [],
+	)
+	// an approval's No goes on only where its Yes can't
+	return (last.kind === "approve" ? open.slice(0, 1) : open).reduce(
+		(each, branch) => withPathAfter(each, { owner: last.id, branch }, true),
+		said,
+	)
 }
 
 /** A step's id, and the ids of every step inside its branches, and theirs. */
