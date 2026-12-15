@@ -30,7 +30,8 @@ import { text } from "./text.stylex.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { localeOf, localeSource } from "./ui/uicontext/components/Locale.ts"
+import { formatDate } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -83,6 +84,17 @@ const words = (
 			: field?.kind === "person" && typeof value === "string"
 				? (names.get(value) ?? value)
 				: String(value)
+
+/** A cell as its table's grid shows it: a date as the day it is ("Dec 20"), the rest as words. */
+const shown = (
+	value: CellValue | undefined,
+	field: TableField,
+	names: ReadonlyMap<string, string>,
+	locale: string | undefined,
+) =>
+	field.kind === "date" && typeof value === "string"
+		? formatDate(value, locale)
+		: words(value, field, names)
 
 /**
  * A row's name: its first live text field's words, or null while that holds nothing (or the
@@ -314,7 +326,7 @@ export const RowPage = Html.component({
 					live
 						.filter((field) => field !== titleField)
 						.flatMap((field) => {
-							const value = words(row.cells[field.id], field, names)
+							const value = shown(row.cells[field.id], field, names, localeOf(h, undefined))
 							return [
 								h.dt.key(`${field.id}:name`).attrs(sx(styles.name)).children(field.name),
 								h.dd

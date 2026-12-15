@@ -90,6 +90,28 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN on the stage: a row's page showed its date as 2026-12-20, where its table shows Dec 20.
+	it("shows a date the way its table does", async () => {
+		const { board, layer } = launch()
+		board.tables.addField(
+			"t1",
+			{ id: "f_start", name: "Start", kind: "date" },
+			person(BEA, 11),
+			"k-f6",
+		)
+		board.tables.setCells(
+			"r1",
+			{ f_start: null },
+			{ f_start: "2026-12-20" },
+			person(BEA, 12),
+			"k-c3",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(HtmlLocator.label("Cells")).toHaveText("Points5StartDec 20")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("names the tab by the row, then its table", async () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
