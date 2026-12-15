@@ -98,6 +98,7 @@ const NOT_MOVES = {
 	onTheHost:
 		"a read: the bots on the host whose agents' connections are kept as the board has them",
 	conversation: "a read: a person's one conversation with a bot",
+	setInstructions: "a bot writes its own instructions: nothing of a chat",
 	nudge: "what the bot's agent should hold moved: nothing of a chat",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>

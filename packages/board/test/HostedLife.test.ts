@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import type { HostedLife } from "../src/HostedBots.ts"
@@ -61,6 +62,8 @@ const MOVES = {
 	"its person disconnects it": ({ bots }) => void bots.disconnect(MAX, ada(30)),
 	"hostLost: the host forgot its agent": ({ hosted }) => void hosted.hostLost(MAX, HOST.agent, 30),
 	"nudge: what its agent should hold moved": ({ hosted }) => hosted.nudge(MAX, 30),
+	"setInstructions: it writes its own": ({ hosted }) =>
+		void hosted.setInstructions(MAX, "Be kind.", actorOf(ADA, MAX, "mcp", 30)),
 } satisfies { readonly [name: string]: (board: Board) => void }
 type Move = keyof typeof MOVES
 
@@ -69,7 +72,17 @@ type Move = keyof typeof MOVES
  * here for not doing so. A new method fails to compile at `EVERY_METHOD` until it is placed.
  * (Pausing and disconnecting are moves of any bot, on the board's bots: they are in the table.)
  */
-const MOVED_BY = ["make", "edit", "made", "heard", "failed", "retry", "hostLost", "nudge"] as const
+const MOVED_BY = [
+	"make",
+	"edit",
+	"made",
+	"heard",
+	"failed",
+	"retry",
+	"hostLost",
+	"nudge",
+	"setInstructions",
+] as const
 const NOT_MOVES = {
 	get: "a read",
 	life: "a read: where a bot is",
@@ -159,6 +172,7 @@ const moved = (state: State, move: Move) => {
  * - Disconnected, it is gone from here.
  * - The host forgetting the agent it made (a host replaced) makes a bot Making again, its failure
  *   gone, whatever it was: it is made there again as new. One never made holds no agent to forget.
+ * - Writing its own instructions is as its person changing them: a live bot is Updating.
  * - A key set for one of its connections has its agent looked at again, and leaves it where it is.
  * - The host making a bot that was marked failed makes it Ready: that it exists there outranks
  *   an older "couldn't". (A bot made before that failed since keeps its failure: `made` is once.)
@@ -178,6 +192,7 @@ const TABLE = {
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Making",
+		"setInstructions: it writes its own": "Making",
 	},
 	"Failed, never made": {
 		"make again": "Failed, never made",
@@ -193,6 +208,7 @@ const TABLE = {
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Failed, never made",
 		"nudge: what its agent should hold moved": "Failed, never made",
+		"setInstructions: it writes its own": "Failed, never made",
 	},
 	"Failed, made before": {
 		"make again": "Failed, made before",
@@ -208,6 +224,7 @@ const TABLE = {
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Failed, made before",
+		"setInstructions: it writes its own": "Failed, made before",
 	},
 	"Ready: Live": {
 		"make again": "Ready: Live",
@@ -223,6 +240,7 @@ const TABLE = {
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Live",
+		"setInstructions: it writes its own": "Ready: Updating",
 	},
 	"Ready: Updating": {
 		"make again": "Ready: Updating",
@@ -238,6 +256,7 @@ const TABLE = {
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Updating",
+		"setInstructions: it writes its own": "Ready: Updating",
 	},
 	"Ready: Paused": {
 		"make again": "Ready: Paused",
@@ -253,6 +272,7 @@ const TABLE = {
 		"its person disconnects it": "gone",
 		"hostLost: the host forgot its agent": "Making",
 		"nudge: what its agent should hold moved": "Ready: Paused",
+		"setInstructions: it writes its own": "Ready: Paused",
 	},
 } satisfies {
 	readonly [S in State]: { readonly [M in Move]: State | "gone" | `refused: ${string}` }
