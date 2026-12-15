@@ -128,7 +128,7 @@ describe("comments on a session's lines", () => {
 		assert.deepStrictEqual(heard(ben(1).by), ["c3"])
 		assert.deepStrictEqual(heard(ada(1).by).toSorted(), ["c2", "c3"])
 		const kept = (reader?: string) =>
-			(made.backup(reader).tables["code_comments"] ?? []).map((row) => row["id"]).toSorted()
+			(made.backup(reader).tables["code_comments"] ?? []).map((row) => String(row["id"])).toSorted()
 		assert.deepStrictEqual(kept(ben(1).by), ["c3"])
 		assert.deepStrictEqual(kept(), ["c2", "c3"])
 		// and so are the files each looked at
