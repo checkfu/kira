@@ -5,7 +5,7 @@ import { sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { placeBetween } from "@kira/board/Body"
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
-import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
+import { aloneHtml as writeAlone, layerHtml as writeLayer } from "@kira/board/CanvasHtml"
 import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
 import { parseColor } from "../ui/uicontext/components/canvas/CssColor.ts"
 import { arranged } from "./Stage.ts"
@@ -107,10 +107,20 @@ export const engineCanvas = (canvas: CanvasEdited | undefined): EngineCanvas => 
 	seen: new Set(),
 })
 
-/** A layer as HTML; with `tokens`, defining the file's tokens, to be read outside it. */
-export const layerHtml = (canvas: EngineCanvas, id: string, tokens = false): string => {
+/** A layer as HTML as it is in the design, to be put back in one. */
+const layerHtml = (canvas: EngineCanvas, id: string): string => {
 	const layer = canvas.layers.get(id)
-	return layer === undefined ? "" : writeLayer(canvas, layer, { tokens })
+	return layer === undefined ? "" : writeLayer(canvas, layer)
+}
+
+/** A layer as HTML to be read outside the design, where it looks the same; at `size`, for a file. */
+export const aloneHtml = (
+	canvas: EngineCanvas,
+	id: string,
+	size?: { readonly width: number; readonly height: number },
+): string => {
+	const layer = canvas.layers.get(id)
+	return layer === undefined ? "" : writeAlone(canvas, layer, size)
 }
 
 /** A layer and the frames it is in, from its top frame down to it. */

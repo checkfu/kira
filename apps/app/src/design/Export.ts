@@ -1,3 +1,4 @@
+import { DRAWN_STYLE } from "@kira/board/Alone"
 import { fontRule } from "@kira/board/FontFile"
 import type { FontSource } from "@kira/board/FontFile"
 import { covers } from "../PageFaces.ts"
@@ -30,20 +31,7 @@ export interface HeldFont extends Omit<FontSource, "file"> {
 export const DRAWN_RULES =
 	"*, *::before, *::after { box-sizing: border-box; } [hidden] { display: none !important; } [data-kind=frame]:empty { contain: size; }"
 
-/**
- * How the words of a layer that says nothing of them are written, once for the stage and for
- * every place a layer is drawn away from it: a picture, a file, the presentation. The same in a
- * light theme and a dark one: a design is its own, not its reader's.
- */
-export const DRAWN_STYLE = {
-	"font-family": "Inter, system-ui, sans-serif",
-	"font-size": "14px",
-	"line-height": "1.5",
-	color: "#111111",
-	"text-align": "left",
-} as const
-
-/** The same, as a style's text. */
+/** How words that say nothing of their type are written, as a style's text. */
 export const DRAWN_WORDS = Object.entries(DRAWN_STYLE)
 	.map(([name, value]) => `${name}: ${value}`)
 	.join("; ")

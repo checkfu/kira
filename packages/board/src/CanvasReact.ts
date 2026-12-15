@@ -1,3 +1,4 @@
+import { alone } from "./Alone.ts"
 import { layersIn, tokensOf } from "./Canvas.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
@@ -120,11 +121,15 @@ export const layerJsx = (canvas: Canvas, layer: Layer, origin: string, look: Loo
 /**
  * One layer and what is in it, as a React component named after it, to paste into a project.
  * Its stored pictures are read from `origin` (Kira's own address), the file's tokens defined on
- * its outermost element, and an instance drawn as its component.
+ * its outermost element, and an instance drawn as its component. It looks as it does on the
+ * canvas with nothing around it: what it took from there is written on it (Alone.ts).
  */
 export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string => {
-	const drawn = drawnCanvas(canvas)
-	const root = drawn.layers.get(layer.id) ?? layer
+	const whole = drawnCanvas(canvas)
+	// a project may have no rule that a size takes in its padding, as the canvas has
+	const { canvas: drawn, layer: root } = alone(whole, whole.layers.get(layer.id) ?? layer, {
+		boxes: true,
+	})
 	const defined = tokensOf(drawn).map((token) => [`--${token.name}`, token.value] as const)
 	return layerJsx(drawn, root, origin, (styles, each) =>
 		styleOf(each.id === root.id ? new Map([...defined, ...styles]) : styles),

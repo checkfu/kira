@@ -74,6 +74,7 @@ import { styles } from "./DesignPageStyles.ts"
 import { placeBetween } from "@kira/board/Body"
 import { NOT_A_COLOUR, notAColour } from "@kira/board/ColourText"
 import { copiedHtml } from "@kira/board/CopiedWords"
+import type { Size } from "@kira/board/Alone"
 import { ownerOf } from "@kira/board/Instances"
 import { framesOf } from "@kira/board/Looks"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
@@ -340,7 +341,7 @@ import {
 	engineCanvas,
 	framesFor,
 	labelOf,
-	layerHtml,
+	aloneHtml,
 	nextToken,
 	pageOf,
 	pickedHtml,
@@ -2237,7 +2238,6 @@ const DesignPageMade = Html.component({
 			BringFonts.make({ id: $.props.id, from }).pipe(
 				Command.map((brought) => DesignPageMessage.BroughtFonts({ brought, texts })),
 			)
-		const htmlOf = (layer: string) => layerHtml(engineCanvas(canvas), layer, true)
 		// a picture is cut from the whole frame its layer is in, which gives it its place and type
 		const framesHtml = (layer: string) => framesOf(engineCanvas(canvas), [layer]).html
 		const takenPicture = () => {
@@ -2262,6 +2262,14 @@ const DesignPageMade = Html.component({
 							fonts: carriedFonts(),
 						}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
 					)
+		// its size as the browser laid it out, which the one picked is read with; the box the stage
+		// measured is in whole pixels of the screen, so words given it could break a line early
+		const laidOut = (layer: string, box: Size): Size => {
+			const read = (side: "width" | "height") =>
+				layer === selected?.id ? Number.parseFloat($.model.computed[side] ?? "") : Number.NaN
+			const [width, height] = [read("width"), read("height")]
+			return width > 0 && height > 0 ? { width, height } : box
+		}
 		// each layer picked, each way asked: an SVG only of a drawing, which is its own markup
 		const saveAs = (settings: ReadonlyArray<ExportSetting>) => {
 			const drawn = drawnNow()
@@ -2277,7 +2285,11 @@ const DesignPageMade = Html.component({
 									setting.as === "svg"
 										? standing(layer.content, { width, height })
 										: setting.as === "html"
-											? htmlOf(layer.id)
+											? aloneHtml(
+													engineCanvas(canvas),
+													layer.id,
+													laidOut(layer.id, { width, height }),
+												)
 											: framesHtml(layer.id)
 								return html === undefined || !formats.includes(setting.as)
 									? []
@@ -2367,7 +2379,7 @@ const DesignPageMade = Html.component({
 			ClickedCopyHtml: () =>
 				selected === undefined
 					? $.model
-					: $.run(CopyHtml.make({ html: layerHtml(engineCanvas(canvas), selected.id, true) })),
+					: $.run(CopyHtml.make({ html: aloneHtml(engineCanvas(canvas), selected.id) })),
 			ClickedCopyCode: ({ as }) => copyCode(as),
 			// what the copy key puts on the clipboard: every layer picked
 			ClickedCopy: () =>
@@ -5197,7 +5209,7 @@ const DesignPageMade = Html.component({
 								frame: { id: presentingFrame.id, label: labelOf(presentingFrame) },
 								at: followed === undefined ? (showing?.at ?? 0) : null,
 								count: tops.length,
-								html: layerHtml(engineCanvas(canvas), presentingFrame.id, true),
+								html: aloneHtml(engineCanvas(canvas), presentingFrame.id),
 								faces: fontFaces(engineCanvas(canvas)),
 								page: { background: page?.background, tokens: tokensOf(canvas) },
 								to: {
