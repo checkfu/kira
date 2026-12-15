@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import { ACCESS_TEAM } from "@kira/board/AccessToken"
 import { MAIL_ADDRESS } from "@kira/board/HookSecret"
 import { FRAME_HEADERS_FILE, signInRules } from "@kira/board/ScreensDoor"
+import { ASSETS_PATH } from "./apps/app/AssetFiles.ts"
 import { COMPATIBILITY_DATE } from "@kira/server/CompatibilityDate"
 import KiraCollector from "@kira/server/KiraCollector"
 import KiraMail from "@kira/server/KiraMail"
@@ -97,8 +98,13 @@ export default Alchemy.Stack(
 			dev: { access: { identity: { email: owner } } },
 			// Pages and files are served without the worker, marked never to be framed by the asset
 			// layer. The worker answers what is asked of the board and the sign-in's consent page, and
-			// marks its own answers the same.
-			assets: { runWorkerFirst: ["/api/*", CONSENT_PATH], headers: FRAME_HEADERS_FILE },
+			// marks its own answers the same. It also answers /assets: a built file there never
+			// changes, so it is kept a year, and one that is not there is a 404, not the index page
+			// the asset layer gives a path it has no file for (apps/app/AssetFiles.ts).
+			assets: {
+				runWorkerFirst: ["/api/*", CONSENT_PATH, `${ASSETS_PATH}*`],
+				headers: FRAME_HEADERS_FILE,
+			},
 			...tailed,
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
