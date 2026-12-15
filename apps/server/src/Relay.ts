@@ -2,6 +2,7 @@ import {
 	ARRANGES,
 	CHECKS_PROGRAM,
 	LANDS,
+	LANDS_PULL,
 	MAX_KEYS,
 	packView,
 	readFromMachine,
@@ -12,6 +13,7 @@ import type {
 	FromMachine,
 	MergeOutcome,
 	MergeWords,
+	PullPushOutcome,
 	PushOutcome,
 	SayOutcome,
 	Size,
@@ -58,6 +60,7 @@ export interface MachineLine {
 const checksProgram = ({ can }: MachineLine) => can.includes(CHECKS_PROGRAM)
 const lands = ({ can }: MachineLine) => can.includes(LANDS)
 const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
+const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
 /** A page showing one terminal. */
 export interface PageLine {
@@ -233,6 +236,7 @@ export const makeRelay = (lines: Lines) => {
 				words._tag === "stopped" ||
 				words._tag === "said" ||
 				words._tag === "pushed" ||
+				words._tag === "pushedTo" ||
 				words._tag === "merged" ||
 				words._tag === "arranged"
 			) {
@@ -369,6 +373,38 @@ export const makeRelay = (lines: Lines) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "pushed") {
+						answer({ _tag: "Answered", outcome: reply.outcome })
+					}
+				},
+			)
+		},
+		/**
+		 * Has the machine push a session's work onto the branch of the pull request it started from
+		 * (see `put`). A connector that does not say it can is never asked.
+		 */
+		askPushTo: (
+			session: string,
+			number: number,
+			branch: string,
+			answer: (answer: LandAnswer<PullPushOutcome>) => void,
+		) => {
+			const machine = lines.machine()
+			const not =
+				machine === undefined
+					? ({ _tag: "Offline" } as const)
+					: landsPull(machine)
+						? undefined
+						: ({ _tag: "Outdated" } as const)
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "pushTo", ask, session, number, branch }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "pushedTo") {
 						answer({ _tag: "Answered", outcome: reply.outcome })
 					}
 				},
