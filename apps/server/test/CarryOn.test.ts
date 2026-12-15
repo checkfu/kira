@@ -5,6 +5,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
 import { codeEventOf, makeCheckfu } from "../src/Checkfu.ts"
 import { accountOf, LOST, lostSpan } from "../src/LostTurns.ts"
 import type { LostEvent } from "../src/LostTurns.ts"
@@ -49,11 +50,17 @@ const said = (seq: number, text: string) => ({
 	content: [{ type: "text", text }],
 })
 
+/** An event as the host keeps it: what it is and where it stands, whatever else it says. */
+interface Stored {
+	readonly seq: number
+	readonly type: string
+}
+
 /** A host answering reads of a session's events by their types, and keeping what it is sent. */
 const host = (
-	ended: ReadonlyArray<unknown>,
-	messages: ReadonlyArray<unknown>,
-	did: ReadonlyArray<unknown> = [],
+	ended: ReadonlyArray<Stored>,
+	messages: ReadonlyArray<Stored>,
+	did: ReadonlyArray<Stored> = [],
 ) => {
 	const posts: Array<{ readonly key: string; readonly body: string }> = []
 	const layer = Layer.succeed(
@@ -70,22 +77,20 @@ const host = (
 					})
 					return HttpClientResponse.fromWeb(request, Response.json({ data: [] }))
 				}
-				const types = request.urlParams.params.flatMap(([key, value]) =>
-					key === "types[]" ? [value] : [],
+				const types = new Set(
+					request.urlParams.params.flatMap(([key, value]) => (key === "types[]" ? [value] : [])),
 				)
-				if (types.includes("agent.tool_use")) {
+				if (types.has("agent.tool_use")) {
 					return answer(did)
 				}
-				if (types.includes("user.message") && types.includes("session.status_idle")) {
+				if (types.has("user.message") && types.has("session.status_idle")) {
 					return answer(
 						[...messages, ...ended]
-							.filter((event) => types.includes((event as { readonly type: string }).type))
-							.sort(
-								(a, b) => (b as { readonly seq: number }).seq - (a as { readonly seq: number }).seq,
-							),
+							.filter((event) => types.has(event.type))
+							.toSorted((a, b) => b.seq - a.seq),
 					)
 				}
-				return answer(types.includes("user.message") ? messages : ended)
+				return answer(types.has("user.message") ? messages : ended)
 			}),
 		),
 	)
@@ -93,6 +98,19 @@ const host = (
 }
 const client = (layer: Layer.Layer<HttpClient.HttpClient>) =>
 	makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer)
+
+/** What a session was sent, as the host reads it. */
+const readPost = Schema.decodeUnknownSync(
+	Schema.fromJsonString(
+		Schema.Struct({
+			events: Schema.Tuple([
+				Schema.Struct({
+					content: Schema.Array(Schema.Struct({ type: Schema.String, text: Schema.String })),
+				}),
+			]),
+		}),
+	),
+)
 
 describe("a turn that ended at the service's cap", () => {
 	it.effect("reads as ready with the stop reason and the event that ended it", () =>
@@ -161,9 +179,7 @@ describe("a turn that ended at the service's cap", () => {
 					[call(120, "ls docs | wc -l"), call(20, "ls src | wc -l")],
 				)
 				yield* (yield* client(layer)).carryOn("sesn_1", 134)
-				const blocks = JSON.parse(posts[0]?.body ?? "").events[0].content as ReadonlyArray<{
-					readonly text: string
-				}>
+				const [{ content: blocks }] = readPost(posts[0]?.body ?? "").events
 				assert.strictEqual(blocks.length, 2)
 				const account = blocks[0]?.text ?? ""
 				assert.isTrue(account.startsWith(LOST))
@@ -175,7 +191,7 @@ describe("a turn that ended at the service's cap", () => {
 					id: "m",
 					seq: 135,
 					type: "user.message",
-					content: [...blocks].map((block) => ({ type: "text", ...block })),
+					content: blocks,
 				})
 				assert.strictEqual(event.text, CARRY_ON)
 			}),
