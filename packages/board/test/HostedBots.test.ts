@@ -78,6 +78,24 @@ describe("bots that live in Kira", () => {
 		assert.isTrue(b.bots.signedIn(ADA, MAX))
 	})
 
+	it("tells the host when its person is renamed, since the bot is told who it acts for", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		madeOnHost(b)
+		b.hosted.heard(MAX, 3)
+		assert.isFalse(b.hosted.get(MAX)?.behind)
+		b.people.rename(ADA, "Ada Lovelace", person(ADA, 5))
+		assert.isTrue(b.hosted.get(MAX)?.behind)
+		// what the host is to hear is the person's name as it is now
+		assert.strictEqual(b.people.get(ADA)?.name, "Ada Lovelace")
+		b.hosted.heard(MAX, 5)
+		assert.isFalse(b.hosted.get(MAX)?.behind)
+		// someone else's bot is not told of it
+		const other = b.people.rename(BOB, "Bob B", person(BOB, 6))
+		assert.strictEqual(other.name, "Bob B")
+		assert.isFalse(b.hosted.get(MAX)?.behind)
+	})
+
 	it("tells the host what changed, and is not found once removed", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)
