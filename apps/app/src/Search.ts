@@ -5,7 +5,7 @@ import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Found } from "@kira/board/Api"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
-import { BY_WORDS, inSearchOrder, searchRank } from "@kira/board/SearchOrder"
+import { ARCHIVED_BY_WORDS, BY_WORDS, inSearchOrder, searchRank } from "@kira/board/SearchOrder"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
@@ -376,7 +376,7 @@ const groupsOf = (
 						// on an archived record: found, said to be archived, and below what stands
 						archived: message.homeArchived,
 						// found by its words, never by a title
-						rank: message.homeArchived ? BY_WORDS + 3 : BY_WORDS,
+						rank: message.homeArchived ? ARCHIVED_BY_WORDS : BY_WORDS,
 					},
 					message.id,
 				),
@@ -713,7 +713,7 @@ const SearchShown = Html.component({
 		// a message's channel by name; a direct conversation's, by who else is in it
 		channels: { query: Channels, args: ({ model }) => (model.open ? {} : undefined) },
 		// the tables, found by name here: the board's search reads their rows, not them
-		tables: { query: TablesOf, args: ({ model }) => (model.open ? {} : undefined) },
+		tables: { query: TablesOf, args: ({ model }) => (model.open ? { archived: true } : undefined) },
 		// the open issue, for its commands; and where it can be moved
 		issue: {
 			query: IssueGet,
