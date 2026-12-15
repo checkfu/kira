@@ -6,6 +6,7 @@ import { tint } from "./tints.stylex.ts"
 import { color, corner, weight, font } from "./tokens.stylex.ts"
 import {
 	afterMentionSpace,
+	asWritten,
 	backspaceAtStart,
 	cardBefore,
 	Block,
@@ -85,6 +86,8 @@ import {
 	settleColumns,
 	type Inline,
 	blockElementId,
+	sameWords,
+	wordsOf,
 } from "./Blocks.ts"
 import { inlineKey } from "./Direction.ts"
 import { EditorChangeToken, EditorSync, Trigger } from "./Editor.core.ts"
@@ -147,6 +150,15 @@ const sameJson = (a: unknown, b: unknown): boolean => {
  */
 const sameBlocks = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>) => a === b || (a.length === b.length && a.every((x, i) => sameJson(x, b[i])))
 
+/**
+ * An edit the component made for the reader (a block picked from `/`, bold from the toolbar): its
+ * number, and what the document says with it in. It comes to the Mount as blocks that aren't the
+ * Mount's own typing, as someone else's change does; by this the Mount tells them apart, and takes
+ * it as a step to undo only while the document says that and no more.
+ */
+export const OwnEdit = /* @__PURE__ */ Schema.Struct({ number: Schema.Number, words: Schema.String })
+export type OwnEdit = typeof OwnEdit.Type
+
 export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	blocks: Schema.Array(Block).annotate({ toEquivalence: () => sameBlocks }),
 	sync: Schema.optional(EditorSync),
@@ -161,6 +173,8 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	blockTypes: Schema.optional(Schema.Array(BlockType)),
 	/** see `EditorProps.placed`: a change handed now is a step of the reader's own to undo */
 	placed: Schema.optional(Schema.Number),
+	/** the last edit the component made for the reader: see `OwnEdit` */
+	own: Schema.NullOr(OwnEdit),
 	/** a selection to put back, once per nonce (after a menu or toolbar edit); `slash` opens the block menu at it */
 	select: Schema.NullOr(Schema.Struct({ range: Range, nonce: Schema.Number, slash: Schema.optional(Schema.Boolean), cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })) })),
 	/** a range kept highlighted while focus is elsewhere */
@@ -1143,24 +1157,11 @@ export const caretAtChange = (
 }
 
 /**
- * Whether blocks from outside say what the editor's say, line for line: the same kinds and the same
- * words, however each writes them (an empty line with no runs or one empty run, a space at a line's
- * end the board does not keep). Such a change, a save's own echo, is no step of the reader's: it is
- * taken in without a step to undo and without dropping what redo holds, so one history runs across
- * saves.
- */
-export const sameWords = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>): boolean =>
-	a.length === b.length &&
-	a.every((block, at) => {
-		const other = b[at]
-		return other !== undefined && other.type === block.type && toMarkdown([block]).trimEnd() === toMarkdown([other]).trimEnd()
-	})
-
-/**
  * How a document handed to the editor came: the reader's own words coming back (`echo`, `acknowledge`),
- * or someone else's change (`replace`, by the pulse or a read).
+ * a change of the reader's that their keys did not make (`picked`, `own`: see `arrivalOf`), or
+ * someone else's (`replace`, by the pulse or a read).
  */
-export type Arrival = "echo" | "acknowledge" | "replace" | "own"
+export type Arrival = "echo" | "acknowledge" | "replace" | "own" | "picked"
 
 /**
  * What a document handed to the editor does to its undo and redo, which hold whole pages. Someone
@@ -1180,7 +1181,9 @@ export const historyOnArrival = (arrival: Arrival, wordsChanged: boolean): "Keep
  */
 export const placedOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block>): boolean =>
 	after.length === before.length + 1 &&
-	after.some((added, at) => {
+	after.some((drawn, at) => {
+		// the page hands a table's link already drawn as its card
+		const added = asWritten(drawn)
 		const [only] = added.content
 		return (
 			added.type === "paragraph" &&
@@ -1191,13 +1194,29 @@ export const placedOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<Bl
 	})
 
 /**
- * Whether a document handed to the editor is a step of the reader's to undo: only an `own` arrival
- * whose words differ (a table or a doc picked from the `/` menu comes to the page as the link its
- * record is made for, long after the pick). The page before it is pushed, with the caret where it
- * was, so one undo takes the link out and a second goes back before it.
+ * Whose change a document that is not the Mount's own typing is: an edit the component made for the
+ * reader (`picked`), one they asked the page for (`own`), or someone else's (`replace`). It is the
+ * reader's only while it is the whole change: with someone else's words in it, it is theirs.
+ */
+export const arrivalOf = (
+	doc: ReadonlyArray<Block>,
+	next: Pick<EditorArgs, "blocks" | "own" | "placed">,
+	/** the numbers of the last of each already taken */
+	taken: { readonly own: number; readonly placed: number },
+): "picked" | "own" | "replace" =>
+	next.own !== null && next.own.number > taken.own && next.own.words === wordsOf(next.blocks)
+		? "picked"
+		: next.placed !== undefined && next.placed > taken.placed && placedOnly(doc, next.blocks)
+			? "own"
+			: "replace"
+
+/**
+ * Whether a document handed to the editor is a step of the reader's to undo: a change of theirs
+ * that their keys did not make (`arrivalOf`). The page before it is pushed, with the caret where it
+ * was, so one undo takes it back and a second goes on to what was before it.
  */
 export const stepOnArrival = (arrival: Arrival, wordsChanged: boolean): "Push" | "None" =>
-	arrival === "own" && wordsChanged ? "Push" : "None"
+	(arrival === "own" || arrival === "picked") && wordsChanged ? "Push" : "None"
 
 /** The Mod keys a table cell uses (`cellKey`): undo, redo (Mod+Shift+Z, and Mod+Y), and the cell's menu. */
 export const CELL_KEYS: ReadonlySet<string> = new Set(["z", "y", "/"])
@@ -1250,6 +1269,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let lastNonce = first.select?.nonce ?? -1
 	/** the last mark the page put on a change that is the reader's own step (`placed`) */
 	let lastPlaced = first.placed ?? 0
+	/** the last edit of the component's taken as a step (`own`) */
+	let lastOwn = first.own?.number ?? 0
 	// Enter or Tab picked from the menu: the component makes the edit and puts the caret back. Text
 	// typed before that lands is held here and typed at the new caret, so "/head⏎Plan" typed at speed
 	// still makes a heading that says "Plan".
@@ -4229,15 +4250,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			lastArgsJson = json
 			echoes.splice(0, echoes.indexOf(json) + 1)
 		} else if (change !== undefined) {
-			// a change the reader asked for that came by the page, not by their keys: a step of theirs
-			// only when the link is the whole change: with someone else's words in it, it clears as theirs
-			const arrival: Arrival =
-				change === "replace" &&
-				next.placed !== undefined &&
-				next.placed > lastPlaced &&
-				placedOnly(doc, next.blocks)
-					? "own"
-					: change
+			const arrival = change === "replace" ? arrivalOf(doc, next, { own: lastOwn, placed: lastPlaced }) : change
+			if (arrival === "picked") lastOwn = next.own?.number ?? lastOwn
 			if (next.placed !== undefined) lastPlaced = Math.max(lastPlaced, next.placed)
 			lastArgsJson = json
 			echoes.length = 0
@@ -4253,7 +4267,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				// a save's echo, saying what the editor says, is no step to undo: one history across saves.
 				// Someone else's words arriving clear undo and redo: see historyOnArrival
 				const wordsChanged = changed && !sameWords(doc, next.blocks) && (stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)
-				if (stepOnArrival(arrival, wordsChanged) === "Push") {
+				// a menu can change what words do not say (a color): a step of the reader's all the same
+				if (stepOnArrival(arrival, arrival === "picked" ? changed : wordsChanged) === "Push") {
 					undo.push({ blocks: doc, selection })
 					if (undo.length > 300) undo.shift()
 					redo.length = 0

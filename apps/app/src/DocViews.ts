@@ -1,8 +1,9 @@
 import { Option } from "effect"
-import { CARD, soleLink } from "./DocCards.ts"
+import { soleLink } from "./DocCards.ts"
 import type { Chosen } from "./FilterBar.ts"
 import { chosenOf, narrows } from "./ListAddress.ts"
 import { AppRoute } from "./routes.ts"
+import { CARD } from "./ui/uicontext/components/Blocks.ts"
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 
 // A live list in a doc: a line that is nothing but a link to one of this workspace's issue lists,

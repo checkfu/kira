@@ -1,5 +1,6 @@
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Status } from "./Issue.ts"
+import { asWritten, CARD } from "./ui/uicontext/components/Blocks.ts"
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 
 // A record's card in a doc: an issue's, or another doc's. A doc is kept as markdown, and a card is
@@ -196,9 +197,6 @@ export interface CardDoc {
 	readonly detail?: string
 }
 
-/** An embed drawn from a line: its id keeps the line's words, to write them back. */
-export const CARD = "card:"
-
 /**
  * The blocks to draw: each line that is only an issue's or a doc's link becomes that record's
  * card. `issues` and `docs` are undefined until their reads answer, and those lines stay links
@@ -284,24 +282,4 @@ export const withCards = (
 
 /** The blocks to keep: each card or live list is the line it was drawn from again, word for word. */
 export const withoutCards = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block> =>
-	blocks.map((block): Block => {
-		const embed = block.embed
-		if (
-			(block.type !== "embed" && block.type !== "database") ||
-			embed === undefined ||
-			!embed.id.startsWith(CARD)
-		) {
-			return block
-		}
-		const { embed: _, ...rest } = block
-		return {
-			...rest,
-			type: "paragraph",
-			content: [
-				{
-					text: embed.id.slice(CARD.length),
-					...(embed.href === undefined ? {} : { href: embed.href }),
-				},
-			],
-		}
-	})
+	blocks.map(asWritten)
