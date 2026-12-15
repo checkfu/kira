@@ -449,6 +449,13 @@ export class IssueFile extends Rpc.make("IssueFile", {
 	error: Refused,
 }) {}
 
+/** Files a copy of an issue: see `issues.copy`. `id` is the copy's, chosen by the caller. */
+export class IssueCopy extends Rpc.make("IssueCopy", {
+	payload: { from: Id, id: Id, key: Key },
+	success: Issue,
+	error: Refused,
+}) {}
+
 export class IssueImport extends Rpc.make("IssueImport", {
 	payload: { issue: ImportedIssue, key: Key },
 	success: Schema.Struct({ issue: Issue, added: Schema.Boolean }),
@@ -2229,6 +2236,7 @@ export const Api = RpcGroup.make(
 	IssueCounts,
 	IssueGet,
 	IssueFile,
+	IssueCopy,
 	IssueImport,
 	IssueEdit,
 	ProjectList,

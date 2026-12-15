@@ -65,6 +65,7 @@ export {
 	Issues,
 	Projects,
 	FileIssue,
+	CopyIssue,
 	Everything,
 	UpdatesOf,
 	PostUpdate,
