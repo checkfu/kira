@@ -19,7 +19,7 @@ import type { HostAsk, Picture } from "../src/Checkfu.ts"
 import { TURN_GOING } from "../src/HostWork.ts"
 import type { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "../src/HostWork.ts"
 import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
-import { keepingEnd, makeCodeRoutes, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
+import { keepingEnd, makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -53,6 +53,8 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 	const sent: Array<string> = []
 	/** the pictures each message took to the host, in the order sent */
 	const pictured: Array<ReadonlyArray<Picture>> = []
+	/** what each message asked the host to do with it while the agent works, in the order sent */
+	const modes: Array<"steer" | "queue" | null> = []
 	/** how the next messages fail, and whether the host took them all the same, as a test sets it */
 	const messageFails: Array<{ readonly landed: boolean; readonly status: number }> = []
 	const names = new Set<string>()
@@ -91,7 +93,7 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 				return 1
 			}),
 		// as the host does: no message while the turn waits on a yes
-		message: (run, text, pictures = [], once) =>
+		message: (run, text, pictures = [], once, whileRunning) =>
 			run === "cf_gone"
 				? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
 				: messageFails.length > 0
@@ -121,6 +123,9 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 						: Effect.sync(() => {
 								takenOnce(run, text, once)
 								pictured.push(pictures)
+								modes.push(whileRunning ?? null)
+								// a host of an older release, which does not know the field
+								return text === "old release" ? ("without" as const) : ("asked" as const)
 							}),
 		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
 		end: (run) =>
@@ -196,13 +201,40 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 					(response) => Effect.promise(() => HttpServerResponse.toWeb(response).json()),
 				),
 		})
+	/** What a POST answers with, as JSON (null for no body). */
+	const post = (who: string, path: string, body: unknown) =>
+		Option.match(routes(path, "POST"), {
+			onNone: () => Effect.die("no such route"),
+			onSome: (answer) =>
+				Effect.flatMap(
+					Effect.provideService(
+						answer,
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}`, {
+								method: "POST",
+								headers: { [ACTOR_HEADER]: who },
+								body: JSON.stringify(body),
+							}),
+						),
+					),
+					(response) =>
+						Effect.promise(async () => {
+							const web = HttpServerResponse.toWeb(response)
+							const text = await web.text()
+							return { status: web.status, body: text === "" ? null : JSON.parse(text) }
+						}),
+				),
+		})
 	return {
 		board,
 		sent,
 		messageFails,
 		pictured,
+		modes,
 		ask,
 		read,
+		post,
 		waiting,
 		routes,
 		hostRuns,
@@ -545,6 +577,39 @@ describe("Code's routes", () => {
 			)
 			assert.deepStrictEqual(sent, ["cf_1: What's wrong here?", "cf_1: ", "cf_1: and this"])
 			assert.deepStrictEqual(pictured, [[picture], [picture, picture], []])
+		}),
+	)
+
+	it.effect("tells the host whether a message sent while the agent works steers it or waits", () =>
+		Effect.gen(function* () {
+			const { board, modes, ask } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			assert.deepStrictEqual(
+				[
+					yield* ask(ADA, "POST", messages, { text: "now", mode: "steer" }),
+					yield* ask(ADA, "POST", messages, { text: "later", mode: "queue" }),
+					// a page from before it could say, as it was
+					yield* ask(ADA, "POST", messages, { text: "as before" }),
+					yield* ask(ADA, "POST", messages, { text: "odd", mode: "shout" }),
+				],
+				[204, 204, 204, 400],
+			)
+			assert.deepStrictEqual(modes, ["steer", "queue", null])
+		}),
+	)
+
+	it.effect("says a message waited its turn when the host's release can't steer", () =>
+		Effect.gen(function* () {
+			const { board, post } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			const answered = yield* post(ADA, messages, { text: "old release", mode: "steer" })
+			assert.strictEqual(answered.status, 200)
+			assert.deepStrictEqual(answered.body, { note: WAITED_ITS_TURN })
+			// a message it could send as asked is answered as ever
+			const taken = yield* post(ADA, messages, { text: "plain", mode: "steer" })
+			assert.deepStrictEqual([taken.status, taken.body], [204, null])
 		}),
 	)
 

@@ -195,7 +195,10 @@ describe("A session on a machine, on the session page", () => {
 				),
 				SendCode.toLayer(
 					Effect.succeed(({ text }: { readonly text: string | null }) =>
-						Effect.sync(() => void sent.push(text)),
+						Effect.sync(() => {
+							sent.push(text)
+							return null
+						}),
 					),
 				),
 			)

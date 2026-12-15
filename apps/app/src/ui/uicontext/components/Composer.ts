@@ -75,7 +75,11 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	MovedCaret: { caret: Schema.NullOr(Schema.Number) },
 	ChangedMode: { mode: Schema.String },
 	/** `interrupts`: Stop and send, the agent's run is stopped, then this message goes */
-	SubmittedDraft: { interrupts: Schema.optional(Schema.Boolean) },
+	SubmittedDraft: {
+		interrupts: Schema.optional(Schema.Boolean),
+		/** `how`: with `whileRunning`, the one it is sent as: steering the turn it is in, or waiting for it */
+		how: Schema.optional(Schema.Literals(["steer", "queue"])),
+	},
 	SettledSubmission: { outcome: Outcome },
 	PickedFiles: { files: Schema.Array(IncomingFile) },
 	PastedFiles: { files: Schema.Array(IncomingFile) },
@@ -121,6 +125,8 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 		broadcast: Schema.optional(Schema.Boolean),
 		/** sent with Stop and send: the run in progress is to be stopped first, then this goes */
 		interrupts: Schema.optional(Schema.Boolean),
+		/** with `whileRunning`, sent while the agent worked: steering its turn, or waiting for it to end */
+		how: Schema.optional(Schema.Literals(["steer", "queue"])),
 	},
 	/**
 	 * The attachments changed: picked, pasted, dropped or removed. `files` is the list now, and
@@ -433,6 +439,7 @@ const Queued = Schema.Struct({
 	command: Schema.optional(Schema.String),
 	broadcast: Schema.optional(Schema.Boolean),
 	interrupts: Schema.optional(Schema.Boolean),
+	how: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
 type Queued = typeof Queued.Type
 
@@ -588,7 +595,12 @@ const sentShown = (send: { readonly words: string; readonly files: ReadonlyArray
 const isSending = (model: ComposerModel) => model.submission?.send._tag === "Sending"
 
 /** The box's words and files as a message to send, its `Sent` fixed now. */
-const queuedOf = (model: ComposerModel, props: ComposerProps, interrupts = false): Queued => {
+const queuedOf = (
+	model: ComposerModel,
+	props: ComposerProps,
+	interrupts = false,
+	how?: "steer" | "queue",
+): Queued => {
 	const text = model.draft.trim()
 	const mentions = props.mentionables === undefined ? undefined : [...mentionsIn(text, props.mentionables)]
 	const command = commandIn(text, props.commands ?? [])
@@ -600,6 +612,7 @@ const queuedOf = (model: ComposerModel, props: ComposerProps, interrupts = false
 		...(command === undefined ? {} : { command }),
 		...(props.broadcast === undefined ? {} : { broadcast: model.broadcast === true }),
 		...(interrupts ? { interrupts } : {}),
+		...(how === undefined ? {} : { how }),
 	}
 }
 
@@ -613,6 +626,7 @@ const sentOf = (message: Queued, busy: boolean) => ({
 	...(message.command === undefined ? {} : { command: message.command }),
 	...(message.broadcast === undefined ? {} : { broadcast: message.broadcast }),
 	...(message.interrupts === true ? { interrupts: true } : {}),
+	...(message.how === undefined ? {} : { how: message.how }),
 })
 
 /** The submission with `message` on its way under the next request, `queued` behind it, and its `Sent`. */
@@ -643,6 +657,8 @@ const refusalIn = (model: ComposerModel): string | null => {
 	const send = model.submission?.send
 	return send?._tag === "PutBack" || send?._tag === "Offered" ? send.why : null
 }
+/** The other of steering and queueing. */
+const otherOf = (how: "steer" | "queue"): "steer" | "queue" => (how === "steer" ? "queue" : "steer")
 /** Something to send: words, or files on their own. */
 const hasContent = (model: ComposerModel) => model.draft.trim() !== "" || model.files.length > 0
 const canSubmit = (model: ComposerModel, props: ComposerProps) =>
@@ -857,6 +873,11 @@ const ComposerShown = Html.component({
 		 * send. Its `Sent` carries `interrupts`, and the app stops the run before it sends
 		 */
 		stopAndSend: Schema.optional(Schema.Boolean),
+		/**
+		 * what Enter does while the agent runs a reply: `steer` it, or `queue` for its turn to end. The
+		 * other is Cmd or Ctrl+Enter and a second button; each `Sent` says which it is in `how`
+		 */
+		whileRunning: Schema.optional(Schema.Literals(["steer", "queue"])),
 		/** why the person can't send right now ("You've used this week's limit"), or null */
 		disabledReason: Schema.optional(Schema.NullOr(Schema.String)),
 		/** modes or models to pick from ("Agent", "Ask"); the first is the default */
@@ -1084,13 +1105,17 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
 		ClickedStop: ($) => $.props.running === true ? $.emit(ComposerEvents.RequestedStop()) : $.model,
-		SubmittedDraft: ($, { interrupts }) => {
+		SubmittedDraft: ($, { interrupts, how }) => {
 			if (!canSubmit($.model, $.props)) return $.model
 			const { submission } = $.model
 			const message = queuedOf(
 				$.model,
 				$.props,
 				interrupts === true && $.props.stopAndSend === true && $.props.running === true,
+				// said only while it is asked for and the agent works: otherwise a message is just sent
+				$.props.whileRunning === undefined || $.props.running !== true
+					? undefined
+					: (how ?? $.props.whileRunning),
 			)
 			// sent by Send as by Enter, the box is empty at once and the caret is in it for what
 			// comes next: Send goes quiet (disabled) once nothing is left to send, and the focus on
@@ -1161,6 +1186,8 @@ const ComposerShown = Html.component({
 	view: (h, model) => {
 		const blocked = (h.props.disabledReason ?? null) !== null
 		const modSend = h.props.send === "mod+enter"
+		/** what Enter does now: while the agent runs a reply and the app asked to be told which */
+		const whenRunning = h.props.running === true ? h.props.whileRunning : undefined
 		const send = model.submission?.send
 		const sending = send?._tag === "Sending"
 		const refusal = send?._tag === "PutBack" ? send.why : null
@@ -1320,6 +1347,9 @@ const ComposerShown = Html.component({
 									? ComposerMessage.PressedMentionKey({ key })
 									: key === "ArrowUp" && model.draft === "" && h.props.editLast === true
 										? ComposerMessage.PressedEditLastKey()
+									: key === "Enter" && whenRunning !== undefined && (meta || ctrl)
+										? // the other of the two, which Enter does not
+											ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) })
 									: key === "Enter" && (modSend ? meta || ctrl : !shift)
 										? ComposerMessage.SubmittedDraft({})
 										: key === "Escape" && stop
@@ -1406,6 +1436,17 @@ const ComposerShown = Html.component({
 							.disabled(blocked)
 							.on("click", ComposerMessage.SubmittedDraft({ interrupts: true }))
 							.children("Stop and send"),
+					// while it works and words are written: the one Enter does not, for a screen with no such keys
+					!stop && whenRunning !== undefined && hasContent(model) &&
+						h.button.key("other-way")
+							.attrs({
+								type: "button",
+								title: otherOf(whenRunning) === "steer" ? "Tell it now, in the turn it is in" : "Send once its turn is over",
+								...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
+							})
+							.disabled(blocked)
+							.on("click", ComposerMessage.SubmittedDraft({ how: otherOf(whenRunning) }))
+							.children(otherOf(whenRunning) === "steer" ? "Steer" : "Queue"),
 					// one slot: Send, or Stop while the agent runs and nothing is written
 					stop
 						? h.button.key("send")
@@ -1415,9 +1456,9 @@ const ComposerShown = Html.component({
 						: h.button.key("send")
 							.attrs({
 								type: "submit",
-								"aria-label": h.props.busy === true ? "Queue" : "Send",
+								"aria-label": whenRunning === undefined ? (h.props.busy === true ? "Queue" : "Send") : whenRunning === "steer" ? "Steer" : "Queue",
 								// while one is on its way, Enter and Send put the next behind it, and the button says so
-								title: sending ? "Send after the one on its way" : h.props.busy === true ? "Queue" : "Send",
+								title: sending ? "Send after the one on its way" : whenRunning === undefined ? (h.props.busy === true ? "Queue" : "Send") : whenRunning === "steer" ? "Steer" : "Queue",
 								// the one filled thing in the composer only once there is something to send
 								"data-look": hasContent(model) ? "filled" : "quiet",
 								...sx(

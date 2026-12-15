@@ -76,6 +76,8 @@ type Checkfu = Pick<
 const MessageRequest = Schema.Struct({
 	text: Schema.String.check(Schema.isMaxLength(16_000)),
 	pictures: Schema.optional(MessagePictures),
+	/** what the host does with it while the agent works; none, from a page that cannot say: as before */
+	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
 const SESSION_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|interrupt|end|asks|work|browser)$/u
@@ -83,6 +85,10 @@ const SESSION_ROUTE =
 /** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
 	"It waits on a yes first: allow or deny what it asks, then send your message."
+
+/** What Kira says of a message the host could only queue: its release does not know how to steer. */
+export const WAITED_ITS_TURN =
+	"The agent service can't steer a turn yet, so your message waits for its turn to end."
 
 /** What Kira says to someone who writes to a session the host no longer has. */
 export const GONE_FROM_THE_HOST =
@@ -280,8 +286,9 @@ export const makeCodeRoutes = (
 		text: string,
 		pictures: ReadonlyArray<Picture> = [],
 		once?: string,
+		whileRunning?: "steer" | "queue",
 	) =>
-		checkfu.message(run, text, pictures, once).pipe(
+		checkfu.message(run, text, pictures, once, whileRunning).pipe(
 			Effect.catchIf(isGone, () =>
 				// a sleeping session is written to after the host let it go: it ended there, so it is kept
 				// as ended, and its page offers a new session to carry on in
@@ -324,8 +331,11 @@ export const makeCodeRoutes = (
 			if (refused !== undefined) {
 				return yield* refused
 			}
-			yield* say(id, run, body.text, pictures)
-			return HttpServerResponse.empty({ status: 204 })
+			const taken = yield* say(id, run, body.text, pictures, undefined, body.mode)
+			// a host that could not steer queued it: the page says so
+			return taken === "without"
+				? HttpServerResponse.jsonUnsafe({ note: WAITED_ITS_TURN })
+				: HttpServerResponse.empty({ status: 204 })
 		})
 	/**
 	 * Its owner sends comments on its changes to its agent, as one message (as several, where they

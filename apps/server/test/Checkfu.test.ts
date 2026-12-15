@@ -425,6 +425,89 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	// CODE-05: a message sent while the agent works says what it is to do with it
+	it.effect(
+		"says on the wire whether a message steers the turn or waits for it, and nothing when not asked",
+		() =>
+			Effect.gen(function* () {
+				const bodies: Array<string> = []
+				const checkfu = yield* client(
+					slow((_path, request) => {
+						bodies.push(
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
+						)
+						return Effect.succeed(Response.json({}))
+					}),
+				)
+				const kinds = yield* Effect.all([
+					checkfu.message("sesn_1", "Now", [], undefined, "steer"),
+					checkfu.message("sesn_1", "Later", [], undefined, "queue"),
+					checkfu.message("sesn_1", "As before"),
+				])
+				assert.deepStrictEqual(
+					bodies.map((body) => JSON.parse(body).events[0].while_running ?? null),
+					["steer", "queue", null],
+				)
+				assert.deepStrictEqual(kinds, ["asked", "asked", "asked"])
+			}),
+	)
+
+	it.effect(
+		"sends a message again without the field when the host's release does not know it",
+		() =>
+			Effect.gen(function* () {
+				const bodies: Array<string> = []
+				const keys: Array<string | undefined> = []
+				const checkfu = yield* client(
+					slow((_path, request) => {
+						const body =
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+						bodies.push(body)
+						keys.push(request.headers["idempotency-key"])
+						return Effect.succeed(
+							body.includes("while_running")
+								? Response.json(
+										{
+											type: "error",
+											error: {
+												type: "invalid_request_error",
+												message: "events[0]: Unrecognized key: while_running",
+											},
+										},
+										{ status: 400 },
+									)
+								: Response.json({}),
+						)
+					}),
+				)
+				const kind = yield* checkfu.message("sesn_1", "Now", [], "kira-m1", "steer")
+				// it went, without the field, so the host queued it: the caller says so
+				assert.strictEqual(kind, "without")
+				assert.deepStrictEqual(
+					bodies.map((body) => body.includes("while_running")),
+					[true, false],
+				)
+				assert.deepStrictEqual(keys, ["kira-m1", "kira-m1"])
+			}),
+	)
+
+	it.effect("does not send a message again for any other refusal", () =>
+		Effect.gen(function* () {
+			let sent = 0
+			const checkfu = yield* client(
+				slow(() => {
+					sent += 1
+					return Effect.succeed(
+						Response.json({ error: { message: "The queue is full" } }, { status: 400 }),
+					)
+				}),
+			)
+			const failed = yield* Effect.flip(checkfu.message("sesn_1", "Now", [], undefined, "queue"))
+			assert.strictEqual(failed.status, 400)
+			assert.strictEqual(sent, 1)
+		}),
+	)
+
 	it.effect(
 		"makes a bot again after a failure past its credential: the one held takes the new key",
 		() =>

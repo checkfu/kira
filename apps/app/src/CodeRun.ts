@@ -9,6 +9,7 @@ import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import type { Approval } from "@kira/board/Approvals"
 import { FilePatch, SessionWork } from "@kira/board/MachineWords"
 import { SecureRandom } from "effect/crypto"
+import { WhileRunning } from "./EnterKept.ts"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
@@ -163,8 +164,11 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
 		id: Schema.String,
 		text: Schema.NullOr(Schema.String),
 		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+		/** while its agent works: steer the turn it is in, or wait for it to end; none: as the server has it */
+		how: Schema.optional(WhileRunning),
 	},
-	success: Schema.Void,
+	/** what the server says of it besides taking it ("it could only wait its turn"), or null */
+	success: Schema.NullOr(Schema.String),
 	/** the server's words for why not, or why the pictures can't go */
 	error: Schema.String,
 }) {
@@ -172,24 +176,29 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, text, files = [] }) =>
+				({ id, text, files = [], how }) =>
 					text === null
 						? call(
 								http,
 								HttpClientRequest.post(`/api/code/sessions/${id}/interrupt`),
 								Schema.Unknown,
-							).pipe(Effect.asVoid)
+							).pipe(Effect.as(null))
 						: Effect.gen(function* () {
 								const pictures = files.length === 0 ? [] : yield* picturesOf(files)
-								yield* call(
+								const answered = yield* call(
 									http,
 									HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
-										HttpClientRequest.bodyJsonUnsafe(
-											pictures.length === 0 ? { text } : { text, pictures },
-										),
+										HttpClientRequest.bodyJsonUnsafe({
+											text,
+											...(pictures.length === 0 ? {} : { pictures }),
+											...(how === undefined ? {} : { mode: how }),
+										}),
 									),
 									Schema.Unknown,
 								)
+								return Schema.is(Schema.Struct({ note: Schema.String }))(answered)
+									? answered.note
+									: null
 							}),
 		),
 	)
