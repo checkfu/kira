@@ -4,6 +4,7 @@ import * as Fiber from "effect/Fiber"
 import * as Option from "effect/Option"
 import type { Scope } from "effect/Scope"
 import type { Core, CoreError, Terminal } from "./Core.ts"
+import type { Pictures, PicturesError } from "./Pictures.ts"
 import { standingOf } from "./Standing.ts"
 
 // What a session's owner says to its agent from Kira: typed into its terminal as they would type
@@ -48,8 +49,9 @@ const typedAs = (error: CoreError): Typed => {
 }
 
 export const makeSaying = (
-	core: Pick<Core, "send" | "put">,
+	core: Pick<Core, "send">,
 	find: Find,
+	keep: Pictures["keep"],
 	log: (line: string) => Effect.Effect<void>,
 ) => {
 	/** What waits for each session's agent to come to rest, the oldest first. */
@@ -81,12 +83,10 @@ export const makeSaying = (
 			Effect.ensuring(Effect.sync(() => typing.delete(session))),
 		)
 
-	/** The words with the pictures sent with them: each in a file beside the terminal, by its path. */
-	const withPictures = (terminal: Terminal, said: string, pictures: ReadonlyArray<SaidPicture>) =>
+	/** The words with the pictures sent with them: each in a file of the session's own, by its path. */
+	const withPictures = (session: string, said: string, pictures: ReadonlyArray<SaidPicture>) =>
 		Effect.map(
-			Effect.forEach(pictures, ({ kind, data }, at) =>
-				core.put(terminal.address, `picture-${at + 1}.${kind}`, data),
-			),
+			pictures.length === 0 ? Effect.succeed<ReadonlyArray<string>>([]) : keep(session, pictures),
 			(paths) => pasted([said, ...paths].filter((part) => part !== "").join("\n")),
 		)
 
@@ -95,7 +95,7 @@ export const makeSaying = (
 		session: string,
 		said: string,
 		pictures: ReadonlyArray<SaidPicture> = [],
-	): Effect.Effect<SayOutcome, CoreError, Scope> =>
+	): Effect.Effect<SayOutcome, CoreError | PicturesError, Scope> =>
 		Effect.gen(function* () {
 			const terminal = yield* find(session)
 			if (terminal === undefined) {
@@ -109,10 +109,10 @@ export const makeSaying = (
 				if ((held.get(session)?.length ?? 0) >= HELD_MOST) {
 					return "full"
 				}
-				hold(session, yield* withPictures(terminal, said, pictures), "last")
+				hold(session, yield* withPictures(session, said, pictures), "last")
 				return "queued"
 			}
-			const text = yield* withPictures(terminal, said, pictures)
+			const text = yield* withPictures(session, said, pictures)
 			// whether its person was told it waits: from then on it is held rather than handed back
 			let answered: "no" | "queued" = "no"
 			const settled = yield* Effect.forkScoped(

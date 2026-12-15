@@ -102,7 +102,7 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		/** empty when only pictures were sent */
 		text: Schema.String.check(Schema.isMaxLength(SAID_MOST)),
-		/** put in files beside its terminal, whose paths go in after the words */
+		/** kept as files of the session's own on the machine, whose paths go in after the words */
 		pictures: Schema.optionalKey(
 			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),
 		),

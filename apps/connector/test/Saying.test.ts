@@ -18,6 +18,7 @@ const talking = Effect.gen(function* () {
 	const direct = makeSaying(
 		made.core,
 		() => Effect.map(made.core.list, (terminals) => terminals[0]),
+		made.kept.keep,
 		(line) => Effect.sync(() => void logged.push(line)),
 	)
 	return { ...made, say, typed, direct, logged }
@@ -110,33 +111,31 @@ describe("what its owner says to an agent from Kira", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("has its pictures put beside its terminal, and their paths after the words", () =>
+	it.effect("has its pictures kept for its session, and their paths after the words", () =>
 		Effect.gen(function* () {
-			const { direct, asked, state, typed, says } = yield* talking
+			const { direct, kept, typed, says } = yield* talking
 			const pictures = [
 				{ kind: "png", data: "aGk=" },
 				{ kind: "jpg", data: "eW8=" },
 			] as const
 			assert.strictEqual(yield* direct.say("s1", "like this", pictures), "sent")
-			assert.deepStrictEqual(asked.slice(-3), [
-				"put t1 picture-1.png aGk=",
-				"put t1 picture-2.jpg eW8=",
-				"send t1: like this\n/put/t1/picture-1.png\n/put/t1/picture-2.jpg",
-			])
-			// held with its words; one that only asks puts nothing
+			assert.strictEqual(
+				typed().at(-1),
+				"send t1: like this\n/pictures/s1/1.png\n/pictures/s1/2.jpg",
+			)
+			// held with its words; one that only asks keeps nothing
 			assert.strictEqual(yield* direct.say("s1", "", pictures.slice(0, 1)), "queued")
 			says("t1", { state: "done" })
 			yield* direct.drain
-			assert.strictEqual(typed().at(-1), "send t1: /put/t1/picture-1.png")
+			assert.strictEqual(typed().at(-1), "send t1: /pictures/s1/3.png")
 			says("t1", { state: "blocked" })
-			const before = asked.length
 			assert.strictEqual(yield* direct.say("s1", "x", pictures), "asks")
-			assert.strictEqual(asked.length, before)
-			// one that could not be put: the words do not go without it
+			assert.strictEqual(kept.of.get("s1"), 3)
+			// one that could not be kept: the words do not go without it
 			says("t1", { state: "done" })
-			state.putFails = "unavailable"
+			kept.full.now = true
 			const refused = yield* Effect.flip(direct.say("s1", "x", pictures))
-			assert.strictEqual(refused.kind, "unavailable")
+			assert.strictEqual(refused._tag, "PicturesError")
 			assert.strictEqual(typed().length, 2)
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)

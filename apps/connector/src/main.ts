@@ -14,6 +14,7 @@ import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
 import { folderOf, foldersPath, keepFolder } from "./Folders.ts"
 import { dial, kiraOf } from "./Line.ts"
+import { makePictures, picturesPath } from "./Pictures.ts"
 import { makePlaces } from "./Places.ts"
 import { fresh, keptPath, readKept, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
@@ -87,6 +88,7 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				commands,
 				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
 				places: makePlaces(),
+				pictures: yield* makePictures(picturesPath(kept.door)),
 				log: (line) => Console.log(line),
 			})
 			const { line, ended } = yield* dial(kept)
