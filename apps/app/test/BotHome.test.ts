@@ -50,6 +50,36 @@ const TheBot = Html.component({
 })
 
 describe("one of your bots", () => {
+	it("opens on its conversation once there is one, with the earlier chats under Earlier conversations", async () => {
+		const MAIN = `chat_${"2".repeat(32)}`
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+			made.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			// the conversation is one press away, and its composer is not here: it is the chat's
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open your conversation" }))
+				.toHaveAttribute("href", `/bots/chats/${MAIN}`)
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Message Max" })).toHaveCount(0)
+			// the chat from before is an earlier conversation, and the conversation is not among them
+			const earlier = HtmlLocator.role("region", { name: "Earlier conversations" })
+			yield* page
+				.expect(Locator.inside(earlier, HtmlLocator.role("link", { name: /What is stuck\?/u })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(earlier, HtmlLocator.role("link", { name: /Hello/u })))
+				.toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says the agents' host could not be reached, and nothing starts until it can", async () => {
 		const { layer } = world((made) => {
 			made.hosted.make(
@@ -194,7 +224,7 @@ const hers = () => {
 	return board.hosted.of(BEA)
 }
 
-// SEEN: "No chats with Max yet." stood beside a bot that had chats, while they were being read
+// SEEN: "No earlier conversations with Max." stood beside a bot that had chats, while they were being read
 it("says a bot has no chats only once its chats have been read", () => {
 	const bots = hers()
 	Effect.runSync(
@@ -209,10 +239,10 @@ it("says a bot has no chats only once its chats have been read", () => {
 					.expectMount(DialogFrame({}))
 					.expect(Locator.text("Reading…"))
 					.toExist()
-					.expect(Locator.text("No chats with Max yet."))
+					.expect(Locator.text("No earlier conversations with Max."))
 					.toBeAbsent()
 					.loaded("chats", [])
-					.expect(Locator.text("No chats with Max yet."))
+					.expect(Locator.text("No earlier conversations with Max."))
 					.toExist()
 					.expect(Locator.text("Reading…"))
 					.toBeAbsent()
@@ -297,7 +327,9 @@ describe("finding one of a bot's chats", () => {
 						.expect(chatLink("What is stuck"))
 						.toBeAbsent()
 						.type(find, "invoices")
-						.expect(Locator.text(`None of Max's chats has "invoices" in its title.`))
+						.expect(
+							Locator.text(`None of Max's earlier conversations has "invoices" in its title.`),
+						)
 						.toExist()
 						.type(find, "")
 						.expect(chatLink("Weekly report"))
@@ -595,6 +627,7 @@ describe("a chat started with files", () => {
 						bot: MAX,
 						text: "Sum this up\n\nAttached:\n- /mnt/session/uploads/a/report.pdf",
 						id: CHAT,
+						main: true,
 					}).pipe(asked),
 				)
 				// the chat can't start: the composer is told why and keeps the message, and the page
@@ -706,13 +739,17 @@ describe("what the page is doing with its bot", () => {
 				.toExist()
 				// a chat is started: one at a time, and what the removal said is gone
 				.childEmit(Composer, `new-chat:${MAX}`, send)
-				.expectExact(StartBotChat.make({ bot: MAX, text: "What is stuck?" }).pipe(asked))
+				.expectExact(
+					StartBotChat.make({ bot: MAX, text: "What is stuck?", main: true }).pipe(asked),
+				)
 				.keepPending(StartBotChat)
 				.expect(Locator.text("Not now."))
 				.toBeAbsent()
 				// a second send while it starts starts nothing more: still the one
 				.childEmit(Composer, `new-chat:${MAX}`, send)
-				.expectExact(StartBotChat.make({ bot: MAX, text: "What is stuck?" }).pipe(asked))
+				.expectExact(
+					StartBotChat.make({ bot: MAX, text: "What is stuck?", main: true }).pipe(asked),
+				)
 				// while it starts, the question about removing waits
 				.click(button("Remove"))
 				.expect(question)
@@ -843,7 +880,9 @@ describe("words written while a chat starts", () => {
 		const box = `new-chat:${MAX}`
 		scene((s) => {
 			s.childEmit(Composer, box, send)
-				.expectExact(StartBotChat.make({ bot: MAX, text: "What is stuck?" }).pipe(asked))
+				.expectExact(
+					StartBotChat.make({ bot: MAX, text: "What is stuck?", main: true }).pipe(asked),
+				)
 				.keepPending(StartBotChat)
 				.childEmit(Composer, box, { _tag: "Drafted", text: "" })
 				.childEmit(Composer, box, { _tag: "Drafted", text: "cat e2" })

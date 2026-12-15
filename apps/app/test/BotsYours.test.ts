@@ -57,6 +57,37 @@ const dialog = HtmlLocator.role("dialog", { name: "Make a bot" })
 /** A workspace with a host: the form that makes a bot is there. */
 const hosted = () => world(undefined, MODELS)
 
+describe("your bots, each opening where its person talks to it", () => {
+	it("goes to its conversation once there is one, and to its page until then", async () => {
+		const OWL = `agent_${"e".repeat(32)}`
+		const MAIN = `chat_${"2".repeat(32)}`
+		const { layer } = world((made) => {
+			for (const [id, name, at] of [
+				[MAX, "Max", 3],
+				[OWL, "Owl", 5],
+			] as const) {
+				made.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(BEA, at), null)
+				made.hosted.made(
+					id,
+					{ agent: `host-${name}`, vault: "host-vault", keyDigest: name },
+					at + 1,
+				)
+			}
+			made.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(BEA, 8))
+		}, MODELS)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			const list = HtmlLocator.role("list", { name: "Your bots" })
+			yield* page
+				.expect(Locator.inside(list, HtmlLocator.role("link", { name: /Max/u })))
+				.toHaveAttribute("href", `/bots/chats/${MAIN}`)
+			yield* page
+				.expect(Locator.inside(list, HtmlLocator.role("link", { name: /Owl/u })))
+				.toHaveAttribute("href", `/bots/yours/${OWL}`)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("your bots on a workspace with no agents' host", () => {
 	it("says what is missing and what to set, in place of a form that could only be refused", async () => {
 		await Effect.gen(function* () {
@@ -247,6 +278,7 @@ describe("a bot that could not be made", () => {
 				Effect.map(HtmlScene.make(Yours, {}), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("bots", [])
+						.loaded("chats", [])
 						.loaded("models", MODELS)
 						// the dialog's frame is there, closed, from the start
 						.expectMount(DialogFrame({}))

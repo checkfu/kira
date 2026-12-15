@@ -51,7 +51,7 @@ const twoBots = () =>
 	})
 
 describe("the Bots sidebar", () => {
-	it("lists your bots, each a link to its page saying what it last did, with a way to start a session", async () => {
+	it("lists your bots, each a link to its page saying what it last did, and no chats under them", async () => {
 		const { layer } = twoBots()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
@@ -61,10 +61,9 @@ describe("the Bots sidebar", () => {
 			yield* page.expect(max).toHaveText(/Working/u)
 			const owl = HtmlLocator.role("link", { name: /^Owl/u })
 			yield* page.expect(owl).toHaveText(/No chats yet/u)
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "New chat with Owl" }))
-				.toHaveAttribute("href", `/bots/yours/${OWL}`)
-			// no bot is open: no bot's sessions are listed
+			yield* page.expect(owl).toHaveAttribute("href", `/bots/yours/${OWL}`)
+			// the sidebar lists bots, not chats: no "+", no session rows
+			yield* page.expect(HtmlLocator.role("link", { name: "New chat with Owl" })).toHaveCount(0)
 			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Max" })).toHaveCount(0)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Your bots" }))
@@ -72,20 +71,7 @@ describe("the Bots sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("shows the open bot's sessions under it, newest first, and marks the open one", async () => {
-		const { layer } = twoBots()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: FIRST, page: null }), {})
-			const sessions = HtmlLocator.role("list", { name: "Chats with Max" })
-			yield* page.expect(sessions).toHaveText(/Plan my week.*What is stuck\?/u)
-			const open = HtmlLocator.role("link", { name: /What is stuck\?/u })
-			yield* page.expect(open).toHaveAttribute("href", `/bots/chats/${FIRST}`)
-			yield* page.expect(open).toHaveAttribute("aria-current", "page")
-			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Owl" })).toHaveCount(0)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("shows a chat by the name its person gave it, and leaves out one they archived", async () => {
+	it("opens a bot on its conversation once there is one, and marks its row while that chat is open", async () => {
 		const { layer } = world((made) => {
 			made.hosted.make(
 				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
@@ -93,42 +79,26 @@ describe("the Bots sidebar", () => {
 				null,
 			)
 			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			// an earlier chat, and the conversation
 			made.hosted.startChat({ id: FIRST, bot: MAX, text: "What is stuck?" }, person(BEA, 7))
-			made.hosted.startChat({ id: SECOND, bot: MAX, text: "Plan my week" }, person(BEA, 8))
-			made.editChat(FIRST, "title", "What is stuck?", "Stuck work", person(BEA, 9), "r1")
-			made.editChat(SECOND, "archived", false, true, person(BEA, 10), "a1")
+			made.hosted.startChat({ id: SECOND, bot: MAX, text: "Hello", main: true }, person(BEA, 8))
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: MAX, chat: null, page: null }), {})
-			const sessions = HtmlLocator.role("list", { name: "Chats with Max" })
-			yield* page.expect(sessions).toHaveText(/Stuck work/u)
-			yield* page.expect(HtmlLocator.role("link", { name: /Plan my week/u })).toHaveCount(0)
+			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: SECOND, page: null }), {})
+			const max = HtmlLocator.role("link", { name: /^Max/u })
+			yield* page.expect(max).toHaveAttribute("href", `/bots/chats/${SECOND}`)
+			yield* page.expect(max).toHaveAttribute("aria-current", "page")
+			// chats are not listed under a bot, however many it has
+			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Max" })).toHaveCount(0)
 			yield* page.expect(HtmlLocator.role("link", { name: /What is stuck\?/u })).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	// SEEN: on a bot's own page "All 12 sessions" led to the page already open, and said nothing of it
-	it("says how many chats there are past those it lists, and that their page is the one open", async () => {
-		const { layer } = world((made) => {
-			made.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
-				made.hosted.startChat(
-					{ id: `chat_${String(n).padStart(32, "0")}`, bot: MAX, text: `Ask ${n}` },
-					person(BEA, 10 + n),
-				)
-			}
-		})
-		const all = HtmlLocator.role("link", { name: "All 10 chats" })
+		// with an earlier chat open, and no conversation: the row goes to the bot's page
+		const before = twoBots()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: MAX, chat: null, page: null }), {})
-			yield* page.expect(all).toHaveAttribute("href", `/bots/yours/${MAX}`)
-			yield* page.expect(all).toHaveAttribute("aria-current", "page")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: FIRST, page: null }), {})
+			const max = HtmlLocator.role("link", { name: /^Max/u })
+			yield* page.expect(max).toHaveAttribute("href", `/bots/yours/${MAX}`)
+		}).pipe(Effect.scoped, Effect.provide(before.layer), Effect.runPromise)
 	})
 
 	it("marks the bot whose own page is open, and holds only rows when there are no bots", async () => {
@@ -219,7 +189,7 @@ describe("the Bots sidebar, with a bot a teammate shares", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 	// SEEN in a browser: Bea's own Rex and Ada's shared Rex each had a "+" named "New chat with Rex"
-	it("names a shared bot's controls as its row does, apart from your own of the same name", async () => {
+	it("names a shared bot's row by whose it is, apart from your own of the same name", async () => {
 		const ADA = "ada@example.com"
 		const MINE = `agent_${"f".repeat(32)}`
 		const { layer } = world((made) => {
@@ -238,24 +208,19 @@ describe("the Bots sidebar, with a bot a teammate shares", () => {
 				null,
 			)
 			made.hosted.made(MINE, { agent: "host-mine", vault: "host-vault", keyDigest: "d3" }, 7)
-			// Bea's chat with Ada's, so it lists its chats when open
-			made.hosted.startChat({ id: FIRST, bot: OWL, text: "What is stuck?" }, person(BEA, 8))
+			// Bea's conversation with Ada's: its row opens it
+			made.hosted.startChat({ id: FIRST, bot: OWL, text: "Hello", main: true }, person(BEA, 8))
 		})
 		await Effect.gen(function* () {
-			// Ada's open: its chats are listed under it, by the same name
-			const page = yield* HtmlPlay.make(sidebarAt({ bot: OWL, chat: null, page: null }), {})
-			const mine = HtmlLocator.role("link", { name: "New chat with Owl" })
-			const hers = HtmlLocator.role("link", { name: "New chat with Ada's Owl" })
+			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: null }), {})
+			const mine = HtmlLocator.role("link", { name: /^Owl/u })
+			const hers = HtmlLocator.role("link", { name: /^Ada's Owl/u })
 			yield* page.expect(mine).toHaveCount(1)
 			yield* page.expect(mine).toHaveAttribute("href", `/bots/yours/${MINE}`)
 			yield* page.expect(hers).toHaveCount(1)
-			yield* page.expect(hers).toHaveAttribute("href", `/bots/yours/${OWL}`)
-			// an icon alone says on hover what it says to a screen reader
-			yield* page.expect(mine).toHaveAttribute("title", "New chat with Owl")
-			yield* page.expect(hers).toHaveAttribute("title", "New chat with Ada's Owl")
-			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Ada's Owl" })).toHaveCount(1)
-			// and each row's own link says whose it is the same way
-			yield* page.expect(HtmlLocator.role("link", { name: /^Ada's Owl/u })).toHaveCount(1)
+			yield* page.expect(hers).toHaveAttribute("href", `/bots/chats/${FIRST}`)
+			// no chat controls under any row
+			yield* page.expect(HtmlLocator.role("link", { name: /^New chat with/u })).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

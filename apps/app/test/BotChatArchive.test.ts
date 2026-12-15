@@ -6,7 +6,7 @@ import { Command, Router } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { BotChatPage, CONVERSATION_NOTE } from "../src/bots/ChatPage.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { EditBotChat } from "../src/Kira.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -27,20 +27,23 @@ const button = (name: string) => HtmlLocator.role("button", { name })
 const question = HtmlLocator.role("dialog", { name: "Archive this chat?" })
 
 /** Bea's chat with Max, as the board reads it: archived or not. */
-const made = (archived: boolean) => {
+const made = (archived: boolean, main = false) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
 	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-	board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+	board.hosted.startChat(
+		{ id: CHAT, bot: MAX, text: "What is stuck?", ...(main ? { main: true } : {}) },
+		person(BEA, 5),
+	)
 	if (archived) {
 		board.editChat(CHAT, "archived", false, true, person(BEA, 6), "a1")
 	}
 	return { chat: board.hosted.ownChat(CHAT, person(BEA, 7)), bots: board.hosted.of(BEA) }
 }
 
-const page = (archived: boolean) => {
-	const { chat, bots } = made(archived)
+const page = (archived: boolean, main = false) => {
+	const { chat, bots } = made(archived, main)
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		// with no run yet there are no files to read
 		s
@@ -52,8 +55,11 @@ const page = (archived: boolean) => {
 	)
 }
 
-const play = (archived: boolean, work: (s: Effect.Success<ReturnType<typeof page>>) => void) =>
-	Effect.runSync(Effect.scoped(Effect.map(page(archived), work)))
+const play = (
+	archived: boolean,
+	work: (s: Effect.Success<ReturnType<typeof page>>) => void,
+	main = false,
+) => Effect.runSync(Effect.scoped(Effect.map(page(archived, main), work)))
 
 describe("a chat renamed from its page", () => {
 	it("sends the name typed once it is left, trimmed, with the name it had", () => {
@@ -164,6 +170,75 @@ describe("a chat archived from its page", () => {
 					EditBotChat.make({ id: CHAT, field: "archived", was: true, to: false }).pipe(asked),
 				)
 				.resolve(EditBotChat, { ...chat, archived: false })
+		})
+	})
+})
+
+describe("a bot's one conversation, from its page", () => {
+	const reset = HtmlLocator.role("dialog", { name: "Start this conversation afresh?" })
+
+	it("has no title of its own and no Archive: it says what the service does, and offers Reset", () => {
+		play(
+			false,
+			(s) => {
+				s.expect(title)
+					.toBeAbsent()
+					.expect(Locator.text("Your conversation"))
+					.toExist()
+					.expect(button("Archive"))
+					.toBeAbsent()
+					.expect(button("Reset conversation"))
+					.toExist()
+					.expect(Locator.text(CONVERSATION_NOTE))
+					.toExist()
+					.expect(HtmlLocator.role("link", { name: "Earlier conversations" }))
+					.toHaveAttribute("href", `/bots/yours/${MAX}`)
+					.expect(HtmlLocator.role("link", { name: "Settings" }))
+					.toHaveAttribute("href", `/bots/yours/${MAX}`)
+			},
+			true,
+		)
+	})
+
+	it("asks first, saying what stays and what does not, then clears its mark and leaves the person on the bot's page", () => {
+		const { chat } = made(false, true)
+		play(
+			false,
+			(s) => {
+				s.click(button("Reset conversation"))
+					.expectMount(DialogFrame({}))
+					.expect(reset)
+					.toHaveText(/keeps its memory, its tasks and watches, and the files it saved/u)
+					.expect(reset)
+					.toHaveText(/working files stay readable under Earlier conversations/u)
+					.click(Locator.inside(reset, button("Cancel")))
+					.expectNone()
+					.click(button("Reset conversation"))
+					.expectMount(DialogFrame({}))
+					.click(Locator.inside(reset, button("Reset")))
+					.expectExact(
+						EditBotChat.make({ id: CHAT, field: "main", was: true, to: false }).pipe(asked),
+					)
+					.resolve(EditBotChat, { ...chat, main: false })
+					.expectExact(
+						Router.push(AppRoute, AppRoute.HostedBot({ params: { id: MAX } })).pipe(
+							Command.as("there"),
+						),
+					)
+					.resolve(Router.Push, "navigated")
+			},
+			true,
+		)
+	})
+
+	it("is only the conversation's: an earlier chat keeps its title and its Archive", () => {
+		play(false, (s) => {
+			s.expect(title)
+				.toExist()
+				.expect(button("Archive"))
+				.toExist()
+				.expect(button("Reset conversation"))
+				.toBeAbsent()
 		})
 	})
 })
