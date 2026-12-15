@@ -3,7 +3,7 @@ import { linesOf } from "./Clamp.ts"
 import { constraintOf, onlyCenters } from "./Constraints.ts"
 import type { Axis } from "./Constraints.ts"
 import { FILL_PROPS } from "./Fills.ts"
-import { inFlex, mainAxisOf } from "./FixedSize.ts"
+import { EMPTY_SIZE, inFlex, mainAxisOf } from "./FixedSize.ts"
 import { isAbsolute } from "./Flow.ts"
 import { axesOf, featuresOf } from "./Fonts.ts"
 import type { Carried } from "./Fonts.ts"
@@ -80,6 +80,8 @@ export const OWNERS: ReadonlyArray<Owner> = [
 			layer.styles["flex-shrink"] === "0" &&
 			sizingOf(layer, parent, mainAxisOf(parent)) === "fixed",
 	},
+	// the size an empty frame that fits has for now: the sizing's own
+	{ props: Object.values(EMPTY_SIZE) },
 	{ props: ["left", "top"], when: (layer) => isAbsolute(layer.styles) },
 	// the far edge is shown while the layer keeps to it
 	{ props: ["right"], when: (layer) => isAbsolute(layer.styles) && keepsFar(layer, "x") },

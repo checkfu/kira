@@ -1,5 +1,5 @@
 import { constraintOf } from "./Constraints.ts"
-import { inFlex, keptSize, looseSize, mainAxisOf } from "./FixedSize.ts"
+import { emptySize, inFlex, keptSize, looseSize, mainAxisOf, noEmptySize } from "./FixedSize.ts"
 import { isAbsolute } from "./Flow.ts"
 import { sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
@@ -556,11 +556,15 @@ export const unfilled = (
 			]
 }
 
+/** What a layer drawn with no size is fixed at: one that can be seen, and taken hold of. */
+const SEEN_SIZE = 100
+
 /**
  * The styles that size a layer along an axis as asked, each to set ("" clears it): fixed at
  * the size it is drawn now, fitting its content, filling its frame, or the share of `room` it
  * takes now. Along the frame's main axis a filling layer grows into the space its siblings
- * leave; across it, it stretches.
+ * leave; across it, it stretches. A frame with nothing in it, `empty`, fits at the size it has
+ * until it holds a layer.
  */
 export const sizedAs = (
 	layer: Layer,
@@ -569,11 +573,13 @@ export const sizedAs = (
 	sizing: Sizing,
 	drawn: number | null,
 	room: number | null = null,
+	empty = false,
 ): ReadonlyArray<readonly [string, string]> => {
 	const main = mainAxisOf(parent) === axis
 	const flex = inFlex(parent) && !isAbsolute(layer.styles)
 	const off = unfilled(layer, parent, axis)
-	const loose = looseSize(layer, parent, axis)
+	const forgets = noEmptySize(layer, axis)
+	const loose = [...looseSize(layer, parent, axis), ...forgets]
 	switch (sizing) {
 		case "fixed": {
 			const now = layer.styles[axis] ?? ""
@@ -581,23 +587,27 @@ export const sizedAs = (
 				? now
 				: drawn === null
 					? ""
-					: `${Math.round(drawn)}px`
-			return px === "" ? [] : [[axis, px], ...off, ...keptSize(layer, parent, axis)]
+					: `${Math.round(drawn) || SEEN_SIZE}px`
+			return px === "" ? [] : [[axis, px], ...off, ...keptSize(layer, parent, axis), ...forgets]
 		}
 		case "fit":
-			return [[axis, "fit-content"], ...off, ...loose]
+			return empty && drawn !== null && Math.round(drawn) > 0
+				? [
+						[axis, "fit-content"],
+						...off,
+						...looseSize(layer, parent, axis),
+						...emptySize(layer, axis, drawn),
+					]
+				: [[axis, "fit-content"], ...off, ...loose]
 		case "relative":
 			return drawn === null || room === null || room <= 0
 				? []
 				: [[axis, `${Math.round((drawn / room) * 10_000) / 100}%`], ...off, ...loose]
 		case "fill":
 			return !flex
-				? [[axis, "100%"], ...off]
+				? [[axis, "100%"], ...off, ...forgets]
 				: main
 					? [[axis, ""], ["flex-grow", "1"], ["flex-basis", "0"], ...loose]
-					: [
-							[axis, ""],
-							["align-self", "stretch"],
-						]
+					: [[axis, ""], ["align-self", "stretch"], ...forgets]
 	}
 }

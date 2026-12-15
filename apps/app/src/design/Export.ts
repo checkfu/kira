@@ -28,7 +28,7 @@ export interface HeldFont extends Omit<FontSource, "file"> {
  * whatever its display is.
  */
 export const DRAWN_RULES =
-	"*, *::before, *::after { box-sizing: border-box; } [hidden] { display: none !important; }"
+	"*, *::before, *::after { box-sizing: border-box; } [hidden] { display: none !important; } [data-kind=frame]:empty { contain: size; }"
 
 /**
  * How the words of a layer that says nothing of them are written, once for the stage and for
