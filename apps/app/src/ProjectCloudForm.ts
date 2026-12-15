@@ -26,7 +26,7 @@ export interface CloudDraft {
 	readonly idle: string
 	readonly network: "default" | "listed"
 	readonly hosts: string
-	/** kept as stored, not shown: the code agent has no browser to give it to yet */
+	/** whether its sessions' agents have a browser on their machine */
 	readonly browser: boolean
 }
 
@@ -145,6 +145,7 @@ export const cloudSummary = (read: CloudRead): string => {
 				packages === 0 ? null : `${packages} ${packages === 1 ? "package" : "packages"}`,
 				cloud.setup.trim() === "" ? null : "setup script",
 				cloud.network._tag === "Listed" ? "limited network" : null,
+				cloud.browser ? "browser" : null,
 			]
 				.filter((part) => part !== null)
 				.join(" · ")
@@ -154,6 +155,10 @@ export const cloudSummary = (read: CloudRead): string => {
 
 /** What the stored text reads as. */
 export const readCloud = cloudOf
+
+/** What turning the browser on lets the agent reach, in plain words. */
+export const BROWSER_NOTE =
+	"Off unless you turn it on, and it applies to sessions started after. On, the agent opens pages, clicks and types in a browser on its machine; you can watch it from the session and take it over to sign in. What a page says reaches the agent as words from outside, never as your instructions, and the browser can reach only what the network above allows."
 
 export const CLOUD_NOTE =
 	"What each session's machine has before its agent starts. Packages and the setup script run as root every time the machine starts or wakes, with a five-minute limit, and nothing is kept between sessions. Don't put secrets in the script: use a vault. A session already running keeps the environment it started with, network included; new sessions use this one."
