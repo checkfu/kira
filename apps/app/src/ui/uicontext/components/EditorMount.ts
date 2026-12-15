@@ -1222,6 +1222,33 @@ export const placedOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<Bl
 		)
 	})
 
+/** Where a line that is one link and nothing else goes, whether it is drawn as the link or as its card. */
+const soleHref = (block: Block | undefined): string | undefined => {
+	if (block === undefined) return undefined
+	const line = asWritten(block)
+	return line.type === "paragraph" && line.content.length === 1 ? line.content[0]?.href : undefined
+}
+
+/**
+ * Whether `after` is `before` with one link shown another way (a card or a page as its link again, its
+ * address as the page's title): the same line, going to the same place. As with `placedOnly`, only
+ * while that is the whole of the arrival.
+ */
+export const reshownOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block>): boolean => {
+	if (after.length !== before.length) return false
+	const at = after.findIndex((block, index) => !sameWords([before[index]!], [block]))
+	const was = before[at]
+	const now = after[at]
+	return (
+		was !== undefined &&
+		now !== undefined &&
+		was.id === now.id &&
+		soleHref(now) !== undefined &&
+		soleHref(was) === soleHref(now) &&
+		sameWords(before.slice(at + 1), after.slice(at + 1))
+	)
+}
+
 /**
  * Whose change a document that is not the Mount's own typing is: an edit the component made for the
  * reader (`picked`), one they asked the page for (`own`), or someone else's (`replace`). It is the
@@ -1235,7 +1262,7 @@ export const arrivalOf = (
 ): "picked" | "own" | "replace" =>
 	next.own !== null && next.own.number > taken.own && next.own.words === wordsOf(next.blocks)
 		? "picked"
-		: next.placed !== undefined && next.placed > taken.placed && placedOnly(doc, next.blocks)
+		: next.placed !== undefined && next.placed > taken.placed && (placedOnly(doc, next.blocks) || reshownOnly(doc, next.blocks))
 			? "own"
 			: "replace"
 
