@@ -57,7 +57,9 @@ describe("Triage's rules", () => {
 			yield* page.click(button("Add rule"))
 			yield* page
 				.expect(HtmlLocator.role("alert"))
-				.toHaveText("Finish each condition, or take it out.")
+				.toHaveText(
+					"What starts it asks about its title and compares it with nothing: write the words, or take the condition out.",
+				)
 			yield* page.type(HtmlLocator.label("Value for condition 1"), "crash")
 			yield* page.change(HtmlLocator.label("Label"), "l_bug")
 			yield* page.change(HtmlLocator.label("Assignee"), "on triage")
