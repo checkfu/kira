@@ -10,6 +10,7 @@ import {
 } from "../ui/uicontext/components/Persona.ts"
 import type { Persona, PersonaState } from "../ui/uicontext/components/Persona.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, corner } from "../ui/uicontext/components/tokens.stylex.ts"
 import type { Style } from "../ui/uicontext/components/Sx.ts"
 import { doingWords, faceState } from "./Doing.ts"
 import type { BotDoing } from "./Doing.ts"
@@ -70,7 +71,53 @@ export interface BotFaceOptions {
 
 const styles = stylex.create({
 	hover: { display: "inline-flex", flexShrink: 0 },
+	marks: { display: "flex", flexWrap: "wrap", gap: 6 },
+	// as a picker's choices: the picked one filled with the selected color, and the focus ring
+	// kept for focus, not for which one is picked
+	mark: {
+		display: "grid",
+		placeItems: "center",
+		padding: 0,
+		// a finger's target on touch
+		inlineSize: 44,
+		blockSize: 44,
+		borderRadius: corner.control,
+		borderWidth: 0,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	markPicked: { backgroundColor: color.selected },
 })
+
+/**
+ * The faces to choose from, as a radio group: the one whose stored mark is `picked` is checked.
+ * The caller's field gives it its label (`attrs`), here and wherever a bot's face is changed.
+ */
+export const FacePicker = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly attrs: Readonly<Record<string, string>>
+		readonly picked: string
+		readonly onPick: (mark: string) => M
+	},
+) =>
+	h.div.attrs({ ...options.attrs, role: "radiogroup", ...sx(styles.marks) }).children(
+		FACES.map((face) => {
+			const mark = faceMark(face)
+			return h.button
+				.key(mark)
+				.attrs({
+					type: "button",
+					role: "radio",
+					"aria-checked": mark === options.picked ? "true" : "false",
+					"aria-label": faceWords(face),
+					...sx(styles.mark, mark === options.picked && styles.markPicked),
+				})
+				.on("click", options.onPick(mark))
+				.children(PersonaAvatar(h, { persona: face, state: "done" }))
+		}),
+	)
 
 /** A bot's face beside its name: hidden from a screen reader, which has the name. */
 export const BotFace = <M>(h: Html.H<M>, options: BotFaceOptions) => {

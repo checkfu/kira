@@ -36,11 +36,10 @@ import { FormField, Input, Textarea } from "../ui/uicontext/components/FormContr
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { KeepDraft, keptDraftLayer } from "../ui/uicontext/components/KeptDraft.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, corner, font } from "../ui/uicontext/components/tokens.stylex.ts"
-import { PersonaAvatar } from "../ui/uicontext/components/Persona.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { botDoing } from "./Doing.ts"
-import { BotFace, FACES, faceMark, faceWords } from "./Face.ts"
+import { BotFace, FACES, FacePicker, faceMark } from "./Face.ts"
 import { AS_YOU_MEANS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
 import { Templates } from "./Templates.ts"
 
@@ -107,23 +106,6 @@ const styles = stylex.create({
 		gap: 6,
 	},
 	fields: { display: "flex", flexDirection: "column", gap: 12 },
-	marks: { display: "flex", flexWrap: "wrap", gap: 6 },
-	// as a picker's choices: the picked one filled with the selected color, and the focus ring
-	// kept for focus, not for which one is picked
-	mark: {
-		display: "grid",
-		placeItems: "center",
-		padding: 0,
-		// a finger's target on touch
-		inlineSize: 44,
-		blockSize: 44,
-		borderRadius: corner.control,
-		borderWidth: 0,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	markPicked: { backgroundColor: color.selected },
 	avatar: { flexShrink: 0 },
 })
 
@@ -344,22 +326,11 @@ const YoursShown = Html.component({
 					),
 					// what it looks like in lists and chat: one of a few marks, named as a group
 					FormField(h, { id: "bot-mark", label: "Looks like", group: true }, (attrs) =>
-						h.div.attrs({ ...attrs, role: "radiogroup", ...sx(styles.marks) }).children(
-							FACES.map((face) => {
-								const mark = faceMark(face)
-								return h.button
-									.key(mark)
-									.attrs({
-										type: "button",
-										role: "radio",
-										"aria-checked": mark === model.mark ? "true" : "false",
-										"aria-label": faceWords(face),
-										...sx(styles.mark, mark === model.mark && styles.markPicked),
-									})
-									.on("click", YoursMessage.PickedMark({ value: mark }))
-									.children(PersonaAvatar(h, { persona: face, state: "done" }))
-							}),
-						),
+						FacePicker(h, {
+							attrs,
+							picked: model.mark,
+							onPick: (value) => YoursMessage.PickedMark({ value }),
+						}),
 					),
 					// a bot is made with a name and a face; what it should do is said to it afterwards, or here
 					Button(h, { size: "sm", emphasis: "ghost" })
