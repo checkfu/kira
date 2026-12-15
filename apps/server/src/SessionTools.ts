@@ -31,7 +31,10 @@ export const NOT_LEVEL =
  */
 type Host = Pick<Checkfu, "updateBot" | "message" | "syncSession">
 
-export const withSessionTools = <H extends Host>(board: Board, host: H): H => {
+export const withSessionTools = <H extends Host>(
+	board: Board,
+	host: H,
+): { readonly host: H; readonly ended: (session: string) => Effect.Effect<void> } => {
 	/** How many times an agent was changed here: a session level with an older count is behind. */
 	const changed = new Map<string, number>()
 	/** The count each session was last made level at. */
@@ -105,5 +108,20 @@ export const withSessionTools = <H extends Host>(board: Board, host: H): H => {
 		)
 	}
 
-	return { ...host, updateBot, message }
+	/**
+	 * A session's turn ended (the host said it idled): one that was mid-turn when its agent changed is
+	 * given the tools now, so a person who turned a tool off and writes no more is not left on the old
+	 * rule. Only a person's own session that is behind; a failure is for the next message to meet.
+	 */
+	const ended = (session: string): Effect.Effect<void> => {
+		const own = ownOf(session)
+		return own === undefined || level.get(session) === countOf(own.agent)
+			? Effect.void
+			: levelUp(session, own.agent).pipe(
+					Effect.orElseSucceed(() => false),
+					Effect.asVoid,
+				)
+	}
+
+	return { host: { ...host, updateBot, message }, ended }
 }

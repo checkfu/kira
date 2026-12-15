@@ -129,6 +129,8 @@ export const makeHostCall = (
 	looks: CodeLooks | undefined,
 	/** takes up a session a chat app's channel started, which Kira did not (ChatAppAdoption.ts) */
 	adopt?: (run: string, at: number) => Effect.Effect<Adopted>,
+	/** a session's turn ended: one the bot's agent changed under is given its tools (SessionTools.ts) */
+	turnEnded?: (run: string) => Effect.Effect<void>,
 ) =>
 	Effect.gen(function* () {
 		const secret = board.hostHook.secret()
@@ -179,6 +181,9 @@ export const makeHostCall = (
 		const session = board.code.onRun(event.value.data.id)
 		if (session === undefined) {
 			return answer(202, adopted === "ended" ? "Not a session of Kira's" : "No such session")
+		}
+		if (turnEnded !== undefined && event.value.data.type === "session.status_idled") {
+			yield* turnEnded(event.value.data.id)
 		}
 		const looked = yield* lookAtSession(board, looks, session, now)
 		return HttpServerResponse.jsonUnsafe({ looked: looked !== "down" }, { status: 202 })
