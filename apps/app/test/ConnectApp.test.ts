@@ -5,7 +5,8 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ConnectApp, CatalogEntryOf, CatalogOf } from "../src/bots/ConnectApp.ts"
+import { ConnectApp, CatalogEntryOf, CatalogOf, SIGN_IN_WORDS } from "../src/bots/ConnectApp.ts"
+import { BeginSignIn } from "../src/bots/ConnectionSignIn.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -118,15 +119,11 @@ describe("connecting an app from the list", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toExist()
 			yield* page.expect(Locator.text("Sign-in", { exact: false })).toExist()
 			yield* page.expect(Locator.text("Other setup", { exact: false })).toExist()
-			// the ones Kira can't connect say why, and are not chosen by a click
-			yield* page
-				.expect(
-					Locator.text("signs in with an account, which Kira can't start yet", { exact: false }),
-				)
-				.toExist()
-			// one that can't be connected is a line of text, not a button
-			yield* page.expect(HtmlLocator.role("button", { name: "Signing App, Sign-in" })).toBeAbsent()
-			yield* page.expect(Locator.text("Signing App", { exact: false })).toExist()
+			// one that signs in with an account is chosen like the others
+			yield* page.expect(HtmlLocator.role("button", { name: "Signing App, Sign-in" })).toExist()
+			// the one Kira can't set up says why, and is a line of text, not a button
+			yield* page.expect(Locator.text("needs a setup Kira can't do", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Odd App, Other setup" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
 			yield* page.expect(Locator.text("asks you first", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
@@ -185,6 +182,46 @@ describe("connecting an app from the list", () => {
 		assert.deepStrictEqual(
 			board.connections.list().map((each) => [each.owner, each.server, each.state]),
 			[[BOT, "https://eu-west.keyed.example/mcp", "checking"]],
+		)
+	})
+
+	it("makes the connection for an app that signs in with an account, then goes on to the app's own page", async () => {
+		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
+		const went: Array<string> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(open)
+			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
+			// what pressing does is said, with no key to ask for
+			yield* page.expect(Locator.text(SIGN_IN_WORDS)).toExist()
+			yield* page.expect(Locator.text("signs in with a key", { exact: false })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				Layer.mergeAll(
+					serving(layer, LIST),
+					BeginSignIn.toLayer(
+						Effect.succeed(({ id }) =>
+							Effect.sync(() => {
+								went.push(id)
+								return { error: null }
+							}),
+						),
+					),
+				),
+			),
+			Effect.runPromise,
+		)
+		// the connection is made, and the sign-in begun for it: by its id, never its address or a token
+		const made = board.connections.list()
+		assert.deepStrictEqual(
+			made.map((each) => each.server),
+			["https://signs.example/mcp"],
+		)
+		assert.deepStrictEqual(
+			went,
+			made.map((each) => each.id),
 		)
 	})
 

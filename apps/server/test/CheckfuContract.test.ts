@@ -299,6 +299,22 @@ const calls = (host: Checkfu) =>
 			),
 		],
 		removeKey: [host.removeKey("vlt_1", "vcrd_1")],
+		addOAuthCredential: [
+			host.addOAuthCredential(
+				"vlt_1",
+				{
+					server: "https://mcp.example.com/mcp",
+					by: "Ada",
+					attempt: "kira-oauth-signin_1",
+					clientId: "client_kira_1",
+					tokenEndpoint: "https://auth.example.com/token",
+					scope: null,
+					resource: "https://mcp.example.com/mcp",
+					expiresAt: "2026-12-16T00:00:00.000Z",
+				},
+				{ access: value, refresh: value },
+			),
+		],
 		addCatalogCredential: [
 			host.addCatalogCredential(
 				"vlt_1",

@@ -21,7 +21,9 @@ import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Headers from "effect/http/Headers"
+import * as HttpClient from "effect/http/HttpClient"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
@@ -76,6 +78,7 @@ import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
+import { makeConnectionSignInRoutes } from "./ConnectionSignInRoutes.ts"
 import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
 import { makeRunTending } from "./RunTending.ts"
 import * as Services from "./Services.ts"
@@ -290,6 +293,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu).calls
 				// where a member links their private conversation in the team's chat app to a bot
 				const chatAppRoutes = makeChatAppRoutes(board, checkfu)
+				// where a person signs in to an app with an account, at the app's own page, for a connection
+				const signInRoutes = makeConnectionSignInRoutes(
+					board,
+					checkfu,
+					yield* Effect.service(HttpClient.HttpClient).pipe(Effect.provide(FetchHttpClient.layer)),
+				)
 				const projectChatApp = makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
@@ -685,6 +694,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const keyed = yield* keyRoutes
 						if (Option.isSome(keyed)) {
 							return keyed.value
+						}
+						const signedIn = signInRoutes(path, request.method)
+						if (Option.isSome(signedIn)) {
+							return yield* signedIn.value
 						}
 						const chatApp = chatAppRoutes(path, request.method)
 						if (Option.isSome(chatApp)) {

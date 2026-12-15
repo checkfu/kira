@@ -9,8 +9,12 @@ import { Schema } from "effect"
 export const CatalogHow = Schema.Literals(["key", "sign_in", "open", "other"])
 export type CatalogHow = typeof CatalogHow.Type
 
-/** Whether Kira can connect an app that signs in so: a key goes to the vault, and an open one needs none. */
-export const canConnect = (how: CatalogHow): boolean => how === "key" || how === "open"
+/**
+ * Whether Kira can connect an app that signs in so: a key goes to the vault, an open one needs none, and an
+ * account is signed in at the app's own page, with the tokens going to the vault.
+ */
+export const canConnect = (how: CatalogHow): boolean =>
+	how === "key" || how === "open" || how === "sign_in"
 
 /** One way the entry says its server signs in. */
 export interface CatalogAuth {
@@ -45,11 +49,7 @@ export const HOW_WORDS: Readonly<Record<CatalogHow, string>> = {
 
 /** Why one can't be chosen here, or null when it can. */
 export const whyNot = (how: CatalogHow): string | null =>
-	how === "sign_in"
-		? "This app signs in with an account, which Kira can't start yet."
-		: how === "other"
-			? "This app needs a setup Kira can't do from here."
-			: null
+	how === "other" ? "This app needs a setup Kira can't do from here." : null
 
 /** A setting an app's address or sign-in takes: its label, what it is for, and what to start with. */
 export const CatalogSetting = Schema.Struct({

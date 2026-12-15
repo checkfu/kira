@@ -75,6 +75,24 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		},
 	],
 	["chat_app_sessions", { session: "sess_1", channel: "inc_000000000000000000000002", at: 1 }],
+	// a person's sign-in to an app, for a connection (ConnectionSignIns.ts)
+	[
+		"connection_signins",
+		{
+			id: "signin_0000000000000001",
+			connection: "conn_1",
+			person: "ada@example.com",
+			state: "waiting",
+			why: null,
+			return_to: "/bots/agent_1",
+			client_id: "client_1",
+			token_endpoint: "https://auth.example.com/token",
+			resource: null,
+			scope: null,
+			started_at: 1,
+			ended_at: null,
+		},
+	],
 	// and to a bot (BotChatChannels.ts)
 	[
 		"bot_chat_channels",
@@ -293,6 +311,8 @@ describe("a backup", () => {
 			project_chat_channels:
 				"id, project, person, type, space, path, agent, application, team, created_at, revoked_at",
 			chat_app_sessions: "session, channel, at",
+			connection_signins:
+				"id, connection, person, state, why, return_to, client_id, token_endpoint, resource, scope, started_at, ended_at",
 			// a bot's notes: their words are its person's alone, and a backup of anyone else's leaves them out
 			bot_notes: "bot, person, path, text, by, created_at, updated_at",
 			bot_note_history: "seq, bot, person, path, was, now, by, kind, at, undoes",
