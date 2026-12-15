@@ -160,6 +160,8 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 	linkError: Schema.Boolean,
 	/** `cell`: the table cell the caret goes to */
 	select: Schema.NullOr(Schema.Struct({ range: Range, nonce: Schema.Number, slash: Schema.optional(Schema.Boolean), cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })) })),
+	/** the line files were asked for on from the `/` menu: the Mount opens the picker, once per nonce */
+	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Number })),
 	/** the last edit made here: see `OwnEdit` */
 	own: Schema.NullOr(OwnEdit),
 	nonce: Schema.Number,
@@ -1068,6 +1070,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 		linkRange: null,
 		linkError: false,
 		select: null,
+		pickFiles: null,
 		own: null,
 		nonce: 0,
 		hovered: null,
@@ -1102,7 +1105,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 		// latest typing back, and the `/query` must go with it
 		const pick = (index: number, blocks: ReadonlyArray<Block> = p.blocks) => {
 			const trigger = $.model.trigger
-			const item = menuItems(p, trigger, recentList(), $)[index]
+			const item = menuItems(p, trigger, recentList(), $, p.files === true)[index]
 			if (trigger === null || item === undefined || !editable(p)) return $.evolve({ trigger: null })
 			if (item._tag === "Mention") {
 				const { detail: _, ...ref } = item.option
@@ -1127,6 +1130,17 @@ export const Editor = /* @__PURE__ */ Html.component({
 					recent: remember(item),
 				}), cleared.blocks)
 					.emit(EditorEvents.RequestedPickCommand({ id: p.id, command: item.command.id, block: trigger.block }))
+			}
+			if (item.item.type === "embed") {
+				// a file: its card comes once one is picked, and nothing does when none is
+				const cleared = deleteRange(blocks, triggerRange(trigger))
+				return edits($.evolve({
+					trigger: null,
+					select: putBack({ anchor: cleared.caret, focus: cleared.caret }),
+					pickFiles: { block: trigger.block, nonce: $.model.nonce + 1 },
+					nonce: (n) => n + 1,
+					recent: remember(item),
+				}), cleared.blocks)
 			}
 			const edit =
 				item.item.columns === undefined
@@ -1206,7 +1220,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 				return query.length > 0 ? evolved.emit(query[0]!) : evolved
 			}
 			case "PressedMenuKey": {
-				const count = menuItems(p, $.model.trigger, recentList(), $).length
+				const count = menuItems(p, $.model.trigger, recentList(), $, p.files === true).length
 				// the Mount keeps the active option in view
 				const reveal = (active: number) => $.evolve({ active })
 				if (message.key === "Escape") return $.evolve({ trigger: null })
@@ -1519,7 +1533,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 			return h.div.attrs(sx(styles.wrap)).children(BlocksView(h, { blocks: p.blocks, label: p.label, density: compactOf(p) ? "compact" : "comfortable" }))
 		}
 		const recent = [...(p.recent ?? []), ...model.recent.filter((k) => !(p.recent ?? []).includes(k))]
-		const items = menuItems(p, model.trigger, recent, h)
+		const items = menuItems(p, model.trigger, recent, h, p.files === true)
 		const menuOpen = model.live && model.trigger !== null && (items.length > 0 || model.trigger.kind !== "slash")
 		const handles = handlesOn(p)
 		const comments = (p.comments ?? []).filter((c) => c.resolved !== true)
@@ -1607,6 +1621,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 							mentions: p.mentions === true,
 							...(p.blockTypes === undefined ? {} : { blockTypes: p.blockTypes }),
 							select: model.select,
+							pickFiles: model.pickFiles,
 							own: model.own,
 							...(p.placed === undefined ? {} : { placed: p.placed }),
 							// the text being linked stays marked while focus is in the link form
