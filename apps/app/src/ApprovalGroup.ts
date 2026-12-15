@@ -1,11 +1,11 @@
-import { askedTogether, cameOf, countIn, groupOf, kindOf } from "@kira/board/ApprovalGroups"
+import { askedTogether, groupOf } from "@kira/board/ApprovalGroups"
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { ApprovalCards, askerOf } from "./ApprovalCards.ts"
+import { ApprovalCards, askerOf, cameTogether } from "./ApprovalCards.ts"
 import {
 	actorsOf,
 	AnswerApprovals,
@@ -93,25 +93,14 @@ export const ApprovalGroup = Html.component({
 				const asked = openOf($.queries.approvals, $.props.id).filter((each) =>
 					ids.includes(each.id),
 				)
-				const [first] = asked
-				if (first === undefined || $.model.answer._tag === "Sent") {
+				if (asked.length === 0 || $.model.answer._tag === "Sent") {
 					return $.model
 				}
-				const counts = new Map(asked.map((each) => [each.id, countIn(each)]))
-				const kind = kindOf(first)
 				return $.evolve({ answer: { _tag: "Sent", yes, of: asked.length } }).run(
 					AnswerApprovals.make({ ids: asked.map((each) => each.id), yes }).pipe(
 						Command.map((answers) => {
-							const came = answers.map((each) => ({
-								count: counts.get(each.id) ?? 1,
-								...(each._tag === "Settled"
-									? { state: each.state, result: each.result }
-									: { state: "not answered" as const, result: each.why }),
-							}))
-							return ApprovalGroupMessage.AnsweredAll({
-								said: cameOf(kind, came),
-								well: came.every(({ state }) => state === "used" || state === "denied"),
-							})
+							const { said, well } = cameTogether(asked, answers)
+							return ApprovalGroupMessage.AnsweredAll({ said, well })
 						}),
 					),
 				)
