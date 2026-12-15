@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { AppRoute } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 
 // Words that name an issue by its key, such as KIR-12, become links to it. Only the workspace's own
 // prefix counts, so "COVID-19" or "ISO-8601" stay text. A web address, and a link written as
@@ -15,6 +16,19 @@ const styles = stylex.create({
 		color: color.fg,
 		fontWeight: 500,
 		textDecoration: { default: "underline dotted", ":hover": "underline" },
+		// a finger gets 44px around a key. Two keys a line apart reach over each other, so what a key
+		// says is above what every key reaches: a tap on one's words is always that one's
+		position: { default: null, "@media (pointer: coarse)": "relative" },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
+	},
+	keyWords: {
+		position: { default: null, "@media (pointer: coarse)": "relative" },
+		zIndex: { default: null, "@media (pointer: coarse)": 1 },
 	},
 	// as a description's links read
 	link: {
@@ -57,7 +71,7 @@ export const withKeyLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
 						href: AppRoute.print(AppRoute.IssueByKey({ params: { key: run.text } })),
 						...sx(styles.key),
 					})
-					.children(run.text)
+					.children(h.span.attrs(sx(styles.keyWords)).children(run.text))
 			: run.text,
 	)
 

@@ -16,6 +16,7 @@ import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { touch } from "./ui/uicontext/components/Touch.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
@@ -689,7 +690,7 @@ const openView = (
 			.children(
 				h.h2.attrs({ id: "open-heading", ...sx(styles.progressTitle) }).children("Open issues"),
 				h.a
-					.attrs({ href: projectIssuesHref(projectId), ...sx(styles.progressLink) })
+					.attrs({ href: projectIssuesHref(projectId), ...sx(touch.target, styles.progressLink) })
 					.children("All issues →"),
 			),
 		loading && open.length === 0
@@ -792,14 +793,15 @@ const progressView = (
 	return h.section
 		.attrs({ "aria-labelledby": "progress-heading", ...sx(styles.progress) })
 		.children(
-			h.div
-				.attrs(sx(styles.progressHead))
-				.children(
-					h.h2.attrs({ id: "progress-heading", ...sx(styles.progressTitle) }).children("Progress"),
-					h.a
-						.attrs({ href: projectIssuesHref(project.id), ...sx(styles.progressLink) })
-						.children(`View issues →`),
-				),
+			h.div.attrs(sx(styles.progressHead)).children(
+				h.h2.attrs({ id: "progress-heading", ...sx(styles.progressTitle) }).children("Progress"),
+				h.a
+					.attrs({
+						href: projectIssuesHref(project.id),
+						...sx(touch.target, styles.progressLink),
+					})
+					.children(`View issues →`),
+			),
 			h.div
 				.attrs({
 					role: "progressbar",

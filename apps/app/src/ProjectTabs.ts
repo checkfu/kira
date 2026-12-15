@@ -21,8 +21,6 @@ const styles = stylex.create({
 		borderBlockEndColor: color.line,
 	},
 	link: { textDecoration: "none" },
-	// on a phone the pills give way first: they scroll sideways in their own box, and the buttons stay
-	scroll: { minInlineSize: 0, overflowX: "auto", scrollbarWidth: "none" },
 })
 
 /**
@@ -38,7 +36,8 @@ export const ProjectTabs = <M, R = never>(
 	end: View.Content<M, R> | null = null,
 ) =>
 	h.nav.attrs({ "aria-label": "Project", ...sx(styles.tabs) }).children(
-		h.div.attrs(sx(pillStyle.row, styles.scroll)).children(
+		// on a phone the pills give way first: they scroll sideways in their own box, and the buttons stay
+		h.div.attrs(sx(pillStyle.row, pillStyle.scroll)).children(
 			h.a
 				.attrs({
 					href: projectHref(projectId),
