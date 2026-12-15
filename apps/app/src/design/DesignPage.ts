@@ -220,8 +220,11 @@ import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle
 import { allFolded, foldToggled, KeepFolds, openedTo, readFolds } from "./Folds.ts"
 import { PageList } from "./PageList.ts"
 import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
-import { layerOfMenuRow, SidePanel } from "./SidePanel.ts"
+import { layerOfMenuRow, SIDE_TABS, SidePanel } from "./SidePanel.ts"
+import { Theme, ThemeSearchRef } from "./Theme.ts"
+import { tokenAdded, tokenCopied, tokenRenamed } from "./ThemeEdits.ts"
 import { personColor } from "../PersonColor.ts"
+import { TOKEN_NAME } from "@kira/board/Canvas"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
 import { fontSources } from "@kira/board/FontFile"
 import type { Gesture, Sizing } from "./Layers.ts"
@@ -570,6 +573,10 @@ const DesignPageMade = Html.component({
 		),
 		/** whether the side's list of versions is open */
 		versionsOpen: Schema.optional(Schema.Boolean),
+		/** what is shown beside the canvas: the pages and layers, until the theme is asked for */
+		sideTab: Schema.optional(Schema.Literals(SIDE_TABS)),
+		/** what is looked for in the theme */
+		themeQuery: Schema.optional(Schema.String),
 		/** the row ↑ or ↓ last went to in the layers list: focus is on it */
 		stepped: Schema.optional(Schema.NullOr(Schema.String)),
 		/**
@@ -846,6 +853,33 @@ const DesignPageMade = Html.component({
 							whileTyping: true,
 							message: DesignPageMessage.AskedPanels({ panels: "minimal" }),
 						})),
+						// the side's two tabs, from anywhere but the canvas, which hears them by where the
+						// keys are: Option makes other characters of 1 and 2 on a Mac
+						...(
+							[
+								["1", "design"],
+								["¡", "design"],
+								["2", "theme"],
+								["™", "theme"],
+							] as const
+						).map(([key, tab]) => ({
+							key,
+							alt: true,
+							shift: false,
+							message: DesignPageMessage.PickedSideTab({ tab }),
+						})),
+						// in place of the browser's own search, which would find the page's words
+						...($.model.sideTab === "theme"
+							? [
+									{
+										key: "f",
+										mod: true,
+										shift: false,
+										whileTyping: true,
+										message: DesignPageMessage.PressedFindTheme(),
+									},
+								]
+							: []),
 						...(textsPicked($.model, readCanvas($.queries)?.layers ?? []).length > 0
 							? ["b", "B"].map((key) => ({
 									key,
@@ -3300,6 +3334,10 @@ const DesignPageMade = Html.component({
 									// its name is typed over in the list
 									panels: "shown",
 								})
+					case "showDesign":
+						return $.evolve({ sideTab: "design" })
+					case "showTheme":
+						return $.evolve({ sideTab: "theme" })
 					case "togglePixelGrid":
 						return togglePixels("grid")
 					case "togglePixelSnap":
@@ -3466,17 +3504,32 @@ const DesignPageMade = Html.component({
 				readFile($.queries)?.archived === true
 					? $.model
 					: edit([{ _tag: "SetToken", token: name, value }]),
-			// a new color, named after those there, to be changed in place
-			AddedToken: () =>
+			// named after those of its kind, to be changed in place
+			AddedToken: ({ kind }) =>
+				readFile($.queries)?.archived === true ? $.model : edit(tokenAdded(tokensOf(canvas), kind)),
+			CopiedToken: ({ name }) =>
 				readFile($.queries)?.archived === true
 					? $.model
-					: edit([
-							{
-								_tag: "SetToken",
-								token: nextToken(tokensOf(canvas), "color"),
-								value: "#3b82f6",
-							},
-						]),
+					: edit(tokenCopied(tokensOf(canvas), name)),
+			RenamedToken: ({ from, to: written }) => {
+				// as it may be copied from a style sheet
+				const name = written.trim().replace(/^--/u, "")
+				if (name === from || canvas === undefined || readFile($.queries)?.archived === true) {
+					return $.model
+				}
+				if (!TOKEN_NAME.test(name)) {
+					return said(
+						"A token's name is small letters, digits and hyphens, starting with a letter.",
+					)
+				}
+				return tokensOf(canvas).some((each) => each.name === name)
+					? said(`There is a token named ${name} already.`)
+					: atOnce(tokenRenamed(canvas, from, name))
+			},
+			PickedSideTab: ({ tab }) => $.evolve({ sideTab: tab }),
+			SearchedTheme: ({ query }) => $.evolve({ themeQuery: query }),
+			PressedFindTheme: () =>
+				$.evolve({ panels: "shown" }).run(HtmlCommand.focus(ThemeSearchRef, () => Component.noop)),
 			UsedTextStyle: ({ style }) =>
 				selected === undefined || style === (selected.textStyle ?? "")
 					? $.model
@@ -4864,6 +4917,32 @@ const DesignPageMade = Html.component({
 									panels === "shown" &&
 										SidePanel(h, {
 											locked,
+											tab: model.sideTab ?? "design",
+											theme:
+												model.sideTab === "theme"
+													? Theme(h, {
+															locked,
+															query: model.themeQuery ?? "",
+															tokens: tokensOf(canvas),
+															textStyles: textStylesOf(canvas),
+															fonts: fontsOf(canvas),
+															to: {
+																searched: (query) => DesignPageMessage.SearchedTheme({ query }),
+																tokenSet: (name, value) =>
+																	DesignPageMessage.SetToken({ name, value }),
+																tokenAdded: (kind) => DesignPageMessage.AddedToken({ kind }),
+																tokenRenamed: (from, to) =>
+																	DesignPageMessage.RenamedToken({ from, to }),
+																tokenCopied: (name) => DesignPageMessage.CopiedToken({ name }),
+																textStyleSet: (name, value) =>
+																	DesignPageMessage.SetTextStyle({ name, value }),
+																textStyleAdded: () => DesignPageMessage.AddedTextStyle(),
+																fontsPicked: (files) =>
+																	DesignPageMessage.PickedFonts({ files: [...files] }),
+																fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),
+															},
+														})
+													: [],
 											menuArea: area,
 											pages: PageList(h, {
 												locked,
@@ -4899,6 +4978,7 @@ const DesignPageMade = Html.component({
 												props: { id: h.props.id, locked },
 											}),
 											to: {
+												tabbed: (tab) => DesignPageMessage.PickedSideTab({ tab }),
 												picked: (layer, shift) => DesignPageMessage.PickedLayer({ layer, shift }),
 												hovered: (layer) => DesignPageMessage.Hovered({ layer }),
 												renaming: (layer) => DesignPageMessage.RenamingLayer({ layer }),
@@ -5309,12 +5389,7 @@ const DesignPageMade = Html.component({
 														height: model.lie.height / model.camera.zoom,
 													},
 										to: {
-											tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
-											tokenAdded: () => DesignPageMessage.AddedToken(),
 											textStyleUsed: (style) => DesignPageMessage.UsedTextStyle({ style }),
-											textStyleSet: (name, value) =>
-												DesignPageMessage.SetTextStyle({ name, value }),
-											textStyleAdded: () => DesignPageMessage.AddedTextStyle(),
 											textStyleMade: () => DesignPageMessage.MadeTextStyle(),
 											componentToggled: () => DesignPageMessage.ToggledComponent(),
 											instanceAdded: () => DesignPageMessage.AddedInstance(),
@@ -5326,9 +5401,7 @@ const DesignPageMade = Html.component({
 													from,
 													texts: textsPicked(model, layers).map((text) => text.id),
 												}),
-											fontsPicked: (files) => DesignPageMessage.PickedFonts({ files: [...files] }),
 											fillPicked: (picked) => DesignPageMessage.PickedFill(picked),
-											fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),
 											aligned: (how) => DesignPageMessage.Aligned({ how }),
 											stroked: (width) => DesignPageMessage.Stroked({ width }),
 											moved: (frame) => DesignPageMessage.MovedInto({ frame }),
