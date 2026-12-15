@@ -273,6 +273,62 @@ describe("a connector built before the calls were declared", () => {
 		}),
 	)
 
+	// the whole loop, in the order a machine's connector says it (apps/connector Bridge.test has
+	// the machine's half, with a stand-in tool): started on its first words, where it works, what
+	// it changed, that it ended, then as it was left: what it changed and what it showed last
+	it.effect(
+		"takes a session's whole life on a machine, and keeps its work and last screen once it ended",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate, kept } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				board.code.start(
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "codex", prompt: "Fix it" },
+					person(ADA, 6),
+					"k1",
+				)
+				assert.strictEqual(
+					read((yield* send("GET", "/machine/sessions")).text).sessions[0]?.prompt,
+					"Fix it",
+				)
+				const ok = (answer: { readonly status: number }) => assert.strictEqual(answer.status, 200)
+				ok(yield* send("POST", "/machine/placed", { session: "s1", terminal: "t7" }))
+				const place = {
+					_tag: "Worktree",
+					path: "/Users/ada/.config/kira/worktrees/shop-s1",
+					branch: "kira/s1",
+					base: "0123456789abcdef0123456789abcdef01234567",
+				}
+				ok(yield* send("POST", "/machine/housed", { session: "s1", place }))
+				const first = { path: "first.txt", kind: "added", lines: { added: 1, removed: 0 } }
+				ok(
+					yield* send("POST", "/machine/worked", {
+						session: "s1",
+						work: { files: [first], more: 0 },
+					}),
+				)
+				ok(yield* send("POST", "/machine/told", { session: "s1", state: "working" }))
+				ok(yield* send("POST", "/machine/told", { session: "s1", state: "ended" }))
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "Closed", terminal: "t7" })
+				// once it ended: still in what its machine reads, so its last readings are taken
+				assert.strictEqual(
+					read((yield* send("GET", "/machine/sessions")).text).sessions[0]?.state,
+					"ended",
+				)
+				const said = { path: "said.txt", kind: "added", lines: { added: 1, removed: 0 } }
+				const left = { files: [first, said], more: 0 }
+				ok(yield* send("POST", "/machine/worked", { session: "s1", work: left }))
+				const last = "stand-in heard: and the logout one\nstand-in done\n"
+				ok(yield* send("POST", "/machine/shown", { session: "s1", text: last }))
+				assert.deepStrictEqual(board.code.work("s1"), left)
+				assert.deepStrictEqual(board.code.get("s1")?.place, place)
+				assert.deepStrictEqual([...kept], [["terminals/s1", last]])
+				assert.strictEqual(board.code.shown("s1")?.size, last.length)
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "Closed", terminal: "t7" })
+			}),
+	)
+
 	it.effect("takes where a session works, and still answers a connector that never says", () =>
 		Effect.gen(function* () {
 			const { board, gate } = setUp()

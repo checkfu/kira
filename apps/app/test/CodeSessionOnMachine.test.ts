@@ -173,6 +173,25 @@ describe("A session on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// Kira refuses to end a session on a machine ("A session on a machine ends on its machine"): a
+	// running one offers no End that would only be refused, and says where it ends
+	it("running, offers no End session: it ends from its terminal, on its machine", async () => {
+		for (const state of ["working", "idle", "waiting"] as const) {
+			const { layer } = onStudio(
+				BEA,
+				(board) => {
+					board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+					board.code.told("code_one", state, person(BEA, 4), 4)
+				},
+				true,
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
+	})
+
 	it("says why its machine could not start it, as a failed start is said on the host", async () => {
 		const { layer } = onStudio(BEA, (board) => {
 			board.code.told("code_one", "ended", person(BEA, 3), 3, "tool_missing")
