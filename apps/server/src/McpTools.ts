@@ -45,18 +45,18 @@ export const askTools = (
 	server: string,
 ): Effect.Effect<ReadonlyArray<string> | undefined> => {
 	if (publicHttps(server) === undefined) {
-		return Effect.succeed(undefined)
+		return Effect.undefined
 	}
-	const post = (body: unknown, session: string | undefined) =>
-		web
+	const post = (body: unknown, session: string | undefined) => {
+		const hello = HttpClientRequest.post(server).pipe(
+			HttpClientRequest.setHeader("accept", "application/json, text/event-stream"),
+			HttpClientRequest.bodyJsonUnsafe(body),
+		)
+		return web
 			.execute(
-				HttpClientRequest.post(server).pipe(
-					HttpClientRequest.setHeader("accept", "application/json, text/event-stream"),
-					...(session === undefined
-						? []
-						: [HttpClientRequest.setHeader("mcp-session-id", session)]),
-					HttpClientRequest.bodyJsonUnsafe(body),
-				),
+				session === undefined
+					? hello
+					: HttpClientRequest.setHeader(hello, "mcp-session-id", session),
 			)
 			.pipe(
 				Effect.flatMap((response) =>
@@ -65,11 +65,12 @@ export const askTools = (
 								text: text.length > ANSWER_MOST ? "" : text,
 								session: response.headers["mcp-session-id"],
 							}))
-						: Effect.succeed(undefined),
+						: Effect.undefined,
 				),
 				Effect.timeout("10 seconds"),
 				Effect.orElseSucceed(() => undefined),
 			)
+	}
 	return Effect.gen(function* () {
 		const hello = yield* post(
 			{
