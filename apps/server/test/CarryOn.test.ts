@@ -52,8 +52,12 @@ const said = (seq: number, text: string) => ({
 
 /** An event as the host keeps it: what it is and where it stands, whatever else it says. */
 interface Stored {
+	readonly id?: string
 	readonly seq: number
 	readonly type: string
+	readonly tool_use_id?: string
+	readonly is_error?: boolean
+	readonly content?: unknown
 }
 
 /** A host answering reads of a session's events by their types, and keeping what it is sent. */
@@ -80,8 +84,8 @@ const host = (
 				const types = new Set(
 					request.urlParams.params.flatMap(([key, value]) => (key === "types[]" ? [value] : [])),
 				)
-				if (types.has("agent.tool_use")) {
-					return answer(did)
+				if (types.has("agent.tool_use") || types.has("agent.tool_result")) {
+					return answer(did.filter((event) => types.has(event.type)))
 				}
 				if (types.has("user.message") && types.has("session.status_idle")) {
 					return answer(
@@ -176,7 +180,18 @@ describe("a turn that ended at the service's cap", () => {
 				const { layer, posts } = host(
 					[IDLE, LIMIT],
 					[said(10, "Count the files in every folder")],
-					[call(120, "ls docs | wc -l"), call(20, "ls src | wc -l")],
+					[
+						{
+							id: "r120",
+							seq: 121,
+							type: "agent.tool_result",
+							tool_use_id: "c120",
+							is_error: true,
+							content: [{ type: "text", text: "no such folder" }],
+						},
+						call(120, "ls docs | wc -l"),
+						call(20, "ls src | wc -l"),
+					],
 				)
 				yield* (yield* client(layer)).carryOn("sesn_1", 134)
 				const [{ content: blocks }] = readPost(posts[0]?.body ?? "").events
@@ -186,6 +201,7 @@ describe("a turn that ended at the service's cap", () => {
 				assert.isTrue(account.startsWith(LOST))
 				assert.include(account, "Count the files in every folder")
 				assert.isBelow(account.indexOf("ls src"), account.indexOf("ls docs"))
+				assert.include(account, "It failed, answering: no such folder")
 				assert.strictEqual(blocks[2]?.text, CARRY_ON)
 				// no feed shows the account: the message reads as its words
 				const event = codeEventOf({
@@ -204,7 +220,7 @@ describe("the turns a session lost", () => {
 	const at = (
 		seq: number,
 		type: string,
-		more: Partial<Pick<LostEvent, "text" | "stopped" | "tool">> = {},
+		more: Partial<Pick<LostEvent, "text" | "stopped" | "tool" | "failed">> = {},
 	): LostEvent => ({ seq, type, text: "", tool: null, stopped: null, ...more })
 	const ask = (seq: number, text: string) => at(seq, "user.message", { text })
 	const idle = (seq: number, stopped: string) => at(seq, "session.status_idle", { stopped })
@@ -239,6 +255,22 @@ describe("the turns a session lost", () => {
 		assert.isNull(spanOf(ask(1, "Hello"), idle(2, "requires_action")))
 		assert.isNull(spanOf(ask(1, "Hello")))
 		assert.isNull(spanOf(ask(1, "Build it"), idle(2, "retries_exhausted"), ask(3, CARRY_ON)))
+	})
+
+	// SEEN live on 2026-12-15: a bot ran seventy commands from one script, which the limit stopped.
+	it("tell the whole of the last script and how far it got before it failed", () => {
+		const script = `for (let n = 1; n <= 70; n++) { ${"// count. ".repeat(40)} await bash("echo " + n) }`
+		const answered = `Tool call limit. Calls made before the failure: ${Array.from({ length: 63 }, () => "bash (ok)").join(", ")}`
+		const account =
+			accountOf(
+				{ after: 0, until: 9, asked: [ask(1, "Seventy steps")] },
+				[at(2, "agent.tool_use", { tool: "code", text: script, failed: answered })],
+				16_384,
+			) ?? ""
+		assert.include(account, "n <= 70")
+		assert.include(account, 'await bash("echo " + n)')
+		assert.include(account, "before the failure: bash (ok) x 63")
+		assert.include(account, "64 tool calls")
 	})
 
 	it("are told in the room there is, the newest calls kept and the older counted", () => {
