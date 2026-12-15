@@ -11,11 +11,15 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, InputGroup, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { Slider } from "../ui/uicontext/components/Slider.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { leaveOnEscape } from "./LeaveField.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
+import { ORIENTATIONS } from "./Orient.ts"
+import type { Orientation } from "./Orient.ts"
+import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS } from "./InspectorIcons.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
@@ -74,7 +78,7 @@ const styles = stylex.create({
 	drawn: { color: color.muted },
 	// a phone has no room for it beside the canvas: the canvas is what is shown there
 	root: {
-		width: 248,
+		width: 280,
 		flexShrink: 0,
 		display: { default: "flex", [NARROW]: "none" },
 		flexDirection: "column",
@@ -99,8 +103,9 @@ const styles = stylex.create({
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 28 },
 	// a field beside a captioned select lines up with the select, not with its caption
 	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, alignItems: "end" },
+	// a row of small buttons, each a picture of what it does
+	icons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 },
 	quad: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 },
-	triple: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 },
 	pair: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 4 },
 	field: {
 		display: "flex",
@@ -180,6 +185,7 @@ const CAPTIONS = {
 	"Max height": "Max H",
 	// under Border a lone W reads as the layer's own width
 	"Border width": "Width",
+	"Outline width": "Width",
 } satisfies Readonly<Record<string, string>>
 
 // a length's number when it is in pixels
@@ -211,6 +217,7 @@ export const INSPECTOR_SAYS = {
 	wrap: "Whether the layers inside it move onto a new line when they run out of room.",
 	gap: "The space between the layers inside it.",
 	padding: "The space between its edge and the layers inside it.",
+	outline: "A line around the layer, outside its edge: it takes no room and moves nothing.",
 	colorTokens: "Colors named once for this file: change one and everything using it changes too.",
 	newColorToken: "Name a color to use again across this file.",
 	makeComponent: "Turn it into a part you can copy, whose copies follow its changes.",
@@ -225,6 +232,43 @@ const BORDER = SIDES.map((side) => `border-${side}`)
 const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
 	(corner) => `border-${corner}-radius`,
 )
+
+const BORDER_PROPS = BORDER.flatMap((side) => [`${side}-width`, `${side}-style`, `${side}-color`])
+const OVERFLOW = ["overflow-x", "overflow-y"]
+const FILTERS = ["filter", "backdrop-filter"]
+const FIRST_FILTER = "blur(4px)"
+const FIRST_RADIUS = "8px"
+const OUTLINE = ["outline-width", "outline-style", "outline-color", "outline-offset"]
+
+/** What "+" on a bare section gives the layer: enough to be seen, and changed from there. */
+const FIRST_BORDER = BORDER.flatMap((side) => [
+	[`${side}-width`, "1px"] as const,
+	[`${side}-style`, "solid"] as const,
+	[`${side}-color`, "#d4d4d8"] as const,
+])
+const FIRST_OUTLINE = [
+	["outline-width", "1px"],
+	["outline-style", "solid"],
+	["outline-color", "#18181b"],
+	["outline-offset", "0px"],
+] as const
+
+/** The same properties, each cleared. */
+const cleared = (props: ReadonlyArray<string>) => props.map((prop) => [prop, ""] as const)
+
+/** Whether the layer keeps a value for any of them: whether a section of them has something in it. */
+const holds = (layer: Layer, props: ReadonlyArray<string>): boolean =>
+	props.some((prop) => (layer.styles[prop] ?? "") !== "")
+
+/** How far the radius slider goes; a layer rounder than that takes it further. */
+const RADIUS_REACH = 64
+
+/** What a turn or a flip is called on its button. */
+const ORIENT_WORDS = {
+	quarter: "Rotate 90°",
+	across: "Flip left to right",
+	down: "Flip top to bottom",
+} as const satisfies Record<Orientation, string>
 
 /** Two links of a chain: a field's sides held together, or split. */
 const SidesIcon = <M>(h: Html.H<M>) =>
@@ -280,6 +324,12 @@ export interface InspectorTo<M> {
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M
 	/** the selected layer takes each property's value, in one edit; "" clears one */
 	readonly restyled: (styles: ReadonlyArray<readonly [string, string]>) => M
+	/** every picked layer takes each property's value, in one edit; "" clears one */
+	readonly dressed: (styles: ReadonlyArray<readonly [string, string]>) => M
+	/** every picked layer turns a quarter, or flips, from how it lies */
+	readonly oriented: (how: Orientation) => M
+	/** the layer is hidden, or shown again */
+	readonly hiddenToggled: (layer: string) => M
 	/** a color's swatch was pressed: its picker opens, or closes when it was open */
 	readonly picking: (prop: string | null) => M
 	/** a field over a box's sides opens a field for each side, or goes back to one for them all */
@@ -873,20 +923,60 @@ export const Inspector = <M>(
 					.children("Remove gradient"),
 		)
 	}
-	// the layer's shadows, each its offset, blur, spread and color; one not read is CSS to write
-	const shadows = () => {
+	// A section's button, at the end of its heading: "+" gives it its first value or one more, and
+	// "−" takes what is in it away. An archived design is only looked at.
+	const headButton = (label: string, icon: "plus" | "minus", message: M) =>
+		!locked &&
+		Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+			.attrs({ "aria-label": label, title: label })
+			.on("click", message)
+			.children(FrameIcon(h, icon))
+	const adds = (label: string, message: M) => headButton(label, "plus", message)
+	const removes = (label: string, message: M) => headButton(label, "minus", message)
+	// a section: its heading, what its heading offers, and its fields. With no fields it is the
+	// heading alone, so what a layer has none of takes one row
+	const group = <
+		const A extends View.Input<M, unknown>,
+		const C extends ReadonlyArray<View.Input<M, unknown>>,
+	>(
+		name: string,
+		action: A,
+		...fields: C
+	) =>
+		h.section
+			.attrs({ "aria-label": name, ...sx(styles.group) })
+			.children(
+				h.div
+					.attrs(sx(styles.headed))
+					.children(h.h3.attrs(sx(styles.heading)).children(name), action),
+				fields.some((each) => each !== false) && h.div.attrs(sx(styles.grid)).children(...fields),
+			)
+	// the layer's shadows of one kind, outside its edge or inside it, each its offset, blur, spread and
+	// color. Both kinds are one `box-shadow`, so each is written with the others kept where they are
+	const shadows = (inset: boolean) => {
 		const props = ["box-shadow"]
 		const now = shared(layer, props)
 		const read = readShadows(now)
 		if (read === undefined) {
-			return field("Shadow", props, { wide: true })
+			// one not read is CSS to write, once, under Shadow
+			return !inset && group("Shadow", false, field("Shadow", props, { wide: true }))
 		}
-		return h.div.attrs(sx(styles.field, styles.wide)).children(
-			read.length > 0 && h.span.children("Shadow"),
+		const word = inset ? "Inner shadow" : "Shadow"
+		const ofKind = read.flatMap((shadow, index) => (shadow.inset === inset ? [index] : []))
+		const add = adds(
+			`Add ${word.toLowerCase()}`,
+			to.styled(props, writeShadows([...read, { ...FIRST_SHADOW, inset }])),
+		)
+		return group(
+			word,
+			add,
 			...read.map((shadow, index) => {
+				if (shadow.inset !== inset) {
+					return false
+				}
 				const key = `box-shadow:${index}`
 				const open = options.picking === key && !locked
-				const named = `Shadow ${index + 1}`
+				const named = `${word} ${ofKind.indexOf(index) + 1}`
 				const length = (label: string, part: "x" | "y" | "blur" | "spread") =>
 					h.label.attrs(sx(styles.field)).children(
 						label,
@@ -910,7 +1000,7 @@ export const Inspector = <M>(
 					)
 				return h.div
 					.key(key)
-					.attrs(sx(styles.field))
+					.attrs(sx(styles.field, styles.wide))
 					.children(
 						h.div
 							.attrs(sx(styles.quad))
@@ -974,10 +1064,6 @@ export const Inspector = <M>(
 							}),
 					)
 			}),
-			!locked &&
-				Button(h, { size: "sm", emphasis: "ghost", style: styles.add })
-					.on("click", to.styled(props, writeShadows([...read, FIRST_SHADOW])))
-					.children("Add shadow"),
 		)
 	}
 	const unreadFill = () => {
@@ -1130,21 +1216,51 @@ export const Inspector = <M>(
 			),
 		)
 	}
-	const group = <const C extends ReadonlyArray<View.Input<M, unknown>>>(
-		name: string,
-		...fields: C
-	) =>
-		h.section
-			.attrs({ "aria-label": name, ...sx(styles.group) })
-			.children(
-				h.h3.attrs(sx(styles.heading)).children(name),
-				h.div.attrs(sx(styles.grid)).children(...fields),
-			)
-	const flex = layer.styles.display === "flex" || layer.styles.display === "inline-flex"
-	const grid = layer.styles.display === "grid" || layer.styles.display === "inline-grid"
+	const flex =
+		layer.kind === "frame" &&
+		(layer.styles.display === "flex" || layer.styles.display === "inline-flex")
+	const grid =
+		layer.kind === "frame" &&
+		(layer.styles.display === "grid" || layer.styles.display === "inline-grid")
 	const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
 	const inGrid =
 		options.parent?.styles.display === "grid" || options.parent?.styles.display === "inline-grid"
+	// how round its corners are: a slider for the four together in pixels, and the number or one for
+	// each corner under it. Words and drawings are seldom rounded, so theirs waits to be asked for
+	const radius = () => {
+		if (layer.kind !== "frame" && layer.kind !== "image" && !holds(layer, RADIUS)) {
+			return group("Radius", adds("Add radius", to.styled(RADIUS, FIRST_RADIUS)))
+		}
+		const now = shared(layer, RADIUS)
+		const round = now === "" ? 0 : Number(inPx(now))
+		return group(
+			"Radius",
+			false,
+			// a percentage, or corners that differ, are not one number of pixels
+			!Number.isNaN(round) &&
+				(now !== "" || !holds(layer, RADIUS)) &&
+				h.div.attrs(sx(styles.wide)).children(
+					Slider(h, {
+						key: `${layer.id}:radius`,
+						label: "Radius",
+						hideLabel: true,
+						showValue: false,
+						value: round,
+						max: Math.max(RADIUS_REACH, Math.ceil(round)),
+						format: (value) => `${value}px`,
+						disabled: locked,
+						onMove: (value) => to.tinted(RADIUS, `${value}px`, true),
+						onCommit: (value) => to.tinted(RADIUS, `${value}px`, false),
+					}),
+				),
+			sides("Corners", RADIUS, [
+				["Top left", "top left"],
+				["Top right", "top right"],
+				["Bottom right", "bottom right"],
+				["Bottom left", "bottom left"],
+			]),
+		)
+	}
 	// what a frame is as a part: a component to use again, an instance of one, or neither
 	const components = () => {
 		if (layer.master === null) {
@@ -1208,108 +1324,105 @@ export const Inspector = <M>(
 		.attrs({ "aria-label": "Inspector", ...sx(styles.root) })
 		.onMount(leaveOnEscape())
 		.children(
-			// layers picked together line up: those placed by offsets move
-			options.picked > 1 &&
-				!locked &&
-				group(
-					"Align",
-					h.div.attrs(sx(styles.field, styles.wide)).children(
-						h.div.attrs(sx(styles.triple)).children(
-							ALIGNMENTS.map((how) =>
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.key(how)
-									.attrs({ "aria-label": `Align ${how}` })
-									.on("click", to.aligned(how))
-									.children(`${how[0]?.toUpperCase() ?? ""}${how.slice(1)}`),
-							),
-						),
-						// three or more spread out evenly between the outermost
-						options.picked > 2 &&
-							h.div.attrs(sx(styles.pair)).children(
-								SPREADS.map((how) =>
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.key(how)
-										.attrs({ "aria-label": `Spread ${how} evenly` })
-										.on("click", to.aligned(how))
-										.children(how === "across" ? "Spread across" : "Spread down"),
-								),
-							),
-					),
-				),
+			// what the layer is, over how it looks: its name, the frame it is in, where a click goes
 			group(
 				"Layer",
-				h.label.attrs(sx(styles.field, styles.wide)).children(
-					"Name",
-					Input(h, { size: "sm", style: styles.control })
-						.key(`${layer.id}:name:${layer.name}`)
-						// a layer with no name of its own goes by its words or its kind: say which
-						.attrs({
-							value: layer.name,
-							placeholder: labelOf(layer),
-							disabled: locked ? "" : undefined,
-						})
-						.on("change", ({ value }) => to.named(value.trim())),
+				false,
+				h.label.attrs({ title: "Name", ...sx(styles.field, styles.wide) }).children(
+					InputGroup(
+						h,
+						{ quiet: true, start: "Name", style: styles.frame },
+						Input(h, { size: "sm", style: styles.control })
+							.key(`${layer.id}:name:${layer.name}`)
+							// a layer with no name of its own goes by its words or its kind: say which
+							.attrs({
+								value: layer.name,
+								"aria-label": "Name",
+								placeholder: labelOf(layer),
+								disabled: locked ? "" : undefined,
+							})
+							.on("change", ({ value }) => to.named(value.trim())),
+					),
 				),
 				layer.parent !== null &&
 					options.frames.length > 1 &&
 					h.div.attrs(sx(styles.field, styles.wide)).children(
-						// the caption beside it, the name on the control: a label around a list of
-						// frames would be named by every frame in it
-						h.span.children("Inside"),
+						InputGroup(
+							h,
+							{ quiet: true, start: "Inside", style: styles.frame },
+							Select(h, { size: "sm", style: styles.control })
+								.key(`${layer.id}:inside:${layer.parent}`)
+								.attrs({ "aria-label": "Inside", disabled: locked ? "" : undefined })
+								.on("change", ({ value }) => to.moved(value))
+								.children(
+									options.frames.map((frame) =>
+										h.option
+											.key(frame.id)
+											.attrs({
+												value: frame.id,
+												selected: frame.id === layer.parent ? "" : undefined,
+											})
+											.children(frame.name),
+									),
+								),
+						),
+					),
+				// where a click on it goes when the design is presented
+				h.div.attrs({ title: INSPECTOR_SAYS.linkTo, ...sx(styles.field, styles.wide) }).children(
+					InputGroup(
+						h,
+						{ quiet: true, start: "Link to", style: styles.frame },
 						Select(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:inside:${layer.parent}`)
-							.attrs({ "aria-label": "Inside", disabled: locked ? "" : undefined })
-							.on("change", ({ value }) => to.moved(value))
+							.key(`${layer.id}:link:${layer.link ?? ""}`)
+							.attrs({ "aria-label": "Link to", disabled: locked ? "" : undefined })
+							.on("change", ({ value }) => to.linked(value))
 							.children(
-								options.frames.map((frame) =>
+								[
+									{ id: "", name: "None" },
+									...options.targets.filter((frame) => frame.id !== layer.id),
+								].map((frame) =>
 									h.option
 										.key(frame.id)
 										.attrs({
 											value: frame.id,
-											selected: frame.id === layer.parent ? "" : undefined,
+											selected: frame.id === (layer.link ?? "") ? "" : undefined,
 										})
 										.children(frame.name),
 								),
 							),
 					),
-				// where a click on it goes when the design is presented
-				h.div.attrs({ title: INSPECTOR_SAYS.linkTo, ...sx(styles.field, styles.wide) }).children(
-					h.span.children("Link to"),
-					Select(h, { size: "sm", style: styles.control })
-						.key(`${layer.id}:link:${layer.link ?? ""}`)
-						.attrs({ "aria-label": "Link to", disabled: locked ? "" : undefined })
-						.on("change", ({ value }) => to.linked(value))
-						.children(
-							[
-								{ id: "", name: "None" },
-								...options.targets.filter((frame) => frame.id !== layer.id),
-							].map((frame) =>
-								h.option
-									.key(frame.id)
-									.attrs({
-										value: frame.id,
-										selected: frame.id === (layer.link ?? "") ? "" : undefined,
-									})
-									.children(frame.name),
-							),
-						),
 				),
 				layer.kind === "frame" && components(),
-				layer.kind === "text" &&
-					h.label.attrs(sx(styles.field, styles.wide)).children(
-						"Text",
-						Textarea(h, { style: styles.control })
-							.key(`${layer.id}:content:${layer.content}`)
-							.attrs({ rows: "3", disabled: locked ? "" : undefined })
-							// what is being typed, kept by the page: a text area shows its value, and every
-							// drawing of the page puts it back, so the value follows the typing
-							.value(options.typing?.layer === layer.id ? options.typing.words : layer.content)
-							.on("input", ({ value }) => to.typed(value))
-							.on("change", ({ value }) => to.wrote(value)),
-					),
 			),
 			group(
-				"Size",
+				"Layout",
+				false,
+				// layers picked together line up: those placed by offsets move; three or more spread out
+				// evenly between the outermost
+				options.picked > 1 &&
+					!locked &&
+					h.div
+						.attrs({ role: "group", "aria-label": "Align", ...sx(styles.wide, styles.icons) })
+						.children(
+							ALIGNMENTS.map((how) =>
+								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+									.key(how)
+									.attrs({ "aria-label": `Align ${how}`, title: `Align ${how}` })
+									.on("click", to.aligned(how))
+									.children(InspectorIcon(h, ALIGN_PATHS[how])),
+							),
+							options.picked > 2 &&
+								SPREADS.map((how) =>
+									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+										.key(how)
+										.attrs({
+											"aria-label": `Spread ${how} evenly`,
+											title: `Spread ${how} evenly`,
+										})
+										.on("click", to.aligned(how))
+										.children(InspectorIcon(h, ALIGN_PATHS[how])),
+								),
+						),
 				// a frame that stands on the page is a screen: the common ones by name
 				layer.kind === "frame" &&
 					layer.parent === null &&
@@ -1344,6 +1457,22 @@ export const Inspector = <M>(
 								),
 							),
 					),
+				placed && field("X", ["left"]),
+				placed && field("Y", ["top"]),
+				// turned about its center: 45deg, or -0.25turn
+				field("Rotation", ["rotate"]),
+				!locked &&
+					h.div
+						.attrs(sx(styles.icons))
+						.children(
+							ORIENTATIONS.map((how) =>
+								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+									.key(how)
+									.attrs({ "aria-label": ORIENT_WORDS[how], title: ORIENT_WORDS[how] })
+									.on("click", to.oriented(how))
+									.children(InspectorIcon(h, ORIENT_PATHS[how])),
+							),
+						),
 				sizing("width"),
 				sizing("height"),
 				field("Width", ["width"]),
@@ -1380,61 +1509,55 @@ export const Inspector = <M>(
 					"center",
 					"flex-end",
 				]),
-				placed && field("X", ["left"]),
-				placed && field("Y", ["top"]),
-				// turned about its center: 45deg, or -0.25turn
-				field("Rotation", ["rotate"]),
 				field("Grow", ["flex-grow"], { says: INSPECTOR_SAYS.grow }),
 				// in a grid, how many of its columns and rows the layer takes
 				inGrid && choice("Column span", "grid-column-end", ["span 2", "span 3", "span 4", "-1"]),
 				inGrid && choice("Row span", "grid-row-end", ["span 2", "span 3", "span 4"]),
-			),
-			layer.kind === "frame" &&
-				group(
-					"Layout",
+				layer.kind === "frame" &&
 					choice("Display", "display", ["flex", "block", "grid", "none"], INSPECTOR_SAYS.display),
-					flex &&
-						choice(
-							"Direction",
-							"flex-direction",
-							["row", "column", "row-reverse", "column-reverse"],
-							INSPECTOR_SAYS.direction,
-						),
-					flex &&
-						choice(
-							"Align",
-							"align-items",
-							["stretch", "flex-start", "center", "flex-end", "baseline"],
-							INSPECTOR_SAYS.align,
-						),
-					flex &&
-						choice(
-							"Justify",
-							"justify-content",
-							["flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"],
-							INSPECTOR_SAYS.justify,
-						),
-					flex && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
-					flex && choice("Wrap", "flex-wrap", ["nowrap", "wrap"], INSPECTOR_SAYS.wrap),
-					// a grid: its columns and rows as tracks, such as repeat(3, 1fr) or 200px 1fr
-					grid && tracks("Columns", "grid-template-columns"),
-					grid && tracks("Rows", "grid-template-rows"),
-					grid && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
-					grid && choice("Flow", "grid-auto-flow", ["row", "column", "row dense", "column dense"]),
-					grid &&
-						choice(
-							"Align",
-							"align-items",
-							["stretch", "start", "center", "end"],
-							INSPECTOR_SAYS.align,
-						),
-					grid &&
-						choice(
-							"Justify",
-							"justify-content",
-							["start", "center", "end", "space-between", "stretch"],
-							INSPECTOR_SAYS.justify,
-						),
+				flex &&
+					choice(
+						"Direction",
+						"flex-direction",
+						["row", "column", "row-reverse", "column-reverse"],
+						INSPECTOR_SAYS.direction,
+					),
+				flex &&
+					choice(
+						"Align",
+						"align-items",
+						["stretch", "flex-start", "center", "flex-end", "baseline"],
+						INSPECTOR_SAYS.align,
+					),
+				flex &&
+					choice(
+						"Justify",
+						"justify-content",
+						["flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"],
+						INSPECTOR_SAYS.justify,
+					),
+				flex && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
+				flex && choice("Wrap", "flex-wrap", ["nowrap", "wrap"], INSPECTOR_SAYS.wrap),
+				// a grid: its columns and rows as tracks, such as repeat(3, 1fr) or 200px 1fr
+				grid && tracks("Columns", "grid-template-columns"),
+				grid && tracks("Rows", "grid-template-rows"),
+				grid && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
+				grid && choice("Flow", "grid-auto-flow", ["row", "column", "row dense", "column dense"]),
+				grid &&
+					choice(
+						"Align",
+						"align-items",
+						["stretch", "start", "center", "end"],
+						INSPECTOR_SAYS.align,
+					),
+				grid &&
+					choice(
+						"Justify",
+						"justify-content",
+						["start", "center", "end", "space-between", "stretch"],
+						INSPECTOR_SAYS.justify,
+					),
+				layer.kind === "frame" &&
 					sides(
 						"Padding",
 						PADDING,
@@ -1446,12 +1569,53 @@ export const Inspector = <M>(
 						],
 						INSPECTOR_SAYS.padding,
 					),
-				),
+				(layer.kind === "frame" || holds(layer, OVERFLOW)) &&
+					choice("Overflow", OVERFLOW, ["visible", "hidden", "auto"]),
+			),
+			radius(),
+			group(
+				"Blending",
+				!locked &&
+					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+						.attrs({
+							"aria-label": layer.hidden ? "Show the layer" : "Hide the layer",
+							"aria-pressed": layer.hidden ? "true" : "false",
+							title: layer.hidden ? "Show the layer" : "Hide the layer",
+						})
+						.on("click", to.hiddenToggled(layer.id))
+						.children(FrameIcon(h, layer.hidden ? "eyeOff" : "eye")),
+				field("Opacity", ["opacity"], { wide: true }),
+				choice("Blend", "mix-blend-mode", [
+					"normal",
+					"multiply",
+					"screen",
+					"overlay",
+					"darken",
+					"lighten",
+					"difference",
+				]),
+			),
+			group(
+				"Fill",
+				false,
+				layer.kind !== "text" && tint("Background", ["background-color"]),
+				layer.kind === "text" && tint("Color", ["color"]),
+				layer.kind !== "text" && gradient(),
+				layer.kind === "frame" && imageFill(),
+				// a background neither the gradient nor the picture reads is written as CSS
+				layer.kind !== "text" &&
+					unreadFill() &&
+					field("Gradient or image", ["background-image"], { wide: true }),
+				layer.kind === "image" &&
+					choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
+				layer.kind === "image" && field("Position", ["object-position"]),
+			),
 			// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
 			layer.kind === "vector" &&
 				lookOf(layer.content) !== undefined &&
 				group(
 					"Drawing",
+					false,
 					look("Stroke", "stroke"),
 					h.label.attrs(sx(styles.field)).children(
 						"Stroke width",
@@ -1466,63 +1630,21 @@ export const Inspector = <M>(
 					),
 					look("Shape fill", "fill"),
 				),
-			group(
-				"Fill",
-				layer.kind !== "text" && tint("Background", ["background-color"]),
-				layer.kind === "text" && tint("Color", ["color"]),
-				layer.kind !== "text" && gradient(),
-				layer.kind === "frame" && imageFill(),
-				// a background neither the gradient nor the picture reads is written as CSS
-				layer.kind !== "text" &&
-					unreadFill() &&
-					field("Gradient or image", ["background-image"], { wide: true }),
-				layer.kind === "image" &&
-					choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
-				layer.kind === "image" && field("Position", ["object-position"]),
-				sides("Corners", RADIUS, [
-					["Top left", "top left"],
-					["Top right", "top right"],
-					["Bottom right", "bottom right"],
-					["Bottom left", "bottom left"],
-				]),
-				field("Opacity", ["opacity"]),
-			),
-			group(
-				"Border",
-				field(
-					"Border width",
-					BORDER.map((side) => `${side}-width`),
-				),
-				choice(
-					"Style",
-					BORDER.map((side) => `${side}-style`),
-					["solid", "dashed", "dotted", "none"],
-				),
-				tint(
-					"Border color",
-					BORDER.map((side) => `${side}-color`),
-				),
-			),
-			group(
-				"Effects",
-				shadows(),
-				field("Filter", ["filter"], { wide: true }),
-				// what is behind the layer, blurred or tinted through it
-				field("Backdrop", ["backdrop-filter"], { wide: true }),
-				choice("Blend", "mix-blend-mode", [
-					"normal",
-					"multiply",
-					"screen",
-					"overlay",
-					"darken",
-					"lighten",
-					"difference",
-				]),
-				choice("Overflow", ["overflow-x", "overflow-y"], ["visible", "hidden", "auto"]),
-			),
 			layer.kind === "text" &&
 				group(
-					"Type",
+					"Text",
+					false,
+					h.label.attrs(sx(styles.field, styles.wide)).children(
+						"Words",
+						Textarea(h, { style: styles.control })
+							.key(`${layer.id}:content:${layer.content}`)
+							.attrs({ rows: "3", disabled: locked ? "" : undefined })
+							// what is being typed, kept by the page: a text area shows its value, and every
+							// drawing of the page puts it back, so the value follows the typing
+							.value(options.typing?.layer === layer.id ? options.typing.words : layer.content)
+							.on("input", ({ value }) => to.typed(value))
+							.on("change", ({ value }) => to.wrote(value)),
+					),
 					// a text style sets the five below together, and every text using it follows it
 					h.label.attrs(sx(styles.field, styles.wide)).children(
 						"Text style",
@@ -1562,6 +1684,45 @@ export const Inspector = <M>(
 					// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
 					choice("Wrap", "text-wrap", ["wrap", "balance", "pretty", "nowrap"]),
 				),
+			!holds(layer, OUTLINE)
+				? group("Outline", adds("Add outline", to.dressed(FIRST_OUTLINE)))
+				: group(
+						"Outline",
+						removes("Remove outline", to.dressed(cleared(OUTLINE))),
+						field("Outline width", ["outline-width"], { says: INSPECTOR_SAYS.outline }),
+						field("Offset", ["outline-offset"], { named: "Outline offset" }),
+						tint("Outline color", ["outline-color"]),
+					),
+			!holds(layer, BORDER_PROPS)
+				? group("Border", adds("Add border", to.dressed(FIRST_BORDER)))
+				: group(
+						"Border",
+						removes("Remove border", to.dressed(cleared(BORDER_PROPS))),
+						field(
+							"Border width",
+							BORDER.map((side) => `${side}-width`),
+						),
+						choice(
+							"Style",
+							BORDER.map((side) => `${side}-style`),
+							["solid", "dashed", "dotted", "none"],
+						),
+						tint(
+							"Border color",
+							BORDER.map((side) => `${side}-color`),
+						),
+					),
+			shadows(false),
+			shadows(true),
+			!holds(layer, FILTERS)
+				? group("Filters", adds("Add filter", to.styled(["filter"], FIRST_FILTER)))
+				: group(
+						"Filters",
+						removes("Remove filters", to.dressed(cleared(FILTERS))),
+						field("Filter", ["filter"], { wide: true }),
+						// what is behind the layer, blurred or tinted through it
+						field("Backdrop", ["backdrop-filter"], { wide: true }),
+					),
 			tokens,
 		)
 }

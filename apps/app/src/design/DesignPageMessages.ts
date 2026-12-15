@@ -3,6 +3,7 @@ import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { GestureSchema } from "./Drag.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
+import { ORIENTATIONS } from "./Orient.ts"
 import { stageMessages } from "./Stage.ts"
 import { HeldFile } from "../kira/Messages.ts"
 import { NameStep } from "./FileTitle.ts"
@@ -126,6 +127,10 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Typed: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
 	Restyled: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
+	/** every picked layer takes these styles; "" clears one */
+	Dressed: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
+	/** every picked layer turns a quarter or flips: see Orient.ts */
+	Oriented: { how: Schema.Literals(ORIENTATIONS) },
 	ToggledComponent: {},
 	AddedInstance: {},
 	WentToComponent: {},

@@ -154,6 +154,7 @@ import { aligned, HELD_BY_FRAME, heldByFrame, spread } from "./Align.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
+import { oriented } from "./Orient.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import {
 	arranged,
@@ -1099,6 +1100,19 @@ const DesignPageMade = Html.component({
 		}
 		// the layers picked, put in a new frame where the first of them stood
 		/** The picked layers lined up by their edges or middles, or spread evenly. */
+		/** Every layer picked given the styles `of` says for it; "" clears one. */
+		const restyledAll = (of: (layer: Layer) => ReadonlyArray<readonly [string, string]>) =>
+			selected === undefined
+				? []
+				: [selected.id, ...alsoOf($.model)].flatMap((id) => {
+						const layer = layers.find((each) => each.id === id)
+						return (layer === undefined ? [] : of(layer)).map(([prop, value]) => ({
+							_tag: "SetStyle" as const,
+							layer: id,
+							prop,
+							value: value === "" ? null : value,
+						}))
+					})
 		const alignTo = (how: Alignment | Spread) => {
 			const box = $.model.box
 			if (selected === undefined || box === null || readFile($.queries)?.archived === true) {
@@ -2573,6 +2587,14 @@ const DesignPageMade = Html.component({
 								value: value === "" ? null : value,
 							})),
 						),
+			Dressed: ({ styles }) => {
+				const changes = restyledAll(() => styles)
+				return changes.length === 0 ? $.model : edit(changes)
+			},
+			Oriented: ({ how }) => {
+				const changes = restyledAll((layer) => oriented(layer.styles, how))
+				return changes.length === 0 ? $.model : edit(changes)
+			},
 			// a refused color, size or text's words are no longer shown: the board's are
 			// a text refused while it waited: the page leaves it, and says what was typed for it is gone
 			// an add's layers answered are read now: they are no longer on their way
@@ -3334,6 +3356,10 @@ const DesignPageMade = Html.component({
 										styled: (props, value) =>
 											DesignPageMessage.Styled({ props: [...props], value }),
 										restyled: (styles) => DesignPageMessage.Restyled({ styles: [...styles] }),
+										dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
+										oriented: (how) => DesignPageMessage.Oriented({ how }),
+										hiddenToggled: (layer) =>
+											DesignPageMessage.ToggledFlag({ layer, slot: "hidden" }),
 									},
 								}),
 					),
