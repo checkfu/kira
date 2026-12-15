@@ -1,5 +1,14 @@
 import { Command, Subscription, UiSchema } from "effect/ui"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "./Asked.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
@@ -133,6 +142,8 @@ export const ImportTracker = Html.component({
 		ticked: Schema.Array(Schema.String),
 	}),
 	message: ImportTrackerMessage,
+	// the key is never written to the browser's history; the rest of the form is there on Back
+	restore: (model) => ({ ...model, key: "", asked: askedAtRest(model.asked) }),
 	queries: {
 		imports: { query: ImportsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },

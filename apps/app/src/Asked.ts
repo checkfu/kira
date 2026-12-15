@@ -43,3 +43,10 @@ export const failureOf = (asked: AskedSaid): string | null =>
  */
 export const withoutFailure = <A extends AskedSaid>(asked: A): A | Asked =>
 	asked._tag === "Failed" ? IDLE : asked
+
+/**
+ * What history keeps of an ask (a component's `restore`): Back and a reload bring the screen back
+ * but not the request that was out, so one on its way comes back as nothing asked.
+ */
+export const askedAtRest = <A extends AskedSaid>(asked: A): A | Asked =>
+	asked._tag === "Busy" ? IDLE : asked

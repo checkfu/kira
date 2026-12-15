@@ -214,6 +214,8 @@ export const ProjectRepoAccess = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: RepoMessage,
+	// a token being typed is never written to the browser's history: Back finds the sheet shut
+	restore: false,
 	queries: { access: { query: RepoAccessOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
 	init: () => ({ open: false, token: "", saving: false, error: null }),
@@ -362,6 +364,8 @@ export const ProjectSecrets = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: SecretsMessage,
+	// a value being typed is never written to the browser's history: Back finds the sheet shut
+	restore: false,
 	queries: { secrets: { query: SecretsOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
 	init: () => ({ open: false, name: "", value: "", hosts: "", saving: false, error: null }),

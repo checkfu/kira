@@ -203,18 +203,21 @@ export const appLayer = (
 		board = seeded(),
 		held = null,
 		heard = [],
+		history,
 	}: {
 		readonly board?: Board
 		readonly held?: Held | null
 		/** where the words sent to the agents' host are put */
 		readonly heard?: Array<string>
+		/** the browser's history, when a test reads what is written to it */
+		readonly history?: ReturnType<typeof Router.memoryHistory>
 	} = {},
 ) =>
 	servicesOver(clientOver(board, held)).pipe(
 		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board, held, heard))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
-		Layer.provideMerge(Router.memory({ routes: AppRoute, url: at })),
+		Layer.provideMerge(Router.memory({ routes: AppRoute, url: at, history })),
 		// the host the play makes by itself, here to be read: where the focus is
 		Layer.provideMerge(TestHtmlHost.layer()),
 		// every entry kept, so no failure early in a mount scrolls out before it is read
