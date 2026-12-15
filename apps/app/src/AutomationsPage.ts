@@ -405,7 +405,13 @@ export const AutomationsPage = Html.component({
 						columns: [
 							// what starts it, by its mark, before its name
 							{ key: "starts", at: "start", iconOnly: true },
-							{ key: "state" },
+							// as wide as its longest words and the mark before them: it was cut to "O.."
+							{
+								key: "state",
+								width:
+									Math.min(220, Math.max(3, ...all.map((each) => standingWords(each).length)) * 7) +
+									32,
+							},
 							// as wide as its longest words and the face before them: a crowded row gave way here
 							// first, and cut "Ben via Rex" to "Ben via"
 							{
