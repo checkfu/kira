@@ -86,7 +86,7 @@ export const resumed = (graph: Graph, ran: ReadonlyArray<RanStep>): Resumed => {
 				: [],
 		),
 	)
-	const nodes: Record<string, Node> = { ...graph.nodes }
+	const nodes = new Map(Object.entries(graph.nodes))
 	const live = new Set<string>()
 	for (const { loop, bot } of loopsGoing(graph, done)) {
 		for (const each of [loop, `${loop}${ITEM}`, `${loop}${MORE}`, bot, `${loop}${BACK}`]) {
@@ -98,7 +98,7 @@ export const resumed = (graph: Graph, ran: ReadonlyArray<RanStep>): Resumed => {
 		const before = isRecord(took) ? took["gave"] : undefined
 		const answered = done.get(bot) ?? -1
 		const last = answered > at ? ran[answered] : undefined
-		const node = nodes[item]
+		const node = nodes.get(item)
 		if (
 			!isList(before) ||
 			node === undefined ||
@@ -113,7 +113,7 @@ export const resumed = (graph: Graph, ran: ReadonlyArray<RanStep>): Resumed => {
 		if (script === undefined || script.length > SCRIPT_MOST) {
 			return { why: `What ${loop} had gathered is too long to go on from.` }
 		}
-		nodes[item] = { ...node, script }
+		nodes.set(item, { ...node, script })
 	}
 	const kept = new Map<string, Json | undefined>()
 	for (const [name, at] of done) {
@@ -133,11 +133,11 @@ export const resumed = (graph: Graph, ran: ReadonlyArray<RanStep>): Resumed => {
 			script.length <= SCRIPT_MOST &&
 			(step?.output !== undefined || step?.stored_output === undefined)
 		kept.set(name, whole ? (step?.output ?? null) : undefined)
-		nodes[name] = {
+		nodes.set(name, {
 			type: "code",
 			script: whole ? script : "return null;",
 			then: { out: next, error: null },
-		}
+		})
 	}
 	for (const step of ran) {
 		const node = graph.nodes[step.node]
@@ -150,7 +150,7 @@ export const resumed = (graph: Graph, ran: ReadonlyArray<RanStep>): Resumed => {
 			return { why: `What the branches of ${step.node} had done can't be read.` }
 		}
 	}
-	const all = reachedOnly({ ...graph, nodes })
+	const all = reachedOnly({ ...graph, nodes: Object.fromEntries(nodes) })
 	const runs = Object.entries(all.nodes).flatMap(([name, node]) => (kept.has(name) ? [] : [node]))
 	for (const [name, output] of kept) {
 		if (output === undefined && reads(runs, name)) {

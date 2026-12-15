@@ -77,7 +77,7 @@ const walk = (graph: Graph, trigger: Json, fails: (said: string) => boolean = ()
 				const branches = Object.entries(recordOf(node["branches"]))
 				const place = ran.length
 				const went = branches.map(([, branch]) => path(nameIn(recordOf(branch)["start"]), outputs))
-				const well = went.every((each) => each)
+				const well = went.every(Boolean)
 				ran.splice(place, 0, {
 					node: at,
 					exit: well ? "out" : "error",
