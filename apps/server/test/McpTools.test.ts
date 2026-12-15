@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import { askTools } from "../src/McpTools.ts"
+import { askTools, listTools } from "../src/McpTools.ts"
 
 // A server that needs no key is asked for its tools by Kira, the way an MCP client asks: hello, then the
 // list. What it answers is only names, read as data; one that won't say is none.
@@ -75,6 +75,18 @@ describe("asking a server for its tools, with no key", () => {
 					)
 				}
 			}),
+	)
+
+	it.effect("says a server asked for a key apart from one that could not be reached", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(yield* listTools(serving({ refuse: true }).web, SERVER), "key")
+			// asked for names alone, it is none for both
+			assert.isUndefined(yield* askTools(serving({ refuse: true }).web, SERVER))
+			// an address that is not a public https one is not asked, and not taken for wanting a key
+			assert.isUndefined(
+				yield* listTools(serving({ pages: [["a"]] }).web, "http://docs.example.com/mcp"),
+			)
+		}),
 	)
 
 	it.effect(

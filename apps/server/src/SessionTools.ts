@@ -1,6 +1,7 @@
 import { emailOf } from "@kira/board/People"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import * as Schedule from "effect/Schedule"
 import type { Board } from "@kira/board/Board"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu } from "./Checkfu.ts"
@@ -29,7 +30,7 @@ export const NOT_LEVEL =
  * The host with its changes carried to the sessions they concern. Everything that tells a bot's
  * agent of a change (`updateBot`) and everything that sends a message (`message`) goes through it.
  */
-type Host = Pick<Checkfu, "updateBot" | "message" | "syncSession">
+type Host = Pick<Checkfu, "updateBot" | "message" | "syncSession" | "hasRoute">
 
 export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 	/** How many times an agent was changed here: a session level with an older count is behind. */
@@ -52,11 +53,26 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 			: { bot: found.bot, agent: on.agent }
 	}
 
-	/** Gives one session the agent's tools; answers whether it is level now (false: mid-turn). */
+	/** Whether this release of the host can change a session at all: where not, nothing here is asked of it. */
+	const canChange = host.hasRoute("POST", "/v1/sessions/{session_id}")
+
+	/**
+	 * Gives one session the agent's tools; answers whether it is level now (false: mid-turn, or the host
+	 * has no such session any more). One try more at the host's own failure or a lost connection.
+	 */
 	const levelUp = (session: string, agent: string) =>
 		Effect.gen(function* () {
+			if (!(yield* canChange)) {
+				return false
+			}
 			const asOf = countOf(agent)
-			const gave = yield* host.syncSession(session, agent)
+			const gave = yield* host.syncSession(session, agent).pipe(
+				Effect.retry({
+					times: 1,
+					schedule: Schedule.spaced("500 millis"),
+					while: (error) => error.status >= 500,
+				}),
+			)
 			if (gave === "synced") {
 				level.set(session, asOf)
 				return true
@@ -66,8 +82,9 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 
 	const updateBot: H["updateBot"] = (agent, bot, told) =>
 		Effect.gen(function* () {
+			// a message in the moments the host takes the change is already behind: counted before, and after
+			changed.set(agent, countOf(agent) + 1)
 			yield* host.updateBot(agent, bot, told)
-			// the agent changed: every session of the bot's person is behind until given it
 			changed.set(agent, countOf(agent) + 1)
 			const now = yield* Clock.currentTimeMillis
 			const owner = board.hosted.get(bot.kiraId)?.owner

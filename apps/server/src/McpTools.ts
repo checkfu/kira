@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -11,6 +12,9 @@ import { publicHttps } from "./ConnectionSignInRoutes.ts"
  * only (the rule the account sign-in holds to), and reads names alone. A server that wants a key, answers
  * badly or is not reachable is none: undefined, never a guess. What it says is data, shown as text.
  */
+
+/** What one call of the asking came to: the server's words, that it asks for a key, or none. */
+type Said = { readonly text: string; readonly session: string | undefined } | "key" | undefined
 
 const ANSWER_MOST = 256 * 1024
 const PAGES_MOST = 5
@@ -64,13 +68,18 @@ export const askTools = (
 	web: HttpClient.HttpClient,
 	server: string,
 ): Effect.Effect<ReadonlyArray<string> | undefined> =>
-	Effect.map(listTools(web, server), (listed) => listed?.map((tool) => tool.name))
+	Effect.map(listTools(web, server), (listed) =>
+		listed === undefined || listed === "key" ? undefined : listed.map((tool) => tool.name),
+	)
 
-/** What a server lists, with its words for each: the same asking as `askTools`, which reads the names. */
+/**
+ * What a server lists, with its words for each: the same asking as `askTools`, which reads the names.
+ * "key": the server answered that it wants a key (401, 403), which is not a server that could not be reached.
+ */
 export const listTools = (
 	web: HttpClient.HttpClient,
 	server: string,
-): Effect.Effect<ReadonlyArray<Listed> | undefined> => {
+): Effect.Effect<ReadonlyArray<Listed> | "key" | undefined> => {
 	if (publicHttps(server) === undefined) {
 		return Effect.undefined
 	}
@@ -86,16 +95,20 @@ export const listTools = (
 					: HttpClientRequest.setHeader(hello, "mcp-session-id", session),
 			)
 			.pipe(
-				Effect.flatMap((response) =>
-					response.status >= 200 && response.status < 300
-						? Effect.map(response.text, (text) => ({
-								text: text.length > ANSWER_MOST ? "" : text,
-								session: response.headers["mcp-session-id"],
-							}))
-						: Effect.undefined,
-				),
+				Effect.flatMap((response): Effect.Effect<Said, HttpClientError.HttpClientError> => {
+					if (response.status >= 200 && response.status < 300) {
+						return Effect.map(response.text, (text): Said => ({
+							text: text.length > ANSWER_MOST ? "" : text,
+							session: response.headers["mcp-session-id"],
+						}))
+					}
+					// the server asks for a key, which is not the same as one that could not be reached
+					return Effect.succeed(
+						response.status === 401 || response.status === 403 ? "key" : undefined,
+					)
+				}),
 				Effect.timeout("10 seconds"),
-				Effect.orElseSucceed(() => undefined),
+				Effect.orElseSucceed((): Said => undefined),
 			)
 	}
 	return Effect.gen(function* () {
@@ -112,6 +125,9 @@ export const listTools = (
 			},
 			undefined,
 		)
+		if (hello === "key") {
+			return "key" as const
+		}
 		if (hello === undefined || jsonOf(hello.text) === undefined) {
 			return undefined
 		}
@@ -129,6 +145,9 @@ export const listTools = (
 				},
 				session,
 			)
+			if (listed === "key") {
+				return "key" as const
+			}
 			const json = listed === undefined ? undefined : jsonOf(listed.text)
 			const read = json === undefined ? Option.none() : decodeResult(json)
 			if (Option.isNone(read) || read.value.result?.tools === undefined) {
