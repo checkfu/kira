@@ -34,6 +34,59 @@ describe("Chat's sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-274: a reply the person has not seen, in a thread they started or replied in, is counted on
+	// the Threads row (the board follows both); it clears when the thread is seen
+	it("counts, on Threads, a thread with a reply new to the person, whether they started it or only replied", async () => {
+		const SAM = "sam@example.com"
+		const { layer, board } = world((made) => {
+			const bea = person(BEA, 2)
+			made.people.invite(SAM, bea)
+			made.people.join(SAM, "Sam", person(SAM, 3))
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			// Bea starts one thread and replies in another that Sam started
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Mine" },
+				person(BEA, 4),
+				"m1",
+			)
+			made.messages.post(
+				{ id: "m2", homeType: "channel", home: "c1", body: "Sam's" },
+				person(SAM, 5),
+				"m2",
+			)
+			made.messages.post(
+				{ id: "r0", homeType: "channel", home: "c1", body: "Me too", parent: "m2" },
+				person(BEA, 6),
+				"r0",
+			)
+			made.channels.threadSeen("m2", person(BEA, 7))
+			// Sam replies in both: new to Bea in both, the one she started and the one she only replied in
+			made.messages.post(
+				{ id: "r1", homeType: "channel", home: "c1", body: "Answer", parent: "m1" },
+				person(SAM, 8),
+				"r1",
+			)
+			made.messages.post(
+				{ id: "r2", homeType: "channel", home: "c1", body: "More", parent: "m2" },
+				person(SAM, 9),
+				"r2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("2 with new replies")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// seen, the count clears
+		board.channels.threadSeen("m1", person(BEA, 20))
+		board.channels.threadSeen("m2", person(BEA, 21))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("2 with new replies")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says nothing of projects when none has talk in it", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")

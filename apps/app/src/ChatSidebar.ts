@@ -699,7 +699,14 @@ export const ChatSidebar = Html.component({
 				search,
 				sidebarLink(
 					h,
-					{ href: threadsHref(), current: h.props.onThreads, icon: "thread", label: "Threads" },
+					{
+						href: threadsHref(),
+						current: h.props.onThreads,
+						icon: "thread",
+						label: "Threads",
+						// a reply new to the person, in a thread they are in: bold, with how many threads
+						fresh: fresh > 0,
+					},
 					fresh > 0 &&
 						h.span
 							.attrs({
