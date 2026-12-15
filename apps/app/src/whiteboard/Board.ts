@@ -242,10 +242,29 @@ const styles = stylex.create({
 /** What an archived board still does by key: it is saved as a picture, and words are found on it. */
 const ANY_BOARD = [
 	{ key: "e", mod: true, shift: true, message: BoardMessage.OpenedExport() },
-	// from a text field too, its own among them: the browser's find sees none of a board's words
-	{ key: "f", mod: true, shift: false, whileTyping: true, message: BoardMessage.OpenedFind() },
+	// the browser's find sees none of a board's words
+	{ key: "f", mod: true, shift: false, message: BoardMessage.OpenedFind() },
 ]
 const ARCHIVED_KEYS = HtmlKeyboard.shortcuts(ANY_BOARD)
+
+/**
+ * Find from a text field of the board's own: its words being typed, or the find field. In a field
+ * beside the board, a comment's, the key is the browser's.
+ */
+const FIND_TYPING = HtmlKeyboard.shortcuts([
+	{
+		key: "f",
+		mod: true,
+		shift: false,
+		whileTyping: true,
+		message: BoardMessage.OpenedFind(),
+	},
+])
+
+/** Escape leaves zen mode. */
+const LEAVE_ZEN = HtmlKeyboard.shortcuts([
+	{ key: "Escape", message: BoardMessage.ToggledMode({ mode: "zen" }) },
+])
 
 /** Mod+K asks for the link of the one shape picked. */
 const LINK_KEY = HtmlKeyboard.shortcuts([
@@ -396,6 +415,15 @@ export const Board = Html.component({
 			!$.props.locked &&
 			!$.model.viewing &&
 			HtmlSubscription.onDocument("keydown", LINK_KEY, { preventDefault: true, capture: true }),
+		// in zen mode Escape first lets go of what is picked and of the tool, then leaves the mode.
+		// Heard before the canvas hears it, so one press is never both
+		$.model.zen &&
+			!$.model.menu.open &&
+			($.props.locked ||
+				$.model.viewing ||
+				($.model.canvas.selection.length === 0 &&
+					($.model.canvas.tool === "select" || $.model.toolLocked))) &&
+			HtmlSubscription.onDocument("keydown", LEAVE_ZEN, { capture: true }),
 		HtmlSubscription.onDocument(
 			"keydown",
 			(payload) => {
@@ -874,7 +902,20 @@ export const Board = Html.component({
 		// the canvas's keys (undo, Delete, the arrows) are heard with one of the bars focused too:
 		// a tool just clicked would otherwise keep them until the canvas is pressed again
 		return h.div
-			.attrs({ "data-canvas-keys": "", ...sx(styles.root) })
+			.attrs({
+				"data-canvas-keys": "",
+				// zen: the frame's rail, sidebar and header step aside (frameAlone.stylex.ts)
+				...(m.zen && { "data-frame-alone": "" }),
+				...sx(styles.root),
+			})
+			.on(
+				"keydown",
+				(payload) =>
+					payload.editable && !m.linking && !m.exporting ? FIND_TYPING(payload) : undefined,
+				{
+					preventDefault: true,
+				},
+			)
 			.onMount(MeasureWidth())
 			.children(
 				ContextMenu(h, {
