@@ -17,15 +17,16 @@ describe("how an app signs in", () => {
 		assert.strictEqual(howOf([{ kind: "manual" }]), "other")
 	})
 
-	it("can be connected from here only by a key or with none, and says why not otherwise", () => {
+	it("can be connected from here by a key, by a sign-in or with neither, and says why not otherwise", () => {
 		assert.deepStrictEqual((["key", "open", "sign_in", "other"] as const).map(canConnect), [
 			true,
 			true,
-			false,
+			true,
 			false,
 		])
 		assert.isNull(whyNot("key"))
-		assert.match(whyNot("sign_in") ?? "", /signs in with an account/u)
+		assert.isNull(whyNot("open"))
+		assert.isNull(whyNot("sign_in"))
 		assert.match(whyNot("other") ?? "", /setup Kira can't do/u)
 	})
 })
