@@ -7,13 +7,13 @@ import * as Agent from "./agent/Agent.ts"
 import { Actor } from "./domain/Actor.ts"
 import { Outcome, refusalOf } from "./domain/Outcome.ts"
 import { buttonStyle } from "./Button.ts"
-import { Avatar } from "./Glyph.ts"
 import { Kbd } from "./Kbd.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 import { emojiMatches, emojiQuery, insertEmoji } from "./Emoji.ts"
 import { KeepDraft, keptDraftLayer, ReadDraft } from "./KeptDraft.ts"
-import { insertMention, mentionMatches, mentionQuery, mentionSegments, mentionsIn } from "./Mention.ts"
+import { insertNamed, mentionMatches, mentionSegments, mentionsIn, namingAt } from "./Mention.ts"
+import { LitInSight, MENTION_LIST, NameOffered, nameKeys, nameRows, personOffered } from "./MentionMenu.ts"
 import { makeRequestNonce } from "./RequestNonce.ts"
 import { type Received, ReceiveFiles } from "./upload/Receive.ts"
 
@@ -86,7 +86,7 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	/** an image's thumbnail couldn't be drawn (a damaged or unsupported file): show its tile instead */
 	FailedPreview: { file: Schema.String },
 	PressedMentionKey: { key: Schema.String },
-	PickedMention: { actor: Schema.String },
+	PickedMention: { index: Schema.Number },
 	PickedChannel: { name: Schema.String },
 	PickedEmoji: { emoji: Schema.String },
 	PressedEditLastKey: {},
@@ -135,6 +135,8 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 	RequestedStop: {},
 	/** Up in an empty field: open the person's last message for editing */
 	RequestedEditLast: {},
+	/** with `names`: the letters after an "@" or "#" at the caret, as they are typed; null once none are */
+	Named: { query: Schema.NullOr(Schema.String) },
 	/** the text changed, by typing, a pick or a send that emptied it: keep it as the draft */
 	Drafted: { text: Schema.String },
 })
@@ -262,6 +264,8 @@ const styles = stylex.create({
 		backgroundColor: color.overlay,
 		boxShadow: elevation.modal,
 	},
+	// as tall as a few groups of names; the keys keep the lit one in sight
+	mentionList: { maxHeight: "min(320px, 40dvh)", overflowY: "auto", overscrollBehavior: "contain" },
 	mentionHead: { paddingInline: space.sm, paddingBlock: space.xs, color: color.faint, fontSize: font.xs, fontWeight: 500 },
 	option: {
 		display: "flex",
@@ -281,25 +285,11 @@ const styles = stylex.create({
 	},
 	optionActive: { backgroundColor: { default: color.selected, ":hover": color.selected } },
 	optionName: { flexGrow: 1, minWidth: 0, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	optionKind: { color: color.faint, fontSize: font.xs },
 	optionGlyph: { display: "grid", placeItems: "center", flexShrink: 0, width: 22, height: 22, color: color.muted, fontSize: 16, lineHeight: 1 },
 	broadcast: { display: "inline-flex", alignItems: "center", gap: space.sm, minWidth: 0, minBlockSize: { default: 28, "@media (pointer: coarse)": 40 },
 		color: color.muted, fontSize: font.sm, cursor: "pointer" },
 	broadcastBox: { flexShrink: 0, width: 15, height: 15, margin: 0, accentColor: color.accent, cursor: "pointer" },
 	broadcastLabel: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	mentionFoot: {
-		display: "flex",
-		alignItems: "center",
-		gap: space.md,
-		marginBlockStart: space.xs,
-		paddingInline: space.sm,
-		paddingBlock: space.xs,
-		borderTopWidth: 1,
-		borderTopStyle: "solid",
-		borderTopColor: color.line,
-		color: color.faint,
-		fontSize: font.xs,
-	},
 	hint: { display: "inline-flex", alignItems: "center", gap: space.xs },
 	row: { display: "flex", alignItems: "center", gap: space.sm, minHeight: 32, minWidth: 0 },
 	spacer: { flexGrow: 1 },
@@ -668,11 +658,29 @@ const insertCommand = (draft: string, caret: number | null | undefined, command:
 	return { text, caret: command.name.length + 2 }
 }
 
-/** The typeahead's choices at the caret, or none when it's closed or dismissed. */
-const mentionChoices = (model: ComposerModel, props: ComposerProps) => {
-	if (model.mention === null || (props.mentionables ?? []).length === 0) return []
-	const query = mentionQuery(model.draft, model.caret)
-	return query === null ? [] : mentionMatches(props.mentionables ?? [], query)
+/** The name being typed at the caret: "@" where anyone or anything can be named, "#" where things can. */
+const namingIn = (model: ComposerModel, props: ComposerProps) => {
+	const naming = namingAt(model.draft, model.caret)
+	return naming === null ||
+		(naming.mark === "#" && (props.names === undefined || (props.channels ?? []).length > 0))
+		? null
+		: naming
+}
+
+/** The typeahead's choices at the caret, or none when it's closed or dismissed: people first after an "@". */
+const mentionChoices = (model: ComposerModel, props: ComposerProps): ReadonlyArray<NameOffered> => {
+	const naming = model.mention === null ? null : namingIn(model, props)
+	if (naming === null) return []
+	const people = mentionMatches(props.mentionables ?? [], naming.query).map(personOffered)
+	// those found for other letters are not what is being typed
+	const things = props.names?.query === naming.query ? props.names.items : []
+	return naming.mark === "#" ? [...things, ...people] : [...people, ...things]
+}
+
+/** What to tell the app is being named once the model is `next`; undefined while that has not changed. */
+const newlyNamed = (model: ComposerModel, props: ComposerProps, next: ComposerModel): string | null | undefined => {
+	const query = namingIn(next, props)?.query ?? null
+	return props.names === undefined || query === (namingIn(model, props)?.query ?? null) ? undefined : query
 }
 
 /** The "#query" just before the caret, or null. */
@@ -706,7 +714,7 @@ const insertChannel = (draft: string, caret: number | null | undefined, name: st
 
 type Typeahead =
 	| { readonly kind: "command"; readonly items: ReadonlyArray<ComposerCommand> }
-	| { readonly kind: "mention"; readonly items: ReadonlyArray<Actor> }
+	| { readonly kind: "mention"; readonly items: ReadonlyArray<NameOffered> }
 	| { readonly kind: "channel"; readonly items: ReadonlyArray<ComposerChannel> }
 	| { readonly kind: "emoji"; readonly items: ReadonlyArray<{ readonly emoji: string; readonly name: string }> }
 
@@ -729,7 +737,7 @@ const pickChoice = (model: ComposerModel, choices: Typeahead, index: number) => 
 		case "command":
 			return insertCommand(model.draft, model.caret, choices.items[index]!)
 		case "mention":
-			return insertMention(model.draft, model.caret, choices.items[index]!)
+			return insertNamed(model.draft, model.caret, choices.items[index]!.text)
 		case "channel":
 			return insertChannel(model.draft, model.caret, choices.items[index]!.name)
 		case "emoji":
@@ -858,6 +866,11 @@ const ComposerShown = Html.component({
 		dropAnywhere: Schema.optional(Schema.Boolean),
 		/** who "@" offers: the channel's members and agents */
 		mentionables: Schema.optional(Schema.Array(Actor)),
+		/**
+		 * what else "@" offers, and "#" with it: issues, docs, whatever the app has. The composer says
+		 * what is typed (`Named`); the app answers with what it found for those letters
+		 */
+		names: Schema.optional(Schema.Struct({ query: Schema.NullOr(Schema.String), items: Schema.Array(NameOffered) })),
 		/** what "/" offers at the start of a message; `Sent.command` names the one used */
 		commands: Schema.optional(Schema.Array(ComposerCommand)),
 		/** what "#" offers: the channels a message can link to */
@@ -959,8 +972,11 @@ const ComposerShown = Html.component({
 		ChangedDraftKey: ($) =>
 			$.props.draftKey === undefined || $.model.draft !== "" ? $.model : $.run(restored($.props.draftKey)),
 		// typing ends dictation: the person has taken the field back
-		ChangedDraft: ($, { text, caret }) =>
-			$.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })).run(...kept($.props, text)),
+		ChangedDraft: ($, { text, caret }) => {
+			const typed = $.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })).run(...kept($.props, text))
+			const query = newlyNamed($.model, $.props, { ...$.model, draft: text, caret: caret ?? null })
+			return query === undefined ? typed : typed.emit(ComposerEvents.Named({ query }))
+		},
 		ClickedDictate: ($) => {
 			if ($.props.dictation !== true) return $.model
 			if ($.model.hearing?._tag === "On") return $.evolve({ hearing: undefined })
@@ -997,7 +1013,12 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
-		MovedCaret: ($, { caret }) => $.model.caret === caret ? $.model : $.evolve({ caret }),
+		MovedCaret: ($, { caret }) => {
+			if ($.model.caret === caret) return $.model
+			const moved = $.evolve({ caret })
+			const query = newlyNamed($.model, $.props, { ...$.model, caret })
+			return query === undefined ? moved : moved.emit(ComposerEvents.Named({ query }))
+		},
 		ChangedMode: ($, { mode }) => $.evolve({ mode }),
 		// a file picked or pasted leaves the caret in the field, as a dropped one does: the field grows
 		// with its card, and the next keys are still the message's
@@ -1051,11 +1072,13 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
 		PressedStopKey: ($) => (showsStop($.model, $.props) ? $.emit(ComposerEvents.RequestedStop()) : $.model),
-		PickedMention: ($, { actor }) => {
-			const who = ($.props.mentionables ?? []).find((a) => a.id === actor)
-			if (who === undefined) return $.model
-			const next = insertMention($.model.draft, $.model.caret, who)
+		PickedMention: ($, { index }) => {
+			const offered = mentionChoices($.model, $.props)[index]
+			if (offered === undefined) return $.model
+			const next = insertNamed($.model.draft, $.model.caret, offered.text)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
+				.emit(ComposerEvents.Drafted({ text: next.text }))
+				.run(...kept($.props, next.text))
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
@@ -1153,7 +1176,7 @@ const ComposerShown = Html.component({
 		const stop = showsStop(model, h.props)
 		const segments = mentionables.length === 0 ? [] : mentionSegments(model.draft, mentionables)
 		const hasChips = segments.some((s) => s._tag === "Mention")
-		const suggests = mentionables.length > 0 || (h.props.commands ?? []).length > 0 || (h.props.channels ?? []).length > 0 || h.props.emoji === true
+		const suggests = mentionables.length > 0 || h.props.names !== undefined || (h.props.commands ?? []).length > 0 || (h.props.channels ?? []).length > 0 || h.props.emoji === true
 		const heading = ahead === null ? "" : { command: "Commands", mention: "Mention", channel: "Channels", emoji: "Emoji" }[ahead.kind]
 		const accepts = h.props.attachments === true && !blocked
 		const hearing = model.hearing?._tag === "On"
@@ -1203,8 +1226,9 @@ const ComposerShown = Html.component({
 				model.dropping === true && h.div.key("drop").attrs({ "aria-hidden": "true", ...sx(styles.dropHint) }).children("Drop to attach"),
 				choices.length > 0 &&
 					h.div.key("mentions").attrs(sx(styles.mentions)).popover("manual", true).onMount(AnchorTo({ anchor: fieldId })).children(
-						h.div.attrs({ "aria-hidden": "true", ...sx(styles.mentionHead) }).children(heading),
-						h.div.attrs({ id: listId, role: "listbox", "aria-label": ahead?.kind === "mention" ? "People and agents" : heading }).children(
+						// names stand under their own groups
+						ahead?.kind !== "mention" && h.div.attrs({ "aria-hidden": "true", ...sx(styles.mentionHead) }).children(heading),
+						h.div.attrs({ id: listId, role: "listbox", "aria-label": ahead?.kind === "mention" ? MENTION_LIST : heading, ...sx(styles.mentionList) }).onMount(LitInSight({ active })).children(
 							...commands.map((c, i) =>
 								option(`/${c.name}`, i)
 									.on("mousedown", ComposerMessage.PickedCommand({ name: c.name }), { preventDefault: true })
@@ -1213,15 +1237,7 @@ const ComposerShown = Html.component({
 										c.description !== undefined && h.span.attrs(sx(styles.commandText)).children(c.description),
 									),
 							),
-							...mentions.map((a, i) =>
-								option(a.id, i)
-									.on("mousedown", ComposerMessage.PickedMention({ actor: a.id }), { preventDefault: true })
-									.children(
-										Avatar(h, { id: a.id, name: a.name, agent: a.kind !== "person" }, 22),
-										h.span.attrs(sx(styles.optionName)).children(a.name),
-										h.span.attrs(sx(styles.optionKind)).children(a.kind === "person" ? "" : "Agent"),
-									),
-							),
+							...nameRows(h, { id: listId, items: mentions, active, pick: (index) => ComposerMessage.PickedMention({ index }) }),
 							...channelItems.map((c, i) =>
 								option(`#${c.id}`, i)
 									.on("mousedown", ComposerMessage.PickedChannel({ name: c.name }), { preventDefault: true })
@@ -1239,11 +1255,7 @@ const ComposerShown = Html.component({
 									),
 							),
 						),
-						h.div.attrs({ "aria-hidden": "true", ...sx(styles.mentionFoot) }).children(
-							h.span.attrs(sx(styles.hint)).children(Kbd(h, ["up"], { size: "sm" }), Kbd(h, ["down"], { size: "sm" }), "to choose"),
-							h.span.attrs(sx(styles.hint)).children(Kbd(h, "enter", { size: "sm" }), "to pick"),
-							h.span.attrs(sx(styles.hint)).children(Kbd(h, "esc", { size: "sm" }), "to dismiss"),
-						),
+						nameKeys(h),
 					),
 				model.files.length > 0 &&
 					h.ul.key("files").attrs({ "aria-label": "Attached files", ...sx(styles.files) }).children(

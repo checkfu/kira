@@ -1,5 +1,5 @@
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
-import { issueSearch, mentionedIssues } from "./MentionIssues.ts"
+import { docsNamed, issuesNamed } from "./Naming.ts"
 import { LIST_ROW } from "./Density.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { REFUSALS } from "@kira/board/Refused"
@@ -70,6 +70,10 @@ import {
 	NewIssueTitle,
 	writing,
 	toDescription,
+	caretInDescription,
+	describedAs,
+	NamingAt,
+	namingIn,
 } from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteEntry, PaletteState as PaletteStateType } from "./ActionsPalette.ts"
@@ -125,6 +129,7 @@ import {
 	peopleOf,
 	Projects,
 	IssueCounts,
+	Docs,
 	Issues,
 	NOT_LOADED,
 	readFailed,
@@ -155,7 +160,11 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChangedComposer: { open: Schema.Boolean },
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
-	UpdatedDescription: { description: Schema.String },
+	UpdatedDescription: { description: Schema.String, caret: Schema.NullOr(Schema.Int) },
+	/** the caret moved in the new issue's description, or the list of what is named there did */
+	MovedNaming: { at: NamingAt },
+	/** one was taken from that list: its words are in the description, the caret after them */
+	TookName: { description: Schema.String, caret: Schema.Int },
 	EnteredNewTitle: {},
 	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
@@ -509,12 +518,15 @@ const IssuesPageShown = Html.component({
 	restore: (model) => ({ ...model, draft: draftAtRest(model.draft), fresh: [] }),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
-		// the issues an "@" typed at the end of a new issue's description matches, by key or words
+		// what an "@" or "#" in a new issue's description names
 		mentioned: {
 			query: Issues,
-			args: ({ model }) =>
-				model.draft._tag === "Writing" ? issueSearch(model.draft.description, null) : undefined,
+			args: ({ model }) => issuesNamed(namingIn(model.draft)?.query ?? null),
 			debounce: "150 millis",
+		},
+		docs: {
+			query: Docs,
+			args: ({ model }) => docsNamed(namingIn(model.draft)?.query ?? null),
 		},
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
 		issues: {
@@ -824,7 +836,13 @@ const IssuesPageShown = Html.component({
 			},
 			Discarded: () => $.evolve({ draft: discardDraft }),
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
-			UpdatedDescription: ({ description }) => draft((d) => ({ ...d, description })),
+			UpdatedDescription: ({ description, caret }) =>
+				draft((d) => describedAs(d, description, caret)),
+			MovedNaming: ({ at }) => draft((d) => ({ ...d, naming: at })),
+			TookName: ({ description, caret }) =>
+				draft((d) => describedAs(d, description, caret)).run(
+					caretInDescription(caret, () => IssuesPageMessage.Went()),
+				),
 			EnteredNewTitle: () => $.run(toDescription(() => IssuesPageMessage.Went())),
 			OpenedPicker: ({ key }) =>
 				draft((d) => ({ ...d, picker: openPicker(key) })).run(focusOpened(PickerSearch)),
@@ -1140,8 +1158,10 @@ const IssuesPageShown = Html.component({
 						{
 							opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
 							typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
-							typedDescription: (description) =>
-								IssuesPageMessage.UpdatedDescription({ description }),
+							typedDescription: (description, caret) =>
+								IssuesPageMessage.UpdatedDescription({ description, caret }),
+							naming: (at) => IssuesPageMessage.MovedNaming({ at }),
+							named: (description, caret) => IssuesPageMessage.TookName({ description, caret }),
 							enteredTitle: IssuesPageMessage.EnteredNewTitle(),
 							openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
 							closedPicker: IssuesPageMessage.ClosedPicker(),
@@ -1151,9 +1171,9 @@ const IssuesPageShown = Html.component({
 							pickedThen: (then) => IssuesPageMessage.PickedThen({ then }),
 							discarded: IssuesPageMessage.Discarded(),
 						},
+						h.queries,
 						(dialog) =>
 							dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New issue")),
-						mentionedIssues(prefixShown(h.queries.me), loadedIssues(h.queries.mentioned)),
 					),
 				],
 			},

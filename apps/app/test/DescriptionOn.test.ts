@@ -132,7 +132,7 @@ describe("a description", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* opened
-			const people = HtmlLocator.role("listbox", { name: "People" })
+			const people = HtmlLocator.role("listbox", { name: "Mention" })
 			yield* page.type(field, "Hello @Be")
 			yield* TestHost.settle
 			yield* page.expect(people).toExist()
@@ -177,6 +177,49 @@ describe("a description", () => {
 			yield* page.press("Enter")
 			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("See [KIR-2](/issue/KIR-2) ")
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
+	it("offers issues, docs and projects an @ or a # names, and takes each as its link", async () => {
+		const { layer } = world((made) => {
+			made.issues.file({ id: "i1", title: "Fix login", description: "" }, person(BEA, 2), "i1")
+			made.issues.file({ id: "i2", title: "Launch checklist" }, person(BEA, 3), "i2")
+			made.docs.create({ id: "doc_a", title: "Launch [draft] plan", text: "" }, person(BEA, 4), "d")
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 5), "p")
+		})
+		const searched = Effect.andThen(TestClock.adjust("300 millis"), TestHost.settle)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.type(field, "See #laun")
+			yield* searched
+			yield* page.expect(HtmlLocator.role("option")).toHaveCount(3)
+			yield* page.expect(HtmlLocator.role("option", { name: "KIR-2 Launch checklist" })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Launch" })).toExist()
+			// Down goes from the issue to the doc; its link leaves out the brackets of its title
+			yield* page.focus(field)
+			yield* page.press("ArrowDown")
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("See [Launch draft plan](/doc/doc_a) ")
+			// a project, pressed
+			yield* page.type(field, "Part of @laun")
+			yield* searched
+			yield* page.click(HtmlLocator.role("option", { name: "Launch" }))
+			yield* page.expect(field).toHaveValue("Part of [Launch](/project/p1) ")
+			// with nothing typed after it, the newest are offered; a heading's mark and its space are not
+			yield* page.type(field, "#")
+			yield* searched
+			yield* page.expect(HtmlLocator.role("option", { name: "KIR-1 Fix login" })).toExist()
+			yield* page.type(field, "# ")
+			yield* searched
+			yield* page.expect(HtmlLocator.role("option")).toBeAbsent()
+			// Escape puts the list away, and the words stay
+			yield* page.type(field, "#laun")
+			yield* searched
+			yield* page.focus(field)
+			yield* page.press("Escape")
+			yield* page.expect(HtmlLocator.role("option")).toBeAbsent()
+			yield* page.expect(field).toHaveValue("#laun")
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 

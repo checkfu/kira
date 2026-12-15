@@ -1,5 +1,13 @@
 import type { File } from "@kira/board/Files"
-import { issueSearch, mentionedIssues, offeredFor } from "./MentionIssues.ts"
+import {
+	docsNamed,
+	issuesNamed,
+	menuMoved,
+	NameMenu,
+	namingWith,
+	OFFERED_FIRST,
+	offeredIn,
+} from "./Naming.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
@@ -9,15 +17,15 @@ import { descriptionChange } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { uploaded, withoutUploading, withUploading } from "./PastedPictures.ts"
 import {
+	Docs,
 	EditIssue,
 	EditProject,
 	FilesOf,
 	GetMe,
 	Issues,
-	loadedIssues,
 	People,
 	peopleOf,
-	prefixShown,
+	Projects,
 	settledAs,
 } from "./Kira.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
@@ -29,7 +37,8 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
-import { peopleFor } from "./MentionPeople.ts"
+import { insertNamed } from "./ui/uicontext/components/Mention.ts"
+import { MentionMenu, namingField } from "./ui/uicontext/components/MentionMenu.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tidied, wrapped } from "./ui/uicontext/components/TextMarks.ts"
@@ -59,28 +68,6 @@ const styles = stylex.create({
 		pointerEvents: "none",
 	},
 	metChoices: { display: "flex", gap: 8 },
-	// the people an "@" offers, under the field
-	people: {
-		display: "flex",
-		flexDirection: "column",
-		marginBlockStart: 4,
-		padding: 4,
-		borderRadius: 8,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: color.overlay,
-		maxInlineSize: 320,
-	},
-	person: {
-		paddingInline: space.sm,
-		paddingBlock: space.xs,
-		borderRadius: 6,
-		fontSize: font.sm,
-		color: color.fg,
-		cursor: "pointer",
-	},
-	personActive: { backgroundColor: color.hover },
 })
 
 const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String })
@@ -128,22 +115,14 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	Attached: { request: Schema.String, files: Schema.Array(Stored) },
 	/** the pictures of a paste did not go up: their lines go */
 	Refused: { request: Schema.String },
-	/** Down or Up in the people an "@" offers: the one lit moves by this much */
+	/** Down or Up in what an "@" or "#" offers: the one lit moves by this much */
 	MovedMention: { by: Schema.Int },
-	/** Enter, Tab or a press on one of them: its name goes in where the "@" was typed */
+	/** Enter, Tab or a press on one of them: its words go in where the mark was typed */
 	PickedMention: { index: Schema.Int },
-	/** Escape: the people are put away until more is typed */
+	/** Escape: the list is put away until more is typed */
 	DismissedMention: {},
 	Noop: {},
 })
-
-/** The people an "@" offers: offered, with one lit, until put away; more typing offers them again. */
-const Menu = Schema.Union([
-	Schema.TaggedStruct("Offered", { active: Schema.Int }),
-	Schema.TaggedStruct("Dismissed", {}),
-])
-type Menu = typeof Menu.Type
-const OFFERED: Menu = { _tag: "Offered", active: 0 }
 
 /** Whether the field is open for typing, and where its caret is, for a picture to go. */
 const Field = Schema.Union([
@@ -152,6 +131,10 @@ const Field = Schema.Union([
 ])
 type Field = typeof Field.Type
 const READING: Field = { _tag: "Reading" }
+
+/** What is being named at the caret of `shown`, while the field is open and its list is not put away. */
+const namingNow = (model: { readonly field: Field; readonly menu: NameMenu }, shown: string) =>
+	model.field._tag === "Editing" ? namingWith(model.menu, shown, model.field.caret) : null
 
 /**
  * How what the reader typed stands with the board. `from` is the description kept when the
@@ -283,20 +266,28 @@ export const DescriptionOn = Html.component({
 		leaving: Schema.NullOr(Router.Attempt).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
-		menu: Menu.pipe(Schema.withDecodingDefaultKey(Effect.succeed(OFFERED))),
+		menu: NameMenu.pipe(Schema.withDecodingDefaultKey(Effect.succeed(OFFERED_FIRST))),
 	}),
 	message: DescriptionMessage,
 	queries: {
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
-		// the issues an "@" before the caret matches, by key or words, while the field is open
+		// what an "@" or "#" before the caret names, while the field is open
 		mentioned: {
 			query: Issues,
 			args: ({ props, model }) =>
-				model.field._tag === "Editing" && model.menu._tag === "Offered"
-					? issueSearch(heldOf(model.save) ?? props.text, model.field.caret)
-					: undefined,
+				issuesNamed(namingNow(model, heldOf(model.save) ?? props.text)?.query ?? null),
 			debounce: "150 millis",
+		},
+		docs: {
+			query: Docs,
+			args: ({ props, model }) =>
+				docsNamed(namingNow(model, heldOf(model.save) ?? props.text)?.query ?? null),
+		},
+		projects: {
+			query: Projects,
+			args: ({ props, model }) =>
+				namingNow(model, heldOf(model.save) ?? props.text) === null ? undefined : {},
 		},
 		files: {
 			query: FilesOf,
@@ -304,7 +295,7 @@ export const DescriptionOn = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ field: READING, save: CLEAN, leaving: null, menu: OFFERED }),
+	init: () => ({ field: READING, save: CLEAN, leaving: null, menu: OFFERED_FIRST }),
 	onPropsChange: (props, previous) =>
 		(props.starts ?? 0) !== (previous.starts ?? 0) ? DescriptionMessage.Started() : undefined,
 	subscriptions: ($) => {
@@ -370,15 +361,12 @@ export const DescriptionOn = Html.component({
 				}
 			}
 		}
-		/** The people the "@" just before the caret offers: none when no "@name" is being typed. */
-		const people = () =>
-			offeredFor(
-				peopleFor(
-					peopleOf($.queries.people),
-					heldOf($.model.save) ?? $.props.text,
-					$.model.field._tag === "Editing" ? $.model.field.caret : null,
-				),
-				mentionedIssues(prefixShown($.queries.me), loadedIssues($.queries.mentioned)),
+		/** What the "@" or "#" just before the caret offers: none when nothing is being named. */
+		const offered = () =>
+			offeredIn(
+				$.queries,
+				peopleOf($.queries.people),
+				namingNow($.model, heldOf($.model.save) ?? $.props.text),
 			)
 		/** What the reader holds now is `typed`, over the description kept when they began. */
 		const typedTo = (typed: string, caret: number | null) => {
@@ -432,28 +420,18 @@ export const DescriptionOn = Html.component({
 					}),
 				)
 			},
-			Typed: ({ text: typed, caret }) => typedTo(typed, caret).evolve({ menu: OFFERED }),
-			MovedMention: ({ by }) => {
-				const offered = people()
-				return $.model.menu._tag === "Offered" && offered.length > 0
-					? $.evolve({
-							menu: {
-								_tag: "Offered",
-								active:
-									((($.model.menu.active + by) % offered.length) + offered.length) % offered.length,
-							},
-						})
-					: $.evolve({})
-			},
+			Typed: ({ text: typed, caret }) => typedTo(typed, caret).evolve({ menu: OFFERED_FIRST }),
+			MovedMention: ({ by }) => $.evolve({ menu: (menu) => menuMoved(menu, by, offered().length) }),
 			PickedMention: ({ index }) => {
-				const taken = people()[index]
-				const now = heldOf($.model.save) ?? $.props.text
-				const caret = $.model.field._tag === "Editing" ? $.model.field.caret : null
-				if (taken === undefined) {
+				const taken = offered()[index]
+				if (taken === undefined || $.model.field._tag !== "Editing") {
 					return $.evolve({})
 				}
-				const next = taken.insert(now, caret)
-				return typedTo(next.text, next.caret).evolve({ menu: OFFERED })
+				const now = heldOf($.model.save) ?? $.props.text
+				const next = insertNamed(now, $.model.field.caret, taken.text)
+				return typedTo(next.text, next.caret)
+					.evolve({ menu: OFFERED_FIRST })
+					.run(HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), { start: next.caret }))
 			},
 			DismissedMention: () => $.evolve({ menu: { _tag: "Dismissed" } }),
 			// the caret is kept for where a picture goes, and one only goes in while editing
@@ -545,15 +523,12 @@ export const DescriptionOn = Html.component({
 		// the field is open while typed in, while its words wait on the reader (another's met
 		// them, or the board refused them), and while there is nothing to read
 		const readOnly = h.props.readOnly === true
-		// the people an "@" before the caret offers, while the field is open and they are not put away
-		const listed =
-			!readOnly && model.field._tag === "Editing" && model.menu._tag === "Offered"
-				? offeredFor(
-						peopleFor(peopleOf(h.queries.people), shown, model.field.caret),
-						mentionedIssues(prefixShown(h.queries.me), loadedIssues(h.queries.mentioned)),
-					)
-				: []
-		const lit = model.menu._tag === "Offered" ? model.menu.active : 0
+		// what an "@" or "#" before the caret offers, while the field is open and it is not put away
+		const naming = readOnly ? null : namingNow(model, shown)
+		const listed = offeredIn(h.queries, peopleOf(h.queries.people), naming)
+		const lit = model.menu._tag === "Offered" ? Math.min(model.menu.active, listed.length - 1) : 0
+		const fieldId = `description-${h.props.home.id}`
+		const listId = `${fieldId}-names`
 		const open =
 			!readOnly && (model.field._tag === "Editing" || met || save._tag === "Failed" || shown === "")
 		return h.div.attrs(sx(styles.parts)).children(
@@ -612,7 +587,9 @@ export const DescriptionOn = Html.component({
 										.key("field")
 										.ref(FieldRef)
 										.attrs({
+											id: fieldId,
 											"aria-label": "Description",
+											...namingField(listId, listed.length, lit),
 											placeholder: "Add description…",
 											...sx(record.field, styles.field, h.props.quiet === true && quiet.text),
 										})
@@ -627,9 +604,7 @@ export const DescriptionOn = Html.component({
 										.on(
 											"keydown",
 											(key) => {
-												const offer = listed
-												if (offer.length > 0) {
-													const active = model.menu._tag === "Offered" ? model.menu.active : 0
+												if (listed.length > 0) {
 													if (key.key === "ArrowDown") {
 														return DescriptionMessage.MovedMention({ by: 1 })
 													}
@@ -637,7 +612,7 @@ export const DescriptionOn = Html.component({
 														return DescriptionMessage.MovedMention({ by: -1 })
 													}
 													if ((key.key === "Enter" || key.key === "Tab") && !key.composing) {
-														return DescriptionMessage.PickedMention({ index: active })
+														return DescriptionMessage.PickedMention({ index: lit })
 													}
 													if (key.key === "Escape") {
 														return DescriptionMessage.DismissedMention()
@@ -655,26 +630,16 @@ export const DescriptionOn = Html.component({
 											{ preventDefault: true },
 										)
 										.on("blur", DescriptionMessage.Left()),
-									listed.length > 0 &&
-										h.div
-											.key("people")
-											.attrs({ role: "listbox", "aria-label": "People", ...sx(styles.people) })
-											.children(
-												listed.map((actor, at) =>
-													h.div
-														.key(actor.id)
-														.attrs({
-															role: "option",
-															"aria-selected": at === lit ? "true" : "false",
-															...sx(styles.person, at === lit && styles.personActive),
-														})
-														// the field keeps the caret: pressing a name does not take it away
-														.on("mousedown", DescriptionMessage.PickedMention({ index: at }), {
-															preventDefault: true,
-														})
-														.children(actor.label),
-												),
-											),
+									naming !== null &&
+										listed.length > 0 &&
+										MentionMenu(h, {
+											id: listId,
+											field: fieldId,
+											from: naming.from,
+											items: listed,
+											active: lit,
+											pick: (index) => DescriptionMessage.PickedMention({ index }),
+										}),
 								]
 							: h.div
 									.key("read")

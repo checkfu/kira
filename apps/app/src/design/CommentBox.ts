@@ -1,10 +1,11 @@
 import { Spot } from "@kira/board/Messages"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { keptAs } from "../Drafts.ts"
-import { BotNames, GetMe, People, PostMessage, settledAs } from "../Kira.ts"
+import { BotNames, Docs, GetMe, Issues, People, PostMessage, Projects, settledAs } from "../Kira.ts"
+import { docsNamed, issuesNamed, thingsNamed } from "../Naming.ts"
 import { mentionablesOf, storedMentions } from "../Mentions.ts"
 import { namedIn } from "../thread/MessageView.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
@@ -72,6 +73,8 @@ const CommentBoxMessage = UiSchema.TaggedEnum({
 	Sent: { text: Schema.String, request: Schema.String },
 	Posted: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	PressedEscape: {},
+	/** the letters after an "@" or "#" in the box; null once none are typed */
+	Named: { query: Schema.NullOr(Schema.String) },
 })
 
 export const CommentBoxEvents = UiSchema.TaggedEnum({
@@ -82,16 +85,27 @@ export const CommentBoxEvents = UiSchema.TaggedEnum({
 export const CommentBox = Html.component({
 	name: "CommentBox",
 	props: Schema.Struct({ home: Schema.String, spot: Spot }),
-	model: Schema.Struct({ send: Send }),
+	model: Schema.Struct({
+		send: Send,
+		/** what is being named in the box: the letters after its mark */
+		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	}),
 	message: CommentBoxMessage,
 	events: CommentBoxEvents,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
+		mentioned: {
+			query: Issues,
+			args: ({ model }) => issuesNamed(model.naming),
+			debounce: "150 millis",
+		},
+		docs: { query: Docs, args: ({ model }) => docsNamed(model.naming) },
+		projects: { query: Projects, args: ({ model }) => (model.naming === null ? undefined : {}) },
 	},
 }).make({
-	init: () => ({ send: { _tag: "Idle" as const } }),
+	init: () => ({ send: { _tag: "Idle" as const }, naming: null }),
 	// from its field too; an Escape something took first (a list of names shut) never comes here
 	subscriptions: () => [
 		pageKeys([{ key: "Escape", message: CommentBoxMessage.PressedEscape(), whileTyping: true }]),
@@ -124,6 +138,7 @@ export const CommentBox = Html.component({
 					? posted
 					: posted.emit(CommentBoxEvents.Closed())
 			},
+			Named: ({ query }) => $.evolve({ naming: query }),
 			PressedEscape: () => $.emit(CommentBoxEvents.Closed()),
 		}),
 	view: (h, model) => {
@@ -148,6 +163,7 @@ export const CommentBox = Html.component({
 						...(model.send._tag === "Pending" ? { disabledReason: "Sending…" } : {}),
 						hints: false,
 						mentionables: mentionablesOf(namedIn(h.queries)),
+						names: { query: model.naming, items: thingsNamed(h.queries, model.naming, "key") },
 					},
 					onEmit: (event) =>
 						event._tag === "Sent"
@@ -155,7 +171,9 @@ export const CommentBox = Html.component({
 									text: storedMentions(event.text, event.mentions ?? []),
 									request: event.request ?? "",
 								})
-							: undefined,
+							: event._tag === "Named"
+								? CommentBoxMessage.Named({ query: event.query })
+								: undefined,
 				}),
 			)
 	},

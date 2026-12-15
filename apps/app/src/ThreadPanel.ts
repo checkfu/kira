@@ -2,6 +2,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { keptAs } from "./Drafts.ts"
+import { docsNamed, issuesNamed, thingsNamed } from "./Naming.ts"
 
 import { HomeType, Spot } from "@kira/board/Messages"
 import { ThreadMessage } from "./thread/Messages.ts"
@@ -25,6 +26,9 @@ import {
 	BotNames,
 	CONTACTS_A_READ,
 	Contacts,
+	Docs,
+	Issues,
+	Projects,
 	EditMessage,
 	SetEmoji,
 	SetPin,
@@ -596,6 +600,10 @@ const ThreadPanelShown = Html.component({
 		sends: Schema.Int,
 		/** how many times a press in the message list gave the caret back to the box */
 		refocused: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+		/** what is being named in one of the boxes here: which box, and the letters after its mark */
+		naming: Schema.NullOr(Schema.Struct({ box: Schema.String, query: Schema.String })).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** the posted picture open in the viewer, if any */
 		viewing: viewingField,
 	}),
@@ -613,6 +621,17 @@ const ThreadPanelShown = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in
 		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
+		// what an "@" or "#" in a box here names
+		mentioned: {
+			query: Issues,
+			args: ({ model }) => issuesNamed(model.naming?.query ?? null),
+			debounce: "150 millis",
+		},
+		docs: { query: Docs, args: ({ model }) => docsNamed(model.naming?.query ?? null) },
+		projects: {
+			query: Projects,
+			args: ({ model }) => (model.naming === null ? undefined : {}),
+		},
 		// the sessions started here: a reply may also tell its person's own
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
 	},
@@ -630,6 +649,7 @@ const ThreadPanelShown = Html.component({
 		sends: 0,
 		refocused: 0,
 		viewing: CLOSED,
+		naming: null,
 	}),
 	subscriptions: ($) => {
 		const home = $.props.home
@@ -842,6 +862,7 @@ const ThreadPanelShown = Html.component({
 						})
 			},
 			// words on their way are not typed over: the answer settles what was sent
+			Named: ({ box, query }) => $.evolve({ naming: query === null ? null : { box, query } }),
 			TypedEdit: ({ body }) =>
 				$.evolve({
 					editing: (editing) =>
@@ -991,9 +1012,11 @@ const ThreadPanelShown = Html.component({
 		const composer = (where: "thread" | "top" | "reply") => {
 			const replying = where === "reply" || (where === "thread" && replyingTo !== undefined)
 			const words = boxWords(replying, h.props.to, h.props.homeType)
+			const box =
+				where === "reply" ? `reply:${h.props.home}:${replyingTo?.id}` : `thread:${h.props.home}`
+			const query = model.naming?.box === box ? model.naming.query : null
 			return Composer(h, {
-				key:
-					where === "reply" ? `reply:${h.props.home}:${replyingTo?.id}` : `thread:${h.props.home}`,
+				key: box,
 				props: {
 					// named for what it writes to, in the words it shows: a channel's own box is not a
 					// record's comments, and a direct conversation's names its people
@@ -1040,6 +1063,8 @@ const ThreadPanelShown = Html.component({
 					...(h.props.archived ? { disabledReason: archivedWords(archivedWhat(h.props)) } : {}),
 					hints: false,
 					mentionables: mentionablesOf(namedIn(h.queries)),
+					// and the issues, docs and projects "@" and "#" name
+					names: { query, items: thingsNamed(h.queries, query, "key") },
 					attachments: true,
 					// ↑ in the empty box edits what I last said here
 					editLast: true,
@@ -1065,7 +1090,9 @@ const ThreadPanelShown = Html.component({
 										ids: (event.files ?? []).map((file) => file.id),
 										added: event.added ?? [],
 									})
-								: undefined,
+								: event._tag === "Named"
+									? ThreadMessage.Named({ box, query: event.query })
+									: undefined,
 			})
 		}
 		// in a design, whose comments are many and all over it: those that say something, open or settled

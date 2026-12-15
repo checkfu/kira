@@ -172,4 +172,26 @@ describe("the @ menu in a message", () => {
 			yield* page.expect(Locator.text("Claude Code · Bea's 3")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+	it("offers issues, docs and projects too, and with #; an issue goes in as its key", async () => {
+		const { layer } = world((board) => {
+			board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			board.issues.file({ id: "i1", title: "Launch checklist" }, person(BEA, 3), "k1")
+			board.docs.create({ id: "doc_a", title: "Launch plan", text: "" }, person(BEA, 4), "k2")
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 5), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			const box = HtmlLocator.role("combobox", { name: "Message the channel" })
+			yield* page.type(box, "See @laun")
+			yield* asked
+			yield* page.expect(HtmlLocator.role("option")).toHaveCount(3)
+			yield* page.click(HtmlLocator.role("option", { name: "KIR-1 Launch checklist" }))
+			yield* page.expect(box).toHaveValue("See KIR-1 ")
+			yield* page.type(box, "See #plan")
+			yield* asked
+			yield* page.focus(box)
+			yield* page.press("Enter")
+			yield* page.expect(box).toHaveValue("See [Launch plan](/doc/doc_a) ")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
 })

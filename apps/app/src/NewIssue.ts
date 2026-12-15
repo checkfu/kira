@@ -11,10 +11,10 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
-import { peopleFor } from "./MentionPeople.ts"
-import { insertMention } from "./ui/uicontext/components/Mention.ts"
-import { insertIssue } from "./MentionIssues.ts"
-import type { MentionedIssue } from "./MentionIssues.ts"
+import { insertNamed } from "./ui/uicontext/components/Mention.ts"
+import { MentionMenu, namingField } from "./ui/uicontext/components/MentionMenu.ts"
+import { menuMoved, NameMenu, namingWith, OFFERED_FIRST, offeredIn } from "./Naming.ts"
+import type { NamingReads } from "./Naming.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Label } from "./Kira.ts"
 import { CreateLabel, failureText, SetIssueLabels } from "./Kira.ts"
@@ -55,6 +55,11 @@ const Form = {
 	then: Then.pipe(Schema.withDecodingDefaultKey(Effect.succeed("close" as const))),
 }
 
+/** The caret in a description (null at its end), and the list of what is named there. */
+export const NamingAt = Schema.Struct({ caret: Schema.NullOr(Schema.Int), menu: NameMenu })
+export type NamingAt = typeof NamingAt.Type
+const noNaming: NamingAt = { caret: null, menu: OFFERED_FIRST }
+
 export const DraftSchema = Schema.Union([
 	Schema.TaggedStruct("Closed", {}),
 	Schema.TaggedStruct("Writing", {
@@ -62,6 +67,8 @@ export const DraftSchema = Schema.Union([
 		picker: PickerState,
 		/** a label typed into its labels menu, on its way to the board; none in a draft from before */
 		making: NewLabel.pipe(Schema.withDecodingDefaultKey(Effect.succeed(noNewLabel))),
+		/** where the caret is in its description, and the list an "@" or "#" there offers */
+		naming: NamingAt.pipe(Schema.withDecodingDefaultKey(Effect.succeed(noNaming))),
 		error: Schema.NullOr(Schema.String),
 	}),
 	Schema.TaggedStruct("Saving", Form),
@@ -85,6 +92,7 @@ export const writingAgain = (draft: Saving, error: string): Writing => ({
 	_tag: "Writing",
 	picker: closedPicker,
 	making: noNewLabel,
+	naming: noNaming,
 	error,
 })
 
@@ -98,7 +106,7 @@ export const askRepeat = (id: string, title: string) =>
 
 /** What is filed from a draft: what it holds, without its open picker, label on its way or error. */
 export const savingOf = (draft: Writing): Saving => {
-	const { picker: _, making: __, error: ___, ...form } = draft
+	const { picker: _, making: __, naming: ____, error: ___, ...form } = draft
 	return { ...form, _tag: "Saving" }
 }
 
@@ -112,6 +120,23 @@ export const draftAtRest = (draft: Draft): Draft =>
 		: draft._tag === "Writing"
 			? { ...draft, making: noNewLabel }
 			: draft
+
+/** What is being named at the caret of the draft's description, while its list is not put away. */
+export const namingIn = (draft: Draft) =>
+	draft._tag === "Writing"
+		? namingWith(draft.naming.menu, draft.description, draft.naming.caret)
+		: null
+
+/** The draft with its description typed in: what an "@" or "#" at the caret names is offered. */
+export const describedAs = (
+	draft: Writing,
+	description: string,
+	caret: number | null,
+): Writing => ({
+	...draft,
+	description,
+	naming: { caret, menu: OFFERED_FIRST },
+})
 
 /** Whether a draft holds anything the person wrote or picked, beyond where it was opened from. */
 export const written = (draft: Writing | Kept): boolean =>
@@ -129,7 +154,7 @@ export const closeDraft = (draft: Draft): Draft => {
 	if (draft._tag !== "Writing") {
 		return draft
 	}
-	const { picker: _, making: __, error: ___, ...form } = draft
+	const { picker: _, making: __, naming: ____, error: ___, ...form } = draft
 	return written(draft) ? { ...form, _tag: "Kept" } : closedDraft
 }
 
@@ -138,7 +163,14 @@ export const openDraft = (draft: Draft, fresh: Writing): Draft =>
 	draft._tag === "Closed"
 		? fresh
 		: draft._tag === "Kept"
-			? { ...draft, _tag: "Writing", picker: closedPicker, making: noNewLabel, error: null }
+			? {
+					...draft,
+					_tag: "Writing",
+					picker: closedPicker,
+					making: noNewLabel,
+					naming: noNaming,
+					error: null,
+				}
 			: draft
 
 /** Whether the dialog shows: its draft is being written or saved. */
@@ -164,6 +196,7 @@ export const writing = (
 	then,
 	picker: closedPicker,
 	making: noNewLabel,
+	naming: noNaming,
 	error: null,
 })
 
@@ -258,6 +291,8 @@ export const newIssueOf = (draft: Writing) => ({
 /** The title, which has focus as the dialog opens: its owner runs `focusOpened(NewIssueTitle)`. */
 export const NewIssueTitle = Html.ref("NewIssue.title", "input")
 const DescriptionField = Html.ref("NewIssue.description", "textarea")
+const DESCRIPTION_ID = "new-issue-description"
+const NAMES_ID = "new-issue-names"
 
 /**
  * Puts the caret in the form's description: what its owner runs when Enter is pressed in the
@@ -265,6 +300,10 @@ const DescriptionField = Html.ref("NewIssue.description", "textarea")
  * and Cmd/Ctrl+Enter files from either field (the dialog's own key).
  */
 export const toDescription = <M>(done: () => M) => HtmlCommand.focus(DescriptionField, done)
+
+/** Puts the caret after the words just taken from the description's list. */
+export const caretInDescription = <M>(caret: number, done: () => M) =>
+	HtmlCommand.select(DescriptionField, done, { start: caret })
 
 /**
  * The key that files from either field, shown on the button that does the same: Enter alone goes
@@ -280,7 +319,12 @@ const FILE_KEYS = () => (isMac() ? "Meta+Enter" : "Control+Enter")
 export interface DraftMessages<M> {
 	readonly opened: (open: boolean) => M
 	readonly typedTitle: (title: string) => M
-	readonly typedDescription: (description: string) => M
+	/** typed, with the caret after it; null where it is not known */
+	readonly typedDescription: (description: string, caret: number | null) => M
+	/** the caret moved, or the list of what is named there did */
+	readonly naming: (at: NamingAt) => M
+	/** one was taken from that list. The owner keeps the words and answers with `caretInDescription`. */
+	readonly named: (description: string, caret: number) => M
 	/** Enter in the title: the description is next. The owner answers with `toDescription`. */
 	readonly enteredTitle: M
 	readonly openedPicker: (key: PickerKey) => M
@@ -421,26 +465,6 @@ const styles = stylex.create({
 		fontWeight: 500,
 		padding: 0,
 	},
-	// the people an "@" offers, under the description
-	people: {
-		display: "flex",
-		flexDirection: "column",
-		padding: 4,
-		borderRadius: 8,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: color.overlay,
-		maxInlineSize: 320,
-	},
-	person: {
-		paddingInline: space.sm,
-		paddingBlock: space.xs,
-		borderRadius: 6,
-		color: color.fg,
-		cursor: "pointer",
-	},
-	personFirst: { backgroundColor: color.hover },
 	description: {
 		borderWidth: 0,
 		borderStyle: "none",
@@ -464,29 +488,22 @@ export const NewIssueDialog = <M>(
 	/** the workspace's labels, to file it with */
 	labels: ReadonlyArray<Label>,
 	messages: DraftMessages<M>,
+	/** what an "@" or "#" in the description can name besides people */
+	reads: NamingReads,
 	/** the button that opens it; none where a key opens it (C, from anywhere) */
 	trigger?: DialogOptions<M, []>["trigger"],
-	/** the issues an "@" being typed at the end of the description matches, by key or words */
-	mentioned: ReadonlyArray<MentionedIssue> = [],
 ) => {
 	const form = draftShown(draft) ? draft : writing()
 	const saving = draft._tag === "Saving"
-	// the people and issues an "@name" at the end of the description offers, each with the words
-	// the description becomes when it is taken; Enter or Tab takes the first
-	const offered = saving
-		? []
-		: [
-				...peopleFor(people, form.description, null).map((actor) => ({
-					id: actor.id,
-					label: actor.name,
-					text: insertMention(form.description, null, actor).text,
-				})),
-				...mentioned.map((issue) => ({
-					id: issue.key,
-					label: `${issue.key} ${issue.title}${issue.archived ? " (archived)" : ""}`,
-					text: insertIssue(form.description, null, issue).text,
-				})),
-			]
+	// what an "@" or "#" in the description offers: Up and Down move, Enter or Tab takes the one lit
+	const at = draft._tag === "Writing" ? draft.naming : noNaming
+	const naming = namingIn(draft)
+	const offered = offeredIn(reads, people, naming)
+	const lit = at.menu._tag === "Offered" ? Math.min(at.menu.active, offered.length - 1) : 0
+	const take = (index: number) => {
+		const next = insertNamed(form.description, at.caret, offered[index]?.text ?? "")
+		return messages.named(next.text, next.caret)
+	}
 	return Dialog(h, {
 		key: "new-issue",
 		open: draftShown(draft),
@@ -529,13 +546,28 @@ export const NewIssueDialog = <M>(
 					name: "description",
 					placeholder: "Add description…",
 					"aria-label": "Description",
+					id: DESCRIPTION_ID,
+					...namingField(NAMES_ID, offered.length, lit),
 					...sx(styles.description),
 				})
 				.attrs({ readonly: saving ? "" : undefined })
 				.value(form.description)
-				.on("input", ({ value }) => messages.typedDescription(value))
+				.on("input", ({ value, selectionStart }) =>
+					messages.typedDescription(value, selectionStart),
+				)
+				.on("selectionchange", ({ selectionStart }) =>
+					selectionStart === at.caret
+						? undefined
+						: messages.naming({ caret: selectionStart, menu: at.menu }),
+				)
+				// left for another field: the list goes with the caret
+				.on("blur", () =>
+					offered.length > 0
+						? messages.naming({ caret: at.caret, menu: { _tag: "Dismissed" } })
+						: undefined,
+				)
 				// a picture pasted is named at the caret at once, then is the picture
-				.onMount(PastePictures().pipe(Mount.map((words) => messages.typedDescription(words))))
+				.onMount(PastePictures().pipe(Mount.map((words) => messages.typedDescription(words, null))))
 				// a name is picked with Enter or Tab while people are offered; this field's handler is
 				// the one that hears its keys, so Cmd/Ctrl+Enter that files is answered here too
 				.on(
@@ -544,28 +576,43 @@ export const NewIssueDialog = <M>(
 						if (key === "Enter" && (meta || ctrl)) {
 							return messages.submitted
 						}
-						const first = offered[0]
-						return first !== undefined && (key === "Enter" || key === "Tab") && !composing
-							? messages.typedDescription(first.text)
-							: undefined
+						if (offered.length === 0 || composing) {
+							return undefined
+						}
+						switch (key) {
+							case "ArrowDown":
+							case "ArrowUp": {
+								const by = key === "ArrowDown" ? 1 : -1
+								return messages.naming({
+									caret: at.caret,
+									menu: menuMoved(at.menu, by, offered.length),
+								})
+							}
+							case "Enter":
+							case "Tab": {
+								return take(lit)
+							}
+							// puts the list away; the dialog's own Escape is the next one
+							case "Escape": {
+								return messages.naming({ caret: at.caret, menu: { _tag: "Dismissed" } })
+							}
+							default: {
+								return undefined
+							}
+						}
 					},
 					{ preventDefault: true },
 				),
-			offered.length > 0 &&
-				h.div.attrs({ role: "listbox", "aria-label": "People", ...sx(styles.people) }).children(
-					offered.map((choice, at) =>
-						h.div
-							.key(choice.id)
-							.attrs({
-								role: "option",
-								"aria-selected": at === 0 ? "true" : "false",
-								...sx(styles.person, at === 0 && styles.personFirst),
-							})
-							// the field keeps the caret: pressing a name does not take it away
-							.on("mousedown", messages.typedDescription(choice.text), { preventDefault: true })
-							.children(choice.label),
-					),
-				),
+			naming !== null &&
+				offered.length > 0 &&
+				MentionMenu(h, {
+					id: NAMES_ID,
+					field: DESCRIPTION_ID,
+					from: naming.from,
+					items: offered,
+					active: lit,
+					pick: take,
+				}),
 			h.div.attrs(sx(styles.footer)).children(
 				h.div.attrs(sx(styles.pills)).children(
 					IssuePickers(h, {

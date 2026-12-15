@@ -29,6 +29,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 		/** from a channel's own composer: a new message, whatever thread is open beside it */
 		top: Schema.optional(Schema.Boolean),
 	},
+	/** the letters after an "@" or "#" in a box here, by the box's key; null once none are typed */
+	Named: { box: Schema.String, query: Schema.NullOr(Schema.String) },
 	/** the session a reply was also for heard it, or why not */
 	Told: { error: Schema.NullOr(Schema.String) },
 	/** the composer's files now, and the browser's `File`s for any just added */
