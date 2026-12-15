@@ -1,3 +1,4 @@
+import { blocksOf } from "@kira/board/Body"
 import { assert, describe, it } from "vitest"
 import { DOC_BLOCKS } from "../src/DocBlocks.ts"
 import {
@@ -6,7 +7,7 @@ import {
 	inlineShortcut,
 	toMarkdown,
 } from "../src/ui/uicontext/components/Blocks.ts"
-import type { BlockType } from "../src/ui/uicontext/components/Blocks.ts"
+import type { Block, BlockType } from "../src/ui/uicontext/components/Blocks.ts"
 
 // A doc's text is kept as markdown and edited as blocks. Whatever the editor may hold has to
 // come back from markdown as the same blocks, or a save would quietly change the doc.
@@ -19,13 +20,18 @@ const SAMPLE = {
 	bulleted: "- first\n  - inside\n- second",
 	numbered: "1. first\n2. second",
 	todo: "- [ ] open\n- [x] done",
+	toggle: "- more <!-- block: toggle -->",
 	quote: "> said",
 	callout: "> [!NOTE]\n> mind this",
 	code: "```ts\nconst a = 1\n```",
 	divider: "---",
 	table: "| A | B |\n| --- | --- |\n| 1 | 2 |",
+	toc: "[TOC]",
 	image: `![A screen](/api/files/file_${"a".repeat(32)})`,
 } satisfies Record<(typeof DOC_BLOCKS)[number], string>
+
+/** Blocks as a doc keeps them. */
+const kept = (blocks: ReadonlyArray<Block>) => toMarkdown(blocks, { lossless: true })
 
 const byName = (a: string, b: string) => a.localeCompare(b)
 
@@ -48,19 +54,19 @@ describe("the blocks a doc may hold", () => {
 
 	it("each comes back from markdown as the same blocks, and its markdown is stable", () => {
 		for (const type of DOC_BLOCKS) {
-			const written = toMarkdown(fromMarkdown(SAMPLE[type]))
+			const written = kept(fromMarkdown(SAMPLE[type]))
 			assert.deepStrictEqual(shape(written), shape(SAMPLE[type]), type)
-			assert.strictEqual(toMarkdown(fromMarkdown(written)), written, type)
+			assert.strictEqual(kept(fromMarkdown(written)), written, type)
 		}
 	})
 
 	it("a doc holding every allowed block survives a save and a load unchanged", () => {
 		const whole = DOC_BLOCKS.map((type) => SAMPLE[type]).join("\n\n")
-		const written = toMarkdown(fromMarkdown(whole))
+		const written = kept(fromMarkdown(whole))
 		assert.deepStrictEqual(shape(written), shape(whole))
-		assert.strictEqual(toMarkdown(fromMarkdown(written)), written)
+		assert.strictEqual(kept(fromMarkdown(written)), written)
 		// and a second save of what was loaded writes the very same text: no drift
-		assert.strictEqual(toMarkdown(fromMarkdown(toMarkdown(fromMarkdown(written)))), written)
+		assert.strictEqual(kept(fromMarkdown(kept(fromMarkdown(written)))), written)
 	})
 })
 
@@ -98,9 +104,92 @@ describe("what typing makes in a doc", () => {
 		}
 	})
 
-	it("reads > as markdown does: a quote, which comes back as one", () => {
-		assert.strictEqual(typed("> "), "quote")
-		assert.strictEqual(typed("|> "), null)
+	it("makes a toggle of > and a quote of a quotation mark", () => {
+		assert.strictEqual(typed("> "), "toggle")
+		assert.strictEqual(typed("|> "), "toggle")
+		assert.strictEqual(typed('" '), "quote")
+	})
+})
+
+describe("what markdown can't say of a block", () => {
+	const words = [{ text: "words" }]
+	const blocks = (all: ReadonlyArray<Omit<Block, "id">>) =>
+		all.map((block, index): Block => ({ id: String(index), ...block }))
+	const loaded = (all: ReadonlyArray<Block>) => {
+		let made = -1
+		return fromMarkdown(kept(all), () => String((made += 1)))
+	}
+
+	it("comes back after a save: what folds, its depth, its column and its color", () => {
+		const table = {
+			rows: [
+				[words, []],
+				[[], words],
+			],
+		}
+		const all = blocks([
+			{ type: "heading2", content: words, toggle: true },
+			{ type: "paragraph", content: words, indent: 1 },
+			{ type: "toggle", content: words, color: "blue" },
+			{ type: "toggle", content: words, indent: 2, column: 0 },
+			{ type: "heading1", content: words, indent: 1, column: 1 },
+			{ type: "quote", content: [{ text: "two\nlines" }], indent: 3 },
+			{ type: "callout", content: words, color: "red", column: 0 },
+			{ type: "callout", content: [], color: "red" },
+			{ type: "code", content: [{ text: "a\n\nb" }], language: "ts", indent: 1 },
+			{ type: "code", content: [{ text: "a" }], column: 1 },
+			{ type: "divider", content: [], column: 1 },
+			{ type: "toc", content: [], column: 2 },
+			{ type: "table", content: [], table, indent: 1 },
+			{ type: "table", content: [], table: { ...table, header: true }, column: 0 },
+			{ type: "paragraph", content: [], indent: 1, column: 1 },
+			{ type: "paragraph", content: [{ text: "two\nlines" }], column: 1 },
+			{ type: "todo", content: words, checked: true, color: "green", indent: 1 },
+		])
+		assert.deepStrictEqual(loaded(all), all)
+		// each is an item of its own on the board, of the kind it is without the note
+		for (const block of all) {
+			const item = kept([block]).trimEnd()
+			assert.deepStrictEqual(
+				blocksOf(item).map((each) => [each.kind, each.content]),
+				[[blocksOf(toMarkdown([block]))[0]?.kind ?? "paragraph", item]],
+			)
+		}
+	})
+
+	it("is left out of text for people, and which blocks are folded out of both", () => {
+		const all = blocks([{ type: "toggle", content: words, collapsed: true, column: 1 }])
+		assert.strictEqual(toMarkdown(all), "- words")
+		assert.strictEqual(kept(all), "- words <!-- block: toggle column=1 -->")
+	})
+
+	it("is never read out of words someone typed", () => {
+		const typedNote = blocks([
+			{ type: "paragraph", content: [{ text: "a <!-- block: toggle column=1 -->" }] },
+			{ type: "code", content: [{ text: "<!-- block: column=1 -->" }] },
+		])
+		assert.deepStrictEqual(loaded(typedNote), typedNote)
+	})
+
+	it("a block with no words yet, or with a line break in it, comes back as that block", () => {
+		const all = blocks([
+			{ type: "bulleted", content: [] },
+			{ type: "heading1", content: [] },
+			{ type: "todo", content: [], checked: false },
+			{ type: "numbered", content: [] },
+			{ type: "toggle", content: [] },
+			{ type: "bulleted", content: [{ text: "two\nlines" }] },
+			{ type: "todo", content: [{ text: "two\nlines" }], checked: false, color: "red" },
+			{ type: "heading3", content: [{ text: "two\nlines" }] },
+		])
+		for (const block of all) {
+			const item = kept([block]).trimEnd()
+			assert.deepStrictEqual(
+				fromMarkdown(item, () => block.id),
+				[block],
+			)
+			assert.notStrictEqual(blocksOf(item)[0]?.kind, "paragraph")
+		}
 	})
 })
 

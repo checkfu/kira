@@ -21,6 +21,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { withoutNote } from "@kira/board/Body"
 import { compared, countsOf } from "@kira/board/VersionDiff"
 
 // A doc's history, opened from its "…" menu: the edits of its text, who made each, the blocks it
@@ -544,7 +545,7 @@ export const DocHistory = Html.component({
 															styles.gone,
 													),
 												)
-												.children(words),
+												.children(withoutNote(words)),
 										),
 								),
 						),

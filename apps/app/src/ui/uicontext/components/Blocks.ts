@@ -1597,8 +1597,65 @@ const writeMarked = (pieces: ReadonlyArray<Piece>): string => {
 	return writeMarked(pieces.map((piece) => ({ ...piece, marks: piece.marks.filter((mark) => mark !== lose) })))
 }
 
-/** The document as Markdown (with task lists, strikethrough, and alerts for callouts). */
-export const toMarkdown = (blocks: ReadonlyArray<Block>): string => {
+// What a block is that Markdown has no way to say (that it folds, how deep it sits, its column, its
+// color) is written after its words as a comment, `<!-- block: toggle column=1 -->`, which a Markdown
+// reader shows as nothing. Words never read as one: a `<` typed in them is written escaped.
+const NOTE = /[ \t]*(?<!\\)<!-- block: ([a-z0-9= ]+) -->/u
+const NOTE_IN_TABLE = new RegExp(`^\\|${NOTE.source}`, "u")
+const NOTE_AT_END = new RegExp(`${NOTE.source}\\s*$`, "u")
+
+const noteOf = (block: Block): string => {
+	const says = [
+		...(block.type === "toggle" || block.toggle === true ? ["toggle"] : []),
+		// a list item's depth, and a picture's, are the spaces before it
+		...(indentOf(block) === 0 || isListLike(block.type) || block.type === "image" ? [] : [`indent=${indentOf(block)}`]),
+		...(block.column === undefined ? [] : [`column=${block.column}`]),
+		...(block.color === undefined ? [] : [`color=${block.color}`]),
+	]
+	return says.length === 0 ? "" : `<!-- block: ${says.join(" ")} -->`
+}
+
+/** A block's Markdown with its note: after its words, in a table's first cell, or on the line that opens code. */
+const withNote = (written: string, block: Block): string => {
+	const note = noteOf(block)
+	if (note === "") return written
+	if (block.type === "table") return written.replace("|", () => `| ${note}`)
+	if (block.type === "code") return written.replace("\n", () => ` ${note}\n`)
+	return written.trim() === "" ? note : `${written} ${note}`
+}
+
+const isColor = Schema.is(OptionTone)
+
+/** What a note says, as the fields of the block it is on; a word it doesn't know is nothing. */
+const notedFields = (note: string | undefined): Partial<Block> => {
+	const fields: Draft<Partial<Block>> = {}
+	for (const word of (note ?? "").split(" ")) {
+		const [name, value = ""] = word.split("=")
+		const count = /^\d{1,2}$/u.test(value) ? Number(value) : undefined
+		if (name === "toggle") fields.toggle = true
+		else if (name === "indent" && count !== undefined && count > 0) fields.indent = Math.min(MAX_INDENT, count)
+		else if (name === "column" && count !== undefined) fields.column = count
+		else if (name === "color" && isColor(value)) fields.color = value
+	}
+	return fields
+}
+
+/** A block as read, with what its note says of it. A bullet that folds is a toggle; only a heading folds otherwise. */
+const noted = (block: Block, note: string | undefined): Block => {
+	const { toggle, ...fields } = notedFields(note)
+	const read: Block = { ...block, ...fields }
+	if (toggle !== true) return read
+	if (block.type === "bulleted") return { ...read, type: "toggle" }
+	return isHeadingType(block.type) ? { ...read, toggle: true } : read
+}
+
+/**
+ * The document as Markdown (with task lists, strikethrough, and alerts for callouts). `lossless` is
+ * for text that is read back as blocks: each block says what Markdown can't, in a note after it.
+ * Left out, that is dropped: text for people and other apps. Which blocks are folded is never said:
+ * it is how a reader has the page open, not what the page says.
+ */
+export const toMarkdown = (blocks: ReadonlyArray<Block>, options: { readonly lossless?: boolean } = {}): string => {
 	const numbers = numbering(blocks)
 	const lines: Array<string> = []
 	let previous: Block | undefined
@@ -1683,6 +1740,7 @@ export const toMarkdown = (blocks: ReadonlyArray<Block>): string => {
 			default:
 				lines.push(pad === "" ? text : `${pad}${text}`)
 		}
+		if (options.lossless === true) lines.push(withNote(lines.pop() ?? "", block))
 		previous = block
 	}
 	return lines.join("")
@@ -1896,15 +1954,26 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 	const lines = source.replaceAll("\r\n", "\n").split("\n")
 	const out: Array<Block> = []
 	let paragraphLines: Array<string> = []
-	const flush = () => {
+	const flush = (note?: string) => {
 		if (paragraphLines.length > 0) {
-			out.push({ id: makeId(), type: "paragraph", content: parseInline(paragraphLines.join("\n")) })
+			out.push(noted({ id: makeId(), type: "paragraph", content: parseInline(paragraphLines.join("\n")) }, note))
 		}
 		paragraphLines = []
 	}
 	let i = 0
+	/** The words of a list item or a heading: its line, and the next for as long as one ends in a line break (`\`). */
+	const wordsFrom = (first: string): { readonly words: string; readonly note: string | undefined } => {
+		let words = first
+		while (/(?<!\\)(?:\\\\)*\\$/u.test(words) && (lines[i + 1] ?? "").trim() !== "") {
+			i += 1
+			words += `\n${lines[i]!.trim()}`
+		}
+		return { words: words.replace(NOTE_AT_END, ""), note: NOTE_AT_END.exec(words)?.[1] }
+	}
 	while (i < lines.length) {
-		const line = lines[i]!
+		const whole = lines[i]!
+		const note = NOTE_AT_END.exec(whole)?.[1]
+		const line = note === undefined ? whole : whole.replace(NOTE_AT_END, "")
 		const fence = /^\s*(`{3,}|~{3,})\s*([\w+-]*)\s*$/u.exec(line)
 		if (fence !== null) {
 			flush()
@@ -1919,7 +1988,14 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 			}
 			i += 1
 			const language = fence[2] === "" ? {} : { language: fence[2]! }
-			out.push({ id: makeId(), type: "code", content: body.length === 0 ? [] : [{ text: body.join("\n") }], ...language })
+			out.push(noted({ id: makeId(), type: "code", content: body.length === 0 ? [] : [{ text: body.join("\n") }], ...language }, note))
+			continue
+		}
+		if (line.trim() === "" && note !== undefined) {
+			// a line with no words yet, that has its place all the same
+			flush()
+			out.push(noted({ id: makeId(), type: "paragraph", content: [] }, note))
+			i += 1
 			continue
 		}
 		if (line.trim() === "") {
@@ -1930,12 +2006,13 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 		const indent = Math.min(MAX_INDENT, Math.floor((/^\s*/u.exec(line)![0].replaceAll("\t", "  ").length) / 2))
 		const trimmed = line.trim()
 		const nest = indent > 0 ? { indent } : {}
-		const heading = /^(#{1,6})\s+(.*)$/u.exec(trimmed)
+		// one with no words yet is its sign alone: the space after it doesn't outlast a save
+		const heading = /^(#{1,6})(?:\s+(.*))?$/u.exec(trimmed)
 		const picture = /^!\[([^\]]*)\]\(([^)\s]+)\)$/u.exec(trimmed)
 		const pictureSrc = picture === null ? undefined : imageSrc(picture[2]!)
-		const task = /^[-*+]\s+\[([ xX])\]\s+(.*)$/u.exec(trimmed)
-		const bullet = /^[-*+]\s+(.*)$/u.exec(trimmed)
-		const numbered = /^(\d+)[.)]\s+(.*)$/u.exec(trimmed)
+		const task = /^[-*+]\s+\[([ xX])\](?:\s+(.*))?$/u.exec(trimmed)
+		const bullet = /^(?:[-*+]\s+(.*)|-)$/u.exec(trimmed)
+		const numbered = /^(\d+)(?:[.)]\s+(.*)|\.)$/u.exec(trimmed)
 		const tableCells = (row: string) =>
 			row
 				.trim()
@@ -1948,7 +2025,8 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 			flush()
 			// a header row written empty on purpose (EMPTY_HEAD): a row of the table, with nothing in it
 			const blankHead = trimmed.includes(EMPTY_HEAD)
-			const head = tableCells(trimmed.replace(EMPTY_HEAD, ""))
+			const tableNote = NOTE_IN_TABLE.exec(trimmed)?.[1]
+			const head = tableCells(trimmed.replace(EMPTY_HEAD, "").replace(NOTE_IN_TABLE, "|"))
 			i += 2
 			const body: Array<ReadonlyArray<ReadonlyArray<Inline>>> = []
 			while (i < lines.length && lines[i]!.trim().startsWith("|")) {
@@ -1959,32 +2037,36 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 			const fit = (r: ReadonlyArray<ReadonlyArray<Inline>>) => [...r.slice(0, width), ...Array.from({ length: Math.max(0, width - r.length) }, () => [])]
 			// an empty header row is how Markdown writes a table without one
 			const named = blankHead || head.some((c) => c.length > 0)
-			out.push({ id: makeId(), type: "table", content: [], table: { rows: (named ? [head, ...body] : body.length === 0 ? [head] : body).map(fit), ...(named ? { header: true } : {}) } })
+			out.push(noted({ id: makeId(), type: "table", content: [], table: { rows: (named ? [head, ...body] : body.length === 0 ? [head] : body).map(fit), ...(named ? { header: true } : {}) } }, tableNote))
 			continue
 		}
 		if (/^\[toc\]$/iu.test(trimmed)) {
 			flush()
-			out.push({ id: makeId(), type: "toc", content: [] })
+			out.push(noted({ id: makeId(), type: "toc", content: [] }, note))
 		} else if (/^(?:-{3,}|\*{3,}|_{3,})$/u.test(trimmed)) {
 			flush()
-			out.push({ id: makeId(), type: "divider", content: [] })
+			out.push(noted({ id: makeId(), type: "divider", content: [] }, note))
 		} else if (pictureSrc !== undefined) {
 			flush()
-			out.push(makeBlock(makeId(), "image", parseInline(picture![1]!), { image: { src: pictureSrc }, indent: indent > 0 ? indent : undefined }))
+			out.push(noted(makeBlock(makeId(), "image", parseInline(picture![1]!), { image: { src: pictureSrc }, indent: indent > 0 ? indent : undefined }), note))
 		} else if (heading !== null) {
 			flush()
 			const level = Math.min(3, heading[1]!.length)
-			out.push({ id: makeId(), type: `heading${level}` as BlockType, content: parseInline(heading[2]!) })
+			const said = note === undefined ? wordsFrom(heading[2] ?? "") : { words: heading[2] ?? "", note }
+			out.push(noted({ id: makeId(), type: `heading${level}` as BlockType, content: parseInline(said.words) }, said.note))
 		} else if (task !== null) {
 			flush()
-			out.push({ id: makeId(), type: "todo", checked: task[1] !== " ", content: parseInline(task[2]!), ...nest })
+			const said = note === undefined ? wordsFrom(task[2] ?? "") : { words: task[2] ?? "", note }
+			out.push(noted({ id: makeId(), type: "todo", checked: task[1] !== " ", content: parseInline(said.words), ...nest }, said.note))
 		} else if (bullet !== null) {
 			flush()
-			out.push({ id: makeId(), type: "bulleted", content: parseInline(bullet[1]!), ...nest })
+			const said = note === undefined ? wordsFrom(bullet[1] ?? "") : { words: bullet[1] ?? "", note }
+			out.push(noted({ id: makeId(), type: "bulleted", content: parseInline(said.words), ...nest }, said.note))
 		} else if (numbered !== null) {
 			flush()
 			const start = Number(numbered[1])
-			out.push({ id: makeId(), type: "numbered", content: parseInline(numbered[2]!), ...nest, ...(start === 1 ? {} : { start }) })
+			const said = note === undefined ? wordsFrom(numbered[2] ?? "") : { words: numbered[2] ?? "", note }
+			out.push(noted({ id: makeId(), type: "numbered", content: parseInline(said.words), ...nest, ...(start === 1 ? {} : { start }) }, said.note))
 		} else if (trimmed.startsWith(">")) {
 			flush()
 			const quoted: Array<string> = []
@@ -1994,10 +2076,12 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 			}
 			const alert = /^\[!(\w+)\]\s*$/u.exec(quoted[0] ?? "")
 			const body = (alert === null ? quoted : quoted.slice(1)).join("\n")
-			out.push({ id: makeId(), type: alert === null ? "quote" : "callout", content: parseInline(body) })
+			out.push(noted({ id: makeId(), type: alert === null ? "quote" : "callout", content: parseInline(body.replace(NOTE_AT_END, "")) }, NOTE_AT_END.exec(body)?.[1]))
 			continue
 		} else {
 			paragraphLines.push(trimmed)
+			// a note is the end of its block
+			if (note !== undefined) flush(note)
 		}
 		i += 1
 	}
