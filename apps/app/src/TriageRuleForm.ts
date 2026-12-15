@@ -118,9 +118,6 @@ export const ruleOf = (
 	}
 	const { trigger } = read.definition
 	const conditions = trigger.kind === "event" ? (trigger.conditions ?? []) : []
-	if (conditions.some((condition) => Object.values(condition).includes(""))) {
-		return { missing: "Finish each condition, or take it out." }
-	}
 	return {
 		rule: { title: titleOf(conditions, sets, names), bot, conditions, sets, after: "stop" },
 	}
