@@ -1,4 +1,4 @@
-import { Command, UiSchema } from "effect/ui"
+import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { touchArea } from "../touch.stylex.ts"
@@ -39,6 +39,8 @@ export const ColorPickerProps = /* @__PURE__ */ Schema.Struct({
 	tokens: Schema.optional(Schema.Array(ColorSwatch)),
 	/** show the alpha slider and field; on by default */
 	alpha: Schema.optional(Schema.Boolean),
+	/** only the hex field and the eyedropper, under a palette of the caller's own; a `value` of "" is no color yet */
+	compact: Schema.optional(Schema.Boolean),
 })
 export type ColorPickerProps = typeof ColorPickerProps.Type
 
@@ -95,6 +97,9 @@ const PickColor = /* @__PURE__ */ Command.make("ColorPicker/PickColor", { args: 
 	),
 )
 
+/** Whether this browser has an eyedropper, so one that does nothing isn't offered. */
+const FindEyedropper = /* @__PURE__ */ Mount.make("ColorPicker.FindEyedropper", {}, () => Effect.sync(() => "EyeDropper" in globalThis))
+
 const dragOf = (part: typeof Part.Type) => (p: DragPoint) => ColorPickerMessage.DraggedPart({ part, phase: p.phase, x: p.x, y: p.y })
 const DragSquare = dragMount("ColorPicker.DragSquare", dragOf("square"))
 const DragHue = dragMount("ColorPicker.DragHue", dragOf("hue"))
@@ -146,6 +151,7 @@ const fromField = (value: string, field: string, text: string): string | null =>
 
 const styles = stylex.create({
 	root: { display: "grid", gap: space.md, width: 240, maxWidth: "100%", fontSize: font.xs, color: color.fg },
+	compact: { width: "auto" },
 	// content color: the picker draws the colors it offers
 	square: {
 		position: "relative",
@@ -374,8 +380,8 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 				.on("input", ({ value }) => ColorPickerMessage.UpdatedField({ field: f.field, text: value }))
 				.on("blur", () => ColorPickerMessage.CommittedField())
 				.on("keydown", ({ key }) => (key === "Enter" ? ColorPickerMessage.CommittedField() : undefined), { preventDefault: true })
-		return h.div.attrs({ role: "group", "aria-label": t(h, "colorPicker.color"), ...sx(styles.root) }).children(
-			h.div.attrs({
+		return h.div.attrs({ role: "group", "aria-label": t(h, "colorPicker.color"), ...sx(styles.root, p.compact === true && styles.compact) }).children(
+			p.compact !== true && h.div.attrs({
 				role: "slider",
 				tabindex: "0",
 				"aria-label": t(h, "colorPicker.saturationAndBrightness"),
@@ -391,12 +397,12 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 					"aria-label": t(h, "colorPicker.pickAColorFrom"),
 					title: model.noEyedropper ? t(h, "colorPicker.thisBrowserCanT") : t(h, "colorPicker.pickFromTheScreen"),
 					"aria-pressed": model.picking ? "true" : "false",
-					...sx(styles.eyedropper, model.picking && styles.eyedropperOn) }).disabled(model.noEyedropper).on("click", ColorPickerMessage.ClickedEyedropper()).children(
+					...sx(styles.eyedropper, model.picking && styles.eyedropperOn) }).disabled(model.noEyedropper).onMount(FindEyedropper().pipe(Mount.map((found) => (found ? Component.noop : ColorPickerMessage.FailedPickColor({ unsupported: true }))))).on("click", ColorPickerMessage.ClickedEyedropper()).children(
 					h.svg.attrs({ width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }).children(
 						h.path.attrs({ d: "m2 22 1-1h3l9-9M3 21v-3l9-9m3 6 2-2-6-6 2-2a2.1 2.1 0 0 1 3 0l3 3a2.1 2.1 0 0 1 0 3l-2 2" }),
 					),
 				),
-				h.div.attrs(sx(styles.sliders)).children(
+				p.compact === true ? field({ field: "hex", label: t(h, "colorPicker.hex"), text: parseHex(p.value) === null ? "" : opaque.slice(1) }) : h.div.attrs(sx(styles.sliders)).children(
 					h.div.attrs({
 						role: "slider", tabindex: "0", "aria-label": t(h, "colorPicker.hue"), "aria-valuemin": "0", "aria-valuemax": "360", "aria-valuenow": String(Math.round(hsv.h)),
 						...sx(styles.slider, styles.hue),
@@ -412,7 +418,7 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 					),
 				),
 			),
-			h.div.attrs(sx(styles.fields)).children(
+			p.compact !== true && h.div.attrs(sx(styles.fields)).children(
 				h.select.attrs({ "aria-label": t(h, "colorPicker.colorFormat"), ...sx(styles.select) })
 					.on("change", ({ value }) => ColorPickerMessage.PickedFormat({ format: value === "rgb" ? "rgb" : value === "hsl" ? "hsl" : "hex" }))
 					.children(

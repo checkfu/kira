@@ -695,12 +695,10 @@ describe("a whiteboard's canvas, picked by key", () => {
 		}
 	})
 
-	it("keeps the letters it had", () => {
-		for (const [key, tool] of [["s", "sticky"]] as const) {
-			const made = board()
-			made.press(key)
-			assert.strictEqual(made.state().tool, tool, key)
-		}
+	it("leaves S to the stroke's colors: it picks no tool", () => {
+		const made = board()
+		made.press("s")
+		assert.strictEqual(made.state().tool, "select")
 	})
 })
 

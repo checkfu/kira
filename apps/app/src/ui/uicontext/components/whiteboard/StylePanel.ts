@@ -8,7 +8,10 @@ import { type Style, sx } from "../Sx.ts"
 import { color, corner, density, font, motion, space, stroke } from "../tokens.stylex.ts"
 import { chrome } from "./chrome.ts"
 import { Icon, type IconName } from "./icons.ts"
-import { backgroundColors, fonts, fontSizes, type StylePick, stickyColors, strokeColors, strokeWidths, type styleRows } from "./style.ts"
+import { PALETTE_KEYS, QUICK_PICKS, sameColor, type PaletteSlot } from "./palette.ts"
+import { PalettePicker } from "./PalettePicker.ts"
+import { fonts, fontSizes, type StylePick, strokeWidths, type styleRows } from "./style.ts"
+import { swatchFill, swatchStyles } from "./swatch.ts"
 
 // The Style panel: stroke and background colors, fill, stroke width and style, arrowheads and route,
 // font, note color and opacity for what's selected or about to be drawn, then layers, alignment and
@@ -21,7 +24,7 @@ export type ArrangeAction =
 	| "duplicate" | "delete" | "group" | "ungroup" | "lock"
 
 const styles = stylex.create({
-	// wide enough for a row of seven swatches: a lone one on a second row reads as another kind.
+	// wide enough for a row of colors with the one picked beside them, and for a row of choices.
 	// The board lays its own style over this one and says the width again: `look` in
 	// whiteboard/Board.ts must change with it. It is never taller than the room it is given: past
 	// that it scrolls inside itself, its padding kept, as chrome's panel does
@@ -29,39 +32,13 @@ const styles = stylex.create({
 	row: { display: "grid", gap: space.sm },
 	// colors sit close, as one palette; choices stand apart, each a tile of its own
 	options: { display: "flex", flexWrap: "wrap", gap: space.xxs },
+	// the quick picks, a line, then the color now, which opens every other
+	palette: { display: "flex", alignItems: "center", gap: space.xs },
 	choices: { display: "flex", flexWrap: "wrap", gap: space.md },
 	// the thumb at either end stays inside the panel; for a finger, so does its 44px hit area, which
 	// the panel's own padding and this one hold half of (8 + 14 = 22), uncut by the panel's edge
 	slider: { paddingInline: { default: space.md, "@media (pointer: coarse)": 14 } },
 	headed: { display: "flex", justifyContent: "space-between" },
-	swatch: {
-		display: "grid",
-		placeItems: "center",
-		// room for the picked ring on every swatch, so picking one never moves the row; a finger's
-		// 44px target. Seven of them still make one row on a 390px phone: 7 × 44 + 6 × 2 = 320 of 348
-		width: { default: 28, "@media (pointer: coarse)": 44 },
-		height: { default: 28, "@media (pointer: coarse)": 44 },
-		padding: 0,
-		borderWidth: 0,
-		borderRadius: corner.tag,
-		backgroundColor: "transparent",
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
-		outlineOffset: stroke.focusGap,
-	},
-	// each swatch carries the same ring, clear until it is the one picked: a 2px gap, then 2px of accent
-	chip: {
-		width: 20,
-		height: 20,
-		borderRadius: corner.tag,
-		boxShadow: `0 0 0 2px transparent, 0 0 0 4px transparent, inset 0 0 0 ${stroke.hairline} ${color.line}`,
-	},
-	chipOn: { boxShadow: `0 0 0 2px ${color.overlay}, 0 0 0 4px ${color.accent}, inset 0 0 0 ${stroke.hairline} ${color.line}` },
-	// content color: the no-color swatch: a red slash on white, as a drawing would show it
-	clear: {
-		backgroundImage: "linear-gradient(135deg, transparent 45%, #E03131 45%, #E03131 55%, transparent 55%)",
-		backgroundColor: "#FFFFFF",
-	},
 	option: {
 		display: "grid",
 		placeItems: "center",
@@ -84,9 +61,7 @@ const styles = stylex.create({
 	word: { width: "auto", minWidth: density.field, paddingInline: space.sm },
 })
 
-const dyn = stylex.create({ fill: (backgroundColor: string) => ({ backgroundColor }), family: (fontFamily: string) => ({ fontFamily }) })
-
-const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").toUpperCase() === (b ?? "").toUpperCase()
+const dyn = stylex.create({ family: (fontFamily: string) => ({ fontFamily }) })
 
 export interface StylePanelOptions<M> {
 	readonly value: DrawStyle
@@ -96,6 +71,10 @@ export interface StylePanelOptions<M> {
 	/** whether the selection holds a group, to offer ungrouping */
 	readonly grouped: boolean
 	readonly locked: boolean
+	/** the colors outside the palette most used on the board, for a row */
+	readonly custom: (slot: PaletteSlot) => ReadonlyArray<string>
+	/** how many times the key of each row's colors was pressed: a new count opens or closes them */
+	readonly asked: { readonly stroke: number; readonly background: number }
 	readonly onChange: (pick: StylePick, group?: string) => M
 	readonly onArrange: (action: ArrangeAction) => M
 	readonly style?: Style
@@ -104,17 +83,49 @@ export interface StylePanelOptions<M> {
 export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) => {
 	const v = options.value
 	const r = options.rows
-	const row = <C extends View.Input<M, unknown>>(key: string, label: string, children: C, palette = false) =>
+	const row = <C extends View.Input<M, unknown>>(key: string, label: string, children: C) =>
 		h.div.key(key).attrs(sx(styles.row)).children(
 			h.p.attrs({ id: `wb-style-${key}`, ...sx(chrome.heading) }).children(label),
-			h.div.attrs({ role: "radiogroup", "aria-labelledby": `wb-style-${key}`, ...sx(palette ? styles.options : styles.choices) }).children(children),
+			h.div.attrs({ role: "radiogroup", "aria-labelledby": `wb-style-${key}`, ...sx(styles.choices) }).children(children),
 		)
-	const swatch = (name: string, value: string | null, current: string | null, pick: StylePick) => {
-		const on = value === null ? current === null : same(value, current)
+	const swatch = (name: string, value: string | null, current: string | null, pick: StylePick, reached: boolean) => {
+		const on = sameColor(value, current)
 		return h.button.key(value ?? "none").attrs({
-			type: "button", role: "radio", "aria-checked": on ? "true" : "false", "aria-label": name, title: name, tabindex: on ? "0" : "-1",
-			...sx(styles.swatch),
-		}).on("click", options.onChange(pick)).children(h.span.attrs({ "aria-hidden": "true", ...sx(styles.chip, value === null ? styles.clear : dyn.fill(value), on && styles.chipOn) }))
+			type: "button", role: "radio", "aria-checked": on ? "true" : "false", "aria-label": name, title: name, tabindex: on || reached ? "0" : "-1",
+			...sx(swatchStyles.swatch),
+		}).on("click", options.onChange(pick)).children(h.span.attrs({ "aria-hidden": "true", ...sx(swatchStyles.chip, swatchFill(value), on && swatchStyles.chipOn) }))
+	}
+	// a note's colors open with the key a background's do, where there is no background to pick
+	const opener = (slot: PaletteSlot) => (slot === "note" ? (r.background ? null : "background") : slot)
+	const colors = (slot: PaletteSlot, label: string, current: string | null, pick: (color: string | null) => StylePick | null) => {
+		const opens = opener(slot)
+		// with a color outside the quick picks none of them is checked: Tab still reaches the row, at its first
+		const outside = !QUICK_PICKS[slot].some((each) => sameColor(each.color, current))
+		return h.div.key(slot).attrs(sx(styles.row)).children(
+			h.p.attrs({ id: `wb-style-${slot}`, ...sx(chrome.heading) }).children(label),
+			h.div.attrs(sx(styles.palette)).children(
+				h.div.attrs({ role: "radiogroup", "aria-labelledby": `wb-style-${slot}`, ...sx(styles.options) }).children(
+					QUICK_PICKS[slot].map((each, n) => {
+						const picked = pick(each.color)
+						return picked !== null && swatch(each.name, each.color, current, picked, outside && n === 0)
+					}),
+				),
+				h.span.attrs({ "aria-hidden": "true", ...sx(chrome.sep) }),
+				PalettePicker(h, {
+					// one that takes the key and one that does not are two: the count starting is not a press
+					key: `${slot}:${opens ?? ""}`,
+					props: {
+						label, slot, value: current, custom: options.custom(slot),
+						asked: opens === null ? 0 : options.asked[opens],
+						hotkey: PALETTE_KEYS.find((each) => each.opens === opens)?.key,
+					},
+					onEmit: ({ color }) => {
+						const picked = pick(color)
+						return picked === null ? undefined : options.onChange(picked)
+					},
+				}),
+			),
+		)
 	}
 	const option = (key: string, label: string, on: boolean, pick: StylePick, content: IconName | { readonly text: string; readonly family?: string }) =>
 		h.button.key(key).attrs({
@@ -132,17 +143,14 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 	]
 	const n = options.selected
 	return h.div.attrs({ role: "group", "aria-label": "Style", "data-style-panel": "", ...sx(chrome.panel, styles.panel, options.style) }).children(
-		r.stroke && row("stroke", "Stroke", strokeColors.map((c) => swatch(c.name, c.color, v.stroke, { _tag: "stroke", color: c.color })), true),
-		r.background && row("background", "Background", [
-			swatch("Transparent", null, v.fill, { _tag: "background", color: null }),
-			...backgroundColors.map((c) => swatch(c.name, c.color, v.fill, { _tag: "background", color: c.color })),
-		], true),
+		r.stroke && colors("stroke", "Stroke", v.stroke, (color) => (color === null ? null : { _tag: "stroke", color })),
+		r.background && colors("background", "Background", v.fill, (color) => ({ _tag: "background", color })),
 		r.background && v.fill !== null && row("fill", "Fill", [
 			option("hachure", "Hachure", v.fillStyle === "hachure", { _tag: "fillStyle", fillStyle: "hachure" }, "hachure"),
 			option("cross", "Cross-hatch", v.fillStyle === "cross-hatch", { _tag: "fillStyle", fillStyle: "cross-hatch" }, "cross"),
 			option("solid", "Solid", (v.fillStyle ?? "solid") === "solid", { _tag: "fillStyle", fillStyle: "solid" }, "solid"),
 		]),
-		r.sticky && row("note", "Note color", stickyColors.map((c) => swatch(c.name, c.color, v.sticky, { _tag: "sticky", color: c.color })), true),
+		r.sticky && colors("note", "Note color", v.sticky, (color) => (color === null ? null : { _tag: "sticky", color })),
 		r.strokeWidth && row("width", "Stroke width", strokeWidths.map((w) =>
 			option(`w${w.value}`, w.label, v.strokeWidth === w.value, { _tag: "strokeWidth", width: w.value }, { text: w.value === 2 ? "—" : w.value === 4 ? "━" : "▬" }))),
 		r.dash && row("dash", "Stroke style", [
@@ -166,7 +174,7 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 		]),
 		r.heads && row("start", "Start", heads.map((x) => option(x.head, `Start: ${x.label}`, (v.startHead ?? "none") === x.head, { _tag: "startHead", head: x.head }, x.icon))),
 		r.heads && row("end", "End", heads.map((x) => option(x.head, `End: ${x.label}`, (v.endHead ?? "arrow") === x.head, { _tag: "endHead", head: x.head }, x.icon))),
-		r.font && row("font", "Font", fonts.map((f) => option(f.label, f.label, same(v.font, f.value), { _tag: "font", font: f.value }, { text: "Aa", family: f.value }))),
+		r.font && row("font", "Font", fonts.map((f) => option(f.label, f.label, v.font === f.value, { _tag: "font", font: f.value }, { text: "Aa", family: f.value }))),
 		r.font && row("size", "Font size", fontSizes.map((s) => option(s.label, `Size ${s.label}`, v.fontSize === s.value, { _tag: "fontSize", size: s.value }, { text: s.label }))),
 		r.align && row("textAlign", "Text align", [
 			option("left", "Left", (v.align ?? "left") === "left", { _tag: "align", align: "left" }, "textLeft"),
