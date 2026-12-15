@@ -340,6 +340,10 @@ const pageItem = (name: string) =>
 /** One kind of token in the Theme tab. */
 const tokensOfKind = (name: string) => HtmlLocator.role("region", { name: `${name} tokens` })
 
+/** A field of one kind of token, by its label. */
+const tokenField = (name: string, label: string) =>
+	Locator.inside(tokensOfKind(name), HtmlLocator.label(label, { exact: true }))
+
 describe("a design file's page", () => {
 	// a phone has no tools for a design: with something on the page it said nothing about that,
 	// and a press on a layer did nothing. The words are in the page for a narrow screen to show
@@ -4215,30 +4219,28 @@ describe("a design file's page", () => {
 			person(BEA, 32),
 		)
 		const canvas = HtmlLocator.role("application")
-		const inside = (name: string, label: string) =>
-			Locator.inside(tokensOfKind(name), HtmlLocator.label(label, { exact: true }))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.keydown(canvas, "™", { code: "Digit2", alt: true })
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Theme" })).toExist()
 			// a kind is told by the name, and for one that tells none, by the value
-			yield* page.expect(inside("Color", "Token brand")).toExist()
-			yield* page.expect(inside("Color", "Token accent")).toExist()
-			yield* page.expect(inside("Radius", "Token radius-card")).toHaveValue("12px")
+			yield* page.expect(tokenField("Color", "Token brand")).toExist()
+			yield* page.expect(tokenField("Color", "Token accent")).toExist()
+			yield* page.expect(tokenField("Radius", "Token radius-card")).toHaveValue("12px")
 			yield* page.click(HtmlLocator.role("button", { name: "New spacing token" }))
-			yield* page.expect(inside("Spacing", "Token spacing-1")).toHaveValue("16px")
+			yield* page.expect(tokenField("Spacing", "Token spacing-1")).toHaveValue("16px")
 			yield* page.click(HtmlLocator.role("button", { name: "Actions for radius-card" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Duplicate" }))
-			yield* page.expect(inside("Radius", "Token radius-card-1")).toHaveValue("12px")
+			yield* page.expect(tokenField("Radius", "Token radius-card-1")).toHaveValue("12px")
 			yield* page.change(HtmlLocator.label("Name of brand"), "--color-brand")
-			yield* page.expect(inside("Color", "Token color-brand")).toHaveValue("#ff8800")
+			yield* page.expect(tokenField("Color", "Token color-brand")).toHaveValue("#ff8800")
 			yield* page.expect(HtmlLocator.label("Token brand", { exact: true })).toBeAbsent()
 			// one no name and no value says the kind of is listed last, and named into a kind
 			yield* page.change(
 				Locator.inside(tokensOfKind("Other"), HtmlLocator.label("Name of big")),
 				"text-big",
 			)
-			yield* page.expect(inside("Font size", "Token text-big")).toHaveValue("28px")
+			yield* page.expect(tokenField("Font size", "Token text-big")).toHaveValue("28px")
 			// a name another has, or none could have, is said and not taken
 			yield* page.change(HtmlLocator.label("Name of color-brand"), "accent")
 			yield* page.expect(Locator.text("There is a token named accent already.")).toExist()
