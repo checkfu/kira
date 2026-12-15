@@ -28,6 +28,7 @@ import type { AutomationsOnRecord } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe } from "./AutomationLocal.ts"
 import { localStep, makeStepOutputs } from "./AutomationOutputs.ts"
+import { arriving, PACE_FIELDS, queueMostOf, ROOM } from "./AutomationPace.ts"
 import {
 	END_REASON,
 	endMessage,
@@ -464,6 +465,7 @@ export const Definition = Schema.Struct({
 	errorLimit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))),
 	/** Which ends of its runs are told, and where; left out, as NOTIFY_USUAL. */
 	notify: Schema.optional(Notify),
+	...PACE_FIELDS,
 })
 export type Definition = typeof Definition.Type
 
@@ -875,8 +877,6 @@ export const startingPolicies = (definition: Definition): Policies =>
 		outwardOf(definition).map((each) => [each.step, startingPolicy("step", each)] as const),
 	)
 
-/** How many triggers may wait for their run at once; more are dropped. */
-export const WAITING_MOST = 20
 /** How deep a chain goes: a run started by a run started by a run, and no further. */
 export const CHAIN_MOST = 3
 /** How long a trigger's key is kept, so a repeat delivery is dropped: thirty days. */
@@ -1845,7 +1845,14 @@ export const makeAutomations = (
 		).flatMap(({ id, definition, due, asked }) =>
 			definition.trigger.kind === "queue"
 				? // never asked: due at once, for what already waits
-					[{ id, queue: definition.trigger, due: due ?? (asked === null ? 0 : null) }]
+					[
+						{
+							id,
+							queue: definition.trigger,
+							due: due ?? (asked === null ? 0 : null),
+							most: queueMostOf(definition),
+						},
+					]
 				: [],
 		)
 	/**
@@ -1891,7 +1898,8 @@ export const makeAutomations = (
 			id,
 			trigger: definition.trigger,
 			looked: lastSlot ?? 0,
-			full: waiting >= WAITING_MOST,
+			full: waiting >= queueMostOf(definition),
+			most: queueMostOf(definition),
 		}))
 	/** A table as a row's trigger reads it: its name and its columns. */
 	const tableOf = (id: unknown) => {
@@ -2014,11 +2022,11 @@ export const makeAutomations = (
 	 * so no one outside can fill its history. A key seen before is a repeat and starts nothing;
 	 * keys are kept thirty days, and older ones go each time one is admitted; a key that says it
 	 * holds only a while (`sameWithin`) is a repeat only that long. A schedule slot
-	 * not later than the last one taken is dropped, and one that comes while a run is in flight
-	 * is skipped. A chain past three, or one with its own automation before it, is dropped; so
-	 * is a trigger when twenty wait. Otherwise a run is queued, for whoever turned the live
-	 * version on (or ran it by hand), marked outside if its cause is or its version reads
-	 * outside content.
+	 * not later than the last one taken is dropped. One that comes while it is busy waits, or is
+	 * skipped or dropped, as its version says (AutomationPace.ts). A chain past three, or one with
+	 * its own automation before it, is dropped; so is a trigger when as many wait as may. Otherwise
+	 * a run is queued, for whoever turned the live version on (or ran it by hand), marked outside
+	 * if its cause is or its version reads outside content.
 	 */
 	const admit = (id: string, trigger: Trigger_, at: number): Admitted =>
 		sql.atomically((): Admitted => {
@@ -2073,10 +2081,13 @@ export const makeAutomations = (
 				sql,
 				Schema.Struct({
 					lastSlot: Schema.NullOr(Schema.Int),
-					inFlight: Schema.NullOr(Schema.String),
+					going: Schema.Int,
 					waiting: Schema.Int,
 				}),
-				"SELECT last_slot AS lastSlot, run_in_flight AS inFlight, waiting FROM automations WHERE id = ?",
+				`SELECT last_slot AS lastSlot, waiting,
+					(SELECT COUNT(*) FROM automation_runs WHERE automation = automations.id
+						AND state IN ('running', 'waiting')) AS going
+				FROM automations WHERE id = ?`,
 				id,
 			)[0]
 			if (trigger.cause.kind === "schedule" && trigger.again !== true) {
@@ -2087,10 +2098,6 @@ export const makeAutomations = (
 					return { outcome: "dropped", why }
 				}
 				sql.run("UPDATE automations SET last_slot = ? WHERE id = ?", slot, id)
-				if (state?.inFlight !== null && state?.inFlight !== undefined) {
-					noted("skipped", null)
-					return { outcome: "skipped" }
-				}
 			}
 			const before = trigger.before ?? []
 			const drop = (why: string): Admitted => {
@@ -2103,8 +2110,8 @@ export const makeAutomations = (
 			if (before.includes(id)) {
 				return drop("Its own automation is among the runs before it.")
 			}
-			if ((state?.waiting ?? 0) >= WAITING_MOST) {
-				const why = `${WAITING_MOST} triggers wait already.`
+			/** Drops it, and tells the person it runs as, once a day. */
+			const dropTold = (why: string): Admitted => {
 				told(
 					id,
 					"triggers_dropped",
@@ -2113,6 +2120,24 @@ export const makeAutomations = (
 					at,
 				)
 				return drop(why)
+			}
+			const busy = arriving(live.definition, {
+				cause: trigger.cause.kind,
+				starts: live.definition.trigger.kind,
+				asked: dry || trigger.again === true,
+				going: state?.going ?? 0,
+				waiting: state?.waiting ?? 0,
+			})
+			if (busy === "skip") {
+				noted("skipped", null)
+				return { outcome: "skipped" }
+			}
+			if (busy === "drop") {
+				return dropTold("It came while as many runs were going as may go at once.")
+			}
+			const most = queueMostOf(live.definition)
+			if ((state?.waiting ?? 0) >= most) {
+				return dropTold(`${most} triggers wait already.`)
 			}
 			const number = automation.runs + 1
 			const run = `${id}.${number}`
@@ -3223,7 +3248,8 @@ export const makeAutomations = (
 					if (shown.definition.trigger.kind === "queue") {
 						const waiting = matchingNow(id, shown.definition.trigger, actor.at)
 						// a backlog larger than the waiting cap is left unless the person asks for it
-						const choice = backlog ?? (waiting.length > WAITING_MOST ? "only_new" : "work")
+						const choice =
+							backlog ?? (waiting.length > queueMostOf(shown.definition) ? "only_new" : "work")
 						if (choice === "only_new") {
 							for (const record of waiting) {
 								sql.run(
@@ -3466,18 +3492,11 @@ export const makeAutomations = (
 		tendWaiting: (now: number): ReadonlyArray<Admitted> =>
 			paused() || whose.askWaiting === undefined
 				? []
-				: waitingOn().flatMap(({ id, trigger, minutes, looked }) => {
+				: waitingOn().flatMap(({ id, trigger, minutes, looked, most }) => {
 						const admitted: Array<Admitted> = []
 						let upToHere = now
 						for (const { approval, moment } of waitedBetween(sql, minutes, looked, now)) {
-							if (
-								any(
-									sql,
-									"SELECT 1 FROM automations WHERE id = ? AND waiting >= ?",
-									id,
-									WAITING_MOST,
-								)
-							) {
+							if (any(sql, "SELECT 1 FROM automations WHERE id = ? AND waiting >= ?", id, most)) {
 								upToHere = moment - 1
 								break
 							}
@@ -3531,12 +3550,7 @@ export const makeAutomations = (
 						continue
 					}
 					if (
-						any(
-							sql,
-							"SELECT 1 FROM automations WHERE id = ? AND waiting >= ?",
-							each.id,
-							WAITING_MOST,
-						)
+						any(sql, "SELECT 1 FROM automations WHERE id = ? AND waiting >= ?", each.id, each.most)
 					) {
 						sql.run("UPDATE automations SET queue_due = ? WHERE id = ?", now + QUEUE_EVERY, each.id)
 						break
@@ -3592,7 +3606,7 @@ export const makeAutomations = (
 			if (paused()) {
 				return []
 			}
-			return dated().flatMap(({ id, trigger, looked }) => {
+			return dated().flatMap(({ id, trigger, looked, most }) => {
 				const admitted: Array<Admitted> = []
 				// looked all the way to now, unless it stops at the cap
 				let upToHere = now
@@ -3611,9 +3625,7 @@ export const makeAutomations = (
 					) {
 						continue
 					}
-					if (
-						any(sql, "SELECT 1 FROM automations WHERE id = ? AND waiting >= ?", id, WAITING_MOST)
-					) {
+					if (any(sql, "SELECT 1 FROM automations WHERE id = ? AND waiting >= ?", id, most)) {
 						upToHere = come.moment - 1
 						break
 					}
@@ -4334,10 +4346,8 @@ export const makeAutomations = (
 				JOIN automations ON automations.id = run.automation
 				JOIN automation_versions AS version ON version.automation = run.automation
 					AND version.number = run.version
-				WHERE run.state = 'queued' AND run.dry = 1 AND automations.run_in_flight IS NULL
+				WHERE run.state = 'queued' AND run.dry = 1 AND ${ROOM}
 					AND automations.archived = 0
-					AND run.number = (SELECT MIN(number) FROM automation_runs
-						WHERE automation = run.automation AND state = 'queued')
 					AND automations.dry_sent IS NOT version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY}`,
 			)
 				.filter(({ definition }) => !localSafe(definition))
@@ -4370,15 +4380,13 @@ export const makeAutomations = (
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
 				LEFT JOIN automation_runs AS was ON run.trigger_key = '${RETRY}' || was.id
-				WHERE run.state = 'queued' AND automations.run_in_flight IS NULL
+				WHERE run.state = 'queued' AND ${ROOM}
 					AND ((run.dry = 0 AND automations.turned_on = 1 AND automations.checkfu_id IS NOT NULL
 							AND automations.checkfu_digest = ${SENT} AND run.version = automations.live)
 						OR (run.dry = 1 AND automations.archived = 0 AND automations.dry_checkfu_id IS NOT NULL
 							AND automations.dry_sent = (SELECT tried.digest || ${runsAs("tried.definition")}
 								FROM automation_versions AS tried
 								WHERE tried.automation = run.automation AND tried.number = run.version) || '${DRY}' || ${ONLY}))
-					AND run.number = (SELECT MIN(number) FROM automation_runs
-						WHERE automation = run.automation AND state = 'queued')
 				ORDER BY run.created_at, run.id`,
 			)
 			const follow = rows(
@@ -4426,11 +4434,9 @@ export const makeAutomations = (
 					: rows(
 							sql,
 							LocalRow,
-							`${localSelect} run.state = 'queued' AND automations.run_in_flight IS NULL
+							`${localSelect} run.state = 'queued' AND ${ROOM}
 								AND ((run.dry = 0 AND automations.turned_on = 1 AND run.version = automations.live)
 									OR (run.dry = 1 AND automations.archived = 0))
-								AND run.number = (SELECT MIN(number) FROM automation_runs
-									WHERE automation = run.automation AND state = 'queued')
 							ORDER BY run.created_at, run.id`,
 						).map((each) => ({ ...each, fresh: true }))),
 			]
@@ -4884,13 +4890,13 @@ export const makeAutomations = (
 			}),
 
 		/**
-		 * Checkfu took the run: it is the one in flight now. False when the run is no longer
+		 * Checkfu took the run: it is going now. False when the run is no longer
 		 * waiting to start (a person stopped it while it was being started): the host's run is
 		 * then the caller's to stop.
 		 */
 		/**
-		 * A run Kira runs itself begins: the one in flight, as for a run on the host, with no run
-		 * of the host's to name. False when it is no longer waiting to start.
+		 * A run Kira runs itself begins: it is going, as one on the host is, with no run of the
+		 * host's to name. False when it is no longer waiting to start.
 		 */
 		startedHere: (run: string, at: number): boolean =>
 			sql.atomically(() => {
@@ -4900,8 +4906,7 @@ export const makeAutomations = (
 				}
 				sql.run("UPDATE automation_runs SET started_at = ? WHERE id = ?", at, run)
 				sql.run(
-					"UPDATE automations SET run_in_flight = ?, waiting = MAX(waiting - 1, 0) WHERE id = ?",
-					run,
+					"UPDATE automations SET waiting = MAX(waiting - 1, 0) WHERE id = ?",
 					known.automation,
 				)
 				records.set("automation_run", run, "state", "running", automationsActor(at), `start:${run}`)
@@ -4916,8 +4921,7 @@ export const makeAutomations = (
 				}
 				sql.run("UPDATE automation_runs SET started_at = ? WHERE id = ?", at, run)
 				sql.run(
-					"UPDATE automations SET run_in_flight = ?, waiting = MAX(waiting - 1, 0) WHERE id = ?",
-					run,
+					"UPDATE automations SET waiting = MAX(waiting - 1, 0) WHERE id = ?",
 					known.automation,
 				)
 				const actor = automationsActor(at)
@@ -5013,11 +5017,6 @@ export const makeAutomations = (
 				}
 				endRun(run, how, actor, { how: `end:${run}:how`, state: `end:${run}` })
 				sql.run("UPDATE automation_runs SET counted = 1 WHERE id = ?", run)
-				sql.run(
-					"UPDATE automations SET run_in_flight = NULL WHERE id = ? AND run_in_flight = ?",
-					known.automation,
-					run,
-				)
 				// a stop, or a dry run, counts toward no errors in a row
 				if (how === "stopped" || known.dry) {
 					return

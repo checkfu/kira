@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { WAITING_MOST } from "../src/Automations.ts"
+import { WAITING_MOST } from "../src/AutomationPace.ts"
 import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
 import { person } from "../src/Values.ts"

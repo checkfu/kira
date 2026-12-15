@@ -52,6 +52,7 @@ import { chatPicked } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
 import { columnChoices, columnsIn, tablePicked } from "./AutomationRowPick.ts"
 import type { NamedThing, Names } from "./AutomationNames.ts"
+import { PaceFields } from "./AutomationPaceFields.ts"
 import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
@@ -1478,6 +1479,11 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 			TellsFields(h, {
 				form,
 				channels: options_.channels,
+				set: (field, value) => options_.edit({ _tag: "Set", field, value }),
+			}),
+			PaceFields(h, {
+				form,
+				starts: form.trigger.kind,
 				set: (field, value) => options_.edit({ _tag: "Set", field, value }),
 			}),
 		),
