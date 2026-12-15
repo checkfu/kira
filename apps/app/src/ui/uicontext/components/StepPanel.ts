@@ -1698,15 +1698,13 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 										{ preventDefault: true },
 									),
 								groups.length === 0
-									? h.p
-											.attrs(sx(styles.dataEmpty))
-											.children(
-												(p.data ?? []).length === 0
-													? t(h, "stepPanel.noEarlierStepHas")
-													: t(h, "stepPanel.nothingMatchesPickquery", {
-															pickQuery: model.pickQuery.trim(),
-														}),
-											)
+									? h.p.attrs(sx(styles.dataEmpty)).children(
+											(p.data ?? []).length === 0
+												? t(h, "stepPanel.noEarlierStepHas")
+												: t(h, "stepPanel.nothingMatchesPickquery", {
+														pickQuery: model.pickQuery.trim(),
+													}),
+										)
 									: h.ul
 											.attrs({
 												id: `${id}-list`,
@@ -2075,29 +2073,23 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 															...sx(styles.rule),
 														})
 														.children(
-															h.div
-																.attrs(sx(styles.ruleCell))
-																.children(
-																	pillEditor(
-																		ruleEditor(f.id, i, "left"),
-																		`Data to check, ${name}`,
-																		{
-																			long: false,
-																			invalid: false,
-																			placeholder: t(h, "stepPanel.chooseData"),
-																			labelledBy: labelId,
-																		},
-																	),
-																	allTokens.length > 0 &&
-																		h.div
-																			.attrs(sx(styles.tools))
-																			.children(
-																				...dataPicker(
-																					ruleEditor(f.id, i, "left"),
-																					`data to check, ${name}`,
-																				),
+															h.div.attrs(sx(styles.ruleCell)).children(
+																pillEditor(ruleEditor(f.id, i, "left"), `Data to check, ${name}`, {
+																	long: false,
+																	invalid: false,
+																	placeholder: t(h, "stepPanel.chooseData"),
+																	labelledBy: labelId,
+																}),
+																allTokens.length > 0 &&
+																	h.div
+																		.attrs(sx(styles.tools))
+																		.children(
+																			...dataPicker(
+																				ruleEditor(f.id, i, "left"),
+																				`data to check, ${name}`,
 																			),
-																),
+																		),
+															),
 															h.select
 																.attrs({
 																	"aria-label": t(h, "stepPanel.comparisonName", { name }),
@@ -2121,16 +2113,14 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 																),
 															unary
 																? h.span.attrs(sx(styles.ruleCell))
-																: h.div
-																		.attrs(sx(styles.ruleCell))
-																		.children(
-																			pillEditor(ruleEditor(f.id, i, "right"), `Value, ${name}`, {
-																				long: false,
-																				invalid: false,
-																				placeholder: t(h, "stepPanel.typeAValue"),
-																				labelledBy: labelId,
-																			}),
-																		),
+																: h.div.attrs(sx(styles.ruleCell)).children(
+																		pillEditor(ruleEditor(f.id, i, "right"), `Value, ${name}`, {
+																			long: false,
+																			invalid: false,
+																			placeholder: t(h, "stepPanel.typeAValue"),
+																			labelledBy: labelId,
+																		}),
+																	),
 															h.button
 																.attrs({
 																	type: "button",

@@ -138,23 +138,21 @@ export const Sparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
 	const text = `${options.label}: from ${formatValue(first[1], format, locale)} to ${formatValue(last[1], format, locale)}, low ${formatValue(lo, format, locale)}, high ${formatValue(hi, format, locale)}.`
 	return h.span.attrs({ role: "img", "aria-label": text, ...box }).children(
 		// the line sits 3px inside the box, so the dots at its ends aren't clipped
-		h.span
-			.attrs(sx(slotOf(options.color, 0), styles.inner))
-			.children(
-				h.svg
-					.attrs({
-						viewBox: `0 0 ${W} ${H}`,
-						preserveAspectRatio: "none",
-						"aria-hidden": "true",
-						...sx(styles.svg),
-					})
-					.children(
-						area !== undefined && h.path.attrs({ d: area, ...sx(styles.area) }),
-						h.path.attrs({ d, ...sx(styles.line) }),
-					),
-				options.extremes === true && hi !== lo && dot("low", lowAt, true),
-				options.extremes === true && hi !== lo && dot("high", highAt, true),
-				dot("last", last, false),
-			),
+		h.span.attrs(sx(slotOf(options.color, 0), styles.inner)).children(
+			h.svg
+				.attrs({
+					viewBox: `0 0 ${W} ${H}`,
+					preserveAspectRatio: "none",
+					"aria-hidden": "true",
+					...sx(styles.svg),
+				})
+				.children(
+					area !== undefined && h.path.attrs({ d: area, ...sx(styles.area) }),
+					h.path.attrs({ d, ...sx(styles.line) }),
+				),
+			options.extremes === true && hi !== lo && dot("low", lowAt, true),
+			options.extremes === true && hi !== lo && dot("high", highAt, true),
+			dot("last", last, false),
+		),
 	)
 }

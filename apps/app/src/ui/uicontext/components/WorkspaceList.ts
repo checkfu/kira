@@ -740,18 +740,16 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 												: WorkspaceGlyph(h, row.status),
 										),
 									h.span.attrs(sx(styles.title)).children(row.title),
-									h.span
-										.attrs(sx(styles.stat))
-										.children(
-											row.unread === true &&
-												h.span.attrs({ "aria-hidden": "true", ...sx(styles.unread) }),
-											hasStat &&
-												DiffStat(h, {
-													additions: row.additions ?? 0,
-													deletions: row.deletions ?? 0,
-													boxed: true,
-												}),
-										),
+									h.span.attrs(sx(styles.stat)).children(
+										row.unread === true &&
+											h.span.attrs({ "aria-hidden": "true", ...sx(styles.unread) }),
+										hasStat &&
+											DiffStat(h, {
+												additions: row.additions ?? 0,
+												deletions: row.deletions ?? 0,
+												boxed: true,
+											}),
+									),
 									(owner !== undefined || words !== "" || shows("branch")) &&
 										h.span
 											.attrs(sx(styles.sub))
@@ -856,13 +854,11 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 											.on("click", WorkspaceListMessage.ClickedWorking({ group: group.id }))
 											.children(
 												Spinner(h, ""),
-												h.span
-													.attrs(sx(styles.newLabel))
-													.children(
-														t(h, "workspaceList.working", {
-															agents: countLabel(h, folded, "agent"),
-														}),
-													),
+												h.span.attrs(sx(styles.newLabel)).children(
+													t(h, "workspaceList.working", {
+														agents: countLabel(h, folded, "agent"),
+													}),
+												),
 											),
 									),
 						),

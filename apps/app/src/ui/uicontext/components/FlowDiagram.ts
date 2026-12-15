@@ -1281,24 +1281,22 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 							h.span.attrs(sx(styles.title, s.disabled && styles.dim)).children(s.title),
 							" ",
 							(s.status !== undefined || s.badge !== undefined || s.disabled === true) &&
-								h.span
-									.attrs(sx(styles.meta))
-									.children(
-										s.disabled === true &&
-											StatusBadge(h, { tone: "neutral", label: t(h, "flowDiagram.off") }),
-										s.disabled !== true &&
-											s.status !== undefined &&
-											s.status !== "ready" &&
-											StatusBadge(h, {
-												tone: statusTone[s.status],
-												label: s.statusLabel ?? statusWords[s.status],
-											}),
-										s.disabled !== true && s.statusText !== undefined && " ",
-										s.disabled !== true &&
-											s.statusText !== undefined &&
-											h.span.attrs(sx(styles.statusText)).children(s.statusText),
-										s.badge !== undefined && StatusBadge(h, s.badge),
-									),
+								h.span.attrs(sx(styles.meta)).children(
+									s.disabled === true &&
+										StatusBadge(h, { tone: "neutral", label: t(h, "flowDiagram.off") }),
+									s.disabled !== true &&
+										s.status !== undefined &&
+										s.status !== "ready" &&
+										StatusBadge(h, {
+											tone: statusTone[s.status],
+											label: s.statusLabel ?? statusWords[s.status],
+										}),
+									s.disabled !== true && s.statusText !== undefined && " ",
+									s.disabled !== true &&
+										s.statusText !== undefined &&
+										h.span.attrs(sx(styles.statusText)).children(s.statusText),
+									s.badge !== undefined && StatusBadge(h, s.badge),
+								),
 						),
 					h.span.attrs(sx(styles.tools)).children(
 						handle,
@@ -1556,34 +1554,32 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 												)
 										}),
 									),
-								sortable
-									.status(h.div.attrs(sx(visuallyHidden)))
-									.children(
-										announce === undefined || announced === undefined
-											? ""
-											: announce._tag === "PickedUp"
-												? t(h, "flowDiagram.pickedUpNamePosition", {
+								sortable.status(h.div.attrs(sx(visuallyHidden))).children(
+									announce === undefined || announced === undefined
+										? ""
+										: announce._tag === "PickedUp"
+											? t(h, "flowDiagram.pickedUpNamePosition", {
+													name: name(announced),
+													position: announce.position + offset,
+													count: announce.count + offset,
+												})
+											: announce._tag === "Moved"
+												? t(h, "flowDiagram.namePositionPositionOf", {
 														name: name(announced),
 														position: announce.position + offset,
 														count: announce.count + offset,
 													})
-												: announce._tag === "Moved"
-													? t(h, "flowDiagram.namePositionPositionOf", {
+												: announce._tag === "Dropped"
+													? t(h, "flowDiagram.droppedNameAtPosition", {
 															name: name(announced),
 															position: announce.position + offset,
 															count: announce.count + offset,
 														})
-													: announce._tag === "Dropped"
-														? t(h, "flowDiagram.droppedNameAtPosition", {
-																name: name(announced),
-																position: announce.position + offset,
-																count: announce.count + offset,
-															})
-														: t(h, "flowDiagram.moveCancelledNameStays", {
-																name: name(announced),
-																position: announce.position + offset,
-															}),
-									),
+													: t(h, "flowDiagram.moveCancelledNameStays", {
+															name: name(announced),
+															position: announce.position + offset,
+														}),
+								),
 							)
 						},
 					}),
@@ -1622,21 +1618,17 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 											formatCount: countLabel(h, total, "step"),
 										})
 									: [
-											h.span
-												.attrs(sx(styles.barFull))
-												.children(
-													t(h, "flowDiagram.formatcountFormatcountSetup", {
-														formatCount: countLabel(h, total, "step"),
-														formatCount2: countLabel(h, toFix.length, "needs"),
-													}),
-												),
-											h.span
-												.attrs(sx(styles.barShort))
-												.children(
-													t(h, "flowDiagram.formatcountSetup", {
-														formatCount: countLabel(h, toFix.length, "needs"),
-													}),
-												),
+											h.span.attrs(sx(styles.barFull)).children(
+												t(h, "flowDiagram.formatcountFormatcountSetup", {
+													formatCount: countLabel(h, total, "step"),
+													formatCount2: countLabel(h, toFix.length, "needs"),
+												}),
+											),
+											h.span.attrs(sx(styles.barShort)).children(
+												t(h, "flowDiagram.formatcountSetup", {
+													formatCount: countLabel(h, toFix.length, "needs"),
+												}),
+											),
 										],
 							),
 						toFix.length > 0 &&

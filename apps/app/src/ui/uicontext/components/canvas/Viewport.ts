@@ -1623,18 +1623,16 @@ const ShapeView = (
 						...sx(styles.hitFill),
 					}),
 				hatch !== "" &&
-					h.g
-						.attrs({ "clip-path": `url(#${clip})` })
-						.children(
-							h.path.attrs({
-								d: hatch,
-								transform: `translate(${round(s.x - ox)} ${round(s.y - oy)})`,
-								fill: "none",
-								stroke: fillCss ?? "none",
-								"stroke-width": String(Math.max(1, Math.min(2, width / 2 + 0.5))),
-								"stroke-linecap": "round",
-							}),
-						),
+					h.g.attrs({ "clip-path": `url(#${clip})` }).children(
+						h.path.attrs({
+							d: hatch,
+							transform: `translate(${round(s.x - ox)} ${round(s.y - oy)})`,
+							fill: "none",
+							stroke: fillCss ?? "none",
+							"stroke-width": String(Math.max(1, Math.min(2, width / 2 + 0.5))),
+							"stroke-linecap": "round",
+						}),
+					),
 				label !== null &&
 					h.clipPath
 						.key("cut")
@@ -1661,16 +1659,14 @@ const ShapeView = (
 					...(dash !== undefined && { "stroke-dasharray": dash }),
 				}),
 				heads.map((head, i) =>
-					h.path
-						.key(`head-${i}`)
-						.attrs({
-							d: head.d,
-							fill: head.filled ? ink : "none",
-							stroke: ink,
-							"stroke-width": String(width),
-							"stroke-linecap": "round",
-							"stroke-linejoin": "round",
-						}),
+					h.path.key(`head-${i}`).attrs({
+						d: head.d,
+						fill: head.filled ? ink : "none",
+						stroke: ink,
+						"stroke-width": String(width),
+						"stroke-linecap": "round",
+						"stroke-linejoin": "round",
+					}),
 				),
 				label !== null &&
 					h.g.key("label").children(
@@ -2002,18 +1998,16 @@ const SelectionBox = (
 	const c = toScreen(camera, center(b))
 	const at = handlePoints(camera, b, rotation)
 	const edgeLine = (name: HandleName, a: Point, z: Point) =>
-		h.line
-			.key(`edge-${name}`)
-			.attrs({
-				x1: String(a.x),
-				y1: String(a.y),
-				x2: String(z.x),
-				y2: String(z.y),
-				stroke: "transparent",
-				"stroke-width": "8",
-				"data-handle": name,
-				...sx(styles.handle, handleStyles[name]),
-			})
+		h.line.key(`edge-${name}`).attrs({
+			x1: String(a.x),
+			y1: String(a.y),
+			x2: String(z.x),
+			y2: String(z.y),
+			stroke: "transparent",
+			"stroke-width": "8",
+			"data-handle": name,
+			...sx(styles.handle, handleStyles[name]),
+		})
 	return h.g.key("selection").children(
 		h.polygon.attrs({
 			points: polygon(corners),
@@ -2032,16 +2026,14 @@ const SelectionBox = (
 				const p = at[name]
 				const dir = { x: p.x - c.x, y: p.y - c.y }
 				const len = Math.hypot(dir.x, dir.y) || 1
-				return h.circle
-					.key(`rot-${name}`)
-					.attrs({
-						cx: String(p.x + (dir.x / len) * 10),
-						cy: String(p.y + (dir.y / len) * 10),
-						r: "10",
-						fill: "transparent",
-						"data-handle": "rotate",
-						...sx(styles.handle, handleStyles.rotate),
-					})
+				return h.circle.key(`rot-${name}`).attrs({
+					cx: String(p.x + (dir.x / len) * 10),
+					cy: String(p.y + (dir.y / len) * 10),
+					r: "10",
+					fill: "transparent",
+					"data-handle": "rotate",
+					...sx(styles.handle, handleStyles.rotate),
+				})
 			}),
 		options.rotatable &&
 			(() => {
@@ -2144,71 +2136,59 @@ const PenPreview = (
 	const last = screen[screen.length - 1]
 	const to = pointer === null ? null : toScreen(camera, pointer)
 	const square = (key: string, x: number, y: number, size: number) =>
-		h.rect
-			.key(key)
-			.attrs({
-				x: String(x - size / 2),
-				y: String(y - size / 2),
-				width: String(size),
-				height: String(size),
-				fill: "white",
-				stroke: "currentColor",
-				"stroke-width": "1.5",
-			})
+		h.rect.key(key).attrs({
+			x: String(x - size / 2),
+			y: String(y - size / 2),
+			width: String(size),
+			height: String(size),
+			fill: "white",
+			stroke: "currentColor",
+			"stroke-width": "1.5",
+		})
 	return h.g
 		.key("pen")
 		.attrs(sx(overlayTone.selection))
 		.children(
-			h.path
-				.key("curve")
-				.attrs({
-					d: pathData({ nodes: screen, closed: false }),
-					fill: "none",
-					stroke: "currentColor",
-					"stroke-width": "1.5",
-				}),
+			h.path.key("curve").attrs({
+				d: pathData({ nodes: screen, closed: false }),
+				fill: "none",
+				stroke: "currentColor",
+				"stroke-width": "1.5",
+			}),
 			!dragging &&
 				last !== undefined &&
 				to !== null &&
-				h.line
-					.key("next")
-					.attrs({
-						x1: String(last.x),
-						y1: String(last.y),
-						x2: String(to.x),
-						y2: String(to.y),
-						stroke: "currentColor",
-						"stroke-width": "1",
-						"stroke-dasharray": "4 3",
-					}),
+				h.line.key("next").attrs({
+					x1: String(last.x),
+					y1: String(last.y),
+					x2: String(to.x),
+					y2: String(to.y),
+					stroke: "currentColor",
+					"stroke-width": "1",
+					"stroke-dasharray": "4 3",
+				}),
 			...(dragging && last?.out !== undefined
 				? [
-						h.line
-							.key("h-in")
-							.attrs({
-								x1: String(last.x - last.out.x),
-								y1: String(last.y - last.out.y),
-								x2: String(last.x + last.out.x),
-								y2: String(last.y + last.out.y),
-								stroke: "currentColor",
-								"stroke-width": "1",
-							}),
-						h.circle
-							.key("h-a")
-							.attrs({
-								cx: String(last.x - last.out.x),
-								cy: String(last.y - last.out.y),
-								r: "3",
-								fill: "currentColor",
-							}),
-						h.circle
-							.key("h-b")
-							.attrs({
-								cx: String(last.x + last.out.x),
-								cy: String(last.y + last.out.y),
-								r: "3",
-								fill: "currentColor",
-							}),
+						h.line.key("h-in").attrs({
+							x1: String(last.x - last.out.x),
+							y1: String(last.y - last.out.y),
+							x2: String(last.x + last.out.x),
+							y2: String(last.y + last.out.y),
+							stroke: "currentColor",
+							"stroke-width": "1",
+						}),
+						h.circle.key("h-a").attrs({
+							cx: String(last.x - last.out.x),
+							cy: String(last.y - last.out.y),
+							r: "3",
+							fill: "currentColor",
+						}),
+						h.circle.key("h-b").attrs({
+							cx: String(last.x + last.out.x),
+							cy: String(last.y + last.out.y),
+							r: "3",
+							fill: "currentColor",
+						}),
 					]
 				: []),
 			...screen.map((n, i) => square(`n${i}`, n.x, n.y, i === 0 && screen.length >= 2 ? 9 : 7)),
@@ -2246,52 +2226,44 @@ const PathNodes = (
 		v === undefined
 			? []
 			: [
-					h.line
-						.key(`${key}-l`)
-						.attrs({
-							x1: String(n.x),
-							y1: String(n.y),
-							x2: String(n.x + v.x),
-							y2: String(n.y + v.y),
-							stroke: "currentColor",
-							"stroke-width": "1",
-						}),
-					h.circle
-						.key(`${key}-c`)
-						.attrs({
-							cx: String(n.x + v.x),
-							cy: String(n.y + v.y),
-							r: "3.5",
-							fill: "white",
-							stroke: "currentColor",
-							"stroke-width": "1.5",
-						}),
+					h.line.key(`${key}-l`).attrs({
+						x1: String(n.x),
+						y1: String(n.y),
+						x2: String(n.x + v.x),
+						y2: String(n.y + v.y),
+						stroke: "currentColor",
+						"stroke-width": "1",
+					}),
+					h.circle.key(`${key}-c`).attrs({
+						cx: String(n.x + v.x),
+						cy: String(n.y + v.y),
+						r: "3.5",
+						fill: "white",
+						stroke: "currentColor",
+						"stroke-width": "1.5",
+					}),
 				]
 	return h.g
 		.key("path-nodes")
 		.attrs(sx(overlayTone.selection))
 		.children(
-			h.path
-				.key("curve")
-				.attrs({
-					d: pathData({ nodes: screen, closed }),
-					fill: "none",
+			h.path.key("curve").attrs({
+				d: pathData({ nodes: screen, closed }),
+				fill: "none",
+				stroke: "currentColor",
+				"stroke-width": "1.5",
+			}),
+			...screen.flatMap((n, i) => [...arm(`in${i}`, n, n.in), ...arm(`out${i}`, n, n.out)]),
+			...screen.map((n, i) =>
+				h.rect.key(`n${i}`).attrs({
+					x: String(n.x - 4),
+					y: String(n.y - 4),
+					width: "8",
+					height: "8",
+					fill: i === active ? "currentColor" : "white",
 					stroke: "currentColor",
 					"stroke-width": "1.5",
 				}),
-			...screen.flatMap((n, i) => [...arm(`in${i}`, n, n.in), ...arm(`out${i}`, n, n.out)]),
-			...screen.map((n, i) =>
-				h.rect
-					.key(`n${i}`)
-					.attrs({
-						x: String(n.x - 4),
-						y: String(n.y - 4),
-						width: "8",
-						height: "8",
-						fill: i === active ? "currentColor" : "white",
-						stroke: "currentColor",
-						"stroke-width": "1.5",
-					}),
 			),
 		)
 }
@@ -2305,30 +2277,26 @@ const GuideLines = (
 	...guides.map((g, i) => {
 		const a = toScreen(camera, g.axis === "x" ? { x: g.at, y: g.from } : { x: g.from, y: g.at })
 		const z = toScreen(camera, g.axis === "x" ? { x: g.at, y: g.to } : { x: g.to, y: g.at })
-		return h.line
-			.key(`guide-${i}`)
-			.attrs({
-				x1: String(a.x),
-				y1: String(a.y),
-				x2: String(z.x),
-				y2: String(z.y),
-				stroke: "currentColor",
-				"stroke-width": "1",
-				"data-tone": "guide",
-			})
+		return h.line.key(`guide-${i}`).attrs({
+			x1: String(a.x),
+			y1: String(a.y),
+			x2: String(z.x),
+			y2: String(z.y),
+			stroke: "currentColor",
+			"stroke-width": "1",
+			"data-tone": "guide",
+		})
 	}),
 	...gaps.map((g, i) => {
 		const a = toScreen(camera, g.axis === "x" ? { x: g.from, y: g.at } : { x: g.at, y: g.from })
 		const z = toScreen(camera, g.axis === "x" ? { x: g.to, y: g.at } : { x: g.at, y: g.to })
 		const tick = (p: Point) => (g.axis === "x" ? `M${p.x} ${p.y - 4} v8` : `M${p.x - 4} ${p.y} h8`)
-		return h.path
-			.key(`gap-${i}`)
-			.attrs({
-				d: `M${a.x} ${a.y} L${z.x} ${z.y} ${tick(a)} ${tick(z)}`,
-				stroke: "currentColor",
-				"stroke-width": "1",
-				fill: "none",
-			})
+		return h.path.key(`gap-${i}`).attrs({
+			d: `M${a.x} ${a.y} L${z.x} ${z.y} ${tick(a)} ${tick(z)}`,
+			stroke: "currentColor",
+			"stroke-width": "1",
+			fill: "none",
+		})
 	}),
 ]
 
@@ -2336,16 +2304,14 @@ const MeasureLines = (h: H, camera: Camera, measures: ReadonlyArray<Measure>) =>
 	measures.map((m, i) => {
 		const a = toScreen(camera, m.axis === "x" ? { x: m.from, y: m.at } : { x: m.at, y: m.from })
 		const z = toScreen(camera, m.axis === "x" ? { x: m.to, y: m.at } : { x: m.at, y: m.to })
-		return h.line
-			.key(`measure-${i}`)
-			.attrs({
-				x1: String(a.x),
-				y1: String(a.y),
-				x2: String(z.x),
-				y2: String(z.y),
-				stroke: "currentColor",
-				"stroke-width": "1",
-			})
+		return h.line.key(`measure-${i}`).attrs({
+			x1: String(a.x),
+			y1: String(a.y),
+			x2: String(z.x),
+			y2: String(z.y),
+			stroke: "currentColor",
+			"stroke-width": "1",
+		})
 	})
 
 /** Rulers along the top and left, marked in world units, with the dragged guide's place on its ruler. */
@@ -2389,25 +2355,23 @@ const Rulers = (
 			.key(`ruler-${marked}`)
 			.attrs(sx(styles.ruler, top ? styles.rulerTop : styles.rulerLeft))
 			.children(
-				h.svg
-					.attrs({ "aria-hidden": "true", ...sx(styles.rulerSvg) })
-					.children(
+				h.svg.attrs({ "aria-hidden": "true", ...sx(styles.rulerSvg) }).children(
+					h.path.attrs({
+						d: ticks,
+						stroke: "currentColor",
+						"stroke-width": "1",
+						fill: "none",
+						opacity: "0.5",
+					}),
+					labels,
+					mark !== null &&
 						h.path.attrs({
-							d: ticks,
+							d: top ? `M${mark} 0V20` : `M0 ${mark}H20`,
 							stroke: "currentColor",
 							"stroke-width": "1",
-							fill: "none",
-							opacity: "0.5",
+							...sx(overlayTone.guide),
 						}),
-						labels,
-						mark !== null &&
-							h.path.attrs({
-								d: top ? `M${mark} 0V20` : `M0 ${mark}H20`,
-								stroke: "currentColor",
-								"stroke-width": "1",
-								...sx(overlayTone.guide),
-							}),
-					),
+				),
 			)
 	}
 	return h.div
@@ -2680,16 +2644,12 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				return s === undefined
 					? []
 					: [
-							h.polygon
-								.key(`bind-${s.id}`)
-								.attrs({
-									points: polygon(
-										cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0),
-									),
-									fill: "none",
-									stroke: "currentColor",
-									"stroke-width": "2",
-								}),
+							h.polygon.key(`bind-${s.id}`).attrs({
+								points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)),
+								fill: "none",
+								stroke: "currentColor",
+								"stroke-width": "2",
+							}),
 							...SideDots(s),
 						]
 			})
@@ -2698,16 +2658,14 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				? []
 				: sideMiddles(s).map((p, i) => {
 						const at = toScreen(camera, p)
-						return h.circle
-							.key(`dot-${s.id}-${i}`)
-							.attrs({
-								cx: String(round(at.x, 1)),
-								cy: String(round(at.y, 1)),
-								r: "3",
-								fill: "white",
-								stroke: "currentColor",
-								"stroke-width": "1.5",
-							})
+						return h.circle.key(`dot-${s.id}-${i}`).attrs({
+							cx: String(round(at.x, 1)),
+							cy: String(round(at.y, 1)),
+							r: "3",
+							fill: "white",
+							stroke: "currentColor",
+							"stroke-width": "1.5",
+						})
 					})
 		// the hold an end on the move would have on a shape
 		const landing =
@@ -2907,21 +2865,19 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								cropping.src !== undefined &&
 								(() => {
 									const all = wholeOf(cropping)
-									return h.div
-										.key("around")
-										.attrs({
-											"data-crop-around": "",
-											...sx(
-												styles.around,
-												styles.image,
-												dyn.place(px(all.x), px(all.y), px(all.w), px(all.h)),
-												dyn.image(pictureUrl(cropping.src)),
-												dyn.origin(
-													`${round(cropping.x + cropping.w / 2 - all.x)}px ${round(cropping.y + cropping.h / 2 - all.y)}px`,
-												),
-												dyn.turn(`${cropping.rotation ?? 0}deg`),
+									return h.div.key("around").attrs({
+										"data-crop-around": "",
+										...sx(
+											styles.around,
+											styles.image,
+											dyn.place(px(all.x), px(all.y), px(all.w), px(all.h)),
+											dyn.image(pictureUrl(cropping.src)),
+											dyn.origin(
+												`${round(cropping.x + cropping.w / 2 - all.x)}px ${round(cropping.y + cropping.h / 2 - all.y)}px`,
 											),
-										})
+											dyn.turn(`${cropping.rotation ?? 0}deg`),
+										),
+									})
 								})(),
 							// a new stroke draws as the pointer moves
 							gesture._tag === "Drawing" &&
@@ -3134,16 +3090,14 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									(peer.selection ?? []).map((id) => {
 										const s = live.byId.get(id)
 										if (s === undefined) return null
-										return h.polygon
-											.key(id)
-											.attrs({
-												points: polygon(
-													cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0),
-												),
-												fill: "none",
-												stroke: peer.color,
-												"stroke-width": "1.5",
-											})
+										return h.polygon.key(id).attrs({
+											points: polygon(
+												cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0),
+											),
+											fill: "none",
+											stroke: peer.color,
+											"stroke-width": "1.5",
+										})
 									}),
 								),
 							),
@@ -3153,15 +3107,13 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									.attrs(sx(overlayTone.agent))
 									.children(
 										proposals.map((s) =>
-											h.polygon
-												.key(s.id)
-												.attrs({
-													points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), 0)),
-													fill: "none",
-													stroke: "currentColor",
-													"stroke-width": "1.5",
-													"stroke-dasharray": "6 4",
-												}),
+											h.polygon.key(s.id).attrs({
+												points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), 0)),
+												fill: "none",
+												stroke: "currentColor",
+												"stroke-width": "1.5",
+												"stroke-dasharray": "6 4",
+											}),
 										),
 									),
 							(props.marks ?? []).length > 0 &&
@@ -3170,23 +3122,21 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 										const s = live.byId.get(mark.id)
 										return s === undefined
 											? null
-											: h.polygon
-													.key(mark.id)
-													.attrs({
-														"data-mark": mark.tone,
-														points: polygon(
-															cornersOnScreen(
-																camera,
-																isConnector(s) ? boundsOf(live, s) : box(s.x, s.y, s.w, s.h),
-																isConnector(s) ? 0 : (s.rotation ?? 0),
-															),
+											: h.polygon.key(mark.id).attrs({
+													"data-mark": mark.tone,
+													points: polygon(
+														cornersOnScreen(
+															camera,
+															isConnector(s) ? boundsOf(live, s) : box(s.x, s.y, s.w, s.h),
+															isConnector(s) ? 0 : (s.rotation ?? 0),
 														),
-														fill: mark.tone === "here" ? "currentColor" : "none",
-														"fill-opacity": "0.2",
-														stroke: "currentColor",
-														"stroke-width": mark.tone === "found" ? "1" : "2",
-														...sx(markTone[mark.tone]),
-													})
+													),
+													fill: mark.tone === "here" ? "currentColor" : "none",
+													"fill-opacity": "0.2",
+													stroke: "currentColor",
+													"stroke-width": mark.tone === "found" ? "1" : "2",
+													...sx(markTone[mark.tone]),
+												})
 									}),
 								),
 							generating.size > 0 &&
@@ -3198,33 +3148,29 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 											const s = live.byId.get(id)
 											return s === undefined
 												? null
-												: h.polygon
-														.key(id)
-														.attrs({
-															points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), 0)),
-															fill: "none",
-															stroke: "currentColor",
-															"stroke-width": "2",
-															...sx(styles.generating),
-														})
+												: h.polygon.key(id).attrs({
+														points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), 0)),
+														fill: "none",
+														stroke: "currentColor",
+														"stroke-width": "2",
+														...sx(styles.generating),
+													})
 										}),
 									),
 							dropShape !== undefined &&
-								h.polygon
-									.key("drop")
-									.attrs({
-										points: polygon(
-											cornersOnScreen(
-												camera,
-												box(dropShape.x, dropShape.y, dropShape.w, dropShape.h),
-												0,
-											),
+								h.polygon.key("drop").attrs({
+									points: polygon(
+										cornersOnScreen(
+											camera,
+											box(dropShape.x, dropShape.y, dropShape.w, dropShape.h),
+											0,
 										),
-										fill: "none",
-										stroke: "currentColor",
-										"stroke-width": "1",
-										...sx(overlayTone.selection),
-									}),
+									),
+									fill: "none",
+									stroke: "currentColor",
+									"stroke-width": "1",
+									...sx(overlayTone.selection),
+								}),
 							h.g
 								.key("hover")
 								.attrs(sx(overlayTone.selection))
@@ -3248,30 +3194,26 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 										(props.tool === "arrow" || props.tool === "line") &&
 										SideDots(hover),
 									marqueeHits.map((s) =>
-										h.polygon
-											.key(`mq-${s.id}`)
-											.attrs({
-												points: polygon(
-													cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0),
-												),
-												fill: "none",
-												stroke: "currentColor",
-												"stroke-width": "1",
-											}),
+										h.polygon.key(`mq-${s.id}`).attrs({
+											points: polygon(
+												cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0),
+											),
+											fill: "none",
+											stroke: "currentColor",
+											"stroke-width": "1",
+										}),
 									),
 									selection.length > 1 &&
 										selection.map((id) => {
 											const s = live.byId.get(id)
 											return s === undefined
 												? null
-												: h.polygon
-														.key(`each-${id}`)
-														.attrs({
-															points: polygon(cornersOnScreen(camera, boundsOf(live, s), 0)),
-															fill: "none",
-															stroke: "currentColor",
-															"stroke-width": "1",
-														})
+												: h.polygon.key(`each-${id}`).attrs({
+														points: polygon(cornersOnScreen(camera, boundsOf(live, s), 0)),
+														fill: "none",
+														stroke: "currentColor",
+														"stroke-width": "1",
+													})
 										}),
 								),
 							selBox !== null &&
@@ -3343,18 +3285,16 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 															...bends,
 															...shown.map((p, i) => {
 																const s = toScreen(camera, p)
-																return h.circle
-																	.key(`point-${i}`)
-																	.attrs({
-																		cx: String(s.x),
-																		cy: String(s.y),
-																		r: "5",
-																		fill: open.picked.includes(i) ? "currentColor" : "white",
-																		stroke: "currentColor",
-																		"stroke-width": "1.5",
-																		"data-handle": `point-${i}`,
-																		...sx(styles.handle, styles.endHandle),
-																	})
+																return h.circle.key(`point-${i}`).attrs({
+																	cx: String(s.x),
+																	cy: String(s.y),
+																	r: "5",
+																	fill: open.picked.includes(i) ? "currentColor" : "white",
+																	stroke: "currentColor",
+																	"stroke-width": "1.5",
+																	"data-handle": `point-${i}`,
+																	...sx(styles.handle, styles.endHandle),
+																})
 															}),
 														]
 													}
@@ -3363,20 +3303,18 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 														...bends,
 														...[a, b].map((p, i) => {
 															const s = toScreen(camera, p)
-															return h.circle
-																.key(`end-${i}`)
-																.attrs({
-																	cx: String(s.x),
-																	cy: String(s.y),
-																	r: "4.5",
-																	fill: "white",
-																	stroke: "currentColor",
-																	"stroke-width": "1.5",
-																	...(able && {
-																		"data-handle": i === 0 ? "end-from" : "end-to",
-																		...sx(styles.handle, styles.endHandle),
-																	}),
-																})
+															return h.circle.key(`end-${i}`).attrs({
+																cx: String(s.x),
+																cy: String(s.y),
+																r: "4.5",
+																fill: "white",
+																stroke: "currentColor",
+																"stroke-width": "1.5",
+																...(able && {
+																	"data-handle": i === 0 ? "end-from" : "end-to",
+																	...sx(styles.handle, styles.endHandle),
+																}),
+															})
 														}),
 													]
 												})()
@@ -3436,21 +3374,19 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 												"stroke-linejoin": "round",
 											}),
 											placed.map((p, i) =>
-												h.circle
-													.key(`p-${i}`)
-													.attrs({
-														cx: String(p.x),
-														cy: String(p.y),
-														r:
-															i === 0 &&
-															gesture.current === gesture.start &&
-															gesture.points.length > 0
-																? "6"
-																: "4",
-														fill: "white",
-														stroke: "currentColor",
-														"stroke-width": "1.5",
-													}),
+												h.circle.key(`p-${i}`).attrs({
+													cx: String(p.x),
+													cy: String(p.y),
+													r:
+														i === 0 &&
+														gesture.current === gesture.start &&
+														gesture.points.length > 0
+															? "6"
+															: "4",
+													fill: "white",
+													stroke: "currentColor",
+													"stroke-width": "1.5",
+												}),
 											),
 										)
 								})(),
@@ -3519,19 +3455,17 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								(() => {
 									const a = toScreen(camera, gesture.slot.from),
 										z = toScreen(camera, gesture.slot.to)
-									return h.line
-										.key("slot")
-										.attrs({
-											x1: String(a.x),
-											y1: String(a.y),
-											x2: String(z.x),
-											y2: String(z.y),
-											stroke: "currentColor",
-											"stroke-width": "2",
-											"stroke-linecap": "round",
-											"data-tone": "slot",
-											...sx(overlayTone.selection),
-										})
+									return h.line.key("slot").attrs({
+										x1: String(a.x),
+										y1: String(a.y),
+										x2: String(z.x),
+										y2: String(z.y),
+										stroke: "currentColor",
+										"stroke-width": "2",
+										"stroke-linecap": "round",
+										"data-tone": "slot",
+										...sx(overlayTone.selection),
+									})
 								})(),
 							h.g
 								.key("measures")
@@ -3604,19 +3538,17 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 										g.axis === "x"
 											? { x1: String(at), y1: "0", x2: String(at), y2: "100%" }
 											: { x1: "0", y1: String(at), x2: "100%", y2: String(at) }
-									return h.g
-										.key(`g-${i}`)
-										.children(
-											h.line.attrs({ ...line, stroke: "currentColor", "stroke-width": "1" }),
-											edit &&
-												props.tool === "select" &&
-												h.line.attrs({
-													...line,
-													stroke: "transparent",
-													"stroke-width": "7",
-													...sx(g.axis === "x" ? styles.guideX : styles.guideY),
-												}),
-										)
+									return h.g.key(`g-${i}`).children(
+										h.line.attrs({ ...line, stroke: "currentColor", "stroke-width": "1" }),
+										edit &&
+											props.tool === "select" &&
+											h.line.attrs({
+												...line,
+												stroke: "transparent",
+												"stroke-width": "7",
+												...sx(g.axis === "x" ? styles.guideX : styles.guideY),
+											}),
+									)
 								}),
 							),
 					props.rulers === true && Rulers(h, camera, model.size, guiding),
@@ -4156,30 +4088,26 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 												.filter((s) => s.hidden !== true)
 												.map((s) => {
 													const b = boundsOf(index, s)
-													return h.rect
-														.key(s.id)
-														.attrs({
-															x: String((b.x - mini.x) * miniScale),
-															y: String((b.y - mini.y) * miniScale),
-															width: String(Math.max(1, b.w * miniScale)),
-															height: String(Math.max(1, b.h * miniScale)),
-															rx: "1",
-															fill: "currentColor",
-															opacity: "0.18",
-														})
+													return h.rect.key(s.id).attrs({
+														x: String((b.x - mini.x) * miniScale),
+														y: String((b.y - mini.y) * miniScale),
+														width: String(Math.max(1, b.w * miniScale)),
+														height: String(Math.max(1, b.h * miniScale)),
+														rx: "1",
+														fill: "currentColor",
+														opacity: "0.18",
+													})
 												}),
-											h.rect
-												.key("view")
-												.attrs({
-													x: String((view.x - mini.x) * miniScale),
-													y: String((view.y - mini.y) * miniScale),
-													width: String(view.w * miniScale),
-													height: String(view.h * miniScale),
-													fill: "none",
-													stroke: "currentColor",
-													"stroke-width": "1.5",
-													...sx(overlayTone.selection),
-												}),
+											h.rect.key("view").attrs({
+												x: String((view.x - mini.x) * miniScale),
+												y: String((view.y - mini.y) * miniScale),
+												width: String(view.w * miniScale),
+												height: String(view.h * miniScale),
+												fill: "none",
+												stroke: "currentColor",
+												"stroke-width": "1.5",
+												...sx(overlayTone.selection),
+											}),
 										),
 								ZoomControl(h, {
 									zoom: camera.zoom,

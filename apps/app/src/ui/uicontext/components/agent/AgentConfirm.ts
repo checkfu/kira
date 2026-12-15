@@ -538,22 +538,16 @@ const Content = <M>(
 							: t(h, "agentConfirm.moreMoreStepsAre", { more: request.more }),
 					),
 		),
-		h.div
-			.attrs(sx(styles.footer))
-			.children(
-				options.timeLeft !== undefined &&
-					h.p
-						.attrs(sx(styles.expires))
-						.children(
-							t(h, "agentConfirm.deniedInMinutesandsecondsWithout", {
-								minutesAndSeconds: minutesAndSeconds(options.timeLeft),
-							}),
-						),
-				(on === undefined ? deny : deny.on("click", on.deny)).children(t(h, "agentConfirm.deny")),
-				(on === undefined ? allow : allow.on("click", on.allow)).children(
-					t(h, "agentConfirm.allow"),
+		h.div.attrs(sx(styles.footer)).children(
+			options.timeLeft !== undefined &&
+				h.p.attrs(sx(styles.expires)).children(
+					t(h, "agentConfirm.deniedInMinutesandsecondsWithout", {
+						minutesAndSeconds: minutesAndSeconds(options.timeLeft),
+					}),
 				),
-			),
+			(on === undefined ? deny : deny.on("click", on.deny)).children(t(h, "agentConfirm.deny")),
+			(on === undefined ? allow : allow.on("click", on.allow)).children(t(h, "agentConfirm.allow")),
+		),
 	]
 }
 

@@ -250,27 +250,25 @@ export const FileCard = <M>(
 ) => {
 	const { file } = options
 	const meta = metaOf(file, localeOf(h, options.locale))
-	return h.div
-		.attrs(sx(styles.card, options.style))
-		.children(
-			KindTile(h, file.name),
-			h.span
-				.attrs(sx(styles.text))
-				.children(
-					FileName(h, file.name),
-					meta !== "" && h.span.attrs(sx(styles.meta)).children(meta),
-				),
-			file.href !== undefined &&
-				h.a
-					.attrs({
-						href: file.href,
-						download: file.name,
-						"aria-label": t(h, "fileList.downloadName", { name: file.name }),
-						title: t(h, "fileList.download"),
-						...sx(styles.download),
-					})
-					.children(DownloadIcon(h)),
-		)
+	return h.div.attrs(sx(styles.card, options.style)).children(
+		KindTile(h, file.name),
+		h.span
+			.attrs(sx(styles.text))
+			.children(
+				FileName(h, file.name),
+				meta !== "" && h.span.attrs(sx(styles.meta)).children(meta),
+			),
+		file.href !== undefined &&
+			h.a
+				.attrs({
+					href: file.href,
+					download: file.name,
+					"aria-label": t(h, "fileList.downloadName", { name: file.name }),
+					title: t(h, "fileList.download"),
+					...sx(styles.download),
+				})
+				.children(DownloadIcon(h)),
+	)
 }
 
 /** A task's files: what its work made or fetched, each with where it came from. */

@@ -185,30 +185,24 @@ export const CheckboxGroup = <M>(h: Html.H<M>, options: CheckboxGroupOptions<M>)
 								onToggle,
 							}),
 						),
-						h.span
-							.attrs(sx(styles.text))
-							.children(
-								h.span
-									.attrs(sx(styles.label, isAll && styles.allLabel))
-									.children(
-										label,
-										isAll
-											? h.span
-													.attrs(sx(styles.count))
-													.children(
-														t(h, "checkboxGroup.oncountOfLength", {
-															onCount,
-															length: options.options.length,
-														}),
-													)
-											: null,
-									),
-								description === undefined
-									? null
-									: h.span
-											.attrs({ id: `${id}-${key}-hint`, ...sx(styles.hint) })
-											.children(description),
+						h.span.attrs(sx(styles.text)).children(
+							h.span.attrs(sx(styles.label, isAll && styles.allLabel)).children(
+								label,
+								isAll
+									? h.span.attrs(sx(styles.count)).children(
+											t(h, "checkboxGroup.oncountOfLength", {
+												onCount,
+												length: options.options.length,
+											}),
+										)
+									: null,
 							),
+							description === undefined
+								? null
+								: h.span
+										.attrs({ id: `${id}-${key}-hint`, ...sx(styles.hint) })
+										.children(description),
+						),
 					),
 			)
 	return h.fieldset

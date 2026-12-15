@@ -2114,15 +2114,13 @@ export const Editor = /* @__PURE__ */ Html.component({
 				cellMenu: partId(p, "cell-menu"),
 			}
 			if (!editable(p)) {
-				return h.div
-					.attrs(sx(styles.wrap))
-					.children(
-						BlocksView(h, {
-							blocks: p.blocks,
-							label: p.label,
-							density: compactOf(p) ? "compact" : "comfortable",
-						}),
-					)
+				return h.div.attrs(sx(styles.wrap)).children(
+					BlocksView(h, {
+						blocks: p.blocks,
+						label: p.label,
+						density: compactOf(p) ? "compact" : "comfortable",
+					}),
+				)
 			}
 			const recent = [
 				...(p.recent ?? []),

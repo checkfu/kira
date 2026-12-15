@@ -1541,26 +1541,24 @@ export const BlocksView = <M>(
 			}
 			case "toc": {
 				const headings = headingsOf(options.blocks)
-				return h.div
-					.attrs(attrs)
-					.children(
-						h.nav
-							.attrs({ "aria-label": t(h, "editorBlocks.tableOfContents"), ...sx(blockStyles.toc) })
-							.children(
-								headings.length === 0 &&
-									h.span
-										.attrs(sx(blockStyles.tocEmpty))
-										.children(t(h, "editorBlocks.addHeadingsToThe")),
-								...headings.map((heading) =>
-									h.a
-										.attrs({
-											href: `#${headingAnchor(heading.id)}`,
-											...sx(blockStyles.tocLink, tocLevels[heading.level]),
-										})
-										.children(heading.text),
-								),
+				return h.div.attrs(attrs).children(
+					h.nav
+						.attrs({ "aria-label": t(h, "editorBlocks.tableOfContents"), ...sx(blockStyles.toc) })
+						.children(
+							headings.length === 0 &&
+								h.span
+									.attrs(sx(blockStyles.tocEmpty))
+									.children(t(h, "editorBlocks.addHeadingsToThe")),
+							...headings.map((heading) =>
+								h.a
+									.attrs({
+										href: `#${headingAnchor(heading.id)}`,
+										...sx(blockStyles.tocLink, tocLevels[heading.level]),
+									})
+									.children(heading.text),
 							),
-					)
+						),
+				)
 			}
 			case "image": {
 				const picture = block.image
@@ -1722,24 +1720,17 @@ export const BlocksView = <M>(
 					contentView(h, block),
 				)
 			case "toggle":
-				return h.div
-					.attrs(attrs)
-					.children(
+				return h.div.attrs(attrs).children(
+					h.span.attrs(sx(...markerStyle(block))).children(
 						h.span
-							.attrs(sx(...markerStyle(block)))
-							.children(
-								h.span
-									.attrs({
-										"aria-hidden": "true",
-										...sx(
-											blockStyles.toggleButton,
-											block.collapsed !== true && blockStyles.toggleOpen,
-										),
-									})
-									.children("▶"),
-							),
-						contentView(h, block),
-					)
+							.attrs({
+								"aria-hidden": "true",
+								...sx(blockStyles.toggleButton, block.collapsed !== true && blockStyles.toggleOpen),
+							})
+							.children("▶"),
+					),
+					contentView(h, block),
+				)
 			case "callout":
 				return h.div
 					.attrs(attrs)
@@ -1796,16 +1787,14 @@ export const BlocksView = <M>(
 						...sx(...blockStyle(block, index === 0, false), blockStyles.toggleSummary),
 					})
 					.children(
-						h.span
-							.attrs(sx(...markerStyle(block)))
-							.children(
-								h.span
-									.attrs({
-										"aria-hidden": "true",
-										...sx(blockStyles.toggleButton, blockStyles.toggleArrow),
-									})
-									.children("▶"),
-							),
+						h.span.attrs(sx(...markerStyle(block))).children(
+							h.span
+								.attrs({
+									"aria-hidden": "true",
+									...sx(blockStyles.toggleButton, blockStyles.toggleArrow),
+								})
+								.children("▶"),
+						),
 						// a heading that folds is still a heading, so a table of contents and a screen reader find it
 						block.type === "toggle"
 							? contentView(h, block)

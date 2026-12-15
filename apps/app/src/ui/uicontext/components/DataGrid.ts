@@ -2212,17 +2212,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							bad.length === 1
 								? `${why} ${row?.prefix ?? recordName(row)} kept its ${first.property.label.toLowerCase()}.`
 								: `${why} ${bad.length} of ${edits.length} cells kept their values.`
-						return step
-							.evolve({ said })
-							.send(
-								ToastProvider,
-								showToast({
-									id: `${verb}:${model.nonce}.${model.seq}`,
-									title: t($, "table.couldnTVerbEvery", { verb }),
-									description: said,
-									variant: "danger",
-								}),
-							)
+						return step.evolve({ said }).send(
+							ToastProvider,
+							showToast({
+								id: `${verb}:${model.nonce}.${model.seq}`,
+								title: t($, "table.couldnTVerbEvery", { verb }),
+								description: said,
+								variant: "danger",
+							}),
+						)
 					}
 
 					/** puts the newest batch back (undo), or applies the newest undone one again (redo) */
@@ -3403,13 +3401,11 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								...sx(styles.floatingBar),
 							})
 							.children(
-								h.span
-									.attrs(sx(styles.barCount))
-									.children(
-										t(h, "table.sizeSelected", {
-											size: formatNumber(selected.size, localeOf(h, props.locale)),
-										}),
-									),
+								h.span.attrs(sx(styles.barCount)).children(
+									t(h, "table.sizeSelected", {
+										size: formatNumber(selected.size, localeOf(h, props.locale)),
+									}),
+								),
 								// an action for some records only shows while one of them is picked
 								...(props.actions ?? [])
 									.filter((a) => actionTargets(a, [...selected]).length > 0)
@@ -3757,12 +3753,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				props.loading !== true &&
 				h.tfoot.children(
 					h.tr.attrs({ role: "row", "aria-label": t(h, "table.calculations") }).children(
-						h.td
-							.key(":lead")
-							.attrs({
-								role: "gridcell",
-								...sx(styles.calcCell, styles.lead, styles.frozenLead, styles.calcFrozen),
-							}),
+						h.td.key(":lead").attrs({
+							role: "gridcell",
+							...sx(styles.calcCell, styles.lead, styles.frozenLead, styles.calcFrozen),
+						}),
 						...layout.columns.map((column, i) => {
 							const picked = calculationOf(layout.view.calculations, column.property)
 							const result =
@@ -4458,23 +4452,21 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 										layout.order.length === 0 &&
 											h.div.attrs(sx(slot.fallback)).children(
 												// held to the part of the grid in view: columns wider than a phone scroll past it
-												h.div
-													.attrs(sx(styles.emptyInView))
-													.children(
-														EmptyState(
-															h,
-															props.empty?.hint === undefined
-																? {
-																		title: props.empty?.title ?? t(h, "table.noRows"),
-																		density: "compact",
-																	}
-																: {
-																		title: props.empty.title,
-																		hint: props.empty.hint,
-																		density: "compact",
-																	},
-														),
+												h.div.attrs(sx(styles.emptyInView)).children(
+													EmptyState(
+														h,
+														props.empty?.hint === undefined
+															? {
+																	title: props.empty?.title ?? t(h, "table.noRows"),
+																	density: "compact",
+																}
+															: {
+																	title: props.empty.title,
+																	hint: props.empty.hint,
+																	density: "compact",
+																},
 													),
+												),
 											),
 										// under the rows: the add-row button, a quiet button as elsewhere, and beside it the
 										// caller's own `slots.actions` (such as a paste), all in one group
@@ -4568,14 +4560,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 																		mi.value !== "0" &&
 																		editingProperty !== undefined
 																			? [
-																					h.span
-																						.attrs(sx(styles.menuItemText))
-																						.children(
-																							ValueView(h, {
-																								property: editingProperty,
-																								value: Number(mi.value),
-																							}),
-																						),
+																					h.span.attrs(sx(styles.menuItemText)).children(
+																						ValueView(h, {
+																							property: editingProperty,
+																							value: Number(mi.value),
+																						}),
+																					),
 																				]
 																			: option?.tone !== undefined
 																				? [

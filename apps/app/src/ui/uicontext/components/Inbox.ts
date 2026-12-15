@@ -1006,15 +1006,13 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 											.children(
 												c.label,
 												// "Mon 9:00 AM": the label already says which day it is relative to now
-												h.span
-													.attrs(sx(styles.choiceWhen))
-													.children(
-														formatTime(c.until, props, {
-															weekday: "short",
-															hour: "numeric",
-															minute: "2-digit",
-														}),
-													),
+												h.span.attrs(sx(styles.choiceWhen)).children(
+													formatTime(c.until, props, {
+														weekday: "short",
+														hour: "numeric",
+														minute: "2-digit",
+													}),
+												),
 											),
 									),
 								}),

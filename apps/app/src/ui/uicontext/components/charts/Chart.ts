@@ -445,24 +445,20 @@ const drawPlot = <M>(
 	const measured = width !== fallbackWidth
 	const grid = layout.yTicks.map((tick) =>
 		horizontal
-			? h.line
-					.key(`g${tick.label}`)
-					.attrs({
-						x1: String(round(tick.at) + 0.5),
-						x2: String(round(tick.at) + 0.5),
-						y1: String(top),
-						y2: String(bottom),
-						...sx(tick.zero ? frameStyles.axis : frameStyles.grid),
-					})
-			: h.line
-					.key(`g${tick.label}`)
-					.attrs({
-						x1: String(left),
-						x2: String(right),
-						y1: String(Math.round(tick.at) + 0.5),
-						y2: String(Math.round(tick.at) + 0.5),
-						...sx(tick.zero ? frameStyles.axis : frameStyles.grid),
-					}),
+			? h.line.key(`g${tick.label}`).attrs({
+					x1: String(round(tick.at) + 0.5),
+					x2: String(round(tick.at) + 0.5),
+					y1: String(top),
+					y2: String(bottom),
+					...sx(tick.zero ? frameStyles.axis : frameStyles.grid),
+				})
+			: h.line.key(`g${tick.label}`).attrs({
+					x1: String(left),
+					x2: String(right),
+					y1: String(Math.round(tick.at) + 0.5),
+					y2: String(Math.round(tick.at) + 0.5),
+					...sx(tick.zero ? frameStyles.axis : frameStyles.grid),
+				}),
 	)
 	const valueLabels = layout.yTicks.map((tick) =>
 		horizontal
@@ -513,16 +509,14 @@ const drawPlot = <M>(
 	const areas = layout.marks
 		.filter((m) => m.area !== undefined)
 		.map((m) =>
-			h.path
-				.key(`a${m.id}`)
-				.attrs({
-					d: m.area ?? "",
-					...sx(
-						slotOf(m.series.color, m.index),
-						frameStyles.area,
-						props.stacked !== undefined && props.stacked !== "none" && frameStyles.areaStacked,
-					),
-				}),
+			h.path.key(`a${m.id}`).attrs({
+				d: m.area ?? "",
+				...sx(
+					slotOf(m.series.color, m.index),
+					frameStyles.area,
+					props.stacked !== undefined && props.stacked !== "none" && frameStyles.areaStacked,
+				),
+			}),
 		)
 	const bars = layout.marks
 		.filter((m) => m.bars !== undefined)
@@ -532,12 +526,10 @@ const drawPlot = <M>(
 				.attrs(sx(slotOf(m.series.color, m.index), frameStyles.enterFade))
 				.children(
 					...(m.bars ?? []).map((bar) =>
-						h.path
-							.key(String(bar.key))
-							.attrs({
-								d: bar.d,
-								...sx(frameStyles.bar, active !== null && bar.key !== active && frameStyles.barDim),
-							}),
+						h.path.key(String(bar.key)).attrs({
+							d: bar.d,
+							...sx(frameStyles.bar, active !== null && bar.key !== active && frameStyles.barDim),
+						}),
 					),
 				),
 		)
@@ -557,25 +549,21 @@ const drawPlot = <M>(
 						),
 					}),
 					...(m.dots ?? []).map(([x, y], i) =>
-						h.circle
-							.key(String(i))
-							.attrs({
-								cx: String(round(x)),
-								cy: String(round(y)),
-								r: "3.5",
-								...sx(frameStyles.marker),
-							}),
+						h.circle.key(String(i)).attrs({
+							cx: String(round(x)),
+							cy: String(round(y)),
+							r: "3.5",
+							...sx(frameStyles.marker),
+						}),
 					),
 					m.end !== undefined &&
 						active === null &&
-						h.circle
-							.key("end")
-							.attrs({
-								cx: String(round(m.end[0])),
-								cy: String(round(m.end[1])),
-								r: "3.5",
-								...sx(frameStyles.marker),
-							}),
+						h.circle.key("end").attrs({
+							cx: String(round(m.end[0])),
+							cy: String(round(m.end[1])),
+							r: "3.5",
+							...sx(frameStyles.marker),
+						}),
 				),
 		)
 	const hoverDots =
@@ -588,14 +576,12 @@ const drawPlot = <M>(
 						return y === null || y === undefined
 							? []
 							: [
-									h.circle
-										.key(`h${m.id}`)
-										.attrs({
-											cx: String(round(layout.position(active))),
-											cy: String(round(y)),
-											r: "4.5",
-											...sx(slotOf(m.series.color, m.index), frameStyles.dot),
-										}),
+									h.circle.key(`h${m.id}`).attrs({
+										cx: String(round(layout.position(active))),
+										cy: String(round(y)),
+										r: "4.5",
+										...sx(slotOf(m.series.color, m.index), frameStyles.dot),
+									}),
 								]
 					})
 	const tipValues = layout.valueLabels.map((label) =>

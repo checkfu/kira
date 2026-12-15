@@ -92,39 +92,31 @@ export const CopyButton = /* @__PURE__ */ Html.component(CopyButtonLogic)
 					.on("click", CopyButtonMessage.ClickedCopy())
 					.children(
 						iconOnly
-							? h.span
-									.attrs({ "aria-hidden": "true", ...sx(styles.labels) })
-									.children(
-										h.span
-											.attrs(sx(styles.label, copied && styles.hidden))
-											.children(
-												h.svg
-													.attrs({ viewBox: "0 0 24 24", ...sx(styles.glyph) })
-													.children(
-														h.path.attrs({
-															d: h.props.glyph === "link" ? iconPaths.link : copyMark,
-															...sx(styles.stroke),
-														}),
-													),
-											),
-										h.span.attrs(sx(styles.label, !copied && styles.hidden)).children(check),
-									)
-							: h.span
-									.attrs(sx(styles.labels))
-									.children(
-										h.span
-											.attrs({
-												"aria-hidden": copied ? "true" : undefined,
-												...sx(styles.label, copied && styles.hidden),
-											})
-											.children(h.props.label),
-										h.span
-											.attrs({
-												"aria-hidden": "true",
-												...sx(styles.label, !copied && styles.hidden),
-											})
-											.children(check, t(h, "copyButton.copied")),
+							? h.span.attrs({ "aria-hidden": "true", ...sx(styles.labels) }).children(
+									h.span.attrs(sx(styles.label, copied && styles.hidden)).children(
+										h.svg.attrs({ viewBox: "0 0 24 24", ...sx(styles.glyph) }).children(
+											h.path.attrs({
+												d: h.props.glyph === "link" ? iconPaths.link : copyMark,
+												...sx(styles.stroke),
+											}),
+										),
 									),
+									h.span.attrs(sx(styles.label, !copied && styles.hidden)).children(check),
+								)
+							: h.span.attrs(sx(styles.labels)).children(
+									h.span
+										.attrs({
+											"aria-hidden": copied ? "true" : undefined,
+											...sx(styles.label, copied && styles.hidden),
+										})
+										.children(h.props.label),
+									h.span
+										.attrs({
+											"aria-hidden": "true",
+											...sx(styles.label, !copied && styles.hidden),
+										})
+										.children(check, t(h, "copyButton.copied")),
+								),
 					),
 				h.span
 					.attrs({ role: "status", ...sx(feedback === "failed" ? styles.failed : visuallyHidden) })

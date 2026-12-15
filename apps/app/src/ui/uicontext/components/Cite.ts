@@ -499,21 +499,19 @@ export const SourceList = <M>(
 				h.span.attrs(sx(sourceStyles.title)).children(c.title),
 				c.snippet !== undefined && h.p.attrs(sx(sourceStyles.snippet)).children(c.snippet),
 			]
-			return h.li
-				.key(c.id)
-				.children(
-					c.href === undefined || c.unavailable === true
-						? h.div
-								.attrs(sx(sourceStyles.item, c.unavailable === true && sourceStyles.gone))
-								.children(...inner)
-						: h.a
-								.attrs({
-									href: c.href,
-									target: "_blank",
-									rel: "noopener noreferrer",
-									...sx(sourceStyles.item),
-								})
-								.children(...inner),
-				)
+			return h.li.key(c.id).children(
+				c.href === undefined || c.unavailable === true
+					? h.div
+							.attrs(sx(sourceStyles.item, c.unavailable === true && sourceStyles.gone))
+							.children(...inner)
+					: h.a
+							.attrs({
+								href: c.href,
+								target: "_blank",
+								rel: "noopener noreferrer",
+								...sx(sourceStyles.item),
+							})
+							.children(...inner),
+			)
 		}),
 	)

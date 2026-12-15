@@ -716,15 +716,13 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 										return props.search === undefined
 											? rows
 											: [
-													menu
-														.input(h.input)
-														.attrs({
-															placeholder: props.search.placeholder,
-															"aria-label": props.search.placeholder,
-															autocomplete: "off",
-															spellcheck: "false",
-															...sx(styles.search),
-														}),
+													menu.input(h.input).attrs({
+														placeholder: props.search.placeholder,
+														"aria-label": props.search.placeholder,
+														autocomplete: "off",
+														spellcheck: "false",
+														...sx(styles.search),
+													}),
 													menu.list(h.div).children(...rows),
 												]
 									})(),

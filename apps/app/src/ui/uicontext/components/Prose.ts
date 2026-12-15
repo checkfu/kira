@@ -270,10 +270,8 @@ const parse = (text: string): Markdown.Document => {
  * need.
  */
 export const Prose = <M, R = never>(h: Html.H<M>, text: string, options: ProseOptions<M, R> = {}) =>
-	h.div
-		.attrs(sx(styles.prose, styles.flow, options.style))
-		.children(
-			...Markdown.viewBlocks<M, R>(h, parse(text), {
-				views: { ...proseViews<M, R>(), ...options.views },
-			}),
-		)
+	h.div.attrs(sx(styles.prose, styles.flow, options.style)).children(
+		...Markdown.viewBlocks<M, R>(h, parse(text), {
+			views: { ...proseViews<M, R>(), ...options.views },
+		}),
+	)

@@ -1426,15 +1426,13 @@ const FoldGlyph = <M>(h: Html.H<M>) =>
 		.children(h.path.attrs({ d: "M4 6l4 4 4-4" }))
 
 const PeekGlyph = <M>(h: Html.H<M>) =>
-	h.svg
-		.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", ...sx(styles.peekGlyph) })
-		.children(
-			h.path.attrs({
-				d: "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z",
-				...sx(styles.peekStroke),
-			}),
-			h.circle.attrs({ cx: "8", cy: "8", r: "2", ...sx(styles.peekStroke) }),
-		)
+	h.svg.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", ...sx(styles.peekGlyph) }).children(
+		h.path.attrs({
+			d: "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z",
+			...sx(styles.peekStroke),
+		}),
+		h.circle.attrs({ cx: "8", cy: "8", r: "2", ...sx(styles.peekStroke) }),
+	)
 
 export const RecordList = /* @__PURE__ */ Html.component({
 	name: "RecordList",
@@ -2829,13 +2827,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 								),
 								menuOnTitle &&
 									model.editing?.item === item.id &&
-									menu
-										.trigger({ element: h.button.attr("id", editorTriggerId) })
-										.attrs({
-											"aria-label": editingProperty.label,
-											tabindex: "-1",
-											...sx(styles.anchor),
-										}),
+									menu.trigger({ element: h.button.attr("id", editorTriggerId) }).attrs({
+										"aria-label": editingProperty.label,
+										tabindex: "-1",
+										...sx(styles.anchor),
+									}),
 								props.noPeekButton !== true &&
 									h.button
 										.key("peek")

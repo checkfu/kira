@@ -136,14 +136,12 @@ export interface CheckboxOptions<M> {
 
 /** The tick, or the dash of a mixed checkbox. */
 const Mark = <M>(h: Html.H<M>, indeterminate: boolean) =>
-	h.svg
-		.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.mark) })
-		.children(
-			h.path.attrs({
-				d: indeterminate ? "M2.5 6h7" : "M2.25 6.25l2.5 2.5 5-5.5",
-				...sx(styles.stroke),
-			}),
-		)
+	h.svg.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.mark) }).children(
+		h.path.attrs({
+			d: indeterminate ? "M2.5 6h7" : "M2.25 6.25l2.5 2.5 5-5.5",
+			...sx(styles.stroke),
+		}),
+	)
 
 export const Checkbox = <M>(h: Html.H<M>, options: CheckboxOptions<M>) =>
 	KitCheckbox(h, {

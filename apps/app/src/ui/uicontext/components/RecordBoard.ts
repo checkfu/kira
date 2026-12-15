@@ -594,29 +594,27 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 									...sx(styles.column),
 								})
 								.children(
-									h.div
-										.attrs(sx(styles.headRow))
-										.children(
-											h.h3
-												.attrs(sx(styles.head))
-												.children(
-													column.glyph !== undefined &&
-														h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
-													column.label,
-													h.span
-														.attrs(sx(styles.count))
-														.children(`${column.count ?? column.cards.length}`),
-												),
-											column.link !== undefined &&
-												ButtonLink(h, column.link.href, {
-													size: "sm",
-													emphasis: "ghost",
-													iconOnly: true,
-													style: styles.headLink,
-												})
-													.attrs({ "aria-label": column.link.label, title: column.link.label })
-													.children(GlyphView(h, column.link.glyph)),
-										),
+									h.div.attrs(sx(styles.headRow)).children(
+										h.h3
+											.attrs(sx(styles.head))
+											.children(
+												column.glyph !== undefined &&
+													h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
+												column.label,
+												h.span
+													.attrs(sx(styles.count))
+													.children(`${column.count ?? column.cards.length}`),
+											),
+										column.link !== undefined &&
+											ButtonLink(h, column.link.href, {
+												size: "sm",
+												emphasis: "ghost",
+												iconOnly: true,
+												style: styles.headLink,
+											})
+												.attrs({ "aria-label": column.link.label, title: column.link.label })
+												.children(GlyphView(h, column.link.glyph)),
+									),
 									h.div.attrs({ ...dragSortAttrs.list, ...sx(styles.cards) }).children(
 										...column.cards.flatMap((card) => [
 											h.a

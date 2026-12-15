@@ -295,22 +295,18 @@ export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).
 									: toolCallSummary(props.calls, localeOf(h, props.locale), h),
 						),
 					failed > 0 &&
-						h.span
-							.attrs(sx(styles.count, styles.failed))
-							.children(
-								t(h, "toolCallGroup.formatnumberFailed", {
-									formatNumber: formatNumber(failed, localeOf(h, props.locale)),
-								}),
-							),
+						h.span.attrs(sx(styles.count, styles.failed)).children(
+							t(h, "toolCallGroup.formatnumberFailed", {
+								formatNumber: formatNumber(failed, localeOf(h, props.locale)),
+							}),
+						),
 					current !== undefined &&
 						props.calls.length > 1 &&
-						h.span
-							.attrs(sx(styles.count))
-							.children(
-								t(h, "toolCallGroup.formatnumberCalls", {
-									formatNumber: formatNumber(props.calls.length, localeOf(h, props.locale)),
-								}),
-							),
+						h.span.attrs(sx(styles.count)).children(
+							t(h, "toolCallGroup.formatnumberCalls", {
+								formatNumber: formatNumber(props.calls.length, localeOf(h, props.locale)),
+							}),
+						),
 				),
 			open &&
 				h.ol
@@ -318,66 +314,62 @@ export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).
 					.children(
 						props.calls.map((call) => {
 							const hasStat = call.additions !== undefined || call.deletions !== undefined
-							return h.li
-								.key(call.id)
-								.children(
-									h.div
-										.attrs(sx(styles.row))
+							return h.li.key(call.id).children(
+								h.div.attrs(sx(styles.row)).children(
+									call.status === "running"
+										? Spinner(h, "Running")
+										: Icon(
+												h,
+												kindIcons[call.kind],
+												styles.icon,
+												call.status === "failed" && styles.failed,
+											),
+									h.span
+										.attrs(
+											sx(
+												styles.verb,
+												call.status === "failed" && styles.failed,
+												call.status === "queued" && styles.queued,
+											),
+										)
+										.children(callWords(call)),
+									call.target !== "" &&
+										h.code
+											.attrs({ title: call.target, ...sx(styles.target) })
+											.children(shortTarget(call)),
+									hasStat &&
+										DiffStat(h, {
+											additions: call.additions ?? 0,
+											deletions: call.deletions ?? 0,
+											hideZero: true,
+											...given("locale", localeOf(h, props.locale)),
+										}),
+									h.span
+										.attrs(sx(styles.meta))
 										.children(
-											call.status === "running"
-												? Spinner(h, "Running")
-												: Icon(
-														h,
-														kindIcons[call.kind],
-														styles.icon,
-														call.status === "failed" && styles.failed,
-													),
-											h.span
-												.attrs(
-													sx(
-														styles.verb,
-														call.status === "failed" && styles.failed,
-														call.status === "queued" && styles.queued,
-													),
-												)
-												.children(callWords(call)),
-											call.target !== "" &&
-												h.code
-													.attrs({ title: call.target, ...sx(styles.target) })
-													.children(shortTarget(call)),
-											hasStat &&
-												DiffStat(h, {
-													additions: call.additions ?? 0,
-													deletions: call.deletions ?? 0,
-													hideZero: true,
-													...given("locale", localeOf(h, props.locale)),
-												}),
-											h.span
-												.attrs(sx(styles.meta))
-												.children(
-													call.status === "failed"
-														? t(h, "toolCallGroup.failed")
-														: call.status === "refused"
-															? t(h, "toolCallGroup.denied")
-															: call.status === "skipped"
-																? t(h, "toolCallGroup.notRun")
-																: call.status === "waiting"
-																	? t(h, "toolCallGroup.waitingForYou")
-																	: call.status === "held"
-																		? t(h, "toolCallGroup.waitsForApproval")
-																		: call.status === "queued"
-																			? t(h, "toolCallGroup.next")
-																			: call.status === "stopped"
-																				? t(h, "toolCallGroup.stopped")
-																				: call.duration !== undefined
-																					? formatElapsed(call.duration)
-																					: "",
-												),
+											call.status === "failed"
+												? t(h, "toolCallGroup.failed")
+												: call.status === "refused"
+													? t(h, "toolCallGroup.denied")
+													: call.status === "skipped"
+														? t(h, "toolCallGroup.notRun")
+														: call.status === "waiting"
+															? t(h, "toolCallGroup.waitingForYou")
+															: call.status === "held"
+																? t(h, "toolCallGroup.waitsForApproval")
+																: call.status === "queued"
+																	? t(h, "toolCallGroup.next")
+																	: call.status === "stopped"
+																		? t(h, "toolCallGroup.stopped")
+																		: call.duration !== undefined
+																			? formatElapsed(call.duration)
+																			: "",
 										),
-									(call.status === "failed" || call.status === "refused") &&
-										call.output !== undefined &&
-										h.pre.attrs(sx(styles.output)).children(call.output),
-								)
+								),
+								(call.status === "failed" || call.status === "refused") &&
+									call.output !== undefined &&
+									h.pre.attrs(sx(styles.output)).children(call.output),
+							)
 						}),
 					),
 		)

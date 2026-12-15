@@ -565,32 +565,30 @@ export const ToastPreview = <M>(
 								toast.description !== undefined &&
 									h.p.attrs(sx(styles.description)).children(toast.description),
 							),
-						h.div
-							.attrs(sx(styles.actions))
-							.children(
-								toast.action !== undefined &&
-									h.span
-										.attrs(sx(...buttonStyle({ size: "sm", emphasis: "outline" })))
-										.children(toast.action),
+						h.div.attrs(sx(styles.actions)).children(
+							toast.action !== undefined &&
 								h.span
-									.attrs(
-										sx(
-											...buttonStyle({
-												size: "sm",
-												emphasis: "ghost",
-												iconOnly: true,
-												style: styles.close,
-											}),
-										),
-									)
-									.children(
-										h.svg
-											.attrs({ viewBox: "0 0 14 14", ...sx(styles.x) })
-											.children(
-												h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) }),
-											),
+									.attrs(sx(...buttonStyle({ size: "sm", emphasis: "outline" })))
+									.children(toast.action),
+							h.span
+								.attrs(
+									sx(
+										...buttonStyle({
+											size: "sm",
+											emphasis: "ghost",
+											iconOnly: true,
+											style: styles.close,
+										}),
 									),
-							),
+								)
+								.children(
+									h.svg
+										.attrs({ viewBox: "0 0 14 14", ...sx(styles.x) })
+										.children(
+											h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) }),
+										),
+								),
+						),
 					)
 			}),
 		)

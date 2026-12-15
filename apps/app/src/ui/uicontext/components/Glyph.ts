@@ -386,15 +386,13 @@ export const GlyphView = <M>(h: Html.H<M>, glyph: Glyph, size = 16) =>
 			: glyph._tag === "Person"
 				? glyph.presence === undefined
 					? Avatar(h, glyph, size)
-					: h.span
-							.attrs(sx(styles.face))
-							.children(
-								Avatar(h, glyph, size),
-								h.span.attrs({
-									"aria-hidden": "true",
-									...sx(styles.presence, styles[glyph.presence]),
-								}),
-							)
+					: h.span.attrs(sx(styles.face)).children(
+							Avatar(h, glyph, size),
+							h.span.attrs({
+								"aria-hidden": "true",
+								...sx(styles.presence, styles[glyph.presence]),
+							}),
+						)
 				: glyph._tag === "Swatch"
 					? h.span.attrs(sx(styles.swatch, styles.swatchColor(glyph.color)))
 					: glyph._tag === "Face"

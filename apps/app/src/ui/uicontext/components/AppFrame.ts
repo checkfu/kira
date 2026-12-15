@@ -738,47 +738,42 @@ export const AppFrame = <
 																	)
 																	.children(
 																		section.items.map((item) =>
-																			links
-																				.item(h.li.key(item.id).attrs(sx(side.item)))
-																				.children(
-																					links
-																						.link({
-																							element: h.a.attrs({
-																								href: item.href,
-																								...sx(
-																									side.link,
-																									item.id === current && side.current,
-																								),
-																							}),
-																							active: item.id === current,
-																						})
-																						.children(
-																							item.dot !== undefined
-																								? ColorDot(h, { color: item.dot })
-																								: item.icon !== undefined &&
-																										h.span
-																											.attrs(sx(side.linkIcon))
-																											.children(FrameIcon(h, item.icon)),
-																							h.span.attrs(sx(side.linkLabel)).children(item.label),
-																							item.count !== undefined &&
-																								(options.badge === "dot"
-																									? item.count > 0 &&
-																										h.span.attrs({
-																											role: "img",
+																			links.item(h.li.key(item.id).attrs(sx(side.item))).children(
+																				links
+																					.link({
+																						element: h.a.attrs({
+																							href: item.href,
+																							...sx(side.link, item.id === current && side.current),
+																						}),
+																						active: item.id === current,
+																					})
+																					.children(
+																						item.dot !== undefined
+																							? ColorDot(h, { color: item.dot })
+																							: item.icon !== undefined &&
+																									h.span
+																										.attrs(sx(side.linkIcon))
+																										.children(FrameIcon(h, item.icon)),
+																						h.span.attrs(sx(side.linkLabel)).children(item.label),
+																						item.count !== undefined &&
+																							(options.badge === "dot"
+																								? item.count > 0 &&
+																									h.span.attrs({
+																										role: "img",
+																										"aria-label": `${countLabel(h, item.count, "item")}`,
+																										...sx(side.countDot),
+																									})
+																								: h.span
+																										.attrs({
 																											"aria-label": `${countLabel(h, item.count, "item")}`,
-																											...sx(side.countDot),
+																											...sx(side.count),
 																										})
-																									: h.span
-																											.attrs({
-																												"aria-label": `${countLabel(h, item.count, "item")}`,
-																												...sx(side.count),
-																											})
-																											.children(formatNumber(item.count))),
-																							item.count === undefined &&
-																								item.value !== undefined &&
-																								h.span.attrs(sx(side.count)).children(item.value),
-																						),
-																				),
+																										.children(formatNumber(item.count))),
+																						item.count === undefined &&
+																							item.value !== undefined &&
+																							h.span.attrs(sx(side.count)).children(item.value),
+																					),
+																			),
 																		),
 																	),
 														}),
@@ -943,47 +938,41 @@ export const PageBar = <
 			}),
 		)
 	// the shell's hidden sidebar comes back from the row's start, when the shell puts its button here
-	return h.header
-		.attrs(sx(frame.bar))
-		.children(
-			options.back !== undefined
+	return h.header.attrs(sx(frame.bar)).children(
+		options.back !== undefined
+			? h.div.attrs(sx(frame.lead)).children(
+					ShowSidebarButton(h),
+					h.a
+						.attrs({
+							href: options.back.href,
+							"aria-label": options.back.label,
+							title: options.back.label,
+							...sx(frame.back),
+						})
+						.children(h.span.attrs(sx(frame.backIcon)).children(FrameIcon(h, "back", 18))),
+					trail,
+					options.beside,
+				)
+			: options.sidebarId === undefined
 				? h.div
-						.attrs(sx(frame.lead))
+						.attrs(sx(frame.start))
 						.children(
 							ShowSidebarButton(h),
-							h.a
-								.attrs({
-									href: options.back.href,
-									"aria-label": options.back.label,
-									title: options.back.label,
-									...sx(frame.back),
-								})
-								.children(h.span.attrs(sx(frame.backIcon)).children(FrameIcon(h, "back", 18))),
+							BesideBack(h, { key: "beside-back" }),
 							trail,
 							options.beside,
 						)
-				: options.sidebarId === undefined
-					? h.div
-							.attrs(sx(frame.start))
-							.children(
-								ShowSidebarButton(h),
-								BesideBack(h, { key: "beside-back" }),
-								trail,
-								options.beside,
-							)
-					: h.div
-							.attrs(sx(frame.lead))
-							.children(
-								ShowSidebarButton(h),
-								SidebarButton(h, {
-									sidebarId: options.sidebarId,
-									label: t(h, "appFrame.showNavigation"),
-								}),
-								trail,
-								options.beside,
-							),
-			h.div.attrs(sx(frame.actions)).children(BesideOwn(h, { key: "beside-own" }), options.actions),
-		)
+				: h.div.attrs(sx(frame.lead)).children(
+						ShowSidebarButton(h),
+						SidebarButton(h, {
+							sidebarId: options.sidebarId,
+							label: t(h, "appFrame.showNavigation"),
+						}),
+						trail,
+						options.beside,
+					),
+		h.div.attrs(sx(frame.actions)).children(BesideOwn(h, { key: "beside-own" }), options.actions),
+	)
 }
 
 const page = stylex.create({

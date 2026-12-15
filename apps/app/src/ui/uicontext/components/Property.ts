@@ -520,15 +520,13 @@ export const ValueView = <M>(
 				compact === true &&
 				(option.glyph === undefined || option.glyph._tag === "Swatch")
 			) {
-				return h.span
-					.attrs({ title: label, ...sx(styles.value) })
-					.children(
-						h.span.attrs({
-							role: "img",
-							"aria-label": label,
-							...sx(styles.dot, styles[option.tone]),
-						}),
-					)
+				return h.span.attrs({ title: label, ...sx(styles.value) }).children(
+					h.span.attrs({
+						role: "img",
+						"aria-label": label,
+						...sx(styles.dot, styles[option.tone]),
+					}),
+				)
 			}
 			if (option?.tone !== undefined || option?.chip !== undefined) return Pill(h, option)
 			if (option?.glyph !== undefined && compact === true) {
@@ -583,17 +581,15 @@ export const ValueView = <M>(
 			return property.format?.style === "percent" &&
 				property.format.ring === true &&
 				typeof value === "number"
-				? h.span
-						.attrs(sx(styles.value, styles.number, styles.meter))
-						.children(
-							GlyphView(h, {
-								_tag: "Ring",
-								color: value >= 1 ? signal.success : color.muted,
-								progress: Math.max(0, Math.min(1, value)),
-								label: words,
-							}),
-							words,
-						)
+				? h.span.attrs(sx(styles.value, styles.number, styles.meter)).children(
+						GlyphView(h, {
+							_tag: "Ring",
+							color: value >= 1 ? signal.success : color.muted,
+							progress: Math.max(0, Math.min(1, value)),
+							label: words,
+						}),
+						words,
+					)
 				: h.span.attrs(sx(styles.value, styles.number)).children(words)
 		}
 		case "url":

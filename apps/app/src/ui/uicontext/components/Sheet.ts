@@ -387,35 +387,33 @@ export const SheetPreview = <
 				)
 				.children(
 					side === "bottom" && h.div.attrs(sx(styles.handle)),
-					h.header
-						.attrs(sx(styles.header))
-						.children(
-							h.div
-								.attrs(sx(styles.headings))
-								.children(
-									h.h2.attrs(sx(styles.title)).children(options.title),
-									options.description !== undefined &&
-										h.p.attrs(sx(styles.description)).children(options.description),
+					h.header.attrs(sx(styles.header)).children(
+						h.div
+							.attrs(sx(styles.headings))
+							.children(
+								h.h2.attrs(sx(styles.title)).children(options.title),
+								options.description !== undefined &&
+									h.p.attrs(sx(styles.description)).children(options.description),
+							),
+						h.span
+							.attrs(
+								sx(
+									...buttonStyle({
+										size: "sm",
+										emphasis: "ghost",
+										iconOnly: true,
+										style: styles.close,
+									}),
 								),
-							h.span
-								.attrs(
-									sx(
-										...buttonStyle({
-											size: "sm",
-											emphasis: "ghost",
-											iconOnly: true,
-											style: styles.close,
-										}),
+							)
+							.children(
+								h.svg
+									.attrs({ viewBox: "0 0 14 14", ...sx(styles.x) })
+									.children(
+										h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) }),
 									),
-								)
-								.children(
-									h.svg
-										.attrs({ viewBox: "0 0 14 14", ...sx(styles.x) })
-										.children(
-											h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) }),
-										),
-								),
-						),
+							),
+					),
 					h.div.attrs(sx(styles.body)).children(options.children),
 					options.footer !== undefined &&
 						h.footer.attrs(sx(styles.footer)).children(options.footer),

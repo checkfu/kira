@@ -663,17 +663,15 @@ const Chevron = <M>(h: Html.H<M>, folded: boolean) =>
 		)
 
 const CommentGlyph = <M>(h: Html.H<M>) =>
-	h.svg
-		.attrs({ width: "11", height: "11", viewBox: "0 0 16 16", "aria-hidden": "true" })
-		.children(
-			h.path.attrs({
-				d: "M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z",
-				fill: "none",
-				stroke: "currentColor",
-				"stroke-width": "1.5",
-				"stroke-linejoin": "round",
-			}),
-		)
+	h.svg.attrs({ width: "11", height: "11", viewBox: "0 0 16 16", "aria-hidden": "true" }).children(
+		h.path.attrs({
+			d: "M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.5",
+			"stroke-linejoin": "round",
+		}),
+	)
 
 // ---------------------------------------------------------------------------
 // The component
@@ -1767,20 +1765,18 @@ export const Diff = Html.component({
 						.attrs({ title: p.title, ...sx(styles.title) })
 						.children(h.span.attrs(sx(styles.titleText)).children(p.title)),
 				diffed !== null &&
-					h.span
-						.attrs(sx(styles.counts))
-						.children(
-							h.span
-								.attrs({ role: "img", "aria-label": `${diffed.added} added`, ...sx(styles.plus) })
-								.children(`+${diffed.added.toLocaleString("en-US")}`),
-							h.span
-								.attrs({
-									role: "img",
-									"aria-label": `${diffed.removed} removed`,
-									...sx(styles.minus),
-								})
-								.children(`−${diffed.removed.toLocaleString("en-US")}`),
-						),
+					h.span.attrs(sx(styles.counts)).children(
+						h.span
+							.attrs({ role: "img", "aria-label": `${diffed.added} added`, ...sx(styles.plus) })
+							.children(`+${diffed.added.toLocaleString("en-US")}`),
+						h.span
+							.attrs({
+								role: "img",
+								"aria-label": `${diffed.removed} removed`,
+								...sx(styles.minus),
+							})
+							.children(`−${diffed.removed.toLocaleString("en-US")}`),
+					),
 				p.stale === true && h.span.attrs(sx(styles.stale)).children("No longer current"),
 				open(p) &&
 					multi &&
@@ -2212,24 +2208,22 @@ export const ChangedFiles = Html.component({
 						h.h2
 							.attrs(sx(fileStyles.barTitle))
 							.children(plural(p.files.length, "file"), " changed"),
-						h.span
-							.attrs(sx(styles.counts))
-							.children(
-								h.span
-									.attrs({
-										role: "img",
-										"aria-label": `${formatCount(added, "line")} added`,
-										...sx(styles.plus),
-									})
-									.children(`+${formatNumber(added)}`),
-								h.span
-									.attrs({
-										role: "img",
-										"aria-label": `${formatCount(removed, "line")} removed`,
-										...sx(styles.minus),
-									})
-									.children(`−${formatNumber(removed)}`),
-							),
+						h.span.attrs(sx(styles.counts)).children(
+							h.span
+								.attrs({
+									role: "img",
+									"aria-label": `${formatCount(added, "line")} added`,
+									...sx(styles.plus),
+								})
+								.children(`+${formatNumber(added)}`),
+							h.span
+								.attrs({
+									role: "img",
+									"aria-label": `${formatCount(removed, "line")} removed`,
+									...sx(styles.minus),
+								})
+								.children(`−${formatNumber(removed)}`),
+						),
 						h.button
 							.attrs({
 								type: "button",
@@ -2270,14 +2264,12 @@ export const ChangedFiles = Html.component({
 						? h.p.attrs(sx(styles.same)).children("No files changed.")
 						: h.div.attrs(sx(fileStyles.files)).children(
 								...p.files.map((file) => {
-									const anchor = h.div
-										.key(file.path)
-										.attrs({
-											tabindex: "-1",
-											"aria-label": file.path,
-											role: "group",
-											...sx(fileStyles.anchor),
-										})
+									const anchor = h.div.key(file.path).attrs({
+										tabindex: "-1",
+										"aria-label": file.path,
+										role: "group",
+										...sx(fileStyles.anchor),
+									})
 									return (
 										model.selected === file.path ? anchor.ref(SelectedFile) : anchor
 									).children(

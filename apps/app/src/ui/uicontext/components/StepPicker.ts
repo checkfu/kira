@@ -831,19 +831,17 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 										? t(h, "stepPicker.nothingToChooseHere")
 										: t(h, "stepPicker.nothingMatchesQuery", { query: model.query.trim() }),
 								),
-							h.p
-								.attrs(sx(styles.emptyHint))
-								.children(
-									open !== undefined
-										? t(h, "stepPicker.nameHasNoValue", {
-												name: open.name,
-												value:
-													p.for === "trigger"
-														? t(h, "stepPicker.triggers")
-														: t(h, "stepPicker.actions"),
-											})
-										: t(h, "stepPicker.tryTheAppS"),
-								),
+							h.p.attrs(sx(styles.emptyHint)).children(
+								open !== undefined
+									? t(h, "stepPicker.nameHasNoValue", {
+											name: open.name,
+											value:
+												p.for === "trigger"
+													? t(h, "stepPicker.triggers")
+													: t(h, "stepPicker.actions"),
+										})
+									: t(h, "stepPicker.tryTheAppS"),
+							),
 						)
 				: h.ul
 						.key("list")

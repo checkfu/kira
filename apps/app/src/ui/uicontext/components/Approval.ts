@@ -570,32 +570,27 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 								.attrs({ id: detailsId, dir: "auto", ...sx(styles.code, styles.detailsOpen) })
 								.children(h.props.details),
 					),
-				h.div
-					.attrs({ role: "status", ...sx(styles.footer, row && styles.rowFooter) })
-					.children(
-						pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
-						pending &&
-							!canAnswer &&
-							h.span
-								.attrs(sx(styles.note))
-								.children(whoMayAnswer ?? t(h, "approval.someoneElseAnswersThis")),
-						state._tag === "Answered" &&
-							h.span
-								.attrs(sx(styles.outcome))
-								.children(
-									h.span.attrs({
-										"aria-hidden": "true",
-										...sx(styles.dot, state.choice === primary?.id && styles.approved),
-									}),
-									`${answered} · ${state.actor.name}${state.at.trim() === "" ? "" : ` · ${formatTime(state.at, h.props)}`}`,
-								),
-						state._tag === "Expired" &&
-							h.span.attrs(sx(styles.outcome)).children(t(h, "approval.expiredWithoutAnAnswer")),
-						state._tag === "Retired" && h.span.attrs(sx(styles.outcome)).children(state.reason),
-						refusal !== null &&
-							h.p.attrs({ role: "alert", ...sx(styles.refusal) }).children(refusal),
-						!row && buttons,
-					),
+				h.div.attrs({ role: "status", ...sx(styles.footer, row && styles.rowFooter) }).children(
+					pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
+					pending &&
+						!canAnswer &&
+						h.span
+							.attrs(sx(styles.note))
+							.children(whoMayAnswer ?? t(h, "approval.someoneElseAnswersThis")),
+					state._tag === "Answered" &&
+						h.span.attrs(sx(styles.outcome)).children(
+							h.span.attrs({
+								"aria-hidden": "true",
+								...sx(styles.dot, state.choice === primary?.id && styles.approved),
+							}),
+							`${answered} · ${state.actor.name}${state.at.trim() === "" ? "" : ` · ${formatTime(state.at, h.props)}`}`,
+						),
+					state._tag === "Expired" &&
+						h.span.attrs(sx(styles.outcome)).children(t(h, "approval.expiredWithoutAnAnswer")),
+					state._tag === "Retired" && h.span.attrs(sx(styles.outcome)).children(state.reason),
+					refusal !== null && h.p.attrs({ role: "alert", ...sx(styles.refusal) }).children(refusal),
+					!row && buttons,
+				),
 			)
 	},
 })

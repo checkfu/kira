@@ -211,62 +211,54 @@ export const Stat = <M>(h: Html.H<M>, options: StatOptions) => {
 	return h.div.attrs(sx(styles.root, options.style)).children(
 		// clamped to two lines in a narrow card; the title holds the whole label
 		h.p.attrs({ title: options.label, ...sx(styles.label) }).children(label),
-		h.div
-			.attrs(sx(styles.row))
-			.children(
-				options.loading === true
-					? h.span.attrs({
-							role: "status",
-							"aria-label": t(h, "stat.loadingLabel", { label: options.label }),
-							...sx(styles.placeholder),
+		h.div.attrs(sx(styles.row)).children(
+			options.loading === true
+				? h.span.attrs({
+						role: "status",
+						"aria-label": t(h, "stat.loadingLabel", { label: options.label }),
+						...sx(styles.placeholder),
+					})
+				: h.p
+						.attrs({
+							title: formatValue(options.value, options.format, locale),
+							...sx(styles.value),
 						})
-					: h.p
-							.attrs({
-								title: formatValue(options.value, options.format, locale),
-								...sx(styles.value),
-							})
-							.children(formatShort(options.value, options.format, locale)),
-				options.trend !== undefined &&
-					options.trend.length > 1 &&
-					options.loading !== true &&
-					h.span
-						.attrs(sx(styles.spark))
-						.children(
-							Sparkline(h, {
-								values: options.trend,
-								label: t(h, "stat.labelTrend", { label: options.label }),
-								format: options.format,
-								width: "fill",
-								height: 28,
-								area: true,
-								locale,
-							}),
-						),
-			),
+						.children(formatShort(options.value, options.format, locale)),
+			options.trend !== undefined &&
+				options.trend.length > 1 &&
+				options.loading !== true &&
+				h.span.attrs(sx(styles.spark)).children(
+					Sparkline(h, {
+						values: options.trend,
+						label: t(h, "stat.labelTrend", { label: options.label }),
+						format: options.format,
+						width: "fill",
+						height: 28,
+						area: true,
+						locale,
+					}),
+				),
+		),
 		change !== undefined &&
 			options.loading !== true &&
-			h.p
-				.attrs(sx(styles.foot))
-				.children(
-					h.span
-						.attrs({ "aria-hidden": "true", ...sx(styles.change, tone) })
-						.children(
-							direction !== "flat" &&
-								h.svg
-									.attrs({
-										viewBox: "0 0 12 12",
-										fill: "none",
-										stroke: "currentColor",
-										"stroke-width": "1.5",
-										"stroke-linecap": "round",
-										"stroke-linejoin": "round",
-										...sx(styles.arrow),
-									})
-									.children(h.path.attrs({ d: direction === "up" ? arrowUp : arrowDown })),
-							changeText,
-						),
-					h.span.attrs({ "aria-hidden": "true", ...sx(styles.period) }).children(change.period),
-					h.span.attrs(sx(visuallyHidden)).children(spoken),
+			h.p.attrs(sx(styles.foot)).children(
+				h.span.attrs({ "aria-hidden": "true", ...sx(styles.change, tone) }).children(
+					direction !== "flat" &&
+						h.svg
+							.attrs({
+								viewBox: "0 0 12 12",
+								fill: "none",
+								stroke: "currentColor",
+								"stroke-width": "1.5",
+								"stroke-linecap": "round",
+								"stroke-linejoin": "round",
+								...sx(styles.arrow),
+							})
+							.children(h.path.attrs({ d: direction === "up" ? arrowUp : arrowDown })),
+					changeText,
 				),
+				h.span.attrs({ "aria-hidden": "true", ...sx(styles.period) }).children(change.period),
+				h.span.attrs(sx(visuallyHidden)).children(spoken),
+			),
 	)
 }

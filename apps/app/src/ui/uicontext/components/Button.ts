@@ -266,19 +266,17 @@ export const ButtonLabel = <M>(
 	label: string,
 	busyLabel: string,
 ) =>
-	h.span
-		.attrs(sx(labelStyles.stack))
-		.children(
-			h.span
-				.attrs({
-					"aria-hidden": busy ? "true" : undefined,
-					...sx(labelStyles.label, busy && labelStyles.hidden),
-				})
-				.children(label),
-			h.span
-				.attrs({
-					"aria-hidden": busy ? undefined : "true",
-					...sx(labelStyles.label, !busy && labelStyles.hidden),
-				})
-				.children(busyLabel),
-		)
+	h.span.attrs(sx(labelStyles.stack)).children(
+		h.span
+			.attrs({
+				"aria-hidden": busy ? "true" : undefined,
+				...sx(labelStyles.label, busy && labelStyles.hidden),
+			})
+			.children(label),
+		h.span
+			.attrs({
+				"aria-hidden": busy ? undefined : "true",
+				...sx(labelStyles.label, !busy && labelStyles.hidden),
+			})
+			.children(busyLabel),
+	)

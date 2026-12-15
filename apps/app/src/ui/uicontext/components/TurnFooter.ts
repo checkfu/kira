@@ -173,13 +173,11 @@ const styles = stylex.create({
 /** "Working · 12s", counting up each second; the spinner beside it says "Working" to a screen reader, once. */
 const RunClock = /* @__PURE__ */ Html.component(RunClockLogic).make({
 	view: (h, model) =>
-		h.span
-			.attrs({ "aria-hidden": "true" })
-			.children(
-				t(h, "turnFooter.workingFormatelapsed", {
-					formatElapsed: formatElapsed(runElapsed(model, h.props)),
-				}),
-			),
+		h.span.attrs({ "aria-hidden": "true" }).children(
+			t(h, "turnFooter.workingFormatelapsed", {
+				formatElapsed: formatElapsed(runElapsed(model, h.props)),
+			}),
+		),
 })
 
 const timeOf = (iso: string, timeZone: string | undefined, locale: string | undefined) =>
@@ -313,67 +311,63 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 					.on("click", o.openedFile(file.path))
 					.children(body)
 	}
-	return h.div
-		.attrs(sx(styles.root))
-		.children(
-			status,
-			h.span
-				.attrs(sx(styles.facts))
-				.children(
-					facts.flatMap((fact, i) =>
-						i === 0
-							? [fact]
-							: [h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }).children("·"), fact],
-					),
+	return h.div.attrs(sx(styles.root)).children(
+		status,
+		h.span
+			.attrs(sx(styles.facts))
+			.children(
+				facts.flatMap((fact, i) =>
+					i === 0
+						? [fact]
+						: [h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }).children("·"), fact],
 				),
-			o.copy !== undefined &&
-				state !== "running" &&
-				h.span
-					.attrs(sx(styles.copy))
-					.children(
-						CopyButton(h, {
-							key: `copy:${o.key}`,
-							props: {
-								value: o.copy,
-								label: t(h, "turnFooter.copy"),
-								accessibleName: "Copy the answer",
-								emphasis: "quiet",
-							},
-						}),
-					),
-			o.quoted !== undefined &&
-				state !== "running" &&
-				action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
-			o.branched !== undefined &&
-				state !== "running" &&
-				action(h, "branch", t(h, "turnFooter.branch"), o.branched),
-			o.rated !== undefined &&
-				state !== "running" &&
-				h.span
-					.attrs({
-						role: "group",
-						"aria-label": t(h, "turnFooter.rateThisTurn"),
-						...sx(styles.thumbs),
-					})
-					.children(thumb(h, "up", o, o.rated), thumb(h, "down", o, o.rated)),
-			files.length > 0 &&
-				h.span
-					.attrs({
-						role: "group",
-						"aria-label": t(h, "turnFooter.filesChangedInThis"),
-						...sx(styles.chips),
-					})
-					.children(
-						shown.map(chip),
-						rest.length > 0 &&
-							h.span
-								.attrs({ title: rest.map((f) => f.path).join("\n"), ...sx(styles.chip) })
-								.children(
-									t(h, "turnFooter.formatnumberMore", {
-										formatNumber: formatNumber(rest.length, locale),
-									}),
-									DiffStat(h, restTotal),
-								),
-					),
-		)
+			),
+		o.copy !== undefined &&
+			state !== "running" &&
+			h.span.attrs(sx(styles.copy)).children(
+				CopyButton(h, {
+					key: `copy:${o.key}`,
+					props: {
+						value: o.copy,
+						label: t(h, "turnFooter.copy"),
+						accessibleName: "Copy the answer",
+						emphasis: "quiet",
+					},
+				}),
+			),
+		o.quoted !== undefined &&
+			state !== "running" &&
+			action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
+		o.branched !== undefined &&
+			state !== "running" &&
+			action(h, "branch", t(h, "turnFooter.branch"), o.branched),
+		o.rated !== undefined &&
+			state !== "running" &&
+			h.span
+				.attrs({
+					role: "group",
+					"aria-label": t(h, "turnFooter.rateThisTurn"),
+					...sx(styles.thumbs),
+				})
+				.children(thumb(h, "up", o, o.rated), thumb(h, "down", o, o.rated)),
+		files.length > 0 &&
+			h.span
+				.attrs({
+					role: "group",
+					"aria-label": t(h, "turnFooter.filesChangedInThis"),
+					...sx(styles.chips),
+				})
+				.children(
+					shown.map(chip),
+					rest.length > 0 &&
+						h.span
+							.attrs({ title: rest.map((f) => f.path).join("\n"), ...sx(styles.chip) })
+							.children(
+								t(h, "turnFooter.formatnumberMore", {
+									formatNumber: formatNumber(rest.length, locale),
+								}),
+								DiffStat(h, restTotal),
+							),
+				),
+	)
 }

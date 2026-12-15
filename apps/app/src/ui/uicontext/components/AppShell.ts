@@ -1904,16 +1904,14 @@ export const StatusItem = <M>(
 		readonly title?: string
 	},
 ) =>
-	h.span
-		.attrs({ title: options.title, ...sx(statusStyles.item) })
-		.children(
-			options.tone !== undefined &&
-				h.span.attrs({
-					"aria-hidden": "true",
-					...sx(statusStyles.dot, statusStyles[options.tone]),
-				}),
-			options.label,
-		)
+	h.span.attrs({ title: options.title, ...sx(statusStyles.item) }).children(
+		options.tone !== undefined &&
+			h.span.attrs({
+				"aria-hidden": "true",
+				...sx(statusStyles.dot, statusStyles[options.tone]),
+			}),
+		options.label,
+	)
 
 /** A quick action in the status bar: a small text button. */
 export const StatusAction = <M>(
