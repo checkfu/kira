@@ -172,6 +172,7 @@ import { RulePlace } from "./TriageOrder.ts"
 import { NewTriageRule, TriageRulesShown } from "./TriageRules.ts"
 import { NewSla, Sla } from "./Slas.ts"
 import { StaleAfter, StaleDoes, StaleRule, StaleSet } from "./StaleRules.ts"
+import { HookHeard } from "./HookEvents.ts"
 import { PullCommentsRead } from "./PullComments.ts"
 import { PullRequest, Review } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
@@ -582,6 +583,8 @@ export class ProjectGet extends Rpc.make("ProjectGet", {
 		/** The fields whose current words an untrusted bot wrote. */
 		outside: Schema.Array(Schema.String),
 		links: Schema.Array(LinkShown),
+		/** what its repository's webhook is known to send; none without a repository, or from an older server */
+		hook: Schema.optionalKey(HookHeard),
 	}),
 	error: Refused,
 }) {}

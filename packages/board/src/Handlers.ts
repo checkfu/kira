@@ -452,12 +452,16 @@ export const handlers = (
 				board.projects.list(filter, { take, ...(after === undefined ? {} : { after }) }),
 			),
 		ProjectGet: ({ id }, { headers }) =>
-			read("ProjectGet", headers, () => ({
-				project: found(board.projects.get(id)),
-				history: board.activity("project", id),
-				outside: board.outside("project", id).filter((field) => field !== "archived"),
-				links: board.links.of("project", id),
-			})),
+			read("ProjectGet", headers, () => {
+				const project = found(board.projects.get(id))
+				return {
+					project,
+					history: board.activity("project", id),
+					outside: board.outside("project", id).filter((field) => field !== "archived"),
+					links: board.links.of("project", id),
+					...(project.repo === null ? {} : { hook: board.hookEvents.of(project.repo) }),
+				}
+			}),
 		ProjectCreate: ({ project, key }, { headers }) =>
 			change("ProjectCreate", headers, (actor) => board.projects.create(project, actor, key)),
 		ProjectEdit: ({ id, field, was, to, key }, { headers }) =>

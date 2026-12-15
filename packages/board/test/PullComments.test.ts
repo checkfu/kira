@@ -135,6 +135,27 @@ describe("what is written on a session's pull request", () => {
 		assert.strictEqual(read().comments[0]?.body, "The icon is.")
 	})
 
+	it("goes as it is by then when the host turned it away, and the same again when nobody knows", () => {
+		const { heard, pulls, read } = setUp()
+		heard()
+		heard({ id: "comment:2", body: "Never mind" })
+		const first = pulls.claimDue(CHANGE, NOON + SETTLE)
+		// both change while the message is on its way
+		heard({ did: "edited", body: "The icon is." })
+		heard({ id: "comment:2", did: "taken_back" })
+		const unsure = pulls.claimDue(CHANGE, NOON + SETTLE + APART)
+		assert.deepStrictEqual([unsure?.batch, unsure?.text], [first?.batch, first?.text])
+		pulls.refused(first?.batch ?? "")
+		assert.deepStrictEqual(
+			read().comments.map(({ body, state }) => [body, state._tag]),
+			[["The icon is.", "Waiting"]],
+		)
+		const next = pulls.claimDue(CHANGE, NOON + SETTLE + 2 * APART)?.text ?? ""
+		assert.include(next, "> The icon is.")
+		assert.notInclude(next, "The button is")
+		assert.notInclude(next, "Never mind")
+	})
+
 	it("is cut at the most a comment may be, and leaves out a review with nothing in it", () => {
 		const { heard, read } = setUp()
 		heard({ body: "x".repeat(PULL_COMMENT_MOST + 500) })

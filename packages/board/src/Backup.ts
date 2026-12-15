@@ -147,6 +147,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "files given to a session before it began: they live on the agent service for a day at most, and a restored row would point at nothing",
 	},
 	{
+		table: "code_hook_events",
+		why: "what each repository's webhook was heard to send: a restored workspace has its own",
+	},
+	{
 		table: "deliveries_seen",
 		why: "which deliveries were taken, so a replay does nothing: thirty days of bookkeeping",
 	},

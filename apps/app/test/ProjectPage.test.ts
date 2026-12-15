@@ -313,6 +313,11 @@ describe("a project's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Reviews and failed checks: Ask me" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Tell the agent" }))
 			yield* page.expect(Locator.text(REVIEW_TELLS_NOTE)).toExist()
+			// what never comes from its repository is said, with where to tick it
+			yield* page
+				.expect(Locator.text("Kira hasn't heard these events from this repository yet"))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open its webhooks" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Merge method: Squash" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Rebase" }))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
