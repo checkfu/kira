@@ -1,10 +1,12 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import type { Untold } from "@kira/board/SpendLimits"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import type { Checkfu } from "./Checkfu.ts"
 import { againAfter, TOLD_AFTER } from "./Backoff.ts"
 import { isGone } from "./CodeRuns.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
+import { Board, Host } from "./Services.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many sessions' limits one ring tells the host. */
@@ -23,8 +25,13 @@ export const LIMIT_AGAIN_AFTER = 60_000
  *
  * When one was last tried is kept in memory: after a restart each is due at once.
  */
-export const makeLimitClock = (
-	board: Board,
+export const makeLimitClock = (told: Effect.Effect<void>) =>
+	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
+		limitClockOf(board, Option.getOrUndefined(host), told),
+	)
+
+const limitClockOf = (
+	board: TheBoard,
 	checkfu: Pick<Checkfu, "limitSpend" | "message"> | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
