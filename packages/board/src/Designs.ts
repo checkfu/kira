@@ -37,6 +37,7 @@ import { lookedAt } from "./Looks.ts"
 import type { Records } from "./Records.ts"
 import { withWords } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
+import { Run, sameRuns } from "./Runs.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -93,6 +94,7 @@ const CHANGES = {
 		place: Place,
 		name: Schema.optional(Name),
 		content: Schema.optional(Schema.String),
+		runs: Schema.optional(Schema.Array(Run)),
 		styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	},
 	MoveLayer: {
@@ -116,7 +118,9 @@ const CHANGES = {
 			"component",
 		]),
 		value: Schema.String,
+		runs: Schema.optional(Schema.Array(Run)),
 		before: Schema.optional(Schema.String),
+		beforeRuns: Schema.optional(Schema.Array(Run)),
 		...strict,
 	},
 	SetStyle: {
@@ -211,6 +215,8 @@ export const LayerTold = Schema.Struct({
 	place: Schema.String,
 	name: Schema.String,
 	content: Schema.String,
+	/** how parts of a text's words are drawn (Runs.ts); left out, all alike */
+	runs: Schema.optional(Schema.Array(Run)),
 	deleted: Schema.Boolean,
 	hidden: Schema.Boolean,
 	locked: Schema.Boolean,
@@ -401,6 +407,10 @@ const changesOf = (before: Layer, after: Layer): ReadonlyArray<EditWord> => {
 						: "changed",
 			)
 		}
+	}
+	// the same words with part of them drawn another way
+	if (before.content === after.content && !sameRuns(before.runs, after.runs)) {
+		words.add("changed")
 	}
 	for (const prop of new Set([...before.styles.keys(), ...after.styles.keys()])) {
 		if (before.styles.get(prop) !== after.styles.get(prop)) {
@@ -843,6 +853,7 @@ export const makeDesigns = (
 						place,
 						name: layer.name,
 						content: layer.content,
+						...(layer.runs !== undefined && { runs: layer.runs }),
 						styles: Object.fromEntries(layer.styles),
 					})
 					// a text drawn with a style this design has uses it again, while its type is that style's
