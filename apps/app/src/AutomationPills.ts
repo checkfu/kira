@@ -141,3 +141,7 @@ export const tokenWords = (
 	}
 	return undefined
 }
+
+/** The value as a line of words: each token Kira knows is said as its chip says it. */
+export const spokenOf = (value: string, said: Said): string =>
+	value.replaceAll(TOKEN, (token) => said(token) ?? token)

@@ -913,9 +913,7 @@ describe("a new automation", () => {
 				page.type(HtmlLocator.label("Body"), "New bug: {{trigger.body.title}}"),
 			)
 			yield* page.expect(Locator.text("Post a message in Kira", { exact: false })).toBeAbsent()
-			yield* page
-				.expect(Locator.text("Post a message: New bug: {{trigger.body.title}}", { exact: false }))
-				.toExist()
+			yield* page.expect(Locator.text("Post a message: New bug: title", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

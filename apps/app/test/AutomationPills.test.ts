@@ -4,6 +4,7 @@ import {
 	offsetOf,
 	pressed,
 	runsOf,
+	spokenOf,
 	tokenWords,
 	valueOf,
 	without,
@@ -70,5 +71,17 @@ describe("a step's text as runs and chips", () => {
 		assert.deepStrictEqual(pressed(runs, 0, "ArrowRight", 2), { _tag: "Stepped", run: 1, at: 0 })
 		assert.isUndefined(pressed(runs, 0, "ArrowLeft", 0))
 		assert.isUndefined(pressed(runs, 1, "ArrowRight", 2))
+	})
+})
+
+describe("a step's text as a line of words", () => {
+	it("says each token Kira knows as its chip does, and leaves any other as written", () => {
+		assert.strictEqual(
+			spokenOf(
+				"Tell {{trigger.body.name}} about {{nodes.post.output.id}} {{nodes.gone.output}}",
+				said,
+			),
+			"Tell name about Post › id {{nodes.gone.output}}",
+		)
 	})
 })
