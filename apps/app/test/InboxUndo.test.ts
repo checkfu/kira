@@ -1,12 +1,13 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -14,6 +15,9 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN on a phone: Done sits beside Mark read on every row, the same size. One tap took a notice
 // out of the list, and nothing offered it back: no bar, and no tab lists a done notice.
+// SEEN by the owner: the offer, a bar at the foot of the list, stayed there and took its own strip of
+// space. It is the kit's toast now, six seconds, held while the pointer or focus is on it; z still
+// takes the last Done back after it has gone.
 
 const TheInbox = Html.component({
 	name: "TheInbox",
@@ -29,9 +33,8 @@ const TheInbox = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
+						Toaster(h, {
+							children: [InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } })],
 						}),
 				}),
 		}),
@@ -67,9 +70,13 @@ const listed = (board: Board) =>
 /** The Done button of a row, named for its row as the read toggle beside it is. */
 const doneOn = (title: string) => HtmlLocator.role("button", { name: `Done: ${title}` })
 const undo = HtmlLocator.role("button", { name: "Undo" })
+/** A toast on its way out: the kit marks it as it closes, and takes it from the page when it has faded. */
+const leaving = Locator.make("a notice on its way out", (root) =>
+	Locator.elements(root).filter((node) => node.attrs?.["data-ending-style"] !== undefined),
+)
 
 describe("a notice marked done", () => {
-	it("is offered back by a bar that names it, and Undo brings it back unread as it was", async () => {
+	it("is offered back by a notice that names it, and Undo brings it back unread as it was", async () => {
 		const { board, layer } = twoNotices()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
@@ -81,8 +88,8 @@ describe("a notice marked done", () => {
 			yield* page.click(undo)
 			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
-			// taken back, there is nothing left to take back
-			yield* page.expect(undo).toBeAbsent()
+			// taken back, its notice goes with it
+			yield* page.expect(leaving).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -127,5 +134,54 @@ describe("a notice marked done", () => {
 			yield* TestHost.settle
 			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("leaves after six seconds, the list never giving up space for it, and z still takes it back", async () => {
+		const { board, layer } = twoNotices()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.click(doneOn("general"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Done: general")).toExist()
+			yield* TestClock.adjust("3 seconds")
+			yield* TestHost.settle
+			yield* page.expect(leaving).toBeAbsent()
+			yield* TestClock.adjust("4 seconds")
+			yield* TestHost.settle
+			yield* page.expect(leaving).toExist()
+			// gone from the screen, not from reach
+			yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
+			yield* TestHost.settle
+			assert.deepStrictEqual(listed(board), { general: "unread", launch: "unread" })
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
+	it("starts the time again with each Done, and a taken-back one leaves with it", async () => {
+		const { layer } = twoNotices()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.click(doneOn("general"))
+			yield* TestHost.settle
+			yield* TestClock.adjust("4 seconds")
+			yield* page.click(doneOn("launch"))
+			yield* TestHost.settle
+			yield* TestClock.adjust("4 seconds")
+			yield* TestHost.settle
+			// eight seconds after the first, four after the second: the second's words are still up
+			yield* page.expect(Locator.text("Done: launch")).toExist()
+			yield* page.expect(Locator.text("Done: general")).toBeAbsent()
+			yield* page.expect(leaving).toBeAbsent()
+			yield* page.click(undo)
+			yield* TestHost.settle
+			yield* page.expect(leaving).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
 	})
 })

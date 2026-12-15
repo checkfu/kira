@@ -28,7 +28,12 @@ import {
 	settledAs,
 } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import {
+	closeToast,
+	onToastAction,
+	showToast,
+	ToastProvider,
+} from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { channelTitle } from "./Chat.ts"
 import { askerOf, saidOf, theirsAlone } from "./ApprovalCards.ts"
@@ -312,6 +317,22 @@ export const INBOX_SETUP: Pick<
 	undoes: true,
 }
 
+/** The notice of a Done, one at a time: a new Done replaces it, and its time starts again. */
+const DONE_TOAST = "inbox:done"
+/** What a press of Undo on that notice sends, with the notice it brings back. */
+const UNDO_DONE = "inbox:undo-done"
+/** How long it stays, as long as the pointer or focus is not on it. */
+const DONE_TOAST_TIME = 6000
+
+/** What a notice marked done says, with Undo: the list never holds space for it. */
+const doneToast = (item: string, title: string) =>
+	({
+		id: DONE_TOAST,
+		title: `Done: ${title}`,
+		timeout: DONE_TOAST_TIME,
+		action: { label: "Undo", event: UNDO_DONE, detail: [item] },
+	}) as const
+
 /**
  * The signed-in person's inbox as a list: what needs them, newest first, under a heading with its
  * filter. On a wide frame it is the sidebar, beside the page that shows the open notice
@@ -363,6 +384,12 @@ export const InboxNotices = Html.component({
 	},
 }).make({
 	init: () => ({ last: { _tag: "None" as const } }),
+	// Undo on the notice of a Done does what z does: take back the last one
+	subscriptions: () => [
+		onToastAction(UNDO_DONE, ([item]) =>
+			item === undefined ? undefined : InboxNoticesMessage.Undone({ item }),
+		),
+	],
 	update: ($, message) => {
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
@@ -392,18 +419,25 @@ export const InboxNotices = Html.component({
 			Done: ({ item, was, title }) =>
 				// done with the one that is open: its page gives way to the list's own, as the row does
 				$.props.open === item
-					? $.set({ last: { _tag: "Done", item, was, title } }).run(
-							mark(item, "done"),
-							FollowLink.make({ href: inboxHref($.props.shows) }).pipe(
-								Command.as(InboxNoticesMessage.Followed()),
-							),
-						)
-					: $.set({ last: { _tag: "Done", item, was, title } }).run(mark(item, "done")),
+					? $.set({ last: { _tag: "Done", item, was, title } })
+							.send(ToastProvider, showToast(doneToast(item, title)))
+							.run(
+								mark(item, "done"),
+								FollowLink.make({ href: inboxHref($.props.shows) }).pipe(
+									Command.as(InboxNoticesMessage.Followed()),
+								),
+							)
+					: $.set({ last: { _tag: "Done", item, was, title } })
+							.send(ToastProvider, showToast(doneToast(item, title)))
+							.run(mark(item, "done")),
 			// only the notice the bar names; asked for another (a bar that has since changed), nothing
 			Undone: ({ item }) => {
 				const { last } = $.model
 				return last._tag === "Done" && last.item === item
-					? $.set({ last: { _tag: "None" } }).run(mark(item, last.was))
+					? // taken back by the notice's Undo or by z: the notice that offered it goes
+						$.set({ last: { _tag: "None" } })
+							.send(ToastProvider, closeToast(DONE_TOAST))
+							.run(mark(item, last.was))
 					: $.model
 			},
 			Marked: ({ reason }) =>
