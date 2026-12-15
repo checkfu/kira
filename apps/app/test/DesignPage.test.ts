@@ -1648,6 +1648,8 @@ describe("a design file's page", () => {
 					),
 				)
 				.toHaveAttribute("selected", "")
+			// the least width filling sets is its own: no limit is said to be set
+			yield* page.expect(HtmlLocator.label("Min width")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		// the card lays out in a row: filling its width is growing into the space left
 		assert.deepStrictEqual(title()?.styles, {
@@ -1655,6 +1657,7 @@ describe("a design file's page", () => {
 			"font-size": "20px",
 			"flex-grow": "1",
 			"flex-basis": "0",
+			"min-width": "0",
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
