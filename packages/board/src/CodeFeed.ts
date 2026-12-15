@@ -235,6 +235,28 @@ export const planProgress = (plan: ReadonlyArray<PlanStep>) => ({
  */
 export const ASK_TOOL = "ask"
 
+/**
+ * The tool a "plan first" agent proposes its plan with: markdown, which it then waits on. Its person
+ * approves it (the session is given its full tools), approves it with changes, or turns it down.
+ */
+export const PROPOSE_PLAN_TOOL = "propose_plan"
+
+const ProposedPlan = Schema.Struct({ plan: Schema.String })
+const readProposed = Schema.decodeUnknownOption(Schema.fromJsonString(ProposedPlan))
+
+/** The most characters of a proposed plan that are drawn. */
+export const PLAN_WORDS_MOST = 12_000
+
+/** A proposed plan as its card draws it, from the call's input as text: the agent's words, cut to length. */
+export const proposedPlanOf = (input: string): string | undefined => {
+	const read = readProposed(input)
+	if (read._tag === "None" || read.value.plan.trim() === "") {
+		return undefined
+	}
+	const plan = read.value.plan.trim()
+	return plan.length > PLAN_WORDS_MOST ? `${plan.slice(0, PLAN_WORDS_MOST - 1)}…` : plan
+}
+
 /** What an agent's question to its person says it was asked with. */
 export const QuestionAsked = Schema.Struct({
 	question: Schema.String,

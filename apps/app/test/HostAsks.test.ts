@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AnswerCodeAsk, AnswerCodeQuestion, CodeAsks } from "../src/CodeRun.ts"
+import { AnswerCodeAsk, AnswerCodePlan, AnswerCodeQuestion, CodeAsks } from "../src/CodeRun.ts"
 import {
 	answerOf,
 	doingOf,
@@ -82,6 +82,95 @@ describe("what a coding session waits on a yes for", () => {
 				.emitted(HostAsksEvents.Answering())
 				.resolve(AnswerCodeAsk, undefined)
 				.emitted(HostAsksEvents.Answered())
+		})
+	})
+
+	// CODE-24: the agent's plan, with Approve, Approve with changes and Not this
+	describe("the agent's plan", () => {
+		const proposal = {
+			id: "sevt_p",
+			tool: "propose_plan",
+			input: JSON.stringify({ plan: "1. Read the form\n2. Fix it" }),
+		}
+		const note = HtmlLocator.label("Changes to the plan, or why not, told to Pi")
+
+		it("is quoted as the agent's words, with the three answers, to its owner", () => {
+			scene(
+				true,
+				(s) => {
+					s.expect(HtmlLocator.role("group", { name: "A plan from Pi" }))
+						.toExist()
+						.expect(Locator.text("1. Read the form", { exact: false }))
+						.toExist()
+						.expect(HtmlLocator.role("button", { name: "Approve" }))
+						.toExist()
+						// changes are said before they are approved with
+						.expect(HtmlLocator.role("button", { name: "Approve with changes" }))
+						.toBeDisabled()
+						.expect(HtmlLocator.role("button", { name: "Not this" }))
+						.toExist()
+				},
+				[proposal],
+			)
+		})
+
+		it("approves, approves with the changes typed, or turns it down with a reason", () => {
+			scene(
+				true,
+				(s) => {
+					s.click(HtmlLocator.role("button", { name: "Approve" }))
+						.expectExact(
+							AnswerCodePlan.make({
+								id: SESSION,
+								ask: "sevt_p",
+								decision: "approve",
+								note: null,
+							}).pipe(asked),
+						)
+						.emitted(HostAsksEvents.Answering())
+						.resolve(AnswerCodePlan, undefined)
+						.emitted(HostAsksEvents.Answered())
+						.type(note, " Skip the tests ")
+						.click(HtmlLocator.role("button", { name: "Approve with changes" }))
+						.expectExact(
+							AnswerCodePlan.make({
+								id: SESSION,
+								ask: "sevt_p",
+								decision: "changes",
+								note: "Skip the tests",
+							}).pipe(asked),
+						)
+						.emitted(HostAsksEvents.Answering())
+						.resolve(AnswerCodePlan, undefined)
+						.emitted(HostAsksEvents.Answered())
+						.click(HtmlLocator.role("button", { name: "Not this" }))
+						.expectExact(
+							AnswerCodePlan.make({
+								id: SESSION,
+								ask: "sevt_p",
+								decision: "reject",
+								note: "Skip the tests",
+							}).pipe(asked),
+						)
+						.emitted(HostAsksEvents.Answering())
+						.resolve(AnswerCodePlan, undefined)
+						.emitted(HostAsksEvents.Answered())
+				},
+				[proposal],
+			)
+		})
+
+		it("is shown to anyone else with nothing to decide", () => {
+			scene(
+				false,
+				(s) => {
+					s.expect(Locator.text("1. Read the form", { exact: false }))
+						.toExist()
+						.expect(HtmlLocator.role("button", { name: "Approve" }))
+						.toBeAbsent()
+				},
+				[proposal],
+			)
 		})
 	})
 

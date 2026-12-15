@@ -36,6 +36,7 @@ import {
 	handoffOf,
 	planOf,
 	planProgress,
+	PROPOSE_PLAN_TOOL,
 } from "@kira/board/CodeFeed"
 import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
@@ -1313,7 +1314,9 @@ export const CodeSessionPage = Html.component({
 				Option.map(AsyncResult.value(h.queries.asks), (read) => read.asks),
 				() => [],
 			)
-			const questionsOnly = waiting.length > 0 && waiting.every((each) => each.tool === ASK_TOOL)
+			const questionsOnly =
+				waiting.length > 0 &&
+				waiting.every((each) => each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL)
 			const state =
 				card === undefined
 					? ""
@@ -1544,6 +1547,11 @@ export const CodeSessionPage = Html.component({
 									.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
 							label !== "" &&
 								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "bot", 12), label),
+							// until its person approves the plan it proposes, it changes nothing
+							card !== undefined &&
+								card.planning &&
+								!ended &&
+								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "target", 12), "Planning"),
 							// said only when it asks: a session that doesn't looks as every one did before
 							card !== undefined &&
 								card.asks !== "never" &&
