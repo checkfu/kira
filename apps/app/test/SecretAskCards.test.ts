@@ -112,9 +112,7 @@ describe("a bot's ask for a secret", () => {
 	it("is declined without a value, and the bot is told", async () => {
 		const { layer, board } = setUp(false)
 		const declines = DeclineAsked.toLayer(
-			Effect.succeed(({ id }) =>
-				Effect.sync(() => void board.secretAsks.declined(id, person(BEA, 9))),
-			),
+			Effect.succeed(({ id }) => Effect.sync(() => board.secretAsks.declined(id, person(BEA, 9)))),
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
