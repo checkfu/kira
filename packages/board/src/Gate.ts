@@ -34,6 +34,8 @@ export type Reach =
  */
 export const BY_ROUTE: Partial<Record<Command, string>> = {
 	CodeSay: "POST /api/code/sessions/:id/messages",
+	// a bot asks for a secret; a person saves one themselves
+	SecretAsk: "POST /api/automations/secrets",
 }
 
 export const REACH = {

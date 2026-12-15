@@ -1122,7 +1122,7 @@ export const makeCheckfu = (
 		 * What Kira's door answered each act of a session, in its own words: what the session
 		 * changed is read from them (RunReceipts.ts). A session it no longer has says nothing.
 		 */
-		const actAnswers = (session: string) =>
+		const actAnswers = (session: string): Effect.Effect<ReadonlyArray<string>, CheckfuError> =>
 			Effect.gen(function* () {
 				const path = `/v1/sessions/${session}/events`
 				const calls = yield* all(path, StoredEvent, { "types[]": "agent.mcp_tool_use" })

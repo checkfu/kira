@@ -1777,6 +1777,7 @@ export interface DoorCall {
 			| "automation"
 			| "task"
 			| "watch"
+			| "ask"
 			| "label",
 	) => string
 }

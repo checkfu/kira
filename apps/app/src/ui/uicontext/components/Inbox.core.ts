@@ -157,9 +157,8 @@ export const InboxEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the person marked rows read, or unread */
 	RequestedRead: { items: Schema.Array(Schema.String), read: Schema.Boolean },
 	/**
-	 * done: out of the inbox. `onward` is where to go from it when it is the open one: the rows left, as
-	 * they are shown, the ones that still need something first, each half from the row after it down and
-	 * then from the top
+	 * done: out of the inbox. `onward` is where to go from it when it is the open one: the rows below it,
+	 * then the ones above, which the person went past; in each, those that still need something first
 	 */
 	RequestedDone: { item: Schema.String, onward: Schema.Array(Schema.String) },
 	/** until: an ISO timestamp, or null to wake it now */
@@ -191,8 +190,9 @@ const needsThem = (item: InboxItem) => item.needsYou === true || !item.read
 /** The rows to go on to from one that leaves, best first: see `RequestedDone`. */
 export const onwardFrom = (rows: ReadonlyArray<InboxItem>, id: string): ReadonlyArray<string> => {
 	const at = rows.findIndex((row) => row.id === id)
-	const around = [...rows.slice(at + 1), ...rows.slice(0, Math.max(0, at))]
-	return [...around.filter(needsThem), ...around.filter((row) => !needsThem(row))].map((row) => row.id)
+	return [rows.slice(at + 1), rows.slice(0, Math.max(0, at))]
+		.flatMap((half) => [...half.filter(needsThem), ...half.filter((row) => !needsThem(row))])
+		.map((row) => row.id)
 }
 
 /** Rows in the order the person picked: oldest first reverses them; unread first keeps each half's order. */

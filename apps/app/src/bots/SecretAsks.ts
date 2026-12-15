@@ -36,7 +36,7 @@ const styles = stylex.create({
 		borderRadius: 8,
 		borderWidth: 1,
 		borderStyle: "solid",
-		borderColor: color.border,
+		borderColor: color.line,
 	},
 	title: { margin: 0, fontSize: font.base, fontWeight: 600 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },

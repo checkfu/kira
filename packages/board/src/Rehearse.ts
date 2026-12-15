@@ -180,6 +180,11 @@ const readsOf = (
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.BotTasks({ bot }, who),
 		),
+		SecretAsks: each(
+			held.hosted,
+			(bot) => `hosted_bots ${bot}`,
+			(bot) => api.SecretAsks({ bot }, who),
+		),
 		BotTemplates: [one("", api.BotTemplates(undefined, who))],
 		BotWatches: each(
 			held.hosted,
