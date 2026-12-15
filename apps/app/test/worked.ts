@@ -112,6 +112,7 @@ export const worked = (
 			send({ _tag: "ReleasedPointer", ...here, ...held })
 		},
 		gesture: () => model.gesture,
+		camera: () => model.camera,
 		hover: () => model.hover,
 		selection: () => state.selection,
 		/** Two presses at one place on `target`, the second the double one. */

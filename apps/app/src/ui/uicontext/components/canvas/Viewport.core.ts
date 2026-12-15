@@ -207,8 +207,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	proposals: Schema.optional(Schema.Array(Schema.String)),
 	/** a layer to measure the selection against, as inspect does on hover: its frame, or a sibling. A phone has no hover, so it names one */
 	measureTo: Schema.optional(Schema.NullOr(Schema.String)),
-	/** layers outlined by what happened to them, such as two versions compared: new, changed or gone */
-	marks: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, tone: Schema.Literals(["added", "changed", "removed"]) }))),
+	/** layers outlined by what happened to them, such as two versions compared: new, changed or gone; or as what was looked for, and the one of them gone to (`here`) */
+	marks: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, tone: Schema.Literals(["added", "changed", "removed", "found", "here"]) }))),
 	/** report `MovedPointer` for presence */
 	reportPointer: Schema.optional(Schema.Boolean),
 	/** prefix for the ids of new shapes */
@@ -1064,7 +1064,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		case "ChangedShow": {
 			if (message.show === m.shown || m.size.w === 0) return none
 			const target = index.byId.get(message.show.split(":")[0]!)
-			const camera = target === undefined ? null : bringIntoView(m.camera, boundsOf(index, target), m.size, insets)
+			// words on a whiteboard seen from far off are too small to read: it comes close to them
+			const near = props.sketch !== undefined && target !== undefined && m.camera.zoom < 0.5 ? centerOn({ ...m.camera, zoom: 1 }, center(boundsOf(index, target)), m.size) : null
+			const camera = target === undefined ? null : bringIntoView(near ?? m.camera, boundsOf(index, target), m.size, insets) ?? near
 			return camera === null ? { model: { ...m, shown: message.show }, events: [] } : { model: { ...m, camera, shown: message.show, pendingReveal: null }, events: [CanvasViewportEvents.RequestedMoveCamera({ camera })] }
 		}
 		case "AskedLineEdit":
