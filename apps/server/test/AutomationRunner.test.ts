@@ -1104,6 +1104,38 @@ describe("running automations on Checkfu", () => {
 			}),
 	)
 
+	// a budget is compared with what is known of every session, not with what could be read this time
+	for (const [how, answer] of [
+		["could not be read", null],
+		["is gone from the agent service", 0],
+		["reads lower than before", 2],
+	] as const) {
+		it.effect(`stops a run past its budget when a session of it ${how}`, () =>
+			Effect.gen(function* () {
+				const { board, runner, asked, runs, spends } = setUp()
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				const steps = [
+					{ node: "summarize", session_id: "sesn_1" },
+					{ node: "reply", session_id: "sesn_2" },
+				]
+				runs.set("cr_a1.1", { id: "cr_a1.1", status: "running", steps })
+				spends("sesn_1", 6)
+				spends("sesn_2", 1)
+				yield* runner.pass
+				assert.strictEqual(board.automations.run("a1.1")?.spent, 7)
+				assert.strictEqual(board.automations.run("a1.1")?.endedHow, null)
+				// the other session goes on spending: 6 and 5 is past its 10 cents
+				spends("sesn_1", answer)
+				spends("sesn_2", 5)
+				yield* runner.pass
+				assert.strictEqual(board.automations.run("a1.1")?.endedHow, "over_budget")
+				assert.strictEqual(board.automations.run("a1.1")?.spent, 11)
+				assert.include(asked, "cancel cr_a1.1")
+			}),
+		)
+	}
+
 	it.effect("stops a run whose bot spent past its budget, by what its session cost", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(100)
@@ -1112,14 +1144,16 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			const step = { node: "summarize", session_id: "sesn_1" }
 			runs.set("cr_a1.1", { id: "cr_a1.1", status: "running", steps: [step] })
-			spends("sesn_1", 190)
+			spends("sesn_1", 9)
 			yield* runner.pass
-			assert.strictEqual(board.automations.run("a1.1")?.spent, 190)
+			assert.strictEqual(board.automations.run("a1.1")?.spent, 9)
+			assert.strictEqual(board.automations.run("a1.1")?.endedHow, null)
 			// not read just now: what was read stands
 			spends("sesn_1", null)
 			yield* runner.pass
-			assert.strictEqual(board.automations.run("a1.1")?.spent, 190)
-			spends("sesn_1", 201)
+			assert.strictEqual(board.automations.run("a1.1")?.spent, 9)
+			assert.strictEqual(board.automations.run("a1.1")?.endedHow, null)
+			spends("sesn_1", 11)
 			yield* runner.pass
 			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "over_budget")
 			assert.include(asked, "cancel cr_a1.1")
