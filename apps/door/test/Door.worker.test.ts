@@ -1,7 +1,10 @@
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
+import { automationHookPath } from "@kira/board/HookSecret"
 import { MACHINE_PROTOCOL, protocolToken, tokenProtocol } from "@kira/wire/Machine"
 import { assert, describe, it } from "vitest"
 import door from "../src/Door.worker.ts"
+import { LIMITS } from "../src/Limits.ts"
+import type { Limiter, Limiters } from "../src/Limits.ts"
 
 const DOOR = "https://kira-door-test.example.workers.dev"
 
@@ -39,7 +42,7 @@ const contextOf = (): ExecutionContext => {
 	return made
 }
 
-const setUp = () => {
+const setUp = (limiters: Limiters = {}) => {
 	const sent: Array<Request> = []
 	const env = {
 		OAUTH_KV: store(),
@@ -50,6 +53,7 @@ const setUp = () => {
 			},
 		},
 		APP_URL: "https://kira-app-test.example.workers.dev",
+		...limiters,
 	}
 	const ask = (path: string, init?: RequestInit) =>
 		door.fetch(new Request(`${DOOR}${path}`, init), env, contextOf())
@@ -245,5 +249,100 @@ describe("a webhook from outside, at the door", () => {
 			assert.strictEqual((await ask(path, init)).status, status, `${init.method} ${path}`)
 		}
 		assert.lengthOf(sent, 0)
+	})
+})
+
+/** A limiter that counts as Cloudflare's does, within one window. */
+const counting = (most: number): Limiter => {
+	const seen = new Map<string, number>()
+	return {
+		limit: async ({ key }) => {
+			const count = (seen.get(key) ?? 0) + 1
+			seen.set(key, count)
+			return { success: count <= most }
+		},
+	}
+}
+const limiters = (): Limiters => ({
+	SIGN_IN_LIMIT: counting(LIMITS.SIGN_IN_LIMIT.simple.limit),
+	CALL_LIMIT: counting(LIMITS.CALL_LIMIT.simple.limit),
+	HOOK_LIMIT: counting(LIMITS.HOOK_LIMIT.simple.limit),
+})
+const from = (address: string) => ({ "cf-connecting-ip": address })
+
+describe("how often the door is asked", () => {
+	it("turns away an address's eleventh app registration in a minute, and nobody else's", async () => {
+		const { ask } = setUp(limiters())
+		const register = async (address: string) =>
+			(
+				await ask("/register", {
+					method: "POST",
+					headers: { ...from(address), "content-type": "application/json" },
+					body: JSON.stringify({
+						redirect_uris: ["http://localhost:9/back"],
+						client_name: "An app",
+					}),
+				})
+			).status
+		for (let asked = 0; asked < 10; asked += 1) {
+			assert.notStrictEqual(await register("203.0.113.1"), 429)
+		}
+		assert.strictEqual(await register("203.0.113.1"), 429)
+		assert.notStrictEqual(await register("203.0.113.2"), 429)
+	})
+
+	it("says when to come back, and the server hears nothing of a call too many", async () => {
+		const { sent, ask } = setUp(limiters())
+		const most = LIMITS.CALL_LIMIT.simple.limit
+		for (let asked = 0; asked < most; asked += 1) {
+			await ask("/dump", { method: "POST", headers: from("203.0.113.1") })
+		}
+		const answer = await ask("/dump", { method: "POST", headers: from("203.0.113.1") })
+		assert.strictEqual(answer.status, 429)
+		assert.strictEqual(answer.headers.get("retry-after"), "60")
+		assert.strictEqual(sent.length, most)
+	})
+
+	it("never counts a call that carries a sign-in or a bot's key", async () => {
+		const none: Limiter = { limit: async () => ({ success: false }) }
+		const { ask } = setUp({ SIGN_IN_LIMIT: none, CALL_LIMIT: none, HOOK_LIMIT: none })
+		for (const path of ["/mcp", "/machine/line", "/bot/mcp"]) {
+			const answer = await ask(path, {
+				method: "POST",
+				headers: { authorization: "Bearer made-up" },
+				body: "{}",
+			})
+			assert.strictEqual(answer.status, 401, path)
+		}
+		// a delivery is counted, and so is a code traded for a token
+		for (const path of ["/api/code/github", "/api/automation/act/run_1", "/token"]) {
+			assert.strictEqual((await ask(path, { method: "POST", body: "{}" })).status, 429, path)
+		}
+	})
+
+	it("counts an automation's deliveries without its secret", async () => {
+		const keys: Array<string> = []
+		const limiter: Limiter = {
+			limit: async ({ key }) => {
+				keys.push(key)
+				return { success: true }
+			},
+		}
+		const { ask } = setUp({ HOOK_LIMIT: limiter })
+		const secret = "0a".repeat(32)
+		await ask(automationHookPath("automation_1", secret), {
+			method: "POST",
+			headers: from("203.0.113.1"),
+			body: "{}",
+		})
+		assert.deepStrictEqual(keys, [
+			"kira-door-test.example.workers.dev:/api/hooks/automation/automation_1:203.0.113.1",
+		])
+	})
+
+	it("stays open when the count can't be kept", async () => {
+		const broken: Limiter = { limit: () => Promise.reject(new Error("no count today")) }
+		const { ask } = setUp({ CALL_LIMIT: broken })
+		assert.strictEqual((await ask("/dump", { method: "POST" })).status, 200)
 	})
 })
