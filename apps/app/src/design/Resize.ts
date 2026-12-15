@@ -1,4 +1,7 @@
 import { Schema } from "effect"
+import { constraintOf, heldStill, shifted } from "./Constraints.ts"
+import type { Axis } from "./Constraints.ts"
+import { isAbsolute } from "./Flow.ts"
 import type { Layer } from "./Stage.ts"
 import { kept } from "./Pixels.ts"
 import { along } from "./Turn.ts"
@@ -109,6 +112,8 @@ interface Pull {
 	readonly centre: boolean
 	/** not to whole pixels: as this person chose */
 	readonly fine?: boolean
+	/** with ⌘: the layers placed in it stay where they are on the canvas */
+	readonly still?: boolean
 }
 
 /** The box that holds them all: one layer's own, or the one around several. */
@@ -143,18 +148,32 @@ const pulledTo = (
 	}
 }
 
-/** A place kept by the far side has its near one written too, or the far side would move instead. */
+/** A layer's place along an axis once its near edge went so far and it grew so much. */
 const places = (
 	styles: Layer["styles"],
-	near: "left" | "top",
-	far: "right" | "bottom",
+	axis: Axis,
 	from: number,
 	by: number,
+	grown: number,
 	whole: boolean,
-): ReadonlyArray<readonly [string, string]> =>
-	kept(by, whole) !== 0 || ((styles[far] ?? "") !== "" && (styles[near] ?? "") === "")
-		? [[near, `${kept(from + by, whole)}px`]]
-		: []
+): Readonly<Record<string, string>> =>
+	constraintOf(styles, axis) !== "start"
+		? shifted(styles, axis, kept(by, whole), kept(by + grown, whole))
+		: kept(by, whole) === 0
+			? {}
+			: { [axis === "x" ? "left" : "top"]: `${kept(from + by, whole)}px` }
+
+/** Sizes without those a layer has from reaching between two edges of its frame. */
+const ofItsOwn = (layer: Layer, sizes: Readonly<Record<string, string>>) => {
+	const reaches = (axis: Axis) => ["inset", "stretch"].includes(constraintOf(layer.styles, axis))
+	const x = isAbsolute(layer.styles) && reaches("x")
+	const y = isAbsolute(layer.styles) && reaches("y")
+	return Object.fromEntries(
+		Object.entries(sizes).filter(
+			([prop]) => !(x && prop.endsWith("width")) && !(y && prop.endsWith("height")),
+		),
+	)
+}
 
 const sizedTo = (layer: Layer, styles: Readonly<Record<string, string>>): Sized => ({
 	layer: layer.id,
@@ -202,16 +221,44 @@ export const resized = (
 			x: moved.dx - (width - each.width) / 2,
 			y: moved.dy - (height - each.height) / 2,
 		}
+		const wider = width - each.width
+		const taller = height - each.height
 		const styles = {
-			...draggedSize(layer.styles, to.wide ? width : null, to.tall ? height : null),
+			...ofItsOwn(
+				layer,
+				draggedSize(layer.styles, to.wide ? width : null, to.tall ? height : null),
+			),
 			...(each.place === null
 				? {}
-				: Object.fromEntries([
-						...places(layer.styles, "left", "right", each.place.x, shift.x, whole),
-						...places(layer.styles, "top", "bottom", each.place.y, shift.y, whole),
-					])),
+				: {
+						...places(layer.styles, "x", each.place.x, shift.x, wider, whole),
+						...places(layer.styles, "y", each.place.y, shift.y, taller, whole),
+					}),
 		}
-		return [sizedTo(layer, styles)]
+		if (pull.still !== true) {
+			return [sizedTo(layer, styles)]
+		}
+		// its own corner, along its own sides: one its frame lays out keeps it where it was
+		const corner =
+			each.place === null ? { x: 0, y: 0 } : alone ? { x: -wider * to.x, y: -taller * to.y } : shift
+		return [
+			sizedTo(layer, styles),
+			...layers.flatMap((held) => {
+				if (
+					held.parent !== layer.id ||
+					held.locked ||
+					!isAbsolute(held.styles) ||
+					began.some((one) => one.layer === held.id)
+				) {
+					return []
+				}
+				const stays = {
+					...heldStill(held.styles, "x", corner.x, wider),
+					...heldStill(held.styles, "y", corner.y, taller),
+				}
+				return Object.keys(stays).length === 0 ? [] : [sizedTo(held, stays)]
+			}),
+		]
 	})
 }
 
@@ -228,12 +275,17 @@ export const resizedBy = (
 			return []
 		}
 		const to = Math.max(1, Math.round(pixels(layer.styles[axis]) ?? each[axis]) + by)
-		return [
-			sizedTo(
-				layer,
-				draggedSize(layer.styles, axis === "width" ? to : null, axis === "height" ? to : null),
-			),
-		]
+		const sizes = draggedSize(
+			layer.styles,
+			axis === "width" ? to : null,
+			axis === "height" ? to : null,
+		)
+		const own = ofItsOwn(layer, sizes)
+		// one that reaches between two edges is made larger by its far one
+		const styles = Object.hasOwn(own, axis)
+			? own
+			: { ...own, ...shifted(layer.styles, axis === "width" ? "x" : "y", 0, by) }
+		return [sizedTo(layer, styles)]
 	})
 
 /** A layer drawn as it is being sized, while it still holds what it held when that began. */

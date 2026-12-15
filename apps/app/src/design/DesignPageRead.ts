@@ -1,4 +1,4 @@
-import { kept } from "./Pixels.ts"
+import { shifted } from "./Constraints.ts"
 import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
 import { LayerTold } from "@kira/board/Designs"
 import { fromHtml } from "@kira/board/CanvasHtml"
@@ -576,8 +576,8 @@ export const anchors = (
 }
 
 /**
- * The left and top of each layer placed by offsets, moved by so many pixels. A layer in its
- * frame's flow, or one whose offset isn't in pixels, is left where it is.
+ * The offsets of each layer placed by them, moved by so many pixels and kept to the same edges. A
+ * layer in its frame's flow, or one whose offset is in some other unit, is left where it is.
  */
 export const nudged = (
 	layers: ReadonlyArray<{
@@ -597,25 +597,10 @@ export const nudged = (
 		if (!placed || layer.locked) {
 			return []
 		}
-		return (
-			[
-				["left", by.x],
-				["top", by.y],
-			] as const
-		).flatMap(([prop, step]) => {
-			// one still at its place in the flow (no offset yet) has nothing to move from
-			const px = /^(-?\d+(?:\.\d+)?)px$/u.exec(layer.styles[prop] ?? "")
-			return step === 0 || px === null
-				? []
-				: [
-						{
-							_tag: "SetStyle" as const,
-							layer: layer.id,
-							prop,
-							value: `${kept(Number(px[1]) + step, false)}px`,
-						},
-					]
-		})
+		return [
+			...(by.x === 0 ? [] : Object.entries(shifted(layer.styles, "x", by.x, by.x))),
+			...(by.y === 0 ? [] : Object.entries(shifted(layer.styles, "y", by.y, by.y))),
+		].map(([prop, value]) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value }))
 	})
 
 /** What a refused change says. */

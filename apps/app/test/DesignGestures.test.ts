@@ -87,12 +87,44 @@ describe("a layer pulled by a handle", () => {
 		})
 	})
 
-	it("keeps its left where it is when only its right is kept", () => {
-		const anchored = at({ position: "absolute", right: "8px" })
-		assert.deepStrictEqual(styles(anchored, began(), { ...pull, edge: "right", dx: 30 }), {
+	it("keeps to the edges it is placed by, whichever side is pulled", () => {
+		const end = at({ position: "absolute", right: "8px", width: "100px" })
+		assert.deepStrictEqual(styles(end, began(), { ...pull, edge: "right", dx: 30 }), {
 			width: "130px",
-			left: "20px",
+			right: "-22px",
 		})
+		assert.deepStrictEqual(styles(end, began(), { ...pull, edge: "left", dx: 30 }), {
+			width: "70px",
+		})
+		// reaching both edges, it has no width to write
+		const inset = at({ position: "absolute", left: "20px", right: "8px" })
+		assert.deepStrictEqual(styles(inset, began(), { ...pull, edge: "right", dx: -10 }), {
+			right: "18px",
+		})
+		const middle = at({
+			position: "absolute",
+			left: "50%",
+			translate: "-50%",
+			width: "100px",
+		})
+		assert.deepStrictEqual(styles(middle, began(), { ...pull, edge: "right", dx: 10 }), {
+			width: "110px",
+			left: "calc(50% + 5px)",
+		})
+	})
+
+	it("leaves what is placed in a frame where it is while the frame is sized with ⌘", () => {
+		const held = { ...at({ position: "absolute", left: "4px" }, "held"), parent: "card" }
+		const badge = { ...at({ position: "absolute", right: "6px" }, "badge"), parent: "card" }
+		const flows = { ...at({}, "flows"), parent: "card" }
+		const sized = (edge: "left" | "right", still: boolean) =>
+			resized([placed, held, badge, flows], [began()], { ...pull, edge, dx: 30, still })
+				.slice(1)
+				.map((each) => [each.layer, each.styles])
+		assert.deepStrictEqual(sized("right", false), [])
+		assert.deepStrictEqual(sized("right", true), [["badge", { right: "36px" }]])
+		// its left side goes 30 in, so what is kept to it is 30 nearer
+		assert.deepStrictEqual(sized("left", true), [["held", { left: "-26px" }]])
 	})
 
 	it("keeps the proportions with shift, and the middle with alt", () => {

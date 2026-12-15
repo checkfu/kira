@@ -908,6 +908,7 @@ describe("a design file's page", () => {
 		]
 		assert.deepStrictEqual(nudged(layers, { x: -10, y: 0 }), [
 			{ _tag: "SetStyle", layer: "a", prop: "left", value: "0px" },
+			{ _tag: "SetStyle", layer: "d", prop: "left", value: "calc(50% - 10px)" },
 		])
 		assert.deepStrictEqual(nudged(layers, { x: 0, y: 1 }), [
 			{ _tag: "SetStyle", layer: "a", prop: "top", value: "5px" },
@@ -5551,6 +5552,78 @@ describe("a design file's page", () => {
 	})
 
 	// Escape, or a touch the browser took for a scroll: nothing of the carry is kept.
+	it("pins a badge to its frame's right and bottom where it is, and moves it by those", async () => {
+		const { layer, board } = world((made) => {
+			made.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+			made.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: "o1",
+						_tag: "AddLayer",
+						layer: "card",
+						kind: "frame",
+						home: { page: FIRST_PAGE },
+						place: "i",
+						name: "Card",
+						styles: { position: "relative", width: "200px", height: "100px" },
+					},
+					{
+						id: "o2",
+						_tag: "AddLayer",
+						layer: "badge",
+						kind: "frame",
+						home: { parent: "card" },
+						place: "i",
+						name: "Badge",
+						styles: { position: "absolute", left: "150px", top: "10px", width: "40px" },
+					},
+				],
+				person(BEA, 4),
+			)
+		})
+		const badge = () => read(board).find((each) => each.id === "badge")?.styles ?? {}
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const spot = { layer: "badge", width: 40, height: 20, wide: false, tall: false, slot: null }
+		const room = { width: 200, height: 100 }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Badge"))
+			yield* page.mounted(Track, {
+				_tag: "MeasuredSpots",
+				spots: [{ ...spot, left: 150, top: 10, room }],
+			})
+			yield* page.change(HtmlLocator.label("Horizontal constraint"), "end")
+			yield* TestHost.settle
+			assert.deepInclude(badge(), { right: "10px", width: "40px", top: "10px" })
+			assert.isUndefined(badge()["left"])
+			yield* page.expect(HtmlLocator.label("Right", { exact: true })).toHaveValue("10")
+			// the arrows and a carry move it by the edge it keeps to
+			yield* page.keydown(canvas, "ArrowLeft", { code: "ArrowLeft" })
+			yield* TestHost.settle
+			assert.strictEqual(badge()["right"], "11px")
+			const carried = { _tag: "MovedLayer", layer: "badge", dy: 5 } as const
+			const from = { x: 149, y: 10 }
+			yield* page.mounted(Track, { ...carried, phase: "start", dx: 0, from })
+			yield* page.mounted(Track, { ...carried, phase: "end", dx: -20, from })
+			yield* TestHost.settle
+			assert.deepInclude(badge(), { right: "31px", top: "15px" })
+			assert.isUndefined(badge()["left"])
+			// and in the middle, down
+			yield* page.mounted(Track, {
+				_tag: "MeasuredSpots",
+				spots: [{ ...spot, left: 129, top: 15, room }],
+			})
+			yield* page.change(HtmlLocator.label("Vertical constraint"), "center")
+			yield* TestHost.settle
+			assert.deepInclude(badge(), { top: "calc(50% - 25px)", translate: "0 -50%" })
+			yield* page.change(HtmlLocator.label("Down from the center"), "4")
+			yield* TestHost.settle
+			assert.strictEqual(badge()["top"], "calc(50% + 4px)")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("drags a flex frame's padding on the canvas, shown to the others as it goes and undone at once", async () => {
 		const { layer, board, sent } = world((made) => {
 			made.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
