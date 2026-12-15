@@ -1,5 +1,6 @@
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
+import type { StandingDetail } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
@@ -14,6 +15,8 @@ export const setUp = Effect.gen(function* () {
 		{ id: "s1", title: "Fix login", harness: "shell", terminal: null, state: null },
 	]
 	const told: Array<string> = []
+	/** What was said beside each of them. */
+	const details: Array<StandingDetail | undefined> = []
 	const shown: Array<string> = []
 	/** The status Kira refuses what a terminal showed with, if it does. */
 	const kira: { refuses: number | null } = { refuses: null }
@@ -29,8 +32,9 @@ export const setUp = Effect.gen(function* () {
 		{
 			sessions: Effect.sync(() => [...sessions]),
 			placed: (id, terminal) => Effect.sync(() => change(id, { terminal })),
-			told: (id, state) =>
+			told: (id, state, _, detail) =>
 				Effect.sync(() => {
+					details.push(detail)
 					told.push(state)
 					change(id, { state })
 				}),
@@ -53,7 +57,7 @@ export const setUp = Effect.gen(function* () {
 		{ cwd: "/work", commands: { shell: ["sh"] }, shownEvery: 0 },
 	)
 	yield* bridge.reconcile
-	return { ...fake, bridge, sessions, told, shown, change, kira }
+	return { ...fake, bridge, sessions, told, details, shown, change, kira }
 })
 
 /** Says one thing to the bridge down its line, and waits for its answer. */

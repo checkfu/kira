@@ -7,6 +7,8 @@ import {
 	SHOWN_MOST,
 	StartFailed,
 	TerminalAddress,
+	saidBeside,
+	StandingDetail,
 } from "./MachineWords.ts"
 import type { WorkFile } from "./MachineWords.ts"
 import { Effect, Option, Schema, SchemaTransformation } from "effect"
@@ -500,6 +502,15 @@ export const CodeSession = Schema.Struct({
 	 * when it is back. Null when nobody has, and always on the host, which ends a run when asked.
 	 */
 	endAskedAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * On a machine: what its agent waits on, or how it came to rest, where its program says. Null
+	 * where it does not, and on the host. Its `message` is null for everyone but the person whose
+	 * session and machine it is (see `asksTo`). A kind added since the reader's version reads as none.
+	 */
+	doing: Schema.NullOr(StandingDetail).pipe(
+		Schema.catchDecoding(() => Effect.succeedSome(null)),
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	/** Where on its machine it works, once the machine has said; null on the host, and before. */
 	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** What it stops to ask its person before; "never" from before it could ask. */
@@ -580,14 +591,15 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 	failure: Schema.NullOr(HostedStartFailed),
 	archived: Flag,
 	reviewed: Flag,
-	/** as JSON */
+	/** as JSON, both */
+	doing: Schema.NullOr(Schema.String),
 	place: Schema.NullOr(Schema.String),
 })
 const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, reviewed, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, standing_detail AS doing, reviewed, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -737,6 +749,12 @@ const writePlace = Schema.encodeSync(Schema.fromJsonString(SessionPlace))
 const placeIn = (kept: string | null): SessionPlace | null =>
 	kept === null ? null : Option.getOrNull(readPlace(kept))
 
+const readDetail = Schema.decodeUnknownOption(Schema.fromJsonString(StandingDetail))
+const writeDetail = Schema.encodeSync(Schema.fromJsonString(StandingDetail))
+/** What a row keeps of how its agent stands, what it asks with it; one that cannot be read is none. */
+const detailIn = (kept: string | null): StandingDetail | null =>
+	kept === null ? null : Option.getOrNull(readDetail(kept))
+
 const readWork = Schema.decodeUnknownOption(Schema.fromJsonString(SessionWork))
 const writeWork = Schema.encodeSync(Schema.fromJsonString(SessionWork))
 const readShown = Schema.decodeUnknownOption(Schema.fromJsonString(SessionShown))
@@ -759,6 +777,7 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 	...row
 }: R) => {
 	const life = lifeOf({ machine: row.machine, terminal, state, startFailed, checkfu, failure })
+	const doing = detailIn(row.doing)
 	return [
 		{
 			...row,
@@ -766,6 +785,8 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 			archived: row.archived === 1,
 			reviewed: row.reviewed === 1,
 			place: placeIn(row.place),
+			// what it asks is never in a session as it is read: only `asksTo` puts it there
+			doing: doing === null ? null : { ...doing, message: null },
 		},
 	]
 }
@@ -785,6 +806,14 @@ export const makeCodeSessions = (
 		)
 		return row === undefined ? undefined : sessionOf(row)[0]
 	}
+	/** How a session's agent stands as its row keeps it, with what it asks. */
+	const detailKept = (id: string): string | null =>
+		rows(
+			sql,
+			Schema.Struct({ detail: Schema.NullOr(Schema.String) }),
+			"SELECT standing_detail AS detail FROM code_sessions WHERE id = ? AND bot IS NULL",
+			id,
+		)[0]?.detail ?? null
 	const existing = (id: string): CodeSession => {
 		const session = read(id)
 		if (session === undefined) {
@@ -1307,6 +1336,8 @@ export const makeCodeSessions = (
 			at: number,
 			/** Why it could not start, said with "ended" before there is a terminal; a machine that says none means "other". */
 			why?: CodeStartFailed,
+			/** What the standing alone does not say; a machine that says none leaves none. */
+			detail?: StandingDetail,
 		): CodeSession => {
 			const session = existing(id)
 			ownedBy(session.owner, actor)
@@ -1314,12 +1345,20 @@ export const makeCodeSessions = (
 			if (session.machine === null || !Schema.is(CodeState)(state)) {
 				throw refusal("BadInput")
 			}
+			if (
+				detail !== undefined &&
+				(!Schema.is(StandingDetail)(detail) || !saidBeside(state, detail))
+			) {
+				throw refusal("BadInput")
+			}
+			const kept = detail === undefined ? null : writeDetail(detail)
 			// only a state that differs is written, and only then do pages read again
 			const say = (startFailed: CodeStartFailed | null) => {
 				records.beat()
 				sql.run(
-					"UPDATE code_sessions SET state = ?, start_failed = ?, ended_why = ?, updated_at = ? WHERE id = ?",
+					"UPDATE code_sessions SET state = ?, standing_detail = ?, start_failed = ?, ended_why = ?, updated_at = ? WHERE id = ?",
 					state,
+					kept,
 					startFailed,
 					// its machine says only that its terminal is over: that its owner asked for it is known here
 					state === "ended" && session.endAskedAt !== null ? "stopped" : session.endedWhy,
@@ -1341,7 +1380,7 @@ export const makeCodeSessions = (
 					}
 					break
 				case "Terminal":
-					if (state !== session.life.standing) {
+					if (state !== session.life.standing || kept !== detailKept(id)) {
 						say(null)
 					}
 					break
@@ -1356,6 +1395,16 @@ export const makeCodeSessions = (
 			}
 			return existing(id)
 		},
+
+		/**
+		 * Sessions as one reader is answered them: what the agent of each one that is theirs asks is
+		 * put with it. It may quote a command or a path from its person's computer, so nobody else
+		 * is answered it, and never an agent: the rule of `patchOf`.
+		 */
+		asksTo: <S extends Pick<CodeSession, "id" | "owner" | "doing">>(session: S, actor: Actor): S =>
+			session.doing === null || actor.kind !== "person" || actor.by !== session.owner
+				? session
+				: { ...session, doing: detailIn(detailKept(session.id)) },
 
 		/**
 		 * Its machine says where on its disk it works: the folder, a worktree of its own, or

@@ -2057,4 +2057,9 @@ CREATE UNIQUE INDEX code_sessions_main ON code_sessions (bot, owner) WHERE main 
 	`
 ALTER TABLE code_sessions ADD COLUMN end_asked_at INTEGER;
 `,
+	// what its agent waits on, or how it came to rest, beside `state` (StandingDetail, as JSON): a
+	// reading its machine sends, gone when the session ends. Null where its program says nothing.
+	`
+ALTER TABLE code_sessions ADD COLUMN standing_detail TEXT;
+`,
 ]

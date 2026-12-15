@@ -86,7 +86,7 @@ import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
-import { endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
+import { asking, endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -203,7 +203,8 @@ const lostWords = (feed: Feed): string | null => {
  * work, it rests, whatever the server last heard.
  */
 export const stateWord = (
-	session: Pick<SessionRecord, "life" | "endedWhy"> & { readonly waitsForSlot: boolean },
+	session: Pick<SessionRecord, "life" | "endedWhy"> &
+		Partial<Pick<SessionRecord, "doing">> & { readonly waitsForSlot: boolean },
 	theirs: boolean,
 	busy: boolean,
 	unread: boolean,
@@ -223,7 +224,7 @@ export const stateWord = (
 		}
 		// on a machine there is no feed: how its agent stands is what its machine last said
 		case "Terminal": {
-			return wordsOf(busy ? "working" : standing)
+			return busy ? wordsOf("working") : asking(session, standing, wordsOf(standing))
 		}
 		case "Started": {
 			return wordsOf(busy ? "working" : rests)
