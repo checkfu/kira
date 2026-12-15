@@ -69,19 +69,22 @@ export const snapped = (
 }
 
 /**
- * Where a box being resized snaps: only the edges its handle moves (its right, its bottom, or
- * both), each meeting an x or y worth meeting when it comes within reach. How much more the
- * handle moves on each axis, and the guides to draw across `frame`.
+ * Where a box being resized snaps: only the edges its handle moves, each meeting an x or y worth
+ * meeting when it comes within reach. `moves` says which way the handle pulls each axis: back to
+ * its start, on to its end, or not at all. How much more the handle moves on each axis, and the
+ * guides to draw across `frame`.
  */
 export const edgesSnapped = (
 	sizing: Box,
-	moves: { readonly right: boolean; readonly bottom: boolean },
+	moves: { readonly x: -1 | 0 | 1; readonly y: -1 | 0 | 1 },
 	targets: { readonly xs: ReadonlyArray<number>; readonly ys: ReadonlyArray<number> },
 	frame: Box,
 	reach = SNAP_REACH,
 ): Snapped => {
-	const x = moves.right ? nearest([sizing.x + sizing.width], targets.xs, reach) : undefined
-	const y = moves.bottom ? nearest([sizing.y + sizing.height], targets.ys, reach) : undefined
+	const edge = (way: -1 | 0 | 1, start: number, size: number) =>
+		way === 0 ? [] : [way === -1 ? start : start + size]
+	const x = nearest(edge(moves.x, sizing.x, sizing.width), targets.xs, reach)
+	const y = nearest(edge(moves.y, sizing.y, sizing.height), targets.ys, reach)
 	const guides = [
 		...(x === undefined ? [] : [{ x1: x.at, y1: frame.y, x2: x.at, y2: frame.y + frame.height }]),
 		...(y === undefined ? [] : [{ x1: frame.x, y1: y.at, x2: frame.x + frame.width, y2: y.at }]),

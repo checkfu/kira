@@ -137,6 +137,18 @@ import {
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
+import {
+	Began,
+	boxAround,
+	draggedSize,
+	pullsOf,
+	resized,
+	Sized,
+	sizedBy,
+	resizedBy,
+	sizeSaid,
+} from "./Resize.ts"
+import type { Found } from "./Resize.ts"
 import { beside, inView, nextFrame, others, within } from "./Walk.ts"
 import { KeepDeepPick, readDeepPick } from "./Reach.ts"
 import {
@@ -220,8 +232,7 @@ import {
 	nextToken,
 	pageOf,
 	pickedHtml,
-	draggedSize,
-	sizedBy,
+	sizedAs,
 	writtenBy,
 	gesturedBy,
 	topOf,
@@ -315,7 +326,7 @@ const typingPaused = (layer: string, words: string) =>
  * is the board's from there. So too the layers on their way (`coming`): after a step, a refusal
  * or a reload, the next add goes by the canvas read.
  */
-const NOT_DRAGGED = { sizing: null, tint: null, written: null, coming: [] } as const
+const NOT_DRAGGED = { resizing: null, tint: null, written: null, coming: [] } as const
 
 /**
  * How long an add's answer waits for the canvas to be read again with what it added: until then
@@ -423,17 +434,11 @@ const DesignPageMade = Html.component({
 		/** where the page's only frame is drawn while nothing is picked: what saving the page is sized by */
 		loneBox: Schema.optional(Schema.NullOr(Box)),
 		/**
-		 * A size being dragged by a handle: drawn without being kept, for as long as the layer
-		 * still holds `was`. `from` is its size when the drag began, in the canvas's pixels.
+		 * What is being sized by a handle, or was last: how each layer was when it began, and what
+		 * each is drawn with without being kept, for as long as it still holds what it held then.
 		 */
-		sizing: Schema.NullOr(
-			Schema.Struct({
-				layer: Schema.String,
-				width: Schema.NullOr(Schema.Finite),
-				height: Schema.NullOr(Schema.Finite),
-				from: Schema.Struct({ width: Schema.Finite, height: Schema.Finite }),
-				was: Schema.Struct({ width: Schema.String, height: Schema.String }),
-			}),
+		resizing: Schema.optional(
+			Schema.NullOr(Schema.Struct({ began: Schema.Array(Began), sized: Schema.Array(Sized) })),
 		),
 		/**
 		 * A text's words typed on the canvas and kept, closed or paused on: drawn without waiting for
@@ -692,7 +697,7 @@ const DesignPageMade = Html.component({
 			lie: null,
 			computed: {},
 			alsoBoxes: [],
-			sizing: null,
+			resizing: null,
 			here: [],
 			pins: [],
 			renaming: null,
@@ -1034,11 +1039,66 @@ const DesignPageMade = Html.component({
 				mode: pointsClosed,
 				picking: null,
 				tint: null,
-				sizing: null,
+				resizing: null,
 				// a pick, on the canvas or in the list, is the press that puts the stacking hint away
 				...hintRested($.model.stacking),
 			})
 		}
+		/** The layers picked as a resize begins: as the stage found them, where they were measured. */
+		const beganWith = (found: ReadonlyArray<Found>): ReadonlyArray<Began> => {
+			const { box, lie, alsoBoxes, camera } = $.model
+			if (selected === undefined || selected.locked || box === null || lie === null) {
+				return []
+			}
+			const { zoom } = camera
+			const also = alsoOf($.model)
+			const middleOf = (at: Box) => ({
+				x: (at.x + at.width / 2) / zoom,
+				y: (at.y + at.height / 2) / zoom,
+			})
+			const lead = found.find((each) => each.layer === selected.id)
+			return [
+				{
+					layer: selected.id,
+					width: lie.width / zoom,
+					height: lie.height / zoom,
+					turn: lead?.turn ?? 0,
+					place: lead?.place ?? null,
+					middle: middleOf(box),
+					lies: lie.turn,
+				},
+				...alsoBoxes.flatMap(({ layer, box: at }) => {
+					const drawn = found.find((each) => each.layer === layer)
+					return drawn === undefined || !also.includes(layer)
+						? []
+						: [{ ...drawn, middle: middleOf(at), lies: drawn.turn }]
+				}),
+			]
+		}
+		/** How large each layer picked is drawn, in the canvas's pixels; none that is locked. */
+		const pickedSizes = () => {
+			const { box, lie, alsoBoxes, camera } = $.model
+			const also = alsoOf($.model)
+			return [
+				...(selected === undefined || (lie ?? box) === null
+					? []
+					: [{ layer: selected.id, ...(lie ?? box ?? { width: 0, height: 0 }) }]),
+				...alsoBoxes.flatMap((each) =>
+					also.includes(each.layer) ? [{ layer: each.layer, ...each.box }] : [],
+				),
+			].map(({ layer, width, height }) => ({
+				layer,
+				width: width / camera.zoom,
+				height: height / camera.zoom,
+			}))
+		}
+		/** What was sized, as the board keeps it: only what differs from what each layer held. */
+		const changesOf = (sized: ReadonlyArray<Sized>) =>
+			sized.flatMap(({ layer, styles, was }) =>
+				Object.entries(styles).flatMap(([prop, value]) =>
+					value === was[prop] ? [] : [{ _tag: "SetStyle" as const, layer, prop, value }],
+				),
+			)
 		/** Several picked together, the first the one the inspector shows; none changes nothing. */
 		const pickAll = (found: ReadonlyArray<string>) => {
 			const [first] = found
@@ -1049,7 +1109,7 @@ const DesignPageMade = Html.component({
 						also: { with: first, layers: found.filter((each) => each !== first) },
 						picking: null,
 						tint: null,
-						sizing: null,
+						resizing: null,
 					})
 		}
 		/** A text opened to be written in, its caret where it was pressed; an archived one is picked. */
@@ -1381,7 +1441,7 @@ const DesignPageMade = Html.component({
 						page: pageOf(layers, layer) ?? $.model.page,
 						picking: null,
 						tint: null,
-						sizing: null,
+						resizing: null,
 					})
 		}
 		// the selected layer at the size it is drawn at, whatever the zoom; none before it is drawn
@@ -1730,7 +1790,7 @@ const DesignPageMade = Html.component({
 							also: { with: first, layers: rest },
 							picking: null,
 							tint: null,
-							sizing: null,
+							resizing: null,
 						})
 			},
 			Measured: ({ box, lie }) => {
@@ -1819,61 +1879,67 @@ const DesignPageMade = Html.component({
 					.evolve({ drag: released })
 					.run(...untold())
 			},
-			DraggedHandle: ({ edge, phase, dx: across, dy: down }) => {
-				const box = $.model.lie
-				if (selected === undefined || box === null) {
+			DraggedHandle: ({ edge, phase, dx, dy, keep, centre, found }) => {
+				const zoom = $.model.camera.zoom
+				const going = $.model.resizing?.began ?? []
+				const began =
+					phase === "start" || going[0]?.layer !== selected?.id ? beganWith(found ?? []) : going
+				if (selected === undefined || began.length === 0) {
 					return $.model
 				}
-				// sized along its own sides, however it or its frames are turned
-				const { dx, dy } = along(box, across, down)
-				const zoom = $.model.camera.zoom
-				const began = $.model.sizing?.layer === selected.id ? $.model.sizing : null
-				const from =
-					phase === "start" || began === null
-						? { width: box.width / zoom, height: box.height / zoom }
-						: began.from
-				const was =
-					phase === "start" || began === null
-						? { width: selected.styles.width ?? "", height: selected.styles.height ?? "" }
-						: began.was
-				const width = edge === "bottom" ? null : Math.max(1, Math.round(from.width + dx / zoom))
-				const height = edge === "right" ? null : Math.max(1, Math.round(from.height + dy / zoom))
-				const sizing = { layer: selected.id, width, height, from, was }
+				const sized = resized(layers, began, {
+					edge,
+					dx: dx / zoom,
+					dy: dy / zoom,
+					keep: keep === true,
+					centre: centre === true,
+				})
+				const resizing = { began, sized }
 				if (phase !== "end") {
-					const gesture = {
-						layer: selected.id,
-						styles: draggedSize(selected.styles, width, height),
-					}
+					// the others are told of the selected one; those sized with it they see once kept
+					const gesture = { layer: selected.id, styles: sized[0]?.styles ?? {} }
 					return $.evolve({
-						sizing,
+						resizing,
 						drag: dragging($.model.drag, Drag.Sizing({ said: gesture })),
 					}).run(tell(gesture, $.model.aim))
 				}
-				// the size, and a least or most size of its own that would override it: see draggedSize
-				const heldOf = (prop: string) =>
-					prop === "width"
-						? was.width
-						: prop === "height"
-							? was.height
-							: (selected.styles[prop] ?? "")
-				const sized = Object.entries(draggedSize(selected.styles, width, height)).filter(
-					([prop, value]) => value !== heldOf(prop),
-				)
+				const changes = changesOf(sized)
 				// a press that moved nothing changes nothing
 				return (
-					sized.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
-						? $.evolve({ sizing: null })
-						: edit(
-								sized.map(([prop, value]) => ({
-									_tag: "SetStyle" as const,
-									layer: selected.id,
-									prop,
-									value,
-								})),
-							).evolve({ sizing })
+					changes.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
+						? $.evolve({ resizing: null })
+						: edit(changes).evolve({ resizing })
 				)
 					.evolve({ drag: released })
 					.run(...untold())
+			},
+			// as the inspector's Hug and Fill do, along the axes the handle pulls
+			FittedHandle: ({ edge, fill }) => {
+				const sides = pullsOf(edge)
+				const changes = [selected?.id, ...alsoOf($.model)].flatMap((id) => {
+					const layer = layers.find((each) => each.id === id && !each.locked)
+					const parent = layers.find((each) => each.id === layer?.parent)
+					return layer === undefined
+						? []
+						: [
+								...(sides.x === 0 ? [] : ["width" as const]),
+								...(sides.y === 0 ? [] : ["height" as const]),
+							].flatMap((axis) =>
+								sizedAs(layer, parent, axis, fill ? "fill" : "hug", null).flatMap(([prop, value]) =>
+									(layer.styles[prop] ?? "") === value
+										? []
+										: [
+												{
+													_tag: "SetStyle" as const,
+													layer: layer.id,
+													prop,
+													value: value === "" ? null : value,
+												},
+											],
+								),
+							)
+				})
+				return changes.length === 0 ? $.model : edit(changes).evolve({ resizing: null })
 			},
 			ToggledEachSide: ({ label }) => {
 				const open = $.model.eachSide ?? []
@@ -2220,6 +2286,19 @@ const DesignPageMade = Html.component({
 										by,
 									)
 						return changes.length === 0 ? $.model : edit(changes)
+					}
+					case "narrower":
+					case "wider":
+					case "shorter":
+					case "taller": {
+						const by =
+							(action === "wider" || action === "taller" ? 1 : -1) * (pressed.shift ? 10 : 1)
+						const axis = action === "wider" || action === "narrower" ? "width" : "height"
+						const changes =
+							readFile($.queries)?.archived === true
+								? []
+								: changesOf(resizedBy(layers, pickedSizes(), axis, by))
+						return changes.length === 0 ? $.model : edit(changes).evolve({ resizing: null })
 					}
 					case "zoomIn":
 						return zoom(1)
@@ -2692,7 +2771,7 @@ const DesignPageMade = Html.component({
 						: $.model
 			},
 			// given up: the layer is drawn where the board has it, and the others are told so
-			GaveUp: () => $.evolve({ drag: released, sizing: null, guides: [] }).run(...untold()),
+			GaveUp: () => $.evolve({ drag: released, resizing: null, guides: [] }).run(...untold()),
 			MovedLayer: ({ layer, phase, dx, dy, from }) => {
 				const zoom = $.model.camera.zoom
 				const left = Math.round(from.x + dx / zoom)
@@ -2937,7 +3016,6 @@ const DesignPageMade = Html.component({
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		const tint = model.tint
 		// the color being dragged is drawn as if the layer held it
-		const sizing = model.sizing
 		// what the others are dragging is drawn as they drag it, and this page's own drag over that
 		const theirs = model.points.flatMap((point) =>
 			point.gesture === undefined || point.gesture === null ? [] : [point.gesture],
@@ -2946,7 +3024,7 @@ const DesignPageMade = Html.component({
 		// and the drag looked as if it had done nothing. What this page asked for is drawn at once
 		const layers = withComing(canvas?.layers ?? [], model.coming ?? [])
 			.map(gesturedBy([...theirs, ...shownBy(model.drag)]))
-			.map(sizedBy(sizing))
+			.map(sizedBy(model.resizing?.sized ?? []))
 			.map(writtenBy(model.written ?? null))
 			.map((layer) =>
 				tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
@@ -2985,6 +3063,14 @@ const DesignPageMade = Html.component({
 			selected === undefined || selected.locked || locked || typing !== null || model.box === null
 				? null
 				: framed(model.box, model.lie)
+		// where each layer picked is drawn, the selected one first
+		const pickedBoxes =
+			selected === undefined || model.box === null
+				? []
+				: [
+						model.box,
+						...model.alsoBoxes.flatMap((each) => (also.has(each.layer) ? [each.box] : [])),
+					]
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
 		const nameOf = (email: string) =>
@@ -3443,7 +3529,15 @@ const DesignPageMade = Html.component({
 													point.layer === null ? [] : [[point.layer, personColor(point.from)]],
 												),
 											]),
-											handles: handled,
+											handles:
+												handled !== null && pickedBoxes.length > 1
+													? { ...boxAround(pickedBoxes), turn: 0 }
+													: handled,
+											turns: pickedBoxes.length < 2,
+											size:
+												selected === undefined || locked || typing !== null || model.box === null
+													? null
+													: sizeSaid(pickedBoxes, model.lie, model.camera.zoom),
 											talked,
 											strays,
 											pins: model.pins,

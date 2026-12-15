@@ -130,7 +130,13 @@ describe("a design's keys", () => {
 	it("nudges with the arrows, with or without shift", () => {
 		assert.strictEqual(actionOf(press("ArrowLeft", "ArrowLeft")), "nudgeLeft")
 		assert.strictEqual(actionOf(press("ArrowDown", "ArrowDown", { shift: true })), "nudgeDown")
-		assert.isUndefined(actionOf(press("ArrowUp", "ArrowUp", { mod: true })))
+		// with ⌘ they size it instead
+		assert.strictEqual(actionOf(press("ArrowUp", "ArrowUp", { mod: true })), "shorter")
+		assert.strictEqual(
+			actionOf(press("ArrowRight", "ArrowRight", { mod: true, shift: true })),
+			"wider",
+		)
+		assert.isUndefined(actionOf(press("ArrowUp", "ArrowUp", { alt: true })))
 	})
 
 	it("asks for what the list says, and only with the modifiers it names", () => {
