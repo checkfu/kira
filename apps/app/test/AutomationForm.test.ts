@@ -2,10 +2,13 @@ import type { Definition } from "@kira/board/Automations"
 import { assert, describe, it } from "vitest"
 import type { Form, FormEdit } from "../src/AutomationForm.ts"
 import {
+	cronAt,
+	cronPicked,
 	definitionOf,
 	edited,
 	formOf,
 	nameWords,
+	oftenOf,
 	savedOf,
 	startedFields,
 	turned,
@@ -507,5 +510,37 @@ describe("a step with no name of its own", () => {
 		assert.isFalse(unnamed("bot", "web"))
 		assert.isFalse(unnamed("bot_two", "agent"))
 		assert.isFalse(unnamed("if", "if"))
+	})
+})
+
+describe("a schedule picked by name", () => {
+	it("writes the cron line for its days at the time picked", () => {
+		assert.strictEqual(cronAt("*", "16:52"), "52 16 * * *")
+		assert.strictEqual(cronAt("1-5", "07:05"), "5 7 * * 1-5")
+		assert.strictEqual(cronAt("1", "00:00"), "0 0 * * 1")
+		assert.isUndefined(cronAt("*", ""))
+		assert.isUndefined(cronAt("*", "24:00"))
+	})
+
+	it("reads a cron line that matches back as its schedule and time", () => {
+		const read = (cron: string) => {
+			const often = oftenOf(cron)
+			return often._tag === "Picked" ? [often.choice.id, often.at] : "written"
+		}
+		assert.deepStrictEqual(read("52 16 * * *"), ["day", "16:52"])
+		assert.deepStrictEqual(read(" 0 9 * * 1-5 "), ["weekday", "09:00"])
+		assert.deepStrictEqual(read("30 7 * * 1"), ["monday", "07:30"])
+		assert.deepStrictEqual(read("0 * * * *"), ["hour", null])
+		assert.deepStrictEqual(read("*/15 * * * *"), ["quarter", null])
+		assert.strictEqual(read("30 7 * * 2"), "written")
+		assert.strictEqual(read("0 9 1 * *"), "written")
+		assert.strictEqual(read("0 25 * * *"), "written")
+	})
+
+	it("keeps its time when its days change, and starts at 9:00 from one without a time", () => {
+		assert.strictEqual(cronPicked("weekday", "52 16 * * *"), "52 16 * * 1-5")
+		assert.strictEqual(cronPicked("monday", "0 * * * *"), "0 9 * * 1")
+		assert.strictEqual(cronPicked("quarter", "52 16 * * *"), "*/15 * * * *")
+		assert.strictEqual(cronPicked("", "30 7 * * 2"), "30 7 * * 2")
 	})
 })
