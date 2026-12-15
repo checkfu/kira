@@ -30,13 +30,19 @@ export interface Edit {
 	readonly history: SceneHistory
 }
 
-/** Applies changes and records the scene before them, unless they continue the same `group`. */
+/** A change that asks for nothing, such as a move of what can't move. */
+const isNothing = (change: CanvasChange) => change._tag === "Patch" && change.patches.length === 0
+
+/**
+ * Applies changes and records the scene before them, unless they continue the same `group` or
+ * change nothing.
+ */
 export const commit = (
 	state: Edit,
 	changes: ReadonlyArray<CanvasChange>,
 	options: { readonly selection?: ReadonlyArray<string>; readonly group?: string } = {},
 ): Edit => {
-	if (changes.length === 0) {
+	if (changes.every(isNothing)) {
 		return options.selection === undefined ? state : { ...state, selection: options.selection }
 	}
 	const merge = options.group !== undefined && options.group === state.history.group
