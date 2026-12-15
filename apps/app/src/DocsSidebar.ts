@@ -4,6 +4,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { ListNavigation } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
+import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
 import {
 	CreateDoc,
@@ -218,6 +219,8 @@ export const DocsSidebar = Html.component({
 	// don't show
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
+		/** a doc or a table on its way: a second press makes nothing */
+		making: Making,
 		folded: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
 		archived: Shelf,
 	}),
@@ -232,19 +235,21 @@ export const DocsSidebar = Html.component({
 		allTables: { query: TablesOf, args: () => ({ archived: true }) },
 	},
 }).make({
-	init: () => ({ error: null, folded: {}, archived: SHUT }),
+	init: () => ({ error: null, making: "ready" as const, folded: {}, archived: SHUT }),
 	update: ($, message) =>
 		DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
-				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { kind: $.props.kind, title: UNTITLED } }).pipe(
-						Command.match({
-							onSuccess: (doc) => DocsSidebarMessage.Created({ id: doc.id, reason: null }),
-							onFailure: (failure) =>
-								DocsSidebarMessage.Created({ id: null, reason: failureText(failure) }),
-						}),
-					),
-				),
+				$.model.making === "making"
+					? $.model
+					: $.evolve({ error: null, making: "making" }).run(
+							CreateDoc.make({ doc: { kind: $.props.kind, title: UNTITLED } }).pipe(
+								Command.match({
+									onSuccess: (doc) => DocsSidebarMessage.Created({ id: doc.id, reason: null }),
+									onFailure: (failure) =>
+										DocsSidebarMessage.Created({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			EnteredDoc: ({ id }) => $.run(MarkOpened.make({ id })),
 			MarkedDoc: ({ id }) =>
 				$.run(
@@ -254,26 +259,28 @@ export const DocsSidebar = Html.component({
 				),
 			Created: ({ id, reason }) =>
 				id === null
-					? $.evolve({ error: reason })
-					: $.run(
+					? $.evolve({ error: reason, making: "ready" })
+					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(
 								Command.as(DocsSidebarMessage.Navigated()),
 							),
 						),
 			ClickedNewTable: () =>
-				$.evolve({ error: null }).run(
-					CreateTable.make({ title: UNTITLED_TABLE }).pipe(
-						Command.match({
-							onSuccess: (id) => DocsSidebarMessage.CreatedTable({ id, reason: null }),
-							onFailure: (failure) =>
-								DocsSidebarMessage.CreatedTable({ id: null, reason: failureText(failure) }),
-						}),
-					),
-				),
+				$.model.making === "making"
+					? $.model
+					: $.evolve({ error: null, making: "making" }).run(
+							CreateTable.make({ title: UNTITLED_TABLE }).pipe(
+								Command.match({
+									onSuccess: (id) => DocsSidebarMessage.CreatedTable({ id, reason: null }),
+									onFailure: (failure) =>
+										DocsSidebarMessage.CreatedTable({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			CreatedTable: ({ id, reason }) =>
 				id === null
-					? $.evolve({ error: reason })
-					: $.run(
+					? $.evolve({ error: reason, making: "ready" })
+					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(
 								Command.as(DocsSidebarMessage.Navigated()),
 							),

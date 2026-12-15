@@ -3,6 +3,7 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
+import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText, UNTITLED } from "./Kira.ts"
 import { QuietAction, quiet } from "./QuietRow.ts"
@@ -73,34 +74,37 @@ export const DocsOn = Html.component({
 		/** in a row of small controls until it holds a doc */
 		quiet: Schema.optional(Schema.Boolean),
 	}),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	// a doc on its way: a second press makes nothing
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making }),
 	message: DocsOnMessage,
 	queries: { docs: { query: Docs, args: () => ({ filter: {} }) } },
 }).make({
-	init: () => ({ error: null }),
+	init: () => ({ error: null, making: "ready" as const }),
 	update: ($, message) =>
 		DocsOnMessage.match(message, {
 			ClickedNew: () =>
-				$.evolve({ error: null }).run(
-					CreateDoc.make({
-						doc: {
-							title: UNTITLED,
-							...($.props.homeType === "issue"
-								? { home: `issue:${$.props.home}` }
-								: { project: $.props.home }),
-						},
-					}).pipe(
-						Command.match({
-							onSuccess: (doc) => DocsOnMessage.Created({ id: doc.id, reason: null }),
-							onFailure: (failure) =>
-								DocsOnMessage.Created({ id: null, reason: failureText(failure) }),
-						}),
-					),
-				),
+				$.model.making === "making"
+					? $.model
+					: $.evolve({ error: null, making: "making" }).run(
+							CreateDoc.make({
+								doc: {
+									title: UNTITLED,
+									...($.props.homeType === "issue"
+										? { home: `issue:${$.props.home}` }
+										: { project: $.props.home }),
+								},
+							}).pipe(
+								Command.match({
+									onSuccess: (doc) => DocsOnMessage.Created({ id: doc.id, reason: null }),
+									onFailure: (failure) =>
+										DocsOnMessage.Created({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			Created: ({ id, reason }) =>
 				id === null
-					? $.evolve({ error: reason })
-					: $.run(
+					? $.evolve({ error: reason, making: "ready" })
+					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
 								Command.as(DocsOnMessage.Navigated()),
 							),

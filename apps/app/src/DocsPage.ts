@@ -2,6 +2,7 @@ import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
+import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
 import { DocsSidebar } from "./DocsSidebar.ts"
 import { CreateDoc, Docs, failureText, UNTITLED } from "./Kira.ts"
@@ -80,27 +81,30 @@ export const DocsPage = Html.component({
 	name: "DocsPage",
 	reads: { locale: localeSource },
 	props: Schema.Struct({ kind: Listed }),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	// a doc on its way: a second press makes nothing
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making }),
 	message: DocsPageMessage,
 	queries: { docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) } },
 }).make({
-	init: () => ({ error: null }),
+	init: () => ({ error: null, making: "ready" as const }),
 	update: ($, message) =>
 		DocsPageMessage.match(message, {
 			ClickedNew: () =>
-				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { kind: $.props.kind, title: UNTITLED } }).pipe(
-						Command.match({
-							onSuccess: (doc) => DocsPageMessage.Created({ id: doc.id, reason: null }),
-							onFailure: (failure) =>
-								DocsPageMessage.Created({ id: null, reason: failureText(failure) }),
-						}),
-					),
-				),
+				$.model.making === "making"
+					? $.model
+					: $.evolve({ error: null, making: "making" }).run(
+							CreateDoc.make({ doc: { kind: $.props.kind, title: UNTITLED } }).pipe(
+								Command.match({
+									onSuccess: (doc) => DocsPageMessage.Created({ id: doc.id, reason: null }),
+									onFailure: (failure) =>
+										DocsPageMessage.Created({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			Created: ({ id, reason }) =>
 				id === null
-					? $.evolve({ error: reason })
-					: $.run(
+					? $.evolve({ error: reason, making: "ready" })
+					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(
 								Command.as(DocsPageMessage.Went()),
 							),
