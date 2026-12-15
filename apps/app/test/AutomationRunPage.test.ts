@@ -253,6 +253,36 @@ describe("a run's own page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says beside Retry that a loop's web requests are sent again, only when it has one", async () => {
+		const failedRun = (each: Definition["steps"][string]) =>
+			world((made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.automations.create({ id: "a1", title: "Tell them" }, person(BEA, 3), "a1")
+				const steps: Definition["steps"] = {
+					tell: { kind: "loop", items: "{{trigger.body.list}}", max: 5, each: "one", next: null },
+					one: each,
+				}
+				const draft = { ...hooked, start: "tell", steps }
+				const saved = made.automations.saveDraft("a1", 0, draft, person(BEA, 4), "d1")
+				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+				made.automations.runNow("a1", person(BEA, 6), "k1")
+				made.automations.startedHere("a1.1", 7)
+				made.automations.ended("a1.1", "failed", 0, 9, undefined, undefined, "tell: no")
+			}).layer
+		const note = Locator.text("sends all of that loop's requests again", { exact: false })
+		const url = "https://example.com/hook"
+		for (const [each, says] of [
+			[{ kind: "web", method: "POST", url, next: null }, true],
+			[{ kind: "act", command: "IssueFile", input: { title: "x" }, next: null }, false],
+		] as const) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheRun, {})
+				yield* page.expect(button("Retry")).toExist()
+				yield* says ? page.expect(note).toExist() : page.expect(note).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(failedRun(each)), Effect.runPromise)
+		}
+	})
+
 	it("runs it again with changes, saying in the dialog what is wrong with them", async () => {
 		const { board, layer } = world((made) => {
 			started()(made)

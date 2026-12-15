@@ -14,7 +14,7 @@ import { AskedSaid, askedAtRest, BUSY, IDLE, isBusy, withoutFailure } from "./As
 import { causeWords, money, runRing, wouldWords } from "./AutomationPage.ts"
 import { hostNotice } from "./AutomationsPage.ts"
 import { filteredWords, stepCalled } from "./AutomationSteps.ts"
-import { ENDED, goesOn, madeFrom, numberOf } from "./AutomationWords.ts"
+import { ENDED, goesOn, madeFrom, numberOf, retrySendsAgain } from "./AutomationWords.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { ago } from "./Dates.ts"
 import {
@@ -316,6 +316,8 @@ export const AutomationRunPage = Html.component({
 				? [{ label: "Outside", words: "Holds words from outside", icon: "globe" as const }]
 				: []),
 		]
+		const retries = onward === "retry" && run.endedHow === "failed"
+		const sendsAgain = retries ? retrySendsAgain(definition?.steps) : null
 		const small = { size: "sm", emphasis: "outline" } as const
 		const actions = detail.automation.archived
 			? []
@@ -329,12 +331,12 @@ export const AutomationRunPage = Html.component({
 				: !acts
 					? []
 					: [
-							onward === "retry" &&
-								run.endedHow === "failed" &&
+							retries &&
 								Button(h, small)
 									.attrs({
 										disabled: busy ? "" : undefined,
 										title: "Continue from the step that failed",
+										"aria-describedby": sendsAgain === null ? undefined : "run-retry-note",
 									})
 									.on("click", AutomationRunPageMessage.ClickedRetry())
 									.children("Retry"),
@@ -432,6 +434,8 @@ export const AutomationRunPage = Html.component({
 									"See or undo what it changed",
 								),
 						),
+						sendsAgain !== null &&
+							h.p.attrs({ id: "run-retry-note", ...sx(styles.note) }).children(sendsAgain),
 						run.startedAt === null
 							? failed === null
 								? h.p

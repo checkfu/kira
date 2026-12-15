@@ -1,5 +1,5 @@
 import { AGAIN, RETRY, standingOf } from "@kira/board/Automations"
-import type { Automation, EndedHow, Standing } from "@kira/board/Automations"
+import type { Automation, Definition, EndedHow, Standing } from "@kira/board/Automations"
 import type { Actor } from "./Issue.ts"
 import { actorName } from "./kira/Selectors.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
@@ -77,6 +77,18 @@ export const madeFrom = (
 	}
 	return null
 }
+
+/**
+ * What a retry of this workflow does twice, in words, or null when nothing. Kira does nothing of its
+ * own twice, but a web request in a loop carries nothing to tell its receiver that it came before.
+ */
+export const retrySendsAgain = (steps: Definition["steps"] | undefined): string | null =>
+	Object.values(steps ?? {}).some((step) => {
+		const each = step.kind === "loop" ? steps?.[step.each] : undefined
+		return each?.kind === "web" && each.method !== "GET"
+	})
+		? "If it failed in a loop of web requests, Retry sends all of that loop's requests again."
+		: null
 
 /**
  * What may be done with a run that is over, as the board has it: gone on with ("retry"), while the
