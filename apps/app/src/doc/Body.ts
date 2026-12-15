@@ -73,11 +73,14 @@ import {
 import { Spot } from "@kira/board/Messages"
 import { byPlace, foundOf, spotOf } from "../DocComments.ts"
 import {
+	AS_LINK,
+	asLink,
 	cardActionOf,
 	cardIssueOf,
 	cardNumbers,
 	cardRowIds,
 	docIdOf,
+	LINK_CHOICES,
 	mentionedNumbers,
 	ownPaths,
 	soleLink,
@@ -1001,6 +1004,17 @@ export const DocBody = Html.component({
 			Pointed: () => $.model,
 			PointedBy: (point) => $.evolve({ carets: (carets) => pointed(carets, point) }),
 			PressedCard: ({ block, action, issue }) => {
+				if (action === AS_LINK) {
+					return $.evolve({
+						blocks: (blocks) => blocks.map((each) => (each.id === block ? asLink(each) : each)),
+						// the reader's own step: one Cmd+Z shows the page again
+						placed: (placed) => placed + 1,
+						sync: (sync) => moved(sync, { _tag: "Typed" }),
+						wait: SAVE_AFTER,
+						stopped: false,
+						tick: (tick) => tick + 1,
+					})
+				}
 				const asked = cardActionOf(action)
 				if (asked === "offer") {
 					return $.evolve({ card: block })
@@ -1811,6 +1825,7 @@ export const DocBody = Html.component({
 									(number) => `${prefix}-${number}`,
 									// an archived doc is read, not acted from
 									props.archived ? undefined : model.card,
+									!props.archived,
 								),
 								props.site,
 							),
@@ -1883,6 +1898,7 @@ export const DocBody = Html.component({
 					columns: true,
 					pageTitle: props.id,
 					commands: INSIDE_COMMANDS,
+					linkChoices: LINK_CHOICES,
 					placed: model.placed,
 					// a block is found again by its item: the board keeps that, not the id it was typed under
 					blockLink: `${props.site}${docHref(props.id)}`,

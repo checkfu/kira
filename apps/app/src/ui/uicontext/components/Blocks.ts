@@ -1028,6 +1028,12 @@ export const linkAt = (blocks: ReadonlyArray<Block>, point: Point): { readonly h
 	return { href: span.href, range: { anchor: { block: block.id, offset: span.from }, focus: { block: block.id, offset: span.to } } }
 }
 
+/** The web page a line of text is a link to and nothing else, when the page may show it in a frame. */
+export const pageOnLine = (block: Block | undefined): string | undefined => {
+	const href = block?.type === "paragraph" ? block.content[0]?.href : undefined
+	return href !== undefined && block?.content.every((inline) => inline.href === href && inline.mention === undefined) === true ? frameSrc(href) : undefined
+}
+
 const formatRange = (blocks: ReadonlyArray<Block>, range: Range, f: (inline: Inline) => Inline) => {
 	const { from, to } = ordered(blocks, range)
 	const ids = new Set(idsIn(blocks, range))

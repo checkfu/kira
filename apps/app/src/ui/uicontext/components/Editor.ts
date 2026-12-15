@@ -46,6 +46,7 @@ import {
 	offsetText,
 	paragraph,
 	plainText,
+	lineAfter,
 	pressEnter,
 	Range,
 	rangeHasMark,
@@ -1108,6 +1109,15 @@ export const Editor = /* @__PURE__ */ Html.component({
 				const edit = insertMention(blocks, triggerRange(trigger), ref)
 				return edits($.evolve({ trigger: null, select: putBack({ anchor: edit.caret, focus: edit.caret }), nonce: (n) => n + 1 }), edit.blocks)
 			}
+			if (trigger.kind === "link") {
+				const note = p.linkChoices?.[index]?.note
+				const line = blocks.find((b) => b.id === trigger.block)
+				if (line === undefined) return $.evolve({ trigger: null })
+				if (note === undefined) return $.evolve({ trigger: null, select: putBack(caretAt(line.id, blocks)), nonce: (n) => n + 1 })
+				// the line is a card from here on: the caret goes to the line after it
+				const edit = lineAfter(blocks.map((b) => (b.id === line.id ? { ...b, note } : b)), line.id, ids.make)
+				return edits($.evolve({ trigger: null, select: putBack({ anchor: edit.caret, focus: edit.caret }), nonce: (n) => n + 1, minted: ids.minted }), edit.blocks)
+			}
 			if (item._tag === "Command") {
 				const cleared = deleteRange(blocks, triggerRange(trigger))
 				return edits($.evolve({
@@ -1592,6 +1602,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 							emptyPlaceholder: p.emptyPlaceholder ?? t(h, "editor.writeSomethingOrPress"),
 							menuOpen,
 							trigger: model.trigger,
+							linkChoices: (p.linkChoices?.length ?? 0) > 0,
 							slash: true,
 							mentions: p.mentions === true,
 							...(p.blockTypes === undefined ? {} : { blockTypes: p.blockTypes }),
@@ -1743,7 +1754,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 								.attrs({
 									id: ids.list,
 									role: "listbox",
-									"aria-label": model.trigger?.kind === "slash" ? t(h, "editor.blocks") : (model.trigger?.kind === "page" ? t(h, "editor.linkAPage") : t(h, "editor.mention")),
+									"aria-label": model.trigger?.kind === "slash" ? t(h, "editor.blocks") : model.trigger?.kind === "link" ? t(h, "editor.showAs") : (model.trigger?.kind === "page" ? t(h, "editor.linkAPage") : t(h, "editor.mention")),
 									...sx(styles.menuList),
 								})
 								.children(

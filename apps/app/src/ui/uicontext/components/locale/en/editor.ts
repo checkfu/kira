@@ -117,6 +117,7 @@ export const editorLabels = {
 	"editor.linkOrPage": "Paste a link, or find a page…",
 	"editor.remove": "Remove",
 	"editor.save": "Save",
+	"editor.showAs": "Show as",
 	"editor.searchBlocks": "Search blocks",
 	"editor.searching": "Searching…",
 	"editor.strikethrough": "Strikethrough",
