@@ -31,7 +31,10 @@ const pathAsked = (path: string | undefined, fallback: string | null) => {
 /** The three reads of a run's saved files; a run not started yet (null) has saved nothing. */
 export const savedFiles = (checkfu: Checkfu) => ({
 	/** One folder as last saved, a page at a time. */
-	folder: (run: string | null, asked: { readonly path?: string; readonly page?: string }) =>
+	folder: (
+		run: string | null,
+		asked: { readonly path?: string | undefined; readonly page?: string | undefined },
+	) =>
 		Effect.gen(function* () {
 			const path = yield* pathAsked(asked.path, "/")
 			const read =
@@ -58,7 +61,7 @@ export const savedFiles = (checkfu: Checkfu) => ({
 	/** One file, to read: never a secret by its name, and none past the host's size. */
 	file: (
 		run: string | null,
-		asked: { readonly path?: string },
+		asked: { readonly path?: string | undefined },
 	): Effect.Effect<FileRead, Answered | CheckfuError> =>
 		Effect.gen(function* () {
 			const path = yield* pathAsked(asked.path, null)
@@ -87,7 +90,10 @@ export const savedFiles = (checkfu: Checkfu) => ({
 		}),
 
 	/** The lines of the saved files that hold some text. */
-	search: (run: string | null, asked: { readonly query?: string; readonly path?: string }) =>
+	search: (
+		run: string | null,
+		asked: { readonly query?: string | undefined; readonly path?: string | undefined },
+	) =>
 		Effect.gen(function* () {
 			const query = asked.query ?? ""
 			if (query === "" || query.length > 500) {
