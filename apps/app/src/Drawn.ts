@@ -1,5 +1,5 @@
 import { Command, UiSchema } from "effect/ui"
-import type { View } from "effect/ui"
+import type { Component, View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
@@ -31,14 +31,15 @@ const styles = stylex.create({
 		borderRadius: corner.card,
 		boxShadow: elevation.menu,
 	},
+	// the whole of the place it stands in, whatever lays that out
+	place: { flexGrow: 1, gridColumn: "1 / -1", minWidth: 0 },
 	actions: { display: "inline-flex", alignItems: "center", gap: space.sm, flexShrink: 0 },
 })
 
 export const DRAWN_WORDS = {
-	page: {
-		title: "This page could not be shown",
-		hint: "Something went wrong in it. What was saved before is kept.",
-	},
+	page: "This page could not be shown",
+	part: "This could not be shown",
+	hint: "Something went wrong in it. What was saved before is kept.",
 	line: "Something went wrong, and this page is not up to date. What you wrote is still here.",
 } as const
 
@@ -87,6 +88,31 @@ const FaultLogged = Html.component({
 	view: (h) => h.span.attrs({ hidden: "" }),
 })
 
+type Parts = Component.Headless.Parts<typeof Drawing>
+
+const actionsOf = <M>(h: Html.H<M>, { again, reload }: Parts) =>
+	h.span
+		.attrs(sx(styles.actions))
+		.children(
+			again(Button(h, { size: "sm" })).children("Try again"),
+			reload(Button(h, { size: "sm", emphasis: "outline" })).children("Reload"),
+		)
+
+const logged = <M>(h: Html.H<M>, error: unknown) =>
+	FaultLogged(h, { key: String(error), props: { fault: error } })
+
+/** What stands where nothing could be drawn. */
+const inPlace = <M>(h: Html.H<M>, parts: Parts, error: unknown, title: string) =>
+	h.div.attrs({ role: "alert", ...sx(styles.place) }).children(
+		EmptyState(h, {
+			title,
+			hint: DRAWN_WORDS.hint,
+			placement: "page",
+			actions: actionsOf(h, parts),
+		}),
+		logged(h, error),
+	)
+
 /** A page's `view`, kept from failing the page: `view: keptDrawn((h, model) => …)`. */
 export const keptDrawn = <M, H, Model, V extends View.Content<M, unknown>>(
 	view: (h: H & Html.H<M>, model: Model) => V,
@@ -95,37 +121,46 @@ export const keptDrawn = <M, H, Model, V extends View.Content<M, unknown>>(
 	const last = new WeakMap<Opened, V>()
 	return (h: H & Html.H<M>, model: Model): View.Child<M, View.Requirements<V>> =>
 		Drawing(h, {
-			view: ({ opened, again, reload }) => {
-				const actions = h.span
-					.attrs(sx(styles.actions))
-					.children(
-						again(Button(h, { size: "sm" })).children("Try again"),
-						reload(Button(h, { size: "sm", emphasis: "outline" })).children("Reload"),
-					)
+			view: (parts) => {
 				try {
 					const now = view(h, model)
-					last.set(opened, now)
+					last.set(parts.opened, now)
 					return h.div.attrs(sx(styles.through)).children(now)
 				} catch (error) {
-					const logged = FaultLogged(h, { key: String(error), props: { fault: error } })
-					const before = last.get(opened)
+					const before = last.get(parts.opened)
 					return before === undefined
-						? h.div
-								.attrs({ role: "alert" })
-								.children(
-									EmptyState(h, { ...DRAWN_WORDS.page, placement: "page", actions }),
-									logged,
-								)
+						? inPlace(h, parts, error, DRAWN_WORDS.page)
 						: h.div
 								.attrs(sx(styles.through))
 								.children(
 									before,
 									h.div
 										.attrs({ role: "alert", ...sx(styles.line) })
-										.children(InlineNotice(h, { text: DRAWN_WORDS.line, action: actions })),
-									logged,
+										.children(
+											InlineNotice(h, { text: DRAWN_WORDS.line, action: actionsOf(h, parts) }),
+										),
+									logged(h, error),
 								)
 				}
 			},
 		})
 }
+
+/**
+ * What a page draws inside another component's own view, such as all that a context menu is over.
+ * That component draws it, so a fault in it is past `keptDrawn` and would blank the place: it says so
+ * there instead, and Try again draws it from the page's state.
+ */
+export const placeKept = <M, V extends View.Content<M, unknown>>(
+	h: Html.H<M>,
+	draw: () => V,
+): View.Child<M, View.Requirements<V>> =>
+	Drawing(h, {
+		view: (parts) => {
+			try {
+				return h.div.attrs(sx(styles.through)).children(draw())
+			} catch (error) {
+				return inPlace(h, parts, error, DRAWN_WORDS.part)
+			}
+		},
+	})

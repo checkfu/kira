@@ -1,6 +1,7 @@
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Command, Mount, Subscription } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
+import { placeKept } from "../Drawn.ts"
 import { fileSrc } from "../doc/Pictures.ts"
 import { AddLibraryItem, failureText } from "../Kira.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -984,64 +985,70 @@ export const Board = Html.component({
 					entries: menuEntries(onMenu),
 					onSelect: (event) => menuMessage(event, onMenu),
 					view: (area) =>
-						area(h.div.attrs({ "data-board-canvas": "", tabindex: "-1" }), undefined, styles.canvas)
-							.on("pointerdown", BoardMessage.TouchedBoard())
-							.onMount(
-								ReadChoices().pipe(Mount.map((choices) => BoardMessage.ReadChoices({ choices }))),
+						placeKept(h, () =>
+							area(
+								h.div.attrs({ "data-board-canvas": "", tabindex: "-1" }),
+								undefined,
+								styles.canvas,
 							)
-							.children(
-								CanvasViewport(h, {
-									key: "canvas",
-									props: {
-										label: h.props.label,
-										shapes: m.canvas.shapes,
-										// SEEN on the live board: an archived whiteboard kept its selection box and
-										// size badge. An archived board is looked at: nothing on it is picked
-										selection: locked ? [] : m.canvas.selection,
-										tool,
-										can: locked ? [] : ["edit"],
-										peers: h.props.peers,
-										follow: h.props.follow ?? null,
-										pins: h.props.pins,
-										reveal: h.props.shown,
-										editLine: m.editLine === null ? null : `${m.editLine.id}:${m.editLine.ask}`,
-										cropPicture: m.crop === null ? null : `${m.crop.id}:${m.crop.ask}`,
-										uploads: true,
-										// a picture dropped or pasted takes at most a third of the view
-										pictureShare: 1 / 3,
-										image: forCanvas(m.picture),
-										reportPointer: true,
-										drawStyle: m.style,
-										sketch: true,
-										sheet: sheetOf(m.background),
-										background: m.choices.grid ? "dots" : "plain",
-										marquee: m.choices.marquee,
-										hints: m.choices.hints && !m.zen,
-										...(m.paste !== undefined && { paste: m.paste }),
-										// on a phone the zoom sits in the row the undo pair is in, just above the tools
-										narrowZoom: { above: 80 },
-										zoomSide: m.zen ? "none" : "start",
-										zoomTo: m.zoomTo,
-										...(m.finding.open && {
-											show: found === undefined ? null : `${found}:${m.finding.ask}`,
-											marks: matches.map((id) => ({
-												id,
-												tone: id === found ? ("here" as const) : ("found" as const),
-											})),
-										}),
-										...(m.choices.pen !== "unseen" && { penMode: m.choices.pen === "on" }),
-										gridChoice: true,
-										...(m.choices.grid && { snapGrid: CELL }),
-										snap: m.choices.objects,
-										snapChoice: true,
-										minimap: false,
-										// the bars float over the board: fitting keeps clear of them
-										insets: { top: 64, bottom: 60, left: 12, right: 12 },
-										idPrefix: h.props.prefix,
-									},
-									onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
-								}),
-							),
+								.on("pointerdown", BoardMessage.TouchedBoard())
+								.onMount(
+									ReadChoices().pipe(Mount.map((choices) => BoardMessage.ReadChoices({ choices }))),
+								)
+								.children(
+									CanvasViewport(h, {
+										key: "canvas",
+										props: {
+											label: h.props.label,
+											shapes: m.canvas.shapes,
+											// SEEN on the live board: an archived whiteboard kept its selection box and
+											// size badge. An archived board is looked at: nothing on it is picked
+											selection: locked ? [] : m.canvas.selection,
+											tool,
+											can: locked ? [] : ["edit"],
+											peers: h.props.peers,
+											follow: h.props.follow ?? null,
+											pins: h.props.pins,
+											reveal: h.props.shown,
+											editLine: m.editLine === null ? null : `${m.editLine.id}:${m.editLine.ask}`,
+											cropPicture: m.crop === null ? null : `${m.crop.id}:${m.crop.ask}`,
+											uploads: true,
+											// a picture dropped or pasted takes at most a third of the view
+											pictureShare: 1 / 3,
+											image: forCanvas(m.picture),
+											reportPointer: true,
+											drawStyle: m.style,
+											sketch: true,
+											sheet: sheetOf(m.background),
+											background: m.choices.grid ? "dots" : "plain",
+											marquee: m.choices.marquee,
+											hints: m.choices.hints && !m.zen,
+											...(m.paste !== undefined && { paste: m.paste }),
+											// on a phone the zoom sits in the row the undo pair is in, just above the tools
+											narrowZoom: { above: 80 },
+											zoomSide: m.zen ? "none" : "start",
+											zoomTo: m.zoomTo,
+											...(m.finding.open && {
+												show: found === undefined ? null : `${found}:${m.finding.ask}`,
+												marks: matches.map((id) => ({
+													id,
+													tone: id === found ? ("here" as const) : ("found" as const),
+												})),
+											}),
+											...(m.choices.pen !== "unseen" && { penMode: m.choices.pen === "on" }),
+											gridChoice: true,
+											...(m.choices.grid && { snapGrid: CELL }),
+											snap: m.choices.objects,
+											snapChoice: true,
+											minimap: false,
+											// the bars float over the board: fitting keeps clear of them
+											insets: { top: 64, bottom: 60, left: 12, right: 12 },
+											idPrefix: h.props.prefix,
+										},
+										onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
+									}),
+								),
+						),
 				}),
 				!locked &&
 					!m.zen &&
