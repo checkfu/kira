@@ -1,9 +1,10 @@
-import { NewView, TableView, VIEWS_A_TABLE } from "@kira/board/TableViews"
+import { changedViews, NewView, TableView, TableViews, VIEWS_A_TABLE } from "@kira/board/TableViews"
 import type { ViewChange, ViewLayout } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { SortableList } from "effect/ui/kit"
 import { READ_BACK } from "../Archiving.ts"
 import { AddTableView, ChangeTableView, failureText } from "../Kira.ts"
 import { AppRoute } from "../routes.ts"
@@ -16,15 +17,26 @@ import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pillStyle } from "../ui/uicontext/components/PillRow.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { onToastAction, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // A table's views, a tab each: links, so each has an address of its own, the first being the
-// table's. The one shown has a menu that renames, copies and deletes it; + makes another. They are
+// table's. A tab is dragged to another place. The one shown has a menu that renames, copies, moves and
+// deletes it; + makes another. They are
 // the table's, for everyone, and a deleted one is brought back by its toast's Undo.
 
 const styles = stylex.create({
 	row: { display: "flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	link: { textDecoration: "none" },
+	// a dragged tab follows the pointer, and the one it would land beside is marked on that side
+	tab: {
+		translate: { default: null, ":is([data-dragging])": "var(--sortable-drag-x) 0" },
+		zIndex: { default: null, ":is([data-dragging])": 1 },
+		boxShadow: {
+			default: null,
+			':is([data-drop-position="before"])': `-2px 0 0 ${color.accent}`,
+			':is([data-drop-position="after"])': `2px 0 0 ${color.accent}`,
+		},
+	},
 	// many views scroll sideways in their own box, and what stands beside them stays
 	scroll: { minInlineSize: 0, overflowX: "auto", scrollbarWidth: "none" },
 })
@@ -72,6 +84,8 @@ const Naming = UiSchema.TaggedEnum({
 const Message = UiSchema.TaggedEnum({
 	PickedNew: { value: Schema.String },
 	PickedMenu: { value: Schema.String },
+	/** a tab dropped at another place: from and to, as places in the row */
+	Dragged: { from: Schema.Number, to: Schema.Number },
 	TypedName: { name: Schema.String },
 	ClosedNaming: {},
 	SubmittedName: {},
@@ -92,7 +106,7 @@ export const ViewTabs = Html.component({
 	name: "TableViewTabs",
 	props: Schema.Struct({
 		table: Schema.String,
-		views: Schema.Array(TableView),
+		views: TableViews,
 		/** the view shown */
 		current: Schema.String,
 		/** the layouts a new view may have: a board only where there is a status to draw it by */
@@ -134,7 +148,24 @@ export const ViewTabs = Html.component({
 			)
 		const goTo = (id: string) =>
 			Router.replace(AppRoute, viewRoute(table, views, id)).pipe(Command.as(Message.Done()))
+		/** The view at one place in the row moved to another; the page goes on showing what it shows. */
+		const place = (from: number, to: number) => {
+			const view = views[from]
+			if (view === undefined || to < 0 || to >= views.length || from === to) {
+				return $.model
+			}
+			const others = views.filter((each) => each !== view)
+			const what: ViewChange = { _tag: "Placed", view: view.id, after: others[to - 1]?.id ?? null }
+			return $.evolve({ error: null }).run(
+				change(what, Message.Done()),
+				// the first view has the table's own address, so whichever is first now changes it
+				Router.replace(AppRoute, viewRoute(table, changedViews(views, what), $.props.current)).pipe(
+					Command.as(Message.Done()),
+				),
+			)
+		}
 		return Message.match(message, {
+			Dragged: ({ from, to }) => place(from, to),
 			PickedNew: ({ value }) => {
 				const layout: ViewLayout = value === "board" ? "board" : "grid"
 				return make({
@@ -153,6 +184,12 @@ export const ViewTabs = Html.component({
 							naming: Naming.Open({ view: current.id, name: viewName(current) }),
 							error: null,
 						})
+					}
+					case "left": {
+						return place(views.indexOf(current), views.indexOf(current) - 1)
+					}
+					case "right": {
+						return place(views.indexOf(current), views.indexOf(current) + 1)
 					}
 					case "duplicate": {
 						const { id: _, ...as } = current
@@ -215,18 +252,35 @@ export const ViewTabs = Html.component({
 		const { table, views, boards, archived } = h.props
 		const current = views.find((view) => view.id === h.props.current)
 		return h.div.attrs(sx(styles.row)).children(
-			h.nav.attrs({ "aria-label": "Views", ...sx(pillStyle.row, styles.scroll) }).children(
-				...views.map((view) =>
-					h.a
-						.key(view.id)
-						.attrs({
-							href: AppRoute.print(viewRoute(table, views, view.id)),
-							"aria-current": view.id === current?.id ? "page" : undefined,
-							...sx(pillStyle.pill, styles.link, view.id === current?.id && pillStyle.on),
-						})
-						.children(viewName(view)),
-				),
-			),
+			SortableList(h, {
+				key: "tabs",
+				props: {
+					items: views.map((view) => view.id),
+					orientation: "horizontal",
+					disabled: archived || views.length === 1,
+				},
+				onEmit: ({ from, to }) => Message.Dragged({ from, to }),
+				view: (sortable) =>
+					sortable
+						.list(h.nav.attrs({ "aria-label": "Views", ...sx(pillStyle.row, styles.scroll) }))
+						.children(
+							...views.map((view) =>
+								sortable
+									.item({ element: h.a, id: view.id })
+									.attrs({
+										href: AppRoute.print(viewRoute(table, views, view.id)),
+										"aria-current": view.id === current?.id ? "page" : undefined,
+										...sx(
+											pillStyle.pill,
+											styles.link,
+											styles.tab,
+											view.id === current?.id && pillStyle.on,
+										),
+									})
+									.children(viewName(view)),
+							),
+						),
+			}),
 			!archived &&
 				current !== undefined &&
 				Menu(h, {
@@ -242,6 +296,22 @@ export const ViewTabs = Html.component({
 						entries: [
 							{ _tag: "Item", value: "rename", label: "Rename…" },
 							{ _tag: "Item", value: "duplicate", label: "Duplicate" },
+							...(views.length === 1
+								? []
+								: [
+										{
+											_tag: "Item" as const,
+											value: "left",
+											label: "Move left",
+											disabled: views[0].id === current.id,
+										},
+										{
+											_tag: "Item" as const,
+											value: "right",
+											label: "Move right",
+											disabled: views.at(-1)?.id === current.id,
+										},
+									]),
 							{ _tag: "Separator" },
 							{
 								_tag: "Item",

@@ -155,11 +155,13 @@ export const ViewChange = Schema.Union([
 	/** a view added after the rest, under a new id */
 	Schema.TaggedStruct("Added", { view: TableView.fields.id, as: NewView }),
 	Schema.TaggedStruct("Removed", { view: Schema.String }),
+	/** a view put right after another, or first of all for null; the first is what the table shows */
+	Schema.TaggedStruct("Placed", { view: Schema.String, after: Schema.NullOr(Schema.String) }),
 ])
 export type ViewChange = typeof ViewChange.Type
 
 /** A change of a view that is there, and not of which there are. */
-type PartChange = Exclude<ViewChange, { readonly _tag: "Added" | "Removed" }>
+type PartChange = Exclude<ViewChange, { readonly _tag: "Added" | "Removed" | "Placed" }>
 
 const moved = (view: TableView, change: PartChange): TableView => {
 	switch (change._tag) {
@@ -217,6 +219,17 @@ export const changedViews = (views: TableViews, change: ViewChange): TableViews 
 		const [left, ...others] = views.filter((view) => view.id !== change.view)
 		return left === undefined ? views : [left, ...others]
 	}
+	if (change._tag === "Placed") {
+		const placed = views.find((view) => view.id === change.view)
+		const others = views.filter((view) => view.id !== change.view)
+		const at = others.findIndex((view) => view.id === change.after)
+		// after a view that is gone there is no place: it stays where it is
+		if (placed === undefined || (change.after !== null && at === -1)) {
+			return views
+		}
+		const [head, ...tail] = [...others.slice(0, at + 1), placed, ...others.slice(at + 1)]
+		return head === undefined ? views : [head, ...tail]
+	}
 	const each = (view: TableView) => (view.id === change.view ? moved(view, change) : view)
 	return [each(first), ...rest.map(each)]
 }
@@ -233,6 +246,9 @@ export const partNow = (views: TableViews, change: ViewChange): ViewChange | und
 	}
 	if (view === undefined) {
 		return undefined
+	}
+	if (change._tag === "Placed") {
+		return { ...change, after: views[views.indexOf(view) - 1]?.id ?? null }
 	}
 	switch (change._tag) {
 		case "Widened": {
@@ -314,6 +330,7 @@ const namedIn = (change: ViewChange): ReadonlyArray<string> => {
 		// a view as it was may name columns gone since: they are left out as it is read
 		case "Added":
 		case "Removed":
+		case "Placed":
 		case "Unfiltered":
 		case "LaidOut":
 		case "Named": {
@@ -347,6 +364,13 @@ export const checkChange = (
 	const kinds = new Map(fields.map((field) => [field.id, field.kind]))
 	if (namedIn(change).some((field) => !kinds.has(field))) {
 		throw refusal("BadInput", "There is no field like that in this table.")
+	}
+	if (
+		change._tag === "Placed" &&
+		change.after !== null &&
+		(change.after === change.view || !views.some((each) => each.id === change.after))
+	) {
+		throw refusal("NotFound", "There is no view like that to put it after.")
 	}
 	if (change._tag !== "Filtered") {
 		return
