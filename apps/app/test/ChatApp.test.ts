@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -58,9 +58,13 @@ const server = (answers: { state: LinkState; error?: string | null }) => {
 			Effect.succeed(() => Effect.succeed({ apps: [{ id: "chatapp", name: "Chat App" }] })),
 		),
 		LinkChatApp.toLayer(
-			Effect.succeed((given) =>
+			Effect.succeed(({ token, signing, ...given }) =>
 				Effect.sync(() => {
-					sent.push(given)
+					sent.push({
+						...given,
+						token: Redacted.value(token),
+						signing: Redacted.value(signing),
+					})
 					if ((answers.error ?? null) === null) {
 						answers.state = linked
 					}

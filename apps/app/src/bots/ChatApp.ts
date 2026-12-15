@@ -1,6 +1,6 @@
 import { SecretValue } from "@kira/board/SecretRefs"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
@@ -98,8 +98,8 @@ export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatAp
 		application: Id,
 		team: Id,
 		space: Id,
-		token: SecretValue,
-		signing: SecretValue,
+		token: Schema.Redacted(SecretValue),
+		signing: Schema.Redacted(SecretValue),
 	},
 	success: Settled,
 	invalidates: ({ bot }) => [ChatAppOf.entry({ bot })],
@@ -108,10 +108,16 @@ export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatAp
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ bot, ...given }) =>
+				({ bot, token, signing, ...given }) =>
 					sending(
 						http,
-						HttpClientRequest.post(PATH(bot)).pipe(HttpClientRequest.bodyJsonUnsafe(given)),
+						HttpClientRequest.post(PATH(bot)).pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								...given,
+								token: Redacted.value(token),
+								signing: Redacted.value(signing),
+							}),
+						),
 					),
 		),
 	)
@@ -170,7 +176,7 @@ const ChatAppMessage = UiSchema.TaggedEnum({
 	Closed: {},
 	PickedApp: { value: Schema.String },
 	Typed: {},
-	Submitted: { fields: Schema.Record(Schema.String, Schema.String) },
+	Submitted: { fields: Schema.Redacted(Schema.Record(Schema.String, Schema.String)) },
 	ClickedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
@@ -195,10 +201,11 @@ export const ChatApp = Html.component({
 			Closed: () => (isBusy($.model.asked) ? $.model : $.evolve({ open: false, asked: IDLE })),
 			PickedApp: ({ value }) => $.evolve({ app: value, asked: withoutFailure }),
 			Typed: () => $.evolve({ asked: withoutFailure }),
-			Submitted: ({ fields }) => {
+			Submitted: ({ fields: held }) => {
 				if (isBusy($.model.asked)) {
 					return $.model
 				}
+				const fields = Redacted.value(held)
 				const token = (fields["app-token"] ?? "").trim()
 				const signing = (fields["app-signing"] ?? "").trim()
 				if (!Schema.is(SecretValue)(token) || !Schema.is(SecretValue)(signing)) {
@@ -221,8 +228,8 @@ export const ChatApp = Html.component({
 						application,
 						team,
 						space,
-						token,
-						signing,
+						token: Redacted.make(token),
+						signing: Redacted.make(signing),
 					}).pipe(Command.map(({ error }) => ChatAppMessage.Settled({ error }))),
 				)
 			},
@@ -269,7 +276,9 @@ export const ChatApp = Html.component({
 			model.open
 				? h.form
 						.attrs({ "aria-label": `Link your chat with ${h.props.name}`, ...sx(styles.form) })
-						.on("submit", ({ fields }) => ChatAppMessage.Submitted({ fields }))
+						.on("submit", ({ fields }) =>
+							ChatAppMessage.Submitted({ fields: Redacted.make(fields) }),
+						)
 						.children(
 							FormField(h, { id: "app-kind", label: "Chat app" }, (attrs) =>
 								Select(h, { size: "sm" })
