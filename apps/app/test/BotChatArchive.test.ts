@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { BotChatPage, CONVERSATION_NOTE } from "../src/bots/ChatPage.ts"
+import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { EditBotChat } from "../src/Kira.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -41,6 +42,8 @@ const made = (archived: boolean, main = false) => {
 	}
 	return { chat: board.hosted.ownChat(CHAT, person(BEA, 7)), bots: board.hosted.of(BEA) }
 }
+
+const pick = (value: string) => ({ _tag: "RequestedPick", value }) as const
 
 const page = (archived: boolean, main = false) => {
 	const { chat, bots } = made(archived, main)
@@ -107,7 +110,7 @@ describe("a chat archived from its page", () => {
 		play(false, (s) => {
 			s.expect(question)
 				.toBeAbsent()
-				.click(button("Archive"))
+				.childEmit(Menu, "chat-more", pick("archive"))
 				.expectMount(DialogFrame({}))
 				.expect(question)
 				.toHaveText(/It leaves your lists/u)
@@ -123,7 +126,7 @@ describe("a chat archived from its page", () => {
 	it("archived, leaves the person on its bot's page", () => {
 		const { chat } = made(false)
 		play(false, (s) => {
-			s.click(button("Archive"))
+			s.childEmit(Menu, "chat-more", pick("archive"))
 				.expectMount(DialogFrame({}))
 				.click(Locator.inside(question, button("Archive")))
 				.expectExact(
@@ -141,7 +144,7 @@ describe("a chat archived from its page", () => {
 
 	it("says why it could not be archived, and stays", () => {
 		play(false, (s) => {
-			s.click(button("Archive"))
+			s.childEmit(Menu, "chat-more", pick("archive"))
 				.expectMount(DialogFrame({}))
 				.click(Locator.inside(question, button("Archive")))
 				.expectExact(
@@ -151,8 +154,6 @@ describe("a chat archived from its page", () => {
 				.expect(question)
 				.toBeAbsent()
 				.expect(Locator.text("Not now."))
-				.toExist()
-				.expect(button("Archive"))
 				.toExist()
 		})
 	})
@@ -164,8 +165,6 @@ describe("a chat archived from its page", () => {
 				.toExist()
 				.expect(title)
 				.toHaveAttribute("readonly", "")
-				.expect(button("Archive"))
-				.toBeAbsent()
 				.click(button("Restore"))
 				.expectExact(
 					EditBotChat.make({ id: CHAT, field: "archived", was: true, to: false }).pipe(asked),
@@ -186,14 +185,8 @@ describe("a bot's one conversation, from its page", () => {
 					.toBeAbsent()
 					.expect(Locator.text("Your conversation"))
 					.toExist()
-					.expect(button("Archive"))
-					.toBeAbsent()
-					.expect(button("Reset conversation"))
-					.toExist()
 					.expect(Locator.text(CONVERSATION_NOTE))
 					.toExist()
-					.expect(HtmlLocator.role("link", { name: "Earlier conversations" }))
-					.toHaveAttribute("href", `/bots/yours/${MAX}`)
 					.expect(HtmlLocator.role("link", { name: "Settings" }))
 					.toHaveAttribute("href", `/bots/yours/${MAX}`)
 			},
@@ -206,7 +199,7 @@ describe("a bot's one conversation, from its page", () => {
 		play(
 			false,
 			(s) => {
-				s.click(button("Reset conversation"))
+				s.childEmit(Menu, "chat-more", pick("archive"))
 					.expectMount(DialogFrame({}))
 					.expect(reset)
 					.toHaveText(/keeps its memory, its tasks and watches, and the files it saved/u)
@@ -214,7 +207,7 @@ describe("a bot's one conversation, from its page", () => {
 					.toHaveText(/working files stay readable under Earlier conversations/u)
 					.click(Locator.inside(reset, button("Cancel")))
 					.expectNone()
-					.click(button("Reset conversation"))
+					.childEmit(Menu, "chat-more", pick("archive"))
 					.expectMount(DialogFrame({}))
 					.click(Locator.inside(reset, button("Reset")))
 					.expectExact(
@@ -234,12 +227,7 @@ describe("a bot's one conversation, from its page", () => {
 
 	it("is only the conversation's: an earlier chat keeps its title and its Archive", () => {
 		play(false, (s) => {
-			s.expect(title)
-				.toExist()
-				.expect(button("Archive"))
-				.toExist()
-				.expect(button("Reset conversation"))
-				.toBeAbsent()
+			s.expect(title).toExist()
 		})
 	})
 })

@@ -58,6 +58,22 @@ const styles = stylex.create({
 		overflowWrap: "anywhere",
 	},
 	buttons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4 },
+	// an answered card: one quiet line, not a card, with the way back
+	answered: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		minWidth: 0,
+		paddingInline: 4,
+	},
+	answeredWords: {
+		flexShrink: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	answeredState: { flexShrink: 0 },
 	checkIn: { display: "flex", flexDirection: "column", gap: 4, marginBlockEnd: 16 },
 })
 
@@ -128,6 +144,19 @@ export const Suggestions = Html.component({
 		return h.section.attrs({ "aria-label": "Suggestions", ...sx(styles.list) }).children(
 			...cards.map((card) => {
 				const words = WORDS[card.of._tag]
+				// answered, it is one quiet line: what was said, of what, and Undo
+				if (card.state !== "open") {
+					return h.div
+						.key(card.id)
+						.attrs(sx(styles.answered))
+						.children(
+							h.span
+								.attrs({ role: "status", ...sx(part.hint, styles.answeredState) })
+								.children(words[card.state]),
+							h.span.attrs(sx(part.hint, styles.answeredWords)).children(titleOf(card, prefix)),
+							button(card, "undo", "Undo"),
+						)
+				}
 				return h.div
 					.key(card.id)
 					.attrs(sx(styles.card))
@@ -150,16 +179,9 @@ export const Suggestions = Html.component({
 								.children(
 									`${capitalized(cronWords(card.of.cron))} (${card.of.timezone}). ${card.why}`,
 								),
-						card.state === "open"
-							? h.div
-									.attrs(sx(styles.buttons))
-									.children(button(card, "add", words.add), button(card, "dismiss", words.dismiss))
-							: h.div
-									.attrs(sx(styles.buttons))
-									.children(
-										h.span.attrs({ role: "status", ...sx(part.hint) }).children(words[card.state]),
-										button(card, "undo", "Undo"),
-									),
+						h.div
+							.attrs(sx(styles.buttons))
+							.children(button(card, "add", words.add), button(card, "dismiss", words.dismiss)),
 					)
 			}),
 			model.answer._tag === "Failed" &&
