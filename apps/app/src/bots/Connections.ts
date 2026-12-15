@@ -568,7 +568,7 @@ export const Connections = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"Outside servers your bots may call, and the tools on each. Each tool's policy says whether a call goes out, waits for approval, or is refused.",
+						"Connect your bots to other apps, so they can read from them or act in them. For each thing a bot can do there, you choose whether it goes ahead, waits for your yes, or is refused.",
 					),
 				// an app from the agent service's list; a server by its address is below, for anything else
 				ConnectApp(h, { key: "connect-app" }),

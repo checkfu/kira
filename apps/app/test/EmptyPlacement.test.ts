@@ -144,7 +144,7 @@ describe("a page with nothing in it", () => {
 	})
 
 	it("says so where every page does: Bots", async () => {
-		const words = emptyKept("No bots that live in Kira yet")
+		const words = emptyKept("You have no bots yet")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBots, {})
 			yield* page.expect(words.locator).toHaveCount(1)
