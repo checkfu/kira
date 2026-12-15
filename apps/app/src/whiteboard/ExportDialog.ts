@@ -38,6 +38,8 @@ const Draw = Command.make(
 )
 
 const styles = stylex.create({
+	// its three short labels are each wide enough for a finger
+	scale: { minInlineSize: { default: null, "@media (pointer: coarse)": 138 } },
 	body: { display: "grid", gap: space.lg },
 	// squares behind a drawing with nothing behind it, so nothing is told from white
 	preview: {
@@ -137,6 +139,7 @@ export const ExportDialog = Html.component({
 							key: "scale",
 							label: "Scale",
 							size: "sm",
+							style: styles.scale,
 							value: String(look.scale),
 							options: ([1, 2, 3] as const).map((scale) => ({
 								value: String(scale),
