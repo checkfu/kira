@@ -79,4 +79,36 @@ describe("keeping the machines in step with the board", () => {
 			assert.deepStrictEqual(told, [`drop ${MINI.id}`])
 		}),
 	)
+
+	it.effect(
+		"archives a session at once while its machine is away, which ends it and puts it away once back",
+		() =>
+			Effect.gen(function* () {
+				const { board, told, answers, tend } = standing()
+				const place = {
+					_tag: "Worktree",
+					path: "/w/m1",
+					branch: "kira/m1",
+					base: "0123456789abcdef",
+				} as const
+				board.code.housed("m1", place, person(ADA, 5))
+				const here = () => ({
+					ending: board.code
+						.onMachine(MINI.id)
+						.map(({ id, endAskedAt }) => [id, endAskedAt !== null] as const),
+					archived: board.code.archivedOn(MINI.id),
+				})
+				answers.drop = false
+				board.code.edit("m1", "archived", false, true, person(ADA, 6), "k3")
+				yield* tend
+				assert.isTrue(board.code.get("m1")?.archived)
+				assert.deepStrictEqual(told, [])
+				// back, it reads what is still to be done: its terminal first, then its worktree
+				assert.deepStrictEqual(here(), { ending: [["m1", true]], archived: [] })
+				board.code.told("m1", "ended", person(ADA, 7), 7)
+				assert.deepStrictEqual(here(), { ending: [], archived: ["m1"] })
+				board.code.housed("m1", { _tag: "Cleared", branch: "kira/m1", saved: true }, person(ADA, 8))
+				assert.deepStrictEqual(here(), { ending: [], archived: [] })
+			}),
+	)
 })
