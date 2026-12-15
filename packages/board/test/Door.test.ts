@@ -3102,13 +3102,13 @@ describe("the door", () => {
 		assert.strictEqual(filed.issue?.status, "triage")
 		assert.strictEqual(
 			filed.done,
-			"Filed KIR-1 in triage, not todo: your person doesn't trust this agent, so its new issues wait in triage for a person to sort.",
+			"Filed KIR-1 in triage, not todo: your person doesn't trust this agent, so its new issues wait in triage for a person to sort. They can trust it in Bots → Connected apps.",
 		)
 		// with no status asked, it still says where the issue is
 		const plain = act({ command: "IssueFile", input: { title: "Slow page" }, key: "f2" }, untrusted)
 		assert.strictEqual(
 			plain.done,
-			"Filed KIR-2 in triage: your person doesn't trust this agent, so its new issues wait in triage for a person to sort.",
+			"Filed KIR-2 in triage: your person doesn't trust this agent, so its new issues wait in triage for a person to sort. They can trust it in Bots → Connected apps.",
 		)
 		// asking for triage, or a trusted agent's todo, is taken as asked: nothing more to say
 		const asked = act(
@@ -3121,6 +3121,48 @@ describe("the door", () => {
 			call,
 		)
 		assert.deepStrictEqual([trusted.done, trusted.issue?.status], ["Filed KIR-4", "todo"])
+	})
+
+	// KIR-241: the hold on filing was undone by the next call, which set any status. One rule now:
+	// an agent its person has not trusted sets no issue's status, and is told where to trust it
+	it("refuses an untrusted agent any status change, naming where its person trusts it", () => {
+		const { act, board, call } = door()
+		const untrusted: DoorCall = { ...call, actor: board.bots.admit(ADA, CLAUDE, "mcp", 5) }
+		act(
+			{ command: "IssueFile", input: { title: "Flaky login", status: "todo" }, key: "f1" },
+			untrusted,
+		)
+		board.issues.file({ id: "mine", title: "A person's" }, person(ADA, 6), "mine")
+		for (const issue of ["KIR-1", "KIR-2"]) {
+			assert.deepStrictEqual(
+				refusedBy(() =>
+					act(
+						{
+							command: "IssueSetStatus",
+							input: { issue, status: "in_progress" },
+							key: `s${issue}`,
+						},
+						untrusted,
+					),
+				),
+				{
+					tag: "NotYours",
+					message:
+						"Your person doesn't trust this agent, so it sets no issue's status: what it files waits in triage for a person to sort. They can trust it in Bots → Connected apps.",
+				},
+			)
+		}
+		assert.strictEqual(board.issues.get("mine")?.status, "backlog")
+		// its other changes are as they were, and a trusted agent sets status as usual
+		act(
+			{ command: "IssueSetPriority", input: { issue: "KIR-1", priority: "high" }, key: "p" },
+			untrusted,
+		)
+		const trusted = act(
+			{ command: "IssueSetStatus", input: { issue: "KIR-2", status: "in_progress" }, key: "t" },
+			call,
+		)
+		assert.strictEqual(trusted.issue?.status, "in_progress")
 	})
 
 	it("marks what an untrusted agent writes as from outside, until a person takes it over", () => {
