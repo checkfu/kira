@@ -1,6 +1,6 @@
 import { CheckfuApi } from "@checkfu/sdk/Api"
 import { assert, describe, it } from "@effect/vitest"
-import { configOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
+import { NO_CLOUD } from "@kira/board/CloudEnvironment"
 import { graphOf } from "@kira/board/AutomationGraph"
 import type { Graph } from "@kira/board/AutomationGraph"
 import * as Effect from "effect/Effect"
@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
+import live from "./fixtures/openapi-fc9c5a06.json" with { type: "json" }
 import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
 // Every request Kira sends the agent service, read by the service's own contract. The service
@@ -64,6 +65,7 @@ const THING = {
 	recorded_usage: { input_tokens: 1, output_tokens: 1 },
 	unpriced_requests: 1,
 	known_cost_micro_usd: 1,
+	output: null,
 	problems: [],
 	checked: 1,
 	steps: [],
@@ -72,7 +74,6 @@ const THING = {
 	kinds: ["mcp"],
 	categories: [],
 	agent: { id: "agent_1" },
-	paths: newest.paths,
 }
 
 const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
@@ -90,8 +91,11 @@ interface Lists {
 	readonly [path: string]: ReadonlyArray<{ readonly id: string }>
 }
 
+/** The document a release publishes of itself. */
+type Release = typeof newest | typeof live
+
 /** A host that keeps what it is sent. `lists` are the things its lists hold, by path. */
-const capturing = (sent: Array<Sent>, lists: Lists) =>
+const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =>
 	Layer.succeed(
 		HttpClient.HttpClient,
 		HttpClient.make((request) =>
@@ -100,7 +104,7 @@ const capturing = (sent: Array<Sent>, lists: Lists) =>
 				sent.push(one)
 				return HttpClientResponse.fromWeb(
 					request,
-					Response.json({ ...THING, data: lists[one.path] ?? [] }),
+					Response.json({ ...THING, ...release, data: lists[one.path] ?? [] }),
 				)
 			}),
 		),
@@ -399,19 +403,16 @@ const calls = (host: Checkfu) =>
 		answerPlans: [host.answerPlans(SESSION)],
 		unanswered: [host.unanswered(SESSION, "ask")],
 		cloudEnvironment: [
-			host.cloudEnvironment("project_1", configOf(NO_CLOUD)),
-			host.cloudEnvironment(
-				"project_1",
-				configOf({
-					...NO_CLOUD,
-					network: { _tag: "Listed", hosts: ["api.example.com"] },
-					apt: ["jq"],
-					npm: ["tsx"],
-					pip: ["ruff"],
-					setup: "echo ready",
-					browser: true,
-				}),
-			),
+			host.cloudEnvironment("project_1", NO_CLOUD),
+			host.cloudEnvironment("project_1", {
+				...NO_CLOUD,
+				network: { _tag: "Listed", hosts: ["api.example.com"] },
+				apt: ["jq"],
+				npm: ["tsx"],
+				pip: ["ruff"],
+				setup: "echo ready",
+				browser: true,
+			}),
 		],
 		catalogEntries: [host.catalogEntries({ query: "mail", page: "p2" })],
 		catalogEntry: [host.catalogEntry("mail")],
@@ -495,6 +496,7 @@ const calls = (host: Checkfu) =>
 		),
 		forks: [host.forks],
 		lacks: [host.lacks],
+		setsMachines: [host.setsMachines],
 		dropFile: [host.dropFile("file_1")],
 		liveView: [host.liveView(SESSION)],
 		end: [host.end(SESSION)],
@@ -542,12 +544,12 @@ const SINCE_0_0_6 = [
 // which is the same said twice. To be emptied, not added to (KIR-554).
 const UNKEYED: ReadonlyArray<string> = [`POST /v1/sessions/${SESSION}/events`]
 
-const sentTo = (lists: Lists) =>
+const sentTo = (lists: Lists, release: Release = newest) =>
 	Effect.gen(function* () {
 		const sent: Array<Sent> = []
 		const host = yield* makeCheckfu(
 			{ url: "https://host.test", key: Redacted.make("k") },
-			capturing(sent, lists),
+			capturing(sent, lists, release),
 		)
 		for (const [method, ways] of Object.entries(calls(host))) {
 			for (const way of ways) {
@@ -581,6 +583,18 @@ describe("what Kira sends the agent service", () => {
 			}),
 		)
 	}
+
+	// the release live runs: what Kira can ask of it another way it does, so what is left is only the
+	// calls that release has no route for, which its pages don't offer
+	it.effect("is taken whole by the older release, but for the calls it has no route for", () =>
+		Effect.gen(function* () {
+			const refused = (yield* sentTo(USED, live)).flatMap((one) => refusalOf(one) ?? [])
+			assert.deepStrictEqual(
+				refused.filter((why) => !/: no such route$/u.test(why)),
+				[],
+			)
+		}),
+	)
 
 	it.effect("says which it is when the service makes a thing once for a key", () =>
 		Effect.gen(function* () {

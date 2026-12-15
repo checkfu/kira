@@ -213,14 +213,18 @@ const decodePressed = Schema.decodeUnknownOption(Schema.fromJsonString(Pressed))
  */
 export const makeHostHookScreen = (
 	board: Board,
-	checkfu: Pick<Checkfu, "addWebhook" | "dropWebhook" | "hasRoute" | "lacks"> | undefined,
+	checkfu:
+		| Pick<Checkfu, "addWebhook" | "dropWebhook" | "hasRoute" | "lacks" | "setsMachines">
+		| undefined,
 ) => {
-	const shown = Effect.map(
-		checkfu === undefined ? Effect.succeed<ReadonlyArray<string>>([]) : checkfu.lacks,
-		(lacks) =>
-			HttpServerResponse.jsonUnsafe({ ...board.hostHook.shown(), lacks } satisfies HostHookShown, {
-				headers: { "cache-control": "no-store" },
-			}),
+	const release: Effect.Effect<Pick<HostHookShown, "lacks" | "machines">> =
+		checkfu === undefined
+			? Effect.succeed({ lacks: [], machines: null })
+			: Effect.all({ lacks: checkfu.lacks, machines: checkfu.setsMachines })
+	const shown = Effect.map(release, (known) =>
+		HttpServerResponse.jsonUnsafe({ ...board.hostHook.shown(), ...known } satisfies HostHookShown, {
+			headers: { "cache-control": "no-store" },
+		}),
 	)
 	/** The member calling, on a screen: no bot comes this way. */
 	const member = Effect.gen(function* () {

@@ -1,8 +1,9 @@
 import { CloudEnvironment, cloudOf, CloudSize } from "@kira/board/CloudEnvironment"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { SecureRandom } from "effect/crypto"
+import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppCommand } from "./AppCommand.ts"
@@ -15,9 +16,11 @@ import {
 	cloudSummary,
 	draftOf,
 	NO_DRAFT,
+	NO_MACHINES,
 	sizeWords,
 } from "./ProjectCloudForm.ts"
 import type { CloudDraft } from "./ProjectCloudForm.ts"
+import { HostHookOf } from "./settings/HostHook.ts"
 import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
@@ -128,6 +131,8 @@ export const ProjectCloud = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: CloudMessage,
+	// whether the agent service sets what the form asks of a machine
+	queries: { host: { query: HostHookOf, args: () => ({}) } },
 	// a request that was out is not asked again by Back or a reload: nothing is on its way
 	restore: (model) => ({ ...model, saving: false }),
 }).make({
@@ -178,6 +183,8 @@ export const ProjectCloud = Html.component({
 	},
 	view: (h, model) => {
 		const read = cloudOf(h.props.stored)
+		// not asked yet, or no answer: as a current service, and its answer to a save says otherwise
+		const sized = Option.getOrUndefined(AsyncResult.value(h.queries.host))?.machines !== false
 		const locked = h.props.archived || model.saving
 		const area = (
 			label: string,
@@ -201,7 +208,7 @@ export const ProjectCloud = Html.component({
 			h.button
 				.attrs({
 					type: "button",
-					"aria-label": `Cloud environment: ${cloudSummary(read)}`,
+					"aria-label": `Cloud environment: ${cloudSummary(read, sized)}`,
 					title: "What each session's machine has installed, and how it reaches out",
 					...(h.props.archived ? { disabled: "" } : {}),
 					...pickerTrigger("rows"),
@@ -214,7 +221,7 @@ export const ProjectCloud = Html.component({
 						.children(
 							read._tag === "None"
 								? h.span.attrs(pickerEmpty(true)).children("Cloud environment")
-								: cloudSummary(read),
+								: cloudSummary(read, sized),
 						),
 				),
 			Sheet(h, {
@@ -237,34 +244,38 @@ export const ProjectCloud = Html.component({
 						area("npm packages (installed globally)", "npm", 3, "typescript@5.6.2"),
 						area("pip packages", "pip", 3, "httpie"),
 						area("Setup script (bash, up to 16,384 characters)", "setup", 8, "echo ready"),
-						h.label.attrs(sx(styles.field)).children(
-							"Machine size",
-							Select(h, { size: "sm" })
-								.attrs({ "aria-label": "Machine size", ...(locked ? { disabled: "" } : {}) })
-								.value(model.draft.size)
-								.on("change", ({ value }) => {
-									const size = CloudSize.literals.find((each) => each === value)
-									return size === undefined ? undefined : CloudMessage.PickedSize({ size })
-								})
-								.children(
-									CloudSize.literals.map((size) =>
-										h.option.key(size).attrs({ value: size }).children(sizeWords(size)),
+						sized
+							? [
+									h.label.attrs(sx(styles.field)).children(
+										"Machine size",
+										Select(h, { size: "sm" })
+											.attrs({ "aria-label": "Machine size", ...(locked ? { disabled: "" } : {}) })
+											.value(model.draft.size)
+											.on("change", ({ value }) => {
+												const size = CloudSize.literals.find((each) => each === value)
+												return size === undefined ? undefined : CloudMessage.PickedSize({ size })
+											})
+											.children(
+												CloudSize.literals.map((size) =>
+													h.option.key(size).attrs({ value: size }).children(sizeWords(size)),
+												),
+											),
 									),
-								),
-						),
-						h.label.attrs(sx(styles.field)).children(
-							"Minutes idle before the machine sleeps (1 to 60)",
-							Input(h, { size: "sm" })
-								.attrs({
-									type: "number",
-									inputmode: "numeric",
-									min: "1",
-									max: "60",
-									...(locked ? { disabled: "" } : {}),
-								})
-								.value(model.draft.idle)
-								.on("input", ({ value }) => CloudMessage.Typed({ field: "idle", value })),
-						),
+									h.label.attrs(sx(styles.field)).children(
+										"Minutes idle before the machine sleeps (1 to 60)",
+										Input(h, { size: "sm" })
+											.attrs({
+												type: "number",
+												inputmode: "numeric",
+												min: "1",
+												max: "60",
+												...(locked ? { disabled: "" } : {}),
+											})
+											.value(model.draft.idle)
+											.on("input", ({ value }) => CloudMessage.Typed({ field: "idle", value })),
+									),
+								]
+							: h.p.attrs({ role: "note", ...sx(styles.note) }).children(NO_MACHINES),
 						h.label.attrs(sx(styles.field)).children(
 							"Network",
 							Select(h, { size: "sm" })

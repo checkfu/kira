@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ProjectCloud, SaveCloud } from "../src/ProjectCloud.ts"
+import { HostHookOf } from "../src/settings/HostHook.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
@@ -186,5 +187,37 @@ describe("a project's cloud environment, in its page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Take it away" }))
 		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [{ cloud: null, was: '{"v":2}' }])
+	})
+
+	it("says the agent service sets no machine's size, where it doesn't, and offers none", async () => {
+		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
+		const older = HostHookOf.toLayer(
+			Effect.succeed(() =>
+				Effect.succeed({
+					state: "off" as const,
+					registeredAt: null,
+					heardAt: null,
+					lacks: [],
+					machines: false,
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(STORED), {})
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Cloud environment: 1 package" }))
+				.toExist()
+			yield* page.click(open)
+			yield* page
+				.expect(Locator.text("This agent service can't set a machine's size", { exact: false }))
+				.toExist()
+			yield* page.expect(HtmlLocator.label("Machine size")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(older, saving(sent))),
+			Effect.runPromise,
+		)
+		assert.strictEqual(sent.length, 1)
 	})
 })

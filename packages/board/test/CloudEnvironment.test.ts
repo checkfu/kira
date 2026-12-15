@@ -104,5 +104,7 @@ describe("a project's cloud environment", () => {
 		)
 		// a script of only spaces is none
 		assert.notProperty(configOf({ ...NO_CLOUD, setup: "  \n " }), "setup")
+		// a release that takes no machine is sent none
+		assert.deepStrictEqual(configOf({ ...NO_CLOUD, size: "standard-4" }, false), { type: "cloud" })
 	})
 })
