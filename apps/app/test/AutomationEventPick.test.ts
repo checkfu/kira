@@ -305,4 +305,56 @@ describe("what starts an automation, picked by name", () => {
 			assert.deepStrictEqual(board.automations.versions("a1")[0]?.problems, [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("picks how long a bot's ask goes unanswered, an hour until another is, and reads it back", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Remind" }, person(BEA, 3), "a1")
+		})
+		const waiting = (after: number): Trigger => ({
+			kind: "event",
+			on: "bot",
+			when: { kind: "happens", event: "approval_waiting", after },
+		})
+		assert.deepStrictEqual(
+			triggerOf(
+				picked(
+					formFrom({ kind: "event", on: "issue" }),
+					["app", "bots"],
+					["event", "bot.approval_waiting"],
+				),
+			),
+			waiting(60),
+		)
+		assert.deepStrictEqual(triggerOf(formFrom(waiting(150))), waiting(150))
+		assert.strictEqual(
+			triggerWords(waiting(60)),
+			"When a bot's ask for approval goes unanswered for an hour",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const save = HtmlLocator.role("button", { name: "Save draft" })
+			const long = HtmlLocator.label("Unanswered for how long")
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* page.change(HtmlLocator.label("Which app"), "bots")
+			yield* page.expect(long).toBeAbsent()
+			yield* page.change(HtmlLocator.label("Which event"), "bot.approval_waiting")
+			yield* page.type(long, "30")
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "Remind them."),
+			)
+			yield* page.click(save)
+			yield* page.expect(Locator.text("An ask expires after a day.", { exact: false })).toExist()
+			assert.lengthOf(board.automations.versions("a1"), 0)
+			yield* page.change(HtmlLocator.label("Unanswered for, counted in"), "minutes")
+			yield* page.click(save)
+			yield* page.expect(save).toBeAbsent()
+			const saved = board.automations.versions("a1")[0]
+			assert.deepStrictEqual(saved?.problems, [])
+			assert.deepStrictEqual(saved?.definition.trigger, waiting(30))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

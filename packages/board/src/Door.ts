@@ -2,7 +2,7 @@ import { admitCommand } from "./Gate.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
-import { MANY_HELD, shownOf } from "./Approvals.ts"
+import { MANY_HELD, personsOwn, shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { BotTask } from "./BotTasks.ts"
@@ -118,17 +118,6 @@ const taskLine = (task: BotTask) => ({
 	paused: task.paused,
 	next: task.nextAt === null ? null : new Date(task.nextAt).toISOString(),
 })
-
-/** The held commands only the person they are for may answer: their inbox alone shows them. */
-const PERSONS_OWN: ReadonlySet<string> = new Set([STEP_HELD, "CodeStart", "CodeSay"])
-
-/**
- * Whether a reader sees an approval, open or settled: one only its person can answer (a run's
- * step, a coding session's start or word) is theirs and an agent's acting for them, as what it
- * shows can be their input word for word; every other is every member's.
- */
-export const personsOwn = (approval: Approval, actor: Actor): boolean =>
-	!PERSONS_OWN.has(approval.command) || emailOf(approval.for) === emailOf(actor.for ?? actor.by)
 
 /** Why someone else is refused answering a question only its person may answer, by its command. */
 const notYoursWords = (command: string, whose: string): string =>

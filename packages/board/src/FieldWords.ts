@@ -305,6 +305,8 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		offered("command", "Action it asks for", TEXT),
 		offered("answer", "Answer", choice(ANSWER_WORDS)),
 		offered("why", "Reason", TEXT),
+		offered("asked", "What it asks for", TEXT),
+		kept("may_answer", "Who may answer", TEXT),
 		kept("name", "Name", TEXT),
 		kept("message", "Message", TEXT),
 		kept("approval", "Approval", TEXT),

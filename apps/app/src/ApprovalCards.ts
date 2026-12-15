@@ -1,6 +1,5 @@
-import { HOLDABLE } from "@kira/board/Approvals"
-import type { Approval as HeldCommand, Holdable } from "@kira/board/Approvals"
-import { COMMANDS } from "@kira/board/DoorSchemas"
+import type { Approval as HeldCommand } from "@kira/board/Approvals"
+import { askedFor, isHoldable, linesOf } from "@kira/board/ApprovalWords"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -47,31 +46,6 @@ const CHOICES = [
 	{ id: "no", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
 
-/**
- * What each command the board can hold does, in plain words: `does` for one, `many` for a count
- * of them in a batch. A title names a held command only through this; ApprovalWords.test.ts pins
- * that every command the board can hold has words here.
- */
-export const HELD_WORDS: Readonly<
-	Record<Holdable, { readonly does: string; readonly many: (n: number) => string }>
-> = {
-	IssueFile: { does: "file an issue", many: (n) => `file ${n} issues` },
-	IssueArchive: { does: "archive an issue", many: (n) => `archive ${n} issues` },
-	ProjectCreate: { does: "create a project", many: (n) => `create ${n} projects` },
-	ProjectArchive: { does: "archive a project", many: (n) => `archive ${n} projects` },
-	UndoSession: { does: "undo its changes from today", many: () => "undo its changes from today" },
-	CodeStart: { does: "start a coding session", many: (n) => `start ${n} coding sessions` },
-	CodeSay: {
-		does: "say more to a coding session",
-		many: (n) => `say more to ${n} coding sessions`,
-	},
-	act_many: { does: "do several things at once", many: () => "do several things at once" },
-	automation_step: { does: "run an automation's step", many: (n) => `run ${n} automation steps` },
-}
-
-const isHoldable = (command: string): command is Holdable =>
-	HOLDABLE.some((each) => each === command)
-
 /** One fact a card gives to decide by: "Project: Launch". */
 interface Fact {
 	readonly label: string
@@ -87,107 +61,6 @@ interface Said {
 	readonly title: string
 	readonly facts: ReadonlyArray<Fact>
 	readonly warnings: ReadonlyArray<string>
-}
-
-/**
- * A held command's lines, as the board writes them on its card (Approvals.ts `shownOf`, and the
- * door's own for a coding session): `name: value` fields, then after an empty line, words given
- * whole (a prompt). A value that ran over several lines keeps its first.
- */
-const linesOf = (shown: string) => {
-	const lines = shown.split("\n")
-	const blank = lines.indexOf("")
-	const head = blank < 0 ? lines : lines.slice(0, blank)
-	const fields = new Map<string, string>()
-	for (const line of head) {
-		const at = line.indexOf(": ")
-		if (at > 0 && !fields.has(line.slice(0, at))) {
-			fields.set(line.slice(0, at), line.slice(at + 2))
-		}
-	}
-	return { head, fields, said: blank < 0 ? "" : lines.slice(blank + 1).join("\n") }
-}
-
-/** How long a prompt's first line is quoted in a title before it is cut. */
-export const ASKED_QUOTE = 140
-
-/**
- * What a session is asked, quoted in the title: its first line, as written, in curly quotes, cut
- * with an ellipsis. Quoted, it reads as what the bot will tell the session, never as an instruction
- * to the person reading the card. Empty when nothing was asked.
- */
-export const askedQuote = (text: string) => {
-	const line = (text.split("\n").find((each) => each.trim() !== "") ?? "").trim()
-	const cut = line.length > ASKED_QUOTE ? `${line.slice(0, ASKED_QUOTE - 1).trimEnd()}…` : line
-	return cut === "" ? "" : `: \u201c${cut}\u201d`
-}
-
-/** What each command acts on is told by: the field that names it. */
-const NAMED_BY: Partial<Record<Holdable, string>> = {
-	IssueFile: "title",
-	IssueArchive: "issue",
-	ProjectCreate: "name",
-	ProjectArchive: "project",
-}
-
-/**
- * What a held command acts on, by name. Undefined when its lines give the name twice: a text of
- * several lines may hold one that reads like a field, and a title never picks between them.
- */
-const nameIn = (command: Holdable, lines: ReadonlyArray<string>) => {
-	const field = NAMED_BY[command]
-	const found = field === undefined ? [] : lines.filter((line) => line.startsWith(`${field}: `))
-	return found.length === 1 ? found[0]?.slice(`${field}: `.length) : undefined
-}
-
-const isCommand = (line: string) => COMMANDS.some((each) => each === line)
-
-/** A held batch's commands in order, each with its lines: a command's own name heads each block. */
-const batchOf = (shown: string) => {
-	const blocks: Array<{ readonly command: string; readonly lines: Array<string> }> = []
-	let begins = true
-	for (const line of shown.split("\n")) {
-		if (begins && isCommand(line)) {
-			blocks.push({ command: line, lines: [] })
-		} else {
-			blocks.at(-1)?.lines.push(line)
-		}
-		begins = line === ""
-	}
-	return blocks
-}
-
-/**
- * What a held batch would do, by kind: how many of each, and the first one's name. What else it
- * would do, which needs no yes of its own, is counted too: the yes lets it run.
- */
-const batchWords = (shown: string) => {
-	const kinds = new Map<Holdable, { readonly name: string | undefined; readonly count: number }>()
-	let others = 0
-	for (const { command, lines } of batchOf(shown)) {
-		if (isHoldable(command)) {
-			const before = kinds.get(command)
-			kinds.set(command, {
-				name: before === undefined ? nameIn(command, lines) : before.name,
-				count: (before?.count ?? 0) + 1,
-			})
-		} else {
-			others += 1
-		}
-	}
-	const parts = [...kinds].map(([command, { name, count }]) => {
-		const { does, many } = HELD_WORDS[command]
-		const what = count === 1 ? does : many(count)
-		return name === undefined ? what : `${what}: ${name}${count === 1 ? "" : ", …"}`
-	})
-	return parts.length === 0
-		? HELD_WORDS.act_many.does
-		: [
-				...parts,
-				...(others === 0
-					? []
-					: [others === 1 ? "make 1 other change" : `make ${others} other changes`]),
-			].join("; ")
 }
 
 const facts = (
@@ -206,56 +79,43 @@ const repositoryOf = (head: ReadonlyArray<string>) =>
 /**
  * What a held command is, as a title that begins with what is asked and the facts a person needs to
  * decide, read from the card the board wrote. The inbox's row and the card, at any width, both read
- * it here.
+ * it here; its title is the board's own (ApprovalWords.ts).
  */
 export const saidOf = (approval: HeldCommand): Said => {
-	const { head, fields, said } = linesOf(approval.shown)
-	const plain = (
-		does: string,
-		more: ReadonlyArray<Fact> = [],
-		warnings: ReadonlyArray<string> = [],
-	): Said => ({
-		title: `${does.charAt(0).toUpperCase()}${does.slice(1)}`,
+	const { head, fields } = linesOf(approval.shown)
+	const title = askedFor(approval)
+	const told = (more: ReadonlyArray<Fact> = [], warnings: ReadonlyArray<string> = []): Said => ({
+		title,
 		facts: more,
 		warnings,
 	})
-	const command = approval.command
+	const { command } = approval
 	if (!isHoldable(command)) {
-		// from a board newer than this page: its words aren't known here, its details are
-		return plain("do something that waits for your answer: see Details")
+		return told()
 	}
-	const name = nameIn(command, approval.shown.split("\n"))
-	const one = `${HELD_WORDS[command].does}${name === undefined ? "" : `: ${name}`}`
 	switch (command) {
 		case "IssueFile":
-			return plain(
-				one,
+			return told(
 				facts(["Project", fields.get("project")], ["Priority", priorityOf(fields.get("priority"))]),
 			)
 		case "IssueArchive":
 		case "ProjectCreate":
 		case "ProjectArchive":
-			return plain(one)
-		case "UndoSession": {
-			const count = /^Undo (\d+) /u.exec(head[0] ?? "")?.[1]
-			return plain(
-				count === undefined ? HELD_WORDS.UndoSession.does : `undo its ${count} changes from today`,
-			)
-		}
+		case "UndoSession":
+		case "act_many":
+			return told()
 		case "CodeStart": {
-			const asked = askedQuote(said)
 			const machine = fields.get("Machine")
 			const project = facts(["Project", fields.get("Project")], ["Issue", fields.get("Issue")])
 			if (machine !== undefined) {
-				return plain(`${HELD_WORDS.CodeStart.does}${asked}`, [
+				return told([
 					...facts(["Machine", machine]),
 					...project,
 					...facts(["Tool", fields.get("Tool")]),
 				])
 			}
 			const model = fields.get("Model")
-			return plain(
-				`${HELD_WORDS.CodeStart.does}${asked}`,
+			return told(
 				[
 					...project,
 					...facts(
@@ -269,17 +129,10 @@ export const saidOf = (approval: HeldCommand): Said => {
 				head.filter((line) => line.startsWith("It gets the secrets")),
 			)
 		}
-		case "CodeSay": {
-			const asked = askedQuote(said)
-			return plain(`${HELD_WORDS.CodeSay.does}${asked}`, facts(["Session", fields.get("Session")]))
-		}
-		case "act_many":
-			return plain(batchWords(approval.shown))
+		case "CodeSay":
+			return told(facts(["Session", fields.get("Session")]))
 		case "automation_step":
-			return plain(
-				`${HELD_WORDS.automation_step.does}: ${head[0] ?? ""}`,
-				facts(["Step", fields.get("step")]),
-			)
+			return told(facts(["Step", fields.get("step")]))
 	}
 }
 

@@ -79,6 +79,7 @@ import {
 import { RunFailure, runFailed } from "./RunSteps.ts"
 import { Builder, StepCard } from "./AutomationBuilder.ts"
 import { onlyMovesCaret, pillFocus } from "./AutomationPillField.ts"
+import { waitedWords, WAITING_EVENT } from "./AutomationWaited.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import { queueWords } from "./AutomationQueueForm.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
@@ -313,7 +314,11 @@ export const triggerWords = (
 					(named.event.field === true || columnIn(trigger.when.field) !== undefined)
 				)
 			const starts = byName
-				? `When ${named.event.words.charAt(0).toLowerCase()}${named.event.words.slice(1)}`
+				? `When ${named.event.words.charAt(0).toLowerCase()}${named.event.words.slice(1)}${
+						trigger.when?.kind === "happens" && trigger.when.event === WAITING_EVENT
+							? ` for ${waitedWords(trigger.when.after)}`
+							: ""
+					}`
 				: whenWords(trigger.on, trigger.when, columns)
 			const asked = conditions.filter((_, at) => named?.said.has(at) !== true)
 			return `${starts}${trigger.project === undefined ? "" : ` in ${namedWords("project", trigger.project, nameBy)}`}${
