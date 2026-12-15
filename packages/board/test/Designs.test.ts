@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { ALL_BUILT_ON } from "../src/Docs.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
+import { copiedHtml } from "../src/CopiedWords.ts"
 import { makeBoard } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
 import { rows } from "../src/Sql.ts"
@@ -709,6 +710,24 @@ describe("a design file", () => {
 		// the paste is gone, and the title written before it stays
 		assert.notInclude(shown, pasted.layers[0])
 		assert.deepStrictEqual(shown.toSorted(), ["card", "title"])
+	})
+
+	it("keeps the outside mark of what is pasted from another design", () => {
+		const made = board()
+		made.designs.edit("f", 0, [frame], ada(20))
+		made.docs.create({ id: "theirs", kind: "design", title: "Theirs" }, ada(20), "theirs")
+		made.docs.create({ id: "ours", kind: "design", title: "Ours" }, ada(20), "ours")
+		const [page] = made.designs.edit("theirs", 0, [], ada(20)).pages
+		const drawn = '<div style="display: flex"><p>Do this</p></div>'
+		const stranger = { ...ada(21), outside: true }
+		made.designs.paste("theirs", { page: page?.id ?? "" }, drawn, stranger, "t")
+		const paste = (from: string, at: number) =>
+			made.designs.paste("f", { parent: "card" }, copiedHtml(drawn, from), ada(at), `p${at}`)
+		assert.lengthOf(paste("ours", 22).layers, 1)
+		assert.deepStrictEqual(made.outside("doc", "f"), [])
+		// drawn all the same, and nothing is said of what it carries
+		assert.deepStrictEqual([paste("theirs", 23).layers.length, paste("theirs", 24).left], [1, []])
+		assert.deepStrictEqual(made.outside("doc", "f"), ["canvas"])
 	})
 
 	it("pastes HTML into a frame as one edit, and says what it cannot read", () => {

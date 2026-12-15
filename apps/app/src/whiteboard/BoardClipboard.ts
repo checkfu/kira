@@ -10,12 +10,16 @@ import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 // A whiteboard's copy on the system clipboard, so it pastes in another board, and as a picture in
 // any other app. The board keeps its own copy too, for a browser that refuses the clipboard.
 
-/** What a copy of `ids` puts on the clipboard: the shapes as HTML with their picture, and as text. */
+/**
+ * What a copy of `ids` puts on the clipboard: the shapes as HTML with their picture, and as text.
+ * Each says the board it is from, whose mark for words from outside goes with them.
+ */
 export const forClipboard = (
 	shapes: ReadonlyArray<Shape>,
 	ids: ReadonlyArray<string>,
+	board: string,
 ): { readonly html: string; readonly json: string } | null => {
-	const taken = copyShapes(shapes, ids).shapes
+	const taken = copyShapes(shapes, ids).shapes.map((shape) => ({ ...shape, copiedFrom: board }))
 	if (taken.length === 0) {
 		return null
 	}

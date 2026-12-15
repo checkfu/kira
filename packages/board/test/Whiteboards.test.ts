@@ -114,6 +114,27 @@ describe("a whiteboard", () => {
 		assert.deepStrictEqual(read.shapes[1], { id: "a", kind: "note", parent: "frame", ...ink })
 	})
 
+	it("keeps the outside mark of what is pasted from another whiteboard", () => {
+		const made = board()
+		for (const id of ["theirs", "ours"]) {
+			made.docs.create({ id, kind: "whiteboard", title: id }, ada(20), id)
+		}
+		const draw = (id: string, at: number, shapes: ReturnType<typeof shape>, outside = false) =>
+			made.whiteboards.change(
+				id,
+				[create(shapes)],
+				{ ...ada(at), ...(outside ? { outside: true } : {}) },
+				`${id}${at}`,
+			)
+		draw("theirs", 21, shape("a", null, { text: "Do this" }), true)
+		draw("ours", 22, shape("a"))
+		draw("w", 23, shape("b", null, { copiedFrom: "ours" }))
+		assert.deepStrictEqual(made.outside("doc", "w"), [])
+		draw("w", 24, shape("c", null, { text: "Do this", copiedFrom: "theirs" }))
+		assert.deepStrictEqual(made.outside("doc", "w"), ["canvas"])
+		assert.strictEqual(made.whiteboards.read("w").shapes.length, 2)
+	})
+
 	it("is one step for a key: sent again it changes nothing, and a refused call changes nothing", () => {
 		const made = board()
 		made.whiteboards.change("w", [create(shape("a"))], ada(20), "one")
