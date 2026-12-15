@@ -1,6 +1,13 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { bodyFits, bodyOf, filledInput, piecesOf, templatedIn } from "../src/AutomationActWire.ts"
+import {
+	ACT_BOUNDARY_LENGTH,
+	bodyFits,
+	bodyOf,
+	filledInput,
+	piecesOf,
+	templatedIn,
+} from "../src/AutomationActWire.ts"
 
 // What an act step's request carries is only the values filled in at run time, framed by a boundary
 // made new each time the automation is sent: a value is only ever a value.
@@ -69,5 +76,13 @@ describe("the values an act step takes in", () => {
 	it("fit in the four kilobytes the agent service takes only while the fixed words are short", () => {
 		assert.isTrue(bodyFits(["{{trigger.body.x}}"], 32))
 		assert.isFalse(bodyFits(["{{trigger.body.x}}".repeat(300)], 32))
+	})
+
+	it("are measured with the boundary the runner will make, not the placeholder", () => {
+		// 4040 characters fit beside a 19-long boundary and not beside the real 32
+		const text = `{{${"x".repeat(4036)}}}`
+		assert.isTrue(bodyFits([text], 19))
+		assert.isFalse(bodyFits([text], ACT_BOUNDARY_LENGTH))
+		assert.strictEqual(ACT_BOUNDARY_LENGTH, 32)
 	})
 })
