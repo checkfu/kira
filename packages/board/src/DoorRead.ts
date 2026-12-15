@@ -6,6 +6,7 @@ import type { ProjectListed } from "./Projects.ts"
 import type { PullRequest } from "./PullRequests.ts"
 import { stateIn } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
+import { copiesOutside } from "./Repeats.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { Change } from "./Values.ts"
 import type { HomeType } from "./Messages.ts"
@@ -603,7 +604,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					live: automation.live,
 					...(latest === undefined
 						? {}
-						: { definition: latest.definition, problems: latest.problems }),
+						: {
+								definition: latest.definition,
+								problems: latest.problems,
+								...(latest.outside || copiesOutside(latest.definition) ? { outside: true } : {}),
+							}),
 				},
 			}
 		}

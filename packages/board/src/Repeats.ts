@@ -1,8 +1,10 @@
 import { Schema } from "effect"
 import type { Automation, Automations, Definition } from "./Automations.ts"
 import { Trigger } from "./Automations.ts"
+import { wordsFromOutside } from "./CopiedWords.ts"
 import { dayIn } from "./Cron.ts"
 import { DaysApart, DueIn, FiledAgain, WhileOpen } from "./FiledAgain.ts"
+import type { CopiedWords } from "./FiledAgain.ts"
 import { OPEN } from "./Issues.ts"
 import type { Issue } from "./Issues.ts"
 import { refusal } from "./Refused.ts"
@@ -59,6 +61,7 @@ export const repeatDefinition = (
 	labels: ReadonlyArray<string>,
 	bot: string,
 	automation: string,
+	outside: ReadonlyArray<CopiedWords>,
 ): Definition => ({
 	trigger:
 		repeat.when._tag === "Scheduled"
@@ -93,6 +96,7 @@ export const repeatDefinition = (
 				...(repeat.dueIn === null ? {} : { dueIn: repeat.dueIn }),
 				again: {
 					whileOpen: repeat.whileOpen,
+					outside: [...outside],
 					...(repeat.when._tag === "WhenDone"
 						? { timezone: repeat.when.timezone }
 						: repeat.when.apart === null
@@ -114,7 +118,18 @@ type InTheWay =
 	| { readonly _tag: "StillOpen"; readonly number: number }
 	| { readonly _tag: "TooSoon"; readonly number: number }
 
+const WORDS = ["title", "description"] as const
+/** Both, for an issue whose first one can't be read any more. */
+const UNREAD: ReadonlyArray<CopiedWords> = WORDS
+
 const againOf = Schema.decodeUnknownOption(Schema.Struct({ again: FiledAgain }))
+
+/** Whether a version's own words hold some copied from outside: an issue's that it files again. */
+export const copiesOutside = (definition: Definition): boolean =>
+	Object.values(definition.steps).some((step) => {
+		const again = step.kind === "act" ? againOf(step.input) : undefined
+		return again?._tag === "Some" && (again.value.again.outside ?? []).length > 0
+	})
 
 export const makeRepeats = (
 	sql: Sql,
@@ -130,6 +145,8 @@ export const makeRepeats = (
 			"SELECT repeats FROM issues WHERE id = ?",
 			issue,
 		)[0]?.repeats ?? null
+	/** Which of an issue's words are from outside. */
+	const outsideIn = (issue: string) => wordsFromOutside(sql, "issue", issue, WORDS)
 	const mark = (issue: string, automation: string) =>
 		sql.run("UPDATE issues SET repeats = ? WHERE id = ?", automation, issue)
 
@@ -175,7 +192,7 @@ export const makeRepeats = (
 				const saved = automations.saveDraft(
 					automation,
 					0,
-					repeatDefinition(repeat, issue, labels, bot, automation),
+					repeatDefinition(repeat, issue, labels, bot, automation, outsideIn(issue.id)),
 					actor,
 					`${key}:saved`,
 				)
@@ -217,7 +234,12 @@ export const makeRepeats = (
 			run: string | undefined,
 			again: FiledAgain,
 			at: number,
-		): { readonly automation: string; readonly inTheWay: InTheWay } => {
+		): {
+			readonly automation: string
+			readonly inTheWay: InTheWay
+			/** which of its words are from outside, as the first one's were when they were copied */
+			readonly outside: ReadonlyArray<CopiedWords>
+		} => {
 			const automation = run === undefined ? undefined : automations.run(run)?.automation
 			if (automation === undefined) {
 				throw refusal("BadInput", "Only a step of an automation files an issue again.")
@@ -245,8 +267,15 @@ export const makeRepeats = (
 							automation,
 							at - again.apart * DAY + DAY / 2,
 						)
+			const [first] = rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM issues WHERE repeats = ? ORDER BY number LIMIT 1",
+				automation,
+			)
 			return {
 				automation,
+				outside: first === undefined ? UNREAD : (again.outside ?? outsideIn(first.id)),
 				inTheWay:
 					open !== undefined
 						? { _tag: "StillOpen", number: open.number }

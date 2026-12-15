@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
+import { COPIED_STILL } from "./CopiedWords.ts"
 import { namesPath } from "./DocLinks.ts"
 import { labelIdsOf, labelIdsText, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -396,7 +397,8 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 		where.push(`${filter.outside ? "" : "NOT "}EXISTS (SELECT 1 FROM changes AS c
 			WHERE c.type = 'issue' AND c.record = issues.id AND c.outside = 1 AND c.field != 'archived'
 				AND c.seq = (SELECT MAX(seq) FROM changes
-					WHERE type = c.type AND record = c.record AND field = c.field))`)
+					WHERE type = c.type AND record = c.record AND field = c.field)
+			UNION ALL SELECT 1 ${COPIED_STILL} AND c.type = 'issue' AND c.record = issues.id)`)
 	}
 	const text = filter.text ?? ""
 	// what holds the words: an issue's title and description
@@ -758,13 +760,14 @@ export const makeIssues = (sql: Sql, records: Records) => {
 	return {
 		/**
 		 * Files an issue with the next number, in the status asked for: everyone here, a
-		 * person or their agent, may file and change anything. Imports don't file.
+		 * person or their agent, may file and change anything. Imports don't file. `copied` names
+		 * the fields whose words are another record's, from outside: see CopiedWords.ts.
 		 */
-		file: (issue: NewIssue, actor: Actor, key: string): Issue =>
+		file: (issue: NewIssue, actor: Actor, key: string, copied: ReadonlyArray<string> = []): Issue =>
 			existing(
 				records.once(key, () => {
 					const fields = insert(issue, nextNumber(), actor.at)
-					records.created("issue", issue.id, fields, actor, key)
+					records.created("issue", issue.id, fields, actor, key, copied)
 					return issue.id
 				}),
 			),
