@@ -782,6 +782,29 @@ export const frameInView = (
 export const onNothing = (pointer: string): "pan" | "sweep" =>
 	pointer === "touch" ? "pan" : "sweep"
 
+/**
+ * Where a box the browser scrolled belongs: one that hides what runs over its edge is never
+ * scrolled, the way it hides it. The browser does scroll it, to show the caret of a text that has
+ * run over the edge. SEEN: the page stood 428 pixels to the left in its own frame, and stayed so.
+ */
+export const unscrolled = (
+	hides: { readonly overflowX: string; readonly overflowY: string },
+	at: { readonly left: number; readonly top: number },
+) => ({
+	left: hides.overflowX === "hidden" ? 0 : at.left,
+	top: hides.overflowY === "hidden" ? 0 : at.top,
+})
+
+const onScrolled = ({ target }: Event) => {
+	if (isElement(target)) {
+		const at = { left: target.scrollLeft, top: target.scrollTop }
+		const to = unscrolled(getComputedStyle(target), at)
+		if (to.left !== at.left || to.top !== at.top) {
+			target.scrollTo(to)
+		}
+	}
+}
+
 /** The browser's own pinch would zoom the whole page. */
 const onGesture = (event: Event) => event.preventDefault()
 
@@ -1957,6 +1980,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				node.addEventListener("pointerdown", onDown)
 				node.addEventListener("dblclick", onDouble)
 				node.addEventListener("gesturestart", onGesture)
+				// told of on the box scrolled alone: heard here on its way down to it
+				node.addEventListener("scroll", onScrolled, true)
 				return () => {
 					cancelAnimationFrame(frame)
 					cancelAnimationFrame(measuring)
@@ -1989,6 +2014,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					node.removeEventListener("pointerdown", onDown)
 					node.removeEventListener("dblclick", onDouble)
 					node.removeEventListener("gesturestart", onGesture)
+					node.removeEventListener("scroll", onScrolled, true)
 				}
 			}),
 			(stop) => Effect.sync(stop),
