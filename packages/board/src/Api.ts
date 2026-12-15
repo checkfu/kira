@@ -86,6 +86,7 @@ import { Answer, Question } from "./Questions.ts"
 import {
 	Cells,
 	DataRow,
+	RowsMoved,
 	DataTable,
 	FieldChange,
 	FieldId,
@@ -2096,7 +2097,16 @@ export const RowPage = Schema.Struct({
 	next: Schema.NullOr(Schema.String),
 	/** how many the table has, with its first page; null with the rest, and from a board of before */
 	total: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** where the workspace's history stood when they were read; null from a board of before */
+	mark: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
+
+/** What moved among a table's live rows since a page read them, by the page's mark. */
+export class RowsMovedSince extends Rpc.make("RowsMovedSince", {
+	payload: { table: Id, since: Schema.Int },
+	success: RowsMoved,
+	error: Refused,
+}) {}
 
 /** A table's rows a page at a time, in the order they were added. */
 export class RowList extends Rpc.make("RowList", {
@@ -2564,6 +2574,7 @@ export const Api = RpcGroup.make(
 	FieldEdit,
 	TableViewChange,
 	RowList,
+	RowsMovedSince,
 	RowGet,
 	RowAdd,
 	RowCells,

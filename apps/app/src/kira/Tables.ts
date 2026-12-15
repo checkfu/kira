@@ -5,6 +5,7 @@ import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
 import { Effect, Option, Schema, Semaphore } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
+import { heldRows } from "./HeldRows.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Tables, as the screens read and change them: the tables, one table with its fields, its rows a
@@ -53,7 +54,10 @@ export class RowOf extends UiRpc.QueryService<RowOf>()("kira/Row", {
 	staleTime: "30 seconds",
 }) {}
 
-/** A table's rows, a page at a time, in the order they were added: more as the reader scrolls. */
+/**
+ * A table's rows, a page at a time, in the order they were added: more as the reader scrolls. Read
+ * again, it asks only what moved since (HeldRows.ts), however many pages it holds.
+ */
 export class RowsOf extends Query.InfiniteService<RowsOf>()("kira/Rows", {
 	args: { table: Id },
 	page: RowPage,
@@ -65,16 +69,14 @@ export class RowsOf extends Query.InfiniteService<RowsOf>()("kira/Rows", {
 	staleTime: "30 seconds",
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ table }, cursor) =>
+		withClient((client) =>
+			heldRows({
+				page: (table, after) =>
 					UiRpc.wrap(
-						client.RowList({
-							table,
-							take: ROWS_A_PAGE,
-							...Option.match(cursor, { onNone: () => ({}), onSome: (after) => ({ after }) }),
-						}),
+						client.RowList({ table, take: ROWS_A_PAGE, ...(after === null ? {} : { after }) }),
 					),
+				moved: (table, since) => UiRpc.wrap(client.RowsMovedSince({ table, since })),
+			}),
 		),
 	)
 }
