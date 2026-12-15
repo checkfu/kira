@@ -1,0 +1,420 @@
+import type { Definition, Step } from "@kira/board/Automations"
+
+// An automation's steps as a tree a person builds: a step may own named branches, each an ordered
+// list of steps, and a branch either ends the run or rejoins the step that follows its parent. The
+// engine holds the same thing as steps that go on to one another by name; this reads that into a
+// tree and writes the tree back as it was.
+//
+//   if        one branch for each rule (its words are the branch's label), then "Otherwise"
+//   decide    one branch for each answer
+//   approve   "Yes", then "No"
+//   loop      "For each": the steps done for every item; it never rejoins, the loop goes on after
+//   a step that can fail ("If it fails"): that path, when it has one
+//
+// A definition whose steps don't fit that shape is not read: it is written as text, and says why.
+
+/** The pointers a step holds to the ones it goes on to; the tree holds them as its shape. */
+type Pointers =
+	| "next"
+	| "failed"
+	| "rules"
+	| "otherwise"
+	| "paths"
+	| "yes"
+	| "no"
+	| "each"
+	| "branches"
+type Without<T> = T extends unknown ? Omit<T, Pointers> : never
+
+/** What a step is and does, without where it goes on to. */
+export type Payload = Without<Exclude<Step, { readonly kind: "parallel" }>>
+
+/** The steps a branch holds, and whether it goes on to the step after its parent or ends the run. */
+export interface FlowBranch {
+	readonly label: string
+	readonly steps: ReadonlyArray<FlowStep>
+	readonly rejoins: boolean
+}
+
+export interface FlowStep {
+	readonly id: string
+	readonly payload: Payload
+	readonly branches: ReadonlyArray<FlowBranch>
+}
+
+/** A thing the tree can't write as a definition: where, and why. */
+export interface Unwritten {
+	readonly step: string | null
+	readonly why: string
+}
+
+export const FAILED = "If it fails"
+export const OTHERWISE = "Otherwise"
+export const FOR_EACH = "For each"
+
+const named = (next: string | null | undefined): ReadonlyArray<string> =>
+	typeof next === "string" ? [next] : []
+
+/** Every step the one given goes on to, by name. */
+const exitsOf = (step: Step): ReadonlyArray<string> => {
+	switch (step.kind) {
+		case "if":
+			return [...step.rules.flatMap((rule) => named(rule.next)), ...named(step.otherwise)]
+		case "decide":
+			return Object.values(step.paths).flatMap(named)
+		case "approve":
+			return [...named(step.yes), ...named(step.no)]
+		case "loop":
+			return [...named(step.each), ...named(step.next)]
+		case "parallel":
+			return [...step.branches, ...named(step.next)]
+		case "end":
+			return []
+		default:
+			return [
+				...named("next" in step ? step.next : null),
+				...named("failed" in step ? step.failed : null),
+			]
+	}
+}
+
+/** Where a branch goes first: its first step, else where it rejoins, else nowhere. */
+const entryOf = (branch: FlowBranch | undefined, cont: string | null): string | null =>
+	branch === undefined ? null : (branch.steps[0]?.id ?? (branch.rejoins ? cont : null))
+
+/** The tree a definition's steps are, or why they are not one. */
+export const flowOf = (
+	definition: Definition,
+): { readonly flow: ReadonlyArray<FlowStep> } | { readonly why: string } => {
+	const steps = definition.steps
+	const used = new Set<string>()
+	const refusal: { why: string | null } = { why: null }
+	const refuse = (why: string): null => {
+		refusal.why ??= why
+		return null
+	}
+
+	/** Every step reached from one, itself included. */
+	const reach = (from: string | null): Set<string> => {
+		const seen = new Set<string>()
+		const queue = from === null ? [] : [from]
+		for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+			const step = steps[id]
+			if (seen.has(id) || step === undefined) {
+				continue
+			}
+			seen.add(id)
+			queue.push(...exitsOf(step))
+		}
+		return seen
+	}
+
+	/**
+	 * Where a fork's branches come together: the step more than one of them reaches first, which
+	 * reaches every other such step. None is null; steps that come together in two places are not
+	 * a tree, and is undefined.
+	 */
+	const joinOf = (exits: ReadonlyArray<string | null>): string | null | undefined => {
+		const reached = exits.map(reach)
+		const shared = [...new Set(reached.flatMap((each) => [...each]))].filter(
+			(id) => reached.filter((each) => each.has(id)).length > 1,
+		)
+		if (shared.length === 0) {
+			return null
+		}
+		return shared.find((id) => shared.every((other) => reach(id).has(other)))
+	}
+
+	interface Listed {
+		readonly steps: ReadonlyArray<FlowStep>
+		readonly end: string | null
+	}
+
+	const readList = (start: string | null, stop: ReadonlySet<string>): Listed | null => {
+		const out: Array<FlowStep> = []
+		let at = start
+		while (at !== null && !stop.has(at)) {
+			const step = steps[at]
+			if (step === undefined) {
+				return refuse(`A step goes on to "${at}", which isn't there, so it is written as text.`)
+			}
+			if (used.has(at)) {
+				return refuse(
+					"Two of its paths share a step without coming together after it, so it is written as text.",
+				)
+			}
+			used.add(at)
+			const read = readStep(at, step, stop)
+			if (read === null) {
+				return null
+			}
+			out.push(read.step)
+			at = read.next
+		}
+		return { steps: out, end: at }
+	}
+
+	const readBranch = (
+		label: string,
+		start: string | null,
+		stop: ReadonlySet<string>,
+	): FlowBranch | null => {
+		const list = readList(start, stop)
+		return list === null ? null : { label, steps: list.steps, rejoins: list.end !== null }
+	}
+
+	/** The branches of a step that goes on to different places, and where they come together. */
+	const readFork = (
+		labels: ReadonlyArray<string>,
+		exits: ReadonlyArray<string | null>,
+		outer: ReadonlySet<string>,
+	): { readonly branches: ReadonlyArray<FlowBranch>; readonly next: string | null } | null => {
+		const join = joinOf(exits)
+		if (join === undefined) {
+			return refuse(
+				"Some of its paths come together in more than one place, so it is written as text.",
+			)
+		}
+		const stop = join === null ? outer : new Set([join])
+		const branches: Array<FlowBranch> = []
+		for (const [at, label] of labels.entries()) {
+			const branch = readBranch(label, exits[at] ?? null, stop)
+			if (branch === null) {
+				return null
+			}
+			branches.push(branch)
+		}
+		return { branches, next: join }
+	}
+
+	const readStep = (
+		id: string,
+		step: Step,
+		outer: ReadonlySet<string>,
+	): { readonly step: FlowStep; readonly next: string | null } | null => {
+		const only = (payload: Payload, next: string | null) => ({
+			step: { id, payload, branches: [] as ReadonlyArray<FlowBranch> },
+			next,
+		})
+		/** a step that can fail: the failure path, which rejoins the step after this one */
+		const failing = (payload: Payload, next: string | null, failed: string | null | undefined) => {
+			if (failed === undefined) {
+				return only(payload, next)
+			}
+			const branch = readBranch(FAILED, failed, next === null ? outer : new Set([next]))
+			return branch === null ? null : { step: { id, payload, branches: [branch] }, next }
+		}
+		switch (step.kind) {
+			case "agent":
+				return only({ kind: "agent", prompt: step.prompt }, step.next)
+			case "transform":
+				return only({ kind: "transform", template: step.template }, step.next)
+			case "wait":
+				return only({ kind: "wait", seconds: step.seconds }, step.next)
+			case "sub":
+				return only({ kind: "sub", automation: step.automation }, step.next)
+			case "end":
+				return only(
+					step.result === undefined ? { kind: "end" } : { kind: "end", result: step.result },
+					null,
+				)
+			case "tool":
+				return failing(
+					{ kind: "tool", connection: step.connection, tool: step.tool, input: step.input },
+					step.next,
+					step.failed,
+				)
+			case "web":
+				return failing(
+					step.body === undefined
+						? { kind: "web", method: step.method, url: step.url }
+						: { kind: "web", method: step.method, url: step.url, body: step.body },
+					step.next,
+					step.failed,
+				)
+			case "code":
+				return failing(
+					{ kind: "code", script: step.script, tools: step.tools },
+					step.next,
+					step.failed,
+				)
+			case "if": {
+				const fork = readFork(
+					[...step.rules.map((rule) => rule.when), OTHERWISE],
+					[...step.rules.map((rule) => rule.next), step.otherwise],
+					outer,
+				)
+				return fork === null
+					? null
+					: { step: { id, payload: { kind: "if" }, branches: fork.branches }, next: fork.next }
+			}
+			case "decide": {
+				const fork = readFork(Object.keys(step.paths), Object.values(step.paths), outer)
+				return fork === null
+					? null
+					: {
+							step: {
+								id,
+								payload: { kind: "decide", question: step.question },
+								branches: fork.branches,
+							},
+							next: fork.next,
+						}
+			}
+			case "approve": {
+				const fork = readFork(["Yes", "No"], [step.yes, step.no], outer)
+				return fork === null
+					? null
+					: {
+							step: {
+								id,
+								payload: { kind: "approve", message: step.message },
+								branches: fork.branches,
+							},
+							next: fork.next,
+						}
+			}
+			case "loop": {
+				const body = readBranch(FOR_EACH, step.each, new Set())
+				return body === null
+					? null
+					: {
+							step: {
+								id,
+								payload: { kind: "loop", items: step.items, max: step.max },
+								branches: [{ ...body, rejoins: false }],
+							},
+							next: step.next,
+						}
+			}
+			default:
+				return refuse(
+					"It runs steps at once, or has a kind of step the builder doesn't show, so it is written as text.",
+				)
+		}
+	}
+
+	const list = readList(definition.start, new Set())
+	if (list === null) {
+		return {
+			why:
+				refusal.why ?? "Its steps aren't in a shape the builder shows, so it is written as text.",
+		}
+	}
+	if (used.size !== Object.keys(steps).length) {
+		return { why: "Some of its steps aren't reached from its start, so it is written as text." }
+	}
+	return { flow: list.steps }
+}
+
+/** Every step of a tree, branches included, in the order they read. */
+export const stepsOfFlow = (flow: ReadonlyArray<FlowStep>): ReadonlyArray<FlowStep> =>
+	flow.flatMap((step) => [step, ...step.branches.flatMap((branch) => stepsOfFlow(branch.steps))])
+
+/**
+ * The steps a tree says, wired to one another by name, and the one that starts it; or the first
+ * thing in it a definition can't take. A branch that rejoins goes on to the step after its
+ * parent; one that doesn't ends the run.
+ */
+export const stepsOf = (
+	flow: ReadonlyArray<FlowStep>,
+): { readonly start: string; readonly steps: Record<string, Step> } | Unwritten => {
+	const first = flow[0]
+	if (first === undefined) {
+		return { step: null, why: "Add a step: an automation does at least one thing." }
+	}
+	const out: Record<string, Step> = {}
+	const found: { problem: Unwritten | null } = { problem: null }
+	const refuse = (step: string, why: string) => {
+		found.problem ??= { step, why }
+	}
+
+	const writeList = (list: ReadonlyArray<FlowStep>, after: string | null): void => {
+		for (const [at, each] of list.entries()) {
+			const cont = list[at + 1]?.id ?? after
+			if (out[each.id] !== undefined) {
+				refuse(each.id, "Two steps have the same name.")
+				continue
+			}
+			for (const branch of each.branches) {
+				writeList(branch.steps, branch.rejoins ? cont : null)
+			}
+			const [one, two] = each.branches
+			const payload = each.payload
+			switch (payload.kind) {
+				case "agent":
+				case "transform":
+				case "wait":
+				case "sub":
+					out[each.id] = { ...payload, next: cont }
+					break
+				case "end":
+					out[each.id] = payload
+					break
+				case "tool":
+				case "web":
+				case "code": {
+					const failed = each.branches.length === 0 ? {} : { failed: entryOf(one, cont) }
+					out[each.id] = { ...payload, next: cont, ...failed }
+					break
+				}
+				case "if":
+					if (each.branches.length < 1) {
+						refuse(each.id, "An if has at least its otherwise path.")
+						break
+					}
+					out[each.id] = {
+						kind: "if",
+						rules: each.branches.slice(0, -1).map((branch) => ({
+							when: branch.label,
+							next: entryOf(branch, cont),
+						})),
+						otherwise: entryOf(each.branches[each.branches.length - 1], cont),
+					}
+					break
+				case "decide": {
+					const labels = each.branches.map((branch) => branch.label)
+					if (new Set(labels).size !== labels.length) {
+						refuse(each.id, "Two answers read the same.")
+						break
+					}
+					out[each.id] = {
+						kind: "decide",
+						question: payload.question,
+						paths: Object.fromEntries(
+							each.branches.map((branch) => [branch.label, entryOf(branch, cont)]),
+						),
+					}
+					break
+				}
+				case "approve":
+					out[each.id] = {
+						kind: "approve",
+						message: payload.message,
+						yes: entryOf(one, cont),
+						no: entryOf(two, cont),
+					}
+					break
+				case "loop": {
+					const body = entryOf(one, null)
+					if (body === null) {
+						refuse(each.id, "A loop needs a step to do for each item.")
+						break
+					}
+					out[each.id] = {
+						kind: "loop",
+						items: payload.items,
+						max: payload.max,
+						each: body,
+						next: cont,
+					}
+					break
+				}
+				default:
+					refuse(each.id, "The builder can't write this kind of step.")
+			}
+		}
+	}
+	writeList(flow, null)
+	return found.problem ?? { start: first.id, steps: out }
+}
