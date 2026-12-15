@@ -470,7 +470,7 @@ describe("the issue list's status groups", () => {
 			for (const seen of [before, after]) {
 				assert.deepStrictEqual(
 					seen.map((text) => /^(Backlog|In Progress|In Review|Done)/u.exec(text)?.[1]),
-					["Backlog", "In Progress", "In Review", "Done"],
+					["In Progress", "In Review", "Backlog", "Done"],
 				)
 			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

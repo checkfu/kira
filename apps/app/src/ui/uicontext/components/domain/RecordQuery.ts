@@ -617,7 +617,13 @@ export const groupItems = (
 	const empty = property.empty ?? `No ${property.label.toLowerCase()}`
 	const groups: Array<Group> = []
 	const seen = new Set<string>()
-	for (const option of property.options ?? []) {
+	const choices = property.options ?? []
+	const named = property.groupOrder ?? []
+	const ordered = [
+		...named.flatMap((value) => choices.filter((option) => option.value === value)),
+		...choices.filter((option) => !named.includes(option.value)),
+	]
+	for (const option of ordered) {
 		seen.add(option.value)
 		const bucket = buckets.get(option.value)
 		if (bucket === undefined && options.all !== true) continue
