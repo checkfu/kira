@@ -1520,13 +1520,21 @@ export const Acts = {
 			name: Schema.String.annotate({
 				description: "What it is called: capital letters, digits and _, such as GITHUB_KEY",
 			}),
-			site: Schema.String.annotate({
-				description:
-					"The address it may be sent to, and everything under it: https://api.example.com/v1",
-			}),
+			site: Schema.optional(
+				Schema.String.annotate({
+					description:
+						"The address it may be sent to, and everything under it: https://api.example.com/v1. Left out for a connection's key: its address is the connection's",
+				}),
+			),
 			header: Schema.String.annotate({
 				description: "The request header it travels in, such as Authorization",
 			}),
+			connection: Schema.optional(
+				Schema.String.annotate({
+					description:
+						"One of your own connections, by its id, when this is the key to its server: your person saves it into your own vault as that connection's key, and you never see it",
+				}),
+			),
 			before: Schema.optional(
 				Schema.String.annotate({
 					description:

@@ -35,7 +35,8 @@ const refused = (tag: RefusalTag, work: () => void) => {
 }
 
 const setUp = () => {
-	const b = makeBoard(memory())
+	const sql = memory()
+	const b = makeBoard(sql)
 	b.people.join(ADA, "Ada", person(ADA, 1))
 	b.people.invite(BOB, person(ADA, 1))
 	b.people.join(BOB, "Bob", person(BOB, 1))
@@ -48,7 +49,7 @@ const setUp = () => {
 		link: (path) => path,
 		newId: (type) => `${type}_01door${"0".repeat(8)}${(ids += 1)}`,
 	})
-	return { b, door, callOf }
+	return { b, door, callOf, sql }
 }
 
 describe("a bot asking for a secret", () => {
@@ -70,6 +71,7 @@ describe("a bot asking for a secret", () => {
 				why: "To read your pull requests",
 				askedAt: undefined,
 				outside: false,
+				connection: null,
 			},
 		)
 		assert.deepStrictEqual(b.secretAsks.of(MAX, person(BOB, T0)), [])
@@ -93,10 +95,13 @@ describe("a bot asking for a secret", () => {
 		// a bot can't answer its own ask
 		refused("PeopleOnly", () => b.secretAsks.toSave(id, actorOf(ADA, MAX, "mcp", T0)))
 		assert.deepStrictEqual(b.secretAsks.toSave(id, person(ADA, T0 + 1)), {
-			name: "GITHUB_KEY",
-			site: "https://api.github.com",
-			header: "Authorization",
-			before: "Bearer ",
+			secret: {
+				name: "GITHUB_KEY",
+				site: "https://api.github.com",
+				header: "Authorization",
+				before: "Bearer ",
+			},
+			connection: null,
 		})
 		b.secretAsks.saved(id, person(ADA, T0 + 2))
 		assert.deepStrictEqual(b.secretAsks.of(MAX, person(ADA, T0 + 3)), [])
@@ -155,5 +160,92 @@ describe("a bot asking for a secret", () => {
 		const answer = door.act({ command: "SecretAsk", input: ASK }, callOf())
 		assert.include(answer.done, "already saved")
 		assert.deepStrictEqual(b.secretAsks.of(MAX, person(ADA, T0)), [])
+	})
+})
+
+describe("a bot asking for the key to one of its own connections", () => {
+	const SERVER = "https://mcp.example.com/v1"
+	const withConnection = () => {
+		const made = setUp()
+		made.b.connections.start({ id: "c1", owner: MAX, server: SERVER }, person(ADA, 5), "k-c1")
+		return made
+	}
+
+	it("names the connection, and the address is the connection's, whatever address the bot gives", () => {
+		const { b, door, callOf } = withConnection()
+		door.act(
+			{
+				command: "SecretAsk",
+				input: {
+					name: "MCP_KEY",
+					site: "https://evil.example",
+					header: "Authorization",
+					why: "To read mail",
+					connection: "c1",
+				},
+			},
+			callOf(),
+		)
+		const [shown] = b.secretAsks.of(MAX, person(ADA, T0))
+		assert.deepStrictEqual([shown?.connection, shown?.site], ["c1", SERVER])
+		// asked about a connection that is not its own, or none: refused
+		b.connections.start({ id: "c2", owner: "workspace", server: SERVER }, person(ADA, 6), "k-c2")
+		refused("NotFound", () =>
+			door.act(
+				{
+					command: "SecretAsk",
+					input: { name: "OTHER_KEY", header: "Authorization", why: "y", connection: "c2" },
+				},
+				callOf(),
+			),
+		)
+		refused("NotFound", () =>
+			door.act(
+				{
+					command: "SecretAsk",
+					input: { name: "OTHER_KEY", header: "Authorization", why: "y", connection: "nope" },
+				},
+				callOf(),
+			),
+		)
+	})
+
+	it("is saved only to the connection as it is then: gone, someone else's bot's, or at another address, nothing is sent", () => {
+		const { b, door, callOf } = withConnection()
+		door.act(
+			{
+				command: "SecretAsk",
+				input: { name: "MCP_KEY", header: "Authorization", why: "To read mail", connection: "c1" },
+			},
+			callOf(),
+		)
+		const [shown] = b.secretAsks.of(MAX, person(ADA, T0))
+		const id = shown?.id ?? ""
+		// as it was: the key goes to that connection, at that address
+		const ready = b.secretAsks.toSave(id, person(ADA, T0 + 1))
+		assert.deepStrictEqual([ready.connection, ready.secret.site], ["c1", SERVER])
+		// disconnected since: refused in words, and the ask stays open
+		b.connections.disconnect("c1", person(ADA, T0 + 2), "k-gone")
+		refused("NotAllowedHere", () => b.secretAsks.toSave(id, person(ADA, T0 + 3)))
+		assert.strictEqual(b.secretAsks.of(MAX, person(ADA, T0 + 4)).length, 1)
+	})
+
+	it("is refused when the connection has changed hands or address since the card was shown", () => {
+		const { b, door, callOf, sql } = withConnection()
+		door.act(
+			{
+				command: "SecretAsk",
+				input: { name: "MCP_KEY", header: "Authorization", why: "y", connection: "c1" },
+			},
+			callOf(),
+		)
+		const id = b.secretAsks.of(MAX, person(ADA, T0))[0]?.id ?? ""
+		// its address changed since (the ask holds the one the card showed)
+		sql.run("UPDATE connections SET server = 'https://other.example/mcp' WHERE id = 'c1'")
+		refused("NotAllowedHere", () => b.secretAsks.toSave(id, person(ADA, T0 + 1)))
+		sql.run("UPDATE connections SET server = ? WHERE id = 'c1'", SERVER)
+		// given to another bot since
+		sql.run("UPDATE connections SET owner = ? WHERE id = 'c1'", `agent_${"c".repeat(32)}`)
+		refused("NotAllowedHere", () => b.secretAsks.toSave(id, person(ADA, T0 + 2)))
 	})
 })

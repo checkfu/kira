@@ -12,6 +12,7 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { answeringFault } from "./Recover.ts"
 
 /**
@@ -27,7 +28,10 @@ import { answeringFault } from "./Recover.ts"
  * what it was sent.
  */
 
-type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "makeSecret" | "replaceSecret">
+type Checkfu = Pick<
+	Effect.Success<ReturnType<typeof makeCheckfu>>,
+	"makeSecret" | "replaceSecret" | "credentials" | "addKey" | "removeKey"
+>
 
 export const SECRETS_PATH = "/api/automations/secrets"
 
@@ -110,7 +114,17 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 			const actor = yield* actorOf
 			const value = Redacted.make((yield* bodyOf(Replaced)).value)
 			const service = yield* host
-			const asked = yield* askBoard(() => board.secretAsks.toSave(id, actor))
+			const { secret: asked, connection } = yield* askBoard(() =>
+				board.secretAsks.toSave(id, actor),
+			)
+			// a key for one of the bot's own connections goes into the bot's vault as that connection's,
+			// the connection as it is now: nothing is sent if it is not the one the card showed
+			if (connection !== null) {
+				const keeper = makeConnectionKeyRoutes(board, checkfu)
+				yield* keeper.keepFor(actor, connection, Redacted.value(value), asked.header, asked.before)
+				yield* askBoard(() => board.secretAsks.saved(id, actor))
+				return shown({ saved: true })
+			}
 			const secret = yield* askBoard(() => board.secrets.mayAdd(asked, actor))
 			const held = yield* Effect.mapError(service.makeSecret(secret, value), unkept)
 			const kept = yield* askBoard(() => board.secrets.added(secret, held, actor))

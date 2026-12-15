@@ -368,7 +368,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			),
 	)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
-	const secretAsks = makeSecretAsks(sql, hosted)
+	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))
 	const automations = makeAutomations(
 		sql,
 		records,

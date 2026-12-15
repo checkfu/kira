@@ -1739,11 +1739,12 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						id: call.newId("ask"),
 						secret: {
 							name: given.name,
-							site: given.site,
+							site: given.site ?? "",
 							header: given.header,
 							before: given.before ?? "",
 						},
 						why: given.why,
+						...(given.connection === undefined ? {} : { connection: given.connection }),
 					},
 					call.actor.by,
 					call.actor,
