@@ -68,6 +68,14 @@ export const SessionBase = Schema.Union([
 ])
 export type SessionBase = typeof SessionBase.Type
 
+/**
+ * Whose code a session starts from: its own team's, or someone else's. Only a pull request from a
+ * fork is someone else's; a pull request whose host did not say is taken for one (see StartFrom). The
+ * one thing that decides what a session may be given of the project: its secrets and its access.
+ */
+export const trustOf = (base: SessionBase | null): "own" | "foreign" =>
+	base !== null && base.kind === "pull" && base.fork ? "foreign" : "own"
+
 /** A start in words, as a chip or a line says it. */
 export const baseWords = (base: SessionBase): string =>
 	base.kind === "branch"

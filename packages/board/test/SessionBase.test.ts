@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { baseWords, isRefName, SessionBase } from "../src/SessionBase.ts"
+import { baseWords, isRefName, SessionBase, trustOf } from "../src/SessionBase.ts"
 
 // Where a session starts from: a branch the person names, or a pull request. A branch name reaches
 // git on a machine as an argument, so what it may be is checked here and again there: no shell
@@ -121,5 +121,14 @@ describe("where a session starts from", () => {
 			baseWords({ kind: "pull", number: 7, branch: "fix/login", fork: true }),
 			"pull request #7 (fix/login, from a fork)",
 		)
+	})
+})
+
+describe("whose code a session starts from", () => {
+	it("is foreign only for a pull request from a fork, and anything not said to be one is own", () => {
+		assert.strictEqual(trustOf(null), "own")
+		assert.strictEqual(trustOf({ kind: "branch", name: "main" }), "own")
+		assert.strictEqual(trustOf({ kind: "pull", number: 7, branch: "fix", fork: false }), "own")
+		assert.strictEqual(trustOf({ kind: "pull", number: 7, branch: "fix", fork: true }), "foreign")
 	})
 })

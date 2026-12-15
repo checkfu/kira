@@ -1348,6 +1348,10 @@ export const makeCheckfu = (
 			readonly repo?: string | undefined
 			/** the project it belongs to: access its form made for another project is not used */
 			readonly project?: string | undefined
+			/** The branch of the repository it begins on; the repository's default when left out. */
+			readonly branch?: string | undefined
+			/** Someone else's code (a fork's): none of its repository's access is given, whoever saved it. */
+			readonly bare?: true | undefined
 			/** The host's environment it runs in; none for Kira's own. */
 			readonly environment?: string | undefined
 			/** The host's vaults whose secrets it gets. */
@@ -1363,7 +1367,9 @@ export const makeCheckfu = (
 				const agent = yield* agentFor(options.model, options.asks)
 				const environment_id = options.environment ?? (yield* environmentId)
 				const access =
-					options.repo === undefined ? undefined : yield* accessTo(options.repo, options.project)
+					options.repo === undefined || options.bare === true
+						? undefined
+						: yield* accessTo(options.repo, options.project)
 				const vaultIds = [
 					...new Set([...(options.vaults ?? []), ...(access === undefined ? [] : [access.vault])]),
 				]
@@ -1389,7 +1395,15 @@ export const makeCheckfu = (
 										resources: [
 											...(options.repo === undefined
 												? []
-												: [{ type: "github_repository", url: options.repo }]),
+												: [
+														{
+															type: "github_repository",
+															url: options.repo,
+															...(options.branch === undefined
+																? {}
+																: { checkout: { type: "branch", name: options.branch } }),
+														},
+													]),
 											...(options.files ?? []).map(({ file, path }) => ({
 												type: "file",
 												file_id: file,

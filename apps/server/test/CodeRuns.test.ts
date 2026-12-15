@@ -48,6 +48,8 @@ const checkfuAnswering = (
 		readonly environment?: string | undefined
 		readonly project?: string | undefined
 		readonly vaults?: ReadonlyArray<string> | undefined
+		readonly branch?: string | undefined
+		readonly bare?: true | undefined
 	}
 	const asked: Array<Asked> = []
 	/** The runs Kira asked the host to end. */
@@ -384,6 +386,68 @@ describe("starting a run", () => {
 				// a project with neither asks the host for neither, and says nothing of `gh`
 				board.projects.edit("p", "vaults", "vault_gh vault_npm", null, ada, "k7")
 				assert.notInclude(briefOf(board, "p", "s1"), "gh")
+			}),
+	)
+
+	it.effect(
+		"starts on the branch asked for, its project's base branch, or a pull request's own; one from a fork gets nothing of the project",
+		() =>
+			Effect.gen(function* () {
+				const { board } = started()
+				board.projects.edit("p", "repo", null, "https://github.com/acme/api", ada, "k4")
+				board.projects.edit("p", "vaults", null, "vault_gh", ada, "k5")
+				board.projects.edit("p", "base_branch", null, "develop", ada, "k6")
+				const seen = (number: number, fork: boolean) =>
+					board.pullRequests.seen(
+						{
+							repo: "acme/api",
+							number,
+							title: "Fix it",
+							url: `https://github.com/acme/api/pull/${number}`,
+							state: "open",
+							body: "",
+							branch: `fix/${number}`,
+							fork,
+						},
+						5,
+					)
+				seen(7, false)
+				seen(8, true)
+				const run = (
+					id: string,
+					base?: { kind: "branch"; name: string } | { kind: "pull"; number: number },
+				) =>
+					Effect.gen(function* () {
+						const session = board.code.host(
+							{ id, title: "Go", prompt: "Build it", project: "p", model: "m", base },
+							ada,
+							`h-${id}`,
+						)
+						const host = checkfuAnswering([`cf_${id}`], { environments: [], vaults: ["vault_gh"] })
+						yield* startRun(board, host.checkfu, session, ada)
+						return host.asked[0]
+					})
+				const plain = yield* run("a1")
+				assert.strictEqual(plain?.branch, "develop")
+				assert.deepStrictEqual(plain?.vaults, ["vault_gh"])
+				assert.isUndefined(plain?.bare)
+				const named = yield* run("a2", { kind: "branch", name: "release/2" })
+				assert.strictEqual(named?.branch, "release/2")
+				assert.include(named?.text ?? "", "release/2")
+				// a pull request of the team's own: its branch, with the project's access
+				const own = yield* run("a3", { kind: "pull", number: 7 })
+				assert.strictEqual(own?.branch, "fix/7")
+				assert.deepStrictEqual(own?.vaults, ["vault_gh"])
+				assert.include(own?.text ?? "", "pull request #7")
+				// one from a fork: someone else's code. No secrets of the project, no project's access, no
+				// branch of the fork's naming, and it is told whose code it is
+				const foreign = yield* run("a4", { kind: "pull", number: 8 })
+				assert.isUndefined(foreign?.vaults)
+				assert.isUndefined(foreign?.project)
+				assert.isUndefined(foreign?.branch)
+				assert.strictEqual(foreign?.bare, true)
+				assert.include(foreign?.text ?? "", "someone else's code")
+				assert.include(foreign?.text ?? "", "refs/pull/8/head")
 			}),
 	)
 
