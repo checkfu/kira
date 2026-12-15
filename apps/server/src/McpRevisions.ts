@@ -3,6 +3,7 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as ServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
 // The door speaks MCP 2026-07-28, which needs no session: each request carries who is asking.
@@ -71,6 +72,11 @@ const headerName = (name: unknown) =>
  * from 2026 and so is never answered here, nor completions, for the prompts and resources the
  * door has none of.
  */
+/** The server's own words about itself, as a result's `_meta` carries them. */
+const decodeMeta = Schema.decodeUnknownOption(
+	Schema.Struct({ "io.modelcontextprotocol/serverInfo": Schema.Json }),
+)
+
 const servedBefore = (capabilities: Schema.Json | undefined): Schema.Json => {
 	if (!isJsonObject(capabilities)) {
 		return { tools: { listChanged: false } }
@@ -179,10 +185,10 @@ export const withOlderRevisions = <E, R>(
 				return refused(id, NOT_ANSWERED, "Kira couldn't say what it serves just now. Try again.")
 			}
 			const meta = result["_meta"]
-			const serverInfo =
-				typeof meta === "object" && meta !== null && "io.modelcontextprotocol/serverInfo" in meta
-					? meta["io.modelcontextprotocol/serverInfo"]
-					: { name: "kira", version: "0.1.0" }
+			const serverInfo = Option.match(decodeMeta(meta), {
+				onNone: () => ({ name: "kira", version: "0.1.0" }),
+				onSome: (found) => found["io.modelcontextprotocol/serverInfo"],
+			})
 			return answer({
 				jsonrpc: "2.0",
 				id,
