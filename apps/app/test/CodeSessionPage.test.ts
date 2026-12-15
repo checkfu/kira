@@ -356,7 +356,13 @@ describe("A hosted session's page", () => {
 				// before its turns are read, the server's word is that it rests, and for how long
 				stateWord(idle, false, false, true, true),
 			],
-			["asleep", "asleep", "working", "ready for you", "asleep"],
+			[
+				"ready for you, asleep",
+				"idle, asleep",
+				"working",
+				"ready for you",
+				"ready for you, asleep",
+			],
 		)
 	})
 

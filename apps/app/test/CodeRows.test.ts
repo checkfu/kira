@@ -46,8 +46,8 @@ const MARKS: Readonly<Record<Standing, readonly [WorkspaceStatus, StatusTone, st
 	runs: ["idle", "plain", "Running"],
 	ready_for_you: ["rested", "news", "Ready for you"],
 	at_rest: ["idle", "plain", "Idle"],
-	asleep: ["rested", "news", "Asleep"],
-	asleep_theirs: ["idle", "plain", "Asleep"],
+	asleep: ["rested", "news", "Ready for you, asleep"],
+	asleep_theirs: ["idle", "plain", "Idle, asleep"],
 	terminal_open: ["idle", "plain", "Terminal open"],
 	finished: ["done", "plain", "Finished"],
 	failed: ["failed", "bad", "Failed"],
@@ -205,7 +205,7 @@ describe("how a session reads", () => {
 		// it waits on its reader as an idle one does, and says so in the same mark
 		assert.isTrue(waitsOnReader("asleep"))
 		assert.isFalse(waitsOnReader("asleep_theirs"))
-		assert.strictEqual(wordsOf("asleep"), "asleep")
+		assert.strictEqual(wordsOf("asleep"), "ready for you, asleep")
 		// an open pull request still says how that stands, as it does of a session at rest
 		assert.strictEqual(
 			standingOf(idle(0), false, { checks: { state: "passing" } }, now),
