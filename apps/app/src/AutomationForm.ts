@@ -36,6 +36,8 @@ import {
 } from "./AutomationDateForm.ts"
 import { actProblem, actOf } from "@kira/board/AutomationActs"
 import { RuleTest } from "@kira/board/RuleTests"
+import { catalogAction } from "@kira/board/ActCatalog"
+import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
 import {
 	allSteps,
 	branchesHeld,
@@ -922,6 +924,15 @@ export const FormEdit = Schema.Union([
 		at: Schema.optional(Schema.Int),
 		/** the list it goes in: one of a step's branches; left out, the path */
 		within: Schema.optional(Within),
+		/** for a step that does something in Kira: the command it runs */
+		command: Schema.optional(Schema.String),
+	}),
+	/** one field of what a step does in Kira, as a person typed it; typed nothing, it is left out */
+	Schema.TaggedStruct("SetActField", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		name: Schema.String,
+		value: Schema.String,
 	}),
 	/** a step's name, as a person writes it; what later steps take from it follows */
 	Schema.TaggedStruct("RenameStep", {
@@ -1000,6 +1011,13 @@ const replaced = <A>(list: ReadonlyArray<A>, index: number, change: (each: A) =>
 
 const setStep = (step: FormStep, field: (typeof STEP_FIELDS)[number], value: string): FormStep => {
 	switch (field) {
+		// another command keeps the fields it shares with the one before
+		case "command":
+			return {
+				...step,
+				command: value,
+				input: inputForCommand(step.input, value),
+			}
 		case "kind": {
 			const kind = oneOf(FORM_KINDS, value)
 			return kind === undefined ? step : { ...step, kind }
@@ -1212,7 +1230,17 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 			const list = stepsIn(form, edit.within)
 			// a step added after an end goes before it: an end ends the run
 			const last = list.at(-1)
-			const step = blankStep(freshId(allSteps(form), edit.kind), edit.kind)
+			const made = blankStep(freshId(allSteps(form), edit.kind), edit.kind)
+			// an action in Kira is named for what it does: "create_issue"
+			const action = edit.command === undefined ? undefined : catalogAction(edit.command)
+			const step =
+				edit.kind === "act" && action !== undefined
+					? {
+							...made,
+							id: idFrom(action.name, allSteps(form), "act"),
+							command: action.command,
+						}
+					: made
 			const at =
 				edit.at !== undefined
 					? Math.max(0, Math.min(edit.at, list.length))
@@ -1267,6 +1295,17 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 				),
 			)
 		}
+		case "SetActField":
+			return withSteps(
+				form,
+				edit.within,
+				replaced(stepsIn(form, edit.within), edit.index, (step) => {
+					const field = actFieldsOf(step.command ?? "").find((each) => each.name === edit.name)
+					const input =
+						field === undefined ? undefined : withFieldText(step.input, field, edit.value)
+					return input === undefined ? step : { ...step, input }
+				}),
+			)
 		case "AppendToStep":
 			return withSteps(
 				form,

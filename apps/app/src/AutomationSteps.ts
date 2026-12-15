@@ -1,4 +1,5 @@
 import type { Definition, Step } from "@kira/board/Automations"
+import { actWords } from "@kira/board/ActCatalog"
 import { comparisonsOf } from "@kira/board/RuleTests"
 import { nameWords, unnamed } from "./AutomationForm.ts"
 import { listed } from "./ScheduleWords.ts"
@@ -384,7 +385,7 @@ export const stepSentence = (definition: Definition, step: Step): string => {
 		case "tool":
 			return `Calls ${step.tool ?? "a tool picked when it runs"} in ${step.connection ?? "an app picked when it runs"}${using(definition, step)}`
 		case "act":
-			return `Does ${step.command} in Kira${using(definition, step)}${retrying(step)}`
+			return `${actWords(step.command, step.input)}${using(definition, step)}${retrying(step)}`
 		case "web":
 			return `Sends a ${step.method} request to ${hostOf(step.url) ?? "an address filled in when it runs"}${using(definition, step)}${retrying(step)}`
 		case "code":

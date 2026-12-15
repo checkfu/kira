@@ -23,7 +23,11 @@ import {
 	usersOf,
 } from "./AutomationForm.ts"
 import type { NamedStep } from "./AutomationSteps.ts"
+import { actionsOf, actWords, CATALOG, CATALOG_APPS, catalogAction } from "@kira/board/ActCatalog"
+import { actFieldsOf, fieldText, inputOf } from "./AutomationActForm.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
+import { APP_ICONS } from "./AutomationCatalog.ts"
+import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
 import { locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
 import { chatPicked } from "./AutomationChatPick.ts"
 import type { ChatPick } from "./AutomationChatPick.ts"
@@ -473,6 +477,74 @@ const drafted = (form: Form, id: string): NamedStep | undefined => {
 			}
 }
 
+/**
+ * What can be put at the end of a step's text from the run: what the step before gave, any step
+ * before it, and a field of what started the run. Nothing when there is none of them.
+ */
+const fillRow = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	step: FormStep,
+	at: number,
+	within: Within | undefined,
+	field: string,
+	put: (text: string) => M,
+): View.Content<M> | false => {
+	const before = stepsBefore(options_.form, at, within)
+	const started = startedFields(options_.form.trigger)
+	const name = nameWords(step.id)
+	const one = started.length === 1 ? started[0] : undefined
+	const just = before.length === 1 ? before[0] : undefined
+	return (
+		(before.length > 0 || started.length > 0) &&
+		h.div.attrs(sx(styles.row)).children(
+			just !== undefined &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.attrs({ "aria-label": `Put what the step before gave in ${name}'s ${field}` })
+					.on("click", put(just.text))
+					.children("+ What the step before gave"),
+			// any step before has run by now, so each is offered, not only the one just before
+			before.length > 1 &&
+				Menu(h, {
+					key: `before-${step.id}-${field}`,
+					props: {
+						label: "+ What a step before gave",
+						title: `Put what a step before gave in ${name}'s ${field}`,
+						emphasis: "ghost",
+						size: "sm",
+						entries: before.map((each) => ({
+							_tag: "Item" as const,
+							value: each.text,
+							label: each.words,
+						})),
+					},
+					onEmit: only({ RequestedPick: ({ value }) => put(value) }),
+				}),
+			one !== undefined &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.attrs({ "aria-label": `Put ${one.words.toLowerCase()} in ${name}'s ${field}` })
+					.on("click", put(one.text))
+					.children(`+ ${one.words}`),
+			started.length > 1 &&
+				Menu(h, {
+					key: `started-${step.id}-${field}`,
+					props: {
+						label: "+ What started it",
+						title: `Put a field of what started it in ${name}'s ${field}`,
+						emphasis: "ghost",
+						size: "sm",
+						entries: started.map((each) => ({
+							_tag: "Item" as const,
+							value: each.text,
+							label: each.words,
+						})),
+					},
+					onEmit: only({ RequestedPick: ({ value }) => put(value) }),
+				}),
+		)
+	)
+}
+
 /** A step's text, with what it can take from the run put at its end: what a step before gave, or a field of what started it. */
 const stepText = <M>(
 	h: Html.H<M>,
@@ -484,15 +556,10 @@ const stepText = <M>(
 	shape: "line" | "prose" | "code",
 	within?: Within,
 ): View.Content<M> => {
-	const before = stepsBefore(options_.form, at, within)
-	const started = startedFields(options_.form.trigger)
 	const set = (value: string) =>
 		options_.edit({ _tag: "SetStep", index: at, ...where(within), field, value })
 	const put = (text: string) =>
 		options_.edit({ _tag: "AppendToStep", index: at, ...where(within), field, text })
-	const name = nameWords(step.id)
-	const one = started.length === 1 ? started[0] : undefined
-	const just = before.length === 1 ? before[0] : undefined
 	const text = step[field] ?? ""
 	const id = `step-${step.id}-${field}`
 	// what it fills in when it runs, read in words under it: the field keeps the {{…}} as written
@@ -519,54 +586,118 @@ const stepText = <M>(
 			h.p
 				.attrs({ id: described, ...sx(styles.note) })
 				.children(`Uses ${listed([...new Set(reads)])}.`),
-		shape !== "code" &&
-			(before.length > 0 || started.length > 0) &&
-			h.div.attrs(sx(styles.row)).children(
-				just !== undefined &&
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-label": `Put what the step before gave in ${name}'s ${field}` })
-						.on("click", put(just.text))
-						.children("+ What the step before gave"),
-				// any step before has run by now, so each is offered, not only the one just before
-				before.length > 1 &&
-					Menu(h, {
-						key: `before-${step.id}-${field}`,
-						props: {
-							label: "+ What a step before gave",
-							title: `Put what a step before gave in ${name}'s ${field}`,
-							emphasis: "ghost",
-							size: "sm",
-							entries: before.map((each) => ({
-								_tag: "Item" as const,
-								value: each.text,
-								label: each.words,
-							})),
-						},
-						onEmit: only({ RequestedPick: ({ value }) => put(value) }),
-					}),
-				one !== undefined &&
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-label": `Put ${one.words.toLowerCase()} in ${name}'s ${field}` })
-						.on("click", put(one.text))
-						.children(`+ ${one.words}`),
-				started.length > 1 &&
-					Menu(h, {
-						key: `started-${step.id}-${field}`,
-						props: {
-							label: "+ What started it",
-							title: `Put a field of what started it in ${name}'s ${field}`,
-							emphasis: "ghost",
-							size: "sm",
-							entries: started.map((each) => ({
-								_tag: "Item" as const,
-								value: each.text,
-								label: each.words,
-							})),
-						},
-						onEmit: only({ RequestedPick: ({ value }) => put(value) }),
-					}),
-			),
+		shape !== "code" && fillRow(h, options_, step, at, within, field, put),
 	)
+}
+
+/** A field's name as words: "replyTo" is "Reply to". */
+const fieldWords = (name: string): string => {
+	const spaced = name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
+	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+/** What a step does in Kira, as a form: the action by app, then each field it takes, by its type. */
+const actFields = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	step: FormStep,
+	at: number,
+	within?: Within,
+): View.Children<M> => {
+	const command = step.command ?? ""
+	const fields = actFieldsOf(command)
+	const name = nameWords(step.id)
+	const set = (field: string, value: string) =>
+		options_.edit({ _tag: "SetActField", index: at, ...where(within), name: field, value })
+	const listed_ = CATALOG.some((each) => each.command === command)
+	return [
+		h.label.attrs(sx(kit.label)).children(
+			"What it does in Kira",
+			Select(h)
+				.on("change", ({ value }) =>
+					options_.edit({ _tag: "SetStep", index: at, ...where(within), field: "command", value }),
+				)
+				.children([
+					...(listed_
+						? []
+						: [
+								h.option
+									.key("held")
+									.attrs({ value: command, selected: "" })
+									.children(command || "Pick what it does"),
+							]),
+					...CATALOG_APPS.map((app) =>
+						h.optgroup
+							.key(app.key)
+							.attrs({ label: app.name })
+							.children(
+								options(
+									h,
+									actionsOf(app.key).map((each) => [each.command, each.name] as const),
+									command,
+								),
+							),
+					),
+				]),
+		),
+		...(fields.length === 0 ||
+		fieldText(step.input, fields[0] ?? { name: "", optional: true, kind: { _tag: "Text" } }) ===
+			undefined
+			? [stepText(h, options_, step, at, "input", "What it is given, as JSON", "code", within)]
+			: fields.map((field) => {
+					const held = fieldText(step.input, field) ?? ""
+					const id = `step-${step.id}-${field.name}`
+					const label = `${fieldWords(field.name)}${field.optional ? " (optional)" : ""}`
+					const kind = field.kind
+					return h.div
+						.key(`field-${field.name}`)
+						.attrs(sx(kit.label))
+						.children(
+							h.label.attrs({ for: id }).children(label),
+							kind._tag === "Choice" || kind._tag === "Yes"
+								? Select(h)
+										.attrs({ id })
+										.on("change", ({ value }) => set(field.name, value))
+										.children(
+											options(
+												h,
+												[
+													["", field.optional ? "Not set" : "Pick one"] as const,
+													...(kind._tag === "Yes"
+														? ([
+																["yes", "Yes"],
+																["no", "No"],
+															] as const)
+														: kind.options.map((each) => [each, fieldWords(each)] as const)),
+												],
+												held,
+											),
+										)
+								: kind._tag === "Long"
+									? Textarea(h, { style: styles.prose })
+											.attrs({ id })
+											.value(held)
+											.on("input", ({ value }) => set(field.name, value))
+									: Input(h)
+											.attrs({
+												id,
+												spellcheck: "false",
+												...(kind._tag === "Number" ? { inputmode: "numeric" } : {}),
+												...(kind._tag === "List" ? { placeholder: "Separated by commas" } : {}),
+											})
+											.value(held)
+											.on("input", ({ value }) => set(field.name, value)),
+							kind._tag === "Text" || kind._tag === "Long" || kind._tag === "List"
+								? fillRow(h, options_, step, at, within, field.name, (text) =>
+										set(
+											field.name,
+											`${held}${held === "" || held.endsWith(" ") ? "" : " "}${text}`,
+										),
+									)
+								: false,
+						)
+				})),
+	]
 }
 
 const stepFields = <M>(
@@ -665,16 +796,7 @@ const stepFields = <M>(
 				within,
 			)
 		case "act":
-			return [
-				h.label.attrs(sx(kit.label)).children(
-					"What it does in Kira",
-					Input(h)
-						.attrs({ spellcheck: "false" })
-						.value(step.command ?? "")
-						.on("input", ({ value }) => set("command", value)),
-				),
-				stepText(h, options_, step, at, "input", "What it is given, as JSON", "code", within),
-			]
+			return actFields(h, options_, step, at, within)
 		case "if":
 			return h.p
 				.attrs(sx(styles.note))
@@ -731,24 +853,28 @@ const link = <M>(
 					icon: "+",
 					size: "sm",
 					emphasis: "outline",
-					entries: ADDABLE.filter((kind) => kind !== "end" || last).map((kind) => ({
-						_tag: "Item" as const,
-						value: kind,
-						label: KIND_WORDS[kind],
-					})),
+					entries: stepEntries(last),
 				},
 				onEmit: only({
-					RequestedPick: ({ value }) =>
-						options_.edit({
+					RequestedPick: ({ value }) => {
+						const picked = stepPicked(value)
+						return options_.edit({
 							_tag: "AddStep",
-							kind: ADDABLE.find((kind) => kind === value) ?? "agent",
+							kind: picked?.kind ?? "agent",
+							...(picked?.command === undefined ? {} : { command: picked.command }),
 							...(last ? {} : { at }),
 							...where(within),
-						}),
+						})
+					},
 				}),
 			}),
 			!last && h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 		)
+
+/** An action in Kira, in a line of words: what it does and what it is about. */
+const actSummary = (step: FormStep): string => {
+	return actWords(step.command ?? "", inputOf(step.input))
+}
 
 /** What a step does, in a line: the first of what it is set to. */
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? ""
@@ -768,7 +894,7 @@ const stepSummary = (step: FormStep): string => {
 		case "end":
 			return firstLine(step.result)
 		case "act":
-			return step.command ?? ""
+			return actSummary(step)
 		case "if":
 			return ""
 		case "decide":
@@ -781,6 +907,15 @@ const stepSummary = (step: FormStep): string => {
 			return step.automation ?? ""
 	}
 }
+
+/** The mark of the app a step that does something in Kira belongs to. */
+const appIconOf = (step: FormStep) => {
+	const action = step.kind === "act" ? catalogAction(step.command ?? "") : undefined
+	return action === undefined ? undefined : APP_ICONS[action.app]
+}
+
+/** What a step that does something in Kira is called on its card: its action. */
+const actionOf = (step: FormStep) => catalogAction(step.command ?? "")?.name ?? KIND_WORDS.act
 
 /** A step in a list: its tile, what it is and does, and its name, which opens its settings. */
 const stepCard = <M>(
@@ -801,9 +936,9 @@ const stepCard = <M>(
 		})
 		.children(
 			FlowHead(h, {
-				icon: stepIcon(step.kind),
+				icon: appIconOf(step) ?? stepIcon(step.kind),
 				tint: stepTint(step.kind),
-				kind: [`Step ${number}`, KIND_WORDS[step.kind]],
+				kind: [`Step ${number}`, step.kind === "act" ? actionOf(step) : KIND_WORDS[step.kind]],
 				title: h.button
 					.ref(StepCard.at(step.id))
 					.attrs({
