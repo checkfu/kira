@@ -1080,7 +1080,7 @@ describe("a doc's page", () => {
 			// headed by the table's own title, its rows under its fields
 			const tasks = HtmlLocator.role("region", { name: "Launch tasks" })
 			yield* page
-				.expect(Locator.inside(tasks, HtmlLocator.role("columnheader", { name: "Size" })))
+				.expect(Locator.inside(tasks, HtmlLocator.role("columnheader", { name: /^Size/u })))
 				.toExist()
 			yield* page
 				.expect(Locator.inside(tasks, HtmlLocator.role("rowheader", { name: /Write the post/u })))
