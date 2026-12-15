@@ -98,7 +98,7 @@ import { docHead } from "../docHead.stylex.ts"
 import { DocCover, DocMark } from "./Look.ts"
 import { withIcon } from "./Icon.ts"
 import { formatBytes } from "../ui/uicontext/components/domain/Upload.ts"
-import { foldedIn, KeepFolds, ReadFolds, refolded } from "./Folds.ts"
+import { foldedIn, KeepFolds, onlyFolds, ReadFolds, refolded } from "./Folds.ts"
 import { DocBacklinks } from "../MentionedIn.ts"
 import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
@@ -955,12 +955,13 @@ export const DocBody = Html.component({
 			// (nor is the link that stands in for a picture this doc does not hold)
 			QueriedMention: ({ query }) => $.evolve({ mentionQuery: query }),
 			ChangedBlocks: ({ blocks }) => {
+				const next = ownPaths(
+					withoutCards(withoutLinks(blocks, $.model.blocks)),
+					$.model.blocks,
+					$.props.site,
+				)
 				const typed = $.evolve({
-					blocks: ownPaths(
-						withoutCards(withoutLinks(blocks, $.model.blocks)),
-						$.model.blocks,
-						$.props.site,
-					),
+					blocks: next,
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
 					wait: SAVE_AFTER,
 					stopped: false,
@@ -969,11 +970,14 @@ export const DocBody = Html.component({
 				const items = foldedIn(blocks, $.model.owners)
 				const before = $.model.folded
 				// nothing is kept until what was kept is read: it would be written over
-				return before === null || items.join(" ") === before.join(" ")
-					? typed
-					: typed
-							.evolve({ folded: items })
-							.run(KeepFolds.make({ id: $.props.id, items }).pipe(Command.asNoop))
+				if (before === null || items.join(" ") === before.join(" ")) {
+					return typed
+				}
+				// a fold is no edit of the doc: it is drawn and kept, with nothing to save
+				const shown = onlyFolds($.model.blocks, next) ? $.evolve({ blocks: next }) : typed
+				return shown
+					.evolve({ folded: items })
+					.run(KeepFolds.make({ id: $.props.id, items }).pipe(Command.asNoop))
 			},
 			ReadFolds: ({ items }) =>
 				$.evolve({
