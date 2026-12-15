@@ -42,14 +42,17 @@ export const mended = (held: Held, moved: Extract<RowsMoved, { readonly _tag: "M
 	const changed = new Map(moved.rows.map((row) => [row.id, row]))
 	const known = new Set(held.pages.flatMap((kept) => kept.page.rows.map((row) => row.id)))
 	// a row after the last page held isn't read yet: it comes with its own page
-	const fresh = Map.groupBy(
-		moved.rows.filter((row) => !known.has(row.id)),
-		(row) => held.pages.findIndex((kept) => reaches(kept.page, row)),
+	const pageOfNew = new Map(
+		moved.rows.flatMap((row) =>
+			known.has(row.id)
+				? []
+				: [[row.id, held.pages.findIndex((kept) => reaches(kept.page, row))] as const],
+		),
 	)
 	return {
 		mark: moved.mark,
 		pages: held.pages.map((kept, at) => {
-			const added = fresh.get(at) ?? []
+			const added = moved.rows.filter((row) => pageOfNew.get(row.id) === at)
 			const total = at === 0 && moved.total !== null ? moved.total : kept.page.total
 			const touched =
 				added.length > 0 || kept.page.rows.some((row) => changed.has(row.id) || gone.has(row.id))

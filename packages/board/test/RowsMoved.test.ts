@@ -54,7 +54,9 @@ describe("what moved in a table since it was read", () => {
 		board.tables.setCells("r1", { name: "Row 1" }, { name: "Edited" }, ada(50), "e1")
 		const edited = board.tables.rowsMoved("t1", since)
 		assert(edited._tag === "Moved")
-		assert.deepStrictEqual(edited.rows, [board.tables.row("r1")])
+		const r1 = board.tables.row("r1")
+		assert(r1 !== undefined)
+		assert.deepStrictEqual(edited.rows, [r1])
 		// as many rows as before: nothing is counted
 		assert.strictEqual(edited.total, null)
 
