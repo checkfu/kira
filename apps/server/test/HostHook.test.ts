@@ -38,7 +38,13 @@ const signedHeaders = (payload: string, id: string, at: number, secret = SECRET_
 	}
 }
 
-const setUp = (registered = true) => {
+const setUp = (
+	registered = true,
+	adopt?: (
+		run: string,
+		at: number,
+	) => Effect.Effect<"taken" | "ended" | "known" | "not ours" | "unread">,
+) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	const host = scriptedHost()
@@ -61,7 +67,7 @@ const setUp = (registered = true) => {
 	if (registered) {
 		board.hostHook.register("wh_1", SECRET, "https://kira.example/api/code/github", START)
 	}
-	const call = makeHostCall(board, host)
+	const call = makeHostCall(board, host, adopt)
 	const send = (payload: string, headers: Record<string, string>) =>
 		call.pipe(
 			Effect.provideService(
@@ -102,6 +108,28 @@ describe("a call from the agent service", () => {
 			// and the webhook is heard from now on
 			assert.strictEqual(board.hostHook.hearing(), "hearing")
 		}),
+	)
+
+	it.effect(
+		"hands a session Kira holds no row for to be taken up only when it says it started",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(START)
+				const asked: Array<string> = []
+				const { send } = setUp(true, (run) =>
+					Effect.sync(() => {
+						asked.push(run)
+						return "ended" as const
+					}),
+				)
+				const started = body("sess_outside", "session.status_run_started")
+				const answered = yield* send(started, signedHeaders(started, "d1", START))
+				assert.deepStrictEqual([answered.status, asked], [202, ["sess_outside"]])
+				// a session that only stopped is nobody to take up
+				const idled = body("sess_other", "session.status_idled")
+				yield* send(idled, signedHeaders(idled, "d2", START))
+				assert.deepStrictEqual(asked, ["sess_outside"])
+			}),
 	)
 
 	it.effect(

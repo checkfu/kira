@@ -55,11 +55,12 @@ export class ChatAppsOf extends Query.Service<ChatAppsOf>()("kira/ChatApps", {
 	)
 }
 
-const PATH = (bot: string) => `/api/bots/${encodeURIComponent(bot)}/chat-app`
+/** Where a link is kept: a bot's, or a project's (a base path the server gave the card). */
+const PATH = (where: string) => `${where}/chat-app`
 
-/** A member's link of the chat app to a bot, if they have one. */
+/** A member's link of the chat app to a bot or a project, if they have one. */
 export class ChatAppOf extends Query.Service<ChatAppOf>()("kira/ChatApp", {
-	args: { bot: Schema.String },
+	args: { where: Schema.String },
 	success: LinkState,
 	error: Schema.String,
 	staleTime: "1 minute",
@@ -68,8 +69,8 @@ export class ChatAppOf extends Query.Service<ChatAppOf>()("kira/ChatApp", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ bot }) =>
-					call(http, HttpClientRequest.get(PATH(bot)), LinkState),
+				({ where }) =>
+					call(http, HttpClientRequest.get(PATH(where)), LinkState),
 		),
 	)
 }
@@ -93,7 +94,7 @@ const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,25
 /** Links a member's private conversation to a bot. */
 export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatApp", {
 	args: {
-		bot: Schema.String,
+		where: Schema.String,
 		app: Schema.String,
 		application: Id,
 		team: Id,
@@ -102,16 +103,16 @@ export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatAp
 		signing: Schema.Redacted(SecretValue),
 	},
 	success: Settled,
-	invalidates: ({ bot }) => [ChatAppOf.entry({ bot })],
+	invalidates: ({ where }) => [ChatAppOf.entry({ where })],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ bot, token, signing, ...given }) =>
+				({ where, token, signing, ...given }) =>
 					sending(
 						http,
-						HttpClientRequest.post(PATH(bot)).pipe(
+						HttpClientRequest.post(PATH(where)).pipe(
 							HttpClientRequest.bodyJsonUnsafe({
 								...given,
 								token: Redacted.value(token),
@@ -125,16 +126,16 @@ export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatAp
 
 /** Takes a member's link away. */
 export class UnlinkChatApp extends Command.Service<UnlinkChatApp>()("kira/UnlinkChatApp", {
-	args: { bot: Schema.String },
+	args: { where: Schema.String },
 	success: Settled,
-	invalidates: ({ bot }) => [ChatAppOf.entry({ bot })],
+	invalidates: ({ where }) => [ChatAppOf.entry({ where })],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ bot }) =>
-					sending(http, HttpClientRequest.delete(PATH(bot))),
+				({ where }) =>
+					sending(http, HttpClientRequest.delete(PATH(where))),
 		),
 	)
 }
@@ -146,10 +147,21 @@ const styles = stylex.create({
 	form: { display: "flex", flexDirection: "column", gap: space.sm, maxInlineSize: "28rem" },
 })
 
-/** What the line says of a member's link: which conversation, when it last heard, or what linking does. */
-export const linkWords = (state: LinkState, name: string): string => {
+/**
+ * What the line says of a member's link: which conversation, when it last heard, or what linking does.
+ * A bot's chat reaches the bot; a project's starts a coding session in it.
+ */
+export const linkWords = (
+	state: LinkState,
+	name: string,
+	kind: "bot" | "project" = "bot",
+): string => {
+	const reaches =
+		kind === "bot"
+			? `what you write there reaches ${name} under your own sign-ins`
+			: `what you write there starts a coding session in ${name}, run under your own sign-ins`
 	if (state.link === null) {
-		return `Link your own private conversation in your team's chat app to ${name}: what you write there reaches ${name} under your own sign-ins, never a teammate's. The app itself is made once by someone on your team, which is their own step; a group conversation in it can't be linked.`
+		return `Link your own private conversation in your team's chat app: ${reaches}, never a teammate's. The app itself is made once by someone on your team, which is their own step. A group conversation in it can't be linked: the agent service doesn't say who wrote in one.`
 	}
 	const last = state.conversations
 		.map((each) => new Date(each.at))
@@ -157,7 +169,7 @@ export const linkWords = (state: LinkState, name: string): string => {
 		.sort((a, b) => b.getTime() - a.getTime())
 		.at(0)
 	return [
-		`Your private conversation ${state.link.space} is linked: what you write there reaches ${name} under your own sign-ins. The app's token and signing secret are never shown again.`,
+		`Your private conversation ${state.link.space} is linked: ${reaches}. The app's token and signing secret are never shown again.`,
 		last === undefined
 			? null
 			: `Last message from the app: ${last.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`,
@@ -184,13 +196,17 @@ const ChatAppMessage = UiSchema.TaggedEnum({
 /** A member's chat app for one bot: its line, a form to link, and Take it away. */
 export const ChatApp = Html.component({
 	name: "ChatApp",
-	props: Schema.Struct({ bot: Schema.String, name: Schema.String }),
+	props: Schema.Struct({
+		where: Schema.String,
+		name: Schema.String,
+		kind: Schema.Literals(["bot", "project"]),
+	}),
 	model: Schema.Struct({ open: Schema.Boolean, app: Schema.String, asked: Asked }),
 	message: ChatAppMessage,
 	// what is being typed is the form's alone, and a form that was open starts again closed
 	restore: false,
 	queries: {
-		state: { query: ChatAppOf, args: ({ props }) => ({ bot: props.bot }) },
+		state: { query: ChatAppOf, args: ({ props }) => ({ where: props.where }) },
 		apps: { query: ChatAppsOf, args: () => ({}) },
 	},
 }).make({
@@ -223,7 +239,7 @@ export const ChatApp = Html.component({
 				}
 				return $.evolve({ asked: BUSY }).run(
 					LinkChatApp.make({
-						bot: $.props.bot,
+						where: $.props.where,
 						app,
 						application,
 						team,
@@ -237,7 +253,7 @@ export const ChatApp = Html.component({
 				isBusy($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							UnlinkChatApp.make({ bot: $.props.bot }).pipe(
+							UnlinkChatApp.make({ where: $.props.where }).pipe(
 								Command.map(({ error }) => ChatAppMessage.Settled({ error })),
 							),
 						),
@@ -272,7 +288,9 @@ export const ChatApp = Html.component({
 					.on("input", ChatAppMessage.Typed()),
 			)
 		return h.div.attrs(sx(styles.box)).children(
-			h.p.attrs({ role: "status", ...sx(styles.note) }).children(linkWords(state, h.props.name)),
+			h.p
+				.attrs({ role: "status", ...sx(styles.note) })
+				.children(linkWords(state, h.props.name, h.props.kind)),
 			model.open
 				? h.form
 						.attrs({ "aria-label": `Link your chat with ${h.props.name}`, ...sx(styles.form) })

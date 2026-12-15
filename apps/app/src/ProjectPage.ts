@@ -100,6 +100,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { pickerEmpty, pickerIcon, PickerSearch, pickerTrigger } from "./PropertyPickers.ts"
 import { ProjectCloud } from "./ProjectCloud.ts"
+import { ProjectChatApp } from "./ProjectChatApp.ts"
 import { ProjectRepoAccess, ProjectSecrets } from "./ProjectSecrets.ts"
 import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 
@@ -1138,6 +1139,12 @@ const projectView = (
 				ProjectSecrets(h, {
 					key: `secrets:${project.id}`,
 					props: { id: project.id, archived: project.archived },
+				}),
+			// each member's own private conversation in the team's chat app, which starts a session of the project
+			host !== undefined &&
+				ProjectChatApp(h, {
+					key: `chat-app:${project.id}`,
+					props: { id: project.id, title: project.title, archived: project.archived },
 				}),
 		],
 	})
