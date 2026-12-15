@@ -982,23 +982,31 @@ const codeTools = [
 	askTool,
 ]
 /**
+ * What an agent does once its plan is approved: the turn that proposed it has the reading tools alone
+ * to its end. Said where the agent takes its rules from: its session's instructions and the tool's own words.
+ */
+export const AFTER_A_YES =
+	'When your person approves it, end your turn with one short line, such as "Starting.": their go-ahead follows as the next message, and your tools to change files and run commands come with it.'
+/**
  * The agent's plan, for a session started to plan first: it waits on its person's yes before it changes
  * anything, and the answer is the call's result.
  */
 const proposePlanTool = {
 	type: "custom",
 	name: PROPOSE_PLAN_TOOL,
-	description:
-		"Propose the plan for this work and wait: your person approves it, approves it with changes, or turns it down. You can only read and search until they approve; do not try to change anything. Write the plan in markdown, as the steps you mean to take and why.",
+	description: `Propose the plan for this work and wait: your person approves it, approves it with changes, or turns it down. You can only read and search until they approve; do not try to change anything. Write the plan in markdown, as the steps you mean to take and why. ${AFTER_A_YES}`,
 	input_schema: {
 		type: "object",
 		properties: { plan: { type: "string", description: "The plan, in markdown" } },
 		required: ["plan"],
 	},
 } as const
-/** What the plan's call answers once its person said yes: that turn has the reading tools alone, so it ends. */
-export const PLAN_APPROVED =
-	"Approved. Your tools to change files and run commands come with the next message: end this turn now, without calling a tool or saying anything."
+/**
+ * What the plan's call answers once its person said yes: the fact, and what comes next. It gives no
+ * order: an agent rightly doubts one that stands in a tool's result, so what to do is in AFTER_A_YES.
+ */
+export const planApprovedBy = (name: string): string =>
+	`Approved by ${name}. The go-ahead and your tools to change files and run commands come with the next message.`
 
 /**
  * What a session started to plan first may use, whatever its agent has: the four tools that read
@@ -3898,17 +3906,17 @@ export const makeCheckfu = (
 			/**
 			 * A yes to the agent's plan. Tools given back by `restoreTools` are the session's from its next
 			 * turn, and the turn that proposed the plan goes on with the reading tools alone. So the plan's
-			 * call is answered with an end to that turn, and nothing else goes with it: the host reads a
+			 * call is answered with who approved it, and nothing else goes with it: the host reads a
 			 * message sent now in this same turn. The go-ahead waits for the turn's end (CodeWaiting.ts).
 			 */
-			approvePlan: (session: string, ask: string) =>
+			approvePlan: (session: string, ask: string, by: string) =>
 				post(
 					session,
 					[
 						{
 							type: "user.custom_tool_result",
 							custom_tool_use_id: ask,
-							content: [{ type: "text", text: PLAN_APPROVED }],
+							content: [{ type: "text", text: planApprovedBy(by) }],
 						},
 					],
 					`kira-ask-${ask}`,

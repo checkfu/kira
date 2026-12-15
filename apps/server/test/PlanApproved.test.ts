@@ -5,7 +5,7 @@ import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { makeCheckfu, PLAN_APPROVED } from "../src/Checkfu.ts"
+import { makeCheckfu, planApprovedBy } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
 import { makeCodeStandings } from "../src/CodeStandings.ts"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
@@ -172,7 +172,9 @@ describe("a plan approved where a turn keeps the tools it began with", () => {
 			const { decide, rests, rings, turns, waits } = yield* setUp
 			assert.strictEqual(yield* decide({ decision: "approve" }), 204)
 			// the turn that proposed it is told to end, and reads nothing more
-			assert.deepStrictEqual(turns, [{ tools: "reading", heard: ["Build it", PLAN_APPROVED] }])
+			assert.deepStrictEqual(turns, [
+				{ tools: "reading", heard: ["Build it", planApprovedBy("Ada")] },
+			])
 			assert.deepStrictEqual(waits(), ["Go ahead with the plan."])
 			// pressed again: the call is answered, so nothing more waits or goes
 			assert.strictEqual(yield* decide({ decision: "approve" }), 409)

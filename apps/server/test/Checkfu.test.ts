@@ -25,7 +25,7 @@ import {
 	hostWords,
 	makeCheckfu,
 	PAGES_MOST,
-	PLAN_APPROVED,
+	AFTER_A_YES,
 	readOnlyTools,
 } from "../src/Checkfu.ts"
 import { faultOf } from "../src/HostWhy.ts"
@@ -653,6 +653,8 @@ describe("a coding session started to plan first", () => {
 						["custom", "propose_plan"],
 					],
 				)
+				// what to do after a yes is the tool's own words, not an order in its result
+				assert.include(String(kiras.at(-1)?.["description"]), AFTER_A_YES)
 				const text = JSON.stringify(body.agent.overrides.tools)
 				for (const name of DANGEROUS) {
 					assert.notInclude(text, `"name":"${name}"`)
@@ -2551,12 +2553,12 @@ describe("the plan tool of a coding session's agent", () => {
 	)
 
 	it.effect(
-		"says yes to a plan by ending the turn that has the reading tools alone, and sends nothing with it",
+		"says yes to a plan with who approved it and what comes next, no order in it, and sends nothing else",
 		() =>
 			Effect.gen(function* () {
 				sent.length = 0
 				const checkfu = yield* client(events())
-				yield* checkfu.approvePlan("sesn_1", "p1")
+				yield* checkfu.approvePlan("sesn_1", "p1", "Ada")
 				assert.deepStrictEqual(
 					sent.map(({ key, body }) => [key, jsonOf(body)]),
 					[
@@ -2567,7 +2569,12 @@ describe("the plan tool of a coding session's agent", () => {
 									{
 										type: "user.custom_tool_result",
 										custom_tool_use_id: "p1",
-										content: [{ type: "text", text: PLAN_APPROVED }],
+										content: [
+											{
+												type: "text",
+												text: "Approved by Ada. The go-ahead and your tools to change files and run commands come with the next message.",
+											},
+										],
 									},
 								],
 							},
