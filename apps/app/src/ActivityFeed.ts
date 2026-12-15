@@ -78,6 +78,9 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 			return words`renamed the ${what} to “${fact(typeof line.now === "string" ? line.now : "")}”`
 		case "description":
 			return ["changed the description"]
+		// a list of names and texts: the section says what it holds now
+		case "prompts":
+			return ["changed the saved prompts"]
 	}
 	const field = record.fields.find((each) => each.key === line.field)
 	const label = (field?.label ?? line.field).toLowerCase()

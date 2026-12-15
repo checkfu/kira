@@ -1,3 +1,4 @@
+import { promptsText } from "@kira/board/SavedPrompts"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -220,6 +221,35 @@ describe("A session on a machine, on the session page", () => {
 			assert.deepStrictEqual(ended, ["code_one"])
 			assert.deepStrictEqual(sent, state === "working" ? [null] : [])
 		}
+	})
+
+	it("offers its project's saved prompts with /", async () => {
+		const { layer } = world(
+			(board) => {
+				const who = person(BEA, 2)
+				board.projects.create({ id: "p1", title: "Launch" }, who, "pr1")
+				const prompts = promptsText([{ name: "Tidy up", text: "Remove what is unused." }])
+				board.projects.edit("p1", "prompts", null, prompts, who, "pr2")
+				board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+				board.code.start(
+					{ id: "code_one", title: "Fix it", machine: STUDIO, harness: "codex", project: "p1" },
+					who,
+					"s1",
+				)
+				standing("idle")(board)
+			},
+			[],
+			{ environments: [], vaults: [] },
+			null,
+			[STUDIO],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+			yield* page.type(box, "/ti")
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(box).toHaveValue("Remove what is unused.")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("names the files its work changed with @", async () => {

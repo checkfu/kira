@@ -2159,4 +2159,8 @@ ALTER TABLE person_settings ADD COLUMN notify_sound INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN plan_done INTEGER;
 ALTER TABLE code_sessions ADD COLUMN plan_all INTEGER;
 `,
+	// a project's saved prompts for its coding sessions, as JSON: see SavedPrompts.ts. None: null
+	`
+ALTER TABLE projects ADD COLUMN prompts TEXT;
+`,
 ]

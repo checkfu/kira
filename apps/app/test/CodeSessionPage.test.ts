@@ -1,3 +1,4 @@
+import { promptsText } from "@kira/board/SavedPrompts"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
@@ -1066,6 +1067,42 @@ describe("which turns a bot asked for", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("offers its project's saved prompts with /, and puts the words of one in the box", async () => {
+		const { layer } = world(
+			(board) => {
+				const who = person(BEA, Date.now())
+				board.projects.create({ id: "p1", title: "Launch" }, who, "p1")
+				const prompts = promptsText([
+					{ name: "Tidy up", text: "Remove what is unused.\nThen run the tests." },
+					{ name: "Review", text: "Read it again." },
+				])
+				board.projects.edit("p1", "prompts", null, prompts, who, "p2")
+				board.code.host(
+					{ id: "code_one", title: "Fix it", prompt: "Fix it", model: "sonnet", project: "p1" },
+					who,
+					"s1",
+				)
+				board.code.attach("code_one", "cf_1", who, "a1")
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* TestHost.settle
+			const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+			yield* page.type(box, "/")
+			yield* page.expect(HtmlLocator.role("option", { name: /Review/u })).toExist()
+			yield* page.type(box, "/ti")
+			yield* page.expect(HtmlLocator.role("option", { name: /Review/u })).toBeAbsent()
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(box).toHaveValue("Remove what is unused.\nThen run the tests.")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
 			Effect.runPromise,
 		)
 	})

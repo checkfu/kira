@@ -46,6 +46,7 @@ import type { IssueListed } from "@kira/board/Issues"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
 import { ProjectMilestones } from "./ProjectMilestones.ts"
+import { ProjectPrompts } from "./ProjectPrompts.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
 
@@ -949,6 +950,10 @@ const projectView = (
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix, loadingOpen),
 			ProjectMilestones(h, { key: `milestones:${project.id}`, props: { project: project.id } }),
+			ProjectPrompts(h, {
+				key: `prompts:${project.id}`,
+				props: { project: project.id, archived: project.archived },
+			}),
 			channelsView(h, channels),
 			automationsView(h, project, automations),
 			// one stream: what changed and what was said, in the order it happened, then the composer

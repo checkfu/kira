@@ -4,9 +4,10 @@ import { Effect, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { changedNamed } from "./CodeNames.ts"
+import { promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { SayOnMachine } from "./CodeRun.ts"
 import { keptAs } from "./Drafts.ts"
-import { GetMe } from "./Kira.ts"
+import { GetMe, ProjectGet } from "./Kira.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -45,6 +46,8 @@ export const MachineComposer = Html.component({
 		stands: Schema.NullOr(Schema.Literals(["working", "waiting", "idle"])),
 		/** the files its work changed, as its machine last said: what "@" offers */
 		changed: Schema.Array(WorkFile),
+		/** its project, whose saved prompts "/" offers; null for none */
+		project: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({
 		sending: Schema.NullOr(Outcome),
@@ -55,7 +58,10 @@ export const MachineComposer = Html.component({
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: MachineComposerMessage,
-	queries: { me: { query: GetMe, args: () => ({}) } },
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		project: { query: ProjectGet, args: ({ props }) => promptsOf(props.project) },
+	},
 }).make({
 	init: () => ({ sending: null, last: null, held: [], naming: null }),
 	update: ($, message) =>
@@ -108,6 +114,7 @@ export const MachineComposer = Html.component({
 					disabledReason: stands === "waiting" ? "Answer in the terminal first." : null,
 					hints: false,
 					names: { query: model.naming, items: changedNamed(h.props.changed, model.naming) },
+					commands: promptsNamed(h.queries.project),
 					attachments: true,
 					outcome: model.sending,
 				},
