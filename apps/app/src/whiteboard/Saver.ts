@@ -91,7 +91,7 @@ const put = (saves: ReadonlyArray<Held>, held: Held): ReadonlyArray<Held> => [
 export const refusedWords = (title: string, reason: string) =>
 	`"${title}" could not save a change. ${reason}`
 
-const SaverOwner = Html.component({
+export const SaverOwner = Html.component({
 	name: "WhiteboardSaver",
 	props: Schema.Struct({
 		/** the whiteboard whose page is shown, which says a refusal itself; null on any other page */
