@@ -30,6 +30,15 @@ const graphFor = (start: string, steps: Definition["steps"]): Graph => {
 const recordOf = (value: Json | undefined) => (isRecord(value) ? value : {})
 const nameIn = (value: Json | undefined) => (typeof value === "string" ? value : null)
 
+/** What a script gives, or undefined when it throws. */
+const gives = (script: string) => {
+	try {
+		return String(runInNewContext(script))
+	} catch {
+		return undefined
+	}
+}
+
 /** Kira's door: an action is done once for its change key, and may die before it is done or after. */
 const makeDoor = () => {
 	const keys = new Set<string>()
@@ -64,6 +73,7 @@ const walk = (
 	fails: (said: string) => boolean = () => false,
 	door = makeDoor(),
 	run = "run_1",
+	answers: (said: string) => string = (said) => said,
 ) => {
 	const asks = (node: Json | undefined, step: string, index: number | null): boolean => {
 		const key = String(recordOf(recordOf(node)["headers"])["Idempotency-Key"])
@@ -87,18 +97,23 @@ const walk = (
 					ran.push({ node: at, exit: "error", error: { message: "No." } })
 					return false
 				}
-				outputs.set(at, { text: words })
-				ran.push({ node: at, exit: "done", output: { text: words } })
+				const text = answers(words)
+				outputs.set(at, { text })
+				ran.push({ node: at, exit: "done", output: { text } })
 				at = nameIn(then["done"])
 			} else if (node["type"] === "code") {
 				const given = JSON.stringify({
 					trigger,
 					nodes: Object.fromEntries([...outputs].map(([id, output]) => [id, { output }])),
 				})
-				const text: unknown = runInNewContext(
+				const text = gives(
 					`JSON.stringify((({ trigger, nodes }) => { ${String(node["script"])} })(${given}))`,
 				)
-				const output: Json = JSON.parse(String(text))
+				if (text === undefined) {
+					ran.push({ node: at, exit: "error", error: { message: "It threw." } })
+					return false
+				}
+				const output: Json = JSON.parse(text)
 				outputs.set(at, output)
 				ran.push({ node: at, exit: "out", output })
 				at = nameIn(then["out"])
@@ -238,6 +253,43 @@ describe("what a retry is sent", () => {
 		)
 		assert.deepStrictEqual(resumed(graph, unread), {
 			why: "What the branches of both had done can't be read.",
+		})
+	})
+
+	describe("with a decision", () => {
+		const graph = graphFor("urgent", {
+			urgent: { kind: "decide", question: "Is it urgent?", paths: { Yes: "page", No: "file" } },
+			page: ask("Page", null),
+			file: ask("File it as {{nodes.urgent.output.answer}}", null),
+		})
+		/** Answers the question with each of these in turn. */
+		const judge = (...answers: ReadonlyArray<string>) => {
+			const left = [...answers]
+			return (words: string) =>
+				words.startsWith("Is it urgent?") ? (left.shift() ?? "nothing") : words
+		}
+		const asked = (
+			sent: Graph,
+			answers: (said: string) => string,
+			fails?: (said: string) => boolean,
+		) => walk(sent, {}, fails, undefined, undefined, answers)
+
+		it("goes the way of the answer, and asks once more for one that is none of them", () => {
+			const first = asked(graph, judge("no."))
+			assert.deepStrictEqual([first.well, first.said.at(-1)], [true, "File it as No"])
+			const second = asked(graph, judge("Perhaps", "Yes"))
+			assert.deepStrictEqual([second.well, second.said.at(-1)], [true, "Page"])
+			const never = asked(graph, judge("Perhaps", "Maybe"))
+			assert.deepStrictEqual([never.well, never.said.length], [false, 2])
+		})
+
+		it("keeps an answer it had, and asks again when it had none", () => {
+			const later = asked(graph, judge("Perhaps", "No"), (words) => words.startsWith("File it"))
+			assert.isFalse(later.well)
+			assert.deepStrictEqual(walk(going(graph, later.ran), {}).said, ["File it as No"])
+			const never = asked(graph, judge("Perhaps", "Maybe"))
+			const again = asked(going(graph, never.ran), judge("Hm", "Yes"))
+			assert.deepStrictEqual([again.well, again.said.at(-1)], [true, "Page"])
 		})
 	})
 
