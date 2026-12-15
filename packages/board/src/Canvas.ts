@@ -270,7 +270,17 @@ export interface Result {
 // value is plain CSS that loads nothing but this file's own images.
 
 const POSITION = ["static", "relative", "absolute"]
-const DISPLAY = ["flex", "inline-flex", "block", "inline-block", "inline", "grid", "none"]
+// the last is how a text is cut after so many lines, with -webkit-line-clamp
+const DISPLAY = [
+	"flex",
+	"inline-flex",
+	"block",
+	"inline-block",
+	"inline",
+	"grid",
+	"none",
+	"-webkit-box",
+]
 const VISIBILITY = ["visible", "hidden"]
 const OVERFLOW = ["visible", "hidden", "clip", "auto", "scroll"]
 
@@ -370,6 +380,7 @@ export const PROPERTIES: ReadonlySet<string> = new Set([
 	"text-decoration-color",
 	"text-decoration-thickness",
 	"text-underline-offset",
+	"text-decoration-skip-ink",
 	"text-transform",
 	"text-overflow",
 	"text-wrap",
@@ -381,6 +392,7 @@ export const PROPERTIES: ReadonlySet<string> = new Set([
 	"vertical-align",
 	"-webkit-text-stroke-width",
 	"-webkit-text-stroke-color",
+	"paint-order",
 	"-webkit-line-clamp",
 	"-webkit-box-orient",
 	// images and drawings

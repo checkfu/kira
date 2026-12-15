@@ -5,6 +5,7 @@ import { wordsOf } from "@kira/board/Instances"
 import type { Html } from "effect/ui/html"
 import { Border, borderProps } from "./InspectorBorder.ts"
 import type { BorderSide } from "./InspectorBorder.ts"
+import { clampedTo, linesOf } from "./Clamp.ts"
 import { ColorCells, PickerOn } from "./InspectorColor.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -87,6 +88,7 @@ const CAPTIONS = {
 	// under Border a lone W reads as the layer's own width
 	"Border width": "Width",
 	"Outline width": "Width",
+	"Stroke width": "Width",
 } satisfies Readonly<Record<string, string>>
 
 // a length's number when it is in pixels
@@ -135,6 +137,19 @@ const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
 
 const OVERFLOW = ["overflow-x", "overflow-y"]
 const FIRST_RADIUS = "8px"
+const UNDERLINE = [
+	"text-decoration-line",
+	"text-decoration-style",
+	"text-decoration-thickness",
+	"text-decoration-color",
+	"text-decoration-skip-ink",
+	"text-underline-offset",
+]
+const TEXT_STROKE = ["-webkit-text-stroke-width", "-webkit-text-stroke-color", "paint-order"]
+const FIRST_TEXT_STROKE = [
+	["-webkit-text-stroke-width", "1px"],
+	["-webkit-text-stroke-color", "#18181b"],
+] as const
 const OUTLINE = ["outline-width", "outline-style", "outline-color", "outline-offset"]
 
 /** What "+" on a bare section gives the layer: enough to be seen, and changed from there. */
@@ -638,6 +653,43 @@ export const Inspector = <M, R>(
 				})
 				.on("change", ({ value }) => to.styled([prop], tracksWritten(value))),
 		)
+	/** A section with nothing in it until "+" gives it its first values; "−" takes them all away. */
+	const gained = <const C extends ReadonlyArray<View.Input<M, unknown>>>(
+		name: string,
+		props: ReadonlyArray<string>,
+		first: ReadonlyArray<readonly [string, string]>,
+		...fields: C
+	) =>
+		holds(layer, props)
+			? group(name, removes(`Remove ${name.toLowerCase()}`, to.dressed(cleared(props))), ...fields)
+			: group(name, adds(`Add ${name.toLowerCase()}`, to.dressed(first)))
+	/** How many lines a text shows before it is cut with an ellipsis; emptied, it shows them all. */
+	const maxLines = () => {
+		const lines = linesOf(layer.styles)
+		const title =
+			"How many lines show before the rest is cut with an ellipsis. Empty shows them all."
+		return h.label.attrs({ title, ...sx(styles.field) }).children(
+			InputGroup(
+				h,
+				{ quiet: true, start: "Max lines", style: styles.frame },
+				Input(h, { size: "sm", style: styles.control })
+					.key(`${layer.id}:max-lines:${lines ?? ""}`)
+					.attrs({
+						value: lines === null ? "" : String(lines),
+						"aria-label": "Max lines",
+						placeholder: "All",
+						inputmode: "numeric",
+						disabled: locked ? "" : undefined,
+					})
+					.on("change", ({ value }) => {
+						const typed = Number.parseInt(value, 10)
+						const next = value.trim() === "" ? null : typed > 0 ? typed : lines
+						// not cut and still not: an overflow set by hand stays
+						return to.dressed(next === lines ? [] : clampedTo(next))
+					}),
+			),
+		)
+	}
 	const shadows = (which: {
 		readonly prop: ShadowProp
 		readonly inset: boolean
@@ -1270,19 +1322,49 @@ export const Inspector = <M, R>(
 					field("Spacing", ["letter-spacing"]),
 					choice("Align", "text-align", ["left", "center", "right", "justify"]),
 					choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
-					choice("Decoration", "text-decoration-line", ["none", "underline", "line-through"]),
 					// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
 					choice("Wrap", "text-wrap", ["wrap", "balance", "pretty", "nowrap"]),
+					maxLines(),
 				),
-			!holds(layer, OUTLINE)
-				? group("Outline", adds("Add outline", to.dressed(FIRST_OUTLINE)))
-				: group(
-						"Outline",
-						removes("Remove outline", to.dressed(cleared(OUTLINE))),
-						field("Outline width", ["outline-width"], { says: INSPECTOR_SAYS.outline }),
-						field("Offset", ["outline-offset"], { named: "Outline offset" }),
-						tint("Outline color", ["outline-color"]),
+			(layer.kind === "text" || holds(layer, UNDERLINE)) &&
+				gained(
+					"Underline",
+					UNDERLINE,
+					[["text-decoration-line", "underline"]],
+					choice("Line", "text-decoration-line", ["underline", "overline", "line-through", "none"]),
+					choice("Style", "text-decoration-style", ["solid", "dashed", "dotted", "wavy"]),
+					field("Thickness", ["text-decoration-thickness"], { named: "Underline thickness" }),
+					field("Offset", ["text-underline-offset"], { named: "Underline offset" }),
+					tint("Underline color", ["text-decoration-color"]),
+					choice(
+						"Skip ink",
+						"text-decoration-skip-ink",
+						["auto", "none"],
+						"Whether the line breaks where a letter crosses it: auto breaks, none goes through.",
 					),
+				),
+			gained(
+				"Outline",
+				OUTLINE,
+				FIRST_OUTLINE,
+				field("Outline width", ["outline-width"], { says: INSPECTOR_SAYS.outline }),
+				field("Offset", ["outline-offset"], { named: "Outline offset" }),
+				tint("Outline color", ["outline-color"]),
+			),
+			(layer.kind === "text" || holds(layer, TEXT_STROKE)) &&
+				gained(
+					"Stroke",
+					TEXT_STROKE,
+					FIRST_TEXT_STROKE,
+					field("Stroke width", ["-webkit-text-stroke-width"]),
+					choice(
+						"Order",
+						"paint-order",
+						["normal", "stroke"],
+						"normal draws the line over the letters' color; stroke draws it under, so they stay whole.",
+					),
+					tint("Stroke color", ["-webkit-text-stroke-color"]),
+				),
 			Border(h, {
 				layer,
 				locked,

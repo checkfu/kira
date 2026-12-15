@@ -231,6 +231,14 @@ describe("HTML as layers", () => {
 		)
 	})
 
+	it("keeps a text cut after three lines, stroked and underlined, as its markup says", () => {
+		const look =
+			"display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-x: hidden; overflow-y: hidden; -webkit-text-stroke-width: 1px; paint-order: stroke; text-decoration-skip-ink: none"
+		assert.deepStrictEqual(drawn(`<p style="${look}">Long</p>`), [
+			`text(p|Long|${look.replaceAll(": ", ":").replaceAll("; ", ";")})`,
+		])
+	})
+
 	it("reads a whole page's markup as the design in its body", () => {
 		assert.deepStrictEqual(
 			drawn(

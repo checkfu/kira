@@ -1336,6 +1336,32 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(title(), { color: "red", "font-size": "20px" })
 	})
 
+	it("underlines a text, strokes its letters and cuts it after three lines", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")?.styles ?? {}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add underline" }))
+			yield* page.change(HtmlLocator.label("Underline offset"), "4")
+			yield* page.change(HtmlLocator.label("Skip ink"), "none")
+			yield* page.click(HtmlLocator.role("button", { name: "Add stroke" }))
+			yield* page.change(HtmlLocator.label("Order"), "stroke")
+			yield* page.change(HtmlLocator.label("Max lines"), "3")
+			yield* page.expect(HtmlLocator.label("Max lines")).toHaveValue("3")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(title(), {
+			"text-decoration-line": "underline",
+			"text-underline-offset": "4px",
+			"text-decoration-skip-ink": "none",
+			"-webkit-text-stroke-width": "1px",
+			"paint-order": "stroke",
+			display: "-webkit-box",
+			"-webkit-line-clamp": "3",
+			"overflow-y": "hidden",
+		})
+	})
+
 	it("lists a layer's filters, hides a shadow, blends it, and shadows a text's letters", async () => {
 		const { board, layer } = seeded()
 		const stylesOf = (id: string) => read(board).find((each) => each.id === id)?.styles ?? {}
