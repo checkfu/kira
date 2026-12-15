@@ -2472,7 +2472,9 @@ const DesignPageMade = Html.component({
 							})),
 					// a layer placed by its offsets is placed in its frame, which is then their origin
 					...(props.includes("position") && value === "absolute" ? anchors(layers, picked) : []),
-				])
+					// a color dragged before this is drawn while the layer holds what it held before that:
+					// set back to exactly that here, the dragged one would be drawn again
+				]).evolve({ tint: null })
 			},
 			// the pointer back in hand: the pen put away, if it was out
 			PickedSelect: () =>
@@ -2709,7 +2711,7 @@ const DesignPageMade = Html.component({
 						),
 			Dressed: ({ styles }) => {
 				const changes = restyledAll(() => styles)
-				return changes.length === 0 ? $.model : edit(changes)
+				return changes.length === 0 ? $.model : edit(changes).evolve({ tint: null })
 			},
 			Oriented: ({ how }) => {
 				const changes = restyledAll((layer) => oriented(layer.styles, how))
