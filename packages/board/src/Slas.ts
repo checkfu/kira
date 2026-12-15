@@ -219,6 +219,7 @@ export const makeSlas = (
 			if (board.paused()) {
 				return
 			}
+			const rules = kept()
 			for (const { id, by } of rows(
 				sql,
 				Schema.Struct({ id: Schema.String, by: Schema.Int }),
@@ -228,6 +229,11 @@ export const makeSlas = (
 			)) {
 				const late = by <= now
 				sql.atomically(() => {
+					// said only of what is so now: a moment that moved is told of when it comes
+					settle(id, rules)
+					if (!any(sql, "SELECT 1 FROM issues WHERE id = ? AND sla_by = ?", id, by)) {
+						return
+					}
 					sql.run("UPDATE issues SET sla_told = ? WHERE id = ?", late ? "breached" : "soon", id)
 					board.happened({
 						on: "issue",

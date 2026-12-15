@@ -32,7 +32,11 @@ describe("SLAs", () => {
 				hours: 48,
 				conditions: [{ field: "priority", is: "high" }],
 			})
-			yield* page.click(HtmlLocator.role("button", { name: "Remove", exact: false }))
+			yield* page.click(
+				HtmlLocator.role("button", {
+					name: "Remove: An issue reaches Done within 2 days, if its priority is High",
+				}),
+			)
 			yield* TestHost.settle
 			assert.deepStrictEqual(board.slas.shown(), [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
