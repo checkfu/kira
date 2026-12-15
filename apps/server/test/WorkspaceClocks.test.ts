@@ -17,10 +17,15 @@ const HOUR = 60 * 60_000
 const DAY = 24 * HOUR
 const START = Date.UTC(2026, 11, 14)
 
+/** When the object is to be woken; null while nothing has asked. */
+interface Alarm {
+	at: number | null
+}
+
 /** The object's storage: one alarm, and a few numbers by name. */
 const stored = () => {
 	const kept = new Map<string, number>()
-	const alarm: { at: number | null } = { at: null }
+	const alarm: Alarm = { at: null }
 	const storage: ClockStorage = {
 		getAlarm: () => Promise.resolve(alarm.at),
 		setAlarm: (at) => {

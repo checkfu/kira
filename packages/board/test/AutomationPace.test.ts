@@ -17,6 +17,13 @@ const ADA = "ada@example.com"
 const BOT = `agent_${"c".repeat(32)}`
 const ada = (at: number) => person(ADA, at)
 
+/** How a definition paces itself, as somebody might write it. */
+interface PaceWritten {
+	readonly concurrency?: number
+	readonly queueMost?: number
+	readonly whenBusy?: string
+}
+
 const definition: Definition = {
 	trigger: { kind: "schedule", cron: "0 9 * * 1-5", timezone: "Europe/London" },
 	start: "summarize",
@@ -58,6 +65,8 @@ const slot = (made: Made, at: number) =>
 const starting = (made: Made) => made.automations.work().start.map(({ run }) => run.id)
 const told = (made: Made) =>
 	made.automations.triggers("a1").filter((each) => each.outcome !== "admitted")
+
+const takes = (pace: PaceWritten) => Schema.is(DefinitionSchema)({ ...definition, ...pace })
 
 describe("an automation's pace", () => {
 	it("runs three at once when told to, and a fourth waits for one to end", () => {
@@ -156,7 +165,6 @@ describe("an automation's pace", () => {
 	})
 
 	it("takes one to five at once, and twenty to five hundred waiting", () => {
-		const takes = (pace: object) => Schema.is(DefinitionSchema)({ ...definition, ...pace })
 		assert.isTrue(takes({ concurrency: 5, queueMost: 500, whenBusy: "drop" }))
 		for (const pace of [
 			{ concurrency: 0 },

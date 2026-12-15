@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import type * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
 import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
@@ -28,16 +29,18 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 const WOFF2 = new TextEncoder().encode("wOF2 and the rest")
 
 /** A site on the web: what it answers at each address. */
-const SITE: Readonly<Record<string, () => Response>> = {
-	"https://pics.example.com/cat.png": () => new Response(PNG),
-	"https://pics.example.com/moved": () =>
-		new Response(null, { status: 302, headers: { location: "/cat.png" } }),
-	"https://pics.example.com/inside": () =>
-		new Response(null, { status: 302, headers: { location: "https://10.0.0.1/cat.png" } }),
-	"https://pics.example.com/page": () => new Response("<html></html>"),
-	"https://pics.example.com/huge": () => new Response(new Uint8Array(11 * 1024 * 1024)),
-	"https://fonts.example.com/acme.woff2": () => new Response(WOFF2),
-}
+const SITE = new Map(
+	Object.entries({
+		"https://pics.example.com/cat.png": () => new Response(PNG),
+		"https://pics.example.com/moved": () =>
+			new Response(null, { status: 302, headers: { location: "/cat.png" } }),
+		"https://pics.example.com/inside": () =>
+			new Response(null, { status: 302, headers: { location: "https://10.0.0.1/cat.png" } }),
+		"https://pics.example.com/page": () => new Response("<html></html>"),
+		"https://pics.example.com/huge": () => new Response(new Uint8Array(11 * 1024 * 1024)),
+		"https://fonts.example.com/acme.woff2": () => new Response(WOFF2),
+	}),
+)
 
 const setUp = (trust: "trusted" | "untrusted" = "trusted") => {
 	const board = makeBoard(memory())
@@ -47,7 +50,7 @@ const setUp = (trust: "trusted" | "untrusted" = "trusted") => {
 	board.docs.create({ id: "d1", title: "Screens", kind: "design" }, person(ADA, 3), "d1")
 	const read: Array<string> = []
 	const kept = new Map<string, Uint8Array>()
-	const run = (tool: "act" | "act_many", given: object) =>
+	const run = (tool: "act" | "act_many", given: Schema.Json) =>
 		Effect.gen(function* () {
 			const toolkit = yield* Effect.provide(
 				DoorTools,
@@ -58,7 +61,7 @@ const setUp = (trust: "trusted" | "untrusted" = "trusted") => {
 					}),
 				),
 			)
-			const results = yield* Stream.runCollect(Stream.unwrap(toolkit.handle(tool, given as never)))
+			const results = yield* Stream.runCollect(Stream.unwrap(toolkit.handle(tool, given)))
 			const last = [...results].at(-1)
 			return { failed: last?.isFailure === true, said: JSON.stringify(last?.encodedResult) }
 		}).pipe(
@@ -71,9 +74,9 @@ const setUp = (trust: "trusted" | "untrusted" = "trusted") => {
 				),
 			),
 			Effect.provideService(FetchHttpClient.Fetch, (async (input: URL | string | Request) => {
-				const address = input instanceof Request ? input.url : String(input)
+				const address = typeof input === "string" ? input : "url" in input ? input.url : input.href
 				read.push(address)
-				return SITE[address]?.() ?? new Response(null, { status: 404 })
+				return SITE.get(address)?.() ?? new Response(null, { status: 404 })
 			}) as typeof globalThis.fetch),
 		)
 	const draw = (html: string, key = "k") =>

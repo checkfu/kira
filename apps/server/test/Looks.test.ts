@@ -9,6 +9,7 @@ import * as Fiber from "effect/Fiber"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import type * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
@@ -85,7 +86,7 @@ const setUp = (seats: ReadonlyArray<string>) => {
 			),
 		)
 	/** What the agent is answered for a `get` of the design. */
-	const get = (given: Record<string, unknown>) =>
+	const get = (given: Readonly<Record<string, Schema.Json>>) =>
 		Effect.gen(function* () {
 			const tools = yield* DoorTools.pipe(
 				Effect.provide(doorHandlers(board, PLAIN_HEADERS, false, undefined, undefined, looks)),
@@ -106,6 +107,16 @@ const setUp = (seats: ReadonlyArray<string>) => {
 	const see = get({ picture: { layer: frame?.id ?? "", scale: 2 } })
 	return { board, get, asked, send, see, frame: frame?.id ?? "" }
 }
+
+type Answer = Effect.Success<ReturnType<typeof setUp>["see"]>
+
+/** What an answer says of a design, when it read one. */
+const designRead = (answer: Answer) =>
+	answer !== undefined && "design" in answer.result ? answer.result.design?.read : undefined
+
+/** The whiteboard's picture an answer shows, when it shows one. */
+const boardShown = (answer: Answer) =>
+	answer !== undefined && "board" in answer.result ? answer.result.board : undefined
 
 /** Lets the agent's call run until it waits for a page. */
 const settle = Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow, { discard: true })
@@ -212,11 +223,16 @@ describe("an agent's look at a design", () => {
 				layers: [{ id: frame, x: 0, y: 0, width: 390, height: 64, computed: {} }],
 			})
 			const answer = yield* Fiber.join(reading)
-			const said = JSON.parse(JSON.stringify(answer?.encodedResult)).design.read
-			assert.strictEqual(said.what, "selection")
+			const said = designRead(answer)
+			assert.ok(said?.what === "selection")
 			assert.strictEqual(said.people.length, 1)
-			assert.strictEqual(said.people[0].person, "Ada")
-			assert.deepStrictEqual(said.people[0].layers[0].box, { x: 0, y: 0, width: 390, height: 64 })
+			assert.strictEqual(said.people[0]?.person, "Ada")
+			assert.deepStrictEqual(said.people[0]?.layers[0]?.box, {
+				x: 0,
+				y: 0,
+				width: 390,
+				height: 64,
+			})
 		}),
 	)
 
@@ -224,12 +240,13 @@ describe("an agent's look at a design", () => {
 		Effect.gen(function* () {
 			const { get, frame } = setUp([])
 			const answer = yield* get({ read: { what: "info", layers: [frame, "nowhere"] } })
-			const said = JSON.parse(JSON.stringify(answer?.encodedResult)).design.read
-			assert.strictEqual(said.layers[0].kind, "frame")
-			assert.strictEqual(said.layers[0].children.length, 1)
-			assert.isUndefined(said.layers[0].box)
+			const said = designRead(answer)
+			assert.ok(said?.what === "info")
+			assert.strictEqual(said.layers[0]?.kind, "frame")
+			assert.strictEqual(said.layers[0]?.children.length, 1)
+			assert.isUndefined(said.layers[0]?.box)
 			assert.deepStrictEqual(said.missing, ["nowhere"])
-			assert.include(said.unmeasured, "Nobody has this design open")
+			assert.include(said.unmeasured ?? "", "Nobody has this design open")
 			const wrong = yield* get({ read: { what: "info", layers: [frame], styles: ["colour"] } })
 			assert.isTrue(wrong?.isFailure)
 			assert.include(JSON.stringify(wrong?.result), "colour")
@@ -249,7 +266,7 @@ describe("an agent's look at a design", () => {
 const drawn = (seats: ReadonlyArray<string>) => {
 	const set = setUp(seats)
 	set.board.docs.create({ id: "w1", title: "Flow", kind: "whiteboard" }, person(ADA, 6), "w1")
-	const see = (picture: Record<string, unknown>) => set.get({ doc: "w1", picture })
+	const see = (picture: Schema.Json) => set.get({ doc: "w1", picture })
 	const draw = () =>
 		set.board.whiteboards.change(
 			"w1",
@@ -276,17 +293,14 @@ describe("an agent's look at a whiteboard", () => {
 			const seeing = yield* Effect.forkChild(see({ shapes: ["b"], scale: 2 }))
 			yield* settle
 			const path = `${LOOK_PATH}${asked[0]?.look}`
-			const wanted = JSON.parse(
-				yield* Effect.promise(async () =>
-					HttpServerResponse.toWeb(await Effect.runPromise(send("GET", path, ADA))).text(),
-				),
-			)
+			const told = yield* send("GET", path, ADA)
+			const wanted = JSON.parse(yield* Effect.promise(() => HttpServerResponse.toWeb(told).text()))
 			assert.deepInclude(wanted, { _tag: "Board", ids: ["b"], scale: 2 })
 			assert.lengthOf(wanted.shapes, 2)
 			assert.strictEqual((yield* send("PUT", `${path}?scale=2`, ADA, png(296, 296))).status, 204)
 			const answer = yield* Fiber.join(seeing)
 			assert.isFalse(answer?.isFailure)
-			assert.deepInclude(JSON.parse(JSON.stringify(answer?.encodedResult)).board, {
+			assert.deepInclude(boardShown(answer), {
 				whiteboard: "w1",
 				width: 296,
 				height: 296,
@@ -299,7 +313,7 @@ describe("an agent's look at a whiteboard", () => {
 	it.effect("is refused in words: nobody there, nothing drawn, or no such shape", () =>
 		Effect.gen(function* () {
 			const { see, draw } = drawn([])
-			const why = (picture: Record<string, unknown>) =>
+			const why = (picture: Schema.Json) =>
 				Effect.map(see(picture), (answer) => JSON.stringify(answer?.result))
 			assert.include(yield* why({}), "is empty")
 			draw()

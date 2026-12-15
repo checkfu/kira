@@ -53,11 +53,11 @@ const find = (asked: {
 	return answer.what === "find" ? answer.layers.map((layer) => layer.id) : []
 }
 
-const refusedAs = (work: () => unknown) => {
+const refusedAs = (work: () => void): string => {
 	try {
 		work()
 	} catch (error) {
-		return isRefused(error) ? error.tag : error
+		return isRefused(error) ? error.tag : String(error)
 	}
 	return "answered"
 }

@@ -1,3 +1,4 @@
+import type { Graph } from "@kira/board/AutomationGraph"
 import { makeBoard } from "@kira/board/Board"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
@@ -49,7 +50,7 @@ const hostWith = (
 		asked,
 		host: {
 			credentials: () => Effect.succeed(held),
-			testTools: (graph: { readonly nodes: Record<string, Record<string, unknown>> }) =>
+			testTools: (graph: Graph) =>
 				down
 					? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
 					: Effect.sync(() => {
