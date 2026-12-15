@@ -29,6 +29,7 @@ import {
 } from "@kira/board/Door"
 import { runIn } from "@kira/board/CodeSessions"
 import type { DoorCall } from "@kira/board/Door"
+import { DESIGN_GUIDE } from "@kira/board/DesignGuide"
 import { DesignAsked } from "@kira/board/DesignReads"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import type { Checkfu } from "./Checkfu.ts"
@@ -298,14 +299,31 @@ export const describeOf = <
 	return one.length === 0 ? whole : { ...whole, commands: one }
 }
 
+/** The design guide, with the commands it is about and none of the rest. */
+export const designGuideOf = <
+	D extends { readonly commands: ReadonlyArray<{ readonly name: string }> },
+>(
+	whole: D,
+): D & { readonly guide: string } => ({
+	...whole,
+	commands: whole.commands.filter((each) => each.name.startsWith("Design")),
+	guide: DESIGN_GUIDE,
+})
+
 const Describe = Tool.make("describe", {
 	description:
-		"List the commands act can run, with what each takes, and every refusal a call can answer with, in the words it uses. Name one command to read that one alone: far shorter than the whole list.",
+		'List the commands act can run, with what each takes, and every refusal a call can answer with, in the words it uses. Name one command to read that one alone: far shorter than the whole list. Before you draw on a design, read guide: "design".',
 	parameters: Schema.Struct({
 		command: Schema.optional(
 			Schema.String.annotate({
 				description:
 					'One command\'s name, such as "IssueFile": only it is listed. Leave out for all.',
+			}),
+		),
+		guide: Schema.optional(
+			Schema.Literal("design").annotate({
+				description:
+					"Read before you draw on a design: how to work so a person can follow, what HTML is kept, and the limits; with the commands for designs alone",
 			}),
 		),
 	}),
@@ -316,6 +334,7 @@ const Describe = Tool.make("describe", {
 		refusals: Schema.Array(Schema.Struct({ refused: Schema.String, reason: Schema.String })),
 		mentions: Schema.String.annotate({ description: "What it means when a message names you" }),
 		retryKey: Schema.String.annotate({ description: "What act's own `key` is" }),
+		guide: Schema.optional(Schema.String),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -685,7 +704,12 @@ export const doorHandlers = (
 				}
 				return answer
 			}),
-		describe: (given) => Effect.succeed(describeOf(door.describe(), given.command)),
+		describe: (given) =>
+			Effect.succeed(
+				given.guide === "design"
+					? designGuideOf(door.describe())
+					: describeOf(door.describe(), given.command),
+			),
 		act: (given) =>
 			withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
 		act_many: ({ commands }) =>
