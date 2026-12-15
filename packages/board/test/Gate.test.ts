@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { readFileSync } from "node:fs"
 import { Effect } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
@@ -65,17 +64,22 @@ describe("the gate", () => {
 	})
 
 	it("every RPC passes it, but the three that come before membership", () => {
-		const source = readFileSync(new URL("../src/Handlers.ts", import.meta.url), "utf8")
-		const before = new Set(["Me", "Join", "BackupRestore"])
-		// however the call is wrapped: its name may be on the line below
-		const through = new Set(
-			[...source.matchAll(/\b(?:read|change)\(\s*"(\w+)"/gu)].map(([, name]) => name),
+		// the gate is the Api's own middleware: what it covers is read from the Api, not from its handlers
+		const [gated, open] = [...Api.requests].reduce<[Array<string>, Array<string>]>(
+			([on, off], [name, rpc]) =>
+				rpc.middlewares.size === 0 ? [on, [...off, name]] : [[...on, name], off],
+			[[], []],
 		)
-		const missed = [...Api.requests.keys()].filter(
-			(name) => !before.has(name) && !through.has(name),
-		)
-		assert.deepStrictEqual(missed, [])
+		assert.deepStrictEqual(open.toSorted(), ["BackupRestore", "Join", "Me"])
+		assert.isAbove(gated.length, 200)
 	})
+
+	it("a call that reaches a handler without the gate has no caller, and is refused as signed out", () =>
+		Effect.gen(function* () {
+			const { People } = handlers(joined(), PLAIN_HEADERS)
+			const refused = yield* Effect.flip(People(undefined))
+			assert.strictEqual(refused.tag, "SignedOut")
+		}).pipe(Effect.runPromise))
 
 	it("check 2: a door input that sets the stamp is refused, and noted without it", () => {
 		const board = joined()
