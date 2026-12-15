@@ -579,6 +579,8 @@ export const DocBody = Html.component({
 		said: Said.pipe(Schema.withDecodingDefaultKey(Effect.succeed(QUIET))),
 		/** counts changes to the text: the wait before a save starts over at each */
 		tick: Schema.Int,
+		/** counts links put in for a table or doc the reader picked from "/": each is a step of theirs to undo */
+		placed: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** how long the save waits, in milliseconds: longer after each try that did not get through */
 		wait: Schema.Int,
 		/** the board will not take what is here: nothing is sent again until the reader types */
@@ -697,6 +699,7 @@ export const DocBody = Html.component({
 			sync: CLEAN,
 			said: QUIET,
 			tick: 0,
+			placed: 0,
 			wait: SAVE_AFTER,
 			stopped: false,
 			leaving: null,
@@ -1335,6 +1338,8 @@ export const DocBody = Html.component({
 						: { href: tableHref(id), label: UNTITLED_TABLE }
 				const placed = $.evolve({
 					blocks: (blocks) => withLinkAt(blocks, block, link, newBlockId),
+					// the editor takes this as the reader's own step: one Cmd+Z takes the link out
+					placed: (placed) => placed + 1,
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
 					wait: SAVE_AFTER,
 					stopped: false,
@@ -1723,6 +1728,7 @@ export const DocBody = Html.component({
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
 					commands: INSIDE_COMMANDS,
+					placed: model.placed,
 					// a block is found again by its item: the board keeps that, not the id it was typed under
 					blockLink: `${props.site}${docHref(props.id)}`,
 					blockAnchors: model.owners,
