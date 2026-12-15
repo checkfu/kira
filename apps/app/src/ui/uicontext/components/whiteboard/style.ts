@@ -124,9 +124,9 @@ const patchFor = (s: Shape, pick: StylePick): ShapePatch | null => {
 		case "route":
 			return isConnector(s) ? { route: pick.route } : null
 		case "startHead":
-			return isConnector(s) ? { startHead: pick.head } : null
+			return s.kind === "arrow" ? { startHead: pick.head } : null
 		case "endHead":
-			return isConnector(s) ? { endHead: pick.head } : null
+			return s.kind === "arrow" ? { endHead: pick.head } : null
 		case "sticky":
 			return s.kind === "sticky" ? { fills: [{ id: `${s.id}-f`, color: pick.color }] } : null
 		case "opacity":
@@ -157,6 +157,8 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
 	const s = selected[0]
 	if (s === undefined) return style
 	const words = textual(s) ? s : reached.find(textual)
+	// the heads shown are an arrow's: a line picked with it has none to show
+	const headed = selected.find((each) => each.kind === "arrow")
 	const stroke = s.kind === "text" ? s.fills?.[0]?.color : s.strokes?.[0]?.color
 	return {
 		...style,
@@ -168,8 +170,8 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
 		font: s.font?.family ?? style.font,
 		fontSize: s.font?.size ?? style.fontSize,
 		route: s.route ?? style.route,
-		startHead: isConnector(s) ? s.startHead ?? "none" : style.startHead,
-		endHead: isConnector(s) ? s.endHead ?? (s.kind === "arrow" ? "arrow" : "none") : style.endHead,
+		startHead: headed === undefined ? style.startHead : headed.startHead ?? "none",
+		endHead: headed === undefined ? style.endHead : headed.endHead ?? "arrow",
 		sticky: s.kind === "sticky" ? s.fills?.[0]?.color ?? style.sticky : style.sticky,
 		opacity: s.opacity ?? 1,
 		roughness: outlined(s) || isConnector(s) ? s.roughness ?? 1 : style.roughness,
@@ -186,7 +188,7 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached:
 	const kinds = new Set(selected.flatMap((s) => (s.kind === "group" ? [] : [s.kind])))
 	if (selected.length === 0) {
 		if (["rect", "ellipse", "diamond"].includes(tool)) kinds.add("rect")
-		if (tool === "arrow" || tool === "line") kinds.add("arrow")
+		if (tool === "arrow" || tool === "line") kinds.add(tool)
 		if (tool === "pen") kinds.add("draw")
 		if (tool === "text") kinds.add("text")
 		if (tool === "sticky") kinds.add("sticky")
@@ -199,6 +201,8 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached:
 		dash: has("rect", "ellipse", "diamond", "arrow", "line"),
 		font: has("text", "sticky", "arrow", "line"),
 		arrow: has("arrow", "line"),
+		// a line has no heads: an arrow is the line that has them
+		heads: has("arrow"),
 		sticky: has("sticky"),
 		roughness: has("rect", "ellipse", "diamond", "arrow", "line"),
 		edges: has("rect"),
