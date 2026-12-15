@@ -334,14 +334,19 @@ export const AutomationNewPage = Html.component({
 			TypedTitle: ({ value }) => $.evolve({ title: value }),
 			EditedForm: ({ edit }) => {
 				const now = draft()
-				return now._tag === "Building"
-					? $.evolve({
-							draft: { _tag: "Building", form: edited(now.form, edit) },
-							step: stepAfter(edit, now.form, edited(now.form, edit), $.model.step),
+				if (now._tag !== "Building") {
+					return $.model
+				}
+				const form = edited(now.form, edit)
+				// the caret moving is no change to the draft
+				return edit._tag === "MovedCaret"
+					? $.evolve({ draft: { _tag: "Building", form } })
+					: $.evolve({
+							draft: { _tag: "Building", form },
+							step: stepAfter(edit, now.form, form, $.model.step),
 							edited: true,
 							asked: IDLE,
 						})
-					: $.model
 			},
 			// closed: focus goes back to the step's card
 			OpenedStep: ({ step }) =>

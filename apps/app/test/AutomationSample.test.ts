@@ -1,0 +1,45 @@
+import { assert, describe, it } from "vitest"
+import { definitionOf, edited, formOf, STARTER } from "../src/AutomationForm.ts"
+import { insertedAt, sampleFields } from "../src/AutomationSample.ts"
+
+// A sample of what a webhook delivers gives a step its fields to pick, and what fills in goes where
+// the caret was.
+
+describe("a sample of what a webhook delivers", () => {
+	it("offers each field of a delivery as the path a run fills it in from", () => {
+		const fields = sampleFields(
+			JSON.stringify({ customer: { email: "a@b.test", tags: ["x", "y"] }, total: 5 }),
+		)
+		assert.deepStrictEqual(
+			fields.map((each) => each.text),
+			[
+				"{{trigger.body.customer.email}}",
+				"{{trigger.body.customer.tags.0}}",
+				"{{trigger.body.customer.tags.1}}",
+				"{{trigger.body.total}}",
+			],
+		)
+		assert.strictEqual(fields[0]?.words, "Its customer › email")
+		assert.deepStrictEqual(sampleFields("not json"), [])
+		assert.deepStrictEqual(sampleFields(undefined), [])
+		assert.deepStrictEqual(sampleFields("[1, 2]").length, 2)
+	})
+
+	it("puts what fills in at the caret, or at the end when there is none", () => {
+		assert.strictEqual(insertedAt("Hello , bye", 6, "{{x}}"), "Hello {{x}}, bye")
+		assert.strictEqual(insertedAt("Hello", null, "{{x}}"), "Hello {{x}}")
+		assert.strictEqual(insertedAt("", 4, "{{x}}"), "{{x}}")
+	})
+
+	it("is kept with the draft and never written into the steps; a caret move changes nothing else", () => {
+		const start = formOf(STARTER("bot_1"))
+		assert.isTrue("form" in start)
+		if (!("form" in start)) {
+			return
+		}
+		const sampled = edited(start.form, { _tag: "Set", field: "sample", value: '{"a":1}' })
+		const moved = edited(sampled, { _tag: "MovedCaret", field: "ask_a_bot:prompt", at: 3 })
+		assert.deepStrictEqual(moved.caret, { field: "ask_a_bot:prompt", at: 3 })
+		assert.deepStrictEqual(definitionOf(moved), definitionOf(start.form))
+	})
+})

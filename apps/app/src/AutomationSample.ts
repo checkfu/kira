@@ -1,0 +1,54 @@
+import { Option, Schema } from "effect"
+
+// A sample of what a webhook or an email delivers: a person's own words for it, read for the fields
+// a step can take, each as the path it is filled in from when a run starts.
+
+/** Most fields a sample offers: a sample is for picking, not for reading in full. */
+const FIELDS_MOST = 40
+
+/** How deep into a sample its fields are offered. */
+const DEPTH_MOST = 4
+
+const read = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+/** One field of a sample: what is put in a step to take it, and its name in words. */
+export interface SampleField {
+	readonly text: string
+	readonly words: string
+}
+
+const walk = (
+	value: typeof Schema.Json.Type,
+	path: ReadonlyArray<string>,
+): ReadonlyArray<SampleField> => {
+	if (path.length > DEPTH_MOST) {
+		return []
+	}
+	if (Array.isArray(value)) {
+		return value.slice(0, 3).flatMap((each, at) => walk(each, [...path, String(at)]))
+	}
+	if (typeof value === "object" && value !== null) {
+		return Object.entries(value).flatMap(([key, each]) => walk(each, [...path, key]))
+	}
+	return path.length === 0
+		? []
+		: [{ text: `{{trigger.body.${path.join(".")}}}`, words: `Its ${path.join(" › ")}` }]
+}
+
+/** The fields of a sample as JSON text; none for text that is not JSON, or not an object. */
+export const sampleFields = (sample: string | undefined): ReadonlyArray<SampleField> =>
+	sample === undefined || sample.trim() === ""
+		? []
+		: Option.match(read(sample), {
+				onNone: () => [],
+				onSome: (value) =>
+					typeof value === "object" && value !== null ? walk(value, []).slice(0, FIELDS_MOST) : [],
+			})
+
+/** A text with another put in it at a place, as a caret says it; at its end for a place it has not. */
+export const insertedAt = (held: string, caret: number | null, text: string): string => {
+	if (caret === null || caret < 0 || caret > held.length) {
+		return `${held}${held === "" || held.endsWith(" ") ? "" : " "}${text}`
+	}
+	return `${held.slice(0, caret)}${text}${held.slice(caret)}`
+}
