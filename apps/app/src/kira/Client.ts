@@ -8,6 +8,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { RpcClientError, RpcMessage } from "effect/rpc"
 import { UiRpc } from "effect/ui"
 import type { Query } from "effect/ui"
+import { readable } from "./Readable.ts"
 import { Waiting } from "./Waiting.ts"
 
 /** What a server on the version before says of a call it does not have. */
@@ -131,7 +132,7 @@ export class KiraClient extends Context.Service<
 	KiraClient,
 	RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>
 >()("kira/Client") {
-	static readonly layer = Layer.effect(KiraClient, RpcClient.make(Api)).pipe(
+	static readonly layer = Layer.effect(KiraClient, Effect.map(RpcClient.make(Api), readable)).pipe(
 		Layer.provide(patient(RpcClient.layerProtocolHttp({ url: "/api/rpc" }))),
 		Layer.provide(RpcSerialization.layerNdjson),
 	)

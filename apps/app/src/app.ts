@@ -8,6 +8,7 @@ import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NowProvider } from "./Now.ts"
+import { staying } from "./PageStays.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
 import { TablePage } from "./TablePage.ts"
 import { RowPage } from "./RowPage.ts"
@@ -867,7 +868,7 @@ export const app = createApp({
 														key: "whiteboard-saver",
 														open: route._tag === "Whiteboard" ? route.params.id : null,
 														style: styles.through,
-														children: page,
+														children: staying(h, page),
 													}),
 											}),
 										),
