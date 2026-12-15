@@ -303,7 +303,11 @@ export const makeCodeWaiting = (
 				sql,
 				Schema.Struct({ chat: Id, run: Schema.String }),
 				`SELECT s.id AS chat, s.checkfu AS run FROM code_sessions s JOIN bots b ON b.id = s.bot
+				JOIN hosted_bots h ON h.bot = s.bot
+				LEFT JOIN hosted_bot_keys k ON k.bot = s.bot AND k.person = s.owner
 				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND b.connected = 1
+				-- a teammate's chat goes on only while its person shares the bot, as one is begun
+				AND (s.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL))
 				AND (SELECT w.held IS NULL AND w.sending_at IS NULL FROM code_waiting w
 					WHERE w.session = s.id ORDER BY w.at, w.rowid LIMIT 1) = 1
 				ORDER BY s.updated_at, s.id LIMIT ?`,

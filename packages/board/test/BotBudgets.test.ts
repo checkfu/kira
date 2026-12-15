@@ -303,6 +303,26 @@ describe("who writes to a bot at its monthly limit", () => {
 		assert.strictEqual(b.tasks.wakeNamed(NEXT_MONTH + 3).length, 1)
 	})
 
+	it("what a teammate wrote at the limit is not sent once their access to the bot was withdrawn", () => {
+		const { b, limited } = setUp()
+		b.hosted.edit(MAX, { shared: true }, ada(4))
+		const chat = "chat_00000001"
+		b.hosted.startChat({ id: chat, bot: MAX, text: "Hi" }, person(BOB, 5))
+		b.hosted.keyMade(MAX, BOB, { vault: "vlt_bob", keyDigest: "dbob" })
+		b.hosted.attach(chat, "sesn_bob", 6)
+		b.hosted.stood(chat, "idle", 7)
+		limited(FIVE, FIVE, NINE)
+		b.codeWaiting.add(
+			{ id: "w1", session: chat, text: "Then this", held: "limit" },
+			person(BOB, NINE + 1),
+		)
+		assert.strictEqual(b.codeWaiting.next(chat), undefined)
+		// its person stops sharing it, and raises its limit
+		b.hosted.edit(MAX, { shared: false }, ada(NINE + 2))
+		limited(2 * FIVE, FIVE, NINE + 3)
+		assert.deepStrictEqual(b.codeWaiting.chatsToSend(9), [])
+	})
+
 	it("what waited for its turn is held when the limit is reached, and goes when it is raised", () => {
 		const { b, limited } = setUp()
 		const chat = "chat_00000001"
