@@ -23,6 +23,7 @@ export const TABLES = [
 	"people",
 	"bots",
 	"projects",
+	"milestones",
 	"labels",
 	"issues",
 	"machines",
