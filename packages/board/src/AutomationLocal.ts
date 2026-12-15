@@ -104,6 +104,16 @@ export const testHolds = (test: RuleTest, scope: Scope): boolean =>
 		? comparisonsOf(test).every((each) => holds(each, scope))
 		: comparisonsOf(test).some((each) => holds(each, scope))
 
+/** Whether the step at `id` is a filter whose comparison does not hold: the run ends there, filtered out. */
+export const filtersOut = (definition: Definition, id: string, scope: Scope): boolean => {
+	const step = definition.steps[id]
+	return (
+		step?.kind === "if" &&
+		step.filter === true &&
+		!step.rules.some((rule) => rule.test !== undefined && testHolds(rule.test, scope))
+	)
+}
+
 /** What a step does when its turn comes. */
 export type Turn =
 	| {

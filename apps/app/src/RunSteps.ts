@@ -100,11 +100,12 @@ const KINDS = new Map<string, string>(
 	Object.entries({
 		agent: "Bot session",
 		tool: "App action",
+		act: "Kira action",
 		web: "Web request",
 		code: "Code",
 		if: "Paths by rule",
 		decide: "Paths by judgment",
-		transform: "Reshape",
+		transform: "Format",
 		loop: "For each",
 		wait: "Wait",
 		approve: "Waits for approval",
