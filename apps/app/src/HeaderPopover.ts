@@ -10,17 +10,14 @@ import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 // does: a default of null here left it at the screen's edge, away from its button.
 const NARROW = "@media (max-width: 639px)"
 
-const COARSE = "@media (pointer: coarse)"
-
 export const headerPopover = stylex.create({
 	// the button one opens under, the size of a header's round buttons as other pages draw theirs,
-	// with no ring at rest. Drawn 28px, a finger gets 44px around its middle: beside the toolbar's
-	// 6px gap this margin keeps two middles 44px apart, so neither takes the other's taps
+	// with no ring at rest. Drawn 28px, a finger gets 44px up and down, and across as far as half the
+	// toolbar's 6px gap: no two take each other's taps, and they leave the channel's name its room
 	button: {
 		width: 28,
 		height: 28,
 		minWidth: 28,
-		marginInline: { default: 0, [COARSE]: 5 },
 		padding: 0,
 		borderRadius: 999,
 		color: { default: color.muted, ":hover": color.fg },
@@ -28,7 +25,8 @@ export const headerPopover = stylex.create({
 		"::after": {
 			content: touchArea.content,
 			position: "absolute",
-			insetInline: touchArea.reach,
+			// from inside the button's own 1px border
+			insetInline: -4,
 			insetBlock: touchArea.reach,
 		},
 	},
