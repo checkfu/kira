@@ -7,6 +7,7 @@ import {
 	CodeEvent,
 	CodeFeedBroke,
 	CodeFeedItem,
+	ASK_TOOL,
 	PLAN_TOOL,
 	planOf,
 	planProgress,
@@ -569,12 +570,38 @@ const SYSTEM = [
 	"You are a coding agent working for a member of a small team, inside Kira's Code.",
 	"You have a Linux machine with git, node, npm, python3 and ripgrep. Work in /workspace.",
 	"Do the work yourself with your tools, then say briefly what you did and what is left.",
-	"Ask one short question when you truly need an answer before going on.",
+	"When you truly need an answer before going on, call the ask tool with one short question (and the likely answers as choices, when there are a few) and wait for it: do not end your turn with a question in your reply.",
 	"For work of more than a step or two, call set_plan at the start with the steps you mean to take, and again whenever a step changes: each step is todo, doing or done. Keep at most one step doing.",
 ].join("\n")
 
-/** Which make of the code agent has the plan tool: an agent of another make is not used again. */
-const PLAN_VERSION = "1"
+/**
+ * Which make of the code agent has the plan and ask tools: an agent of another make is not used
+ * again. "2" added the ask tool.
+ */
+const PLAN_VERSION = "2"
+/**
+ * The agent's question to its person. Kira does not answer it by itself: the call waits, and its
+ * person's answer (or a message sent instead, which skips it) is its result.
+ */
+const askTool = {
+	type: "custom",
+	name: ASK_TOOL,
+	description:
+		"Ask the person you work for one short question and wait for their answer. Give the likely answers as choices when there are a few; set many when more than one may be taken. The answer comes back as the result.",
+	input_schema: {
+		type: "object",
+		properties: {
+			question: { type: "string", description: "One short question" },
+			choices: {
+				type: "array",
+				items: { type: "string" },
+				description: "The likely answers, each a few words; leave out for a free answer",
+			},
+			many: { type: "boolean", description: "More than one choice may be taken" },
+		},
+		required: ["question"],
+	},
+} as const
 const planTool = {
 	type: "custom",
 	name: PLAN_TOOL,
@@ -645,6 +672,7 @@ const codeTools = [
 		configs: [{ name: "send_channel_message", enabled: false }],
 	},
 	planTool,
+	askTool,
 ]
 /**
  * A coding session's agent that stops to ask its person before each command it runs and each
@@ -662,6 +690,7 @@ const askingCodeTools = [
 		],
 	},
 	planTool,
+	askTool,
 ]
 /** Where on the door a bot that lives in Kira calls, with its key. */
 export const BOT_DOOR_PATH = "/bot/mcp"
@@ -1365,7 +1394,9 @@ export const makeCheckfu = (
 						HttpClientRequest.appendUrlParam("types[]", "session.status_terminated"),
 						HttpClientRequest.appendUrlParam("types[]", "agent.tool_use"),
 						HttpClientRequest.appendUrlParam("types[]", "agent.mcp_tool_use"),
+						HttpClientRequest.appendUrlParam("types[]", "agent.custom_tool_use"),
 						HttpClientRequest.appendUrlParam("types[]", "user.tool_confirmation"),
+						HttpClientRequest.appendUrlParam("types[]", "user.custom_tool_result"),
 					),
 				),
 				({ data }): ReadonlyArray<HostAsk> => {
@@ -1380,12 +1411,17 @@ export const makeCheckfu = (
 						data.flatMap((event) =>
 							event.type === "user.tool_confirmation" && event.tool_use_id !== undefined
 								? [event.tool_use_id]
-								: [],
+								: event.type === "user.custom_tool_result" && event.custom_tool_use_id !== undefined
+									? [event.custom_tool_use_id]
+									: [],
 						),
 					)
 					return (status.stop_reason.event_ids ?? []).flatMap((id) => {
 						const call = data.find((event) => event.id === id)
-						return call === undefined || answered.has(id)
+						// a custom tool of Kira's own that is not a question (the plan) is answered at once, not asked
+						return call === undefined ||
+							answered.has(id) ||
+							(call.type === "agent.custom_tool_use" && call.name !== ASK_TOOL)
 							? []
 							: [
 									{
@@ -2209,6 +2245,19 @@ export const makeCheckfu = (
 							tool_use_id: ask,
 							result: allow ? "allow" : "deny",
 							...(allow || why === null ? {} : { deny_message: why }),
+						},
+					],
+					`kira-ask-${ask}`,
+				),
+			/** An answer to the agent's question: the call's result, the words its person gave. */
+			answerQuestion: (session: string, ask: string, text: string) =>
+				post(
+					session,
+					[
+						{
+							type: "user.custom_tool_result",
+							custom_tool_use_id: ask,
+							content: [{ type: "text", text }],
 						},
 					],
 					`kira-ask-${ask}`,

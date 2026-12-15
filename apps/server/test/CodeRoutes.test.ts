@@ -169,6 +169,14 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 				hostAsked.push(`search ${query} ${path} ${limit}`)
 				return hostSearch
 			}),
+		answerQuestion: (run, ask, text) =>
+			Effect.sync(() => {
+				sent.push(`${run}: answer ${ask} (${text})`)
+				waiting.splice(
+					waiting.findIndex((each) => each.id === ask),
+					1,
+				)
+			}),
 		confirm: (run, ask, allow, why) =>
 			Effect.sync(() => {
 				sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
@@ -565,6 +573,59 @@ describe("Code's routes", () => {
 			assert.strictEqual(yield* ask(null, "GET", "/api/code/vaults"), 401)
 			assert.strictEqual(yield* ask(BEN, "GET", "/api/code/environments"), 200)
 			assert.strictEqual(yield* ask(BEN, "GET", "/api/code/vaults"), 200)
+		}),
+	)
+
+	// CODE-23: the agent's question, with choices, waits for the session's owner's answer
+	it.effect(
+		"hold the agent's question for its owner's answer, sent once, and refuse another's",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, ask, call, waiting } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				board.code.stood(SESSION, "waiting", 4)
+				waiting.push({
+					id: "sevt_q",
+					tool: "ask",
+					input: JSON.stringify({ question: "Which branch?", choices: ["main", "dev"] }),
+				})
+				const path = `/api/code/sessions/${SESSION}/asks`
+				// listed for anyone to read, answerable by its owner alone
+				const listed = yield* call(BEN, "GET", path)
+				assert.deepStrictEqual(
+					[listed.body.asks.map((each: { tool: string }) => each.tool), listed.body.answerable],
+					[["ask"], false],
+				)
+				assert.strictEqual(yield* ask(BEN, "POST", `${path}/sevt_q`, { answer: "main" }), 404)
+				// an answer says something, and a yes or no is not an answer to a question
+				assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_q`, { answer: "  " }), 400)
+				assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_q`, { allow: true }), 400)
+				assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_q`, { answer: "main" }), 204)
+				assert.deepStrictEqual(sent, ["cf_1: answer sevt_q (main)"])
+				// once: it is no longer waiting on it
+				assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_q`, { answer: "dev" }), 409)
+				assert.strictEqual(sent.length, 1)
+			}),
+	)
+
+	it.effect("skip a waiting question when a message is sent instead, but not a held command", () =>
+		Effect.gen(function* () {
+			const { board, sent, ask, waiting } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.stood(SESSION, "waiting", 4)
+			waiting.push({ id: "sevt_q", tool: "ask", input: JSON.stringify({ question: "Which?" }) })
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "go with main" }), 204)
+			assert.deepStrictEqual(sent, [
+				"cf_1: answer sevt_q (Skipped: see the next message)",
+				"cf_1: go with main",
+			])
+			// a command waiting on a yes is no question: nothing is skipped for it
+			sent.length = 0
+			waiting.push({ id: "sevt_b", tool: "bash", input: "ls" })
+			waiting.push({ id: "sevt_q2", tool: "ask", input: JSON.stringify({ question: "Which?" }) })
+			yield* ask(ADA, "POST", messages, { text: "hello" })
+			assert.notInclude(sent.join("|"), "Skipped")
 		}),
 	)
 
