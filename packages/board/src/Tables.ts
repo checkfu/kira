@@ -1888,4 +1888,12 @@ END;
 ALTER TABLE issues ADD COLUMN repeats TEXT;
 CREATE INDEX issues_repeats ON issues (repeats, number) WHERE repeats IS NOT NULL;
 `,
+	// when an issue is to have reached the status a rule wants (Slas.ts), which rule says so, and
+	// what was told of it: null, 'soon' or 'breached'. All null for one no rule is for.
+	`
+ALTER TABLE issues ADD COLUMN sla_rule TEXT;
+ALTER TABLE issues ADD COLUMN sla_by INTEGER;
+ALTER TABLE issues ADD COLUMN sla_told TEXT;
+CREATE INDEX issues_sla ON issues (sla_by) WHERE sla_by IS NOT NULL;
+`,
 ]

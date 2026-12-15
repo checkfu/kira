@@ -14,6 +14,7 @@ import {
 import { BuiltInRule, RuleDoes, RulesShown } from "@kira/board/BuiltInRules"
 import { Refused } from "@kira/board/Refused"
 import { RunFilter } from "@kira/board/RunList"
+import { NewSla, Sla } from "@kira/board/Slas"
 import { StaleDoes, StaleRule, StaleSet } from "@kira/board/StaleRules"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
@@ -124,6 +125,51 @@ export class SetStaleRule extends Command.Service<SetStaleRule>()("kira/SetStale
 			(client, keyed) =>
 				({ rule, project, does }) =>
 					UiRpc.wrap(keyed((key) => client.StaleRuleSet({ rule, project, does, key }))),
+		),
+	)
+}
+
+/** How long an issue may take to reach a status: the workspace's rules, oldest first. */
+export class SlasOf extends UiRpc.QueryService<SlasOf>()("kira/Slas", {
+	group: Api,
+	client: KiraClient,
+	tag: "Slas",
+	staleTime: "1 minute",
+}) {}
+
+/** Makes one of those rules, or writes one over by its id. */
+export class KeepSla extends Command.Service<KeepSla>()("kira/KeepSla", {
+	args: {
+		id: Schema.NullOr(Schema.String),
+		sla: NewSla.mapFields(({ id: _, ...fields }) => fields),
+	},
+	success: Schema.Array(Sla),
+	error: Failure,
+	invalidates: () => [SlasOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ id, sla }) =>
+					Effect.flatMap(id === null ? newId("sla") : Effect.succeed(id), (kept) =>
+						UiRpc.wrap(keyed((key) => client.SlaKeep({ sla: { ...sla, id: kept }, key }))),
+					),
+		),
+	)
+}
+
+/** Takes one of those rules away. */
+export class DropSla extends Command.Service<DropSla>()("kira/DropSla", {
+	args: { id: Schema.String },
+	success: Schema.Array(Sla),
+	error: Failure,
+	invalidates: () => [SlasOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(keyed((key) => client.SlaDrop({ id, key }))),
 		),
 	)
 }
@@ -587,5 +633,8 @@ export const AutomationsData = together(
 	refreshed(StaleRulesOf),
 	refreshed(StaleRuleCountOf),
 	held(SetStaleRule),
+	refreshed(SlasOf),
+	held(KeepSla),
+	held(DropSla),
 	RunsData,
 )

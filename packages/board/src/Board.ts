@@ -18,6 +18,7 @@ import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
+import { makeSlas } from "./Slas.ts"
 import {
 	codeSessionType,
 	HARNESS_LABELS,
@@ -141,6 +142,8 @@ const aboutAsk = ({ id, command, why }: Approval) => ({ approval: id, command, w
 /** Who hears each line of history besides people and bots: automations, once they are made. */
 interface Hearing {
 	automations?: Automations
+	/** issues' moments, put right as each is filed or changed */
+	slas?: ReturnType<typeof makeSlas>
 }
 
 /** A message's home, for the pages that have its thread open. */
@@ -268,6 +271,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				nudged.add(line.record)
 			}
 			hear(() => hearing.automations?.heard(line))
+			if (line.type === "issue") {
+				hear(() => hearing.slas?.changed(line.record, line.field))
+			}
 		},
 	)
 	const setting = (name: string): string | undefined =>
@@ -768,6 +774,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			messages.post({ id, homeType: "issue", home: issue, body }, actor, key)
 		},
 	})
+	const slas = makeSlas(sql, records, {
+		paused: () => automations.pausing().paused,
+		happened: (it) => hear(() => automations.happened(it)),
+	})
+	hearing.slas = slas
 	const pullRequests = makePullRequests(sql, {
 		// one read of the standing projects that have a repository, matched on owner/name
 		projectsOn: (repo) =>
@@ -892,6 +903,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		triage,
 		/** The built-in rules for issues nobody touches; see StaleRules.ts. */
 		stale,
+		/** How long an issue may take to reach a status; see Slas.ts. */
+		slas,
 		code: {
 			...code,
 			host,

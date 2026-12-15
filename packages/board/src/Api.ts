@@ -151,6 +151,7 @@ import { Change, Email, Id, Title } from "./Values.ts"
 import { BuiltInRule, RuleDoes, RulesShown } from "./BuiltInRules.ts"
 import { RulePlace } from "./TriageOrder.ts"
 import { NewTriageRule, TriageRulesShown } from "./TriageRules.ts"
+import { NewSla, Sla } from "./Slas.ts"
 import { StaleAfter, StaleDoes, StaleRule, StaleSet } from "./StaleRules.ts"
 import { PullRequest, Review } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
@@ -1774,6 +1775,26 @@ export class StaleRuleSet extends Rpc.make("StaleRuleSet", {
 	error: Refused,
 }) {}
 
+/** How long an issue may take to reach a status: the workspace's rules, oldest first. */
+export class Slas extends Rpc.make("Slas", {
+	success: Schema.Array(Sla),
+	error: Refused,
+}) {}
+
+/** Makes one of those rules, or writes one over by its id. */
+export class SlaKeep extends Rpc.make("SlaKeep", {
+	payload: { sla: NewSla, key: Key },
+	success: Schema.Array(Sla),
+	error: Refused,
+}) {}
+
+/** Takes one of those rules away. */
+export class SlaDrop extends Rpc.make("SlaDrop", {
+	payload: { id: Id, key: Key },
+	success: Schema.Array(Sla),
+	error: Refused,
+}) {}
+
 /** Turns an automation off: nothing new runs. */
 export class AutomationTurnOff extends Rpc.make("AutomationTurnOff", {
 	payload: { id: Id, key: Key },
@@ -2308,6 +2329,9 @@ export const Api = RpcGroup.make(
 	StaleRules,
 	StaleRuleCount,
 	StaleRuleSet,
+	Slas,
+	SlaKeep,
+	SlaDrop,
 	AutomationRunRetry,
 	AutomationRunGet,
 	AutomationRunAgain,

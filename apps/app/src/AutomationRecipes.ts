@@ -93,6 +93,55 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 		}),
 	},
 	{
+		id: "sla-soon",
+		name: "Tell the assignee before an SLA is missed",
+		group: "issues",
+		says: "When three quarters of the time an issue's SLA gives it has gone, its assignee is mentioned in its thread. SLAs are made on the Built in page.",
+		blanks: [],
+		write: () => ({
+			trigger: {
+				kind: "event",
+				on: "issue",
+				when: { kind: "happens", event: "sla_soon" },
+				conditions: [{ field: "assignee", isNotEmpty: true }],
+			},
+			start: "tell_assignee",
+			steps: {
+				tell_assignee: act(
+					"MessagePost",
+					{
+						issue: "{{trigger.body.key}}",
+						body: "@{{trigger.body.assignee}} three quarters of the time this issue's SLA gives it has gone.",
+					},
+					null,
+				),
+			},
+			budget: NO_MODEL,
+		}),
+	},
+	{
+		id: "sla-breached",
+		name: "Tell a channel when an SLA is missed",
+		group: "issues",
+		says: "When an issue is past its SLA, its key and title are posted in a channel. SLAs are made on the Built in page.",
+		blanks: [CHANNEL],
+		write: (filled) => ({
+			trigger: { kind: "event", on: "issue", when: { kind: "happens", event: "sla_breached" } },
+			start: "tell_channel",
+			steps: {
+				tell_channel: act(
+					"MessagePost",
+					{
+						channel: filled("channel"),
+						body: "{{trigger.body.key}} is past its SLA: {{trigger.body.title}}",
+					},
+					null,
+				),
+			},
+			budget: NO_MODEL,
+		}),
+	},
+	{
 		id: "done-in-channel",
 		name: "Tell a channel when an issue is done",
 		group: "issues",

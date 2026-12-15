@@ -76,6 +76,8 @@ export const Issue = Schema.Struct({
 	/** The ids of the labels it carries, sorted; none on a page that meets a board from before them. */
 	labels: Schema.Array(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	archived: Schema.Boolean,
+	/** When it is to have reached the status a rule wants (Slas.ts); none once it has, or with no rule. */
+	slaBy: Schema.optional(Schema.NullOr(Schema.Int)),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
@@ -268,7 +270,7 @@ const cursorAt = (
 	return old
 }
 const LISTED =
-	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.labels, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
+	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 /** The issue number a search names outright: "KIR-12" or "12". */
@@ -682,7 +684,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, labels, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
+			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, labels, sla_by AS slaBy, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }

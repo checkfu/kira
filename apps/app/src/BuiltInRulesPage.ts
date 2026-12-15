@@ -12,6 +12,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { statusLabel } from "./Issue.ts"
+import { SlaRules } from "./SlaRules.ts"
 import { StaleRuleRows } from "./StaleRuleRows.ts"
 import { BuiltInRulesOf, Projects, readFailed, SetBuiltInRule, settledAs } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -27,7 +28,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The rules Kira comes with, each a switch and what it does: what a pull request does to the issues
-// it says it fixes, and what becomes of issues nobody touches (StaleRuleRows.ts). Set for
+// it says it fixes, what becomes of issues nobody touches (StaleRuleRows.ts), and how long one may
+// take to reach a status (SlaRules.ts). Set for
 // everywhere, or for one project in its place.
 
 const styles = stylex.create({
@@ -227,6 +229,7 @@ export const BuiltInRulesPage = Html.component({
 						],
 				failed(h, model.error),
 				StaleRuleRows(h, { key: `stale:${project ?? ""}`, props: { project } }),
+				SlaRules(h, { key: "slas", props: {} }),
 			),
 		)
 	},

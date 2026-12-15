@@ -264,6 +264,7 @@ export const REACH = {
 	TriageRules: "read",
 	StaleRules: "read",
 	StaleRuleCount: "read",
+	Slas: "read",
 	AutomationCreate: { act: ["AutomationCreate"] },
 	// archiving, at the door; renaming, describing or moving one is on its page for now
 	AutomationEdit: { act: ["AutomationArchive"] },
@@ -280,6 +281,8 @@ export const REACH = {
 	TriageRuleRemove: { person: "SetBuiltInRule" },
 	TriageTurns: { person: "SetBuiltInRule" },
 	StaleRuleSet: { person: "SetBuiltInRule" },
+	SlaKeep: { person: "SetBuiltInRule" },
+	SlaDrop: { person: "SetBuiltInRule" },
 	AutomationRunRetry: { person: "RetryRun" },
 	AutomationRunAgain: { person: "RetryRun" },
 	// what it was given is the runs-as person's and their agents' alone, at the board (`runRead`)

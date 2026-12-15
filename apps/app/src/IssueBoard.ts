@@ -14,7 +14,7 @@ import {
 	today,
 } from "./fields.ts"
 import { labelsOf } from "./ActionsPalette.ts"
-import { dayLabel } from "./Dates.ts"
+import { dayLabel, slaLeft } from "./Dates.ts"
 import {
 	ALL_LABELS,
 	EditIssue,
@@ -111,6 +111,7 @@ const cardOf = (
 		readonly hidden: ReadonlyArray<string>
 	},
 	on = today(),
+	now = Date.now(),
 ) => {
 	const shows = (key: string) => !hidden.includes(key)
 	return (issue: IssueListed): BoardCard => {
@@ -137,6 +138,15 @@ const cardOf = (
 			...(priority === undefined || !shows("priority") ? {} : { level: priority }),
 			chips: [
 				...(shows("labels") ? (named ?? []) : []),
+				...((issue.slaBy ?? null) === null
+					? []
+					: [
+							{
+								value: "sla",
+								label: slaLeft(issue.slaBy ?? 0, now),
+								glyph: { _tag: "Text" as const, text: "", icon: "clock" as const },
+							},
+						]),
 				...(project === undefined || !shows("project")
 					? []
 					: [
