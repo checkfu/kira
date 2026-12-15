@@ -100,9 +100,9 @@ describe("a table and its column as what starts an automation", () => {
 			yield* page.change(HtmlLocator.label("Which event"), "row.cells")
 			yield* page.change(HtmlLocator.label("Which table"), "t1")
 			yield* page.change(HtmlLocator.label("Which column"), "cells.f_stage")
-			yield* page.click(HtmlLocator.role("button", { name: "And only if…" }))
-			yield* page.change(HtmlLocator.label("Field for condition 2"), "cells.f_stage")
-			yield* page.change(HtmlLocator.label("Value for condition 2"), "Won")
+			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
+			yield* page.change(HtmlLocator.label("Field for condition 1"), "cells.f_stage")
+			yield* page.change(HtmlLocator.label("Value for condition 1"), "Won")
 			yield* inStep(
 				page,
 				"Ask a bot",
