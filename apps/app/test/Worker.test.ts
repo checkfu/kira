@@ -1,4 +1,5 @@
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import worker from "../worker.ts"
 
@@ -37,6 +38,7 @@ const setUp = (more: { readonly DOOR_URL?: string; readonly MAIL_ADDRESS?: strin
 const OWN = { origin: APP, "sec-fetch-site": "same-origin" }
 
 describe("where the door is, as the worker says it", () => {
+	const Told = Schema.Struct({ url: Schema.NullOr(Schema.String), local: Schema.Boolean })
 	const door = async (url: string, more: { readonly DOOR_URL?: string } = {}) => {
 		const { env } = setUp(more)
 		const { origin } = new URL(url)
@@ -45,7 +47,7 @@ describe("where the door is, as the worker says it", () => {
 			env,
 			{},
 		)
-		return answer.json()
+		return Schema.decodeUnknownSync(Told)(await answer.json())
 	}
 
 	it("says whether this is a run on this machine, beside the address it was told or has none", async () => {
