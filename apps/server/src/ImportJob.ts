@@ -252,6 +252,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 					return yield* end(id, GAVE_UP, at)
 				}),
 			),
+			Effect.withSpan("ImportJob.step", { attributes: { "kira.import": id } }),
 		)
 
 	return {

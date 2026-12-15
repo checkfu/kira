@@ -119,43 +119,44 @@ const startOf = (after: string | null) => {
 }
 
 /** One read of the API, with a token or none: its body, not yet decoded. */
-export const getWith = (token: string | null) => (path: string) =>
-	Effect.gen(function* () {
-		const http = yield* HttpClient.HttpClient
-		const request = HttpClientRequest.get(`${API}${path}`).pipe(
-			HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
-			HttpClientRequest.setHeader("user-agent", "kira-import"),
-			HttpClientRequest.setHeader("x-github-api-version", "2022-11-28"),
-			token === null
-				? (same) => same
-				: HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
-		)
-		const response = yield* http.execute(request)
-		if (response.status === 403 || response.status === 429) {
-			// out of reads for the hour: worth trying again later, unless the token itself was refused
-			const left = response.headers["x-ratelimit-remaining"]
-			return yield* new SourceError({
-				why:
-					left === "0"
-						? "GitHub has no more reads for now. A token gives more; or it goes on later."
-						: "GitHub refused the token.",
-				refused: left !== "0",
-			})
-		}
-		if (response.status === 401) {
-			return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
-		}
-		if (response.status === 404) {
-			return yield* new SourceError({
-				why: "GitHub has no such repository, or it is private and needs a token.",
-				refused: true,
-			})
-		}
-		if (response.status >= 300) {
-			return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
-		}
-		return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
-	}).pipe(
+export const getWith = (token: string | null) =>
+	Effect.fn("GitHub.get")(
+		function* (path: string) {
+			const http = yield* HttpClient.HttpClient
+			const request = HttpClientRequest.get(`${API}${path}`).pipe(
+				HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
+				HttpClientRequest.setHeader("user-agent", "kira-import"),
+				HttpClientRequest.setHeader("x-github-api-version", "2022-11-28"),
+				token === null
+					? (same) => same
+					: HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
+			)
+			const response = yield* http.execute(request)
+			if (response.status === 403 || response.status === 429) {
+				// out of reads for the hour: worth trying again later, unless the token itself was refused
+				const left = response.headers["x-ratelimit-remaining"]
+				return yield* new SourceError({
+					why:
+						left === "0"
+							? "GitHub has no more reads for now. A token gives more; or it goes on later."
+							: "GitHub refused the token.",
+					refused: left !== "0",
+				})
+			}
+			if (response.status === 401) {
+				return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
+			}
+			if (response.status === 404) {
+				return yield* new SourceError({
+					why: "GitHub has no such repository, or it is private and needs a token.",
+					refused: true,
+				})
+			}
+			if (response.status >= 300) {
+				return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
+			}
+			return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
+		},
 		Effect.provide(FetchHttpClient.layer),
 		// the token goes to this one host: a redirect is never followed. It comes back as its
 		// own 3xx answer, which is said above like any answer that is not the body asked for.

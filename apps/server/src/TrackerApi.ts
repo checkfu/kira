@@ -185,6 +185,7 @@ export const trackerApi =
 						: new SourceError({ why: "The source couldn't be read." }),
 				),
 				inTime("The source"),
+				Effect.withSpan("Tracker.ask"),
 			)
 
 		/** Every page of a connection, for the small lists read before the person's say. */
