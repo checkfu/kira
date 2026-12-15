@@ -139,6 +139,30 @@ describe("an automation as Checkfu's workflow", () => {
 		})
 	})
 
+	it("asks a question that fills in what an earlier step wrote through the input, which the service fills", () => {
+		const made = graphOf(
+			definition({
+				a: { kind: "agent", prompt: "Look", bot: "agent_x", next: "d" },
+				d: {
+					kind: "decide",
+					question: "Is {{nodes.a.output}} urgent?",
+					paths: { yes: "e", no: null },
+				},
+				e: { kind: "end" },
+			}),
+			none,
+		)
+		assert.deepStrictEqual("graph" in made && made.graph.nodes["d"], {
+			type: "decide",
+			input: "Is {{nodes.a.output}} urgent?\n\n{{trigger.body}}",
+			question: {
+				type: "yes_no",
+				ask: "Answer the question at the start of the input, about what follows it.",
+			},
+			then: { yes: "e", no: null, unsure: null },
+		})
+	})
+
 	it("sends answers in a person's own words under names the service takes, each with its words", () => {
 		const decided = (paths: Readonly<Record<string, null>>) => {
 			const made = graphOf(definition({ d: { kind: "decide", question: "?", paths } }), none)
