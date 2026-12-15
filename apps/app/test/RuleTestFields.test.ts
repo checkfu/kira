@@ -5,7 +5,8 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { BLANK_RULE, editedRule } from "../src/RuleTestForm.ts"
+import { tokenWords } from "../src/AutomationPills.ts"
+import { BLANK_RULE, editedRule, unwrittenTest } from "../src/RuleTestForm.ts"
 import { RuleTestFields } from "../src/RuleTestFields.ts"
 import { world } from "./world.ts"
 
@@ -39,6 +40,14 @@ describe("editing an If rule's comparison", () => {
 		assert.strictEqual(editedRule(test, { _tag: "Compared", at: 0, op: "matches" }), test)
 	})
 
+	it("says which side of a comparison is not written yet", () => {
+		assert.strictEqual(unwrittenTest(BLANK_RULE), "Pick what each comparison is about.")
+		const about = editedRule(BLANK_RULE, { _tag: "Filled", at: 0, text: "{{trigger.body.amount}}" })
+		assert.strictEqual(unwrittenTest(about), "Say what each comparison compares with.")
+		assert.isNull(unwrittenTest(editedRule(about, { _tag: "Compared", at: 0, op: "isNotEmpty" })))
+		assert.isNull(unwrittenTest(editedRule(about, { _tag: "Against", at: 0, to: "100" })))
+	})
+
 	it("adds and removes comparisons, and switches between all of them and any one; the last is emptied, not removed", () => {
 		const two = editedRule(BLANK_RULE, { _tag: "Added" })
 		assert.lengthOf("all" in two ? two.all : [], 2)
@@ -65,6 +74,7 @@ const Stage = Html.component({
 				test: model.test,
 				of: "Check",
 				fills: [{ text: "{{trigger.body.amount}}", words: "What started it: amount" }],
+				said: (token) => tokenWords(token, () => undefined),
 				changed: (test) => ({ _tag: "Changed" as const, test }),
 			}),
 			h.output.attrs({ "aria-label": "Test" }).children(testWords(model.test)),
@@ -80,6 +90,9 @@ describe("the comparison editor", () => {
 				HtmlLocator.role("button", { name: "Take comparison 1's value from the run" }),
 			)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "What started it: amount" }))
+			// SEEN: "{{trigger.body.}}" in the field and over it; what is picked is said by its name
+			yield* page.expect(HtmlLocator.role("button", { name: "Take out amount" })).toExist()
+			yield* page.expect(HtmlLocator.label("Value of comparison 1")).toBeAbsent()
 			yield* page.change(HtmlLocator.label("How comparison 1 compares"), "gt")
 			yield* page.type(HtmlLocator.label("What comparison 1 compares with"), "100")
 			yield* TestHost.settle

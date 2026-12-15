@@ -21,7 +21,17 @@ export const RuleEdit = Schema.Union([
 export type RuleEdit = typeof RuleEdit.Type
 
 /** A test to start from: one comparison with nothing filled in, every one needing to hold. */
-export const BLANK_RULE: RuleTest = { all: [{ value: "{{trigger.body.}}", op: "is", to: "" }] }
+export const BLANK_RULE: RuleTest = { all: [{ value: "", op: "is", to: "" }] }
+
+/** Why a test isn't written yet, in words; null when each comparison has both its sides. */
+export const unwrittenTest = (test: RuleTest): string | null => {
+	const list = comparisonsOf(test)
+	return list.some(({ value }) => value.trim() === "")
+		? "Pick what each comparison is about."
+		: list.some(({ op, to }) => op !== "isNotEmpty" && (to === undefined || to === ""))
+			? "Say what each comparison compares with."
+			: null
+}
 
 /** Whether this operator takes a number. */
 export const isNumeric = (op: RuleOp): boolean =>
