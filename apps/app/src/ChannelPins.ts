@@ -8,6 +8,7 @@ import { ago } from "./Dates.ts"
 import { ChannelPinsOf, nameOf, People, SetPin } from "./Kira.ts"
 import { settledAs } from "./kira/Edits.ts"
 import { nowOf, nowSource } from "./Now.ts"
+import { headerPopover } from "./HeaderPopover.ts"
 import { channelAtHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
@@ -112,6 +113,7 @@ export const ChannelPins = Html.component({
 				open: model.open,
 				onToggle: (open) => ChannelPinsMessage.Toggled({ open }),
 				placement: "bottom-end",
+				style: headerPopover.fit,
 				label: "Pinned messages",
 				children: [
 					h.div.attrs(sx(styles.panel)).children(

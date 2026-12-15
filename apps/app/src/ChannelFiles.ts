@@ -11,6 +11,7 @@ import { buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { FileList } from "./ui/uicontext/components/FileList.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
+import { headerPopover } from "./HeaderPopover.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { fileHref } from "./thread/PictureViewer.ts"
@@ -65,6 +66,7 @@ export const ChannelFiles = Html.component({
 				open: model.open,
 				onToggle: (open) => ChannelFilesMessage.Toggled({ open }),
 				placement: "bottom-end",
+				style: headerPopover.fit,
 				label: "Files in this conversation",
 				children: [
 					h.div.attrs(sx(styles.panel)).children(
