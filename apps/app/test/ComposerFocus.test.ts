@@ -8,6 +8,7 @@ import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { PressedListSpace } from "../src/ThreadPanel.ts"
+import { pressGivesField } from "../src/ui/uicontext/components/Composer.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -94,5 +95,21 @@ describe("the channel's message box", () => {
 			yield* page.mounted(PressedListSpace, undefined)
 			assert.notDeepEqual(yield* reveals, once)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// SEEN in a coding session: a press on the card's edge, or in the blank beside its buttons, left the
+// caret nowhere, and what was typed next ran the page's keys. The test host runs no listeners, so
+// the rule is pinned here as the listener reads it off the press (what is a control, and that the
+// list reads it the same: ListPressCaret.test.ts).
+describe("a press on the message box's card", () => {
+	const plain = { button: 0, onControl: false, disabled: false } as const
+	it.each([
+		["on its padding, or the blank beside its buttons", true, plain],
+		["on a control", false, { ...plain, onControl: true }],
+		["with another button of the mouse", false, { ...plain, button: 2 }],
+		["while the box takes no words", false, { ...plain, disabled: true }],
+	] as const)("%s: the field takes the caret: %s", (_, gives, press) => {
+		assert.equal(pressGivesField(press), gives)
 	})
 })
