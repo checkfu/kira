@@ -1,4 +1,5 @@
-import { type ArrowHead, type CanvasChange, descendantsOf, type FillStyle, indexScene, isConnector, patch, type Shape, type ShapePatch } from "../canvas/Scene.ts"
+import { heldBy, holdsLabel as outlined } from "../canvas/Labels.ts"
+import { type ArrowHead, type CanvasChange, descendantsOf, type FillStyle, indexScene, isConnector, patch, type Shape, type ShapePatch, type VerticalAlign } from "../canvas/Scene.ts"
 import { sketchFonts } from "../canvas/Sketch.ts"
 import type { DrawStyle } from "../canvas/Viewport.core.ts"
 
@@ -64,6 +65,7 @@ export type StylePick =
 	| { readonly _tag: "roughness"; readonly roughness: number }
 	| { readonly _tag: "edges"; readonly edges: "sharp" | "round" }
 	| { readonly _tag: "align"; readonly align: "left" | "center" | "right" }
+	| { readonly _tag: "valign"; readonly valign: VerticalAlign }
 
 export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
 	switch (pick._tag) {
@@ -82,10 +84,10 @@ export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
 		case "roughness": return { ...style, roughness: pick.roughness }
 		case "edges": return { ...style, edges: pick.edges }
 		case "align": return { ...style, align: pick.align }
+		case "valign": return { ...style, valign: pick.valign }
 	}
 }
 
-const outlined = (s: Shape) => s.kind === "rect" || s.kind === "ellipse" || s.kind === "diamond"
 const textual = (s: Shape) => s.kind === "text" || s.kind === "sticky"
 const defaultFont = { family: sketchFonts.hand, size: 20, weight: 400, lineHeight: 1.3, letterSpacing: 0, align: "left" as const }
 
@@ -102,8 +104,8 @@ export const styleTargets = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<st
 	return [...out.values()]
 }
 
-/** What one pick changes on one shape, or nothing when it doesn't apply. */
-const patchFor = (s: Shape, pick: StylePick): ShapePatch | null => {
+/** What one pick changes on one shape, or nothing when it doesn't apply. `held`: it is the words inside a shape. */
+const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null => {
 	switch (pick._tag) {
 		case "stroke":
 			if (s.kind === "text") return { fills: [{ id: `${s.id}-f`, color: pick.color }] }
@@ -137,13 +139,16 @@ const patchFor = (s: Shape, pick: StylePick): ShapePatch | null => {
 			return s.kind === "rect" ? { radius: pick.edges === "round" ? 8 : 0 } : null
 		case "align":
 			return textual(s) ? { font: { ...(s.font ?? defaultFont), align: pick.align } } : null
+		case "valign":
+			return held ? { font: { ...(s.font ?? defaultFont), valign: pick.valign } } : null
 	}
 }
 
 /** The style after a pick, and the changes it makes to the selection as one step. */
 export const applyPick = (style: DrawStyle, shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>, pick: StylePick): { readonly style: DrawStyle; readonly changes: ReadonlyArray<CanvasChange> } => {
+	const index = indexScene(shapes)
 	const patches = styleTargets(shapes, ids).flatMap((s) => {
-		const p = patchFor(s, pick)
+		const p = patchFor(s, pick, heldBy(index, s) !== undefined)
 		return p === null ? [] : [{ id: s.id, patch: p }]
 	})
 	return { style: withPick(style, pick), changes: patches.length === 0 ? [] : [patch(patches)] }
@@ -177,6 +182,7 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
 		roughness: outlined(s) || isConnector(s) ? s.roughness ?? 1 : style.roughness,
 		edges: s.kind === "rect" ? ((s.radius ?? 0) > 0 ? "round" : "sharp") : style.edges,
 		align: words === undefined ? style.align : words.font?.align === "center" || words.font?.align === "right" ? words.font.align : "left",
+		valign: words?.font?.valign ?? "middle",
 	}
 }
 
@@ -208,6 +214,8 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached:
 		edges: has("rect"),
 		// a note's words are always drawn centred: offering to align them would be a control that does nothing
 		align: has("text") || reached.some((s) => s.kind === "text"),
+		// only words inside a shape have room above and below them to move in
+		valign: reached.some((s) => s.kind === "text" && selected.some((each) => outlined(each) && each.id === s.parent)),
 		any: kinds.size > 0,
 	}
 }
