@@ -101,7 +101,7 @@ import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
-import { backup, restore } from "./Backup.ts"
+import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -1325,6 +1325,8 @@ export const makeBoard = (
 		/** The whole workspace; for a person, what they may read of it. */
 		backup: (reader?: string) => backup(sql, reader),
 		restore: (from: Backup) => restore(sql, from),
+		/** Refuses when the workspace holds anything, as `restore` would: asked before a backup is read. */
+		mustBeEmpty: () => mustBeEmpty(sql),
 
 		/** The record a command with this key touched, if one ran. */
 		ran: records.ran,
