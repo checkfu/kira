@@ -130,7 +130,8 @@ export const labelType = (sql: Sql): RecordType => ({
 			nameIsFree(sql, String(label["name"]), id)
 		}
 	},
-	// the workspace's list is its people's to keep: a bot puts labels on issues, it makes none
+	// the workspace's list is kept by its people: a bot makes a label (LabelCreate at the door) and
+	// puts labels on issues, but renames, recolours and archives none
 	mayChange: (_, actor) => personOnly("Label", actor),
 })
 
@@ -168,11 +169,10 @@ export const makeLabels = (sql: Sql, records: Records) => {
 			return row === undefined ? undefined : shaped(row)
 		},
 
-		/** Makes a label. Only a person may; its name is free among the live ones. */
+		/** Makes a label, a person or a bot for its person (the door); its name is free among the live ones. */
 		create: (label: NewLabel, actor: Actor, key: string): Label =>
 			existing(
 				records.once(key, () => {
-					personOnly("Label", actor)
 					if (!Schema.is(NewLabel)(label)) {
 						throw refusal(
 							"BadInput",
