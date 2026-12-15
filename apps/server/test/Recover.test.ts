@@ -6,7 +6,6 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
@@ -16,6 +15,7 @@ import * as Redacted from "effect/Redacted"
 import { DatabaseSync } from "node:sqlite"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
+import { answeredBy, builtOf } from "./CodeCalls.ts"
 import { answeringFault } from "../src/Recover.ts"
 
 const ADA = "ada@example.com"
@@ -88,20 +88,21 @@ describe("a route's last resort", () => {
 					HttpClient.make(() => Effect.die("nothing is asked of the host here")),
 				),
 			)
-			const routes = makeCodeRoutes(board, {
-				...checkfu,
-				models: () => Effect.die(new TypeError(INSIDE)),
-			})
-			const answer = Option.getOrThrow(routes("/api/code/models", "GET"))
+			const routes = builtOf(
+				makeCodeRoutes(board, {
+					...checkfu,
+					models: () => Effect.die(new TypeError(INSIDE)),
+				}),
+			)
 			const { status, body, logged } = yield* sentAndLogged(
-				Effect.provideService(
-					answer,
-					HttpServerRequest.HttpServerRequest,
-					HttpServerRequest.fromWeb(
+				Effect.map(
+					answeredBy(
+						routes,
 						new Request("http://kira/api/code/models?harness=pi", {
 							headers: { [ACTOR_HEADER]: ADA },
 						}),
 					),
+					Option.getOrThrow,
 				),
 			)
 			assert.strictEqual(status, 500)
