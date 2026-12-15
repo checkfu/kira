@@ -2,7 +2,7 @@
 //
 // A layer is one element of a page, drawn by the browser as real HTML: a frame is a box that
 // holds other layers and lays them out, a text holds words, an image shows a file, a vector
-// holds a drawing. Its kind is set when it is added and never changes. A layer has its place
+// holds a drawing, a shader is filled with a moving effect (Shader.ts). Its kind is set when it is added and never changes. A layer has its place
 // (the page or the frame it is in, and a sort key among its siblings), a name, its content,
 // and one value for each CSS property it sets. An op changes one of those; sent again, it
 // does nothing. Two people changing different properties of one layer both keep their change,
@@ -22,11 +22,12 @@
 
 import { inOrder, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
+import { shaderIn } from "./Shader.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
 import { guidesKept } from "./LayerGuides.ts"
 import type { FontFaces } from "./FontFile.ts"
 
-export const KINDS = ["frame", "text", "image", "vector"] as const
+export const KINDS = ["frame", "text", "image", "vector", "shader"] as const
 export type Kind = (typeof KINDS)[number]
 
 export const isKind = (kind: string): kind is Kind =>
@@ -52,7 +53,7 @@ export interface Layer {
 	/** a sort key among its siblings */
 	readonly place: string
 	readonly name: string
-	/** a text's words, an image's file address, a vector's drawing; "" for a frame */
+	/** a text's words, an image's file address, a vector's drawing, a shader's settings; "" for a frame */
 	readonly content: string
 	/** the parts of a text's words drawn differently from the rest (Runs.ts); left out, none are */
 	readonly runs?: ReadonlyArray<Run> | undefined
@@ -570,6 +571,10 @@ const within = (layers: ReadonlyMap<string, Layer>, inside: string, layer: strin
 }
 
 /** Why a layer of this kind cannot have this home; undefined when it can. `moving` is the layer itself, when it is there already. */
+/** Whether content is a layer's of this kind: a shader's is its settings, and any words are another's. */
+const holdsContent = (kind: Kind, content: string): boolean =>
+	content.length <= CONTENT_LIMIT && (kind !== "shader" || shaderIn(content) !== undefined)
+
 const homeRefused = (
 	canvas: Canvas,
 	kind: Kind,
@@ -844,7 +849,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			}
 			const name = op.name ?? ""
 			const content = op.content ?? ""
-			if (name.length > NAME_LIMIT || content.length > CONTENT_LIMIT || !PLACE.test(op.place)) {
+			if (name.length > NAME_LIMIT || !holdsContent(op.kind, content) || !PLACE.test(op.place)) {
 				return refuse("BadValue")
 			}
 			const runs = op.runs ?? []
@@ -997,7 +1002,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					? applied(withLayer(canvas, op.id, { ...layer, guides: op.value }))
 					: refuse("BadValue")
 			}
-			if (op.value.length > (op.slot === "name" ? NAME_LIMIT : CONTENT_LIMIT)) {
+			if (slot === "name" ? op.value.length > NAME_LIMIT : !holdsContent(layer.kind, op.value)) {
 				return refuse("BadValue")
 			}
 			if (slot === "name") {

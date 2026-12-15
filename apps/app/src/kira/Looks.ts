@@ -1,4 +1,5 @@
 import { LOOK_BYTES, LOOK_PATH, LookAsked } from "@kira/board/Looks"
+import { shadersShot } from "../design/Shades.ts"
 import type { LookTold } from "@kira/board/Looks"
 import type { BoardLook, LayoutLook, PictureLook } from "@kira/board/Looks"
 import { Effect, Schema } from "effect"
@@ -36,7 +37,7 @@ const groundFor = (
 				),
 			{ concurrency: "unbounded", discard: true },
 		)
-		return { ground: groundOf(asked.html, new Map(files)), faces }
+		return { ground: groundOf(shadersShot(asked.html), new Map(files)), faces }
 	})
 
 /** A drawing as a PNG small enough to send, and how many times its drawn size that is. */

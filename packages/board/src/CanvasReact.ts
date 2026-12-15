@@ -1,6 +1,7 @@
 import { layersIn, tokensOf } from "./Canvas.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { piecesOf } from "./Runs.ts"
+import { withStill } from "./Shader.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 
 /**
@@ -64,7 +65,7 @@ const write = (
 	look: Look,
 ): void => {
 	const indent = "  ".repeat(depth)
-	const attrs = (layer.hidden ? " hidden" : "") + look(away(layer.styles, origin), layer)
+	const attrs = (layer.hidden ? " hidden" : "") + look(away(withStill(layer), origin), layer)
 	if (layer.kind === "image") {
 		const src = layer.content === "" ? "" : ` src=${JSON.stringify(`${origin}${layer.content}`)}`
 		lines.push(`${indent}<img alt=${JSON.stringify(layer.name)}${src}${attrs} />`)
@@ -74,6 +75,10 @@ const write = (
 		lines.push(
 			`${indent}<div${attrs} dangerouslySetInnerHTML={{ __html: ${JSON.stringify(layer.content)} }} />`,
 		)
+		return
+	}
+	if (layer.kind === "shader") {
+		lines.push(`${indent}<div${attrs} />`)
 		return
 	}
 	if (layer.kind === "text") {

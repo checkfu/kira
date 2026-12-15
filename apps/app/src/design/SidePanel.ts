@@ -62,7 +62,13 @@ const shownOrder = (
 	return tops.toReversed().flatMap(walk)
 }
 
-const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil" } as const
+const ICON_OF = {
+	frame: "panel",
+	text: "type",
+	image: "image",
+	vector: "pencil",
+	shader: "sparkle",
+} as const
 
 /**
  * A layer's icon in the list. A rectangle and an ellipse are frames, but bare ones: nothing in
@@ -71,7 +77,7 @@ const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil"
 export const iconOf = (
 	layer: Pick<Layer, "kind" | "styles">,
 	holds: boolean,
-): "panel" | "type" | "image" | "pencil" | "square" | "circle" =>
+): "panel" | "type" | "image" | "pencil" | "sparkle" | "square" | "circle" =>
 	layer.kind !== "frame" || holds || (layer.styles["display"] ?? "") !== ""
 		? ICON_OF[layer.kind]
 		: layer.styles["border-top-left-radius"] === "50%"

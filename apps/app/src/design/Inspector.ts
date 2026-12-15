@@ -35,6 +35,7 @@ import { Other } from "./InspectorOther.ts"
 import { FontsFrom } from "../kira/DesignFonts.ts"
 import { FontField } from "./FontField.ts"
 import { featuresOpen, FontSettings } from "./InspectorFont.ts"
+import { ShaderFields } from "./InspectorShader.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
 import type { Recolor, UsedColor } from "./SelectionColors.ts"
@@ -207,11 +208,7 @@ const sharedOf = (
 }
 
 /** What a field says, greyed, while its properties hold values it can't show as one. */
-const mixedOf = (
-	layer: Layer,
-	mixed: ReadonlySet<string>,
-	props: ReadonlyArray<string>,
-): string =>
+const mixedOf = (layer: Layer, mixed: ReadonlySet<string>, props: ReadonlyArray<string>): string =>
 	(shared(layer, props) === "" && holds(layer, props)) || props.some((prop) => mixed.has(prop))
 		? "Mixed"
 		: ""
@@ -306,6 +303,8 @@ export interface InspectorTo<M> {
 	readonly aligned: (how: Alignment | Spread) => M
 	/** a drawing's stroke width set: the drawing grows to hold it */
 	readonly stroked: (width: string) => M
+	/** a shader's settings, shown while something is dragged (live), or kept */
+	readonly shaded: (content: string, live: boolean) => M
 	/** a picture was picked to fill the selected layer */
 	readonly fillPicked: (file: {
 		readonly name: string
@@ -426,167 +425,171 @@ export const Inspector = <M, R>(
 	if (layer === undefined) {
 		// what the page's color picker offers: the colors the design uses, and its tokens
 		const pageColors = { colors: options.colors, tokens: options.tokens }
-		return h.aside
-			// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
-		.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
-			.onMount(leaveOnEscape())
-			.children(
-				options.top ?? false,
-				options.page !== undefined &&
-					h.section.attrs({ "aria-label": "Page", ...sx(styles.group) }).children(
-						h.h3.attrs(sx(styles.heading)).children("Page"),
-						h.label.attrs(sx(styles.field)).children(
-							"Page name",
-							Input(h, { size: "sm", style: styles.control })
-								.key(`page:${options.page.name}`)
-								.attrs({ value: options.page.name, disabled: locked ? "" : undefined })
-								.on("change", ({ value }) => to.pageNamed(value.trim())),
-						),
-						// the color behind the page's layers: a swatch and the value, the picker under them
-						h.div.attrs(sx(styles.field, styles.wide)).children(
-							h.span.children("Page background"),
-							h.div.attrs(sx(styles.tinted)).children(
-								...ColorCells(h, {
-									key: PAGE_BACKGROUND,
-									label: "Page background",
-									value: options.page.background ?? "",
-									hint: "Default",
-									open: options.picking === PAGE_BACKGROUND && !locked,
-									locked,
-									palette: pageColors,
-									toggled: to.picking(options.picking === PAGE_BACKGROUND ? null : PAGE_BACKGROUND),
-									typed: to.pageBackground,
-								}),
+		return (
+			h.aside
+				// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
+				.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
+				.onMount(leaveOnEscape())
+				.children(
+					options.top ?? false,
+					options.page !== undefined &&
+						h.section.attrs({ "aria-label": "Page", ...sx(styles.group) }).children(
+							h.h3.attrs(sx(styles.heading)).children("Page"),
+							h.label.attrs(sx(styles.field)).children(
+								"Page name",
+								Input(h, { size: "sm", style: styles.control })
+									.key(`page:${options.page.name}`)
+									.attrs({ value: options.page.name, disabled: locked ? "" : undefined })
+									.on("change", ({ value }) => to.pageNamed(value.trim())),
 							),
-							options.picking === PAGE_BACKGROUND &&
+							// the color behind the page's layers: a swatch and the value, the picker under them
+							h.div.attrs(sx(styles.field, styles.wide)).children(
+								h.span.children("Page background"),
+								h.div.attrs(sx(styles.tinted)).children(
+									...ColorCells(h, {
+										key: PAGE_BACKGROUND,
+										label: "Page background",
+										value: options.page.background ?? "",
+										hint: "Default",
+										open: options.picking === PAGE_BACKGROUND && !locked,
+										locked,
+										palette: pageColors,
+										toggled: to.picking(
+											options.picking === PAGE_BACKGROUND ? null : PAGE_BACKGROUND,
+										),
+										typed: to.pageBackground,
+									}),
+								),
+								options.picking === PAGE_BACKGROUND &&
+									!locked &&
+									PickerOn(h, {
+										key: "pick:page-background",
+										value: options.page.background ?? "",
+										otherwise: "#EEEEEE",
+										palette: pageColors,
+										tinted: (picked, live) => (live ? undefined : to.pageBackground(picked)),
+										typed: to.pageBackground,
+									}),
+							),
+							options.spare &&
 								!locked &&
-								PickerOn(h, {
-									key: "pick:page-background",
-									value: options.page.background ?? "",
-									otherwise: "#EEEEEE",
-									palette: pageColors,
-									tinted: (picked, live) => (live ? undefined : to.pageBackground(picked)),
-									typed: to.pageBackground,
-								}),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", to.pageRemoved())
+									.children("Delete page"),
 						),
-						options.spare &&
-							!locked &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", to.pageRemoved())
-								.children("Delete page"),
-					),
-				tokens,
-				h.section.attrs({ "aria-label": "Text styles", ...sx(styles.group) }).children(
-					h.div
-						.attrs(sx(styles.headed))
-						.children(
-							h.h3.attrs(sx(styles.heading)).children("Text styles"),
-							!locked &&
-								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-									.attrs({ "aria-label": "New text style", title: "New text style" })
-									.on("click", to.textStyleAdded())
-									.children(FrameIcon(h, "plus")),
-						),
-					options.textStyles.map((style) =>
+					tokens,
+					h.section.attrs({ "aria-label": "Text styles", ...sx(styles.group) }).children(
 						h.div
-							.key(style.name)
-							.attrs(sx(styles.field, styles.wide))
+							.attrs(sx(styles.headed))
 							.children(
-								h.div.attrs(sx(styles.actions)).children(
-									h.span.children(style.name),
+								h.h3.attrs(sx(styles.heading)).children("Text styles"),
+								!locked &&
+									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+										.attrs({ "aria-label": "New text style", title: "New text style" })
+										.on("click", to.textStyleAdded())
+										.children(FrameIcon(h, "plus")),
+							),
+						options.textStyles.map((style) =>
+							h.div
+								.key(style.name)
+								.attrs(sx(styles.field, styles.wide))
+								.children(
+									h.div.attrs(sx(styles.actions)).children(
+										h.span.children(style.name),
+										!locked &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-label": `Delete text style ${style.name}` })
+												.on("click", to.textStyleSet(style.name, null))
+												.children("×"),
+									),
+									h.div.attrs(sx(styles.grid)).children(
+										TEXT_STYLE_PARTS.map((part) =>
+											h.label
+												.key(part)
+												.attrs(sx(styles.field, part === "fontFamily" && styles.wide))
+												.children(
+													TEXT_STYLE_WORDS[part],
+													Input(h, { size: "sm", style: styles.control })
+														.key(`text-style:${style.name}:${part}:${style[part]}`)
+														.attrs({
+															"aria-label": `${style.name} ${TEXT_STYLE_WORDS[part].toLowerCase()}`,
+															value: style[part],
+															disabled: locked ? "" : undefined,
+															spellcheck: "false",
+														})
+														.on("change", ({ value }) =>
+															value.trim() === "" || value.trim() === style[part]
+																? to.textStyleSet(style.name, style)
+																: to.textStyleSet(style.name, { ...style, [part]: value.trim() }),
+														),
+												),
+										),
+									),
+								),
+						),
+					),
+					h.section.attrs({ "aria-label": "Fonts", ...sx(styles.group) }).children(
+						h.div.attrs(sx(styles.headed)).children(
+							h.h3.attrs(sx(styles.heading)).children("Fonts"),
+							!locked &&
+								h.label
+									.attrs({
+										title: "Add a font",
+										...sx(
+											...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true }),
+											styles.picker,
+										),
+									})
+									.children(
+										h.input
+											.key("font")
+											.attrs({
+												type: "file",
+												multiple: "",
+												accept: FONT_FILES,
+												"aria-label": "Add a font",
+												...sx(visuallyHidden),
+											})
+											.value("")
+											.on("change", ({ files }) =>
+												files.length === 0
+													? undefined
+													: to.fontsPicked(
+															[...files].map((file) => ({
+																name: file.name,
+																type: file.type,
+																uri: URL.createObjectURL(file),
+															})),
+														),
+											),
+										FrameIcon(h, "plus"),
+									),
+						),
+						options.fonts.map((font) =>
+							h.div
+								.key(font.family)
+								.attrs(sx(styles.field, styles.wide, styles.fontRow))
+								.children(
+									h.span.attrs(sx(styles.inFont(fontStack(font.family)))).children(font.family),
 									!locked &&
 										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-label": `Delete text style ${style.name}` })
-											.on("click", to.textStyleSet(style.name, null))
+											.attrs({ "aria-label": `Stop carrying ${font.family}` })
+											.on("click", to.fontRemoved(font.family))
 											.children("×"),
 								),
-								h.div.attrs(sx(styles.grid)).children(
-									TEXT_STYLE_PARTS.map((part) =>
-										h.label
-											.key(part)
-											.attrs(sx(styles.field, part === "fontFamily" && styles.wide))
-											.children(
-												TEXT_STYLE_WORDS[part],
-												Input(h, { size: "sm", style: styles.control })
-													.key(`text-style:${style.name}:${part}:${style[part]}`)
-													.attrs({
-														"aria-label": `${style.name} ${TEXT_STYLE_WORDS[part].toLowerCase()}`,
-														value: style[part],
-														disabled: locked ? "" : undefined,
-														spellcheck: "false",
-													})
-													.on("change", ({ value }) =>
-														value.trim() === "" || value.trim() === style[part]
-															? to.textStyleSet(style.name, style)
-															: to.textStyleSet(style.name, { ...style, [part]: value.trim() }),
-													),
-											),
-									),
-								),
-							),
+						),
 					),
-				),
-				h.section.attrs({ "aria-label": "Fonts", ...sx(styles.group) }).children(
-					h.div.attrs(sx(styles.headed)).children(
-						h.h3.attrs(sx(styles.heading)).children("Fonts"),
-						!locked &&
-							h.label
-								.attrs({
-									title: "Add a font",
-									...sx(
-										...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true }),
-										styles.picker,
-									),
-								})
-								.children(
-									h.input
-										.key("font")
-										.attrs({
-											type: "file",
-											multiple: "",
-											accept: FONT_FILES,
-											"aria-label": "Add a font",
-											...sx(visuallyHidden),
-										})
-										.value("")
-										.on("change", ({ files }) =>
-											files.length === 0
-												? undefined
-												: to.fontsPicked(
-														[...files].map((file) => ({
-															name: file.name,
-															type: file.type,
-															uri: URL.createObjectURL(file),
-														})),
-													),
-										),
-									FrameIcon(h, "plus"),
-								),
-					),
-					options.fonts.map((font) =>
-						h.div
-							.key(font.family)
-							.attrs(sx(styles.field, styles.wide, styles.fontRow))
-							.children(
-								h.span.attrs(sx(styles.inFont(fontStack(font.family)))).children(font.family),
-								!locked &&
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-label": `Stop carrying ${font.family}` })
-										.on("click", to.fontRemoved(font.family))
-										.children("×"),
-							),
-					),
-				),
-				!locked && options.connect,
-				// an archived design is looked at: nothing in it is picked, and this says the way back
-				h.p
-					.attrs(sx(styles.none))
-					.children(
-						locked
-							? "This design is archived. Restore it to change it."
-							: "Select a layer to see and change its styles.",
-					),
-			)
+					!locked && options.connect,
+					// an archived design is looked at: nothing in it is picked, and this says the way back
+					h.p
+						.attrs(sx(styles.none))
+						.children(
+							locked
+								? "This design is archived. Restore it to change it."
+								: "Select a layer to see and change its styles.",
+						),
+				)
+		)
 	}
 	// what the layer is drawn with where every one of `props` agrees, or nothing
 	const drawnAs = (props: ReadonlyArray<string>) => sharedOf(options.computed ?? {}, props)
@@ -999,488 +1002,499 @@ export const Inspector = <M, R>(
 			),
 		)
 	}
-	return h.aside
-		// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
-		.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
-		.onMount(leaveOnEscape())
-		.children(
-			options.top ?? false,
-			// what the layer is, over how it looks: its name, the frame it is in, where a click goes
-			group(
-				"Layer",
-				false,
-				h.label.attrs({ title: "Name", ...sx(styles.field, styles.wide) }).children(
-					InputGroup(
-						h,
-						{ quiet: true, start: "Name", style: styles.frame },
-						Input(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:name:${layer.name}`)
-							// a layer with no name of its own goes by its words or its kind: say which
-							.attrs({
-								value: layer.name,
-								"aria-label": "Name",
-								placeholder: labelOf(layer),
-								disabled: locked ? "" : undefined,
-							})
-							.on("change", ({ value }) => to.named(value.trim())),
-					),
-				),
-				layer.parent !== null &&
-					options.frames.length > 1 &&
-					h.div.attrs(sx(styles.field, styles.wide)).children(
+	return (
+		h.aside
+			// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
+			.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
+			.onMount(leaveOnEscape())
+			.children(
+				options.top ?? false,
+				// what the layer is, over how it looks: its name, the frame it is in, where a click goes
+				group(
+					"Layer",
+					false,
+					h.label.attrs({ title: "Name", ...sx(styles.field, styles.wide) }).children(
 						InputGroup(
 							h,
-							{ quiet: true, start: "Inside", style: styles.frame },
+							{ quiet: true, start: "Name", style: styles.frame },
+							Input(h, { size: "sm", style: styles.control })
+								.key(`${layer.id}:name:${layer.name}`)
+								// a layer with no name of its own goes by its words or its kind: say which
+								.attrs({
+									value: layer.name,
+									"aria-label": "Name",
+									placeholder: labelOf(layer),
+									disabled: locked ? "" : undefined,
+								})
+								.on("change", ({ value }) => to.named(value.trim())),
+						),
+					),
+					layer.parent !== null &&
+						options.frames.length > 1 &&
+						h.div.attrs(sx(styles.field, styles.wide)).children(
+							InputGroup(
+								h,
+								{ quiet: true, start: "Inside", style: styles.frame },
+								Select(h, { size: "sm", style: styles.control })
+									.key(`${layer.id}:inside:${layer.parent}`)
+									.attrs({ "aria-label": "Inside", disabled: locked ? "" : undefined })
+									.on("change", ({ value }) => to.moved(value))
+									.children(
+										options.frames.map((frame) =>
+											h.option
+												.key(frame.id)
+												.attrs({
+													value: frame.id,
+													selected: frame.id === layer.parent ? "" : undefined,
+												})
+												.children(frame.name),
+										),
+									),
+							),
+						),
+					// where a click on it goes when the design is presented
+					h.div.attrs({ title: INSPECTOR_SAYS.linkTo, ...sx(styles.field, styles.wide) }).children(
+						InputGroup(
+							h,
+							{ quiet: true, start: "Link to", style: styles.frame },
 							Select(h, { size: "sm", style: styles.control })
-								.key(`${layer.id}:inside:${layer.parent}`)
-								.attrs({ "aria-label": "Inside", disabled: locked ? "" : undefined })
-								.on("change", ({ value }) => to.moved(value))
+								.key(`${layer.id}:link:${layer.link ?? ""}`)
+								.attrs({ "aria-label": "Link to", disabled: locked ? "" : undefined })
+								.on("change", ({ value }) => to.linked(value))
 								.children(
-									options.frames.map((frame) =>
+									[
+										{ id: "", name: "None" },
+										...options.targets.filter((frame) => frame.id !== layer.id),
+									].map((frame) =>
 										h.option
 											.key(frame.id)
 											.attrs({
 												value: frame.id,
-												selected: frame.id === layer.parent ? "" : undefined,
+												selected: frame.id === (layer.link ?? "") ? "" : undefined,
 											})
 											.children(frame.name),
 									),
 								),
 						),
 					),
-				// where a click on it goes when the design is presented
-				h.div.attrs({ title: INSPECTOR_SAYS.linkTo, ...sx(styles.field, styles.wide) }).children(
-					InputGroup(
-						h,
-						{ quiet: true, start: "Link to", style: styles.frame },
-						Select(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:link:${layer.link ?? ""}`)
-							.attrs({ "aria-label": "Link to", disabled: locked ? "" : undefined })
-							.on("change", ({ value }) => to.linked(value))
-							.children(
-								[
-									{ id: "", name: "None" },
-									...options.targets.filter((frame) => frame.id !== layer.id),
-								].map((frame) =>
-									h.option
-										.key(frame.id)
-										.attrs({
-											value: frame.id,
-											selected: frame.id === (layer.link ?? "") ? "" : undefined,
-										})
-										.children(frame.name),
-								),
-							),
-					),
+					layer.kind === "frame" && components(),
 				),
-				layer.kind === "frame" && components(),
-			),
-			group(
-				"Layout",
-				false,
-				// layers picked together line up: those placed by offsets move; three or more spread out
-				// evenly between the outermost
-				options.picked > 1 &&
-					!locked &&
-					h.div
-						.attrs({ role: "group", "aria-label": "Align", ...sx(styles.wide, styles.icons) })
-						.children(
-							ALIGNMENTS.map((how) =>
-								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-									.key(how)
-									.attrs({ "aria-label": `Align ${how}`, title: `Align ${how}` })
-									.on("click", to.aligned(how))
-									.children(InspectorIcon(h, ALIGN_PATHS[how])),
-							),
-							options.picked > 2 &&
-								SPREADS.map((how) =>
+				group(
+					"Layout",
+					false,
+					// layers picked together line up: those placed by offsets move; three or more spread out
+					// evenly between the outermost
+					options.picked > 1 &&
+						!locked &&
+						h.div
+							.attrs({ role: "group", "aria-label": "Align", ...sx(styles.wide, styles.icons) })
+							.children(
+								ALIGNMENTS.map((how) =>
 									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 										.key(how)
-										.attrs({
-											"aria-label": `Distribute ${SPREAD_WORDS[how]}`,
-											title: `Distribute ${SPREAD_WORDS[how]}`,
-										})
+										.attrs({ "aria-label": `Align ${how}`, title: `Align ${how}` })
 										.on("click", to.aligned(how))
 										.children(InspectorIcon(h, ALIGN_PATHS[how])),
 								),
-						),
-				// a frame that stands on the page is a screen: the common ones by name
-				layer.kind === "frame" &&
-					layer.parent === null &&
-					h.div.attrs(sx(styles.field, styles.wide)).children(
-						h.span.children("Screen"),
-						Select(h, { size: "sm", style: styles.control })
-							.key(
-								`${layer.id}:screen:${layer.styles["width"] ?? ""}:${layer.styles[heightProp(layer.styles)] ?? ""}`,
-							)
-							.attrs({ "aria-label": "Screen", disabled: locked ? "" : undefined })
-							.on("change", ({ value }) => {
-								const { width, height } = presetNamed(value)
-								return value === "" ? to.screened("", "") : to.screened(`${width}px`, `${height}px`)
-							})
-							.children(
-								h.option
-									.key("custom")
-									.attrs({
-										value: "",
-										selected: presetOf(layer.styles) === undefined ? "" : undefined,
-									})
-									.children("Custom"),
-								FRAME_PRESETS.map(({ group, presets }) =>
-									h.optgroup
-										.key(group)
-										.attrs({ label: group })
-										.children(
-											presets.map((each) =>
-												h.option
-													.key(each.name)
-													.attrs({
-														value: each.name,
-														selected: presetOf(layer.styles)?.name === each.name ? "" : undefined,
-													})
-													.children(`${each.name}  ${sizeWords(each)}`),
-											),
-										),
-								),
+								options.picked > 2 &&
+									SPREADS.map((how) =>
+										Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+											.key(how)
+											.attrs({
+												"aria-label": `Distribute ${SPREAD_WORDS[how]}`,
+												title: `Distribute ${SPREAD_WORDS[how]}`,
+											})
+											.on("click", to.aligned(how))
+											.children(InspectorIcon(h, ALIGN_PATHS[how])),
+									),
 							),
-					),
-				placed &&
-					Constraints(h, {
-						layer,
-						locked,
-						field,
-						dressed: to.dressed,
-						constrained: to.constrained,
-						framed: options.parent !== undefined,
-					}),
-				// turned about its center: 45deg, or -0.25turn
-				field("Rotation", ["rotate"]),
-				!locked &&
-					h.div
-						.attrs(sx(styles.icons))
-						.children(
-							ORIENTATIONS.map((how) =>
-								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-									.key(how)
-									.attrs({ "aria-label": ORIENT_WORDS[how], title: ORIENT_WORDS[how] })
-									.on("click", to.oriented(how))
-									.children(InspectorIcon(h, ORIENT_PATHS[how])),
-							),
-						),
-				size("width"),
-				size("height"),
-				// the limits are rarely set: they take room only when one is, or when asked for
-				limitsShown
-					? [
-							field("Min width", ["min-width"], { says: INSPECTOR_SAYS.minWidth }),
-							field("Min height", ["min-height"], { says: INSPECTOR_SAYS.minHeight }),
-							field("Max width", ["max-width"], { says: INSPECTOR_SAYS.maxWidth }),
-							field("Max height", ["max-height"], { says: INSPECTOR_SAYS.maxHeight }),
-						]
-					: !locked &&
-							h.div
-								.attrs(sx(styles.wide))
+					// a frame that stands on the page is a screen: the common ones by name
+					layer.kind === "frame" &&
+						layer.parent === null &&
+						h.div.attrs(sx(styles.field, styles.wide)).children(
+							h.span.children("Screen"),
+							Select(h, { size: "sm", style: styles.control })
+								.key(
+									`${layer.id}:screen:${layer.styles["width"] ?? ""}:${layer.styles[heightProp(layer.styles)] ?? ""}`,
+								)
+								.attrs({ "aria-label": "Screen", disabled: locked ? "" : undefined })
+								.on("change", ({ value }) => {
+									const { width, height } = presetNamed(value)
+									return value === ""
+										? to.screened("", "")
+										: to.screened(`${width}px`, `${height}px`)
+								})
 								.children(
-									Button(h, { size: "sm", emphasis: "ghost", style: styles.more })
-										.attrs({ "aria-expanded": "false" })
-										.on("click", to.eachSide(LIMITS))
-										.children("Min and max sizes"),
-								),
-				// in its frame's flow, or placed by offsets from the frame's top left corner
-				options.parent !== undefined &&
-					(laysOut(options.parent.styles) || !placed) &&
-					h.div.attrs({ title: INSPECTOR_SAYS.absolute, ...sx(styles.wide) }).children(
-						Switch(h, {
-							key: `${layer.id}:absolute`,
-							checked: placed,
-							disabled: locked,
-							size: "sm",
-							label: "Absolute position",
-							onToggle: () => to.absoluted(),
-						}),
-					),
-				choice("Align in its frame", "align-self", [
-					"auto",
-					"stretch",
-					"flex-start",
-					"center",
-					"flex-end",
-				]),
-				field("Grow", ["flex-grow"], { says: INSPECTOR_SAYS.grow }),
-				// in a grid, how many of its columns and rows the layer takes
-				inGrid && choice("Column span", "grid-column-end", ["span 2", "span 3", "span 4", "-1"]),
-				inGrid && choice("Row span", "grid-row-end", ["span 2", "span 3", "span 4"]),
-				layer.kind === "frame" &&
-					layer.master === null &&
-					LayoutChoice(h, { layer, locked, picked: to.laidOut }),
-				flex && FlexBlock(h, { layer, locked, dressed: to.dressed }),
-				flex && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
-				// a grid: its columns and rows as tracks, such as repeat(3, 1fr) or 200px 1fr
-				grid && tracks("Columns", "grid-template-columns"),
-				grid && tracks("Rows", "grid-template-rows"),
-				grid && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
-				grid && choice("Flow", "grid-auto-flow", ["row", "column", "row dense", "column dense"]),
-				grid &&
-					choice(
-						"Align",
-						"align-items",
-						["stretch", "start", "center", "end"],
-						INSPECTOR_SAYS.align,
-					),
-				grid &&
-					choice(
-						"Justify",
-						"justify-content",
-						["start", "center", "end", "space-between", "stretch"],
-						INSPECTOR_SAYS.justify,
-					),
-				layer.kind === "frame" &&
-					(flex || grid || holds(layer, PADDING)) &&
-					sides(
-						"Padding",
-						PADDING,
-						[
-							["Top", "top"],
-							["Right", "right"],
-							["Bottom", "bottom"],
-							["Left", "left"],
-						],
-						INSPECTOR_SAYS.padding,
-						[
-							["Horizontal", "horizontal", ["padding-left", "padding-right"]],
-							["Vertical", "vertical", ["padding-top", "padding-bottom"]],
-						],
-					),
-				layer.kind === "frame" &&
-					h.div.attrs({ title: INSPECTOR_SAYS.clip, ...sx(styles.wide) }).children(
-						Switch(h, {
-							key: `${layer.id}:clip`,
-							checked: clips(layer.styles),
-							disabled: locked,
-							size: "sm",
-							label: "Clip content",
-							onToggle: (on) =>
-								to.dressed(OVERFLOW.map((prop) => [prop, on ? "hidden" : ""] as const)),
-						}),
-					),
-				// a text cut after so many lines is cut by its overflow: its Max lines says so; a frame
-				// is cut or not by the switch above, and a third way it was given elsewhere is shown
-				holds(layer, OVERFLOW) &&
-					!(layer.kind === "frame" && clips(layer.styles)) &&
-					!(layer.kind === "text" && linesOf(layer.styles) !== null) &&
-					choice("Overflow", OVERFLOW, ["visible", "hidden", "auto"]),
-			),
-			radius(),
-			group(
-				"Blending",
-				!locked &&
-					IconButton(h, {
-						label: layer.hidden ? "Show the layer" : "Hide the layer",
-						icon: layer.hidden ? "eyeOff" : "eye",
-						pressed: layer.hidden,
-						on: to.hiddenToggled(layer.id),
-					}),
-				field("Opacity", ["opacity"], { wide: true }),
-				Blend(h, { layer, locked, to }),
-			),
-			Fills(h, {
-				layer,
-				locked,
-				picking: options.picking,
-				palette,
-				// a text is written in some color, whatever it keeps
-				hint: layer.kind === "text" ? drawnAs(["color"]) : "",
-				mixed: options.mixed.has("color"),
-				fields: [
-					layer.kind === "image" &&
-						choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
-					layer.kind === "image" && field("Position", ["object-position"]),
-				],
-				to,
-			}),
-			// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
-			layer.kind === "vector" &&
-				lookOf(layer.content) !== undefined &&
-				group(
-					"Vector",
-					false,
-					look("Stroke", "stroke"),
-					h.label.attrs(sx(styles.field)).children(
-						"Stroke width",
-						Input(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:stroke-width:${lookOf(layer.content)?.["stroke-width"] ?? ""}`)
-							.attrs({
-								value: lookOf(layer.content)?.["stroke-width"] ?? "",
-								disabled: locked ? "" : undefined,
-								spellcheck: "false",
-							})
-							.on("change", ({ value }) => to.stroked(value)),
-					),
-					look("Fill", "fill"),
-				),
-			layer.kind === "text" &&
-				group(
-					"Text",
-					false,
-					h.label.attrs(sx(styles.field, styles.wide)).children(
-						"Words",
-						Textarea(h, { style: styles.control })
-							.key(`${layer.id}:content:${layer.content}`)
-							.attrs({ rows: "3", disabled: locked ? "" : undefined })
-							// what is being typed, kept by the page: a text area shows its value, and every
-							// drawing of the page puts it back, so the value follows the typing
-							.value(options.typing?.layer === layer.id ? options.typing.words : layer.content)
-							.on("input", ({ value }) => to.typed(value))
-							.on("change", ({ value }) => to.wrote(value)),
-					),
-					// a text style sets the five below together, and every text using it follows it
-					h.label.attrs(sx(styles.field, styles.wide)).children(
-						"Text style",
-						Select(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:text-style:${layer.textStyle ?? ""}`)
-							.attrs({ "aria-label": "Text style", disabled: locked ? "" : undefined })
-							.on("change", ({ value }) => to.textStyleUsed(value))
-							.children(
-								["", ...options.textStyles.map((style) => style.name)].map((name) =>
 									h.option
-										.key(name)
+										.key("custom")
 										.attrs({
-											value: name,
-											selected: (layer.textStyle ?? "") === name ? "" : undefined,
+											value: "",
+											selected: presetOf(layer.styles) === undefined ? "" : undefined,
 										})
-										.children(name === "" ? "None" : name),
+										.children("Custom"),
+									FRAME_PRESETS.map(({ group, presets }) =>
+										h.optgroup
+											.key(group)
+											.attrs({ label: group })
+											.children(
+												presets.map((each) =>
+													h.option
+														.key(each.name)
+														.attrs({
+															value: each.name,
+															selected: presetOf(layer.styles)?.name === each.name ? "" : undefined,
+														})
+														.children(`${each.name}  ${sizeWords(each)}`),
+												),
+											),
+									),
+								),
+						),
+					placed &&
+						Constraints(h, {
+							layer,
+							locked,
+							field,
+							dressed: to.dressed,
+							constrained: to.constrained,
+							framed: options.parent !== undefined,
+						}),
+					// turned about its center: 45deg, or -0.25turn
+					field("Rotation", ["rotate"]),
+					!locked &&
+						h.div
+							.attrs(sx(styles.icons))
+							.children(
+								ORIENTATIONS.map((how) =>
+									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+										.key(how)
+										.attrs({ "aria-label": ORIENT_WORDS[how], title: ORIENT_WORDS[how] })
+										.on("click", to.oriented(how))
+										.children(InspectorIcon(h, ORIENT_PATHS[how])),
 								),
 							),
-					),
-					layer.textStyle === null &&
-						!locked &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", to.textStyleMade())
-							.children("Make a text style"),
-					h.div.attrs(sx(styles.field, styles.wide)).children(
-						h.span.children("Font"),
-						FontField(h, {
-							key: `${layer.id}:font`,
-							props: {
-								value: shared(layer, ["font-family"]),
-								drawn: mixedOf(layer, options.mixed, ["font-family"]) || drawnAs(["font-family"]),
-								carried: options.fonts.map((each) => each.family),
-								locked,
-							},
-							onEmit: only({
-								Used: ({ stack }) => to.styled(["font-family"], stack),
-								WantedGoogle: ({ family }) => to.fontWanted(FontsFrom.Google({ family })),
-								WantedComputer: ({ family }) => to.fontWanted(FontsFrom.Computer({ family })),
+					size("width"),
+					size("height"),
+					// the limits are rarely set: they take room only when one is, or when asked for
+					limitsShown
+						? [
+								field("Min width", ["min-width"], { says: INSPECTOR_SAYS.minWidth }),
+								field("Min height", ["min-height"], { says: INSPECTOR_SAYS.minHeight }),
+								field("Max width", ["max-width"], { says: INSPECTOR_SAYS.maxWidth }),
+								field("Max height", ["max-height"], { says: INSPECTOR_SAYS.maxHeight }),
+							]
+						: !locked &&
+								h.div
+									.attrs(sx(styles.wide))
+									.children(
+										Button(h, { size: "sm", emphasis: "ghost", style: styles.more })
+											.attrs({ "aria-expanded": "false" })
+											.on("click", to.eachSide(LIMITS))
+											.children("Min and max sizes"),
+									),
+					// in its frame's flow, or placed by offsets from the frame's top left corner
+					options.parent !== undefined &&
+						(laysOut(options.parent.styles) || !placed) &&
+						h.div.attrs({ title: INSPECTOR_SAYS.absolute, ...sx(styles.wide) }).children(
+							Switch(h, {
+								key: `${layer.id}:absolute`,
+								checked: placed,
+								disabled: locked,
+								size: "sm",
+								label: "Absolute position",
+								onToggle: () => to.absoluted(),
 							}),
+						),
+					choice("Align in its frame", "align-self", [
+						"auto",
+						"stretch",
+						"flex-start",
+						"center",
+						"flex-end",
+					]),
+					field("Grow", ["flex-grow"], { says: INSPECTOR_SAYS.grow }),
+					// in a grid, how many of its columns and rows the layer takes
+					inGrid && choice("Column span", "grid-column-end", ["span 2", "span 3", "span 4", "-1"]),
+					inGrid && choice("Row span", "grid-row-end", ["span 2", "span 3", "span 4"]),
+					layer.kind === "frame" &&
+						layer.master === null &&
+						LayoutChoice(h, { layer, locked, picked: to.laidOut }),
+					flex && FlexBlock(h, { layer, locked, dressed: to.dressed }),
+					flex && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
+					// a grid: its columns and rows as tracks, such as repeat(3, 1fr) or 200px 1fr
+					grid && tracks("Columns", "grid-template-columns"),
+					grid && tracks("Rows", "grid-template-rows"),
+					grid && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
+					grid && choice("Flow", "grid-auto-flow", ["row", "column", "row dense", "column dense"]),
+					grid &&
+						choice(
+							"Align",
+							"align-items",
+							["stretch", "start", "center", "end"],
+							INSPECTOR_SAYS.align,
+						),
+					grid &&
+						choice(
+							"Justify",
+							"justify-content",
+							["start", "center", "end", "space-between", "stretch"],
+							INSPECTOR_SAYS.justify,
+						),
+					layer.kind === "frame" &&
+						(flex || grid || holds(layer, PADDING)) &&
+						sides(
+							"Padding",
+							PADDING,
+							[
+								["Top", "top"],
+								["Right", "right"],
+								["Bottom", "bottom"],
+								["Left", "left"],
+							],
+							INSPECTOR_SAYS.padding,
+							[
+								["Horizontal", "horizontal", ["padding-left", "padding-right"]],
+								["Vertical", "vertical", ["padding-top", "padding-bottom"]],
+							],
+						),
+					layer.kind === "frame" &&
+						h.div.attrs({ title: INSPECTOR_SAYS.clip, ...sx(styles.wide) }).children(
+							Switch(h, {
+								key: `${layer.id}:clip`,
+								checked: clips(layer.styles),
+								disabled: locked,
+								size: "sm",
+								label: "Clip content",
+								onToggle: (on) =>
+									to.dressed(OVERFLOW.map((prop) => [prop, on ? "hidden" : ""] as const)),
+							}),
+						),
+					// a text cut after so many lines is cut by its overflow: its Max lines says so; a frame
+					// is cut or not by the switch above, and a third way it was given elsewhere is shown
+					holds(layer, OVERFLOW) &&
+						!(layer.kind === "frame" && clips(layer.styles)) &&
+						!(layer.kind === "text" && linesOf(layer.styles) !== null) &&
+						choice("Overflow", OVERFLOW, ["visible", "hidden", "auto"]),
+				),
+				radius(),
+				group(
+					"Blending",
+					!locked &&
+						IconButton(h, {
+							label: layer.hidden ? "Show the layer" : "Hide the layer",
+							icon: layer.hidden ? "eyeOff" : "eye",
+							pressed: layer.hidden,
+							on: to.hiddenToggled(layer.id),
 						}),
-					),
-					field("Font size", ["font-size"]),
-					choice("Weight", "font-weight", weightsOf(font)),
-					choice("Italic", "font-style", ["normal", "italic"]),
-					...FontSettings(h, {
-						layer,
-						font,
-						locked,
-						open: featuresOpen(options.eachSide),
-						to,
-					}),
-					field("Line height", ["line-height"]),
-					field("Letter spacing", ["letter-spacing"]),
-					choice("Align", "text-align", ["left", "center", "right", "justify"]),
-					choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
-					// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
-					choice("Wrap", "text-wrap", ["wrap", "balance", "pretty", "nowrap"]),
-					maxLines(),
+					field("Opacity", ["opacity"], { wide: true }),
+					Blend(h, { layer, locked, to }),
 				),
-			(layer.kind === "text" || holds(layer, UNDERLINE)) &&
+				layer.kind === "shader"
+					? ShaderFields(h, { layer, locked, picking: options.picking, palette, to })
+					: Fills(h, {
+							layer,
+							locked,
+							picking: options.picking,
+							palette,
+							// a text is written in some color, whatever it keeps
+							hint: layer.kind === "text" ? drawnAs(["color"]) : "",
+							mixed: options.mixed.has("color"),
+							fields: [
+								layer.kind === "image" &&
+									choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
+								layer.kind === "image" && field("Position", ["object-position"]),
+							],
+							to,
+						}),
+				// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
+				layer.kind === "vector" &&
+					lookOf(layer.content) !== undefined &&
+					group(
+						"Vector",
+						false,
+						look("Stroke", "stroke"),
+						h.label.attrs(sx(styles.field)).children(
+							"Stroke width",
+							Input(h, { size: "sm", style: styles.control })
+								.key(`${layer.id}:stroke-width:${lookOf(layer.content)?.["stroke-width"] ?? ""}`)
+								.attrs({
+									value: lookOf(layer.content)?.["stroke-width"] ?? "",
+									disabled: locked ? "" : undefined,
+									spellcheck: "false",
+								})
+								.on("change", ({ value }) => to.stroked(value)),
+						),
+						look("Fill", "fill"),
+					),
+				layer.kind === "text" &&
+					group(
+						"Text",
+						false,
+						h.label.attrs(sx(styles.field, styles.wide)).children(
+							"Words",
+							Textarea(h, { style: styles.control })
+								.key(`${layer.id}:content:${layer.content}`)
+								.attrs({ rows: "3", disabled: locked ? "" : undefined })
+								// what is being typed, kept by the page: a text area shows its value, and every
+								// drawing of the page puts it back, so the value follows the typing
+								.value(options.typing?.layer === layer.id ? options.typing.words : layer.content)
+								.on("input", ({ value }) => to.typed(value))
+								.on("change", ({ value }) => to.wrote(value)),
+						),
+						// a text style sets the five below together, and every text using it follows it
+						h.label.attrs(sx(styles.field, styles.wide)).children(
+							"Text style",
+							Select(h, { size: "sm", style: styles.control })
+								.key(`${layer.id}:text-style:${layer.textStyle ?? ""}`)
+								.attrs({ "aria-label": "Text style", disabled: locked ? "" : undefined })
+								.on("change", ({ value }) => to.textStyleUsed(value))
+								.children(
+									["", ...options.textStyles.map((style) => style.name)].map((name) =>
+										h.option
+											.key(name)
+											.attrs({
+												value: name,
+												selected: (layer.textStyle ?? "") === name ? "" : undefined,
+											})
+											.children(name === "" ? "None" : name),
+									),
+								),
+						),
+						layer.textStyle === null &&
+							!locked &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", to.textStyleMade())
+								.children("Make a text style"),
+						h.div.attrs(sx(styles.field, styles.wide)).children(
+							h.span.children("Font"),
+							FontField(h, {
+								key: `${layer.id}:font`,
+								props: {
+									value: shared(layer, ["font-family"]),
+									drawn: mixedOf(layer, options.mixed, ["font-family"]) || drawnAs(["font-family"]),
+									carried: options.fonts.map((each) => each.family),
+									locked,
+								},
+								onEmit: only({
+									Used: ({ stack }) => to.styled(["font-family"], stack),
+									WantedGoogle: ({ family }) => to.fontWanted(FontsFrom.Google({ family })),
+									WantedComputer: ({ family }) => to.fontWanted(FontsFrom.Computer({ family })),
+								}),
+							}),
+						),
+						field("Font size", ["font-size"]),
+						choice("Weight", "font-weight", weightsOf(font)),
+						choice("Italic", "font-style", ["normal", "italic"]),
+						...FontSettings(h, {
+							layer,
+							font,
+							locked,
+							open: featuresOpen(options.eachSide),
+							to,
+						}),
+						field("Line height", ["line-height"]),
+						field("Letter spacing", ["letter-spacing"]),
+						choice("Align", "text-align", ["left", "center", "right", "justify"]),
+						choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
+						// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
+						choice("Wrap", "text-wrap", ["wrap", "balance", "pretty", "nowrap"]),
+						maxLines(),
+					),
+				(layer.kind === "text" || holds(layer, UNDERLINE)) &&
+					gained(
+						"Underline",
+						UNDERLINE,
+						[["text-decoration-line", "underline"]],
+						choice("Line", "text-decoration-line", [
+							"underline",
+							"overline",
+							"line-through",
+							"none",
+						]),
+						choice("Style", "text-decoration-style", ["solid", "dashed", "dotted", "wavy"]),
+						field("Thickness", ["text-decoration-thickness"], { named: "Underline thickness" }),
+						field("Offset", ["text-underline-offset"], { named: "Underline offset" }),
+						tint("Underline color", ["text-decoration-color"]),
+						choice(
+							"Skip ink",
+							"text-decoration-skip-ink",
+							["auto", "none"],
+							"Whether the line breaks where a letter crosses it: auto breaks, none goes through.",
+						),
+					),
 				gained(
-					"Underline",
-					UNDERLINE,
-					[["text-decoration-line", "underline"]],
-					choice("Line", "text-decoration-line", ["underline", "overline", "line-through", "none"]),
-					choice("Style", "text-decoration-style", ["solid", "dashed", "dotted", "wavy"]),
-					field("Thickness", ["text-decoration-thickness"], { named: "Underline thickness" }),
-					field("Offset", ["text-underline-offset"], { named: "Underline offset" }),
-					tint("Underline color", ["text-decoration-color"]),
-					choice(
-						"Skip ink",
-						"text-decoration-skip-ink",
-						["auto", "none"],
-						"Whether the line breaks where a letter crosses it: auto breaks, none goes through.",
-					),
+					"Outline",
+					OUTLINE,
+					FIRST_OUTLINE,
+					field("Outline width", ["outline-width"], { says: INSPECTOR_SAYS.outline }),
+					field("Offset", ["outline-offset"], { named: "Outline offset" }),
+					tint("Outline color", ["outline-color"]),
 				),
-			gained(
-				"Outline",
-				OUTLINE,
-				FIRST_OUTLINE,
-				field("Outline width", ["outline-width"], { says: INSPECTOR_SAYS.outline }),
-				field("Offset", ["outline-offset"], { named: "Outline offset" }),
-				tint("Outline color", ["outline-color"]),
-			),
-			(layer.kind === "text" || holds(layer, TEXT_STROKE)) &&
-				gained(
-					"Stroke",
-					TEXT_STROKE,
-					FIRST_TEXT_STROKE,
-					field("Stroke width", ["-webkit-text-stroke-width"]),
-					choice(
-						"Order",
-						"paint-order",
-						["normal", "stroke"],
-						"normal draws the line over the letters' color; stroke draws it under, so they stay whole.",
+				(layer.kind === "text" || holds(layer, TEXT_STROKE)) &&
+					gained(
+						"Stroke",
+						TEXT_STROKE,
+						FIRST_TEXT_STROKE,
+						field("Stroke width", ["-webkit-text-stroke-width"]),
+						choice(
+							"Order",
+							"paint-order",
+							["normal", "stroke"],
+							"normal draws the line over the letters' color; stroke draws it under, so they stay whole.",
+						),
+						tint("Stroke color", ["-webkit-text-stroke-color"]),
 					),
-					tint("Stroke color", ["-webkit-text-stroke-color"]),
-				),
-			Border(h, {
-				layer,
-				locked,
-				side: options.borderSide,
-				sided: to.borderSided,
-				dressed: to.dressed,
-				fields: [
-					field("Border width", borderProps(options.borderSide, "width")),
-					choice("Style", borderProps(options.borderSide, "style"), [
-						"solid",
-						"dashed",
-						"dotted",
-						"none",
-					]),
-					tint("Border color", borderProps(options.borderSide, "color")),
-				],
-			}),
-			// a text's shadows are its letters'; one on its box, which a paste may bring, is shown as that
-			...(layer.kind === "text"
-				? [
-						shadows({ prop: "text-shadow", inset: false, word: "Shadow" }),
-						holds(layer, ["box-shadow"]) &&
-							shadows({ prop: "box-shadow", inset: false, word: "Box shadow" }),
-						holds(layer, ["box-shadow"]) &&
+				Border(h, {
+					layer,
+					locked,
+					side: options.borderSide,
+					sided: to.borderSided,
+					dressed: to.dressed,
+					fields: [
+						field("Border width", borderProps(options.borderSide, "width")),
+						choice("Style", borderProps(options.borderSide, "style"), [
+							"solid",
+							"dashed",
+							"dotted",
+							"none",
+						]),
+						tint("Border color", borderProps(options.borderSide, "color")),
+					],
+				}),
+				// a text's shadows are its letters'; one on its box, which a paste may bring, is shown as that
+				...(layer.kind === "text"
+					? [
+							shadows({ prop: "text-shadow", inset: false, word: "Shadow" }),
+							holds(layer, ["box-shadow"]) &&
+								shadows({ prop: "box-shadow", inset: false, word: "Box shadow" }),
+							holds(layer, ["box-shadow"]) &&
+								shadows({ prop: "box-shadow", inset: true, word: "Inner shadow" }),
+						]
+					: [
+							shadows({ prop: "box-shadow", inset: false, word: "Shadow" }),
 							shadows({ prop: "box-shadow", inset: true, word: "Inner shadow" }),
-					]
-				: [
-						shadows({ prop: "box-shadow", inset: false, word: "Shadow" }),
-						shadows({ prop: "box-shadow", inset: true, word: "Inner shadow" }),
-					]),
-			Filters(h, { layer, locked, to }),
-			SelectionColors(h, {
-				layer: layer.id,
-				used: options.used,
-				recolor: options.recolor,
-				picking: options.picking,
-				palette,
-				locked,
-				to,
-			}),
-			Other(h, {
-				layer,
-				parent: options.parent,
-				font,
-				locked,
-				styled: to.styled,
-				dressed: to.dressed,
-			}),
-			layer.kind === "frame" && Guides(h, { layer, locked, guided: to.guided }),
-			tokens,
-			options.saves,
-		)
+						]),
+				Filters(h, { layer, locked, to }),
+				SelectionColors(h, {
+					layer: layer.id,
+					used: options.used,
+					recolor: options.recolor,
+					picking: options.picking,
+					palette,
+					locked,
+					to,
+				}),
+				Other(h, {
+					layer,
+					parent: options.parent,
+					font,
+					locked,
+					styled: to.styled,
+					dressed: to.dressed,
+				}),
+				layer.kind === "frame" && Guides(h, { layer, locked, guided: to.guided }),
+				tokens,
+				options.saves,
+			)
+	)
 }

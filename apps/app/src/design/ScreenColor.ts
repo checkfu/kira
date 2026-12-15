@@ -1,3 +1,4 @@
+import { shaderIn, shaderText, SOLID } from "@kira/board/Shader"
 import { Effect, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { colorFromScreen } from "../ui/uicontext/components/canvas/Eyedropper.ts"
@@ -36,7 +37,7 @@ export class PickScreenColor extends Command.Service<PickScreenColor>()(
 
 /**
  * The changes that give a layer this color: its fill on top, a text's words, or a drawing's inside
- * (its line, when it has no inside).
+ * (its line, when it has no inside), or the first of a shader's.
  */
 export const coloredBy = (layer: Layer, color: string): ReadonlyArray<Change> => {
 	if (layer.kind === "vector") {
@@ -45,6 +46,22 @@ export const coloredBy = (layer: Layer, color: string): ReadonlyArray<Change> =>
 		return value === layer.content
 			? []
 			: [{ _tag: "SetLayer" as const, layer: layer.id, slot: "content" as const, value }]
+	}
+	if (layer.kind === "shader") {
+		const shader = shaderIn(layer.content)
+		return shader === undefined || !SOLID.test(color.toLowerCase())
+			? []
+			: [
+					{
+						_tag: "SetLayer" as const,
+						layer: layer.id,
+						slot: "content" as const,
+						value: shaderText({
+							...shader,
+							colors: [color.toLowerCase(), ...shader.colors.slice(1)],
+						}),
+					},
+				]
 	}
 	const text = layer.kind === "text"
 	return writeFills(paintedOver(readFills(layer.styles, text), color), text).map(

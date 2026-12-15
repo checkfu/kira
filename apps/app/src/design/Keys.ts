@@ -65,6 +65,7 @@ export type DesignAction =
 	| "addText"
 	| "addBox"
 	| "addEllipse"
+	| "addShader"
 	| "nudgeLeft"
 	| "nudgeRight"
 	| "nudgeUp"
@@ -553,6 +554,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "addEllipse",
 		matches: (pressed) => plain(pressed) && pressed.code === "KeyO",
 	},
+	{
+		keys: "s",
+		label: "Add a shader, a moving effect, in the selected frame",
+		action: "addShader",
+		matches: (pressed) => plain(pressed) && pressed.code === "KeyS",
+	},
 	{ keys: "p", label: "Draw a path with the pen" },
 	{ keys: "v", label: "Move: put the tool in hand away" },
 	{
@@ -820,7 +827,13 @@ export const DESIGN_KEYS: ReadonlyArray<{ readonly keys: string; readonly label:
 	}))
 
 /** The actions of the tools' letters: the page answers them, wherever focus is but a field. */
-const TOOL_ACTIONS: ReadonlySet<string> = new Set(["addFrame", "addText", "addBox", "addEllipse"])
+const TOOL_ACTIONS: ReadonlySet<string> = new Set([
+	"addFrame",
+	"addText",
+	"addBox",
+	"addEllipse",
+	"addShader",
+])
 
 /** What these keys do in a list is the browser's: go to the next control, scroll the list. */
 const NOT_ON_ROWS: ReadonlySet<DesignAction> = new Set<DesignAction>([
@@ -877,7 +890,7 @@ export const actionOf = (pressed: Pressed): DesignAction | undefined =>
  * The tools' keys (those that add a layer, the pen's and the pointer's), and those that move around
  * the canvas: the rest act on layers.
  */
-const ADDING: ReadonlySet<string> = new Set(["f", "a", "t", "r", "o", "p", "v", "mod+shift+k"])
+const ADDING: ReadonlySet<string> = new Set(["f", "a", "t", "r", "o", "s", "p", "v", "mod+shift+k"])
 const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | undefined>([
 	"togglePins",
 	"togglePixelGrid",
