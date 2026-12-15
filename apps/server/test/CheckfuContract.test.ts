@@ -64,6 +64,8 @@ const THING = {
 	path: "/v1/channels/thing_1",
 	kinds: ["mcp"],
 	categories: [],
+	path: "/v1/incoming/inc_0123456789abcdef01234567",
+	agent: { id: "agent_1" },
 	paths: newest.paths,
 }
 
@@ -287,6 +289,50 @@ const calls = (host: Checkfu) =>
 			),
 		],
 		removeKey: [host.removeKey("vlt_1", "vcrd_1")],
+		addCatalogCredential: [
+			host.addCatalogCredential(
+				"vlt_1",
+				{
+					service: "chatapp",
+					credential: "bot_token",
+					by: "Ada",
+					attempt: "kira-chat-app-token-1",
+				},
+				value,
+			),
+		],
+		bindChannel: [
+			host.bindChannel({
+				type: "chatapp",
+				agent: "agent_host_1",
+				vault: "vlt_1",
+				credential: "vcrd_1",
+				space: "D0BEN",
+				application: "A0APP",
+				team: "T0TEAM",
+				signing: value,
+			}),
+		],
+		bindProjectChannel: [
+			host.bindProjectChannel({
+				type: "chatapp",
+				project: "proj_1",
+				repo: "https://github.com/acme/api",
+				environment: null,
+				vaults: ["vlt_2"],
+				model: "anthropic/claude-sonnet-5-5",
+				vault: "vlt_1",
+				credential: "vcrd_1",
+				space: "D0BEN",
+				application: "A0APP",
+				team: "T0TEAM",
+				signing: value,
+			}),
+		],
+		memberVault: [host.memberVault("proj_1", "m1")],
+		sessionOwner: [host.sessionOwner(SESSION)],
+		revokeChannel: [host.revokeChannel("inc_0123456789abcdef01234567")],
+		channelConversations: [host.channelConversations("inc_0123456789abcdef01234567")],
 		updateBot: [host.updateBot("agent_host_1", bot), host.updateBot("agent_host_1", bot, apps)],
 		startChat: [host.startChat(chatted), host.startChat({ ...chatted, teammate: { door: DOOR } })],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>

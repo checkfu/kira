@@ -478,7 +478,7 @@ describe("a chat app's channel on the agent service", () => {
 				assert.strictEqual(
 					yield* checkfu.addCatalogCredential(
 						"vlt_1",
-						{ service: "chatapp", credential: "bot_token", by: "Ben" },
+						{ service: "chatapp", credential: "bot_token", by: "Ben", attempt: "k-1" },
 						token,
 					),
 					"cred_1",
