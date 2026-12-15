@@ -29,12 +29,12 @@ const styles = stylex.create({
  * round buttons at the end of the same row (the issues' Filter and Display), so it has one row; the
  * buttons bring their own auto margin.
  */
-export const ProjectTabs = <M>(
+export const ProjectTabs = <M, R = never>(
 	h: Html.H<M>,
 	projectId: string,
 	current: "overview" | "issues" | "updates" | "docs",
 	issues: number,
-	end: View.Content<M> = null,
+	end: View.Content<M, R> | null = null,
 ) =>
 	h.nav.attrs({ "aria-label": "Project", ...sx(styles.tabs) }).children(
 		h.div.attrs(sx(pillStyle.row, styles.scroll)).children(

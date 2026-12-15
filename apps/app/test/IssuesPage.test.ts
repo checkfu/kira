@@ -547,17 +547,19 @@ describe("the issue list's Display panel", () => {
 	})
 })
 
+/** A button in a project's tabs row. */
+const inTabs = (name: string) =>
+	Locator.inside(
+		HtmlLocator.role("navigation", { name: "Project" }),
+		HtmlLocator.role("button", { name }),
+	)
+
 describe("a project's issue list", () => {
 	it("has one row: its tabs at the start, Filter and Display at the end, and no views row", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "p1")
 			board.issues.file({ id: "a", title: "Filed first", project: "p1" }, person(BEA, 2), "k1")
 		})
-		const inTabs = (name: string) =>
-			Locator.inside(
-				HtmlLocator.role("navigation", { name: "Project" }),
-				HtmlLocator.role("button", { name }),
-			)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ProjectIssues, {})
 			yield* page.expect(inTabs("Filter")).toExist()
