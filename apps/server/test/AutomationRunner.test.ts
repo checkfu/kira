@@ -885,7 +885,7 @@ describe("running automations on Checkfu", () => {
 			yield* TestClock.setTime(100)
 			const { board, runner, asked } = yield* leftGoing()
 			assert.strictEqual(asked.filter((line) => line === "cancel cr_a1.1 failed").length, 4)
-			const read = board.automations.runRead("a1.1", person(ADA, 12))
+			const read = board.automations.runRead("a1.1")
 			assert.deepStrictEqual(
 				[read.run.state, read.run.endedHow, read.stillOnHost],
 				["ended", "stopped", true],
@@ -903,7 +903,7 @@ describe("running automations on Checkfu", () => {
 			yield* later(FOLLOW_EVERY)
 			yield* runner.pass
 			assert.strictEqual(asked.at(-1), "cancel cr_a1.1")
-			assert.isFalse(board.automations.runRead("a1.1", person(ADA, 12)).stillOnHost)
+			assert.isFalse(board.automations.runRead("a1.1").stillOnHost)
 			// a page that shows it reads again
 			assert.isAbove(board.pulse(), before)
 			assert.isNull(runner.nextDue(100))
@@ -949,7 +949,7 @@ describe("running automations on Checkfu", () => {
 			forgets("cr_a1.1")
 			yield* later(FOLLOW_EVERY)
 			yield* runner.pass
-			assert.isFalse(board.automations.runRead("a1.1", person(ADA, 12)).stillOnHost)
+			assert.isFalse(board.automations.runRead("a1.1").stillOnHost)
 			assert.isNull(runner.nextDue(100))
 		}),
 	)

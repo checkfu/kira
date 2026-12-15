@@ -11,20 +11,22 @@ import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../
 import { isRefused } from "../src/Refused.ts"
 import type { Refused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
-import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 // SEEN on a dev stage: Cara opened an automation of Ben's that "Runs as Ben via Rex", turned it
 // on, and it went on, still acting and spending as Ben. An automation acts and spends as one
-// person, so only that person makes it act or changes what it does: every such command below is
-// asked as Cara (and as an agent acting for her) and refused, with nothing changed; asked as Ben,
-// or as an agent acting for Ben, each is done. Everyone may still read it, and duplicate it.
+// person. Any member may read it and what its runs' steps took in and gave back, save a draft,
+// change its words, run it, stop it and put it away: whoever does, its runs are Ben's. What nobody
+// does for Ben is have new words act as him: a version that names his bot is turned on, or tried
+// before it was on, by him alone. Cara turns it on with a bot of hers, and it is hers.
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const CARA = "cara@example.com"
 /** Ben's bot that lives in Kira: what the automation runs as. */
 const REX = `agent_${"a".repeat(32)}`
+/** Cara's. */
+const MIA = `agent_${"d".repeat(32)}`
 /** An app Ben connected, and one Cara did. */
 const BENS_APP = `agent_${"b".repeat(32)}`
 const CARAS_APP = `agent_${"c".repeat(32)}`
@@ -53,6 +55,8 @@ interface Setup {
 	readonly agents?: true
 	readonly archived?: true
 	readonly queued?: true
+	/** it makes nothing act, so it is any member's */
+	readonly anyone?: true
 }
 
 /** Ben's automation a1: version 1 on, version 2 a draft, run a1.1 failed; as a row needs it. */
@@ -68,6 +72,8 @@ const world = (setup: Setup = {}) => {
 	}
 	board.hosted.make({ id: REX, name: "Rex", emoji: "🦖", instructions: "" }, person(BEN, 3), null)
 	board.hosted.made(REX, { agent: "agt_rex", vault: "vlt_rex", keyDigest: "d1" }, 3)
+	board.hosted.make({ id: MIA, name: "Mia", emoji: "🐱", instructions: "" }, person(CARA, 3), null)
+	board.hosted.made(MIA, { agent: "agt_mia", vault: "vlt_mia", keyDigest: "d2" }, 3)
 	board.bots.connect(BENS_APP, "Claude", person(BEN, 3))
 	board.bots.connect(CARAS_APP, "Claude", person(CARA, 3))
 	board.automations.create({ id: "a1", title: "Daily summary" }, person(BEN, 4), "c1")
@@ -119,7 +125,7 @@ type Ask = (api: Client, as: As, board: Board) => Effect.Effect<unknown, Refused
 const digestOf = (board: Board, number: number) =>
 	board.automations.versions("a1").find((each) => each.number === number)?.digest ?? ""
 
-/** Every screen's command that makes it act or changes it. */
+/** Every screen's command that makes it act or changes it, and whose it is. */
 const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 	[
 		"AutomationTurnOn: turn on version 2",
@@ -133,12 +139,17 @@ const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 	[
 		"AutomationTurnOff",
 		(api, as) => api.AutomationTurnOff({ id: "a1", key: "t" }, as),
-		{ agents: true },
+		{ agents: true, anyone: true },
 	],
 	[
 		"AutomationRunNow: run now",
 		(api, as) => api.AutomationRunNow({ id: "a1", key: "t" }, as),
-		{ agents: true },
+		{ agents: true, anyone: true },
+	],
+	[
+		"AutomationRunNow: try the version that is on",
+		(api, as) => api.AutomationRunNow({ id: "a1", key: "t", dry: true }, as),
+		{ anyone: true },
 	],
 	[
 		"AutomationRunNow: try the draft",
@@ -153,7 +164,7 @@ const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 	[
 		"AutomationSaveDraft: a new version",
 		(api, as) => api.AutomationSaveDraft({ id: "a1", was: 2, definition: DAILY, key: "t" }, as),
-		{ agents: true },
+		{ agents: true, anyone: true },
 	],
 	[
 		"AutomationEdit: rename",
@@ -162,34 +173,46 @@ const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 				{ id: "a1", field: "title", was: "Daily summary", to: "Mine now", key: "t" },
 				as,
 			),
-		{ agents: true },
+		{ agents: true, anyone: true },
 	],
 	[
 		"AutomationEdit: describe",
 		(api, as) =>
 			api.AutomationEdit({ id: "a1", field: "description", was: "", to: "Mine now", key: "t" }, as),
-		{ agents: true },
+		{ agents: true, anyone: true },
 	],
 	[
 		"AutomationEdit: archive",
 		(api, as) =>
 			api.AutomationEdit({ id: "a1", field: "archived", was: false, to: true, key: "t" }, as),
-		{ agents: true },
+		{ agents: true, anyone: true },
 	],
 	[
 		"AutomationEdit: restore",
 		(api, as) =>
 			api.AutomationEdit({ id: "a1", field: "archived", was: true, to: false, key: "t" }, as),
-		{ agents: true, archived: true },
+		{ agents: true, archived: true, anyone: true },
 	],
-	["AutomationRunRetry", (api, as) => api.AutomationRunRetry({ was: "a1.1", key: "t" }, as), {}],
-	["AutomationRunAgain", (api, as) => api.AutomationRunAgain({ was: "a1.1", key: "t" }, as), {}],
+	[
+		"AutomationRunRetry",
+		(api, as) => api.AutomationRunRetry({ was: "a1.1", key: "t" }, as),
+		{ anyone: true },
+	],
+	[
+		"AutomationRunAgain",
+		(api, as) => api.AutomationRunAgain({ was: "a1.1", key: "t" }, as),
+		{ anyone: true },
+	],
 	[
 		"AutomationRunStop",
 		(api, as) => api.AutomationRunStop({ run: "a1.2", key: "t" }, as),
-		{ queued: true },
+		{ queued: true, anyone: true },
 	],
-	["AutomationHookMake", (api, as) => api.AutomationHookMake({ id: "a1", key: "t" }, as), {}],
+	[
+		"AutomationHookMake",
+		(api, as) => api.AutomationHookMake({ id: "a1", key: "t" }, as),
+		{ anyone: true },
+	],
 ]
 
 /** The door's commands that make it act or change it, sent by an agent acting for someone. */
@@ -219,8 +242,8 @@ const doorAsk = (board: Board, command: DoorCommand, input: unknown, call: DoorC
 	}
 }
 
-describe("an automation acts and spends as one person: only they make it act or change it", () => {
-	for (const [name, ask, how] of SCREENS) {
+describe("an automation acts and spends as one person, whoever runs it", () => {
+	for (const [name, ask, how] of SCREENS.filter(([, , { anyone }]) => anyone !== true)) {
 		it.effect(`${name}: refused to Cara, and to an agent acting for her; nothing changes`, () =>
 			Effect.gen(function* () {
 				for (const as of [AS(CARA), AS(CARA, CARAS_APP)]) {
@@ -231,10 +254,7 @@ describe("an automation acts and spends as one person: only they make it act or 
 					assert.strictEqual(got._tag, "Failure", `${name} as ${JSON.stringify(as.headers)}`)
 					if (got._tag === "Failure" && as.headers[AGENT_HEADER] === undefined) {
 						assert.strictEqual(got.failure.tag, "NotYours")
-						assert.strictEqual(
-							got.failure.message,
-							"This automation runs as Ben: only Ben can turn it on, run it or change it. Duplicate it to make your own.",
-						)
+						assert.match(got.failure.message, /This version runs as Ben/u)
 					}
 					assert.deepStrictEqual(stateOf(board), before)
 				}
@@ -259,28 +279,159 @@ describe("an automation acts and spends as one person: only they make it act or 
 		)
 	}
 
+	for (const [name, ask, how] of SCREENS.filter(([, , { anyone }]) => anyone === true)) {
+		it.effect(`${name}: any member's, and it runs as Ben still`, () =>
+			Effect.gen(function* () {
+				const agents = how.agents === true ? [AS(CARA, CARAS_APP), AS(BEN, BENS_APP)] : []
+				for (const as of [AS(CARA), AS(BEN), ...agents]) {
+					const board = world(how)
+					const api = yield* clientOf(board)
+					yield* ask(api, as, board)
+					const automation = board.automations.get("a1")
+					assert.isDefined(automation)
+					if (automation !== undefined) {
+						assert.strictEqual(board.automations.runsAs(automation), BEN)
+						assert.strictEqual(automation.live, 1)
+						for (const run of board.automations.runs("a1")) {
+							assert.strictEqual(run.forPerson, BEN)
+						}
+					}
+				}
+			}),
+		)
+	}
+
 	for (const [command, input] of DOOR) {
-		it(`the door's ${command}: refused to an agent acting for Cara, done for one acting for Ben`, () => {
-			const board = world()
-			const before = stateOf(board)
-			assert.strictEqual(doorAsk(board, command, input, doorCall(CARAS_APP, CARA)), "NotYours")
-			assert.deepStrictEqual(stateOf(board), before)
-			const done = doorAsk(world(), command, input, doorCall(BENS_APP, BEN))
-			assert.notStrictEqual(typeof done, "string", `${command} for Ben: ${String(done)}`)
+		it(`the door's ${command}: done for an agent acting for Cara, and for one acting for Ben`, () => {
+			for (const call of [doorCall(CARAS_APP, CARA), doorCall(BENS_APP, BEN)]) {
+				const done = doorAsk(world(), command, input, call)
+				assert.notStrictEqual(typeof done, "string", `${command}: ${String(done)}`)
+			}
 		})
 	}
 
-	it("Cara can't put back a change of it: an undo is a change too", () => {
+	it("says who asked for a run by hand, and runs as Ben", () => {
 		const board = world()
+		board.automations.runNow("a1", person(CARA, 20), "hers")
+		const [made] = board.history("automation_run", "a1.2")
+		assert.deepStrictEqual([made?.by, board.automations.run("a1.2")?.forPerson], [CARA, BEN])
+	})
+
+	it("what it says is put back by anyone; a turning on or off is not undone, so none acts as Ben by it", () => {
+		const board = world()
+		const lineOf = (field: string) =>
+			board.history("automation", "a1").find((line) => line.field === field)?.seq ?? 0
 		board.automations.edit("a1", "title", "Daily summary", "Morning summary", person(BEN, 20), "rn")
-		const [renamed] = board.history("automation", "a1").filter((line) => line.field === "title")
-		assert.throws(
-			() => board.undo(renamed?.seq ?? 0, person(CARA, 21), "u1"),
-			"This automation runs as Ben",
-		)
-		assert.strictEqual(board.automations.get("a1")?.title, "Morning summary")
-		board.undo(renamed?.seq ?? 0, person(BEN, 22), "u2")
+		board.undo(lineOf("title"), person(CARA, 21), "u1")
 		assert.strictEqual(board.automations.get("a1")?.title, "Daily summary")
+		board.automations.turnOff("a1", person(CARA, 22), "off")
+		for (const who of [CARA, BEN]) {
+			assert.throws(() => board.undo(lineOf("turned_on"), person(who, 23), "u2"), "can't be undone")
+			assert.throws(() => board.undo(lineOf("live"), person(who, 23), "u3"), "can't be undone")
+		}
+		assert.isFalse(board.automations.get("a1")?.on)
+	})
+
+	it("turned on by Cara with a bot of hers, the same steps are hers; with none of hers, not", () => {
+		const board = world()
+		const shown = digestOf(board, 2)
+		const turnOn = (as: string | undefined, key: string) =>
+			board.automations.turnOn("a1", 2, shown, {}, person(CARA, 20), key, undefined, as)
+		const before = stateOf(board)
+		assert.throws(() => turnOn(undefined, "k1"), "Turn it on with a bot of yours")
+		assert.throws(() => turnOn(REX, "k2"), "That bot isn't yours")
+		assert.deepStrictEqual(stateOf(board), before)
+		turnOn(MIA, "k3")
+		const now = board.automations.get("a1")
+		const [newest] = board.automations.versions("a1")
+		assert.deepStrictEqual([now?.live, now?.latest, now?.turnedOnBy], [3, 3, CARA])
+		assert.deepStrictEqual(
+			[newest?.number, newest?.by, newest?.definition],
+			[3, CARA, { ...board.automations.version("a1", 2)?.definition, bot: MIA }],
+		)
+		// sent again with the same key, it is done once
+		turnOn(MIA, "k3")
+		assert.strictEqual(board.automations.get("a1")?.latest, 3)
+		// the version that is on already is taken over the same way
+		board.automations.turnOn("a1", 3, digestOf(board, 3), {}, person(BEN, 21), "k4", undefined, REX)
+		const again = board.automations.get("a1")
+		assert.deepStrictEqual([again?.live, again?.turnedOnBy], [4, BEN])
+	})
+
+	// handing it over is asking; taking it over is turning it on with a bot of one's own
+	it("is Cara's from when she turns on a draft that runs as her bot, and Ben's until then", () => {
+		const board = world({ queued: true })
+		const told = (who: string) =>
+			board.notices.inbox(who).entries.map((each) => [each.subject, each.latest ?? each.reason])
+		board.automations.handOver("a1", CARA, person(BEN, 20), "ho")
+		board.automations.handOver("a1", CARA, person(BEN, 20), "ho")
+		assert.deepStrictEqual(told(CARA), [["a1", "automation_offered"]])
+		const runsAs = () => {
+			const automation = board.automations.get("a1")
+			return automation === undefined
+				? undefined
+				: [board.automations.runsAs(automation), board.automations.draftRunsAs(automation)]
+		}
+		assert.deepStrictEqual(runsAs(), [BEN, BEN])
+		const hers = board.automations.saveDraft(
+			"a1",
+			2,
+			{ ...NEWER, bot: MIA },
+			person(CARA, 21),
+			"v3",
+		)
+		assert.deepStrictEqual(hers.problems, [])
+		assert.deepStrictEqual(runsAs(), [BEN, CARA])
+		// the draft is hers to try and turn on, and what runs meanwhile runs as Ben
+		assert.throws(
+			() => board.automations.turnOn("a1", 3, hers.digest, {}, person(BEN, 22), "no"),
+			"This version runs as Cara",
+		)
+		assert.throws(
+			() => board.automations.runNow("a1", person(BEN, 22), "no", { version: 3, dry: true }),
+			"This version runs as Cara",
+		)
+		board.automations.turnOn("a1", 3, hers.digest, {}, person(CARA, 23), "yes")
+		assert.deepStrictEqual(runsAs(), [CARA, CARA])
+		assert.deepStrictEqual(told(BEN), [["a1", "automation_taken"]])
+		// what was queued to run as Ben never starts
+		board.automations.tidy(24)
+		assert.strictEqual(board.automations.run("a1.2")?.state, "ended")
+		// and his failed run is not gone on with as her: it is run again from the start
+		assert.throws(() => board.automations.retry("a1.1", person(CARA, 25), "re"), "was for Ben")
+		// had again from the start, by Ben even, it runs as her now
+		const again = board.automations.runAgain("a1.1", person(BEN, 26), "ag")
+		assert.strictEqual(again.outcome, "admitted")
+		assert.strictEqual(
+			again.outcome === "admitted" ? board.automations.run(again.run)?.forPerson : "",
+			CARA,
+		)
+		// undoing her turning it on would have Ben's bot act again, with no yes of his
+		const turned = board
+			.history("automation", "a1")
+			.find((line) => line.field === "live" && line.now === 3)
+		assert.throws(() => board.undo(turned?.seq ?? 0, person(CARA, 27), "un"), "can't be undone")
+		assert.strictEqual(board.automations.get("a1")?.live, 3)
+	})
+
+	it("turns off when Ben is removed, and is offered to whoever the remover names", () => {
+		const board = world({ queued: true })
+		board.removePerson(BEN, person(ADA, 20), "gone", CARA)
+		assert.isFalse(board.automations.get("a1")?.on)
+		assert.strictEqual(board.automations.run("a1.2")?.state, "ended")
+		const [notice] = board.notices.inbox(CARA).entries
+		assert.strictEqual(notice?.latest ?? notice?.reason, "automation_offered")
+		assert.match(notice?.excerpt ?? "", /^Ben, whom it ran as, was removed, so it is off\. /u)
+		// left out, it is whoever removes them; someone who is no member can't be handed them
+		const other = world()
+		other.removePerson(BEN, person(ADA, 20), "gone")
+		assert.strictEqual(other.notices.inbox(ADA).entries[0]?.subject, "a1")
+		assert.throws(() => world().removePerson(BEN, person(ADA, 20), "gone", BEN), "no member")
+		// one who leaves by themself hands it to nobody: it is off, for anyone to take over
+		const left = world()
+		left.removePerson(BEN, person(BEN, 20), "gone")
+		assert.isFalse(left.automations.get("a1")?.on)
+		assert.isFalse(left.people.has(BEN))
 	})
 
 	it("a run's step waiting for a yes is answered by Ben alone: the run acts and spends as him", () => {
@@ -377,25 +528,16 @@ describe("an automation acts and spends as one person: only they make it act or 
 			}),
 	)
 
-	// what a run's steps took in and gave back can be what Ben's connections gave back
-	it.effect("a run's trace is read by Ben and his agent, and refused to Cara and hers", () =>
+	// the owner's ruling: nothing inside the workspace is walled off
+	it.effect("a run's trace and what it started with are read by every member", () =>
 		Effect.gen(function* () {
-			const board = world()
-			const traced = (actor: Actor) => board.automations.traced("a1.1", actor).checkfuRun
-			assert.strictEqual(traced(person(BEN, 20)), "cr_1")
-			assert.strictEqual(traced(doorCall(BENS_APP, BEN).actor), "cr_1")
-			// through the screens' RPC: Ben is let through, to a host there is none of here
-			const api = yield* clientOf(board)
-			const trace = (as: As) => Effect.flip(api.AutomationRunTrace({ run: "a1.1" }, as))
-			for (const as of [AS(BEN), AS(BEN, BENS_APP)]) {
-				assert.strictEqual((yield* trace(as)).tag, "Unavailable")
-			}
-			for (const as of [AS(CARA), AS(CARA, CARAS_APP)]) {
-				const refused = yield* trace(as)
-				assert.deepStrictEqual(
-					[refused.tag, refused.message],
-					["NotYours", "Only Ben can read what this run's steps took in and gave back."],
-				)
+			const api = yield* clientOf(world())
+			for (const as of [AS(BEN), AS(BEN, BENS_APP), AS(CARA), AS(CARA, CARAS_APP)]) {
+				// let through, to a host there is none of here
+				const trace = yield* Effect.flip(api.AutomationRunTrace({ run: "a1.1" }, as))
+				assert.strictEqual(trace.tag, "Unavailable")
+				const { started } = yield* api.AutomationRunGet({ run: "a1.1" }, as)
+				assert.strictEqual(started.kind, "nothing")
 			}
 		}),
 	)
@@ -426,7 +568,7 @@ describe("an automation acts and spends as one person: only they make it act or 
 		)
 	})
 
-	it("duplicated by Cara, the copy runs as her: she turns it on and changes it, and Ben can't", () => {
+	it("duplicated by Cara, the copy runs as her, whoever runs it", () => {
 		const board = world()
 		// her copy as the page saves it: Ben's newest draft, on a bot of hers
 		const copy = board.automations.create(
@@ -442,7 +584,8 @@ describe("an automation acts and spends as one person: only they make it act or 
 			[board.automations.get(copy.id)?.on, board.automations.get(copy.id)?.title],
 			[true, "Cara's summary"],
 		)
-		assert.throws(() => board.automations.turnOff(copy.id, person(BEN, 23), "off"))
+		board.automations.runNow(copy.id, person(BEN, 23), "run")
+		assert.strictEqual(board.automations.run(`${copy.id}.1`)?.forPerson, CARA)
 		assert.isTrue(board.automations.get(copy.id)?.on)
 		// copied as it was, on Rex, it is refused: the copy would act as Ben
 		assert.throws(() =>

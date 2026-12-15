@@ -3203,8 +3203,8 @@ describe("a copy of an automation", () => {
 })
 
 // SEEN on a dev stage: Cara opened Ben's automation, "Runs as Ben via Rex", turned it on and it
-// acted as Ben. An automation acts and spends as one person: to anyone else its page only reads,
-// and offers Duplicate, whose copy runs as them.
+// acted as Ben. An automation acts and spends as one person, whoever runs it: anyone edits it, runs
+// it, stops it and puts it away, and turned on by someone else, with a bot of theirs, it is theirs.
 describe("an automation that runs as someone else", () => {
 	const BEN = "ben@example.com"
 	const REX = `agent_${"f".repeat(32)}`
@@ -3225,46 +3225,115 @@ describe("an automation that runs as someone else", () => {
 		made.automations.turnOn("a1", 1, saved.digest, {}, person(BEN, 5), "on")
 	}
 
-	it("reads only: its state said, no action, Duplicate alone, and whose it is to change", async () => {
+	it("is edited, run and stopped by anyone, and runs as its person", async () => {
 		const { board, layer } = world(bens)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			const side = HtmlLocator.role("complementary", { name: "Properties" })
 			yield* page.expect(Locator.inside(side, Locator.text("Runs as Ben via Rex"))).toExist()
-			yield* page.expect(Locator.text("Runs as Ben. Duplicate it to make your own.")).toExist()
-			// where it stands is said, not picked
-			yield* page.expect(Locator.inside(side, Locator.text("On · version 1"))).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "State: On · version 1" })).toBeAbsent()
-			// its title is read, not typed into
-			yield* page.expect(HtmlLocator.role("heading", { name: "Morning summary" })).toExist()
-			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toBeAbsent()
-			for (const action of ["Run now", "Turn on version 1", "Make a new address"]) {
-				yield* page.expect(HtmlLocator.role("button", { name: action })).toBeAbsent()
-			}
-			yield* page.expect(Locator.text("Test to here")).toBeAbsent()
-			yield* page.expect(HtmlLocator.label("Post: each run")).toBeAbsent()
+			yield* page
+				.expect(
+					Locator.text(
+						"Runs as Ben, whoever runs it: it acts and spends as them. Turn it on yourself to make it yours.",
+					),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "State: On · version 1" })).toExist()
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Duplicate" })).toExist()
-			for (const item of ["Archive", "Edit as a new draft", "Try it"]) {
-				yield* page.expect(HtmlLocator.role("menuitem", { name: item })).toBeAbsent()
+			for (const item of [
+				/^Try it/u,
+				"Duplicate",
+				"Archive",
+				"Edit as a new draft",
+				/^Take it over/u,
+			]) {
+				yield* page.expect(HtmlLocator.role("menuitem", { name: item })).toExist()
 			}
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Run now" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.automations.run("a1.1")?.forPerson, BEN)
+			yield* page.click(HtmlLocator.role("button", { name: "Turn off" }))
+			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.deepStrictEqual(
-			[board.automations.get("a1")?.on, board.automations.get("a1")?.title],
-			[true, "Morning summary"],
-		)
+		assert.isFalse(board.automations.get("a1")?.on)
 	})
 
-	it("archived, it is said so, with no Restore for anyone else", async () => {
-		const { layer } = world((made) => {
+	it("is taken over with a bot of the reader's, once they say yes to what that means", async () => {
+		const { board, layer } = world(bens)
+		const runsAs = () => {
+			const automation = board.automations.get("a1")
+			return automation === undefined ? null : board.automations.runsAs(automation)
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Take it over/u }))
+			// asked first, and not turned on by asking
+			yield* page
+				.expect(Locator.text("Until now it did so as Ben, who is told.", { exact: false }))
+				.toExist()
+			yield* page.expect(HtmlLocator.label("Runs as")).toHaveValue(BOT)
+			assert.deepStrictEqual([board.automations.get("a1")?.live, runsAs()], [1, BEN])
+			yield* page.click(HtmlLocator.role("button", { name: "Turn it on as mine" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual([board.automations.get("a1")?.live, runsAs()], [2, BEA])
+		assert.strictEqual(board.automations.version("a1", 2)?.definition.bot, BOT)
+	})
+
+	it("with no bot of the reader's that can run it, says so and can't be turned on as theirs", async () => {
+		const { board, layer } = world((made) => {
+			bens(made)
+			made.bots.disconnect(BOT, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Take it over/u }))
+			yield* page
+				.expect(Locator.text("None of your bots can run it now.", { exact: false }))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Turn it on as mine" })).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.automations.get("a1")?.live, 1)
+	})
+
+	it("archived, anyone puts it back, off", async () => {
+		const { board, layer } = world((made) => {
 			bens(made)
 			made.automations.edit("a1", "archived", false, true, person(BEN, 6), "ar")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.expect(Locator.text(ARCHIVED_SAYS)).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const automation = board.automations.get("a1")
+		assert.deepStrictEqual([automation?.archived, automation?.on], [false, false])
+	})
+
+	it("is handed over by asking: the one picked is told, and it runs as before", async () => {
+		const { board, layer } = world((made) => {
+			made.people.invite(BEN, person(BEA, 1))
+			made.people.join(BEN, "Ben", person(BEN, 2))
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hand over to…" }))
+			yield* page.expect(HtmlLocator.label("To")).toHaveValue(BEN)
+			yield* page.click(HtmlLocator.role("button", { name: "Ask them" }))
+			yield* page.expect(Locator.text("Ben was asked", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.notices.inbox(BEN).entries[0]?.subject, "a1")
+		const automation = board.automations.get("a1")
+		assert.strictEqual(automation === undefined ? "" : board.automations.runsAs(automation), BEA)
 	})
 
 	it("is the page it always was to the person it runs as", async () => {
@@ -3279,7 +3348,9 @@ describe("an automation that runs as someone else", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "State: On · version 1" })).toExist()
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
-			yield* page.expect(Locator.text("Duplicate it to make your own.")).toBeAbsent()
+			yield* page
+				.expect(Locator.text("Turn it on yourself to make it yours.", { exact: false }))
+				.toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			for (const item of ["Edit as a new draft", "Duplicate", "Archive"]) {
 				yield* page.expect(HtmlLocator.role("menuitem", { name: item })).toExist()

@@ -279,7 +279,8 @@ export const handlers = (
 		PersonRename: ({ name }) => acting((actor) => board.people.rename(actor.by, name, actor)),
 		PersonInvite: ({ email }) => acting((actor) => board.people.invite(email, actor)),
 		PersonWithdraw: ({ email }) => acting((actor) => board.people.withdraw(email, actor)),
-		PersonRemove: ({ email, key }) => acting((actor) => board.removePerson(email, actor, key)),
+		PersonRemove: ({ email, key, automationsTo }) =>
+			acting((actor) => board.removePerson(email, actor, key, automationsTo)),
 		Bots: (_) =>
 			acting((actor) =>
 				board.bots
@@ -821,6 +822,7 @@ export const handlers = (
 					offWhy: board.automations.offWhy(id),
 					remadeAt: board.automations.remadeAt(id),
 					runsAs: board.automations.runsAs(automation),
+					draftRunsAs: board.automations.draftRunsAs(automation),
 					spentMonth: board.automations.spentMonth(id, actor.at),
 				}
 			}),
@@ -830,10 +832,17 @@ export const handlers = (
 			acting((actor) => board.automations.edit(id, field, was, to, actor, key)),
 		AutomationSaveDraft: ({ id, was, definition, key }) =>
 			acting((actor) => board.automations.saveDraft(id, was, definition, actor, key)),
-		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }) =>
-			acting((actor) => board.automations.turnOn(id, was, digest, policies, actor, key, backlog)),
+		AutomationTurnOn: ({ id, was, digest, policies, key, backlog, as }) =>
+			acting((actor) =>
+				board.automations.turnOn(id, was, digest, policies, actor, key, backlog, as),
+			),
 		AutomationTurnOff: ({ id, key }) =>
 			acting((actor) => board.automations.turnOff(id, actor, key)),
+		AutomationHandOver: ({ id, to, key }) =>
+			acting((actor) => {
+				board.automations.handOver(id, to, actor, key)
+				return {}
+			}),
 		AutomationsPaused: (_) => acting(() => board.automations.pausing()),
 		AutomationsPause: ({ paused, key }) =>
 			acting((actor) => ({
@@ -878,7 +887,7 @@ export const handlers = (
 			acting((actor) => ({
 				run: board.automations.retry(was, actor, key),
 			})),
-		AutomationRunGet: ({ run }) => acting((actor) => board.automations.runRead(run, actor)),
+		AutomationRunGet: ({ run }) => acting(() => board.automations.runRead(run)),
 		AutomationRunAgain: ({ was, input, key }) =>
 			acting((actor) => board.automations.runAgain(was, actor, key, input)),
 		AutomationRunList: ({ filter, take, after }) =>
@@ -891,7 +900,7 @@ export const handlers = (
 			acting((actor) => board.automations.runsListed({}, { take: RUNS_AT_ONCE }, actor).entries),
 		AutomationRunTrace: ({ run: id }) =>
 			Effect.flatMap(
-				acting((actor) => board.automations.traced(id, actor)),
+				acting(() => board.automations.traced(id)),
 				(traced) =>
 					Effect.map(
 						// a run Kira ran itself has its steps in its own table, none on the agent service
