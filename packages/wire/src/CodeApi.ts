@@ -1,7 +1,7 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
 import { ReviewOffer } from "@kira/board/CodeReviews"
 import { FilesBackOffer } from "@kira/board/FilesBack"
-import { SessionWork } from "@kira/board/MachineWords"
+import { FileRead, FilesFound, FolderRead, SessionWork } from "@kira/board/MachineWords"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
 /**
@@ -27,6 +27,11 @@ export class CodeNotFound extends Schema.TaggedError<
 	CodeNotFound,
 	{ readonly brand: unique symbol }
 >()("CodeNotFound", said, { httpApiStatus: 404 }) {}
+/** What was asked could not be taken as it is: a path not from the top, a search for nothing. */
+export class CodeBadInput extends Schema.TaggedError<
+	CodeBadInput,
+	{ readonly brand: unique symbol }
+>()("CodeBadInput", said, { httpApiStatus: 400 }) {}
 /** It does not fit how things stand: the session is on a machine, which says what it changed itself. */
 export class CodeConflict extends Schema.TaggedError<
 	CodeConflict,
@@ -55,6 +60,7 @@ export const CodeRefused = [
 	CodeSignedOut,
 	CodeNotAllowed,
 	CodeNotFound,
+	CodeBadInput,
 	CodeConflict,
 	CodeHostOlder,
 	CodeHostFailed,
@@ -199,8 +205,44 @@ const CodeSessionGroup = HttpApiGroup.make("session").add(
 	}),
 )
 
+/** What a page asks of a folder of saved files, and of the one it opens: the same for a session's and a bot's chat's. */
+export const SavedFolderQuery = {
+	path: Schema.optional(Schema.String),
+	page: Schema.optional(Schema.String),
+}
+export const SavedFileQuery = { path: Schema.optional(Schema.String) }
+export const SavedSearchQuery = {
+	query: Schema.optional(Schema.String),
+	path: Schema.optional(Schema.String),
+}
+
+const CodeSavedGroup = HttpApiGroup.make("saved").add(
+	/** A folder of what a session on the host last saved, a page at a time. */
+	HttpApiEndpoint.get("folder", "/api/code/sessions/:id/files", {
+		params: { id: CodeSessionId },
+		query: SavedFolderQuery,
+		success: FolderRead,
+		error: CodeRefused,
+	}),
+	/** One of those files, to read. */
+	HttpApiEndpoint.get("file", "/api/code/sessions/:id/files/content", {
+		params: { id: CodeSessionId },
+		query: SavedFileQuery,
+		success: FileRead,
+		error: CodeRefused,
+	}),
+	/** The lines of them that hold some text. */
+	HttpApiEndpoint.get("search", "/api/code/sessions/:id/files/search", {
+		params: { id: CodeSessionId },
+		query: SavedSearchQuery,
+		success: FilesFound,
+		error: CodeRefused,
+	}),
+)
+
 /** Everything the app asks Kira's server about Code that is declared here so far. */
 export class CodeApi extends HttpApi.make("kira-code")
 	.add(CodeModelsGroup)
 	.add(CodeHostGroup)
-	.add(CodeSessionGroup) {}
+	.add(CodeSessionGroup)
+	.add(CodeSavedGroup) {}

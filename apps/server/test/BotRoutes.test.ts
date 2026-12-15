@@ -328,7 +328,8 @@ describe("what a chat's computer saved", () => {
 			// one the host can't give is a failure, not a search that found nothing
 			assert.deepStrictEqual(yield* read(ADA, `${saved(CHAT)}/search?query=down`), {
 				status: 502,
-				body: { error: "The agent service answered 503: starting up" },
+				// a declared call names the refusal beside its words
+				body: { _tag: "CodeHostFailed", error: "The agent service answered 503: starting up" },
 			})
 		}),
 	)
