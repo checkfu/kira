@@ -7,8 +7,9 @@ import { Locator } from "effect/ui/testing"
 import { Refused } from "@kira/board/Refused"
 import { assert, describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
-import { scheduleWords, Tasks, whenWords } from "../src/bots/Tasks.ts"
-import { EditBotTask, RemoveBotTask, RunBotTask } from "../src/Kira.ts"
+import { scheduleWords, Tasks, tookWords, whenWords } from "../src/bots/Tasks.ts"
+import { momentIn } from "../src/bots/TaskTimes.ts"
+import { AddBotTask, EditBotTask, RemoveBotTask, RunBotTask } from "../src/Kira.ts"
 import { SCENE_ME } from "./scene.ts"
 
 // What a bot does on its own, on its page: each task can be run now, and shows the times it ran.
@@ -25,6 +26,8 @@ const task = (runs: number): BotTask => ({
 	timezone: "UTC",
 	paused: false,
 	runsIn: "chat",
+	once: false,
+	catchUp: false,
 	nextAt: null,
 	lastChat: null,
 	runs,
@@ -34,7 +37,7 @@ const task = (runs: number): BotTask => ({
 /** The ask to run it, with what comes back left aside: a scene matches it by its arguments. */
 const asked = Command.match({ onSuccess: () => "ran", onFailure: () => "failed" })
 
-const run = HtmlLocator.role("button", { name: "Run now: What is due?" })
+const run = HtmlLocator.role("button", { name: "Try it: What is due?" })
 const history = HtmlLocator.role("button", { name: "History" })
 
 describe("a bot's tasks on its page", () => {
@@ -81,7 +84,7 @@ describe("a bot's tasks on its page", () => {
 						.expect(Locator.text("Max is paused."))
 						.toExist()
 						.expect(run)
-						.toHaveText("Run now")
+						.toHaveText("Try it")
 				}),
 			),
 		)
@@ -163,7 +166,13 @@ describe("changing a task from its row", () => {
 						.expectExact(
 							EditBotTask.make({
 								id: TASK,
-								edit: { prompt: "What is stuck?", cron: "30 10 * * 1-5", runsIn: "chat" },
+								edit: {
+									prompt: "What is stuck?",
+									cron: "30 10 * * 1-5",
+									timezone: "UTC",
+									runsIn: "chat",
+									catchUp: false,
+								},
 							}).pipe(asked),
 						)
 						.expect(save)
@@ -192,14 +201,14 @@ describe("changing a task from its row", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("me", SCENE_ME)
-						.loaded("tasks", [{ ...task(0), cron: "0 9 1 * *" }])
+						.loaded("tasks", [{ ...task(0), cron: "0 9 1,15 * *" }])
 						.expectMount(DialogFrame({}))
 						.click(change)
 						.resolve(HtmlCommand.Focus, { found: true })
 						.expect(at)
 						.toBeAbsent()
 						.expect(
-							Locator.text("It runs 0 9 1 * *, as set in a chat: ask Max there to change when."),
+							Locator.text("It runs 0 9 1,15 * *, as set in a chat: ask Max there to change when."),
 						)
 						.toExist()
 						.type(words, "What is stuck?")
@@ -207,10 +216,10 @@ describe("changing a task from its row", () => {
 						.expectExact(
 							EditBotTask.make({
 								id: TASK,
-								edit: { prompt: "What is stuck?", runsIn: "chat" },
+								edit: { prompt: "What is stuck?", runsIn: "chat", catchUp: false },
 							}).pipe(asked),
 						)
-						.resolve(EditBotTask, { ...task(0), prompt: "What is stuck?", cron: "0 9 1 * *" })
+						.resolve(EditBotTask, { ...task(0), prompt: "What is stuck?", cron: "0 9 1,15 * *" })
 				}),
 			),
 		)
@@ -242,6 +251,64 @@ describe("changing a task from its row", () => {
 				}),
 			),
 		)
+	})
+
+	it("sets a task to run every few minutes, monthly, or once at a date and time, in a zone picked", () => {
+		const everyMinutes = (n: string) => `*/${n} * * * *`
+		assert.strictEqual(everyMinutes("5"), "*/5 * * * *")
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [])
+						.expectMount(DialogFrame({}))
+						.change(HtmlLocator.label("When"), "minutes")
+						.expect(HtmlLocator.label("At"))
+						.toBeAbsent()
+						.type(HtmlLocator.label("Every (minutes)"), "5")
+						.type(words, "Watch the queue.")
+						.click(HtmlLocator.role("button", { name: "Set task" }))
+						.expectExact(
+							AddBotTask.make({
+								bot: MAX,
+								prompt: "Watch the queue.",
+								cron: "*/5 * * * *",
+								timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+								runsIn: "conversation",
+							}).pipe(asked),
+						)
+						.fail(AddBotTask, new Refused({ tag: "BadInput", message: "Not now." }))
+						// a day of the month
+						.change(HtmlLocator.label("When"), "monthly")
+						.type(HtmlLocator.label("On day"), "15")
+						.expect(HtmlLocator.label("Time zone"))
+						.toExist()
+						// the time zone is shown, with a way to change it, and a missed run is caught up on ask
+						.expect(
+							HtmlLocator.role("switch", { name: "If a run was missed, run it once when back" }),
+						)
+						.toExist()
+				}),
+			),
+		)
+	})
+
+	it("says one set for a date, or every few minutes, in words; and how long a run took", () => {
+		assert.strictEqual(scheduleWords("*/15 * * * *"), "Every 15 minutes")
+		assert.strictEqual(scheduleWords("0 */2 * * *"), "Every 2 hours")
+		assert.strictEqual(scheduleWords("0 9 5 * *"), "Monthly on day 5 at 9:00 AM")
+		assert.strictEqual(scheduleWords("30 14 20 12 *", true), "Once, Dec 20 at 2:30 PM")
+		assert.deepStrictEqual(
+			[tookWords(400), tookWords(42_000), tookWords(125_000), tookWords(3_900_000)],
+			["under a second", "42 s", "2 min", "1 h 5 min"],
+		)
+		// a date and time in a zone is the moment on its clock, wherever it is read
+		assert.strictEqual(momentIn("2026-12-20", "14:30", "UTC"), Date.UTC(2026, 11, 20, 14, 30))
+		assert.strictEqual(
+			momentIn("2026-12-20", "14:30", "America/New_York"),
+			Date.UTC(2026, 11, 20, 19, 30),
+		)
+		assert.isUndefined(momentIn("tomorrow", "14:30", "UTC"))
 	})
 
 	it("puts the form back as it was on a cancel", () => {

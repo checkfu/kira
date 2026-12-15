@@ -1650,7 +1650,7 @@ export const Acts = {
 		}),
 	},
 	TaskAdd: {
-		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round the prompt reaches you in your conversation with them, as a card that says which task and when (their words are not in it), and they hear what you answered in their inbox; a task set before runs in chats of its own. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 15 minutes; times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. whoami lists your tasks.",
+		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round the prompt reaches you in your conversation with them, as a card that says which task and when (their words are not in it), and they hear what you answered in their inbox; a task set before runs in chats of its own. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For one time only, give `once`, a date and time as ISO 8601 with its offset: it runs then and is done. A time that came while Kira was away is skipped, unless `catchUp` is true: then it runs once when Kira is back. A task whose last three runs did not finish is paused, and your person is told. whoami lists your tasks.",
 		input: Schema.Struct({
 			prompt: Schema.String.annotate({
 				description:
@@ -1660,6 +1660,17 @@ export const Acts = {
 				description: 'When, such as "0 9 * * 1-5" for weekdays at nine',
 			}),
 			timezone: Schema.String.annotate({ description: 'The time zone, such as "Europe/London"' }),
+			once: Schema.optional(
+				Schema.String.annotate({
+					description:
+						'For one time only: when, such as "2027-01-05T14:30:00+01:00". cron is then ignored',
+				}),
+			),
+			catchUp: Schema.optional(
+				Schema.Boolean.annotate({
+					description: "Run it once when Kira is back, if a time came while it was away",
+				}),
+			),
 		}),
 	},
 	TaskChange: {
@@ -1670,6 +1681,7 @@ export const Acts = {
 			cron: Schema.optional(Schema.String),
 			timezone: Schema.optional(Schema.String),
 			paused: Schema.optional(Schema.Boolean),
+			catchUp: Schema.optional(Schema.Boolean),
 		}),
 	},
 	TaskRemove: {
