@@ -274,6 +274,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["TableDiscard", "Discarding a new table"],
 	["FieldAdd", "Adding a field to a table"],
 	["FieldEdit", "Changing a table's field"],
+	["TableViewChange", "Changing how a table is shown"],
 	["RowAdd", "Adding a row"],
 	["RowCells", "Changing a row's cells"],
 	["NotificationsSet", "Changing your notifications"],

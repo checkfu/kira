@@ -2062,4 +2062,8 @@ ALTER TABLE code_sessions ADD COLUMN end_asked_at INTEGER;
 	`
 ALTER TABLE code_sessions ADD COLUMN standing_detail TEXT;
 `,
+	// how a table is shown, as one JSON value (TableViews.ts); null until someone arranges it
+	`
+ALTER TABLE data_tables ADD COLUMN views TEXT;
+`,
 ]

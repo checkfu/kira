@@ -133,6 +133,7 @@ import {
 	TextEdit,
 } from "./Docs.ts"
 import { HUNKS_LIMIT, ProposedEdit, Suggestion } from "./Suggestions.ts"
+import { ViewChange } from "./TableViews.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { ItemName, NewWhiteboardItem, WhiteboardItem } from "./WhiteboardItems.ts"
@@ -2032,6 +2033,13 @@ export class FieldEdit extends Rpc.make("FieldEdit", {
 	error: Refused,
 }) {}
 
+/** Changes one part of how a table is shown: a column's width, its place, or whether it shows. */
+export class TableViewChange extends Rpc.make("TableViewChange", {
+	payload: { table: Id, change: ViewChange, key: Key },
+	success: DataTable,
+	error: Refused,
+}) {}
+
 /** A table's rows a page at a time, in the order they were added. */
 export class RowList extends Rpc.make("RowList", {
 	payload: {
@@ -2491,6 +2499,7 @@ export const Api = RpcGroup.make(
 	TableEdit,
 	FieldAdd,
 	FieldEdit,
+	TableViewChange,
 	RowList,
 	RowGet,
 	RowAdd,

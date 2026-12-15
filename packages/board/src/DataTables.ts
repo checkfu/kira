@@ -5,8 +5,25 @@ import { isRefused, refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { personOnly } from "./People.ts"
+import {
+	changedViews,
+	checkChange,
+	FieldId,
+	FIELDS_A_TABLE,
+	ViewChange,
+	ViewsAnswered,
+	partNow,
+	partText,
+	revertView,
+	samePart,
+	viewsFor,
+	viewsOf,
+	ViewsText,
+} from "./TableViews.ts"
 import { Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+
+export { FieldId, FIELDS_A_TABLE }
 
 // Tables: a table is a record with fields, and each of its rows a record whose cells are one
 // value per row, checked against the fields when written. A table sits at the top of the
@@ -18,8 +35,6 @@ import type { Actor } from "./Values.ts"
 // each other; its line holds only the cells written, and undoing it puts back each that still
 // stands.
 
-/** The most fields one table has, retired ones counted. */
-export const FIELDS_A_TABLE = 200
 /** The most rows one table has, archived ones counted. */
 export const ROWS_A_TABLE = 50_000
 /** The most characters in a text cell. */
@@ -48,9 +63,6 @@ export type FieldKind = typeof FieldKind.Type
 export const StatusGroup = Schema.Literals(["todo", "doing", "done", "dropped"])
 
 const Name = Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100))
-/** A field's id: opaque, made by whoever adds it, never used again in its table. */
-export const FieldId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,40}$/u))
-
 export const Choice = Schema.Struct({ name: Name, group: Schema.optional(StatusGroup) })
 export type Choice = typeof Choice.Type
 
@@ -143,6 +155,8 @@ export const DataTable = Schema.Struct({
 	fields: Schema.Array(TableField),
 	/** the schema's version: it grows by one with each change of a field */
 	schema: Schema.Int,
+	/** how it is shown, for everyone: see TableViews.ts */
+	views: ViewsAnswered,
 	rows: Schema.Int,
 	archived: Schema.Boolean,
 	createdBy: Schema.String,
@@ -256,13 +270,14 @@ const TableRow = Schema.Struct({
 	project: Schema.NullOr(Schema.String),
 	fields: Schema.String,
 	schema: Schema.Int,
+	views: Schema.NullOr(Schema.String),
 	rows: Schema.Int,
 	archived: Flag,
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
-const TABLE_COLUMNS = `t.id, t.title, t.home, t.project, t.fields, t.schema,
+const TABLE_COLUMNS = `t.id, t.title, t.home, t.project, t.fields, t.schema, t.views,
 	(SELECT COUNT(*) FROM data_rows WHERE table_id = t.id AND archived = 0) AS rows,
 	t.archived, t.created_by AS createdBy, t.created_at AS createdAt, t.updated_at AS updatedAt`
 const RowRow = Schema.Struct({
@@ -279,11 +294,10 @@ const RowRow = Schema.Struct({
 const ROW_COLUMNS =
 	'id, table_id AS "table", cells, schema, assignee, archived, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt'
 
-const shownTable = (row: typeof TableRow.Type): DataTable => ({
-	...row,
-	fields: fieldsOf(row.fields),
-	archived: row.archived === 1,
-})
+const shownTable = (row: typeof TableRow.Type): DataTable => {
+	const fields = fieldsOf(row.fields)
+	return { ...row, fields, views: viewsFor(row.views, fields), archived: row.archived === 1 }
+}
 /**
  * A row as read: only the cells of fields its table has, retired ones too, so a reader never
  * meets a cell it can't place. Cells that can't be read at all read as none.
@@ -426,7 +440,7 @@ const checkFields = (
 export const tableType = (sql: Sql): RecordType => ({
 	name: "table",
 	table: "data_tables",
-	fields: { title: Title, project: Schema.NullOr(Id), fields: FieldsText },
+	fields: { title: Title, project: Schema.NullOr(Id), fields: FieldsText, views: ViewsText },
 	check: (field, value) => {
 		if (
 			field === "project" &&
@@ -449,6 +463,14 @@ export const tableType = (sql: Sql): RecordType => ({
 		if (field === "fields") {
 			sql.run("UPDATE data_tables SET schema = schema + 1 WHERE id = ?", record["id"] ?? null)
 		}
+	},
+	// a line of how it is shown holds the one part that moved (TableViews.ts)
+	parts: {
+		field: "views",
+		revert: (record, was, now) => {
+			const kept = record["views"]
+			return typeof kept === "string" ? revertView(kept, was, now) : undefined
+		},
 	},
 	belongingTo: (typeName, id) =>
 		typeName === "doc"
@@ -733,6 +755,49 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				key,
 			)
 		},
+
+		/** Changes one part of one of a table's views. */
+		changeView: (id: string, change: ViewChange, actor: Actor, key: string): DataTable =>
+			table(
+				records.once(key, () => {
+					if (!Schema.is(ViewChange)(change)) {
+						throw refusal("BadInput", "That isn't a change to how a table is shown.")
+					}
+					const { fields } = table(id)
+					const [kept] = rows(
+						sql,
+						Schema.Struct({ views: Schema.NullOr(Schema.String) }),
+						"SELECT views FROM data_tables WHERE id = ?",
+						id,
+					)
+					const views = viewsOf(kept?.views ?? null)
+					if (views === undefined) {
+						throw refusal(
+							"Unavailable",
+							"How this table is shown can't be read, so it was left as it is.",
+						)
+					}
+					checkChange(
+						views,
+						fields.map((field) => field.id),
+						change,
+					)
+					const before = partNow(views, change)
+					if (before !== undefined && !samePart(before, change)) {
+						records.editParts(
+							"table",
+							id,
+							"views",
+							JSON.stringify(changedViews(views, change)),
+							partText(before),
+							partText(change),
+							actor,
+							key,
+						)
+					}
+					return id
+				}),
+			),
 
 		/** Renames a field, sets its choices, or retires or restores it. */
 		editField: (

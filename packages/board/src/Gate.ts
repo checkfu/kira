@@ -336,6 +336,9 @@ export const REACH = {
 	},
 	FieldAdd: { notYet: "a door act to add a field comes with the table screen (KIR-194)" },
 	FieldEdit: { notYet: "a door act to change a field comes with the table screen (KIR-194)" },
+	TableViewChange: {
+		notYet: "a door act to arrange a table comes with the table screen (KIR-194)",
+	},
 	RowAdd: { notYet: "a door act to add a row comes with the table screen (KIR-194)" },
 	RowCells: { notYet: "a door act to write cells comes with the table screen (KIR-194)" },
 	RowEdit: {

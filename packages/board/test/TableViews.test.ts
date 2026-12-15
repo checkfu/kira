@@ -1,0 +1,199 @@
+import { Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { DataTable } from "../src/DataTables.ts"
+import { isRefused } from "../src/Refused.ts"
+import { FIRST_VIEW } from "../src/TableViews.ts"
+import { rows } from "../src/Sql.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+
+const tasks = () => {
+	const sql = memory()
+	const made = { ...makeBoard(sql), sql }
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BOB, person(ADA, 2))
+	made.people.join(BOB, "Bob", person(BOB, 3))
+	made.tables.create({ id: "t1", title: "Launch tasks" }, person(ADA, 10), "k-t1")
+	for (const [n, id] of ["name", "size", "due"].entries()) {
+		made.tables.addField("t1", { id, name: id, kind: "text" }, person(ADA, 11 + n), `k-${id}`)
+	}
+	return made
+}
+
+const tagOf = (work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+	return "answered"
+}
+
+describe("how a table is shown", () => {
+	it("is the table's: each change moves one part, and two people's changes both stay", () => {
+		const { tables } = tasks()
+		const view = () => tables.get("t1")?.views[0]
+		assert.deepStrictEqual(view(), FIRST_VIEW)
+		const { schema } = tables.get("t1") ?? {}
+		tables.changeView(
+			"t1",
+			{ _tag: "Widened", view: "first", field: "size", width: 240 },
+			person(ADA, 20),
+			"v1",
+		)
+		tables.changeView(
+			"t1",
+			{ _tag: "Ordered", view: "first", fields: ["due", "size"] },
+			person(BOB, 21),
+			"v2",
+		)
+		tables.changeView(
+			"t1",
+			{ _tag: "Shown", view: "first", field: "due", shown: false },
+			person(ADA, 22),
+			"v3",
+		)
+		// sent again it does nothing
+		tables.changeView(
+			"t1",
+			{ _tag: "Widened", view: "first", field: "size", width: 240 },
+			person(ADA, 23),
+			"v1",
+		)
+		assert.deepStrictEqual(view(), {
+			id: "first",
+			order: ["due", "size"],
+			hidden: ["due"],
+			widths: { size: 240 },
+		})
+		// the fields and their version are as they were
+		assert.strictEqual(tables.get("t1")?.schema, schema)
+		tables.changeView(
+			"t1",
+			{ _tag: "Shown", view: "first", field: "due", shown: true },
+			person(BOB, 24),
+			"v4",
+		)
+		assert.deepStrictEqual(view()?.hidden, [])
+	})
+
+	it("an undo takes back the one part its line changed, and says Changed when that has moved on", () => {
+		const made = tasks()
+		const { tables } = made
+		const view = () => tables.get("t1")?.views[0]
+		/** widens a column, and answers the line of history that says so */
+		const widen = (width: number, at: number): number => {
+			tables.changeView(
+				"t1",
+				{ _tag: "Widened", view: "first", field: "size", width },
+				person(ADA, at),
+				`w${at}`,
+			)
+			return Math.max(...made.history("table", "t1").map((line) => line.seq))
+		}
+		const first = widen(240, 20)
+		tables.changeView(
+			"t1",
+			{ _tag: "Shown", view: "first", field: "due", shown: false },
+			person(BOB, 21),
+			"h",
+		)
+		made.undo(first, person(ADA, 22), "u1")
+		assert.deepStrictEqual(view(), { ...FIRST_VIEW, hidden: ["due"] })
+		const second = widen(300, 23)
+		widen(340, 24)
+		assert.strictEqual(
+			tagOf(() => made.undo(second, person(ADA, 25), "u2")),
+			"Changed",
+		)
+		assert.deepStrictEqual(view()?.widths, { size: 340 })
+	})
+
+	it("a retired column drops out of the view as it is read, and is back where it was when restored", () => {
+		const { tables } = tasks()
+		const change = (retired: boolean, key: string) =>
+			tables.editField("t1", "due", { retired }, person(ADA, 30), key)
+		tables.changeView(
+			"t1",
+			{ _tag: "Ordered", view: "first", fields: ["due", "size"] },
+			person(ADA, 20),
+			"o",
+		)
+		tables.changeView(
+			"t1",
+			{ _tag: "Widened", view: "first", field: "due", width: 300 },
+			person(ADA, 21),
+			"w",
+		)
+		change(true, "r1")
+		assert.deepStrictEqual(tables.get("t1")?.views, [{ ...FIRST_VIEW, order: ["size"] }])
+		change(false, "r2")
+		assert.deepStrictEqual(tables.get("t1")?.views[0].order, ["due", "size"])
+	})
+
+	it("a value that can't be read shows the table plain, and no read or change writes over it", () => {
+		const { tables, sql } = tasks()
+		const later = '[{"id":"first","order":7}]'
+		sql.run("UPDATE data_tables SET views = ? WHERE id = 't1'", later)
+		assert.deepStrictEqual(tables.get("t1")?.views, [FIRST_VIEW])
+		assert.strictEqual(
+			tagOf(() =>
+				tables.changeView(
+					"t1",
+					{ _tag: "Shown", view: "first", field: "due", shown: false },
+					person(ADA, 20),
+					"v",
+				),
+			),
+			"Unavailable",
+		)
+		assert.deepStrictEqual(
+			rows(sql, Schema.Struct({ views: Schema.String }), "SELECT views FROM data_tables"),
+			[{ views: later }],
+		)
+	})
+
+	it("a table archived and restored, and one brought back from a backup, keeps its views", () => {
+		const made = tasks()
+		const { tables } = made
+		tables.changeView(
+			"t1",
+			{ _tag: "Shown", view: "first", field: "due", shown: false },
+			person(ADA, 20),
+			"v",
+		)
+		tables.edit("t1", "archived", false, true, person(ADA, 21), "a1")
+		tables.edit("t1", "archived", true, false, person(ADA, 22), "a2")
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		const kept = [{ ...FIRST_VIEW, hidden: ["due"] }]
+		assert.deepStrictEqual([tables.get("t1")?.views, copy.tables.get("t1")?.views], [kept, kept])
+	})
+
+	it("refuses a view or a field the table does not have, and a width past the grid's", () => {
+		const { tables } = tasks()
+		const change = (view: string, field: string, width: number) =>
+			tagOf(() =>
+				tables.changeView(
+					"t1",
+					{ _tag: "Widened", view, field, width },
+					person(ADA, 20),
+					`${view}${field}${width}`,
+				),
+			)
+		assert.strictEqual(change("other", "size", 200), "NotFound")
+		assert.strictEqual(change("first", "gone", 200), "BadInput")
+		assert.strictEqual(change("first", "size", 5), "BadInput")
+		assert.deepStrictEqual(tables.get("t1")?.views, [FIRST_VIEW])
+	})
+
+	it("a table from a board of before views were kept reads as the first view", () => {
+		const { tables } = tasks()
+		const { views: _, ...before } = tables.get("t1") ?? assert.fail("no table")
+		assert.deepStrictEqual(Schema.decodeUnknownSync(DataTable)(before).views, [FIRST_VIEW])
+	})
+})
