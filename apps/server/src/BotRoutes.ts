@@ -1,4 +1,5 @@
 import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
+import { refusal } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
@@ -8,6 +9,7 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { SecureRandom } from "effect/crypto"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
@@ -16,6 +18,8 @@ import { usedBy } from "./BotUse.ts"
 import { feedBody } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
+import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoutes.ts"
+import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
 
@@ -29,6 +33,9 @@ import { answeringFault } from "./Recover.ts"
  *   GET  /api/bots/chats/:id/files/:file one of them, to download
  *   POST /api/bots/chats/:id/interrupt   stops the bot's turn
  *   POST /api/bots/chats/:id/live        a link to watch and use the browser the bot drives: { url, expiresAt }
+ *   GET  /api/bots/chats/:id/waiting     what waits for the bot's turn to end, oldest first: { waiting }
+ *   DELETE /api/bots/chats/:id/waiting/:one   takes one back, until it has gone
+ *   POST /api/bots/chats/:id/waiting/:one/send  sends one now: one that may have gone is sent again
  *   GET  /api/bots/chats/:id/asks        what the host holds its run for a yes on: { asks }
  *   POST /api/bots/chats/:id/asks/:ask   { allow, why? }: the chat's person answers one of them
  *
@@ -53,7 +60,11 @@ type Checkfu = Pick<
 const MessageRequest = Schema.Struct({
 	text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)),
 	pictures: Schema.optional(MessagePictures),
+	/** what the host does with it while the bot works: none, from a page that cannot say, as before */
+	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
+const WAITING_ROUTE =
+	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/waiting(?:\/([0-9a-z_]{1,200})(\/send)?)?$/u
 const CHAT_ROUTE =
 	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files|asks)$/u
 
@@ -145,7 +156,13 @@ export const makeBotRoutes = (
 									// a turn that ended has its use counted; one at work is counted when it ends
 									Effect.andThen(
 										standing === "working" ? Effect.void : usedBy(checkfu, board, id, run),
-										told,
+										// at rest, what waited for it goes, the oldest, once
+										Effect.andThen(
+											standing === "idle"
+												? Effect.ignore(sendNext(board, checkfu, id, run, at))
+												: Effect.void,
+											told,
+										),
 									),
 								),
 					)
@@ -194,14 +211,39 @@ export const makeBotRoutes = (
 					return HttpServerResponse.empty({ status: 204 })
 				}
 			}
-			yield* checkfu.message(run, text, pictures)
+			// to wait for its turn: kept here while the bot works, and sent when it rests (as for a
+			// coding session). Its turn at rest, it goes now; waiting on a yes, it is no answer to it
+			if (body.mode === "queue") {
+				if (chat.standing === "waiting") {
+					return yield* new Answered({ status: 409, message: WAITS_ON_A_YES })
+				}
+				if (chat.standing === "working") {
+					if (pictures.length > 0) {
+						return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT })
+					}
+					const actor = yield* actorOf
+					const key = (yield* Effect.provide(
+						SecureRandom.SecureRandom,
+						SecureRandom.layerWebCrypto,
+					).pipe(Effect.flatMap((random) => random.ulid))).toLowerCase()
+					const waitingId = `wait_${key}`
+					yield* askBoard(() =>
+						board.codeWaiting.add({ id: waitingId, session: id, text: body.text }, actor),
+					)
+					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
+				}
+			}
+			const taken = yield* checkfu.message(run, text, pictures, undefined, body.mode)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				board.hosted.touched(id, at)
 				board.hosted.stood(id, "working", at)
 			})
 			yield* told
-			return HttpServerResponse.empty({ status: 204 })
+			// a host that could not steer queued it: the page says so
+			return taken === "without"
+				? HttpServerResponse.jsonUnsafe({ note: WAITED_ITS_TURN })
+				: HttpServerResponse.empty({ status: 204 })
 		})
 
 	const interrupt = (id: string): Answer =>
@@ -358,7 +400,78 @@ export const makeBotRoutes = (
 			)
 		})
 
+	/** What waits for a chat's bot: its person's to read, oldest first. */
+	const waitingList = (id: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const waiting = yield* askBoard(() => board.codeWaiting.list(id, actor))
+			return HttpServerResponse.jsonUnsafe(
+				{
+					waiting: waiting.map(({ id: waited, text, at, state, sendingAt }) => ({
+						id: waited,
+						text,
+						at,
+						state,
+						sendingAt,
+					})),
+				},
+				{ headers: { "cache-control": "private, no-store" } },
+			)
+		})
+	/** Its person takes one back. Once it has gone, it is not there to take. */
+	const waitingRemove = (id: string, waited: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			yield* askBoard(() => {
+				if (board.codeWaiting.get(waited, actor).session !== id) {
+					throw refusal("NotFound", "It isn't waiting any more: the bot has it.")
+				}
+				board.codeWaiting.remove(waited, actor)
+			})
+			return HttpServerResponse.empty({ status: 204 })
+		})
+	/** Its person sends one now: one that may have been sent already goes again under its own name. */
+	const waitingSend = (id: string, waited: string): Answer =>
+		Effect.gen(function* () {
+			const chat = yield* chatOf(id)
+			const run = yield* runOf(chat)
+			const actor = yield* actorOf
+			yield* askBoard(() => {
+				if (board.codeWaiting.get(waited, actor).session !== id) {
+					throw refusal("NotFound", "It isn't waiting any more: the bot has it.")
+				}
+			})
+			const sending = yield* sendOne(board, checkfu, waited, run, actor.at)
+			yield* told
+			switch (sending) {
+				case "sent":
+					return HttpServerResponse.empty({ status: 204 })
+				case "none":
+					return yield* new Answered({ status: 409, message: "It is on its way to the bot now." })
+				case "refused":
+					return yield* new Answered({
+						status: 409,
+						message: "The bot did not take it. It is still waiting.",
+					})
+				case "unsure":
+					return yield* new Answered({
+						status: 502,
+						message: "The agent service did not answer, so it may have been sent.",
+					})
+			}
+		})
+
 	const route = (path: string, method: string): Answer | undefined => {
+		const [, waitedIn = "", waited, send] = WAITING_ROUTE.exec(path) ?? []
+		if (waitedIn !== "") {
+			if (waited === undefined) {
+				return method === "GET" ? waitingList(waitedIn) : undefined
+			}
+			if (send === undefined) {
+				return method === "DELETE" ? waitingRemove(waitedIn, waited) : undefined
+			}
+			return method === "POST" ? waitingSend(waitedIn, waited) : undefined
+		}
 		const [, chat = "", file] = FILE_ROUTE.exec(path) ?? []
 		if (file !== undefined) {
 			return method === "GET" ? download(chat, file) : undefined

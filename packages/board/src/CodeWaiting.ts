@@ -77,9 +77,13 @@ const shaped = (row: typeof Row.Type): WaitingMessage => ({
 /** The name the host knows one message by: sent under it again, it is taken once. */
 export const waitingName = (id: string): string => `kira-waiting-${id}`
 
-export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession | undefined) => {
+export const makeCodeWaiting = (
+	sql: Sql,
+	/** a session, or a bot's chat: whose it is, and whether it is put away */
+	sessionOf: (id: string) => Pick<CodeSession, "owner" | "archived"> | undefined,
+) => {
 	/** The caller's own session: only its owner writes to it, reads or takes back what waits. */
-	const ownedBy = (id: string, actor: Actor): CodeSession => {
+	const ownedBy = (id: string, actor: Actor): Pick<CodeSession, "owner" | "archived"> => {
 		const session = sessionOf(id)
 		if (session === undefined || session.owner !== (actor.for ?? actor.by)) {
 			throw refusal("NotFound")

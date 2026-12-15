@@ -263,6 +263,10 @@ export const world = (
 			ConnectionKeyOf.toLayer(Effect.succeed(() => Effect.fail("No host is set up."))),
 		),
 		Layer.provideMerge(KeepConnectionKey.layer),
+		// what waits for an agent: nothing, unless a test says (the commands fail if asked: no server here)
+		Layer.provideMerge(CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([])))),
+		Layer.provideMerge(TakeBackWaiting.layer),
+		Layer.provideMerge(SendWaitingNow.layer),
 		Layer.provideMerge(RemoveConnectionKey.layer),
 		// files sent ahead of a new chat: there is no server here, so it fails if asked
 		Layer.provideMerge(HoldForNewChat.layer),

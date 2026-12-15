@@ -215,3 +215,45 @@ describe("a turn Kira carried on at the service's cap", () => {
 		)
 	})
 })
+
+describe("a message sent while the bot works", () => {
+	const sent = Command.match({ onSuccess: () => "sent", onFailure: (_: string) => "failed" })
+
+	it("is sent as steering or as waiting, as the composer says", () => {
+		const board = chatOf()
+		board.hosted.stood(CHAT, "working", 8)
+		for (const how of ["steer", "queue"] as const) {
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+						s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+							.loaded("bots", board.hosted.of(BEA))
+							.loaded("shared", [])
+							.loaded("approvals", [])
+							.loaded("files", [])
+							.loaded("me", ME)
+							.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
+							.subscription(
+								FEED,
+								got(event(2, "agent.tool_use", 3, { tool: "bash", toolId: "t1" })),
+							)
+							.loaded("files", [])
+							.childEmit(Composer, CHAT, {
+								_tag: "Sent",
+								text: "Do it this way",
+								mode: null,
+								queued: true,
+								how,
+								files: [],
+								request: "r1",
+							})
+							.expectExact(
+								SendToBot.make({ id: CHAT, text: "Do it this way", files: [], how }).pipe(sent),
+							)
+							.resolve(SendToBot, undefined)
+					}),
+				),
+			)
+		}
+	})
+})
