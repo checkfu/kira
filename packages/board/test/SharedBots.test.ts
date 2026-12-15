@@ -259,6 +259,16 @@ const ROWS = {
 	IssueRename: { input: () => ({ issue: "KIR-1", title: "Renamed" }), expect: "answered" },
 	IssueSetEstimate: { input: () => ({ issue: "KIR-1", estimate: 3 }), expect: "answered" },
 	IssueMove: { input: () => ({ issue: "KIR-1" }), expect: "answered" },
+	IssueSetMilestone: { input: () => ({ issue: "KIR-1", milestone: null }), expect: "answered" },
+	MilestoneCreate: {
+		input: () => ({ project: "Launch", name: "From Ben's chat" }),
+		expect: "answered",
+	},
+	MilestoneEdit: {
+		input: () => ({ project: "Launch", milestone: "Beta", target: "2027-03-31" }),
+		expect: "answered",
+	},
+	MilestoneRemove: { input: () => ({ project: "Launch", milestone: "Beta" }), expect: "answered" },
 	IssueDescribe: { input: () => ({ issue: "KIR-1", description: "More" }), expect: "answered" },
 	IssueSetStatus: { input: () => ({ issue: "KIR-1", status: "in_progress" }), expect: "answered" },
 	IssueSetPriority: { input: () => ({ issue: "KIR-1", priority: "high" }), expect: "answered" },
@@ -479,6 +489,7 @@ const world = () => {
 	act("IssueFile", { title: "Crash" }, forAda)
 	act("IssueFile", { title: "Second" }, forAda)
 	act("ProjectCreate", { name: "Launch" }, forAda)
+	act("MilestoneCreate", { project: "Launch", name: "Beta" }, forAda)
 	const doc = act("DocCreate", { title: "Notes", markdown: "Hello" }, forAda).doc?.id ?? ""
 	const design = act("DesignCreate", { title: "Screen" }, forAda).doc?.id ?? ""
 	act(

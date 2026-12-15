@@ -220,6 +220,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			| "delegate"
 			| "due"
 			| "estimate"
+			| "milestone"
 			| "archived",
 		to: Value,
 		was: Value | undefined,
@@ -267,6 +268,22 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		})
 	const labelsNamed = (names: ReadonlyArray<string>, current: Issue): string =>
 		labelIdsText(labelIdsNamed(names, current))
+	/** A project's live milestone by its name: what the project has is listed when there is none. */
+	const milestoneNamed = (project: string | null, name: string) => {
+		const found = project === null ? undefined : board.milestones.named(project, name)
+		if (found === undefined) {
+			const has = project === null ? [] : board.milestones.of(project).map((each) => each.name)
+			throw refusal(
+				"NotFound",
+				project === null
+					? "This issue is in no project, so there is no milestone to put it in. Put it in a project first."
+					: has.length === 0
+						? `There's no milestone named ${name}: this project has none yet. Make one with MilestoneCreate.`
+						: `There's no milestone named ${name} in this project. It has: ${has.join(", ")}.`,
+			)
+		}
+		return found
+	}
 	const editProject = (
 		name: string,
 		field:
@@ -440,6 +457,60 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					editIssue(given.issue, "estimate", given.estimate, given.was, call, key),
 					given.estimate === null ? "Cleared the estimate of" : "Set the estimate of",
 				)
+			}
+			case "IssueSetMilestone": {
+				const given = decode(Acts.IssueSetMilestone.input, input)
+				const listed = findIssue(given.issue)
+				const to =
+					given.milestone === null ? null : milestoneNamed(listed.project, given.milestone).id
+				return issue(
+					editIssue(given.issue, "milestone", to, undefined, call, key),
+					to === null ? "Took the milestone off" : "Put in the milestone",
+				)
+			}
+			case "MilestoneCreate": {
+				const given = decode(Acts.MilestoneCreate.input, input)
+				const project = findProject(given.project)
+				const made = board.milestones.create(
+					{
+						id: call.newId("milestone"),
+						project: project.id,
+						name: given.name,
+						...(given.target === undefined ? {} : { target: dayOf(given.target) }),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Made the milestone ${made.name} in ${given.project}`, project: project.id }
+			}
+			case "MilestoneEdit": {
+				const given = decode(Acts.MilestoneEdit.input, input)
+				if (given.name === undefined && given.target === undefined) {
+					throw refusal("BadInput", "Give a new name, a target day, or both.")
+				}
+				const project = findProject(given.project)
+				const found = milestoneNamed(project.id, given.milestone)
+				if (given.name !== undefined && given.name !== found.name) {
+					board.milestones.edit(found.id, "name", found.name, given.name, call.actor, `${key}:name`)
+				}
+				if (given.target !== undefined) {
+					board.milestones.edit(
+						found.id,
+						"target",
+						found.target,
+						dayOf(given.target),
+						call.actor,
+						`${key}:target`,
+					)
+				}
+				return { done: `Changed the milestone ${given.milestone}`, project: project.id }
+			}
+			case "MilestoneRemove": {
+				const given = decode(Acts.MilestoneRemove.input, input)
+				const project = findProject(given.project)
+				const found = milestoneNamed(project.id, given.milestone)
+				board.milestones.edit(found.id, "archived", false, true, call.actor, key)
+				return { done: `Deleted the milestone ${found.name}`, project: project.id }
 			}
 			case "IssueMove": {
 				const given = decode(Acts.IssueMove.input, input)

@@ -1,5 +1,6 @@
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
+import { makeMilestones, milestoneType } from "./Milestones.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
 import { toolProblem } from "./AutomationTools.ts"
@@ -247,6 +248,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			attachmentType(sql),
 			channelType(sql),
 			labelType(sql),
+			milestoneType(sql),
 			pinType(sql),
 			connectionType(sql),
 			toolType(sql),
@@ -315,6 +317,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	/** The first channel of a workspace, made as it is claimed. */
 	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
+	const milestones = makeMilestones(sql, records)
 	const pins = makePins(sql, records, channels, (id) => messages.get(id))
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
@@ -986,6 +989,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		messages,
 		channels,
 		labels,
+		milestones,
 		pins,
 		/** The project an update from before was on (Updates.ts). */
 		projectOfUpdate: (id: string) => projectOfUpdate(sql, id),
