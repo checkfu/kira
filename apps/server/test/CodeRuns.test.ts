@@ -47,6 +47,7 @@ const checkfuAnswering = (
 		readonly repo?: string | undefined
 		readonly environment?: string | undefined
 		readonly project?: string | undefined
+		readonly browser?: boolean | undefined
 		readonly vaults?: ReadonlyArray<string> | undefined
 		readonly branch?: string | undefined
 		readonly bare?: true | undefined
@@ -461,6 +462,35 @@ describe("starting a run", () => {
 			assert.strictEqual(made.asked[0]?.environment, "env_cloud")
 			// told which project it is, so access another project's form made is not given to it
 			assert.strictEqual(made.asked[0]?.project, "p")
+		}),
+	)
+
+	it.effect("has a browser only where its project turned it on", () =>
+		Effect.gen(function* () {
+			const off = started()
+			off.board.projects.edit(
+				"p",
+				"cloud",
+				null,
+				Schema.encodeSync(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" }),
+				ada,
+				"c1",
+			)
+			const without = checkfuAnswering(["cf_0"], { environments: ["env_cloud"], vaults: [] })
+			yield* startRun(off.board, without.checkfu, off.session, ada)
+			assert.isUndefined(without.asked[0]?.browser)
+			const on = started()
+			on.board.projects.edit(
+				"p",
+				"cloud",
+				null,
+				Schema.encodeSync(CloudText)({ cloud: { ...NO_CLOUD, browser: true }, env: "env_cloud" }),
+				ada,
+				"c1",
+			)
+			const withOne = checkfuAnswering(["cf_0"], { environments: ["env_cloud"], vaults: [] })
+			yield* startRun(on.board, withOne.checkfu, on.session, ada)
+			assert.strictEqual(withOne.asked[0]?.browser, true)
 		}),
 	)
 

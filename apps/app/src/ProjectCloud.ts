@@ -8,6 +8,7 @@ import * as stylex from "@stylexjs/stylex"
 import { call } from "./CodeRun.ts"
 import { ProjectGet, Projects } from "./Kira.ts"
 import {
+	BROWSER_NOTE,
 	CLOUD_NOTE,
 	cloudFrom,
 	cloudSummary,
@@ -18,6 +19,7 @@ import {
 import type { CloudDraft } from "./ProjectCloudForm.ts"
 import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { Sheet } from "./ui/uicontext/components/Sheet.ts"
@@ -91,6 +93,7 @@ const CloudMessage = UiSchema.TaggedEnum({
 	},
 	PickedSize: { size: CloudSize },
 	PickedNetwork: { network: Schema.Literals(["default", "listed"]) },
+	ToggledBrowser: { on: Schema.Boolean },
 	ClickedSave: {},
 	ClickedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
@@ -155,6 +158,7 @@ export const ProjectCloud = Html.component({
 			Typed: ({ field, value }) => draft({ [field]: value }),
 			PickedSize: ({ size }) => draft({ size }),
 			PickedNetwork: ({ network }) => draft({ network }),
+			ToggledBrowser: ({ on }) => draft({ browser: on }),
 			ClickedSave: () => {
 				if ($.model.saving) {
 					return $.model
@@ -290,6 +294,14 @@ export const ProjectCloud = Html.component({
 											"No wildcards. Add github.com for a session to pull and push its repository.",
 										),
 								),
+						Checkbox(h, {
+							key: "browser",
+							checked: model.draft.browser,
+							label: "A browser on the machine",
+							disabled: locked,
+							onToggle: (on) => CloudMessage.ToggledBrowser({ on }),
+						}),
+						h.p.attrs(sx(styles.note)).children(BROWSER_NOTE),
 						model.error !== null &&
 							h.p.attrs({ role: "alert", ...sx(styles.warn) }).children(model.error),
 					),
