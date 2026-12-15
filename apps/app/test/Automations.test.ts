@@ -2931,7 +2931,7 @@ describe("an automation that runs as someone else", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("with no bot of hers that can run it, her copy starts on none, as a new one does", async () => {
+	it("with no bot of hers that can run it, her copy starts on none, saves as a draft, and says to pick one", async () => {
 		const { board, layer } = world((made) => {
 			bens(made)
 			made.bots.set(BOT, "paused", true, person(BEA, 6))
@@ -2946,10 +2946,15 @@ describe("an automation that runs as someone else", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		// said before the save, so nothing is made
+		// a draft with no bot is saved all the same (KIR-339): the copy is made, runs as none, and says
+		// the one thing to fix; it cannot be turned on until she picks a bot
+		const made = board.automations.list().filter((each) => each.id !== "a1")
+		assert.lengthOf(made, 1)
 		assert.deepStrictEqual(
-			board.automations.list().map((each) => each.id),
-			["a1"],
+			board.automations
+				.versions(made[0]?.id ?? "")
+				.map((version) => [version.definition.bot, version.problems.map((problem) => problem.why)]),
+			[["", ["Pick who it runs as."]]],
 		)
 	})
 

@@ -71,15 +71,15 @@ export type Operator = (typeof OPERATORS)[number]
 export type ColumnType = "text" | "number" | "flag" | "list"
 
 /** The operators that make sense of each kind of column, in the order a person is offered them. */
-export const OPERATORS_FOR: Readonly<Record<ColumnType, ReadonlyArray<Operator>>> = {
+export const OPERATORS_FOR = {
 	text: ["is", "isNot", "contains", "notContains", "startsWith", "isEmpty", "isNotEmpty", "in"],
 	number: ["is", "isNot", "gt", "gte", "lt", "lte", "isEmpty", "isNotEmpty", "in"],
 	flag: ["is", "isNot"],
 	list: ["has", "hasNot", "isEmpty", "isNotEmpty"],
-}
+} as const satisfies Readonly<Record<ColumnType, ReadonlyArray<Operator>>>
 
 /** Each operator in plain words, as a select reads it. */
-export const OPERATOR_WORDS: Readonly<Record<Operator, string>> = {
+export const OPERATOR_WORDS = {
 	is: "is",
 	isNot: "is not",
 	has: "has",
@@ -94,7 +94,7 @@ export const OPERATOR_WORDS: Readonly<Record<Operator, string>> = {
 	isEmpty: "is empty",
 	isNotEmpty: "is not empty",
 	in: "is one of",
-}
+} as const satisfies Readonly<Record<Operator, string>>
 
 /** Whether an operator takes a value to compare with: "is empty" does not. */
 export const takesValue = (operator: Operator): boolean =>
@@ -103,6 +103,21 @@ export const takesValue = (operator: Operator): boolean =>
 /** The operator a condition asks, whichever key carries it. */
 export const operatorOf = (condition: Condition): Operator =>
 	OPERATORS.find((operator) => operator in condition) ?? "is"
+
+/** The value a condition compares with; none for one that takes none ("is empty"). */
+export const valueOf = (
+	condition: Condition,
+): ConditionValue | ReadonlyArray<ConditionValue> | undefined =>
+	takesValue(operatorOf(condition)) ? Reflect.get(condition, operatorOf(condition)) : undefined
+
+/** The fields that are about the change, not the record: who made it. */
+export const BY_FIELDS: ReadonlySet<string> = new Set(["by", "by_kind"])
+
+/**
+ * Whether a field says something of the change (what it was before, who made it), which a record
+ * read from its table cannot answer: a try's sample record is judged on the others.
+ */
+export const aboutChange = (field: string): boolean => field.startsWith(WAS) || BY_FIELDS.has(field)
 
 /** A record's row as a condition reads it: each field's text, number or nothing. */
 export type Row = Readonly<Record<string, string | number | null>>
@@ -159,11 +174,7 @@ const wordsOf = (value: string | number | null | undefined): string | undefined 
  * every comparison with nothing fails, except "is not", "does not have", "does not contain" and "is
  * empty", which it satisfies.
  */
-export const holdsCondition = (
-	now: Row | undefined,
-	condition: Condition,
-	was?: Row | undefined,
-): boolean => {
+export const holdsCondition = (now: Row | undefined, condition: Condition, was?: Row): boolean => {
 	const before = condition.field.startsWith(WAS)
 	const column = before ? condition.field.slice(WAS.length) : condition.field
 	const value = (before ? was : now)?.[column]

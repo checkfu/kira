@@ -10,7 +10,7 @@ import {
 	upTo,
 	WAITING_MOST,
 } from "../src/Automations.ts"
-import type { Definition, Trigger } from "../src/Automations.ts"
+import type { Definition, EventCondition, EventWhen, Trigger } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -2098,6 +2098,79 @@ describe("every automation's runs", () => {
 				["a1.3", "queued", null, "Triage new issues"],
 				["a1.1", "ended", null, "Triage new issues"],
 			],
+		)
+	})
+})
+
+// KIR-325: an event trigger's conditions with the wider set of operators, what it was before the
+// change (was.<field>) and who made it (by, by_kind): the engine reads them as the unit tests of
+// Conditions.ts do, and the save-time check names what can never match.
+describe("an event trigger's conditions, wider", () => {
+	const issueTrigger = (
+		conditions: ReadonlyArray<EventCondition>,
+		when?: EventWhen,
+	): Definition => ({
+		...morning,
+		trigger: { kind: "event", on: "issue", ...(when === undefined ? {} : { when }), conditions },
+	})
+	const problemsOfTrigger = (conditions: ReadonlyArray<EventCondition>) =>
+		board()
+			.automations.saveDraft("a1", 0, issueTrigger(conditions), ada(11), "d1")
+			.problems.map((problem) => problem.why)
+
+	it("starts on a change from one value to another, by a person: the one run, not the others", () => {
+		const trigger: Trig = {
+			kind: "event",
+			on: "issue",
+			when: { kind: "changed", field: "status" },
+			conditions: [
+				{ field: "was.status", is: "in_progress" },
+				{ field: "status", is: "done" },
+				{ field: "by_kind", is: "person" },
+				{ field: "title", contains: "login" },
+			],
+		}
+		const moves = (by: ReturnType<typeof ada>, first: string, title = "Login fails") =>
+			runsAfter(trigger, (made) => {
+				made.issues.file({ id: "i1", title }, ada(13), "i1")
+				if (first !== "backlog") {
+					made.issues.edit("i1", "status", "backlog", first, ada(14), "s1")
+				}
+				made.issues.edit("i1", "status", first, "done", by, "s2")
+			})
+		// in progress to done, by a person, in a login issue
+		assert.strictEqual(moves(ada(15), "in_progress"), 1)
+		// by an agent, from backlog, or of another title: none
+		assert.strictEqual(moves(claude(15), "in_progress"), 0)
+		assert.strictEqual(moves(ada(15), "backlog"), 0)
+		assert.strictEqual(moves(ada(15), "in_progress", "Slow page"), 0)
+	})
+
+	it("says what can never match: more or less than on words, contains on a number", () => {
+		const whys = problemsOfTrigger([
+			{ field: "title", gt: 3 },
+			{ field: "number", contains: "1" },
+			{ field: "labels", startsWith: "l_" },
+			{ field: "was.colour", is: "red" },
+		])
+		assert.deepStrictEqual(
+			whys.filter((why) => why.includes("Its trigger")),
+			[
+				"Its trigger asks whether title is more than, but that is words, not a number: ask whether it is, contains or starts with the words.",
+				"Its trigger asks whether number contains, but that is a number: ask whether it is, is more than, or is less than a number.",
+				"Its trigger asks whether labels starts with, but an issue keeps a list there, so it never starts: ask whether it has the value, or is empty.",
+				"Its trigger asks for was.colour, which isn't a field an issue has, so it never starts.",
+			],
+		)
+		// the ones that fit are no problem
+		assert.deepStrictEqual(
+			problemsOfTrigger([
+				{ field: "priority", in: ["urgent", "high"] },
+				{ field: "assignee", isEmpty: true },
+				{ field: "was.assignee", isNotEmpty: true },
+				{ field: "by", isNot: "someone@example.com" },
+			]),
+			[],
 		)
 	})
 })
