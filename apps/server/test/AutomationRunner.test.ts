@@ -5,6 +5,7 @@ import type { Sql } from "@kira/board/Sql"
 import { makeDoor } from "@kira/board/Door"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
@@ -212,12 +213,11 @@ const setUp = () => {
 				? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
 				: Effect.succeed({ tokens: 1000, micros: cents * 10_000 })
 		})
-	let clock = 100
 	/** What each session's acts were answered. */
 	const answers = new Map<string, ReadonlyArray<string>>()
 	const actAnswers = (session: string) => Effect.sync(() => answers.get(session) ?? [])
 	const host = { ...checkfu, sessionSpend, actAnswers }
-	const runner = makeAutomationRunner(board, host, () => (clock += 1))
+	const runner = makeAutomationRunner(board, host)
 	return {
 		board,
 		host,
@@ -245,14 +245,15 @@ const setUp = () => {
 		/** The host fails the next `times` cancels with a hiccup. */
 		failsCancels: (times: number) => void (cancelsFailing = times),
 		/** Time passes, as the runner counts it. */
-		later: (by: number) => void (clock += by),
-		now: () => clock,
+		later: (by: number) => TestClock.adjust(by),
+		now: Clock.currentTimeMillis,
 	}
 }
 
 /** A run stopped while it was being started, whose stop the host failed at every ask. */
 const leftGoing = () =>
 	Effect.gen(function* () {
+		yield* TestClock.setTime(100)
 		const made = setUp()
 		const { board, runner, whileStarting, failsCancels } = made
 		whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
@@ -304,6 +305,7 @@ describe("running automations on Checkfu", () => {
 		"is due to read a going run again a while after its last pass, however often it is asked",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner } = setUp()
 				board.automations.runNow("a1", person(ADA, 10), "k1")
 				yield* runner.pass
@@ -322,6 +324,7 @@ describe("running automations on Checkfu", () => {
 		"sends an automation whose bot lives in Kira to run its steps as that bot's own agent",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner, asked } = setUp()
 				const MAX = `agent_${"d".repeat(32)}`
 				board.hosted.make(
@@ -349,6 +352,7 @@ describe("running automations on Checkfu", () => {
 	// What an agent step changed is its run's once the run is over, however it ended.
 	it.effect("says what a run's sessions changed is the run's, done or stopped", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, runs, answers } = setUp()
 			const bot = board.bots.admit(ADA, BOT, "mcp", 9)
 			const filedIn = (session: string, number: number) => {
@@ -385,8 +389,9 @@ describe("running automations on Checkfu", () => {
 	// An action step is a request to Kira's door, at the address the bot's own door has.
 	it.effect("sends an automation with an action step, its request at its bot's own door", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, host, sent } = setUp()
-			const runner = makeAutomationRunner(board, host, () => 1000, "the-act-key")
+			const runner = makeAutomationRunner(board, host, "the-act-key")
 			const MAX = `agent_${"d".repeat(32)}`
 			board.hosted.make(
 				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
@@ -425,6 +430,7 @@ describe("running automations on Checkfu", () => {
 	// version the host has, and its vault alone; a bot not on the host yet holds the send back.
 	it.effect("sends a step done by another bot as that bot's own agent and vault", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, sent } = setUp()
 			const MAX = `agent_${"d".repeat(32)}`
 			const EVE = `agent_${"e".repeat(32)}`
@@ -550,6 +556,7 @@ describe("running automations on Checkfu", () => {
 
 		it.effect("is given the one credential for its server's address, and the host is asked", () =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner, sent, credentials, toolsAsked } = tooled()
 				credentials.set("vlt_max", [
 					{
@@ -574,6 +581,7 @@ describe("running automations on Checkfu", () => {
 
 		it.effect("is not sent, and says so in words, with no credential for its server or two", () =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const none = tooled()
 				none.credentials.set("vlt_max", [
 					{ id: "cred_other", auth: { mcp_server_url: "https://tools.example.com.other.net" } },
@@ -597,6 +605,7 @@ describe("running automations on Checkfu", () => {
 
 		it.effect("is taken off when its connection stops working, at the next pass", () =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const sentOne = tooled()
 				sentOne.credentials.set("vlt_max", [{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
 				yield* sentOne.runner.pass
@@ -611,6 +620,7 @@ describe("running automations on Checkfu", () => {
 
 		it.effect("is sent again with the ask when its tool is tightened after turn-on", () =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const made = tooled(true)
 				made.credentials.set("vlt_max", [{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
 				yield* made.runner.pass
@@ -634,6 +644,7 @@ describe("running automations on Checkfu", () => {
 
 		it.effect("is not sent when the host checked none of the tools it was sent", () =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const none = tooled()
 				none.credentials.set("vlt_max", [{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
 				none.toolsCount(0)
@@ -645,6 +656,7 @@ describe("running automations on Checkfu", () => {
 
 		it.effect("is not sent when the host cannot reach the tool, and says which", () =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const bad = tooled()
 				bad.credentials.set("vlt_max", [{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
 				bad.toolsSay([{ node: "call", problem: "the credential was refused" }])
@@ -660,6 +672,7 @@ describe("running automations on Checkfu", () => {
 	// one, the twin and its dry twin are sent again; an outside bot's are not.
 	it.effect("sends a twin again once its bot has its own agent on the host, and a try's too", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, runs } = setUp()
 			const MAX = `agent_${"d".repeat(32)}`
 			board.hosted.make(
@@ -698,6 +711,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("sends it, starts its run keyed by the run's id, and mirrors it to its end", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, runs } = setUp()
 			// just turned on: Checkfu lacks it, so it is sent at once, before any run
 			assert.strictEqual(runner.nextDue(50), 50)
@@ -736,6 +750,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("stops a run past its budget, and one whose automation was turned off", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, runs } = setUp()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
 			yield* runner.pass
@@ -758,6 +773,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("stops a run a person asked to stop, for them, counting no error", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, runs } = setUp()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
 			yield* runner.pass
@@ -775,6 +791,7 @@ describe("running automations on Checkfu", () => {
 	// asking the host to start a run and writing down that it started.
 	it.effect("stops at the host a run a person stopped while it was being started", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, whileStarting } = setUp()
 			whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
 			board.automations.runNow("a1", person(ADA, 10), "k1")
@@ -792,6 +809,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("asks the host again when its cancel of a run stopped while starting fails", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, whileStarting, failsCancels } = setUp()
 			whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
 			failsCancels(1)
@@ -811,6 +829,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("keeps a run the host would not stop, says so, and wakes to ask again", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked } = yield* leftGoing()
 			assert.strictEqual(asked.filter((line) => line === "cancel cr_a1.1 failed").length, 4)
 			const read = board.automations.runRead("a1.1", person(ADA, 12))
@@ -825,9 +844,10 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("asks again on the next pass, and once it is stopped has nothing left to ask", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, later } = yield* leftGoing()
 			const before = board.pulse()
-			later(FOLLOW_EVERY)
+			yield* later(FOLLOW_EVERY)
 			yield* runner.pass
 			assert.strictEqual(asked.at(-1), "cancel cr_a1.1")
 			assert.isFalse(board.automations.runRead("a1.1", person(ADA, 12)).stillOnHost)
@@ -843,34 +863,38 @@ describe("running automations on Checkfu", () => {
 		"asks less and less often about one that is never stopped, and at least once an hour",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { runner, failsCancels, asked, later, now } = yield* leftGoing()
 				failsCancels(1000)
 				const gaps: Array<number> = []
 				for (let ask = 0; ask < 12; ask += 1) {
-					const due = runner.nextDue(now())
+					const due = runner.nextDue(yield* now)
 					assert.isNotNull(due)
-					const gap = (due ?? 0) - now()
-					// to the nearest five seconds: this clock also moves a little each time it is read
+					const gap = (due ?? 0) - (yield* now)
+					// to the nearest five seconds
 					gaps.push(Math.round(gap / 5000) * 5)
 					// a pass that comes sooner, for something else, does not ask
 					const before = asked.length
 					yield* runner.pass
 					assert.strictEqual(asked.length, before)
-					later(gap)
+					yield* later(gap)
 					const passing = yield* Effect.forkChild(runner.pass)
 					yield* TestClock.adjust("10 seconds")
 					yield* Fiber.join(passing)
 					assert.strictEqual(asked.length, before + 4)
 				}
-				assert.deepStrictEqual(gaps, [15, 15, 30, 60, 120, 240, 480, 960, 1920, 3600, 3600, 3600])
+				// each gap is counted from when the last ask ended, 10 seconds after it began (its retries), so
+				// from ask to ask they are 15, 15, 30, 60 ... and at most an hour
+				assert.deepStrictEqual(gaps, [5, 5, 20, 50, 110, 230, 470, 950, 1910, 3590, 3590, 3590])
 			}),
 	)
 
 	it.effect("asks no more about one the host no longer has", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, forgets, later } = yield* leftGoing()
 			forgets("cr_a1.1")
-			later(FOLLOW_EVERY)
+			yield* later(FOLLOW_EVERY)
 			yield* runner.pass
 			assert.isFalse(board.automations.runRead("a1.1", person(ADA, 12)).stillOnHost)
 			assert.isNull(runner.nextDue(100))
@@ -879,6 +903,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("ends a run the host no longer has, so its automation runs again", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, forgets, asked } = setUp()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
 			board.automations.runNow("a1", person(ADA, 11), "k2")
@@ -899,6 +924,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("leaves a run going while the host cannot be reached, and reads it once it can", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, runs, goes } = setUp()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
 			yield* runner.pass
@@ -918,6 +944,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("lands a person's stop on a run the host no longer has", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, forgets } = setUp()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
 			yield* runner.pass
@@ -937,6 +964,7 @@ describe("running automations on Checkfu", () => {
 		"sends again a copy the host forgot, and starts the waiting run on it, counting nothing",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner, asked, forgetsCopy } = setUp()
 				yield* runner.pass
 				forgetsCopy("aut_1")
@@ -956,6 +984,7 @@ describe("running automations on Checkfu", () => {
 	// a wrong address or a proxy answers 404 too: the copy is kept, and the run fails as before
 	it.effect("keeps its copy on a 404 that isn't the host saying it doesn't know it", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, bare404 } = setUp()
 			yield* runner.pass
 			bare404("aut_1")
@@ -970,6 +999,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("fails the run as refused when the host forgets the copy again soon after", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, forgets, forgetsCopy } = setUp()
 			yield* runner.pass
 			forgetsCopy("aut_1")
@@ -992,6 +1022,7 @@ describe("running automations on Checkfu", () => {
 		"makes again a bot whose agent the host forgot, then sends its automation as the new one",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner, asked, forgetsCopy } = setUp()
 				const MAX = `agent_${"d".repeat(32)}`
 				board.hosted.make(
@@ -1023,6 +1054,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("fails a run Checkfu refuses outright", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, refuse } = setUp()
 			refuse()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
@@ -1040,6 +1072,7 @@ describe("running automations on Checkfu", () => {
 		"keeps why a run the host failed failed, in the host's words, and none for one that ended well",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner, runs } = setUp()
 				board.automations.runNow("a1", person(ADA, 10), "k1")
 				yield* runner.pass
@@ -1073,6 +1106,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("stops a run whose bot spent past its budget, by what its session cost", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, runs, spends } = setUp()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
 			yield* runner.pass
@@ -1096,6 +1130,7 @@ describe("running automations on Checkfu", () => {
 		"story 35: of two outward steps, the one always allowed runs; the other waits for a yes showing the exact reply",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner, asked, runs } = setUp()
 				const replying: Definition = {
 					trigger: { kind: "webhook" },
@@ -1175,6 +1210,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("stops runs going when automations are paused, without counting them as failures", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked } = setUp()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
 			yield* runner.pass
@@ -1192,6 +1228,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("retries a failed run from the step that failed, on Checkfu's run of it", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, runs } = setUp()
 			board.automations.runNow("a1", person(ADA, 10), "k1")
 			yield* runner.pass
@@ -1213,6 +1250,7 @@ describe("running automations on Checkfu", () => {
 		"sends a dry run's version to the dry twin, starts it there, and keeps what it would have sent",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner, asked, runs } = setUp()
 				yield* runner.pass
 				board.automations.runNow("a1", person(ADA, 10), "k1", { dry: true })
@@ -1244,6 +1282,7 @@ describe("running automations on Checkfu", () => {
 		"runs another automation as a step through admit, and wakes the run when it is done",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
 				const { board, runner, asked, runs } = withChild()
 				yield* runner.pass
 				parentOn(board)
@@ -1269,6 +1308,7 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("fails the run when the automation it runs as a step fails", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
 			const { board, runner, asked, runs } = withChild()
 			yield* runner.pass
 			parentOn(board)

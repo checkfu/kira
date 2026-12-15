@@ -163,14 +163,14 @@ export const makeWorkspaceClocks = ({
 			}),
 	}
 	/** Automations' runs on Checkfu: sent, started and followed while any is going. */
-	const runner = makeAutomationRunner(board, checkfu, Date.now, actKey)
+	const runner = makeAutomationRunner(board, checkfu, actKey)
 	const runsClock: Timed = {
 		name: "automation runs",
 		nextDue: (now) => Effect.sync(() => runner.nextDue(now)),
 		tend: () => Effect.andThen(runner.pass, tell),
 	}
 	/** Runs of flows that need no agent service: Kira's own, with or without one. */
-	const local = makeLocalRunner(board, Date.now)
+	const local = makeLocalRunner(board)
 	const localClock: Timed = {
 		name: "local automation runs",
 		nextDue: (now) => Effect.sync(() => local.nextDue(now)),
