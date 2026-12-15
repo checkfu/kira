@@ -6,6 +6,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import { callStates, CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
+import type { Approval } from "@kira/board/Approvals"
 import { FilePatch } from "@kira/board/MachineWords"
 import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
@@ -669,6 +670,79 @@ const isHeld = (went: CallState) =>
 		onNone: () => false,
 		onSome: (said) => (Array.isArray(said) ? said.some(isHeldAnswer) : isHeldAnswer(said)),
 	})
+
+/** The approval a held call waits on, as the door names it in its answer: "(approval <id>…". */
+const APPROVAL_NAMED = /\(approval ([\w-]+)/u
+
+/** Each held call's approval, by the call's id. */
+const heldFor = (events: ReadonlyArray<CodeEvent>): ReadonlyMap<string, string> => {
+	const stateOf = callStates(events)
+	return new Map(
+		events.flatMap((event): ReadonlyArray<readonly [string, string]> => {
+			if (event.type !== "agent.tool_use" && event.type !== "agent.mcp_tool_use") {
+				return []
+			}
+			const went = stateOf(event)
+			const id =
+				(went._tag === "Failed" || went._tag === "Succeeded") && isHeld(went)
+					? APPROVAL_NAMED.exec(went.result.text)?.[1]
+					: undefined
+			return id === undefined ? [] : [[event.id, id]]
+		}),
+	)
+}
+
+/**
+ * A held call as its approval stands now: it waits while that does; approved, it is as the command
+ * ran; denied, it says so; let go of unanswered, it did not run. An approval not read since it was
+ * asked is taken to wait.
+ */
+const asAnswered = (call: ToolCall, approval: Approval | undefined): ToolCall => {
+	if (call.status !== "held" || approval === undefined) {
+		return call
+	}
+	const output = approval.result === null ? {} : { output: approval.result }
+	switch (approval.state) {
+		case "asked":
+			return call
+		case "used":
+			return { ...call, status: "succeeded", ...output }
+		case "failed":
+			return { ...call, status: "failed", ...output }
+		case "denied":
+			return { ...call, status: "refused" }
+		case "expired":
+		case "withdrawn":
+			return { ...call, status: "skipped" }
+	}
+}
+
+/**
+ * Turns whose held calls say what became of their approvals: `approvals` as the board lists them
+ * (any state), each held call matched to its own by the id the door's answer names.
+ */
+export const withAnswers = (
+	turns: ReadonlyArray<Turn>,
+	events: ReadonlyArray<CodeEvent>,
+	approvals: ReadonlyArray<Approval>,
+): ReadonlyArray<Turn> => {
+	const held = heldFor(events)
+	const byId = new Map(approvals.map((approval) => [approval.id, approval]))
+	return turns.map((turn) => ({
+		...turn,
+		items: turn.items.map((item) =>
+			item._tag === "Tools"
+				? {
+						...item,
+						calls: item.calls.map((call) => {
+							const id = held.get(call.id)
+							return asAnswered(call, id === undefined ? undefined : byId.get(id))
+						}),
+					}
+				: item,
+		),
+	}))
+}
 
 /**
  * How a call went, as its row says it: one that waits on its session's ask has not run, and one

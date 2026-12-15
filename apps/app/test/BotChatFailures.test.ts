@@ -41,7 +41,12 @@ const page = (failed: boolean) => {
 	const { chat, bots } = chatOf(failed)
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		// with no run yet there are no files to read
-		s.loaded("chat", chat).loaded("bots", bots).loaded("shared", []).loaded("me", ME),
+		s
+			.loaded("chat", chat)
+			.loaded("bots", bots)
+			.loaded("shared", [])
+			.loaded("approvals", [])
+			.loaded("me", ME),
 	)
 }
 
@@ -108,6 +113,7 @@ describe("a message to a bot that could not be sent", () => {
 					s.loaded("chat", chat)
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
+						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
 						.childEmit(Composer, composer, {
@@ -168,6 +174,7 @@ describe("a chat's feed", () => {
 					s.loaded("chat", chat)
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
+						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
 						.subscription(FEED, broke)

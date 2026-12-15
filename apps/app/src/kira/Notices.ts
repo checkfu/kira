@@ -134,12 +134,23 @@ export class ApprovalsOf extends UiRpc.QueryService<ApprovalsOf>()("kira/Approva
 	staleTime: "15 seconds",
 }) {}
 
+/**
+ * The latest approvals, whatever became of them: a call a bot's chat says is held says what
+ * became of its approval once someone answers it.
+ */
+export class ApprovalsPastOf extends UiRpc.QueryService<ApprovalsPastOf>()("kira/ApprovalsPast", {
+	group: Api,
+	client: KiraClient,
+	tag: "ApprovalsPast",
+	staleTime: "15 seconds",
+}) {}
+
 /** Answers a held command: on a yes it runs as the bot, and the settled approval says what became of it. */
 export class AnswerApproval extends Command.Service<AnswerApproval>()("kira/AnswerApproval", {
 	args: { id: Schema.String, yes: Schema.Boolean },
 	success: Approval,
 	error: Failure,
-	invalidates: () => [ApprovalsOf],
+	invalidates: () => [ApprovalsOf, ApprovalsPastOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -168,6 +179,7 @@ export const NoticesData = pipe(
 	refreshed(InboxOf),
 	and(refreshed(NotifySettingsOf)),
 	and(refreshed(ApprovalsOf)),
+	and(refreshed(ApprovalsPastOf)),
 	// the rest: commands
 	and(held(MarkNotice)),
 	and(held(MarkAutomationNotice)),
