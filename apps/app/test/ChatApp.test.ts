@@ -37,13 +37,14 @@ const Stage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => ChatApp(h, { key: "app", props: { bot: BOT, name: "Max" } }),
+	view: (h) =>
+		ChatApp(h, { key: "app", props: { where: `/api/bots/${BOT}`, name: "Max", kind: "bot" } }),
 })
 
 /** What the server says of the link, what it was sent, and what it answers a send with. */
 const server = (answers: { state: LinkState; error?: string | null }) => {
 	const sent: Array<{
-		readonly bot: string
+		readonly where: string
 		readonly app: string
 		readonly application: string
 		readonly team: string
@@ -73,9 +74,9 @@ const server = (answers: { state: LinkState; error?: string | null }) => {
 			),
 		),
 		UnlinkChatApp.toLayer(
-			Effect.succeed(({ bot }) =>
+			Effect.succeed(({ where }) =>
 				Effect.sync(() => {
-					removed.push(bot)
+					removed.push(where)
 					answers.state = none
 					return { error: null }
 				}),
@@ -87,7 +88,9 @@ const server = (answers: { state: LinkState; error?: string | null }) => {
 
 describe("a member's chat app linked to a bot", () => {
 	it("says what linking does and that a group is out, or which conversation is linked, never a secret", () => {
-		assert.include(linkWords(none, "Max"), "a group conversation in it can't be linked")
+		assert.include(linkWords(none, "Max"), "A group conversation in it can't be linked")
+		assert.include(linkWords(none, "Max"), "doesn't say who wrote")
+		assert.include(linkWords(none, "Launch", "project"), "starts a coding session in Launch")
 		assert.include(linkWords(none, "Max"), "your own sign-ins")
 		assert.include(linkWords(linked, "Max"), "D0BEN")
 		assert.include(linkWords(linked, "Max"), "never shown again")
@@ -113,7 +116,7 @@ describe("a member's chat app linked to a bot", () => {
 			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [
 				{
-					bot: BOT,
+					where: `/api/bots/${BOT}`,
 					app: "chatapp",
 					application: "A0APP",
 					team: "T0TEAM",
@@ -180,7 +183,7 @@ describe("a member's chat app linked to a bot", () => {
 			yield* page.expect(button("Link my chat")).toBeAbsent()
 			yield* page.click(button("Take my link away"))
 			yield* TestHost.settle
-			assert.deepStrictEqual(removed, [BOT])
+			assert.deepStrictEqual(removed, [`/api/bots/${BOT}`])
 			yield* page.expect(button("Link my chat")).toExist()
 		}).pipe(
 			Effect.scoped,

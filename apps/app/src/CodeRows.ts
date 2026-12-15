@@ -497,7 +497,7 @@ export const rowOf = (
 		title: session.title || "Session",
 		// on the host the model says what runs it; on a machine, its coding tool and the machine
 		// a session that only answers says so beside what runs it
-		branch: whose ?? `${runsOn(session, machines)}${session.mode === "only_asks" ? " · Ask" : ""}`,
+		branch: `${whose ?? `${runsOn(session, machines)}${session.mode === "only_asks" ? " · Ask" : ""}`}${session.fromApp === true ? " · From the chat app" : ""}`,
 		href: codeSessionHref(session.id),
 		status,
 		activity: withPlan(session, asking(session, standing, activity)),

@@ -49,13 +49,14 @@ export const makeProjectChatApp = (sql: Sql) => ({
 			agent,
 		),
 
-	/** Whether a channel is one the chat app links name, standing or taken away: its agent's sessions are not Kira's alone. */
-	agents: (): ReadonlyArray<string> =>
+	/** Whether an agent is one a chat app was ever bound to, its link standing or taken away. */
+	bound: (agent: string): boolean =>
 		rows(
 			sql,
-			Schema.Struct({ agent: Schema.String }),
-			"SELECT DISTINCT agent FROM project_chat_channels WHERE revoked_at IS NULL",
-		).map((row) => row.agent),
+			Schema.Struct({ one: Schema.Int }),
+			"SELECT 1 AS one FROM project_chat_channels WHERE agent = ? LIMIT 1",
+			agent,
+		).length > 0,
 
 	/** A channel was bound for a member: one at a time for a project and a person. */
 	made: (

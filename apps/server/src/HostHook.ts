@@ -12,6 +12,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { Checkfu } from "./Checkfu.ts"
+import type { Adopted } from "./ChatAppAdoption.ts"
 import { lookAtSession } from "./CodeStandings.ts"
 import type { CodeLooks } from "./CodeStandings.ts"
 import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
@@ -123,7 +124,12 @@ export const isHostCall = (request: HttpServerRequest): boolean =>
  * A signed call from the agent service. `looks`: what a look needs of the host; undefined where this
  * workspace has none, which is where nothing listens.
  */
-export const makeHostCall = (board: Board, looks: CodeLooks | undefined) =>
+export const makeHostCall = (
+	board: Board,
+	looks: CodeLooks | undefined,
+	/** takes up a session a chat app's channel started, which Kira did not (ChatAppAdoption.ts) */
+	adopt?: (run: string, at: number) => Effect.Effect<Adopted>,
+) =>
 	Effect.gen(function* () {
 		const secret = board.hostHook.secret()
 		if (looks === undefined || secret === undefined) {
@@ -162,9 +168,17 @@ export const makeHostCall = (board: Board, looks: CodeLooks | undefined) =>
 		if (Option.isNone(event) || !HOST_HOOK_EVENTS.includes(event.value.data.type)) {
 			return answer(202, "Not read")
 		}
+		// a session Kira did not start: one a chat app's channel did is taken up, when its channel is Kira's
+		// own and standing, and ended when it is not. Only a session starting says so, once.
+		const adopted =
+			board.code.onRun(event.value.data.id) === undefined &&
+			adopt !== undefined &&
+			event.value.data.type === "session.status_run_started"
+				? yield* adopt(event.value.data.id, now)
+				: undefined
 		const session = board.code.onRun(event.value.data.id)
 		if (session === undefined) {
-			return answer(202, "No such session")
+			return answer(202, adopted === "ended" ? "Not a session of Kira's" : "No such session")
 		}
 		const looked = yield* lookAtSession(board, looks, session, now)
 		return HttpServerResponse.jsonUnsafe({ looked: looked !== "down" }, { status: 202 })
