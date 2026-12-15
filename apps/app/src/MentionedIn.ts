@@ -1,5 +1,6 @@
 import type { DocMentions } from "@kira/board/Api"
 import type { DocListed } from "@kira/board/Docs"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -12,18 +13,18 @@ import { quiet } from "./QuietRow.ts"
 import { docHref, issueHref, messageHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Style } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Where a page is mentioned: each place that names it, a link there. It asks on its own, so the
 // page does not wait for it, and it is not there at all while nothing names the page. An issue
-// lists the docs that name its key; a doc lists the issues, docs and messages that link to it.
+// lists the docs that name its key; a doc says under its title how many issues, docs and messages
+// link to it, and lists them when asked.
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2 },
-	// in a doc's side, under its other parts, lined up with them
-	side: { marginBlockStart: 16, paddingInline: 8 },
 	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.base, fontWeight: 500, color: color.fg },
 	list: {
 		display: "flex",
@@ -48,6 +49,10 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	// under a doc's title, in line with it: the count, and its list below that
+	backlinks: { display: "flex", flexDirection: "column", alignItems: "stretch" },
+	count: { alignSelf: "flex-start", marginInlineStart: -8, color: color.muted, fontWeight: 400 },
+	under: { marginBlockStart: 4, paddingInline: 8 },
 	place: { marginInlineStart: "auto", flexShrink: 0, maxWidth: "40%", color: color.muted },
 })
 
@@ -123,54 +128,79 @@ export const MentionedIn = Html.component({
 
 const NONE: DocMentions = { issues: [], docs: [], messages: [] }
 
-export const DocMentionedIn = Html.component({
-	name: "DocMentionedIn",
+const docQueries = {
+	mentions: {
+		query: DocMentionsOf,
+		args: ({ props }: { readonly props: { readonly id: string } }) => ({ id: props.id }),
+	},
+	me: { query: GetMe, args: () => ({}) },
+	people: { query: People, args: () => ({}) },
+	channels: { query: Channels, args: () => ({}) },
+}
+
+/** What those reads hold, as the places that link to the doc. */
+const placesOf = (queries: {
+	readonly mentions: AsyncResult.AsyncResult<DocMentions, unknown>
+	readonly me: Parameters<typeof prefixShown>[0]
+	readonly people: Parameters<typeof peopleOf>[0]
+	readonly channels: AsyncResult.AsyncResult<Parameters<typeof channelTitle>[1], unknown>
+}): ReadonlyArray<Mention> => {
+	const found = Option.getOrElse(AsyncResult.value(queries.mentions), () => NONE)
+	const prefix = prefixShown(queries.me)
+	const people = peopleOf(queries.people)
+	const channels = Option.getOrElse(AsyncResult.value(queries.channels), () => [])
+	const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
+	return [
+		...found.issues.map((issue): Mention => ({
+			id: `issue:${issue.id}`,
+			href: issueHref(prefix, issue),
+			icon: "issues",
+			title: issue.title,
+			place: issueKey(prefix, issue),
+		})),
+		...found.docs.map(docMention),
+		...found.messages.map((message): Mention => ({
+			id: `message:${message.id}`,
+			href: messageHref(prefix, message),
+			icon: "chat",
+			title: saidIn(message.body, people),
+			place:
+				message.homeNumber !== null
+					? issueKey(prefix, { number: message.homeNumber })
+					: message.homeType === "channel"
+						? channelTitle({ id: message.home, title: message.homeTitle }, channels, me, people)
+						: message.homeTitle,
+		})),
+	]
+}
+
+const DocBacklinksMessage = UiSchema.TaggedEnum({ Toggled: {} })
+
+/**
+ * Under a doc's title: how many places link to it, and, pressed, which. Nothing while none do.
+ */
+export const DocBacklinks = Html.component({
+	name: "DocBacklinks",
 	props: Schema.Struct({
 		/** the doc's id: the places are those that link to its page */
 		id: Schema.String,
 	}),
-	model: Schema.Struct({}),
-	message: Schema.Never,
-	queries: {
-		mentions: { query: DocMentionsOf, args: ({ props }) => ({ id: props.id }) },
-		me: { query: GetMe, args: () => ({}) },
-		people: { query: People, args: () => ({}) },
-		channels: { query: Channels, args: () => ({}) },
-	},
+	model: Schema.Struct({ open: Schema.Boolean }),
+	message: DocBacklinksMessage,
+	queries: docQueries,
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) => {
-		const found = Option.getOrElse(AsyncResult.value(h.queries.mentions), () => NONE)
-		const prefix = prefixShown(h.queries.me)
-		const people = peopleOf(h.queries.people)
-		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
-		return mentionedList(
-			h,
-			[
-				...found.issues.map((issue): Mention => ({
-					id: `issue:${issue.id}`,
-					href: issueHref(prefix, issue),
-					icon: "issues",
-					title: issue.title,
-					place: issueKey(prefix, issue),
-				})),
-				...found.docs.map(docMention),
-				...found.messages.map((message): Mention => ({
-					id: `message:${message.id}`,
-					href: messageHref(prefix, message),
-					icon: "chat",
-					title: saidIn(message.body, people),
-					place:
-						message.homeNumber !== null
-							? issueKey(prefix, { number: message.homeNumber })
-							: message.homeType === "channel"
-								? channelTitle({ id: message.home, title: message.homeTitle }, channels, me, people)
-								: message.homeTitle,
-				})),
-			],
-			styles.side,
-		)
+	init: () => ({ open: false }),
+	update: ($) => $.evolve({ open: (open) => !open }),
+	view: (h, model) => {
+		const places = placesOf(h.queries)
+		return places.length === 0
+			? h.span.attrs({ hidden: "" })
+			: h.div.attrs(sx(styles.backlinks)).children(
+					Button(h, { size: "sm", emphasis: "ghost", style: styles.count })
+						.attrs({ "aria-expanded": model.open ? "true" : "false" })
+						.on("click", DocBacklinksMessage.Toggled())
+						.children(`${places.length} ${places.length === 1 ? "backlink" : "backlinks"}`),
+					model.open && mentionedList(h, places, styles.under),
+				)
 	},
 })

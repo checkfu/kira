@@ -94,6 +94,7 @@ import { Status, statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
+import { DocBacklinks } from "../MentionedIn.ts"
 import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
@@ -1660,6 +1661,7 @@ export const DocBody = Html.component({
 				.attrs(sx(styles.meta))
 				.onMount(ReadDetailsOpen().pipe(Mount.map((open) => DocBodyMessage.ReadDetails({ open }))))
 				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
+			DocBacklinks(h, { key: `backlinks:${props.id}`, props: { id: props.id } }),
 			clashing &&
 				h.div
 					.key("clash")
