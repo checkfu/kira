@@ -258,6 +258,69 @@ describe("automations", () => {
 		)
 	})
 
+	// SEEN by reading: a step with nothing in it saved with no problem, turned on, and failed every run
+	it("finds a step left blank, and a question the service reads no more of", () => {
+		const made = board()
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				start: "ask",
+				steps: {
+					ask: { kind: "agent", prompt: "  ", next: "run" },
+					run: { kind: "code", script: "", tools: [], next: "pick" },
+					pick: {
+						kind: "decide",
+						question: "x".repeat(4097),
+						paths: { yes: null, no: null },
+					},
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.deepStrictEqual(
+			saved.problems.map((problem) => [problem.step, problem.why]),
+			[
+				["ask", "It has no words for the bot: write what it is to do."],
+				["run", "Its code is empty."],
+				["pick", "Its question is over 4096 characters: the agent service reads no more."],
+			],
+		)
+	})
+
+	// SEEN by reading: a request to localhost or a private address saved clean, then failed every run
+	it("finds a web step to a host the agent service will not call", () => {
+		const made = board()
+		const why = (url: string, key: string) =>
+			made.automations
+				.saveDraft(
+					"a1",
+					made.automations.get("a1")?.latest ?? 0,
+					{
+						...morning,
+						start: "call",
+						steps: { call: { kind: "web", method: "GET", url, next: null } },
+					},
+					ada(11),
+					key,
+				)
+				.problems.map((problem) => problem.why)
+		const NOT_PUBLIC =
+			"Its host isn't a public one: the agent service calls only public https addresses, never localhost, a local name or a private address."
+		assert.deepStrictEqual(why("https://localhost/x", "w1"), [NOT_PUBLIC])
+		assert.deepStrictEqual(why("https://intranet/x", "w2"), [NOT_PUBLIC])
+		assert.deepStrictEqual(why("https://wiki.internal/x", "w3"), [NOT_PUBLIC])
+		assert.deepStrictEqual(why("https://192.168.1.4/x", "w4"), [NOT_PUBLIC])
+		assert.deepStrictEqual(why("https://10.0.0.1:8443/x", "w5"), [NOT_PUBLIC])
+		assert.deepStrictEqual(why("https://api.example.com/x#top", "w6"), [
+			"Its address has a # in it: the agent service refuses one with a fragment. Leave it out.",
+		])
+		assert.deepStrictEqual(why("https://api.example.com:8443/x?y=1", "w7"), [])
+		assert.deepStrictEqual(why("https://8.8.8.8/x", "w8"), [])
+	})
+
 	it("finds the problems that keep a draft from being turned on", () => {
 		const made = board()
 		const saved = made.automations.saveDraft(

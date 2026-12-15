@@ -771,7 +771,11 @@ describe("a new automation", () => {
 			third?.kind === "agent" ? third.prompt : third,
 			"{{nodes.ask_a_bot.output.text}}",
 		)
-		assert.deepStrictEqual(saved?.problems, [])
+		// the one before it has nothing for its bot yet: that is said, not left to fail every run
+		assert.deepStrictEqual(
+			saved?.problems.map((problem) => problem.step),
+			["ask_a_bot_2"],
+		)
 	})
 
 	it("names each of a person's bots apart under Runs as", async () => {
