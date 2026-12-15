@@ -87,6 +87,8 @@ export const Property = /* @__PURE__ */ Schema.Struct({
 	 * relation: the records it can link, with their titles as labels.
 	 */
 	options: Schema.optional(Schema.Array(PropertyOption)),
+	/** the order its groups come in, by choice; the order of `options` where it is left out */
+	groupOrder: Schema.optional(Schema.Array(Schema.String)),
 	/** what the field is for, shown under its name in a form and a field editor */
 	description: Schema.optional(Schema.String),
 	/** for number, and rollup and formula results: how the number reads */
