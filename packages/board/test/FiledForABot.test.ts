@@ -67,13 +67,15 @@ describe("an issue filed for a bot", () => {
 
 	it("is not filed at all for a bot that is not connected", () => {
 		const board = seeded()
-		let refused: unknown = null
-		try {
-			board.issues.file({ id: "i1", title: "Sort", delegate: GONE }, person(BEA, 4), "k")
-		} catch (error) {
-			refused = error
+		const refused = () => {
+			try {
+				board.issues.file({ id: "i1", title: "Sort", delegate: GONE }, person(BEA, 4), "k")
+				return false
+			} catch (error) {
+				return isRefused(error)
+			}
 		}
-		assert.isTrue(isRefused(refused))
+		assert.isTrue(refused())
 		assert.lengthOf(board.issues.list({}, { take: 10 }).entries, 0)
 	})
 })

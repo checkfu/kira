@@ -8,7 +8,7 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeChangesPage } from "../src/CodeChangesPage.ts"
 import { SessionPatch } from "../src/CodeRun.ts"
-import { PutFilesBack, SessionTurns, TurnBackLook, turnNames, TurnWork } from "../src/CodeTurns.ts"
+import { PutTurnBack, SessionTurns, TurnBackLook, turnNames, TurnWork } from "../src/CodeTurns.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -95,7 +95,7 @@ const page = ({
 				heard(`back ${turn}`, { work: workOf("src/login.ts"), now: NOW }),
 			),
 		),
-		PutFilesBack.toLayer(
+		PutTurnBack.toLayer(
 			Effect.succeed(({ turn, now }: { readonly turn: number; readonly now: string }) =>
 				Effect.andThen(heard(`put ${turn} ${now}`, null), put),
 			),

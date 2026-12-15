@@ -2,6 +2,7 @@ import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { Refused } from "@kira/board/Refused"
+import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
@@ -60,6 +61,9 @@ const Sends = Html.component({
 describe("a command with an argument its RPC doesn't take", () => {
 	it("sends the RPC what it does take", async () => {
 		const sent: Array<Heard> = []
+		// the gate lets a member through to these handlers, and no one else
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
 		const hear = (heard: Heard) =>
 			Effect.suspend(() => {
 				sent.push(heard)
@@ -69,7 +73,7 @@ describe("a command with an argument its RPC doesn't take", () => {
 			Layer.provide(
 				served(
 					Effect.sync(() => ({
-						...handlers(makeBoard(memory()), PLAIN_HEADERS),
+						...handlers(board, PLAIN_HEADERS),
 						EmojiSet: (payload: Omit<Extract<Heard, { tag: "EmojiSet" }>, "tag">) =>
 							hear({ tag: "EmojiSet", ...payload }),
 						HunkReject: (payload: Omit<Extract<Heard, { tag: "HunkReject" }>, "tag">) =>
