@@ -7,12 +7,14 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Option from "effect/Option"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
  * Where a member links their private conversation in their team's chat app to a bot, the one time
@@ -76,6 +78,24 @@ type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, Htt
 
 const shown = (body: unknown, status = 200) =>
 	HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } })
+
+/** What the part of a route's path must look like: a path that does not is not this file's. */
+const OfBot = Schema.Struct({
+	bot: Schema.String.check(Schema.isPattern(/^agent_[0-9a-z]{8,64}$/u)),
+})
+
+/** What a route answers with: a refusal in its words, any other fault plainly. */
+const answering = (answer: Answer) =>
+	answer.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault("chat app: linking failed", "Kira couldn't link that."),
+	)
+const ofBot = (answer: (bot: string) => Answer) =>
+	partsOf(OfBot).pipe(Effect.flatMap(({ bot }) => answering(answer(bot))))
 
 export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) => {
 	const actorOf = Effect.gen(function* () {
@@ -253,34 +273,13 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 		return shown({ apps: page.data.map((each) => ({ id: each.id, name: each.name })) })
 	})
 
-	const SHAPE = /^\/api\/bots\/(agent_[0-9a-z]{8,64})\/chat-app$/u
-	const route = (path: string, method: string): Answer | undefined => {
-		if (path === "/api/chat-apps") {
-			return method === "GET" ? apps : undefined
-		}
-		const bot = SHAPE.exec(path)?.[1]
-		if (bot === undefined) {
-			return undefined
-		}
-		return method === "GET"
-			? read(bot)
-			: method === "POST"
-				? give(bot)
-				: method === "DELETE"
-					? remove(bot)
-					: undefined
-	}
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", "/api/chat-apps", answering(apps)),
+		HttpRouter.add("GET", "/api/bots/:bot/chat-app", ofBot(read)),
+		HttpRouter.add("POST", "/api/bots/:bot/chat-app", ofBot(give)),
+		HttpRouter.add("DELETE", "/api/bots/:bot/chat-app", ofBot(remove)),
+	)
 
 	/** Answers a chat app route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTag("Answered", (refused) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-					),
-				),
-				answeringFault("chat app: linking failed", "Kira couldn't link that."),
-			),
-		)
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
