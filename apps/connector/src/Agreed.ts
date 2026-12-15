@@ -1,0 +1,49 @@
+import type { SetupPlan } from "@kira/wire/MachineApi"
+import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+import { createHash } from "node:crypto"
+import { dirname, join } from "node:path"
+import { FoldersError } from "./Folders.ts"
+import { keptPath } from "./SignIn.ts"
+
+// What this machine's owner agreed may make a project's worktrees ready here: for each project, a
+// hash of the last text they said yes to. Kept on this machine, beside the folders, so Kira can't
+// say that something was agreed to which was not shown. Another text has another hash, and is asked.
+
+const Agreed = Schema.Record(Schema.String, Schema.String)
+
+export const agreedPath = () => join(dirname(keptPath()), "setups.json")
+
+export const hashOf = (project: string, plan: SetupPlan): string =>
+	createHash("sha256")
+		.update(JSON.stringify([project, plan.script, plan.copy]))
+		.digest("hex")
+
+/** What is kept. A file that can't be read agrees to nothing. */
+const readAgreed = Effect.gen(function* () {
+	const files = yield* FileSystem.FileSystem
+	const stored = yield* Effect.option(files.readFileString(agreedPath()))
+	return Option.getOrElse(
+		Option.flatMap(stored, Schema.decodeOption(Schema.fromJsonString(Agreed))),
+		(): typeof Agreed.Type => ({}),
+	)
+})
+
+export const isAgreed = (project: string, plan: SetupPlan) =>
+	Effect.map(readAgreed, (agreed) => agreed[project] === hashOf(project, plan))
+
+/** Keeps a yes, in place of the one before it. */
+export const keepAgreed = (project: string, plan: SetupPlan) =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const agreed = yield* readAgreed
+		const to = agreedPath()
+		yield* files.makeDirectory(dirname(to), { recursive: true })
+		yield* files.writeFileString(
+			to,
+			`${JSON.stringify({ ...agreed, [project]: hashOf(project, plan) }, null, "\t")}\n`,
+			{ mode: 0o600 },
+		)
+	}).pipe(Effect.mapError(() => new FoldersError({ message: `Could not write ${agreedPath()}` })))

@@ -13,6 +13,8 @@ export const fakeCore = () => {
 	/** what each terminal shows, finished or not, until it is removed */
 	const shows = new Map<string, string>()
 	const asked: Array<string> = []
+	/** what each terminal was started with: its program, where, and what was set for it */
+	const runs: Array<Parameters<Core["run"]>[0]> = []
 	const state: {
 		stops: StopSeen
 		killFails: string | null
@@ -50,12 +52,14 @@ export const fakeCore = () => {
 				.filter((terminal) => !isLive(terminal))
 				.toArray(),
 		),
-		run: ({ argv, cwd, labels, size }) =>
+		run: (input) =>
 			Effect.suspend(() => {
+				const { argv, cwd, labels, size } = input
 				if (state.runFails !== null) {
 					return Effect.fail(new CoreError({ kind: "spawn_failed", message: state.runFails }))
 				}
 				made += 1
+				runs.push(input)
 				const terminal: Terminal = {
 					address: `t${made}`,
 					pid: 100 + made,
@@ -127,15 +131,22 @@ export const fakeCore = () => {
 	return {
 		core,
 		asked,
+		runs,
 		state,
 		shows,
 		/** Every terminal held, finished ones too. */
 		held: () => [...terminals.values()],
 		/** A terminal's program ends, for the reason the core gives. */
-		ends: (address: string, reason: string) => {
+		ends: (address: string, reason: string, code?: number) => {
 			const terminal = terminals.get(address)
 			if (terminal !== undefined) {
-				terminals.set(address, { ...terminal, state: "finished", reason, status: null })
+				terminals.set(address, {
+					...terminal,
+					state: "finished",
+					reason,
+					status: null,
+					...(code === undefined ? {} : { exit_code: code }),
+				})
 			}
 		},
 		/** A terminal that was lost is back in place with another program, which has said nothing yet. */

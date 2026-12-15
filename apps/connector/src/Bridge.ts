@@ -4,6 +4,7 @@ import type {
 	SessionPlace,
 	SessionState,
 	SessionWork,
+	SetupState,
 	StandingDetail,
 	StartFailed,
 } from "@kira/wire/MachineApi"
@@ -25,6 +26,8 @@ import type { TellExtra } from "./Extras.ts"
 import { PicturesError } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
+import { makeReadying } from "./Readying.ts"
+import type { Agreements } from "./Readying.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
 import { isKnown, replacedAs, startedAs } from "./Program.ts"
 import { standingOf } from "./Standing.ts"
@@ -87,6 +90,8 @@ export interface Kira {
 	readonly worked: (session: string, work: SessionWork) => Effect.Effect<void, KiraError>
 	/** The end of what a session's terminal showed, as text. A Kira built before it could be sent answers 404. */
 	readonly shown: (session: string, text: string) => Effect.Effect<void, KiraError>
+	/** How far making a session's worktree ready is. Only of one Kira named the plan of. */
+	readonly setup: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
 	/** Where a session's other terminal is and how it stands. Only of one Kira named. */
 	readonly extra: TellExtra
 }
@@ -185,6 +190,8 @@ export interface BridgeOptions {
 	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
 	readonly places?: Places
+	/** What this machine's owner agreed may make a worktree ready. Left out, every text is asked about each time. */
+	readonly agreed?: Agreements
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures
 	/** The messages typed here already. Left out, they are remembered for as long as this bridge is. */
@@ -343,6 +350,9 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				}
 			})
 
+		const ready =
+			places === undefined ? undefined : makeReadying(core, kira.setup, places, options.agreed, log)
+
 		const extras = makeExtras(core, kira.extra, {
 			commandOf: (tool) => commands.get(tool),
 			shell: options.shell ?? ["/bin/sh"],
@@ -387,6 +397,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					const marked = new Set(
 						(yield* core.list).flatMap((terminal) => terminal.labels?.[SESSION_LABEL] ?? []),
 					)
+					/** Every terminal here, ended ones too: a setup script's is read once it is over. */
+					const here = [...(yield* core.list), ...(yield* core.finished)]
 					for (const session of sessions) {
 						const argv = commands.get(session.harness)
 						// a session whose terminal started but whose word never reached the board is not started again
@@ -411,6 +423,11 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							places === undefined
 								? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 								: yield* places.house(session.id, folder)
+						if (
+							(yield* ready?.(session, housed.cwd, here) ?? Effect.succeed("now")) === "not_yet"
+						) {
+							continue
+						}
 						const started = yield* Effect.result(
 							core.run({
 								// the agent starts on the person's first words, as if typed at its prompt
@@ -471,8 +488,14 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								stateOf(terminal) === "ended" ? [] : (terminal.labels?.[SESSION_LABEL] ?? []),
 							),
 						)
+						// one made ready for an agent that has not started is not over
+						const waiting = new Set(
+							sessions.flatMap(({ id, terminal, state }) =>
+								terminal === null && state !== "ended" && !going.has(id) ? [id] : [],
+							),
+						)
 						for (const session of yield* places.open) {
-							if (!going.has(session)) {
+							if (!going.has(session) && !waiting.has(session)) {
 								const place = yield* places.settle(session)
 								if (place?._tag === "Worktree") {
 									yield* log(
@@ -488,6 +511,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							const now = yield* Clock.currentTimeMillis
 							const due = (session: string) =>
 								sessions.some((each) => each.id === session) &&
+								!waiting.has(session) &&
 								(!going.has(session) || now - (workReadAt.get(session) ?? 0) >= WORK_EVERY)
 							for (const { session, work } of yield* places.unworked(due)) {
 								if (takesWork === "yes") {

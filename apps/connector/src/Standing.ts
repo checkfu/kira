@@ -20,6 +20,10 @@ export interface Standing {
 export const withoutSecrets = (text: string): string =>
 	text
 		.replaceAll(
+			/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu,
+			"[hidden]",
+		)
+		.replaceAll(
 			/([\w-]*(?:key|token|secret|passw(?:or)?d|credential)[\w-]*["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s"']+)/giu,
 			"$1[hidden]",
 		)
