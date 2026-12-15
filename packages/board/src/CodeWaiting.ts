@@ -297,13 +297,13 @@ export const makeCodeWaiting = (
 			)
 		},
 
-		/** A bot's chats at rest with a message that can go. */
+		/** A bot's chats at rest with a message that can go: none its person put away or began anew. */
 		chatsToSend: (take: number): ReadonlyArray<{ readonly chat: string; readonly run: string }> =>
 			rows(
 				sql,
 				Schema.Struct({ chat: Id, run: Schema.String }),
 				`SELECT s.id AS chat, s.checkfu AS run FROM code_sessions s JOIN bots b ON b.id = s.bot
-				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND b.connected = 1
+				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND b.connected = 1
 				AND (SELECT w.held IS NULL AND w.sending_at IS NULL FROM code_waiting w
 					WHERE w.session = s.id ORDER BY w.at, w.rowid LIMIT 1) = 1
 				ORDER BY s.updated_at, s.id LIMIT ?`,
@@ -328,7 +328,7 @@ export const makeCodeWaiting = (
 					count: Schema.Int,
 				}),
 				`SELECT s.id AS chat, s.bot, s.owner AS person, COUNT(*) AS count
-				FROM code_waiting w JOIN code_sessions s ON s.id = w.session
+				FROM code_waiting w JOIN code_sessions s ON s.id = w.session AND s.archived = 0
 				JOIN bots b ON b.id = s.bot AND b.connected = 1
 				WHERE w.held = 'limit' AND w.at < ? GROUP BY s.id`,
 				month,

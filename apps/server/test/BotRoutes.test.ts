@@ -225,6 +225,22 @@ const setUp = () => {
 	}
 }
 
+/** How a page from before a bot had a limit reads what waits: kept as it was, never brought up to date. */
+const WaitingBeforeLimits = Schema.fromJsonString(
+	Schema.Struct({
+		waiting: Schema.Array(
+			Schema.Struct({
+				id: Schema.String,
+				text: Schema.String,
+				at: Schema.Int,
+				state: Schema.Literals(["Waiting", "Offline", "Sending"]),
+				sendingAt: Schema.NullOr(Schema.Int),
+				note: Schema.optionalKey(Schema.String),
+			}),
+		),
+	}),
+)
+
 describe("what a chat's turn cost", () => {
 	it.effect("is kept when its feed says the turn ended, and the bot's budget is to be read", () =>
 		Effect.gen(function* () {
@@ -815,6 +831,11 @@ describe("a message sent while the bot works", () => {
 				)
 				const [old] = (yield* waitingOf((yield* get(routes, ADA, WAITING)).body)).waiting
 				assert.deepStrictEqual([old?.text, old?.state, old?.why], ["Old", "Offline", LEFT_OVER])
+				// a page from before limits reads the list whole: no state it does not know
+				const before = yield* Schema.decodeEffect(WaitingBeforeLimits)(
+					(yield* get(routes, ADA, WAITING)).body,
+				)
+				assert.strictEqual(before.waiting.length, 3)
 			}),
 	)
 

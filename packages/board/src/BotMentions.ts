@@ -161,6 +161,17 @@ export const makeBotMentions = (
 			}
 			if (line.field === "body" && typeof line.now === "string") {
 				const before = new Set(typeof line.was === "string" ? botsIn(line.was) : [])
+				// a bot the message names no more is asked nothing: held at its limit, it does not wake it
+				const now = new Set(botsIn(line.now))
+				for (const bot of before) {
+					if (!now.has(bot)) {
+						sql.run(
+							"DELETE FROM bot_mentions WHERE bot = ? AND message = ? AND held_at IS NOT NULL AND seen_at IS NULL",
+							bot,
+							line.record,
+						)
+					}
+				}
 				name(
 					line.record,
 					botsIn(line.now).filter((bot) => !before.has(bot)),

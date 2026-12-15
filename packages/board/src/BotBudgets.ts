@@ -105,9 +105,9 @@ export const cantBeginWords = (at: AtLimit): string =>
 /** Under a message held until the month was over. */
 export const LEFT_OVER = "Not sent: the bot was at its monthly limit, and a new month has begun."
 
-/** The bot's one answer in a thread that named it. Everyone there reads it. */
-export const heldReply = (limit: number, raiser: string): string =>
-	`I reached my monthly limit of ${dollars(limit)}, so I can't answer yet. I'll read this once ${raiser} raises the limit on my page. If a new month begins first, name me again.`
+/** The bot's one answer in a thread that named it. Everyone there reads it, so it names nobody. */
+export const HELD_REPLY =
+	"I've reached my monthly limit. I'll read this once it's raised. If a new month begins first, name me again."
 
 const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
