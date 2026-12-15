@@ -102,6 +102,7 @@ describe("a bot's steps in its chat", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
@@ -145,6 +146,14 @@ describe("a bot's steps in its chat", () => {
 						{ label: "Read up on filing an issue", target: "", duration: undefined },
 						{ label: "Filed an issue", target: "", duration: undefined },
 					])
+					// once the turn's cost is read, its footer says it, and that it is not all of it
+					const ended = event(11, "session.status_idle", 7, { text: "end_turn" })
+					const cost = { _tag: "AtLeast", micros: 420_000 } as const
+					s.expect(Locator.text("at least $0.42"))
+						.toBeAbsent()
+						.loaded("costs", [{ turn: 1, at: Date.parse(ended.at), cost }])
+						.expect(Locator.text("at least $0.42"))
+						.toExist()
 				}),
 			),
 		)
@@ -163,6 +172,7 @@ describe("a bot's steps in its chat", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
@@ -240,6 +250,7 @@ describe("a task's run in the conversation", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])

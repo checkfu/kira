@@ -9,6 +9,7 @@ import {
 	zonesFor,
 } from "./TaskTimes.ts"
 import type { BotTask, TaskRunState } from "@kira/board/BotTasks"
+import { TaskSpent } from "@kira/board/Costs"
 import {
 	Asked,
 	askedAtRest,
@@ -49,6 +50,7 @@ import {
 	unsavedKey,
 	unsavedOf,
 } from "../UnsavedText.ts"
+import { costWords } from "../CostWords.ts"
 import { botChatHref } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
@@ -398,6 +400,14 @@ const styles = stylex.create({
 	catchUp: { display: "flex", gap: 8, alignItems: "center", fontSize: font.sm, color: color.muted },
 })
 
+/** " · about $0.12 a run": what it costs each time, or nothing where that was never read. */
+const runCost = (spent: TaskSpent | undefined): string =>
+	spent === undefined
+		? ""
+		: spent.each._tag === "NotKnown"
+			? " · what a run costs is not known"
+			: ` · ${spent.each._tag === "Known" ? "about " : ""}${costWords(spent.each)} a run`
+
 /** How long a run took, in a few words. */
 export const tookWords = (ms: number): string => {
 	const seconds = Math.round(ms / 1000)
@@ -482,6 +492,8 @@ export const Tasks = Html.component({
 		name: Schema.String,
 		/** its bot is paused: its tasks wait, and none is run by hand */
 		botPaused: Schema.optional(Schema.Boolean),
+		/** what a run of each of its tasks costs on average, for those whose cost was read */
+		spends: Schema.Array(TaskSpent),
 	}),
 	model: Schema.Struct({
 		prompt: Schema.String,
@@ -927,6 +939,7 @@ export const Tasks = Html.component({
 																	task.runs > 0
 																		? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
 																		: "",
+																	runCost(h.props.spends.find((each) => each.task === task.id)),
 																	task.runsIn === "chat"
 																		? " · in chats of its own"
 																		: " · in your conversation",

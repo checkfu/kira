@@ -667,6 +667,8 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 				ended === "failed" && spent >= going.budget && stoppedAtLimit(whole) ? "over_budget" : ended
 			if (how !== undefined) {
 				yield* claim(going.run, whole)
+				// its steps ran as bots, whose monthly limits count what they spent
+				board.botBudgets.look(null, yield* Clock.currentTimeMillis)
 				board.automations.ended(
 					going.run,
 					how,

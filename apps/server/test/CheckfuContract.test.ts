@@ -39,6 +39,13 @@ const THING = {
 	name: "thing",
 	version: 1,
 	status: "active",
+	// a budget's own
+	scope_kind: "agent",
+	scope_resource_id: "agent_2",
+	metric: "total_spend_micro_usd",
+	window_kind: "monthly",
+	hard_limit: 5_000_000,
+	spent_units: 0,
 	token: "t0ken",
 	url: "https://view.example.com",
 	signing_secret: "whsec_dGVzdA==",
@@ -223,7 +230,7 @@ const everyStep = (): Graph => {
 }
 
 const bot = { kiraId: "agent_1", name: "Max", instructions: "Help.", model: null, person: "Ada" }
-const value = Redacted.make("s3cret-value")
+const value = Redacted.make("s3cret-value-long-enough")
 const started = {
 	kiraId: "code_1",
 	attempt: "kira-code-1",
@@ -424,6 +431,12 @@ const calls = (host: Checkfu) =>
 			),
 		],
 		capRead: [host.capRead(SESSION)],
+		setBudget: [
+			host.setBudget({ agent: "agent_1", name: "Max", limit: 5_000_000, budget: null }),
+			host.setBudget({ agent: "agent_1", name: "Max", limit: 9_000_000, budget: "bdg_1" }),
+		],
+		readBudget: [host.readBudget("bdg_1")],
+		dropBudget: [host.dropBudget("bdg_1")],
 		limitSpend: [host.limitSpend(SESSION, 5_000_000), host.limitSpend(SESSION, null)],
 		carryOn: [host.carryOn(SESSION, 2)],
 		used: [host.used(SESSION)],

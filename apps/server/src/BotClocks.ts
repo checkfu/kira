@@ -3,6 +3,7 @@ import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
 import { SEND_GIVE_UP, STILL_BUSY } from "@kira/board/ConversationRuns"
 import type { Heard } from "@kira/board/BotTasks"
+import { limitStopOf } from "@kira/board/SpendLimits"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
@@ -271,13 +272,22 @@ export const makeBotClocks = (
 														now - chat.startedAt < ASK_EVERY * 4
 													: turn.at <= chat.startedAt
 											if (turn.turn !== "working" && !early) {
-												board.tasks.told(chat.chat, heardOf(turn.said), now)
+												const stop = limitStopOf(turn.stopped)
+												board.tasks.told(
+													chat.chat,
+													stop === null ? heardOf(turn.said) : { _tag: "Limited", stop },
+													now,
+												)
 											} else if (now - Math.max(chat.startedAt, turn.at ?? 0) > GIVE_UP_AFTER) {
 												// a run carried on turn after turn is not waited on from when it began, but
 												// from when its turn did
 												board.tasks.told(chat.chat, { _tag: "Silent" }, now)
 											}
 										}),
+					),
+					// told, it is over: what it used and cost is counted, as a chat its person opened has
+					Effect.tap(({ turn }) =>
+						turn.turn === "working" ? Effect.void : usedBy(checkfu, board, chat.chat, chat.run),
 					),
 					// a host that can't be reached is asked again next time, until it has waited too long
 					Effect.catch(() =>

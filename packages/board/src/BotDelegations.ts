@@ -67,6 +67,8 @@ export const makeBotDelegations = (
 	hosted: Pick<HostedBots, "get">,
 	prefix: () => string,
 	beat: () => void,
+	/** Whether the agent service starts no turn of a bot's now, for its monthly limit. */
+	atLimit: (bot: string, now: number) => boolean = () => false,
 ) => {
 	/** Delegations to hosted bots whose chat is not made yet and may still be woken for: with when. */
 	const waiting = (now: number) =>
@@ -86,8 +88,13 @@ export const makeBotDelegations = (
 			now - DELEGATION_WAITS,
 		).flatMap((each) => {
 			const found = hosted.get(each.bot)
-			// one paused or not made yet waits; the chat is made once, whoever asks
-			if (found === undefined || found.state !== "ready" || found.paused) {
+			// one paused, not made yet or stopped at its monthly limit waits; the chat is made once, whoever asks
+			if (
+				found === undefined ||
+				found.state !== "ready" ||
+				found.paused ||
+				atLimit(each.bot, now)
+			) {
 				return []
 			}
 			const [taken] = rows(

@@ -2643,4 +2643,19 @@ CREATE TABLE main_bots (
 	at INTEGER NOT NULL
 ) STRICT;
 `,
+	// the most a bot may spend in a month, in millionths of a dollar (null: no limit), and the budget its
+	// agent has for it on the agent service (BotBudgets.ts): what the service was last told, what it last
+	// said was spent and when, and when to read that again
+	`
+ALTER TABLE hosted_bots ADD COLUMN spend_limit INTEGER;
+CREATE TABLE bot_budgets (
+	agent TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	budget TEXT NOT NULL,
+	hard_limit INTEGER NOT NULL,
+	spent INTEGER NOT NULL,
+	read_at INTEGER NOT NULL,
+	look_at INTEGER
+) STRICT;
+`,
 ]

@@ -200,6 +200,16 @@ const readsOf = (
 			(chat) => `code_sessions ${chat.id}`,
 			(chat) => api.BotChatHandoffs({ id: chat.id }, who),
 		),
+		BotChatCosts: each(
+			held.chats.filter((chat) => chat.person === me),
+			(chat) => `code_sessions ${chat.id}`,
+			(chat) => api.BotChatCosts({ id: chat.id }, who),
+		),
+		BotSpend: each(
+			held.botOwners.filter((bot) => bot.owner === me && held.hosted.includes(bot.id)),
+			(bot) => `hosted_bots ${bot.id}`,
+			(bot) => api.BotSpend({ bot: bot.id }, who),
+		),
 		BotTasks: each(
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,

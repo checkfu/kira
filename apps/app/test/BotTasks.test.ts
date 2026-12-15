@@ -45,7 +45,7 @@ describe("a bot's tasks on its page", () => {
 	it("says it has none only once that has been read", () => {
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.expectMount(DialogFrame({}))
 						.expect(Locator.text("Reading…"))
@@ -65,7 +65,7 @@ describe("a bot's tasks on its page", () => {
 	it("runs one now when asked, and offers its history only once it has run", () => {
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
@@ -93,7 +93,7 @@ describe("a bot's tasks on its page", () => {
 	it("offers the history of one that ran", () => {
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [task(2)])
 						.expectMount(DialogFrame({}))
@@ -109,7 +109,7 @@ describe("a bot's tasks on its page", () => {
 		const question = HtmlLocator.role("dialog", { name: "Remove this task?" })
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
@@ -148,7 +148,7 @@ describe("changing a task from its row", () => {
 	it("opens the form with its words and time, saves what was changed, and says why when it can't", () => {
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
@@ -201,7 +201,7 @@ describe("changing a task from its row", () => {
 	it("changes only the words of one whose schedule was set in a chat, and says so", () => {
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [{ ...task(0), cron: "0 9 1,15 * *" }])
 						.expectMount(DialogFrame({}))
@@ -231,7 +231,7 @@ describe("changing a task from its row", () => {
 		const runsIn = HtmlLocator.label("Runs in")
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [
 							task(0),
@@ -262,7 +262,7 @@ describe("changing a task from its row", () => {
 		assert.strictEqual(everyMinutes("5"), "*/5 * * * *")
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [])
 						.expectMount(DialogFrame({}))
@@ -322,7 +322,7 @@ describe("changing a task from its row", () => {
 		const undo = HtmlLocator.role("button", { name: "Undo" })
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [{ ...task(0), cron: "0 9 15 * *" }])
 						.expectMount(DialogFrame({}))
@@ -360,7 +360,7 @@ describe("changing a task from its row", () => {
 	it("puts the form back as it was on a cancel", () => {
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max", spends: [] }), (s) => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
