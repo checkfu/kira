@@ -455,6 +455,25 @@ describe("the life of a bot that lives here", () => {
 		assert.strictEqual(stateOf(board), "Retired")
 	})
 
+	it("restored while paused, comes back without the channel it listened to, which it may not hear while paused", () => {
+		const board = withBot()
+		board.hosted.made(MAX, HOST, 20)
+		board.channels.create({ id: "c1", title: "ops" }, ada(21), "c1")
+		board.channels.edit("c1", "listener", null, MAX, ada(22), "listen")
+		board.issues.file({ id: "i1", title: "One" }, ada(23), "k1")
+		board.issues.edit("i1", "delegate", null, MAX, ada(24), "give")
+		// paused, it keeps its channel and its work
+		board.bots.set(MAX, "paused", true, ada(25))
+		board.disconnectBot(MAX, ada(30))
+		assert.strictEqual(stateOf(board), "Retired")
+		assert.isNull(board.channels.get("c1")?.listener)
+		// restoring it is not refused for the channel: it comes back, with its work, without the channel
+		board.restoreBot(MAX, ada(31))
+		assert.strictEqual(stateOf(board), "Ready: Paused")
+		assert.strictEqual(board.issues.get("i1")?.delegate, MAX)
+		assert.isNull(board.channels.get("c1")?.listener)
+	})
+
 	it("deleted for good, leaves its name and what was said, and nothing of it on the host", () => {
 		const board = withBot()
 		board.hosted.made(MAX, HOST, 20)
