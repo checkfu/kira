@@ -7,6 +7,7 @@ import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
+import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
 import { kiraOver } from "./Kira.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
@@ -36,6 +37,8 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CodeModels.layer,
 		CodeHostSettings.layer,
 		CodeAsks.layer,
+		// what was written while an agent worked, kept until it is read: listed, taken back, sent again
+		WaitingLayers,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search

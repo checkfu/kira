@@ -352,6 +352,53 @@ describe("a turn that ended at the host's cap", () => {
 			}),
 	)
 
+	it.effect(
+		"sends what waits for the agent when it finds it at rest, once, and not while it works",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, host, runs } = setUp()
+				const [run = ""] = runs
+				board.codeWaiting.add(
+					{ id: "w1", session: "code_0", text: "when done" },
+					person(ADA, START),
+				)
+				board.codeWaiting.add({ id: "w2", session: "code_0", text: "and then" }, person(ADA, START))
+				// at work: nothing goes
+				host.moves(run, { turn: "working", said: null, asks: false, at: START + 10_000 })
+				yield* clock.tend(START + MINUTE)
+				assert.deepStrictEqual(host.heard, [])
+				// its turn waits on a yes: nothing goes, as it would be read as the answer
+				host.moves(run, { turn: "ready", said: null, asks: true, at: START + 20_000 })
+				yield* clock.tend(START + 2 * MINUTE)
+				assert.deepStrictEqual(host.heard, [])
+				// at rest: the oldest goes, and the next waits for the next rest
+				host.moves(run, { turn: "ready", said: "Done.", asks: false, at: START + 30_000 })
+				yield* clock.tend(START + 10 * MINUTE)
+				assert.deepStrictEqual(host.heard, [{ run, text: "when done" }])
+				assert.deepStrictEqual(
+					board.codeWaiting.list("code_0", person(ADA, START)).map((each) => each.text),
+					["and then"],
+				)
+			}),
+	)
+
+	it.effect("sends what waits instead of carrying on a turn the host ended at its cap", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, runs } = setUp()
+			const [run = ""] = runs
+			board.codeWaiting.add(
+				{ id: "w1", session: "code_0", text: "do this next" },
+				person(ADA, START),
+			)
+			host.moves(run, { ...CAPPED, at: START + 40_000 })
+			host.capped(run, { capped: true, carried: 0 })
+			yield* clock.tend(START + MINUTE)
+			// its person's words go in the place of "continue"
+			assert.deepStrictEqual(host.carriedOn, [])
+			assert.deepStrictEqual(host.heard, [{ run, text: "do this next" }])
+		}),
+	)
+
 	it.effect("is carried on 20 times in a row at most, then needs its person", () =>
 		Effect.gen(function* () {
 			const { clock, host, runs, lifeOf } = setUp()

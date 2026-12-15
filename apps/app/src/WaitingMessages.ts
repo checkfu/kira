@@ -1,0 +1,269 @@
+import * as stylex from "@stylexjs/stylex"
+import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
+import { Effect, Layer, Schema } from "effect"
+import { Command, Query, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { AsyncResult } from "effect/reactivity"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { call } from "./CodeRun.ts"
+import { CodeSessions, TeamCodeSessions } from "./Kira.ts"
+import { CodeGet } from "./kira/Code.ts"
+import { nowOf, nowSource } from "./Now.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// What a person wrote while an agent worked and has not been read yet: kept by Kira, listed above the
+// box in the order it goes, each with a way to take it back. The same for a session on the host, on
+// a machine and a bot's chat. One whose end is not known says it may have been sent, and its person
+// sends it again or deletes it. When the session is over, what waited stays here, unsent, to copy.
+
+/** One message waiting, as the server lists it. */
+export const WaitingOne = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String,
+	at: Schema.Int,
+	state: Schema.Literals(["Waiting", "Offline", "Sending"]),
+	sendingAt: Schema.NullOr(Schema.Int),
+})
+export type WaitingOne = typeof WaitingOne.Type
+
+/** How often it is read again, while a message waits: the agent may have taken it. */
+const WAITING_HELD = "2 seconds"
+/** And when none waits: one may have been written from another screen. */
+const WAITING_AWAITED = "10 seconds"
+
+/** What waits for a session's agent. `tick` changes with each message sent, to read it again at once. */
+export class CodeWaitingList extends Query.Service<CodeWaitingList>()("kira/CodeWaitingList", {
+	args: { id: Schema.String, tick: Schema.String },
+	success: Schema.Array(WaitingOne),
+	/** the server's words for why not */
+	error: Schema.String,
+	staleTime: 0,
+	refetchInterval: (result) =>
+		AsyncResult.isSuccess(result) && result.value.length > 0 ? WAITING_HELD : WAITING_AWAITED,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					Effect.map(
+						call(
+							http,
+							HttpClientRequest.get(`/api/code/sessions/${id}/waiting`),
+							Schema.Struct({ waiting: Schema.Array(WaitingOne) }),
+						),
+						({ waiting }) => waiting,
+					),
+		),
+	)
+}
+
+/** Its owner takes one back. Once the agent has it, it says so. */
+export class TakeBackWaiting extends Command.Service<TakeBackWaiting>()("kira/TakeBackWaiting", {
+	args: { id: Schema.String, waiting: Schema.String },
+	success: Schema.Void,
+	error: Schema.String,
+	invalidates: () => [CodeWaitingList],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, waiting }) =>
+					call(
+						http,
+						HttpClientRequest.del(`/api/code/sessions/${id}/waiting/${waiting}`),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
+/** Its owner sends one now: one that may have been sent already goes again, under its own name. */
+export class SendWaitingNow extends Command.Service<SendWaitingNow>()("kira/SendWaitingNow", {
+	args: { id: Schema.String, waiting: Schema.String },
+	success: Schema.Void,
+	error: Schema.String,
+	invalidates: () => [CodeWaitingList, CodeSessions, TeamCodeSessions, CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, waiting }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${id}/waiting/${waiting}/send`),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
+/** The reads and commands of what waits, as the app wires them. */
+export const WaitingLayers = Layer.mergeAll(
+	CodeWaitingList.layer,
+	TakeBackWaiting.layer,
+	SendWaitingNow.layer,
+)
+
+const styles = stylex.create({
+	list: { display: "flex", flexDirection: "column", gap: space.xs },
+	head: { margin: 0, color: color.muted, fontSize: font.sm },
+	one: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		paddingBlock: space.xs,
+		paddingInline: space.sm,
+		borderRadius: corner.md,
+		backgroundColor: color.panel,
+	},
+	body: { flex: 1, minWidth: 0 },
+	words: {
+		flex: 1,
+		minWidth: 0,
+		margin: 0,
+		fontSize: font.sm,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		display: "-webkit-box",
+		WebkitLineClamp: 3,
+		WebkitBoxOrient: "vertical",
+		overflow: "hidden",
+	},
+	said: { margin: 0, color: color.muted, fontSize: font.xs },
+})
+
+const WaitingMessage = UiSchema.TaggedEnum({
+	ClickedTakeBack: { waiting: Schema.String },
+	ClickedSendNow: { waiting: Schema.String },
+	Settled: { error: Schema.NullOr(Schema.String) },
+})
+
+/** The first words of a message, to name its buttons by. */
+const nameOf = (text: string) => {
+	const line = text.trim().replaceAll(/\s+/gu, " ")
+	return line.length > 40 ? `${line.slice(0, 39)}…` : line
+}
+
+export const WaitingMessages = Html.component({
+	name: "WaitingMessages",
+	props: Schema.Struct({
+		/** the session whose agent they wait for */
+		id: Schema.String,
+		/** changes with each message sent, to read the list at once */
+		tick: Schema.String,
+		/** the session is over: they stay, unsent, to copy */
+		ended: Schema.Boolean,
+	}),
+	model: Schema.Struct({
+		/** why the last thing asked did not happen, until the next */
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: WaitingMessage,
+	reads: { now: nowSource },
+	queries: {
+		list: { query: CodeWaitingList, args: ({ props }) => ({ id: props.id, tick: props.tick }) },
+	},
+}).make({
+	init: () => ({ error: null }),
+	update: ($, message) =>
+		WaitingMessage.match(message, {
+			ClickedTakeBack: ({ waiting }) =>
+				$.evolve({ error: null }).run(
+					TakeBackWaiting.make({ id: $.props.id, waiting }).pipe(
+						Command.match({
+							onSuccess: () => WaitingMessage.Settled({ error: null }),
+							onFailure: (error: string) => WaitingMessage.Settled({ error }),
+						}),
+					),
+				),
+			ClickedSendNow: ({ waiting }) =>
+				$.evolve({ error: null }).run(
+					SendWaitingNow.make({ id: $.props.id, waiting }).pipe(
+						Command.match({
+							onSuccess: () => WaitingMessage.Settled({ error: null }),
+							onFailure: (error: string) => WaitingMessage.Settled({ error }),
+						}),
+					),
+				),
+			Settled: ({ error }) => $.evolve({ error }),
+		}),
+	view: (h, model) => {
+		const waiting = AsyncResult.isSuccess(h.queries.list) ? h.queries.list.value : []
+		if (waiting.length === 0 && model.error === null) {
+			return h.div.attrs({ hidden: "" })
+		}
+		const now = nowOf(h)
+		return h.section.attrs({ "aria-label": "Waiting for the agent", ...sx(styles.list) }).children(
+			waiting.length > 0 &&
+				h.p
+					.key("head")
+					.attrs(sx(styles.head))
+					.children(
+						h.props.ended
+							? "These were written for the agent and not sent:"
+							: waiting.length === 1
+								? "Waiting for the agent to finish:"
+								: `${waiting.length} waiting for the agent to finish:`,
+					),
+			...waiting.map((one) => {
+				// claimed and not heard of: it may have been sent, and only its person says to send it again
+				const unsure =
+					one.state === "Sending" &&
+					one.sendingAt !== null &&
+					now !== null &&
+					now - one.sendingAt >= UNSURE_AFTER
+				return h.div
+					.key(`waiting:${one.id}`)
+					.attrs(sx(styles.one))
+					.children(
+						h.div
+							.attrs(sx(styles.body))
+							.children(
+								h.p.attrs(sx(styles.words)).children(one.text),
+								unsure &&
+									h.p
+										.attrs(sx(styles.said))
+										.children("It may have been sent already. Look in the conversation."),
+								one.state === "Sending" &&
+									!unsure &&
+									h.p.attrs(sx(styles.said)).children("Sending…"),
+							),
+						h.props.ended
+							? CopyButton(h, {
+									key: `copy:${one.id}`,
+									props: {
+										value: one.text,
+										label: "Copy",
+										accessibleName: `Copy: ${nameOf(one.text)}`,
+									},
+								})
+							: [
+									unsure &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.key(`again:${one.id}`)
+											.attr("aria-label", `Send again: ${nameOf(one.text)}`)
+											.on("click", WaitingMessage.ClickedSendNow({ waiting: one.id }))
+											.children("Send again"),
+									(one.state !== "Sending" || unsure) &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.key(`back:${one.id}`)
+											.attr("aria-label", `Take back: ${nameOf(one.text)}`)
+											.on("click", WaitingMessage.ClickedTakeBack({ waiting: one.id }))
+											.children(unsure ? "Delete" : "Take back"),
+								],
+					)
+			}),
+			model.error !== null &&
+				h.p
+					.key("error")
+					.attrs({ role: "status", ...sx(styles.said) })
+					.children(model.error),
+		)
+	},
+})

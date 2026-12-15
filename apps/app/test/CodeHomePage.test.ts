@@ -327,7 +327,8 @@ describe("Code's home", () => {
 			yield* page.expect(waiting).toHaveText(/^Waiting on you/u)
 			for (const words of [
 				"Pick a queue libraryNeeds you",
-				"Finish the date upgradeReady for you",
+				// asleep is the machine's state: its person is still waited on, and the row says so
+				"Finish the date upgradeReady for you, asleep",
 				"Add a dark themeDidn't start",
 			]) {
 				yield* page.expect(waiting).toHaveText(new RegExp(words, "u"))
