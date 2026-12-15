@@ -310,7 +310,7 @@ describe("a channel's page", () => {
 			yield* page.keydown(box, "Enter")
 			yield* TestHost.settle
 			yield* page.expect(pane).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Close the thread" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Close thread" }))
 			yield* page.expect(pane).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const lunch = board.messages.thread("channel", "c1").find((m) => m.body === "Lunch?")
@@ -331,7 +331,7 @@ describe("a channel's page", () => {
 			yield* page.type(box, "Friday then")
 			yield* page.keydown(box, "Enter")
 			yield* TestHost.settle
-			yield* page.click(HtmlLocator.role("button", { name: "Close the thread" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Close thread" }))
 			const router = yield* Router.Router
 			return router.location().url
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

@@ -1160,11 +1160,13 @@ const ComposerShown = Html.component({
 			: form
 		return receiving
 			.children(
-				// the words sent, on their way, while the box takes the next ones; those sent after
-				// them wait below in the same look, in the order they will go
+				// a message on its way, while the box takes the next words: said as on its way, and
+				// not echoed here, so its words show once, where the thread puts them when it lands.
+				// SEEN: the whole message sat above the box for a moment, then again in the thread.
+				// Those sent after it wait below, in the order they will go, with their words
 				send?._tag === "Sending" &&
 					h.div.key("on-its-way").attrs({ role: "status", ...sx(styles.onItsWay) }).children(
-						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(send)),
+						h.span.attrs(sx(styles.onItsWayWords)),
 						h.span.attrs(sx(styles.progress)).children(h.props.busy === true ? "Queuing…" : "Sending…"),
 					),
 				...(send?._tag === "Sending" ? send.queued : []).map((queued, index) =>
