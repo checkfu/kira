@@ -84,16 +84,25 @@ export type HostSaid =
 	| { readonly _tag: "Forgot"; readonly id: string }
 	/** the session's turn waits on a yes or no, so it takes no message */
 	| { readonly _tag: "AwaitsAction" }
+	/** the session is there and its save holds no such folder or file: "No saved directory at /src." */
+	| { readonly _tag: "NotSaved" }
+	/** its release does not have this call: "Route GET /v1/… not found." */
+	| { readonly _tag: "NoRoute" }
 	/** anything else, from the host or from something in front of it: a failure to try again */
 	| { readonly _tag: "Other" }
 
 /** The host names what it doesn't know as "<Kind> <id> not found."; a route is not one of those. */
 const FORGOT = /^(?:Agent|Vault|Automation|Session|Environment) (\S+) not found\.$/u
 
+/** The host's words for a folder or a file its last save of a session does not hold. */
+const NOT_SAVED = /^No saved (?:directory|file) at /u
+/** The host's words for a call its release does not have. */
+const NO_ROUTE = /^Route [A-Z]+ \S+ not found\.$/u
+
 /**
- * Reads a failed answer once. A 404 without the host's own words (a wrong address, a route that
- * isn't there, a proxy, a host mid-deploy, or the host's "Route … not found.") is Other: it says
- * nothing of what Kira made.
+ * Reads a failed answer once. A 404 without the host's own words (a wrong address, a proxy, a host
+ * mid-deploy) is Other: it says nothing of what Kira made. Nor does a call the host's release does
+ * not have, or a path it has not saved: each is its own, so neither reads as the other.
  */
 export const hostSaid = (error: {
 	readonly _tag: string
@@ -110,10 +119,16 @@ export const hostSaid = (error: {
 	if (error.status === 409 && said.error.code === "session_awaiting_action") {
 		return { _tag: "AwaitsAction" }
 	}
-	const forgot =
-		error.status === 404 && said.error.type === "not_found_error"
-			? FORGOT.exec(said.error.message)?.[1]
-			: undefined
+	if (error.status !== 404 || said.error.type !== "not_found_error") {
+		return { _tag: "Other" }
+	}
+	if (NOT_SAVED.test(said.error.message)) {
+		return { _tag: "NotSaved" }
+	}
+	if (NO_ROUTE.test(said.error.message)) {
+		return { _tag: "NoRoute" }
+	}
+	const forgot = FORGOT.exec(said.error.message)?.[1]
 	return forgot === undefined ? { _tag: "Other" } : { _tag: "Forgot", id: forgot }
 }
 
@@ -865,6 +880,9 @@ export interface Picture {
  * the turn it is in) or `queue` it (read once the turn is over). The host's `while_running`.
  */
 export type WhileRunning = "steer" | "queue"
+
+/** Whether a failed read of a session's save says only that the save holds no such path. */
+const notSaved = (error: CheckfuError) => hostSaid(error)._tag === "NotSaved"
 
 /** Whether a refusal is the host saying it does not know `while_running` (an older release). */
 const refusesWhileRunning = (error: { readonly status: number; readonly message: string }) =>
@@ -2280,10 +2298,7 @@ export const makeCheckfu = (
 					),
 				).pipe(
 					Effect.asSome,
-					Effect.catchIf(
-						(error) => error.status === 404,
-						() => Effect.succeedNone,
-					),
+					Effect.catchIf(notSaved, () => Effect.succeedNone),
 				),
 			/**
 			 * One page of a folder of a session's workspace as last saved, by name; none where nothing is
@@ -2299,10 +2314,7 @@ export const makeCheckfu = (
 					),
 				).pipe(
 					Effect.asSome,
-					Effect.catchIf(
-						(error) => error.status === 404,
-						() => Effect.succeedNone,
-					),
+					Effect.catchIf(notSaved, () => Effect.succeedNone),
 				),
 			/**
 			 * The lines of a session's saved text files that hold `query` exactly, under `path`: at most
@@ -2313,11 +2325,6 @@ export const makeCheckfu = (
 					HostSearch,
 					HttpClientRequest.get(`/v1/sessions/${session}/workspace/search`).pipe(
 						HttpClientRequest.setUrlParams({ query, path, limit: String(limit) }),
-					),
-				).pipe(
-					Effect.catchIf(
-						(error) => error.status === 404,
-						() => Effect.succeed({ matches: [], truncated: false }),
 					),
 				),
 			/**

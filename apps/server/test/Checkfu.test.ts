@@ -635,7 +635,7 @@ describe("a host that does not answer", () => {
 				{ _tag: "Forgot", id: `${prefix}${id}` },
 			)
 		}
-		// and its answer for a route it doesn't have, which names nothing Kira made
+		// and its answer for a call its release doesn't have, which names nothing Kira made
 		assert.deepStrictEqual(
 			hostSaid(
 				new CheckfuError({
@@ -643,7 +643,7 @@ describe("a host that does not answer", () => {
 					message: recorded("Route GET /v1/nothing_here not found."),
 				}),
 			),
-			{ _tag: "Other" },
+			{ _tag: "NoRoute" },
 		)
 	})
 
@@ -850,7 +850,11 @@ describe("a session's saved files, as the host answers", () => {
 			asked.push(`${path}?${query}`)
 			if (path === "/v1/sessions/sesn_1/workspace/files") {
 				if (url.searchParams.get("path") === "/missing") {
-					return Response.json({ error: { message: "no such folder" } }, { status: 404 })
+					return new Response(recorded("No saved directory at /missing."), { status: 404 })
+				}
+				// the session itself is gone from the host
+				if (url.searchParams.get("path") === "/ended") {
+					return new Response(recorded("Session sesn_1 not found."), { status: 404 })
 				}
 				return url.searchParams.get("page") === null
 					? Response.json({
@@ -867,7 +871,7 @@ describe("a session's saved files, as the host answers", () => {
 				return file === "/big.log"
 					? Response.json({ error: { message: "too large" } }, { status: 400 })
 					: file === "/gone"
-						? Response.json({ error: { message: "none" } }, { status: 404 })
+						? new Response(recorded("No saved file at /gone."), { status: 404 })
 						: Response.json({
 								type: "session_workspace_file",
 								path: file,
@@ -882,6 +886,9 @@ describe("a session's saved files, as the host answers", () => {
 					matches: [{ path: "/a.txt", line: 1, text: "hi" }],
 					truncated: true,
 				})
+			}
+			if (path.startsWith("/v1/sessions/sesn_old/")) {
+				return new Response(recorded(`Route GET ${path} not found.`), { status: 404 })
 			}
 			return Response.json({}, { status: 500 })
 		}),
@@ -919,6 +926,25 @@ describe("a session's saved files, as the host answers", () => {
 				assert.strictEqual((yield* checkfu.workspaceFile("sesn_1", "/gone"))._tag, "None")
 				const large = yield* Effect.flip(checkfu.workspaceFile("sesn_1", "/big.log"))
 				assert.strictEqual(large.status, 400)
+			}),
+	)
+
+	// the release live ran had none of these calls, and its 404 for a call it does not have read as
+	// "nothing is saved", and a search as "no such lines"
+	it.effect(
+		"fails, and never says nothing is saved, where the host has no such call or session",
+		() =>
+			Effect.gen(function* () {
+				const checkfu = yield* client(layer)
+				const ended = yield* Effect.flip(checkfu.workspaceFolder("sesn_1", "/ended", null))
+				assert.strictEqual(hostSaid(ended)._tag, "Forgot")
+				for (const read of [
+					Effect.asVoid(checkfu.workspaceFolder("sesn_old", "/", null)),
+					Effect.asVoid(checkfu.workspaceFile("sesn_old", "/a.txt")),
+					Effect.asVoid(checkfu.workspaceSearch("sesn_old", "hi", "/", 50)),
+				]) {
+					assert.strictEqual(hostSaid(yield* Effect.flip(read))._tag, "NoRoute")
+				}
 			}),
 	)
 
