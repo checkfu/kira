@@ -207,6 +207,8 @@ const shapeFields = {
 	fillStyle: Schema.optional(FillStyle),
 	/** an image's address */
 	src: Schema.optional(Schema.String),
+	/** where a press of the mark on this shape goes: an http or https address (ShapeLink.ts) */
+	link: Schema.optional(Schema.String),
 	/** an image the app is still storing: `src` is a local preview until `storeImages` gives its address */
 	uploading: Schema.optional(Schema.Boolean),
 	/** an instance's main component */

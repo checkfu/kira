@@ -38,6 +38,7 @@ export const viewportLabels = {
 	"viewport.paddingValue": "Padding {value}",
 	"viewport.pinLabel": "{author}: {preview}. {count}",
 	"viewport.resolved": "resolved",
+	"viewport.openLink": "Open the link on {name}",
 	"viewport.reviewName": "Review {name}",
 	"viewport.smaller": "Smaller",
 	"viewport.text": "Text",

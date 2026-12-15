@@ -21,6 +21,7 @@ import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./L
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
 import { boundsOf, connectorEnds, connectorRoute, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
 import { hintOf } from "./Hints.ts"
+import { linkAddress } from "./ShapeLink.ts"
 import { headedLine } from "./Heads.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
@@ -686,6 +687,28 @@ const styles = stylex.create({
 	reviewKeep: {
 		backgroundColor: { default: canvasColor.agent, "@media (hover: hover) and (pointer: fine)": { default: canvasColor.agent, ":hover": canvasColor.agent } },
 		color: canvasColor.selectionFg,
+	},
+	// a shape's link: a small round mark over its top right corner, in the page's own colors
+	linkMark: {
+		position: "absolute",
+		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		left: 0,
+		top: 0,
+		display: "grid",
+		placeItems: "center",
+		width: 22,
+		height: 22,
+		translate: "-50% -50%",
+		borderRadius: "50%",
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.panel,
+		color: color.fg,
+		boxShadow: elevation.raised,
+		cursor: "pointer",
+		pointerEvents: "auto",
+		textDecoration: "none",
 	},
 	// fixed shape: a comment pin on the canvas keeps its teardrop in every theme
 	pin: {
@@ -1366,6 +1389,11 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		// what an agent proposed, waiting for Keep or Discard
 		const proposals = canEdit(props) ? (props.proposals ?? []).flatMap((id) => { const s = live.byId.get(id); return s === undefined ? [] : [s] }) : []
 		const pins = (props.pins ?? [])
+		// a shape with a link wears its mark at its top right; a press of the mark, and only that, opens it
+		const linked = props.shapes.flatMap((s) => {
+			const address = s.link === undefined ? null : linkAddress(s.link)
+			return address === null || isHidden(live, s) || !intersects(boundsOf(live, s), view) ? [] : [{ shape: s, address }]
+		})
 		const wires = mode === "prototype" ? props.wires ?? [] : []
 		const editingShape = model.editing === null ? undefined : index.byId.get(model.editing)
 		const drop = gesture._tag === "Moving" && gesture.started ? gesture.drop : null
@@ -1635,6 +1663,23 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					return h.div.key(`review-${s.id}`).attrs({ role: "group", "data-canvas-ui": "", "aria-label": t(h, "viewport.reviewName", { name: s.name }), ...sx(styles.review, dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px)`)) }).children(
 						h.button.key("discard").attrs({ type: "button", "aria-label": t(h, "viewport.discardName", { name: s.name }), ...sx(styles.reviewButton) }).on("click", CanvasViewportMessage.ReviewedProposal({ id: s.id, keep: false })).children(t(h, "viewport.discard")),
 						h.button.key("keep").attrs({ type: "button", "aria-label": t(h, "viewport.keepName", { name: s.name }), ...sx(styles.reviewButton, styles.reviewKeep) }).on("click", CanvasViewportMessage.ReviewedProposal({ id: s.id, keep: true })).children(t(h, "viewport.keep")),
+					)
+				}),
+				...linked.map(({ shape, address }) => {
+					const bounds = boundsOf(live, shape)
+					const at = toScreen(camera, { x: bounds.x + bounds.w, y: bounds.y })
+					return h.a.key(`link-${shape.id}`).attrs({
+						href: address,
+						target: "_blank",
+						rel: "noopener noreferrer",
+						"data-canvas-ui": "",
+						"aria-label": t(h, "viewport.openLink", { name: shape.name }),
+						title: address,
+						...sx(styles.linkMark, dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px)`)),
+					}).children(
+						h.svg.attrs({ viewBox: "0 0 16 16", width: "12", height: "12", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" }).children(
+							h.path.attrs({ d: "M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.9-.9" }),
+						),
 					)
 				}),
 				...pins.map((pin) => {

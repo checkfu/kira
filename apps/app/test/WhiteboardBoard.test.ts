@@ -14,7 +14,11 @@ const TheBoard = Html.component({
 	name: "TheBoard",
 	model: Schema.Struct({ shown: Schema.NullOr(Schema.String) }),
 	message: Schema.TaggedStruct("Showed", {}),
-	props: Schema.Struct({ locked: Schema.Boolean, bare: Schema.Boolean }),
+	props: Schema.Struct({
+		locked: Schema.Boolean,
+		bare: Schema.Boolean,
+		links: Schema.optional(Schema.Boolean),
+	}),
 }).make({
 	init: () => ({ shown: null }),
 	update: ($) => $.evolve({ shown: "a" }),
@@ -32,7 +36,31 @@ const TheBoard = Html.component({
 					label: "Roadmap sketch",
 					shapes: h.props.bare
 						? []
-						: [{ id: "a", kind: "rect", name: "Rectangle", x: 0, y: 0, w: 80, h: 40 }],
+						: h.props.links === true
+							? [
+									{
+										id: "a",
+										kind: "rect",
+										name: "Plan",
+										x: 0,
+										y: 0,
+										w: 80,
+										h: 40,
+										link: "https://example.com/plan",
+									},
+									// a board edited by hand: nothing but a web address is ever a link
+									{
+										id: "b",
+										kind: "rect",
+										name: "Trap",
+										x: 200,
+										y: 0,
+										w: 80,
+										h: 40,
+										link: "javascript:alert(1)",
+									},
+								]
+							: [{ id: "a", kind: "rect", name: "Rectangle", x: 0, y: 0, w: 80, h: 40 }],
 					mark: 1,
 					sending: false,
 					peers: [],
@@ -129,6 +157,25 @@ describe("the tools a whiteboard offers", () => {
 		for (const tool of ["highlighter", "comment", "path"] as const) {
 			assert.isFalse(offered(tool), tool)
 		}
+	})
+})
+
+// KIR-365: a shape's link is a mark at its top right. A press of the mark opens it in a new tab; a
+// shape that is only selected opens nothing, and an address that is not http or https is no link.
+describe("a link on a shape", () => {
+	it("is a mark that opens its address in a new tab, and only for a web address", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false, links: true })
+			const mark = HtmlLocator.role("link", { name: "Open the link on Plan" })
+			yield* page.expect(mark).toHaveAttribute("href", "https://example.com/plan")
+			yield* page.expect(mark).toHaveAttribute("target", "_blank")
+			yield* page.expect(mark).toHaveAttribute("rel", "noopener noreferrer")
+			yield* page.expect(HtmlLocator.role("link", { name: "Open the link on Trap" })).toBeAbsent()
+			// picking the shape is not a press of its mark
+			yield* page.click(HtmlLocator.role("button", { name: "Show a" }))
+			yield* page.expect(mark).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 
