@@ -46,6 +46,7 @@ import { actProblem, actOf } from "@kira/board/AutomationActs"
 import { outputFields } from "./AutomationSample.ts"
 import { waitSeconds, WaitUnit } from "./AutomationWait.ts"
 import { RuleTest, testWords } from "@kira/board/RuleTests"
+import { unwrittenTest } from "./RuleTestForm.ts"
 import { catalogAction } from "@kira/board/ActCatalog"
 import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
 import {
@@ -818,6 +819,12 @@ const treeOf = (
 
 /** Why a step's paths aren't the ones its kind has, in words; none when they are. */
 const branchProblem = (step: FormStep, held: ReadonlyArray<FormBranch>): string | null => {
+	const unwritten = held.flatMap(({ test }) => (test === undefined ? [] : [unwrittenTest(test)]))
+	return unwritten.find((why) => why !== null) ?? pathsProblem(step, held)
+}
+
+/** Why a step's paths aren't the ones its kind has, whatever each is taken on. */
+const pathsProblem = (step: FormStep, held: ReadonlyArray<FormBranch>): string | null => {
 	switch (step.kind) {
 		case "if":
 			return held.length < 2

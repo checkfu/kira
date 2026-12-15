@@ -4,6 +4,7 @@ import { comparisonsOf, RULE_OP_LIST } from "@kira/board/RuleTests"
 import type { RuleTest } from "@kira/board/RuleTests"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
+import type { Said } from "./AutomationPills.ts"
 import { editedRule } from "./RuleTestForm.ts"
 import type { RuleEdit } from "./RuleTestForm.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -28,6 +29,8 @@ const styles = stylex.create({
 		gap: space.xs,
 	},
 	value: { flexGrow: 2, flexBasis: "10rem", inlineSize: "auto", minInlineSize: "8rem" },
+	picked: { display: "inline-flex", alignItems: "center", gap: space.xs, fontSize: font.sm },
+	words: { overflow: "hidden", textOverflow: "ellipsis", fontWeight: 500 },
 	how: { flexGrow: 0, inlineSize: "auto" },
 	to: { flexGrow: 1, flexBasis: "6rem", inlineSize: "auto", minInlineSize: "5rem" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
@@ -39,6 +42,8 @@ export interface RuleTestOptions<M> {
 	readonly of: string
 	/** what can fill a value in: what started the run, or what a step before gave */
 	readonly fills: ReadonlyArray<{ readonly text: string; readonly words: string }>
+	/** a value picked from the run, in words; nothing for any other, which is shown as typed */
+	readonly said: Said
 	/** a change, as the test it makes */
 	readonly changed: (test: RuleTest) => M
 }
@@ -47,6 +52,27 @@ export const RuleTestFields = <M>(h: Html.H<M>, options: RuleTestOptions<M>): Vi
 	const { test } = options
 	const comparisons = comparisonsOf(test)
 	const edit = (change: RuleEdit) => options.changed(editedRule(test, change))
+	/** What was picked, by its name with a way to take it out; or a field to type a value in. */
+	const valueOf = (value: string, at: number): View.Content<M> => {
+		const picked = options.said(value)
+		return picked === undefined
+			? Input(h, { size: "sm", style: styles.value })
+					.attrs({
+						"aria-label": `Value of comparison ${at + 1}`,
+						placeholder: "Pick a value with +",
+						spellcheck: "false",
+						autocapitalize: "off",
+					})
+					.value(value)
+					.on("input", ({ value: typed }) => edit({ _tag: "Valued", at, value: typed }))
+			: h.span.attrs(sx(styles.value, styles.picked)).children(
+					h.span.attrs(sx(styles.words)).children(picked),
+					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+						.attrs({ "aria-label": `Take out ${picked}`, title: `Take out ${picked}` })
+						.on("click", edit({ _tag: "Valued", at, value: "" }))
+						.children(h.span.attrs({ "aria-hidden": "true" }).children("×")),
+				)
+	}
 	return h.div
 		.attrs({ role: "group", "aria-label": `${options.of}'s comparison`, ...sx(kit.label) })
 		.children(
@@ -57,15 +83,7 @@ export const RuleTestFields = <M>(h: Html.H<M>, options: RuleTestOptions<M>): Vi
 						.key(String(at))
 						.attrs(sx(styles.line))
 						.children(
-							Input(h, { size: "sm", style: styles.value })
-								.attrs({
-									"aria-label": `Value of comparison ${at + 1}`,
-									placeholder: "{{trigger.body.amount}}",
-									spellcheck: "false",
-									autocapitalize: "off",
-								})
-								.value(comparison.value)
-								.on("input", ({ value }) => edit({ _tag: "Valued", at, value })),
+							valueOf(comparison.value, at),
 							options.fills.length > 0 &&
 								Menu(h, {
 									key: `fill-comparison-${at}`,
