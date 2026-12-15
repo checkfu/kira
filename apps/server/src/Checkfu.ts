@@ -3223,6 +3223,20 @@ export const makeCheckfu = (
 					`kira-ask-${ask}`,
 				),
 			/**
+			 * Puts a session's saved files back to one of its saves. The host keeps it as a save of its
+			 * own on top, so going back to the one before undoes it. It answers 409 while a turn or a
+			 * command runs, and 404 for a save it does not have.
+			 */
+			restoreFiles: (session: string, save: string) =>
+				send(
+					HttpClientRequest.post(`/v1/sessions/${session}/workspace/restore`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({ commit_id: save }),
+					),
+				).pipe(Effect.asVoid),
+			/** Tells a session's agent something as context for its next turn: it starts none. Taken once by its name. */
+			tellContext: (session: string, text: string, once: string) =>
+				post(session, [{ type: "system.message", content: [{ type: "text", text }] }], once),
+			/**
 			 * Gives a session its agent's own tools again, in place of the reading tools alone it was
 			 * started with (null reverts the session's list). The host takes it only between turns:
 			 * a session resting on a held call is idle, and a running one answers 409.

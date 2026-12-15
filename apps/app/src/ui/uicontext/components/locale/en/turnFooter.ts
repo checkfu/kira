@@ -12,5 +12,6 @@ export const turnFooterLabels = {
 	"turnFooter.goodTurn": "Good turn",
 	"turnFooter.badTurn": "Bad turn",
 	"turnFooter.branch": "Branch from here",
+	"turnFooter.revert": "Put files back to before this turn",
 	"turnFooter.quote": "Quote in a reply",
 } as const

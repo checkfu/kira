@@ -15,6 +15,8 @@ import * as Schema from "effect/Schema"
 export const HostRun = Schema.Struct({
 	id: Schema.String,
 	status: Schema.String,
+	/** where its newest event stands in the session's; null or left out where the host does not say */
+	last_event_seq: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 })
 export type HostRun = typeof HostRun.Type
 
@@ -24,6 +26,10 @@ export const runGoing = (run: HostRun) =>
 
 /** What one run changed, as the host says it: only what is read here. */
 export const HostRunDiff = Schema.Struct({
+	/** the save it began from; null when nothing was saved before it */
+	base_commit_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	/** the save it left; null while nothing is */
+	commit_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	files: Schema.Array(
 		Schema.Struct({
 			path: Schema.String,

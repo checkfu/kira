@@ -3,6 +3,7 @@ import { CodePrompt, CodeTitle, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -32,6 +33,15 @@ import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { reviewOffer, settleReview } from "./CodeReviewing.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
 import { savedFiles } from "./SavedFiles.ts"
+import {
+	backWords,
+	CANT_UNDO,
+	offered,
+	putBackTo,
+	STOP_IT_FIRST,
+	undoneWords,
+	undoOf,
+} from "./FilesBack.ts"
 import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import {
 	ASK_TOOL,
@@ -45,6 +55,8 @@ import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/Clou
 import { REVIEW_TOOL } from "@kira/board/CodeReviews"
 import type { ReviewOffer } from "@kira/board/CodeReviews"
 import { HELD_AT_LIMIT, LIMIT_STOPPED, limitStopOf } from "@kira/board/SpendLimits"
+import { filesBackIn } from "@kira/board/FilesBack"
+import type { FilesBack, FilesBackDone, FilesBackOffer } from "@kira/board/FilesBack"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 
 /**
@@ -69,6 +81,9 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/asks/:ask  { allow, why? }: its owner's answer to one
  *   GET  /api/code/sessions/:id/fork       whether its owner may fork it on this host → { offered }
  *   POST /api/code/sessions/:id/fork       { id, title, prompt, at, key }: makes a session from the turn that ended at `at`
+ *   GET  /api/code/sessions/:id/files-back?turn=…   what putting its files back to before that turn would change → FilesBackOffer
+ *   POST /api/code/sessions/:id/files-back  { turn, asked, key }: its owner puts them back → FilesBackDone
+ *   POST /api/code/sessions/:id/files-back/undo  { key }: its owner undoes the last time, until a turn has begun since → FilesBackDone
  *   GET  /api/code/sessions/:id/work       what its runs changed in its workspace → SessionWork
  *   GET  /api/code/sessions/:id/review     whether its changes can be reviewed now → ReviewOffer
  *   GET  /api/code/sessions/:id/work/file?path=…   one file's change over the session → FilePatch
@@ -106,6 +121,8 @@ type Checkfu = Pick<
 	| "unanswered"
 	| "hasRoute"
 	| "forks"
+	| "restoreFiles"
+	| "tellContext"
 >
 
 /** The host's read of a session's saved files, as its OpenAPI document names it. */
@@ -143,6 +160,17 @@ const ForkRequest = Schema.Struct({
 	/** names the fork, so a retry of it is the same fork */
 	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 })
+
+const FilesBackRequest = Schema.Struct({
+	/** where in the session's events the turn ended whose changes are taken back */
+	turn: Schema.Int.check(Schema.isGreaterThan(0)),
+	/** what that turn was asked, for its agent to know it by */
+	asked: Schema.String.check(Schema.isMaxLength(1000)),
+	/** names the change, so a retry of it is the same change */
+	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+})
+const cannotDo = ({ why }: { readonly why: string }) => new Answered({ status: 409, message: why })
+const FilesBackUndo = Schema.Struct({ key: FilesBackRequest.fields.key })
 
 /** What Kira says to someone who writes to a session the host no longer has. */
 export const GONE_FROM_THE_HOST =
@@ -183,7 +211,7 @@ const AnswerRequest = Schema.Struct({
 })
 
 /** An answer read from the host for one page: kept by no cache. */
-const unkept = (body: SessionWork | FilePatch | ReviewOffer) =>
+const unkept = (body: SessionWork | FilePatch | ReviewOffer | FilesBackOffer) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
 
 type Answer = Effect.Effect<
@@ -764,6 +792,88 @@ export const makeCodeRoutes = (
 			const diffs = run === null ? [] : yield* diffsOf(checkfu, run, yield* checkfu.runs(run))
 			return unkept(workOf(diffs))
 		})
+	/** The run of the caller's own session that has not ended: whose files they may put back. */
+	const filesRunOf = (id: string) =>
+		Effect.flatMap(sessionOf(id), (session) =>
+			session.machine !== null || session.life._tag === "Ended"
+				? Effect.fail(new Answered({ status: 409, message: "This session has ended." }))
+				: runOf(session),
+		)
+	/** The host's no to putting files back, in words for its person. */
+	const restored = (run: string, save: string) =>
+		Effect.catchIf(
+			checkfu.restoreFiles(run, save),
+			(error) => error.status === 409,
+			() => Effect.fail(cannotDo({ why: STOP_IT_FIRST })),
+		)
+	/** Keeps that it was done, then tells the agent: the answer says where the agent could not be told. */
+	const filesPutBack = (id: string, run: string, done: FilesBack, words: string, key: string) =>
+		Effect.gen(function* () {
+			const actor = yield* caller
+			yield* askBoard(() => board.code.filesPutBack(id, done, actor, key))
+			yield* told
+			const heard = yield* checkfu
+				.tellContext(run, words, `kira-files-back-${key}`)
+				.pipe(
+					Effect.as(true),
+					recovering("code: an agent could not be told its files were put back", false),
+					Effect.annotateLogs({ session: id }),
+				)
+			return HttpServerResponse.jsonUnsafe({ told: heard } satisfies typeof FilesBackDone.Type)
+		})
+	const stamp = Effect.map(DateTime.now, DateTime.formatIso)
+	/** What putting the session's files back to before one of its turns would change, for its owner. */
+	const filesBackOffer = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* filesRunOf(id)
+			const request = yield* HttpServerRequest
+			const turn = Number(new URL(request.url, "http://kira").searchParams.get("turn") ?? "")
+			return unkept(offered(yield* putBackTo(checkfu, run, turn)))
+		})
+	const filesBack = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* filesRunOf(id)
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(FilesBackRequest)),
+				() => new Answered({ status: 400, message: "Say which turn to go back to before." }),
+			)
+			const put = yield* putBackTo(checkfu, run, body.turn)
+			if (put._tag === "Cannot") {
+				return yield* cannotDo(put)
+			}
+			yield* restored(run, put.to)
+			return yield* filesPutBack(
+				id,
+				run,
+				{ did: "back", turn: body.turn, after: put.after, run: put.run, was: put.was },
+				backWords(body.asked, yield* stamp),
+				body.key,
+			)
+		})
+	/** Undoes the last time its files were put back, while no turn has begun since. */
+	const filesBackUndo = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* filesRunOf(id)
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(FilesBackUndo)),
+				() => new Answered({ status: 400, message: "Say what to undo." }),
+			)
+			const last = filesBackIn(board.history("code_session", id)).at(-1)
+			const undo = yield* undoOf(checkfu, run, last)
+			if (undo._tag === "Cannot" || last === undefined) {
+				return yield* cannotDo({ why: CANT_UNDO })
+			}
+			yield* restored(run, undo.to)
+			return yield* filesPutBack(
+				id,
+				run,
+				{ did: "undone", turn: last.turn, after: undo.after, run: last.run, was: null },
+				undoneWords(yield* stamp),
+				body.key,
+			)
+		})
 	/** One file's change over the whole session: its text before the session, and now. */
 	const workFile = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -1058,6 +1168,9 @@ export const makeCodeRoutes = (
 		),
 		HttpRouter.add("GET", `${SESSION}/fork`, ofSession(forkOffered)),
 		HttpRouter.add("POST", `${SESSION}/fork`, ofSession(fork)),
+		HttpRouter.add("GET", `${SESSION}/files-back`, ofSession(filesBackOffer)),
+		HttpRouter.add("POST", `${SESSION}/files-back`, ofSession(filesBack)),
+		HttpRouter.add("POST", `${SESSION}/files-back/undo`, ofSession(filesBackUndo)),
 		HttpRouter.add("GET", `${SESSION}/work/file`, ofSession(workFile)),
 		HttpRouter.add("POST", `${SESSION}/asks/:ask`, ofAsk(answer)),
 	)

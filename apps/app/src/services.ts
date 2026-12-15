@@ -29,6 +29,7 @@ import {
 	SetRepoAccess,
 	SetSecret,
 } from "./ProjectSecrets.ts"
+import { FilesBackLive } from "./CodeFilesBack.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
@@ -107,6 +108,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CarryLayers,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
+		FilesBackLive.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search
 		CodeFilesReads,
 		// the browser an agent drives: its live view's link, and a bot's chat answering its request to take it over

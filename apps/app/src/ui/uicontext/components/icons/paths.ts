@@ -117,6 +117,8 @@ export const iconPaths = {
 	tag: "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8ZM7.5 7.5h.01",
 	thumbUp:
 		"M7.5 10.5v9.75H4.2V10.5h3.3Zm0 0 3.6-6.6a2.1 2.1 0 0 1 3.9 1.2L14.4 9h4.5a1.95 1.95 0 0 1 1.95 2.25l-1.2 7.2a2.1 2.1 0 0 1-2.1 1.8H7.5",
+	/** an arrow turning back: put something back to how it was */
+	undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
 	quote: "M10 7H5v5h5V7Zm0 5v1a4 4 0 0 1-4 4m13-10h-5v5h5V7Zm0 5v1a4 4 0 0 1-4 4",
 	/** four diamonds: a component, which others are drawn as */
 	type: "M5 7V4h14v3M12 4v16M9 20h6",
