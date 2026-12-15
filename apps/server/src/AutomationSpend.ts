@@ -58,10 +58,10 @@ export const spendsOf = (
 				!run.steps.slice(at + 1).some((later) => later.session_id === session)
 			return counted
 				? checkfu.sessionSpend(session).pipe(
-						Effect.catch((failed) =>
+						Effect.catch((error) =>
 							Effect.as(
 								Effect.logWarning(
-									`automations: what ${step.node} of ${run.id} spent could not be read: ${failed.message}`,
+									`automations: what ${step.node} of ${run.id} spent could not be read: ${error.message}`,
 								),
 								NOTHING,
 							),

@@ -1119,6 +1119,8 @@ export const makeHostedBots = (
 				"SELECT agent, vault FROM hosted_bots WHERE bot = ? AND agent IS NOT NULL AND vault IS NOT NULL",
 				bot,
 			)[0] ?? null,
+		/** Where the door is, as the screens knew when the bot was made; null where they couldn't tell. */
+		doorOf: (bot: string): string | null => live(bot)?.door ?? null,
 		/** Its person said something more: the chat moves to the top. */
 		touched: (id: string, at: number) => {
 			sql.run("UPDATE code_sessions SET updated_at = ? WHERE id = ? AND bot IS NOT NULL", at, id)

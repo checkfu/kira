@@ -461,7 +461,8 @@ export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 }
 
 /** Everything automations need, read and changed. */
-export const AutomationsData = pipe(
+// two pipes joined: one pipe takes twenty, and past that every type in it is lost
+const SavedData = pipe(
 	refreshed(AutomationsOf),
 	and(refreshed(AutomationGlancesOf)),
 	and(refreshed(AutomationOf)),
@@ -474,7 +475,9 @@ export const AutomationsData = pipe(
 	and(held(RunAutomationNow)),
 	and(held(MakeAutomationHook)),
 	and(held(PauseAutomations)),
-	and(refreshed(BuiltInRulesOf)),
+)
+const RulesAndRunsData = pipe(
+	refreshed(BuiltInRulesOf),
 	and(held(SetBuiltInRule)),
 	and(refreshed(StaleRulesOf)),
 	and(refreshed(StaleRuleCountOf)),
@@ -487,3 +490,4 @@ export const AutomationsData = pipe(
 	and(held(RefreshRunSteps)),
 	and(refreshed(AutomationRunsOf)),
 )
+export const AutomationsData = pipe(SavedData, and(RulesAndRunsData))

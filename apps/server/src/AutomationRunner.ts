@@ -172,7 +172,7 @@ export const makeAutomationRunner = (
 			const as = board.hosted.onHost(each.bot)
 			// an action step reaches Kira's door through the bot's own address, proved by a key and
 			// framed by a boundary made now: both are put in as it is sent
-			const door = board.hosted.get(each.bot)?.door ?? null
+			const door = board.hosted.doorOf(each.bot)
 			let graph = each.translated.graph
 			if (hasActs(graph.nodes)) {
 				if (actKey === undefined || door === null) {
