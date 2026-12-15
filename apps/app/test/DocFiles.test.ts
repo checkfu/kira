@@ -9,6 +9,7 @@ import { withCards, withoutCards } from "../src/DocCards.ts"
 import { AttachFiles } from "../src/Kira.ts"
 import { fileEmbed, fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
+import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { withOutside } from "./outside.ts"
 import { heldOf, typing } from "./docCase.ts"
 import { BEA, world } from "./world.ts"
@@ -73,6 +74,45 @@ describe("a file in a doc", () => {
 		const done = await dropped(AttachFiles.toLayer(Effect.succeed(() => Effect.succeed([]))))
 		assert.strictEqual(done.text, "Before.\n")
 		assert.strictEqual(done.error, "report.pdf couldn't be stored.")
+	})
+
+	it("is asked for from the / menu: the words asked with go, and no card comes until one is picked", async () => {
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
+			const asking: ReadonlyArray<Block> = [
+				...(page.root.model()?.blocks ?? []),
+				{ id: "two", type: "paragraph", content: [{ text: "/file" }] },
+			]
+			const end = { block: "two", offset: 5 }
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* page.mounted(AttachEditor, {
+				_tag: "Edited",
+				blocks: asking,
+				selection: { anchor: end, focus: end },
+				change: undefined,
+			})
+			yield* page.mounted(AttachEditor, {
+				_tag: "Triggered",
+				trigger: { kind: "slash", block: "two", from: 0, query: "file" },
+			})
+			yield* page.mounted(AttachEditor, { _tag: "PressedMenuKey", key: "Enter", blocks: asking })
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				page.root
+					.model()
+					?.blocks.map((block) => [
+						block.type,
+						block.content.map((inline) => inline.text).join(""),
+					]),
+				[
+					["paragraph", "Before."],
+					["paragraph", ""],
+				],
+			)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("is drawn as its card when it is the doc's own, and the text stays word for word", () => {
