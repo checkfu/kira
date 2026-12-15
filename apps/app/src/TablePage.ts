@@ -1035,6 +1035,7 @@ export const TablePage = Html.component({
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
 		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
+		const archivedRows = Option.getOrUndefined(AsyncResult.value($.queries.archivedRows))
 		return [
 			// this page is on the table while it shows it, and hears who else is
 			table !== undefined &&
@@ -1051,7 +1052,7 @@ export const TablePage = Html.component({
 				Router.blocked(`table:${table.id}`, (attempt) => TablePageMessage.Leaving({ attempt })),
 			// what answers about the whole table reads the rest of it, a page after another
 			...(["rows", "archivedRows"] as const).map((of) => {
-				const list = Option.getOrUndefined(AsyncResult.value($.queries[of]))
+				const list = of === "rows" ? rows : archivedRows
 				return (
 					table !== undefined &&
 					list !== undefined &&
@@ -1141,7 +1142,7 @@ export const TablePage = Html.component({
 		/** A step of the filters, as `step` works it out from the view as it is. */
 		const filterTo = (step: (of: Filtered, filtering: Filtering) => FilterStep) => {
 			if (table === undefined) {
-				return $.model
+				return $.evolve({})
 			}
 			const next = step(filteredOf(table, $.props.view), filtering)
 			return arrange(next.changes).evolve({
@@ -1647,7 +1648,11 @@ export const TablePage = Html.component({
 						),
 			Discarded: ({ attempt }) => $.run(Router.Retry.make({ attempt }).pipe(Command.asNoop)),
 			AskedMore: ({ of }) => {
-				const more = Option.getOrUndefined(AsyncResult.value($.queries[of]))?.more._tag
+				const list =
+					of === "rows"
+						? Option.getOrUndefined(AsyncResult.value($.queries.rows))
+						: Option.getOrUndefined(AsyncResult.value($.queries.archivedRows))
+				const more = list?.more._tag
 				return more === "Available" || more === "Failed" ? $.set($.model).loadMore(of) : $.model
 			},
 		})

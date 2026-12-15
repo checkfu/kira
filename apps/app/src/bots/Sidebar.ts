@@ -287,8 +287,6 @@ export const BotsSidebar = Html.component({
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 		const now = nowOf(h)
-		// the open bot: the one whose page is open, or the one the open session is with
-		const open = h.props.bot ?? chats.find((chat) => chat.id === h.props.chat)?.bot ?? null
 		/**
 		 * A bot's row, named as given: it opens the person's conversation with it, once there is one,
 		 * and its page, where the first message makes it, until then.

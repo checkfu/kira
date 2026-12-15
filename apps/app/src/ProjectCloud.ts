@@ -1,4 +1,4 @@
-import { CLOUD_SIZES, CloudEnvironment, cloudOf, CloudSize } from "@kira/board/CloudEnvironment"
+import { CloudEnvironment, cloudOf, CloudSize } from "@kira/board/CloudEnvironment"
 import { Effect, Layer, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -236,13 +236,11 @@ export const ProjectCloud = Html.component({
 								.attrs({ "aria-label": "Machine size", ...(locked ? { disabled: "" } : {}) })
 								.value(model.draft.size)
 								.on("change", ({ value }) => {
-									const size = (Object.keys(CLOUD_SIZES) as ReadonlyArray<CloudSize>).find(
-										(each) => each === value,
-									)
+									const size = CloudSize.literals.find((each) => each === value)
 									return size === undefined ? undefined : CloudMessage.PickedSize({ size })
 								})
 								.children(
-									(Object.keys(CLOUD_SIZES) as ReadonlyArray<CloudSize>).map((size) =>
+									CloudSize.literals.map((size) =>
 										h.option.key(size).attrs({ value: size }).children(sizeWords(size)),
 									),
 								),

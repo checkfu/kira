@@ -102,6 +102,9 @@ export const MachineTerminalsEvents = UiSchema.TaggedEnum({
 	Picked: { terminal: Schema.NullOr(Schema.String) },
 })
 
+/** Says which terminal is shown: null for the agent's. */
+const shows = (terminal: string | null) => MachineTerminalsEvents.Picked({ terminal })
+
 export const MachineTerminals = Html.component({
 	name: "MachineTerminals",
 	props: Schema.Struct({
@@ -129,7 +132,6 @@ export const MachineTerminals = Html.component({
 	init: () => ({ closing: null, error: null }),
 	update: ($, message) => {
 		const { session, terminals } = $.props
-		const show = (terminal: string | null) => MachineTerminalsEvents.Picked({ terminal })
 		const close = (terminal: string) =>
 			$.evolve({ closing: null, error: null }).run(
 				CloseTerminal.make({ session, terminal }).pipe(
@@ -140,7 +142,7 @@ export const MachineTerminals = Html.component({
 				),
 			)
 		return MachineTerminalsMessage.match(message, {
-			PickedTab: ({ value }) => $.emit(show(value === AGENT ? null : value)),
+			PickedTab: ({ value }) => $.emit(shows(value === AGENT ? null : value)),
 			PickedNew: ({ value }) =>
 				$.evolve({ error: null }).run(
 					OpenTerminal.make({
@@ -153,7 +155,7 @@ export const MachineTerminals = Html.component({
 						}),
 					),
 				),
-			Opened: ({ id }) => $.emit(show(id)),
+			Opened: ({ id }) => $.emit(shows(id)),
 			AskedClose: ({ id }) =>
 				// one that never started has nothing in it to lose
 				terminals.find((each) => each.id === id)?.state === "failed"

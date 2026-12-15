@@ -1,7 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { NoticeState } from "@kira/board/Notices"
 import { Approval, ApprovalState } from "@kira/board/Approvals"
-import { Effect, Schema } from "effect"
+import { Data, Effect, Schema } from "effect"
 import { Command, UiRpc, UiSchema } from "effect/ui"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { failureText } from "./Selectors.ts"
@@ -141,7 +141,12 @@ const playNotes = async () => {
 	const audio = new AudioContext()
 	try {
 		// a context the browser holds back never resumes: it is closed, so it can't play late
-		await Promise.race([audio.resume(), new Promise((held) => setTimeout(held, HELD_BACK_AFTER))])
+		await Promise.race([
+			audio.resume(),
+			new Promise((held) => {
+				setTimeout(held, HELD_BACK_AFTER)
+			}),
+		])
 		if (audio.state !== "running") {
 			return
 		}
@@ -166,6 +171,14 @@ const playNotes = async () => {
 	}
 }
 
+/** The browser refused the sound, or has none: never an error to the person, a line in the log. */
+class SoundRefused extends Data.TaggedError("SoundRefused")<{ readonly cause: unknown }> {}
+
+const played = Effect.tryPromise({
+	try: playNotes,
+	catch: (cause) => new SoundRefused({ cause }),
+}).pipe(Effect.ignore({ log: "Debug" }))
+
 /** How long the tab that plays keeps the others quiet: they learn of the same rest a moment apart. */
 const ONE_TAB_FOR = "3 seconds"
 
@@ -177,18 +190,20 @@ export class PlaySessionSound extends Command.Service<PlaySessionSound>()("kira/
 	static readonly layer = this.toLayer(
 		Effect.succeed(() =>
 			// no sound is never an error: a browser without one, or that forbids it, stays quiet
-			Effect.tryPromise(() =>
-				navigator.locks.request("kira-session-sound", { ifAvailable: true }, (lock) =>
-					lock === null
-						? undefined
-						: Effect.runPromise(
-								Effect.all(
-									[Effect.tryPromise(playNotes).pipe(Effect.ignore), Effect.sleep(ONE_TAB_FOR)],
-									{ concurrency: "unbounded", discard: true },
+			Effect.tryPromise({
+				try: () =>
+					navigator.locks.request("kira-session-sound", { ifAvailable: true }, (lock) =>
+						lock === null
+							? undefined
+							: Effect.runPromise(
+									Effect.all([played, Effect.sleep(ONE_TAB_FOR)], {
+										concurrency: "unbounded",
+										discard: true,
+									}),
 								),
-							),
-				),
-			).pipe(Effect.ignore),
+					),
+				catch: (cause) => new SoundRefused({ cause }),
+			}).pipe(Effect.ignore({ log: "Debug" })),
 		),
 	)
 }

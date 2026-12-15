@@ -85,7 +85,7 @@ const Message = UiSchema.TaggedEnum({
 	PickedNew: { value: Schema.String },
 	PickedMenu: { value: Schema.String },
 	/** a tab dropped at another place: from and to, as places in the row */
-	Dragged: { from: Schema.Number, to: Schema.Number },
+	Dragged: { from: Schema.Int, to: Schema.Int },
 	TypedName: { name: Schema.String },
 	ClosedNaming: {},
 	SubmittedName: {},
@@ -357,8 +357,7 @@ export const ViewTabs = Html.component({
 				title: "Rename view",
 				size: "sm",
 				onSubmit: Message.SubmittedName(),
-				children: DialogBody(
-					h,
+				children: DialogBody(h, [
 					Input(h)
 						.attrs({
 							name: "view-name",
@@ -370,7 +369,7 @@ export const ViewTabs = Html.component({
 						.value(naming._tag === "Open" ? naming.name : "")
 						.on("input", ({ value }) => Message.TypedName({ name: value })),
 					error !== null && InlineNotice(h, { tone: "danger", text: error }),
-				),
+				]),
 				footer: [
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", Message.ClosedNaming())
