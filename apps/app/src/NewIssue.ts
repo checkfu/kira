@@ -2,8 +2,14 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { Command, Mount, Router } from "effect/ui"
-import { PastePictures } from "./PastePictures.ts"
+import { Command, Router } from "effect/ui"
+import {
+	notSent,
+	stillUploading,
+	uploaded,
+	uploadsAtRest,
+	withUploading,
+} from "./PastedPictures.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -12,12 +18,13 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { insertNamed } from "./ui/uicontext/components/Mention.ts"
+import { pastedNamed } from "./ui/uicontext/components/upload/Receive.ts"
 import { MentionMenu, namingField } from "./ui/uicontext/components/MentionMenu.ts"
 import { menuMoved, NameMenu, namingWith, OFFERED_FIRST, offeredIn } from "./Naming.ts"
 import type { NamingReads } from "./Naming.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Label } from "./Kira.ts"
-import { CreateLabel, failureText, SetIssueLabels } from "./Kira.ts"
+import { CreateLabel, failureText, SetIssueLabels, UploadPasted } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
 import { AskRepeat } from "./RepeatAsked.ts"
@@ -112,14 +119,21 @@ export const savingOf = (draft: Writing): Saving => {
 
 /**
  * The draft after Back, forward or a reload: one that was being filed is open again, saying it may
- * be filed; a label that was on its way has no answer coming, so none is.
+ * be filed; a label that was on its way has no answer coming, so none is, and a picture that was
+ * is said as unsent.
  */
-export const draftAtRest = (draft: Draft): Draft =>
-	draft._tag === "Saving"
-		? writingAgain(draft, MAY_BE_FILED)
-		: draft._tag === "Writing"
-			? { ...draft, making: noNewLabel }
-			: draft
+export const draftAtRest = (draft: Draft): Draft => {
+	switch (draft._tag) {
+		case "Saving":
+			return writingAgain(draft, MAY_BE_FILED)
+		case "Writing":
+			return { ...draft, description: uploadsAtRest(draft.description), making: noNewLabel }
+		case "Kept":
+			return { ...draft, description: uploadsAtRest(draft.description) }
+		case "Closed":
+			return draft
+	}
+}
 
 /** What is being named at the caret of the draft's description, while its list is not put away. */
 export const namingIn = (draft: Draft) =>
@@ -137,6 +151,63 @@ export const describedAs = (
 	description,
 	naming: { caret, menu: OFFERED_FIRST },
 })
+
+/** What a paste of pictures is told apart from the others by: its place among the page's pastes. */
+const pasteNamed = (paste: number) => `paste${paste}`
+
+/** The draft with pictures pasted at its caret: each a line that says it is uploading. */
+export const picturesPasted = (
+	draft: Writing,
+	paste: number,
+	pictures: ReadonlyArray<File>,
+): Writing => {
+	const { text, caret } = withUploading(
+		draft.description,
+		draft.naming.caret ?? draft.description.length,
+		pasteNamed(paste),
+		pictures.map(({ name }, index) => ({ index, name })),
+	)
+	return describedAs(draft, text, caret)
+}
+
+/** One pasted picture's upload, over: the id it is stored under, or null when it did not go. */
+export const PictureAnswer = Schema.Struct({
+	paste: Schema.Int,
+	index: Schema.Int,
+	name: Schema.String,
+	id: Schema.NullOr(Schema.String),
+})
+export type PictureAnswer = typeof PictureAnswer.Type
+
+/** Sends each pasted picture up, under no record: the issue takes them as it is filed. */
+export const uploadPictures = <M>(
+	paste: number,
+	pictures: ReadonlyArray<File>,
+	done: (answer: PictureAnswer) => M,
+) =>
+	pictures.map((file, index) =>
+		UploadPasted.make({ file }).pipe(
+			Command.match({
+				onSuccess: (id) => done({ paste, index, name: file.name, id }),
+				onFailure: () => done({ paste, index, name: file.name, id: null }),
+			}),
+		),
+	)
+
+/**
+ * The draft once one of its pictures is answered, written in or closed meanwhile: the line it has
+ * now becomes the picture, or says it wasn't sent.
+ */
+export const pictureAnswered = (draft: Draft, { paste, index, name, id }: PictureAnswer): Draft =>
+	draft._tag === "Writing" || draft._tag === "Kept"
+		? {
+				...draft,
+				description:
+					id === null
+						? notSent(draft.description, pasteNamed(paste), index, name)
+						: uploaded(draft.description, pasteNamed(paste), index, { id, name }),
+			}
+		: draft
 
 /** Whether a draft holds anything the person wrote or picked, beyond where it was opened from. */
 export const written = (draft: Writing | Kept): boolean =>
@@ -321,6 +392,8 @@ export interface DraftMessages<M> {
 	readonly typedTitle: (title: string) => M
 	/** typed, with the caret after it; null where it is not known */
 	readonly typedDescription: (description: string, caret: number | null) => M
+	/** pictures pasted at the caret. The owner answers with `picturesPasted` and `uploadPictures`. */
+	readonly pasted: (pictures: ReadonlyArray<File>) => M
 	/** the caret moved, or the list of what is named there did */
 	readonly naming: (at: NamingAt) => M
 	/** one was taken from that list. The owner keeps the words and answers with `caretInDescription`. */
@@ -339,7 +412,7 @@ export interface DraftMessages<M> {
 
 /**
  * Whether the draft is filed now, by the button, by Enter in a field or by Cmd/Ctrl+Enter: a draft
- * with a title, no picker open and no label on its way. Enter in an open picker's search is the
+ * with a title, no picker open, and no label or picture on its way. Enter in an open picker's search is the
  * picker's, though the browser sends the form around it too (a field's Enter submits its form): it
  * never files.
  */
@@ -347,7 +420,8 @@ export const fileable = (draft: Draft): Writing | undefined =>
 	draft._tag === "Writing" &&
 	draft.title.trim() !== "" &&
 	draft.picker === null &&
-	draft.making._tag === "NoNewLabel"
+	draft.making._tag === "NoNewLabel" &&
+	!stillUploading(draft.description)
 		? draft
 		: undefined
 
@@ -567,7 +641,17 @@ export const NewIssueDialog = <M>(
 						: undefined,
 				)
 				// a picture pasted is named at the caret at once, then is the picture
-				.onMount(PastePictures().pipe(Mount.map((words) => messages.typedDescription(words, null))))
+				.on(
+					"paste",
+					({ files }) => {
+						const pictures = files.filter((file) => file.type.startsWith("image/"))
+						// words are the browser's to paste, as ever
+						return pictures.length === 0 || saving
+							? undefined
+							: messages.pasted(pictures.map(pastedNamed))
+					},
+					{ preventDefault: true },
+				)
 				// a name is picked with Enter or Tab while people are offered; this field's handler is
 				// the one that hears its keys, so Cmd/Ctrl+Enter that files is answered here too
 				.on(
@@ -669,11 +753,12 @@ export const NewIssueDialog = <M>(
 							.children("Discard"),
 				Button(h, { tone: "primary", type: "submit" })
 					.attrs({ "aria-keyshortcuts": FILE_KEYS() })
-					// a label on its way is waited for: the issue is filed with it
+					// a label or a picture on its way is waited for: the issue is filed with it
 					.disabled(
 						saving ||
 							form.title.trim() === "" ||
-							(form._tag === "Writing" && form.making._tag === "LabelOnItsWay"),
+							(form._tag === "Writing" && form.making._tag === "LabelOnItsWay") ||
+							stillUploading(form.description),
 					)
 					.children(saving ? "Creating…" : "Create issue", !saving && fileKey(h)),
 			),

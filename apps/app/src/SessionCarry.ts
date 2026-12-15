@@ -148,6 +148,8 @@ export const SessionCarry = Html.component({
 	}),
 	message: CarryMessage,
 	queries: { detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) } },
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, sending: false }),
 }).make({
 	init: () => ({ writing: null, sending: false, error: null }),
 	update: ($, message) => {

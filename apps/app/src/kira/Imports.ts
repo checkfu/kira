@@ -8,7 +8,7 @@ import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiRpc } from "effect/ui"
-import { makeUpload, uploadRefused } from "./Messages.ts"
+import { bytesOf, makeUpload } from "./Messages.ts"
 import { KiraClient, withClient, Failure, Settled, together, held, refreshed } from "./Client.ts"
 import { RowsOf } from "./Tables.ts"
 
@@ -99,10 +99,7 @@ export class StartExportImport extends Command.Service<StartExportImport>()(
 			const upload = yield* makeUpload
 			return ({ file, source }) =>
 				Effect.gen(function* () {
-					const bytes = yield* Effect.tryPromise({
-						try: () => file.arrayBuffer(),
-						catch: () => uploadRefused(`${file.name} couldn't be read.`),
-					})
+					const bytes = yield* bytesOf(file)
 					const key = yield* upload(file.name, file.type || "application/zip", bytes)
 					const id = (yield* random.uuidV4()).replaceAll("-", "")
 					const answer = yield* http.execute(

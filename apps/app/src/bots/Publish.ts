@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { EditHostedBot, settledAs } from "../Kira.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
@@ -52,6 +52,7 @@ export const Publish = Html.component({
 	}),
 	model: Schema.Struct({ purpose: Schema.NullOr(Schema.String), asked: Asked }),
 	message: PublishMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
 	init: () => ({ purpose: null, asked: IDLE }),
 	update: ($, message) => {
