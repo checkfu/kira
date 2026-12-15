@@ -80,8 +80,16 @@ export const kiraOf = (
 			Effect.mapError(failed),
 			Effect.provide(http),
 		)
+	/** Said beside the sessions, so it is kept from there and not asked for again. */
+	let archived: ReadonlyArray<string> = []
 	return {
-		sessions: asking((calls) => calls.sessions()).pipe(Effect.map(({ sessions }) => sessions)),
+		sessions: asking((calls) => calls.sessions()).pipe(
+			Effect.map((said) => {
+				archived = said.archived ?? []
+				return said.sessions
+			}),
+		),
+		archived: Effect.sync(() => archived),
 		projects: (name) =>
 			asking((calls) => calls.projects({ query: { name } })).pipe(
 				Effect.map(({ projects }) => projects),

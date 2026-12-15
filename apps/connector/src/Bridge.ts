@@ -29,12 +29,15 @@ import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import { makeDelivering, makeTyped } from "./Delivering.ts"
 import type { TypedNames } from "./Delivering.ts"
-import { EXTRA_LABEL, makeExtras } from "./Extras.ts"
+import type { Stays } from "./Archiving.ts"
+import { EXTRA_LABEL, makeExtras, OF_LABEL } from "./Extras.ts"
 import type { TellExtra } from "./Extras.ts"
 import { PicturesError } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Landing } from "./Landing.ts"
+import { worktreesPath } from "./Places.ts"
 import type { Places } from "./Places.ts"
+import { SETUP_LABEL } from "./Setup.ts"
 import { makeReadying } from "./Readying.ts"
 import type { Agreements } from "./Readying.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
@@ -85,6 +88,8 @@ export interface MachineSession {
 /** What the bridge asks of Kira. */
 export interface Kira {
 	readonly sessions: Effect.Effect<ReadonlyArray<MachineSession>, KiraError>
+	/** The archived sessions whose worktrees are to be put away, as the last reading of `sessions` said. */
+	readonly archived?: Effect.Effect<ReadonlyArray<string>>
 	readonly placed: (session: string, terminal: string) => Effect.Effect<void, KiraError>
 	/** How a session's coding agent stands now. */
 	readonly told: (
@@ -143,6 +148,8 @@ const READ_EVERY = "20 seconds"
 const WORK_EVERY = 30_000
 /** How often a going session's terminal is read for what it showed, so a machine that goes down leaves most of it. */
 const SHOWN_EVERY = 120_000
+/** How long a worktree that could not be put away or brought back is left before it is tried again. */
+const STAYS_FOR = 10 * 60 * 1000
 /** Enough of a text to tell it from the one before, without holding it: its length and its end. */
 const markOf = (shown: string) => `${shown.length}:${shown.slice(-200)}`
 /** What sending the end of what a terminal showed came to. */
@@ -391,6 +398,88 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			pictures?.keep ?? (() => new PicturesError({ message: "This machine keeps no pictures." }))
 		const deliver = makeDelivering(core, terminalOf, keep, options.typed ?? makeTyped())
 
+		/** When a worktree that could not be put away or brought back was last tried, and why it could not. */
+		const stayed = new Map<string, { readonly at: number; readonly why: string }>()
+		/** One that stays is not read through again at every look, and why is said once. */
+		const tried = <A extends { readonly _tag: string }>(
+			what: string,
+			work: Effect.Effect<A | Stays | undefined>,
+			saysSo: (why: string) => string,
+		) =>
+			Effect.gen(function* () {
+				const now = yield* Clock.currentTimeMillis
+				const before = stayed.get(what)
+				if (before !== undefined && now - before.at < STAYS_FOR) {
+					return undefined
+				}
+				const came = yield* work
+				if (came?._tag !== "Stays") {
+					stayed.delete(what)
+					return came
+				}
+				const why = "why" in came ? came.why : ""
+				stayed.set(what, { at: now, why })
+				if (before?.why !== why) {
+					yield* log(saysSo(why))
+				}
+				return undefined
+			})
+
+		/** Puts away the worktrees of archived sessions, once nothing of theirs runs here. */
+		const putAway = (archived: ReadonlyArray<string>) =>
+			Effect.gen(function* () {
+				if (places === undefined || archived.length === 0) {
+					return
+				}
+				const busy = new Set(
+					(yield* core.list).flatMap(({ state, labels }) =>
+						state === "finished"
+							? []
+							: [SESSION_LABEL, OF_LABEL, SETUP_LABEL].flatMap((label) => labels?.[label] ?? []),
+					),
+				)
+				for (const session of archived) {
+					if (busy.has(session)) {
+						continue
+					}
+					const place = yield* tried(
+						session,
+						places.putAway(session),
+						(why) => `An archived session's worktree stays where it is: ${why}. (${session})`,
+					)
+					if (place !== undefined) {
+						yield* log(
+							`Saved the work of an archived session and removed its worktree (${session})`,
+						)
+					}
+				}
+			})
+
+		/** Brings back the worktrees of sessions that are archived no more. */
+		const bringBack = (live: ReadonlySet<string>) =>
+			Effect.gen(function* () {
+				if (places === undefined) {
+					return
+				}
+				for (const session of yield* places.away) {
+					if (!live.has(session)) {
+						continue
+					}
+					const back = yield* tried(
+						`back ${session}`,
+						places.restore(session),
+						(why) => `A restored session's worktree could not be made again: ${why}. (${session})`,
+					)
+					if (back !== undefined && "whole" in back) {
+						yield* log(
+							back.whole
+								? `Brought back the worktree of a restored session (${session})`
+								: `Brought back the worktree of a restored session, but not all of it. The rest is still saved, in its repository under refs/kira/saved/${session} and in ${worktreesPath()}/${session}.saved`,
+						)
+					}
+				}
+			})
+
 		/** Stops what a session's agent is doing, and says what came of it. */
 		const stop = (session: string) =>
 			Effect.gen(function* () {
@@ -412,6 +501,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			.withPermits(1)(
 				Effect.gen(function* () {
 					const sessions = yield* kira.sessions
+					const archived = yield* kira.archived ?? Effect.succeed([])
+					yield* bringBack(new Set(sessions.map(({ id }) => id)))
 					// an archived session is not among them: the pictures sent to it go
 					yield* pictures?.clearBut(new Set(sessions.map(({ id }) => id))) ?? Effect.void
 					const marked = new Set(
@@ -527,6 +618,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								}
 							}
 						}
+						yield* putAway(archived)
 						// what each one's work changed: read now and then while it goes, and once more
 						// as it was left when it ended. Before its place is said: a cleared one is
 						// forgotten once Kira knows it is
@@ -548,7 +640,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							}
 						}
 						for (const { session, place } of yield* places.unsaid) {
-							if (sessions.some((each) => each.id === session)) {
+							if (sessions.some((each) => each.id === session) || archived.includes(session)) {
 								yield* house(session, place)
 							}
 						}

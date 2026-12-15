@@ -834,6 +834,13 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	},
 })
 
+/** An archived session that still has something on its machine to end: its agent, a terminal, its setup. */
+const STILL_THERE = `(
+	(end_asked_at IS NOT NULL AND terminal IS NOT NULL AND state IS NOT 'ended')
+	OR EXISTS (SELECT 1 FROM code_terminals t WHERE t.session = code_sessions.id)
+	OR (terminal IS NULL AND state IS NOT 'ended' AND CASE WHEN json_valid(setup) THEN json_extract(setup, '$._tag') END IS 'Running')
+)`
+
 /** A row as a session: every row has a life. */
 const readPlace = Schema.decodeUnknownOption(Schema.fromJsonString(SessionPlace))
 const writePlace = Schema.encodeSync(Schema.fromJsonString(SessionPlace))
@@ -1924,15 +1931,26 @@ export const makeCodeSessions = (
 				sql,
 				Row,
 				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE machine = ? AND bot IS NULL
-					AND (
-						archived = 0
-						OR (end_asked_at IS NOT NULL AND terminal IS NOT NULL AND state IS NOT 'ended')
-						OR EXISTS (SELECT 1 FROM code_terminals t WHERE t.session = code_sessions.id)
-						OR (terminal IS NULL AND state IS NOT 'ended' AND CASE WHEN json_valid(setup) THEN json_extract(setup, '$._tag') END = 'Running')
-					)
+					AND (archived = 0 OR ${STILL_THERE})
 				ORDER BY created_at, id`,
 				machine,
 			).flatMap(sessionOf),
+
+		/**
+		 * The archived sessions with a worktree still on this machine, and nothing running there: for
+		 * it to save and remove. One it has put away is said so in its place, and leaves this list.
+		 */
+		archivedOn: (machine: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				`SELECT id FROM code_sessions WHERE machine = ? AND archived = 1 AND bot IS NULL
+					AND (terminal IS NULL OR state = 'ended')
+					AND NOT ${STILL_THERE}
+					AND CASE WHEN json_valid(place) THEN json_extract(place, '$._tag') END = 'Worktree'
+				ORDER BY id`,
+				machine,
+			).map(({ id }) => id),
 
 		/**
 		 * The sessions asked for in a thread's messages, oldest first, each with

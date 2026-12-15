@@ -214,7 +214,10 @@ export const placeSaid = (place: Place, machine: string, over: boolean): PlaceSa
 		}
 		case "Cleared": {
 			return {
-				words: `It changed nothing, so its worktree and its branch ${place.branch} were removed from ${machine}.`,
+				words:
+					place.saved === true
+						? `Archived: its work is saved on ${machine}, and its worktree was removed. Restore the session to bring all of it back, on branch ${place.branch}.`
+						: `It changed nothing, so its worktree and its branch ${place.branch} were removed from ${machine}.`,
 				path: null,
 			}
 		}
@@ -270,7 +273,9 @@ export const machineEndedWords = (place: Place, pushable = false): string => {
 				: `This session ended with its terminal. Its work is kept on its machine, on branch ${place.branch}. `
 		}
 		case "Cleared": {
-			return "This session ended with its terminal, having changed nothing. "
+			return place.saved === true
+				? "This session ended with its terminal. Its work was saved on its machine when it was archived. "
+				: "This session ended with its terminal, having changed nothing. "
 		}
 		case "Folder":
 		case undefined: {

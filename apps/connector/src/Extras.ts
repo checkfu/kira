@@ -12,7 +12,7 @@ import { standingOf } from "./Standing.ts"
 /** The label such a terminal carries: its id in Kira. */
 export const EXTRA_LABEL = "kira.terminal"
 /** The session it belongs to, beside that. */
-const OF_LABEL = "kira.of"
+export const OF_LABEL = "kira.of"
 
 export interface ExtrasOptions {
 	/** The program of a coding tool, when this machine starts it. */

@@ -1,5 +1,6 @@
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
+import type { SessionPlace } from "@kira/board/MachineWords"
 import type { SetupState, StandingDetail } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
@@ -46,6 +47,10 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		const sessions: Array<MachineSession> = [
 			{ id: "s1", title: "Fix login", harness: "shell", terminal: null, state: null },
 		]
+		/** The archived sessions Kira says still have a worktree here. */
+		const archived: Array<string> = []
+		/** Where each session was said to work. */
+		const housed: Array<readonly [string, SessionPlace]> = []
 		const told: Array<string> = []
 		/** What was said beside each of them. */
 		const details: Array<StandingDetail | undefined> = []
@@ -69,6 +74,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 			fake.core,
 			{
 				sessions: Effect.sync(() => [...sessions]),
+				archived: Effect.sync(() => [...archived]),
 				placed: (id, terminal) => Effect.sync(() => change(id, { terminal })),
 				told: (id, state, _, detail, restarted) =>
 					Effect.sync(() => {
@@ -79,7 +85,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 						told.push(state)
 						change(id, { state })
 					}),
-				housed: () => Effect.void,
+				housed: (id, place) => Effect.sync(() => void housed.push([id, place])),
 				extra: (session, id, terminal, state) =>
 					Effect.sync(() => {
 						extras.push(`${id} ${terminal} ${state}`)
@@ -126,6 +132,8 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 			...fake,
 			bridge,
 			sessions,
+			archived,
+			housed,
 			told,
 			details,
 			restarts,
