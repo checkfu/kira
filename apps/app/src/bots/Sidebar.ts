@@ -366,7 +366,7 @@ export const BotsSidebar = Html.component({
 			sidebarLink(h, {
 				href: AppRoute.print(AppRoute.BotsYours()),
 				current: h.props.page === "new",
-				icon: "pencil",
+				icon: "bot",
 				// the page it opens, by its name: the list below is that page's bots
 				label: "Your bots",
 			}),
