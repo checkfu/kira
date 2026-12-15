@@ -24,6 +24,8 @@ export const ApprovalProps = /* @__PURE__ */ Schema.Struct({
 	digest: Schema.String,
 	/** who asked: the agent (or person) that wants to take the action */
 	actor: Actor,
+	/** who asked is said above, for several at once: this one does not say it again */
+	askedAbove: Schema.optional(Schema.Boolean),
 	/** the tool it would call, shown small under the title: "issues.update" */
 	tool: Schema.optional(Schema.String),
 	/**

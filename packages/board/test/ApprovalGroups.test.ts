@@ -7,6 +7,7 @@ import {
 	isGroup,
 	namesIn,
 	waitingIn,
+	whyTogether,
 } from "../src/ApprovalGroups.ts"
 import type { Approval } from "../src/Approvals.ts"
 
@@ -91,6 +92,23 @@ describe("requests read as one", () => {
 })
 
 const used = (count: number, result: string) => ({ count, state: "used" as const, result })
+
+describe("why they wait", () => {
+	const why = (more: number) =>
+		`Claude has made or archived 18 issues and projects today, and this would make or archive ${more} more. More than 20 in a day waits for a yes.`
+
+	it("is said once, with the count of them all", () => {
+		assert.deepStrictEqual(
+			whyTogether([
+				ask("a", { why: why(6) }),
+				ask("b", { why: why(2), shown: files(2) }),
+				ask("c", { why: why(6) }),
+			]),
+			[why(14)],
+		)
+		assert.deepStrictEqual(whyTogether([ask("a"), ask("b")]), ["Past the day's allowance."])
+	})
+})
 
 describe("what came of them", () => {
 	it("counts what ran and what was refused, inside a batch too, and says why", () => {
