@@ -53,6 +53,7 @@ export const WHITEBOARD_TOOLS: ReadonlyArray<KeymapEntry> = [...boardTools, ...e
 export const WHITEBOARD_SHAPES: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["enter"], does: "Type its words" },
 	{ keys: ["mod+c", "mod+x", "mod+v"], does: "Copy, cut, paste" },
+	{ keys: ["mod+k"], does: "Add or change the link on the picked shape" },
 	{ keys: ["mod+shift+,", "mod+shift+."], does: "Make the words smaller, larger" },
 	...gathered(commandKeys, COMMAND_WORDS),
 	{ keys: ["arrowleft", "arrowright", "arrowup", "arrowdown"], does: "Nudge; with Shift, further" },
