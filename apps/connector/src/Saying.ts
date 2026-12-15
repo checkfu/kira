@@ -30,7 +30,7 @@ const pasted = (text: string): string =>
 /** What typing a message came to; `working` for one that went to work just before it went in. */
 type Typed = "sent" | "asks" | "working" | "no_terminal" | "failed"
 
-const typedAs = (error: CoreError): Typed => {
+export const typedAs = (error: CoreError): Typed => {
 	switch (error.kind) {
 		case "blocked": {
 			return "asks"
@@ -47,6 +47,18 @@ const typedAs = (error: CoreError): Typed => {
 		}
 	}
 }
+
+/** A message as it is typed: its words, then where each picture sent with them is kept. */
+export const wordsWith = (
+	keep: Pictures["keep"],
+	session: string,
+	said: string,
+	pictures: ReadonlyArray<SaidPicture>,
+) =>
+	Effect.map(
+		pictures.length === 0 ? Effect.succeed<ReadonlyArray<string>>([]) : keep(session, pictures),
+		(paths) => pasted([said, ...paths].filter((part) => part !== "").join("\n")),
+	)
 
 export const makeSaying = (
 	core: Pick<Core, "send">,
@@ -83,13 +95,6 @@ export const makeSaying = (
 			Effect.ensuring(Effect.sync(() => typing.delete(session))),
 		)
 
-	/** The words with the pictures sent with them: each in a file of the session's own, by its path. */
-	const withPictures = (session: string, said: string, pictures: ReadonlyArray<SaidPicture>) =>
-		Effect.map(
-			pictures.length === 0 ? Effect.succeed<ReadonlyArray<string>>([]) : keep(session, pictures),
-			(paths) => pasted([said, ...paths].filter((part) => part !== "").join("\n")),
-		)
-
 	/** Says one thing to a session's agent: at once when it rests, else when it next does. */
 	const say = (
 		session: string,
@@ -109,10 +114,10 @@ export const makeSaying = (
 				if ((held.get(session)?.length ?? 0) >= HELD_MOST) {
 					return "full"
 				}
-				hold(session, yield* withPictures(session, said, pictures), "last")
+				hold(session, yield* wordsWith(keep, session, said, pictures), "last")
 				return "queued"
 			}
-			const text = yield* withPictures(session, said, pictures)
+			const text = yield* wordsWith(keep, session, said, pictures)
 			// whether its person was told it waits: from then on it is held rather than handed back
 			let answered: "no" | "queued" = "no"
 			const settled = yield* Effect.forkScoped(

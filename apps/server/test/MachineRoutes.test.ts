@@ -852,12 +852,13 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 					heard.push(`stop ${machine} ${session}`)
 					return answer
 				}),
-			say: (machine, session, { text, pictures }) =>
+			say: (machine, session, { text, pictures, mode }) =>
 				Effect.sync(() => {
 					heard.push(
 						[
 							`say ${machine} ${session} ${text}`,
 							...(pictures ?? []).map((each) => each.kind),
+							...(mode === undefined ? [] : [mode]),
 						].join(" "),
 					)
 					return said
@@ -969,6 +970,13 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			// a picture may go without a word
 			assert.strictEqual((yield* say(ADA, { text: "", pictures: [picture] })).status, 200)
 			assert.strictEqual(heard.at(-1), `say ${MINI} s1  jpg`)
+			// into its work, where it says so; "queue" is what happens without a word
+			assert.strictEqual((yield* say(ADA, { text: "now", mode: "steer" })).status, 200)
+			assert.strictEqual(heard.at(-1), `say ${MINI} s1 now steer`)
+			assert.strictEqual((yield* say(ADA, { text: "later", mode: "queue" })).status, 200)
+			assert.strictEqual(heard.at(-1), `say ${MINI} s1 later`)
+			assert.strictEqual((yield* say(BEN, { text: "now", mode: "steer" })).status, 403)
+			assert.strictEqual((yield* say(ADA, { text: "now", mode: "shout" })).status, 400)
 			// what was said is kept nowhere
 			assert.notInclude(JSON.stringify(board.backup()), "fix it")
 			board.code.told("s1", "ended", person(ADA, 9), 9)
@@ -982,6 +990,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				[{ _tag: "Offline" }, "not connected"],
 				[{ _tag: "Unanswered" }, "update the connector"],
 				[{ _tag: "Answered", outcome: "asks" }, "Answer in the terminal first"],
+				[{ _tag: "Answered", outcome: "busy" }, "once it rests"],
 				[{ _tag: "Answered", outcome: "full" }, "Too many"],
 				[{ _tag: "Answered", outcome: "failed" }, "Look there"],
 				[{ _tag: "Answered", outcome: "no_terminal" }, "no longer there"],
