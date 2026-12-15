@@ -85,7 +85,7 @@ export const splitKeys = (keys: string | ReadonlyArray<string>): ReadonlyArray<s
 		return out
 	}
 	// a run of modifier symbols, then the key: "⌘⇧P" → ⌘ ⇧ P
-	const chars = [...text]
+	const chars = Array.from(text)
 	const modifiers: Array<string> = []
 	while (chars.length > 1 && MODIFIER_SYMBOLS.has(chars[0]!)) {
 		modifiers.push(chars.shift()!)

@@ -33,7 +33,7 @@ export const parseHex = (input: string): Rgba | null => {
 	if (!/^[0-9a-f]+$/iu.test(s)) {
 		return null
 	}
-	const full = s.length === 3 || s.length === 4 ? [...s].map((c) => c + c).join("") : s
+	const full = s.length === 3 || s.length === 4 ? Array.from(s, (c) => c + c).join("") : s
 	if (full.length !== 6 && full.length !== 8) {
 		return null
 	}

@@ -147,12 +147,10 @@ const groupsOf = (m: StepPickerModel, p: StepPickerProps): ReadonlyArray<Group> 
 		const events = eventsOf(p, open).filter(
 			(e) => m.query.trim() === "" || matches(m.query, e.label, e.description),
 		)
-		return (["trigger", "action", "search"] as const)
-			.map((kind) => ({
-				label: kindWords[kind],
-				options: events.filter((e) => e.kind === kind).map((e) => eventOption(open, e)),
-			}))
-			.filter((g) => g.options.length > 0)
+		return (["trigger", "action", "search"] as const).flatMap((kind) => {
+			const options = events.flatMap((e) => (e.kind === kind ? [eventOption(open, e)] : []))
+			return options.length > 0 ? [{ label: kindWords[kind], options }] : []
+		})
 	}
 	if (m.query.trim() !== "") {
 		const found = apps.filter((a) => matches(m.query, a.name, a.description, a.category))

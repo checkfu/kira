@@ -3705,7 +3705,7 @@ const step = (
 								events: [],
 							}
 				}
-				if ([...k].length !== 1 || message.mod || message.alt || message.repeat) {
+				if (Array.from(k).length !== 1 || message.mod || message.alt || message.repeat) {
 					return none
 				}
 				return {

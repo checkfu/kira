@@ -968,12 +968,11 @@ export const zonedInstant = (
 	const wall = utcMillis(date) + minutesOf(time) * 60_000
 	const before = zoneOffset(zone, wall - 86_400_000 / 2)
 	const after = zoneOffset(zone, wall + 86_400_000 / 2)
-	const candidates = [...new Set([before, after])]
-		.map((offset) => wall - offset * 60_000)
-		.filter((t) => {
-			const back = wallTime(t, zone)
-			return back.date === date && back.time === time
-		})
+	const candidates = [...new Set([before, after])].flatMap((offset) => {
+		const t = wall - offset * 60_000
+		const back = wallTime(t, zone)
+		return back.date === date && back.time === time ? [t] : []
+	})
 	if (candidates.length === 0) {
 		// in the gap: the clocks jumped from `before` to `after`, so the same instant as the earlier offset
 		return { epochMillis: wall - before * 60_000, gap: true, repeated: false }

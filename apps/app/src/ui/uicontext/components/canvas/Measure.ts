@@ -51,7 +51,7 @@ export const textWidth = (text: string, font: Measured): number => {
 	if (text === "") {
 		return 0
 	}
-	const spacing = [...text].length * font.letterSpacing
+	const spacing = Array.from(text).length * font.letterSpacing
 	const ctx = measurer()
 	if (ctx === null) {
 		return text.length * font.size * AVERAGE + spacing

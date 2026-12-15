@@ -99,10 +99,7 @@ export const outlinesOf = (shape: {
 
 /** SVG path data for every outline, one after another, so a fill rule can cut holes. */
 export const outlinesData = (paths: ReadonlyArray<VectorPath>): string =>
-	paths
-		.map(pathData)
-		.filter((d) => d !== "")
-		.join(" ")
+	paths.flatMap((path) => pathData(path) || []).join(" ")
 
 /**
  * Outlines in the world, moved together so the shape's corner is at their top left: the first as
@@ -167,9 +164,9 @@ export const hitsOutlines = (
 	if (!filled) {
 		return false
 	}
-	const turns = flat
-		.filter(({ path, pts }) => path.closed && pts.length > 2)
-		.map(({ pts }) => winding(pts, p))
+	const turns = flat.flatMap(({ path, pts }) =>
+		path.closed && pts.length > 2 ? [winding(pts, p)] : [],
+	)
 	const total = turns.reduce((a, b) => a + b, 0)
 	return rule === "evenodd"
 		? turns.reduce((odd, t) => odd !== (Math.abs(t) % 2 === 1), false)

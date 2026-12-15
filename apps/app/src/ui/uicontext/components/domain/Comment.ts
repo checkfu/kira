@@ -83,20 +83,17 @@ export const toggleReaction = (
 	if (found.mine === on) {
 		return reactions
 	}
-	return reactions
-		.map((r) =>
-			r.emoji !== emoji
-				? r
-				: {
-						...r,
-						mine: on,
-						count: r.count + (on ? 1 : -1),
-						...(r.names === undefined || me === undefined
-							? {}
-							: { names: on ? [...r.names, me] : r.names.filter((n) => n !== me) }),
-					},
-		)
-		.filter((r) => r.count > 0)
+	return reactions.flatMap((r) => {
+		if (r.emoji !== emoji) {
+			return r
+		}
+		const count = r.count + (on ? 1 : -1)
+		const names =
+			r.names === undefined || me === undefined
+				? {}
+				: { names: on ? [...r.names, me] : r.names.filter((n) => n !== me) }
+		return count > 0 ? { ...r, mine: on, count, ...names } : []
+	})
 }
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
