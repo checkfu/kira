@@ -5,6 +5,8 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	AnswerBotAsk,
+	FRAME_SANDBOX,
+	isFramable,
 	BrowserLink,
 	BROWSER_NOTE,
 	HandoffCard,
@@ -184,6 +186,7 @@ describe("the live view's frame", () => {
 			const frame = Locator.attr("title", "The browser Max drives")
 			yield* page.expect(frame).toHaveAttribute("src", "https://live.example/view")
 			yield* page.expect(frame).toHaveAttribute("referrerpolicy", "no-referrer")
+			yield* page.expect(frame).toHaveAttribute("sandbox", FRAME_SANDBOX)
 			yield* page.expect(Locator.text(BROWSER_NOTE)).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -204,5 +207,25 @@ describe("the live view's frame", () => {
 			Effect.provide(stage(() => Effect.fail("It has none open."))),
 			Effect.runPromise,
 		)
+	})
+})
+
+describe("the addresses the frame loads", () => {
+	it("are on https with no name or password in them, and nothing else", () => {
+		assert.isTrue(isFramable("https://live.example/view?t=abc"))
+		assert.isFalse(isFramable("http://live.example/view"))
+		assert.isFalse(isFramable("javascript:alert(1)"))
+		assert.isFalse(isFramable("https://user:secret@live.example/"))
+		assert.isFalse(isFramable("data:text/html,hi"))
+		assert.isFalse(isFramable("not an address"))
+		assert.isFalse(isFramable("//live.example/view"))
+	})
+
+	it("get a sandbox that lets the live view run and nothing that reaches out of it", () => {
+		assert.deepStrictEqual(FRAME_SANDBOX.split(" "), [
+			"allow-scripts",
+			"allow-same-origin",
+			"allow-forms",
+		])
 	})
 })

@@ -47,6 +47,26 @@ export const handOf = (asked: Handoff | null, holding: string | null): Hand =>
 			? { _tag: "Mine", ask: asked.ask, instructions: asked.instructions }
 			: { _tag: "Asked", ask: asked.ask, instructions: asked.instructions }
 
+/**
+ * Whether a link is one to load in the frame: an address on https with no name or password in it.
+ * It came from the agent service's own answer (Kira's server asked it), and is still not drawn
+ * unless it is that.
+ */
+export const isFramable = (url: string): boolean => {
+	if (!URL.canParse(url)) {
+		return false
+	}
+	const parsed = new URL(url)
+	return parsed.protocol === "https:" && parsed.username === "" && parsed.password === ""
+}
+
+/**
+ * What the frame may do: run its own scripts, keep its own storage and send its own forms, as the
+ * live view needs. Not: open windows, navigate the page around it, download, or use its own
+ * origin's powers over Kira's (it is another origin, so it never has them).
+ */
+export const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms"
+
 /** What the frame says under itself: what a sign-in lasts. */
 export const BROWSER_NOTE =
 	"Sign-ins last while this browser stays open. It closes after ten idle minutes and forgets them."
@@ -163,13 +183,20 @@ export const LiveFrame = Html.component({
 								"The browser can't be opened: it has none open yet, or the agent service did not answer.",
 							)
 					: SkeletonList(h, { label: "Opening the browser", shape: "block" })
-				: h.iframe.attrs({
-						src: link.url,
-						title: h.props.title,
-						allow: "clipboard-read; clipboard-write",
-						referrerpolicy: "no-referrer",
-						...sx(styles.frame),
-					}),
+				: !isFramable(link.url)
+					? h.p
+							.attrs({ role: "alert", ...sx(styles.note) })
+							.children(
+								"The browser's address is not one Kira opens in a frame, so it is not shown.",
+							)
+					: h.iframe.attrs({
+							src: link.url,
+							title: h.props.title,
+							sandbox: FRAME_SANDBOX,
+							allow: "clipboard-read; clipboard-write",
+							referrerpolicy: "no-referrer",
+							...sx(styles.frame),
+						}),
 			h.p.attrs(sx(styles.note)).children(BROWSER_NOTE),
 		)
 	},
