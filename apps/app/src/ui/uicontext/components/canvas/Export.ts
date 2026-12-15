@@ -45,9 +45,12 @@ const textBlock = (lines: ReadonlyArray<string>, x: number, y: number, size: num
 		font?.italic === true ? ` font-style="italic"` : ""}${font?.decoration === "underline" ? ` text-decoration="underline"` : font?.decoration === "strike" ? ` text-decoration="line-through"` : ""} fill="${fill}" text-anchor="${anchor}" dominant-baseline="hanging">${
 		lines.map((line, i) => `<tspan x="${n(x)}" dy="${i === 0 ? 0 : n(lh)}">${esc(line)}</tspan>`).join("")}</text>`
 
+// the app's own face: what a frame's name is written in on the canvas
+const appSans = "\"Inter Variable\", Inter, ui-sans-serif, system-ui, sans-serif"
+
 // a reader without the font still gets a sans face, not the default serif
 const familyOf = (shape: Shape, sketch: boolean) => {
-	const family = shape.font?.family ?? (sketch ? sketchFonts.hand : sketchFonts.sans)
+	const family = shape.font?.family ?? (sketch ? sketchFonts.hand : appSans)
 	return family.includes(",") ? family : `${family}, ui-sans-serif, system-ui, sans-serif`
 }
 
@@ -166,7 +169,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 		case "group":
 			return `<g${opacity}>${kids}</g>`
 		case "frame": {
-			const label = textBlock([s.name], 0, -20, 13, 16, "start", "#6B6B73", sketchFonts.sans, 500)
+			const label = textBlock([s.name], 0, -20, 13, 16, "start", "#6B6B73", appSans, 500)
 			return `<g ${at}${opacity}>${label}<rect width="${n(s.w)}" height="${n(s.h)}" rx="${n(s.radius ?? 0)}" fill="${fill ?? "none"}" stroke="#E4E4E7"/></g>${kids}`
 		}
 		case "rect":

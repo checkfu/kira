@@ -1891,15 +1891,15 @@ describe("the door", () => {
 			parent: "start",
 			name: "Label",
 			x: 8,
-			y: 17,
+			y: 18,
 			w: 104,
-			h: 26,
+			h: 25,
 			text: "Start",
 			fills: [{ id: "start-label-f", color: "#1E1E1E" }],
 		})
 		assert.deepInclude(board.whiteboards.shape(id, "start-label")?.["font"], {
 			size: 20,
-			lineHeight: 1.3,
+			lineHeight: 1.25,
 			align: "center",
 		})
 		// a sticky note has its paper and its hand, an arrow its ink
@@ -1907,7 +1907,7 @@ describe("the door", () => {
 			[shapes[1]?.["name"], shapes[1]?.["fills"]],
 			["Sticky", [{ id: "note-f", color: "#FFEC99" }]],
 		)
-		assert.deepInclude(shapes[1]?.["font"], { size: 18, lineHeight: 1.35, align: "left" })
+		assert.deepInclude(shapes[1]?.["font"], { size: 18, lineHeight: 1.25, align: "left" })
 		assert.deepStrictEqual(shapes[2]?.["strokes"], [
 			{ id: `${String(shapes[2]?.["id"])}-s`, color: "#333333" },
 		])
@@ -1937,10 +1937,10 @@ describe("the door", () => {
 		)
 		const row = (shape: string) => board.whiteboards.shape(id, shape) ?? {}
 		// the label stays in the middle of the shape it is in
-		assert.deepInclude(row("start-label"), { x: 18, y: 17, text: "Start" })
+		assert.deepInclude(row("start-label"), { x: 18, y: 18, text: "Start" })
 		// a shape's words are its label's: changed there, kept in the middle when it grows
 		edit("start", { text: "Begin here", h: 100 }, "et")
-		assert.deepInclude(row("start-label"), { x: 18, y: 37, text: "Begin here" })
+		assert.deepInclude(row("start-label"), { x: 18, y: 38, text: "Begin here" })
 		assert.isUndefined(row("start")["text"])
 		assert.strictEqual(read("start")["text"], "Begin here")
 		// emptied, the label goes; given again, it comes back
@@ -1948,7 +1948,7 @@ describe("the door", () => {
 		assert.deepStrictEqual(row("start-label"), {})
 		assert.isUndefined(read("start")["text"])
 		edit("start", { text: "Start" }, "et3")
-		assert.deepInclude(row("start-label"), { parent: "start", text: "Start", y: 37 })
+		assert.deepInclude(row("start-label"), { parent: "start", text: "Start", y: 38 })
 		// a box taken off takes its label; brought back by Undo, both come back
 		act(
 			{
@@ -2162,10 +2162,10 @@ describe("the door", () => {
 			const { x, y, w, h } = read(shape)
 			return [x, y, w, h]
 		}
-		// a click's 200 by 200 note, and its 120 by 24 text, grown to hold longer words
+		// a click's 200 by 200 note, and its 120 by 24 text, a line tall and grown to hold longer words
 		assert.deepStrictEqual(box("note"), [10, 20, 200, 200])
-		assert.deepStrictEqual([...box("words"), read("words")["text"]], [0, 300, 120, 28, "Ship it"])
-		assert.deepStrictEqual(box("long"), [0, 400, 318, 28])
+		assert.deepStrictEqual([...box("words"), read("words")["text"]], [0, 300, 120, 25, "Ship it"])
+		assert.deepStrictEqual(box("long"), [0, 400, 318, 25])
 		// a click's 100 by 100 rect and ellipse and 120 by 100 diamond; a given w or h is kept
 		assert.deepStrictEqual([...box("box"), read("box")["text"]], [500, 0, 100, 100, "Box"])
 		assert.deepStrictEqual(box("oval"), [500, 200, 100, 100])
