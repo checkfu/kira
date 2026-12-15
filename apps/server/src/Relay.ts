@@ -233,16 +233,7 @@ export const makeRelay = (lines: Lines) => {
 				lines.machine()?.saidCan(words.can)
 				return
 			}
-			if (
-				words._tag === "patched" ||
-				words._tag === "stopped" ||
-				words._tag === "said" ||
-				words._tag === "pushed" ||
-				words._tag === "pushedTo" ||
-				words._tag === "merged" ||
-				words._tag === "arranged" ||
-				words._tag === "turned"
-			) {
+			if ("ask" in words) {
 				settle(words.ask, words)
 				return
 			}

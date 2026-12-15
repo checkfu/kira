@@ -15,10 +15,12 @@ import { resolve } from "node:path"
 import { isAgreed, isArchiveAgreed, keepAgreed, keepArchiveAgreed } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
+import { makeArranging } from "./Arranging.ts"
+import type { ArrangingOptions } from "./Arranging.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
-import { folderOf, foldersPath, keepFolder } from "./Folders.ts"
+import { foldersPath, keepFolder } from "./Folders.ts"
 import { makeLanding } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
@@ -81,18 +83,18 @@ const asked = (line: string) =>
 		Effect.provide(NodeServices.layer),
 	)
 
-/** Each coding tool's command where a model was named for it; the others keep their usual one. */
-const commandsOf = (args: ReadonlyArray<string>) => {
+/** The models named when this was started, each used until its owner sets another (see Models.ts). */
+const modelsOf = (args: ReadonlyArray<string>): ArrangingOptions["usual"] => {
 	const claude = flag(args, "--claude-model")
 	const codex = flag(args, "--codex-model")
 	return {
-		...(claude === undefined ? {} : { "claude-code": ["claude", "--model", claude] }),
-		...(codex === undefined ? {} : { codex: ["codex", "--model", codex] }),
+		...(claude === undefined ? {} : { "claude-code": claude }),
+		...(codex === undefined ? {} : { codex }),
 	}
 }
 
 /** Holds the line to Kira, dialing again whenever it goes. */
-const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArray<string>>) =>
+const hold = (signedIn: Kept, cwd: string, usual: ArrangingOptions["usual"]) =>
 	Effect.gen(function* () {
 		const core = yield* connectCore()
 		let kept = signedIn
@@ -111,13 +113,13 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				return false
 			}
 			const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
+			const arranging = yield* makeArranging({ start: cwd, usual })
 			const places = makePlaces()
 			const bridge = yield* makeBridge(core, kiraOf(kept), {
 				cwd,
-				commands,
 				// as a new window of their own terminal starts it: with their profile read
 				shell: [shell, "-l"],
-				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
+				arranging,
 				places,
 				landing: makeLanding(places),
 				agreed: {
@@ -150,7 +152,7 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 const main = Effect.gen(function* () {
 	const [command, ...args] = process.argv.slice(2)
 	const cwd = resolve(flag(args, "--dir") ?? process.cwd())
-	const commands = commandsOf(args)
+	const usual = modelsOf(args)
 	if (command === "connect") {
 		const [address] = args
 		if (address === undefined || address.startsWith("--")) {
@@ -163,7 +165,7 @@ const main = Effect.gen(function* () {
 			...(name === undefined ? {} : { name }),
 		})
 		yield* Console.log(`Signed in. Kept in ${keptPath()}.`)
-		return yield* hold(kept, cwd, commands)
+		return yield* hold(kept, cwd, usual)
 	}
 	if (command === "folder") {
 		const [name, path] = args
@@ -223,7 +225,7 @@ const main = Effect.gen(function* () {
 		if (Option.isNone(kept)) {
 			return yield* Console.error(NOT_CONNECTED)
 		}
-		return yield* hold(kept.value, cwd, commands)
+		return yield* hold(kept.value, cwd, usual)
 	}
 	return yield* Console.error(USAGE)
 }).pipe(
