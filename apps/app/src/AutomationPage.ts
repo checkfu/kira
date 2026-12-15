@@ -2118,7 +2118,12 @@ export const AutomationPage = Html.component({
 						detail.remadeAt !== null &&
 							(now ?? 0) - detail.remadeAt < REMADE_SAID_FOR &&
 							InlineNotice(h, { tone: "info", text: remadeWords(detail.remadeAt, now) }),
+						// not beside a refusal in the same words: Turn on and Run now say it too
 						hostNotice(h.queries.models, needsHost) !== null &&
+							!(
+								model.asked._tag === "Failed" &&
+								model.asked.text === hostNotice(h.queries.models, needsHost)
+							) &&
 							InlineNotice(h, {
 								tone: "info",
 								text: hostNotice(h.queries.models, needsHost) ?? "",
