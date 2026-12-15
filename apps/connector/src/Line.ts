@@ -2,6 +2,7 @@ import { MACHINE_PROTOCOL, tokenProtocol } from "@kira/wire/Machine"
 import { MachineApi, MachineRefused } from "@kira/wire/MachineApi"
 import type { MachineArchiving } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { HttpApiClient } from "effect/http-api"
@@ -13,7 +14,8 @@ import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import type { Kira, KiraError, Line, MachineProjects } from "./Bridge.ts"
-import type { Kept } from "./SignIn.ts"
+import { SignInError } from "./SignIn.ts"
+import type { Kept, SignedIn } from "./SignIn.ts"
 
 /**
  * The machine's side of Kira: its line, a WebSocket it dials out on, and
@@ -27,6 +29,10 @@ const kiraError = (message: string): KiraError => ({ _tag: "KiraError", message 
 
 /** What a failed call comes to here: a sentence, and the status when Kira answered. */
 const failed = (error: unknown): KiraError => {
+	if (error instanceof SignInError) {
+		// a sign-in that is over is what the door says with 401
+		return { ...kiraError(error.message), ...(error.ended === true ? { status: 401 } : {}) }
+	}
 	if (isRefused(error)) {
 		const status = statusOf(error)
 		return { ...kiraError(`Kira answered ${status}: ${error.error.slice(0, 200)}`), status }
@@ -63,28 +69,39 @@ const statusOf = (refused: MachineRefused): number => {
 
 /**
  * The board, asked as this machine: the client the wire's `MachineApi`
- * gives, with this machine's token on every call. `http` is how it reaches
- * Kira; a test gives its own.
+ * gives, with a token that works at the time of each call. `http` is how it
+ * reaches Kira; a test gives its own.
+ *
+ * `refused` fails once Kira has answered that this sign-in does not hold,
+ * which no later call with it can mend.
  */
 export const kiraOf = (
-	kept: Kept,
+	signedIn: SignedIn,
 	http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
-): Kira & MachineProjects => {
+): Kira & MachineProjects & { readonly refused: Effect.Effect<never, KiraError> } => {
+	const refused = Deferred.makeUnsafe<never, KiraError>()
 	const asking = <A, E>(
 		ask: (calls: HttpApiClient.ForApi<typeof MachineApi>["machine"]) => Effect.Effect<A, E>,
 	) =>
-		HttpApiClient.make(MachineApi, {
-			baseUrl: kept.door,
-			transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(kept.access)),
-		}).pipe(
+		signedIn.current.pipe(
+			Effect.flatMap(({ access }) =>
+				HttpApiClient.make(MachineApi, {
+					baseUrl: signedIn.door,
+					transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(access)),
+				}),
+			),
 			Effect.flatMap((client) => ask(client.machine)),
 			Effect.mapError(failed),
+			Effect.tapError((error) =>
+				error.status === 401 ? Deferred.fail(refused, error) : Effect.void,
+			),
 			Effect.provide(http),
 		)
 	/** Said beside the sessions, so it is kept from there and not asked for again. */
 	let archived: ReadonlyArray<string> = []
 	let archiving: ReadonlyArray<MachineArchiving> = []
 	return {
+		refused: Deferred.await(refused),
 		sessions: asking((calls) => calls.sessions()).pipe(
 			Effect.map((said) => {
 				archived = said.archived ?? []

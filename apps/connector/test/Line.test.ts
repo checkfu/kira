@@ -22,7 +22,10 @@ import { kiraOf } from "../src/Line.ts"
 const ADA = "ada@example.com"
 const MINI = `machine_${"a".repeat(32)}`
 const TOKEN = "a-token-for-a-test"
-const KEPT = { door: "http://door.test", client: "c", access: TOKEN, refresh: null, expires: 0 }
+const DOOR = "http://door.test"
+const KEPT = { door: DOOR, client: "c", access: TOKEN, refresh: null, expires: 0 }
+/** A sign-in whose token is always the same. */
+const holding = (access: string) => ({ door: DOOR, current: Effect.succeed({ ...KEPT, access }) })
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -82,7 +85,7 @@ describe("the machine's client for Kira", () => {
 	it.effect("reads its sessions, says where one started and how it stands", () =>
 		Effect.gen(function* () {
 			const { board, seen, http } = yield* setUp
-			const kira = kiraOf(KEPT, http)
+			const kira = kiraOf(holding(TOKEN), http)
 			assert.deepStrictEqual(yield* kira.sessions, [])
 			board.projects.create({ id: "p1", title: "Billing" }, person(ADA, 3), "p1")
 			board.code.start(
@@ -148,14 +151,14 @@ describe("the machine's client for Kira", () => {
 					Promise.resolve(Response.json({ sessions: [{ ...session, later: { of: "a kind" } }] })),
 				),
 			)
-			assert.deepStrictEqual(yield* kiraOf(KEPT, newer).sessions, [session])
+			assert.deepStrictEqual(yield* kiraOf(holding(TOKEN), newer).sessions, [session])
 		}),
 	)
 
 	it.effect("says its setup waits for its owner, who is told", () =>
 		Effect.gen(function* () {
 			const { board, http } = yield* setUp
-			const kira = kiraOf(KEPT, http)
+			const kira = kiraOf(holding(TOKEN), http)
 			yield* kira.sessions
 			board.code.start(
 				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
@@ -175,7 +178,7 @@ describe("the machine's client for Kira", () => {
 	it.effect("says why a session could not start", () =>
 		Effect.gen(function* () {
 			const { board, http } = yield* setUp
-			const kira = kiraOf(KEPT, http)
+			const kira = kiraOf(holding(TOKEN), http)
 			yield* kira.sessions
 			board.code.start(
 				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
@@ -193,7 +196,7 @@ describe("the machine's client for Kira", () => {
 	it.effect("sends what a session's terminal showed, as text, on a path of its own", () =>
 		Effect.gen(function* () {
 			const { board, seen, http, kept } = yield* setUp
-			const kira = kiraOf(KEPT, http)
+			const kira = kiraOf(holding(TOKEN), http)
 			yield* kira.sessions
 			board.code.start(
 				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
@@ -214,7 +217,7 @@ describe("the machine's client for Kira", () => {
 	it.effect("tells a refusal by its status and Kira's sentence", () =>
 		Effect.gen(function* () {
 			const { http } = yield* setUp
-			const kira = kiraOf(KEPT, http)
+			const kira = kiraOf(holding(TOKEN), http)
 			yield* kira.sessions
 			assert.deepStrictEqual(yield* Effect.flip(kira.told("none", "idle")), {
 				_tag: "KiraError",
@@ -229,7 +232,7 @@ describe("the machine's client for Kira", () => {
 		() =>
 			Effect.gen(function* () {
 				const { http } = yield* setUp
-				const failed = yield* Effect.flip(kiraOf({ ...KEPT, access: "stale" }, http).sessions)
+				const failed = yield* Effect.flip(kiraOf(holding("stale"), http).sessions)
 				assert.strictEqual(failed.status, 401)
 			}),
 	)
