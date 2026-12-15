@@ -960,6 +960,36 @@ describe("a bot's agent and its connections", () => {
 			}),
 	)
 
+	it.effect(
+		"tells the connections again to an agent made anew after the host forgot the first",
+		() =>
+			Effect.gen(function* () {
+				let forget = false
+				const { board, tend, land, apps, updated, creds } = yield* connectedWith({
+					make: madeAnew(),
+					update: (agent) => (forget ? Effect.fail(unknown(agent)) : Effect.void),
+				})
+				creds.push(KEY)
+				yield* tend
+				yield* land
+				// the host lost its agent: it is made again, as new, with none of what the first held
+				forget = true
+				board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 20))
+				yield* tend
+				yield* land
+				forget = false
+				yield* tend
+				yield* land
+				assert.strictEqual(board.hosted.onHost(MAX)?.agent, "agent_host_2")
+				const heldBy = (agent: string) =>
+					updated.flatMap(([each], at) =>
+						each === agent ? [apps[at]?.connections.map((one) => one.url) ?? []] : [],
+					)
+				assert.isTrue(heldBy("agent_host_1").some((urls) => urls.length === 1))
+				assert.isTrue(heldBy("agent_host_2").some((urls) => urls.length === 1))
+			}),
+	)
+
 	describe("a server that needs no key", () => {
 		const named = (...names: ReadonlyArray<string>): ReadonlyArray<Listed> =>
 			names.map((name) => ({ name, description: `${name} words`, readOnly: name === "search" }))
