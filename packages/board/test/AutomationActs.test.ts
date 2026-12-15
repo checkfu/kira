@@ -6,6 +6,7 @@ import { makeBoard } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 import { graphOf } from "../src/AutomationGraph.ts"
+import { stepBotsOf } from "../src/AutomationStepBots.ts"
 import { ACT_ADDRESS_AT, ACT_SECRET_AT, ACT_SECRET_HEADER } from "../src/AutomationActWire.ts"
 import { ACTS_ALLOWED, ACTS_EXCLUDED, actOf, actProblem } from "../src/AutomationActs.ts"
 
@@ -300,5 +301,47 @@ describe("a request that is tried again", () => {
 		assert.isFalse(Schema.is(Retries)({ times: 3, backoffSeconds: 5 }))
 		assert.isFalse(Schema.is(Retries)({ times: 0, backoffSeconds: 5 }))
 		assert.isFalse(Schema.is(Retries)({ times: 1, backoffSeconds: 31 }))
+	})
+})
+
+describe("an agent step done by another bot", () => {
+	const two: Definition = {
+		...issuing,
+		start: "first",
+		steps: {
+			first: { kind: "agent", prompt: "Triage.", next: "second" },
+			second: { kind: "agent", prompt: "Code it.", bot: `agent_${"e".repeat(32)}`, next: null },
+		},
+	}
+
+	it("names its bot's agent and vault by placeholders in its node alone", () => {
+		const translated = graphOf(two, () => undefined)
+		const nodes = "graph" in translated ? translated.graph.nodes : {}
+		assert.isUndefined(nodes["first"]?.["agent"])
+		assert.deepStrictEqual(nodes["second"]?.["vault_ids"], [
+			`kira-step-bot:agent_${"e".repeat(32)}`,
+		])
+		assert.deepStrictEqual(stepBotsOf(two), [`agent_${"e".repeat(32)}`])
+		// naming the automation's own bot is no different from naming none
+		assert.deepStrictEqual(
+			stepBotsOf({
+				...two,
+				steps: { ...two.steps, second: { kind: "agent", prompt: "x", bot: BOT, next: null } },
+			}),
+			[],
+		)
+	})
+
+	it("is a problem at save when the bot is not here, or is another person's", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.bots.connect(BOT, "Claude", person(ADA, 2))
+		made.automations.create({ id: "a1", title: "Two" }, person(ADA, 3), "a1")
+		const problems = made.automations.saveDraft("a1", 0, two, person(ADA, 4), "d1").problems
+		assert.deepStrictEqual(
+			problems.map((each) => each.step),
+			["second"],
+		)
+		assert.match(problems[0]?.why ?? "", /^Done by: /u)
 	})
 })

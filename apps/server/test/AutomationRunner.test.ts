@@ -17,6 +17,7 @@ import {
 } from "../src/AutomationRunner.ts"
 import { runInput } from "@kira/board/AutomationFill"
 import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
+import type { Graph } from "@kira/board/AutomationGraph"
 import * as Schema from "effect/Schema"
 import { CheckfuError, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
 import type { CheckfuRun } from "../src/Checkfu.ts"
@@ -93,15 +94,18 @@ const setUp = () => {
 			: gone.has(checkfuRun)
 				? Effect.fail(new CheckfuError({ status: 404, message: "no such run" }))
 				: Effect.void
+	const sent = new Map<string, Graph>()
 	const checkfu = {
 		twin: (options: {
 			readonly kiraId: string
 			readonly checkfuId: string | null
+			readonly graph: Graph
 			readonly as: { readonly agent: string; readonly vault: string } | null
 		}) =>
 			options.as !== null && forgotten.has(options.as.agent)
 				? Effect.fail(notFound("Agent", options.as.agent))
 				: Effect.sync(() => {
+						sent.set(options.kiraId, options.graph)
 						asked.push(
 							`twin ${options.kiraId} ${options.checkfuId ?? "new"}${options.as === null ? "" : ` as ${options.as.agent} ${options.as.vault}`}`,
 						)
@@ -138,6 +142,7 @@ const setUp = () => {
 			Effect.sync(() => {
 				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}`)
 			}),
+		agentVersion: (_agent: string) => Effect.succeed(3),
 		automationRun: (checkfuRun: string) =>
 			Effect.andThen(
 				unless(checkfuRun),
@@ -183,6 +188,7 @@ const setUp = () => {
 		board,
 		runner,
 		asked,
+		sent,
 		runs,
 		spends: (session: string, cents: number | null) => void spent.set(session, cents),
 		refuse: () => void (refuseStart = true),
@@ -273,6 +279,56 @@ describe("running automations on Checkfu", () => {
 				// a bot that connects from outside has no agent on the host: its steps run as Kira's own
 				assert.include(asked, "twin a1 new")
 			}),
+	)
+
+	// A step may be done by another of the person's bots: its node names that bot's own agent, at the
+	// version the host has, and its vault alone; a bot not on the host yet holds the send back.
+	it.effect("sends a step done by another bot as that bot's own agent and vault", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked, sent } = setUp()
+			const MAX = `agent_${"d".repeat(32)}`
+			const EVE = `agent_${"e".repeat(32)}`
+			for (const [bot, name] of [
+				[MAX, "Max"],
+				[EVE, "Eve"],
+			] as const) {
+				board.hosted.make(
+					{ id: bot, name, emoji: "🦊", instructions: "" },
+					person(ADA, 20),
+					"https://door",
+				)
+			}
+			board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 21)
+			board.automations.create({ id: "a3", title: "Two bots" }, person(ADA, 22), "a3")
+			const two: Definition = {
+				...morning,
+				bot: MAX,
+				start: "first",
+				steps: {
+					first: { kind: "agent", prompt: "Triage.", next: "second" },
+					second: { kind: "agent", prompt: "Code it.", bot: EVE, next: null },
+				},
+			}
+			const saved = board.automations.saveDraft("a3", 0, two, person(ADA, 23), "d3")
+			assert.deepStrictEqual(saved.problems, [])
+			board.automations.turnOn("a3", 1, saved.digest, {}, person(ADA, 24), "on3")
+			// Eve is not on the agent service yet: nothing is sent, it waits, and it stays on
+			yield* runner.pass
+			assert.notInclude(asked.join("\n"), "twin a3")
+			assert.isTrue(board.automations.list().some((each) => each.id === "a3" && each.on))
+			// she is: the first step runs as Max (the twin's own agent), the second as Eve alone
+			board.hosted.made(EVE, { agent: "agent_host_eve", vault: "vlt_eve", keyDigest: "d2" }, 30)
+			yield* runner.pass
+			assert.include(asked, "twin a3 new as agent_host_max vlt_max")
+			const nodes = sent.get("a3")?.nodes
+			assert.isUndefined(nodes?.["first"]?.["agent"])
+			assert.deepStrictEqual(nodes?.["second"]?.["agent"], {
+				type: "agent",
+				id: "agent_host_eve",
+				version: 3,
+			})
+			assert.deepStrictEqual(nodes?.["second"]?.["vault_ids"], ["vlt_eve"])
+		}),
 	)
 
 	// A twin sent before its bot had an agent on the host, or before steps ran as their bot, ran as

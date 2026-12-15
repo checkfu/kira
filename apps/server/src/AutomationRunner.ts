@@ -1,4 +1,5 @@
 import { FILTERED_NODE, hiddenOutput } from "@kira/board/AutomationGraph"
+import { withStepBots } from "./StepBots.ts"
 import { runInput } from "@kira/board/AutomationFill"
 import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
 import { ranStep } from "@kira/board/AutomationTrace"
@@ -82,6 +83,7 @@ type Calls = Pick<
 	| "rerun"
 	| "signal"
 	| "automationRun"
+	| "agentVersion"
 	| "cancelRun"
 	| "resolveApproval"
 	| "sessionSpend"
@@ -183,6 +185,20 @@ export const makeAutomationRunner = (
 					boundary: yield* newBoundary,
 				})
 			}
+			// a step done by another of the person's bots runs as that bot's own agent and vault
+			const stepped = yield* Effect.result(withStepBots(board, checkfu, graph))
+			if (stepped._tag === "Failure") {
+				yield* Effect.logWarning(
+					`automations: ${each.id} could not be sent: ${stepped.failure.message}`,
+				)
+				continue
+			}
+			if ("why" in stepped.success) {
+				// a bot still being made on the host: it is sent when it is there, and not turned off
+				yield* Effect.logWarning(`automations: ${each.id} waits: ${stepped.success.why}`)
+				continue
+			}
+			graph = stepped.success.graph
 			const sent = yield* Effect.result(
 				checkfu.twin({
 					kiraId: each.id,
@@ -230,13 +246,24 @@ export const makeAutomationRunner = (
 				continue
 			}
 			const as = board.hosted.onHost(each.bot)
+			const stepped = yield* Effect.result(withStepBots(board, checkfu, each.translated.graph))
+			if (stepped._tag === "Failure") {
+				yield* Effect.logWarning(
+					`automations: ${each.id}'s dry twin could not be sent: ${stepped.failure.message}`,
+				)
+				continue
+			}
+			if ("why" in stepped.success) {
+				yield* Effect.logWarning(`automations: ${each.id}'s dry twin waits: ${stepped.success.why}`)
+				continue
+			}
 			const sent = yield* Effect.result(
 				checkfu.twin({
 					kiraId: `${each.id}-dry`,
 					title: `${each.title} (dry)`,
 					digest: each.digest,
 					checkfuId: each.checkfuId,
-					graph: each.translated.graph,
+					graph: stepped.success.graph,
 					as,
 				}),
 			)

@@ -10,6 +10,7 @@ import {
 	EVENT_FIELDS,
 	EventValue,
 	LOOP_MOST,
+	Retries,
 } from "@kira/board/Automations"
 import { Effect, Option, Schema } from "effect"
 import {
@@ -147,6 +148,10 @@ export const FormStep = Schema.Struct({
 	max: Schema.optional(Schema.String),
 	/** sub: the automation it runs, by id */
 	automation: Schema.optional(Schema.String),
+	/** agent: the bot that does it, when not the automation's own; empty or none is its own */
+	bot: Schema.optional(Schema.String),
+	/** web or act: how it is tried again; kept as it was read */
+	retries: Schema.optional(Retries),
 })
 export type FormStep = typeof FormStep.Type
 
@@ -285,7 +290,11 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 	const blank = (kind: FormKind) => blankStep(id, kind)
 	switch (payload.kind) {
 		case "agent":
-			return Option.some({ ...blank("agent"), prompt: payload.prompt })
+			return Option.some({
+				...blank("agent"),
+				prompt: payload.prompt,
+				...(payload.bot === undefined ? {} : { bot: payload.bot }),
+			})
 		case "tool":
 			return Option.some({
 				...blank("tool"),
@@ -300,6 +309,7 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 				url: payload.url,
 				headers: headerRows(payload.headers),
 				body: payload.body ?? "",
+				...(payload.retries === undefined ? {} : { retries: payload.retries }),
 			})
 		case "code":
 			return Option.some({ ...blank("code"), script: payload.script, tools: payload.tools })
@@ -308,6 +318,7 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 				...blank("act"),
 				command: payload.command,
 				input: JSON.stringify(payload.input, null, 2),
+				...(payload.retries === undefined ? {} : { retries: payload.retries }),
 			})
 		case "wait":
 			return Option.some({ ...blank("wait"), seconds: String(payload.seconds) })
@@ -566,7 +577,12 @@ const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 	switch (step.kind) {
 		case "agent":
-			return { kind: "agent", prompt: step.prompt, next }
+			return {
+				kind: "agent",
+				prompt: step.prompt,
+				...(step.bot === undefined || step.bot === "" ? {} : { bot: step.bot }),
+				next,
+			}
 		case "tool": {
 			const read = readJson(step.input === "" ? "{}" : step.input)
 			if (Option.isNone(read)) {
@@ -592,6 +608,7 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 				url: step.url.trim(),
 				...withHeaders(step.headers),
 				...(step.body === "" ? {} : { body: step.body }),
+				...(step.retries === undefined ? {} : { retries: step.retries }),
 				next,
 			}
 		}
@@ -616,7 +633,13 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 			}
 			const problem = actProblem(command, read.value)
 			return problem === null
-				? { kind: "act", command, input: read.value, next }
+				? {
+						kind: "act",
+						command,
+						input: read.value,
+						...(step.retries === undefined ? {} : { retries: step.retries }),
+						next,
+					}
 				: { step: step.id, why: problem }
 		}
 		case "if":
@@ -875,6 +898,7 @@ const STEP_FIELDS = [
 	"items",
 	"max",
 	"automation",
+	"bot",
 ] as const
 const TRIGGER_FIELDS = [
 	"kind",

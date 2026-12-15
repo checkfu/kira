@@ -13,6 +13,7 @@ import {
 	bodyOf,
 	templatedIn,
 } from "./AutomationActWire.ts"
+import { stepBotAt } from "./AutomationStepBots.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
 import {
@@ -330,6 +331,13 @@ const nodeOf = (
 			return {
 				node: {
 					type: "agent",
+					// another bot's own session, not the automation's: placeholders until it is sent
+					...(step.bot === undefined || step.bot === definition.bot
+						? {}
+						: {
+								agent: { type: "agent", id: stepBotAt(step.bot), version: 1 },
+								vault_ids: [stepBotAt(step.bot)],
+							}),
 					prompt: step.prompt,
 					then: { done: step.next, needs_action: null, error: null },
 				},
