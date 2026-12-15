@@ -25,6 +25,7 @@ import { AutomationsData } from "./kira/Automations.ts"
 import { TriageData } from "./kira/Triage.ts"
 import { RepeatsData } from "./kira/Repeats.ts"
 import { AutomationSecretsData } from "./kira/AutomationSecrets.ts"
+import { ChatMadeData } from "./kira/ChatMade.ts"
 import { HostedBotsData } from "./kira/HostedBots.ts"
 import { LabelsData } from "./kira/Labels.ts"
 import { MilestonesData } from "./kira/Milestones.ts"
@@ -424,6 +425,7 @@ const everything = together(
 	TriageData,
 	RepeatsData,
 	HostedBotsData,
+	ChatMadeData,
 	ConnectionsData,
 	LabelsData,
 	MilestonesData,

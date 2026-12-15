@@ -16,6 +16,7 @@ import { actorOf, cannotRun, makeBots } from "./Bots.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
+import { makeChatMade } from "./ChatMade.ts"
 import { makeBotTasks } from "./BotTasks.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
@@ -1158,6 +1159,16 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		/** The record a command with this key touched, if one ran. */
 		ran: records.ran,
 		lastLine: records.lastLine,
+		/** What a bot made or changed from one of the caller's chats, by its acts' receipts (ChatMade.ts). */
+		chatMade: makeChatMade(sql, {
+			hosted,
+			tasks,
+			watches,
+			issue: issues.get,
+			project: projects.get,
+			doc: docs.get,
+			code: code.get,
+		}),
 		/** A bot's own name for itself ("Claude"), for "Ada via Claude". */
 		botName: (id: string): string | undefined => bots.get(id)?.client,
 
