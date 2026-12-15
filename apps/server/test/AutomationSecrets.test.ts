@@ -8,7 +8,6 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
@@ -18,6 +17,7 @@ import * as Schema from "effect/Schema"
 import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeAutomationSecretRoutes, SECRETS_PATH } from "../src/AutomationSecretRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 
 // A secret an automation signs in with: its value goes to the agent service and to nowhere else.
@@ -82,30 +82,26 @@ const setUp = () =>
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = makeAutomationSecretRoutes(board, checkfu)
+		const routes = builtOf(makeAutomationSecretRoutes(board, checkfu))
 		const ask = (who: string, path: string, body: unknown) =>
-			Option.match(routes(path, "POST"), {
-				onNone: () => Effect.succeed({ status: 0, said: "" }),
-				onSome: (answer) =>
-					Effect.flatMap(
-						Effect.provideService(
-							answer,
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${path}`, {
-									method: "POST",
-									headers: { [ACTOR_HEADER]: who },
-									body: JSON.stringify(body),
-								}),
-							),
-						),
-						(response) =>
-							Effect.promise(async () => ({
-								status: response.status,
-								said: await HttpServerResponse.toWeb(response).text(),
-							})),
-					),
-			})
+			Effect.flatMap(
+				answeredBy(
+					routes,
+					new Request(`http://kira${path}`, {
+						method: "POST",
+						headers: { [ACTOR_HEADER]: who },
+						body: JSON.stringify(body),
+					}),
+				),
+				Option.match({
+					onNone: () => Effect.succeed({ status: 0, said: "" }),
+					onSome: (response) =>
+						Effect.promise(async () => ({
+							status: response.status,
+							said: await HttpServerResponse.toWeb(response).text(),
+						})),
+				}),
+			)
 		const save = (definition: Definition, at: number) =>
 			board.automations.saveDraft(
 				"a1",

@@ -7,12 +7,14 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Option from "effect/Option"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
  * Where a person gives a secret's value, the one time Kira sees it:
@@ -61,6 +63,25 @@ const bodyOf = <S extends Schema.Top & { readonly DecodingServices: never }>(sch
 			() => new Answered({ status: 400, message: UNREAD }),
 		)
 	})
+/** What the parts of a route's path must look like: one that does not is not this file's. */
+const OfAsk = Schema.Struct({ id: AskId })
+const OfName = Schema.Struct({ name: SecretName })
+
+/** What a route answers with: a refusal in its words, any other fault plainly. */
+const answering = (answer: Answer) =>
+	answer.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault("automations: keeping a secret failed", "Kira couldn't keep that secret."),
+	)
+const ofAsk = (answer: (id: string) => Answer) =>
+	partsOf(OfAsk).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
+const ofName = (answer: (name: string) => Answer) =>
+	partsOf(OfName).pipe(Effect.flatMap(({ name }) => answering(answer(name))))
+
 const shown = (secret: unknown) =>
 	HttpServerResponse.jsonUnsafe(secret, { headers: { "cache-control": "no-store" } })
 
@@ -131,31 +152,12 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 			return shown(kept)
 		})
 
-	const route = (path: string, method: string): Answer | undefined => {
-		if (method !== "POST") {
-			return undefined
-		}
-		if (path === SECRETS_PATH) {
-			return add
-		}
-		const rest = path.startsWith(`${SECRETS_PATH}/`) ? path.slice(SECRETS_PATH.length + 1) : ""
-		if (rest.startsWith("asked/")) {
-			const id = rest.slice("asked/".length)
-			return Schema.is(AskId)(id) ? give(id) : undefined
-		}
-		return Schema.is(SecretName)(rest) ? replace(rest) : undefined
-	}
+	const routes = Layer.mergeAll(
+		HttpRouter.add("POST", SECRETS_PATH, answering(add)),
+		HttpRouter.add("POST", `${SECRETS_PATH}/asked/:id`, ofAsk(give)),
+		HttpRouter.add("POST", `${SECRETS_PATH}/:name`, ofName(replace)),
+	)
 
-	/** Answers a secret's route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTag("Answered", (refused) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-					),
-				),
-				answeringFault("automations: keeping a secret failed", "Kira couldn't keep that secret."),
-			),
-		)
+	/** Answers a secret's call, or None when it is not one. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
