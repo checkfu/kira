@@ -20,6 +20,8 @@ export interface LostEvent {
 	/** a message's words, or what a tool was called with, in a line */
 	readonly text: string
 	readonly tool: string | null
+	/** on a call that failed: what it answered, such as which steps a script had made before it stopped */
+	readonly failed?: string | undefined
 	/** a message Kira wrote by itself: what it is */
 	readonly kira?: KiraNote | null
 	/** on the end of a turn: why it ended */
@@ -77,8 +79,22 @@ export const lostSpan = (events: ReadonlyArray<LostEvent>): LostSpan | null => {
 const cut = (text: string, most: number): string =>
 	text.length <= most ? text : `${text.slice(0, Math.max(0, most - 1))}…`
 
+const inLine = (text: string): string => text.replaceAll(/\s+/gu, " ").trim()
+
+/** What a script answers when it stops names each call it made: the same call many times over is counted. */
+const counted = (text: string): string =>
+	text.replaceAll(
+		/([\w.-]+ \(\w+\))(?:, \1)+/gu,
+		(run, call: string) => `${call} x ${run.split(", ").length}`,
+	)
+
 /** The most characters of one call's line. */
 const CALL_MOST = 200
+/**
+ * The same for the last call, and for what a failed one answered. SEEN on a real deployment: a bot
+ * put seventy commands in one script, told only its first 200 characters, and began again at the first.
+ */
+const LAST_MOST = 1500
 /** Less room than this holds no account worth sending. */
 const ROOM_LEAST = 400
 
@@ -115,7 +131,12 @@ export const accountOf = (
 	const calls = within.filter((event) => event.tool !== null)
 	const lines: Array<string> = []
 	for (const call of calls) {
-		const line = `- ${call.tool}: ${cut(call.text.replaceAll(/\s+/gu, " "), CALL_MOST)}`
+		const most = lines.length === 0 ? LAST_MOST : CALL_MOST
+		const failed =
+			call.failed === undefined
+				? ""
+				: `\n  It failed, answering: ${cut(counted(inLine(call.failed)), most)}`
+		const line = `- ${call.tool}: ${cut(inLine(call.text), most)}${failed}`
 		if (line.length + 1 > left) {
 			break
 		}
@@ -133,6 +154,6 @@ export const accountOf = (
 		LOST,
 		...parts,
 		...done,
-		"What you changed is as you left it. Look before you do a step again, and go on from there.",
+		"What you changed is as you left it. Look before you do a step again, and go on from the first one not done. A turn has room for 64 tool calls, and each call a script makes counts as one: don't start over a script that can't end within it.",
 	].join("\n\n")
 }
