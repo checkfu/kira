@@ -2569,7 +2569,12 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						...sx(styles.picture, layer.id === selected && styles.picked),
 					})
 					.onMount(Shade({ content: layer.content }))
-					.style({ "background-image": stillOf(layer.content) ?? "", ...styled(layer) })
+					.style(
+						Object.fromEntries([
+							["background-image", stillOf(layer.content) ?? ""],
+							...Object.entries(styled(layer)),
+						]),
+					)
 			case "vector":
 				// A drawing is shown as a picture of its markup, never as markup in the page: a
 				// picture runs no script and fetches nothing, whatever the drawing holds.

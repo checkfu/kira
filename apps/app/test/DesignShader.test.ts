@@ -12,6 +12,7 @@ import { carried, solidOf } from "../src/design/InspectorShader.ts"
 import { densityOf, partsOf, sourceOf } from "../src/design/Shades.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -31,7 +32,9 @@ const File = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => DesignPage(h, { key: "page", props: { id: "f" } }),
+					view: () =>
+						// the app's toaster, as a design's page is drawn in the app
+						Toaster(h, { children: [DesignPage(h, { key: "page", props: { id: "f" } })] }),
 				}),
 		}),
 })

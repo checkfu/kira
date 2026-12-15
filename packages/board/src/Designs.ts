@@ -2,12 +2,12 @@ import { Effect, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import {
 	apply,
+	KINDS,
 	layersIn,
 	pagesOf as pagesIn,
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
-import { KINDS } from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
 import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
