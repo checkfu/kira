@@ -57,6 +57,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
+import { Look } from "./Look.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
@@ -593,6 +594,7 @@ const BotHomeShown = Html.component({
 								.attrs(sx(part.hint))
 								.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
 						),
+					!teammate && Look(h, { key: `look:${bot.id}`, props: { bot } }),
 					!teammate &&
 						Button(h, { size: "sm", emphasis: "outline" })
 							.on("click", BotMessage.ClickedRemove())
