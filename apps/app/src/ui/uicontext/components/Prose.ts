@@ -1,4 +1,3 @@
-import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Markdown, MarkdownParser } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -7,13 +6,12 @@ import { type Style, sx } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 
 // Prose: Markdown from people and agents, rendered as elements (never as HTML). Text the parser
-// doesn't accept (raw HTML, unknown syntax) shows as plain text, so nothing an agent writes can
-// inject markup.
+// doesn't accept (raw HTML, unknown syntax) stays in its place as the words it is, so nothing an
+// agent writes can inject markup, and none of it goes missing.
 
 const styles = stylex.create({
 	// isolated: what a link in it lifts over its neighbours for a finger stays inside the text
 	prose: { isolation: "isolate", color: color.fg, fontSize: font.base, lineHeight: 1.6, overflowWrap: "anywhere" },
-	plain: { whiteSpace: "pre-wrap" },
 	// the rhythm between blocks is a gap, not margins, so a page's own margin reset can't erase it
 	flow: { display: "flex", flexDirection: "column", gap: "0.7em" },
 	// a comfortable line: about 65 characters, however wide the column
@@ -106,8 +104,6 @@ export interface ProseOptions<M, R = never> {
 	 * styles.
 	 */
 	readonly views?: Partial<Markdown.Views<M, R>>
-	/** what text the parser doesn't accept shows as, in place of the text itself */
-	readonly plain?: (text: string) => View.Content<M, R> | string
 	/** styles laid over Prose's own, such as a larger reading size in a conversation */
 	readonly style?: Style
 }
@@ -167,44 +163,36 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 
 // A long conversation renders every message on each streamed token, so parsed documents are kept by
 // their text: an unchanged message costs a lookup, not a parse. The oldest go first past the limit.
-const parsed = new Map<string, ReturnType<typeof MarkdownParser.parseMarkdown> | null>()
+const parsed = new Map<string, Markdown.Document>()
 const PARSED_LIMIT = 400
 
-const attempt = (text: string) => {
+/**
+ * Code as it was typed, a fence not closed yet too, or a link or image to a scheme Markdown refuses
+ * (`javascript:`, `data:`), with its words. Code comes first, so such a link in it is left alone.
+ */
+const CODE_OR_REFUSED_LINK = /(^ {0,3}(```+|~~~+)[\s\S]*?(?:^ {0,3}\2|$(?![\s\S]))|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\3(?!`))|!?\[([^\]]*)\]\(\s*<?(?!(?:https?|mailto|tel):)[a-z][a-z0-9+.-]*:(?:[^()\s>]|\([^()\s]*\))*>?(?:\s+"[^"]*")?\s*\)/gimu
+
+/**
+ * The text as a document, with every word kept. What the parser can't read (raw HTML, a reference
+ * link, words shaped like its own `:Name[...]` and `:::name` directives, of which Prose has none)
+ * stays as the words it is, and the rest still reads as Markdown. A link to a refused scheme is
+ * its words alone.
+ */
+const parse = (text: string): Markdown.Document => {
 	const known = parsed.get(text)
 	if (known !== undefined) return known
-	let document: ReturnType<typeof MarkdownParser.parseMarkdown> | null
-	try {
-		document = MarkdownParser.parseMarkdown(text)
-	} catch {
-		document = null
-	}
+	const safe = text.replaceAll(CODE_OR_REFUSED_LINK, (_, code?: string, _fence?: string, _tick?: string, words?: string) => code ?? words ?? "")
+	const { document } = MarkdownParser.parseMarkdownLenient(safe, { islands: {}, inlineIslands: {} })
 	if (parsed.size >= PARSED_LIMIT) parsed.delete(parsed.keys().next().value!)
 	parsed.set(text, document)
 	return document
 }
 
-/** A link or image to a scheme Markdown refuses (`javascript:`, `data:`), with its words. */
-const REFUSED_LINK = /!?\[([^\]]*)\]\(\s*<?(?!(?:https?|mailto|tel):)[a-z][a-z0-9+.-]*:(?:[^()\s>]|\([^()\s]*\))*>?(?:\s+"[^"]*")?\s*\)/giu
-
-/**
- * One link to a refused scheme would turn the whole text plain; keep just its words instead, so the
- * rest still reads as Markdown.
- */
-const parse = (text: string) => attempt(text) ?? attempt(text.replaceAll(REFUSED_LINK, "$1"))
-
 /**
  * Views that need services, such as a live chip in a word, pass them through: `R` is what they
  * need.
  */
-export const Prose = <M, R = never>(h: Html.H<M>, text: string, options: ProseOptions<M, R> = {}) => {
-	const document = parse(text)
-	if (document === null) {
-		return h.div
-			.attrs(sx(styles.prose, styles.plain, options.style))
-			.children(options.plain === undefined ? text : options.plain(text))
-	}
-	return h.div
+export const Prose = <M, R = never>(h: Html.H<M>, text: string, options: ProseOptions<M, R> = {}) =>
+	h.div
 		.attrs(sx(styles.prose, styles.flow, options.style))
-		.children(...Markdown.viewBlocks<M, R>(h, document, { views: { ...proseViews<M, R>(), ...options.views } }))
-}
+		.children(...Markdown.viewBlocks<M, R>(h, parse(text), { views: { ...proseViews<M, R>(), ...options.views } }))

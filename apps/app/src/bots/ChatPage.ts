@@ -1041,7 +1041,7 @@ const besideButton = (
  */
 const written = <M>(h: Html.H<M>, body: string, prefix: string) => {
 	const linked = (text: string) => h.span.children(...withLinks(h, text, prefix))
-	return Prose(h, body, { views: { Text: (_h, node) => linked(node.value) }, plain: linked })
+	return Prose(h, body, { views: { Text: (_h, node) => linked(node.value) } })
 }
 
 /** The cards of what a group of calls made, or nothing where they made nothing. */

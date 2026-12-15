@@ -28,8 +28,6 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 /** A set-aside mention: its place among the message's mentions, between two private-use letters. */
 const MARK = /\uE000(\d+)\uE001/u
 const MARKS = /\uE000(\d+)\uE001/gu
-/** A picture written in Markdown, up to its address: `![words](`. */
-const PICTURE = /!\[([^\]\n]*)\]\(/gu
 
 const styles = stylex.create({
 	// a message reads at the conversation's size and rhythm, not prose's
@@ -145,8 +143,5 @@ export const Said = <M>(
 				return to === undefined ? h.span.children(shown) : messageLink(h, to, shown)
 			},
 		},
-		// text Markdown can't read (raw HTML) is words; a picture in it is a link too, without its "!"
-		plain: (plain) =>
-			h.span.attrs(sx(styles.line)).children(...words(plain.replaceAll(PICTURE, "[$1]("))),
 	})
 }
