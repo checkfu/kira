@@ -135,6 +135,9 @@ describe("a screen whose Model holds a call on its way", () => {
 			points: [],
 			prefix: "s1",
 			naming: Naming.Shown(),
+			// nobody is followed, and nothing of one's own is yet told the others
+			following: null,
+			mine: { view: null, at: null, laser: false },
 		})
 	})
 
