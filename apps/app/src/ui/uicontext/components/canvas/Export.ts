@@ -5,6 +5,7 @@ import { outlinesData, outlinesOf } from "./Path.ts"
 import { boundsOf, connectorEnds, connectorVia, indexScene, isConnector, isHidden, type Paint, type SceneIndex, type Shape } from "./Scene.ts"
 import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
+import { textLines } from "./TextBox.ts"
 import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
 
 // A scene as an SVG file: the shapes the canvas draws, written out as text, so an export looks like
@@ -192,7 +193,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			const align = s.font?.align ?? "left"
 			const x = align === "center" ? s.w / 2 : align === "right" ? s.w : 0
 			const held = heldBy(index, s)
-			const lines = held === undefined ? wrapLines(s.text ?? "", s.w, faceOf(s, size)) : labelLines(held, s)
+			const lines = held === undefined ? textLines(s) : labelLines(held, s)
 			return `<g ${at}${opacity}>${textBlock(lines, x, (lh - size) / 2, size, lh, align === "center" ? "middle" : align === "right" ? "end" : "start", fill ?? defaultInk, familyOf(s, o.sketch), s.font?.weight ?? 400, s.font?.letterSpacing ?? 0, s.font)}</g>${kids}`
 		}
 		case "sticky": {

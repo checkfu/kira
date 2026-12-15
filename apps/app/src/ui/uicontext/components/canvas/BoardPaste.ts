@@ -79,6 +79,7 @@ export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape
 				const inShape = container !== undefined && kinds.get(str(e["containerId"])) !== "arrow"
 				return [{
 					...base, kind: "text", name: inShape ? "Label" : "Text", text: body, fills: [paint(ink, "f")],
+					...(container === undefined && { textBox: e["autoResize"] === false ? "wrap" as const : "hug" as const }),
 					font: {
 						family: family === 3 ? sketchFonts.mono : family === 2 || family === 6 ? sketchFonts.sans : sketchFonts.hand,
 						size: r2(num(e["fontSize"], 20)), weight: 400, lineHeight: r2(num(e["lineHeight"], 1.25)), letterSpacing: 0,
