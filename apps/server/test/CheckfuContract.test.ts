@@ -428,6 +428,7 @@ const calls = (host: Checkfu) =>
 		environments: [host.environments],
 		vaults: [host.vaults],
 		latest: [host.latest(SESSION)],
+		words: [host.words(SESSION)],
 		answerPlans: [host.answerPlans(SESSION)],
 		unanswered: [host.unanswered(SESSION, "ask")],
 		cloudEnvironment: [

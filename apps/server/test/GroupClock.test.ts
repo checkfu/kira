@@ -48,6 +48,7 @@ const setUp = () => {
 			Effect.provide([
 				Layer.succeed(Board, board),
 				Layer.mock(Host)({
+					words: () => Effect.succeed([]),
 					message: (run: string, text: string, _pictures?: unknown, once?: string) =>
 						Effect.suspend(() => {
 							sent.push({ run, text, ...(once === undefined ? {} : { once }) })

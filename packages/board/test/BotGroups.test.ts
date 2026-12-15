@@ -402,10 +402,10 @@ describe("a bot passing the turn", () => {
 })
 
 describe("the words a bot is sent", () => {
-	it("tell it where it is, that the others do not see it, and that a pass waits for a yes", () => {
+	it("tell it where it is, that it is told what was said there, and that a pass waits for a yes", () => {
 		const words = framing({ id: GROUP, title: "Planning" }, "Max", ["Max", "Sam"])
 		assert.include(words, 'the group conversation "Planning" with Max, Sam')
-		assert.include(words, "The others do not see what is said to you")
+		assert.include(words, "Kira first tells you what was said in the group since you last spoke")
 		assert.include(words, "nothing is sent until your person says yes")
 		assert.include(words, `group "${GROUP}"`)
 	})
