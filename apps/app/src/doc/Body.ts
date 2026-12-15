@@ -1184,15 +1184,16 @@ export const DocBody = Html.component({
 			// a doc of one's own to come back to: listed in the Home sidebar's Favorites
 			!props.archived &&
 				StarButton(h, { key: `star:${props.id}`, props: { type: "doc", id: props.id } }),
-			// its whole address; the button itself says it's copied. In words, as the design and
-			// whiteboard pages say theirs: only the star and More are icons. Ghost, the one button
-			// Comments beside it is
+			// its whole address; the button itself says it's copied. The round link icon of every
+			// record's bar (an issue's, a project's, a table's), named for the doc
 			CopyButton(h, {
 				key: `copy:${props.id}`,
 				props: {
 					value: `${props.site}${docHref(props.id)}`,
-					label: "Copy link",
-					accessibleName: "Copy doc link",
+					label: "Copy doc link",
+					iconOnly: true,
+					glyph: "link",
+					round: true,
 					emphasis: "ghost",
 				},
 			}),
