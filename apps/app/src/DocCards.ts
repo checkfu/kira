@@ -1,3 +1,4 @@
+import { storedFileOf } from "./DescriptionBlocks.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Status } from "./Issue.ts"
 import { asWritten, CARD } from "./ui/uicontext/components/Blocks.ts"
@@ -70,6 +71,10 @@ const linked = (block: Block, origin: string) => {
 	const doc = docIdOf(only.href, origin)
 	if (doc !== undefined) {
 		return { kind: "doc" as const, doc, href: only.href, label: only.label }
+	}
+	const file = storedFileOf(only.href)
+	if (file !== undefined) {
+		return { kind: "file" as const, file, href: only.href, label: only.label }
 	}
 	const row = rowIdOf(only.href, origin)
 	return row === undefined
@@ -190,6 +195,14 @@ export const cardActionOf = (action: string): "offer" | Status | undefined =>
 		? "offer"
 		: STATUSES.find((each) => each !== "duplicate" && action === `${TO}${each}`)
 
+/** A file stored with the doc as its card shows it. */
+export interface CardFile {
+	/** the line's own words stand for it until the doc's files are read again */
+	readonly name?: string
+	/** "2.4 MB" */
+	readonly size?: string
+}
+
 /** Another doc as its card shows it. */
 export interface CardDoc {
 	readonly title: string
@@ -199,7 +212,7 @@ export interface CardDoc {
 
 /**
  * The blocks to draw: each line that is only an issue's or a doc's link becomes that record's
- * card. `issues` and `docs` are undefined until their reads answer, and those lines stay links
+ * card, and one that is only a file of this doc's, the file's. `issues` and `docs` are undefined until their reads answer, and those lines stay links
  * till then; an issue the read did not find is drawn as purged, a doc as archived or gone. The
  * card keeps the line's own words, to write them back unchanged.
  */
@@ -210,6 +223,7 @@ export const withCards = (
 		readonly issues: ReadonlyMap<number, CardIssue> | undefined
 		readonly docs: ReadonlyMap<string, CardDoc> | undefined
 		readonly rows?: ReadonlyMap<string, CardRow> | undefined
+		readonly files?: ReadonlyMap<string, CardFile> | undefined
 	},
 	keyOf: (number: number) => string,
 	/** the card whose statuses are offered: its block */
@@ -255,6 +269,13 @@ export const withCards = (
 						? undefined
 						: cardActions(issue.change.status, open === block.id),
 			})
+		}
+		if (found.kind === "file") {
+			// a file this doc does not hold stays the link it is
+			const file = known.files?.get(found.file)
+			return file === undefined
+				? block
+				: card({ kind: "File", title: file.name ?? found.label, detail: file.size })
 		}
 		if (found.kind === "row") {
 			if (known.rows === undefined) {
