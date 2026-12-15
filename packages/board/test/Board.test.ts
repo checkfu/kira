@@ -2448,3 +2448,25 @@ describe("stars as an answer carries them", () => {
 		)
 	})
 })
+
+// KIR-279: a new workspace starts with #general, made where it is claimed, in the first person's
+// name and in the same change; a person joining later does not make another.
+describe("claiming a workspace", () => {
+	it("makes #general once, as the first person's, and a second person joining makes no other", () => {
+		const made = makeBoard(memory())
+		const first = person("ada@example.com", 1)
+		made.claim("KIR", "ada@example.com", "Ada", first)
+		const named = () =>
+			made.channels.list("ada@example.com").filter((each) => each.title === "general")
+		assert.lengthOf(named(), 1)
+		assert.strictEqual(named()[0]?.createdBy, "ada@example.com")
+		made.people.invite("ben@example.com", person("ada@example.com", 2))
+		made.people.join("ben@example.com", "Ben", person("ben@example.com", 3))
+		assert.lengthOf(named(), 1)
+		// a refused claim leaves nothing behind
+		const other = makeBoard(memory())
+		other.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+		assert.throws(() => other.claim("KIR", "cat@example.com", "Cat", person("cat@example.com", 2)))
+		assert.lengthOf(other.channels.list("ada@example.com"), 0)
+	})
+})

@@ -235,6 +235,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const code = makeCodeSessions(sql, records, machines, said)
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
+	/** The first channel of a workspace, made as it is claimed. */
+	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
 	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
@@ -835,7 +837,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					throw refusal("BadInput", "Only the person claiming the workspace picks its prefix.")
 				}
 				setPrefix(prefix)
-				return people.join(email, name, actor)
+				const first = people.join(email, name, actor)
+				// a new workspace starts with #general, made in the first person's name, once, in this
+				// same change; workspaces that already exist are not touched
+				channels.create({ id: GENERAL, title: "general" }, actor, `claim${postedWith}general`)
+				return first
 			}),
 
 		settings: {
