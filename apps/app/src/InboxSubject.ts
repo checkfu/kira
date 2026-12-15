@@ -231,7 +231,7 @@ export const InboxSubject = Html.component({
 					: notice.subjectType === "issue"
 						? IssuePage(h, {
 								key: `inbox-issue:${notice.subject}`,
-								props: { number: notice.number },
+								props: { number: notice.number, beside: true },
 							})
 						: notice.subjectType === "error"
 							? ErrorPage(h, {

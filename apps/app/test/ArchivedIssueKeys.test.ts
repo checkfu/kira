@@ -71,7 +71,7 @@ describe("an archived issue's keys and properties", () => {
 
 	it("binds only the keys that read or move, by the keys table", () => {
 		const kept = ISSUE_PAGE_KEYS.filter((row) => !row.edits).map((row) => row.key)
-		assert.deepStrictEqual(kept, ["Escape"])
+		assert.deepStrictEqual(kept, ["j", "k", "Escape"])
 	})
 
 	it("on an issue not archived, S still opens the status picker", async () => {

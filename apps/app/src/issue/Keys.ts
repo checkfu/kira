@@ -55,6 +55,8 @@ export const TRIAGE_MOVES = [
 export type IssueKeyAct =
 	| { readonly _tag: "Field"; readonly field: Field }
 	| { readonly _tag: "Triage"; readonly move: (typeof TRIAGE_MOVES)[number]["move"] }
+	/** to the next issue, or the one before, of the list it was opened from */
+	| { readonly _tag: "Step"; readonly by: 1 | -1 }
 	| { readonly _tag: "Escape" }
 
 /**
@@ -81,6 +83,19 @@ export const ISSUE_PAGE_KEYS: ReadonlyArray<{
 		act: { _tag: "Triage", move } as const,
 		edits: true,
 	})),
+	// only where it was opened from a list: anywhere else they are no keys of the page's
+	{
+		key: "j",
+		does: "Next issue in the list you opened it from",
+		act: { _tag: "Step", by: 1 },
+		edits: false,
+	},
+	{
+		key: "k",
+		does: "Previous issue in the list you opened it from",
+		act: { _tag: "Step", by: -1 },
+		edits: false,
+	},
 	{
 		key: "Escape",
 		does: "Back to where you opened it from",

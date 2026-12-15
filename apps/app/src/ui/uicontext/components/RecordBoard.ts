@@ -77,6 +77,8 @@ export const RecordBoardEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedMore: { column: Schema.String },
 	/** a field's picker, opened by its key on a card, picked a value: change the card's field to it */
 	RequestedEdit: { item: Schema.String, key: Schema.String, value: Value },
+	/** a card is being opened, by a press or a key: which, among the cards shown, column by column */
+	Opened: { item: Schema.String, among: Schema.Array(Schema.String) },
 })
 
 /**
@@ -100,6 +102,8 @@ const RecordBoardMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	Dropped: { item: Schema.String, zone: Schema.String },
 	ClickedMore: { column: Schema.String },
 	FocusedCard: { id: Schema.String },
+	/** a press on a card, which is a link: the link is followed by itself */
+	FollowedCard: { id: Schema.String },
 	/** a board key pressed on a card */
 	PressedKey: { id: Schema.String, key: Schema.String },
 	/** a move's key pressed outside the board, on a page whose main board it is (`pageKeys`) */
@@ -247,6 +251,8 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 		const model = $.model
 		const columns = props.columns
 		const closed = { picker: { _tag: "Closed" as const } }
+		const saysOpened = (item: string) =>
+			RecordBoardEvents.Opened({ item, among: columns.flatMap((column) => column.cards.map((card) => card.id)) })
 		const move = (from: string | null, direction: BoardDirection) => {
 			const next = boardStep(columns, from, direction)
 			return next === null ? $.model : $.evolve({ focus: onCard(next) }).run(focusCard(next))
@@ -287,6 +293,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 				columns.some((column) => column.value === zone && !column.cards.some((card) => card.id === item))
 					? $.emit(RecordBoardEvents.Moved({ item, to: zone }))
 					: $.model,
+			FollowedCard: ({ id }) => $.emit(saysOpened(id)),
 			ClickedMore: ({ column }) => $.emit(RecordBoardEvents.RequestedMore({ column })),
 			FocusedCard: ({ id }) =>
 				// the card on its way keeps the focus that waits for it; any other card focused takes it
@@ -301,7 +308,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 				}
 				if (key === BOARD_OPEN_KEY) {
 					const href = cardOf(columns, id)?.href
-					return href === undefined ? $.model : $.run(FollowLink.make({ href }).pipe(Command.asNoop))
+					return href === undefined ? $.model : $.emit(saysOpened(id)).run(FollowLink.make({ href }).pipe(Command.asNoop))
 				}
 				const shortcut = pickable(props.shortcuts, props.fields).find((each) => each.key.toLowerCase() === key.toLowerCase())
 				return shortcut === undefined
@@ -402,6 +409,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 												.ref(CardRef.at(card.id))
 												.attrs({ href: card.href, "data-board-card": "", ...dragSortAttrs.item(card.id), ...sx(styles.card) })
 												.on("focusin", RecordBoardMessage.FocusedCard({ id: card.id }))
+												.on("click", RecordBoardMessage.FollowedCard({ id: card.id }))
 												.on("keydown", cardKeys(card.id), { preventDefault: true })
 												.children(
 													h.div
