@@ -95,17 +95,20 @@ const picture = (at: { readonly x: number; readonly y: number } | null) => ({
 })
 
 /** The pictures the board holds. */
+/** A kept number, or NaN when what is kept is not one. */
+const numberOf = (value: unknown) => (typeof value === "number" ? value : Number.NaN)
+
 const picturesOn = (board: ReturnType<typeof seeded>["board"]) =>
 	board.whiteboards
 		.read("w")
 		.shapes.filter((shape) => shape.kind === "image")
 		.map((shape) => ({
-			id: shape.id,
-			x: shape.x,
-			y: shape.y,
-			w: shape.w,
-			h: shape.h,
-			src: "src" in shape ? shape["src"] : undefined,
+			id: String(shape.id),
+			x: numberOf(shape.x),
+			y: numberOf(shape.y),
+			w: numberOf(shape.w),
+			h: numberOf(shape.h),
+			src: "src" in shape && typeof shape["src"] === "string" ? shape["src"] : undefined,
 		}))
 
 /** Where a picture's middle is on the board. */
@@ -113,7 +116,8 @@ const middleOf = (
 	one:
 		| { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 		| undefined,
-) => (one === undefined ? null : [one.x + one.w / 2, one.y + one.h / 2])
+): readonly [number, number] | null =>
+	one === undefined ? null : [one.x + one.w / 2, one.y + one.h / 2]
 
 const undo = HtmlLocator.role("button", { name: "Undo" })
 const redo = HtmlLocator.role("button", { name: "Redo" })
