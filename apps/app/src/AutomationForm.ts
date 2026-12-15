@@ -35,7 +35,7 @@ import {
 	offsetOf,
 } from "./AutomationDateForm.ts"
 import { actProblem, actOf } from "@kira/board/AutomationActs"
-import { RuleTest } from "@kira/board/RuleTests"
+import { RuleTest, testWords } from "@kira/board/RuleTests"
 import { catalogAction } from "@kira/board/ActCatalog"
 import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
 import {
@@ -989,6 +989,12 @@ export const FormEdit = Schema.Union([
 		rejoins: Schema.Boolean,
 	}),
 	Schema.TaggedStruct("RemoveBranch", { owner: Schema.String, branch: Schema.Int }),
+	/** an if's rule as a comparison, its words then said from it; none turns it back to words */
+	Schema.TaggedStruct("SetBranchTest", {
+		owner: Schema.String,
+		branch: Schema.Int,
+		test: Schema.NullOr(RuleTest),
+	}),
 	Schema.TaggedStruct("Set", { field: Schema.Literals(PLAIN_FIELDS), value: Schema.String }),
 ])
 export type FormEdit = typeof FormEdit.Type
@@ -1373,6 +1379,10 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 				...branch,
 				label: edit.label,
 			}))
+		case "SetBranchTest":
+			return withBranchEdit(form, edit.owner, edit.branch, ({ test: _test, ...branch }) =>
+				edit.test === null ? branch : { ...branch, test: edit.test, label: testWords(edit.test) },
+			)
 		case "SetBranchRejoins":
 			return withBranchEdit(form, edit.owner, edit.branch, (branch) => ({
 				...branch,

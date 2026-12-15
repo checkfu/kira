@@ -863,6 +863,22 @@ describe("a new automation", () => {
 		})
 	})
 
+	it("an if's rule is a comparison of values, placed in its path", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* pickStep(page, "Flow", "If")
+			yield* page.click(HtmlLocator.role("button", { name: "Compare values instead" }))
+			yield* page.type(HtmlLocator.label("Value of comparison 1"), "{{nodes.ask_a_bot.output}}")
+			yield* page.expect(HtmlLocator.role("group", { name: "If, path 1's comparison" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Say it in words instead" }))
+			yield* page.expect(HtmlLocator.label("If, path 1: when")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("draws a step's paths side by side, and puts a step inside one", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
