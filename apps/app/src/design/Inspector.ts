@@ -3,8 +3,6 @@ import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Canvas"
 import { wordsOf } from "@kira/board/Instances"
 import type { Html } from "effect/ui/html"
-import * as stylex from "@stylexjs/stylex"
-import { text } from "../text.stylex.ts"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -21,8 +19,9 @@ import { ORIENTATIONS } from "./Orient.ts"
 import type { Orientation } from "./Orient.ts"
 import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS } from "./InspectorIcons.ts"
 import type { Alignment, Spread } from "./Align.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
+import { Fills } from "./InspectorFills.ts"
+import { IconButton, Section } from "./InspectorSection.ts"
+import { styles } from "./InspectorStyles.ts"
 import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
 import { labelOf, sizedAs, sizingOf, tokenIn } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
@@ -69,106 +68,6 @@ export const tracksWritten = (typed: string): string => {
 
 /** How a grid's columns or rows are typed, said where its field shows nothing typed. */
 const TRACKS_HINT = "3, or 200px 1fr"
-
-/** Below this the page is a phone's: the canvas alone, its sides put away. */
-const NARROW = "@media (max-width: 639px)"
-
-const styles = stylex.create({
-	/** a choice showing what the layer is drawn with, nothing being stored: greyed as a hint is */
-	drawn: { color: color.muted },
-	// a phone has no room for it beside the canvas: the canvas is what is shown there
-	root: {
-		width: 280,
-		flexShrink: 0,
-		display: { default: "flex", [NARROW]: "none" },
-		flexDirection: "column",
-		overflow: "auto",
-		// what it hides off to the side, such as a picker's file input, scrolls and clips with it
-		position: "relative",
-		borderInlineStartWidth: 1,
-		borderInlineStartStyle: "solid",
-		borderInlineStartColor: color.line,
-	},
-	group: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 8,
-		padding: 12,
-		borderBlockEndWidth: 1,
-		borderBlockEndStyle: "solid",
-		borderBlockEndColor: color.line,
-	},
-	heading: { margin: 0, fontSize: text.base, fontWeight: 500, color: color.fg },
-	// a section's heading with its add button at the end, as the Pages heading has
-	headed: { display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 28 },
-	// a field beside a captioned select lines up with the select, not with its caption
-	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, alignItems: "end" },
-	// a row of small buttons, each a picture of what it does
-	icons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 },
-	quad: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 },
-	pair: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 4 },
-	field: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 4,
-		minWidth: 0,
-		fontSize: text.base,
-		color: color.muted,
-	},
-	wide: { gridColumn: "1 / -1" },
-	// a field over the sides, and beside it the button that splits it into one for each side
-	sides: { display: "flex", alignItems: "flex-end", gap: 4 },
-	grow: { flexGrow: 1, minWidth: 0 },
-	split: { backgroundColor: color.selected, color: color.fg },
-	sidesHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 },
-	actions: { display: "flex", flexWrap: "wrap", gap: 4 },
-	scrub: { cursor: "ew-resize", userSelect: "none", touchAction: "none", alignSelf: "flex-start" },
-	none: { margin: 0, padding: 12, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
-	control: {
-		width: "100%",
-		minWidth: 0,
-		boxSizing: "border-box",
-		fontSize: text.base,
-		fontVariantNumeric: "tabular-nums",
-	},
-	// an axis's sizing: its letter at the start, the segments filling the rest of the row
-	sizingRow: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
-	sizingCaption: { width: 12, flexShrink: 0, fontSize: text.base, color: color.muted },
-	// a caption dragged to scrub, on its value's line inside the frame
-	inFrame: { alignSelf: "center" },
-	// a field's frame: its caption, its value and its unit in one line at the panel's one size
-	frame: { fontSize: text.base },
-	// the button that opens the folded limits: at the start, as quiet as a caption
-	more: { color: color.muted, paddingInline: 4 },
-	tinted: { display: "flex", alignItems: "center", gap: 6 },
-	swatch: {
-		width: 24,
-		height: 24,
-		flexShrink: 0,
-		padding: 0,
-		borderRadius: 6,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		cursor: "pointer",
-	},
-	shade: (backgroundColor: string) => ({ backgroundColor }),
-	// a picture fill's swatch: the picture itself, covering it
-	picture: (address: string) => ({
-		backgroundImage: `url("${address}")`,
-		backgroundSize: "cover",
-		backgroundPosition: "center",
-	}),
-	// a field stacks its parts; a font's row puts its remove button beside its name
-	fontRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-	// a carried font's name, written in that font
-	inFont: (fontFamily: string) => ({ fontFamily }),
-	picker: { cursor: "pointer" },
-	// SEEN beside the fields: "Add gradient", "Add image fill" and "Add shadow" each filled the row with
-	// their words in its middle, loud bars in a column that starts everything at one edge. They sit
-	// at the start, as quiet as the button that opens the folded limits
-	add: { alignSelf: "flex-start", color: color.muted, paddingInline: 4 },
-})
 
 const SIDES = ["top", "right", "bottom", "left"] as const
 
@@ -388,9 +287,6 @@ export interface InspectorTo<M> {
 		readonly uri: string
 	}) => M
 }
-
-/** A picture fill: one stored file of the design, as the board lets a style name it. */
-const FILL_IMAGE = /^url\("(\/api\/files\/[\w-]{1,80})"\)$/u
 
 /** The screens a frame on the page is commonly sized as. */
 export const SCREENS = [
@@ -833,108 +729,10 @@ export const Inspector = <M>(
 				}),
 		)
 	}
-	// a linear gradient: its angle and each stop's color, picked as any color is
-	const gradient = () => {
-		const props = ["background-image"]
-		const now = shared(layer, props)
-		const read = readGradient(now)
-		if (read === undefined) {
-			return (
-				now === "" &&
-				!locked &&
-				h.div.attrs(sx(styles.field, styles.wide)).children(
-					Button(h, { size: "sm", emphasis: "ghost", style: styles.add })
-						.on("click", to.styled(props, writeGradient(FIRST_GRADIENT)))
-						.children("Add gradient"),
-				)
-			)
-		}
-		return h.div.attrs(sx(styles.field, styles.wide)).children(
-			h.span.children("Gradient"),
-			h.label.attrs(sx(styles.field)).children(
-				"Angle",
-				Input(h, { size: "sm", style: styles.control })
-					.key(`${layer.id}:gradient-angle:${read.angle}`)
-					.attrs({
-						value: `${read.angle}`,
-						inputmode: "numeric",
-						disabled: locked ? "" : undefined,
-					})
-					.on("change", ({ value }) => {
-						const angle = Number.parseFloat(value)
-						return to.styled(
-							props,
-							Number.isFinite(angle) ? writeGradient({ ...read, angle }) : now,
-						)
-					}),
-			),
-			...read.stops.map((stop, index) => {
-				const key = `background-image:${index}`
-				const open = options.picking === key && !locked
-				const label = `Stop ${index + 1} color`
-				return h.div.key(key).children(
-					h.div.attrs(sx(styles.tinted)).children(
-						h.button
-							.attrs({
-								type: "button",
-								"aria-label": `Pick ${label.toLowerCase()}`,
-								"aria-expanded": open ? "true" : "false",
-								disabled: locked ? "" : undefined,
-								...sx(styles.swatch, styles.shade(stop.color)),
-							})
-							.on("click", to.picking(open ? null : key)),
-						Input(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:${key}:${stop.color}`)
-							.attrs({
-								"aria-label": label,
-								value: stop.color,
-								disabled: locked ? "" : undefined,
-								spellcheck: "false",
-							})
-							.on("change", ({ value }) =>
-								to.styled(props, writeGradient(recolored(read, index, value.trim()))),
-							),
-					),
-					open &&
-						ColorPicker(h, {
-							key: `pick:${layer.id}:${key}`,
-							props: {
-								value: /^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(stop.color) ? stop.color : "#FFFFFF",
-								token: tokenIn(stop.color) ?? null,
-								swatches: options.colors.map((each) => ({ color: each, name: each })),
-								tokens: options.tokens.map((each) => ({ color: each.value, name: each.name })),
-							},
-							onEmit: only({
-								RequestedColor: ({ color: picked, live }) =>
-									to.tinted(
-										props,
-										writeGradient(recolored(read, index, picked.toLowerCase())),
-										live,
-									),
-								RequestedToken: ({ token }) =>
-									to.styled(props, writeGradient(recolored(read, index, `var(--${token})`))),
-							}),
-						}),
-				)
-			}),
-			!locked &&
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.on("click", to.styled(props, ""))
-					.children("Remove gradient"),
-		)
-	}
-	// A section's button, at the end of its heading: "+" gives it its first value or one more, and
-	// "−" takes what is in it away. An archived design is only looked at.
-	const headButton = (label: string, icon: "plus" | "minus", message: M) =>
-		!locked &&
-		Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-			.attrs({ "aria-label": label, title: label })
-			.on("click", message)
-			.children(FrameIcon(h, icon))
-	const adds = (label: string, message: M) => headButton(label, "plus", message)
-	const removes = (label: string, message: M) => headButton(label, "minus", message)
-	// a section: its heading, what its heading offers, and its fields. With no fields it is the
-	// heading alone, so what a layer has none of takes one row
+	// what a section's heading offers: "+" gives the layer its first value or one more, and "−" takes
+	// what is in it away. An archived design is only looked at.
+	const adds = (label: string, on: M) => !locked && IconButton(h, { label, icon: "plus", on })
+	const removes = (label: string, on: M) => !locked && IconButton(h, { label, icon: "minus", on })
 	const group = <
 		const A extends View.Input<M, unknown>,
 		const C extends ReadonlyArray<View.Input<M, unknown>>,
@@ -942,15 +740,7 @@ export const Inspector = <M>(
 		name: string,
 		action: A,
 		...fields: C
-	) =>
-		h.section
-			.attrs({ "aria-label": name, ...sx(styles.group) })
-			.children(
-				h.div
-					.attrs(sx(styles.headed))
-					.children(h.h3.attrs(sx(styles.heading)).children(name), action),
-				fields.some((each) => each !== false) && h.div.attrs(sx(styles.grid)).children(...fields),
-			)
+	) => Section(h, name, action, ...fields)
 	// the layer's shadows of one kind, outside its edge or inside it, each its offset, blur, spread and
 	// color. Both kinds are one `box-shadow`, so each is written with the others kept where they are
 	const shadows = (inset: boolean) => {
@@ -1064,81 +854,6 @@ export const Inspector = <M>(
 							}),
 					)
 			}),
-		)
-	}
-	const unreadFill = () => {
-		const now = shared(layer, ["background-image"])
-		return now !== "" && readGradient(now) === undefined && FILL_IMAGE.exec(now) === null
-	}
-	// a picture filling the layer: one of the design's files, sized to cover or fit it
-	const imageFill = () => {
-		const now = shared(layer, ["background-image"])
-		const shown = FILL_IMAGE.exec(now)?.[1]
-		if (shown === undefined) {
-			return (
-				now === "" &&
-				!locked &&
-				h.div.attrs(sx(styles.field, styles.wide)).children(
-					h.label
-						.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker, styles.add))
-						.children(
-							h.input
-								.key("fill")
-								.attrs({
-									type: "file",
-									accept: "image/*",
-									"aria-label": "Add image fill",
-									...sx(visuallyHidden),
-								})
-								.value("")
-								.on("change", ({ files }) => {
-									const [file] = files
-									return file === undefined
-										? undefined
-										: to.fillPicked({
-												name: file.name,
-												type: file.type,
-												uri: URL.createObjectURL(file),
-											})
-								}),
-							"Add image fill",
-						),
-				)
-			)
-		}
-		return h.div.attrs(sx(styles.field, styles.wide)).children(
-			h.span.children("Image fill"),
-			h.div.attrs(sx(styles.tinted)).children(
-				h.span.attrs(sx(styles.swatch, styles.picture(shown))),
-				Select(h, { size: "sm", style: styles.control })
-					.key(`${layer.id}:background-size:${shared(layer, ["background-size"])}`)
-					.attrs({ "aria-label": "Image fit", disabled: locked ? "" : undefined })
-					.on("change", ({ value }) => to.styled(["background-size"], value))
-					.children(
-						["cover", "contain", "auto"].map((value) =>
-							h.option
-								.key(value)
-								.attrs({
-									value,
-									selected: shared(layer, ["background-size"]) === value ? "" : undefined,
-								})
-								.children(value),
-						),
-					),
-				!locked &&
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-label": "Remove image fill" })
-						.on(
-							"click",
-							to.restyled([
-								["background-image", ""],
-								["background-size", ""],
-								["background-position", ""],
-								["background-repeat", ""],
-							]),
-						)
-						.children("×"),
-			),
 		)
 	}
 	// how the layer is sized along an axis: fixed, as its content, or as its frame allows
@@ -1576,14 +1291,12 @@ export const Inspector = <M>(
 			group(
 				"Blending",
 				!locked &&
-					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-						.attrs({
-							"aria-label": layer.hidden ? "Show the layer" : "Hide the layer",
-							"aria-pressed": layer.hidden ? "true" : "false",
-							title: layer.hidden ? "Show the layer" : "Hide the layer",
-						})
-						.on("click", to.hiddenToggled(layer.id))
-						.children(FrameIcon(h, layer.hidden ? "eyeOff" : "eye")),
+					IconButton(h, {
+						label: layer.hidden ? "Show the layer" : "Hide the layer",
+						icon: layer.hidden ? "eyeOff" : "eye",
+						pressed: layer.hidden,
+						on: to.hiddenToggled(layer.id),
+					}),
 				field("Opacity", ["opacity"], { wide: true }),
 				choice("Blend", "mix-blend-mode", [
 					"normal",
@@ -1595,21 +1308,20 @@ export const Inspector = <M>(
 					"difference",
 				]),
 			),
-			group(
-				"Fill",
-				false,
-				layer.kind !== "text" && tint("Background", ["background-color"]),
-				layer.kind === "text" && tint("Color", ["color"]),
-				layer.kind !== "text" && gradient(),
-				layer.kind === "frame" && imageFill(),
-				// a background neither the gradient nor the picture reads is written as CSS
-				layer.kind !== "text" &&
-					unreadFill() &&
-					field("Gradient or image", ["background-image"], { wide: true }),
-				layer.kind === "image" &&
-					choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
-				layer.kind === "image" && field("Position", ["object-position"]),
-			),
+			Fills(h, {
+				layer,
+				locked,
+				picking: options.picking,
+				palette: { colors: options.colors, tokens: options.tokens },
+				// a text is written in some color, whatever it keeps
+				hint: layer.kind === "text" ? drawnAs(["color"]) : "",
+				fields: [
+					layer.kind === "image" &&
+						choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
+					layer.kind === "image" && field("Position", ["object-position"]),
+				],
+				to,
+			}),
 			// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
 			layer.kind === "vector" &&
 				lookOf(layer.content) !== undefined &&

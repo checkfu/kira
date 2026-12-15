@@ -28,6 +28,7 @@ import {
 	frameName,
 	PHONE_LOOKS,
 } from "../src/design/DesignPageRead.ts"
+import { ListDrag } from "../src/design/ListDrag.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
 import { drawingSrc, Track, TypeWords } from "../src/design/Stage.ts"
@@ -1075,17 +1076,80 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Add gradient" }))
-			yield* page.expect(HtmlLocator.label("Stop 2 color")).toHaveValue("#3b82f6")
-			yield* page.change(HtmlLocator.label("Stop 2 color"), "#22aa55")
-			yield* page.expect(HtmlLocator.label("Stop 2 color")).toHaveValue("#22aa55")
-			yield* page.change(HtmlLocator.label("Angle"), "90")
-			yield* page.expect(HtmlLocator.label("Angle")).toHaveValue("90")
+			// its color turned into a gradient, which starts from that color
+			yield* page.click(HtmlLocator.role("button", { name: "Pick background" }))
+			yield* page.change(HtmlLocator.label("Background type"), "Linear")
+			yield* page.expect(HtmlLocator.label("Fill 1 stop 2 color")).toHaveValue("#3b82f6")
+			yield* page.change(HtmlLocator.label("Fill 1 stop 2 color"), "#22aa55")
+			yield* page.expect(HtmlLocator.label("Fill 1 stop 2 color")).toHaveValue("#22aa55")
+			yield* page.change(HtmlLocator.label("Fill 1 angle"), "90")
+			yield* page.expect(HtmlLocator.label("Fill 1 angle")).toHaveValue("90")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(
 			card()?.styles["background-image"],
 			"linear-gradient(90deg, #ffffff 0%, #22aa55 100%)",
 		)
+	})
+
+	it("stacks a layer's fills, and hides, carries and takes away one of them", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add fill" }))
+			yield* page.change(HtmlLocator.label("Fill 1"), "#ff000080")
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#ffffff")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(card(), {
+			"background-color": "#ffffff",
+			"background-image": "linear-gradient(#ff000080, #ff000080)",
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Hide fill 1" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Show fill 1" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(card()["background-size"], "0px 3px")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Show fill 1" }))
+			yield* page.mounted(ListDrag, { from: 0, to: 1 })
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#ff000080")
+			yield* page.click(HtmlLocator.role("button", { name: "Remove fill 1" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Remove fill 1" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(card(), { "background-color": "#ff000080" })
+		assert.notProperty(card(), "background-image")
+		assert.notProperty(card(), "background-size")
+	})
+
+	it("paints a text with a gradient by its letters, and by its color again without one", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")?.styles ?? {}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Pick color" }))
+			yield* page.change(HtmlLocator.label("Color type"), "Radial")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(title(), {
+			"background-image": "radial-gradient(50% 50% at 50% 50%, red 0%, #3b82f6 100%)",
+			"background-clip": "text",
+			color: "transparent",
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Edit fill 1" }))
+			yield* page.change(HtmlLocator.label("Fill 1 type"), "Solid")
+			// the picker, which has a color field of its own, closed again
+			yield* page.click(HtmlLocator.role("button", { name: "Pick color" }))
+			yield* page.expect(HtmlLocator.label("Color")).toHaveValue("red")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(title(), { color: "red", "font-size": "20px" })
 	})
 
 	it("gives a frame shadows, changes one, and takes one away", async () => {
@@ -2419,8 +2483,6 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.expect(HtmlLocator.label("Add image fill")).toExist()
-			// with nothing behind it, there is no CSS to write for one
-			yield* page.expect(HtmlLocator.label("Gradient or image")).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		board.designs.edit(
 			"f",
@@ -2440,20 +2502,21 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.expect(Locator.text("Image fill")).toExist()
-			// a picture is not a gradient
-			yield* page.expect(HtmlLocator.role("button", { name: "Add gradient" })).toHaveCount(0)
+			// over the color the card has
+			yield* page.expect(Locator.text("Image", { exact: true })).toExist()
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#ffffff")
+			yield* page.click(HtmlLocator.role("button", { name: "Edit fill 1" }))
 			yield* page.change(HtmlLocator.label("Image fit"), "contain")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(card()["background-size"], "contain")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Remove image fill" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Remove fill 1" }))
 			yield* page.expect(HtmlLocator.label("Add image fill")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isUndefined(card()["background-image"])
-		// one neither reads, such as a radial gradient, is written as CSS
+		// one neither reads, such as a circle, is written as CSS
 		board.designs.edit(
 			"f",
 			0,
@@ -2463,7 +2526,7 @@ describe("a design file's page", () => {
 					_tag: "SetStyle",
 					layer: "card",
 					prop: "background-image",
-					value: "radial-gradient(red, blue)",
+					value: "radial-gradient(circle, red, blue)",
 				},
 			],
 			person(BEA, 40),
@@ -2472,8 +2535,8 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page
-				.expect(HtmlLocator.label("Gradient or image"))
-				.toHaveValue("radial-gradient(red, blue)")
+				.expect(HtmlLocator.label("Fill 1"))
+				.toHaveValue("radial-gradient(circle, red, blue)")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
