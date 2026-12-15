@@ -5299,7 +5299,7 @@ const DesignPageMade = Html.component({
 										...commentBox,
 										...PanelsAway(h, {
 											panels,
-											name: title,
+											name: title ?? "",
 											shown: DesignPageMessage.ShowedPanels(),
 										}),
 										model.mode._tag === "Saying" &&

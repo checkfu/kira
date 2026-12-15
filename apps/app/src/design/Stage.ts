@@ -2446,7 +2446,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						: layer.styles
 	}
 	/** A text's words, each part drawn differently in a span of its own. */
-	const wordsDrawn = (rich: Rich): ReadonlyArray<View.Input<M, never>> =>
+	const wordsDrawn = (rich: Rich): ReadonlyArray<View.Content<M, never>> =>
 		piecesOf(rich).map(({ text, styles: own }) =>
 			own.size === 0
 				? text
@@ -2491,12 +2491,12 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							)
 							.style(unclamped(styled(layer)))
 							.children(
-								wordsDrawn(
+								...wordsDrawn(
 									options.shows ??
 										((options.held ?? "") === "" ? layer : { content: options.held ?? "" }),
 								),
 							)
-					: element.style(styled(layer)).children(wordsDrawn(layer))
+					: element.style(styled(layer)).children(...wordsDrawn(layer))
 			case "image":
 				// only a stored file is fetched: any other address is the empty box
 				return STORED.test(layer.content)

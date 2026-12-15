@@ -340,7 +340,7 @@ export const Theme = <M>(
 						),
 					)
 
-	const sections = [
+	const sections: ReadonlyArray<View.Content<M, never> | false> = [
 		...TOKEN_KINDS.map(({ kind, label }) =>
 			group(label, kind, plus(`New ${label.toLowerCase()} token`, to.tokenAdded(kind))),
 		),

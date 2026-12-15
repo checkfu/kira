@@ -64,7 +64,7 @@ describe("a template's copy", () => {
 			const client = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 				Effect.provide(Api.toLayer(Effect.sync(() => handlers(b, PLAIN_HEADERS)))),
 			)
-			const seen = yield* client.BotTemplates({}, HEADERS(BOB))
+			const seen = yield* client.BotTemplates(undefined, HEADERS(BOB))
 			assert.strictEqual(seen.length, 1)
 			const [template] = seen
 			assert.deepStrictEqual(Object.keys(template ?? {}).toSorted(), [

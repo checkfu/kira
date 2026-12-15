@@ -161,18 +161,24 @@ export const changesBetween = (
 	]
 }
 
-/** A value as JSON carries it: a field holding undefined is not there. */
+/** What an object holds as JSON carries it: a field holding undefined is not there. */
+export const fieldsCarried = (value: {
+	readonly [key: string]: Json | undefined
+}): { readonly [key: string]: Schema.Json } =>
+	Object.fromEntries(
+		Object.entries(value).flatMap(([key, each]) =>
+			each === undefined ? [] : [[key, carried(each)] as const],
+		),
+	)
+
+/** A value as JSON carries it. */
 export const carried = (value: Json | undefined): Schema.Json =>
 	value === undefined
 		? null
 		: Array.isArray(value)
 			? value.map(carried)
 			: typeof value === "object" && value !== null
-				? Object.fromEntries(
-						Object.entries(value).flatMap(([key, each]) =>
-							each === undefined ? [] : [[key, carried(each)] as const],
-						),
-					)
+				? fieldsCarried(value)
 				: value
 
 /** The changes as they go to the board. */
