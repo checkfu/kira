@@ -343,6 +343,14 @@ describe("the files git ignores that a worktree starts with", () => {
 		mkdirSync(dirname(join(dir, path)), { recursive: true })
 		writeFileSync(join(dir, path), text)
 	}
+	/** A session's worktree with its files in it. */
+	const copying = (repo: string, names: string | null = null) =>
+		Effect.gen(function* () {
+			const places = makePlaces()
+			const housed = yield* places.house("code_a", repo)
+			const copied = yield* (yield* places.made("code_a"))?.copy(names) ?? Effect.succeed([])
+			return { ...housed, copied }
+		})
 	const ignoring = (...lines: ReadonlyArray<string>) => {
 		const made = scratch()
 		put(made.repo, ".gitignore", `${lines.join("\n")}\n`)
@@ -359,7 +367,7 @@ describe("the files git ignores that a worktree starts with", () => {
 			put(repo, "node_modules/x/.env")
 			// new, and not ignored: its person's own unfinished work, which stays theirs
 			put(repo, "app/notes.txt")
-			const { cwd } = yield* makePlaces().house("code_a", repo)
+			const { cwd } = yield* copying(repo)
 			expect(readFileSync(join(cwd, ".env"), "utf8")).toBe("A=1")
 			expect(existsSync(join(cwd, "app/.env.local"))).toBe(true)
 			for (const path of ["out.log", "node_modules", "app/notes.txt"]) {
@@ -381,12 +389,33 @@ describe("the files git ignores that a worktree starts with", () => {
 			put(repo, "certs/dev.pem")
 			put(repo, "app/notes.txt")
 			put(repo, ".worktreeinclude", "data/*\n!data/cache/\n*.pem\nnotes.txt\n")
-			const { cwd } = yield* makePlaces().house("code_a", repo)
+			const { cwd } = yield* copying(repo)
 			expect(existsSync(join(cwd, "data/seed.db"))).toBe(true)
 			expect(existsSync(join(cwd, "certs/dev.pem"))).toBe(true)
 			for (const path of [".env", "data/cache", "app/notes.txt"]) {
 				expect(existsSync(join(cwd, path))).toBe(false)
 			}
+		}),
+	)
+
+	it.effect("are what its project names instead, from inside the repository only", () =>
+		Effect.gen(function* () {
+			const { root, repo } = ignoring(".env*", "config/*.json", "conf")
+			put(root, "secret.json", "not yours")
+			put(repo, ".env")
+			put(repo, "config/dev.json")
+			put(repo, "config/.env")
+			symlinkSync(root, join(repo, "conf"))
+			// Kira takes no such name; one that came all the same is not used here either
+			const { cwd, copied } = yield* copying(
+				repo,
+				"config/*.json\n../secret.json\n/etc/hosts\nconf/secret.json\nconf",
+			)
+			expect(copied).toEqual(["config/dev.json"])
+			expect(existsSync(join(cwd, ".env"))).toBe(false)
+			expect(existsSync(join(cwd, "conf"))).toBe(false)
+			expect(existsSync(join(dirname(cwd), "secret.json"))).toBe(false)
+			expect(sh(cwd, "status", "--porcelain")).toBe("")
 		}),
 	)
 
@@ -403,7 +432,7 @@ describe("the files git ignores that a worktree starts with", () => {
 			rmSync(join(repo, "conf"))
 			put(repo, "conf/.env", "A=1")
 			symlinkSync(join(outside, "secret"), join(repo, ".env"))
-			const { cwd, place } = yield* makePlaces().house("code_a", repo)
+			const { cwd, place } = yield* copying(repo)
 			expect(place._tag).toBe("Worktree")
 			expect(existsSync(join(cwd, ".env"))).toBe(false)
 			expect(existsSync(join(outside, ".env"))).toBe(false)
@@ -416,7 +445,7 @@ describe("the files git ignores that a worktree starts with", () => {
 			// ignored by a line not committed yet: the worktree's own .gitignore has no such line
 			put(repo, ".gitignore", "ignored/\n.env\n")
 			put(repo, ".env", "A=1")
-			const { cwd } = yield* makePlaces().house("code_a", repo)
+			const { cwd } = yield* copying(repo)
 			expect(existsSync(join(cwd, ".env"))).toBe(false)
 			expect(sh(cwd, "status", "--porcelain")).toBe("")
 		}),

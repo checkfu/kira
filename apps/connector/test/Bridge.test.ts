@@ -97,6 +97,7 @@ const setUp = (
 						}
 					}),
 				extra: () => Effect.void,
+				setup: () => Effect.void,
 				housed: (id, place) =>
 					Effect.suspend(() => {
 						asked.housed += 1

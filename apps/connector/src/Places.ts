@@ -422,9 +422,25 @@ export const makePlaces = (run: Git = git) => {
 					said: null,
 				}
 				yield* write(session, record)
-				yield* copyIgnored(run, record.top, path)
 				return { place: placeOf(record), cwd: record.cwd }
 			}),
+
+		/**
+		 * The worktree made for a session, as its setup script is told of it, with a way to copy in the
+		 * files git ignores: the ones named, or the usual ones. Nothing for a session with no worktree.
+		 */
+		made: (session: string) =>
+			Effect.map(read(session), (record) =>
+				record === undefined || record.state !== "open"
+					? undefined
+					: {
+							root: record.top,
+							path: record.path,
+							branch: record.branch,
+							base: record.base,
+							copy: (names: string | null) => copyIgnored(run, record.top, record.path, names),
+						},
+			),
 
 		/** The sessions whose worktrees may still be worked in. */
 		open: Effect.gen(function* () {
