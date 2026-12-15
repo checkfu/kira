@@ -22,6 +22,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	IssueAssign: ["Assigning an issue", "Assigned an issue"],
 	IssueDelegate: ["Delegating an issue", "Delegated an issue"],
 	IssueSetLabels: ["Labeling an issue", "Labeled an issue"],
+	LabelCreate: ["Making a label", "Made a label"],
 	IssueArchive: ["Archiving an issue", "Archived an issue"],
 	IssueRestore: ["Restoring an issue", "Restored an issue"],
 	IssueSetProject: ["Moving an issue to a project", "Moved an issue to a project"],

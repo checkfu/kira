@@ -150,6 +150,42 @@ describe("the door", () => {
 		})
 	})
 
+	it("makes a label for its person, puts it on an issue, and leaves renaming and archiving to people", () => {
+		const { board, call, act } = door()
+		board.issues.file({ id: "i1", title: "Fix login" }, person(ADA, 1), "i1")
+		const made = act(
+			{ command: "LabelCreate", input: { name: "Bug", color: "red" }, key: "lc" },
+			call,
+		)
+		assert.strictEqual(made.done, "Made the label Bug")
+		assert.deepStrictEqual(
+			board.labels.list().map((label) => [label.name, label.color]),
+			[["Bug", "red"]],
+		)
+		// the colour is optional; a second one by the same name is refused, whatever its case
+		act({ command: "LabelCreate", input: { name: "Design" }, key: "lc2" }, call)
+		assert.strictEqual(board.labels.named("Design")?.color, "gray")
+		assert.strictEqual(
+			tagOf(() => act({ command: "LabelCreate", input: { name: "bug" }, key: "lc3" }, call)),
+			"NameTaken",
+		)
+		// it is on the record as the agent's, for its person, and goes on an issue by name at once
+		const label = board.labels.named("Bug")
+		assert.isDefined(label)
+		const line = board.history("label", label?.id ?? "").at(-1)
+		assert.deepStrictEqual([line?.by, line?.kind, line?.for], [CLAUDE, "agent", ADA])
+		act({ command: "IssueSetLabels", input: { issue: "KIR-1", labels: ["Bug"] }, key: "sl" }, call)
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, [label?.id ?? ""])
+		// the same call, sent again with its key, makes nothing more
+		act({ command: "LabelCreate", input: { name: "Bug", color: "red" }, key: "lc" }, call)
+		assert.lengthOf(board.labels.list(), 2)
+		// renaming, recolouring and archiving stay with people
+		assert.strictEqual(
+			tagOf(() => board.labels.edit(label?.id ?? "", "name", "Bug", "Defect", call.actor, "le")),
+			"PeopleOnly",
+		)
+	})
+
 	it("sets an issue's labels by name, refuses one the workspace hasn't, and shows them by name", () => {
 		const { board, call, act } = door()
 		board.issues.file({ id: "i1", title: "Fix login" }, person(ADA, 1), "i1")
@@ -163,7 +199,7 @@ describe("the door", () => {
 			{
 				tag: "NotFound",
 				message:
-					"There's no label named Bug: this workspace has none yet. Its people make them in the app.",
+					"There's no label named Bug: this workspace has none yet. Make one with LabelCreate.",
 			},
 		)
 		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(ADA, 2), "l1")
@@ -645,7 +681,7 @@ describe("the door", () => {
 			// what an automation may run as for Ada: here, only Claude, an app connected from outside
 			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true }],
 		})
-		assert.strictEqual(describe().commands.length, 73)
+		assert.strictEqual(describe().commands.length, 74)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {

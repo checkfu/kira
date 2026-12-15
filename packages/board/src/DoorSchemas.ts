@@ -15,6 +15,7 @@ import {
 import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { SettableStatus, Status } from "./Issues.ts"
+import { LabelColor, LabelName } from "./Labels.ts"
 import { Priority, Title } from "./Values.ts"
 import {
 	CLICK_SIZES,
@@ -756,11 +757,18 @@ export const Acts = {
 		input: Schema.Struct({ issue: Key, agent: DelegateName, was: Schema.optional(DelegateName) }),
 	},
 	IssueSetLabels: {
-		does: "Set the labels an issue carries, by name: the whole list, so [] takes them all off. Only labels the workspace has go on; its people make them in the app. `was` is the list you saw; left out, the current one.",
+		does: "Set the labels an issue carries, by name: the whole list, so [] takes them all off. Only labels the workspace has go on: make a missing one with LabelCreate first. `was` is the list you saw; left out, the current one.",
 		input: Schema.Struct({
 			issue: Key,
 			labels: Schema.Array(Schema.String),
 			was: Schema.optional(Schema.Array(Schema.String)),
+		}),
+	},
+	LabelCreate: {
+		does: "Make a label the workspace's issues can carry. Its name is free among the live ones, at most 40 characters; the colour is one of gray, red, orange, yellow, green, blue, indigo, purple (gray if left out). Put it on an issue with IssueSetLabels or IssueFile. Answers with the label's name.",
+		input: Schema.Struct({
+			name: LabelName,
+			color: Schema.optional(LabelColor),
 		}),
 	},
 	IssueArchive: {
@@ -1354,6 +1362,7 @@ export const COMMANDS = [
 	"IssueAssign",
 	"IssueDelegate",
 	"IssueSetLabels",
+	"LabelCreate",
 	"IssueArchive",
 	"IssueRestore",
 	"IssueSetProject",
@@ -1500,7 +1509,8 @@ export interface DoorCall {
 			| "say"
 			| "automation"
 			| "task"
-			| "watch",
+			| "watch"
+			| "label",
 	) => string
 }
 

@@ -574,7 +574,10 @@ describe("the server's answers", () => {
 					api.ChannelCreate({ channel: { id: "ch", title: "general" }, key: "ch" }, CLAUDE),
 				),
 				Label: refusedTag(
-					api.LabelCreate({ label: { id: "label_x", name: "Bug" }, key: "lc" }, CLAUDE),
+					api.LabelEdit(
+						{ id: "label_x", field: "name", was: "Bug", to: "Defect", key: "lc" },
+						CLAUDE,
+					),
 				),
 				Import: refusedTag(api.ImportList(undefined, CLAUDE)),
 				AcceptHunk: refusedTag(api.HunkAccept({ suggestion: "s", i: 0, key: "h" }, CLAUDE)),

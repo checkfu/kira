@@ -88,9 +88,15 @@ describe("the workspace's labels", () => {
 		refused("NameTaken", () => made.labels.edit("l_bug", "archived", true, false, ada(8), "r"))
 	})
 
-	it("are kept by people: a bot puts labels on issues, it makes and changes none", () => {
+	it("are kept by people: a bot makes one and puts it on issues, and changes none", () => {
 		const made = board()
-		refused("PeopleOnly", () => made.labels.create({ id: "l_x", name: "Ops" }, claude, "x"))
+		made.labels.create({ id: "l_x", name: "Ops" }, claude, "x")
+		assert.strictEqual(made.labels.get("l_x")?.name, "Ops")
+		// the line it left is the bot's, and a person can undo it
+		const line = made.history("label", "l_x").at(-1)
+		assert.deepStrictEqual([line?.by, line?.kind], [claude.by, "agent"])
+		made.undo(line?.seq ?? 0, ada(6), "u")
+		assert.isUndefined(made.labels.named("Ops"))
 		refused("PeopleOnly", () => made.labels.edit("l_bug", "color", "red", "blue", claude, "y"))
 	})
 
