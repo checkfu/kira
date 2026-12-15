@@ -1580,6 +1580,7 @@ export const DocBody = Html.component({
 				.ref(TitleField)
 				.attrs({
 					"aria-label": "Title",
+					"data-page-title": props.id,
 					rows: "1",
 					// an archived doc is read, not written: Restore first
 					readonly: props.archived ? "" : undefined,
@@ -1732,6 +1733,7 @@ export const DocBody = Html.component({
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
 					columns: true,
+					pageTitle: props.id,
 					commands: INSIDE_COMMANDS,
 					placed: model.placed,
 					// a block is found again by its item: the board keeps that, not the id it was typed under

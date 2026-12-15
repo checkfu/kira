@@ -209,7 +209,10 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	activeComment: Schema.optional(Schema.NullOr(Schema.String)),
 	/** block menu keys picked lately (newest first), shown as "Recent" in the `/` menu */
 	recent: Schema.optional(Schema.Array(Schema.String)),
-	/** the `id` of the PageTitle above this body: ArrowUp on the first line goes back into the title */
+	/**
+	 * the title above this body (a textarea whose `data-page-title` says this): the caret goes between the
+	 * two as between two lines, by the arrows, Enter and Backspace
+	 */
 	pageTitle: Schema.optional(Schema.String),
 	/** files on their way in, by block: each file's card shows how far it got, or why it stopped */
 	uploads: Schema.optional(Schema.Array(EditorUpload)),

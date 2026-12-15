@@ -34,9 +34,15 @@ export const NameFirst = Mount.make(
 				node.select()
 			}
 			// Enter ends the name and goes on to the text: the name is kept as the field is left,
-			// and a name has one line
+			// and a name has one line. A title whose editor knows it (its `pageTitle`) leaves the key to
+			// that editor, which begins a line there
 			node.addEventListener("keydown", (event) => {
-				if (event.key !== "Enter" || event.shiftKey || event.isComposing) {
+				if (
+					node.dataset["pageTitle"] !== undefined ||
+					event.key !== "Enter" ||
+					event.shiftKey ||
+					event.isComposing
+				) {
 					return
 				}
 				event.preventDefault()
