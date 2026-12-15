@@ -60,9 +60,14 @@ const styles = stylex.create({
 		position: { default: null, "@media (pointer: coarse)": "relative" },
 		"::after": { content: touchArea.content, position: "absolute", insetInline: 0, insetBlock: -4 },
 	},
+	// a pill that is a link, drawn as the picked one
+	on: { borderColor: color.lineStrong, backgroundColor: tint.fgSoft, color: color.fg },
 	text: { overflow: "hidden", textOverflow: "ellipsis" },
 	count: { flexShrink: 0, color: color.muted, fontVariantNumeric: "tabular-nums" },
 })
+
+/** The pills' look, for a row of links (a page's tabs) that is not a radio group: `on` marks the current page's. */
+export const pillStyle = { row: styles.root, pill: styles.pill, on: styles.on, count: styles.count } as const
 
 export interface PillRowOptions<M> {
 	/** names the row among others in the same view; needed for more than one */

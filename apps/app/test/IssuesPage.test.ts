@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing"
 import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { ReadDisplay } from "../src/DisplayKept.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NewIssueKey, shellTakesC } from "../src/NewIssueKey.ts"
 import { chosenOf } from "../src/ListAddress.ts"
@@ -513,6 +514,59 @@ describe("the issue list's Display panel", () => {
 			yield* page.expect(created).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(changed).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the issue list's kept Display", () => {
+	it("keeps what a person turned off, grouped or ordered, for the next list they open", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "a", title: "Filed first" }, person(BEA, 2), "k1")
+		})
+		const kept = new Map<string, string>()
+		Object.assign(globalThis, {
+			localStorage: {
+				getItem: (key: string) => kept.get(key) ?? null,
+				setItem: (key: string, value: string) => void kept.set(key, value),
+				removeItem: (key: string) => void kept.delete(key),
+			},
+		})
+		const created = Locator.inside(
+			HtmlLocator.role("group", { name: "Display properties" }),
+			HtmlLocator.role("button", { name: "Created" }),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.mounted(ReadDisplay, null)
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(created)
+			yield* page.click(
+				Locator.inside(HtmlLocator.role("group", { name: "Ordering" }), HtmlLocator.role("button")),
+			)
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Oldest" }))
+			assert.deepStrictEqual(JSON.parse(kept.get("issues-display") ?? "null"), {
+				hidden: ["created"],
+				grouping: null,
+				ordering: "oldest",
+			})
+			// a reload: a new page reads what was kept, and shows it
+			const next = yield* HtmlPlay.make(AllIssues, {})
+			yield* next.mounted(ReadDisplay, JSON.parse(kept.get("issues-display") ?? "null"))
+			yield* next.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* next.expect(created).toHaveAttribute("aria-pressed", "false")
+			yield* next
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("group", { name: "Ordering" }),
+						HtmlLocator.role("button", { name: "Oldest" }),
+					),
+				)
+				.toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(layer),
+			Effect.ensuring(Effect.sync(() => Reflect.deleteProperty(globalThis, "localStorage"))),
+			Effect.runPromise,
+		)
 	})
 })
 
