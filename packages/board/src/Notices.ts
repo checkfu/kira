@@ -434,6 +434,20 @@ export const makeNotices = (sql: Sql) => {
 						hear: added.map((person) => ({ person, reason: "mention" as const })),
 					}
 		}
+		if (type === "issue" && field === "description" && typeof line.now === "string") {
+			// naming someone in an issue's description tells them, as a mention in its thread does;
+			// an edit tells only whom it newly names
+			const everyone = members()
+			const before = new Set(typeof line.was === "string" ? mentionsIn(line.was, everyone) : [])
+			const added = mentionsIn(line.now, everyone).filter((person) => !before.has(person))
+			return added.length === 0
+				? undefined
+				: {
+						subject: ["issue", record],
+						source: ["issue", record],
+						hear: added.map((person) => ({ person, reason: "mention" as const })),
+					}
+		}
 		if (type === "issue" && field === "created") {
 			// whoever files an issue follows it
 			follow(personOf(line.actor), "issue", record, line.actor.at, false)
