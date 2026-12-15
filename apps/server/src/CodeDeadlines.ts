@@ -31,6 +31,9 @@ export const makeCodeDeadlines = (
 	if (checkfu === undefined) {
 		return []
 	}
+	/** The hours its project allows a run at work, as they stand when the clock reads them. */
+	const hoursOf = (session: CodeSession): number | null =>
+		session.project === null ? null : (board.projects.get(session.project)?.session_hours ?? null)
 	const check = (session: CodeSession, run: string, now: number): Effect.Effect<boolean> =>
 		look(board, checkfu, session, run, now).pipe(
 			Effect.flatMap((looked) => {
@@ -41,7 +44,7 @@ export const makeCodeDeadlines = (
 				if (looked._tag !== "Stands") {
 					return Effect.succeed(true)
 				}
-				const { due, why } = deadlineOf(looked.standing, looked.since)
+				const { due, why } = deadlineOf(looked.standing, looked.since, hoursOf(session))
 				if (due > now) {
 					// it moved since the board last heard: its deadline counts from then
 					return Effect.succeed(true)
@@ -52,7 +55,8 @@ export const makeCodeDeadlines = (
 					Effect.flatMap((again) =>
 						again._tag === "Down"
 							? Effect.succeed(false)
-							: again._tag !== "Stands" || deadlineOf(again.standing, again.since).due > now
+							: again._tag !== "Stands" ||
+								  deadlineOf(again.standing, again.since, hoursOf(session)).due > now
 								? Effect.succeed(true)
 								: end(session, run, now, why, again.unanswered),
 					),

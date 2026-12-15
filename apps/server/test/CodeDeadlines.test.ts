@@ -1,5 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
-import { ASK_WAITS, DEADLINES } from "@kira/board/CodeSessions"
+import { ASK_WAITS, DEADLINES, deadlineOf } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -19,10 +19,25 @@ const setUp = (
 	/** What the host answers when asked to end a run: it ends it, unless a test says otherwise. */
 	ending: (run: string) => Effect.Effect<void, CheckfuError> = () => Effect.void,
 	stopping: (run: string) => Effect.Effect<void, CheckfuError> = () => Effect.void,
+	/** the session's project, with the hours it allows a run at work */
+	project: { readonly hours: number } | null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
-	board.code.host({ id: "code_a", title: "Go", prompt: "Build it" }, person(ADA, START), "k1")
+	if (project !== null) {
+		board.projects.create({ id: "p1", title: "Long work" }, person(ADA, 2), "p1")
+		board.projects.edit("p1", "session_hours", null, project.hours, person(ADA, 3), "p1h")
+	}
+	board.code.host(
+		{
+			id: "code_a",
+			title: "Go",
+			prompt: "Build it",
+			...(project === null ? {} : { project: "p1" }),
+		},
+		person(ADA, START),
+		"k1",
+	)
 	board.code.attach("code_a", "cf_1", person(ADA, START), "k2")
 	const ended: Array<string> = []
 	const stopped: Array<string> = []
@@ -126,6 +141,45 @@ describe("deadlines on the host", () => {
 				assert.deepStrictEqual(board.code.overdue(START + HOUR, 10), [])
 				board.code.finished("code_a", START + 6, "stopped")
 				assert.strictEqual(yield* clock.nextDue(START), null)
+			}),
+	)
+
+	it.effect("give a run at work its project's hours, as they stand when the clock reads them", () =>
+		Effect.gen(function* () {
+			const working = () =>
+				Effect.succeed({ turn: "working", said: null, asks: false, at: START } as const)
+			const { board, clock, ended, session } = setUp(working, undefined, undefined, { hours: 8 })
+			// past the standard hour, inside its eight: not due, and the clock says when it is
+			assert.strictEqual(board.code.nextDeadline(), START + 8 * HOUR)
+			yield* clock.tend(START + 3 * HOUR)
+			assert.deepStrictEqual(ended, [])
+			// shortened while it works: what is read now is what counts, so a long run ends at once
+			board.projects.edit("p1", "session_hours", 8, 2, person(ADA, START + 3 * HOUR), "p1h2")
+			assert.isAtMost(board.code.nextDeadline() ?? Infinity, START + 2 * HOUR)
+			yield* clock.tend(START + 3 * HOUR + 1)
+			assert.deepStrictEqual(ended, ["cf_1"])
+			assert.strictEqual(session()?.endedWhy, "timed_out")
+		}),
+	)
+
+	it.effect(
+		"keep the standard hour for a run whose project sets none, and for waiting and idle runs",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, ended } = setUp(
+					() => Effect.succeed({ turn: "working", said: null, asks: false, at: START }),
+					undefined,
+					undefined,
+					{ hours: 8 },
+				)
+				board.projects.edit("p1", "session_hours", 8, null, person(ADA, START + 1), "p1h3")
+				yield* clock.tend(START + HOUR + 1)
+				assert.deepStrictEqual(ended, ["cf_1"])
+				// waiting keeps its day whatever the project allows
+				assert.strictEqual(deadlineOf("waiting", 0, 72).due, DEADLINES.waiting.after)
+				assert.strictEqual(deadlineOf("idle", 0, 72).due, DEADLINES.idle.after)
+				assert.strictEqual(deadlineOf("working", 0, 72).due, 72 * HOUR)
+				assert.strictEqual(deadlineOf("working", 0).due, HOUR)
 			}),
 	)
 
