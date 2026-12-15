@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Schema } from "effect"
+import { Effect, FileSystem, Schema, Schedule } from "effect"
 import { ChildProcess } from "effect/process"
 import { chromium } from "playwright-core"
 import type { Browser, Page } from "playwright-core"
@@ -47,6 +47,13 @@ const shot = (page: Page, part: string | undefined) => {
 	const options = { animations: "disabled", caret: "hide" } as const
 	return tried("The picture was not taken", () =>
 		part === undefined ? page.screenshot(options) : page.locator(part).screenshot(options),
+	).pipe(
+		// the part was drawn anew while its picture was taken: the page is not at rest yet, so take it again
+		Effect.retry({
+			while: (error) => error.message.includes("not attached to the DOM"),
+			times: 5,
+			schedule: Schedule.spaced("500 millis"),
+		}),
 	)
 }
 
