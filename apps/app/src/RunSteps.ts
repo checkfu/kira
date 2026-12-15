@@ -200,6 +200,15 @@ export const failedAt = (
 	}
 }
 
+/**
+ * A going run's step that failed, in words: it is being tried again, and the run is not over.
+ * Undefined when none failed.
+ */
+export const tryingAgain = (steps: ReadonlyArray<TraceStep>): string | undefined => {
+	const at = steps.findLast((step) => step.failed !== null)
+	return at === undefined ? undefined : `${stepTitle(at.step, at.kind)} failed. Trying again…`
+}
+
 /** When a run going began, as the reader's clock reads: "10:42 AM". */
 export const beganAt = (at: number) =>
 	new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" })
@@ -310,7 +319,9 @@ export const RunSteps = Html.component({
 		const trace = h.queries.trace
 		const read = Option.getOrUndefined(AsyncResult.value(trace))
 		const steps = read?.steps
-		const failedLine = steps === undefined ? undefined : failedAt(steps)
+		// "Failed at …" only once the run has failed: while it goes, a failed step is tried again
+		const failedLine = steps === undefined || h.props.going ? undefined : failedAt(steps)
+		const retrying = steps === undefined || !h.props.going ? undefined : tryingAgain(steps)
 		// SEEN: for about 30 seconds a new run said only "No step has run yet."
 		const none = h.props.going ? `Starting… It began at ${beganAt(h.props.began)}.` : "No step ran."
 		const came = steps === undefined ? null : endedWith(steps, h.props.going)
@@ -332,6 +343,7 @@ export const RunSteps = Html.component({
 					? h.p.attrs(sx(styles.muted)).children(none)
 					: [
 							failedLine !== undefined && FailureWords(h, failedLine.raw, failedLine.words),
+							retrying !== undefined && h.p.attrs(sx(styles.muted)).children(retrying),
 							// what it came to, without opening a step to find it
 							came !== null &&
 								h.div
