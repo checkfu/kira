@@ -10,10 +10,12 @@ import type {
 	SetupWanted,
 	StandingDetail,
 	StartFailed,
+	TurnWant,
 } from "@kira/wire/MachineApi"
 import { oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
 	CHECKS_PROGRAM,
+	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
 	packView,
@@ -807,6 +809,36 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				) ?? Effect.void,
 		)
 
+		/**
+		 * Answers what its owner asks of a session's turns. Files are put back only while nothing works
+		 * in its worktree: its agent, another terminal of it, or its setup.
+		 */
+		const turns = (session: string, want: TurnWant) =>
+			Effect.gen(function* () {
+				if (places === undefined) {
+					return { _tag: "Not", why: "no_worktree" } as const
+				}
+				if (want._tag === "PutBack") {
+					const busy = (yield* core.list).some(
+						(terminal) =>
+							terminal.labels?.[SETUP_LABEL] === session ||
+							([SESSION_LABEL, OF_LABEL].some((label) => terminal.labels?.[label] === session) &&
+								["working", "waiting"].includes(stateOf(terminal))),
+					)
+					if (busy) {
+						return { _tag: "Not", why: "working" } as const
+					}
+				}
+				return yield* places.turns(session, want)
+			}).pipe(
+				Effect.catch((error: CoreError) =>
+					Effect.as(log(`Could not look at what runs in ${session}: ${error.message}`), {
+						_tag: "Not",
+						why: "failed",
+					} as const),
+				),
+			)
+
 		/** Run the bridge over one line, until the line ends. */
 		const over = (line: Line) =>
 			Effect.gen(function* () {
@@ -816,7 +848,11 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				// first: Kira hands words only to a connector that says it checks what it types to (Delivering.ts)
 				yield* say({
 					_tag: "hello",
-					can: [CHECKS_PROGRAM, ...(options.landing === undefined ? [] : [LANDS, LANDS_PULL])],
+					can: [
+						CHECKS_PROGRAM,
+						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL]),
+						...(places === undefined ? [] : [KEEPS_TURNS]),
+					],
 				})
 				const show = (
 					view: number,
@@ -967,6 +1003,13 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						case "arrange": {
 							// not among what this connector says it can do, so Kira never asks it
 							return Effect.void
+						}
+						case "turns": {
+							return Effect.forkScoped(
+								Effect.flatMap(turns(words.session, words.want), (told) =>
+									say({ _tag: "turned", ask: words.ask, told }),
+								),
+							)
 						}
 						case "patch": {
 							// read apart from the line, so a slow git never holds up keys or views

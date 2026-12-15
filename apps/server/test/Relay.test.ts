@@ -1,6 +1,7 @@
 import {
 	ARRANGES,
 	CHECKS_PROGRAM,
+	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
 	packView,
@@ -9,6 +10,7 @@ import {
 	unpackView,
 } from "@kira/wire/Machine"
 import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
+import type { TurnTold } from "@kira/wire/MachineApi"
 import { assert, describe, it } from "@effect/vitest"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
 import type {
@@ -318,6 +320,21 @@ describe("a changed file asked of a machine", () => {
 			{ _tag: "Outdated" },
 			{ _tag: "Answered", outcome: { _tag: "Pushed", left: 0 } },
 		])
+	})
+
+	it("asks about a session's turns only of a connector that keeps them", () => {
+		const heard: Array<LandAnswer<TurnTold>> = []
+		const before = setUp({ online: true, can: [LANDS] })
+		before.relay.askTurns("s1", { _tag: "List" }, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [KEEPS_TURNS] })
+		relay.askTurns("s1", { _tag: "Read", turn: 2 }, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [
+			{ _tag: "turns", ask: 1, session: "s1", want: { _tag: "Read", turn: 2 } },
+		])
+		const told = { _tag: "Not", why: "gone" } as const
+		relay.machineSaid(JSON.stringify({ _tag: "turned", ask: 1, told }))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
 	})
 
 	it("has it say something to an agent the same way", () => {

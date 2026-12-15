@@ -17,6 +17,7 @@ import {
 	StandingDetail,
 	StartFailed,
 	TerminalAddress,
+	WORK_FILES_MOST,
 } from "@kira/board/MachineWords"
 import { SessionBase } from "@kira/board/SessionBase"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
@@ -33,6 +34,7 @@ import { SetupState, SetupWanted } from "@kira/board/SetupWords"
 export * from "@kira/board/SetupWords"
 export * from "@kira/board/MachineArranging"
 export * from "@kira/board/StayWords"
+export * from "@kira/board/SessionTurns"
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
 export {
@@ -51,6 +53,7 @@ export {
 	StandingDetail,
 	StartFailed,
 	TerminalAddress,
+	WORK_FILES_MOST,
 }
 
 /** A project as a machine is told of it: its id and its name, nothing else. */

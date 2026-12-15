@@ -166,10 +166,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.push(session, fixes)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+<<<<<<< HEAD
 						pushTo: (machine, session, number, branch) =>
 							machines
 								.getByName(machine)
 								.pushTo(session, number, branch)
+=======
+						turns: (machine, session, want) =>
+							machines
+								.getByName(machine)
+								.turns(session, want)
+>>>>>>> 5348b54b0 (Kira asks a machine about a session's turns, and to put its files back (KIR-482))
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						merge: (machine, session, pull) =>
 							machines
