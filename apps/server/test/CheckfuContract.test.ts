@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import { recipeDefinition, RECIPES } from "../../app/src/AutomationRecipes.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 import live from "./fixtures/openapi-fc9c5a06.json" with { type: "json" }
@@ -636,6 +637,45 @@ describe("what Kira sends the agent service", () => {
 				refused.filter((why) => !/: no such route$/u.test(why)),
 				[],
 			)
+		}),
+	)
+
+	it.effect("takes each starter a new automation can begin from, as its gallery fills it in", () =>
+		Effect.gen(function* () {
+			const filled = {
+				channel: "launch",
+				label: "lbl_bug",
+				person: "bea@example.com",
+				priority: "high",
+			}
+			for (const release of [live, newest]) {
+				const sent: Array<Sent> = []
+				const host = yield* makeCheckfu(
+					{ url: "https://host.test", key: Redacted.make("k") },
+					capturing(sent, NEW, release),
+				)
+				for (const recipe of RECIPES) {
+					const made = graphOf(recipeDefinition(recipe, "bot_1", "UTC", filled), () => true)
+					if ("problems" in made) {
+						return assert.fail(`${recipe.name}: ${JSON.stringify(made.problems)}`)
+					}
+					yield* host.twin({
+						kiraId: recipe.id,
+						title: recipe.name,
+						digest: "d",
+						checkfuId: null,
+						copiesGone: 0,
+						graph: made.graph,
+						as: null,
+					})
+				}
+				const bodies = sent.filter(({ json }) => json !== null)
+				assert.isAtLeast(bodies.length, RECIPES.length)
+				assert.deepStrictEqual(
+					bodies.flatMap((one) => refusalOf(one) ?? []),
+					[],
+				)
+			}
 		}),
 	)
 
