@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { HookEvent } from "@kira/board/HookEvents"
 import { GITHUB_HOOK_MOST } from "@kira/board/HookSecret"
 import type { PullCommentSeen, PullVerdict, PullWriter } from "@kira/board/PullComments"
 import { GITHUB_HOOK_PATH } from "@kira/board/ScreensDoor"
@@ -86,6 +87,19 @@ const Comment = Schema.Struct({
 	line: Schema.optional(Schema.NullOr(Schema.Int)),
 })
 const Repository = Schema.Struct({ full_name: Schema.String })
+/** Which repository any delivery is of. */
+const decodeFrom = Schema.decodeUnknownOption(
+	Schema.fromJsonString(Schema.Struct({ repository: Repository })),
+)
+/** The parts of a ping Kira reads: one for a whole organization names no repository, and says nothing here. */
+const decodePing = Schema.decodeUnknownOption(
+	Schema.fromJsonString(
+		Schema.Struct({
+			hook: Schema.Struct({ events: Schema.Array(Schema.String) }),
+			repository: Repository,
+		}),
+	),
+)
 const Opened = Schema.Struct({ number: Schema.Int, user: Schema.optional(Schema.NullOr(Writer)) })
 const decodeReview = Schema.decodeUnknownOption(
 	Schema.fromJsonString(
@@ -156,6 +170,7 @@ const VERDICTS: ReadonlyMap<string, PullVerdict> = new Map([
 /** The events that tell of something written on a pull request. */
 const WRITTEN = ["pull_request_review", "pull_request_review_comment", "issue_comment"] as const
 const isWritten = Schema.is(Schema.Literals(WRITTEN))
+const isHookEvent = Schema.is(HookEvent)
 
 /** One comment or review, read from its delivery: none that can be read, or one Kira has no use for. */
 type Written =
@@ -256,15 +271,29 @@ export const makeGitHubHook = (
 		}
 		// signed: only now is anything in it read
 		const event = header("x-github-event")
+		const delivery = header("x-github-delivery")
+		const before = delivery !== undefined && board.deliveries.taken("github", delivery)
 		if (event === "ping") {
+			// sent as the webhook is made, with its events. One sent again tells of them as they were then
+			const made = before ? Option.none() : decodePing(new TextDecoder().decode(body))
+			if (Option.isSome(made)) {
+				board.hookEvents.listed(made.value.repository.full_name, made.value.hook.events)
+				if (delivery !== undefined) {
+					board.deliveries.keep("github", delivery, yield* Clock.currentTimeMillis)
+				}
+				yield* told
+			}
 			return answer(200, "pong")
 		}
-		if (event !== "pull_request" && event !== "check_run" && !isWritten(event)) {
+		if (!isHookEvent(event)) {
 			return answer(202, "Not read")
 		}
-		const delivery = header("x-github-delivery")
-		if (delivery !== undefined && board.deliveries.taken("github", delivery)) {
+		if (before) {
 			return answer(202, "Taken before")
+		}
+		const from = decodeFrom(new TextDecoder().decode(body))
+		if (Option.isSome(from)) {
+			board.hookEvents.came(from.value.repository.full_name, event)
 		}
 		if (isWritten(event)) {
 			const written = writtenIn(event, new TextDecoder().decode(body))

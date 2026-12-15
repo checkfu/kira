@@ -3,6 +3,8 @@ import { dayLabel } from "./Dates.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
+import { HOOK_EVENTS } from "@kira/board/HookEvents"
+import type { HookHeard } from "@kira/board/HookEvents"
 import { APART, TELLS_A_DAY } from "@kira/board/PullComments"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, Subscription, UiSchema } from "effect/ui"
@@ -302,11 +304,18 @@ const fillWidth = stylex.create({
 	at: (percent: number) => ({ width: `${percent}%` }),
 })
 
+/** What its repository's webhook doesn't send Kira, in words. */
+const hookOf = (detail: Detail): string | null =>
+	Option.getOrNull(
+		Option.flatMapNullishOr(AsyncResult.value(detail), ({ hook }) => hookWords(hook)),
+	)
+
 type Detail = AsyncResult.AsyncResult<
 	{
 		readonly project: DetailedProject
 		readonly history: ReadonlyArray<Change>
 		readonly links: ReadonlyArray<LinkShown>
+		readonly hook?: HookHeard
 	},
 	unknown
 >
@@ -326,6 +335,17 @@ export const TIME_LIMIT_NOTE =
 	"A session is ended at this limit, as it stands when it is looked at: a shorter one can end a long run at once."
 
 export const REVIEW_TELLS_NOTE = `Kira sends a session's agent what members of the repository write on its pull request, and the checks that failed: at most one message every ${APART / 60_000} minutes and ${TELLS_A_DAY} a day, each of which can cost its owner money. What the pull request's own author writes waits for a press.`
+
+/** What its repository's webhook doesn't send Kira, and what to do about it; null when it sends it all. */
+export const hookWords = (heard: HookHeard | undefined): string | null => {
+	if (heard === undefined || heard._tag === "All") {
+		return null
+	}
+	const names = heard.events.map((event) => HOOK_EVENTS[event]).join(", ")
+	return heard._tag === "Missing"
+		? `GitHub doesn't send Kira these events from this repository: ${names}. Until they are ticked in its webhook, nothing of them reaches a session.`
+		: `Kira hasn't heard these events from this repository yet: ${names}. If one has happened there, check that the repository has a webhook to Kira with all of them ticked.`
+}
 
 export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
 	projectStatusField,
@@ -665,6 +685,7 @@ export const ProjectPage = Html.component({
 						actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
 						activityOf(h.queries.detail),
 						linksOf(h.queries.detail),
+						hookOf(h.queries.detail),
 						prefixShown(h.queries.me),
 						byStatus,
 						loadedIssues(h.queries.open),
@@ -872,6 +893,8 @@ const projectView = (
 	actors: ReadonlyArray<Actor>,
 	activity: ReadonlyArray<Change>,
 	links: ReadonlyArray<LinkShown>,
+	/** what its repository's webhook doesn't send, in words; null for nothing to say */
+	hook: string | null,
 	prefix: string,
 	byStatus: Readonly<Record<string, number>>,
 	open: ReadonlyArray<IssueListed>,
@@ -1024,6 +1047,22 @@ const projectView = (
 				project.repo !== null &&
 				project.review_tells === "agent" &&
 				h.p.attrs(sx(styles.limitNote)).children(REVIEW_TELLS_NOTE),
+			// said whichever it does: what never comes is neither sent nor shown
+			host !== undefined &&
+				project.repo !== null &&
+				hook !== null &&
+				h.p.attrs(sx(styles.limitNote)).children(
+					hook,
+					" ",
+					h.a
+						.attrs({
+							href: `${project.repo}/settings/hooks`,
+							target: "_blank",
+							rel: "noopener noreferrer",
+							"data-outside": "",
+						})
+						.children("Open its webhooks"),
+				),
 			// where its code is kept: coding sessions of the project work on it. A row like the
 			// others; pressed, its address is edited in its place
 			h.div.attrs(sx(styles.repo)).children(
