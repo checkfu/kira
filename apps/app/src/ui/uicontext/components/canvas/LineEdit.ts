@@ -1,7 +1,9 @@
 import { Schema } from "effect"
 import { Hold } from "./Binding.ts"
+import { corners, runFreed, runMoved } from "./Elbow.ts"
 import { nearSegment } from "./Geometry.ts"
 import type { Point } from "./Geometry.ts"
+import { connectorLine } from "./Hit.ts"
 import { halfway, isLoop, lineThrough, placeLine } from "./Line.ts"
 import { connectorEnds, connectorVia, isConnector, patch } from "./Scene.ts"
 import type { CanvasChange, SceneIndex, Shape } from "./Scene.ts"
@@ -21,6 +23,8 @@ export const LineDrag = /* @__PURE__ */ Schema.Struct({
 		Schema.TaggedStruct("Points", { at: Schema.Array(Schema.Number) }),
 		/** a new point in the run that starts at this one */
 		Schema.TaggedStruct("Between", { run: Schema.Number }),
+		/** a run of an elbow, moved across */
+		Schema.TaggedStruct("Run", { run: Schema.Number }),
 	]),
 	start: P,
 	current: P,
@@ -32,6 +36,44 @@ export type LineDrag = typeof LineDrag.Type
 
 /** Whether a line's points can be changed: an elbow finds its own way between its two ends. */
 export const hasPoints = (s: Shape) => isConnector(s) && s.route !== "elbow"
+
+/** Whether a line is an elbow: its runs are moved, and it has no points to open. */
+export const hasRuns = (s: Shape) => isConnector(s) && s.route === "elbow"
+
+/** An elbow's way as it is drawn: its two ends and the corners between. */
+const elbowCorners = (index: SceneIndex, s: Shape): ReadonlyArray<Point> =>
+	corners(connectorLine(index, s))
+
+/**
+ * Each run of an elbow: how long it is, and where it is taken hold of. That is its
+ * middle, or nearer its start where the line's words are on the middle.
+ */
+export const elbowHandles = (index: SceneIndex, s: Shape) => {
+	const way = elbowCorners(index, s)
+	const words = (s.text ?? "") === "" ? null : halfway(way)
+	return way.slice(1).map((q, run) => {
+		const p = way[run]!
+		const on = (t: number): Point => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t })
+		const middle = on(0.5)
+		const taken = words !== null && Math.hypot(words.x - middle.x, words.y - middle.y) < 12
+		return { run, length: Math.hypot(q.x - p.x, q.y - p.y), hold: taken ? on(0.2) : middle }
+	})
+}
+
+/** An elbow with these corners of its own; none, and it finds its way by itself. */
+const turned = (s: Shape, via: ReadonlyArray<Point>): CanvasChange => {
+	const [from, to] = [kept(s)[0]!, s.to ?? { x: s.x + s.w, y: s.y + s.h }]
+	return patch([{ id: s.id, patch: placeLine(from, to, via) }])
+}
+
+/** An elbow with a run let go, which finds its own place again; null where it has none of its own. */
+export const letGo = (index: SceneIndex, s: Shape, run: number): CanvasChange | null =>
+	hasRuns(s) && connectorVia(s) !== undefined
+		? turned(
+				s,
+				runFreed(elbowCorners(index, s), run, elbowCorners(index, { ...s, points: undefined })),
+			)
+		: null
 
 /** Every point of a line, in world units, its ends as they are kept. */
 const kept = (s: Shape): ReadonlyArray<End> => {
@@ -96,9 +138,22 @@ export const endHeld = (s: Shape, at: ReadonlyArray<number>): "from" | "to" | nu
 				: null
 
 /** A line as a drag has it. Points moved together leave an end that is on a shape where it is. */
-export const dragged = (s: Shape, drag: LineDrag): CanvasChange => {
+export const dragged = (index: SceneIndex, s: Shape, drag: LineDrag): CanvasChange => {
 	const points = kept(s)
 	const { what, start, current } = drag
+	if (what._tag === "Run") {
+		const way = elbowCorners(index, s)
+		const p = way[what.run]
+		return p === undefined
+			? patch([])
+			: turned(
+					s,
+					runMoved(way, what.run, {
+						x: Math.round(p.x + current.x - start.x),
+						y: Math.round(p.y + current.y - start.y),
+					}),
+				)
+	}
 	if (what._tag === "Between") {
 		return given(s, [...points.slice(0, what.run + 1), current, ...points.slice(what.run + 1)])
 	}
