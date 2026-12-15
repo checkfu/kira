@@ -70,6 +70,14 @@ export type HostedBotChanges = typeof HostedBotChanges.Type
 export const HostedState = Schema.Literals(["making", "ready", "failed"])
 export type HostedState = typeof HostedState.Type
 
+/**
+ * A bot's stay in Kira. Live: it is here. Retired: its person ended its access and can give it
+ * back, and nothing of it is lost. Gone: deleted for good. Retired or gone, it does nothing, and
+ * what was said with it can still be read by whoever said it.
+ */
+export const BotStay = Schema.Literals(["live", "retired", "gone"])
+export type BotStay = typeof BotStay.Type
+
 export const HostedBot = Schema.Struct({
 	id: BotId,
 	name: ClientName,
@@ -99,6 +107,20 @@ export const HostedBot = Schema.Struct({
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type HostedBot = typeof HostedBot.Type
+
+/** A bot that is not live, to whoever can still read what was said with it. */
+export const RetiredBot = Schema.Struct({
+	id: BotId,
+	name: ClientName,
+	emoji: Mark,
+	owner: Email,
+	stay: Schema.Literals(["retired", "gone"]),
+	/** when its access ended; null where that was not kept */
+	endedAt: Schema.NullOr(Schema.Int),
+	/** how many conversations the reader had with it, not counting those they put away */
+	chats: Schema.Int,
+})
+export type RetiredBot = typeof RetiredBot.Type
 
 /**
  * Whether an automation can run as this bot now, as its person picks one under Runs as: what a
@@ -311,7 +333,7 @@ export interface ChatAtWork {
 	readonly bot: string
 	/** whose chat it is */
 	readonly person: string
-	/** its bot is paused: nothing is carried on for it */
+	/** its bot is paused, or no longer here: nothing is carried on for it */
 	readonly paused: boolean
 }
 
@@ -363,10 +385,17 @@ const BotRow = Schema.Struct({
 	purpose: Schema.String,
 	draft: Schema.NullOr(Schema.String),
 	remadeAt: Schema.NullOr(Schema.Int),
+	stay: BotStay,
+	endedAt: Schema.NullOr(Schema.Int),
 })
+/**
+ * A bot's stay in Kira, as the one word the rest of this file and its queries ask for: it is read
+ * off its columns here and nowhere else. `hosted_bots` is `h` and `bots` is `b`.
+ */
+const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS NOT NULL THEN 'retired' ELSE 'gone' END`
 const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.purpose, h.draft, h.remade_at AS remadeAt
+	h.purpose, h.draft, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -422,6 +451,9 @@ export const hostedLifeOf = (bot: {
  * set with its agent, and asked for too, since a chat needs it.)
  */
 const LIVE = `h.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL AND h.behind = 0 AND ${MAY_ACT_NOW("b")}`
+
+/** A bot's life from the day it is made: on the host while it is live, then retired, then gone. */
+export type BotLife = HostedLife | { readonly _tag: "Retired" } | { readonly _tag: "Gone" }
 
 const lifeOfRow = (row: typeof BotRow.Type): HostedLife =>
 	hostedLifeOf({
@@ -481,21 +513,32 @@ export const REMADE_AGAIN_AFTER = 60 * 60 * 1000
 export const HOST_FORGOT_AGAIN =
 	"The agent service doesn't know it, though Kira made it there again within the hour. Try again, or ask whoever runs this workspace whether the agent service is changing."
 
+/** Said of a change to a bot its person retired. */
+const RETIRED_FIRST = "It is retired: restore it first."
+
 /**
  * What a bot is told, as a record with history: every change of it (its person's on its page, its
  * own at the door) is a line, and can be put back. Only its person, or the bot acting for them,
  * may change or put it back; the host hears of the change before the bot's next chat (`behind`).
  */
-export const hostedBotType = (sql: Sql): RecordType => ({
+export const hostedBotType = (
+	sql: Sql,
+	/** What ending a bot's access does, and giving it back: the board's, as it reaches other records. */
+	access: {
+		readonly end: (bot: string, actor: Actor) => void
+		readonly giveBack: (bot: string, actor: Actor) => void
+	},
+): RecordType => ({
 	name: "hosted_bot",
 	table: "hosted_bots",
 	key: "bot",
-	fields: { instructions: Instructions },
-	mayChange: (record, actor) => {
+	// when its person retired it: setting it retires the bot, clearing it brings the bot back
+	fields: { instructions: Instructions, retired_at: Schema.NullOr(Schema.Int) },
+	mayChange: (record, actor, field) => {
 		const [owned] = rows(
 			sql,
-			Schema.Struct({ owner: Email }),
-			"SELECT owner FROM bots WHERE id = ?",
+			Schema.Struct({ owner: Email, stay: BotStay }),
+			`SELECT b.owner, ${STAY} AS stay FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ?`,
 			String(record["bot"]),
 		)
 		const owner = owned?.owner
@@ -505,9 +548,26 @@ export const hostedBotType = (sql: Sql): RecordType => ({
 		if (!own) {
 			throw refusal("NotYours")
 		}
+		if (owned?.stay === "gone") {
+			throw refusal("NotFound", "The bot was deleted for good")
+		}
+		if (field === "retired_at") {
+			personOnly("DisconnectBot", actor)
+		} else if (owned?.stay === "retired") {
+			throw refusal("NotFound", RETIRED_FIRST)
+		}
 	},
-	follow: (record) => {
-		sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", String(record["bot"]))
+	follow: (record, field, to, actor) => {
+		const bot = String(record["bot"])
+		if (field === "retired_at") {
+			if (to === null) {
+				access.giveBack(bot, actor)
+			} else {
+				access.end(bot, actor)
+			}
+			return
+		}
+		sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
 	},
 })
 
@@ -534,21 +594,26 @@ export const makeHostedBots = (
 	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
 	const live = (id: string) => {
 		const found = row(id)
-		const bot = bots.get(id)
-		return found === undefined || bot === undefined || !bot.connected ? undefined : found
+		return found?.stay === "live" ? found : undefined
 	}
 	const get = (id: string): HostedBot | undefined => {
 		const found = live(id)
 		return found === undefined ? undefined : shownBot(found)
 	}
 	/** A bot only its person may change or talk to. */
-	const own = (id: string, actor: Actor) => {
-		const found = live(id)
-		if (found === undefined) {
+	const own = (id: string, actor: Actor, stay: BotStay = "live") => {
+		const found = row(id)
+		if (found === undefined || found.stay === "gone") {
 			throw refusal("NotFound")
 		}
 		if (found.owner !== emailOf(actor.by)) {
 			throw refusal("NotYours")
+		}
+		if (found.stay !== stay) {
+			throw refusal(
+				"NotFound",
+				stay === "live" ? RETIRED_FIRST : "It isn't retired: retire it first.",
+			)
 		}
 		return found
 	}
@@ -570,9 +635,36 @@ export const makeHostedBots = (
 		const [found] = rows(sql, ChatRow, `${CHAT_SELECT} WHERE id = ? AND bot IS NOT NULL`, id)
 		return found === undefined ? undefined : shownChat(found)
 	}
+	/** What the host holds for a bot that is gone, queued for the server to clear there. */
+	const goneOnHost = (held: { readonly agent: string | null; readonly vault: string | null }) => {
+		if (held.agent !== null) {
+			sql.run("INSERT OR IGNORE INTO hosted_agents_gone (agent) VALUES (?)", held.agent)
+		}
+		if (held.vault !== null) {
+			sql.run("INSERT OR IGNORE INTO hosted_vaults_gone (vault) VALUES (?)", held.vault)
+		}
+	}
+	/** A person's own chat, and the bot it is with, whatever became of the bot. */
+	const chatWith = (id: string, actor: Actor) => {
+		const found = chat(id)
+		const bot = found === undefined ? undefined : row(found.bot)
+		if (
+			found === undefined ||
+			bot === undefined ||
+			found.person !== emailOf(actor.by) ||
+			// a teammate has a chat with a live bot only while its person shares it
+			(bot.stay === "live" && bot.owner !== found.person && bot.shared !== 1)
+		) {
+			throw refusal("NotFound")
+		}
+		return { chat: found, bot }
+	}
 
 	return {
 		get,
+
+		/** A bot's name, whatever became of it: what it did is told under it. */
+		nameOf: (id: string): string | undefined => row(id)?.name,
 
 		/**
 		 * Makes a bot for the member who asks, on a screen. Made again with the same id it answers
@@ -729,16 +821,92 @@ export const makeHostedBots = (
 				return get(id) ?? shownBot(found)
 			}),
 
-		/** Where a bot is: see `HostedLife`. Undefined for a bot that is not here, or is disconnected. */
-		life: (id: string): HostedLife | undefined => {
-			const found = live(id)
-			return found === undefined ? undefined : lifeOfRow(found)
+		/** Where a bot is: see `BotLife`. Undefined for a bot that does not live in Kira. */
+		life: (id: string): BotLife | undefined => {
+			const found = row(id)
+			switch (found?.stay) {
+				case undefined:
+					return undefined
+				case "live":
+					return lifeOfRow(found)
+				case "retired":
+					return { _tag: "Retired" }
+				case "gone":
+					return { _tag: "Gone" }
+			}
+		},
+
+		/**
+		 * The bots that are retired or gone whose conversations a person can still read, and those of
+		 * their own they can bring back: the last to go first.
+		 */
+		retired: (person: string): ReadonlyArray<RetiredBot> =>
+			rows(
+				sql,
+				RetiredBot,
+				`SELECT h.bot AS id, h.name, h.emoji, b.owner, ${STAY} AS stay, b.disconnected_at AS endedAt,
+					(SELECT COUNT(*) FROM code_sessions c
+						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND c.grp IS NULL) AS chats
+				FROM hosted_bots h JOIN bots b ON b.id = h.bot
+				WHERE b.connected = 0 AND ((b.owner = ?1 AND h.retired_at IS NOT NULL)
+					OR EXISTS (SELECT 1 FROM code_sessions c
+						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND c.grp IS NULL))
+				ORDER BY b.disconnected_at DESC, h.bot LIMIT 200`,
+				emailOf(person),
+			),
+
+		/** The runs of a bot at work now, whoever's chat each is in: what retiring it stops. */
+		atWorkNow: (id: string): ReadonlyArray<{ readonly chat: string; readonly run: string }> =>
+			rows(
+				sql,
+				Schema.Struct({ chat: Schema.String, run: Schema.String }),
+				`SELECT id AS chat, checkfu AS run FROM code_sessions
+				WHERE bot = ? AND checkfu IS NOT NULL AND standing IN ('working', 'waiting') ORDER BY id`,
+				id,
+			),
+
+		/**
+		 * Deletes a retired bot for good: the host is to archive its agent and drop its vault, and
+		 * Kira forgets both. Its row stays, as its name is on what it did, and so do the chats.
+		 */
+		letGo: (id: string, actor: Actor): void => {
+			personOnly("DisconnectBot", actor)
+			const found = own(id, actor, "retired")
+			goneOnHost(found)
+			sql.run(
+				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL,
+					failure = NULL, behind = 0, shared = 0, offered = 0, updated_at = ? WHERE bot = ?`,
+				actor.at,
+				id,
+			)
+		},
+
+		/** Agents of bots deleted for good, for the server to archive on the host; `agentArchived` when done. */
+		agentsGone: (take: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ agent: Schema.String }),
+				"SELECT agent FROM hosted_agents_gone ORDER BY agent LIMIT ?",
+				take,
+			).map((each) => each.agent),
+
+		agentArchived: (agent: string) => {
+			sql.run("DELETE FROM hosted_agents_gone WHERE agent = ?", agent)
 		},
 
 		/** Refuses unless the bot is here and the caller's own: asked before it is removed. */
-		own: (id: string, actor: Actor): void => {
-			own(id, actor)
+		own: (id: string, actor: Actor, stay: BotStay = "live"): void => {
+			own(id, actor, stay)
 		},
+
+		/** When its person retired it, as its record holds it; null while it is not retired. */
+		retiredAt: (id: string): number | null =>
+			rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				"SELECT retired_at AS at FROM hosted_bots WHERE bot = ?",
+				id,
+			)[0]?.at ?? null,
 
 		/** A person's own bots, newest first. */
 		of: (person: string): ReadonlyArray<HostedBot> =>
@@ -824,6 +992,11 @@ export const makeHostedBots = (
 		 * before goes: what exists on the host outranks an older "couldn't", as with a chat's run.
 		 */
 		made: (id: string, host: { agent: string; vault: string; keyDigest: string }, at: number) => {
+			// deleted for good while the host was making it: what was made is cleared there
+			if (row(id)?.stay === "gone") {
+				goneOnHost(host)
+				return
+			}
 			sql.run(
 				`UPDATE hosted_bots SET agent = ?, vault = ?, key_digest = ?, behind = 0, failure = NULL, updated_at = ?
 				WHERE bot = ? AND agent IS NULL`,
@@ -1134,8 +1307,9 @@ export const makeHostedBots = (
 				ChatRow,
 				// a teammate's chats with a bot no longer shared are not listed, as `chatsOf` has it
 				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0 AND grp IS NULL
+				-- and with one that is retired or gone, their own are still theirs to read
 				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
-					WHERE h.bot = ?1 AND (b.owner = ?2 OR h.shared = 1))
+					WHERE h.bot = ?1 AND (b.owner = ?2 OR h.shared = 1 OR b.connected = 0))
 				ORDER BY updated_at DESC, id LIMIT 200`,
 				bot,
 				emailOf(person),
@@ -1156,21 +1330,20 @@ export const makeHostedBots = (
 				CHATS_LISTED,
 			).map(shownChat),
 
-		/** A chat its person may talk in: theirs, with a bot still here. */
+		/** A chat its person may talk in: theirs, with a bot that is live. */
 		ownChat: (id: string, actor: Actor): BotChat => {
-			const found = chat(id)
-			const bot = found === undefined ? undefined : live(found.bot)
-			if (
-				found === undefined ||
-				bot === undefined ||
-				found.person !== emailOf(actor.by) ||
-				// a teammate talks with a bot only while its person shares it
-				(bot.owner !== found.person && bot.shared !== 1)
-			) {
-				throw refusal("NotFound")
+			const found = chatWith(id, actor)
+			if (found.bot.stay !== "live") {
+				throw refusal(
+					"NotFound",
+					`${found.bot.name} ${found.bot.stay === "retired" ? "is retired" : "was deleted"}, so this conversation can be read and not changed.`,
+				)
 			}
-			return found
+			return found.chat
 		},
+
+		/** A chat its person may read: theirs, whatever became of its bot. */
+		readChat: (id: string, actor: Actor): BotChat => chatWith(id, actor).chat,
 
 		/** Chats whose run hasn't started, with a bot the host has made: the server starts them. */
 		unstarted: (take: number): ReadonlyArray<UnstartedChat> =>
@@ -1377,7 +1550,7 @@ export const makeHostedBots = (
 					person: Schema.String,
 					paused: Flag,
 				}),
-				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, b.paused AS paused
+				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused
 				FROM code_sessions s JOIN bots b ON b.id = s.bot
 				WHERE s.bot IS NOT NULL AND s.standing = 'working' AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
 				AND s.updated_at <= ? ORDER BY s.updated_at, s.id LIMIT ?`,

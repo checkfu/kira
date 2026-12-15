@@ -175,7 +175,10 @@ describe("a muted bot", () => {
 		removed.hosted.mute(MAX, true, person(ADA, 11))
 		removed.hosted.mute(MAX, true, person(BOB, 12))
 		assert.strictEqual(left(one).length, 2)
+		// retired, it can come back, and comes back as muted as it was
 		removed.disconnectBot(MAX, person(ADA, 13))
+		assert.strictEqual(left(one).length, 2)
+		removed.deleteBot(MAX, person(ADA, 14))
 		assert.deepStrictEqual(left(one), [])
 
 		const two = memory()

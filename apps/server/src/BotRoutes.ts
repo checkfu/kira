@@ -5,6 +5,7 @@ import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -46,6 +47,7 @@ import { savedFiles } from "./SavedFiles.ts"
  *   POST /api/bots/chats/:id/waiting/:one/send  sends one now: one that may have gone is sent again
  *   GET  /api/bots/chats/:id/asks        what the host holds its run for a yes on: { asks }
  *   POST /api/bots/chats/:id/asks/:ask   { allow, why? }: the chat's person answers one of them
+ *   POST /api/bots/:bot/retire           stops the bot's turns, then retires it: { unstopped }
  *
  * A chat is its person's alone: anyone else's is not found. Starting one is a command on the
  * board; its run is started by the server (see BotTending).
@@ -90,6 +92,8 @@ const AnswerRequest = Schema.Struct({
 	why: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 })
 
+const RETIRE_ROUTE = /^\/api\/bots\/(agent_[0-9a-f]{32})\/retire$/u
+
 const FILE_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/files\/([0-9A-Za-z_-]{1,200})$/u
 
 export { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
@@ -99,6 +103,9 @@ type Answer = Effect.Effect<
 	Answered | CheckfuError,
 	HttpServerRequest
 >
+
+/** How long the host may take to stop a turn of a bot being retired. */
+const STOP_FOR = Duration.seconds(10)
 
 /** How old an event may be and still say how a chat's bot stands now. */
 const FRESH = 60_000
@@ -128,9 +135,13 @@ export const makeBotRoutes = (
 	const chatOf = (id: string) =>
 		Effect.flatMap(actorOf, (actor) => askBoard(() => board.hosted.ownChat(id, actor)))
 
+	/** The same, to read: a bot that is retired or gone says no more, and what it said stays. */
+	const readOf = (id: string) =>
+		Effect.flatMap(actorOf, (actor) => askBoard(() => board.hosted.readChat(id, actor)))
+
 	const feed = (id: string): Answer =>
 		Effect.gen(function* () {
-			const chat = yield* chatOf(id)
+			const chat = yield* readOf(id)
 			if (chat.run === null) {
 				// nothing to follow yet: the screen asks again shortly
 				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
@@ -250,6 +261,35 @@ export const makeBotRoutes = (
 		})
 
 	/**
+	 * Retires a bot for its person: each turn it is on is stopped first, whoever's conversation it
+	 * is in, then its access ends. A turn the host would not stop does not keep the bot: its key is
+	 * refused from here on, so it can change nothing in Kira, and the answer counts it.
+	 */
+	const retire = (bot: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			yield* askBoard(() => board.hosted.own(bot, actor))
+			const stopped = yield* Effect.forEach(
+				board.hosted.atWorkNow(bot),
+				({ run }) =>
+					checkfu.interrupt(run).pipe(
+						Effect.timeout(STOP_FOR),
+						Effect.as(true),
+						Effect.catch((error) =>
+							Effect.as(
+								Effect.logWarning(`bots: a turn of ${bot} was not stopped as it retired`, error),
+								false,
+							),
+						),
+					),
+				{ concurrency: 4 },
+			)
+			yield* askBoard(() => board.disconnectBot(bot, actor))
+			yield* told
+			return HttpServerResponse.jsonUnsafe({ unstopped: stopped.filter((each) => !each).length })
+		})
+
+	/**
 	 * What the host holds the chat's run for a yes on, for its person only: a call it will not make
 	 * until someone answers, such as the bot's request for them to take its browser over.
 	 */
@@ -361,7 +401,7 @@ export const makeBotRoutes = (
 	/** The files the chat's bot left for its person: what it saved under its outputs. */
 	const made = (id: string): Answer =>
 		Effect.gen(function* () {
-			const files = yield* checkfu.outputs(yield* Effect.flatMap(chatOf(id), runOf))
+			const files = yield* checkfu.outputs(yield* Effect.flatMap(readOf(id), runOf))
 			return HttpServerResponse.jsonUnsafe({ files }, { headers: { "cache-control": "no-store" } })
 		})
 
@@ -371,7 +411,7 @@ export const makeBotRoutes = (
 	 */
 	const library = (id: string): Answer =>
 		Effect.gen(function* () {
-			const chat = yield* chatOf(id)
+			const chat = yield* readOf(id)
 			const request = yield* HttpServerRequest
 			const from = Number(new URL(request.url, "http://kira").searchParams.get("from") ?? "0")
 			if (!Number.isSafeInteger(from) || from < 0) {
@@ -392,7 +432,7 @@ export const makeBotRoutes = (
 	 */
 	const download = (id: string, file: string): Answer =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(chatOf(id), runOf)
+			const run = yield* Effect.flatMap(readOf(id), runOf)
 			// the last run's, or one an earlier run saved, which the Library lists
 			const found =
 				(yield* checkfu.outputs(run)).find((each) => each.id === file) ??
@@ -428,7 +468,7 @@ export const makeBotRoutes = (
 	 */
 	const saved = savedFiles(checkfu)
 	const savedOf = (id: string, read: (run: string | null) => Answer): Answer =>
-		Effect.flatMap(chatOf(id), (chat) => read(chat.run))
+		Effect.flatMap(readOf(id), (chat) => read(chat.run))
 
 	/** What waits for a chat's bot: its person's to read, oldest first. */
 	const waitingList = (id: string): Answer =>
@@ -501,6 +541,10 @@ export const makeBotRoutes = (
 				return method === "DELETE" ? waitingRemove(waitedIn, waited) : undefined
 			}
 			return method === "POST" ? waitingSend(waitedIn, waited) : undefined
+		}
+		const [, retired] = RETIRE_ROUTE.exec(path) ?? []
+		if (retired !== undefined) {
+			return method === "POST" ? retire(retired) : undefined
 		}
 		const [, chat = "", file] = FILE_ROUTE.exec(path) ?? []
 		if (file !== undefined) {

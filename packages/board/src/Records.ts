@@ -35,7 +35,7 @@ export interface RecordType {
 	 * What follows a field's change in the same transaction, unrecorded: the
 	 * change's own line is its history, and undoing it runs this again.
 	 */
-	readonly follow?: (record: Row, field: string, to: Value) => void
+	readonly follow?: (record: Row, field: string, to: Value, actor: Actor) => void
 	/**
 	 * A field whose change can still be undone once it has moved on: `over` answers the value
 	 * that puts back what one line changed while keeping what came after it (a design's canvas,
@@ -273,7 +273,7 @@ export const makeRecords = (
 			actor.at,
 			id,
 		)
-		type.follow?.(before, field, to)
+		type.follow?.(before, field, to, actor)
 		record(key, type, id, field, was, to, actor, undoes, putBack)
 	}
 	/**
@@ -308,7 +308,7 @@ export const makeRecords = (
 			actor.at,
 			id,
 		)
-		type.follow?.(before, field, full)
+		type.follow?.(before, field, full, actor)
 		record(key, type, id, field, was, now, actor, undoes)
 	}
 	/** Deletes a record's row and what its history lines held. */
@@ -437,7 +437,7 @@ export const makeRecords = (
 			// back where the run began: nothing changed after all, and no line says it did
 			type.checkChange?.(before, field, to)
 			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE ${keyOf(type)} = ?`, actor.at, id)
-			type.follow?.(before, field, to)
+			type.follow?.(before, field, to, actor)
 			remember(key)
 		} else if (from === "began") {
 			// the line says when its run began, and the record when it changed

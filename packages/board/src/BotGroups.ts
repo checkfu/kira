@@ -314,7 +314,7 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 			"SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM bot_group_turns WHERE grp = ?",
 			id,
 		)[0]?.next ?? 1
-	const hostedName = (bot: string) => hosted.get(bot)?.name ?? "A bot"
+	const hostedName = (bot: string) => hosted.nameOf(bot) ?? "A bot"
 
 	/**
 	 * Who is answering now, if anyone: a member whose chat has not begun or is working or waiting for
@@ -418,7 +418,7 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 			const chat = member.chat === null ? undefined : hosted.chat(member.chat)
 			return {
 				bot: member.bot,
-				name: bot?.name ?? "A bot",
+				name: bot?.name ?? hostedName(member.bot),
 				emoji: bot?.emoji ?? "",
 				position: member.position,
 				chat: member.chat,

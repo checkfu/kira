@@ -66,6 +66,9 @@ const setUp = () => {
 	>([["sesn_1", { data: [], next_page: null }]])
 	/** what the host was asked of its saved files: the run, and what of it */
 	const savedAsked: Array<string> = []
+	/** the runs the host was asked to stop, and those it won't */
+	const stopped: Array<string> = []
+	const cantStop = new Set<string>()
 	const routes = makeBotRoutes(board, {
 		workspaceFolder: (run, path) =>
 			Effect.sync(() => {
@@ -127,7 +130,13 @@ const setUp = () => {
 				})
 				return "asked" as const
 			}),
-		interrupt: () => Effect.void,
+		interrupt: (run) =>
+			Effect.suspend(() => {
+				stopped.push(run)
+				return cantStop.has(run)
+					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+					: Effect.void
+			}),
 		liveView: (run) =>
 			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
 		// the host holds the run for one yes: the bot's request to have its browser taken over
@@ -204,7 +213,21 @@ const setUp = () => {
 						),
 				),
 		})
-	return { board, sent, attached, routes, ask, answer, confirmed, held, read, savedAsked, history }
+	return {
+		board,
+		sent,
+		attached,
+		routes,
+		ask,
+		answer,
+		confirmed,
+		held,
+		read,
+		savedAsked,
+		history,
+		stopped,
+		cantStop,
+	}
 }
 
 describe("what a chat's computer saved", () => {
@@ -785,6 +808,52 @@ describe("a message sent while the bot works", () => {
 			)
 			// under a name of its own: the host takes it once however often it is sent
 			assert.match(sent[0]?.once ?? "", /^kira-waiting-wait_/u)
+		}),
+	)
+})
+
+describe("retiring a bot", () => {
+	const RETIRE = `/api/bots/${MAX}/retire`
+
+	it.effect("stops each turn it is on, then ends its access, for its person alone", () =>
+		Effect.gen(function* () {
+			const { board, answer, stopped } = setUp()
+			board.hosted.stood(CHAT, "working", 6)
+			assert.strictEqual((yield* answer(BEN, RETIRE, {})).status, 403)
+			assert.deepStrictEqual(stopped, [], "not stopped for someone else")
+			const retired = yield* answer(ADA, RETIRE, {})
+			assert.deepStrictEqual([retired.status, JSON.parse(retired.body)], [200, { unstopped: 0 }])
+			assert.deepStrictEqual(stopped, ["sesn_1"])
+			assert.strictEqual(board.hosted.life(MAX)?._tag, "Retired")
+		}),
+	)
+
+	it.effect("retires it all the same when the host won't stop a turn, and says how many", () =>
+		Effect.gen(function* () {
+			const { board, answer, cantStop } = setUp()
+			board.hosted.stood(CHAT, "working", 6)
+			cantStop.add("sesn_1")
+			assert.deepStrictEqual(JSON.parse((yield* answer(ADA, RETIRE, {})).body), { unstopped: 1 })
+			assert.strictEqual(board.hosted.life(MAX)?._tag, "Retired")
+			assert.isUndefined(board.hosted.byKey("d1"))
+		}),
+	)
+
+	it.effect("leaves its conversations to read, and takes nothing more in them", () =>
+		Effect.gen(function* () {
+			const { board, answer, ask, read, sent } = setUp()
+			board.hosted.stood(CHAT, "working", 6)
+			yield* ask(ADA, { text: "Later", mode: "queue" })
+			yield* answer(ADA, RETIRE, {})
+			for (const path of ["files", "library", "saved"]) {
+				const found = yield* read(ADA, `/api/bots/chats/${CHAT}/${path}`)
+				assert.strictEqual(found.status, 200, path)
+			}
+			assert.strictEqual((yield* read(BEN, `/api/bots/chats/${CHAT}/files`)).status, 404)
+			assert.strictEqual(yield* ask(ADA, { text: "Hello?" }), 404)
+			// what waited for its turn to end is not sent to it
+			assert.isUndefined(board.codeWaiting.next(CHAT))
+			assert.deepStrictEqual(sent, [])
 		}),
 	)
 })
