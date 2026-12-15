@@ -1,0 +1,101 @@
+import { Schema } from "effect"
+import { emailOf } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+
+// A member's private conversation in their team's chat app, linked to a bot: one channel on the agent
+// service for each linked member, so what they write there runs under their own vault and key, never
+// anyone else's, the bot's person included. Nothing secret is kept here: the app's token went into the
+// member's own vault, its signing secret to the service; what is kept is which channel it is, whose, and
+// which conversation. A group conversation in the app is not linked.
+
+/** The most a person links of one bot: one private conversation. */
+export const ChatLink = Schema.Struct({
+	/** the channel on the agent service */
+	id: Schema.String,
+	bot: Schema.String,
+	person: Schema.String,
+	/** the kind of app, as the agent service names it */
+	type: Schema.String,
+	/** the private conversation it is bound to */
+	space: Schema.String,
+	/** the path its app calls: appended to the agent service's address */
+	path: Schema.String,
+	createdAt: Schema.Int,
+})
+export type ChatLink = typeof ChatLink.Type
+
+const COLUMNS = "id, bot, person, type, space, path, created_at AS createdAt"
+
+export const makeBotChatChannels = (sql: Sql) => ({
+	/** A person's link to a bot's chat app, if they have one standing. */
+	of: (bot: string, person: string): ChatLink | undefined =>
+		rows(
+			sql,
+			ChatLink,
+			`SELECT ${COLUMNS} FROM bot_chat_channels WHERE bot = ? AND person = ? AND revoked_at IS NULL`,
+			bot,
+			emailOf(person),
+		)[0],
+
+	/** One by its channel, for whoever it is: the server revokes it. */
+	get: (id: string): ChatLink | undefined =>
+		rows(
+			sql,
+			ChatLink,
+			`SELECT ${COLUMNS} FROM bot_chat_channels WHERE id = ? AND revoked_at IS NULL`,
+			id,
+		)[0],
+
+	/** A channel was bound for a person: kept once, one at a time for a bot and a person. */
+	made: (
+		link: {
+			readonly id: string
+			readonly bot: string
+			readonly person: string
+			readonly type: string
+			readonly space: string
+			readonly path: string
+			readonly application: string
+			readonly team: string
+		},
+		at: number,
+	): void => {
+		const person = emailOf(link.person)
+		if (
+			rows(
+				sql,
+				Schema.Struct({ one: Schema.Int }),
+				"SELECT 1 AS one FROM bot_chat_channels WHERE bot = ? AND person = ? AND revoked_at IS NULL",
+				link.bot,
+				person,
+			).length > 0
+		) {
+			throw refusal("NameTaken", "You have a chat app linked to this bot: take it away first.")
+		}
+		sql.run(
+			`INSERT INTO bot_chat_channels (id, bot, person, type, space, path, application, team, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			link.id,
+			link.bot,
+			person,
+			link.type,
+			link.space,
+			link.path,
+			link.application,
+			link.team,
+			at,
+		)
+	},
+
+	/** A link was taken away. */
+	revoked: (id: string, at: number): void => {
+		sql.run(
+			"UPDATE bot_chat_channels SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+			at,
+			id,
+		)
+	},
+})
+export type BotChatChannels = ReturnType<typeof makeBotChatChannels>

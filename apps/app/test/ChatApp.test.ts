@@ -1,0 +1,187 @@
+import { Effect, Layer, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import {
+	ChatApp,
+	ChatAppOf,
+	ChatAppsOf,
+	LinkChatApp,
+	linkWords,
+	UnlinkChatApp,
+	WRONG_ID,
+	WRONG_SECRET,
+} from "../src/bots/ChatApp.ts"
+import type { LinkState } from "../src/bots/ChatApp.ts"
+import { StageMessage, world } from "./world.ts"
+
+// A member's own private conversation in the team's chat app, linked to a bot: said as linked or not;
+// given in fields that keep nothing; sent by the bot's id; taken away. A group is never linked.
+
+const TOKEN = "xoxb-9f3a71-token-never-shown"
+const SIGNING = "sign-5c11-secret-never-shown"
+const BOT = `agent_${"a".repeat(32)}`
+const none: LinkState = { link: null, conversations: [], groups: false }
+const linked: LinkState = {
+	link: { type: "chatapp", space: "D0BEN", path: "/v1/incoming/inc_1", at: 1 },
+	conversations: [{ at: "2026-12-15T09:00:00.000Z" }],
+	groups: false,
+}
+const button = (name: string) => HtmlLocator.role("button", { name })
+
+const Stage = Html.component({
+	name: "ChatAppStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => ChatApp(h, { key: "app", props: { bot: BOT, name: "Max" } }),
+})
+
+/** What the server says of the link, what it was sent, and what it answers a send with. */
+const server = (answers: { state: LinkState; error?: string | null }) => {
+	const sent: Array<{
+		readonly bot: string
+		readonly app: string
+		readonly application: string
+		readonly team: string
+		readonly space: string
+		readonly token: string
+		readonly signing: string
+	}> = []
+	const removed: Array<string> = []
+	const layer = Layer.mergeAll(
+		ChatAppOf.toLayer(Effect.succeed(() => Effect.succeed(answers.state))),
+		ChatAppsOf.toLayer(
+			Effect.succeed(() => Effect.succeed({ apps: [{ id: "chatapp", name: "Chat App" }] })),
+		),
+		LinkChatApp.toLayer(
+			Effect.succeed((given) =>
+				Effect.sync(() => {
+					sent.push(given)
+					if ((answers.error ?? null) === null) {
+						answers.state = linked
+					}
+					return { error: answers.error ?? null }
+				}),
+			),
+		),
+		UnlinkChatApp.toLayer(
+			Effect.succeed(({ bot }) =>
+				Effect.sync(() => {
+					removed.push(bot)
+					answers.state = none
+					return { error: null }
+				}),
+			),
+		),
+	)
+	return { layer, sent, removed }
+}
+
+describe("a member's chat app linked to a bot", () => {
+	it("says what linking does and that a group is out, or which conversation is linked, never a secret", () => {
+		assert.include(linkWords(none, "Max"), "a group conversation in it can't be linked")
+		assert.include(linkWords(none, "Max"), "your own sign-ins")
+		assert.include(linkWords(linked, "Max"), "D0BEN")
+		assert.include(linkWords(linked, "Max"), "never shown again")
+		assert.include(linkWords(linked, "Max"), "Last message from the app: ")
+		assert.notInclude(linkWords(none, "Max"), "Last message")
+		assert.include(linkWords(none, "Max"), "made once by someone on your team")
+	})
+
+	it("is linked with the bot's id and the member's own conversation, and keeps neither secret on the page", async () => {
+		const { layer, sent } = server({ state: none })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(button("Take my link away")).toBeAbsent()
+			yield* page.click(button("Link my chat"))
+			yield* page.change(HtmlLocator.label("Chat app"), "chatapp")
+			yield* page.type(HtmlLocator.label("App ID"), "A0APP")
+			yield* page.type(HtmlLocator.label("Workspace ID"), "T0TEAM")
+			yield* page.type(HtmlLocator.label("Your private conversation's ID"), "D0BEN")
+			yield* page.type(HtmlLocator.label("Bot token"), TOKEN)
+			yield* page.type(HtmlLocator.label("Signing secret"), SIGNING)
+			yield* page.submit(HtmlLocator.label("Bot token"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, [
+				{
+					bot: BOT,
+					app: "chatapp",
+					application: "A0APP",
+					team: "T0TEAM",
+					space: "D0BEN",
+					token: TOKEN,
+					signing: SIGNING,
+				},
+			])
+			yield* page.expect(Locator.text(TOKEN)).toBeAbsent()
+			yield* page.expect(Locator.text(SIGNING)).toBeAbsent()
+			yield* page.expect(button("Take my link away")).toExist()
+			yield* page.expect(HtmlLocator.label("Bot token")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(layer, world().layer)),
+			Effect.runPromise,
+		)
+	})
+
+	it("refuses a secret too short or an ID with a space without sending, and says why a send failed", async () => {
+		const { layer, sent } = server({
+			state: none,
+			error: "The agent service wouldn't link it (400).",
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.click(button("Link my chat"))
+			yield* page.change(HtmlLocator.label("Chat app"), "chatapp")
+			yield* page.type(HtmlLocator.label("App ID"), "A0APP")
+			yield* page.type(HtmlLocator.label("Workspace ID"), "T0TEAM")
+			yield* page.type(HtmlLocator.label("Your private conversation's ID"), "D0BEN")
+			yield* page.type(HtmlLocator.label("Bot token"), "short")
+			yield* page.type(HtmlLocator.label("Signing secret"), SIGNING)
+			yield* page.submit(HtmlLocator.label("Bot token"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, [])
+			yield* page.expect(Locator.text(WRONG_SECRET)).toExist()
+			yield* page.type(HtmlLocator.label("Bot token"), TOKEN)
+			yield* page.type(HtmlLocator.label("App ID"), "A 0")
+			yield* page.submit(HtmlLocator.label("Bot token"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, [])
+			yield* page.expect(Locator.text(WRONG_ID)).toExist()
+			yield* page.type(HtmlLocator.label("App ID"), "A0APP")
+			yield* page.submit(HtmlLocator.label("Bot token"))
+			yield* TestHost.settle
+			assert.strictEqual(sent.length, 1)
+			// refused: the form stays as it was, with why
+			yield* page.expect(Locator.text("The agent service wouldn't link it (400).")).toExist()
+			yield* page.expect(HtmlLocator.label("Bot token")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(layer, world().layer)),
+			Effect.runPromise,
+		)
+	})
+
+	it("is taken away by the bot's id, and then offered again", async () => {
+		const { layer, removed } = server({ state: linked })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(button("Link my chat")).toBeAbsent()
+			yield* page.click(button("Take my link away"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(removed, [BOT])
+			yield* page.expect(button("Link my chat")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(layer, world().layer)),
+			Effect.runPromise,
+		)
+	})
+})

@@ -359,6 +359,14 @@ const CatalogEntryRead = Schema.Struct({
 	domain: Schema.NullOr(Schema.String),
 	kinds: Schema.Array(Schema.String),
 	categories: Schema.Array(Schema.String),
+	/** the secret tokens it takes, which of them the service can check and keep itself */
+	api: Schema.optional(
+		Schema.Struct({
+			credentials: Schema.Array(
+				Schema.Struct({ id: Schema.String, label: Schema.String, checkable: Schema.Boolean }),
+			),
+		}),
+	),
 	mcp: Schema.optional(
 		Schema.Struct({
 			url: Schema.String,
@@ -381,6 +389,22 @@ export type CatalogEntryRead = typeof CatalogEntryRead.Type
 const Created = Schema.Struct({ id: Schema.String })
 /** A webhook as the host makes it: its id, and the secret it signs with, shown the once. */
 const Webhook = Schema.Struct({ id: Schema.String, signing_secret: Schema.String })
+/** The conversations a channel has received messages in: when each last had one. */
+const ChannelConversations = Schema.Struct({
+	data: Schema.Array(
+		Schema.Struct({
+			kind: Schema.String,
+			session_id: Schema.String,
+			last_activity_at: Schema.String,
+		}),
+	),
+})
+/** A bound incoming channel: its id, and the path (and address) its app calls. */
+const BoundChannel = Schema.Struct({
+	id: Schema.String,
+	path: Schema.String,
+	receiver_url: Schema.optional(Schema.String),
+})
 /** The one-time token that wakes a run waiting at a signal. */
 const SignalToken = Schema.Struct({ token: Schema.String })
 
@@ -1321,14 +1345,19 @@ export const makeCheckfu = (
 
 		/**
 		 * One page of the service's own catalogue of apps a server can be connected to, filtered by
-		 * text; the service puts curated entries first. Only servers (`kind=mcp`) are asked for.
+		 * text; the service puts curated entries first. Servers (`kind=mcp`) are asked for unless a chat app (`kind=channel`) is.
 		 */
-		const catalogEntries = (options: { readonly query?: string; readonly page?: string }) =>
+		const catalogEntries = (options: {
+			readonly query?: string
+			readonly page?: string
+			/** servers (the default), or the chat apps a channel can be bound to */
+			readonly kind?: "mcp" | "channel"
+		}) =>
 			json(
 				Page(CatalogSummary),
 				HttpClientRequest.get("/v1/catalog_entries").pipe(
 					HttpClientRequest.setUrlParams({
-						kind: "mcp",
+						kind: options.kind ?? "mcp",
 						limit: "30",
 						...(options.query === undefined || options.query === ""
 							? {}
@@ -2683,6 +2712,83 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.map(({ id }) => id))
 
+		/**
+		 * Binds an agent to one private conversation of a team chat app: messages there start the agent
+		 * with `vault`, its sender's own. `signing` is the app's signing secret, `credential` the app's
+		 * token in that vault; neither is kept here, and nothing the service answers is repeated, as it
+		 * can repeat what it was sent.
+		 */
+		const bindChannel = (options: {
+			readonly type: string
+			readonly agent: string
+			readonly vault: string
+			readonly credential: string
+			readonly space: string
+			readonly application: string
+			readonly team: string
+			readonly signing: Redacted.Redacted
+		}) =>
+			Effect.gen(function* () {
+				const environment_id = yield* botEnvironmentId
+				return yield* json(
+					BoundChannel,
+					HttpClientRequest.post("/v1/inbound_channels").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							type: options.type,
+							agent_id: options.agent,
+							environment_id,
+							application_id: options.application,
+							team_id: options.team,
+							space: options.space,
+							credential: { vault_id: options.vault, credential_id: options.credential },
+							vault_ids: [options.vault],
+							signing_secret: Redacted.value(options.signing),
+						}),
+					),
+				)
+			})
+
+		/** When a channel's conversations last had a message: what is shown of what came in by it. */
+		const channelConversations = (channel: string) =>
+			json(
+				ChannelConversations,
+				HttpClientRequest.get(
+					`/v1/inbound_channels/${encodeURIComponent(channel)}/conversations`,
+				).pipe(HttpClientRequest.setUrlParams({ limit: "20" })),
+			).pipe(Effect.map(({ data }) => data))
+
+		/** Ends a bound channel: no message in it starts the agent again. One already gone is done. */
+		const revokeChannel = (channel: string) =>
+			send(HttpClientRequest.delete(`/v1/inbound_channels/${encodeURIComponent(channel)}`)).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.void,
+				),
+			)
+
+		/**
+		 * Gives a vault the token of a catalogue app (a chat app's bot token), which the service checks and
+		 * binds to that app's own addresses. The token is in this one request and nowhere else; what the
+		 * service answers of a refusal is not repeated. Answers the credential.
+		 */
+		const addCatalogCredential = (
+			vault: string,
+			app: { readonly service: string; readonly credential: string; readonly by: string },
+			token: Redacted.Redacted,
+		) =>
+			json(
+				Created,
+				HttpClientRequest.post(`/v1/vaults/${vault}/catalog_credentials`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						service: app.service,
+						credential: app.credential,
+						token: Redacted.value(token),
+						metadata: { kira_key: "chat_app", kira_set_by: app.by.slice(0, 100) },
+					}),
+				),
+			).pipe(Effect.map(({ id }) => id))
+
 		/** Takes a key away: archived on the host, which then holds nothing of it. One already gone is done. */
 		const removeKey = (vault: string, credential: string) =>
 			send(HttpClientRequest.post(`/v1/vaults/${vault}/credentials/${credential}/archive`)).pipe(
@@ -3045,6 +3151,10 @@ export const makeCheckfu = (
 			replaceSecret,
 			addKey,
 			removeKey,
+			bindChannel,
+			addCatalogCredential,
+			revokeChannel,
+			channelConversations,
 			updateBot,
 			startChat,
 			twin,
