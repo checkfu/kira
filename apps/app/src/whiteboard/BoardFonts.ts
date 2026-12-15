@@ -1,5 +1,7 @@
-import { Effect, Queue, Schema, Stream } from "effect"
+import { Effect, Queue, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
+import { covers, facesHere } from "../PageFaces.ts"
+import type { Face } from "../PageFaces.ts"
 import { forgetMeasures } from "../ui/uicontext/components/canvas/Measure.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { sketchFonts } from "../ui/uicontext/components/canvas/Sketch.ts"
@@ -52,26 +54,6 @@ export const fontsArrive = Stream.callback<void>((queue) => {
 	)
 })
 
-/** One of the page's `@font-face` rules: the letters it has, and where its file is. */
-export interface Face {
-	readonly family: string
-	readonly style: string
-	readonly weight: string
-	/** its `unicode-range`; empty for every letter */
-	readonly range: string
-	readonly url: string
-}
-
-/** Whether a `unicode-range` covers any of these letters. */
-const covers = (range: string, letters: ReadonlySet<number>) =>
-	range.trim() === "" ||
-	range.split(",").some((part) => {
-		const [first = "", last = first] = part.trim().replace(/^u\+/iu, "").split("-")
-		const from = Number.parseInt(first.replaceAll("?", "0"), 16)
-		const to = Number.parseInt(last.replaceAll("?", "F"), 16)
-		return [...letters].some((letter) => letter >= from && letter <= to)
-	})
-
 /** The faces a drawing is written in: those of a font it names that have a letter it uses. */
 export const facesFor = (svg: string, faces: ReadonlyArray<Face>): ReadonlyArray<Face> => {
 	const letters = new Set(
@@ -99,39 +81,6 @@ export const withFaces = (
 	)
 	return svg.replace(/^<svg[^>]*>/u, (open) => `${open}<style>${rules.join("")}</style>`)
 }
-
-// read when it is asked: a test's page has no such class
-const isFontFace = (rule: CSSRule): rule is CSSFontFaceRule =>
-	Schema.is(Schema.instanceOf(CSSFontFaceRule))(rule)
-
-/** The faces this page has, as its style sheets say them. */
-const facesHere = (): ReadonlyArray<Face> =>
-	// a test's page has no style sheets
-	(typeof document === "undefined" ? [] : [...document.styleSheets]).flatMap((sheet) => {
-		try {
-			return [...sheet.cssRules].flatMap((rule) => {
-				if (!isFontFace(rule)) {
-					return []
-				}
-				const said = (name: string) => rule.style.getPropertyValue(name)
-				const file = /url\(\s*["']?([^"')]+\.woff2[^"')]*)["']?\s*\)/u.exec(said("src"))?.[1]
-				return file === undefined
-					? []
-					: [
-							{
-								family: said("font-family").replaceAll(/["']/gu, ""),
-								style: said("font-style") || "normal",
-								weight: said("font-weight") || "400",
-								range: said("unicode-range"),
-								url: new URL(file, sheet.href ?? document.baseURI).href,
-							},
-						]
-			})
-		} catch {
-			// another site's sheet can't be read, and none of these fonts is in one
-			return []
-		}
-	})
 
 /** A file as data an SVG can hold: of the kind named, or the one it is sent as. */
 export const dataOf = (url: string, kind?: string) =>

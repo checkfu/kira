@@ -11,6 +11,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import type { FontSource } from "@kira/board/FontFile"
 import { guidesIn } from "@kira/board/LayerGuides"
+import { DRAWN_STYLE } from "./Export.ts"
 import { CarryFonts } from "./Fonts.ts"
 import { unclamped } from "./Clamp.ts"
 import { textKeyOf } from "./Keys.ts"
@@ -2580,6 +2581,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					.attrs({ "data-plane": "", ...sx(styles.plane) })
 					.onMount(CarryFonts({ fonts: [...options.fonts] }))
 					.style({
+						...DRAWN_STYLE,
 						// the stage's own properties have an underscore, which no token's name has
 						...Object.fromEntries(options.tokens.map((token) => [`--${token.name}`, token.value])),
 						"--stage_zoom": String(camera.zoom),

@@ -1,6 +1,6 @@
 import { LOOK_SIDE } from "@kira/board/Looks"
 import type { LayerDrawn, LookRegion } from "@kira/board/Looks"
-import { DRAWN_RULES, facesOf, filled } from "./Export.ts"
+import { DRAWN_RULES, DRAWN_WORDS, facesOf, filled } from "./Export.ts"
 import type { HeldFont } from "./Export.ts"
 
 /**
@@ -15,7 +15,7 @@ const GROUND = 10_000
 /** A frame on its ground, with what a page of a design gives its layers when they say nothing. */
 export const groundOf = (html: string, held: ReadonlyMap<string, string>): string =>
 	`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }</style>` +
-	`<div data-ground="" style="width: ${GROUND}px; display: flex; align-items: flex-start; font: 14px/1.5 Inter, system-ui, sans-serif; color: #111111; text-align: left">${filled(html, held)}</div>`
+	`<div data-ground="" style="width: ${GROUND}px; display: flex; align-items: flex-start; ${DRAWN_WORDS}">${filled(html, held)}</div>`
 
 /** A rectangle on the ground. */
 export interface Rect {
