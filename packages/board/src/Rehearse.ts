@@ -175,6 +175,7 @@ const readsOf = (
 		BotNames: [one("", api.BotNames(undefined, who))],
 		HostedBots: [one("", api.HostedBots(undefined, who))],
 		HostedBotsShared: [one("", api.HostedBotsShared(undefined, who))],
+		HostedBotsRetired: [one("", api.HostedBotsRetired(undefined, who))],
 		BotChatsMine: [one("", api.BotChatsMine(undefined, who))],
 		BotsMuted: [one("", api.BotsMuted(undefined, who))],
 		BotChats: each(

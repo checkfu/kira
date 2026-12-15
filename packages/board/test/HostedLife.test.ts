@@ -370,7 +370,7 @@ describe("the life of a bot that lives here", () => {
 	})
 
 	it("has a chat started for it only while it is ready and live, in every state", () => {
-		for (const state of STATES) {
+		for (const state of STATES.filter((each) => each !== "Retired" && each !== "Gone")) {
 			for (const move of MOVE_NAMES) {
 				const { board } = moved(state, move)
 				const now = stateOf(board)

@@ -391,6 +391,8 @@ describe("tending a bot its person shares", () => {
 			yield* tend
 			yield* land
 			const held = board.hosted.onHost(MAX)
+			const agent = held?.agent ?? "none"
+			const vault = held?.vault ?? "none"
 			board.disconnectBot(MAX, person(ADA, 10))
 			yield* tend
 			yield* land
@@ -398,12 +400,12 @@ describe("tending a bot its person shares", () => {
 			board.deleteBot(MAX, person(ADA, 11))
 			yield* tend
 			yield* land
-			assert.deepStrictEqual([archived, dropped], [[], [held?.vault]])
-			assert.deepStrictEqual(board.hosted.agentsGone(5), [held?.agent])
+			assert.deepStrictEqual([archived, dropped], [[], [vault]])
+			assert.deepStrictEqual(board.hosted.agentsGone(5), [agent])
 			down = false
 			yield* tend
 			yield* land
-			assert.deepStrictEqual(archived, [held?.agent])
+			assert.deepStrictEqual(archived, [agent])
 			assert.deepStrictEqual(board.hosted.agentsGone(5), [])
 		}),
 	)

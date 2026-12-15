@@ -33,6 +33,8 @@ const MOVES = {
 		void bots.connect(BOT, "Claude", ada(20)),
 	"disconnect: its person ends its access": ({ bots }) => void bots.disconnect(BOT, ada(20)),
 	"disconnect: someone else tries": ({ bots }) => void bots.disconnect(BOT, person(BOB, 20)),
+	"reconnect: its person is given it back": ({ bots }) => bots.reconnect(BOT, ada(20)),
+	"reconnect: someone else tries": ({ bots }) => bots.reconnect(BOT, person(BOB, 20)),
 	"set: its person pauses it": ({ bots }) => void bots.set(BOT, "paused", true, ada(20)),
 	"set: its person resumes it": ({ bots }) => void bots.set(BOT, "paused", false, ada(20)),
 	"set: its person makes it read-only": ({ bots }) =>
@@ -47,7 +49,7 @@ type Move = keyof typeof MOVES
  * Every method the board's bots have may move a bot's life and is in the table, or is here for
  * not doing so. A new method fails to compile at `EVERY_METHOD` until it is put in one of the two.
  */
-const MOVED_BY = ["connect", "disconnect", "set", "admit"] as const
+const MOVED_BY = ["connect", "disconnect", "reconnect", "set", "admit"] as const
 const NOT_MOVES = {
 	get: "a read",
 	mayActNow: "a read: whether it is connected and not paused",
@@ -105,7 +107,8 @@ const after = (state: State, move: Move): string => {
  * - Only its person pauses, resumes or disconnects it; anyone else is refused.
  * - Paused, its calls are refused as paused: it keeps its sign-in. Its other choices (read-only,
  *   trusted) change without resuming it.
- * - Disconnected is for good: its id is never connected again, its calls are refused as signed
+ * - Disconnected is for good for an app: its id is never signed in again. Only a bot that lives in
+ *   Kira is given its access back, by its person (Board.ts, `restoreBot`). Its calls are refused as signed
  *   out, and pausing or resuming it changes nothing a caller can see.
  * - Removing its person from the workspace disconnects it.
  */
@@ -114,6 +117,8 @@ const TABLE = {
 		"connect: its person allows the app again": "Connected",
 		"disconnect: its person ends its access": "Disconnected",
 		"disconnect: someone else tries": "refused: NotYours",
+		"reconnect: its person is given it back": "Connected",
+		"reconnect: someone else tries": "refused: NotYours",
 		"set: its person pauses it": "Paused",
 		"set: its person resumes it": "Connected",
 		"set: its person makes it read-only": "Connected",
@@ -124,6 +129,8 @@ const TABLE = {
 		"connect: its person allows the app again": "Paused",
 		"disconnect: its person ends its access": "Disconnected",
 		"disconnect: someone else tries": "refused: NotYours",
+		"reconnect: its person is given it back": "Paused",
+		"reconnect: someone else tries": "refused: NotYours",
 		"set: its person pauses it": "Paused",
 		"set: its person resumes it": "Connected",
 		"set: its person makes it read-only": "Paused",
@@ -134,6 +141,8 @@ const TABLE = {
 		"connect: its person allows the app again": "refused: IdTaken",
 		"disconnect: its person ends its access": "Disconnected",
 		"disconnect: someone else tries": "refused: NotYours",
+		"reconnect: its person is given it back": "Connected",
+		"reconnect: someone else tries": "refused: NotYours",
 		"set: its person pauses it": "Disconnected",
 		"set: its person resumes it": "Disconnected",
 		"set: its person makes it read-only": "Disconnected",
