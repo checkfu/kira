@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
 import type { LandAnswer } from "../src/Relay.ts"
@@ -128,6 +129,8 @@ const machine = (want: TurnWant): LandAnswer<TurnTold> => {
 	}
 }
 
+const jsonOf = Schema.decodeSync(Schema.fromJsonString(Schema.Json))
+
 describe("a machine session's turns", () => {
 	it.effect("are read from its machine, for its owner alone", () =>
 		Effect.gen(function* () {
@@ -139,7 +142,7 @@ describe("a machine session's turns", () => {
 			assert.deepStrictEqual(asked, [])
 
 			const said = (rest: string) =>
-				Effect.map(ask("GET", rest, ADA), (answer): unknown => JSON.parse(answer.said))
+				Effect.map(ask("GET", rest, ADA), (answer) => jsonOf(answer.said))
 			assert.deepStrictEqual(yield* said(""), { turns: [{ number: 2, at: 20, why: "turn" }] })
 			assert.deepStrictEqual(yield* said("/2"), WORK)
 			assert.deepStrictEqual(yield* said("/2/file?path=src%2Fa.txt"), {
