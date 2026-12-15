@@ -68,7 +68,7 @@ export class AssignError extends AppCommand.Service<AssignError>()("kira/AssignE
 }
 
 /** Says which issue is the one filed for a group. */
-export class LinkError extends Command.Service<LinkError>()("kira/LinkError", {
+export class LinkError extends AppCommand.Service<LinkError>()("kira/LinkError", {
 	args: { id: Id, issue: Id },
 	success: Schema.Void,
 	error: Failure,
