@@ -43,6 +43,10 @@ export const cronWords = (cron: string): string => {
 			}
 		} else if (/^\d+$/u.test(day) && week === "*") {
 			return `on day ${Number(day)} of every month at ${at}`
+		} else if (/^\d+L$/u.test(day) && week === "*") {
+			return day === "31L"
+				? `on the last day of every month at ${at}`
+				: `on day ${day.slice(0, -1)} of every month, or its last day, at ${at}`
 		}
 	}
 	return `on the cron schedule ${cron.trim()}`

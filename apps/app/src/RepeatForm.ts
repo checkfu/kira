@@ -25,7 +25,7 @@ const RepeatPick = Schema.Union([
 		time: Schema.String,
 		/** 0 (Sunday) to 6, for weeks */
 		weekday: Schema.Int,
-		/** 1 to 28, for months: a later day is missing from some */
+		/** 1 to 31, for months: a shorter month has it on its last day */
 		day: Schema.Int,
 		skipOpen: Schema.Boolean,
 	}),
@@ -42,7 +42,17 @@ export const RepeatForm = Schema.Struct({
 })
 export type RepeatForm = typeof RepeatForm.Type
 
-export const LAST_DAY = 28
+/** The last day every month has: a later one falls on the last day of a month without it. */
+const IN_EVERY_MONTH = 28
+
+/** The days of the month to pick from. */
+export const MONTH_DAYS: ReadonlyArray<readonly [string, string]> = Array.from(
+	{ length: 31 },
+	(_, index) => {
+		const day = index + 1
+		return [String(day), day > IN_EVERY_MONTH ? `${day}, or the last day` : String(day)]
+	},
+)
 
 /** What the dialog opens as: every week, on this day of it. */
 export const everyWeek = (now: Date): Every => ({
@@ -51,7 +61,7 @@ export const everyWeek = (now: Date): Every => ({
 	unit: "weeks",
 	time: "09:00",
 	weekday: now.getDay(),
-	day: Math.min(now.getDate(), LAST_DAY),
+	day: now.getDate(),
 	skipOpen: true,
 })
 
@@ -99,7 +109,7 @@ export const repeatOf = (
 			? "* * *"
 			: when.unit === "weeks"
 				? `* * ${when.weekday}`
-				: `${when.day} * *`
+				: `${when.day}${when.day > IN_EVERY_MONTH ? "L" : ""} * *`
 	return {
 		repeat: {
 			when: {
@@ -129,7 +139,7 @@ export const repeatsWords = (trigger: Trigger, apart: number | null): string => 
 			? "days"
 			: day === "*" && /^\d$/u.test(week)
 				? "weeks"
-				: /^\d+$/u.test(day) && week === "*"
+				: /^\d+L?$/u.test(day) && week === "*"
 					? "months"
 					: undefined
 	// its schedule was changed on its own page, to one this dialog does not make
