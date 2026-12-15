@@ -81,7 +81,7 @@ export const DocsOn = Html.component({
 		readOnly: Schema.Boolean,
 		/** in a row of small controls until it holds a doc */
 		quiet: Schema.optional(Schema.Boolean),
-		/** the docs its text already shows as a link on a line of their own: not listed again */
+		/** the docs and tables its text already shows on a line of their own: not listed again */
 		shown: Schema.optional(Schema.Array(Schema.String)),
 	}),
 	// a doc on its way: a second press makes nothing
@@ -133,7 +133,7 @@ export const DocsOn = Html.component({
 			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
 			h.props.homeType,
 			h.props.home,
-		).filter((doc) => h.props.shown?.includes(doc.id) !== true)
+		)
 		const inBody = h.props.homeType === "doc"
 		const entries = entriesOf(
 			docs,
@@ -141,7 +141,7 @@ export const DocsOn = Html.component({
 				AsyncResult.value(h.queries.tables),
 				(): ReadonlyArray<DataTable> => [],
 			).filter((table) => inBody && table.home === `doc:${h.props.home}`),
-		)
+		).filter((entry) => h.props.shown?.includes(factsOf(entry).id) !== true)
 		if (inBody && entries.length === 0) {
 			return h.span.attrs({ hidden: "" })
 		}
