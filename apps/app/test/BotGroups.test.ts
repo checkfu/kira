@@ -2,7 +2,6 @@ import type { GroupMemberView, GroupView } from "@kira/board/BotGroups"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -67,7 +66,6 @@ const PageStage = Html.component({
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
 				ToastProvider(h, {
-					props: { label: "Notifications", dismissLabel: "Dismiss" },
 					view: () => BotGroupPage(h, { key: "group", props: { id: GROUP } }),
 				}),
 		}),
@@ -85,7 +83,6 @@ const ListStage = Html.component({
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
 				ToastProvider(h, {
-					props: { label: "Notifications", dismissLabel: "Dismiss" },
 					view: () => BotGroups(h, { key: "groups" }),
 				}),
 		}),
