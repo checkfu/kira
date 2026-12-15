@@ -2,7 +2,7 @@ import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { WhiteboardChange } from "@kira/board/Whiteboards"
 import type { Shape as Stored } from "@kira/board/Whiteboards"
@@ -61,9 +61,7 @@ describe("a whiteboard two people and a bot draw on", () => {
 		await Effect.gen(function* () {
 			const api = yield* RpcTest.makeClient(Api).pipe(
 				Effect.provide(
-					Api.toLayer(
-						Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true)),
-					),
+					served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 				),
 			)
 			// Ada starts a whiteboard: it is in the list, with nothing on it

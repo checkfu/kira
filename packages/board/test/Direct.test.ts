@@ -8,7 +8,7 @@ import { readable } from "../src/Channels.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import type { REACH } from "../src/Gate.ts"
-import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
+import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { Refused } from "../src/Refused.ts"
 import { rows } from "../src/Sql.ts"
@@ -96,7 +96,7 @@ type As = { readonly headers: Readonly<Record<string, string>> }
 
 const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+		Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 	)
 type Client = Effect.Success<ReturnType<typeof clientOf>>
 

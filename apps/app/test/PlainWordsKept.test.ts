@@ -1,5 +1,5 @@
 import { Api } from "@kira/board/Api"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
@@ -53,7 +53,7 @@ const hostedApp = (at: string, board: Board) =>
 	servicesOver(
 		Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 			Layer.provide(
-				Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
+				served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 			),
 			Layer.provideMerge(
 				Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),

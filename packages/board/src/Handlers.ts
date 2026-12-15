@@ -7,10 +7,10 @@ import { outwardOf } from "./Automations.ts"
 import type { TraceStep } from "./Automations.ts"
 import { runInput } from "./AutomationFill.ts"
 import { startedWith, withWritten } from "./AutomationTrace.ts"
-import { Clock, Effect, Option } from "effect"
+import { Clock, Effect, Layer, Option } from "effect"
 import { Headers } from "effect/http"
 import { actorOf } from "./Bots.ts"
-import { Api } from "./Api.ts"
+import { Api, AutomationCalls, PageCalls, PeopleCalls, TalkCalls, WorkCalls } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
@@ -1279,3 +1279,17 @@ export const handlers = (
 			change("UndoLast", headers, (actor) => board.undoLast(actor, since, key, inside)),
 	})
 }
+
+/** The handlers as the layer that serves the Api, made once and given to each group of calls. */
+export const served = (build: Effect.Effect<ReturnType<typeof handlers>>) =>
+	Layer.unwrap(
+		Effect.map(build, (made) =>
+			Layer.mergeAll(
+				PeopleCalls.toLayer(made),
+				AutomationCalls.toLayer(made),
+				PageCalls.toLayer(made),
+				TalkCalls.toLayer(made),
+				WorkCalls.toLayer(made),
+			),
+		),
+	)

@@ -11,7 +11,7 @@ import { makeBoard } from "./Board.ts"
 import { answering, makeDoor } from "./Door.ts"
 import type { DoorCall } from "./Door.ts"
 import type { REACH, Rpc } from "./Gate.ts"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "./Handlers.ts"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "./Handlers.ts"
 import type { Refused } from "./Refused.ts"
 import { isRefused } from "./Refused.ts"
 import { rows } from "./Sql.ts"
@@ -749,7 +749,7 @@ export const rehearse = (
 		const held = heldBy(sql)
 		const api = yield* RpcTest.makeClient(Api).pipe(
 			Effect.provide(
-				Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
+				served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 			),
 		)
 		const plan: { readonly [name: string]: ReadonlyArray<Read> } = readsOf(

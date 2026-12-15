@@ -1,7 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
 import { MachineHarness } from "@kira/board/CodeSessions"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
@@ -149,7 +149,7 @@ const ROUTES = Object.keys(AppRoute.routes).flatMap((key): ReadonlyArray<readonl
  */
 const clientOver = (board: ReturnType<typeof makeBoard>) =>
 	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
-		Layer.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+		Layer.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 		Layer.provideMerge(
 			Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 		),

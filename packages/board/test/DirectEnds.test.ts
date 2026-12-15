@@ -6,7 +6,7 @@ import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
-import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
+import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -69,7 +69,7 @@ const cysDoorCall: DoorCall = {
 
 const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+		Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 	)
 
 /** The ids of the messages a doc's "Mentioned in" lists, asked as the screen asks it. */

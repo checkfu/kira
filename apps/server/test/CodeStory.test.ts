@@ -3,7 +3,7 @@ import { makeBoard } from "@kira/board/Board"
 import { ASK_WAITS, runIn } from "@kira/board/CodeSessions"
 import { makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -64,9 +64,7 @@ describe("a coding session asked for in a channel", () => {
 				})
 				const api = yield* RpcTest.makeClient(Api).pipe(
 					Effect.provide(
-						Api.toLayer(
-							Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true)),
-						),
+						served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 					),
 				)
 				const asBea = { headers: { [ACTOR_HEADER]: BEA } }

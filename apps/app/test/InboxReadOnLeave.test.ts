@@ -1,6 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { Deferred, Effect, Layer } from "effect"
 import { Headers } from "effect/http"
@@ -45,7 +45,7 @@ const seeded = () => {
 const clientOver = (board: ReturnType<typeof makeBoard>, open: Deferred.Deferred<void>) =>
 	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
-			Api.toLayer(
+			served(
 				Effect.sync(() => {
 					const answers = handlers(board, PLAIN_HEADERS)
 					return {
