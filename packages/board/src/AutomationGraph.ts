@@ -538,7 +538,7 @@ const nodeOf = (
 			// Kira runs the other automation itself, through its own admitting, and wakes this run
 			// when that one is done; a run that never wakes is given up after SUB_WAIT
 			return !turnedOnOnce(step.automation)
-				? { why: `It runs ${step.automation}, which has not been turned on yet.` }
+				? { why: "The automation it runs has not been turned on yet." }
 				: {
 						node: {
 							type: "wait",
