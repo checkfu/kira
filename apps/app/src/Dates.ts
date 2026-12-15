@@ -79,6 +79,27 @@ export const fullDay = (at: number) =>
 export const sameDay = (a: number, b: number) =>
 	new Date(a).toDateString() === new Date(b).toDateString()
 
+/**
+ * The day a moment fell on, here, in a line after other words: "today", "yesterday", else "Dec 12",
+ * with the year when it isn't this one. Before the shell's first reading of the time, the date.
+ */
+export const dayWords = (at: number, now: number | null) => {
+	if (now !== null && sameDay(at, now)) {
+		return "today"
+	}
+	if (now !== null && sameDay(at, now - DAY)) {
+		return "yesterday"
+	}
+	const date = new Date(at)
+	return date.toLocaleDateString(undefined, {
+		month: "short",
+		day: "numeric",
+		...(now !== null && date.getFullYear() === new Date(now).getFullYear()
+			? {}
+			: { year: "numeric" }),
+	})
+}
+
 /** Where a day begins in a conversation: "Today", "Yesterday", "Monday, December 7", with the year when it isn't this one. */
 export const dayHeading = (at: number, now: number | null) => {
 	if (now !== null && sameDay(at, now)) {
