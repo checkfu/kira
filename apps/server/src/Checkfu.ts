@@ -1131,6 +1131,8 @@ export const makeCheckfu = (
 			readonly vaults?: ReadonlyArray<string> | undefined
 			/** What it stops to ask its person before; nothing when left out. */
 			readonly asks?: CodeAsks | undefined
+			/** Files already on the host, each placed in the session's uploads at its path. */
+			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }> | undefined
 		}) =>
 			Effect.gen(function* () {
 				const agent = yield* agentFor(options.model, options.asks)
@@ -1148,9 +1150,20 @@ export const makeCheckfu = (
 							environment_id,
 							title: options.title,
 							metadata: { kira_session: options.kiraId },
-							...(options.repo === undefined
+							...(options.repo === undefined && (options.files ?? []).length === 0
 								? {}
-								: { resources: [{ type: "github_repository", url: options.repo }] }),
+								: {
+										resources: [
+											...(options.repo === undefined
+												? []
+												: [{ type: "github_repository", url: options.repo }]),
+											...(options.files ?? []).map(({ file, path }) => ({
+												type: "file",
+												file_id: file,
+												mount_path: path,
+											})),
+										],
+									}),
 							...(vaultIds.length === 0 ? {} : { vault_ids: vaultIds }),
 							...(access === undefined
 								? {}
@@ -2311,6 +2324,15 @@ export const makeCheckfu = (
 					}
 					return { file: stored.id, mount, path: `${UPLOADS}/${mount}` }
 				}),
+			/** Removes a file from the host's storage; one it no longer has is already gone. */
+			dropFile: (file: string) =>
+				send(HttpClientRequest.delete(`/v1/files/${encodeURIComponent(file)}`)).pipe(
+					Effect.asVoid,
+					Effect.catchIf(
+						(error) => error._tag === "CheckfuError" && error.status === 404,
+						() => Effect.void,
+					),
+				),
 			/**
 			 * A link to watch and use the browser a session's agent drives, for a while. A bearer
 			 * credential: shown only to the chat's person, never kept, never given to the agent.

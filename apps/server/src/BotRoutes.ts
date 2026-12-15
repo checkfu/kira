@@ -18,6 +18,7 @@ import { usedBy } from "./BotUse.ts"
 import { feedBody } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
+import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
 import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoutes.ts"
 import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
@@ -77,25 +78,7 @@ const AnswerRequest = Schema.Struct({
 
 const FILE_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/files\/([0-9A-Za-z_-]{1,200})$/u
 
-/** The biggest file a chat takes. */
-export const FILE_BYTES_MOST = 20 * 1024 * 1024
-
-/** The header a file's name comes in, URI-encoded: a path has no room for every name. */
-export const FILE_NAME_HEADER = "x-file-name"
-
-/**
- * A file's name as the host places it: the last part of what was sent, without the characters a
- * path can't hold, and never a dot file. Undefined when nothing is left.
- */
-export const fileNameOf = (sent: string): string | undefined => {
-	const name = (sent.split(/[/\\]/u).at(-1) ?? "")
-		// control characters and line breaks: a path holds none
-		.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "")
-		.replace(/^\.+/u, "")
-		.trim()
-		.slice(0, 200)
-	return name === "" ? undefined : name
-}
+export { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
 
 type Answer = Effect.Effect<
 	HttpServerResponse.HttpServerResponse,

@@ -135,6 +135,24 @@ export const makeWorkspaceClocks = ({
 				tell,
 			),
 	}
+	/**
+	 * Files given to a session that never began: removed a day later, from the host's storage too. A
+	 * host that does not answer leaves them, and the clock is tried again; with no host set up they
+	 * were never on one.
+	 */
+	const startFilesClock: Timed = {
+		name: "files given to sessions that never began",
+		nextDue: () => Effect.sync(() => board.code.nextHeldDue()),
+		tend: (now) =>
+			Effect.gen(function* () {
+				for (const file of board.code.staleHeldFiles(now)) {
+					if (checkfu !== undefined) {
+						yield* checkfu.dropFile(file)
+					}
+					board.code.forgetHeld(file)
+				}
+			}),
+	}
 	/** Automations' runs on Checkfu: sent, started and followed while any is going. */
 	const runner = makeAutomationRunner(board, checkfu, Date.now, actKey)
 	const runsClock: Timed = {
@@ -164,6 +182,7 @@ export const makeWorkspaceClocks = ({
 			queuesClock,
 			staleClock,
 			slaClock,
+			startFilesClock,
 			runsClock,
 			localClock,
 			...makeBotClocks(board, checkfu, settle),

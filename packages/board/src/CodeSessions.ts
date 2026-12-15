@@ -30,6 +30,11 @@ export const CodeTitle = Schema.String.check(
 	Schema.isMaxLength(200),
 )
 
+/** The most files a person gives a session before it begins. */
+export const START_FILES_MOST = 20
+/** How long a file given to a session that never began is kept: a day. */
+export const START_FILES_KEPT = 24 * 60 * 60 * 1000
+
 /** What its coding agent is asked first, when the person wrote it in Kira. */
 export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000))
 
@@ -1143,6 +1148,92 @@ export const makeCodeSessions = (
 					return session.id
 				}),
 			),
+
+		/**
+		 * Keeps a file a person gave a session that has not begun: already on the host, to be placed in
+		 * its uploads when it starts. Only a person, only for an id that belongs to no session yet, a
+		 * file held once, and not too many.
+		 */
+		holdFile: (
+			input: {
+				readonly session: string
+				readonly file: string
+				readonly path: string
+				readonly name: string
+			},
+			actor: Actor,
+		): void =>
+			sql.atomically(() => {
+				if (actor.kind !== "person") {
+					throw refusal("PeopleOnly")
+				}
+				if (read(input.session) !== undefined) {
+					throw refusal("BadInput", "That session has begun: send the file in it.")
+				}
+				const person = personOf(actor)
+				const [{ held = 0 } = {}] = rows(
+					sql,
+					Schema.Struct({ held: Schema.Int }),
+					"SELECT count(*) AS held FROM code_start_files WHERE session = ? AND person = ?",
+					input.session,
+					person,
+				)
+				if (held >= START_FILES_MOST) {
+					throw refusal("BadInput", `A session starts with ${START_FILES_MOST} files at most.`)
+				}
+				if (any(sql, "SELECT 1 FROM code_start_files WHERE file = ?", input.file)) {
+					throw refusal("BadInput", "That file is already held.")
+				}
+				sql.run(
+					"INSERT INTO code_start_files (session, person, file, path, name, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+					input.session,
+					person,
+					input.file,
+					input.path,
+					input.name,
+					actor.at,
+				)
+			}),
+
+		/** The files held for a session by the person who starts it, in the order they came: nobody else's. */
+		heldFiles: (
+			session: string,
+			person: string,
+		): ReadonlyArray<{ readonly file: string; readonly path: string; readonly name: string }> =>
+			rows(
+				sql,
+				Schema.Struct({ file: Schema.String, path: Schema.String, name: Schema.String }),
+				"SELECT file, path, name FROM code_start_files WHERE session = ? AND person = ? ORDER BY created_at, file",
+				session,
+				person,
+			),
+
+		/**
+		 * When files given to a session that never began are next to go: a day after the oldest was
+		 * given; null with none.
+		 */
+		nextHeldDue: (): number | null => {
+			const [oldest] = rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				"SELECT MIN(created_at) AS at FROM code_start_files WHERE session NOT IN (SELECT id FROM code_sessions)",
+			)
+			return oldest === undefined || oldest.at === null ? null : oldest.at + START_FILES_KEPT
+		},
+
+		/** The held files of sessions that never began and are a day old: to be removed from the host. */
+		staleHeldFiles: (now: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ file: Schema.String }),
+				"SELECT file FROM code_start_files WHERE created_at <= ? AND session NOT IN (SELECT id FROM code_sessions) ORDER BY created_at LIMIT 100",
+				now - START_FILES_KEPT,
+			).map((row) => row.file),
+
+		/** A held file is gone from the host: it is forgotten here. */
+		forgetHeld: (file: string): void => {
+			sql.run("DELETE FROM code_start_files WHERE file = ?", file)
+		},
 
 		/** Its run started on the host: one run, never another. */
 		attach: (id: string, run: string, actor: Actor, key: string): CodeSession =>

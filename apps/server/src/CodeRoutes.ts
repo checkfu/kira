@@ -11,6 +11,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
+import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, typeOfBytes } from "./UploadedFiles.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, feedBody, hostSaid } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
@@ -44,6 +45,7 @@ import type {
  *   PUT  /api/code/projects/:id/cloud      { cloud, was, key }: sets a project's cloud environment (its lead's), the host's environment made first
  *   POST /api/code/sessions/:id/browser    a link to watch and use its agent's browser, its owner's alone → { url, expiresAt }
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
+ *   POST /api/code/sessions/:id/uploads    a file (name in x-file-name) for a session that has not begun: kept on the host for its start → { name, path }
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
  *   POST /api/code/sessions/:id/reviews    { ids }: sends those comments on its pull request to its agent
  *   POST /api/code/sessions/:id/interrupt
@@ -76,6 +78,8 @@ type Checkfu = Pick<
 	| "liveView"
 	| "cloudEnvironment"
 	| "workspaceSearch"
+	| "attach"
+	| "dropFile"
 >
 
 // pictures only once its agent is running: a session's first words go with its start, as text
@@ -106,6 +110,8 @@ export const GONE_FROM_THE_HOST =
 	"The agent service no longer has this session, so your message did not go. Carry on in a new session."
 
 /** Browsing a hosted session's saved files: a folder, one file, or a search. */
+const UPLOAD_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/uploads$/u
+
 const FILES_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/files(?:\/(content|search))?$/u
 /** The most lines a search of a session's files answers with. */
@@ -797,7 +803,69 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/**
+	 * A file for a session that has not begun: its person's, for the id the page chose. The size and the
+	 * type are the server's own reading of the bytes, never the browser's word; the name is cleaned
+	 * before it becomes a path. Kept on the host, and held here for the session's start.
+	 */
+	const upload = (id: string): Answer =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const actor = yield* caller
+			if (board.code.get(id) !== undefined) {
+				return yield* new Answered({
+					status: 400,
+					message: "That session has begun: send the file in it.",
+				})
+			}
+			const sent = Option.getOrElse(Headers.get(request.headers, FILE_NAME_HEADER), () => "")
+			const name = yield* Effect.try({
+				try: () => fileNameOf(decodeURIComponent(sent)),
+				catch: () => new Answered({ status: 400, message: "That file has no name Kira can read." }),
+			})
+			if (name === undefined) {
+				return yield* new Answered({ status: 400, message: "Send the file's name with it." })
+			}
+			const tooBig = new Answered({
+				status: 413,
+				message: `${name} is too big: a session takes files up to 20 MB.`,
+			})
+			if (
+				Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
+				FILE_BYTES_MOST
+			) {
+				return yield* tooBig
+			}
+			const bytes = new Uint8Array(
+				yield* Effect.mapError(
+					request.arrayBuffer,
+					() => new Answered({ status: 400, message: `${name} couldn't be read.` }),
+				),
+			)
+			if (bytes.length === 0) {
+				return yield* new Answered({ status: 400, message: `${name} is empty.` })
+			}
+			if (bytes.length > FILE_BYTES_MOST) {
+				return yield* tooBig
+			}
+			const folder = (yield* Clock.currentTimeMillis).toString(36)
+			const placed = yield* checkfu.attach(null, { name, type: typeOfBytes(bytes), bytes }, folder)
+			// held for its start; one that cannot be held (too many, a person's alone) is not left on the host
+			yield* askBoard(() =>
+				board.code.holdFile({ session: id, file: placed.file, path: placed.mount, name }, actor),
+			).pipe(
+				Effect.tapError(() =>
+					checkfu.dropFile(placed.file).pipe(Effect.catchCause(() => Effect.void)),
+				),
+			)
+			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
+		})
+
 	const route = (path: string, method: string): Answer | undefined => {
+		const [, uploadedTo] = UPLOAD_ROUTE.exec(path) ?? []
+		if (uploadedTo !== undefined && method === "POST") {
+			return upload(uploadedTo)
+		}
 		if (path === "/api/code/models" && method === "GET") {
 			return models
 		}

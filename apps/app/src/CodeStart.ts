@@ -10,6 +10,8 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
+import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { codeMachinesHref } from "./routes.ts"
@@ -300,7 +302,18 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedMachine: { machine: Schema.String },
 	ToggledAsks: { asks: Schema.Boolean },
 	ReadAsks: { choice: AsksChoice },
-	Sent: { text: Schema.String, request: Schema.String },
+	Sent: { text: Schema.String, request: Schema.String, files: Schema.Array(Schema.String) },
+	/** the files picked in the composer, by its ids for them, and what they are */
+	Attached: {
+		ids: Schema.Array(Schema.String),
+		added: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
+	},
+	/** the files went ahead of the session: its id, its first words and what did not go */
+	Held: { id: Schema.String, text: Schema.String, failed: Schema.Array(NotGiven) },
+	/** the files could not be sent at all: why */
+	NotHeld: { error: Schema.String },
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	/** what is in the box, as it changes */
 	Typed: { text: Schema.String },
@@ -388,6 +401,12 @@ export const StartSession = Html.component({
 		outcome: Schema.NullOr(Outcome),
 		/** what is in the box: written after Send, it goes with the page to the new session */
 		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+		/** the files picked in the composer, by its ids for them, until the session starts */
+		held: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** the files that did not go with its first words, said once it starts */
+		notGiven: Schema.Array(NotGiven).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	message: StartSessionMessage,
 	events: StartSessionEvents,
@@ -407,9 +426,26 @@ export const StartSession = Html.component({
 			asks: { _tag: "NeverChosen" as const },
 			outcome: null,
 			typed: "",
+			held: [],
+			notGiven: [],
 		}),
-		update: ($, message) =>
-			StartSessionMessage.match(message, {
+		update: ($, message) => {
+			// the session on the host: its model, what it is asked, and (when files went ahead) its id
+			const hostedStart = (id: string | undefined, text: string, model: string) => {
+				const issue = $.props.issue ?? null
+				const after = $.props.after ?? null
+				return HostCode.make({
+					...(id === undefined ? {} : { id }),
+					// what it is told of the earlier session comes after what is asked
+					prompt: after === null ? text : `${text.trim()}${after.preface}`,
+					project: $.props.project,
+					model,
+					askedIn: $.props.from?.id ?? null,
+					issue: issue?.id ?? null,
+					...(asksOf($.model.asks) ? { asks: "commands_and_files" as const } : {}),
+				})
+			}
+			return StartSessionMessage.match(message, {
 				PickedProject: ({ project }) =>
 					$.set($.model).emit(StartSessionEvents.PickedProject({ project })),
 				PickedAgent: ({ harness, model }) =>
@@ -427,10 +463,13 @@ export const StartSession = Html.component({
 						KeepAsks.make({ on: asks }).pipe(Command.asNoop),
 					),
 				ReadAsks: ({ choice }) => $.evolve({ asks: choice }),
-				Sent: ({ text, request }) => {
+				Sent: ({ text, request, files }) => {
 					const models = modelsOf($.queries.models)
 					const issue = $.props.issue ?? null
 					const after = $.props.after ?? null
+					const picked = files.flatMap(
+						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
+					)
 					// one that carries a session on runs where that one did, on the host; a session from an
 					// issue runs where it is picked, and is told the issue either way
 					if (after !== null || hosted($.model.where, models)) {
@@ -444,17 +483,28 @@ export const StartSession = Html.component({
 											"A session that carries one on runs on the agent service, and none is set up here.",
 										),
 									})
-							: $.evolve({ outcome: pending(request) }).run(
-									HostCode.make({
-										// what it is told of the earlier session comes after what is asked
-										prompt: after === null ? text : `${text.trim()}${after.preface}`,
-										project: $.props.project,
-										model,
-										askedIn: $.props.from?.id ?? null,
-										issue: issue?.id ?? null,
-										...(asksOf($.model.asks) ? { asks: "commands_and_files" as const } : {}),
-									}).pipe(answered),
-								)
+							: picked.length > 0
+								? // files go ahead of the session, for the id made here
+									$.evolve({ outcome: pending(request), notGiven: [] }).run(
+										HoldForNewSession.make({ text, files: picked }).pipe(
+											Command.match({
+												onSuccess: ({ id, text: told, failed }) =>
+													StartSessionMessage.Held({ id, text: told, failed }),
+												onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
+											}),
+										),
+									)
+								: $.evolve({ outcome: pending(request) }).run(
+										hostedStart(undefined, text, model).pipe(answered),
+									)
+					}
+					if (picked.length > 0) {
+						return $.evolve({
+							outcome: refused(
+								request,
+								"Files go with a session on the agent service. A session on your machine does not take them yet.",
+							),
+						})
 					}
 					const machine = machineOf(mineOf($.queries), $.model.where)
 					if (machine === undefined) {
@@ -473,10 +523,37 @@ export const StartSession = Html.component({
 						}).pipe(answered),
 					)
 				},
+				Attached: ({ ids, added }) =>
+					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
+				Held: ({ id, text, failed }) => {
+					const request = $.model.outcome?.request ?? ""
+					const model = modelOf($.model.model, modelsOf($.queries.models))
+					return model === undefined
+						? $.evolve({
+								outcome: refused(request, "The agent service lists no model to run on."),
+							})
+						: $.evolve({ notGiven: failed }).run(hostedStart(id, text, model).pipe(answered))
+				},
+				NotHeld: ({ error }) =>
+					$.evolve({ outcome: refused($.model.outcome?.request ?? "", error) }),
 				Answered: ({ id, error }) => {
 					const request = $.model.outcome?.request ?? ""
 					if (id === null) {
 						return $.evolve({ outcome: refused(request, error ?? "Couldn't start the session.") })
+					}
+					// the first words went; a file that could not is said, so nobody thinks it was read
+					if ($.model.notGiven.length > 0) {
+						const named = $.model.notGiven.map((each) => `${each.name} (${each.why})`).join("; ")
+						return $.evolve({ outcome: accepted(request), held: [], notGiven: [] })
+							.send(
+								ToastProvider,
+								showToast({
+									id: "code-start-files",
+									title: `Not attached: ${named}`,
+									timeout: 12_000,
+								}),
+							)
+							.emit(StartSessionEvents.Started({ id }))
 					}
 					// the words written after Send are kept where the session's box reads its draft, before
 					// the page moves there: the move drops this box, not them
@@ -492,7 +569,8 @@ export const StartSession = Html.component({
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
-			}),
+			})
+		},
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
 			const models = modelsOf(h.queries.models)
@@ -608,6 +686,9 @@ export const StartSession = Html.component({
 									: "Describe an issue, a bug, or a question about the code…",
 							outcome: model.outcome,
 							hints: false,
+							// files go with the first words of a session on the agent service; a machine's
+							// does not take them yet
+							attachments: onHost,
 							// the page is this one question: the caret is in it, where the pointer is fine (on a
 							// touch screen that would raise the keyboard over the page before it is read)
 							autoFocus: "fine",
@@ -625,13 +706,19 @@ export const StartSession = Html.component({
 						onEmit: (event) =>
 							event._tag === "Drafted"
 								? StartSessionMessage.Typed({ text: event.text })
-								: event._tag === "Sent" && event.text.trim() !== ""
-									? StartSessionMessage.Sent({
-											text: event.text,
-											// one start is in flight at a time, so one name tells it from none
-											request: event.request ?? "start",
+								: event._tag === "Attached"
+									? StartSessionMessage.Attached({
+											ids: (event.files ?? []).map((file) => file.id),
+											added: event.added ?? [],
 										})
-									: undefined,
+									: event._tag === "Sent" && event.text.trim() !== ""
+										? StartSessionMessage.Sent({
+												text: event.text,
+												// one start is in flight at a time, so one name tells it from none
+												request: event.request ?? "start",
+												files: (event.files ?? []).map((file) => file.id),
+											})
+										: undefined,
 						slots: {
 							tools: pickers(h, {
 								projects: liveProjectsOf(h.queries.projects),
