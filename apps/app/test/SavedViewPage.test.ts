@@ -61,6 +61,9 @@ const TODO: NewView = {
 	layout: "list",
 }
 
+/** A row of the Display panel: Grouping, Ordering */
+const row = (name: string) => HtmlLocator.role("group", { name })
+
 describe("a saved view's page", () => {
 	it("opens a view another member shared, with its list as saved; a member may rename it, not share or delete it", async () => {
 		const { board, layer } = world((board) => {
@@ -140,7 +143,9 @@ describe("a saved view's page", () => {
 			// grouped by project, as saved: the project's name heads its group
 			yield* page.expect(HtmlLocator.role("button", { name: "New issue in Launch" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(Locator.inside(row("Grouping"), HtmlLocator.role("button")))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "No grouping" }))
+			yield* page.click(Locator.inside(row("Ordering"), HtmlLocator.role("button")))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Oldest" }))
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "New issue in Launch" })).toBeAbsent()
@@ -173,7 +178,9 @@ describe("a saved view's page", () => {
 			const page = yield* HtmlPlay.make(TheView, {})
 			yield* page.expect(Locator.text("Never due")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(Locator.inside(row("Grouping"), HtmlLocator.role("button")))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "No grouping" }))
+			yield* page.click(Locator.inside(row("Ordering"), HtmlLocator.role("button")))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Due date" }))
 			yield* TestHost.settle
 			// the soonest due first, then the later, then the one with none
@@ -184,7 +191,8 @@ describe("a saved view's page", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Save changes to this view" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.views.of(BEA)[0]?.ordering, "due")
-			// the Display menu is still open: a pick there leaves it so
+			// the Display panel is still open: a pick there leaves it so
+			yield* page.click(Locator.inside(row("Ordering"), HtmlLocator.role("button")))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Last updated" }))
 			yield* TestHost.settle
 			// the last changed first, then the newer filed

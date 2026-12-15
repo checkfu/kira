@@ -6,7 +6,7 @@ import { mirrorInRtl } from "./Direction.ts"
 import { formatKeys } from "./Kbd.ts"
 import { type Glyph, GlyphView } from "./Glyph.ts"
 import { sx } from "./Sx.ts"
-import { slidersMark } from "./icons/paths.ts"
+import { iconPaths, slidersMark } from "./icons/paths.ts"
 import { motionStyles } from "./Motion.ts"
 import { color, corner, density, elevation, font, icon, leading, space, stroke, tracking, weight, state } from "./tokens.stylex.ts"
 import { type FlatEntry, type MenuEntry, MenuLogic, MenuMessage, type MenuSubmenu, radioValue, searchEntries, searchFound } from "./Menu.core.ts"
@@ -444,7 +444,9 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 											)
 										: props.icon === "sliders"
 											? h.svg.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.markIcon) }).children(h.path.attrs({ d: slidersMark }))
-											: h.span.attrs({ "aria-hidden": "true" }).children(props.icon ?? "⋯")]
+											: props.icon !== undefined && props.icon in iconPaths
+												? h.svg.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.markIcon) }).children(h.path.attrs({ d: iconPaths[props.icon as keyof typeof iconPaths] }))
+												: h.span.attrs({ "aria-hidden": "true" }).children(props.icon ?? "⋯")]
 								: [props.label, h.svg.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.chevron) }).children(h.path.attrs({ d: "M3 4.75l3 3 3-3", ...sx(styles.stroke) }))]),
 						),
 					menu
