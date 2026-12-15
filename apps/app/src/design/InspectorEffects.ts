@@ -9,6 +9,7 @@ import { FILTER_KINDS, firstFilter, readFilters, writeFilters } from "./Filter.t
 import type { Filter } from "./Filter.ts"
 import { ColorCells, PickerOn } from "./InspectorColor.ts"
 import type { Palette } from "./InspectorColor.ts"
+import type { ListRow } from "./InspectorList.ts"
 import { InspectorList } from "./InspectorList.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
@@ -218,7 +219,7 @@ export const Filters = <M>(h: Html.H<M>, options: EffectOptions<M>) => {
 		const keep = (next: ReadonlyArray<Filter>) => to.styled([prop], writeFilters(next))
 		const given = (index: number, next: Filter) =>
 			filters.map((filter, at) => (at === index ? next : filter))
-		return filters.map((filter, index) => {
+		return filters.map((filter, index): ListRow<M> => {
 			const name = `${word} ${index + 1}`
 			const key = `${layer.id}:${prop}:${index}`
 			const removed = keep(filters.filter((_, at) => at !== index))
@@ -229,7 +230,7 @@ export const Filters = <M>(h: Html.H<M>, options: EffectOptions<M>) => {
 					hidden: false,
 					hid: undefined,
 					removed,
-					under: false as const,
+					under: false,
 					cells: [
 						cssInput(h, {
 							key,

@@ -1,14 +1,13 @@
-import type { Canvas } from "@kira/board/Canvas"
 import type { Spot } from "@kira/board/Messages"
 import { labelOf } from "./Layers.ts"
 import type { CommentAt, Mode as ModeType } from "./Mode.ts"
 import { Mode } from "./Mode.ts"
+import type { Layer } from "./Stage.ts"
 
 // The comment tool: where a click puts a comment, and what it is then about. A click on a layer
 // pins it to the layer. A click on empty canvas, or on the empty part of a frame, pins it to that
 // point of the page, about no layer.
 
-type Layer = Canvas["layers"] extends ReadonlyMap<string, infer L> ? L : never
 interface Camera {
 	readonly x: number
 	readonly y: number
