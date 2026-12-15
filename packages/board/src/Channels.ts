@@ -153,6 +153,8 @@ export const HISTORY_IN_A_DIRECT = {
 	automation_run: "never",
 	// the workspace's labels: issues carry them, never a conversation
 	label: "never",
+	// a project's steps: issues of the project belong to one, never a conversation
+	milestone: "never",
 	// a pin is a message's, in a channel or a direct conversation: held back by its channel
 	pin: "held back by its pin",
 } as const satisfies Record<

@@ -1,5 +1,6 @@
 import { AUTOMATION_HOOK_MOST } from "./HookSecret.ts"
 import { Label, LabelField, NewLabel } from "./Labels.ts"
+import { MilestoneField, MilestoneListed, Milestone, NewMilestone } from "./Milestones.ts"
 import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
 import { OutwardPolicy } from "./Outward.ts"
@@ -1284,6 +1285,33 @@ export class LabelEdit extends Rpc.make("LabelEdit", {
 	error: Refused,
 }) {}
 
+/** A project's live milestones in the order it keeps them, each with how far along it is. */
+export class Milestones extends Rpc.make("Milestones", {
+	payload: { project: Id },
+	success: Schema.Array(MilestoneListed),
+	error: Refused,
+}) {}
+
+/** Makes a milestone, last among its project's. */
+export class MilestoneCreate extends Rpc.make("MilestoneCreate", {
+	payload: { milestone: NewMilestone, key: Key },
+	success: Milestone,
+	error: Refused,
+}) {}
+
+/** Renames a milestone, moves its day or its place, or deletes it (archives) or brings it back. */
+export class MilestoneEdit extends Rpc.make("MilestoneEdit", {
+	payload: {
+		id: Id,
+		field: MilestoneField,
+		was: Value,
+		to: Value,
+		key: Key,
+	},
+	success: Milestone,
+	error: Refused,
+}) {}
+
 /** Renames or describes a channel, or archives or restores it. A person's alone. */
 export class ChannelEdit extends Rpc.make("ChannelEdit", {
 	payload: { id: Id, field: ChannelField, was: Value, to: Value, key: Key },
@@ -2347,6 +2375,9 @@ export const Api = RpcGroup.make(
 	Labels,
 	LabelCreate,
 	LabelEdit,
+	Milestones,
+	MilestoneCreate,
+	MilestoneEdit,
 	Connections,
 	ConnectionGet,
 	ConnectionStart,

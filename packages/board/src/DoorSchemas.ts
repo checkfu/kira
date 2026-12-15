@@ -19,6 +19,7 @@ import {
 import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
+import { MilestoneName } from "./Milestones.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { Priority, Title } from "./Values.ts"
 import {
@@ -132,6 +133,9 @@ export const IssueSummary = Schema.Struct({
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	estimate: Schema.NullOr(Estimate)
 		.annotate({ description: "Its points, one of 1, 2, 3, 5 or 8, or null for none" })
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	milestone: Schema.NullOr(Schema.String)
+		.annotate({ description: "The name of the milestone of its project it is in, or null" })
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
@@ -676,9 +680,24 @@ export const CodeInFull = Schema.Struct({
 })
 export type CodeInFull = typeof CodeInFull.Type
 
+/** A step of a project, and how far along it is. */
+export const MilestoneLine = Schema.Struct({
+	name: Schema.String,
+	target: Schema.NullOr(Schema.String).annotate({
+		description: "The day it should be done, such as 2027-03-31, or null",
+	}),
+	progress: Schema.Struct({ done: Schema.Int, total: Schema.Int }).annotate({
+		description: "Its issues that are done, and all of them",
+	}),
+})
+export type MilestoneLine = typeof MilestoneLine.Type
+
 export const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
 	description: Schema.String,
+	milestones: Schema.Array(MilestoneLine)
+		.annotate({ description: "Its milestones in order, each with its day and progress" })
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	issues: Schema.Array(IssueSummary).annotate({
 		description: "Its newest issues, at most 100. Search with project reads the rest.",
 	}),
@@ -883,6 +902,31 @@ export const Acts = {
 			estimate: Schema.NullOr(Estimate),
 			was: Schema.optional(Schema.NullOr(Estimate)),
 		}),
+	},
+	IssueSetMilestone: {
+		does: "Put an issue in one of its project's milestones, by name, or null to take it out of its milestone. The project must have the milestone: MilestoneCreate makes one.",
+		input: Schema.Struct({ issue: Key, milestone: Schema.NullOr(MilestoneName) }),
+	},
+	MilestoneCreate: {
+		does: "Make a milestone in a project: a step of it with a name (free among the project's, at most 80 characters) and, if you give one, the day it should be done. It goes last. Issues of the project go in it with IssueSetMilestone.",
+		input: Schema.Struct({
+			project: ProjectName,
+			name: MilestoneName,
+			target: Schema.optional(Schema.NullOr(DayText)),
+		}),
+	},
+	MilestoneEdit: {
+		does: "Rename a milestone of a project, by its name, or set the day it should be done (null for none). Give name, target or both.",
+		input: Schema.Struct({
+			project: ProjectName,
+			milestone: MilestoneName,
+			name: Schema.optional(MilestoneName),
+			target: Schema.optional(Schema.NullOr(DayText)),
+		}),
+	},
+	MilestoneRemove: {
+		does: "Delete a milestone of a project, by its name. Its issues keep it as far as the record goes, and show none: undoing the change brings it back with them.",
+		input: Schema.Struct({ project: ProjectName, milestone: MilestoneName }),
 	},
 	IssueMove: {
 		does: 'Put an issue in a place in the manual order everyone shares: before another issue, or last when `before` is left out. It is the order Display\'s "Manual" shows.',
@@ -1552,6 +1596,10 @@ export const COMMANDS = [
 	"IssueSetPriority",
 	"IssueSetDue",
 	"IssueSetEstimate",
+	"IssueSetMilestone",
+	"MilestoneCreate",
+	"MilestoneEdit",
+	"MilestoneRemove",
 	"IssueMove",
 	"IssueAssign",
 	"IssueDelegate",
@@ -1743,7 +1791,8 @@ export interface DoorCall {
 			| "task"
 			| "watch"
 			| "ask"
-			| "label",
+			| "label"
+			| "milestone",
 	) => string
 }
 

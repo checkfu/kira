@@ -2024,4 +2024,24 @@ CREATE UNIQUE INDEX secret_asks_open ON secret_asks (person, bot, name) WHERE en
 ALTER TABLE docs ADD COLUMN icon TEXT;
 ALTER TABLE docs ADD COLUMN cover TEXT;
 `,
+	// a project's milestones (Milestones.ts): a name, a day it is meant to be done by, a place among the
+	// project's (text that sorts, Body.ts placeBetween), archived to delete
+	`
+CREATE TABLE milestones (
+	id TEXT PRIMARY KEY,
+	project TEXT NOT NULL,
+	name TEXT NOT NULL,
+	target INTEGER,
+	position TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX milestones_of_project ON milestones (project, archived, position);
+`,
+	// the milestone an issue belongs to, by id: read as none while it is archived or of another project
+	`
+ALTER TABLE issues ADD COLUMN milestone TEXT;
+CREATE INDEX issues_milestone ON issues (milestone) WHERE milestone IS NOT NULL;
+`,
 ]

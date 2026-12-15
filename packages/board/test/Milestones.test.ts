@@ -1,0 +1,139 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A project's milestones: made, renamed, moved and deleted with a line of history. An issue holds
+// one by id; a milestone that is deleted, or of another project, reads as none, and undoing the
+// delete brings it back with its issues.
+
+const ADA = "ada@example.com"
+const ada = (at: number) => person(ADA, at)
+
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", ada(1))
+	made.projects.create({ id: "p1", title: "Launch" }, ada(2), "pk1")
+	made.projects.create({ id: "p2", title: "Web" }, ada(2), "pk2")
+	made.issues.file({ id: "a", title: "One", project: "p1" }, ada(3), "i1")
+	made.issues.file({ id: "b", title: "Two", project: "p1" }, ada(3), "i2")
+	made.issues.file({ id: "c", title: "Loose" }, ada(3), "i3")
+	return made
+}
+
+const refusedAs = (work: () => void) => {
+	try {
+		work()
+		return "done"
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+}
+
+const milestonesOf = (made: ReturnType<typeof board>) =>
+	made.milestones.of("p1").map((each) => each.name)
+
+describe("a project's milestones", () => {
+	it("are made last, each with its day, and kept in order", () => {
+		const made = board()
+		made.milestones.create(
+			{ id: "m1", project: "p1", name: "Alpha", target: 20_270_131 },
+			ada(4),
+			"m1",
+		)
+		made.milestones.create({ id: "m2", project: "p1", name: "Beta" }, ada(5), "m2")
+		assert.deepStrictEqual(milestonesOf(made), ["Alpha", "Beta"])
+		assert.strictEqual(made.milestones.get("m1")?.target, 20_270_131)
+		assert.isNull(made.milestones.get("m2")?.target)
+		assert.deepStrictEqual(made.milestones.of("p2"), [])
+	})
+
+	it("have a name free among the project's live ones, and a project that exists", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		assert.strictEqual(
+			refusedAs(() =>
+				made.milestones.create({ id: "m2", project: "p1", name: "ALPHA" }, ada(5), "m2"),
+			),
+			"NameTaken",
+		)
+		made.milestones.create({ id: "m3", project: "p2", name: "Alpha" }, ada(6), "m3")
+		assert.strictEqual(
+			refusedAs(() =>
+				made.milestones.create({ id: "m4", project: "nope", name: "X" }, ada(7), "m4"),
+			),
+			"NotFound",
+		)
+	})
+
+	it("are renamed, moved to another day, and deleted with a line of history each", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		made.milestones.edit("m1", "name", "Alpha", "First", ada(5), "e1")
+		made.milestones.edit("m1", "target", null, 20_270_201, ada(6), "e2")
+		made.milestones.edit("m1", "archived", false, true, ada(7), "e3")
+		assert.deepStrictEqual(milestonesOf(made), [])
+		assert.deepStrictEqual(
+			made.activity("milestone", "m1").map((line) => line.field),
+			["created", "name", "target", "archived"],
+		)
+	})
+})
+
+describe("an issue's milestone", () => {
+	it("is one of its own project's, read back by get and lists, and counted in its progress", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		made.issues.edit("a", "milestone", null, "m1", ada(5), "e1")
+		made.issues.edit("b", "milestone", null, "m1", ada(6), "e2")
+		made.issues.edit("b", "status", made.issues.get("b")?.status ?? "backlog", "done", ada(7), "e3")
+		assert.strictEqual(made.issues.get("a")?.milestone, "m1")
+		assert.deepStrictEqual(
+			made.issues
+				.list({ milestone: "m1" }, { order: "oldest", take: 9 })
+				.entries.map((each) => each.id),
+			["a", "b"],
+		)
+		assert.deepStrictEqual(
+			made.milestones.of("p1").map((each) => [each.issues, each.done]),
+			[[2, 1]],
+		)
+	})
+
+	it("cannot be one of another project's, or of an issue in no project", () => {
+		const made = board()
+		made.milestones.create({ id: "m2", project: "p2", name: "Web" }, ada(4), "m2")
+		assert.strictEqual(
+			refusedAs(() => made.issues.edit("a", "milestone", null, "m2", ada(5), "e1")),
+			"NotFound",
+		)
+		assert.strictEqual(
+			refusedAs(() => made.issues.edit("c", "milestone", null, "m2", ada(5), "e2")),
+			"NotFound",
+		)
+	})
+
+	it("reads as none once its milestone is deleted, and is back when the delete is undone", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		made.issues.edit("a", "milestone", null, "m1", ada(5), "e1")
+		made.milestones.edit("m1", "archived", false, true, ada(6), "e2")
+		assert.isNull(made.issues.get("a")?.milestone)
+		assert.deepStrictEqual(made.issues.list({ milestone: "m1" }, { take: 9 }).entries, [])
+		const line = made.activity("milestone", "m1").find((each) => each.field === "archived")
+		made.undo(line?.seq ?? 0, ada(7), "u1")
+		assert.strictEqual(made.issues.get("a")?.milestone, "m1")
+	})
+
+	it("reads as none when the issue moves to another project, and can be set again there", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		made.milestones.create({ id: "m2", project: "p2", name: "Web" }, ada(4), "m2")
+		made.issues.edit("a", "milestone", null, "m1", ada(5), "e1")
+		made.issues.edit("a", "project", "p1", "p2", ada(6), "e2")
+		assert.isNull(made.issues.get("a")?.milestone)
+		made.issues.edit("a", "milestone", null, "m2", ada(7), "e3")
+		assert.strictEqual(made.issues.get("a")?.milestone, "m2")
+	})
+})

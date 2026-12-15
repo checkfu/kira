@@ -62,6 +62,8 @@ export const IssueFields = {
 	due: Schema.NullOr(Day),
 	/** Its points, or null for none. */
 	estimate: Schema.NullOr(Estimate),
+	/** The milestone of its project it belongs to, or null; one archived or of another project reads as none. */
+	milestone: Schema.NullOr(Id),
 }
 
 export const IssueField = Schema.Literals([
@@ -76,6 +78,7 @@ export const IssueField = Schema.Literals([
 	"delegate",
 	"due",
 	"estimate",
+	"milestone",
 	"labels",
 	"archived",
 ])
@@ -88,6 +91,8 @@ export const Issue = Schema.Struct({
 	due: Schema.NullOr(Day).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Its points; none on a page that meets a board from before them. */
 	estimate: Schema.NullOr(Estimate).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** Its milestone; none on a page that meets a board from before them. */
+	milestone: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The ids of the labels it carries, sorted; none on a page that meets a board from before them. */
 	labels: Schema.Array(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	archived: Schema.Boolean,
@@ -138,6 +143,8 @@ export const IssueFilter = Schema.Struct({
 	/** A project's id, or null for issues in no project. */
 	project: Schema.optional(Schema.NullOr(Id)),
 	assignee: Schema.optional(Schema.NullOr(Email)),
+	/** A milestone's id, or null for issues in none. */
+	milestone: Schema.optional(Schema.NullOr(Id)),
 	/** A bot's id, or null for issues no bot is doing. */
 	delegate: Schema.optional(Schema.NullOr(BotId)),
 	/** The sub-issues of this issue, or null for issues that are nobody's sub-issue. */
@@ -163,6 +170,7 @@ export const IssueFilter = Schema.Struct({
 			priorities: Schema.optional(Schema.Array(Priority)),
 			/** null stands for "no project", "no one", "no bot", "nobody's sub-issue" */
 			projects: Schema.optional(Schema.Array(Schema.NullOr(Id))),
+			milestones: Schema.optional(Schema.Array(Schema.NullOr(Id))),
 			assignees: Schema.optional(Schema.Array(Schema.NullOr(Email))),
 			delegates: Schema.optional(Schema.Array(Schema.NullOr(BotId))),
 			parents: Schema.optional(Schema.Array(Schema.NullOr(Id))),
@@ -246,6 +254,12 @@ interface Key {
 	readonly desc?: true
 }
 const NEWEST: Key = { expr: "number", desc: true }
+/**
+ * An issue's milestone as lists and filters read it: its column while that milestone is live and of
+ * the issue's own project, else none. So archiving a milestone, or moving the issue to another
+ * project, leaves the column alone and shows none, and undoing brings it back.
+ */
+const MILESTONE_NOW = `(SELECT milestones.id FROM milestones WHERE milestones.id = issues.milestone AND milestones.archived = 0 AND milestones.project IS issues.project)`
 const ORDER_KEYS: Readonly<Record<IssueOrder, ReadonlyArray<Key>>> = {
 	newest: [NEWEST],
 	oldest: [{ expr: "number" }],
@@ -355,8 +369,7 @@ const Placed = Schema.Struct({
 	place: Schema.Int,
 	total: Schema.Int,
 })
-const LISTED =
-	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.estimate, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
+const LISTED = `issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.estimate, ${MILESTONE_NOW} AS milestone, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt`
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 /** The issue number a search names outright: "KIR-12" or "12". */
@@ -476,6 +489,12 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 			binds.push(value)
 		}
 	}
+	if (filter.milestone === null) {
+		where.push(`${MILESTONE_NOW} IS NULL`)
+	} else if (filter.milestone !== undefined) {
+		where.push(`${MILESTONE_NOW} = ?`)
+		binds.push(filter.milestone)
+	}
 	if (filter.labels !== undefined && filter.labels.length > 0) {
 		where.push(
 			"EXISTS (SELECT 1 FROM json_each(issues.labels) WHERE value IN (SELECT value FROM json_each(?)))",
@@ -518,6 +537,7 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 	}
 	for (const [column, values] of [
 		["issues.project", out?.projects],
+		[MILESTONE_NOW, out?.milestones],
 		["issues.assignee", out?.assignees],
 		["issues.delegate", out?.delegates],
 		["issues.parent", out?.parents],
@@ -866,7 +886,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, estimate, labels, sla_by AS slaBy, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
+			`SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, estimate, ${MILESTONE_NOW} AS milestone, labels, sla_by AS slaBy, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?`,
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -1090,6 +1110,29 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		): Issue =>
 			existing(
 				records.once(key, () => {
+					// a milestone is of the issue's own project, and live; the column a milestone left behind
+					// (archived, or of a project the issue has left) is cleared first, so what the screen
+					// showed as none is what it is told is there
+					if (field === "milestone") {
+						sql.run(
+							`UPDATE issues SET milestone = NULL WHERE id = ? AND milestone IS NOT NULL AND ${MILESTONE_NOW} IS NULL`,
+							id,
+						)
+						if (
+							to !== null &&
+							!any(
+								sql,
+								"SELECT 1 FROM milestones JOIN issues ON issues.project = milestones.project WHERE milestones.id = ? AND milestones.archived = 0 AND issues.id = ?",
+								String(to),
+								id,
+							)
+						) {
+							throw refusal(
+								"NotFound",
+								"That milestone isn't one of this issue's project's, or it was deleted.",
+							)
+						}
+					}
 					// Delegating an issue nobody is assigned: whoever delegates takes it on, as a
 					// change of its own first, so undoing the delegation leaves them responsible.
 					if (field === "delegate" && to !== null && existing(id).assignee === null) {

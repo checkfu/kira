@@ -107,6 +107,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}),
 		due: dayText(issue.due),
 		estimate: issue.estimate,
+		milestone:
+			issue.milestone === null ? null : (board.milestones.get(issue.milestone)?.name ?? null),
 		archived: issue.archived,
 		updatedAt: new Date(issue.updatedAt).toISOString(),
 		url: call.link(`/issue/${keyOf(issue.number)}`),
@@ -673,6 +675,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				project: {
 					...projectSummaryOf(listed, call),
 					description: board.projects.get(listed.id)?.description ?? "",
+					milestones: board.milestones.of(listed.id).map((milestone) => ({
+						name: milestone.name,
+						target: dayText(milestone.target),
+						progress: { done: milestone.done, total: milestone.issues },
+					})),
 					issues: page.entries.map((issue) => summaryOf(issue, call)),
 					moreIssues: page.cursor !== null,
 					activity: activityOf("project", listed.id),
