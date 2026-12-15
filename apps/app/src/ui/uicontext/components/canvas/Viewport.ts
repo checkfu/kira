@@ -30,7 +30,7 @@ import { hasPoints, middles, pointsShown } from "./LineEdit.ts"
 import { BOARD_FRAME, dashArray, inkOutline, inkSize, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, creatingEnds, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, creatingEnds, grownSteps, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -456,11 +456,13 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 				}
 				const keyup = (e: KeyboardEvent) => {
 					remodify(e)
-					if (e.key === " " || e.key === "Alt" || e.key === "Shift") offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
+					if (e.key === " " || e.key === "Alt" || e.key === "Shift" || e.key === "Meta" || e.key === "Control") offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
 				}
 				const blur = () => {
 					offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
 					offer(CanvasViewportMessage.ReleasedKey({ key: "Alt" }))
+					// let go over another window it is not heard here
+					offer(CanvasViewportMessage.ReleasedKey({ key: "Meta" }))
 				}
 				// Safari's own pinch: cancel it so the page doesn't zoom; the wheel carries ctrlKey for it elsewhere
 				const gesture = (e: Event) => e.preventDefault()
@@ -1287,8 +1289,10 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 	},
 	view: (h, model) => {
 		const props = h.props
-		const index = indexScene(props.shapes)
 		const { camera, gesture } = model
+		// the steps a flowchart is growing are on the board to look at before they are made
+		const shapes = gesture._tag === "Growing" ? [...props.shapes, ...grownSteps(props, indexScene(props.shapes), gesture, (n) => `grown-${n}`)] : props.shapes
+		const index = indexScene(shapes)
 		const mode = props.mode ?? "design"
 		const edit = canEdit(props)
 		const moving = previewOf(props, index, gesture, model.dropped)
@@ -1304,7 +1308,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				: typing?.kind === "text" && typing.textBox !== undefined
 					? new Map([...moving, [typing.id, fitText({ ...typing, text: model.draft })]])
 					: moving
-		const live: SceneIndex = preview.size === 0 ? index : indexScene(props.shapes.map((s) => preview.get(s.id) ?? s))
+		const live: SceneIndex = preview.size === 0 ? index : indexScene(shapes.map((s) => preview.get(s.id) ?? s))
 		const top = index.children.get(null) ?? []
 		const view = visibleBounds(camera, model.size)
 		const spacing = gridSpacing(camera.zoom)

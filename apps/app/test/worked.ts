@@ -111,6 +111,7 @@ export const worked = (
 		},
 		gesture: () => model.gesture,
 		hover: () => model.hover,
+		selection: () => state.selection,
 		/** Two presses at one place on `target`, the second the double one. */
 		doubled: (
 			at: readonly [number, number],
