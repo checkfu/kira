@@ -49,6 +49,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
 import { markedName } from "./ChannelMark.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { READ_BACK } from "./Archiving.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
@@ -444,6 +445,7 @@ const told = Command.match({
 })
 const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
 const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
+const retracted = settledAs((reason) => ThreadMessage.Retracted({ reason }))
 const wordsSaved = settledAs((reason) => ThreadMessage.SavedWords({ reason }))
 
 /** The thread a message of it opens: the address may name a reply, and its thread is the one. */
@@ -566,6 +568,13 @@ export const ThreadPanel = Html.component({
 		),
 		/** the message whose emoji picker is open */
 		picking: Schema.NullOr(Schema.String),
+		/**
+		 * the message whose Retract or Restore is on its way, until the thread is read again: another
+		 * press on it is not sent, against what the page showed before the first was taken
+		 */
+		retracting: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** in a doc: settled threads are shown too */
 		resolvedShown: Schema.Boolean,
 		/** how many messages the reader has sent here this visit: each one, the view follows */
@@ -600,6 +609,7 @@ export const ThreadPanel = Html.component({
 		error: null,
 		held: [],
 		picking: null,
+		retracting: null,
 		resolvedShown: false,
 		sends: 0,
 		refocused: 0,
@@ -822,9 +832,9 @@ export const ThreadPanel = Html.component({
 							error: reason,
 						}),
 			ClickedRetract: ({ id, archived }) =>
-				shown(id) === undefined
+				shown(id) === undefined || $.model.retracting === id
 					? $.model
-					: $.evolve({ error: null }).run(
+					: $.evolve({ error: null, retracting: id }).run(
 							EditMessage.make({
 								id,
 								homeType: $.props.homeType,
@@ -832,8 +842,9 @@ export const ThreadPanel = Html.component({
 								field: "archived",
 								was: archived,
 								to: !archived,
-							}).pipe(edited),
+							}).pipe(retracted, Command.afterRefetch(READ_BACK)),
 						),
+			Retracted: ({ reason }) => $.evolve({ error: reason, retracting: null }),
 			Edited: ({ reason }) => $.evolve({ error: reason }),
 			OpenedPicture: ({ message, index }) =>
 				$.evolve({ viewing: { _tag: "Open", message, index } }),
