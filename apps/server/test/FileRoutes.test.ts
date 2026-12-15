@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream"
 import { SecureRandom } from "effect/crypto"
 import { createHash } from "node:crypto"
 import { DatabaseSync } from "node:sqlite"
+import { GateUnanswered, makeFileGate } from "../src/FileGate.ts"
 import { makeFileRoutes } from "../src/FileRoutes.ts"
 
 const ADA = "ada@example.com"
@@ -63,11 +64,19 @@ const bucketOf = (held: Map<string, Buffer>) => ({
 		}),
 })
 
-const setUp = () => {
-	const board = makeBoard(memory())
-	board.people.join(ADA, "Ada", person(ADA, 1))
-	const held = new Map<string, Buffer>()
-	const files = makeFileRoutes(board, bucketOf(held))
+/** How a test calls the routes: as a member or no one, with bytes or without. */
+const askingOf = (files: {
+	readonly route: (
+		path: string,
+		method: string,
+	) => Option.Option<
+		Effect.Effect<
+			HttpServerResponse.HttpServerResponse,
+			never,
+			HttpServerRequest.HttpServerRequest | SecureRandom.SecureRandom
+		>
+	>
+}) => {
 	const ask = (
 		method: string,
 		path: string,
@@ -99,7 +108,17 @@ const setUp = () => {
 			as,
 			body,
 		)
-	return { board, held, files, ask, put }
+	return { ask, put }
+}
+
+const setUp = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	const held = new Map<string, Buffer>()
+	const bucket = bucketOf(held)
+	const gate = makeFileGate(board, bucket.delete)
+	const files = makeFileRoutes(gate, bucket)
+	return { board, held, gate, bucket, files, ...askingOf(files) }
 }
 
 const PNG = Buffer.from("not really a picture")
@@ -169,10 +188,9 @@ describe("a file's bytes", () => {
 				const held = new Map([["blob-late", Buffer.from("x")]])
 				let down = true
 				const bucket = bucketOf(held)
-				const files = makeFileRoutes(board, {
-					...bucket,
-					delete: (keys) => (down ? Effect.fail("the bucket is down") : bucket.delete(keys)),
-				})
+				const files = makeFileGate(board, (keys) =>
+					down ? Effect.fail("the bucket is down") : bucket.delete(keys),
+				)
 				yield* TestClock.adjust("2 hours")
 				yield* files.sweep
 				// the bytes are still there, and so is the word that they are to go
@@ -277,6 +295,63 @@ describe("a file's bytes", () => {
 			assert.isUndefined(board.files.get("file_5"))
 			assert.strictEqual((yield* ask("GET", "/api/files/file_5", ADA)).status, 404)
 		}),
+	)
+
+	it.effect("are carried past the workspace, which is asked who may and is never handed them", () =>
+		Effect.gen(function* () {
+			const { gate, bucket } = setUp()
+			// all that crosses to the workspace and back, as a call to another object carries it
+			const crossed: Array<unknown> = []
+			const over =
+				<Args extends ReadonlyArray<unknown>, A>(ask: (...args: Args) => Effect.Effect<A>) =>
+				(...args: Args) =>
+					Effect.map(ask(...structuredClone(args)), (said) => {
+						crossed.push(args, said)
+						return structuredClone(said)
+					})
+			const { put, ask } = askingOf(
+				makeFileRoutes(
+					{
+						reading: over(gate.reading),
+						writing: over(gate.writing),
+						arrived: over(gate.arrived),
+					},
+					bucket,
+				),
+			)
+			assert.strictEqual((yield* put("file_1", "shot.png", "image/png", PNG, ADA)).status, 201)
+			const read = yield* ask("GET", "/api/files/file_1", ADA)
+			const said = yield* Effect.promise(() => HttpServerResponse.toWeb(read).text())
+			assert.strictEqual(said, PNG.toString())
+			assert.strictEqual(crossed.length, 6, "asked before, told after, and asked to read")
+			assert.notInclude(JSON.stringify(crossed), PNG.toString())
+			assert.strictEqual((yield* ask("GET", "/api/files/file_1", EVE)).status, 403)
+		}),
+	)
+
+	it.effect(
+		"are left to a workspace from before it could be asked, with the request untouched",
+		() =>
+			Effect.gen(function* () {
+				const { bucket } = setUp()
+				const unanswered = () => Effect.fail(new GateUnanswered({ cause: "no such method" }))
+				const { put, ask } = askingOf(
+					makeFileRoutes(
+						{ reading: unanswered, writing: unanswered, arrived: unanswered },
+						bucket,
+						() =>
+							Effect.gen(function* () {
+								const request = yield* HttpServerRequest.HttpServerRequest
+								const bytes = yield* Effect.orDie(bytesOf(request.stream))
+								return HttpServerResponse.text(`it has ${bytes.length}`, { status: 201 })
+							}),
+					),
+				)
+				const kept = yield* put("file_1", "shot.png", "image/png", PNG, ADA)
+				const said = yield* Effect.promise(() => HttpServerResponse.toWeb(kept).text())
+				assert.strictEqual(said, `it has ${PNG.length}`)
+				assert.strictEqual((yield* ask("GET", "/api/files/file_1", ADA)).status, 201)
+			}),
 	)
 
 	it("answers only its own paths and methods", () => {
