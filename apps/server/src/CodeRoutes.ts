@@ -21,10 +21,10 @@ import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { refusal } from "@kira/board/Refused"
 import type { makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
-import { answeringFault } from "./Recover.ts"
+import { answeringFault, recovering } from "./Recover.ts"
 import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import type { HostFile, HostRun } from "./HostWork.ts"
-import { PLAN_TOOL, planOf, planProgress } from "@kira/board/CodeFeed"
+import { ASK_TOOL, PLAN_TOOL, planOf, planProgress, QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import { holdsSecret } from "@kira/board/MachineWords"
 import type {
@@ -80,6 +80,7 @@ type Checkfu = Pick<
 	| "workspaceSearch"
 	| "attach"
 	| "dropFile"
+	| "answerQuestion"
 >
 
 // pictures only once its agent is running: a session's first words go with its start, as text
@@ -133,9 +134,12 @@ const CloudRequest = Schema.Struct({
 const WORK_FILE_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/work\/file$/u
 const ASK_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
-	allow: Schema.Boolean,
+	/** a yes or a no to what a call waits on: left out for the agent's question */
+	allow: Schema.optional(Schema.Boolean),
 	/** for a no: what the agent is told, in its person's words */
 	why: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
+	/** for the agent's question: the words its person answers with, and the agent is told */
+	answer: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 })
 
 /** A file of a session's workspace as the host read it now: its text (null when gone), or too large to read. */
@@ -461,6 +465,17 @@ export const makeCodeRoutes = (
 						board.codeWaiting.add({ id: waitingId, session: id, text: body.text }, actor),
 					)
 					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
+				}
+			}
+			// a question of its agent's that waits is no ask for a yes: a message sent instead skips it
+			if (session.life._tag === "Waiting") {
+				const waiting = yield* checkfu
+					.asks(run)
+					.pipe(recovering("Code: what a session waits on could not be read", []))
+				if (waiting.length > 0 && waiting.every((each) => each.tool === ASK_TOOL)) {
+					yield* Effect.forEach(waiting, (each) =>
+						checkfu.answerQuestion(run, each.id, QUESTION_SKIPPED),
+					)
 				}
 			}
 			const taken = yield* say(id, run, body.text, pictures, undefined, body.mode)
@@ -789,14 +804,27 @@ export const makeCodeRoutes = (
 				() => new Answered({ status: 400, message: "Say allow or deny" }),
 			)
 			const waiting = yield* checkfu.asks(run)
-			if (!waiting.some((each) => each.id === ask)) {
+			const asked = waiting.find((each) => each.id === ask)
+			if (asked === undefined) {
 				return yield* new Answered({
 					status: 409,
 					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
 				})
 			}
-			const why = body.why?.trim() ?? ""
-			yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
+			if (asked.tool === ASK_TOOL) {
+				// the agent's question: its answer is the call's result, sent once
+				const given = body.answer?.trim() ?? ""
+				if (given === "") {
+					return yield* new Answered({ status: 400, message: "Say what you answer." })
+				}
+				yield* checkfu.answerQuestion(run, ask, given)
+			} else {
+				if (body.allow === undefined) {
+					return yield* new Answered({ status: 400, message: "Say allow or deny" })
+				}
+				const why = body.why?.trim() ?? ""
+				yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
+			}
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => stand(board, id, "working", at, "owner"))
 			yield* told

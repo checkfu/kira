@@ -206,9 +206,11 @@ describe("the agent a coding session runs as", () => {
 					agents[0] ?? "",
 					'"tools":[{"type":"agent_toolset","configs":[{"name":"send_channel_message","enabled":false}]},{"type":"custom","name":"set_plan"',
 				)
-				// an agent made before the plan tool is not used again: this make says it has it
-				assert.include(agents[0] ?? "", '"kira_plan":"1"')
+				// an agent made before the plan and ask tools is not used again: this make says it has them
+				assert.include(agents[0] ?? "", '"kira_plan":"2"')
 				assert.include(agents[0] ?? "", "call set_plan at the start")
+				assert.include(agents[0] ?? "", '{"type":"custom","name":"ask"')
+				assert.include(agents[0] ?? "", "call the ask tool with one short question")
 			}),
 	)
 
@@ -1000,6 +1002,78 @@ describe("the plan tool of a coding session's agent", () => {
 				],
 			)
 		}),
+	)
+
+	// CODE-23: the agent's question waits for its person; the plan is answered at once and never asked
+	it.effect(
+		"lists the agent's question as waiting until a result answers it, and not the plan",
+		() =>
+			Effect.gen(function* () {
+				const idle = {
+					id: "s1",
+					seq: 9,
+					type: "session.status_idle",
+					stop_reason: { type: "requires_action", event_ids: ["q1", "p1"] },
+				}
+				const question = {
+					id: "q1",
+					seq: 7,
+					type: "agent.custom_tool_use",
+					name: "ask",
+					input: { question: "Which branch?", choices: ["main", "dev"] },
+				}
+				const plan = {
+					id: "p1",
+					seq: 8,
+					type: "agent.custom_tool_use",
+					name: "set_plan",
+					input: { steps: [] },
+				}
+				const waiting = yield* client(events(idle, plan, question))
+				const asks = yield* waiting.asks("sesn_1")
+				assert.deepStrictEqual(
+					asks.map((each) => [each.id, each.tool]),
+					[["q1", "ask"]],
+				)
+				assert.include(asks[0]?.input ?? "", "Which branch?")
+				// once a result answers it, it waits on nothing
+				const answered = yield* client(
+					events(idle, plan, question, {
+						id: "r1",
+						seq: 10,
+						type: "user.custom_tool_result",
+						custom_tool_use_id: "q1",
+					}),
+				)
+				assert.deepStrictEqual(yield* answered.asks("sesn_1"), [])
+			}),
+	)
+
+	it.effect(
+		"answers the question with the words given, as the call's result, under a key of its own",
+		() =>
+			Effect.gen(function* () {
+				sent.length = 0
+				const checkfu = yield* client(events())
+				yield* checkfu.answerQuestion("sesn_1", "q1", "main")
+				assert.deepStrictEqual(
+					sent.map(({ key, body }) => [key, JSON.parse(body)]),
+					[
+						[
+							"kira-ask-q1",
+							{
+								events: [
+									{
+										type: "user.custom_tool_result",
+										custom_tool_use_id: "q1",
+										content: [{ type: "text", text: "main" }],
+									},
+								],
+							},
+						],
+					],
+				)
+			}),
 	)
 
 	it.effect("answers nothing when every call is answered", () =>
