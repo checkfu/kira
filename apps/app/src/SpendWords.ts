@@ -30,7 +30,7 @@ export const limitFrom = (typed: string): LimitRead => {
 	}
 	const micros = /^\d{0,9}(\.\d*)?$/u.test(text)
 		? Math.floor(Number(text) * 100 + 1e-6) * 10_000
-		: NaN
+		: Number.NaN
 	return micros >= SPEND_LIMIT_LEAST && micros <= SPEND_LIMIT_MOST
 		? { _tag: "Limit", micros }
 		: {
