@@ -3,12 +3,12 @@ import { BodyDigest, BodyEdited, BodyOp, Doc, DocField, DocListed, NewDoc } from
 import { Value } from "@kira/board/Sql"
 import { Suggestion } from "@kira/board/Suggestions"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { bundled, insideOf } from "../DocDownload.ts"
 import { saveFile } from "../Download.ts"
 import { TypedAhead } from "../doc/TypedAhead.ts"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 /** Every doc, without its text: the tree the sidebar draws. */
 export class Docs extends UiRpc.QueryService<Docs>()("kira/Docs", {
@@ -314,24 +314,24 @@ export class RejectHunk extends Command.Service<RejectHunk>()("kira/RejectHunk",
 }
 
 /** This file's services, docs. */
-export const DocsData = pipe(
+export const DocsData = together(
 	// read again by a refresh
 	refreshed(Docs),
-	and(refreshed(DocGet)),
-	and(refreshed(DocEditsOf)),
-	and(refreshed(DocMentionsOf)),
-	and(refreshed(DocSuggestions)),
+	refreshed(DocGet),
+	refreshed(DocEditsOf),
+	refreshed(DocMentionsOf),
+	refreshed(DocSuggestions),
 	// the rest: commands
-	and(held(RereadDoc)),
-	and(held(CreateDoc)),
-	and(held(EditDoc)),
-	and(held(MoveDoc)),
-	and(held(DiscardDoc)),
-	and(held(SaveDoc)),
-	and(held(EditDocBody)),
-	and(held(ReadDoc)),
-	and(held(DownloadDoc)),
-	and(held(ReadDocVersion)),
-	and(held(AcceptHunk)),
-	and(held(RejectHunk)),
+	held(RereadDoc),
+	held(CreateDoc),
+	held(EditDoc),
+	held(MoveDoc),
+	held(DiscardDoc),
+	held(SaveDoc),
+	held(EditDocBody),
+	held(ReadDoc),
+	held(DownloadDoc),
+	held(ReadDocVersion),
+	held(AcceptHunk),
+	held(RejectHunk),
 )

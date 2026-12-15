@@ -3,9 +3,9 @@ import { Dashboard, DashboardField, NewDashboard } from "@kira/board/Dashboards"
 import { Answer, Question } from "@kira/board/Questions"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Dashboards as the screens read and change them: the list, one with its charts answered, a new
 // one, a change to one, and a question asked before it is saved as a chart.
@@ -84,11 +84,11 @@ export class QuestionAnswerOf extends UiRpc.QueryService<QuestionAnswerOf>()(
 ) {}
 
 /** Everything dashboards need, read and changed. */
-export const DashboardsData = pipe(
+export const DashboardsData = together(
 	refreshed(DashboardsOf),
-	and(refreshed(DashboardOf)),
-	and(held(CreateDashboard)),
-	and(held(EditDashboard)),
-	and(held(AskQuestion)),
-	and(refreshed(QuestionAnswerOf)),
+	refreshed(DashboardOf),
+	held(CreateDashboard),
+	held(EditDashboard),
+	held(AskQuestion),
+	refreshed(QuestionAnswerOf),
 )

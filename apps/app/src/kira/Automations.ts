@@ -17,9 +17,9 @@ import { RunFilter } from "@kira/board/RunList"
 import { StaleDoes, StaleRule, StaleSet } from "@kira/board/StaleRules"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Automations as the screens read and change them: the list, one with its versions, a new one,
 // a change to one, a new draft, and turning a version on or off.
@@ -554,38 +554,38 @@ export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 }
 
 /** An automation's runs, read and changed: apart, since one pipe is typed for twenty steps at most. */
-const RunsData = pipe(
+const RunsData = together(
 	refreshed(AutomationRunsOf),
-	and(refreshed(RunsWaitingOnMe)),
-	and(held(RunAutomationNow)),
-	and(held(RetryAutomationRun)),
-	and(held(StopAutomationRun)),
-	and(held(RunAutomationAgain)),
-	and(held(ReadRunInput)),
-	and(held(ReadRunOutputs)),
-	and(refreshed(AutomationRunOf)),
-	and(refreshed(AutomationRunStepsOf)),
-	and(held(RefreshRunSteps)),
+	refreshed(RunsWaitingOnMe),
+	held(RunAutomationNow),
+	held(RetryAutomationRun),
+	held(StopAutomationRun),
+	held(RunAutomationAgain),
+	held(ReadRunInput),
+	held(ReadRunOutputs),
+	refreshed(AutomationRunOf),
+	refreshed(AutomationRunStepsOf),
+	held(RefreshRunSteps),
 )
 
 /** Everything automations need, read and changed. */
-export const AutomationsData = pipe(
+export const AutomationsData = together(
 	refreshed(AutomationsOf),
-	and(refreshed(AutomationGlancesOf)),
-	and(refreshed(AutomationOf)),
-	and(refreshed(AutomationsHereOf)),
-	and(refreshed(AutomationsPausedOf)),
-	and(held(CreateAutomation)),
-	and(held(EditAutomation)),
-	and(held(SaveAutomationDraft)),
-	and(held(TurnOnAutomation)),
-	and(held(TurnOffAutomation)),
-	and(held(MakeAutomationHook)),
-	and(held(PauseAutomations)),
-	and(refreshed(BuiltInRulesOf)),
-	and(held(SetBuiltInRule)),
-	and(refreshed(StaleRulesOf)),
-	and(refreshed(StaleRuleCountOf)),
-	and(held(SetStaleRule)),
-	and(RunsData),
+	refreshed(AutomationGlancesOf),
+	refreshed(AutomationOf),
+	refreshed(AutomationsHereOf),
+	refreshed(AutomationsPausedOf),
+	held(CreateAutomation),
+	held(EditAutomation),
+	held(SaveAutomationDraft),
+	held(TurnOnAutomation),
+	held(TurnOffAutomation),
+	held(MakeAutomationHook),
+	held(PauseAutomations),
+	refreshed(BuiltInRulesOf),
+	held(SetBuiltInRule),
+	refreshed(StaleRulesOf),
+	refreshed(StaleRuleCountOf),
+	held(SetStaleRule),
+	RunsData,
 )

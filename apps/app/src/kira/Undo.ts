@@ -3,9 +3,9 @@ import { BotId } from "@kira/board/Bots"
 import { GoBackLine } from "@kira/board/GoBack"
 import { UndoGroup, UndoRun } from "@kira/board/Sessions"
 import { Id } from "@kira/board/Values"
-import { Clock, pipe, Effect, Layer, Schema } from "effect"
+import { Clock, Effect, Layer, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 import { CodeGet, CodeSessions } from "./Code.ts"
 import { Canvas, CanvasAgentEdits, CanvasVersions } from "./Designs.ts"
@@ -224,19 +224,19 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 }
 
 /** This file's services, history: undo, going back, bots' sessions. */
-export const UndoData = pipe(
+export const UndoData = together(
 	// read again by a refresh
 	refreshed(GoBackPlanOf),
-	and(refreshed(SessionsOf)),
-	and(refreshed(SessionChangesOf)),
-	and(refreshed(GroupChangesOf)),
+	refreshed(SessionsOf),
+	refreshed(SessionChangesOf),
+	refreshed(GroupChangesOf),
 	// the rest: commands
-	and(held(GoBackTo)),
-	and(held(UndoChange)),
-	and(held(ReviewSession)),
-	and(held(PlanSessionUndo)),
-	and(held(UndoSession)),
-	and(held(PlanGroupUndo)),
-	and(held(UndoGroupRun)),
-	and(held(UndoLastChange)),
+	held(GoBackTo),
+	held(UndoChange),
+	held(ReviewSession),
+	held(PlanSessionUndo),
+	held(UndoSession),
+	held(PlanGroupUndo),
+	held(UndoGroupRun),
+	held(UndoLastChange),
 )

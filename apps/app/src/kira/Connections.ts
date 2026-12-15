@@ -2,9 +2,9 @@ import { Api } from "@kira/board/Api"
 import { OutwardPolicy } from "@kira/board/Outward"
 import { Fixed } from "@kira/board/Standing"
 import { Id } from "@kira/board/Values"
-import { pipe, Clock, Effect, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Connections, as the screens read and change them: the outside servers agents were given, the
 // tools a person confirmed on each, and each change through its RPC under a key of its own.
@@ -202,15 +202,15 @@ export class RevokeStanding extends Command.Service<RevokeStanding>()("kira/Revo
 }
 
 /** Everything connections need, read and changed. */
-export const ConnectionsData = pipe(
+export const ConnectionsData = together(
 	refreshed(ConnectionsOf),
-	and(held(StartConnection)),
-	and(held(ConfirmTools)),
-	and(held(NameTool)),
-	and(held(SetToolPolicy)),
-	and(held(ReconnectTool)),
-	and(held(DisconnectTool)),
-	and(refreshed(StandingsOf)),
-	and(held(GrantStanding)),
-	and(held(RevokeStanding)),
+	held(StartConnection),
+	held(ConfirmTools),
+	held(NameTool),
+	held(SetToolPolicy),
+	held(ReconnectTool),
+	held(DisconnectTool),
+	refreshed(StandingsOf),
+	held(GrantStanding),
+	held(RevokeStanding),
 )

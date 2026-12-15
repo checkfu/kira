@@ -1,9 +1,9 @@
 import { Api } from "@kira/board/Api"
 import { NoticeState } from "@kira/board/Notices"
 import { Approval } from "@kira/board/Approvals"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { outliving } from "./Outliving.ts"
 
 /** The signed-in person's inbox: their notices and how many are unread. */
@@ -174,18 +174,18 @@ export class RefreshInbox extends Command.Service<RefreshInbox>()("kira/RefreshI
 }
 
 /** This file's services, the inbox, approvals and how a person is told. */
-export const NoticesData = pipe(
+export const NoticesData = together(
 	// read again by a refresh
 	refreshed(InboxOf),
-	and(refreshed(NotifySettingsOf)),
-	and(refreshed(ApprovalsOf)),
-	and(refreshed(ApprovalsPastOf)),
+	refreshed(NotifySettingsOf),
+	refreshed(ApprovalsOf),
+	refreshed(ApprovalsPastOf),
 	// the rest: commands
-	and(held(MarkNotice)),
-	and(held(MarkAutomationNotice)),
-	and(held(SetNotifySettings)),
-	and(held(AskNotifyPermission)),
-	and(held(ShowBrowserNotice)),
-	and(held(AnswerApproval)),
-	and(held(RefreshInbox)),
+	held(MarkNotice),
+	held(MarkAutomationNotice),
+	held(SetNotifySettings),
+	held(AskNotifyPermission),
+	held(ShowBrowserNotice),
+	held(AnswerApproval),
+	held(RefreshInbox),
 )

@@ -2,9 +2,9 @@ import { Api } from "@kira/board/Api"
 import { Cells, DataRow, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
 import { Id, Title } from "@kira/board/Values"
-import { pipe, Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Tables, as the screens read and change them: the tables, one table with its fields, its rows a
 // page at a time, and each change through its RPC under a key of its own.
@@ -360,23 +360,23 @@ export class ArchiveTable extends Command.Service<ArchiveTable>()("kira/ArchiveT
 }
 
 /** Everything tables need, read and changed. */
-export const TablesData = pipe(
+export const TablesData = together(
 	refreshed(TablesOf),
-	and(refreshed(RowsOpenOf)),
-	and(refreshed(RowCardsOf)),
-	and(refreshed(TableOf)),
-	and(refreshed(RowsOf)),
-	and(refreshed(ArchivedRowsOf)),
-	and(refreshed(RowOf)),
-	and(held(CreateTable)),
-	and(held(RenameTable)),
-	and(held(DiscardTable)),
-	and(held(AddField)),
-	and(held(EditField)),
-	and(held(AddRow)),
-	and(held(SetCells)),
-	and(held(RereadRows)),
-	and(held(ArchiveRow)),
-	and(held(ArchiveRows)),
-	and(held(ArchiveTable)),
+	refreshed(RowsOpenOf),
+	refreshed(RowCardsOf),
+	refreshed(TableOf),
+	refreshed(RowsOf),
+	refreshed(ArchivedRowsOf),
+	refreshed(RowOf),
+	held(CreateTable),
+	held(RenameTable),
+	held(DiscardTable),
+	held(AddField),
+	held(EditField),
+	held(AddRow),
+	held(SetCells),
+	held(RereadRows),
+	held(ArchiveRow),
+	held(ArchiveRows),
+	held(ArchiveTable),
 )
