@@ -415,6 +415,8 @@ const WhiteboardPageShown = Html.component({
 		// what the page could not send, or what the board refused of what was sent
 		const error = model.error ?? refusalOf(h.reads.saves, h.props.id)
 		const shapes = (board?.shapes ?? []).flatMap((shape) => Option.toArray(drawable(shape)))
+		// the part of the board in view after this person moved it, if they have
+		const moved = model.moved ?? null
 		// said, so that nobody takes a board with shapes missing for the whole of it
 		const missing = (board?.shapes.length ?? 0) - shapes.length
 		// the others who have this whiteboard open, by name; this person's own tabs are not others
@@ -548,11 +550,11 @@ const WhiteboardPageShown = Html.component({
 							Mount.map((view) => WhiteboardPageMessage.ReadView({ view })),
 						),
 					),
-				model.moved != null &&
+				moved !== null &&
 					h.span
 						.key("keep-view")
 						.attrs({ "aria-hidden": "true", hidden: "" })
-						.onMount(KeepView({ board: h.props.id, view: model.moved })),
+						.onMount(KeepView({ board: h.props.id, view: moved })),
 				// no board to draw: said in words, so that nobody takes it for an empty whiteboard
 				board === undefined &&
 					standing === "failed" &&
@@ -590,8 +592,8 @@ const WhiteboardPageShown = Html.component({
 							// this person last looked, until they move it or an address names a shape
 							follow:
 								followed(model.points, model.following ?? null) ??
-								(model.following == null &&
-								model.moved == null &&
+								((model.following ?? null) === null &&
+								moved === null &&
 								(h.props.shape ?? null) === null &&
 								model.mine?.view !== undefined
 									? restoredView(model.kept, shapes)
