@@ -15,7 +15,8 @@
 		"@kira/board": "workspace:*",
 		"@kira/wire": "workspace:*",
 		"alchemy": "catalog:",
-		"effect": "catalog:"
+		"effect": "catalog:",
+		"postal-mime": "4.2.1"
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:",

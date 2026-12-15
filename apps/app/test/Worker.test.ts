@@ -8,7 +8,7 @@ const APP = "https://kira-app-test-abc.example.workers.dev"
 const signedIn = (email: string) => ({ access: { getIdentity: async () => ({ email }) } })
 
 /** A worker's surroundings: static files, and a server that answers with what it was sent. */
-const setUp = (more: { readonly DOOR_URL?: string } = {}) => {
+const setUp = (more: { readonly DOOR_URL?: string; readonly MAIL_ADDRESS?: string } = {}) => {
 	const sent: Array<Request> = []
 	const env = {
 		ASSETS: { fetch: async () => new Response("the page") },
@@ -113,6 +113,12 @@ describe("the gate in front of the board", () => {
 		assert.deepStrictEqual(await answer.json(), {
 			url: "https://kira-door-test-abc.example.workers.dev",
 		})
+	})
+
+	it("tells the page the address automations are sent email at, when there is one", async () => {
+		const { ask } = setUp({ MAIL_ADDRESS: "kira@example.com" })
+		const answer = await ask("/api/door", { method: "GET", headers: OWN }, {})
+		assert.deepInclude(await answer.json(), { mail: "kira@example.com" })
 	})
 
 	it("gives the door's address it was told, for a local run behind a tunnel, and tells the server", async () => {

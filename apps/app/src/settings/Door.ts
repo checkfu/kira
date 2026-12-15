@@ -5,6 +5,13 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 /** What a screen says where the door's address could not be read. */
 export const DOOR_UNREAD = "Couldn't read this workspace's address. Reload the page to try again."
 
+/** Where outside senders reach Kira: the door's address, and the address automations are sent email at. */
+const DoorTold = Schema.Struct({
+	url: Schema.NullOr(Schema.String),
+	/** absent when this workspace takes no email */
+	mail: Schema.optionalKey(Schema.String),
+})
+
 /**
  * Where bots connect: the door's MCP endpoint, or null where the app can't tell (local dev).
  *
@@ -13,7 +20,7 @@ export const DOOR_UNREAD = "Couldn't read this workspace's address. Reload the p
  * address. It is tried three times first, since one dropped request is the usual cause.
  */
 export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
-	success: Schema.Struct({ url: Schema.NullOr(Schema.String) }),
+	success: DoorTold,
 	error: Schema.Literal("unread"),
 	staleTime: "1 hour",
 }) {
@@ -22,9 +29,7 @@ export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
 			const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
 			return () =>
 				http.get("/api/door").pipe(
-					Effect.flatMap(
-						HttpClientResponse.schemaBodyJson(Schema.Struct({ url: Schema.NullOr(Schema.String) })),
-					),
+					Effect.flatMap(HttpClientResponse.schemaBodyJson(DoorTold)),
 					Effect.retry({ times: 2, schedule: Schedule.exponential("300 millis") }),
 					Effect.mapError(() => "unread" as const),
 				)

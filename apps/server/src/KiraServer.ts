@@ -16,6 +16,7 @@ import {
 	STEER_HEADER,
 	TERMINAL_HEADER,
 } from "./Machine.ts"
+import type { Mail } from "./AutomationMail.ts"
 import { nameIn } from "./MachineRoutes.ts"
 import { KiraServer } from "./Server.ts"
 import { CONNECT_PATH, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
@@ -55,6 +56,8 @@ export default KiraServer.make(
 			// the Worker versions it saw serve calls, for the workspace's deploys
 			deploysSeen: (batch: ReadonlyArray<VersionSeen>) =>
 				board().deploysSeen(batch).pipe(Effect.orDie),
+			// an email to an automation, for the workspace to take or send back
+			mailed: (mail: Mail) => board().mailed(mail).pipe(Effect.orDie),
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
 				const path = pathOf(request.url)

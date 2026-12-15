@@ -49,7 +49,7 @@ A rehearsal is a second, empty board with its own workers, database and bucket: 
 
 It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `KIRA_OWNER_EMAIL`. `KIRA_STAGE` is the stage the board already runs on: another name deploys a new, empty board beside it. Without `KIRA_STAGE` the workflow skips its deploy and deploys nothing; without one of the secrets the deploy fails. The workflow runs in your own copy of this repository on GitHub, with Actions turned on. (A deploy from your own computer needs only `KIRA_OWNER_EMAIL` in `.env`: it signs in to Cloudflare through your browser, where the workflow uses the token.)
 
-What is optional in `.env` is optional here too, under the same names: `KIRA_ALLOW`, `KIRA_COLLECTOR` and `TRACKER_API_URL` as repository variables; `CHECKFU_URL`, `CHECKFU_API_KEY` and `GITHUB_WEBHOOK_SECRET` as secrets. One left out is read as not set.
+What is optional in `.env` is optional here too, under the same names: `KIRA_ALLOW`, `KIRA_COLLECTOR`, `KIRA_EMAIL_ADDRESS` and `TRACKER_API_URL` as repository variables; `CHECKFU_URL`, `CHECKFU_API_KEY` and `GITHUB_WEBHOOK_SECRET` as secrets. One left out is read as not set.
 
 The `CLOUDFLARE_API_TOKEN` needs to edit everything the deploy makes: Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store (where the deploy tool keeps its own state), and Access: Apps and Policies; and to read Access: Organizations. A token short of one fails the deploy at that resource.
 
@@ -71,6 +71,18 @@ An outside service cannot sign in, so it does not call the app, which is behind 
 Each is still proven by its own secret: GitHub's deliveries by the signature made with `GITHUB_WEBHOOK_SECRET`, an automation's by the secret in its address. The door turns away what it can before the workspace hears of it: anything but a POST, a delivery that is too large, one from GitHub with no signature.
 
 The same two paths on the app's own address still take deliveries, for a board that had a way past sign-in opened for them by hand. A new board does not need one.
+
+### Email to an automation
+
+An automation can start by an email to an address of its own. Until the workspace has a mail address, Kira takes no email and such an automation never starts; everything else works. You need a domain on the same Cloudflare account whose mail Cloudflare's Email Routing handles, or a domain or subdomain that gets no mail yet. Don't turn Email Routing on for a domain whose mail another provider handles: it takes that mail over. A subdomain of it is fine.
+
+1. Set `KIRA_EMAIL_ADDRESS` (in `.env`, or as a repository variable for the workflow) to one address nobody uses, for example `kira@example.com`, and deploy. The deploy makes one more Worker and prints its name as `mail`. It changes nothing of the domain.
+2. In the Cloudflare dashboard, go to Compute, Email Service, Email Routing, and turn it on for the domain if it isn't. For a subdomain, pick the domain, then Settings, and add it under Subdomains.
+3. In the same Settings, turn on subaddressing: an email to `kira+anything@example.com` then follows the rule for `kira@example.com`.
+4. Under Routing Rules, create a rule for the address: action "Send to a Worker", destination the Worker from step 1.
+5. In Kira, give an automation the start "When its address gets an email", turn it on, and press "Make a new address" on its page. It looks like `kira+<secret>@example.com` and is shown once.
+
+Whoever has that address can start a run. A run is given the sender, the subject, the words and the names of what was attached (`{{trigger.body.from}}`, `{{trigger.body.subject}}`, `{{trigger.body.text}}`), never the attached files, and is marked as from outside. Who an email says it is from can be made up. An email over 10 MB, or with more than 256 KB of words, is sent back. The same email delivered twice starts one run.
 
 ### Upgrade
 
