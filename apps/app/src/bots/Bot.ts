@@ -69,6 +69,14 @@ import { standingOf } from "./Yours.ts"
 // bot's. A bot a teammate shares opens here too: to chat with, under whose it is, and not to change.
 
 /** What a bot's chats have used together, in tokens. */
+/**
+ * What is true of a bot in a teammate's conversation, whatever its owner set: the code gives a
+ * teammate's key no trust (Bots.ts, `admit`), so what the bot writes there is marked as from
+ * outside, and the issues it files wait in triage.
+ */
+export const TEAMMATE_TRUST =
+	"In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set."
+
 const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>
 	chats.reduce((sum, chat) => sum + chat.tokens, 0)
 
@@ -589,7 +597,7 @@ const BotHomeShown = Html.component({
 				teammate &&
 					InlineNotice(h, {
 						tone: "info",
-						text: `${person} shares ${bot.name} with you. In your chats it acts for you, with the trust ${person} set for it. Its tasks, watches, automations and memory are ${person}'s, and only ${person} changes it.`,
+						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Its tasks, watches, automations and memory are ${person}'s, and only ${person} changes it.`,
 					}),
 				bot.state === "failed" &&
 					teammate &&
@@ -832,7 +840,7 @@ const BotHomeShown = Html.component({
 								h.span
 									.attrs(sx(settings.hint, settings.hintWrap))
 									.children(
-										`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} Teammates' chats act for them, with this bot's trust setting, and they can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
+										`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
 									),
 								Switch(h, {
 									key: "shared",

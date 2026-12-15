@@ -412,11 +412,11 @@ describe("a bot's model", () => {
 })
 
 describe("a bot shared with teammates", () => {
-	it("is shared by its person, saying teammates' chats act for them with its trust setting and read what it was told", () => {
+	it("is shared by its person, saying what a teammate's conversation does whatever its owner set, and that they read what it was told", () => {
 		scene((s) => {
 			s.expect(
 				Locator.text(
-					"Teammates' chats act for them, with this bot's trust setting, and they can read what it was told.",
+					"In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. They can read what it was told.",
 				),
 			)
 				.toExist()
@@ -454,7 +454,7 @@ describe("a bot shared with teammates", () => {
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text(
-								"Ada shares Max with you. In your chats it acts for you, with the trust Ada set for it. Its tasks, watches, automations and memory are Ada's, and only Ada changes it.",
+								"Ada shares Max with you. In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. Its tasks, watches, automations and memory are Ada's, and only Ada changes it.",
 							),
 						)
 						.toExist()
