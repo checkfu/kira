@@ -420,7 +420,7 @@ describe("running automations on Checkfu", () => {
 	// can reach the tool. Nothing of the credential is kept.
 	describe("a tool step", () => {
 		const SERVER = "https://tools.example.com/mcp"
-		const tooled = () => {
+		const tooled = (fixed = false) => {
 			const made = setUp()
 			const { board } = made
 			const MAX = `agent_${"d".repeat(32)}`
@@ -447,6 +447,10 @@ describe("running automations on Checkfu", () => {
 				person(ADA, 24),
 				"k-confirm",
 			)
+			if (fixed) {
+				// a person let this tool run without asking
+				board.connections.setPolicy("c1", "search", "ask", "always", person(ADA, 24), "k-free")
+			}
 			board.automations.create({ id: "a3", title: "Searches" }, person(ADA, 25), "a3")
 			const calling: Definition = {
 				...morning,
@@ -457,7 +461,7 @@ describe("running automations on Checkfu", () => {
 						kind: "tool",
 						connection: "c1",
 						tool: "search",
-						input: { query: "{{trigger.body.q}}" },
+						input: { query: fixed ? "fixed" : "{{trigger.body.q}}" },
 						next: null,
 					},
 				},
@@ -521,6 +525,43 @@ describe("running automations on Checkfu", () => {
 				yield* two.runner.pass
 				assert.isUndefined(two.sent.get("a3"))
 				assert.isFalse(on(two.board))
+			}),
+		)
+
+		it.effect("is taken off when its connection stops working, at the next pass", () =>
+			Effect.gen(function* () {
+				const sentOne = tooled()
+				sentOne.credentials.set("vlt_max", [{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
+				yield* sentOne.runner.pass
+				assert.isDefined(sentOne.sent.get("a3"))
+				assert.isTrue(on(sentOne.board))
+				// disconnected after it was sent: the next pass takes it off, in words
+				sentOne.board.connections.disconnect("c1", person(ADA, 40), "k-gone")
+				yield* sentOne.runner.pass
+				assert.isFalse(on(sentOne.board))
+			}),
+		)
+
+		it.effect("is sent again with the ask when its tool is tightened after turn-on", () =>
+			Effect.gen(function* () {
+				const made = tooled(true)
+				made.credentials.set("vlt_max", [{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
+				yield* made.runner.pass
+				assert.isUndefined(made.sent.get("a3")?.nodes["call__ask"])
+				// the tool's own policy is "ask" now: a call without asking must not go on
+				const was = made.board.connections
+					.get("c1")
+					?.tools.find((each) => each.name === "search")?.policy
+				made.board.connections.setPolicy(
+					"c1",
+					"search",
+					was ?? "each",
+					"ask",
+					person(ADA, 41),
+					"k-ask",
+				)
+				yield* made.runner.pass
+				assert.strictEqual(made.sent.get("a3")?.nodes["call__ask"]?.["type"], "approve")
 			}),
 		)
 

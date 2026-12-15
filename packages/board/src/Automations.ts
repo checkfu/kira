@@ -4145,11 +4145,25 @@ export const makeAutomations = (
 			// a flow with no step that needs the agent service has no twin there: Kira runs it
 			const send = twins
 				.filter(({ definition }) => !localSafe(definition))
-				.map(({ definition, policies, ...twin }) => ({
-					...twin,
-					bot: definition.bot,
-					translated: graphOf(definition, checkfuOf, tooled(definition, policies)),
-				}))
+				.map(({ definition, policies, ...twin }) => {
+					// a connection that stopped working, or a tool taken away, since it was turned on: it is
+					// not sent, and so turns off in words, not at some later send
+					const stopped = Object.entries(definition.steps).flatMap(([step, value]) => {
+						const why =
+							value.kind === "tool"
+								? whose.toolProblem?.(definition.bot, value.connection, value.tool, value.input)
+								: null
+						return why === null || why === undefined ? [] : [{ step, why }]
+					})
+					return {
+						...twin,
+						bot: definition.bot,
+						translated:
+							stopped.length > 0
+								? { problems: stopped }
+								: graphOf(definition, checkfuOf, tooled(definition, policies)),
+					}
+				})
 			// the dry twin takes the dry graph of the version its next run tries, when it holds another
 			const drySend = rows(
 				sql,
