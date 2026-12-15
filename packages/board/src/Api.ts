@@ -16,6 +16,7 @@ import { OutwardPolicy } from "./Outward.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
+import { NoteProposal } from "./BotNoteProposals.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { RunsIn } from "./ConversationRuns.ts"
 import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
@@ -284,6 +285,20 @@ export type BotTemplateWhole = typeof BotTemplateWhole.Type
 /** The bots teammates offer as templates: each with what a copy of it starts with. */
 export class BotTemplates extends Rpc.make("BotTemplates", {
 	success: Schema.Array(BotTemplateWhole),
+	error: Refused,
+}) {}
+
+/** The notes a shared bot proposed from a teammate's conversation, waiting for its person: each whole. */
+export class BotNoteProposals extends Rpc.make("BotNoteProposals", {
+	payload: { bot: BotId },
+	success: Schema.Array(NoteProposal),
+	error: Refused,
+}) {}
+
+/** Its person adds a proposed note, or dismisses it. Answers where it was kept (nowhere, if dismissed). */
+export class BotNoteProposalAnswer extends Rpc.make("BotNoteProposalAnswer", {
+	payload: { id: Schema.String, add: Schema.Boolean },
+	success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
 	error: Refused,
 }) {}
 
@@ -2553,6 +2568,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotNoteDrop,
 	BotNoteHistory,
 	BotNoteUndo,
+	BotNoteProposals,
+	BotNoteProposalAnswer,
 	BotTaskRemove,
 	BotTemplates,
 	BotWatches,

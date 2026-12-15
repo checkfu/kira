@@ -2475,4 +2475,23 @@ CREATE TABLE bot_group_turns (
 ALTER TABLE code_sessions ADD COLUMN grp TEXT;
 CREATE INDEX code_sessions_group ON code_sessions (grp) WHERE grp IS NOT NULL;
 `,
+	// a shared bot's edit of its instructions waits as a draft until Publish (`draft`, null when none)
+	// and what it is for says in a line (`purpose`); and the notes it proposes for its own memory
+	// from a teammate's conversation (BotNoteProposals.ts), each kept once the teammate said yes,
+	// until its person adds it as a note or dismisses it
+	`
+ALTER TABLE hosted_bots ADD COLUMN purpose TEXT NOT NULL DEFAULT '';
+ALTER TABLE hosted_bots ADD COLUMN draft TEXT;
+CREATE TABLE bot_note_proposals (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	path TEXT NOT NULL,
+	text TEXT NOT NULL,
+	from_person TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	state TEXT NOT NULL,
+	ended_at INTEGER
+) STRICT;
+CREATE INDEX bot_note_proposals_bot ON bot_note_proposals (bot, state, at);
+`,
 ]

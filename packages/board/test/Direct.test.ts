@@ -228,6 +228,10 @@ const ROWS = {
 	HostedBotMake: { none: "bots" },
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
+	BotNoteProposals: {
+		none: "notes proposed for a bot: its person's alone, from teammates' conversations with it, never a direct conversation's",
+	},
+	BotNoteProposalAnswer: { none: "notes proposed for a bot: its person's alone" },
 	BotChatHandoffs: { none: "a bot's chat: not a direct conversation" },
 	HostedBotRemove: { none: "bots" },
 	HostedBotRetry: { none: "bots" },

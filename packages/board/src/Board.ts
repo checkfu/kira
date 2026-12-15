@@ -9,6 +9,7 @@ import { makeCosts } from "./Costs.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
+import { makeNoteProposals } from "./BotNoteProposals.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
 import { toolProblem } from "./AutomationTools.ts"
@@ -270,6 +271,8 @@ export const makeBoard = (
 	)
 	// what a bot keeps between conversations: its person's alone
 	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner)
+	// notes a shared bot proposes from a teammate's conversation, for its person to add
+	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
 	/**
 	 * What a copy of a bot a teammate offers starts with, besides the bot: its tasks and its
 	 * watches. Left out, and said: a task set for a single time, which has passed, and a watch that
@@ -1221,6 +1224,7 @@ export const makeBoard = (
 		delegations,
 		watches,
 		botNotes,
+		noteProposals,
 		handoffs,
 		botGroups,
 		conversationRuns,

@@ -41,6 +41,7 @@ import { nowOf, nowSource } from "../Now.ts"
 import { botDoing } from "./Doing.ts"
 import { BotFace, FACES, FacePicker, faceMark } from "./Face.ts"
 import { AS_YOU_MEANS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
+import { Browse } from "./Browse.ts"
 import { Templates } from "./Templates.ts"
 
 // The bots that live in Kira that a person made: each one theirs alone, run on the agents' host,
@@ -482,6 +483,8 @@ const YoursShown = Html.component({
 				yours,
 				// what teammates offer to copy: nothing where there is no host to make a copy on
 				canMake && Templates(h, { key: "templates", props: {} }),
+				// the bots teammates share, each with what it is for
+				Browse(h, { key: "browse", props: {} }),
 			),
 		)
 	},

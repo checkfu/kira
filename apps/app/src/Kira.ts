@@ -401,6 +401,8 @@ export {
 	RemoveBotWatch,
 	BotTaskRuns,
 	BotNotes,
+	BotNoteProposals,
+	AnswerNoteProposal,
 	BotNoteGet,
 	BotNoteHistory,
 	SaveBotNote,
