@@ -130,7 +130,11 @@ const styles = stylex.create({
 	row: {
 		width: { default: "100%", [NARROW_PAGE]: "auto" },
 		maxWidth: "100%",
-		height: { default: 32, [NARROW_PAGE]: 28 },
+		// a chip on a narrow page is 28px; a finger's is the full control height
+		height: {
+			default: 32,
+			[NARROW_PAGE]: { default: 28, "@media (pointer: coarse)": density.control },
+		},
 		paddingInline: { default: space.sm, [NARROW_PAGE]: 10 },
 		borderRadius: { default: 6, [NARROW_PAGE]: 999 },
 		borderWidth: { default: 0, [NARROW_PAGE]: 1 },
@@ -140,7 +144,14 @@ const styles = stylex.create({
 		fontSize: font.base,
 	},
 	// pills on more than one line make their row as tall as they need
-	pillRow: { height: "auto", minHeight: { default: 32, [NARROW_PAGE]: 28 }, paddingBlock: 4 },
+	pillRow: {
+		height: "auto",
+		minHeight: {
+			default: 32,
+			[NARROW_PAGE]: { default: 28, "@media (pointer: coarse)": density.control },
+		},
+		paddingBlock: 4,
+	},
 	/** a fact among the triggers: drawn as one, but nothing opens from it */
 	fact: { cursor: "default", backgroundColor: "transparent" },
 	// a property's words keep to one line, so a long one (a parent's title) ends in an ellipsis

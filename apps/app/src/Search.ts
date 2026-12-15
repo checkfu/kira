@@ -20,6 +20,7 @@ import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueFields } from "./fields.ts"
 import type { DetailedIssue, Issue, Person } from "./Issue.ts"
@@ -443,6 +444,14 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		cursor: "pointer",
+		// drawn 32px like the bar's other buttons; a finger gets 44px around its middle
+		position: "relative",
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	dialog: { alignSelf: "start", marginBlockStart: "14vh" },
 	input: {
