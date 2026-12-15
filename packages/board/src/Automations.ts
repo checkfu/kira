@@ -460,6 +460,8 @@ const eventProblems = (
 		"on" | "when" | "fields" | "conditions"
 	>,
 	checking: Checking,
+	/** a date's trigger is not a change: nothing says what a record was or who made it */
+	byDate = false,
 ): ReadonlyArray<Problem> => {
 	const { fieldOf, labelStands } = checking
 	if (fieldOf === undefined) {
@@ -490,7 +492,11 @@ const eventProblems = (
 		// what it was before is a column of the same record; who made the change is words
 		const column = field.startsWith(WAS) ? field.slice(WAS.length) : field
 		const kept = BY_FIELDS.has(field) ? "value" : fieldOf(on, column)
-		if (kept === "none") {
+		if (byDate && aboutChange(field)) {
+			never(
+				`Its trigger asks about ${field}, but a date is not a change: nothing says what it was or who made it, so it never starts.`,
+			)
+		} else if (kept === "none") {
 			never(
 				`Its trigger asks for ${field}, which isn't a field ${an(noun)} has, so it never starts.`,
 			)
@@ -571,7 +577,7 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		const { on, conditions } = definition.trigger
 		problems.push(
 			...dateProblems(definition.trigger).map((why) => ({ step: null, why })),
-			...eventProblems({ on, conditions }, checking),
+			...eventProblems({ on, conditions }, checking, true),
 		)
 	}
 	if (definition.bot === "") {
