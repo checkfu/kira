@@ -2,7 +2,8 @@ import { Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { turnsOf } from "../src/CodeRun.ts"
+import type { Approval } from "@kira/board/Approvals"
+import { turnsOf, withAnswers } from "../src/CodeRun.ts"
 import { ToolCallGroup, toolCallSummary } from "../src/ui/uicontext/components/ToolCallGroup.ts"
 
 // SEEN in a bot's chat: a command Kira held for approval read "Searched once, called 2 tools · 1
@@ -128,5 +129,115 @@ describe("a call Kira held for approval", () => {
 				["c_many", "held"],
 			],
 		)
+	})
+})
+
+/** A turn whose bot asked to start a coding session: describe read first, then act, held as approval_1. */
+const ASKED = [
+	event("user.message", { text: "Start a coding session on the login bug" }),
+	event("session.status_running"),
+	event("agent.mcp_tool_use", {
+		id: "c_search",
+		toolId: "c_search",
+		tool: "search",
+		text: "login",
+	}),
+	event("agent.mcp_tool_result", { toolId: "c_search", text: "1 found" }),
+	event("agent.mcp_tool_use", { id: "c_describe", toolId: "c_describe", tool: "describe" }),
+	event("agent.mcp_tool_result", {
+		toolId: "c_describe",
+		text: JSON.stringify({
+			commands: [],
+			refusals: [{ refused: "NeedsApproval", reason: "This waits for a person's approval." }],
+			mentions: "",
+		}),
+	}),
+	event("agent.mcp_tool_use", { id: "c_start", toolId: "c_start", tool: "act", text: "CodeStart" }),
+	event("agent.mcp_tool_result", {
+		toolId: "c_start",
+		isError: true,
+		text: JSON.stringify({
+			refused: "NeedsApproval",
+			reason:
+				"This waits for Bea's yes in Kira: it starts a coding session on Kira's host for them (approval approval_1). They answer it in this chat, under your answer, or in their inbox.",
+		}),
+	}),
+	event("agent.message", { text: "Please approve it in Kira." }),
+	event("session.status_idle", { text: "end_turn" }),
+]
+
+/** approval_1 as the board lists it, in `state`. */
+const approval = (state: Approval["state"], result: string | null = null): Approval => ({
+	id: "approval_1",
+	bot: "agent_moss",
+	client: null,
+	for: "bea@example.com",
+	day: "2026-01-01",
+	command: "CodeStart",
+	why: "Moss asks to start a coding session.",
+	shown: "CodeStart",
+	askedIn: null,
+	state,
+	askedAt: 1,
+	answeredBy: state === "asked" ? null : "bea@example.com",
+	answeredAt: state === "asked" ? null : 2,
+	result,
+})
+
+const answered = (approvals: ReadonlyArray<Approval>) =>
+	withAnswers(turnsOf(ASKED, null), ASKED, approvals).flatMap((turn) =>
+		turn.items.flatMap((item) => (item._tag === "Tools" ? item.calls : [])),
+	)
+const startOf = (approvals: ReadonlyArray<Approval>) =>
+	answered(approvals).find((call) => call.id === "c_start")
+
+// SEEN in a bot's chat: Deny took the card away and toasted "Denied: nothing ran.", and the tool
+// group above still said "Searched once, 2 wait for approval": for one ask, and never answered
+describe("a held call, as its approval stands", () => {
+	it("is one ask, counted once", () => {
+		assert.strictEqual(
+			toolCallSummary(answered([approval("asked")])),
+			"Searched once, called 2 tools, 1 waits for approval",
+		)
+	})
+
+	it("waits while its approval waits, and while it has not been read since it was asked", () => {
+		assert.strictEqual(startOf([approval("asked")])?.status, "held")
+		assert.strictEqual(startOf([])?.status, "held")
+	})
+
+	it("says Denied once its person said no", () => {
+		const calls = answered([approval("denied")])
+		assert.strictEqual(calls.find((call) => call.id === "c_start")?.status, "refused")
+		assert.strictEqual(toolCallSummary(calls), "Searched once, called 2 tools")
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(ToolCallGroup, { id: "turn", calls }), (s) => {
+					s.click(HtmlLocator.role("button", { expanded: false }))
+						.expect(HtmlLocator.text("Denied"))
+						.toExist()
+						.expect(HtmlLocator.text("Waits for approval"))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
+	it("is as the command ran once approved: done, or failed and why", () => {
+		assert.deepStrictEqual(startOf([approval("used", "Started KIR-3's session.")]), {
+			...startOf([approval("asked")]),
+			status: "succeeded",
+			output: "Started KIR-3's session.",
+		})
+		assert.strictEqual(startOf([approval("failed", "No host.")])?.status, "failed")
+	})
+
+	it("did not run when its approval was let go of unanswered", () => {
+		assert.strictEqual(startOf([approval("expired")])?.status, "skipped")
+		assert.strictEqual(startOf([approval("withdrawn")])?.status, "skipped")
+	})
+
+	it("keeps to its own approval: another's answer is not its", () => {
+		assert.strictEqual(startOf([{ ...approval("denied"), id: "approval_2" }])?.status, "held")
 	})
 })

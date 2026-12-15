@@ -9,7 +9,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
-import { footerState, isWorking, turnsOf } from "../CodeRun.ts"
+import { footerState, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
+import { ApprovalsPastOf } from "../kira/Notices.ts"
 import type { Turn } from "../CodeRun.ts"
 import {
 	BotChatGet,
@@ -315,6 +316,8 @@ export const BotChatPage = Html.component({
 		bots: { query: HostedBots, args: () => ({}) },
 		// a teammate's chat is with a bot shared with them: its name and face are there
 		shared: { query: HostedBotsShared, args: () => ({}) },
+		// what became of what it held for a yes: a held call waits only while its approval does
+		approvals: { query: ApprovalsPastOf, args: () => ({ take: 50 }) },
 		// what the bot left for its person, read again after each turn that ended
 		files: {
 			query: BotChatFiles,
@@ -514,7 +517,11 @@ export const BotChatPage = Html.component({
 				...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
 			].find((each) => each.id === chat.bot)
 			const name = bot?.name ?? "Your bot"
-			const turns = turnsOf(model.events, model.preview)
+			const turns = withAnswers(
+				turnsOf(model.events, model.preview),
+				model.events,
+				Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []),
+			)
 			// once the bot has opened its browser, its person can watch it, and take over
 			const browsed = model.events.some((event) => event.tool === "browser")
 			// each call by the tool it called: its words are said from that name
