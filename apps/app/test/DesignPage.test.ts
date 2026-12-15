@@ -435,6 +435,19 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("puts any tool away at Escape with the focus on its button", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			for (const name of ["Add rectangle", "Pan", "Comment", "Pen"]) {
+				yield* page.click(toolInBar(name))
+				yield* page.expect(toolInBar(name)).toHaveAttribute("aria-pressed", "true")
+				yield* page.press("Escape")
+				yield* page.expect(toolInBar("Move")).toHaveAttribute("aria-pressed", "true")
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// Select's tooltip says V: the key does what the button does
 	it("puts the pen away with V, as Select does", async () => {
 		const { layer } = seeded()

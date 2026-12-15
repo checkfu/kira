@@ -86,6 +86,8 @@ export const pageMessages = {
 	/** someone else here is followed, or no longer: their page and what they see of it */
 	PressedPerson: { person: Schema.String },
 	StoppedFollowing: {},
+	/** Escape with the focus off the canvas, as on the tool just pressed */
+	PutToolAway: {},
 	/** the view moved while others are here: they are told */
 	ViewMoved: {},
 	/** a few words at the pointer: begun, typed, and done with, by a key, by leaving them, or in time */

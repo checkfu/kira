@@ -672,12 +672,13 @@ export const keysReach = (at: { readonly focus: KeyFocus; readonly hovered: bool
 	at.focus !== "covered" && (at.focus === "canvas" || at.focus === "panel" || (at.focus === "nothing" && at.marked) || at.hovered)
 
 /** The keys that work a focused button, menu or list, or move between them. */
-export const worksControl = (key: string) => key === " " || key === "Enter" || key === "Tab" || key === "Escape" || key.startsWith("Arrow") || key === "Home" || key === "End"
+export const worksControl = (key: string) => key === " " || key === "Enter" || key === "Tab" || key.startsWith("Arrow") || key === "Home" || key === "End"
 
 /**
  * Whether a control that lies on the canvas (its zoom buttons, the bar over some words) keeps a key
  * pressed on it. A menu or a list keeps them all; a button only those that work it, so a shortcut
- * still works after a press of one. Space is the hand's, wherever it is pressed.
+ * still works after a press of one, and Escape puts the tool away. Space is the hand's, unless the
+ * button was reached by the keyboard (`pressesControl`).
  */
 export const controlKeeps = (key: string, on: "button" | "overlay"): boolean => key !== " " && (on === "overlay" || worksControl(key))
 
