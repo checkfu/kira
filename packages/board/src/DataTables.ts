@@ -2,6 +2,7 @@ import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
 import { isRefused, refusal } from "./Refused.ts"
+import { markOf, touchedSince } from "./RowsMoved.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { personOnly } from "./People.ts"
@@ -279,6 +280,21 @@ export const DataRow = Schema.Struct({
 	links: Schema.Array(LinkPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type DataRow = typeof DataRow.Type
+
+/** What moved among a table's live rows since a mark: the rows themselves, or that all are to be read. */
+export const RowsMoved = Schema.Union([
+	Schema.TaggedStruct("Moved", {
+		/** the place in history this answer stands at: what the next question names */
+		mark: Schema.Int,
+		rows: Schema.Array(DataRow),
+		/** those archived or deleted */
+		gone: Schema.Array(Id),
+		/** how many the table has now; null when it is as it was */
+		total: Schema.NullOr(Schema.Int),
+	}),
+	Schema.TaggedStruct("Whole", {}),
+])
+export type RowsMoved = typeof RowsMoved.Type
 
 /** A row in someone's open work: assigned to them, its status still to do or doing. */
 export const RowOpen = Schema.Struct({
@@ -792,6 +808,30 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			})
 		})
 	}
+	/** A table's columns alone, or none when it isn't here: the table itself counts its rows to be read. */
+	const columnsOf = (id: string): ReadonlyArray<TableField> | undefined => {
+		const [row] = rows(
+			sql,
+			Schema.Struct({ fields: Schema.String }),
+			"SELECT fields FROM data_tables WHERE id = ?",
+			id,
+		)
+		return row === undefined ? undefined : fieldsOf(row.fields)
+	}
+	/** Rows with what their links point at, each place read once for them all. */
+	const withLinks = (shown: ReadonlyArray<DataRow>): ReadonlyArray<DataRow> => {
+		const places = new Map(
+			linksIn(shown.map((each) => each.cells)).map((place) => [`${place.type} ${place.id}`, place]),
+		)
+		return shown.map((each) => ({
+			...each,
+			links: Object.values(each.cells).flatMap((value) =>
+				typeof value === "object" && value !== null
+					? (places.get(`${value.type} ${value.id}`) ?? [])
+					: [],
+			),
+		}))
+	}
 	const readRow = (id: string): DataRow | undefined => {
 		const [row] = rows(sql, RowRow, `SELECT ${ROW_COLUMNS} FROM data_rows WHERE id = ?`, id)
 		if (row === undefined) {
@@ -1289,7 +1329,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			) {
 				throw refusal("BadInput", "That isn't a place in this table.")
 			}
-			const fields = readTable(tableId)?.fields ?? []
+			const fields = columnsOf(tableId) ?? []
 			const take = Math.min(Math.max(page.take, 1), 500)
 			const found = rows(
 				sql,
@@ -1304,21 +1344,8 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			).map((each) => shownRow(each, fields))
 			const shown = found.slice(0, take)
 			const last = shown.at(-1)
-			const places = new Map(
-				linksIn(shown.map((each) => each.cells)).map((place) => [
-					`${place.type} ${place.id}`,
-					place,
-				]),
-			)
 			return {
-				rows: shown.map((each) => ({
-					...each,
-					links: Object.values(each.cells).flatMap((value) =>
-						typeof value === "object" && value !== null
-							? (places.get(`${value.type} ${value.id}`) ?? [])
-							: [],
-					),
-				})),
+				rows: withLinks(shown),
 				next: found.length > take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
 				// how many there are, said once: with the first page
 				total:
@@ -1327,6 +1354,36 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 							? countOf(tableId, page.archived === true)
 							: shown.length
 						: null,
+				mark: markOf(sql),
+			}
+		},
+
+		/** What moved among a table's live rows since a page read them: those rows alone (RowsMoved.ts). */
+		rowsMoved: (tableId: string, since: number): RowsMoved => {
+			const fields = columnsOf(tableId)
+			if (fields === undefined) {
+				return { _tag: "Whole" }
+			}
+			const links = fields.some((field) => field.kind === "link")
+			const touched = touchedSince(sql, { id: tableId, links }, since)
+			if (touched._tag === "Whole") {
+				return { _tag: "Whole" }
+			}
+			const live = withLinks(
+				rows(
+					sql,
+					RowRow,
+					`SELECT ${ROW_COLUMNS} FROM data_rows WHERE id IN (SELECT value FROM json_each(?)) AND archived = 0`,
+					JSON.stringify(touched.ids),
+				).map((each) => shownRow(each, fields)),
+			)
+			const here = new Set(live.map((row) => row.id))
+			return {
+				_tag: "Moved",
+				mark: markOf(sql),
+				rows: live,
+				gone: touched.ids.filter((id) => !here.has(id)),
+				total: touched.placed ? countOf(tableId, false) : null,
 			}
 		},
 

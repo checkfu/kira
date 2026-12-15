@@ -1020,6 +1020,8 @@ export const handlers = (
 					...(archived === undefined ? {} : { archived }),
 				}),
 			),
+		RowsMovedSince: ({ table, since }, { headers }) =>
+			read("RowsMovedSince", headers, () => board.tables.rowsMoved(table, since)),
 		RowCards: ({ ids }, { headers }) => read("RowCards", headers, () => board.tables.cardsOf(ids)),
 		RowGet: ({ id }, { headers }) =>
 			read("RowGet", headers, () => {

@@ -391,6 +391,7 @@ const ROWS = {
 	RowsOpen: { none: "tables" },
 	TableGet: { none: "tables" },
 	RowList: { none: "tables" },
+	RowsMovedSince: { none: "tables" },
 	RowGet: { none: "tables" },
 	RowCards: { none: "tables" },
 	TableCreate: { none: "tables" },
