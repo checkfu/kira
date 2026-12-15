@@ -18,6 +18,7 @@ import {
 	GroupsOf,
 	MakeGroup,
 	PutAwayGroup,
+	TakeBackFromGroup,
 	SayToGroup,
 } from "./bots/GroupCalls.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
@@ -127,6 +128,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		SayToGroup.layer,
 		AnswerPass.layer,
 		PutAwayGroup.layer,
+		TakeBackFromGroup.layer,
 		// the apps a bot can be connected to: the agent service's own list, read through the server
 		CatalogOf.layer.pipe(Layer.provide(CatalogClient.layer)),
 		CatalogEntryOf.layer,

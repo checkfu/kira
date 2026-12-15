@@ -87,12 +87,12 @@ export const speakerOf = (
 	group: Pick<GroupView, "members" | "speaking">,
 ): GroupMemberView | undefined => group.members.find((member) => member.bot === group.speaking)
 
-/** Why the box to write in is shut, or null: one bot answers at a time. */
-export const shutWords = (group: Pick<GroupView, "members" | "speaking">): string | null => {
+/** Who the group waits on, in the box's words, or null: what is written meanwhile goes after. */
+export const busyWords = (group: Pick<GroupView, "members" | "speaking">): string | null => {
 	const speaking = speakerOf(group)
 	return speaking === undefined
 		? null
 		: speaking.standing === "waiting"
-			? `${speaking.name} needs your answer first.`
-			: `${speaking.name} is answering. Write again when it has finished.`
+			? `${speaking.name} needs your answer. What you write goes after it…`
+			: `${speaking.name} is answering. What you write goes after it…`
 }

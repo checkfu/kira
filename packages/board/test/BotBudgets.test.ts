@@ -256,7 +256,8 @@ describe("who writes to a bot at its monthly limit", () => {
 		)
 		assert.deepStrictEqual(b.botGroups.turns(group), [])
 		limited(2 * FIVE, FIVE, NINE + 2)
-		assert.strictEqual(b.botGroups.say(group, "Plan the week", ada(NINE + 3)).bot, MAX)
+		const sent = b.botGroups.say(group, "Plan the week", ada(NINE + 3))
+		assert.deepStrictEqual([sent._tag, sent._tag === "Waits" ? "" : sent.bot], ["Start", MAX])
 	})
 
 	it("withdrawn, stays withdrawn when the limit is raised", () => {

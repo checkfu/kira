@@ -20,7 +20,7 @@ export class GroupsOf extends UiHttpApi.QueryService<GroupsOf>()("kira/GroupsOf"
 	staleTime: "5 seconds",
 }) {}
 
-/** One group, read again as its bots work: faster while one answers. */
+/** One group, read again as its bots work: faster while one answers, or a message waits to go. */
 export class GroupOf extends UiHttpApi.QueryService<GroupOf>()("kira/GroupOf", {
 	api: GroupApi,
 	client: GroupClient,
@@ -30,7 +30,10 @@ export class GroupOf extends UiHttpApi.QueryService<GroupOf>()("kira/GroupOf", {
 	request: ({ id }) => ({ params: { id } }),
 	staleTime: 0,
 	refetchInterval: (result) =>
-		AsyncResult.isSuccess(result) && result.value.speaking !== null ? "2 seconds" : "8 seconds",
+		AsyncResult.isSuccess(result) &&
+		(result.value.speaking !== null || result.value.waiting.length > 0)
+			? "2 seconds"
+			: "8 seconds",
 }) {}
 
 const ONE = (id: string) => `/api/bots/groups/${encodeURIComponent(id)}`
@@ -90,6 +93,28 @@ export class SayToGroup extends AppCommand.Service<SayToGroup>()("kira/SayToGrou
 						),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
+		),
+	)
+}
+
+/** Takes back a message that still waits for the group's bots. Once its bot has it, it says so. */
+export class TakeBackFromGroup extends AppCommand.Service<TakeBackFromGroup>()(
+	"kira/TakeBackFromGroup",
+	{
+		args: { id: Schema.String, seq: Schema.Int },
+		success: Schema.Void,
+		error: Schema.String,
+		invalidates: ({ id }) => [GroupOf.entry({ id })],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, seq }) =>
+					call(http, HttpClientRequest.delete(`${ONE(id)}/waiting/${seq}`), Schema.Unknown).pipe(
+						Effect.asVoid,
+					),
 		),
 	)
 }
