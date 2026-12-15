@@ -42,7 +42,7 @@ import { insertedAt, sampleFields } from "./AutomationSample.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
-import { locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
+import { branchesHeld, locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
 import { chatPicked } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
 import { columnChoices, columnsIn, tablePicked } from "./AutomationRowPick.ts"
@@ -92,6 +92,7 @@ const styles = stylex.create({
 	/** a control as wide as what it says, in a line of them */
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	then: { margin: 0, fontSize: font.xs, color: color.muted },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	up: { transform: "rotate(180deg)" },
 	/** a prompt grows with what is written in it */
@@ -1305,10 +1306,29 @@ const listPart = <M>(
 						})
 						.children(listPart(h, options_, inside)),
 			}),
+			// where its paths come together again, said above the step they all go on to, so no path
+			// looks as if it stopped
+			...(joinsAgain(options_.form, step) && place < steps.length - 1
+				? [joinMark(h, step, place, within)]
+				: []),
 		]),
 		!endsWithEnd && link(h, options_, steps.length, true, within),
 	]
 }
+
+/** Whether a step's paths all go on to the step after it: any step that holds paths, but a filter's one. */
+const joinsAgain = (form: Form, step: FormStep): boolean =>
+	step.kind !== "filter" && branchesHeld(form, step.id).length > 0
+
+/** The line down from a step's paths and "then", over the step they all continue to. */
+const joinMark = <M>(h: Html.H<M>, step: FormStep, place: number, within?: Within) =>
+	h.li
+		.key(`then-${placed(within, place)}`)
+		.attrs({ "aria-label": `After ${nameWords(step.id)}'s paths, then`, ...sx(flow.joint) })
+		.children(
+			h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
+			h.p.attrs(sx(styles.then)).children("then"),
+		)
 
 /** The path a run takes: what starts it, then each step on a line, a "+" between each two. */
 const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
