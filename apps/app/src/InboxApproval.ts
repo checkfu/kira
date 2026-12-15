@@ -85,14 +85,14 @@ export const InboxApproval = Html.component({
 						isGroup(h.props.id)
 							? ApprovalGroup(h, { key: "group", props: { id: h.props.id } })
 							: approval?.state === "asked"
-							? ApprovalCards(h, {
-									key: "approval",
-									props: { whenNone: null, only: h.props.id },
-									onEmit: only({
-										Settled: ({ said }) => InboxApprovalMessage.Settled({ said }),
-									}),
-								})
-							: approvals !== undefined &&
+								? ApprovalCards(h, {
+										key: "approval",
+										props: { whenNone: null, only: h.props.id },
+										onEmit: only({
+											Settled: ({ said }) => InboxApprovalMessage.Settled({ said }),
+										}),
+									})
+								: approvals !== undefined &&
 									h.p
 										.attrs({ role: "status", ...sx(styles.settled) })
 										.children(
