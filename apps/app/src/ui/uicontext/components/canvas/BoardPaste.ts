@@ -197,7 +197,8 @@ export const readBoard = (text: string, prefix = "board"): { readonly shapes: Re
 				if (points.length < 2) return []
 				const xs = points.map((p) => p[0]), ys = points.map((p) => p[1])
 				const [left, top] = [Math.min(...xs), Math.min(...ys)]
-				return [{ ...base, kind: "draw", ...named("Drawing"), ...(extra.highlight === true && { highlight: true }), x: r2(x + left), y: r2(y + top), w: r2(Math.max(...xs) - left), h: r2(Math.max(...ys) - top), points: points.map(([px, py]) => [r2(px - left), r2(py - top)]), ...stroke }]
+				const pressures = e["simulatePressure"] === false && Array.isArray(e["pressures"]) ? (e["pressures"] as ReadonlyArray<unknown>).map((each) => r2(num(each))) : []
+				return [{ ...base, kind: "draw", ...named("Drawing"), ...(extra.highlight === true && { highlight: true }), x: r2(x + left), y: r2(y + top), w: r2(Math.max(...xs) - left), h: r2(Math.max(...ys) - top), points: points.map(([px, py]) => [r2(px - left), r2(py - top)]), ...(pressures.length === points.length && { pressures }), ...stroke }]
 			}
 			case "image":
 				if (extra.curves !== undefined) return [{ ...base, kind: "path", ...named("Path"), ...extra.curves }]

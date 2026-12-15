@@ -290,10 +290,15 @@ export const sketchRoute = (id: string, a: Point, b: Point, route: Shape["route"
 
 /**
  * A freehand stroke as a filled outline. The width follows the pointer's speed (slow is heavy, fast
- * is light), eased so it never jumps, and the ends taper: it reads as a pen with pressure.
+ * is light), eased so it never jumps, and the ends taper: it reads as a pen with pressure. Drawn with
+ * a stylus that says how hard it pressed at each point (`pressures`), it follows that instead.
  */
-export const inkOutline = (points: ReadonlyArray<readonly [number, number]>, size: number): string => {
+export const inkOutline = (points: ReadonlyArray<readonly [number, number]>, size: number, pressures?: ReadonlyArray<number>): string => {
 	if (points.length === 0) return ""
+	// one for each point, or none at all: a stroke changed elsewhere may have lost some
+	const pressed = pressures?.length === points.length ? pressures : undefined
+	// an ordinary press, half of the hardest, is as wide as an unhurried line without one
+	const heft = (i: number) => 0.3 + Math.max(0, Math.min(1, pressed![i]!))
 	const radius = Math.max(0.75, size / 2)
 	if (points.length === 1 || points.every(([x, y]) => x === points[0]![0] && y === points[0]![1])) {
 		const [x, y] = points[0]!
@@ -308,11 +313,11 @@ export const inkOutline = (points: ReadonlyArray<readonly [number, number]>, siz
 	smooth.push({ x: points[points.length - 1]![0], y: points[points.length - 1]![1] })
 	const n = smooth.length
 	const widths: Array<number> = []
-	let pressure = 0.6
+	let pressure = pressed === undefined ? 0.6 : heft(0)
 	for (let i = 0; i < n; i++) {
 		const prev = smooth[Math.max(0, i - 1)]!, cur = smooth[i]!
 		const speed = Math.hypot(cur.x - prev.x, cur.y - prev.y) / Math.max(1, size)
-		const target = Math.max(0.35, Math.min(1, 1.15 - speed * 0.22))
+		const target = pressed === undefined ? Math.max(0.35, Math.min(1, 1.15 - speed * 0.22)) : heft(i)
 		pressure += (target - pressure) * 0.35
 		// taper the first and last few points
 		const ends = Math.min(1, (i + 1) / 4, (n - i) / 3)

@@ -208,8 +208,12 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					const el = (event.target as Element | null)?.closest?.("[data-shape]")
 					return el === null || el === undefined ? null : el.getAttribute("data-shape")
 				}
+				// how hard a stylus presses; a mouse's is made up, and a finger's means little
+				const pressureOf = (event: PointerEvent) => (event.pointerType === "pen" && event.pressure > 0 ? { pressure: event.pressure } : {})
 				const ui = (event: Event) => (event.target as Element | null)?.closest?.("[data-canvas-ui]") != null
 				let pressed: number | null = null
+				// what is pressing: a palm resting while the pen draws is no finger of its own
+				let pressedBy = ""
 				let lastMove: PointerEvent | null = null
 				let pendingMove: PointerEvent | null = null
 				let frame = 0
@@ -218,7 +222,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					if (pendingMove !== null) {
 						const e = pendingMove
 						pendingMove = null
-						offer(CanvasViewportMessage.MovedPointer({ ...local(e), target: pressed === null ? targetOf(e) : hitAt(e), pressed: pressed !== null, ...mods(e) }))
+						offer(CanvasViewportMessage.MovedPointer({ ...local(e), target: pressed === null ? targetOf(e) : hitAt(e), pressed: pressed !== null, ...pressureOf(e), ...mods(e) }))
 					}
 					if (wheel.dx !== 0 || wheel.dy !== 0) {
 						offer(CanvasViewportMessage.ScrolledWheel({ ...wheel.at, dx: wheel.dx, dy: wheel.dy, zoom: wheel.zoom }))
@@ -264,6 +268,17 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					return { name: each.getAttribute("data-handle") ?? "", x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
 				})
 				const down = (e: PointerEvent) => {
+					if (e.pointerType === "touch" && pressed !== null && pressedBy === "pen") { e.preventDefault(); return }
+					// the pen takes over from the hand that came down before it
+					if (e.pointerType === "pen" && fingers.size > 0 && !ui(e)) {
+						letGo()
+						fingers.clear()
+						if (pressed !== null && pressedBy === "touch" && minimap === null) {
+							pressed = null
+							pendingMove = null
+							offer(CanvasViewportMessage.CancelledPointer())
+						}
+					}
 					if (e.pointerType === "touch" && !ui(e)) {
 						fingers.set(e.pointerId, local(e))
 						if (fingers.size === 1) hold(e)
@@ -284,6 +299,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 						e.preventDefault()
 						minimap = map
 						pressed = e.pointerId
+						pressedBy = e.pointerType
 						node.setPointerCapture(e.pointerId)
 						onMinimap(e)
 						return
@@ -297,6 +313,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					// a press focuses the canvas for its keys without the keyboard's focus ring
 					node.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
 					pressed = e.pointerId
+					pressedBy = e.pointerType
 					node.setPointerCapture(e.pointerId)
 					const under = (e.target as Element | null)?.closest?.("[data-handle]")?.getAttribute("data-handle") ?? null
 					// a finger takes the corner it is nearest to, though it missed the corner's few pixels
@@ -305,7 +322,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					// pointer events carry no click count: a press near the last one, soon after, counts up
 					const near = Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < 6 && e.timeStamp - lastPress.t < 450
 					lastPress = { x: e.clientX, y: e.clientY, t: e.timeStamp, n: near ? lastPress.n + 1 : 1 }
-					offer(CanvasViewportMessage.PressedPointer({ ...local(e), button: e.button, clicks: lastPress.n, target: targetOf(e), handle, label, ...(e.pointerType === "touch" && { touch: true }), ...mods(e) }))
+					offer(CanvasViewportMessage.PressedPointer({ ...local(e), button: e.button, clicks: lastPress.n, target: targetOf(e), handle, label, ...(e.pointerType === "touch" && { touch: true }), ...(e.pointerType === "pen" && { pen: true }), ...pressureOf(e), ...mods(e) }))
 				}
 				const move = (e: PointerEvent) => {
 					if (holding !== null && Math.max(Math.abs(e.clientX - holding.x), Math.abs(e.clientY - holding.y)) > HOLD_SLOP) letGo()
@@ -988,7 +1005,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		return h.svg.key(s.id).attrs({ ...attrs, ...sx(styles.svg, place, turn), viewBox: `0 0 ${Math.max(1, s.w)} ${Math.max(1, s.h)}`, preserveAspectRatio: "none", ...(s.opacity !== undefined && s.opacity < 1 && { opacity: String(s.opacity) }) }).children(
 			h.path.attrs({ d, fill: "none", stroke: "transparent", "stroke-width": String(Math.max(12, width + 8)), "stroke-linecap": "round", ...sx(styles.hit) }),
 			outline
-				? h.path.attrs({ d: inkOutline(s.points ?? [], inkSize(width)), fill: ink, stroke: "none" })
+				? h.path.attrs({ d: inkOutline(s.points ?? [], inkSize(width), s.pressures), fill: ink, stroke: "none" })
 				: h.path.attrs({ d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }),
 		)
 	}
@@ -1454,7 +1471,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				// a new stroke draws as the pointer moves
 				gesture._tag === "Drawing" && h.svg.key("ink").attrs({ ...sx(styles.svg, dyn.place("0px", "0px", "1px", "1px")), width: "1", height: "1", ...(props.drawStyle?.opacity !== undefined && { opacity: String(props.drawStyle.opacity) }) }).children(
 					props.sketch !== undefined && props.tool === "pen"
-						? h.path.attrs({ d: inkOutline(gesture.points, inkSize(props.drawStyle?.strokeWidth ?? 2)), fill: boardCss(props.drawStyle?.stroke ?? defaultInk), stroke: "none" })
+						? h.path.attrs({ d: inkOutline(gesture.points, inkSize(props.drawStyle?.strokeWidth ?? 2), gesture.pressures), fill: boardCss(props.drawStyle?.stroke ?? defaultInk), stroke: "none" })
 						: h.path.attrs({
 							d: inkPath(gesture.points), fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
 							stroke: (props.sketch === undefined ? toCss : boardCss)(props.tool === "highlighter" ? "#FFD43B" : props.drawStyle?.stroke ?? defaultInk, props.tool === "highlighter" ? 0.5 : 1),

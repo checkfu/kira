@@ -79,6 +79,8 @@ export interface ToolbarOptions<M> {
 	 * the bar opens; left out, the bar has no such button
 	 */
 	readonly look?: { readonly open: boolean; readonly onToggle: M }
+	/** a stylus has been used: whether it draws while fingers move around the board; left out, the bar has no such button */
+	readonly pen?: { readonly on: boolean; readonly onToggle: M }
 	/** tools the app has no use for yet */
 	readonly without?: ReadonlyArray<CanvasTool>
 	/** a phone: fewer tools, the rest in More */
@@ -150,6 +152,13 @@ export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
 			title: "Keep tool picked — Q",
 			...sx(chrome.icon, options.locked && chrome.iconSoft),
 		}).on("click", options.onLock).children(Icon(h, options.locked ? "lock" : "unlock")),
+		options.pen !== undefined && h.button.key("pen-mode").attrs({
+			type: "button",
+			"aria-pressed": options.pen.on ? "true" : "false",
+			"aria-label": "Draw with the pen, move with fingers",
+			title: "Pen mode: the pen draws, fingers move around",
+			...sx(chrome.icon, options.pen.on && chrome.iconSoft),
+		}).on("click", options.pen.onToggle).children(Icon(h, "penMode")),
 		!compact && h.span.key("sep-lock").attrs({ "aria-hidden": "true", ...sx(chrome.sep) }),
 		compact
 			? [...shown!, ...(hiddenOn === undefined ? [] : [hiddenOn])].map(button)

@@ -12,6 +12,8 @@ const paths = {
 	arrow: "M4 12h15m-5-5 5 5-5 5",
 	line: "M4 12h16",
 	pen: "M3 21c3-1 5-3 6-6l8-8a2.1 2.1 0 0 0-3-3l-8 8c-3 1-5 3-6 6zM14 4l3 3",
+	// a stylus on the line it draws
+	penMode: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3M13 20h7",
 	text: "M5 6V4h14v2M12 4v16m-3 0h6",
 	image: "M4 5h16v14H4zm0 11 5-5 4 4 3-3 4 4M15 9h.01",
 	eraser: "M7 21h10M5 15l9.5-9.5a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3L12 18H8z",
