@@ -802,7 +802,11 @@ export const app = createApp({
 														// the inbox's dot sits on its button's corner
 														to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
 														// and how many bots wait on the reader, on Bots'
-														to.id === "bots" && BotsNeedYou(h, { key: "bots-need-you" }),
+														to.id === "bots" &&
+															BotsNeedYou(h, {
+																key: "bots-need-you",
+																props: { open: route._tag === "BotChat" ? route.params.id : null },
+															}),
 													),
 											),
 											h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),

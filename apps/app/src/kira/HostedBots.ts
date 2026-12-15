@@ -235,6 +235,30 @@ export class EditBotChat extends Command.Service<EditBotChat>()("kira/EditBotCha
 	)
 }
 
+/** The bots the caller muted: their answers go to no inbox, and their rows show nothing unread. */
+export class BotsMuted extends UiRpc.QueryService<BotsMuted>()("kira/BotsMuted", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotsMuted",
+	staleTime: "30 seconds",
+}) {}
+
+/** Mutes a bot for the caller, or stops. */
+export class MuteBot extends UiRpc.CommandService<MuteBot>()("kira/MuteBot", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotMute",
+	invalidates: () => [BotsMuted],
+}) {}
+
+/** The caller has a chat open, with the answer of `at` in it. */
+export class SeeBotChat extends UiRpc.CommandService<SeeBotChat>()("kira/SeeBotChat", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChatSeen",
+	invalidates: () => [BotChatsMine],
+}) {}
+
 /** Asks the host again to start a chat it refused. */
 export class RetryBotChat extends UiRpc.CommandService<RetryBotChat>()("kira/RetryBotChat", {
 	group: Api,
@@ -503,4 +527,7 @@ export const HostedBotsData = together(
 	refreshed(BotChatsMine),
 	refreshed(BotTemplates),
 	held(CopyBotTemplate),
+	refreshed(BotsMuted),
+	held(MuteBot),
+	held(SeeBotChat),
 )
