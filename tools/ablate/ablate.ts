@@ -16,6 +16,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process"
 import {
+	appendFileSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
