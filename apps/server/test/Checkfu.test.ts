@@ -591,7 +591,7 @@ describe("the agent a coding session runs as", () => {
 			assert.include(agents[0] ?? "", '"kira_asks":"review"')
 			assert.include(
 				asked(made),
-				`{"type":"github_repository","url":"${REPO}","access":"read_only","checkout":{"type":"branch","name":"kira/code_1"}}`,
+				`{"type":"github_repository","url":"${REPO}","checkout":{"type":"branch","name":"kira/code_1"},"access":"read_only"}`,
 			)
 		}),
 	)

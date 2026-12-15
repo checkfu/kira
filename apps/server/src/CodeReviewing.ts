@@ -256,28 +256,30 @@ const changesFrom = (checkfu: ChangesHost, run: string, source: ReviewSource) =>
 		if (source._tag === "Pull") {
 			const files = yield* asStart(pullChanges(source.repo, source.base, source.head))
 			const patches = new Map(files.map(({ path, patch }) => [path, patch]))
-			return {
+			const pulled: Changes = {
 				files,
 				more: 0,
 				read: ({ path }) => {
 					const patch = patches.get(path) ?? null
 					return Effect.succeed(patch === null ? ("unread" as const) : patchChange(patch))
 				},
-			} satisfies Changes
+			}
+			return pulled
 		}
 		const diffs = yield* runChanges(checkfu, run)
 		const last = diffs.findIndex((diff) => diff.run === source.run)
 		const { files, more } = workOf(last === -1 ? diffs : diffs.slice(0, last + 1))
 		// with no run after it, the files are as it left them
 		const until = last === diffs.length - 1 ? null : source.run
-		return {
+		const saved: Changes = {
 			files,
 			more,
 			read: ({ path }) =>
 				Effect.map(changeIn(checkfu, run, path, diffs, until), (patch) =>
 					patch._tag === "Shown" ? shownChange(patch.before, patch.after) : unseenWhy(patch),
 				),
-		} satisfies Changes
+		}
+		return saved
 	})
 
 /** Where a session's changes can be read now: its workspace, else its pull request, else nowhere. */

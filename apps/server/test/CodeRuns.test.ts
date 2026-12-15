@@ -19,6 +19,7 @@ import {
 	startFailureOf,
 	startRun,
 } from "../src/CodeRuns.ts"
+import { nothingChanged } from "./host.ts"
 
 const ADA = "ada@example.com"
 const ada = person(ADA, 1)
@@ -70,6 +71,7 @@ const checkfuAnswering = (
 		checkfu: {
 			start,
 			end: (run: string) => Effect.sync(() => void ended.push(run)),
+			...nothingChanged,
 			models: () => Effect.succeed(["first"]),
 			environments: () => Effect.succeed(has.environments.map((id) => ({ id, name: id }))),
 			vaults: () => Effect.succeed(has.vaults.map((id) => ({ id, name: id }))),
@@ -114,6 +116,7 @@ describe("starting a run", () => {
 				board.people.join(ADA, "Ada", ada)
 				const models: Array<string> = []
 				const host = (listed: ReadonlyArray<string>) => ({
+					...nothingChanged,
 					models: () => Effect.succeed([...listed]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
@@ -145,6 +148,7 @@ describe("starting a run", () => {
 				board.people.join(ADA, "Ada", ada)
 				const starts: Array<Told<"plan" | "text">> = []
 				const host = (fails: boolean) => ({
+					...nothingChanged,
 					models: () => Effect.succeed(["first"]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
@@ -193,6 +197,7 @@ describe("starting a run", () => {
 				board.projects.edit("p", "repo", null, "https://github.com/acme/app", ada, "kr")
 				const starts: Array<Told<"askOnly" | "text">> = []
 				const host = {
+					...nothingChanged,
 					models: () => Effect.succeed(["first"]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
@@ -226,6 +231,7 @@ describe("starting a run", () => {
 			board.people.join(ADA, "Ada", ada)
 			const starts: Array<Told<"askOnly" | "plan">> = []
 			const host = (fails: boolean) => ({
+				...nothingChanged,
 				models: () => Effect.succeed(["first"]),
 				environments: () => Effect.succeed([]),
 				vaults: () => Effect.succeed([]),
@@ -286,6 +292,7 @@ describe("starting a run", () => {
 		Effect.gen(function* () {
 			const { board, session } = started()
 			const checkfu = {
+				...nothingChanged,
 				models: () => Effect.succeed(["m"]),
 				environments: () => Effect.succeed([]),
 				vaults: () => Effect.succeed([]),
@@ -307,6 +314,7 @@ describe("starting a run", () => {
 				board.people.join(ADA, "Ada", ada)
 				const asked: Array<string | undefined> = []
 				const host = (fails: boolean) => ({
+					...nothingChanged,
 					models: () => Effect.succeed(["m"]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),

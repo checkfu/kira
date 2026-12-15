@@ -77,6 +77,8 @@ describe("a route's last resort", () => {
 				end: () => Effect.void,
 				asks: () => Effect.succeed([]),
 				confirm: () => Effect.void,
+				unanswered: () => Effect.succeed([]),
+				hasRoute: () => Effect.succeed(true),
 				runs: () => Effect.succeed([]),
 				runDiff: () =>
 					Effect.succeed({ files: [], file_count: 0, patch: "", patch_truncated: false }),
