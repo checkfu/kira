@@ -640,6 +640,8 @@ const ThreadPanelShown = Html.component({
 		from: PageFrom.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Newest" as const }))),
 		/** in a channel: the view is at the last message it has, until its reader scrolls back */
 		following: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** someone saved a message here since the thread was last asked for again */
+		nudged: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** in a channel: the open thread its list was last brought to, so each is gone to once */
 		placed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the posted picture open in the viewer, if any */
@@ -711,6 +713,7 @@ const ThreadPanelShown = Html.component({
 	init: ($) => ({
 		from: $.props.start ?? { _tag: "Newest" as const },
 		following: false,
+		nudged: false,
 		placed: $.props.thread ?? null,
 		replyTo: null,
 		editing: null,
@@ -729,6 +732,10 @@ const ThreadPanelShown = Html.component({
 	subscriptions: ($) => {
 		const home = $.props.home
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
+		const { thread, older, newer, opened } = $.queries
+		const reading =
+			[thread, older, newer, opened].some((each) => AsyncResult.isWaiting(each)) ||
+			(read.settled && (read.older === "Loading" || read.newer === "Loading"))
 		return $.props.archived
 			? []
 			: [
@@ -746,6 +753,11 @@ const ThreadPanelShown = Html.component({
 							Effect.map(Effect.service(Presence), (presence) => presence.nudges(home)),
 						).pipe(Stream.map(() => ThreadMessage.Nudged())),
 					),
+					// but never over a reading on its way, which would begin again. SEEN: messages came in
+					// faster than a busy machine read the channel, and it stayed blank until they stopped
+					$.model.nudged &&
+						!reading &&
+						Subscription.make("reread-due", home, () => Stream.succeed(ThreadMessage.RereadDue())),
 					// SEEN: an open channel was marked seen whatever was in view. What came in below a
 					// reader who had scrolled back, or before anything was drawn, was never new to them
 					listsChannel($.props) &&
@@ -859,8 +871,11 @@ const ThreadPanelShown = Html.component({
 			CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
 			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
 			PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
-			Nudged: () =>
-				$.set($.model).run(RereadThread.make({ homeType: $.props.homeType, home: $.props.home })),
+			Nudged: () => $.evolve({ nudged: true }),
+			RereadDue: () =>
+				$.evolve({ nudged: false }).run(
+					RereadThread.make({ homeType: $.props.homeType, home: $.props.home }),
+				),
 			// where the address holds the open thread, opening and closing one is a move to another
 			ClickedReply: ({ id }) =>
 				$.props.thread === undefined

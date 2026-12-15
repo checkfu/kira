@@ -107,7 +107,9 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	PressedLine: { line: Schema.String, action: Schema.String },
 	/** a press on the message list's own empty space: the caret goes back to the box */
 	PressedListSpace: {},
-	/** the workspace says a message here was saved: the thread is read again now */
+	/** the workspace says a message here was saved: the thread is read again once no reading is on its way */
 	Nudged: {},
+	/** nudged since the last reading, and nothing is being read: read it again now */
+	RereadDue: {},
 })
 export type ThreadMessage = typeof ThreadMessage.Type
