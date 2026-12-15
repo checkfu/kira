@@ -145,14 +145,6 @@ describe("an elbow between two shapes", () => {
 				return Math.abs(p.x - q.x) < 0.02 || Math.abs(p.y - q.y) < 0.02
 			})
 			assert.isTrue(square, `${from} to ${to}: ${JSON.stringify(points)}`)
-			if (
-				clean(
-					points,
-					crowd.filter((each) => each.id !== from && each.id !== to),
-				)
-			) {
-				clear += 1
-			}
 		}
 		assert.isBelow(performance.now() - started, 1500)
 	})
