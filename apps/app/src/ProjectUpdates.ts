@@ -67,11 +67,18 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 	},
-	head: { display: "flex", alignItems: "center", gap: 8, fontSize: font.base },
+	// on a phone the line wraps: a long name or the Archive button goes under, never past the card
+	head: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: font.base },
 	health: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 },
 	muted: { color: color.muted },
 	end: { marginInlineStart: "auto" },
-	said: { margin: 0, whiteSpace: "pre-wrap", fontSize: font.base, lineHeight: 1.5 },
+	said: {
+		margin: 0,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		fontSize: font.base,
+		lineHeight: 1.5,
+	},
 	error: { margin: 0, color: color.danger },
 })
 
