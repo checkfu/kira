@@ -50,6 +50,7 @@ import {
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import type { Label } from "./Kira.ts"
+import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import type { AppRoute } from "./routes.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
@@ -161,7 +162,8 @@ export const NewIssueKey = Html.component({
 			TypedDescription: ({ description }) => writes((d) => ({ ...d, description })),
 			EnteredTitle: () => $.run(toDescription(() => NewIssueKeyMessage.Focused())),
 			Focused: () => $.model,
-			OpenedPicker: ({ key }) => writes((d) => ({ ...d, picker: openPicker(key) })),
+			OpenedPicker: ({ key }) =>
+				writes((d) => ({ ...d, picker: openPicker(key) })).run(focusOpened(PickerSearch)),
 			ClosedPicker: () => writes((d) => ({ ...d, picker: closedPicker })),
 			TypedQuery: ({ query }) =>
 				writes((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
