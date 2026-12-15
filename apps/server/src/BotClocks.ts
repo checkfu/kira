@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
-import { cappedWords } from "@kira/board/BotTasks"
+import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
 import type { Heard } from "@kira/board/BotTasks"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
@@ -70,7 +70,7 @@ const heardOf = (said: string | null): Heard =>
 export const makeBotClocks = (
 	board: Board,
 	checkfu:
-		| Pick<Checkfu, "latest" | "message" | "wanted" | "interrupt" | "used" | "capRead" | "carryOn">
+		| Pick<Checkfu, "latest" | "message" | "wanted" | "interrupt" | "used" | "capRead" | "carryOn" | "asks" | "confirm">
 		| undefined,
 	started: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
@@ -124,7 +124,28 @@ export const makeBotClocks = (
 									// the host, and its person told it stopped to ask: never that it finished.
 									turn.turn === "ready" && turn.asks
 									? Effect.gen(function* () {
-											// what it wanted the yes for, if the host can say: the telling does not wait on it
+										const waiting = yield* checkfu.asks(chat.run)
+										const first = waiting[0]
+										const waited = now - (turn.at ?? chat.startedAt)
+										if (first !== undefined) {
+											// its person is told once for the run, however many calls it holds, and has
+											// half an hour to answer them in its chat; then they are refused for want of
+											// an answer, and they are told what was not done
+											board.tasks.waitingOnYes(chat.chat, first.tool, waiting.length, now)
+											if (waited >= ASK_WAIT) {
+												yield* Effect.forEach(
+													waiting,
+													(ask) => checkfu.confirm(chat.run, ask.id, false, "Nobody answered"),
+													{ discard: true },
+												)
+												board.tasks.told(
+													chat.chat,
+													{ _tag: "Unanswered", what: first.tool, count: waiting.length },
+													now,
+												)
+											}
+										} else if (waited >= ASK_WAIT) {
+											// the service lists nothing it waits on: stopped, as a run nobody can answer was
 											const what = yield* Effect.option(checkfu.wanted(chat.run))
 											yield* checkfu.interrupt(chat.run)
 											board.tasks.told(
@@ -132,7 +153,8 @@ export const makeBotClocks = (
 												{ _tag: "Asked", what: what._tag === "Some" ? what.value : null },
 												now,
 											)
-										})
+										}
+									})
 									: Effect.sync(() => {
 											// a turn that stopped before the bot was woken is not its answer; without the
 											// host's time, idle before it said anything may be its run not begun yet
