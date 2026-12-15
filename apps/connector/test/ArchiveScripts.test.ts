@@ -16,6 +16,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { vi } from "vitest"
 import { isAgreed, isArchiveAgreed, keepAgreed, keepArchiveAgreed } from "../src/Agreed.ts"
 import { allowing } from "../src/Allowing.ts"
 import { makeArchiveScripts } from "../src/ArchiveScripts.ts"
