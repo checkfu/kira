@@ -1,6 +1,7 @@
 import { Trigger } from "@kira/board/Automations"
 import { person } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
+import { Locator } from "effect/ui/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
@@ -106,6 +107,32 @@ describe("Automate on a record", () => {
 			board.automations.version(made?.id ?? "", 1)?.definition.trigger,
 			inProject("p1"),
 		)
+	})
+
+	// SEEN: the ready ones came first and what it filled in was below them, off the screen; a table
+	// was named beside the event and again under "Only if"
+	it("shows what it filled in before the ready ones, and names the record once", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.projects.create({ id: "p1", title: "launch" }, person(BEA, 2), "p1")
+			made.channels.create({ id: "chn_1", title: "launch" }, person(BEA, 2), "c1")
+			made.labels.create({ id: "lbl_bug", name: "launch" }, person(BEA, 2), "l1")
+			made.tables.create({ id: "t1", title: "launch" }, person(BEA, 2), "t1")
+			made.docs.create({ id: "d1", title: "launch" }, person(BEA, 2), "d1")
+		})
+		for (const [of, trigger] of TRIGGERS.slice(0, 5)) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheNew, { trigger })
+				const picked = page.root
+					.all(Locator.and(Locator.tag("option"), Locator.attr("selected")))
+					.filter((option) => /\blaunch$/u.test(Locator.textOf(option)))
+				assert.lengthOf(picked, 1, of)
+				const drawn = page.root.all(Locator.not(Locator.text("no such words here")))
+				const at = (label: string) =>
+					drawn.indexOf(page.root.get(Locator.attr("aria-label", label)))
+				assert.isBelow(at("What starts it"), at("Start from"), of)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
 	})
 
 	// SEEN: it said "its id" beside the doc's raw id
