@@ -1080,10 +1080,13 @@ const ComposerShown = Html.component({
 			}
 			if (key === "Escape") return $.evolve({ mention: null })
 			const next = pickChoice($.model, choices, index)
-			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
+			const picked = $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
 				.run(...kept($.props, next.text))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
+			// a folder picked is still being named: say so, for what is in it
+			const query = newlyNamed($.model, $.props, { ...$.model, draft: next.text, caret: next.caret })
+			return query === undefined ? picked : picked.emit(ComposerEvents.Named({ query }))
 		},
 		PickedCommand: ($, { name }) => {
 			const command = ($.props.commands ?? []).find((c) => c.name === name)
@@ -1098,11 +1101,14 @@ const ComposerShown = Html.component({
 			const offered = mentionChoices($.model, $.props)[index]
 			if (offered === undefined) return $.model
 			const next = insertNamed($.model.draft, $.model.caret, offered.text)
-			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
+			const picked = $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
 				.run(...kept($.props, next.text))
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
+			// a folder picked is still being named: say so, for what is in it
+			const query = newlyNamed($.model, $.props, { ...$.model, draft: next.text, caret: next.caret })
+			return query === undefined ? picked : picked.emit(ComposerEvents.Named({ query }))
 		},
 		ClickedStop: ($) => $.props.running === true ? $.emit(ComposerEvents.RequestedStop()) : $.model,
 		SubmittedDraft: ($, { interrupts, how }) => {
