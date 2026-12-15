@@ -1,0 +1,84 @@
+import { person } from "@kira/board/Values"
+import { Clock, Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { UndoKey, undoInside } from "../src/UndoKey.ts"
+import { AppRoute } from "../src/routes.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, world } from "./world.ts"
+
+// KIR-532: ⌘Z on a doc's page, outside its text, took back whatever the person changed last
+// anywhere, as in another tab. Inside a doc it keeps to that doc.
+
+const Page = Html.component({
+	name: "UndoKeyInside",
+	props: UndoKey.definition.props,
+	model: Schema.Struct({}),
+	message: Schema.TaggedStruct("Idle", {}),
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				// the app's toaster, so a toast's words are on the page
+				Toaster(h, {
+					key: "toaster",
+					children: [UndoKey(h, { key: "undo-key", props: { inside: h.props.inside } })],
+				}),
+		}),
+})
+
+describe("the workspace's undo key on a doc's page", () => {
+	const seeded = () =>
+		world((board) => {
+			board.docs.create({ id: "d", title: "Launch plan" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "a", title: "Ship it" }, person(BEA, 3), "k2")
+		})
+	const changed = Effect.fn(function* (board: ReturnType<typeof world>["board"]) {
+		const now = yield* Clock.currentTimeMillis
+		board.docs.edit("d", "title", "Launch plan", "Launch notes", person(BEA, now), "k-doc")
+		board.issues.edit("a", "title", "Ship it", "Ship it now", person(BEA, now), "k-issue")
+	})
+
+	it("takes back the doc's own change, leaves the later one elsewhere, then says nothing is left", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, { inside: { type: "doc", id: "d" } })
+			yield* changed(board)
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(Locator.text("Undone")).toExist()
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.title, "Launch plan")
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(Locator.text("Nothing of yours to undo here.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.issues.get("a")?.title, "Ship it now")
+		assert.strictEqual(board.docs.get("d")?.archived, false)
+	})
+
+	it("takes back the latest change of all on any other page", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, { inside: null })
+			yield* changed(board)
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(Locator.text("Undone")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.issues.get("a")?.title, "Ship it")
+		assert.strictEqual(board.docs.get("d")?.title, "Launch notes")
+	})
+
+	it("keeps to the doc the address names, and to nothing on a list", () => {
+		assert.deepStrictEqual(undoInside(AppRoute.Doc({ params: { id: "d" } })), {
+			type: "doc",
+			id: "d",
+		})
+		assert.isNull(undoInside(AppRoute.Docs()))
+	})
+})

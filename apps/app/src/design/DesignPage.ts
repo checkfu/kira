@@ -4532,7 +4532,7 @@ const DesignPageMade = Html.component({
 				// a redo is taken back by its line, as the board's latest change walks past it
 				return step._tag === "Line"
 					? busy.run(undoChange(step.seq).pipe(heard))
-					: busy.run(undoLastIn($.props.id).pipe(heard))
+					: busy.run(undoLastIn({ type: "doc", id: $.props.id }).pipe(heard))
 			},
 			PressedRedo: () => {
 				const step = redoStep($.model.steps)
