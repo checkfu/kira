@@ -151,6 +151,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.say(session, said)
 								.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Offline" }))),
+						online: (machine) =>
+							machines
+								.getByName(machine)
+								.online()
+								.pipe(Effect.orElseSucceed(() => false)),
 						// one that could not be told looks by itself, or when it is back
 						poke: (machine) =>
 							machines
@@ -159,6 +164,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.pipe(
 									recovering("machines: a machine could not be told to look", undefined, "Warn"),
 								),
+					},
+					(work) => {
+						state.raw.waitUntil(
+							Effect.runPromiseWith(context)(
+								work.pipe(
+									recovering("machines: sending what waits behind an answer died", undefined),
+									Effect.andThen(Effect.suspend(() => tell)),
+								),
+							),
+						)
 					},
 				)
 				const code =
@@ -627,7 +642,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					admitMachine: (machine: string, owner: string, name: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */
-					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
+					lineOpened: (machine?: string) =>
+						Effect.andThen(
+							Effect.sync(() => {
+								if (machine !== undefined) {
+									gate.returned(machine)
+								}
+								board.beat()
+							}),
+							tell,
+						),
 					// A page says only where it is; anything else is dropped unread.
 					webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 						Effect.sync(() => {

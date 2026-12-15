@@ -4,12 +4,15 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
+import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
+import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
@@ -867,31 +870,41 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 		first: Array<SayAsked> = [],
 	) => {
 		const names: Array<string | undefined> = []
+		/** whether its machine's line is up, and the work it left running behind its answers */
+		const line = { up: true }
+		const behind: Array<Effect.Effect<void>> = []
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		board.people.invite(BEN, person(ADA, 1))
 		board.people.join(BEN, "Ben", person(BEN, 1))
 		const heard: Array<string> = []
-		const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket, undefined, {
-			stop: (machine, session) =>
-				Effect.sync(() => {
-					heard.push(`stop ${machine} ${session}`)
-					return answer
-				}),
-			say: (machine, session, { text, pictures, mode, id }) =>
-				Effect.sync(() => {
-					names.push(id)
-					heard.push(
-						[
-							`say ${machine} ${session} ${text}`,
-							...(pictures ?? []).map((each) => each.kind),
-							...(mode === undefined ? [] : [mode]),
-						].join(" "),
-					)
-					return first.shift() ?? said
-				}),
-			poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
-		})
+		const gate = makeMachineRoutes<string, never, never>(
+			board,
+			bucketOf().bucket,
+			undefined,
+			{
+				stop: (machine, session) =>
+					Effect.sync(() => {
+						heard.push(`stop ${machine} ${session}`)
+						return answer
+					}),
+				say: (machine, session, { text, pictures, mode, id }) =>
+					Effect.sync(() => {
+						names.push(id)
+						heard.push(
+							[
+								`say ${machine} ${session} ${text}`,
+								...(pictures ?? []).map((each) => each.kind),
+								...(mode === undefined ? [] : [mode]),
+							].join(" "),
+						)
+						return first.shift() ?? said
+					}),
+				online: () => Effect.sync(() => line.up),
+				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
+			},
+			(work) => void behind.push(work),
+		)
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
 		board.code.start(
 			{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code" },
@@ -915,6 +928,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 						}),
 					),
 				),
+				Effect.provide(SecureRandom.layerWebCrypto),
 				Effect.flatMap((response) => {
 					const web = HttpServerResponse.toWeb(response)
 					return Effect.promise(async () => ({ status: web.status, said: await web.text() }))
@@ -946,7 +960,50 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			Effect.map(({ sessions }) => sessions),
 			Effect.scoped,
 		)
-		return { board, gate, heard, names, placed, route, read }
+		/** One of the routes of what waits, and what it left behind its answer, done. */
+		const waits = (method: string, as: string, message?: string) => {
+			const path = `/api/code/sessions/s1/waiting${message === undefined ? "" : `/${message}`}`
+			return Option.getOrThrow(gate.act(path, method)).pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request(`http://kira${path}`, { method, headers: { [ACTOR_HEADER]: as } }),
+					),
+				),
+				Effect.flatMap((response) => {
+					const web = HttpServerResponse.toWeb(response)
+					return Effect.promise(async () => ({ status: web.status, said: await web.text() }))
+				}),
+			)
+		}
+		const settled = Effect.suspend(() =>
+			Effect.forEach(behind.splice(0), (work) => work, { discard: true }),
+		)
+		/** Its machine says how it stands now, and what that set going is done. */
+		const stands = (state: "idle" | "working" | "waiting") =>
+			gate.calls.pipe(
+				Effect.flatMap((calls) =>
+					calls.pipe(
+						Effect.provideService(
+							HttpServerRequest.HttpServerRequest,
+							HttpServerRequest.fromWeb(
+								new Request("http://kira/machine/told", {
+									method: "POST",
+									headers: {
+										[ACTOR_HEADER]: ADA,
+										[MACHINE_HEADER]: MINI,
+										"content-type": "application/json",
+									},
+									body: JSON.stringify({ session: "s1", state }),
+								}),
+							),
+						),
+					),
+				),
+				Effect.scoped,
+				Effect.andThen(settled),
+			)
+		return { board, gate, heard, line, names, placed, read, route, settled, stands, waits }
 	}
 
 	it.effect("is stopped by its owner alone, and nobody is told of what they did themselves", () =>
@@ -997,17 +1054,116 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			// a picture may go without a word
 			assert.strictEqual((yield* say(ADA, { text: "", pictures: [picture] })).status, 200)
 			assert.strictEqual(heard.at(-1), `say ${MINI} s1  jpg`)
-			// into its work, where it says so; "queue" is what happens without a word
+			// into its work, where it says so
 			assert.strictEqual((yield* say(ADA, { text: "now", mode: "steer" })).status, 200)
 			assert.strictEqual(heard.at(-1), `say ${MINI} s1 now steer`)
-			assert.strictEqual((yield* say(ADA, { text: "later", mode: "queue" })).status, 200)
-			assert.strictEqual(heard.at(-1), `say ${MINI} s1 later`)
 			assert.strictEqual((yield* say(BEN, { text: "now", mode: "steer" })).status, 403)
 			assert.strictEqual((yield* say(ADA, { text: "now", mode: "shout" })).status, 400)
 			// what was said is kept nowhere
 			assert.notInclude(JSON.stringify(board.backup()), "fix it")
 			board.code.told("s1", "ended", person(ADA, 9), 9)
 			assert.strictEqual((yield* say(ADA, { text: "more" })).status, 409)
+		}),
+	)
+
+	it.effect(
+		"holds a message while its agent works, for its owner alone, and sends it as the agent rests",
+		() =>
+			Effect.gen(function* () {
+				const { board, heard, names, placed, route, settled, stands, waits } = working(
+					STOPPED,
+					SAID,
+					[{ _tag: "Answered", outcome: "busy" }],
+				)
+				placed()
+				const queue = (as: string, text: string, more?: object) =>
+					route("messages", as, "s1", { text, mode: "queue", ...more })
+				assert.strictEqual((yield* queue(BEN, "later")).status, 403)
+				const pictures = [{ mediaType: "image/jpeg", data: "aGk=" }]
+				assert.strictEqual((yield* queue(ADA, "look", { pictures })).status, 400)
+				const first = yield* queue(ADA, "first")
+				assert.deepStrictEqual([first.status, first.said.includes('"queued"')], [200, true])
+				yield* queue(ADA, "second")
+				yield* settled
+				assert.deepStrictEqual(heard, [])
+				const texts = () => board.codeWaiting.list("s1", person(ADA, 9)).map(({ text }) => text)
+				assert.deepStrictEqual(texts(), ["first", "second"])
+				assert.strictEqual((yield* waits("GET", BEN)).status, 403)
+				assert.include((yield* waits("GET", ADA)).said, '"text":"first"')
+				// one that asks is never typed to
+				yield* stands("waiting")
+				assert.deepStrictEqual(heard, [])
+				// the machine saw it go to work again first: it goes the next time, and the second after it
+				yield* stands("idle")
+				assert.deepStrictEqual([heard.length, texts()], [1, ["first", "second"]])
+				yield* stands("idle")
+				assert.deepStrictEqual(heard, Array(2).fill(`say ${MINI} s1 first rest`))
+				assert.strictEqual(names[0], names[1])
+				assert.deepStrictEqual(texts(), ["second"])
+				const [second] = board.codeWaiting.list("s1", person(ADA, 9))
+				assert.strictEqual((yield* waits("DELETE", BEN, second?.id)).status, 403)
+				assert.strictEqual((yield* waits("DELETE", ADA, second?.id)).status, 204)
+				assert.strictEqual((yield* waits("DELETE", ADA, second?.id)).status, 404)
+				yield* stands("idle")
+				assert.strictEqual(heard.length, 2)
+			}),
+	)
+
+	it.effect("keeps what waited while its machine was away until its owner sends it", () =>
+		Effect.gen(function* () {
+			const { board, gate, heard, line, placed, route, stands, waits } = working()
+			placed()
+			const states = () =>
+				board.codeWaiting.list("s1", person(ADA, 9)).map(({ text, state }) => [text, state])
+			yield* route("messages", ADA, "s1", { text: "before", mode: "queue" })
+			line.up = false
+			yield* route("messages", ADA, "s1", { text: "while away", mode: "queue" })
+			yield* waits("GET", ADA)
+			assert.deepStrictEqual(states(), [
+				["before", "Offline"],
+				["while away", "Offline"],
+			])
+			line.up = true
+			yield* stands("idle")
+			assert.deepStrictEqual(heard, [])
+			const [before] = board.codeWaiting.list("s1", person(ADA, 9))
+			assert.strictEqual((yield* waits("POST", BEN, before?.id)).status, 403)
+			assert.strictEqual((yield* waits("POST", ADA, before?.id)).said, '{"outcome":"sent"}')
+			assert.deepStrictEqual(heard, [`say ${MINI} s1 before rest`])
+			assert.deepStrictEqual(states(), [["while away", "Offline"]])
+			// one waiting when the line was lost and came back, with nobody looking meanwhile
+			yield* waits("DELETE", ADA, board.codeWaiting.list("s1", person(ADA, 9))[0]?.id)
+			yield* route("messages", ADA, "s1", { text: "dropped", mode: "queue" })
+			gate.returned(OTHER)
+			assert.deepStrictEqual(states(), [["dropped", "Waiting"]])
+			gate.returned(MINI)
+			assert.deepStrictEqual(states(), [["dropped", "Offline"]])
+		}),
+	)
+
+	it.effect("never sends one again by itself when its end is not known", () =>
+		Effect.gen(function* () {
+			const { board, heard, names, placed, route, stands, waits } = working(STOPPED, SAID, [
+				{ _tag: "Unanswered" },
+				{ _tag: "Answered", outcome: "busy" },
+			])
+			placed()
+			yield* route("messages", ADA, "s1", { text: "once", mode: "queue" })
+			yield* stands("idle")
+			yield* stands("idle")
+			assert.strictEqual(heard.length, 1)
+			const [one] = board.codeWaiting.list("s1", person(ADA, 9))
+			assert.strictEqual(one?.state, "Sending")
+			assert.strictEqual((yield* waits("POST", ADA, one?.id)).status, 409)
+			assert.strictEqual(heard.length, 1)
+			// a while on its owner sends it again: turned away, it is still not known to have arrived
+			yield* TestClock.adjust(UNSURE_AFTER)
+			assert.strictEqual((yield* waits("POST", ADA, one?.id)).status, 409)
+			yield* stands("idle")
+			assert.strictEqual(heard.length, 2)
+			assert.strictEqual((yield* waits("POST", ADA, one?.id)).said, '{"outcome":"sent"}')
+			assert.strictEqual(new Set(names).size, 1)
+			assert.deepStrictEqual(board.codeWaiting.list("s1", person(ADA, 9)), [])
 		}),
 	)
 

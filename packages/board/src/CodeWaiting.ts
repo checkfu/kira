@@ -20,8 +20,11 @@ import type { Actor } from "./Values.ts"
 export const WAITING_MOST = 8
 /** WAITING_TEXT_MOST: the longest a waiting message may be: as long as one sent at once. */
 export const WAITING_TEXT_MOST = 16_000
-/** UNSURE_AFTER: how long a message claimed with no word of its end is on its way, in ms; then it is not known. */
-export const UNSURE_AFTER = 60_000
+/**
+ * UNSURE_AFTER: how long a message claimed with no word of its end is on its way, in ms; then it is
+ * not known. Longer than a machine is given to answer (SAY_WAIT in apps/server/src/Machine.ts).
+ */
+export const UNSURE_AFTER = 75_000
 
 /** Why a message is not sent by itself: it was written while its machine was away. */
 export const WaitingHeld = Schema.Literals(["offline"])
@@ -87,7 +90,7 @@ export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession
 		rows(
 			sql,
 			Row,
-			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? ORDER BY at, id`,
+			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? ORDER BY at, rowid`,
 			session,
 		).map(shaped)
 	const one = (id: string) =>
@@ -176,10 +179,26 @@ export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession
 			sql.run("DELETE FROM code_waiting WHERE id = ?", id)
 		},
 
-		/** The message was refused clean (busy, away): it waits again, the oldest again. */
-		putBack: (id: string): void => {
-			sql.run("UPDATE code_waiting SET sending_at = NULL WHERE id = ?", id)
+		/**
+		 * The message was refused clean (busy, away): it waits again, the oldest again. One sent
+		 * before with no word of its end is put back to that (`sentBefore`, when it was): this
+		 * refusal says nothing of the first time.
+		 */
+		putBack: (id: string, sentBefore: number | null = null): void => {
+			sql.run("UPDATE code_waiting SET sending_at = ? WHERE id = ?", sentBefore, id)
 		},
+
+		/** Its owner sends one that was kept for them: from now on it waits for the agent alone. */
+		release: (id: string, actor: Actor): WaitingMessage =>
+			sql.atomically(() => {
+				const found = one(id)
+				if (found === undefined) {
+					throw refusal("NotFound", "That message is not waiting any more.")
+				}
+				ownedBy(found.session, actor)
+				sql.run("UPDATE code_waiting SET held = NULL WHERE id = ?", id)
+				return one(id) ?? found
+			}),
 
 		/** What waits for a session is kept for its owner to send: its machine went away. */
 		holdAll: (session: string, held: WaitingHeld): void => {
@@ -187,6 +206,16 @@ export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession
 				"UPDATE code_waiting SET held = ? WHERE session = ? AND held IS NULL AND sending_at IS NULL",
 				held,
 				session,
+			)
+		},
+
+		/** The same for every session on a machine. */
+		holdOn: (machine: string, held: WaitingHeld): void => {
+			sql.run(
+				`UPDATE code_waiting SET held = ? WHERE held IS NULL AND sending_at IS NULL
+					AND session IN (SELECT id FROM code_sessions WHERE machine = ?)`,
+				held,
+				machine,
 			)
 		},
 
