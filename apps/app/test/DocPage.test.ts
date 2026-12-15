@@ -10,6 +10,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { TablePage } from "../src/TablePage.ts"
 import { clipboardLayer } from "../src/ui/uicontext/components/Clipboard.ts"
 import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -279,9 +280,11 @@ describe("a doc's page", () => {
 	})
 
 	// SEEN in a look audit: a doc's bar was four bare icons, where the design and whiteboard pages
-	// say their menus in words ("File", "Comments"). Words for what opens or does something; icons
-	// only for the star and More. The names a screen reader hears are as they were
-	it("says Comments and Copy link in words, with only the star and More as icons", async () => {
+	// say their menus in words ("File", "Comments"). Comments opens a part of the page, so it says
+	// so in words. SEEN later at desktop width: Copy link in words was the one record bar that said
+	// it so; an issue's, a project's, a table's and a channel's bars have the round link icon. One
+	// look for a record's bar: the star, Copy link and More are icons. The names are as they were
+	it("says Comments in words, with the star, Copy doc link and More as icons", async () => {
 		const { layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
 		})
@@ -325,51 +328,68 @@ describe("a doc's page", () => {
 			shown.map(({ name, words }) => [name, words]),
 			[
 				["Star", ""],
-				["Copy doc link", "Copy link"],
+				["Copy doc link", ""],
 				["Comments", "Comments"],
 				["More", ""],
 			],
 		)
 	}, 30_000)
 
-	// SEEN in a browser: in a doc's bar Copy link was the short, small-lettered button of an answer's
-	// footer while Comments beside it was a bar button. Both words are one button, the size the
-	// design and whiteboard bars' words are
-	it("draws Copy link and Comments as one button: the same classes", async () => {
+	// SEEN at desktop width: a doc's Copy link was a word button, where a table's bar beside it in
+	// the same app has the round 28px link icon. Same component, same props, so the same classes
+	it("draws Copy doc link as a table's bar draws Copy table link: the same classes", async () => {
 		const { layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+			board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+		})
+		/** table t1's page, as the shell draws it */
+		const TheTable = Html.component({
+			name: "TheTable",
+			model: Schema.Struct({}),
+			message: StageMessage,
+		}).make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) =>
+				LocaleProvider(h, {
+					props: { locale: "en", labels: KIRA_WORDS },
+					view: () =>
+						NowProvider(h, {
+							key: "now",
+							view: () =>
+								ToastProvider(h, {
+									props: {},
+									view: () =>
+										TablePage(h, {
+											key: "table",
+											props: { id: "t1", layout: null, site: "https://kira.test" },
+										}),
+								}),
+						}),
+				}),
 		})
 		/** each bar button's name, and its classes */
 		const classes = new Map<string, string>()
-		const bar = Locator.make("the doc's bar", (root) => {
-			const all = Locator.all(
-				root,
-				Locator.make("the doc's toolbar", (inner) =>
-					Locator.elements(inner).filter(
-						(node) => node.attrs?.["role"] === "toolbar" && node.attrs["aria-label"] === "Doc",
-					),
-				),
+		const copies = Locator.make("the bar's copy button", (root) => {
+			const found = Locator.elements(root).filter(
+				(node) =>
+					node.tag === "button" &&
+					/^Copy (doc|table) link$/u.test(String(node.attrs?.["aria-label"] ?? "")),
 			)
-			classes.clear()
-			for (const toolbar of all) {
-				for (const node of Locator.elements(toolbar)) {
-					if (node.tag === "button") {
-						const name = String(node.attrs?.["aria-label"] ?? Locator.textOf(node).trim())
-						classes.set(name, String(node.attrs?.["class"] ?? ""))
-					}
-				}
-			}
-			return all
+			for (const node of found)
+				classes.set(String(node.attrs?.["aria-label"]), String(node.attrs?.["class"] ?? ""))
+			return found
 		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* page.expect(HtmlLocator.role("button", { name: "Copy doc link" })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Comments" })).toExist()
-			yield* page.expect(bar).toHaveCount(1)
-		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-		assert.deepStrictEqual([...classes.keys()], ["Star", "Copy doc link", "Comments", "More"])
-		assert.notEqual(classes.get("Comments"), "")
-		assert.strictEqual(classes.get("Copy doc link"), classes.get("Comments"))
+		// one page at a time, as the app shows them: each names the tab
+		for (const stage of [TheDoc, TheTable]) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage, {})
+				yield* TestHost.settle
+				yield* page.expect(copies).toHaveCount(1)
+			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		}
+		assert.notEqual(classes.get("Copy table link") ?? "", "")
+		assert.strictEqual(classes.get("Copy doc link"), classes.get("Copy table link"))
 	}, 30_000)
 
 	// SEEN on live: archiving threw the reader to the docs' list, with no word and no way back
