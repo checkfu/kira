@@ -115,17 +115,30 @@ const inPlace = <M>(h: Html.H<M>, parts: Parts, error: unknown, title: string) =
 		logged(h, error),
 	)
 
+/** What was drawn, or nothing where drawing it failed. */
+const tried = <V>(draw: () => V): { readonly now: V } | undefined => {
+	try {
+		return { now: draw() }
+	} catch {
+		return undefined
+	}
+}
+
 /** A page's `view`, kept from failing the page: `view: keptDrawn((h, model) => …)`. */
 export const keptDrawn = <M, H, Model, V extends View.Content<M, unknown>>(
 	view: (h: H & Html.H<M>, model: Model) => V,
 ) => {
 	// what each open page drew last, for when the next try fails
 	const last = new WeakMap<Opened, V>()
-	return (h: H & Html.H<M>, model: Model): View.Child<M, View.Requirements<V>> =>
-		Drawing(h, {
+	return (h: H & Html.H<M>, model: Model): View.Child<M, View.Requirements<V>> => {
+		// drawn here, while the page itself is: what `h.lazy` keeps is kept only for what a page draws
+		// in its own drawing, and inside `Drawing`'s, which comes after, each would be drawn every time
+		const drawn = tried(() => view(h, model))
+		return Drawing(h, {
 			view: (parts) => {
 				try {
-					const now = view(h, model)
+					// one that failed is tried here, where Try again asks for it, and what it throws is said
+					const now = drawn === undefined ? view(h, model) : drawn.now
 					last.set(parts.opened, now)
 					return h.div.attrs(sx(styles.through)).children(now)
 				} catch (error) {
@@ -146,6 +159,7 @@ export const keptDrawn = <M, H, Model, V extends View.Content<M, unknown>>(
 				}
 			},
 		})
+	}
 }
 
 /**
