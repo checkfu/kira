@@ -124,6 +124,7 @@ describe("a trace from the version before", () => {
 				output: "ok",
 				kind: null,
 				written: null,
+				filled: null,
 				reached: true,
 				tookMs: null,
 				tokens: null,

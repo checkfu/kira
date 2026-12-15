@@ -224,15 +224,19 @@ const askedOf = (step: Step, definition: Definition): string | undefined => {
 /** The most of one step's output a trace answers with, in characters of its JSON. */
 export const OUTPUT_MOST = 8192
 
+/** Whether what stands under this name is a credential, by the name alone. */
+export const hidesUnder = (name: string): boolean =>
+	SECRET_HEADER.test(name) || SECRET_PATH.test(name)
+
 /** A value with anything named like a credential put out of sight. */
-const hidden = (value: Json): Json =>
+export const hiddenOutput = (value: Json): Json =>
 	isList(value)
-		? value.map(hidden)
+		? value.map(hiddenOutput)
 		: isRecord(value)
 			? Object.fromEntries(
 					Object.entries(value).map(([name, inside]) => [
 						name,
-						SECRET_HEADER.test(name) || SECRET_PATH.test(name) ? SECRET_SHOWN : hidden(inside),
+						hidesUnder(name) ? SECRET_SHOWN : hiddenOutput(inside),
 					]),
 				)
 			: value
@@ -242,7 +246,7 @@ const hidden = (value: Json): Json =>
  * hides one, and at most OUTPUT_MOST characters, cut with "…".
  */
 export const shownOutput = (output: Json): Json => {
-	const shown = hidden(output)
+	const shown = hiddenOutput(output)
 	const text = JSON.stringify(shown)
 	return text.length > OUTPUT_MOST ? `${text.slice(0, OUTPUT_MOST)}…` : shown
 }

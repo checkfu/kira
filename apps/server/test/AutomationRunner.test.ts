@@ -9,13 +9,8 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
-import {
-	FOLLOW_EVERY,
-	makeAutomationRunner,
-	runInput,
-	spentOf,
-	traceOf,
-} from "../src/AutomationRunner.ts"
+import { FOLLOW_EVERY, makeAutomationRunner, spentOf, traceOf } from "../src/AutomationRunner.ts"
+import { runInput } from "@kira/board/AutomationFill"
 import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
 import * as Schema from "effect/Schema"
 import { CheckfuError, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
@@ -860,6 +855,7 @@ describe("a host run's steps as a trace gives them", () => {
 				output: { text: "A bug.", api_key: SECRET_SHOWN },
 				kind: null,
 				written: null,
+				filled: null,
 				reached: true,
 				tookMs: 1250,
 				tokens: 320,
@@ -871,6 +867,7 @@ describe("a host run's steps as a trace gives them", () => {
 				output: null,
 				kind: null,
 				written: null,
+				filled: null,
 				reached: true,
 				tookMs: null,
 				tokens: null,
