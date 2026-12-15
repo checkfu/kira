@@ -941,7 +941,7 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		shown: Schema.NullOr(SessionShown).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/**
 		 * What its model requests cost so far, as the agent service priced them; not known on a machine.
-		 * Null to anyone but its own person and their agents, and from a server that does not say yet.
+		 * For everyone who can open it: the money is the workspace's. Null from a server that does not say yet.
 		 */
 		cost: Schema.NullOr(Cost).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** The terminals it has on its machine besides its agent's; left out by a Kira before them. */
