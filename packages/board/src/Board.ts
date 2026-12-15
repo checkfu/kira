@@ -42,6 +42,7 @@ import type {
 	CodeState,
 	EndedWhy,
 	HostedStartFailed,
+	NewCodeSession,
 	NewHostedSession,
 } from "./CodeSessions.ts"
 import { happensOf, SETTLED, standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
