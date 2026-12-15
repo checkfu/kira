@@ -77,19 +77,22 @@ const setUp = (
 					}
 					if (url.pathname === "/v1/catalog_entries") {
 						const text = (asked.get("query") ?? "").toLowerCase()
-						const data = ENTRIES.filter(
-							(each) =>
-								each.kinds.includes(asked.get("kind") ?? "mcp") &&
-								each.name.toLowerCase().includes(text),
-						).map((each) => ({
-							id: each.id,
-							type: "catalog_entry",
-							name: each.name,
-							domain: null,
-							kinds: each.kinds,
-							tier: "curated",
-							categories: ["made-up"],
-						}))
+						const data = ENTRIES.flatMap((each) =>
+							each.kinds.includes(asked.get("kind") ?? "mcp") &&
+							each.name.toLowerCase().includes(text)
+								? [
+										{
+											id: each.id,
+											type: "catalog_entry",
+											name: each.name,
+											domain: null,
+											kinds: each.kinds,
+											tier: "curated",
+											categories: ["made-up"],
+										},
+									]
+								: [],
+						)
 						return answer(200, { data, next_page: null })
 					}
 					const id = /^\/v1\/catalog_entries\/(.+)$/u.exec(url.pathname)?.[1]

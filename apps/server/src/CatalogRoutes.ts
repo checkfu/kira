@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
-import { CatalogDetail, CatalogRow, howOf } from "@kira/board/Catalog"
-import type { CatalogList } from "@kira/board/Catalog"
+import { howOf } from "@kira/board/Catalog"
+import type { CatalogDetail, CatalogList, CatalogRow } from "@kira/board/Catalog"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -70,6 +70,14 @@ export const detailOf = (entry: CatalogEntryRead): CatalogDetail | undefined => 
 	}
 }
 
+const rowOf = (summary: CatalogSummary, found: CatalogDetail | null): CatalogRow => ({
+	id: summary.id,
+	name: summary.name,
+	domain: summary.domain,
+	categories: summary.categories,
+	how: found === null ? null : found.how,
+})
+
 const noCatalogue = (status: number) => status === 404 || status === 405 || status === 501
 
 type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
@@ -107,10 +115,10 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			}
 			const read = yield* service.catalogEntry(id).pipe(
 				Effect.map((entry) => ({ _tag: "Read" as const, entry })),
-				Effect.catch((failed) =>
+				Effect.catch((error) =>
 					Effect.succeed(
 						// one the service does not have is none; one it could not answer is tried again
-						failed.status === 404 ? { _tag: "Gone" as const } : { _tag: "Unread" as const },
+						error.status === 404 ? { _tag: "Gone" as const } : { _tag: "Unread" as const },
 					),
 				),
 			)
@@ -121,14 +129,6 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			entries.set(id, { at: now, detail: made })
 			return made
 		})
-
-	const rowOf = (summary: CatalogSummary, found: CatalogDetail | null): CatalogRow => ({
-		id: summary.id,
-		name: summary.name,
-		domain: summary.domain,
-		categories: summary.categories,
-		how: found === null ? null : found.how,
-	})
 
 	const list = (request: HttpServerRequest): Answer =>
 		Effect.gen(function* () {
@@ -153,8 +153,8 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			const read = yield* service
 				.catalogEntries({ query, ...(page === null ? {} : { page }) })
 				.pipe(
-					Effect.catch((failed) =>
-						noCatalogue(failed.status) ? Effect.succeed(undefined) : Effect.fail(unread),
+					Effect.catch((error) =>
+						noCatalogue(error.status) ? Effect.succeed(undefined) : Effect.fail(unread),
 					),
 				)
 			if (read === undefined) {

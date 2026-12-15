@@ -263,33 +263,33 @@ export const ConnectApp = Html.component({
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.entry))
 
 		const row = (app: CatalogRow) => {
-			const how = app.how === null ? null : app.how
+			const how = app.how
 			const off = how !== null && !canConnect(how)
-			return h.li.key(app.id).children(
-				h.button
-					.attrs({
-						type: "button",
-						"aria-label": `${app.name}${how === null ? "" : `, ${HOW_WORDS[how]}`}`,
-						...(off ? { "aria-disabled": "true" } : {}),
-						...sx(styles.row, off && styles.rowOff),
-					})
-					.on("click", off ? undefined : Message.Chose({ id: app.id }))
+			const words = [app.domain, ...app.categories]
+				.filter((part) => part !== null && part !== "")
+				.join(" · ")
+			const inside = [
+				h.span
+					.attrs(sx(styles.head))
 					.children(
-						h.span
-							.attrs(sx(styles.head))
-							.children(
-								h.span.attrs(sx(styles.name)).children(app.name),
-								h.span.attrs(sx(styles.how)).children(how === null ? "" : HOW_WORDS[how]),
-							),
-						h.span
-							.attrs(sx(styles.line))
-							.children(
-								[app.domain, ...app.categories]
-									.filter((part) => part !== null && part !== "")
-									.join(" · "),
-							),
-						how !== null && off && h.span.attrs(sx(styles.line)).children(whyNot(how) ?? ""),
+						h.span.attrs(sx(styles.name)).children(app.name),
+						h.span.attrs(sx(styles.how)).children(how === null ? "" : HOW_WORDS[how]),
 					),
+				h.span.attrs(sx(styles.line)).children(words),
+				how !== null && off && h.span.attrs(sx(styles.line)).children(whyNot(how) ?? ""),
+			]
+			// one Kira can't connect is a line of text, not a button: pressing it would do nothing
+			return h.li.key(app.id).children(
+				off
+					? h.div.attrs(sx(styles.row, styles.rowOff)).children(inside)
+					: h.button
+							.attrs({
+								type: "button",
+								"aria-label": `${app.name}${how === null ? "" : `, ${HOW_WORDS[how]}`}`,
+								...sx(styles.row),
+							})
+							.on("click", Message.Chose({ id: app.id }))
+							.children(inside),
 			)
 		}
 

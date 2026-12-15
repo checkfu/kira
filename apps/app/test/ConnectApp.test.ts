@@ -47,8 +47,8 @@ const LIST: CatalogList = {
 	next: null,
 }
 
-const DETAILS: Readonly<Record<string, CatalogDetail>> = {
-	keyed: {
+const DETAILS: ReadonlyArray<CatalogDetail> = [
+	{
 		id: "keyed",
 		name: "Keyed App",
 		domain: "keyed.example",
@@ -61,7 +61,7 @@ const DETAILS: Readonly<Record<string, CatalogDetail>> = {
 		header: "X-Keyed",
 		permissions: "read only is enough",
 	},
-	open: {
+	{
 		id: "open",
 		name: "Open App",
 		domain: null,
@@ -72,7 +72,7 @@ const DETAILS: Readonly<Record<string, CatalogDetail>> = {
 		header: null,
 		permissions: null,
 	},
-	signs: {
+	{
 		id: "signs",
 		name: "Signing App",
 		domain: null,
@@ -83,10 +83,10 @@ const DETAILS: Readonly<Record<string, CatalogDetail>> = {
 		header: null,
 		permissions: null,
 	},
-}
+]
 
-const serving = (
-	base: Layer.Layer<never>,
+const serving = <A, E>(
+	base: Layer.Layer<A, E>,
 	list: CatalogList,
 	asked: Array<{ query: string; page: string | null }> = [],
 ) =>
@@ -100,7 +100,7 @@ const serving = (
 		),
 		CatalogEntryOf.toLayer(
 			Effect.succeed(({ id }) => {
-				const found = DETAILS[id]
+				const found = DETAILS.find((each) => each.id === id)
 				return found === undefined ? Effect.fail("none") : Effect.succeed(found)
 			}),
 		),
@@ -118,17 +118,17 @@ describe("connecting an app from the list", () => {
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Signing App, Sign-in" })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Odd App, Other setup" })).toExist()
+			yield* page.expect(Locator.text("Sign-in", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Other setup", { exact: false })).toExist()
 			// the ones Kira can't connect say why, and are not chosen by a click
 			yield* page
 				.expect(
 					Locator.text("signs in with an account, which Kira can't start yet", { exact: false }),
 				)
 				.toExist()
-			// pressing one that can't be connected does nothing: it stays in the list
-			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
-			yield* page.expectIgnored()
+			// one that can't be connected is a line of text, not a button
+			yield* page.expect(HtmlLocator.role("button", { name: "Signing App, Sign-in" })).toBeAbsent()
+			yield* page.expect(Locator.text("Signing App", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
 			yield* page.expect(Locator.text("asks you first", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
