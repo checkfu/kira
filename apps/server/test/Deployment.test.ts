@@ -24,14 +24,12 @@ const sources = [
 ]
 
 describe("the date the Workers' runtime behaves as of", () => {
-	const declared = sources
-		.map((path) => ({ path, text: read(path) }))
-		.map(({ path, text }) => ({
-			path,
-			workers: text.match(WORKER)?.length ?? 0,
-			dated: text.match(/compatibility: \{\s*date: COMPATIBILITY_DATE\b/gu)?.length ?? 0,
-		}))
-		.filter(({ workers, dated }) => workers + dated > 0)
+	const declared = sources.flatMap((path) => {
+		const text = read(path)
+		const workers = text.match(WORKER)?.length ?? 0
+		const dated = text.match(/compatibility: \{\s*date: COMPATIBILITY_DATE\b/gu)?.length ?? 0
+		return workers + dated > 0 ? [{ path, workers, dated }] : []
+	})
 
 	it("is named by each Worker, so the deploy library's own default moves none", () => {
 		assert.deepStrictEqual(
