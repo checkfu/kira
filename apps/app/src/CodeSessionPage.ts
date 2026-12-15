@@ -68,6 +68,7 @@ import {
 	PushWork,
 	SendCode,
 	saidBy,
+	turnKeeper,
 	turnsOf,
 } from "./CodeRun.ts"
 import type { FeedRead, Turn } from "./CodeRun.ts"
@@ -1367,14 +1368,17 @@ export const CodeSessionPage = Html.component({
 		// on its page a turn's yes is its person's to give: the card under the conversation
 		const told = heardIn(h.queries.feed)
 		const { events } = told
-		const turns = turnsOf(events, told.preview, root, "its person").map((turn, index) =>
-			// the first turn is what it was asked, as the session keeps it: never found by cutting
-			// the message the host was sent, which begins with the project's brief and may hold a
-			// rule of the person's own. Without what Kira told it of an
-			// earlier session. A fork's first turn is the session's it was made from: as it was said
-			index === 0 && (card?.forked ?? null) === null
-				? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) }
-				: turn,
+		const turns = keptTurns(
+			events,
+			turnsOf(events, told.preview, root, "its person").map((turn, index) =>
+				// the first turn is what it was asked, as the session keeps it: never found by cutting
+				// the message the host was sent, which begins with the project's brief and may hold a
+				// rule of the person's own. Without what Kira told it of an
+				// earlier session. A fork's first turn is the session's it was made from: as it was said
+				index === 0 && (card?.forked ?? null) === null
+					? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) }
+					: turn,
+			),
 		)
 		const history = Option.getOrElse(
 			Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
@@ -1985,10 +1989,11 @@ export const CodeSessionPage = Html.component({
 											h.p.attrs(sx(styles.note)).children(lost ?? "Loading the session…"),
 										turns.map((turn, index) => {
 											const bot = said.get(turn.id)
-											return turnView(
-												h,
-												h.props.id,
+											const putBackHere = putBackUnder.get(turn.id)
+											return h.lazy(
+												turnShown,
 												turn,
+												h.props.id,
 												label,
 												index === turns.length - 1,
 												prefix,
@@ -2000,17 +2005,11 @@ export const CodeSessionPage = Html.component({
 														: `Waiting for ${person}'s approval`
 													: undefined,
 												turn.id === noBranchAfter && turn.state !== "running" ? landing : undefined,
-												forkable && turn.endSeq !== null
-													? CodeSessionMessage.OpenedFork({ at: turn.endSeq })
-													: undefined,
+												forkable,
 												// the release whose forks remember is the one that puts files back
-												forkable && card?.life._tag !== "Ended" && turn.endSeq !== null
-													? CodeSessionMessage.OpenedFilesBack({
-															turn: turn.endSeq,
-															asked: turn.prompt,
-														})
-													: undefined,
-												(putBackUnder.get(turn.id) ?? []).map((line) =>
+												forkable && card?.life._tag !== "Ended",
+												h.reads.locale,
+												putBackHere?.map((line) =>
 													FilesBackSaid(h, {
 														key: `files-back:${line.seq}`,
 														props: {
@@ -2515,6 +2514,48 @@ const putBackWords = (line: FilesBackLine, turns: ReadonlyArray<Turn>, now: numb
 			: `“${asked.length > 60 ? `${asked.slice(0, 59).trimEnd()}…` : asked}”`
 	return `Put the files back to before ${turn}, ${ago(line.at, now)}.`
 }
+
+/** A session's turns, each the same object until something in it changes. */
+const keptTurns = turnKeeper<Turn>()
+
+/**
+ * One turn, drawn again only when one of these is another (`h.lazy`): all it shows is in them, the
+ * page's language too.
+ */
+const turnShown = <R = never>(
+	h: Html.H<typeof CodeSessionMessage.Type>,
+	turn: Turn,
+	session: string,
+	model: string,
+	last: boolean,
+	prefix: string,
+	bot: string | undefined,
+	waits: string | undefined,
+	lands: Landing | undefined,
+	/** whether its person may make a session from it, and put its files back to before it */
+	forkable: boolean,
+	revertable: boolean,
+	_locale: unknown,
+	putBack?: ReadonlyArray<View.Content<typeof CodeSessionMessage.Type, R>>,
+) =>
+	turnView(
+		h,
+		session,
+		turn,
+		model,
+		last,
+		prefix,
+		bot,
+		waits,
+		lands,
+		forkable && turn.endSeq !== null
+			? CodeSessionMessage.OpenedFork({ at: turn.endSeq })
+			: undefined,
+		revertable && turn.endSeq !== null
+			? CodeSessionMessage.OpenedFilesBack({ turn: turn.endSeq, asked: turn.prompt })
+			: undefined,
+		putBack,
+	)
 
 const turnView = <M, R = never>(
 	h: Html.H<M>,
