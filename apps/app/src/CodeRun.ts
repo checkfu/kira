@@ -1,4 +1,5 @@
 import { Query, UiHttpApi, UiRpc } from "effect/ui"
+import { BOT_CARRY_ON_MOST, CAP_ERRORS, CODE_CARRY_ON_MOST, isCarryOn } from "@kira/board/CarryOn"
 import { Data, Effect, Equal, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
@@ -1313,6 +1314,8 @@ export interface Turn {
 	readonly tokens: number
 	/** how long it rested on a yes that then came, in ms: not time it worked */
 	readonly waited: number
+	/** it ended at the service's limit, which is no failure while Kira carries it on: what is said of it */
+	readonly capped?: string
 }
 
 /**
@@ -1598,6 +1601,13 @@ export const saidBy = (
 	return said
 }
 
+const isCarriedOn = (turn: { readonly prompt: string; readonly kira?: KiraNote }) =>
+	isCarryOn({ text: turn.prompt, kira: turn.kira })
+
+/** What is said of a turn that ended at the service's limit: which, and that it went on, once it has. */
+const cappedWords = (kind: string | null, wentOn: boolean) =>
+	`Reached the service's ${kind === "tool_limit" ? "limit of 64 steps" : "time limit"}${wentOn ? ", so it went on in a new turn" : ""}.`
+
 /** A session's events, as turns: each message the person sent and what the agent did with it. */
 export const turnsOf = (
 	events: ReadonlyArray<CodeEvent>,
@@ -1623,7 +1633,10 @@ export const turnsOf = (
 		>
 		tokens: number
 		waited: number
+		capped?: string
 	}> = []
+	/** the error that ended each turn at the service's limit, by the turn's id */
+	const caps = new Map<string, CodeEvent>()
 	/** the turns their person stopped, by id */
 	const stopped = new Set<string>()
 	/** the turns that rest on a yes, or were stopped for it, by id: one that goes on working no longer does */
@@ -1725,6 +1738,11 @@ export const turnsOf = (
 				turn.endedAt = turn.endedAt ?? event.at
 				break
 			case "session.error":
+				if (event.kind !== null && CAP_ERRORS.has(event.kind)) {
+					caps.set(turn.id, event)
+				} else {
+					caps.delete(turn.id)
+				}
 				turn.items.push({
 					_tag: "Text",
 					id: event.id,
@@ -1768,7 +1786,20 @@ export const turnsOf = (
 			}
 		}
 	}
-	for (const turn of turns) {
+	const most = yes === "its person" ? CODE_CARRY_ON_MOST : BOT_CARRY_ON_MOST
+	/** how many turns in a row Kira has carried on, up to the one looked at */
+	let carried = 0
+	for (const [index, turn] of turns.entries()) {
+		carried = isCarriedOn(turn) ? carried + 1 : 0
+		const next = turns[index + 1]
+		const wentOn = next !== undefined && isCarriedOn(next)
+		const cap = caps.get(turn.id)
+		// carried on as often as it is, it needs its person: then it did fail, and says so
+		if (cap !== undefined && turn.state === "failed" && (wentOn || carried < most)) {
+			turn.state = "done"
+			turn.items = turn.items.filter((item) => item.id !== cap.id)
+			turn.capped = cappedWords(cap.kind, wentOn)
+		}
 		if (turn.state === "running") {
 			continue
 		}

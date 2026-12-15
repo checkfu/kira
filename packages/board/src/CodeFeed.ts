@@ -50,7 +50,7 @@ export const CodeEvent = Schema.Struct({
 	tool: Schema.NullOr(Schema.String),
 	/** the call a tool event belongs to */
 	toolId: Schema.NullOr(Schema.String),
-	/** what kind of call: read, search, write, execute, web, other */
+	/** what kind of call: read, search, write, execute, web, other; of an error, the host's name for it */
 	kind: Schema.NullOr(Schema.String),
 	isError: Schema.Boolean,
 	/** for the end of a turn: the tokens it used, in and out */

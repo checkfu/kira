@@ -826,7 +826,8 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		...(isCall ? { change: changeOf(event.input) } : {}),
 		...(gate === null ? {} : { gate }),
 		...(kira === null ? {} : { kira }),
-		kind: event.tool_kind ?? null,
+		// an error's is the host's name for it: by that a turn at the host's limit is told from a failure
+		kind: event.type === "session.error" ? (event.error?.type ?? null) : (event.tool_kind ?? null),
 		isError: event.is_error === true,
 		tokens:
 			(event.usage?.input_tokens ?? 0) +

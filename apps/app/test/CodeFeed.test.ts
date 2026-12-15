@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { Clock, Effect, Fiber, Layer, Stream } from "effect"
+import { Clock, Effect, Fiber, Layer, Queue, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { Query } from "effect/ui"
@@ -221,6 +221,26 @@ describe("what a page has heard of a feed", () => {
 			assert.deepStrictEqual(seqs(heard)?.slice(0, 2), [1, 2])
 		}
 		assert.deepStrictEqual(seqs(told.at(-1)), [1, 2, 3])
+	})
+
+	it("is told each event as it comes, with the feed still open", async () => {
+		const held: Array<ReadableStreamDefaultController<Uint8Array>> = []
+		const body = new ReadableStream<Uint8Array>({ start: (it) => void held.push(it) })
+		const client = HttpClient.make((request) =>
+			Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body))),
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		await Effect.gen(function* () {
+			const heard = yield* Queue.unbounded<FeedHeard>()
+			const page = yield* Effect.forkChild(
+				Stream.runForEach(feedHeard(client, "/feed", "live"), (each) => Queue.offer(heard, each)),
+			)
+			yield* TestClock.adjust("2 seconds")
+			held[0]?.enqueue(new TextEncoder().encode(said(1)))
+			assert.deepStrictEqual(seqs(yield* Queue.take(heard)), [1])
+			held[0]?.enqueue(new TextEncoder().encode(said(2)))
+			assert.deepStrictEqual(seqs(yield* Queue.take(heard)), [1, 2])
+			yield* Fiber.interrupt(page)
+		}).pipe(Effect.provide(TestClock.layer()), Effect.runPromise)
 	})
 
 	it("shows the reply so far until the event that is it", async () => {

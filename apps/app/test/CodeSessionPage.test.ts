@@ -1,4 +1,5 @@
 import { OLDER_HOST } from "@kira/board/MachineWords"
+import { COMMANDS_LATER } from "../src/TurnNotes.ts"
 import { promptsText } from "@kira/board/SavedPrompts"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
@@ -2681,6 +2682,33 @@ describe("a session the host cannot say more of", () => {
 					.toBeAbsent()
 			},
 		)
+	})
+
+	it("says a turn's commands come later, until the first is here", () => {
+		driven(running, (s) => {
+			const hears = hearing()
+			const got = (seq: number, type: string, tool: string | null) => ({
+				_tag: "Event" as const,
+				event: {
+					seq,
+					id: `e${seq}`,
+					type,
+					at: "2026-01-01T00:00:01Z",
+					text: "Run the tests",
+					tool,
+					toolId: tool,
+					kind: null,
+					isError: false,
+					tokens: 0,
+				},
+			})
+			s.loaded("feed", hears(got(1, "user.message", null)))
+				.expect(Locator.text(COMMANDS_LATER))
+				.toExist()
+				.loaded("feed", hears(got(2, "agent.tool_use", "bash")))
+				.expect(Locator.text(COMMANDS_LATER))
+				.toBeAbsent()
+		})
 	})
 
 	it("shows what Kira wrote by itself as a line that opens, and its person's words as theirs", () => {

@@ -9,6 +9,7 @@ import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { SendToBot } from "../src/bots/Chat.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { COMMANDS_LATER } from "../src/TurnNotes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
@@ -211,13 +212,34 @@ describe("a turn Kira carried on at the service's cap", () => {
 						.loaded("files", [])
 						.loaded("me", ME)
 						.loaded("feed", hears(got(event(1, "user.message", 1, { text: "What is stuck?" }))))
+						.expect(Locator.text(COMMANDS_LATER))
+						.toExist()
 						.loaded(
 							"feed",
-							hears(got(event(2, "session.status_idle", 2, { text: "retries_exhausted" }))),
+							hears(
+								got(
+									event(2, "session.error", 2, {
+										text: "The harness reached its tool call limit.",
+										kind: "tool_limit",
+									}),
+								),
+							),
+						)
+						.loaded(
+							"feed",
+							hears(got(event(3, "session.status_idle", 3, { text: "retries_exhausted" }))),
 						)
 						.loaded("files", [])
-						.loaded("feed", hears(got(event(3, "user.message", 3, { text: CARRY_ON }))))
+						.expect(Locator.text(COMMANDS_LATER))
+						.toBeAbsent()
+						.expect(Locator.text("Reached the service's limit of 64 steps."))
+						.toExist()
+						.loaded("feed", hears(got(event(4, "user.message", 4, { text: CARRY_ON }))))
 						.loaded("files", [])
+						.expect(
+							Locator.text("Reached the service's limit of 64 steps, so it went on in a new turn."),
+						)
+						.toExist()
 						.expect(Locator.text("Carried on by itself"))
 						.toExist()
 						.expect(Locator.text(CARRY_ON))

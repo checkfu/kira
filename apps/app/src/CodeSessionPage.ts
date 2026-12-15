@@ -144,6 +144,7 @@ import { filesBackIn } from "@kira/board/FilesBack"
 import type { FilesBackLine } from "@kira/board/FilesBack"
 import { FORK_FROM_HERE, ForkDialog, ForkEvents } from "./CodeFork.ts"
 import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
+import { turnNote } from "./TurnNotes.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { PullComments } from "./PullComments.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
@@ -2610,6 +2611,7 @@ const turnView = <M, R = never>(
 						}),
 			),
 			waits !== undefined && h.p.attrs(sx(styles.waits)).children(waits),
+			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
 				waits === undefined &&
 				TurnFooter(h, {
