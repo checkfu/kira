@@ -485,6 +485,7 @@ const ROWS = {
 	WatchAdd: { input: () => ({ phrase: "outage", prompt: "Look into it" }), expect: "NotYours" },
 	WatchRemove: { input: () => ({ watch: "watch_1" }), expect: "NotYours" },
 	InstructionsSet: { input: () => ({ text: "Be terse." }), expect: "NotYours" },
+	Handoff: { input: () => ({ bot: "Max", what: "Draft the notes" }), expect: "NotYours" },
 	SecretAsk: {
 		input: () => ({
 			name: "KEY_A",
