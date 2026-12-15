@@ -140,11 +140,7 @@ const room = (from: number) => `${Math.max(0, Math.floor(from))}px`
  * the next layer would have to go in what is not there. Across the way they run it stays whole for
  * those lined up by their middles or ends, which would move with it.
  */
-const paddingAround = (
-	inner: Holding["inner"],
-	spots: ReadonlyArray<Spot>,
-	styles: Styles,
-): Styles => {
+const paddingAround = (inner: Holding["inner"], spots: ReadonlyArray<Spot>, styles: Styles) => {
 	const left = Math.min(...spots.map((each) => each.left))
 	const top = Math.min(...spots.map((each) => each.top))
 	const right = inner.width - Math.max(...spots.map((each) => end(across(each))))
