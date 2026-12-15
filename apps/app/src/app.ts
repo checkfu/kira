@@ -21,6 +21,7 @@ import { CodeSessionPage } from "./CodeSessionPage.ts"
 import { ThreadsPage } from "./ThreadsPage.ts"
 import { AutomationPage } from "./AutomationPage.ts"
 import { AutomationRunPage } from "./AutomationRunPage.ts"
+import { AutomationVersionPage } from "./AutomationVersionPage.ts"
 import { AutomationsPage } from "./AutomationsPage.ts"
 import { BuiltInRulesPage } from "./BuiltInRulesPage.ts"
 import { ChatPage } from "./ChatPage.ts"
@@ -243,6 +244,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	AutomationCopy: "automations",
 	Automation: "automations",
 	AutomationRun: "automations",
+	AutomationVersion: "automations",
 	Dashboard: "home",
 	Error: "code",
 	Bots: "bots",
@@ -461,6 +463,15 @@ export const app = createApp({
 				return AutomationRunPage(h, {
 					key: `automation-run:${route.params.id}:${route.params.number}`,
 					props: { id: route.params.id, number: route.params.number },
+				})
+			case "AutomationVersion":
+				return AutomationVersionPage(h, {
+					key: `automation-version:${route.params.id}:${route.params.number}`,
+					props: {
+						id: route.params.id,
+						number: route.params.number,
+						other: route.search.with ?? null,
+					},
 				})
 			case "Dashboards":
 				return DashboardsPage(h, { key: "dashboards", props: {} })

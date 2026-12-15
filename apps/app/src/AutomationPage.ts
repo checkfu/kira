@@ -1,5 +1,6 @@
 import { actWords } from "@kira/board/ActCatalog"
-import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
+import { flow, triggerIcon } from "./AutomationFlow.ts"
+import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { BotFace } from "./bots/Face.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -90,7 +91,6 @@ import {
 	FormEdit,
 	formOf,
 	nameWords,
-	unnamed,
 	savedOf,
 	STARTER,
 	turned,
@@ -99,16 +99,7 @@ import {
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
 import { KeepDraft, keptDraftLayer, ReadDraft } from "./ui/uicontext/components/KeptDraft.ts"
 import { discardedUndo, Kept, KEPT, unsavedKey } from "./UnsavedText.ts"
-import {
-	inWords,
-	STEP_WORDS,
-	stepCalled,
-	stepSentenceParts,
-	filteredWords,
-	stepsInOrder,
-	wayWords,
-	stepTitle,
-} from "./AutomationSteps.ts"
+import { stepCalled, filteredWords } from "./AutomationSteps.ts"
 import { REMADE_SAID_FOR, remadeWords } from "./CodeStart.ts"
 import { ago } from "./Dates.ts"
 import { capitalized, cronWords, listed } from "./ScheduleWords.ts"
@@ -125,6 +116,7 @@ import {
 	AppRoute,
 	automationRunHref,
 	automationRunsHref,
+	automationVersionHref,
 	automationsHref,
 	botChatHref,
 	botsYoursHref,
@@ -234,7 +226,6 @@ const styles = stylex.create({
 	sentence: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
 	/** a row's own action, at its end */
 	end: { marginInlineStart: "auto", flexShrink: 0 },
-	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	actions: { display: "flex", gap: space.sm },
 	test: { display: "flex", flexDirection: "column", gap: space.xs },
 	editor: {
@@ -244,16 +235,6 @@ const styles = stylex.create({
 		borderRadius: corner.control,
 	},
 })
-
-/** A step sits further in for each branch, loop or path it is in: four levels at most. */
-const indent = stylex.create({
-	d0: { paddingInlineStart: 0 },
-	d1: { paddingInlineStart: 20 },
-	d2: { paddingInlineStart: 40 },
-	d3: { paddingInlineStart: 60 },
-	d4: { paddingInlineStart: 80 },
-})
-const DEPTH = [indent.d0, indent.d1, indent.d2, indent.d3, indent.d4]
 
 /** Which change of a record starts it: "When an issue is filed", "When an issue's labels change". */
 const whenWords = (
@@ -1956,6 +1937,9 @@ export const AutomationPage = Html.component({
 						? "on"
 						: "off"
 					: null
+			/** a test to this step is being asked about, because it spends */
+			const testingAt = (step: string) =>
+				model.testing?.version === latest?.number && model.testing?.step === step
 			const trigger = latest?.definition.trigger
 			const takesRecord = trigger?.kind === "manual" && trigger.on !== undefined
 			const primary = !writes
@@ -2240,182 +2224,81 @@ export const AutomationPage = Html.component({
 													// SEEN by the owner: the steps were rows in one box, with nothing saying what
 													// starts them. As the kit's flow diagram draws a workflow: what starts it on the
 													// first card, each step a card under it, a line from each to the next
-													h.div.attrs(sx(flow.board)).children(
-														h.div.attrs(sx(flow.card)).children(
-															FlowHead(h, {
-																icon: triggerIcon(latest.definition.trigger.kind),
-																start: true,
-																kind: "Starts",
-																title: h.p
-																	.attrs(sx(flow.title))
-																	.children(
-																		capitalized(
-																			triggerWords(latest.definition.trigger, nameBy, columnsBy),
-																		),
-																	),
+													VersionFlow(h, {
+														version: latest,
+														starts: capitalized(
+															triggerWords(latest.definition.trigger, nameBy, columnsBy),
+														),
+														face: (id) =>
+															BotFace(h, {
+																bot: hosted.find((bot) => bot.id === id) ?? { id, emoji: "" },
 															}),
-														),
-														h.ol.attrs({ "aria-label": "Steps", ...sx(flow.list) }).children(
-															stepsInOrder(latest.definition).map(
-																({ name, step, depth, via, ways }, at) => {
-																	// a step never named reads as its kind, once: "Bot", not "Bot" then "bot"
-																	const bare = unnamed(name, step.kind)
-																	const called = stepTitle(name, step.kind)
-																	const wrong = latest.problems.filter(
-																		(problem) => problem.step === name,
-																	)
-																	const asking =
-																		model.testing?.version === latest.number &&
-																		model.testing.step === name
-																	return h.li
-																		.key(name)
+														// a new draft may be opened: its name opens it at this step
+														title: editable
+															? ({ name, called }) =>
+																	h.button
 																		.attrs({
-																			"aria-label": `Step ${at + 1}, ${called}`,
-																			...sx(flow.joint, DEPTH[Math.min(depth, DEPTH.length - 1)]),
+																			type: "button",
+																			"aria-label": `Change ${called}`,
+																			...sx(flow.title, styles.openStep),
 																		})
-																		.children(
-																			h.span.attrs({ "aria-hidden": "true", ...sx(flow.line) }),
-																			h.div
-																				.attrs(sx(flow.card, wrong.length > 0 && flow.cardProblem))
-																				.children(
-																					FlowHead(h, {
-																						icon: stepIcon(step.kind),
-																						tint: stepTint(step.kind),
-																						// a bot's step is its bot's: its face, as the bot's own pages show it
-																						face:
-																							step.kind === "agent"
-																								? BotFace(h, {
-																										bot: hosted.find(
-																											(bot) => bot.id === latest.definition.bot,
-																										) ?? {
-																											id: latest.definition.bot,
-																											emoji: "",
-																										},
-																									})
-																								: undefined,
-																						// its number and kind, and the way it is reached when off the main path.
-																						// The kind is not said twice. SEEN: a step named "bot" read "bot bot"
-																						kind: [
-																							`Step ${at + 1}`,
-																							bare ||
-																							STEP_WORDS[step.kind].toLowerCase() ===
-																								called.toLowerCase()
-																								? null
-																								: capitalized(STEP_WORDS[step.kind]),
-																							via === null ? null : inWords(latest.definition, via),
-																						].filter((part) => part !== null),
-																						// a new draft may be opened: its name opens it at this step
-																						title: editable
-																							? h.button
-																									.attrs({
-																										type: "button",
-																										"aria-label": `Change ${called}`,
-																										...sx(flow.title, styles.openStep),
-																									})
-																									.on(
-																										"click",
-																										opening(latest.definition, latest.number, name),
-																									)
-																									.children(called)
-																							: h.p.attrs(sx(flow.title)).children(called),
-																						end:
-																							testable &&
-																							STOPS_AFTER.has(step.kind) &&
-																							!asking &&
-																							Button(h, {
-																								size: "sm",
-																								emphasis: "ghost",
-																								style: styles.end,
-																							})
-																								.attrs({
-																									disabled: busy ? "" : undefined,
-																									"aria-label": `Test to ${bare ? `step ${at + 1}` : called}`,
-																									title: TEST_TO_HERE,
-																								})
-																								.on(
-																									"click",
-																									// one with a bot step on its way spends: asked about first
-																									spends
-																										? AutomationPageMessage.AskedTest({
-																												version: latest.number,
-																												step: name,
-																											})
-																										: AutomationPageMessage.ClickedTest({
-																												version: latest.number,
-																												step: name,
-																											}),
-																								)
-																								.children("Test to here"),
-																					}),
-																					h.p
-																						.attrs(sx(flow.sentence))
-																						.children(
-																							stepSentenceParts(latest.definition, step).map(
-																								(part, index) =>
-																									part.filled
-																										? h.span
-																												.key(String(index))
-																												.attrs(sx(flow.filled))
-																												.children(part.words)
-																										: h.span
-																												.key(String(index))
-																												.children(part.words),
-																							),
-																						),
-																					wrong.map((problem, index) =>
-																						h.p
-																							.key(String(index))
-																							.attrs({ role: "alert", ...sx(styles.problem) })
-																							.children(problem.why),
-																					),
-																					// a path to a step shown elsewhere, or to the end: said, not left out
-																					ways
-																						.filter((way) => !way.under)
-																						.map((way, index) =>
-																							h.p
-																								.key(`way:${index}`)
-																								.attrs(sx(styles.note))
-																								.children(wayWords(latest.definition, way)),
-																						),
-																					testable &&
-																						asking &&
-																						h.div
-																							.attrs({
-																								role: "group",
-																								"aria-label": `Test to ${called}`,
-																								...sx(styles.test),
-																							})
-																							.children(
-																								h.p
-																									.attrs(sx(styles.note))
-																									.children(
-																										testSpends(called, latest.definition.budget),
-																									),
-																								h.div.attrs(sx(styles.actions)).children(
-																									Button(h, { size: "sm" })
-																										.attrs({ disabled: busy ? "" : undefined })
-																										.on(
-																											"click",
-																											AutomationPageMessage.ClickedTest({
-																												version: latest.number,
-																												step: name,
-																											}),
-																										)
-																										.children("Run the test"),
-																									Button(h, { size: "sm", emphasis: "ghost" })
-																										.on(
-																											"click",
-																											AutomationPageMessage.CanceledTest(),
-																										)
-																										.children("Cancel"),
-																								),
-																							),
-																				),
-																		)
-																},
-															),
-														),
-													),
+																		.on("click", opening(latest.definition, latest.number, name))
+																		.children(called)
+															: undefined,
+														end: ({ name, kind, called, bare, number }) =>
+															testable &&
+															STOPS_AFTER.has(kind) &&
+															!testingAt(name) &&
+															Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
+																.attrs({
+																	disabled: busy ? "" : undefined,
+																	"aria-label": `Test to ${bare ? `step ${number}` : called}`,
+																	title: TEST_TO_HERE,
+																})
+																.on(
+																	"click",
+																	// one with a bot step on its way spends: asked about first
+																	spends
+																		? AutomationPageMessage.AskedTest({
+																				version: latest.number,
+																				step: name,
+																			})
+																		: AutomationPageMessage.ClickedTest({
+																				version: latest.number,
+																				step: name,
+																			}),
+																)
+																.children("Test to here"),
+														after: ({ name, called }) =>
+															testable &&
+															testingAt(name) &&
+															h.div
+																.attrs({
+																	role: "group",
+																	"aria-label": `Test to ${called}`,
+																	...sx(styles.test),
+																})
+																.children(
+																	h.p
+																		.attrs(sx(styles.note))
+																		.children(testSpends(called, latest.definition.budget)),
+																	h.div.attrs(sx(styles.actions)).children(
+																		Button(h, { size: "sm" })
+																			.attrs({ disabled: busy ? "" : undefined })
+																			.on(
+																				"click",
+																				AutomationPageMessage.ClickedTest({
+																					version: latest.number,
+																					step: name,
+																				}),
+																			)
+																			.children("Run the test"),
+																		Button(h, { size: "sm", emphasis: "ghost" })
+																			.on("click", AutomationPageMessage.CanceledTest())
+																			.children("Cancel"),
+																	),
+																),
+													}),
 												),
 											// another way to write the next version, after the one there is
 											writes &&
@@ -2593,8 +2476,11 @@ export const AutomationPage = Html.component({
 																.key(String(version.number))
 																.attrs(sx(quietList.row))
 																.children(
-																	h.span
-																		.attrs(sx(styles.runName))
+																	h.a
+																		.attrs({
+																			href: automationVersionHref(automation.id, version.number),
+																			...sx(styles.runName, styles.runLink),
+																		})
 																		.children(`Version ${version.number}`),
 																	h.span
 																		.attrs(sx(quietList.title, styles.kind))
