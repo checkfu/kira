@@ -104,8 +104,16 @@ export const Retries = Schema.Struct({
 export type Retries = typeof Retries.Type
 
 export const Step = Schema.Union([
-	/** A session of the automation's bot: it works, then the run goes on with its summary. */
-	Schema.Struct({ kind: Schema.Literal("agent"), prompt: Text, next: Next }),
+	/**
+	 * A session of the automation's bot, or of `bot` when it names another of the same person's:
+	 * it works, then the run goes on with its summary.
+	 */
+	Schema.Struct({
+		kind: Schema.Literal("agent"),
+		prompt: Text,
+		bot: Schema.optional(Schema.String),
+		next: Next,
+	}),
 	/**
 	 * An action in a connected app. Its connection and tool are named outright; null is one left
 	 * to be filled in at run time, which is a problem. Only its input may be filled in then.
@@ -494,6 +502,8 @@ export interface Checking {
 	/** Whether this bot is connected and may act. */
 	/** Why its bot can't run it now, and the bot's name; null when it can. */
 	readonly botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null
+	/** Whose a bot is, as an email; none for one this workspace doesn't have. Absent, not asked. */
+	readonly botOwner?: (bot: string) => string | undefined
 	/** Whether this automation stands, for a sub step. */
 	readonly automationStands: (id: string) => boolean
 	/** The automation being checked: a sub step may not run itself. */
@@ -668,6 +678,21 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		for (const exit of exitsOf(step)) {
 			if (exit !== null && definition.steps[exit] === undefined) {
 				problems.push({ step: name, why: `It goes to ${exit}, which isn't a step.` })
+			}
+		}
+		if (step.kind === "agent" && step.bot !== undefined && step.bot !== definition.bot) {
+			// each bot a step names is held to what the automation's own is: it exists, may act, and
+			// is the same person's, since a run acts as one person
+			const cannot = checking.botCannot(step.bot)
+			const owner = checking.botOwner?.(step.bot)
+			const own = checking.botOwner?.(definition.bot)
+			if (cannot !== null) {
+				problems.push({ step: name, why: `Done by: ${BOT_CANNOT[cannot.why](cannot.name)}` })
+			} else if (owner !== undefined && own !== undefined && owner !== own) {
+				problems.push({
+					step: name,
+					why: "Done by: that bot is not the same person's as the one this automation runs as. A run acts as one person.",
+				})
 			}
 		}
 		// SEEN: a draft with a tool step was offered to turn on and failed its every run
@@ -1051,7 +1076,12 @@ const RUN = `SELECT id, automation, number, version, cause, trigger_key AS trigg
  */
 const runsAs = (definition: string) =>
 	`COALESCE('|' || (SELECT agent FROM hosted_bots WHERE bot = json_extract(${definition}, '$.bot')
-		AND agent IS NOT NULL AND vault IS NOT NULL), '')`
+		AND agent IS NOT NULL AND vault IS NOT NULL), '')
+		|| COALESCE((SELECT group_concat(hosted_bots.agent || '@' || hosted_bots.updated_at, ',') FROM json_each(${definition}, '$.steps') AS step
+			JOIN hosted_bots ON hosted_bots.bot = json_extract(step.value, '$.bot')
+				AND hosted_bots.agent IS NOT NULL AND hosted_bots.vault IS NOT NULL
+			WHERE json_extract(step.value, '$.kind') = 'agent'
+				AND json_extract(step.value, '$.bot') IS NOT json_extract(${definition}, '$.bot')), '')`
 const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(
 	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)",
 )})`
@@ -2049,6 +2079,7 @@ export const makeAutomations = (
 		const digest = digestOf(text)
 		const problems = problemsOf(definition, {
 			botCannot,
+			botOwner: whose.ownerOf,
 			automationStands: (other) =>
 				any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
 			self: id,
