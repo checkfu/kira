@@ -6,6 +6,7 @@ import * as Cause from "effect/Cause"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Predicate from "effect/Predicate"
 import * as Schema from "effect/Schema"
 
 // The job behind an import: it reads the source a page at a time and writes each page to
@@ -107,13 +108,21 @@ export const keyName = (id: string) => `import-key:${id}`
 export const jobName = (id: string) => `import-job:${id}`
 
 /** What kind of thing broke, by its name or tag alone: never its message, which may hold text. */
-const nameOf = (thing: unknown): string => {
-	if (typeof thing !== "object" || thing === null) {
+export const nameOf = (thing: unknown): string => {
+	if (!Predicate.isObject(thing)) {
 		return typeof thing
 	}
-	const tag = "_tag" in thing && typeof thing._tag === "string" ? thing._tag : undefined
-	const refusal = "tag" in thing && typeof thing.tag === "string" ? thing.tag : undefined
-	return refusal ?? tag ?? thing.constructor.name
+	const tag =
+		Predicate.hasProperty(thing, "_tag") && Predicate.isString(thing._tag) ? thing._tag : undefined
+	const refusal =
+		Predicate.hasProperty(thing, "tag") && Predicate.isString(thing.tag) ? thing.tag : undefined
+	const made =
+		Predicate.hasProperty(thing, "constructor") &&
+		Predicate.hasProperty(thing.constructor, "name") &&
+		Predicate.isString(thing.constructor.name)
+			? thing.constructor.name
+			: "object"
+	return refusal ?? tag ?? made
 }
 
 export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFor) => {
