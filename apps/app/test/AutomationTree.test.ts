@@ -26,12 +26,12 @@ const definition = (start: string, steps: Readonly<Record<string, Schema.Json>>)
 		budget: 100,
 	})
 
-/** Reads a definition as a tree and writes it back: the steps that come out. */
 /** Steps as they are kept: JSON. */
 const readSteps = Schema.decodeSync(
 	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)),
 )
 
+/** Reads a definition as a tree and writes it back: the steps that come out. */
 const roundTrip = (input: Definition) => {
 	const read = flowOf(input)
 	assert.isTrue("flow" in read, "why" in read ? read.why : "")
