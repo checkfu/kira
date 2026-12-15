@@ -10,13 +10,15 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Option from "effect/Option"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import { signingOf } from "./ChatAppRoutes.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
  * Where a member links their own private conversation in their team's chat app to a project's coding
@@ -74,6 +76,24 @@ type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, Htt
 
 const shown = (body: unknown, status = 200) =>
 	HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } })
+
+/** What the part of a route's path must look like: a path that does not is not this file's. */
+const OfProject = Schema.Struct({
+	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)),
+})
+
+/** What a route answers with: a refusal in its words, any other fault plainly. */
+const answering = (answer: Answer) =>
+	answer.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault("chat app: linking failed", "Kira couldn't link that."),
+	)
+const ofProject = (answer: (id: string) => Answer) =>
+	partsOf(OfProject).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 
 export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) => {
 	const actorOf = Effect.gen(function* () {
@@ -265,31 +285,12 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 			return shown(linkOf(id, actor.by))
 		})
 
-	const SHAPE = /^\/api\/projects\/([A-Za-z0-9_-]{1,200})\/chat-app$/u
-	const route = (path: string, method: string): Answer | undefined => {
-		const id = SHAPE.exec(path)?.[1]
-		if (id === undefined) {
-			return undefined
-		}
-		return method === "GET"
-			? read(id)
-			: method === "POST"
-				? give(id)
-				: method === "DELETE"
-					? remove(id)
-					: undefined
-	}
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", "/api/projects/:id/chat-app", ofProject(read)),
+		HttpRouter.add("POST", "/api/projects/:id/chat-app", ofProject(give)),
+		HttpRouter.add("DELETE", "/api/projects/:id/chat-app", ofProject(remove)),
+	)
 
 	/** Answers a project's chat app route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTag("Answered", (refused) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-					),
-				),
-				answeringFault("chat app: linking failed", "Kira couldn't link that."),
-			),
-		)
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }

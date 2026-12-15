@@ -296,7 +296,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu).calls
 				// where a member links their private conversation in the team's chat app to a bot
-				const chatAppRoutes = makeChatAppRoutes(board, checkfu)
+				const chatAppRoutes = yield* makeChatAppRoutes(board, checkfu)
 				// where a person signs in to an app with an account, at the app's own page, for a connection
 				// the servers an app's own address names are asked from here, and a redirect is not followed
 				const web = yield* Effect.service(HttpClient.HttpClient).pipe(
@@ -304,7 +304,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
 				const signInRoutes = makeConnectionSignInRoutes(board, checkfu, web)
-				const projectChatApp = makeProjectChatAppRoutes(board, checkfu)
+				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -712,13 +712,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(signedIn)) {
 							return yield* signedIn.value
 						}
-						const chatApp = chatAppRoutes(path, request.method)
+						const chatApp = yield* chatAppRoutes
 						if (Option.isSome(chatApp)) {
-							return yield* chatApp.value
+							return chatApp.value
 						}
-						const projectApp = projectChatApp(path, request.method)
+						const projectApp = yield* projectChatApp
 						if (Option.isSome(projectApp)) {
-							return yield* projectApp.value
+							return projectApp.value
 						}
 						const grouped = yield* groupRoutes
 						if (Option.isSome(grouped)) {

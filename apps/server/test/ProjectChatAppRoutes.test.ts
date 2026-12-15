@@ -6,7 +6,6 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -17,6 +16,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeChatAppAdoption } from "../src/ChatAppAdoption.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeProjectChatAppRoutes } from "../src/ProjectChatAppRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 
 // A member links their own private conversation in the team's chat app to a project: a channel of
 // their own, bound to the project's code agent and its repository, under their own vault. A session the
@@ -167,31 +167,28 @@ const setUp = () =>
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = makeProjectChatAppRoutes(board, checkfu)
+		const routes = builtOf(makeProjectChatAppRoutes(board, checkfu))
 		const adopt = makeChatAppAdoption(board, checkfu)
-		const call = (who: string, method: string, body?: unknown) =>
-			Option.match(routes(PATH, method), {
-				onNone: () => Effect.succeed({ status: 0, said: "" }),
-				onSome: (answer) =>
-					Effect.flatMap(
-						Effect.provideService(
-							answer,
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${PATH}`, {
-									method,
-									headers: { [ACTOR_HEADER]: who },
-									...(body === undefined ? {} : { body: JSON.stringify(body) }),
-								}),
-							),
-						),
-						(response) =>
+		const call = (who: string, method: string, body?: unknown, path = PATH) =>
+			Effect.flatMap(
+				answeredBy(
+					routes,
+					new Request(`http://kira${path}`, {
+						method,
+						headers: { [ACTOR_HEADER]: who },
+						...(body === undefined ? {} : { body: JSON.stringify(body) }),
+					}),
+				),
+				(found) =>
+					Option.match(found, {
+						onNone: () => Effect.succeed({ status: 0, said: "" }),
+						onSome: (response) =>
 							Effect.promise(async () => ({
 								status: response.status,
 								said: await HttpServerResponse.toWeb(response).text(),
 							})),
-					),
-			})
+					}),
+			)
 		const everything = () =>
 			JSON.stringify(
 				rows(
@@ -388,5 +385,19 @@ describe("a member's chat app linked to a project", () => {
 				assert.isFalse(sent.some((each) => each.line === "POST /v1/sessions/sess_k/archive"))
 				assert.isFalse(sent.some((each) => each.line === "POST /v1/sessions/sess_o/archive"))
 			}),
+	)
+
+	it.effect("a path that is no project of Kira's is not this file's: the next routes try it", () =>
+		Effect.gen(function* () {
+			const { call } = yield* setUp()
+			assert.strictEqual(
+				(yield* call(BEN, "GET", undefined, "/api/projects/has space/chat-app")).status,
+				0,
+			)
+			assert.strictEqual(
+				(yield* call(BEN, "PUT", undefined, "/api/projects/has space/chat-app")).status,
+				0,
+			)
+		}),
 	)
 })
