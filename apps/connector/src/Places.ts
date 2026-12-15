@@ -27,7 +27,7 @@ import { keptPath } from "./SignIn.ts"
  * When a session ends, a worktree it left as it found it (nothing changed,
  * nothing untracked, no commit) is removed with its branch. Anything else is
  * kept where it is: this program never removes work, never touches the
- * branch the person has checked out, and never pushes.
+ * branch the person has checked out, and never pushes by itself (see Landing.ts).
  */
 
 /**
@@ -515,6 +515,20 @@ export const makePlaces = (run: Git = git) => {
 							copy: (names: string | null) => copyIgnored(run, record.top, record.path, names),
 						},
 			),
+
+		/**
+		 * Where a session's branch is, to push it from: its worktree, or the repository itself once its
+		 * person removed the worktree. Nothing for a session with none, or whose empty one was removed.
+		 */
+		landing: (session: string) =>
+			Effect.gen(function* () {
+				const record = isNameable(session) ? yield* read(session) : undefined
+				if (record === undefined || record.state === "cleared") {
+					return undefined
+				}
+				const path = (yield* isThere(record.path)) ? record.path : record.top
+				return { path, branch: record.branch, base: record.base }
+			}),
 
 		/** The sessions whose worktrees may still be worked in. */
 		open: Effect.gen(function* () {

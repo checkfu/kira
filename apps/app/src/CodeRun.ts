@@ -323,7 +323,41 @@ export class LookAtPull extends Command.Service<LookAtPull>()("kira/LookAtPull",
 	)
 }
 
-/** Tell a session's agent to merge its pull request, at the commit its owner was shown. */
+/** What a machine's push came to: where the pull request is, and the changed files left uncommitted. */
+export const Pushed = Schema.Struct({ url: Schema.NullOr(Schema.String), left: Schema.Int })
+
+/** Have a session's machine push its branch and open its pull request. */
+export class PushWork extends Command.Service<PushWork>()("kira/PushWork", {
+	args: { id: Schema.String },
+	success: Pushed,
+	/** the server's words for why not */
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					http.execute(HttpClientRequest.post(`/api/code/sessions/${id}/push`)).pipe(
+						Effect.mapError(
+							() => "Couldn't reach the server. Look on GitHub before you press again.",
+						),
+						Effect.flatMap((response) =>
+							response.status < 300
+								? Effect.mapError(
+										HttpClientResponse.schemaBodyJson(Pushed)(response),
+										() => "The server's answer could not be read. Look on GitHub.",
+									)
+								: Effect.flatMap(problemOf(response), (said) =>
+										Effect.fail(said ?? `The server answered ${response.status}.`),
+									),
+						),
+					),
+		),
+	)
+}
+
+/** Merge a session's pull request, by its agent or its machine, at the commit its owner was shown. */
 export class MergePull extends Command.Service<MergePull>()("kira/MergePull", {
 	args: {
 		id: Schema.String,
@@ -739,6 +773,7 @@ export const CodeCommands = Layer.mergeAll(
 	SendPullComments.layer,
 	LookAtPull.layer,
 	MergePull.layer,
+	PushWork.layer,
 	SayOnMachine.layer,
 	EndCode.layer,
 	OpenTerminal.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),

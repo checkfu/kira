@@ -183,8 +183,7 @@ const ROWS = {
 		facts: { session: onMachine(WORKTREE), project: null, changed: 3, pulls: [] },
 		tag: "BranchOnly",
 		words:
-			/^Its work is on branch kira\/code_one on its machine\. Kira never pushes from a person's machine: to push it and open a pull request, run these there\.$/u,
-		// Kira never pushes from a person's machine, and its agent is typed to in its terminal
+			/^Its work is on branch kira\/code_one on its machine\. Its owner can open a pull request from here, or run these there\.$/u,
 		ask: "None",
 	},
 	"on a machine, its pull request open": {
@@ -229,6 +228,7 @@ describe("How a session's work lands", () => {
 		id: "code_one",
 		owner: true,
 		listening: true,
+		onMachine: false,
 		over: false,
 		reviewed: false,
 		archived: false,
@@ -251,6 +251,19 @@ describe("How a session's work lands", () => {
 		}
 	})
 
+	it("on a machine, asks an agent at rest there, and else has the machine itself push and merge", () => {
+		const branch = landingOf(ROWS["on a machine, a worktree with work"].facts)
+		const open: Landing = { _tag: "Open", pull: pull("open", ["test"]) }
+		const resting = { ...AT_REST, onMachine: true }
+		const over = { ...resting, listening: false, over: true }
+		assert.strictEqual(nextStep(branch, resting, null)._tag, "Pull")
+		assert.strictEqual(nextStep(branch, over, null)._tag, "Push")
+		assert.strictEqual(nextStep(open, resting, null)._tag, "Checks")
+		// nobody is left there to fix them: merging asks its owner twice
+		assert.strictEqual(nextStep(open, over, null)._tag, "Merge")
+		assert.strictEqual(nextStep(branch, { ...over, owner: false }, null)._tag, "None")
+	})
+
 	it("once merged and over, is looked over and then put away", () => {
 		const merged: Landing = { _tag: "Merged", pull: pull("merged") }
 		const over = { ...AT_REST, listening: false, over: true }
@@ -269,10 +282,13 @@ describe("How a session's work lands", () => {
 		} as const
 		assert.strictEqual(mergeQuestion(now), "Merge pull request #7 into main?")
 		assert.strictEqual(
-			mergeWords(now, "squash"),
+			mergeWords(now, "squash", "agent"),
 			"acme/web at commit dddddddddd. Its checks pass. Its agent merges it as one commit, if GitHub's rules for the branch allow it. Kira can't undo a merge.",
 		)
-		assert.match(mergeWords({ ...now, checks: "none" }, "rebase"), /It has no checks\./u)
+		assert.match(
+			mergeWords({ ...now, checks: "none" }, "rebase", "machine"),
+			/It has no checks\. Its machine merges it by rebasing its commits with the gh signed in there, if/u,
+		)
 	})
 
 	it("asks for the pull request in words its agent can act on, naming the issue it fixes", () => {

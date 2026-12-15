@@ -7,7 +7,16 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { makeRelay } from "./Relay.ts"
-import type { MachineLine, PageLine, PatchAnswer, Said, SayAnswer, StopAnswer } from "./Relay.ts"
+import type { MergeOutcome, MergeWords, PushOutcome } from "@kira/wire/Machine"
+import type {
+	LandAnswer,
+	MachineLine,
+	PageLine,
+	PatchAnswer,
+	Said,
+	SayAnswer,
+	StopAnswer,
+} from "./Relay.ts"
 
 /** The headers the server's gate sets on a page's line: which terminal, and whether it may type. */
 export const TERMINAL_HEADER = "x-kira-terminal"
@@ -53,6 +62,9 @@ export const STOP_WAIT = "12 seconds"
  * up to a minute for words its person has half typed there.
  */
 export const SAY_WAIT = "70 seconds"
+
+/** How long a machine is given to push or merge: longer than git and its hooks are given there. */
+export const LAND_WAIT = "150 seconds"
 
 /** What asking a machine to stop an agent came to. */
 export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
@@ -232,6 +244,24 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(said.mode === undefined ? STOP_WAIT : SAY_WAIT),
 						Effect.map(Option.getOrElse((): SayAsked => ({ _tag: "Unanswered" }))),
+					),
+				/** Pushes a session's branch and opens its pull request, as its owner pressed for. */
+				push: (session: string, fixes: string | null): Effect.Effect<LandAnswer<PushOutcome>> =>
+					Effect.callback<LandAnswer<PushOutcome>>((resume) => {
+						const giveUp = relay.askPush(session, fixes, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(LAND_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<PushOutcome> => ({ _tag: "Unanswered" }))),
+					),
+				/** Merges a session's pull request, as its owner pressed for. */
+				merge: (session: string, pull: MergeWords): Effect.Effect<LandAnswer<MergeOutcome>> =>
+					Effect.callback<LandAnswer<MergeOutcome>>((resume) => {
+						const giveUp = relay.askMerge(session, pull, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(LAND_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<MergeOutcome> => ({ _tag: "Unanswered" }))),
 					),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 					Effect.sync(() => {

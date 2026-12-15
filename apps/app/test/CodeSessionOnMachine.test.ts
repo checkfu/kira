@@ -14,6 +14,7 @@ import {
 	EndCode,
 	endingWords,
 	OpenTerminal,
+	PushWork,
 	ReadPatch,
 	SayOnMachine,
 	SendCode,
@@ -739,7 +740,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(lands)
 				.toHaveText(
-					/Its work is on branch kira\/code_one on its machine\. Kira never pushes from a person's machine.*git -C '\/Users\/bea\/\.config\/kira\/worktrees\/shop-code_one' push -u origin kira\/code_one.*gh pr create --fill --head kira\/code_one/su,
+					/Its work is on branch kira\/code_one on its machine\. Its owner can open a pull request from here, or run these there.*git -C '\/Users\/bea\/\.config\/kira\/worktrees\/shop-code_one' push -u origin kira\/code_one.*gh pr create --fill --head kira\/code_one/su,
 				)
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy the push command" })).toExist()
 			yield* page
@@ -1104,6 +1105,64 @@ describe("A session on a machine, on the session page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: /^Changes, 1 file/u }))
 			yield* page.expect(lands).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(over.layer), Effect.runPromise)
+	})
+
+	it("once its terminal is over, has its machine push its work and open the pull request, at one press", async () => {
+		const over = (owner: string) =>
+			onStudio(owner, (board) => {
+				const who = person(owner, 3)
+				board.code.placed("code_one", "t1", who, "p1")
+				board.code.housed(
+					"code_one",
+					{
+						_tag: "Worktree",
+						path: "/Users/bea/worktrees/shop-code_one",
+						branch: "kira/code_one",
+						base: "0123456789abcdef0123456789abcdef01234567",
+					},
+					who,
+				)
+				board.code.worked(
+					"code_one",
+					{
+						files: [{ path: "a.ts", kind: "changed", lines: { added: 1, removed: 0 } }],
+						more: 0,
+					},
+					who,
+				)
+				board.code.told("code_one", "ended", who, 5)
+			})
+		const open = HtmlLocator.role("button", { name: "Open a pull request" })
+		const answers: Array<Effect.Effect<{ url: string | null; left: number }, string>> = [
+			Effect.fail("gh isn't signed in on that machine, so nothing was done."),
+			Effect.succeed({ url: "https://github.com/acme/web/pull/7", left: 1 }),
+		]
+		const pushed: Array<string> = []
+		const machinePushes = PushWork.toLayer(
+			Effect.succeed(({ id }: { readonly id: string }) =>
+				Effect.suspend(() => {
+					pushed.push(id)
+					return answers.shift() ?? Effect.fail("asked too often")
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(open)
+			yield* page.expect(Locator.text("gh isn't signed in on that machine")).toExist()
+			yield* page.click(open)
+			yield* page
+				.expect(Locator.text("1 changed file was not committed, so only its machine has it."))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open it on GitHub" })).toExist()
+			yield* page.expect(open).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([over(BEA).layer, machinePushes]), Effect.runPromise)
+		assert.deepStrictEqual(pushed, ["code_one", "code_one"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Fix the login bug")).toExist()
+			yield* page.expect(open).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(over(ADA).layer), Effect.runPromise)
 	})
 
 	it("once its terminal is over, shows what it showed last where the terminal was, read only", async () => {

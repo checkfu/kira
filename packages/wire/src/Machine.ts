@@ -1,4 +1,5 @@
 import { FilePatch } from "@kira/board/MachineWords"
+import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
@@ -64,6 +65,16 @@ export const SaidPicture = Schema.Struct({
 })
 export type SaidPicture = typeof SaidPicture.Type
 
+/** Which pull request to merge, how, and the commit its owner was shown: at another it is refused. */
+export const MergeWords = Schema.Struct({
+	/** owner/name */
+	repo: Schema.String.check(Schema.isPattern(/^[\w.-]{1,100}\/[\w.-]{1,100}$/u)),
+	number: Schema.Int.check(Schema.isGreaterThan(0)),
+	method: MergeMethod,
+	head: Commit,
+})
+export type MergeWords = typeof MergeWords.Type
+
 /** Kira to a machine. */
 export const ToMachine = Schema.Union([
 	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
@@ -117,6 +128,22 @@ export const ToMachine = Schema.Union([
 			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),
 		),
 	}),
+	/**
+	 * A session's owner pressed to have its branch pushed and its pull request opened. This and
+	 * `merge` are sent only to a machine that has said it `lands`.
+	 */
+	Schema.TaggedStruct("push", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		/** the key of the issue it works on, for the description to name */
+		fixes: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z]+-\d+$/u))),
+	}),
+	/** A session's owner pressed to have its pull request merged. */
+	Schema.TaggedStruct("merge", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		pull: MergeWords,
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -158,6 +185,48 @@ export type SayOutcome = typeof SayOutcome.Type
  */
 export const CHECKS_PROGRAM = "checks_program"
 
+/** What a connector says it can do: push a session's branch, open its pull request, and merge it. */
+export const LANDS = "lands"
+
+/**
+ * Why a session's work did not land: it has no worktree here with work in it; that repository has no
+ * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;
+ * nothing is committed on the branch; `gh` is not on the machine, or not signed in; or git, or `gh`
+ * for the pull request (its branch was pushed) or the merge, said no.
+ */
+export const NotLanded = Schema.Literals([
+	"no_worktree",
+	"no_remote",
+	"default_unknown",
+	"default_branch",
+	"nothing_committed",
+	"no_gh",
+	"signed_out",
+	"push_failed",
+	"pull_failed",
+	"merge_failed",
+])
+export type NotLanded = typeof NotLanded.Type
+/** `said` is git's or gh's own words, from outside: shown as text, and kept nowhere. */
+const Refused = Schema.TaggedStruct("Refused", {
+	why: NotLanded,
+	said: Schema.String.check(Schema.isMaxLength(2000)),
+})
+
+/** What a `push` came to. `left`: how many files in its worktree are changed and not committed. */
+export const PushOutcome = Schema.Union([
+	Schema.TaggedStruct("Opened", {
+		url: Schema.String.check(Schema.isMaxLength(500)),
+		left: Schema.Int,
+	}),
+	Refused,
+])
+export type PushOutcome = typeof PushOutcome.Type
+
+/** What a `merge` came to. `Taken`: the code host took it; its own queue may still hold it. */
+export const MergeOutcome = Schema.Union([Schema.TaggedStruct("Taken", {}), Refused])
+export type MergeOutcome = typeof MergeOutcome.Type
+
 /** A machine to Kira. */
 export const FromMachine = Schema.Union([
 	/**
@@ -175,6 +244,10 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("stopped", { ask: Ask, outcome: StopOutcome }),
 	/** What a `say` came to. */
 	Schema.TaggedStruct("said", { ask: Ask, outcome: SayOutcome }),
+	/** What a `push` came to. */
+	Schema.TaggedStruct("pushed", { ask: Ask, outcome: PushOutcome }),
+	/** What a `merge` came to. */
+	Schema.TaggedStruct("merged", { ask: Ask, outcome: MergeOutcome }),
 ])
 export type FromMachine = typeof FromMachine.Type
 

@@ -52,6 +52,7 @@ import {
 	CodeAsks,
 	LookAtPull,
 	MergePull,
+	PushWork,
 	SendCode,
 	saidBy,
 	turnsOf,
@@ -195,6 +196,17 @@ const Action = Schema.Union([
 	 * Until its feed says more there is nothing to press again.
 	 */
 	Schema.TaggedStruct("Asking", { heard: Schema.Int }),
+	/** its owner had its machine push or merge, and that machine is at it */
+	Schema.TaggedStruct("Landing", { does: Schema.Literals(["push", "merge"]) }),
+	/**
+	 * The machine did it, and the code host has yet to tell Kira: said until the page shows it.
+	 * `url` is the pull request, where it is known.
+	 */
+	Schema.TaggedStruct("Landed", {
+		does: Schema.Literals(["push", "merge"]),
+		words: Schema.String,
+		url: Schema.NullOr(Schema.String),
+	}),
 	/**
 	 * Its person answered what its turn asks, and the answer is on its way. The card stays on the
 	 * page until it is back, whatever the feed says meanwhile: an answer is never cut off.
@@ -209,6 +221,24 @@ const Action = Schema.Union([
 type Action = typeof Action.Type
 
 const IDLE: Action = { _tag: "Idle" }
+
+/** What its machine is at, or has done and the page doesn't show yet; null for neither. */
+const landingBy = (action: Action): "push" | "merge" | null =>
+	action._tag === "Landing" || action._tag === "Landed" ? action.does : null
+
+/** Whether the session read here runs on a person's machine. */
+const isOnMachine = (
+	detail: AsyncResult.AsyncResult<{ readonly session: Pick<SessionRecord, "machine"> }, unknown>,
+): boolean => (Option.getOrUndefined(AsyncResult.value(detail))?.session.machine ?? null) !== null
+
+/** What is said once its machine has opened its pull request. */
+const openedOnMachine = (left: number): string =>
+	left === 0
+		? "Its branch was pushed and its pull request is open."
+		: `Its branch was pushed and its pull request is open. ${
+				left === 1 ? "1 changed file was" : `${left} changed files were`
+			} not committed, so only its machine has ${left === 1 ? "it" : "them"}.`
+const TAKEN_BY_HOST = "GitHub took the merge. This page says so once it is merged."
 
 /** The page is asking about merging, or getting ready to. */
 const isAboutMerge = (action: Action): boolean =>
@@ -655,6 +685,14 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ClickedMerge: { pull: Schema.String },
 	/** the pull request as the code host says it stands now, or why it can't be said */
 	LookedToMerge: { now: Schema.NullOr(PullNow), reason: Schema.String },
+	ClickedPush: {},
+	/** what its machine did, or why not */
+	LandedOnMachine: {
+		does: Schema.Literals(["push", "merge"]),
+		words: Schema.String,
+		url: Schema.NullOr(Schema.String),
+	},
+	NotLandedOnMachine: { reason: Schema.String },
 	CanceledMerge: {},
 	ConfirmedMerge: { pull: Schema.String },
 	ClickedArchive: {},
@@ -704,6 +742,7 @@ const mergeDialog = <M>(
 	action: Action,
 	pull: PullRequest,
 	method: MergeMethod,
+	by: "agent" | "machine",
 	on: { readonly canceled: M; readonly confirmed: M },
 ) => {
 	switch (action._tag) {
@@ -744,7 +783,7 @@ const mergeDialog = <M>(
 						}
 					: {
 							title: mergeQuestion(action.now),
-							description: mergeWords(action.now, method),
+							description: mergeWords(action.now, method, by),
 							confirmLabel: "Merge",
 						}),
 				onCancel: on.canceled,
@@ -992,7 +1031,8 @@ export const CodeSessionPage = Html.component({
 					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null }).pipe(sent)),
 				// an ask about landing that was not sent can be pressed again
 				CodeSent: ({ error }) =>
-					error !== null && $.model.action._tag === "Asking"
+					// a machine's session has no feed to say its agent heard: that it was sent says so
+					$.model.action._tag === "Asking" && (error !== null || isOnMachine($.queries.detail))
 						? $.evolve({ error, action: IDLE })
 						: $.evolve({ error }),
 				ClickedRetry: () =>
@@ -1020,6 +1060,23 @@ export const CodeSessionPage = Html.component({
 				ClickedEnd: () => $.evolve({ action: { _tag: "ConfirmingEnd" } }),
 				CanceledEnd: () =>
 					$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
+				ClickedPush: () =>
+					$.evolve({ error: null, action: { _tag: "Landing", does: "push" } }).run(
+						PushWork.make({ id: $.props.id }).pipe(
+							Command.match({
+								onSuccess: ({ url, left }) =>
+									CodeSessionMessage.LandedOnMachine({
+										does: "push",
+										words: openedOnMachine(left),
+										url,
+									}),
+								onFailure: (reason: string) => CodeSessionMessage.NotLandedOnMachine({ reason }),
+							}),
+						),
+					),
+				LandedOnMachine: ({ does, words, url }) =>
+					$.evolve({ action: { _tag: "Landed", does, words, url } }),
+				NotLandedOnMachine: ({ reason }) => $.evolve({ error: reason, action: IDLE }),
 				ClickedMerge: ({ pull }) =>
 					$.evolve({ error: null, action: { _tag: "LookingToMerge" } }).run(
 						LookAtPull.make({ id: $.props.id, pull }).pipe(
@@ -1050,20 +1107,35 @@ export const CodeSessionPage = Html.component({
 						return $.model
 					}
 					const doubt = doubtOf(action.now)
-					return doubt !== null && !action.again
-						? $.evolve({ action: { ...action, again: true } })
+					if (doubt !== null && !action.again) {
+						return $.evolve({ action: { ...action, again: true } })
+					}
+					const merging = MergePull.make({
+						id: $.props.id,
+						pull,
+						head: action.now.head,
+						anyway: doubt,
+					})
+					return isOnMachine($.queries.detail)
+						? $.evolve({ error: null, action: { _tag: "Landing", does: "merge" } }).run(
+								merging.pipe(
+									Command.match({
+										onSuccess: () =>
+											CodeSessionMessage.LandedOnMachine({
+												does: "merge",
+												words: TAKEN_BY_HOST,
+												url: null,
+											}),
+										onFailure: (reason: string) =>
+											CodeSessionMessage.NotLandedOnMachine({ reason }),
+									}),
+								),
+							)
 						: $.evolve({
 								error: null,
 								latest: (sends) => String(Number(sends || "0") + 1),
 								action: { _tag: "Asking", heard: $.model.events.length },
-							}).run(
-								MergePull.make({
-									id: $.props.id,
-									pull,
-									head: action.now.head,
-									anyway: doubt,
-								}).pipe(sent),
-							)
+							}).run(merging.pipe(sent))
 				},
 				ClickedArchive: () =>
 					$.evolve({ error: null }).run(
@@ -1317,23 +1389,27 @@ export const CodeSessionPage = Html.component({
 								: { project: project.id, bots: project.review_bots ?? null },
 					},
 				})
+			/** what its machine is at for its owner, or did and this page doesn't show yet */
+			const onItsMachine = landingBy(model.action)
 			const step = nextStep(
 				landing,
 				{
 					id: h.props.id,
 					owner: mineToAnswer,
-					// an agent on the host that is there, at rest: one at work is left to it
+					// an agent that is there, at rest: one at work is left to it
 					listening:
 						card !== undefined &&
-						!onMachine &&
 						!ended &&
 						!card.archived &&
 						run === "running" &&
 						!working &&
 						// one that waits on a yes takes that first: the card is the thing to do
 						!asking &&
+						// on a machine, an agent that says it rests
+						(!onMachine || (steers && standingIn(card.life) === "idle")) &&
 						// one it was just asked, and has not answered: nothing to press twice
 						!(model.action._tag === "Asking" && model.action.heard === model.events.length),
+					onMachine,
 					over: ended,
 					reviewed: card?.reviewed === true,
 					archived: card?.archived === true,
@@ -1367,14 +1443,31 @@ export const CodeSessionPage = Html.component({
 								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
 									.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
 									.children("Open a pull request"),
+							// its machine runs git and gh itself: said while it does, then gone
+							step._tag === "Push" &&
+								!(model.action._tag === "Landed" && onItsMachine === "push") &&
+								Button(h, {
+									size: "sm",
+									emphasis: "solid",
+									style: styles.end,
+								})
+									.disabled(onItsMachine !== null)
+									.on("click", CodeSessionMessage.ClickedPush())
+									.children(onItsMachine === null ? "Open a pull request" : "Opening it…"),
 							step._tag === "Checks" &&
 								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
 									.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
 									.children("Fix the checks"),
 							step._tag === "Merge" &&
-								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+								!(model.action._tag === "Landed" && onItsMachine === "merge") &&
+								Button(h, {
+									size: "sm",
+									emphasis: "solid",
+									style: styles.end,
+								})
+									.disabled(model.action._tag === "Landing")
 									.on("click", CodeSessionMessage.ClickedMerge({ pull: step.pull.id }))
-									.children("Merge"),
+									.children(model.action._tag === "Landing" ? "Merging…" : "Merge"),
 							step._tag === "LookedOver" &&
 								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
 									.on("click", CodeSessionMessage.ClickedReviewed({ to: true }))
@@ -1522,10 +1615,17 @@ export const CodeSessionPage = Html.component({
 						onConfirm: CodeSessionMessage.ConfirmedEnd(),
 					}),
 					landing._tag === "Open" &&
-						mergeDialog(h, model.action, landing.pull, project?.merge_method ?? STANDARD_MERGE, {
-							canceled: CodeSessionMessage.CanceledMerge(),
-							confirmed: CodeSessionMessage.ConfirmedMerge({ pull: landing.pull.id }),
-						}),
+						mergeDialog(
+							h,
+							model.action,
+							landing.pull,
+							project?.merge_method ?? STANDARD_MERGE,
+							onMachine ? "machine" : "agent",
+							{
+								canceled: CodeSessionMessage.CanceledMerge(),
+								confirmed: CodeSessionMessage.ConfirmedMerge({ pull: landing.pull.id }),
+							},
+						),
 					h.div.attrs(sx(styles.viewport)).children(
 						onMachine
 							? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
@@ -1746,6 +1846,22 @@ export const CodeSessionPage = Html.component({
 						),
 					h.div.attrs(sx(styles.dock)).children(
 						model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+						// until the code host's own word of it is on the page
+						model.action._tag === "Landed" &&
+							landing._tag === (model.action.does === "push" ? "BranchOnly" : "Open") &&
+							h.p.attrs({ role: "status", ...sx(styles.note) }).children(
+								model.action.words,
+								model.action.url !== null && " ",
+								model.action.url !== null &&
+									h.a
+										.attrs({
+											href: model.action.url,
+											target: "_blank",
+											rel: "noopener noreferrer",
+											"data-outside": "",
+										})
+										.children("Open it on GitHub"),
+							),
 						// how its work lands: said once it rests or is over, never over an agent at work
 						// once, too: the open Changes panel says it over the files. And on a machine only
 						// there: its two commands would take the terminal's room, most of a phone's screen.
