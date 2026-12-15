@@ -105,11 +105,8 @@ const groupWords = (shows: GroupShown, who: string) => {
 				none: "Nothing the import brought in still stands.",
 			}
 		case "Run":
-			// an agent step's own changes are not told apart yet: the door can't see the calling session
-			return {
-				lists: "What the run's action steps changed",
-				none: "Nothing the run's action steps changed still stands.",
-			}
+			// a bot step's changes are known to be the run's once it is over (RunReceipts.ts)
+			return { lists: "What the run changed", none: "Nothing the run changed still stands." }
 		case "Changes":
 			return {
 				lists: `What ${who} changed since then`,
