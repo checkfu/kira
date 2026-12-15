@@ -4,9 +4,9 @@ import type { Paged, TrackerChannel } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
 import { SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
+import { MOST_STEP, uploadedFiles, uploadError } from "./WorkspaceExport.ts"
 import type { HeldUpload } from "./WorkspaceExport.ts"
-import { readZip } from "./Zip.ts"
-import type { ZipEntry } from "./Zip.ts"
+import type { ZipFile } from "./Zip.ts"
 
 // A chat workspace's export, read: its people, its conversations (public channels, private
 // ones, direct and group messages), and each conversation's messages, a day to a file. Joins,
@@ -150,13 +150,6 @@ export interface ChatMessage {
 	}>
 }
 
-/** What an export holds. */
-export interface ChatExport {
-	readonly people: ReadonlyArray<ChatPerson>
-	readonly conversations: ReadonlyArray<ChatConversation>
-	readonly messages: ReadonlyArray<ChatMessage>
-}
-
 /** A message's time there as milliseconds. */
 const timeOf = (ts: string) => Math.round(Number(ts) * 1000)
 
@@ -195,106 +188,117 @@ export const markdownOf = (
 		.replaceAll("&gt;", ">")
 		.replaceAll("&amp;", "&")
 
-/** The export's files, from the folder its users list is in. */
-export const chatExportOf = (entries: ReadonlyArray<ZipEntry>): ChatExport | undefined => {
-	const users = entries.find((entry) => /(?:^|\/)users\.json$/u.test(entry.path))
-	if (users === undefined) {
-		return undefined
-	}
-	const root = users.path.slice(0, users.path.length - "users.json".length)
-	const at = (name: string) => entries.find((entry) => entry.path === `${root}${name}`)
-	const list = (name: string) => {
-		const found = at(name)
-		return found === undefined
-			? []
-			: Option.getOrElse(
-					readConversations(text.decode(found.bytes)),
-					(): ReadonlyArray<typeof Conversation.Type> => [],
-				)
-	}
-	const people: ReadonlyArray<ChatPerson> = Option.getOrElse(
-		readUsers(text.decode(users.bytes)),
-		(): ReadonlyArray<typeof User.Type> => [],
-	).map((user) => ({
-		id: user.id,
-		name:
-			user.profile?.real_name?.trim() ||
-			user.real_name?.trim() ||
-			user.profile?.display_name?.trim() ||
-			user.name?.trim() ||
-			user.id,
-		email: user.profile?.email?.trim() || null,
-	}))
-	const names = new Map(people.map((person) => [person.id, person.name]))
-	const nameOf = (id: string) => names.get(id) ?? "someone"
-	// a conversation's folder: a channel's is its name, direct messages' their id
-	const conversations: Array<ChatConversation & { readonly folder: string }> = []
-	const add = (found: typeof Conversation.Type, kind: "public" | "private" | "direct") => {
-		const members = (found.members ?? []).map(nameOf)
-		const named = found.name?.trim()
-		conversations.push({
-			id: found.id,
-			name: (kind === "direct" || named === undefined || named === ""
-				? members.join(", ") || found.id
-				: named
-			)
-				.slice(0, 80)
-				.trim(),
-			description: found.purpose?.value ?? "",
-			createdAt: Math.round((found.created ?? 0) * 1000),
-			creatorId: found.creator ?? null,
-			private: kind !== "public",
-			members,
-			folder: kind === "direct" || named === undefined ? found.id : named,
-		})
-	}
-	const kinds = [
-		["channels.json", "public"],
-		["groups.json", "private"],
-		["mpims.json", "direct"],
-		["dms.json", "direct"],
-	] as const
-	for (const [file, kind] of kinds) {
-		for (const found of list(file)) {
-			add(found, kind)
+/** A file that comes in: the lists at the export's top, and each conversation's days. */
+const comesIn = (path: string) => path.endsWith(".json")
+
+/** Who and what an export is about, and where each conversation's messages are. */
+interface Roster<E> {
+	readonly people: ReadonlyArray<ChatPerson>
+	readonly conversations: ReadonlyArray<ChatConversation>
+	/** the days of every conversation, one conversation after another, each in order */
+	readonly days: ReadonlyArray<{ readonly conversation: string; readonly file: ZipFile<E> }>
+}
+
+/** The export's lists read, from the folder its people's list is in; none without that list. */
+const rosterOf = <E>(files: ReadonlyArray<ZipFile<E>>) =>
+	Effect.gen(function* () {
+		const users = files.find((file) => /(?:^|\/)users\.json$/u.test(file.path))
+		if (users === undefined) {
+			return undefined
 		}
-	}
-	const channelNames = new Map(conversations.map((each) => [each.id, each.name]))
-	const messages: Array<ChatMessage> = []
-	for (const conversation of conversations) {
-		const days = entries
-			.filter(
-				(entry) =>
-					entry.path.startsWith(`${root}${conversation.folder}/`) && entry.path.endsWith(".json"),
-			)
-			.toSorted((a, b) => a.path.localeCompare(b.path))
-		const said: Array<ChatMessage> = []
-		for (const day of days) {
-			const said_ = Option.getOrElse(
-				readDay(text.decode(day.bytes)),
-				(): ReadonlyArray<unknown> => [],
-			)
-			for (const each of said_) {
-				const message = Option.getOrUndefined(readMessage(each))
-				if (message === undefined || LEFT_BEHIND.has(message.subtype ?? "")) {
-					continue
-				}
-				const files = (message.files ?? []).map((file) => `[${file.name ?? "a file"}]`)
-				const body = [markdownOf(message.text ?? "", names, channelNames), ...files]
-					.filter((part) => part.trim() !== "")
-					.join("\n\n")
-				const thread = message.thread_ts
-				const authorName =
-					message.user === undefined
-						? (message.username ?? message.user_profile?.real_name)
-						: undefined
-				said.push({
-					id: messageIdOf(conversation.id, message.ts),
-					channelId: conversation.id,
+		const root = users.path.slice(0, users.path.length - "users.json".length)
+		const people: ReadonlyArray<ChatPerson> = Option.getOrElse(
+			readUsers(text.decode(yield* users.bytes)),
+			(): ReadonlyArray<typeof User.Type> => [],
+		).map((user) => ({
+			id: user.id,
+			name:
+				user.profile?.real_name?.trim() ||
+				user.real_name?.trim() ||
+				user.profile?.display_name?.trim() ||
+				user.name?.trim() ||
+				user.id,
+			email: user.profile?.email?.trim() || null,
+		}))
+		const names = new Map(people.map((person) => [person.id, person.name]))
+		const nameOf = (id: string) => names.get(id) ?? "someone"
+		const folders = Map.groupBy(files, (file) => file.path.slice(0, file.path.lastIndexOf("/") + 1))
+		const conversations: Array<ChatConversation> = []
+		const days: Array<Roster<E>["days"][number]> = []
+		const add = (found: typeof Conversation.Type, kind: "public" | "private" | "direct") => {
+			const members = (found.members ?? []).map(nameOf)
+			const named = found.name?.trim()
+			conversations.push({
+				id: found.id,
+				name: (kind === "direct" || named === undefined || named === ""
+					? members.join(", ") || found.id
+					: named
+				)
+					.slice(0, 80)
+					.trim(),
+				description: found.purpose?.value ?? "",
+				createdAt: Math.round((found.created ?? 0) * 1000),
+				creatorId: found.creator ?? null,
+				private: kind !== "public",
+				members,
+			})
+			// a conversation's folder: a channel's is its name, direct messages' their id
+			const folder = kind === "direct" || named === undefined ? found.id : named
+			const held = folders.get(`${root}${folder}/`) ?? []
+			for (const file of held.toSorted((one, other) => one.path.localeCompare(other.path))) {
+				days.push({ conversation: found.id, file })
+			}
+		}
+		const kinds = [
+			["channels.json", "public"],
+			["groups.json", "private"],
+			["mpims.json", "direct"],
+			["dms.json", "direct"],
+		] as const
+		for (const [name, kind] of kinds) {
+			const list = files.find((file) => file.path === `${root}${name}`)
+			const found =
+				list === undefined ? Option.none() : readConversations(text.decode(yield* list.bytes))
+			for (const each of Option.getOrElse(
+				found,
+				(): ReadonlyArray<typeof Conversation.Type> => [],
+			)) {
+				add(each, kind)
+			}
+		}
+		return { people, conversations, days } satisfies Roster<E>
+	})
+
+/** The messages of one day of a conversation, in the order they were said: a thread's first before its replies. */
+const messagesOf = (
+	day: string,
+	conversation: string,
+	people: ReadonlyMap<string, string>,
+	channels: ReadonlyMap<string, string>,
+): ReadonlyArray<ChatMessage> =>
+	Option.getOrElse(readDay(day), (): ReadonlyArray<unknown> => [])
+		.flatMap((each): ReadonlyArray<ChatMessage> => {
+			const message = Option.getOrUndefined(readMessage(each))
+			if (message === undefined || LEFT_BEHIND.has(message.subtype ?? "")) {
+				return []
+			}
+			const files = (message.files ?? []).map((file) => `[${file.name ?? "a file"}]`)
+			const body = [markdownOf(message.text ?? "", people, channels), ...files]
+				.filter((part) => part.trim() !== "")
+				.join("\n\n")
+			const thread = message.thread_ts
+			const authorName =
+				message.user === undefined
+					? (message.username ?? message.user_profile?.real_name)
+					: undefined
+			return [
+				{
+					id: messageIdOf(conversation, message.ts),
+					channelId: conversation,
 					parentId:
 						thread === undefined || thread === message.ts
 							? null
-							: messageIdOf(conversation.id, thread),
+							: messageIdOf(conversation, thread),
 					body,
 					authorId: message.user ?? null,
 					...(authorName === undefined ? {} : { authorName }),
@@ -303,21 +307,15 @@ export const chatExportOf = (entries: ReadonlyArray<ZipEntry>): ChatExport | und
 						const emoji = emojiOf(reaction.name)
 						return emoji === undefined ? [] : [{ emoji, personIds: reaction.users ?? [] }]
 					}),
-				})
-			}
-		}
-		// a thread's first message before its replies: in the order they were said
-		messages.push(...said.toSorted((a, b) => a.createdAt - b.createdAt))
-	}
-	return {
-		people,
-		conversations: conversations.map(({ folder: _, ...conversation }) => conversation),
-		messages: messages.slice(0, MOST_MESSAGES),
-	}
-}
+				},
+			]
+		})
+		.toSorted((a, b) => a.createdAt - b.createdAt)
 
 /** How many records one step brings in. */
 const PAGE = 200
+/** The most days one step reads to fill its page: most conversations say little in one. */
+const MOST_DAYS = 100
 /** An upload's id, as the files routes name it. */
 const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/u
 
@@ -326,9 +324,6 @@ export interface ChatUpload extends HeldUpload {
 	readonly isMember: (email: string) => boolean
 }
 
-/** The last export read, kept while its import runs, so a step doesn't unpack it again. */
-let lastRead: { readonly blob: string; readonly read: ChatExport } | undefined
-
 /** A page of `all` from `after`, and where the next starts. */
 const pageOf = <A>(all: ReadonlyArray<A>, after: string | null): SourcePage => {
 	const from = Number(after ?? "0")
@@ -336,8 +331,49 @@ const pageOf = <A>(all: ReadonlyArray<A>, after: string | null): SourcePage => {
 	return { items: all.slice(from, next), next: next < all.length ? String(next) : null }
 }
 
-/** An upload the import no longer holds. */
-const gone = () => new SourceError({ why: "The upload is gone. Upload it again.", refused: true })
+/** Where the messages are up to: the day, how many of its messages came in, and how many in all. */
+interface Place {
+	readonly day: number
+	readonly said: number
+	readonly all: number
+}
+
+/** A place as a step keeps it. One from before days were counted starts again, adding nothing twice. */
+const placeOf = (after: string | null): Place => {
+	const [, day, said, all] = /^(\d+):(\d+):(\d+)$/u.exec(after ?? "") ?? []
+	return { day: Number(day ?? 0), said: Number(said ?? 0), all: Number(all ?? 0) }
+}
+
+/** The messages from a place on: a page of them, or fewer when the days read for it were many or large. */
+const messagesFrom = <E>(roster: Roster<E>, after: string | null) =>
+	Effect.gen(function* () {
+		const people = new Map(roster.people.map((person) => [person.id, person.name]))
+		const channels = new Map(roster.conversations.map((each) => [each.id, each.name]))
+		const items: Array<ChatMessage> = []
+		const from = placeOf(after)
+		let { day, said } = from
+		let read = 0
+		while (items.length < PAGE && day < roster.days.length && day - from.day < MOST_DAYS) {
+			const at = roster.days[day]
+			if (at === undefined || (read > 0 && read + at.file.size > MOST_STEP)) {
+				break
+			}
+			read += at.file.size
+			const all = messagesOf(text.decode(yield* at.file.bytes), at.conversation, people, channels)
+			const some = all.slice(said, said + PAGE - items.length)
+			items.push(...some)
+			said += some.length
+			if (said >= all.length) {
+				day += 1
+				said = 0
+			}
+		}
+		const all = from.all + items.length
+		return {
+			items: items.slice(0, Math.max(0, MOST_MESSAGES - from.all)),
+			next: day < roster.days.length && all < MOST_MESSAGES ? `${day}:${said}:${all}` : null,
+		} satisfies SourcePage
+	}).pipe(Effect.mapError(uploadError))
 
 /** A source over a chat export the person uploaded; none unless the key is an upload's id. */
 export const chatSource =
@@ -347,33 +383,15 @@ export const chatSource =
 			return undefined
 		}
 		const read = Effect.gen(function* () {
-			const blob = held.blobOf(key)
-			if (blob === undefined) {
-				return yield* gone()
-			}
-			if (lastRead?.blob === blob) {
-				return lastRead.read
-			}
-			const bytes = yield* Effect.mapError(
-				held.read(blob),
-				() => new SourceError({ why: "The upload couldn't be read." }),
-			)
-			if (bytes === null) {
-				return yield* gone()
-			}
-			const entries = yield* Effect.mapError(
-				readZip(bytes),
-				(error) => new SourceError({ why: error.why, refused: true }),
-			)
-			const found = chatExportOf(entries)
-			if (found === undefined) {
-				return yield* new SourceError({
+			const files = yield* uploadedFiles(held, key, comesIn)
+			const found = yield* Effect.mapError(rosterOf(files), uploadError)
+			return (
+				found ??
+				(yield* new SourceError({
 					why: "That zip isn't a chat export: it has no list of its people.",
-					refused: true,
-				})
-			}
-			lastRead = { blob, read: found }
-			return found
+					unusable: true,
+				}))
+			)
 		})
 		return {
 			// an email is offered only when it is a member's already: it is used to match, never kept
@@ -408,7 +426,7 @@ export const chatSource =
 							),
 						)
 					: kind === "messages"
-						? Effect.map(read, (found) => pageOf(found.messages, after))
+						? Effect.flatMap(read, (found) => messagesFrom(found, after))
 						: Effect.succeed({ items: [], next: null }),
 		}
 	}
