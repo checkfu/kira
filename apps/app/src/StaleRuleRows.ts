@@ -32,7 +32,8 @@ import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	top: { marginBlockStart: space.xl },
-	rule: { display: "flex", flexDirection: "column", gap: space.sm, padding: space.md },
+	// a settings row, laid out down: its padding and the line above it are the row's
+	rule: { flexDirection: "column", alignItems: "stretch", gap: space.sm },
 	line: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 	name: { flexGrow: 1 },
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
@@ -199,7 +200,7 @@ export const StaleRuleRows = Html.component({
 			const name = NAMES[rule]
 			return h.div
 				.key(rule)
-				.attrs({ role: "group", "aria-label": name, ...sx(styles.rule) })
+				.attrs({ role: "group", "aria-label": name, ...sx(part.row, styles.rule) })
 				.children(
 					h.div.attrs(sx(styles.line)).children(
 						h.span.attrs(sx(part.label, styles.name)).children(name),
