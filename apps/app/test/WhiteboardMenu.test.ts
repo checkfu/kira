@@ -74,6 +74,7 @@ const on = (more: Partial<OnMenu> = {}): OnMenu => ({
 	locked: false,
 	look: false,
 	grid: false,
+	marquee: "enclosed",
 	...more,
 })
 
@@ -95,6 +96,7 @@ describe("the board's menu", () => {
 			"Unlock all",
 			"Show hidden",
 			"Show grid",
+			"Select on",
 		])
 		assert.deepStrictEqual(labels({ selection: ["a"] }), [
 			"Cut",
@@ -216,7 +218,8 @@ const rested: CanvasViewportModel = {
 describe("the canvas under the menu", () => {
 	it("picks the shape a finger is held on, and stops the move its press began", () => {
 		const press = CanvasViewportMessage.PressedPointer({
-			x: 10,
+			// on its edge: an empty box is not held by its middle
+			x: 1,
 			y: 10,
 			button: 0,
 			clicks: 1,

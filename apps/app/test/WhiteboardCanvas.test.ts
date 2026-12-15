@@ -170,6 +170,7 @@ const ends = (arrow: Shape | undefined) => [
 	arrow?.to?.shape,
 ]
 
+// with a color, so it is held by its middle (WhiteboardSelect has the empty ones)
 const box: Shape = {
 	id: "a",
 	kind: "rect",
@@ -179,6 +180,7 @@ const box: Shape = {
 	y: 100,
 	w: 120,
 	h: 80,
+	fills: [{ id: "a-fill", color: "#A5D8FF" }],
 }
 
 describe("a whiteboard's canvas, drawn on", () => {
