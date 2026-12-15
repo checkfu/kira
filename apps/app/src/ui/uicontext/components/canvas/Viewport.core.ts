@@ -268,7 +268,7 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	 * together by `angle - from` (from 0), about the middle of `bounds`, their box when it began
 	 */
 	Schema.TaggedStruct("Rotating", { ids: Schema.Array(Schema.String), origin: P, startAngle: Schema.Number, from: Schema.Number, angle: Schema.Number, bounds: B }),
-	Schema.TaggedStruct("Marquee", { start: P, current: P, base: Schema.Array(Schema.String), scope: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("Marquee", { start: P, current: P, base: Schema.Array(Schema.String), scope: Schema.NullOr(Schema.String), /** the locked shape it was pressed on: let go there, it offers to unlock it */ locked: Schema.optional(Schema.String) }),
 	/** a shape on the draw: `centred` while Alt makes the pressed point its middle, not its corner */
 	Schema.TaggedStruct("Creating", { kind: Schema.String, start: P, current: P, centred: Schema.Boolean, from: Schema.NullOr(Hold), to: Schema.NullOr(Hold) }),
 	/**
@@ -338,6 +338,8 @@ export const CanvasViewportModel = /* @__PURE__ */ Schema.Struct({
 	trail: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])),
 	nonce: Schema.String,
 	counter: Schema.Number,
+	/** a locked shape of a whiteboard just pressed: it offers to unlock it, until the next press or key */
+	unlocking: Schema.optional(Schema.NullOr(Schema.String)),
 	/**
 	 * a resize or spacing drag just dropped: the layers as it left them, drawn until the app's shapes
 	 * change (a server may answer a moment after the drop; without this they'd flash back), and let go
@@ -376,6 +378,8 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedZoomOut: {},
 	ClickedZoomIn: {},
 	PickedZoom: { value: Schema.String },
+	/** Unlock, offered at a locked shape that was pressed */
+	ClickedUnlock: { id: Schema.String },
 	ClickedPin: { id: Schema.String },
 	/**
 	 * an image dropped at (x, y) on the viewport, or pasted (`at` false: in the middle of the view), read
@@ -794,7 +798,9 @@ export type Result = { readonly model: CanvasViewportModel; readonly events: Rea
 const settleCamera = (model: CanvasViewportModel, camera: Camera): Result => ({ model: { ...model, camera, pendingReveal: null }, events: [CanvasViewportEvents.RequestedMoveCamera({ camera })] })
 
 export const reduce = (props: CanvasViewportProps, model: CanvasViewportModel, message: CanvasViewportMessage): Result => {
-	const result = step(props, model, message)
+	// what was offered at the last press goes with the next
+	const offered = model.unlocking !== undefined && model.unlocking !== null && (message._tag === "PressedPointer" || message._tag === "PressedKey")
+	const result = step(props, offered ? { ...model, unlocking: null } : model, message)
 	// words opened or closed: no letters typed ahead of their field yet
 	return result.model.editing === model.editing || result.model.lead === undefined ? result : { ...result, model: { ...result.model, lead: undefined } }
 }
@@ -1235,7 +1241,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				const leaf = target === null ? null : index.byId.get(target)
 				const scope = leaf !== null && leaf !== undefined && isBoard(leaf) && !isLocked(index, leaf) ? leaf.id : m.scope
 				const base = message.shift ? props.selection : []
-				return out({ ...pre, gesture: { _tag: "Marquee", start: p, current: p, base, scope } }, !message.shift && props.selection.length > 0 ? [select([])] : [])
+				// the whole of what is locked: a group before what is in it
+				const locked = leaf === null || leaf === undefined || props.sketch === undefined || !edit ? undefined : [leaf, ...ancestorsOf(index, leaf.id)].findLast((s) => s.locked === true)
+				return out({ ...pre, gesture: { _tag: "Marquee", start: p, current: p, base, scope, ...(locked !== undefined && { locked: locked.id }) } }, !message.shift && props.selection.length > 0 ? [select([])] : [])
 			}
 			// leaving the entered container when clicking outside it
 			const scope = m.scope !== null && !isInside(index, pick, m.scope) ? null : pre.scope
@@ -1502,7 +1510,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return g.angle === g.from ? { model: done, events: [] } : { model: { ...done, dropped: hold(props, index, g) }, events: [change(rotateChanges(props.shapes, g))] }
 				case "Marquee": {
 					const area = boxFromPoints(g.start, g.current)
-					if (area.w * m.camera.zoom < DRAG_PX && area.h * m.camera.zoom < DRAG_PX) return { model: { ...done, scope: g.scope === m.scope ? m.scope : m.scope }, events: [] }
+					if (area.w * m.camera.zoom < DRAG_PX && area.h * m.camera.zoom < DRAG_PX) return { model: g.locked === undefined ? done : { ...done, unlocking: g.locked }, events: [] }
 					const hits = shapesIn(index, area, g.scope, props.marquee).map((s) => s.id)
 					return { model: done, events: [select([...g.base, ...hits.filter((id) => !g.base.includes(id))])] }
 				}
@@ -1811,6 +1819,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const zoom = Number(message.value)
 			return Number.isFinite(zoom) && zoom > 0 ? moved(zoomCenter(zoom)) : none
 		}
+		case "ClickedUnlock":
+			return index.byId.get(message.id)?.locked !== true || !edit ? none : { model: { ...m, unlocking: null }, events: [change([patch([{ id: message.id, patch: { locked: false } }])]), select([message.id])] }
 		case "ClickedPin":
 			return { model: m, events: [CanvasViewportEvents.RequestedOpenPin({ id: message.id })] }
 		case "DroppedImage": {
