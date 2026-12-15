@@ -1,6 +1,27 @@
+import { FIRST_PAGE } from "@kira/board/Designs"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { actionOf, DESIGN_KEYS, heardOnRow, TEXT_KEYS, textStyled } from "../src/design/Keys.ts"
+import { DesignPage } from "../src/design/DesignPage.ts"
+import {
+	actionOf,
+	boldToggled,
+	DESIGN_KEYS,
+	heardOnRow,
+	TEXT_KEYS,
+	textStyled,
+} from "../src/design/Keys.ts"
 import type { Pressed } from "../src/design/Keys.ts"
+import { Track } from "../src/design/Stage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { AppShell } from "../src/ui/uicontext/components/AppShell.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
 
 // Every key a design binds: each once, each written as the keys sheet reads them.
 
@@ -126,5 +147,137 @@ describe("a design's keys", () => {
 		assert.strictEqual(actionOf(press("o", "KeyO")), "addEllipse")
 		assert.isUndefined(actionOf(press("r", "KeyR", { mod: true })))
 		assert.isUndefined(actionOf(press("T", "KeyT", { shift: true })))
+	})
+})
+
+/** A design's page in the app's frame, whose sidebar has ⌘B too. */
+const Framed = Html.component({
+	name: "Framed",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: [
+								AppShell(h, {
+									key: "shell",
+									props: { label: "Designs", title: "App" },
+									onEmit: {},
+									slots: {
+										sidebar: h.nav.attrs({ "aria-label": "The list" }).children("list"),
+										main: DesignPage(h, { key: "page", props: { id: "f" } }),
+									},
+								}),
+							],
+						}),
+				}),
+		}),
+})
+
+/** A design of one frame with two texts in it, one of them bold already. */
+const twoTexts = () =>
+	world((board) => {
+		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o1",
+					_tag: "AddLayer",
+					layer: "card",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "i",
+					name: "Card",
+				},
+				{
+					id: "o2",
+					_tag: "AddLayer",
+					layer: "plain",
+					kind: "text",
+					home: { parent: "card" },
+					place: "i",
+					content: "Plain words",
+				},
+				{
+					id: "o3",
+					_tag: "AddLayer",
+					layer: "heavy",
+					kind: "text",
+					home: { parent: "card" },
+					place: "p",
+					content: "Heavy words",
+					styles: { "font-weight": "700" },
+				},
+			],
+			person(BEA, 4),
+		)
+	})
+
+describe("⌘B on a design", () => {
+	it("goes between regular and bold, from what is kept or else what is drawn", () => {
+		for (const [stored, computed, set] of [
+			[undefined, "400", "700"],
+			[undefined, undefined, "700"],
+			["500", "500", "700"],
+			["700", "700", "400"],
+			["600", "600", "400"],
+			["bold", "700", "400"],
+			// bold by its text style or its frame: regular needs its own word
+			[undefined, "700", "400"],
+			["400", "400", "700"],
+		] as const) {
+			assert.strictEqual(boldToggled(stored, computed), set, `${stored} ${computed}`)
+		}
+	})
+
+	it("is listed, and is not the canvas's too, or one press would turn it over twice", () => {
+		assert.isTrue(DESIGN_KEYS.some((each) => each.keys === "mod+b"))
+		assert.isUndefined(actionOf(press("b", "KeyB", { mod: true })))
+	})
+
+	it("bolds the text picked and leaves the sidebar; with no text picked it is the sidebar's", async () => {
+		const { board, layer } = twoTexts()
+		const weight = (id: string) =>
+			board.designs.edit("f", 0, [], person(BEA, 9)).layers.find((each) => each.id === id)?.styles[
+				"font-weight"
+			]
+		const inLayers = (name: string) =>
+			Locator.inside(
+				HtmlLocator.role("region", { name: "Layers" }),
+				HtmlLocator.role("button", { name }),
+			)
+		const hide = HtmlLocator.role("button", { name: "Hide designs" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Framed, {})
+			const bold = page
+				.press("b", { code: "KeyB", meta: true })
+				.pipe(Effect.andThen(TestHost.settle))
+			yield* page.click(inLayers("Plain words"))
+			yield* bold
+			assert.strictEqual(weight("plain"), "700")
+			yield* page.expect(hide).toExist()
+			yield* bold
+			assert.strictEqual(weight("plain"), "400")
+			yield* page.expect(hide).toExist()
+			// two picked, one bold already: both end up bold
+			yield* page.mounted(Track, { _tag: "PickedLayer", layer: "heavy", shift: true })
+			yield* bold
+			assert.deepStrictEqual([weight("plain"), weight("heavy")], ["700", "700"])
+			// a frame alone is no text: the key is the sidebar's
+			yield* page.click(inLayers("Card"))
+			yield* bold
+			yield* page.expect(hide).toBeAbsent()
+			assert.deepStrictEqual([weight("plain"), weight("heavy")], ["700", "700"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

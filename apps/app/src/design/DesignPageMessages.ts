@@ -67,6 +67,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Pointed: {},
 	/** where someone else on this design points now; `at` is whatever their page sent */
 	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
+	/** ⌘B with a text picked: bold, or regular again */
+	PressedBold: {},
 	ClickedAddPage: {},
 	/** save the selected layer as a picture file */
 	ClickedExport: { as: Schema.Literals(["png", "svg", "html"]), scale: Schema.Literals([1, 2]) },
