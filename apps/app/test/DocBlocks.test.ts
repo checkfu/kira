@@ -1,4 +1,4 @@
-import { blocksOf } from "@kira/board/Body"
+import { blocksOf, withoutNote } from "@kira/board/Body"
 import { assert, describe, it } from "vitest"
 import { DOC_BLOCKS } from "../src/DocBlocks.ts"
 import {
@@ -7,7 +7,7 @@ import {
 	inlineShortcut,
 	toMarkdown,
 } from "../src/ui/uicontext/components/Blocks.ts"
-import type { Block, BlockType } from "../src/ui/uicontext/components/Blocks.ts"
+import type { Block, BlockType, Inline } from "../src/ui/uicontext/components/Blocks.ts"
 
 // A doc's text is kept as markdown and edited as blocks. Whatever the editor may hold has to
 // come back from markdown as the same blocks, or a save would quietly change the doc.
@@ -155,6 +155,32 @@ describe("what markdown can't say of a block", () => {
 				[[blocksOf(toMarkdown([block]))[0]?.kind ?? "paragraph", item]],
 			)
 		}
+	})
+
+	it("comes back for words too: underline, color and what is behind them, with any other mark", () => {
+		const href = "https://example.com"
+		const content: ReadonlyArray<Inline> = [
+			{ text: "plain " },
+			{ text: "under", marks: ["underline"] },
+			{ text: "red", marks: ["bold"], color: "red" },
+			{ text: "both", marks: ["bold", "underline"], color: "red", highlight: "blue" },
+			{ text: "</mark>", marks: ["code"], highlight: "yellow" },
+			{ text: " </span> <u>typed</u>", color: "green" },
+			{ text: "link", href, color: "purple" },
+			{ text: "two\nlines", highlight: "gray" },
+		]
+		const all = blocks([
+			{ type: "paragraph", content },
+			{ type: "quote", content },
+			{ type: "todo", content, checked: false, color: "blue" },
+			{ type: "table", content: [], table: { header: true, rows: [[content, words]] } },
+		])
+		assert.deepStrictEqual(loaded(all), all)
+		assert.notInclude(toMarkdown(all), "data-color")
+		assert.strictEqual(
+			withoutNote(kept(blocks([{ type: "toggle", content: content.slice(0, 2) }]))),
+			"- plain under",
+		)
 	})
 
 	it("is left out of text for people, and which blocks are folded out of both", () => {
