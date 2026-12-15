@@ -25,7 +25,7 @@ import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { Spend } from "./AutomationSpend.ts"
-import { HostFile, HostRun, HostRunDiff } from "./HostWork.ts"
+import { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "./HostWork.ts"
 
 /**
  * The few calls Code makes to Checkfu, the host that runs its agents: find or make an agent and an
@@ -1972,6 +1972,41 @@ export const makeCheckfu = (
 					Effect.catchIf(
 						(error) => error.status === 404,
 						() => Effect.succeedNone,
+					),
+				),
+			/**
+			 * One page of a folder of a session's workspace as last saved, by name; none where nothing is
+			 * saved there (its machine never started, or no such folder). `page` is the cursor the last
+			 * page gave; null for the first. What the folder holds is read, not kept or logged.
+			 */
+			workspaceFolder: (session: string, path: string, page: string | null) =>
+				json(
+					HostFolder,
+					HttpClientRequest.get(`/v1/sessions/${session}/workspace/files`).pipe(
+						HttpClientRequest.setUrlParams({ path, limit: "100" }),
+						page === null ? (request) => request : HttpClientRequest.setUrlParam("page", page),
+					),
+				).pipe(
+					Effect.asSome,
+					Effect.catchIf(
+						(error) => error.status === 404,
+						() => Effect.succeedNone,
+					),
+				),
+			/**
+			 * The lines of a session's saved text files that hold `query` exactly, under `path`: at most
+			 * `limit` of them, and whether the search stopped before it had read every file.
+			 */
+			workspaceSearch: (session: string, query: string, path: string, limit: number) =>
+				json(
+					HostSearch,
+					HttpClientRequest.get(`/v1/sessions/${session}/workspace/search`).pipe(
+						HttpClientRequest.setUrlParams({ query, path, limit: String(limit) }),
+					),
+				).pipe(
+					Effect.catchIf(
+						(error) => error.status === 404,
+						() => Effect.succeed({ matches: [], truncated: false }),
 					),
 				),
 			/**

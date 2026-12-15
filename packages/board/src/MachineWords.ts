@@ -91,6 +91,54 @@ export const SessionWork = Schema.Struct({
 })
 export type SessionWork = typeof SessionWork.Type
 
+/**
+ * One folder of a hosted session's workspace as its host last saved it, a page at a time: what is
+ * in it by name, and where the next page is (null at the end). Names that look like secrets are
+ * left out before it reaches anyone, and `hidden` says how many.
+ */
+export const FolderEntry = Schema.Struct({
+	kind: Schema.Literals(["file", "folder", "link"]),
+	name: Schema.String,
+	path: Schema.String,
+	/** bytes of a file; null for a folder */
+	size: Schema.NullOr(Schema.Int),
+})
+export type FolderEntry = typeof FolderEntry.Type
+export const FolderRead = Schema.Struct({
+	entries: Schema.Array(FolderEntry),
+	next: Schema.NullOr(Schema.String),
+	hidden: Schema.Int,
+	/** nothing is saved there: its machine never started, or the folder is gone */
+	saved: Schema.Boolean,
+})
+export type FolderRead = typeof FolderRead.Type
+
+/** The most of a file the host reads, in bytes: a larger one is said to be too large. */
+export const FILE_READ_MOST = 1_048_576
+
+/**
+ * One file of a hosted session's workspace as last saved, to read: its text, or why there is none
+ * (a secret by its name, binary, past the size the host reads, or gone).
+ */
+export const FileRead = Schema.Union([
+	Schema.Struct({ _tag: Schema.Literal("Text"), path: Schema.String, size: Schema.Int, text: Schema.String }),
+	Schema.Struct({ _tag: Schema.Literal("Binary"), path: Schema.String, size: Schema.Int }),
+	Schema.Struct({ _tag: Schema.Literal("TooLarge"), path: Schema.String }),
+	Schema.Struct({ _tag: Schema.Literal("Hidden"), path: Schema.String }),
+	Schema.Struct({ _tag: Schema.Literal("Gone"), path: Schema.String }),
+])
+export type FileRead = typeof FileRead.Type
+
+/** Lines of a hosted session's saved files that hold some text, in files whose names are not secrets. */
+export const FilesFound = Schema.Struct({
+	matches: Schema.Array(
+		Schema.Struct({ path: Schema.String, line: Schema.Int, text: Schema.String }),
+	),
+	/** the search stopped before it read every file: a narrower folder searches the rest */
+	truncated: Schema.Boolean,
+})
+export type FilesFound = typeof FilesFound.Type
+
 /** The most that is kept of what a session's terminal showed, in bytes: its end, about a quarter of a megabyte. */
 export const SHOWN_MOST = 262_144
 

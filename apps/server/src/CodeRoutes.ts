@@ -20,7 +20,13 @@ import { answeringFault } from "./Recover.ts"
 import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import type { HostFile, HostRun } from "./HostWork.ts"
 import { holdsSecret } from "@kira/board/MachineWords"
-import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
+import type {
+	FileRead,
+	FilePatch,
+	FilesFound,
+	FolderRead,
+	SessionWork,
+} from "@kira/board/MachineWords"
 
 /**
  * What Code asks of a run on Checkfu, which is not the board's to answer:
@@ -55,6 +61,8 @@ type Checkfu = Pick<
 	| "runs"
 	| "runDiff"
 	| "workspaceFile"
+	| "workspaceFolder"
+	| "workspaceSearch"
 >
 
 // pictures only once its agent is running: a session's first words go with its start, as text
@@ -69,6 +77,11 @@ const SESSION_ROUTE =
 export const WAITS_ON_A_YES =
 	"It waits on a yes first: allow or deny what it asks, then send your message."
 
+/** Browsing a hosted session's saved files: a folder, one file, or a search. */
+const FILES_ROUTE =
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/files(?:\/(content|search))?$/u
+/** The most lines a search of a session's files answers with. */
+const SEARCH_LINES = 50
 const WORK_FILE_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/work\/file$/u
 const ASK_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
@@ -83,7 +96,7 @@ type FileNow =
 	| { readonly _tag: "Large" }
 
 /** An answer read from the host for one page: kept by no cache. */
-const unkept = (body: SessionWork | FilePatch) =>
+const unkept = (body: SessionWork | FilePatch | FolderRead | FileRead | FilesFound) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
 
 type Answer = Effect.Effect<
@@ -331,6 +344,99 @@ export const makeCodeRoutes = (
 	 * What a session's runs changed in its workspace, by its edit tool or its commands: each file
 	 * once, over the whole session, read from the host now and kept nowhere.
 	 */
+	/** A path in a session's workspace, as the host takes it: absolute, in a sensible length. */
+	const pathAsked = (request: HttpServerRequest, fallback: string | null) => {
+		const asked = new URL(request.url, "http://kira").searchParams.get("path") ?? fallback
+		return asked !== null && asked.startsWith("/") && asked.length <= 2000 && !asked.includes("\0")
+			? Effect.succeed(asked)
+			: Effect.fail(
+					new Answered({ status: 400, message: "Give the path from the top: /src/app.ts" }),
+				)
+	}
+	/**
+	 * One folder of a hosted session's workspace as last saved, a page at a time. Any member may read
+	 * it, as they read its feed; what is saved follows each command, so a sleeping session is read
+	 * without waking it. A file whose name says it holds a secret is not listed.
+	 */
+	const folder = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* hostRunOf(id)
+			const request = yield* HttpServerRequest
+			const path = yield* pathAsked(request, "/")
+			const page = new URL(request.url, "http://kira").searchParams.get("page")
+			const read = run === null ? Option.none() : yield* checkfu.workspaceFolder(run, path, page)
+			if (Option.isNone(read)) {
+				return unkept({ entries: [], next: null, hidden: 0, saved: false })
+			}
+			const shown = read.value.data.filter(
+				(entry) => entry.type === "directory" || !holdsSecret(entry.path),
+			)
+			return unkept({
+				entries: shown.map((entry) => ({
+					kind: entry.type === "directory" ? "folder" : entry.type === "symlink" ? "link" : "file",
+					name: entry.name,
+					path: entry.path,
+					size: entry.type === "directory" ? null : entry.size,
+				})),
+				next: read.value.next_page,
+				hidden: read.value.data.length - shown.length,
+				saved: true,
+			})
+		})
+	/** One file of the saved workspace, to read: never a secret by its name, and none past the host's size. */
+	const fileContent = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* hostRunOf(id)
+			const request = yield* HttpServerRequest
+			const path = yield* pathAsked(request, null)
+			if (holdsSecret(path)) {
+				return unkept({ _tag: "Hidden", path })
+			}
+			const read: Option.Option<HostFile> | "large" =
+				run === null
+					? Option.none()
+					: yield* checkfu.workspaceFile(run, path).pipe(
+							Effect.catchIf(
+								(error) => error.status === 400,
+								() => Effect.succeed("large" as const),
+							),
+						)
+			if (read === "large") {
+				return unkept({ _tag: "TooLarge", path })
+			}
+			if (Option.isNone(read)) {
+				return unkept({ _tag: "Gone", path })
+			}
+			const size = new TextEncoder().encode(read.value.content).length
+			return unkept(
+				read.value.encoding === "base64"
+					? { _tag: "Binary", path, size }
+					: { _tag: "Text", path, size, text: read.value.content },
+			)
+		})
+	/** The lines of the saved files that hold some text, in files whose names are not secrets. */
+	const search = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* hostRunOf(id)
+			const request = yield* HttpServerRequest
+			const params = new URL(request.url, "http://kira").searchParams
+			const query = params.get("query") ?? ""
+			if (query === "" || query.length > 500) {
+				return yield* new Answered({
+					status: 400,
+					message: "Search for between 1 and 500 characters.",
+				})
+			}
+			const path = yield* pathAsked(request, "/")
+			const found =
+				run === null
+					? { matches: [], truncated: false }
+					: yield* checkfu.workspaceSearch(run, query, path, SEARCH_LINES)
+			return unkept({
+				matches: found.matches.filter((match) => !holdsSecret(match.path)),
+				truncated: found.truncated,
+			})
+		})
 	const work = (id: string): Answer =>
 		Effect.gen(function* () {
 			const run = yield* hostRunOf(id)
@@ -429,6 +535,14 @@ export const makeCodeRoutes = (
 		}
 		if (action === "work" && method === "GET") {
 			return work(id)
+		}
+		const [, filed, filesAction] = FILES_ROUTE.exec(path) ?? []
+		if (filed !== undefined && method === "GET") {
+			return filesAction === "content"
+				? fileContent(filed)
+				: filesAction === "search"
+					? search(filed)
+					: folder(filed)
 		}
 		const [, worked] = WORK_FILE_ROUTE.exec(path) ?? []
 		if (worked !== undefined && method === "GET") {
