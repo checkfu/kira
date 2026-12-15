@@ -16,6 +16,7 @@ import {
 	AttachFiles,
 	CreateDoc,
 	CreateTable,
+	MoveDoc,
 	Docs,
 	RowCardsOf,
 	FilesOf,
@@ -93,6 +94,8 @@ import { Status, statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
+import { MoveTo } from "./MoveTo.ts"
+import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { docsAbove } from "./Above.ts"
 import { addressToTellApart } from "../Mentions.ts"
@@ -316,6 +319,12 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	ClickedRunAutomation: {},
 	/** a new doc with this one's title and text, beside it */
 	ClickedDuplicate: {},
+	ClickedMove: {},
+	/** where it goes was picked, or nothing was */
+	PickedPlace: { home: Schema.NullOr(Schema.String) },
+	LetGoOfMove: {},
+	Moved: { move: Move, to: Schema.String, reason: Schema.NullOr(Schema.String) },
+	FocusedMore: {},
 	/** "/" asked for a doc or a table inside this one, on the line `block` */
 	AskedInside: { block: Schema.String, kind: InsideKind },
 	/** a doc made inside waits to open: its link is sent, then, once kept, it opens */
@@ -395,6 +404,7 @@ const MORE = {
 	inside: { _tag: "Item" as const, value: "inside", label: "New doc inside" },
 	download: { _tag: "Item" as const, value: "download", label: "Download as markdown" },
 	duplicate: { _tag: "Item" as const, value: "duplicate", label: "Duplicate" },
+	move: { _tag: "Item" as const, value: "move", label: "Move to…" },
 	history: { _tag: "Item" as const, value: "history", label: "History" },
 	run: { _tag: "Item" as const, ...RUN_AUTOMATION },
 	automate: { _tag: "Item" as const, ...AUTOMATE },
@@ -407,15 +417,17 @@ const moreMessage = (value: string) =>
 			? DocBodyMessage.ClickedDownload()
 			: value === MORE.duplicate.value
 				? DocBodyMessage.ClickedDuplicate()
-				: value === MORE.history.value
-					? DocBodyMessage.OpenedHistory()
-					: value === MORE.run.value
-						? DocBodyMessage.ClickedRunAutomation()
-						: value === MORE.automate.value
-							? DocBodyMessage.ClickedAutomate()
-							: value === MORE.archive.value
-								? DocBodyMessage.ClickedArchive()
-								: undefined
+				: value === MORE.move.value
+					? DocBodyMessage.ClickedMove()
+					: value === MORE.history.value
+						? DocBodyMessage.OpenedHistory()
+						: value === MORE.run.value
+							? DocBodyMessage.ClickedRunAutomation()
+							: value === MORE.automate.value
+								? DocBodyMessage.ClickedAutomate()
+								: value === MORE.archive.value
+									? DocBodyMessage.ClickedArchive()
+									: undefined
 
 /**
  * What leaving the page may do to a doc still untouched. `alone`: nobody else has been on it since
@@ -513,6 +525,8 @@ const revealLine = (line: string) =>
 	})
 
 const TitleField = Html.ref("DocBody.title", "textarea")
+/** Where the page's "…" is: what takes the focus back when Move to… is put away. */
+const MoreSpot = Html.ref("DocBody.more", "span")
 const SideTop = Html.ref("DocBody.side", "div")
 
 /** Asks, once as the page starts, whether this doc was opened with Enter from the docs list. */
@@ -574,6 +588,8 @@ export const DocBody = Html.component({
 		known: Schema.Array(Schema.String),
 		/** the board's edit count the last read was asked at: one that failed is not asked again for it */
 		asked: Schema.Int,
+		/** Move to… is open, in place of the "…" it was picked from */
+		placing: Schema.Boolean,
 		/** the board answered that the reader's text met a newer one: said once, quietly */
 		met: Schema.Boolean,
 		/** where the text here stands against the board: clean, unsent, or with one ask on its way */
@@ -703,6 +719,7 @@ export const DocBody = Html.component({
 			said: QUIET,
 			tick: 0,
 			placed: 0,
+			placing: false,
 			wait: SAVE_AFTER,
 			stopped: false,
 			leaving: null,
@@ -1371,6 +1388,37 @@ export const DocBody = Html.component({
 								),
 							)
 			},
+			ClickedMove: () => $.evolve({ error: null, placing: true }),
+			LetGoOfMove: () =>
+				$.evolve({ placing: false }).run(
+					HtmlCommand.focus(MoreSpot, () => DocBodyMessage.FocusedMore()),
+				),
+			FocusedMore: () => $.model,
+			PickedPlace: ({ home }) => {
+				const move: Move = {
+					id: $.props.id,
+					from: {
+						home: $.props.home,
+						project: $.props.home === null ? $.props.projectId : null,
+					},
+					to: { home, project: null },
+				}
+				const to = whereTo(
+					move.to,
+					Option.getOrElse(AsyncResult.value($.queries.docs), () => []),
+					[],
+				)
+				return $.evolve({ placing: false }).run(
+					MoveDoc.make(move).pipe(
+						settledAs((reason) => DocBodyMessage.Moved({ move, to, reason })),
+					),
+				)
+			},
+			Moved: ({ move, to, reason }) =>
+				$.set($.model).send(
+					ToastProvider,
+					reason === null ? movedToast(move, $.props.title, to) : notMovedToast(reason),
+				),
 			ClickedDuplicate: () =>
 				$.model.sync._tag !== "Clean"
 					? $.evolve({ error: DUPLICATE_UNSAVED })
@@ -1436,30 +1484,45 @@ export const DocBody = Html.component({
 				StarButton(h, { key: `star:${props.id}`, props: { type: "doc", id: props.id } }),
 			// the rest waits behind one quiet button, last in the bar; an archived doc can only be
 			// downloaded, until it is restored
-			Menu(h, {
-				key: "more",
-				props: {
-					label: "More",
-					iconOnly: true,
-					emphasis: "ghost",
-					size: "md",
-					align: "end",
-					entries: props.archived
-						? [MORE.download, MORE.history]
-						: [
-								MORE.inside,
-								MORE.download,
-								MORE.duplicate,
-								MORE.history,
-								{ _tag: "Separator" as const },
-								MORE.run,
-								MORE.automate,
-								{ _tag: "Separator" as const },
-								MORE.archive,
-							],
-				},
-				onEmit: only({ RequestedPick: ({ value }) => moreMessage(value) }),
-			}),
+			h.span
+				.ref(MoreSpot)
+				.attrs({ tabindex: "-1" })
+				.children(
+					model.placing
+						? MoveTo(h, {
+								key: "move",
+								props: { id: props.id, home: props.home, label: "More", size: "md" },
+								onEmit: {
+									Placed: ({ home }) => DocBodyMessage.PickedPlace({ home }),
+									LetGo: () => DocBodyMessage.LetGoOfMove(),
+								},
+							})
+						: Menu(h, {
+								key: "more",
+								props: {
+									label: "More",
+									iconOnly: true,
+									emphasis: "ghost",
+									size: "md",
+									align: "end",
+									entries: props.archived
+										? [MORE.download, MORE.history]
+										: [
+												MORE.inside,
+												MORE.download,
+												MORE.duplicate,
+												MORE.move,
+												MORE.history,
+												{ _tag: "Separator" as const },
+												MORE.run,
+												MORE.automate,
+												{ _tag: "Separator" as const },
+												MORE.archive,
+											],
+								},
+								onEmit: only({ RequestedPick: ({ value }) => moreMessage(value) }),
+							}),
+				),
 		])
 		const actions = recordActions(h, "Doc view", [
 			others.length > 0 &&
