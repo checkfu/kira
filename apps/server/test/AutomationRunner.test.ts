@@ -225,8 +225,12 @@ const parentOn = (board: ReturnType<typeof setUp>["board"]) => {
 		1,
 		{
 			...morning,
-			start: "child",
-			steps: { child: { kind: "sub", automation: "a2", next: null } },
+			// a step that needs the agent service, or Kira would run the flow itself
+			start: "say",
+			steps: {
+				say: { kind: "agent", prompt: "Say hi.", next: "child" },
+				child: { kind: "sub", automation: "a2", next: null },
+			},
 		},
 		person(ADA, 9),
 		"p2",
