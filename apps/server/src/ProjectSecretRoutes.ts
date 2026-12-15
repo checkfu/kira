@@ -67,6 +67,21 @@ const unkept = (failed: CheckfuError): Answered =>
 
 type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
 
+/** What a route answers with: a refusal in its words, any other fault plainly. */
+const answering = (answer: Answer) =>
+	answer.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault("projects: keeping a secret failed", "Kira couldn't keep that."),
+	)
+const ofProject = (answer: (project: string) => Answer) =>
+	partsOf(OfProject).pipe(Effect.flatMap(({ project }) => answering(answer(project))))
+const ofSecret = (answer: (project: string, name: string) => Answer) =>
+	partsOf(OfSecret).pipe(Effect.flatMap(({ project, name }) => answering(answer(project, name))))
+
 const shown = (body: unknown) =>
 	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "no-store" } })
 
@@ -347,21 +362,6 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			}
 			return shown({ secrets: yield* secretsState(project) })
 		})
-
-	/** What a route answers with: a refusal in its words, any other fault plainly. */
-	const answering = (answer: Answer) =>
-		answer.pipe(
-			Effect.catchTag("Answered", (refused) =>
-				Effect.succeed(
-					HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-				),
-			),
-			answeringFault("projects: keeping a secret failed", "Kira couldn't keep that."),
-		)
-	const ofProject = (answer: (project: string) => Answer) =>
-		partsOf(OfProject).pipe(Effect.flatMap(({ project }) => answering(answer(project))))
-	const ofSecret = (answer: (project: string, name: string) => Answer) =>
-		partsOf(OfSecret).pipe(Effect.flatMap(({ project, name }) => answering(answer(project, name))))
 
 	const ROOT = "/api/projects/:project"
 	const routes = Layer.mergeAll(
