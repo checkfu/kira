@@ -1116,8 +1116,8 @@ describe("a design file's page", () => {
 			],
 			["card", null, "Background", "#fff", { "background-color": "#fff" }],
 			["card", null, "Background", "red", { "background-color": "red" }],
-			["card", null, "Corners", "8", corners("8px")],
-			["card", null, "Corners", "50%", corners("50%")],
+			["card", "Radius", "Radius", "8", corners("8px")],
+			["card", "Radius", "Radius", "50%", corners("50%")],
 			["card", null, "Opacity", "0.5", { opacity: "0.5" }],
 			["card", null, "Opacity", "50%", { opacity: "50%" }],
 			["card", "Border", "Border width", "1", four("border-", "-width", "1px")],
@@ -1125,8 +1125,8 @@ describe("a design file's page", () => {
 			["title", null, "Font size", "56", { "font-size": "56px" }],
 			["title", null, "Line height", "1.5", { "line-height": "1.5" }],
 			["title", null, "Line height", "24", { "line-height": "24px" }],
-			["title", null, "Spacing", "0.5", { "letter-spacing": "0.5px" }],
-			["title", null, "Spacing", "-1", { "letter-spacing": "-1px" }],
+			["title", null, "Letter spacing", "0.5", { "letter-spacing": "0.5px" }],
+			["title", null, "Letter spacing", "-1", { "letter-spacing": "-1px" }],
 			["title", null, "Color", "#fff", { color: "#fff" }],
 		]
 		const kept: Array<readonly [string, string, Record<string, string>]> = []
@@ -1179,7 +1179,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			yield* page.change(HtmlLocator.label("Slant"), "italic")
+			yield* page.change(HtmlLocator.label("Italic"), "italic")
 			yield* page.change(HtmlLocator.label("Wrap"), "balance")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepInclude(read(board).find((each) => each.content === "Hello there")?.styles ?? {}, {
@@ -1450,7 +1450,12 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Hide shadow 1" }))
 			yield* page.expect(HtmlLocator.label("Shadow 1 color")).toHaveValue("#00000026")
-			yield* page.change(HtmlLocator.label("Blend"), "color-burn")
+			yield* page.change(
+				HtmlLocator.label("Blending", { exact: true }).pipe(
+					Locator.inside(HtmlLocator.role("region", { name: "Blending" })),
+				),
+				"color-burn",
+			)
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Add inner shadow" })).toHaveCount(0)
 			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
@@ -2289,7 +2294,12 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Stroke")).toHaveValue("#18181b")
 			yield* page.change(HtmlLocator.label("Stroke"), "#2563eb")
 			yield* page.change(HtmlLocator.label("Stroke width"), "4")
-			yield* page.change(HtmlLocator.label("Shape fill"), "#fde68a")
+			yield* page.change(
+				HtmlLocator.label("Fill", { exact: true }).pipe(
+					Locator.inside(HtmlLocator.role("region", { name: "Vector" })),
+				),
+				"#fde68a",
+			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(
 			read(board).find((each) => each.id === "mark")?.content,

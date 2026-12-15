@@ -2644,7 +2644,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 									.key("turn")
 									.attrs({
 										"data-handle": "turn",
-										title: "Turn, or with shift by 15°",
+										title: "Rotate, or with shift by 15°",
 										...sx(touch.target, styles.handle, styles.turn),
 									})
 									.onMount(DragTurn().pipe(Mount.map(options.to))),

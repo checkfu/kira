@@ -64,6 +64,12 @@ import type { Layer } from "./Stage.ts"
 // is written ("390px", "#ffffff", "1.4"): the board checks it, and one it refuses is said so.
 // A field over several properties (the four paddings) shows a value only when they agree.
 
+/** What each way of spreading layers evenly is called. */
+const SPREAD_WORDS = { across: "horizontally", down: "vertically" } as const satisfies Record<
+	Spread,
+	string
+>
+
 /** Equal tracks, as a count writes them: none narrower than its content's own minimum is let grow. */
 const EQUAL_TRACKS = /^repeat\(\s*(\d+)\s*,\s*(?:minmax\(\s*0\s*,\s*1fr\s*\)|1fr)\s*\)$/u
 
@@ -216,7 +222,7 @@ const TEXT_STYLE_WORDS = {
 	fontSize: "Size",
 	fontWeight: "Weight",
 	lineHeight: "Line height",
-	letterSpacing: "Spacing",
+	letterSpacing: "Letter spacing",
 } as const satisfies Record<keyof TextStyleValue, string>
 
 export interface InspectorTo<M> {
@@ -915,7 +921,7 @@ export const Inspector = <M, R>(
 				h.div.attrs(sx(styles.wide)).children(
 					Slider(h, {
 						key: `${layer.id}:radius`,
-						label: "Radius",
+						label: "Radius slider",
 						hideLabel: true,
 						showValue: false,
 						value: round,
@@ -926,7 +932,7 @@ export const Inspector = <M, R>(
 						onCommit: (value) => to.tinted(RADIUS, `${value}px`, false),
 					}),
 				),
-			sides("Corners", RADIUS, [
+			sides("Radius", RADIUS, [
 				["Top left", "top left"],
 				["Top right", "top right"],
 				["Bottom right", "bottom right"],
@@ -1091,8 +1097,8 @@ export const Inspector = <M, R>(
 									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 										.key(how)
 										.attrs({
-											"aria-label": `Spread ${how} evenly`,
-											title: `Spread ${how} evenly`,
+											"aria-label": `Distribute ${SPREAD_WORDS[how]}`,
+											title: `Distribute ${SPREAD_WORDS[how]}`,
 										})
 										.on("click", to.aligned(how))
 										.children(InspectorIcon(h, ALIGN_PATHS[how])),
@@ -1296,7 +1302,7 @@ export const Inspector = <M, R>(
 			layer.kind === "vector" &&
 				lookOf(layer.content) !== undefined &&
 				group(
-					"Drawing",
+					"Vector",
 					false,
 					look("Stroke", "stroke"),
 					h.label.attrs(sx(styles.field)).children(
@@ -1310,7 +1316,7 @@ export const Inspector = <M, R>(
 							})
 							.on("change", ({ value }) => to.stroked(value)),
 					),
-					look("Shape fill", "fill"),
+					look("Fill", "fill"),
 				),
 			layer.kind === "text" &&
 				group(
@@ -1370,7 +1376,7 @@ export const Inspector = <M, R>(
 					),
 					field("Font size", ["font-size"]),
 					choice("Weight", "font-weight", weightsOf(font)),
-					choice("Slant", "font-style", ["normal", "italic"]),
+					choice("Italic", "font-style", ["normal", "italic"]),
 					...FontSettings(h, {
 						layer,
 						font,
@@ -1379,7 +1385,7 @@ export const Inspector = <M, R>(
 						to,
 					}),
 					field("Line height", ["line-height"]),
-					field("Spacing", ["letter-spacing"]),
+					field("Letter spacing", ["letter-spacing"]),
 					choice("Align", "text-align", ["left", "center", "right", "justify"]),
 					choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
 					// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
