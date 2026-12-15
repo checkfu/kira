@@ -15,6 +15,7 @@ import {
 	filteredWhy,
 	FOLLOW_EVERY,
 	FULL,
+	archivedInTurn,
 	makeAutomationRunner,
 	traceOf,
 } from "../src/AutomationRunner.ts"
@@ -1408,6 +1409,32 @@ describe("running automations on Checkfu", () => {
 				assert.strictEqual(asked.filter((each) => each.startsWith("run aut_1 a2.")).length, 1)
 			}),
 	)
+
+	it("asks the oldest tried copy first, so ten the host will not archive cannot keep the rest from being asked", () => {
+		const copies = Array.from({ length: 12 }, (_, at) => ({ id: `a${at}`, checkfuId: `aut_${at}` }))
+		// the first ten were tried and refused, in order; the last two were never tried
+		const tried = new Map(copies.slice(0, 10).map((each, at) => [each.checkfuId, 100 + at]))
+		assert.deepStrictEqual(
+			archivedInTurn(copies, tried).map((each) => each.id),
+			["a10", "a11", "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"],
+		)
+		// asked again, those tried the pass before come last
+		const next = new Map([
+			...tried,
+			["aut_10", 200],
+			["aut_11", 200],
+			["aut_0", 200],
+			["aut_1", 200],
+		])
+		assert.deepStrictEqual(
+			archivedInTurn(copies, next)
+				.map((each) => each.id)
+				.slice(0, 4),
+			["a2", "a3", "a4", "a5"],
+		)
+		// none beyond the pass's share
+		assert.lengthOf(archivedInTurn(copies, new Map()), 10)
+	})
 
 	// The host holds a hundred automations at once: what nothing needs is archived there.
 	it.effect("archives both its copies on the host once it is archived, and asks no more", () =>
