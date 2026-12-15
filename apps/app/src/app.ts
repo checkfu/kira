@@ -270,6 +270,8 @@ export const app = createApp({
 		color: { line: "light-dark(#ececef, #1c1c1f)" },
 		// lists are dense: a row is as tall as a control and a half, not a touch target, on a pointer
 		density: { listRow: `${LIST_ROW}px` },
+		// one scale for the app: a name is 13px, everything beside it 12px
+		font: { sm: "12px", base: "13px", lg: "15px", xl: "18px" },
 	}),
 	page: (h, { route }) => {
 		switch (route._tag) {
