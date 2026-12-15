@@ -216,7 +216,7 @@ export const RepeatDialog = Html.component({
 						),
 					),
 			)
-		const fields: View.Children<Message> = [
+		const fields: View.Children<Message, never> = [
 			picks(
 				"when",
 				"Create it again",
