@@ -207,4 +207,15 @@ describe("a saved view's page", () => {
 			assert.strictEqual(board.views.of(BEA)[0]?.ordering, "updated")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("starts an automation from a view: a queue of what it lists", async () => {
+		const { layer } = world((board) => {
+			board.views.save(TODO, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Automate…" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

@@ -26,6 +26,8 @@ import {
 	ShareView,
 	ViewsOf,
 } from "./Kira.ts"
+import { AUTOMATE, openAutomate } from "./AutomateLink.ts"
+import { queueOfView } from "./AutomateView.ts"
 import { AppRoute, projectIssuesHref } from "./routes.ts"
 import { sidebar, sidebarLink } from "./Sidebar.ts"
 
@@ -173,6 +175,8 @@ export const SavedViews = Html.component({
 					? AppRoute.MyIssues()
 					: AppRoute.ProjectIssues({ params: { id: $.props.home } })
 		const current = () => viewsOf($.queries.views).find((view) => view.id === $.props.current)
+		const myEmail = () =>
+			Option.getOrUndefined(Option.map(AsyncResult.value($.queries.me), ({ email }) => email))
 		const failed = (reason: string) =>
 			$.evolve({ asked: IDLE }).send(
 				ToastProvider,
@@ -201,6 +205,10 @@ export const SavedViews = Html.component({
 										}),
 									),
 								)
+					}
+					case AUTOMATE.value: {
+						const queue = queueOfView($.props, myEmail())
+						return queue._tag === "Queue" ? $.run(openAutomate(queue.trigger)) : $.model
 					}
 					case LEAVE:
 						return $.run(go(home()))
@@ -314,6 +322,8 @@ export const SavedViews = Html.component({
 				ordering: props.ordering,
 			}).length > 0
 		const naming = model.naming
+		// a list a queue can't follow says why where it would be picked
+		const queue = queueOfView(props, me)
 		return h.span.children(
 			props.trigger === "save"
 				? Button(h, { size: "sm", emphasis: "outline" })
@@ -371,6 +381,14 @@ export const SavedViews = Html.component({
 																},
 													]
 												: []),
+											queue._tag === "Queue"
+												? { _tag: "Item" as const, ...AUTOMATE }
+												: {
+														_tag: "Item" as const,
+														value: AUTOMATE.value,
+														label: `${AUTOMATE.label} (${queue.why})`,
+														disabled: true,
+													},
 											{ _tag: "Item" as const, value: LEAVE, label: "Leave this view" },
 											...(rights.owns
 												? [
