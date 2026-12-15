@@ -88,7 +88,7 @@ export const HeadPicker = /* @__PURE__ */ Html.component({
 				onToggle: (open) => HeadPickerMessage.Toggled({ open }),
 				placement: "right-start",
 				label: `${label} of the arrow`,
-				children: m.open && h.div.attrs(sx(styles.body)).children(part("Arrowheads", HEADS), part("How many", COUNTS)),
+				children: m.open ? [h.div.attrs(sx(styles.body)).children(part("Arrowheads", HEADS), part("How many", COUNTS))] : [],
 			}),
 		)
 	},

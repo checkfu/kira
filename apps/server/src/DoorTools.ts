@@ -725,9 +725,11 @@ export const doorHandlers = (
 					yield* modelOutput(besides(said, "whiteboard.png", bytes))
 					return shown
 				}
-				if (answer.design !== undefined && given.read !== undefined) {
+				if (answer.design !== undefined) {
 					const { origin, ...design } = answer.design
-					const read = yield* worded(answerDesign(board, eyes, design.id, given.read, origin))
+					// a design is answered here only when a read of it was asked for
+					const asked = given.read ?? { what: "overview" as const }
+					const read = yield* worded(answerDesign(board, eyes, design.id, asked, origin))
 					return { ...answer, design: { ...design, read } }
 				}
 				const pictures = yield* picturesOf(answer.issue?.key, caller)

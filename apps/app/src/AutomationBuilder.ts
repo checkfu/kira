@@ -186,9 +186,9 @@ export interface BuilderOptions<M> {
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
 	/** takes the newest run's input as the webhook's sample, where there is a run to take it from */
-	readonly sampleFromRun?: M
+	readonly sampleFromRun?: M | undefined
 	/** takes the fields of what a test's steps gave back, where there is a run to take them from */
-	readonly fieldsFromRun?: M
+	readonly fieldsFromRun?: M | undefined
 	/** the step whose settings are open beside the path, by its id; null when none is */
 	readonly open: string | null
 	/** a step's settings asked to open, or (null) to close */
@@ -899,7 +899,6 @@ const actFields = <M>(
 													id,
 													spellcheck: "false",
 													...(kind._tag === "Number" ? { inputmode: "numeric" } : {}),
-													...(kind._tag === "List" ? { placeholder: "Separated by commas" } : {}),
 												})
 												.value(held)
 												.on("input", ({ value }) => set(field.name, value))

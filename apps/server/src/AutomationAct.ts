@@ -104,7 +104,12 @@ export const withActs = (
 				...(isRecord(node["headers"]) ? node["headers"] : {}),
 				[ACT_SECRET_HEADER]: given.proof,
 			},
-			body: typeof body === "string" ? body.replaceAll(ACT_BOUNDARY_AT, given.boundary) : body,
+			...(body === undefined
+				? {}
+				: {
+						body:
+							typeof body === "string" ? body.replaceAll(ACT_BOUNDARY_AT, given.boundary) : body,
+					}),
 		}
 	}
 	return {

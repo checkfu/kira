@@ -307,10 +307,13 @@ const written = (
 const num = (value: unknown) => (typeof value === "number" ? value : 0)
 
 /** A kept shape's font, or the one its kind is written in. */
-const fontOf = (kind: string, kept: Shape): object => {
+const isFields = (value: Shape[string] | undefined): value is Shape =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+
+const fontOf = (kind: string, kept: Shape): Shape => {
 	const font = kept["font"]
 	const own = kind === "sticky" ? STICKY_FONT : TEXT_FONT
-	return typeof font === "object" && font !== null ? font : handAt(own.size, own.lineHeight)
+	return isFields(font) ? font : handAt(own.size, own.lineHeight)
 }
 
 /** The ink a shape is drawn in when none is given. */
@@ -445,7 +448,7 @@ export const labelHand = (
 	kind: string,
 	label: Shape | undefined,
 	set: DoorShapeEdit,
-): { readonly hand: Hand | undefined; readonly font: object } => {
+): { readonly hand: Hand | undefined; readonly font: Shape } => {
 	const hand = handOf(set)
 	if (hand !== undefined && label === undefined && (set.text ?? "") === "") {
 		throw wordless(kind)
