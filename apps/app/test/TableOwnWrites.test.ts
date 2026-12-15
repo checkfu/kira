@@ -96,3 +96,27 @@ describe("a cell written twice while the first write is on its way", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("a row's name cleared", () => {
+	it("comes back with the undo key: an empty name is what was left there, not someone's change", async () => {
+		const { board, layer } = world((b) => {
+			b.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			b.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, person(BEA, 3), "k-f1")
+			b.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post" } },
+				person(BEA, 4),
+				"k-r1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Write the post/u }))
+			yield* page.press("Delete")
+			yield* TestHost.settle
+			assert.isUndefined(board.tables.row("r1")?.cells["f_name"])
+			yield* page.press("z", { meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_name"], "Write the post")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
