@@ -34,6 +34,12 @@ export const CanvasPoint = Schema.Struct({
 	y: Schema.NullOr(Schema.Finite),
 	layer: Schema.NullOr(Schema.String),
 	gesture: Schema.optionalKey(Schema.NullOr(GestureSchema)),
+	/** the part of the page in view there: left, top, width, height. An older page does not say */
+	view: Schema.optionalKey(
+		Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]),
+	),
+	/** what is being said at the pointer there: see CursorChat.ts */
+	words: Schema.optionalKey(Schema.String),
 })
 export const TabPoint = Schema.Struct({
 	from: Schema.String,
@@ -58,6 +64,15 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ToggledComment: {},
 	/** the place picked to comment on is commented on, or let go */
 	LeftPlace: {},
+	/** someone else here is followed, or no longer: their page and what they see of it */
+	PressedPerson: { person: Schema.String },
+	StoppedFollowing: {},
+	/** the view moved while others are here: they are told */
+	ViewMoved: {},
+	/** a few words at the pointer: begun, typed, and done with, by a key, by leaving them, or in time */
+	PressedSay: {},
+	SaidWords: { words: Schema.String },
+	EndedWords: { by: Schema.Literals(["key", "leaving", "time"]) },
 	/** the hand picked as the tool, or put down when it was */
 	ToggledPan: {},
 	/** the list of the layers under the pointer opened or closed */

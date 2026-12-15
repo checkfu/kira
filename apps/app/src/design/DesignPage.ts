@@ -39,6 +39,15 @@ import {
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
+import { fitting, followedNow, Following, ledTo, pointsHeard, viewSaid } from "./Follow.ts"
+import {
+	saidEnded,
+	WORDS_MOST,
+	WORDS_STAY,
+	WordsField,
+	wordsSaid,
+	WordsSaying,
+} from "./CursorChat.ts"
 import type { Kind } from "./DesignPageMessages.ts"
 import { styles } from "./DesignPageStyles.ts"
 import { placeBetween } from "@kira/board/Body"
@@ -208,7 +217,6 @@ import { layerOfMenuRow, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
 import { fontSources } from "@kira/board/FontFile"
-import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
@@ -646,6 +654,10 @@ const DesignPageMade = Html.component({
 		calm: Schema.optional(Schema.Boolean),
 		/** the comments' pins are put out of the way, as this person asked: shown when left out */
 		pinsHidden: Schema.optional(Schema.Boolean),
+		/** the others' pointers are put out of the way, as this person asked: shown when left out */
+		pointersHidden: Schema.optional(Schema.Boolean),
+		/** whom this page follows, and where they led it: see Follow.ts */
+		following: Schema.optional(Schema.NullOr(Following)),
 		/** a digit alone zooms and does not set opacity, as this person chose */
 		digits: Schema.optional(Schema.Boolean),
 		/** of the pixel grid and snapping to pixels, those this person turned off */
@@ -689,7 +701,11 @@ const DesignPageMade = Html.component({
 		...model,
 		...NOT_DRAGGED,
 		// a text typed in opens again with the board's words, and owes none kept
-		mode: model.mode._tag === "Typing" ? Mode.Typing({ layer: model.mode.layer }) : model.mode,
+		mode:
+			model.mode._tag === "Typing"
+				? Mode.Typing({ layer: model.mode.layer })
+				: saidEnded(model.mode),
+		following: null,
 		// the name is shown, not a field without the caret
 		naming: NAME_SHOWN,
 		drag: Drag.None(),
@@ -730,6 +746,11 @@ const DesignPageMade = Html.component({
 			{ key: "v", message: DesignPageMessage.PickedSelect() },
 			{ key: "h", message: DesignPageMessage.ToggledPan() },
 			{ key: "c", shift: false, message: DesignPageMessage.ToggledComment() },
+			{ key: "/", message: DesignPageMessage.PressedSay() },
+			// from the button pressed to follow them too, where the canvas does not hear it
+			...($.model.following == null
+				? []
+				: [{ key: "Escape", message: DesignPageMessage.StoppedFollowing() }]),
 			// the page's own undo and redo, in place of the workspace's undo key: a field keeps them
 			// rows match in order and a row without shift takes it too: redo's goes first
 			{ key: "z", mod: true, shift: true, message: DesignPageMessage.PressedRedo() },
@@ -788,6 +809,30 @@ const DesignPageMade = Html.component({
 			$.model.mode.words !== undefined &&
 			whenHidden(
 				DesignPageMessage.TypingPaused({ layer: $.model.mode.layer, words: $.model.mode.words }),
+			),
+		// what this page shows is told as it moves, for whoever follows; alone, there is no one to tell
+		$.model.here.length > 1 &&
+			$.model.view !== null &&
+			Subscription.make(
+				"view-said",
+				[
+					$.model.page,
+					$.model.camera.x,
+					$.model.camera.y,
+					$.model.camera.zoom,
+					$.model.view.width,
+					$.model.view.height,
+					$.model.following?.person,
+					...$.model.here,
+				].join(" "),
+				() => Stream.succeed(DesignPageMessage.ViewMoved()),
+			),
+		// words said at the pointer go once their typing has stopped for so long
+		$.model.mode._tag === "Saying" &&
+			Subscription.make("words-fade", $.model.mode.words, () =>
+				Stream.fromEffect(Effect.sleep(WORDS_STAY)).pipe(
+					Stream.map(() => DesignPageMessage.EndedWords({ by: "time" })),
+				),
 			),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
@@ -886,32 +931,64 @@ const DesignPageMade = Html.component({
 		const selected = layers.find((layer) => layer.id === $.model.selected)
 		const parentOf = (layer: Layer | undefined) => layers.find((each) => each.id === layer?.parent)
 		/**
-		 * Tells the others where this page points and what it is dragging a layer to. Off the stage
-		 * and dragging nothing, it points nowhere. A gesture too long for the room goes unsaid; the
-		 * point still goes.
+		 * Tells the others where this page points, what it is dragging a layer to, what it shows and
+		 * what is said at the pointer. Off the stage, dragging and saying nothing, it points nowhere.
+		 * What is too long for the room goes unsaid; the point still goes. A view someone else leads
+		 * is not told: two who follow each other would lead each other on without end.
 		 */
 		const tell = (
 			gesture: Gesture | null,
 			aim: { readonly x: number; readonly y: number } | null,
+			words: string | null = wordsSaid($.model.mode),
 		) => {
 			const page = shownPage()
+			const view =
+				$.model.here.length > 1 && follows() === null
+					? viewSaid($.model.camera, $.model.view)
+					: undefined
+			const away = aim === null && gesture === null
+			// words said with the pointer off the stage are said in its middle, as they are typed there
+			const middle = aim === null && words !== null ? middleShown() : null
+			const at = aim ?? middle
 			const point =
-				page === undefined || (aim === null && gesture === null)
+				page === undefined || (away && view === undefined && words === null)
 					? null
 					: {
 							page: page.id,
-							x: aim?.x ?? null,
-							y: aim?.y ?? null,
-							layer: $.model.selected,
+							x: at === null ? null : Math.round(at.x),
+							y: at === null ? null : Math.round(at.y),
+							layer: away && words === null ? null : $.model.selected,
 							gesture,
+							...(view === undefined ? {} : { view }),
+							...(words === null ? {} : { words }),
 						}
 			return PointAt.make({
 				id: $.props.id,
-				at:
-					point !== null && JSON.stringify({ at: point }).length > SAID_LIMIT
-						? { ...point, gesture: null }
-						: point,
+				at: point === null ? null : fitting(point),
 			}).pipe(Command.as(DesignPageMessage.Pointed()))
+		}
+		/** Who leads this page's view now, if anyone. */
+		const follows = () =>
+			followedNow($.model.following, {
+				page: shownPage()?.id ?? null,
+				camera: $.model.camera,
+			})
+		/** The view put where this person leads it, as their page last said; null when no one leads. */
+		const led = (person: string | null, points: ReadonlyArray<typeof TabPoint.Type>) => {
+			if (person === null) {
+				return { following: null }
+			}
+			const here = { page: shownPage()?.id ?? null, camera: $.model.camera }
+			const to = ledTo(points, person, $.model.view)
+			// a page of theirs this one has not read yet is gone to once it is
+			return to === undefined || !(canvas?.pages ?? []).some((each) => each.id === to.page)
+				? { following: { person, ...here } }
+				: {
+						following: { person, ...to },
+						camera: to.camera,
+						page: to.page,
+						...(to.page === here.page ? {} : { selected: null }),
+					}
 		}
 		/** Tells the others a gesture ended, when one was told: the layer goes back to what it holds. */
 		const untold = () => (saidOf($.model.drag) === null ? [] : [tell(null, $.model.aim)])
@@ -2306,6 +2383,8 @@ const DesignPageMade = Html.component({
 				$.evolve({
 					here: people,
 					points: (points) => points.filter((point) => people.includes(point.from)),
+					following: (following) =>
+						following != null && people.includes(following.person) ? following : null,
 				}),
 			// Said in the canvas's own measure, so it lands on the same spot whatever each one's view.
 			MovedPointer: ({ at, over }) => {
@@ -2322,12 +2401,40 @@ const DesignPageMade = Html.component({
 			Pointed: () => $.model,
 			PointedBy: ({ from, tab, at }) => {
 				const read = Schema.decodeUnknownOption(CanvasPoint)(at)
+				const points = pointsHeard($.model.points, { from, tab }, Option.getOrNull(read))
+				const person = follows()
 				return $.evolve({
-					points: (points) => [
-						...points.filter((point) => !(point.from === from && point.tab === tab)),
-						...(Option.isSome(read) ? [{ from, tab, ...read.value }] : []),
-					],
+					points,
+					// heard from someone else, whoever is followed has gone nowhere
+					...(person === null || person === from ? led(person, points) : {}),
 				})
+			},
+			PressedPerson: ({ person }) =>
+				$.evolve(led(follows() === person ? null : person, $.model.points)),
+			StoppedFollowing: () => $.evolve({ following: null }),
+			ViewMoved: () => $.run(tell(saidOf($.model.drag), $.model.aim)),
+			PressedSay: () =>
+				$.model.mode._tag === "Typing"
+					? $.model
+					: $.model.here.length < 2
+						? said("No one else has this design open to say it to.")
+						: enter(Mode.Saying({ words: "" })).run(
+								HtmlCommand.focus(WordsField, () => DesignPageMessage.Pointed()),
+							),
+			SaidWords: ({ words }) => {
+				if ($.model.mode._tag !== "Saying") {
+					return $.model
+				}
+				const mode = Mode.Saying({ words: words.slice(0, WORDS_MOST) })
+				return $.evolve({ mode }).run(tell(null, $.model.aim, wordsSaid(mode)))
+			},
+			EndedWords: ({ by }) => {
+				if ($.model.mode._tag !== "Saying") {
+					return $.model
+				}
+				const ended = $.evolve({ mode: saidEnded }).run(tell(null, $.model.aim, null))
+				// left for another part of the page, the caret is there already
+				return by === "leaving" ? ended : ended.run(backToCanvas())
 			},
 			// turned about its middle: the handle starts TURN_REACH above where it is drawn
 			Turned: ({ phase, dx, dy, shift }) => {
@@ -2732,6 +2839,10 @@ const DesignPageMade = Html.component({
 					? $.model
 					: take(kind),
 			PressedStageKey: (pressed) => {
+				// Escape stops following first, and leaves what is picked as it is
+				if (pressed.key === "Escape" && follows() !== null) {
+					return $.evolve({ following: null })
+				}
 				// Escape puts the tool in hand down
 				if (pressed.key === "Escape" && disarmed($.model.mode) !== $.model.mode) {
 					// a place picked to comment on is let go first, then the tool
@@ -2921,6 +3032,8 @@ const DesignPageMade = Html.component({
 						return togglePixels("snap")
 					case "togglePins":
 						return $.evolve({ pinsHidden: $.model.pinsHidden !== true })
+					case "togglePointers":
+						return $.evolve({ pointersHidden: $.model.pointersHidden !== true })
 					case "zoomIn":
 						return zoom(1)
 					case "zoomOut":
@@ -4037,6 +4150,10 @@ const DesignPageMade = Html.component({
 		const others = model.here
 			.filter((email) => email !== mine)
 			.map((email) => ({ id: email, name: nameOf(email) }))
+		const leader = followedNow(model.following, {
+			page: (pages.find((each) => each.id === model.page) ?? pages[0])?.id ?? null,
+			camera: model.camera,
+		})
 		const versions = Option.getOrElse(
 			AsyncResult.value(h.queries.versions),
 			(): ReadonlyArray<CanvasVersion> => [],
@@ -4204,9 +4321,20 @@ const DesignPageMade = Html.component({
 									),
 							),
 							others.map((who) =>
-								h.span
+								h.button
 									.key(who.id)
-									.attrs({ title: who.name })
+									.attrs({
+										type: "button",
+										"aria-pressed": leader === who.id ? "true" : "false",
+										"aria-label": `Follow ${who.name}`,
+										title:
+											leader === who.id
+												? `Following ${who.name}: move the view or press Escape to stop`
+												: `${who.name}: press to see what they see`,
+										...sx(styles.person),
+									})
+									.style(leader === who.id ? { boxShadow: `0 0 0 2px ${personColor(who.id)}` } : {})
+									.on("click", DesignPageMessage.PressedPerson({ person: who.id }))
 									.children(Avatar(h, who, 20)),
 							),
 						),
@@ -4461,12 +4589,16 @@ const DesignPageMade = Html.component({
 																h.props.id,
 															),
 												pointers: model.points.flatMap((point) =>
-													point.page === page?.id && point.x !== null && point.y !== null
+													model.pointersHidden !== true &&
+													point.page === page?.id &&
+													point.x !== null &&
+													point.y !== null
 														? [
 																{
 																	key: `${point.from}:${point.tab}`,
 																	name: nameOf(point.from),
 																	color: personColor(point.from),
+																	words: point.words,
 																	x: (point.x - model.camera.x) * model.camera.zoom,
 																	y: (point.y - model.camera.y) * model.camera.zoom,
 																},
@@ -4633,6 +4765,23 @@ const DesignPageMade = Html.component({
 										),
 										// beside the stage, not in it: what is typed in the box is not the canvas's keys
 										...commentBox,
+										model.mode._tag === "Saying" &&
+											WordsSaying(h, {
+												words: model.mode.words,
+												color: personColor(mine ?? ""),
+												at:
+													model.aim === null
+														? {
+																x: (model.view?.width ?? 0) / 2,
+																y: (model.view?.height ?? 0) / 2,
+															}
+														: {
+																x: (model.aim.x - model.camera.x) * model.camera.zoom,
+																y: (model.aim.y - model.camera.y) * model.camera.zoom,
+															},
+												typed: (words) => DesignPageMessage.SaidWords({ words }),
+												ended: (by) => DesignPageMessage.EndedWords({ by }),
+											}),
 									),
 								),
 						}),

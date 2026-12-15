@@ -45,6 +45,7 @@ export type DesignAction =
 	| "togglePins"
 	| "togglePixelGrid"
 	| "togglePixelSnap"
+	| "togglePointers"
 	| "zoomIn"
 	| "zoomOut"
 	| "zoomReset"
@@ -715,6 +716,13 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "togglePixelSnap",
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "Quote",
 	},
+	{
+		keys: "shift+m",
+		label: "Show or hide the others' pointers",
+		action: "togglePointers",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyM",
+	},
+	{ keys: "/", label: "Say something at your pointer, to whoever is here: it fades" },
 	{ keys: "c", label: "Comment: click a layer, or any point of the page" },
 	{
 		keys: "h",
@@ -806,6 +814,7 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 	"togglePins",
 	"togglePixelGrid",
 	"togglePixelSnap",
+	"togglePointers",
 	"zoomIn",
 	"zoomOut",
 	"zoomReset",
@@ -816,7 +825,7 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 ])
 
 /** Keys of the view that the canvas hears as they are held, or the page as a tool's. */
-const VIEWING_KEYS: ReadonlySet<string> = new Set(["c", "h", "z"])
+const VIEWING_KEYS: ReadonlySet<string> = new Set(["c", "/", "h", "z"])
 
 const isViewing = (binding: Binding) =>
 	VIEWING.has(binding.action) || VIEWING_KEYS.has(binding.keys)

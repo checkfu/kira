@@ -40,6 +40,7 @@ import { BotFace } from "../bots/Face.ts"
 import { facing } from "./AtWork.ts"
 import type { AtWork } from "./AtWork.ts"
 import { heldKeys } from "./HeldKeys.ts"
+import { WordsHeard } from "./CursorChat.ts"
 import { distances } from "./Measure.ts"
 import { Edge, Found, pullsOf } from "./Resize.ts"
 import { turnOf } from "./Turn.ts"
@@ -2230,6 +2231,8 @@ export const loneFrame = (
  */
 export interface Pointer {
 	readonly key: string
+	/** what is being said there: see CursorChat.ts */
+	readonly words?: string | undefined
 	readonly name: string
 	readonly color: string
 	readonly x: number
@@ -2658,6 +2661,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								.attrs(sx(styles.flag))
 								.style({ backgroundColor: pointer.color })
 								.children(pointer.name),
+							pointer.words !== undefined && WordsHeard(h, pointer.words, pointer.color),
 						),
 				),
 				options.pen !== null &&
