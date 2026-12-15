@@ -1,5 +1,5 @@
 import { atItem, MORE } from "@kira/board/AutomationBotLoop"
-import { FILTERED_NODE, hiddenOutput } from "@kira/board/AutomationGraph"
+import { FILTERED_NODE, hiddenOutput, keyedAs } from "@kira/board/AutomationGraph"
 import { stepOfNode } from "@kira/board/AutomationGraphRules"
 import { stepsWhole, waitingOnOf, waitsOf, wholeRun } from "./AutomationBranches.ts"
 import type { Waiting, WholeRun } from "./AutomationBranches.ts"
@@ -320,7 +320,7 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 					? { why: "The agent service no longer has that run." }
 					: resumed(graph, read.success)
 			if ("graph" in next) {
-				return next.graph
+				return keyedAs(next.graph, resumes.keyedAs)
 			}
 			board.automations.ended(
 				resumes.run,

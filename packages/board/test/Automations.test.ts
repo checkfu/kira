@@ -1523,7 +1523,7 @@ describe("retrying a failed run", () => {
 		// its copy is sent again for this one run, with what the run it retries had done
 		assert.deepStrictEqual(made.automations.work().start, [])
 		const [sending] = made.automations.work().send
-		assert.deepStrictEqual(sending?.resumes, { run: retry, from: "cr_1" })
+		assert.deepStrictEqual(sending?.resumes, { run: retry, from: "cr_1", keyedAs: "a1.1" })
 		made.automations.sent("a1", "aut_1", sending?.digest ?? "")
 		assert.deepStrictEqual(
 			[made.automations.work().send, made.automations.work().start.map((each) => each.run.id)],

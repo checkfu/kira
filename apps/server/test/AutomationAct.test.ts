@@ -289,6 +289,32 @@ describe("an automation's act step, called by the agent service", () => {
 		}),
 	)
 
+	it.effect("does nothing again for a retry of the run, which asks under that run's key", () =>
+		Effect.gen(function* () {
+			const { board, run, asked } = yield* setUp({
+				...filing,
+				start: "each",
+				steps: {
+					each: { kind: "loop", items: "{{trigger.body.names}}", max: 5, each: "file", next: null },
+					file: {
+						kind: "act",
+						command: "IssueFile",
+						input: { title: "{{trigger.item}}" },
+						next: null,
+					},
+				},
+			})
+			assert.strictEqual((yield* asked(["First"], `kira-${run}-file-0`)).status, 200)
+			board.automations.ended(run, "failed", 0, 8)
+			const retry = board.automations.retry(run, person(ADA, 9), "again")
+			board.automations.started(retry, "checkfu_run_2", 10)
+			const again = yield* asked(["First"], `kira-${run}-file-0`, { "x-act-run": retry })
+			assert.strictEqual(again.status, 200)
+			assert.strictEqual(board.issues.byNumber(1)?.title, "First")
+			assert.isUndefined(board.issues.byNumber(2))
+		}),
+	)
+
 	it.effect("acts once for each item of a loop, and not again for an item it did", () =>
 		Effect.gen(function* () {
 			const { board, asked } = yield* setUp()
