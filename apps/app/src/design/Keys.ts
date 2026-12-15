@@ -23,6 +23,7 @@ export type DesignAction =
 	| "toExport"
 	| "toggleHidden"
 	| "toggleLocked"
+	| "toggleAbsolute"
 	| "forward"
 	| "back"
 	| "delete"
@@ -442,6 +443,13 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Hide or show the selected layer",
 		action: "toggleHidden",
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyH",
+	},
+	{
+		keys: "alt+p",
+		label:
+			"Absolute position: take the selected layers out of their frame's flow, or put them back",
+		action: "toggleAbsolute",
+		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "KeyP",
 	},
 	{
 		keys: "mod+shift+l",

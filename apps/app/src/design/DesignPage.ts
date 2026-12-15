@@ -144,6 +144,8 @@ import {
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
+import { intoFlow, isAbsolute, laysOut, outOfFlow, placeIn, Spot, movedAlong } from "./Flow.ts"
+import type { Slot } from "./Flow.ts"
 import { layerEntries, layerPicked } from "./LayerMenu.ts"
 import { Clipped, ReadClipboard } from "./ReadClipboard.ts"
 import { OpenTab } from "../OpenTab.ts"
@@ -455,6 +457,8 @@ const DesignPageMade = Html.component({
 		computed: Schema.Record(Schema.String, Schema.String),
 		/** where the layers picked beside the selected one are drawn, in the stage's pixels */
 		alsoBoxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })),
+		/** where each layer picked is in the frame that holds it, for it to leave the flow or join it */
+		spots: Schema.Array(Spot),
 		/** where the page's only frame is drawn while nothing is picked: what saving the page is sized by */
 		loneBox: Schema.optional(Schema.NullOr(Box)),
 		/**
@@ -731,6 +735,7 @@ const DesignPageMade = Html.component({
 			lie: null,
 			computed: {},
 			alsoBoxes: [],
+			spots: [],
 			resizing: null,
 			here: [],
 			pins: [],
@@ -805,7 +810,9 @@ const DesignPageMade = Html.component({
 			drawn?: {
 				readonly box: Box
 				readonly over: string | null
-				readonly homes?: ReadonlyArray<{ layer: string; x: number; y: number }> | undefined
+				readonly homes?:
+					| ReadonlyArray<{ layer: string; x: number; y: number; slot?: Slot | null | undefined }>
+					| undefined
 			},
 			// what else the page holds once it is added: the tool put down
 			also: { readonly mode?: Mode; readonly marquee?: null } = {},
@@ -951,10 +958,12 @@ const DesignPageMade = Html.component({
 			const fresh = `added-${minted}-${start.kind}`
 			// SEEN by a new person: a shape dragged out over a frame joined the end of its stack, not
 			// where it was dragged. The person said where: it is placed there by its offsets, from
-			// the frame's corner, and the frame is made the origin of them
+			// the frame's corner, and the frame is made the origin of them. A frame that lays its
+			// layers out takes it into its flow instead, at the place nearest to where it was drawn
 			const home = drawn?.homes?.find((each) => each.layer === frame)
+			const slot = home?.slot ?? null
 			const within =
-				drawn === undefined || home === undefined
+				drawn === undefined || home === undefined || slot !== null
 					? {}
 					: {
 							position: "absolute",
@@ -967,12 +976,15 @@ const DesignPageMade = Html.component({
 					layer: fresh,
 					kind: start.kind,
 					home: { parent: frame },
-					place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
+					place:
+						slot === null
+							? placeBetween(inside(frame).at(-1)?.place ?? "", null)
+							: placeIn(inside(frame), slot),
 					...(start.name === "" ? {} : { name: start.name }),
 					content: start.content,
 					styles: { ...start.styles, ...size(start.styles), ...within },
 				},
-				...(home === undefined
+				...(home === undefined || slot !== null
 					? []
 					: anchors([...planned, { id: fresh, parent: frame, styles: {} }], [fresh])),
 				// SEEN: a layer added to a frame went to the end of its stack, not where the person
@@ -1177,6 +1189,46 @@ const DesignPageMade = Html.component({
 				? $.evolve({})
 				: pick(layer, false)
 			).evolve({ choice: { menu: $.model.choice?.menu ?? contextMenuClosed, under: [] } })
+		/** What is picked, as the canvas holds it: the selected layer and those beside it. */
+		const pickedLayers = () =>
+			layers.filter((each) => each.id === selected?.id || alsoOf($.model).includes(each.id))
+		/** What is picked in the flow of the selected layer's frame, a place earlier or later there. */
+		const steppedIn = (way: 1 | -1) => {
+			if (selected === undefined || selected.parent === null) {
+				return []
+			}
+			const frame = layers.find((each) => each.id === selected.parent)?.styles ?? {}
+			const back = laysOut(frame) && (frame["flex-direction"] ?? "").endsWith("-reverse")
+			return movedAlong(
+				arranged(layers, selected.page ?? undefined)
+					.inside(selected.parent)
+					.filter((each) => !isAbsolute(each.styles)),
+				pickedLayers().map((each) => each.id),
+				back ? (way === 1 ? -1 : 1) : way,
+			)
+		}
+		/** Every layer picked leaves its frame's flow; when all have, they join it again. */
+		const toggleAbsolute = () => {
+			const held = pickedLayers().filter((each) => each.parent !== null && !each.locked)
+			if (held.length === 0 || readFile($.queries)?.archived === true) {
+				return $.model
+			}
+			const { spots } = $.model
+			const going = held.filter((each) => !isAbsolute(each.styles))
+			return edit(
+				going.length === 0
+					? intoFlow(held, spots, (frame) =>
+							arranged(layers, selected?.page ?? undefined).inside(frame),
+						)
+					: [
+							...outOfFlow(going, spots),
+							...anchors(
+								layers,
+								going.map((each) => each.id),
+							),
+						],
+			)
+		}
 		const order = (direction: 1 | -1, end = false) => {
 			if (selected === undefined) {
 				return $.model
@@ -1979,6 +2031,8 @@ const DesignPageMade = Html.component({
 			},
 			Computed: ({ values }) => $.evolve({ computed: { ...values } }),
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
+			MeasuredSpots: ({ spots }) => $.evolve({ spots: [...spots] }),
+			ToggledAbsolute: toggleAbsolute,
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
 			Aligned: ({ how }) => alignTo(how),
 			// someone who left takes their pointers with them
@@ -2436,6 +2490,8 @@ const DesignPageMade = Html.component({
 									})),
 								)
 					}
+					case "toggleAbsolute":
+						return toggleAbsolute()
 					case "toggleHidden":
 					case "toggleLocked": {
 						const slot = pressed.code === "KeyH" ? "hidden" : "locked"
@@ -2479,12 +2535,11 @@ const DesignPageMade = Html.component({
 						const changes =
 							readFile($.queries)?.archived === true
 								? []
-								: nudged(
-										layers.filter(
-											(each) => each.id === selected.id || alsoOf($.model).includes(each.id),
-										),
-										by,
-									)
+								: [
+										...nudged(pickedLayers(), by),
+										// one in its frame's flow goes a place earlier or later in it
+										...steppedIn(by.x + by.y < 0 ? -1 : 1),
+									]
 						return changes.length === 0 ? $.model : edit(changes)
 					}
 					case "narrower":
@@ -3781,7 +3836,7 @@ const DesignPageMade = Html.component({
 												h.p
 													.attrs({ role: "status", ...sx(styles.hint) })
 													.children(
-														"This frame stacks its layers. To place one freely, set its Position to absolute.",
+														"This frame stacks its layers. To place one freely, turn on its Absolute position.",
 													),
 											// someone brought an earlier version back: said to everyone on the design, since
 											// what they made after it has left the canvas without a word otherwise
@@ -3993,6 +4048,7 @@ const DesignPageMade = Html.component({
 										typed: (content) => DesignPageMessage.Typed({ content }),
 										styled: (props, value) =>
 											DesignPageMessage.Styled({ props: [...props], value }),
+										absoluted: () => DesignPageMessage.ToggledAbsolute(),
 										restyled: (styles) => DesignPageMessage.Restyled({ styles: [...styles] }),
 										dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
 										oriented: (how) => DesignPageMessage.Oriented({ how }),

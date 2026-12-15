@@ -884,7 +884,7 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			// in the flow, it has no offsets to set
 			yield* page.expect(HtmlLocator.label("X")).toHaveCount(0)
-			yield* page.change(HtmlLocator.label("Position"), "absolute")
+			yield* page.click(HtmlLocator.role("switch", { name: "Absolute position" }))
 			yield* page.change(HtmlLocator.label("X"), "24px")
 			yield* page.change(HtmlLocator.label("Y"), "40px")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -931,7 +931,7 @@ describe("a design file's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(layerRow("Hello there"))
 			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			yield* page.keydown(canvas, "ArrowRight", { code: "ArrowRight" })
 			yield* page.keydown(canvas, "ArrowDown", { code: "ArrowDown", shift: true })
@@ -2242,7 +2242,7 @@ describe("a design file's page", () => {
 			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
 			yield* page.click(HtmlLocator.role("button", { name: "Present" }))
 			// the pen is put away with what it drew kept, as Enter keeps it
-			yield* page.expect(HtmlLocator.role("button", { name: "Path" })).toExist()
+			yield* page.expect(layerRow("Path")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(vectors().length, 1)
 	})
@@ -4768,6 +4768,106 @@ describe("a design file's page", () => {
 			// the frame is the origin of those offsets, and nothing is said of stacking
 			assert.strictEqual(find("card")?.styles["position"], "relative")
 			yield* page.expect(Locator.text("This frame stacks its layers")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("puts a shape drawn over a frame that lays its layers out into its flow, where it was drawn", async () => {
+		const { board, layer } = seeded()
+		const made = () => read(board).find((each) => each.name === "Rectangle")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 140, y: 100, width: 80, height: 50 },
+				over: "card",
+				homes: [{ layer: "card", x: 100, y: 100, slot: { beside: "title", where: "before" } }],
+			})
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const styles = made()?.styles ?? {}
+		assert.strictEqual(made()?.parent, "card")
+		assert.deepStrictEqual([styles["width"], styles["height"]], ["80px", "50px"])
+		assert.deepStrictEqual([styles["position"], styles["left"]], [undefined, undefined])
+		const title = read(board).find((each) => each.id === "title")
+		assert.isTrue((made()?.place ?? "") < (title?.place ?? ""))
+	})
+
+	it("moves a layer in its frame's flow a place earlier with an arrow", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o-second",
+					_tag: "AddLayer",
+					layer: "second",
+					kind: "text",
+					home: { parent: "card" },
+					place: "z",
+					content: "Second",
+				},
+			],
+			person(BEA, 9),
+		)
+		const place = (id: string) => read(board).find((each) => each.id === id)?.place ?? ""
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Second"))
+			assert.isTrue(place("second") > place("title"))
+			yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "ArrowUp", {
+				code: "ArrowUp",
+			})
+			yield* TestHost.settle
+			assert.isTrue(place("second") < place("title"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("takes a layer out of its frame's flow where it is with alt and P, and puts it back", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const was = title()
+		const spot = { layer: "title", left: 16, top: 24, width: 358, height: 22, tall: false }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page
+				.expect(HtmlLocator.label("Absolute position"))
+				.toHaveAttribute("aria-checked", "false")
+			yield* page.mounted(Track, {
+				_tag: "MeasuredSpots",
+				spots: [{ ...spot, wide: true, slot: { beside: null, where: "after" } }],
+			})
+			yield* page.keydown(canvas, "π", { code: "KeyP", alt: true })
+			yield* TestHost.settle
+			// its frame gave it its width, so it keeps that as its own
+			assert.deepInclude(title()?.styles, {
+				position: "absolute",
+				left: "16px",
+				top: "24px",
+				width: "358px",
+			})
+			assert.isUndefined(title()?.styles["height"])
+			assert.strictEqual(
+				read(board).find((each) => each.id === "card")?.styles["position"],
+				"relative",
+			)
+			// its row says so
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Layers" }),
+						HtmlLocator.role("img", { name: "Absolute position" }),
+					),
+				)
+				.toExist()
+			yield* page.keydown(canvas, "π", { code: "KeyP", alt: true })
+			yield* TestHost.settle
+			assert.isUndefined(title()?.styles["position"])
+			assert.isUndefined(title()?.styles["left"])
+			assert.strictEqual(title()?.parent, was?.parent)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
