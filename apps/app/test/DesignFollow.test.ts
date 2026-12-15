@@ -249,7 +249,7 @@ describe("following someone on a design", () => {
 
 	it("tells the others of a page added here, once it is the one shown", async () => {
 		// the page is made at once, and the canvas read after it is slow to answer
-		const answered = Effect.runSync(Deferred.make<void>())
+		const answered = Deferred.makeUnsafe<void>()
 		const asks = { pressed: false, after: 0 }
 		const seed = seeded(
 			Effect.suspend(() => {

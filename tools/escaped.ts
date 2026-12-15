@@ -9,6 +9,7 @@
 // opened). The report ends with the title of the issue to file for the class that escaped most,
 // named by the layer that should catch it: a type, a lint rule, a test, or a look in a browser.
 
+import * as Schema from "effect/Schema"
 import { readFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 
@@ -73,8 +74,8 @@ export const weekOf = (seconds: number): string => {
 export const LOG_FORMAT = "%H%x1f%ct%x1f%s%x1f%b%x1e"
 
 export const parseLog = (text: string): ReadonlyArray<Commit> =>
-	text.split("\x1e").flatMap((record) => {
-		const [sha, at, subject, body] = record.replace(/^\n/u, "").split("\x1f")
+	text.split("\u001E").flatMap((record) => {
+		const [sha, at, subject, body] = record.replace(/^\n/u, "").split("\u001F")
 		return sha === undefined || sha === "" || at === undefined || Number.isNaN(Number(at))
 			? []
 			: [{ sha, at: Number(at), subject: subject ?? "", body: body ?? "" }]
@@ -168,6 +169,11 @@ export const report = (
 	].join("\n")
 }
 
+/** A list of error groups, as Kira's answer holds them. */
+const readGroups = Schema.decodeSync(
+	Schema.fromJsonString(Schema.Array(Schema.Struct({ opened: Schema.Finite }))),
+)
+
 const main = () => {
 	const args = process.argv.slice(2)
 	const at = (flag: string) => args.indexOf(flag)
@@ -184,11 +190,7 @@ const main = () => {
 	)
 	const weeks = weeksOf(parseLog(log)).slice(0, weeksAsked)
 	const reopened =
-		errorsFile === undefined
-			? null
-			: reopenedOf(
-					JSON.parse(readFileSync(errorsFile, "utf8")) as ReadonlyArray<{ opened: number }>,
-				)
+		errorsFile === undefined ? null : reopenedOf(readGroups(readFileSync(errorsFile, "utf8")))
 	process.stdout.write(report(weeks, reopened))
 }
 
