@@ -15,6 +15,7 @@ import {
 	NOT_KEPT,
 	SAVED,
 } from "../src/doc/Body.ts"
+import { SAVE_AT_MOST } from "../src/SaveAfterPause.ts"
 import {
 	MET,
 	holdsReader,
@@ -940,6 +941,46 @@ describe("a save that did not get through", () => {
 			Effect.runPromise,
 		)
 		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo, typed.\n")
+	})
+})
+
+describe("typing that never pauses", () => {
+	// SEEN: a sentence typed without a 1.5 second pause sent nothing until it stopped: a crash or a
+	// closed lid in the middle of a long run of typing lost all of it
+	it("is saved at the longest wait, still typing, and again after the next", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "O"))
+			const typeOn = (words: string) =>
+				Effect.gen(function* () {
+					const blocks = page.root.model()?.blocks ?? []
+					page.root.send(
+						DocBodyMessage.ChangedBlocks({
+							blocks: blocks.map((block, at) => (at === 0 ? retyped(block, words) : block)),
+						}),
+					)
+					yield* TestHost.settle
+					// a key a second: never the pause a save waits for
+					yield* TestClock.adjust("1 second")
+					yield* TestHost.settle
+				})
+			const words = "One, typed on and on"
+			for (let end = 2; end <= words.length; end += 1) {
+				yield* typeOn(words.slice(0, end))
+				const sent = board.docs.get("d")?.text ?? ""
+				// by the longest wait some of it is kept, while the typing goes on
+				if (end === SAVE_AT_MOST / 1000 + 1) {
+					assert.notStrictEqual(sent, "One.\n\nTwo.\n")
+				}
+			}
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		// and it stays sent: more of the run is kept than its start
+		assert.match(board.docs.get("d")?.text ?? "", /^One, typed on/u)
 	})
 })
 
