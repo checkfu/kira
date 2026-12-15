@@ -61,6 +61,7 @@ const THING = {
 	checked: 1,
 	steps: [],
 	domain: null,
+	path: "/v1/channels/thing_1",
 	kinds: ["mcp"],
 	categories: [],
 	paths: newest.paths,
@@ -419,6 +420,27 @@ const calls = (host: Checkfu) =>
 		hasRoute: [host.hasRoute("POST", "/v1/sessions")],
 		addWebhook: [host.addWebhook(`${DOOR}/api/host`, ["session.status_idled"])],
 		dropWebhook: [host.dropWebhook("wh_1")],
+		addCatalogCredential: [
+			host.addCatalogCredential(
+				"vlt_1",
+				{ service: "chat_app", credential: "bot_token", by: "Ada" },
+				value,
+			),
+		],
+		bindChannel: [
+			host.bindChannel({
+				type: "chat-app",
+				agent: "agent_host_1",
+				vault: "vlt_1",
+				credential: "vcrd_1",
+				space: "D0123",
+				application: "A0123",
+				team: "T0123",
+				signing: Redacted.make("s1gning-secret-of-the-app"),
+			}),
+		],
+		channelConversations: [host.channelConversations("chan_1")],
+		revokeChannel: [host.revokeChannel("chan_1")],
 		fork: (["works", "plans_first", "only_asks"] as const).map((mode) =>
 			host.fork({
 				kiraId: "code_2",
