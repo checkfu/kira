@@ -50,7 +50,7 @@ import { readerTimeZone } from "../src/ui/uicontext/components/domain/Time.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { inStep, pickStep, stepSettings } from "./stepPanel.ts"
-import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
+import { BEA, StageMessage, UNREACHED, world as worldOf } from "./world.ts"
 
 // Automations on a real board in memory: the list, and one automation's page, where a person
 // turns on the version shown with a policy for each step that reaches outside.
@@ -58,6 +58,10 @@ import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 const BOT = `agent_${"c".repeat(32)}`
 const BOT_AGAIN = `agent_${"d".repeat(32)}`
 const MADE = `agent_${"e".repeat(32)}`
+
+/** A workspace with an agent service, as most of these have: one with none is given no models. */
+const world = (...[seed, models = ["anthropic/model-1"], ...rest]: Parameters<typeof worldOf>) =>
+	worldOf(seed, models, ...rest)
 
 const morning: Definition = {
 	trigger: { kind: "schedule", cron: "0 9 * * 1-5", timezone: "Europe/London" },
@@ -247,7 +251,7 @@ const NEEDS = "needs the agent service"
 
 describe("automations on a workspace with no agents' host", () => {
 	it("says nothing on the list while none that is on needs the agent service", async () => {
-		const { layer } = world(() => {})
+		const { layer } = world(() => {}, [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
@@ -255,12 +259,12 @@ describe("automations on a workspace with no agents' host", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "New automation" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		// one that is on and runs in Kira itself, and one that needs the service but is not on
-		const kept = world((board) => made(board, inKira, true))
+		const kept = world((board) => made(board, inKira, true), [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(kept.layer), Effect.runPromise)
-		const drafted = world((board) => made(board, needingHost, false))
+		const drafted = world((board) => made(board, needingHost, false), [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
@@ -268,7 +272,7 @@ describe("automations on a workspace with no agents' host", () => {
 	})
 
 	it("says on the list that an automation that is on needs it", async () => {
-		const { layer } = world((board) => made(board, needingHost, true))
+		const { layer } = world((board) => made(board, needingHost, true), [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page
@@ -278,18 +282,59 @@ describe("automations on a workspace with no agents' host", () => {
 	})
 
 	it("names the step that needs it on the automation's own page, and says nothing of one that runs in Kira", async () => {
-		const { layer } = world((board) => made(board, needingHost, false))
+		const { layer } = world((board) => made(board, needingHost, false), [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page
 				.expect(Locator.text("Step 2, Bot, needs the agent service, and this workspace has none."))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const here = world((board) => made(board, inKira, false))
+		const here = world((board) => made(board, inKira, false), [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(here.layer), Effect.runPromise)
+	})
+
+	// SEEN: posts and a loop, saved with nothing wrong, under "Turn on version 1". Pressing it was
+	// refused in the very words that stood above it, so nothing on the page changed
+	it("offers no press the board would refuse: the reason stands, and a step Kira runs is still tested", async () => {
+		const looping: Definition = {
+			...inKira,
+			steps: {
+				pause: { kind: "wait", seconds: 5, next: "each" },
+				each: { kind: "loop", items: "{{trigger.body.names}}", max: 5, each: "post", next: null },
+				post: {
+					kind: "act",
+					command: "MessagePost",
+					input: { channel: "general", body: "Hi {{trigger.item}}" },
+					next: null,
+				},
+			},
+		}
+		const turnsOn = HtmlLocator.role("button", { name: "Turn on version 1" })
+		const { layer } = world((board) => made(board, looping, false), [])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(
+					Locator.text("needs the agent service, and this workspace has none.", { exact: false }),
+				)
+				.toExist()
+			yield* page.expect(turnsOn).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toBeAbsent()
+			yield* page.expect(Locator.text("Test to here")).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// one Kira runs itself is turned on here, and one with a host that only didn't answer is too
+		for (const offered of [
+			world((board) => made(board, inKira, false), []),
+			world((board) => made(board, looping, false), UNREACHED),
+		]) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheAutomation, {})
+				yield* page.expect(turnsOn).toExist()
+			}).pipe(Effect.scoped, Effect.provide(offered.layer), Effect.runPromise)
+		}
 	})
 
 	it("says nothing of it where there is a host", async () => {
@@ -1065,7 +1110,7 @@ describe("a new automation", () => {
 				null,
 			)
 			made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-		})
+		}, [])
 		const words = "post yesterday's new issues at 9."
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
@@ -1525,7 +1570,7 @@ describe("an automation's page", () => {
 				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
 				made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
 			},
-			[],
+			undefined,
 			undefined,
 			null,
 			[],

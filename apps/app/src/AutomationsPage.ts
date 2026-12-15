@@ -4,8 +4,8 @@ import { ENDED, ringOf, runsAsWords, standing, standingWords } from "./Automatio
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import { needsHostWords } from "@kira/board/AutomationLocal"
-import type { Automation, AutomationGlance, Step } from "@kira/board/Automations"
+import { needsHostAt, needsHostWords } from "@kira/board/AutomationLocal"
+import type { Automation, AutomationGlance, Definition, Step } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -102,6 +102,20 @@ export const hostNotice = (
 			? `${step}, and this workspace has none.`
 			: null
 }
+
+/**
+ * Whether the board would refuse to turn on, run or try this here: a step needs the agent service,
+ * and this workspace has none. Its page says so (`hostNotice`), and offers no such press. A service
+ * that only didn't answer is there: what is turned on then starts when it can.
+ */
+export const hostMissing = (
+	models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
+	definition: Definition | undefined,
+): boolean =>
+	definition !== undefined &&
+	AsyncResult.isSuccess(models) &&
+	models.value.length === 0 &&
+	needsHostAt(definition) !== undefined
 
 /**
  * What the list says of the agent service: only of automations that are on and need it, since their
