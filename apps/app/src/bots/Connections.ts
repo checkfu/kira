@@ -60,6 +60,8 @@ const ConnectionsMessage = UiSchema.TaggedEnum({
 	ClickedReconnect: { connection: Schema.String },
 	ClickedDisconnect: { connection: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String), connected: Schema.Boolean },
+	/** a typed tool name was checked: confirmed, or why not; the name is kept until it is confirmed */
+	ToolNamed: { connection: Schema.String, error: Schema.NullOr(Schema.String) },
 })
 
 const styles = stylex.create({
@@ -229,10 +231,26 @@ export const Connections = Html.component({
 				const tool = ($.model.named[connection] ?? "").trim()
 				return isBusy($.model.asked) || tool === ""
 					? $.model
-					: $.evolve({ asked: BUSY, named: { ...$.model.named, [connection]: "" } }).run(
-							NameTool.make({ id: connection, tool }).pipe(settled),
+					: // the name stays where it was typed until the tool is confirmed: a check that fails is tried again
+						$.evolve({ asked: BUSY }).run(
+							NameTool.make({ id: connection, tool }).pipe(
+								Command.match({
+									onSuccess: () => ConnectionsMessage.ToolNamed({ connection, error: null }),
+									onFailure: (failure: typeof Failure.Type) =>
+										ConnectionsMessage.ToolNamed({ connection, error: failureText(failure) }),
+								}),
+							),
 						)
 			},
+			ToolNamed: ({ connection, error }) =>
+				error === null
+					? $.evolve({
+							asked: ended(null),
+							named: Object.fromEntries(
+								Object.entries($.model.named).filter(([id]) => id !== connection),
+							),
+						})
+					: $.evolve({ asked: ended(error) }),
 			PickedPolicy: ({ connection, tool, was, to }) =>
 				was === to
 					? $.model

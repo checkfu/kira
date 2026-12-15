@@ -61,6 +61,7 @@ import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationKnows, makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
+import { askTools } from "./McpTools.ts"
 import { checkTool } from "./ToolCredentials.ts"
 import { wholeRun } from "./AutomationBranches.ts"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
@@ -294,11 +295,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// where a member links their private conversation in the team's chat app to a bot
 				const chatAppRoutes = makeChatAppRoutes(board, checkfu)
 				// where a person signs in to an app with an account, at the app's own page, for a connection
-				const signInRoutes = makeConnectionSignInRoutes(
-					board,
-					checkfu,
-					yield* Effect.service(HttpClient.HttpClient).pipe(Effect.provide(FetchHttpClient.layer)),
+				// the servers an app's own address names are asked from here, and a redirect is not followed
+				const web = yield* Effect.service(HttpClient.HttpClient).pipe(
+					Effect.provide(FetchHttpClient.layer),
+					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
+				const signInRoutes = makeConnectionSignInRoutes(board, checkfu, web)
 				const projectChatApp = makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
@@ -536,7 +538,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									checkTool: (connection, tool) =>
 										checkfu === undefined
 											? Effect.succeed("Tools can't be checked here: there is no agent service.")
-											: checkTool(board, checkfu, connection, tool),
+											: checkTool(board, checkfu, connection, tool, (server) =>
+													askTools(web, server),
+												),
 								}),
 							),
 						),
