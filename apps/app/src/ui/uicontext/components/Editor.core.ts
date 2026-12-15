@@ -151,6 +151,12 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	emptyPlaceholder: Schema.optional(Schema.String),
 	/** the block types the menu offers (default: every type but embed) */
 	blockTypes: Schema.optional(Schema.Array(BlockType)),
+	/**
+	 * A number that goes up when the blocks handed now are a change the reader asked for and the page
+	 * made for them (a table picked from `/`, made on the board before its link was written): taken as
+	 * a step of theirs to undo, not as someone else's change, which empties undo.
+	 */
+	placed: Schema.optional(Schema.Number),
 	/** the app's own `/` commands, sent as `RequestedPickCommand` */
 	commands: Schema.optional(Schema.Array(SlashCommand)),
 	/** `@` opens the mention menu */

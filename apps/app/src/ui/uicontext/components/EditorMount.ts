@@ -159,6 +159,8 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	mentions: Schema.Boolean,
 	/** the block types this editor may hold, where it holds fewer than all: a typed shortcut makes no other */
 	blockTypes: Schema.optional(Schema.Array(BlockType)),
+	/** see `EditorProps.placed`: a change handed now is a step of the reader's own to undo */
+	placed: Schema.optional(Schema.Number),
 	/** a selection to put back, once per nonce (after a menu or toolbar edit); `slash` opens the block menu at it */
 	select: Schema.NullOr(Schema.Struct({ range: Range, nonce: Schema.Number, slash: Schema.optional(Schema.Boolean), cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })) })),
 	/** a range kept highlighted while focus is elsewhere */
@@ -1158,7 +1160,7 @@ export const sameWords = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>): boo
  * How a document handed to the editor came: the reader's own words coming back (`echo`, `acknowledge`),
  * or someone else's change (`replace`, by the pulse or a read).
  */
-export type Arrival = "echo" | "acknowledge" | "replace"
+export type Arrival = "echo" | "acknowledge" | "replace" | "own"
 
 /**
  * What a document handed to the editor does to its undo and redo, which hold whole pages. Someone
@@ -1170,6 +1172,15 @@ export type Arrival = "echo" | "acknowledge" | "replace"
  */
 export const historyOnArrival = (arrival: Arrival, wordsChanged: boolean): "Keep" | "Clear" =>
 	arrival === "replace" && wordsChanged ? "Clear" : "Keep"
+
+/**
+ * Whether a document handed to the editor is a step of the reader's to undo: only an `own` arrival
+ * whose words differ (a table or a doc picked from the `/` menu comes to the page as the link its
+ * record is made for, long after the pick). The page before it is pushed, with the caret where it
+ * was, so one undo takes the link out and a second goes back before it.
+ */
+export const stepOnArrival = (arrival: Arrival, wordsChanged: boolean): "Push" | "None" =>
+	arrival === "own" && wordsChanged ? "Push" : "None"
 
 /** The Mod keys a table cell uses (`cellKey`): undo, redo (Mod+Shift+Z, and Mod+Y), and the cell's menu. */
 export const CELL_KEYS: ReadonlySet<string> = new Set(["z", "y", "/"])
@@ -1220,6 +1231,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let trigger: Trigger | null = null
 	let selection: Range | null = null
 	let lastNonce = first.select?.nonce ?? -1
+	/** the last mark the page put on a change that is the reader's own step (`placed`) */
+	let lastPlaced = first.placed ?? 0
 	// Enter or Tab picked from the menu: the component makes the edit and puts the caret back. Text
 	// typed before that lands is held here and typed at the new caret, so "/head⏎Plan" typed at speed
 	// still makes a heading that says "Plan".
@@ -4199,6 +4212,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			lastArgsJson = json
 			echoes.splice(0, echoes.indexOf(json) + 1)
 		} else if (change !== undefined) {
+			// a change the reader asked for that came by the page, not by their keys: a step of theirs
+			const arrival: Arrival =
+				change === "replace" && next.placed !== undefined && next.placed > lastPlaced ? "own" : change
+			if (next.placed !== undefined) lastPlaced = Math.max(lastPlaced, next.placed)
 			lastArgsJson = json
 			echoes.length = 0
 			if (revision !== undefined && incomingRevision !== undefined && change === "replace") revision = incomingRevision
@@ -4213,7 +4230,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				// a save's echo, saying what the editor says, is no step to undo: one history across saves.
 				// Someone else's words arriving clear undo and redo: see historyOnArrival
 				const wordsChanged = changed && !sameWords(doc, next.blocks) && (stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)
-				if (historyOnArrival(change, wordsChanged) === "Clear") {
+				if (stepOnArrival(arrival, wordsChanged) === "Push") {
+					undo.push({ blocks: doc, selection })
+					if (undo.length > 300) undo.shift()
+					redo.length = 0
+					lastKind = "place"
+				}
+				if (historyOnArrival(arrival, wordsChanged) === "Clear") {
 					undo.length = 0
 					redo.length = 0
 					lastKind = ""
