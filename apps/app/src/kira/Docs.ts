@@ -58,7 +58,13 @@ export class CreateDoc extends Command.Service<CreateDoc>()("kira/CreateDoc", {
 							Effect.tapError(() => Effect.sync(() => ahead.drop(catcher))),
 							Effect.onInterrupt(() => Effect.sync(() => ahead.drop(catcher))),
 						)
-						ahead.hold(catcher, made.id)
+						// only a doc's page takes the words: a drawing's hears its tools' keys, which a field
+						// with the caret would keep from it
+						if (made.kind === "doc") {
+							ahead.hold(catcher, made.id)
+						} else {
+							ahead.drop(catcher)
+						}
 						return made
 					}),
 		),
