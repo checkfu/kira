@@ -249,6 +249,20 @@ describe("pictures put on a design", () => {
 
 	it("fills a layer with a picture, over what it has", async () => {
 		const seed = seeded()
+		seed.board.designs.edit(
+			"f",
+			1,
+			[
+				{
+					id: "o-fill",
+					_tag: "SetStyle",
+					layer: "card",
+					prop: "background-image",
+					value: "linear-gradient(90deg, #ff0000 0%, #0000ff 100%)",
+				},
+			],
+			person(BEA, 5),
+		)
 		await onPage(seed, (page) =>
 			Effect.gen(function* () {
 				yield* page.click(HtmlLocator.role("button", { name: "Card" }))
@@ -257,7 +271,10 @@ describe("pictures put on a design", () => {
 				})
 				yield* TestHost.settle
 				const card = layersOf(seed.board).find((each) => each.id === "card")
-				assert.include(card?.styles["background-image"], "/api/files/pic-0")
+				const image = card?.styles["background-image"] ?? ""
+				// the first of a layer's images is drawn on top, and the gradient is still under it
+				assert.isTrue(image.startsWith('url("/api/files/pic-0")'), image)
+				assert.include(image, "linear-gradient")
 			}),
 		)
 	})
