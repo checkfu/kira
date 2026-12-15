@@ -1,4 +1,5 @@
 import type { File } from "@kira/board/Files"
+import { issueSearch, mentionedIssues, offeredFor } from "./MentionIssues.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
@@ -7,7 +8,18 @@ import { AsyncResult } from "effect/reactivity"
 import { descriptionChange } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { uploaded, withoutUploading, withUploading } from "./PastedPictures.ts"
-import { EditIssue, EditProject, FilesOf, People, peopleOf, settledAs } from "./Kira.ts"
+import {
+	EditIssue,
+	EditProject,
+	FilesOf,
+	GetMe,
+	Issues,
+	loadedIssues,
+	People,
+	peopleOf,
+	prefixShown,
+	settledAs,
+} from "./Kira.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
 import { leavePrompt, SAVED, saveAfterPause, savedFades } from "./SaveAfterPause.ts"
@@ -19,7 +31,6 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { peopleFor } from "./MentionPeople.ts"
-import { insertMention } from "./ui/uicontext/components/Mention.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tidied, wrapped } from "./ui/uicontext/components/TextMarks.ts"
@@ -278,6 +289,16 @@ export const DescriptionOn = Html.component({
 	message: DescriptionMessage,
 	queries: {
 		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+		// the issues an "@" before the caret matches, by key or words, while the field is open
+		mentioned: {
+			query: Issues,
+			args: ({ props, model }) =>
+				model.field._tag === "Editing" && model.menu._tag === "Offered"
+					? issueSearch(heldOf(model.save) ?? props.text, model.field.caret)
+					: undefined,
+			debounce: "150 millis",
+		},
 		files: {
 			query: FilesOf,
 			args: ({ props }) => ({ homeType: homeTypeOf(props.home), home: props.home.id }),
@@ -352,10 +373,13 @@ export const DescriptionOn = Html.component({
 		}
 		/** The people the "@" just before the caret offers: none when no "@name" is being typed. */
 		const people = () =>
-			peopleFor(
-				peopleOf($.queries.people),
-				heldOf($.model.save) ?? $.props.text,
-				$.model.field._tag === "Editing" ? $.model.field.caret : null,
+			offeredFor(
+				peopleFor(
+					peopleOf($.queries.people),
+					heldOf($.model.save) ?? $.props.text,
+					$.model.field._tag === "Editing" ? $.model.field.caret : null,
+				),
+				mentionedIssues(prefixShown($.queries.me), loadedIssues($.queries.mentioned)),
 			)
 		/** What the reader holds now is `typed`, over the description kept when they began. */
 		const typedTo = (typed: string, caret: number | null) => {
@@ -423,13 +447,13 @@ export const DescriptionOn = Html.component({
 					: $.evolve({})
 			},
 			PickedMention: ({ index }) => {
-				const actor = people()[index]
+				const taken = people()[index]
 				const now = heldOf($.model.save) ?? $.props.text
 				const caret = $.model.field._tag === "Editing" ? $.model.field.caret : null
-				if (actor === undefined) {
+				if (taken === undefined) {
 					return $.evolve({})
 				}
-				const next = insertMention(now, caret, actor)
+				const next = taken.insert(now, caret)
 				return typedTo(next.text, next.caret).evolve({ menu: OFFERED })
 			},
 			DismissedMention: () => $.evolve({ menu: { _tag: "Dismissed" } }),
@@ -525,7 +549,10 @@ export const DescriptionOn = Html.component({
 		// the people an "@" before the caret offers, while the field is open and they are not put away
 		const listed =
 			!readOnly && model.field._tag === "Editing" && model.menu._tag === "Offered"
-				? peopleFor(peopleOf(h.queries.people), shown, model.field.caret)
+				? offeredFor(
+						peopleFor(peopleOf(h.queries.people), shown, model.field.caret),
+						mentionedIssues(prefixShown(h.queries.me), loadedIssues(h.queries.mentioned)),
+					)
 				: []
 		const lit = model.menu._tag === "Offered" ? model.menu.active : 0
 		const open =
@@ -646,7 +673,7 @@ export const DescriptionOn = Html.component({
 														.on("mousedown", DescriptionMessage.PickedMention({ index: at }), {
 															preventDefault: true,
 														})
-														.children(actor.name),
+														.children(actor.label),
 												),
 											),
 								]
