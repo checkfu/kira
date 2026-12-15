@@ -88,14 +88,15 @@ const stage = (given: { readonly since: number | null; readonly thread: string |
 			}),
 	})
 
-/** What the scroller is given now. */
-const scroller = Effect.gen(function* () {
+/** What each scroller is given now: the channel's, then the open thread's. */
+const scrollers = Effect.gen(function* () {
 	const { host } = yield* TestHost.TestHost
 	return host
 		.mounts()
 		.filter((each) => each.mount.name === "ConversationViewport.Observe")
-		.map((each) => each.mount.args)[0]
+		.map((each) => each.mount.args)
 })
+const scroller = Effect.map(scrollers, (all) => all[0])
 
 /** The channel's own list, the open thread beside it left out. */
 const LIST = HtmlLocator.role("region", { name: "Messages in the channel" })
@@ -227,6 +228,34 @@ describe("a channel with more messages than a page", () => {
 			yield* page.expect(said(10)).toExist()
 			assert.include(yield* scroller, { openAt: undefined })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("a reply sent in an open thread is followed there, and the channel stays where it was", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage({ since: null, thread: "m10" }), {})
+			yield* page.expect(said(10)).toExist()
+			yield* page.expect(Locator.text("Second reply")).toExist()
+			const [channel, thread] = yield* scrollers
+			assert.include(channel, { openAt: "message-m10", unfinished: true, latest: undefined })
+			// it opens at its newest, as a channel does
+			assert.include(thread, { openAt: undefined, unfinished: false, latest: undefined })
+			const box = Locator.inside(HtmlLocator.label("Write a reply"), Locator.tag("textarea"))
+			yield* page.type(box, "My own reply")
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(Locator.text("My own reply")).toExist()
+			const [still, followed] = yield* scrollers
+			assert.include(followed, { latest: "1" })
+			assert.deepStrictEqual(still, channel)
+			yield* page.expect(said(10)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(seeded().layer), Effect.runPromise)
+	})
+
+	it("a link to one reply opens its thread at that reply", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage({ since: null, thread: "r1" }), {})
+			yield* page.expect(Locator.text("First reply")).toExist()
+			assert.include((yield* scrollers)[1], { openAt: "message-r1" })
+		}).pipe(Effect.scoped, Effect.provide(seeded().layer), Effect.runPromise)
 	})
 
 	it("says what a message's thread holds without reading it", async () => {
