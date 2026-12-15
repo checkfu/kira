@@ -3,8 +3,9 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { Form, FormBranch, FormEdit, FormStep, Within } from "./AutomationForm.ts"
 import { nameWords } from "./AutomationForm.ts"
+import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
 import { branchesHeld } from "./AutomationFormPaths.ts"
-import { FAILED, FOR_EACH, OTHERWISE } from "./AutomationTree.ts"
+import { AT_ONCE, FAILED, FOR_EACH, OTHERWISE } from "./AutomationTree.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { RuleTestFields } from "./RuleTestFields.ts"
 import { BLANK_RULE } from "./RuleTestForm.ts"
@@ -55,11 +56,11 @@ const styles = stylex.create({
 })
 
 /** What a path is called when it has no words of its own to type. */
-const FIXED = new Set([FAILED, FOR_EACH, OTHERWISE, "Yes", "No"])
+const FIXED = new Set([AT_ONCE, FAILED, FOR_EACH, OTHERWISE, "Yes", "No"])
 
 /** Whether a path's words are typed by the person: an if's rules, and a decide's answers. */
 const typed = (step: FormStep, at: number, held: ReadonlyArray<FormBranch>): boolean =>
-	step.kind === "decide" || (step.kind === "if" && at < held.length - 1)
+	step.kind === "decide" || step.kind === "filter" || (step.kind === "if" && at < held.length - 1)
 
 /** What a path reads as, as the words over it. */
 const wordsOf = (step: FormStep, branch: FormBranch, at: number, held: ReadonlyArray<FormBranch>) =>
@@ -67,7 +68,9 @@ const wordsOf = (step: FormStep, branch: FormBranch, at: number, held: ReadonlyA
 		? branch.label
 		: step.kind === "if"
 			? `Rule ${at + 1}`
-			: `Answer ${at + 1}`
+			: step.kind === "filter"
+				? "Goes on when…"
+				: `Answer ${at + 1}`
 
 /** Whether a path may be taken away, in the form's own terms: an if keeps its otherwise. */
 const removable = (step: FormStep, at: number, held: ReadonlyArray<FormBranch>): boolean => {
@@ -75,6 +78,8 @@ const removable = (step: FormStep, at: number, held: ReadonlyArray<FormBranch>):
 		case "if":
 			return held.length > 2 && at < held.length - 1
 		case "decide":
+			return held.length > 2
+		case "parallel":
 			return held.length > 2
 		case "tool":
 		case "web":
@@ -93,6 +98,8 @@ const addWords = (step: FormStep, held: ReadonlyArray<FormBranch>): string | nul
 			return "Add a rule"
 		case "decide":
 			return "Add an answer"
+		case "parallel":
+			return held.length < BRANCHES_MOST ? "Add a branch" : null
 		case "tool":
 		case "web":
 		case "code":
@@ -137,8 +144,9 @@ export const BranchColumns = <M>(
 								typed(step, at, held) && branch.test === undefined
 									? Input(h, { size: "sm", style: styles.words })
 											.attrs({
-												"aria-label": `${name}, path ${at + 1}: ${step.kind === "if" ? "when" : "the answer"}`,
-												placeholder: step.kind === "if" ? "When…" : "The answer",
+												"aria-label": `${name}, path ${at + 1}: ${step.kind === "if" || step.kind === "filter" ? "when" : "the answer"}`,
+												placeholder:
+													step.kind === "if" || step.kind === "filter" ? "When…" : "The answer",
 											})
 											.value(branch.label)
 											.on("input", ({ value }) =>
@@ -166,7 +174,7 @@ export const BranchColumns = <M>(
 										)
 										.children(FrameIcon(h, "trash")),
 							),
-							step.kind === "if" &&
+							(step.kind === "if" || step.kind === "filter") &&
 								typed(step, at, held) &&
 								(branch.test === undefined
 									? Button(h, { size: "sm", emphasis: "ghost" })
@@ -206,6 +214,8 @@ export const BranchColumns = <M>(
 												.children("Say it in words instead"),
 										]),
 							step.kind !== "loop" &&
+								step.kind !== "filter" &&
+								step.kind !== "parallel" &&
 								h.label.attrs(sx(styles.after)).children(
 									"Then",
 									Select(h, { size: "sm", style: styles.words })

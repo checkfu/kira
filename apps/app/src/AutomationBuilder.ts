@@ -521,6 +521,7 @@ type TextField =
 	| "question"
 	| "message"
 	| "items"
+	| "template"
 
 /** What a step can take from what started its run: its fields, and a sample's when one is given. */
 const startedFrom = ({ form, names }: { readonly form: Form; readonly names: Names }) => [
@@ -1014,6 +1015,36 @@ const stepFields = <M>(
 						.on("input", ({ value }) => set("max", value)),
 				),
 			]
+		case "transform":
+			return [
+				stepText(
+					h,
+					options_,
+					step,
+					at,
+					"template",
+					"What it makes: text, or JSON",
+					"prose",
+					within,
+				),
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						"Fill in what the run holds with {{trigger.body.title}} or {{nodes.step.output}}, and shape it after a bar: {{trigger.body.title | trim | truncate:60}}. Formatters: upper, lower, trim, truncate:N, shift:+3d, date:day, number:2, pick:a.b, default:x, map:open=Open,done=Done. A template that is JSON makes JSON.",
+					),
+			]
+		case "filter":
+			return h.p
+				.attrs(sx(styles.note))
+				.children(
+					"A run goes on when the comparison under this step holds. When it doesn't, the run ends there as done, filtered out: not a failure, and nobody is told.",
+				)
+		case "parallel":
+			return h.p
+				.attrs(sx(styles.note))
+				.children(
+					"Each branch starts together and does its own steps; the run goes on after this step when every branch is over. A branch can't use a step another path uses.",
+				)
 		case "sub":
 			return h.label.attrs(sx(kit.label)).children(
 				"The automation it runs",
@@ -1101,6 +1132,12 @@ const stepSummary = (step: FormStep): string => {
 			return firstLine(step.items ?? "")
 		case "sub":
 			return step.automation ?? ""
+		case "transform":
+			return firstLine(step.template ?? "")
+		case "filter":
+			return ""
+		case "parallel":
+			return ""
 	}
 }
 

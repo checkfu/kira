@@ -215,3 +215,166 @@ describe("the form's steps as a tree", () => {
 		assert.strictEqual(back.branches?.at(0)?.label, rule?.label)
 	})
 })
+
+// KIR-334, 335, 338: the builder places Filter, Format and At once, reads each from a definition
+// and writes it back unchanged, and an added one is written as the engine runs it.
+
+const kept = (definition: Definition) => {
+	assert.deepStrictEqual(written(formFor(definition)), definition)
+}
+
+describe("filter, format and at-once steps in the builder", () => {
+	const filtering = decoded(
+		{
+			only_big: {
+				kind: "if",
+				filter: true,
+				rules: [
+					{
+						when: "amount is more than 100",
+						next: "say",
+						test: { all: [{ value: "{{trigger.body.amount}}", op: "gt", to: 100 }] },
+					},
+				],
+				otherwise: null,
+			},
+			say: { kind: "agent", prompt: "Say it is big.", next: null },
+		},
+		"only_big",
+	)
+	const formatting = decoded(
+		{
+			make: {
+				kind: "transform",
+				template: '{ "title": "{{trigger.body.title | trim}}" }',
+				next: "say",
+			},
+			say: { kind: "agent", prompt: "Use {{nodes.make.output.title}}", next: null },
+		},
+		"make",
+	)
+	const together = decoded(
+		{
+			fork: { kind: "parallel", branches: ["left", "right"], next: "after" },
+			left: { kind: "agent", prompt: "Do the left.", next: "left_two" },
+			left_two: { kind: "agent", prompt: "Then more.", next: null },
+			right: { kind: "agent", prompt: "Do the right.", next: null },
+			after: { kind: "end", result: "all done" },
+		},
+		"fork",
+	)
+
+	it("reads a filter and writes it back as it was: one comparison, no otherwise", () => {
+		kept(filtering)
+		const form = formFor(filtering)
+		assert.deepStrictEqual(
+			form.steps.map((step) => step.kind),
+			["filter", "agent"],
+		)
+		assert.deepStrictEqual(
+			(form.branches ?? []).map((branch) => [branch.owner, branch.label, branch.steps.length]),
+			[["only_big", "amount is more than 100", 0]],
+		)
+	})
+
+	it("reads a format step and writes it back; its template is what is saved", () => {
+		kept(formatting)
+		assert.strictEqual(
+			formFor(formatting).steps.at(0)?.template,
+			'{ "title": "{{trigger.body.title | trim}}" }',
+		)
+	})
+
+	it("reads an at-once step, its branches each a chain, and writes it back", () => {
+		kept(together)
+		const form = formFor(together)
+		assert.deepStrictEqual(
+			(form.branches ?? []).map((branch) => [branch.owner, branch.steps.length, branch.rejoins]),
+			[
+				["fork", 2, false],
+				["fork", 1, false],
+			],
+		)
+	})
+
+	it("adds a filter with its one path, says what is missing, and writes it once it has words", () => {
+		const form = after(formFor(formatting), { _tag: "AddStep", kind: "filter", at: 1 })
+		assert.deepStrictEqual(
+			form.steps.map((step) => step.kind),
+			["transform", "filter", "agent"],
+		)
+		const bare = definitionOf(form)
+		assert.deepStrictEqual("why" in bare ? bare.why : null, "Say what a run must be like to go on.")
+		const said = after(form, {
+			_tag: "SetBranch",
+			owner: "filter",
+			branch: 0,
+			label: "there is a title",
+		})
+		const saved = written(said)
+		assert.deepStrictEqual(saved?.steps["filter"], {
+			kind: "if",
+			filter: true,
+			rules: [{ when: "there is a title", next: "say" }],
+			otherwise: null,
+		})
+		// a filter has no more paths to add or take away
+		assert.strictEqual(after(said, { _tag: "AddBranch", owner: "filter" }), said)
+		assert.strictEqual(after(said, { _tag: "RemoveBranch", owner: "filter", branch: 0 }), said)
+	})
+
+	it("adds a format step and writes it once it says what it makes", () => {
+		const form = after(formFor(filtering), { _tag: "AddStep", kind: "transform", at: 1 })
+		const bare = definitionOf(form)
+		assert.deepStrictEqual("why" in bare ? bare.why : null, "Say what it makes: text, or JSON.")
+		const made = after(form, {
+			_tag: "SetStep",
+			index: 1,
+			field: "template",
+			value: "{{trigger.body.title | upper}}",
+		})
+		assert.deepStrictEqual(written(made)?.steps["format"], {
+			kind: "transform",
+			template: "{{trigger.body.title | upper}}",
+			next: "say",
+		})
+	})
+
+	it("adds an at-once step with two branches, needs a step in each, and keeps two to eight", () => {
+		const form = after(formFor(filtering), { _tag: "AddStep", kind: "parallel", at: 1 })
+		assert.deepStrictEqual(
+			(form.branches ?? []).filter((branch) => branch.owner === "at_once").length,
+			2,
+		)
+		const bare = definitionOf(form)
+		assert.deepStrictEqual(
+			"why" in bare ? bare.why : null,
+			"Each at-once branch needs a step to do.",
+		)
+		const filled = after(
+			form,
+			{ _tag: "AddStep", kind: "agent", within: { owner: "at_once", branch: 0 } },
+			{ _tag: "AddStep", kind: "agent", within: { owner: "at_once", branch: 1 } },
+		)
+		const saved = written(filled)
+		assert.deepStrictEqual(saved?.steps["at_once"], {
+			kind: "parallel",
+			branches: ["ask_a_bot", "ask_a_bot_2"],
+			next: "say",
+		})
+		assert.strictEqual(
+			saved?.steps["ask_a_bot"]?.kind === "agent" && saved.steps["ask_a_bot"].next,
+			null,
+		)
+		// two branches stay; more may be added, to eight
+		assert.strictEqual(after(filled, { _tag: "RemoveBranch", owner: "at_once", branch: 0 }), filled)
+		const many = Array.from({ length: 8 }).reduce<Form>(
+			(each) => after(each, { _tag: "AddBranch", owner: "at_once" }),
+			filled,
+		)
+		assert.strictEqual(
+			(many.branches ?? []).filter((branch) => branch.owner === "at_once").length,
+			8,
+		)
+	})
+})
