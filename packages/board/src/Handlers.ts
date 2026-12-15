@@ -430,10 +430,11 @@ export const handlers = (
 		BotCheckIn: ({ bot }) => acting((actor) => board.botSuggestions.checkIn(bot, actor)),
 		BotCheckInSet: ({ bot, on, timezone }) =>
 			acting((actor) => board.botSuggestions.setCheckIn(bot, on, timezone, actor)),
-		SkillList: ({ archived }) => acting(() => board.skills.list(archived)),
+		SkillList: ({ archived }) =>
+			acting((actor) => board.skills.list(archived, actor.for ?? actor.by)),
 		SkillGet: ({ id }) =>
-			acting(() => {
-				const skill = board.skills.get(id)
+			acting((actor) => {
+				const skill = board.skills.seenBy(id, actor.for ?? actor.by)
 				if (skill === undefined) {
 					throw refusal("NotFound")
 				}

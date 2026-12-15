@@ -115,7 +115,7 @@ describe("a skill a bot writes", () => {
 			{ command: "SkillSave", input: { ...REPORT, source: "https://example.com/how" }, key: "d1" },
 			call(),
 		)
-		const [draft] = board.skills.list()
+		const [draft] = board.skills.list(false, ADA)
 		const id = draft?.id ?? ""
 		assert.strictEqual(draft?.saved, null)
 		assert.strictEqual(draft?.source, "https://example.com/how")
@@ -126,8 +126,20 @@ describe("a skill a bot writes", () => {
 		)
 		assert.deepStrictEqual(board.skills.given([id]), [])
 
-		board.skills.save({ id, was: REPORT, to: REPORT }, person(BEN, DAY + 1), "k1")
-		assert.strictEqual(board.skills.get(id)?.saved, BEN)
+		// a draft is its person's: another member has none, to list, to read or to save
+		assert.deepStrictEqual(board.skills.list(false, BEN), [])
+		assert.isUndefined(board.skills.seenBy(id, BEN))
+		assert.strictEqual(
+			tag(() => board.skills.save({ id, was: REPORT, to: REPORT }, person(BEN, DAY + 1), "kb")),
+			"NotFound",
+		)
+		board.skills.save({ id, was: REPORT, to: REPORT }, person(ADA, DAY + 1), "k1")
+		assert.strictEqual(board.skills.get(id)?.saved, ADA)
+		// saved, it is the workspace's: everyone lists it
+		assert.deepStrictEqual(
+			board.skills.list(false, BEN).map((line) => line.id),
+			[id],
+		)
 		give([], [id], "g2")
 		assert.deepStrictEqual(
 			board.skills.given(board.hosted.get(MAX)?.skills ?? []).map((skill) => skill.name),
@@ -137,6 +149,17 @@ describe("a skill a bot writes", () => {
 		const saved = board.history("skill", id).find((line) => line.field === "saved")
 		board.undo(saved?.seq ?? 0, person(ADA, DAY + 2), "u1")
 		assert.deepStrictEqual(board.skills.given([id]), [])
+	})
+
+	it("keeps its words out of its first line of history, so that no one else reads them there", () => {
+		const { board, call } = world()
+		board.skills.propose({ id: "s1", ...REPORT }, undefined, call().actor, "d1")
+		const created = board.history("skill", "s1").find((line) => line.field === "created")
+		assert.notInclude(JSON.stringify(created), "Read what closed")
+		// a saved skill's first line has them, as any skill's does
+		board.skills.make({ id: "s2", ...REPORT, name: "other-report" }, person(ADA, DAY + 3), "k9")
+		const made = board.history("skill", "s2").find((line) => line.field === "created")
+		assert.include(JSON.stringify(made), "Read what closed")
 	})
 
 	it("says it is from outside when its writer had read outside words and named no place", () => {
