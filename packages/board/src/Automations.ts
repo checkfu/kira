@@ -1391,6 +1391,12 @@ const LifeRow = Schema.Struct({
 export interface Resumes {
 	readonly run: string
 	readonly from: string
+	/**
+	 * The run whose change keys it asks under, so that nothing done is done again: the first of the
+	 * runs it retries, back to where the version changed. In another version a step of the same name
+	 * may be another action, which must not be taken as done.
+	 */
+	readonly keyedAs: string
 }
 
 /** What the runner has to do: see `work`. */
@@ -2373,6 +2379,15 @@ export const makeAutomations = (
 	const runOf = (run: string): AutomationRun | undefined => {
 		const row = rows(sql, RunRow, `${RUN} WHERE id = ?`, run)[0]
 		return row === undefined ? undefined : runFrom(row)
+	}
+	/** The run whose change keys a run asks under: see `Resumes`. */
+	const keyedAs = (run: string): string => {
+		const known = runOf(run)
+		const from =
+			known?.triggerKey.startsWith(RETRY) === true
+				? runOf(known.triggerKey.slice(RETRY.length))
+				: undefined
+		return from !== undefined && from.version === known?.version ? keyedAs(from.id) : run
 	}
 	/** What a run was given when it was admitted, as kept: its body, and the automations before it. */
 	const deliveredTo = (run: string) =>
@@ -4978,7 +4993,8 @@ export const makeAutomations = (
 					return {
 						...twin,
 						bot: definition.bot,
-						resumes: next === null || from === null ? null : { run: next, from },
+						resumes:
+							next === null || from === null ? null : { run: next, from, keyedAs: keyedAs(next) },
 						translated:
 							stopped.length > 0
 								? { problems: stopped }
@@ -5018,7 +5034,7 @@ export const makeAutomations = (
 				.filter(({ definition }) => !localSafe(definition))
 				.map(({ definition, only, from, ...twin }) => ({
 					...twin,
-					resumes: from === null ? null : { run: twin.run, from },
+					resumes: from === null ? null : { run: twin.run, from, keyedAs: keyedAs(twin.run) },
 					bot: definition.bot,
 					translated: graphOf(
 						only === null ? definition : upTo(definition, only),
