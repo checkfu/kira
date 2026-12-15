@@ -7,7 +7,7 @@ import type { Form, FormEdit } from "../src/AutomationForm.ts"
 // The builder's form holds an automation's steps as a tree: a path of steps, some of which branch.
 // What is read from a definition writes back as it was, and each change to a branch is one edit.
 
-const decoded = (steps: Readonly<Record<string, typeof Schema.Json.Type>>, start: string) =>
+const decoded = (steps: Readonly<Record<string, Schema.Json>>, start: string) =>
 	Schema.decodeUnknownSync(Definition)({
 		trigger: { kind: "manual" },
 		start,

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { byPlace } from "../src/design/Layers.ts"
 import { pageBeside, pageCopied, pageMoved } from "../src/design/Pages.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import { layerOf } from "./layers.ts"
 
 const pages = [
 	{ id: "a", name: "A", place: "a" },
@@ -37,29 +37,12 @@ describe("a design's pages", () => {
 	})
 
 	it("are copied with what is on them, and links between their frames go between the copies", () => {
-		const layer = (id: string, more: object) =>
-			({
-				id,
-				kind: "frame",
-				name: id,
-				content: "",
-				styles: {},
-				place: "a",
-				page: null,
-				parent: null,
-				master: null,
-				textStyle: null,
-				link: null,
-				hidden: false,
-				deleted: false,
-				...more,
-			}) as unknown as Layer
 		const layers = [
-			layer("home", { page: "a" }),
-			layer("button", { parent: "home", link: "next" }),
-			layer("away", { parent: "home", link: "other", place: "b" }),
-			layer("next", { page: "a", place: "b" }),
-			layer("other", { page: "b" }),
+			layerOf("home", { name: "home", page: "a" }),
+			layerOf("button", { name: "button", parent: "home", link: "next" }),
+			layerOf("away", { name: "away", parent: "home", link: "other", place: "b" }),
+			layerOf("next", { name: "next", page: "a", place: "b" }),
+			layerOf("other", { name: "other", page: "b" }),
 		]
 		const [first] = pages
 		assert.isDefined(first)

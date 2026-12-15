@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
+import type { Play } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { panelsAsked } from "../src/design/Panels.ts"
@@ -65,7 +66,7 @@ const back = HtmlLocator.role("button", { name: "Show panels" })
 const onPage = (
 	work: (
 		page: Effect.Success<ReturnType<typeof start>>,
-	) => Effect.Effect<void, unknown, TestHost.TestHost>,
+	) => Effect.Effect<void, Play.StepError, TestHost.TestHost>,
 ) =>
 	Effect.gen(function* () {
 		const page = yield* start()

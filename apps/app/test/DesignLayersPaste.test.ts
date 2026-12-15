@@ -122,18 +122,21 @@ const SCHEMA = [
 	message("Message", ["nodeChanges", "Node[]"], ["blobs", "Blob[]"]),
 ]
 
-type Fields = { readonly [key: string]: Value }
+interface Fields {
+	readonly [key: string]: Value
+}
 
 const id = (n: number) => ({ sessionID: 1, localID: n })
 const color = (r: number, g: number, b: number, a = 1) => ({ r, g, b, a })
 const painted = (r: number, g: number, b: number) => [{ type: "SOLID", color: color(r, g, b) }]
 const at = (x: number, y: number) => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y })
-const node = (n: number, parent: number, type: string, fields: Fields): Fields => ({
-	guid: id(n),
-	parentIndex: { guid: id(parent), position: String.fromCharCode(32 + n) },
-	type,
-	...fields,
-})
+const node = (n: number, parent: number, type: string, fields: Fields) =>
+	({
+		guid: id(n),
+		parentIndex: { guid: id(parent), position: String.fromCharCode(32 + n) },
+		type,
+		...fields,
+	}) satisfies Fields
 const PAGE = node(1, 0, "CANVAS", { name: "Page" })
 
 /** An outline: each step its letter's number, then its points. */

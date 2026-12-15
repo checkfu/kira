@@ -86,6 +86,9 @@ const isOff = (label: string, more: Partial<OnMenu>) =>
 		.flatMap((each) => (each._tag === "Submenu" ? each.entries : [each]))
 		.some((each) => each._tag === "Item" && each.label === label && each.disabled === true)
 
+const picked = (value: string) =>
+	menuMessage({ _tag: "RequestedPick", value }, on({ selection: ["a"] }))
+
 describe("the board's menu", () => {
 	it("is about the board with nothing picked, and about the shapes picked", () => {
 		assert.deepStrictEqual(labels({}), [
@@ -138,8 +141,6 @@ describe("the board's menu", () => {
 	})
 
 	it("sends what each item's key sends", () => {
-		const picked = (value: string) =>
-			menuMessage({ _tag: "RequestedPick", value }, on({ selection: ["a"] }))
 		for (const [label, command] of [
 			["Duplicate", "duplicate"],
 			["Delete", "delete"],

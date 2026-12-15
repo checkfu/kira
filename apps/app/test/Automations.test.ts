@@ -2838,11 +2838,7 @@ describe("an automation's page", () => {
 			assert.deepStrictEqual(asked, [
 				{ id: "a1", takes: { _tag: "Email", address: "kira@example.com" } },
 			])
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layer, takesMail, made)),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([layer, takesMail, made]), Effect.runPromise)
 	})
 
 	it("takes the newest run's input as the webhook's sample, and offers its fields to a step", async () => {

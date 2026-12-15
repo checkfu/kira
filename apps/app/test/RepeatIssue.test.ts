@@ -141,16 +141,24 @@ describe("an issue set to repeat", () => {
 	})
 })
 
-describe("how often an issue repeats", () => {
-	const every = (change: Partial<Every>) => {
-		const when = { ...everyWeek(new Date(2026, 11, 31)), ...change }
-		const asked = repeatOf({ when, dueIn: null, bot: null }, "UTC")
-		const made = "repeat" in asked ? asked.repeat.when : undefined
-		return made?._tag === "Scheduled"
-			? [made.cron, made.apart, repeatsWords({ kind: "schedule", ...made }, made.apart)]
-			: asked
-	}
+const scheduled = (change: Partial<Every>) => {
+	const when = { ...everyWeek(new Date(2026, 11, 31)), ...change }
+	const asked = repeatOf({ when, dueIn: null, bot: null }, "UTC")
+	const made = "repeat" in asked ? asked.repeat.when : undefined
+	return made?._tag === "Scheduled"
+		? {
+				cron: made.cron,
+				apart: made.apart,
+				words: repeatsWords({ kind: "schedule", ...made }, made.apart),
+			}
+		: undefined
+}
+const every = (change: Partial<Every>) => {
+	const slot = scheduled(change)
+	return [slot?.cron, slot?.apart, slot?.words]
+}
 
+describe("how often an issue repeats", () => {
 	it("is a slot of the cron line, with those that come too soon left out, and reads back", () => {
 		assert.deepStrictEqual(every({}), ["0 9 * * 4", null, "Repeats weekly"])
 		assert.deepStrictEqual(every({ unit: "days" }), ["0 9 * * *", null, "Repeats daily"])
@@ -171,13 +179,11 @@ describe("how often an issue repeats", () => {
 			["29", "29, or the last day"],
 		])
 		for (const count of [2, 3, 6, 11, 12]) {
-			const [, apart, words] = every({ unit: "months", count: String(count) }) as ReadonlyArray<
-				string | number | null
-			>
-			assert.strictEqual(words, `Repeats every ${count} months`)
+			const slot = scheduled({ unit: "months", count: String(count) })
+			assert.strictEqual(slot?.words, `Repeats every ${count} months`)
 			// long enough to leave out the month before, short enough to keep the right one
-			assert.isAbove(Number(apart), (count - 1) * 31 + 1)
-			assert.isBelow(Number(apart), count * 30)
+			assert.isAbove(slot?.apart ?? 0, (count - 1) * 31 + 1)
+			assert.isBelow(slot?.apart ?? 0, count * 30)
 		}
 	})
 

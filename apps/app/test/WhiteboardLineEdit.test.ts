@@ -7,6 +7,7 @@ import { indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { menuEntries } from "../src/whiteboard/BoardMenu.ts"
 import { keys, worked } from "./worked.ts"
+import type { MenuEntry } from "../src/ui/uicontext/components/Menu.core.ts"
 
 // A line's points, changed after it is drawn: opened, dragged, added, taken away, each one step.
 
@@ -166,18 +167,18 @@ describe("a picked line that is not open", () => {
 	})
 })
 
-describe("a closed line", () => {
-	const ring = () =>
-		opened([
-			line({
-				to: { x: 100, y: 100 },
-				points: [
-					[200, 0],
-					[200, 200],
-				],
-			}),
-		])
+const ring = () =>
+	opened([
+		line({
+			to: { x: 100, y: 100 },
+			points: [
+				[200, 0],
+				[200, 200],
+			],
+		}),
+	])
 
+describe("a closed line", () => {
 	it("keeps its start and its end together", () => {
 		const made = ring()
 		made.pull("point-0", [100, 100], [80, 90])
@@ -198,18 +199,24 @@ describe("a closed line", () => {
 	})
 })
 
+const on = (shapes: ReadonlyArray<Shape>, id: string) =>
+	menuEntries({
+		shapes,
+		selection: [id],
+		locked: false,
+		look: false,
+		choices: FIRST,
+	}).find((each) => each._tag === "Item" && each.label === "Edit line")
+
 describe("the board's menu on a line", () => {
 	it("opens its points, and not a box's", () => {
-		const on = (shapes: ReadonlyArray<Shape>, id: string) =>
-			menuEntries({
-				shapes,
-				selection: [id],
-				locked: false,
-				look: false,
-				choices: FIRST,
-			}).find((each) => each._tag === "Item" && each.label === "Edit line")
-		const entry = { _tag: "Item", value: "Edit line", label: "Edit line", shortcut: "mod+enter" }
-		assert.deepStrictEqual(on([line()], "l"), { ...entry, disabled: false } as never)
-		assert.deepStrictEqual(on([box], "b"), { ...entry, disabled: true } as never)
+		const entry: MenuEntry = {
+			_tag: "Item",
+			value: "Edit line",
+			label: "Edit line",
+			shortcut: "mod+enter",
+		}
+		assert.deepStrictEqual(on([line()], "l"), { ...entry, disabled: false })
+		assert.deepStrictEqual(on([box], "b"), { ...entry, disabled: true })
 	})
 })

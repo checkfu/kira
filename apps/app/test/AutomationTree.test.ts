@@ -6,7 +6,7 @@ import { flowOf, stepsOf, stepsOfFlow } from "../src/AutomationTree.ts"
 // The steps as a tree a person builds, and back: what is read is written as it was, a path that
 // ends or rejoins stays what it was, and a shape that is not a tree says why.
 
-const definition = (start: string, steps: Readonly<Record<string, typeof Schema.Json.Type>>) =>
+const definition = (start: string, steps: Readonly<Record<string, Schema.Json>>) =>
 	Schema.decodeUnknownSync(Definition)({
 		trigger: { kind: "manual" },
 		start,

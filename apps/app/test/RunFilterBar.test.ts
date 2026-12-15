@@ -75,10 +75,9 @@ describe("what the board is asked", () => {
 	})
 })
 
-describe("the filter's menu", () => {
-	const values = (field: "state" | "cause" | "started") =>
-		RunFilterMenu.Values({ field, query: "x" })
+const values = (field: "state" | "cause" | "started") => RunFilterMenu.Values({ field, query: "x" })
 
+describe("the filter's menu", () => {
 	it("opens a field, then takes its value and closes; the state takes several", () => {
 		const none = runsChosenOf({})
 		assert.deepStrictEqual(

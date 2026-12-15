@@ -30,6 +30,39 @@ const arrow = (more: Partial<Shape> = {}): Shape => ({
 	...more,
 })
 
+const ends = (head: ArrowHead) =>
+	headedLine(
+		arrow({ startHead: head, endHead: head }),
+		{ x: 0, y: 0 },
+		{ x: 200, y: 0 },
+		undefined,
+		2,
+	).ink
+
+const pasted = (startArrowhead: string, endArrowhead: string) => {
+	const text = JSON.stringify({
+		type: "board/clipboard",
+		elements: [
+			{
+				id: "a",
+				type: "arrow",
+				x: 0,
+				y: 0,
+				width: 100,
+				height: 0,
+				points: [
+					[0, 0],
+					[100, 0],
+				],
+				startArrowhead,
+				endArrowhead,
+			},
+		],
+	})
+	const shape = boardShapes(text)?.[0]
+	return [shape?.startHead, shape?.endHead]
+}
+
 describe("an arrow's heads", () => {
 	it("are all drawn at each width and each hand, in a picture too", () => {
 		for (const head of all) {
@@ -49,14 +82,6 @@ describe("an arrow's heads", () => {
 	})
 
 	it("have the line stop where one is seen through, and reach one that is not", () => {
-		const ends = (head: ArrowHead) =>
-			headedLine(
-				arrow({ startHead: head, endHead: head }),
-				{ x: 0, y: 0 },
-				{ x: 200, y: 0 },
-				undefined,
-				2,
-			).ink
 		for (const head of ["arrow", "triangle", "dot", "diamond", "bar", "many"] as const) {
 			assert.deepStrictEqual([ends(head).a.x, ends(head).b.x], [0, 200], head)
 		}
@@ -81,29 +106,6 @@ describe("an arrow's heads", () => {
 	})
 
 	it("come over from another whiteboard by both of their names", () => {
-		const pasted = (startArrowhead: string, endArrowhead: string) => {
-			const text = JSON.stringify({
-				type: "board/clipboard",
-				elements: [
-					{
-						id: "a",
-						type: "arrow",
-						x: 0,
-						y: 0,
-						width: 100,
-						height: 0,
-						points: [
-							[0, 0],
-							[100, 0],
-						],
-						startArrowhead,
-						endArrowhead,
-					},
-				],
-			})
-			const shape = boardShapes(text)?.[0]
-			return [shape?.startHead, shape?.endHead]
-		}
 		assert.deepStrictEqual(pasted("triangle_outline", "circle_outline"), [
 			"triangle-outline",
 			"circle-outline",
@@ -115,6 +117,9 @@ describe("an arrow's heads", () => {
 		assert.deepStrictEqual(pasted("circle", "diamond"), ["dot", "diamond"])
 	})
 })
+
+const within = (name: string) =>
+	Locator.inside(HtmlLocator.role("group", { name }), HtmlLocator.role("button", {}))
 
 describe("the list of heads", () => {
 	it("opens from the one it has, names each, and closes on the one picked", async () => {
@@ -141,8 +146,6 @@ describe("the list of heads", () => {
 			const page = yield* HtmlPlay.make(Picker, {})
 			yield* page.click(HtmlLocator.role("button", { name: "End: Arrow" }))
 			yield* TestHost.settle
-			const within = (name: string) =>
-				Locator.inside(HtmlLocator.role("group", { name }), HtmlLocator.role("button", {}))
 			yield* page.expect(within("Arrowheads")).toHaveCount(9)
 			yield* page.expect(within("How many")).toHaveCount(6)
 			yield* page.click(HtmlLocator.role("button", { name: "Diamond (outline)" }))

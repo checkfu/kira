@@ -132,6 +132,9 @@ describe("a layer as a page of HTML and CSS", () => {
 	})
 })
 
+const named = (...names: ReadonlyArray<string>) =>
+	namedApart(names.map((name) => ({ name, as: "png" as const }))).map((each) => each.name)
+
 describe("how a layer is saved", () => {
 	const DRAWN = { width: 320, height: 200 }
 
@@ -162,8 +165,6 @@ describe("how a layer is saved", () => {
 	})
 
 	it("gives no two files one name, and none a name a computer refuses", () => {
-		const named = (...names: ReadonlyArray<string>) =>
-			namedApart(names.map((name) => ({ name, as: "png" as const }))).map((each) => each.name)
 		assert.deepStrictEqual(named("Card", "card", "Card 2", "a/b", ""), [
 			"Card.png",
 			"card 2.png",

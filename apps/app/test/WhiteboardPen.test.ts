@@ -31,6 +31,15 @@ const drawn = (pressures: ReadonlyArray<number | null>, tool: "pen" | "highlight
 	return board.first()
 }
 
+const gesture = (
+	tool: "pen" | "rect" | "select",
+	by: { readonly touch?: true; readonly pen?: true },
+) => {
+	const board = worked([], tool, [], {}, { penMode: true })
+	board.send({ _tag: "PressedPointer", x: 0, y: 0, ...press, ...by })
+	return board.gesture()._tag
+}
+
 describe("a stylus on a whiteboard", () => {
 	it("is kept with how hard it pressed, a mouse's line without", () => {
 		assert.deepStrictEqual(drawn([0.2, 0.504, 0.9]).pressures, [0.2, 0.5, 0.9])
@@ -88,14 +97,6 @@ describe("a stylus on a whiteboard", () => {
 	})
 
 	it("in pen mode leaves the fingers to move around, with a tool that draws", () => {
-		const gesture = (
-			tool: "pen" | "rect" | "select",
-			by: { readonly touch?: true; readonly pen?: true },
-		) => {
-			const board = worked([], tool, [], {}, { penMode: true })
-			board.send({ _tag: "PressedPointer", x: 0, y: 0, ...press, ...by })
-			return board.gesture()._tag
-		}
 		assert.strictEqual(gesture("pen", { touch: true }), "Panning")
 		assert.strictEqual(gesture("rect", { touch: true }), "Panning")
 		assert.strictEqual(gesture("pen", { pen: true }), "Drawing")

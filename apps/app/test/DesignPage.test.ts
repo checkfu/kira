@@ -315,6 +315,27 @@ const px = (value: string | undefined) => Number((value ?? "").replace("px", "")
 const region = (name: string) => HtmlLocator.role("region", { name })
 const fieldsIn = (name: string) => Locator.tag("input").pipe(Locator.inside(region(name)))
 
+const item = (name: RegExp) => HtmlLocator.role("menuitem", { name })
+
+const row = (name: string) =>
+	Locator.inside(
+		HtmlLocator.role("region", { name: "Pages" }),
+		HtmlLocator.role("button", { name }),
+	)
+
+const carried = (phase: "start" | "move" | "end", copy: boolean) => ({
+	_tag: "MovedLayer" as const,
+	layer: "card",
+	phase,
+	dx: 80,
+	dy: 60,
+	from: { x: 0, y: 0 },
+	copy,
+})
+
+const pageItem = (name: string) =>
+	HtmlLocator.role("menuitem", { name: new RegExp(`^${name}`, "u") })
+
 describe("a design file's page", () => {
 	// a phone has no tools for a design: with something on the page it said nothing about that,
 	// and a press on a layer did nothing. The words are in the page for a narrow screen to show
@@ -3290,7 +3311,6 @@ describe("a design file's page", () => {
 	it("opens a menu on a right click: for the layer there, for a row's, and for the empty canvas", async () => {
 		const { board, layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })
-		const item = (name: RegExp) => HtmlLocator.role("menuitem", { name })
 		const at = { clientX: 40, clientY: 40, button: 2 }
 		const title = () => read(board).find((each) => each.id === "title")
 		await Effect.gen(function* () {
@@ -3394,13 +3414,6 @@ describe("a design file's page", () => {
 
 	it("copies, names, moves and deletes a page from its row in the list", async () => {
 		const { board, layer } = seeded()
-		const row = (name: string) =>
-			Locator.inside(
-				HtmlLocator.role("region", { name: "Pages" }),
-				HtmlLocator.role("button", { name }),
-			)
-		const item = (name: string) =>
-			HtmlLocator.role("menuitem", { name: new RegExp(`^${name}`, "u") })
 		const at = { clientX: 40, clientY: 40, button: 2 }
 		const names = () =>
 			board.designs
@@ -3413,8 +3426,8 @@ describe("a design file's page", () => {
 			yield* page.fire(row("Page 1"), "contextmenu", at)
 			yield* TestHost.settle
 			// the only page stays
-			yield* page.expect(item("Delete")).toHaveAttribute("aria-disabled", "true")
-			yield* page.click(item("Duplicate"))
+			yield* page.expect(pageItem("Delete")).toHaveAttribute("aria-disabled", "true")
+			yield* page.click(pageItem("Duplicate"))
 			yield* page.expect(row("Page 1 copy")).toHaveAttribute("aria-current", "page")
 			yield* page.expect(canvasText("Hello there")).toExist()
 			yield* page.fire(row("Page 1 copy"), "dblclick")
@@ -3434,7 +3447,7 @@ describe("a design file's page", () => {
 			assert.deepStrictEqual(names(), ["Drafts", "Page 1"])
 			yield* page.fire(row("Drafts"), "contextmenu", at)
 			yield* TestHost.settle
-			yield* page.click(item("Delete"))
+			yield* page.click(pageItem("Delete"))
 			yield* page.expect(row("Page 1")).toHaveAttribute("aria-current", "page")
 			yield* page.expect(row("Drafts")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -4218,7 +4231,7 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Weight", { exact: true }), "900")
 			yield* page.click(HtmlLocator.role("button", { name: "Letter features" }))
 			yield* page.click(HtmlLocator.role("switch", { name: "Digits of one width" }))
-		}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, brings)), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide([layer, brings]), Effect.runPromise)
 		assert.deepInclude(title(), { "font-weight": "900", "font-feature-settings": '"tnum" 1' })
 		assert.deepStrictEqual(
 			board.designs
@@ -4273,7 +4286,7 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Font: Lobster Two" })).toExist()
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* TestHost.settle
-		}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, google, brings)), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide([layer, google, brings]), Effect.runPromise)
 		assert.isUndefined(title())
 		assert.deepStrictEqual(
 			board.designs.edit("f", 0, [], person(BEA, 40)).fonts.filter((font) => !font.deleted),
@@ -4310,7 +4323,7 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Avenir: It is in a collection.")).toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layer, lists, brings)),
+			Effect.provide([layer, lists, brings]),
 			Effect.ensuring(
 				Effect.sync(() => {
 					globalThis.queryLocalFonts = undefined
@@ -5316,15 +5329,6 @@ describe("a design file's page", () => {
 		const frames = () => read(board).filter((each) => each.name === "Card")
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })
 		const before = read(board).length
-		const carried = (phase: "start" | "move" | "end", copy: boolean) => ({
-			_tag: "MovedLayer" as const,
-			layer: "card",
-			phase,
-			dx: 80,
-			dy: 60,
-			from: { x: 0, y: 0 },
-			copy,
-		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			const drawn = Locator.inside(canvas, Locator.text("Hello there"))

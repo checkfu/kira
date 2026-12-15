@@ -126,6 +126,10 @@ const board = (
 	}
 }
 
+const on = (more: Partial<Shape>, x: number, y: number) =>
+	aimedAt(indexScene([{ ...round, ...more }]), "round", { x, y }, { zoom: 1, picked: [] }) ===
+	"round"
+
 describe("an empty shape on a whiteboard", () => {
 	it("is looked through, to the box inside it", () => {
 		const made = board()
@@ -189,9 +193,6 @@ describe("an empty shape on a whiteboard", () => {
 	})
 
 	it("is found on the line of an ellipse, a diamond and a turned box", () => {
-		const on = (more: Partial<Shape>, x: number, y: number) =>
-			aimedAt(indexScene([{ ...round, ...more }]), "round", { x, y }, { zoom: 1, picked: [] }) ===
-			"round"
 		assert.isTrue(on({ kind: "ellipse" }, 300, 101))
 		assert.isFalse(on({ kind: "ellipse" }, 300, 250))
 		assert.isFalse(on({ kind: "ellipse" }, 110, 110))
@@ -202,6 +203,21 @@ describe("an empty shape on a whiteboard", () => {
 		assert.isFalse(on({ rotation: 90 }, 101, 250))
 	})
 })
+
+const checked = (name: string) =>
+	HtmlLocator.role("menuitemradio", { name }).pipe(
+		Locator.and(Locator.attr("aria-checked", "true")),
+	)
+
+const opened = <Model, Msg, Events, Props>(page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>) =>
+	Effect.gen(function* () {
+		yield* page.click(HtmlLocator.role("button", { name: "Board menu" }))
+		yield* TestHost.settle
+		yield* page.fire(HtmlLocator.role("menuitem", { name: "Preferences" }), "keydown", {
+			key: "ArrowRight",
+		})
+		yield* TestHost.settle
+	})
 
 describe("a drag over the board", () => {
 	it("selects what it goes round, and not what it only touches", () => {
@@ -241,21 +257,6 @@ describe("a drag over the board", () => {
 			locked: false,
 			prefix: "t",
 		}
-		const checked = (name: string) =>
-			HtmlLocator.role("menuitemradio", { name }).pipe(
-				Locator.and(Locator.attr("aria-checked", "true")),
-			)
-		const opened = <Model, Msg, Events, Props>(
-			page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
-		) =>
-			Effect.gen(function* () {
-				yield* page.click(HtmlLocator.role("button", { name: "Board menu" }))
-				yield* TestHost.settle
-				yield* page.fire(HtmlLocator.role("menuitem", { name: "Preferences" }), "keydown", {
-					key: "ArrowRight",
-				})
-				yield* TestHost.settle
-			})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Board, props)
 			yield* page.mounted(ReadChoices, { ...FIRST, grid: false, marquee: "enclosed" })

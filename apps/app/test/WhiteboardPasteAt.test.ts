@@ -30,30 +30,31 @@ const point = (x: number, y: number, target: string | null = null) =>
 const key = (name: string) =>
 	({ _tag: "PressedKey", key: name, repeat: false, ...keys, mod: true }) as const
 
-describe("a paste on a whiteboard", () => {
-	const opened = (shapes: ReadonlyArray<Shape>) =>
-		Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Board, {
-				id: "w",
-				label: "Board",
-				shapes,
-				mark: 1,
-				sending: false,
-				peers: [],
-				pins: [],
-				shown: null,
-				locked: false,
-				prefix: "t",
-			})
-			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
-			yield* page.mounted(Track, { _tag: "ChangedFollow", x: 450, y: 300, w: 900, h: 600 })
-			return page
+const opened = (shapes: ReadonlyArray<Shape>) =>
+	Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(Board, {
+			id: "w",
+			label: "Board",
+			shapes,
+			mark: 1,
+			sending: false,
+			peers: [],
+			pins: [],
+			shown: null,
+			locked: false,
+			prefix: "t",
 		})
-	const last = (shapes: ReadonlyArray<Shape> | undefined) => {
-		const made = shapes?.at(-1)
-		return [made?.x, made?.y, made?.parent]
-	}
+		yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
+		yield* page.mounted(Track, { _tag: "ChangedFollow", x: 450, y: 300, w: 900, h: 600 })
+		return page
+	})
 
+const last = (shapes: ReadonlyArray<Shape> | undefined) => {
+	const made = shapes?.at(-1)
+	return [made?.x, made?.y, made?.parent]
+}
+
+describe("a paste on a whiteboard", () => {
 	it("is centred on the pointer, in the frame there, and where it was without one", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {

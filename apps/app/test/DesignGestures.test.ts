@@ -39,28 +39,30 @@ describe("a layer someone else is dragging", () => {
 	})
 })
 
+const at = (styles: Readonly<Record<string, string>>, id = "card"): Layer => ({
+	...card,
+	id,
+	styles,
+})
+
+// 100 by 50, its left at 20 and its top at 10
+const began = (more: Partial<Began> = {}): Began => ({
+	layer: "card",
+	width: 100,
+	height: 50,
+	turn: 0,
+	lies: 0,
+	place: { x: 20, y: 10 },
+	middle: { x: 70, y: 35 },
+	...more,
+})
+
+const styles = (layer: Layer, from: Began, more: Parameters<typeof resized>[2]) =>
+	resized([layer], [from], more)[0]?.styles
+
 describe("a layer pulled by a handle", () => {
-	const at = (styles: Readonly<Record<string, string>>, id = "card"): Layer => ({
-		...card,
-		id,
-		styles,
-	})
-	// 100 by 50, its left at 20 and its top at 10
-	const began = (more: Partial<Began> = {}): Began => ({
-		layer: "card",
-		width: 100,
-		height: 50,
-		turn: 0,
-		lies: 0,
-		place: { x: 20, y: 10 },
-		middle: { x: 70, y: 35 },
-		...more,
-	})
 	const pull = { dx: 0, dy: 0, keep: false, centre: false }
 	const placed = at({ position: "absolute", left: "20px", top: "10px" })
-	const styles = (layer: Layer, from: Began, more: Parameters<typeof resized>[2]) =>
-		resized([layer], [from], more)[0]?.styles
-
 	it("moves the side pulled and keeps the other, its place going with its left or its top", () => {
 		assert.deepStrictEqual(styles(placed, began(), { ...pull, edge: "right", dx: 30 }), {
 			width: "130px",

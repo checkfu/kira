@@ -273,6 +273,8 @@ const turn = (zone: string): FormEdit => ({
 	zone,
 })
 
+const ids = (each: Form) => each.steps.map((step) => step.id)
+
 describe("filling in the form", () => {
 	it("puts a schedule first picked on its person's clock, and leaves one they set", () => {
 		const byHand = formFrom(held(0))
@@ -354,7 +356,6 @@ describe("filling in the form", () => {
 
 	it("moves a step before another of its list, keeps an end last, and puts it back", () => {
 		const form = after(start, { _tag: "AddStep", kind: "wait" }, { _tag: "AddStep", kind: "end" })
-		const ids = (each: Form) => each.steps.map((step) => step.id)
 		assert.deepStrictEqual(ids(form), ["work", "wait", "end"])
 		const first = edited(form, {
 			_tag: "MoveStepBefore",
@@ -655,13 +656,14 @@ describe("a schedule picked by name", () => {
 	})
 })
 
+const eventOn = (conditions: ReadonlyArray<EventCondition>): Definition => ({
+	...held(0),
+	trigger: { kind: "event", on: "issue", conditions },
+})
+
 // KIR-325: the builder holds every operator of a condition, as the engine does: what is read from a
 // saved trigger is written back as it was, and one the builder did not offer before is not turned to text.
 describe("the builder's conditions, every operator", () => {
-	const eventOn = (conditions: ReadonlyArray<EventCondition>): Definition => ({
-		...held(0),
-		trigger: { kind: "event", on: "issue", conditions },
-	})
 	const every: ReadonlyArray<EventCondition> = [
 		{ field: "status", is: "done" },
 		{ field: "status", isNot: "done" },

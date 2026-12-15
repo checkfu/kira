@@ -66,6 +66,12 @@ const TheAutomation = Html.component({
 		}),
 })
 
+const waiting = (after: number): Trigger => ({
+	kind: "event",
+	on: "bot",
+	when: { kind: "happens", event: "approval_waiting", after },
+})
+
 describe("what starts an automation, picked by name", () => {
 	it("keeps the trigger each event stands for, and reads it back as that event", () => {
 		const start = formFrom({ kind: "event", on: "issue" })
@@ -310,11 +316,6 @@ describe("what starts an automation, picked by name", () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Remind" }, person(BEA, 3), "a1")
-		})
-		const waiting = (after: number): Trigger => ({
-			kind: "event",
-			on: "bot",
-			when: { kind: "happens", event: "approval_waiting", after },
 		})
 		assert.deepStrictEqual(
 			triggerOf(
