@@ -63,6 +63,8 @@ const at = (value: Json | undefined, keys: ReadonlyArray<string>): Json | undefi
 export const fillText = (
 	text: string,
 	from: { readonly trigger: Json | null; readonly outputs: ReadonlyMap<string, Json> },
+	/** what a path that is not held becomes; left out, it stays as it was written */
+	missing?: string,
 ): string =>
 	text.replace(/\{\{([^}]+)\}\}/gu, (whole, path: string) => {
 		if (SECRET_PATH.test(path)) {
@@ -75,7 +77,7 @@ export const fillText = (
 				? from.trigger !== null
 				: root === "nodes" && field === "output" && from.outputs.has(step)
 		if (!known) {
-			return whole
+			return missing ?? whole
 		}
 		const value =
 			root === "trigger" ? at({ body: from.trigger }, keys) : at(from.outputs.get(step), rest)

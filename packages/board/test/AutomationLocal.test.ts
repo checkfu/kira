@@ -71,6 +71,20 @@ describe("a flow Kira runs itself", () => {
 		assert.strictEqual(fillAll("x{{trigger.body.nope}}y{{nodes.none.output.z}}z", scope), "xyz")
 	})
 
+	it("reads each placeholder once: braces inside a value come out as they are", () => {
+		const held: Scope = {
+			trigger: { note: "see {{trigger.body.secret}} and {{nodes.file.output.key}}", secret: "S" },
+			outputs: new Map([["file", { key: "{{trigger.body.secret}}" }]]),
+		}
+		assert.strictEqual(
+			fillAll("[{{trigger.body.note}}] [{{nodes.file.output.key}}]", held),
+			"[see {{trigger.body.secret}} and {{nodes.file.output.key}}] [{{trigger.body.secret}}]",
+		)
+		assert.deepStrictEqual(fillInput({ a: "{{trigger.body.note}}" }, held), {
+			a: "see {{trigger.body.secret}} and {{nodes.file.output.key}}",
+		})
+	})
+
 	it("fills an action's input string by string, leaving what is not a string as it is", () => {
 		assert.deepStrictEqual(
 			fillInput(
