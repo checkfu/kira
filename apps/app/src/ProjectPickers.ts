@@ -17,6 +17,7 @@ export const ProjectPickerKey = Schema.Literals([
 	"lead",
 	"environment",
 	"vaults",
+	"session_hours",
 ])
 export type ProjectPickerKey = typeof ProjectPickerKey.Type
 
@@ -69,6 +70,23 @@ export const vaultsField = (vaults: ReadonlyArray<HostThing>): Property => ({
 	options: vaults.map((vault) => ({ value: vault.id, label: vault.name })),
 })
 
+/** The hours a coding session may work, as a project's field: none picked is the standard hour. */
+export const SESSION_HOURS_CHOICES = [1, 2, 4, 8, 24, 72] as const
+export const hoursWords = (hours: number): string =>
+	hours % 24 === 0 && hours >= 24
+		? `${hours / 24} ${hours === 24 ? "day" : "days"}`
+		: `${hours} ${hours === 1 ? "hour" : "hours"}`
+export const sessionHoursField: Property = {
+	key: "session_hours",
+	label: "Time limit",
+	kind: "select",
+	empty: "1 hour",
+	options: SESSION_HOURS_CHOICES.map((hours) => ({
+		value: String(hours),
+		label: hoursWords(hours),
+	})),
+}
+
 /**
  * A pick, as the change it makes. `vaults` is what the project holds now: a
  * vault picked is added to them, or taken away when it was there.
@@ -80,6 +98,14 @@ export const pickedProjectChange = (
 ): ProjectChange | undefined => {
 	if (picking === "environment") {
 		return { environment: value === NONE ? null : value }
+	}
+	if (picking === "session_hours") {
+		const hours = Number(value)
+		return value === NONE
+			? { session_hours: null }
+			: SESSION_HOURS_CHOICES.some((each) => each === hours)
+				? { session_hours: hours === 1 ? null : hours }
+				: undefined
 	}
 	if (picking === "vaults") {
 		const held = vaultsOf(vaults)
@@ -124,6 +150,8 @@ export const ProjectPickers = <M>(
 		readonly host?: {
 			readonly environment: string | null
 			readonly vaults: string | null
+			/** how long a session may work before it is ended; null is the standard hour */
+			readonly sessionHours?: number | null
 			readonly environments: ReadonlyArray<HostThing>
 			readonly vaultsToPick: ReadonlyArray<HostThing>
 		}
@@ -182,6 +210,15 @@ export const ProjectPickers = <M>(
 							lead: "Code runs on",
 							tip: "Where bots run this project's code: the set-up its coding sessions start in",
 							unset: { _tag: "Icon", name: "terminal" } as const,
+						},
+						{
+							key: "session_hours" as const,
+							field: sessionHoursField,
+							value: String(host.sessionHours ?? 1),
+							empty: "1 hour",
+							lead: "Time limit",
+							tip: "How long a coding session of this project may work before it is ended",
+							unset: { _tag: "Icon", name: "clock" } as const,
 						},
 						{
 							key: "vaults" as const,

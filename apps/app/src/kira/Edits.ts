@@ -132,6 +132,7 @@ export const PROJECT_FIELDS = [
 	"repo",
 	"environment",
 	"vaults",
+	"session_hours",
 	"lead",
 ] as const
 

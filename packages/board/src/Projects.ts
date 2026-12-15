@@ -82,6 +82,14 @@ export const vaultsOf = (vaults: string | null): ReadonlyArray<string> =>
  */
 export const HOST_FIELDS: ReadonlyArray<string> = ["environment", "vaults"]
 
+/** How many hours a coding session of a project may work before it is ended: one unless set. */
+export const SESSION_HOURS_DEFAULT = 1
+/** The most a project may allow: three days. */
+export const SESSION_HOURS_MOST = 72
+export const SessionHours = Schema.Int.check(
+	Schema.isBetween({ minimum: 1, maximum: SESSION_HOURS_MOST }),
+)
+
 export const ProjectFields = {
 	title: Title,
 	description: Description,
@@ -93,6 +101,7 @@ export const ProjectFields = {
 	repo: Schema.NullOr(Repo),
 	environment: Schema.NullOr(HostEnvironment),
 	vaults: Schema.NullOr(HostVaults),
+	session_hours: Schema.NullOr(SessionHours),
 }
 
 export const ProjectField = Schema.Literals([
@@ -106,12 +115,15 @@ export const ProjectField = Schema.Literals([
 	"repo",
 	"environment",
 	"vaults",
+	"session_hours",
 	"archived",
 ])
 
 export const Project = Schema.Struct({
 	id: Id,
 	...ProjectFields,
+	/** absent from a server from before it was a setting: the standard hours */
+	session_hours: Schema.optional(Schema.NullOr(SessionHours)),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -216,7 +228,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -388,7 +400,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults, session_hours,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done
