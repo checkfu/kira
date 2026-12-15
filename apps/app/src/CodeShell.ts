@@ -180,10 +180,10 @@ export const ShellPanel = Html.component({
 						type: "search",
 						"aria-label": "Filter the commands",
 						placeholder: "Filter by command or output",
-						value: model.text,
 						autocomplete: "off",
 						spellcheck: "false",
 					})
+					.value(model.text)
 					.on("input", ({ value }) => ShellMessage.TypedText({ text: value })),
 				Button(h, { size: "sm", emphasis: model.failedOnly ? "outline" : "ghost" })
 					.attrs({ "aria-pressed": model.failedOnly ? "true" : "false" })
