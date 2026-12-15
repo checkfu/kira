@@ -59,7 +59,8 @@ const Stage = Html.component({
 /** Bea and Cas, an issue that is Cas's, and two bots connected. */
 const seeded = () =>
 	world((board) => {
-		board.people.join(CAS, "Cas", person(CAS, 1))
+		board.people.invite(CAS, person(BEA, 1))
+		board.people.join(CAS, "Cas", person(CAS, 2))
 		board.bots.connect(REX, "Rex", person(BEA, 2))
 		board.bots.connect(MAX, "Max", person(BEA, 3))
 		board.issues.file(
@@ -120,7 +121,7 @@ describe.each(PLACES)("the Assign menu (%s)", (place) => {
 			yield* page.expect(inBots("Rex")).toExist()
 			yield* page.expect(inBots("Max")).toExist()
 			yield* page.expect(Locator.inside(bots, choice("Cas"))).toBeAbsent()
-			const names = offered(page.root).map((words) => words.replace(/ ?\d$/u, ""))
+			const names = offered(page.root.container).map((words) => words.replace(/ ?\d$/u, ""))
 			assert.isBelow(names.indexOf("Cas"), names.indexOf("Rex"))
 			assert.isBelow(names.indexOf("Bea"), names.indexOf("Rex"))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -154,16 +155,14 @@ describe.each(["page", "list", "board"] as const)("a bot picked on an issue (%s)
 		const pressed = (name: string) =>
 			Effect.gen(function* () {
 				const page = yield* opened(place)
-				const digit = offered(page.root)
+				const digit = offered(page.root.container)
 					.find((words) => words.includes(name))
 					?.at(-1)
 				yield* page.type(HtmlLocator.role("searchbox"), digit ?? "")
 				yield* TestHost.settle
 			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		await pressed("Max")
-		assert.deepStrictEqual(board.issues.get("i1")?.delegate, MAX)
-		board.issues.edit("i1", "assignee", CAS, null, person(BEA, 9), "off")
-		board.issues.edit("i1", "assignee", null, CAS, person(BEA, 9), "on")
+		assert.strictEqual(board.issues.get("i1")?.delegate, MAX)
 		await Effect.gen(function* () {
 			const page = yield* opened(place)
 			yield* page.click(choice("Bea"))
@@ -178,7 +177,7 @@ describe("the Assign menu's search", () => {
 	it("looks through both: a bot's name finds the bot, a person's hides the bots' heading", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
-			const page = yield* opened("page")
+			const page = yield* opened("list")
 			const search = HtmlLocator.role("searchbox")
 			yield* page.type(search, "Rex")
 			yield* page.expect(inBots("Rex")).toExist()
@@ -192,7 +191,8 @@ describe("the Assign menu's search", () => {
 
 	it("has no heading where nobody has a bot", async () => {
 		const { layer } = world((board) => {
-			board.people.join(CAS, "Cas", person(CAS, 1))
+			board.people.invite(CAS, person(BEA, 1))
+			board.people.join(CAS, "Cas", person(CAS, 2))
 			board.issues.file({ id: "i1", title: "Fix", assignee: CAS }, person(BEA, 4), "i")
 		})
 		await Effect.gen(function* () {
@@ -230,7 +230,9 @@ describe("a new issue given to a bot", () => {
 			yield* page.click(HtmlLocator.role("button", { name: /^Create/u }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-		const filed = board.issues.list({}).entries.find((each) => each.title === "Sort the invoices")
+		const filed = board.issues
+			.list({}, { take: 10 })
+			.entries.find((each) => each.title === "Sort the invoices")
 		assert.deepStrictEqual([filed?.assignee, filed?.delegate], [CAS, REX])
 	})
 })
