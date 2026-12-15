@@ -47,6 +47,13 @@ export const Filtering = Schema.Struct({
 	menu: TableFilterMenu,
 	draft: Schema.NullOr(ViewFilter),
 	/**
+	 * the words in a pill's field since it was last left: the field shows these, so the page drawn
+	 * again while a person types (the menu leaving, someone else's edit) takes none of them away
+	 */
+	typing: Schema.NullOr(Schema.Struct({ filter: Schema.String, text: Schema.String })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
+	/**
 	 * rows made or edited here while something narrowed them: they stay shown, whatever they hold,
 	 * until what narrows them changes, so a new row or an edit never vanishes under the caret
 	 */
@@ -59,6 +66,7 @@ export const notFiltering = (view: string): Filtering => ({
 	view,
 	menu: TableFilterMenu.Closed(),
 	draft: null,
+	typing: null,
 	kept: [],
 })
 /** What the page holds of this view's filters: nothing, when what it holds is another's. */
@@ -121,8 +129,9 @@ const pillsOf = ({ filters }: Filtered, { draft }: Filtering) =>
 	draft === null ? filters : [...filters.filter((each) => each.id !== draft.id), draft]
 
 /** A filter as it now is: kept once it has all it asks with, a draft until then. */
-export const edited = (of: Filtered, filtering: Filtering, filter: ViewFilter): FilterStep => {
+export const edited = (of: Filtered, held: Filtering, filter: ViewFilter): FilterStep => {
 	const { id } = filter
+	const filtering = held.typing?.filter === id ? { ...held, typing: null } : held
 	const kind = of.fields.find((field) => field.id === filter.field)?.kind
 	if (kind === undefined) {
 		return { filtering, changes: [] }
@@ -334,6 +343,8 @@ export const filterPills = <M>(
 		readonly filtering: Filtering
 		readonly people: People
 		readonly asked: (filter: ViewFilter, op: FilterOp) => M
+		/** the words in a filter's field, not left yet */
+		readonly typed: (filter: string, text: string) => M
 		readonly valued: (filter: ViewFilter) => M
 		readonly removed: (id: string) => M
 		readonly reopened: (id: string) => M
@@ -378,7 +389,14 @@ export const filterPills = <M>(
 			...chipInput(),
 		})
 		return (filter.id === filtering.draft?.id ? input.ref(FilterValue) : input)
-			.value(typeof filter.value === "object" ? "" : String(filter.value))
+			.value(
+				filtering.typing?.filter === filter.id
+					? filtering.typing.text
+					: typeof filter.value === "object"
+						? ""
+						: String(filter.value),
+			)
+			.on("input", ({ value }) => options.typed(filter.id, value))
 			.on("change", ({ value }) => {
 				const words = value.trim()
 				const asNumber = Number(words)
