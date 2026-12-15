@@ -1,3 +1,4 @@
+import type { EventOn } from "./AutomationEvents.ts"
 import { cellsOf, CHECKED } from "./DataTables.ts"
 import type { CellValue, FieldKind, TableField } from "./DataTables.ts"
 import type { FieldWords, Holds } from "./FieldWords.ts"
@@ -14,6 +15,16 @@ export const cellField = (column: string): string => `${CELLS}${column}`
 /** The column a field is the cell of; undefined for a field of the row itself. */
 export const columnIn = (field: string): string | undefined =>
 	field.startsWith(CELLS) ? field.slice(CELLS.length) : undefined
+
+/**
+ * A path into a row as it is said: a cell by its column alone ("Stage", not "cells Stage"), and any
+ * other path as it is.
+ */
+export const cellPath = (
+	on: EventOn | undefined,
+	path: ReadonlyArray<string>,
+): ReadonlyArray<string> =>
+	on === "row" && path.length > 1 && `${path[0]}.` === CELLS ? path.slice(1) : path
 
 const live = (fields: ReadonlyArray<TableField>) => fields.filter((field) => !field.retired)
 

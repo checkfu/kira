@@ -228,6 +228,15 @@ describe("an automation's steps in words", () => {
 			inWords(triage, "Hello {{trigger.body.name | trim | upper}}"),
 			"Hello the name of what started it",
 		)
+		// SEEN: "the cells Stage of what started it"
+		const onRow = {
+			...triage,
+			trigger: { kind: "event", on: "row", when: { kind: "created" } },
+		} as const
+		assert.strictEqual(
+			inWords(onRow, "{{trigger.body.cells.Stage}}"),
+			"the Stage of what started it",
+		)
 		// a step that isn't there, or anything else, is not guessed at
 		assert.strictEqual(inWords(triage, "{{nodes.gone.output}}"), FILLED_WHEN_IT_RUNS)
 		assert.strictEqual(inWords(triage, "{{trigger.day}}"), FILLED_WHEN_IT_RUNS)

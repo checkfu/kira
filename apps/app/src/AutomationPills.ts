@@ -1,5 +1,6 @@
 import type { EventOn } from "@kira/board/AutomationEvents"
 import { startedWords } from "@kira/board/FieldWords"
+import { cellPath } from "@kira/board/RowEvents"
 // The {{…}} in a step's text, drawn as chips while it is edited. The text a step keeps is the same
 // {{…}} as ever; a chip is one stop for the arrow keys and Backspace, and copy and paste give the raw
 // text. Only a token Kira knows is a chip: any other stays text. This is the pure part: where the text
@@ -137,7 +138,7 @@ export const tokenWords = (
 			? "What started it"
 			: path.length === 1
 				? startedWords(on, field)
-				: path.join(" › ")
+				: cellPath(on, path).join(" › ")
 	}
 	const output = OUTPUT.exec(token)
 	if (output !== null) {

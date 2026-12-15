@@ -1814,7 +1814,10 @@ export const usersOf = (form: Form, id: string): ReadonlyArray<FormStep> =>
 const recordFields = (on: EventOn) =>
 	[
 		...(EVENT_BESIDES[on] ?? []),
-		...[...(EVENT_FIELDS.get(on) ?? [])].filter((field) => field !== "id"),
+		...[...(EVENT_FIELDS.get(on) ?? [])].filter(
+			// a row's table is taken by its name ("table", beside); its id would be the same words again
+			(field) => field !== "id" && !(on === "row" && field === "table_id"),
+		),
 		"link",
 	].map((field) => ({
 		text: `{{trigger.body.${field}}}`,
