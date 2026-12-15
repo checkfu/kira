@@ -306,7 +306,7 @@ type RowGrouping = typeof RowGrouping.Type
 const UNGROUPED: RowGrouping = { _tag: "Ungrouped" }
 
 /** The kinds a table's rows group by: the ones whose cells hold one of a few values. */
-const GROUPABLE: ReadonlyArray<TableField["kind"]> = ["choice", "status", "person"]
+const GROUPABLE: ReadonlySet<TableField["kind"]> = new Set(["choice", "status", "person"])
 
 /** The grid's group for the page's grouping: a column's key, or none. */
 const groupOf = (grouping: RowGrouping) => (grouping._tag === "Grouped" ? grouping.column : null)
@@ -1632,9 +1632,7 @@ export const TablePage = Html.component({
 										model.order,
 										model.grouping,
 										[TITLE, ...columns.map((field) => field.id)],
-										columns
-											.filter((field) => GROUPABLE.includes(field.kind))
-											.map((field) => field.id),
+										columns.filter((field) => GROUPABLE.has(field.kind)).map((field) => field.id),
 									),
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
