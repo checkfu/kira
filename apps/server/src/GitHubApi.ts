@@ -6,14 +6,16 @@ import type {
 	TrackerTeam,
 } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Redacted from "effect/Redacted"
+import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import { readKey } from "@kira/board/GitHubKey"
 import { inTime, SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
+import { outside } from "./Outside.ts"
 
 // The one file that asks GitHub's public REST API for anything: `getWith`, which PullFromHost.ts
 // reads a pull request with too. Here, issues are read for an import. A public repository is read
@@ -118,20 +120,38 @@ const startOf = (after: string | null) => {
 	return { repo, page }
 }
 
+/**
+ * GitHub's API as it is reached here, with a token or none. Only reads go through it, so a request
+ * that never got an answer is sent again, twice at most; any answer is GitHub's word and is kept.
+ */
+const clientWith = (token: Redacted.Redacted | null) =>
+	Effect.map(outside, (http) =>
+		http.pipe(
+			HttpClient.mapRequest((request) =>
+				request.pipe(
+					HttpClientRequest.prependUrl(API),
+					HttpClientRequest.setHeaders({
+						accept: "application/vnd.github+json",
+						"user-agent": "kira-import",
+						"x-github-api-version": "2022-11-28",
+					}),
+					token === null ? (same) => same : HttpClientRequest.bearerToken(token),
+				),
+			),
+			HttpClient.retryTransient({
+				retryOn: "errors-only",
+				times: 2,
+				schedule: Schedule.exponential("250 millis"),
+			}),
+		),
+	)
+
 /** One read of the API, with a token or none: its body, not yet decoded. */
-export const getWith = (token: string | null) =>
+export const getWith = (token: Redacted.Redacted | null) =>
 	Effect.fn("GitHub.get")(
 		function* (path: string) {
-			const http = yield* HttpClient.HttpClient
-			const request = HttpClientRequest.get(`${API}${path}`).pipe(
-				HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
-				HttpClientRequest.setHeader("user-agent", "kira-import"),
-				HttpClientRequest.setHeader("x-github-api-version", "2022-11-28"),
-				token === null
-					? (same) => same
-					: HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
-			)
-			const response = yield* http.execute(request)
+			const http = yield* clientWith(token)
+			const response = yield* http.get(path)
 			if (response.status === 403 || response.status === 429) {
 				// out of reads for the hour: worth trying again later, unless the token itself was refused
 				const left = response.headers["x-ratelimit-remaining"]
@@ -157,12 +177,6 @@ export const getWith = (token: string | null) =>
 			}
 			return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
 		},
-		Effect.provide(FetchHttpClient.layer),
-		// the token goes to this one host: a redirect is never followed. It comes back as its
-		// own 3xx answer, which is said above like any answer that is not the body asked for.
-		// ("error" would say the same, but the Workers runtime takes only "follow" and
-		// "manual", and throws on it before any request is made.)
-		Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 		// what failed is said in fixed words: an error's own text could hold the request
 		Effect.mapError((error) =>
 			error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
@@ -177,7 +191,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 		return undefined
 	}
 	const { repos, token } = read
-	const get = getWith(token)
+	const get = getWith(token === null ? null : Redacted.make(token))
 
 	/** One page of a repository's issues or comments, and where the next starts. */
 	const pageOf = <A>(

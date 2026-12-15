@@ -1,12 +1,12 @@
 import type { Paged } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { inTime, SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
+import { outside } from "./Outside.ts"
 
 // The one file that talks to the tracker an import reads from: a GraphQL API at the address
 // the workspace's config names (TRACKER_API_URL). Its key goes only to that address, over
@@ -154,12 +154,16 @@ export const trackerApi =
 		if (endpoint.protocol !== "https:") {
 			return undefined
 		}
+		/** The API with the person's key. A question is a POST, so none is sent again by itself. */
+		const client = Effect.map(
+			outside,
+			HttpClient.mapRequest(HttpClientRequest.setHeader("authorization", key)),
+		)
 		/** One question to the API: its answer's `data`, not yet read. */
 		const ask = (query: string, variables: Record<string, string | null>) =>
 			Effect.gen(function* () {
-				const http = yield* HttpClient.HttpClient
+				const http = yield* client
 				const request = HttpClientRequest.post(endpoint.href).pipe(
-					HttpClientRequest.setHeader("authorization", key),
 					HttpClientRequest.bodyJsonUnsafe({ query, variables }),
 				)
 				const response = yield* http.execute(request)
@@ -172,12 +176,6 @@ export const trackerApi =
 				const body = yield* HttpClientResponse.schemaBodyJson(Answer)(response)
 				return body.data
 			}).pipe(
-				Effect.provide(FetchHttpClient.layer),
-				// the key goes to this one host: a redirect is never followed. It comes back as its
-				// own 3xx answer, refused above like any answer that is not the body asked for.
-				// ("error" would say the same, but the Workers runtime takes only "follow" and
-				// "manual", and throws on it before any request is made.)
-				Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				// what failed is said in fixed words: an error's own text could hold the request
 				Effect.mapError((error) =>
 					error instanceof SourceError
