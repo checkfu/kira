@@ -117,7 +117,10 @@ const styles = stylex.create({
 	},
 	head: { display: "flex", alignItems: "baseline", gap: space.md, minWidth: 0 },
 	command: {
-		flex: "1 1 auto",
+		// each its own: a button's own "never shrinks" outranks the short form
+		flexGrow: 1,
+		flexShrink: 1,
+		flexBasis: "auto",
 		minWidth: 0,
 		justifyContent: "flex-start",
 		height: "auto",
@@ -130,6 +133,11 @@ const styles = stylex.create({
 		fontFamily: family.mono,
 		fontSize: font.sm,
 		fontWeight: "inherit",
+	},
+	commandText: {
+		minWidth: 0,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
 	},
 	meta: { flexShrink: 0, fontSize: font.xs, color: color.muted },
 	failed: { color: color.danger, fontWeight: 600 },
@@ -255,7 +263,8 @@ export const ShellPanel = Html.component({
 															"aria-label": `${entry.command}${entry.failed ? ", failed" : ""}`,
 														})
 														.on("click", ShellMessage.ToggledOutput({ id: entry.id }))
-														.children(entry.command),
+														// its own words, whole: a button's plain text would be cut to one line
+														.children(h.span.attrs(sx(styles.commandText)).children(entry.command)),
 													entry.failed &&
 														h.span.attrs(sx(styles.meta, styles.failed)).children("failed"),
 													entry.running && h.span.attrs(sx(styles.meta)).children("running"),

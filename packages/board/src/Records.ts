@@ -685,8 +685,9 @@ export const makeRecords = (
 		 * returns them; taken one file at a press, the first press left the message standing with a
 		 * file gone. Such a file's line is known by its key (`postedWith`).
 		 *
-		 * With `inside`, only a change to that record counts, and not its making or its archiving:
-		 * undo inside a design never takes the design itself away. Inside a table a change to any
+		 * With `inside`, only a change to that record counts, and not its making or its restoring:
+		 * undo inside a design never takes the design itself away, and does bring it back when its
+		 * person has just archived it there. Inside a table a change to any
 		 * of its rows counts too, their making and archiving with it, but not the first column it
 		 * was given: a table is made with one, by a call of its own.
 		 */
@@ -698,7 +699,11 @@ export const makeRecords = (
 				 WHERE by = ? AND kind = 'person' AND door = 'screen' AND at >= ?
 				   AND undoes IS NULL AND field != 'purged'
 				   AND (? IS NULL OR (
-				     c.type = ? AND c.record = ? AND c.field NOT IN ('created', 'archived')
+				     c.type = ? AND c.record = ? AND c.field != 'created'
+				     AND NOT (c.field = 'archived' AND (c.now = 'false' OR EXISTS (
+				       SELECT 1 FROM changes AS l
+				       WHERE l.type = c.type AND l.record = c.record AND l.field = c.field AND l.seq > c.seq
+				     )))
 				     AND NOT (c.type = 'table' AND c.field = 'fields' AND c.seq = (
 				       SELECT MIN(f.seq) FROM changes AS f
 				       WHERE f.type = c.type AND f.record = c.record AND f.field = c.field
