@@ -28,7 +28,7 @@ import { NameStep } from "./FileTitle.ts"
 // What a design's page hears: from its bars, its layer list, its canvas, its inspector and the
 // board's answers.
 
-export const Kind = Schema.Literals(["frame", "text", "box", "ellipse"])
+export const Kind = Schema.Literals(["frame", "text", "box", "ellipse", "shader"])
 
 /**
  * Where a page points on a canvas: a place on one of its pages (none while the pointer is off
@@ -322,6 +322,8 @@ export const pageMessages = {
 	/** one color of the selection changed to another wherever it is used: shown (live), or kept */
 	Recolored: { from: Schema.String, to: Schema.String, live: Schema.Boolean },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
+	/** the selected shader's settings, shown while something is dragged (live), or kept */
+	Shaded: { content: Schema.String, live: Schema.Boolean },
 	/** an edit answered: refused or not, and the layers it added, which the canvas read holds now */
 	Edited: {
 		reason: Schema.NullOr(Schema.String),

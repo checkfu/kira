@@ -3044,6 +3044,17 @@ const DesignPageMade = Html.component({
 					.evolve({ drag: released })
 					.run(...untold())
 			},
+			Shaded: ({ content, live }) => {
+				if (selected === undefined || selected.kind !== "shader") {
+					return $.model
+				}
+				const written = { layer: selected.id, content, was: selected.content }
+				return live || content === selected.content
+					? $.evolve({ written })
+					: edit([
+							{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content },
+						]).evolve({ written })
+			},
 			// a text drawn straight in an instance's component is typed as the instance's own words
 			OpenedPath: ({ layer }) => openPoints(layer),
 			// a corner made smooth or a smooth point a corner, and written at once
@@ -3603,6 +3614,7 @@ const DesignPageMade = Html.component({
 					case "addText":
 					case "addBox":
 					case "addEllipse":
+					case "addShader":
 						return $.model
 					case undefined:
 						return $.model
@@ -5804,6 +5816,7 @@ const DesignPageMade = Html.component({
 													from,
 													texts: textsPicked(model, layers).map((text) => text.id),
 												}),
+											shaded: (content, live) => DesignPageMessage.Shaded({ content, live }),
 											fillPicked: (file) => DesignPageMessage.PickedFill({ file }),
 											aligned: (how) => DesignPageMessage.Aligned({ how }),
 											stroked: (width) => DesignPageMessage.Stroked({ width }),

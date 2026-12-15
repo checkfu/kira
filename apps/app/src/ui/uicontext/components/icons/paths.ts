@@ -106,6 +106,9 @@ export const iconPaths = {
 	// two layers: a saved view, the same issues seen another way
 	layers: "M12 4 3.5 8.5 12 13l8.5-4.5L12 4ZM3.5 12.5 12 17l8.5-4.5",
 	pencil: "M4 20h4L19 9l-4-4L4 16v4Zm11-15 4 4",
+	// a four-pointed star and a small one: an effect that moves, as a shader layer is
+	sparkle:
+		"M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
 	// a painter's palette with its thumb notch and four daubs: what a design is made with
 	palette:
 		"M12 3C7 3 3 7 3 12s4 9 9 9c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2s-.5-.7-.5-1.2c0-1 .8-1.8 1.8-1.8h1.7A4.5 4.5 0 0 0 21 11c0-4.4-4-8-9-8ZM7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01",

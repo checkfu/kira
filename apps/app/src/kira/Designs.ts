@@ -1,4 +1,5 @@
 import { Api } from "@kira/board/Api"
+import { KINDS } from "@kira/board/Canvas"
 import {
 	CanvasChange,
 	CanvasEdited,
@@ -161,7 +162,7 @@ export class EditNewLayers extends AppCommand.Service<EditNewLayers>()("kira/Edi
 export class AddLayer extends AppCommand.Service<AddLayer>()("kira/AddLayer", {
 	args: {
 		id: Id,
-		kind: Schema.Literals(["frame", "text", "image", "vector"]),
+		kind: Schema.Literals(KINDS),
 		home: CanvasHome,
 		place: Schema.String,
 		name: Schema.String,

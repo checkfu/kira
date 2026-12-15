@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import { apply, applyAll, empty, loadsNothing } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
 import { undoneOver, undoOps } from "../src/CanvasUndo.ts"
+import { FIRST_SHADER, shaderText } from "../src/Shader.ts"
 
 const run = (canvas: Canvas, ops: ReadonlyArray<Op>): Canvas =>
 	ops.reduce((held, op) => apply(held, op).canvas, canvas)
@@ -11,6 +12,46 @@ const start = applyAll(empty, [
 ]).canvas
 
 describe("an edit of a canvas undone over later edits", () => {
+	// a shader's settings are its layer's content: undone as any layer's words are
+	it("puts back a shader's settings, and takes a new shader away", () => {
+		const was = run(start, [
+			{ id: "s1", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "k" },
+			{
+				id: "s2",
+				_tag: "AddLayer",
+				layer: "glow",
+				kind: "shader",
+				home: { parent: "card" },
+				place: "k",
+				content: shaderText(FIRST_SHADER),
+			},
+		])
+		const faster = shaderText({ ...FIRST_SHADER, speed: 2, effect: "waves" })
+		const now = run(was, [
+			{ id: "s3", _tag: "SetLayer", layer: "glow", slot: "content", value: faster },
+		])
+		assert.strictEqual(now.layers.get("glow")?.content, faster)
+		const done = undoneOver(was, now, now, "u:", loadsNothing)
+		assert.strictEqual(done.canvas.layers.get("glow")?.content, shaderText(FIRST_SHADER))
+		// the shader's own adding is taken back too
+		const before = run(start, [
+			{ id: "s4", _tag: "AddLayer", layer: "card", kind: "frame", home: { page: "p" }, place: "k" },
+		])
+		const added = run(before, [
+			{
+				id: "s5",
+				_tag: "AddLayer",
+				layer: "glow",
+				kind: "shader",
+				home: { parent: "card" },
+				place: "k",
+				content: shaderText(FIRST_SHADER),
+			},
+		])
+		const gone = undoneOver(before, added, added, "u:", loadsNothing)
+		assert.isTrue(gone.canvas.layers.get("glow")?.deleted ?? true)
+	})
+
 	it("puts back a text's style and its type, and says nothing was left", () => {
 		const type = (size: string) => ({
 			fontFamily: "serif",
