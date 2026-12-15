@@ -2253,6 +2253,50 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("shows a bot at work on its frame and beside the people, until it is done or quiet", async () => {
+		const { layer, work } = seeded()
+		const bot = { here: "f", bot: "agent_1", name: "Claude", mark: "blob-orange" }
+		const onFrame = HtmlLocator.role("img", { name: "Claude is working here" })
+		const beside = HtmlLocator.role("img", { name: "Claude, working" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(onFrame).toBeAbsent()
+			// it changed a layer in the frame: the frame's label and the header say so
+			yield* work({ ...bot, layers: ["title"], done: false })
+			yield* TestHost.settle
+			yield* page.expect(onFrame).toExist()
+			yield* page.expect(beside).toExist()
+			yield* work({ ...bot, layers: [], done: true })
+			yield* TestHost.settle
+			yield* page.expect(onFrame).toBeAbsent()
+			yield* page.expect(beside).toBeAbsent()
+			// one that never says it is done is gone once it has been quiet a while
+			yield* work({ ...bot, layers: ["title"], done: false })
+			yield* TestHost.settle
+			yield* TestClock.adjust("20 seconds")
+			yield* work({ ...bot, layers: ["card"], done: false })
+			yield* TestHost.settle
+			yield* TestClock.adjust("20 seconds")
+			yield* TestHost.settle
+			yield* page.expect(onFrame).toExist()
+			yield* TestClock.adjust("10 seconds")
+			yield* TestHost.settle
+			yield* page.expect(onFrame).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("says how to connect an agent while nothing is picked", async () => {
+		const { layer } = seeded()
+		const connect = HtmlLocator.role("region", { name: "Connect your agent" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(connect).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(connect).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("duplicates the selected layer beside it, with what is in it", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

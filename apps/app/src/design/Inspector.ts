@@ -301,7 +301,7 @@ const screenOf = (layer: Layer) =>
 		(each) => each.width === layer.styles["width"] && each.height === layer.styles["min-height"],
 	)
 
-export const Inspector = <M>(
+export const Inspector = <M, R>(
 	h: Html.H<M>,
 	options: {
 		readonly layer: Layer | undefined
@@ -335,6 +335,8 @@ export const Inspector = <M>(
 		/** for an instance, its component while it is there, and the texts it may give words */
 		readonly component: Layer | undefined
 		readonly texts: ReadonlyArray<Layer>
+		/** how to connect an agent, shown while nothing is picked */
+		readonly connect: View.Content<M, R>
 		/** how many layers are picked, the selected one among them */
 		readonly picked: number
 		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */
@@ -510,6 +512,7 @@ export const Inspector = <M>(
 							),
 					),
 				),
+				!locked && options.connect,
 				// an archived design is looked at: nothing in it is picked, and this says the way back
 				h.p
 					.attrs(sx(styles.none))

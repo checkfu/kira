@@ -238,6 +238,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					for (const home of board.toNudge()) {
 						room.nudge(home)
 					}
+					// a bot at work on a design: the pages on it show where
+					for (const said of board.toShow()) {
+						room.tell(said.here, JSON.stringify(said))
+					}
 					const pulse = board.pulse()
 					if (pulse === sent) {
 						return

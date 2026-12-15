@@ -96,6 +96,20 @@ import {
 import type { UndoSettled } from "../Kira.ts"
 import { afterStep, cleared, NO_STEPS, redoStep, Steps, stepsAtRest, undoStep } from "./Steps.ts"
 import { AgentEdits } from "./AgentEdits.ts"
+import {
+	AtWork,
+	facing,
+	heard,
+	inFrames,
+	KeepCalmBots,
+	readCalmBots,
+	RINGED_MS,
+	ringed,
+	waited,
+} from "./AtWork.ts"
+import { ConnectAgent } from "./ConnectAgent.ts"
+import { QUIET_AFTER_MS } from "@kira/board/AtWork"
+import { BotFace } from "../bots/Face.ts"
 import { Drag, dragging, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
 import {
 	leaving,
@@ -254,13 +268,21 @@ const ReadDeep = Command.make("DesignPage.ReadDeepPick", {}, () =>
 	Effect.map(readDeepPick, (on) => DesignPageMessage.ReadDeepPick({ on })),
 )
 
-/** The File menu's choice of how a press picks, beside the ways to save. */
+const ReadCalm = Command.make("DesignPage.ReadCalmBots", {}, () =>
+	Effect.map(readCalmBots, (on) => DesignPageMessage.ReadCalmBots({ on })),
+)
+
+/** The File menu's choices of how a press picks and how bots are shown, beside the ways to save. */
 const DEEP_PICK = "deep-pick"
+const CALM_BOTS = "calm-bots"
 
 /** The save a menu's pick asks for, if it names one. */
 const exportOf = (value: string) => {
 	if (value === DEEP_PICK) {
 		return DesignPageMessage.ToggledDeepPick()
+	}
+	if (value === CALM_BOTS) {
+		return DesignPageMessage.ToggledCalmBots()
 	}
 	const save = saveOf(value)
 	return save === undefined
@@ -480,6 +502,10 @@ const DesignPageMade = Html.component({
 		),
 		/** whether a press picks the deepest layer, always: see Reach.ts */
 		deep: Schema.optional(Schema.Boolean),
+		/** the bots at work here now: see AtWork.ts */
+		atWork: Schema.optional(Schema.Array(AtWork)),
+		/** whether they are shown without motion, as this person chose */
+		calm: Schema.optional(Schema.Boolean),
 		/** the box being drawn on the empty canvas to pick frames, in the stage's pixels */
 		marquee: Schema.NullOr(Box),
 		/** where the layer being carried snapped, in the stage's pixels */
@@ -624,6 +650,28 @@ const DesignPageMade = Html.component({
 				Effect.map(Effect.service(Presence), (presence) => presence.nudges($.props.id)),
 			).pipe(Stream.map(() => DesignPageMessage.Nudged())),
 		),
+		Subscription.make("works", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.works($.props.id)),
+			).pipe(
+				Stream.map(({ bot, name, mark, layers, done }) =>
+					DesignPageMessage.BotWorked({ bot, name, mark, layers, done }),
+				),
+			),
+		),
+		// each change begins its two waits anew: what it ringed, and how long the bot counts as here
+		...($.model.atWork ?? []).map(({ bot, count }) =>
+			Subscription.make("bot-waits", `${bot}:${count}`, () =>
+				Stream.concat(
+					Stream.fromEffect(Effect.sleep(RINGED_MS)).pipe(
+						Stream.map(() => DesignPageMessage.BotWaited({ bot, count, quiet: false })),
+					),
+					Stream.fromEffect(Effect.sleep(QUIET_AFTER_MS - RINGED_MS)).pipe(
+						Stream.map(() => DesignPageMessage.BotWaited({ bot, count, quiet: true })),
+					),
+				),
+			),
+		),
 		Subscription.make("looks", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.looks($.props.id)),
@@ -662,7 +710,7 @@ const DesignPageMade = Html.component({
 			framing: "waiting",
 			error: null,
 			steps: NO_STEPS,
-		}).run(PickMint.make(), ReadDeep.make()),
+		}).run(PickMint.make(), ReadDeep.make(), ReadCalm.make()),
 	update: ($, message) => {
 		const canvas = readCanvas($.queries)
 		// what names the next layer this page makes: its random part, and one more than it has made
@@ -1634,6 +1682,13 @@ const DesignPageMade = Html.component({
 			ToggledDeepPick: () => {
 				const on = $.model.deep !== true
 				return $.evolve({ deep: on }).run(KeepDeepPick.make({ on }).pipe(Command.asNoop))
+			},
+			BotWorked: (said) => $.evolve({ atWork: heard($.model.atWork ?? [], said) }),
+			BotWaited: (over) => $.evolve({ atWork: waited($.model.atWork ?? [], over) }),
+			ReadCalmBots: ({ on }) => $.evolve({ calm: on }),
+			ToggledCalmBots: () => {
+				const on = $.model.calm !== true
+				return $.evolve({ calm: on }).run(KeepCalmBots.make({ on }).pipe(Command.asNoop))
 			},
 			TappedLayer: ({ layer }) => {
 				const owner = ownerOf(layer)
@@ -2937,6 +2992,7 @@ const DesignPageMade = Html.component({
 		// who made a version: a person by name, a bot by its app's name
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const byOf = (by: string) => bots.find((bot) => bot.id === by)?.client ?? nameOf(by)
+		const working = model.atWork ?? []
 		const others = model.here
 			.filter((email) => email !== mine)
 			.map((email) => ({ id: email, name: nameOf(email) }))
@@ -3145,8 +3201,25 @@ const DesignPageMade = Html.component({
 								wrap: (step) => DesignPageMessage.Naming({ step }),
 							}),
 				actions: [
-					others.length > 0 &&
+					(others.length > 0 || working.length > 0) &&
 						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
+							// a bot is here while it works: its face beside the people's
+							working.map((each) =>
+								h.span
+									.key(`bot:${each.bot}`)
+									.attrs({
+										role: "img",
+										"aria-label": `${each.name}, working`,
+										title: `${each.name}, working`,
+									})
+									.children(
+										BotFace(h, {
+											bot: facing(each),
+											size: "sm",
+											state: model.calm === true ? "idle" : "working",
+										}),
+									),
+							),
 							others.map((who) =>
 								h.span
 									.key(who.id)
@@ -3186,6 +3259,12 @@ const DesignPageMade = Html.component({
 										label: "Click picks the deepest layer",
 										disabled: false,
 										checked: model.deep === true,
+									},
+									{
+										value: CALM_BOTS,
+										label: "Show bots at work without motion",
+										disabled: false,
+										checked: model.calm === true,
 									},
 								],
 							},
@@ -3353,14 +3432,17 @@ const DesignPageMade = Html.component({
 														]
 													: [],
 											),
+											atWork: inFrames(working, layers),
+											calm: model.calm === true,
 											also,
 											lone:
 												selected === undefined ? (loneFrame(layers, page?.id)?.id ?? null) : null,
-											theirs: new Map(
-												model.points.flatMap((point): ReadonlyArray<readonly [string, string]> =>
+											theirs: new Map([
+												...ringed(working, model.calm === true),
+												...model.points.flatMap((point): ReadonlyArray<readonly [string, string]> =>
 													point.layer === null ? [] : [[point.layer, personColor(point.from)]],
 												),
-											),
+											]),
 											handles: handled,
 											talked,
 											strays,
@@ -3541,6 +3623,7 @@ const DesignPageMade = Html.component({
 											: layers.find((each) => each.id === selected.parent),
 									component: layers.find((each) => each.id === selected?.master && !each.deleted),
 									texts: textsOf(layers, selected?.master ?? ""),
+									connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
 									computed: model.computed,
 									drawn:
 										model.lie === null

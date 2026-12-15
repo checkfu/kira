@@ -1200,6 +1200,10 @@ export const Acts = {
 			),
 		}),
 	},
+	DesignDone: {
+		does: "Say you are done drawing on a design for now. While you work, people who have it open see you on the frame you are in; this clears it at once, as half a minute without a change does. It changes nothing in the design.",
+		input: Schema.Struct({ design: DocId }),
+	},
 	DesignSetFont: {
 		does: "Give a design a font to draw with, from a WOFF2, WOFF, TTF or OTF file at an https address: it is read once and kept with the design, so everyone sees it. Layers then use it as font-family. Use a font you may share. Leave from out to take the font off. Undone by Undo.",
 		input: Schema.Struct({
@@ -1477,6 +1481,7 @@ export const COMMANDS = [
 	"DesignRemovePage",
 	"DesignSetToken",
 	"DesignSetFont",
+	"DesignDone",
 	"DesignSetTextStyle",
 	"WhiteboardCreate",
 	"WhiteboardDraw",

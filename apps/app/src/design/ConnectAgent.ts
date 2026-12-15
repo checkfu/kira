@@ -1,0 +1,78 @@
+import { Component, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { Schema } from "effect"
+import * as stylex from "@stylexjs/stylex"
+import { CopyText } from "../Clipboard.ts"
+import { DOOR_UNREAD, GetDoor } from "../settings/Door.ts"
+import { addressOf, connectCommand, DOOR_UNKNOWN } from "../settings/Mcp.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { styles } from "./InspectorStyles.ts"
+
+// How an agent of one's own comes to draw on this design, where a person would look for it: in the
+// inspector, while nothing is picked. Settings has the same address with more about it.
+
+const ConnectAgentMessage = UiSchema.TaggedEnum({
+	ClickedCopy: { text: Schema.String, title: Schema.String },
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+})
+
+const own = stylex.create({
+	/** an address is read whole and copied: it takes the lines it needs */
+	address: { overflowWrap: "anywhere", userSelect: "all" },
+})
+
+export const ConnectAgent = Html.component({
+	name: "DesignConnectAgent",
+	model: Schema.Struct({}),
+	message: ConnectAgentMessage,
+	queries: { door: { query: GetDoor, args: () => ({}) } },
+})
+	.make({
+		init: () => ({}),
+		update: ($, message) =>
+			ConnectAgentMessage.match(message, {
+				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
+				CopySettled: ({ title, copied }) =>
+					$.send(
+						ToastProvider,
+						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+					),
+			}),
+		view: (h) => {
+			const address = addressOf(h.queries.door)
+			const copied = (label: string, text: string, title: string) =>
+				Button(h, { size: "sm", emphasis: "outline" })
+					.on("click", ConnectAgentMessage.ClickedCopy({ text, title }))
+					.children(label)
+			return h.section
+				.attrs({ "aria-label": "Connect your agent", ...sx(styles.group) })
+				.children(
+					h.h3.attrs(sx(styles.heading)).children("Connect your agent"),
+					h.p
+						.attrs(sx(styles.none))
+						.children("It can read this design and draw on it, and you see it work here."),
+					address._tag === "Known"
+						? [
+								h.p.attrs(sx(styles.none, own.address)).children(address.mcp),
+								h.div
+									.attrs(sx(styles.actions))
+									.children(
+										copied("Copy address", address.mcp, "Server URL copied"),
+										copied("Copy for Claude Code", connectCommand(address.mcp), "Command copied"),
+									),
+							]
+						: h.p
+								.attrs({ role: "status", ...sx(styles.none) })
+								.children(
+									address._tag === "Reading"
+										? "Reading this workspace's address…"
+										: address._tag === "Unread"
+											? DOOR_UNREAD
+											: DOOR_UNKNOWN,
+								),
+				)
+		},
+	})
+	.pipe(Component.provide(CopyText.layer))

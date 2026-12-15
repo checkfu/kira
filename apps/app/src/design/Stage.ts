@@ -18,6 +18,9 @@ import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
 import { computedOf } from "./Computed.ts"
+import { BotFace } from "../bots/Face.ts"
+import { facing } from "./AtWork.ts"
+import type { AtWork } from "./AtWork.ts"
 import { distances } from "./Measure.ts"
 import { turnOf } from "./Turn.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
@@ -1763,6 +1766,7 @@ const styles = stylex.create({
 		scale: "calc(1 / var(--stage_zoom))",
 	},
 	labelPicked: { color: color.accent },
+	atWork: { display: "inline-flex", marginInlineStart: 6, verticalAlign: "middle" },
 	// drawn at the same weight on screen whatever the zoom
 	// a picture is as large as its styles say, as in a page of its own: the app's own rule that
 	// keeps pictures inside what holds them is not the design's
@@ -1887,6 +1891,10 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly html: string | null
 		/** the others' pointers on this page, in the stage's own pixels */
 		readonly pointers: ReadonlyArray<Pointer>
+		/** the bots at work in each top frame: each stands on the frame's label */
+		readonly atWork?: ReadonlyMap<string, ReadonlyArray<AtWork>>
+		/** bots at work stand still, for who asked for less motion */
+		readonly calm?: boolean
 		/** the layers the others have selected, each with that person's color */
 		readonly theirs: ReadonlyMap<string, string>
 		/** where the selected layer is, when it can be resized: its handles are drawn there */
@@ -2062,7 +2070,26 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 											"data-layer": layer.id,
 											...sx(styles.label, layer.id === selected && styles.labelPicked),
 										})
-										.children(layer.name === "" ? "Frame" : layer.name),
+										.children(
+											layer.name === "" ? "Frame" : layer.name,
+											(options.atWork?.get(layer.id) ?? []).map((each) =>
+												h.span
+													.key(`at-work:${each.bot}`)
+													.attrs({
+														role: "img",
+														"aria-label": `${each.name} is working here`,
+														title: `${each.name} is working here`,
+														...sx(styles.atWork),
+													})
+													.children(
+														BotFace(h, {
+															bot: facing(each),
+															size: "xs",
+															state: options.calm === true ? "idle" : "working",
+														}),
+													),
+											),
+										),
 									// its left and top are its board's: on the frame too they would move it twice
 									// once it is made the origin of what is placed in it
 									draw(onCanvas(layer.styles)["left"] === undefined ? layer : unplaced(layer)),
