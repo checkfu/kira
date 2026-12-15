@@ -81,14 +81,17 @@ const seeded = () =>
 		}
 	})
 
-/** Keeps each picture as the server would, the nth as `pic-n`; an address with "gone" is missed. */
+/** A picked picture that the browser no longer has. */
+const LOST = new globalThis.File(["x"], "lost.png", { type: "image/png" })
+
+/** Keeps each picture as the server would, the nth as `pic-n`; an address with "gone", and `LOST`, are missed. */
 const keeps = BringPictures.toLayer(
 	Effect.succeed(({ pictures }) =>
 		Effect.succeed(
 			pictures.map((picture, nth) => {
 				const { name } = picture
 				const uri = "uri" in picture ? picture.uri : ""
-				return uri.includes("gone")
+				return uri.includes("gone") || name === LOST.name
 					? Brought.Missed({ uri, reason: `${name} couldn't be read.` })
 					: Brought.Stored({ uri, name, file: `pic-${nth}`, size: { width: 400, height: 200 } })
 			}),
@@ -198,7 +201,7 @@ describe("pictures put on a design", () => {
 			Effect.gen(function* () {
 				yield* page.mounted(Track, {
 					_tag: "PastedPictures",
-					pictures: [...held(1), { name: "lost.png", type: "image/png", uri: "blob:gone" }],
+					pictures: [...held(1), LOST],
 				})
 				yield* page.expect(Locator.text("lost.png couldn't be read.")).toExist()
 				assert.strictEqual(picturesOf(seed.board).length, 1)
