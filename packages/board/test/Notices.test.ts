@@ -317,6 +317,8 @@ describe("notices", () => {
 		assert.strictEqual(heard?.reason, "status")
 		assert.strictEqual(heard?.subject, "t")
 		assert.strictEqual(heard?.by, BEN)
+		// the status it was given, so the row can say where it went
+		assert.strictEqual(heard?.excerpt, "in_progress")
 		assert.deepStrictEqual(
 			inboxOf(made, BEN).entries.map((entry) => entry.reason),
 			["assigned"],

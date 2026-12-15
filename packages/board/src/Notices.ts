@@ -178,6 +178,8 @@ interface Concern {
 	readonly source: readonly [string, string]
 	/** whoever did it hears of it too: a bot's suggestion waits on its own person */
 	readonly own?: boolean
+	/** what it came to, in the board's own word, when no message says it: an issue's new status */
+	readonly why?: string
 }
 
 /** Who an automation's notices are by: the board's automations, named as a system. */
@@ -643,6 +645,7 @@ export const makeNotices = (sql: Sql) => {
 						person,
 						reason: "status" as const,
 					})),
+					...(typeof line.now === "string" ? { why: line.now } : {}),
 				}
 			: undefined
 
@@ -709,7 +712,14 @@ export const makeNotices = (sql: Sql) => {
 			line.key,
 		)
 		if (seq !== undefined) {
-			cause(told.subject, told.source, strongest, seq.seq)
+			const { why } = told
+			cause(
+				told.subject,
+				told.source,
+				strongest,
+				seq.seq,
+				new Map(why === undefined ? [] : [...strongest.keys()].map((person) => [person, why])),
+			)
 		}
 	}
 
