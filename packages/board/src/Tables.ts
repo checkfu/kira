@@ -2475,4 +2475,10 @@ CREATE TABLE bot_group_turns (
 ALTER TABLE code_sessions ADD COLUMN grp TEXT;
 CREATE INDEX code_sessions_group ON code_sessions (grp) WHERE grp IS NOT NULL;
 `,
+	// a hosted session made from a turn of another (CODE-26): the session it was made from, and the place
+	// of that turn's end in its events; both null for every other session
+	`
+ALTER TABLE code_sessions ADD COLUMN forked_from TEXT;
+ALTER TABLE code_sessions ADD COLUMN forked_at INTEGER;
+`,
 ]

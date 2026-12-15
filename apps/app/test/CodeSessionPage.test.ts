@@ -5,7 +5,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
 import { TestClock } from "effect/testing"
 import { makeBoard } from "@kira/board/Board"
-import { startFailedWords } from "@kira/board/CodeSessions"
+import { runIn, startFailedWords } from "@kira/board/CodeSessions"
 import { carryOnPreface } from "../src/CodeCarryOn.ts"
 import { BrowserLink } from "../src/BrowserPane.ts"
 import { FileOf, FolderOf, FoundIn } from "../src/CodeFiles.ts"
@@ -899,6 +899,7 @@ describe("A hosted session's page", () => {
 						.loaded("named", [])
 						.loaded("people", [])
 						.keepPending("work")
+						.keepPending("forkable")
 						.expectMount(DialogFrame({}))
 						.click(HtmlLocator.role("button", { name: "End session" }))
 						.expect(dialog)
@@ -2255,8 +2256,8 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 	if (session === undefined) {
 		throw new Error("The session was not made.")
 	}
-	return Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) =>
-		s
+	return Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
+		const page = s
 			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 			.loaded("detail", {
 				session,
@@ -2276,8 +2277,10 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 			.loaded("named", [])
 			.loaded("people", [])
 			.keepPending("work")
-			.expectMount(DialogFrame({})),
-	)
+			.expectMount(DialogFrame({}))
+		// whether it may be forked is asked once it has a run, and not before
+		return runIn(session.life) === null ? page : page.keepPending("forkable")
+	})
 }
 const driven = (
 	seed: (board: Board) => void,

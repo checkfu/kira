@@ -239,6 +239,8 @@ describe("code sessions", () => {
 					reviews: null,
 					review_found: null,
 					review_saw: null,
+					forked_from: null,
+					forked_at: null,
 					named_at: null,
 					place: null,
 					work: null,

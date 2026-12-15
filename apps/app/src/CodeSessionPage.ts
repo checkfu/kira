@@ -50,6 +50,7 @@ import {
 	isWorking,
 	RetryCode,
 	EndCode,
+	ForkOffered,
 	END_WORDS,
 	endingWords,
 	endOnMachineWords,
@@ -131,6 +132,7 @@ import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { LandingLine, landingOf, mergeQuestion, mergeWords, nextStep } from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
 import { HostAsks } from "./HostAsks.ts"
+import { FORK_FROM_HERE, ForkDialog, ForkEvents } from "./CodeFork.ts"
 import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { PullComments } from "./PullComments.ts"
@@ -732,6 +734,12 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** the session started from that answer: its page opens */
 	StartedFromAnswer: { id: Schema.String },
 	NavigatedFromAnswer: {},
+	/** Fork was pressed under a turn, by where in the session's events that turn ended */
+	OpenedFork: { at: Schema.Int },
+	ClosedFork: {},
+	/** the fork was made: its page opens */
+	Forked: { id: Schema.String },
+	OpenedForked: {},
 	/** its person took the browser over, answering the agent's request for it */
 	TookBrowser: { ask: Schema.String },
 	/** they gave it back, or said they could not: the agent has its answer */
@@ -872,6 +880,8 @@ export const CodeSessionPage = Html.component({
 		fromAnswer: Schema.NullOr(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
+		/** where the turn being forked ended, while its dialog is open; null otherwise */
+		forking: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
 		/**
@@ -963,6 +973,30 @@ export const CodeSessionPage = Html.component({
 			args: ({ props, model, queries }) =>
 				wordsNamed(props.id, rootIn(queries.detail, queries.projects), model.naming),
 		},
+		// the session a fork was made from, for its title; nothing for any other
+		first: {
+			query: CodeGet,
+			args: ({ queries }) => {
+				const forked = sessionOf(queries.detail)?.forked ?? null
+				return forked === null ? undefined : { id: forked.session }
+			},
+		},
+		// whether its owner may fork it where it runs: asked for theirs alone, once it has a run
+		forkable: {
+			query: ForkOffered,
+			args: ({ props, queries }) => {
+				const card = sessionOf(queries.detail)
+				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
+				return card !== undefined &&
+					card.machine === null &&
+					runIn(card.life) !== null &&
+					card.reviews === null &&
+					!card.archived &&
+					card.owner === me?.email
+					? { id: props.id }
+					: undefined
+			},
+		},
 		// whether the machine one runs on is up: nothing is typed into a terminal whose machine is gone.
 		// Read only for one on a machine
 		machines: {
@@ -996,6 +1030,7 @@ export const CodeSessionPage = Html.component({
 			naming: null,
 			given: null,
 			fromAnswer: null,
+			forking: null,
 			held: [],
 		}),
 		subscriptions: ($) => [
@@ -1251,6 +1286,15 @@ export const CodeSessionPage = Html.component({
 						),
 					),
 				NavigatedFromAnswer: () => $.model,
+				OpenedFork: ({ at }) => $.evolve({ forking: at }),
+				ClosedFork: () => $.evolve({ forking: null }),
+				Forked: ({ id }) =>
+					$.evolve({ forking: null }).run(
+						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(
+							Command.as(CodeSessionMessage.OpenedForked()),
+						),
+					),
+				OpenedForked: () => $.model,
 				// taking it over opens the browser large, beside the conversation
 				TookBrowser: ({ ask }) => $.evolve({ panel: "browser", holding: ask }),
 				GaveBrowserBack: () => $.evolve({ holding: null }),
@@ -1346,8 +1390,11 @@ export const CodeSessionPage = Html.component({
 			const turns = turnsOf(model.events, model.preview, root, "its person").map((turn, index) =>
 				// the first turn is what it was asked, as the session keeps it: never found by cutting
 				// the message the host was sent, which begins with the project's brief and may hold a
-				// rule of the person's own. Without what Kira told it of an earlier session
-				index === 0 ? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) } : turn,
+				// rule of the person's own. Without what Kira told it of an
+				// earlier session. A fork's first turn is the session's it was made from: as it was said
+				index === 0 && (card?.forked ?? null) === null
+					? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) }
+					: turn,
 			)
 			const history = Option.getOrElse(
 				Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
@@ -1361,6 +1408,7 @@ export const CodeSessionPage = Html.component({
 					...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
 				].map((bot) => [bot.id, bot.client]),
 			)
+			const forkable = Option.getOrElse(AsyncResult.value(h.queries.forkable), () => false)
 			const retry = card === undefined ? "none" : retryOf(model.action, card)
 			const run = card === undefined ? "running" : startOf(card.life, retry === "under way")
 			const plan = feedPlan(card)
@@ -1663,6 +1711,15 @@ export const CodeSessionPage = Html.component({
 										...sx(...factLook()),
 									})
 									.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
+							// the session it was made from, and stays apart from
+							card !== undefined &&
+								card.forked !== null &&
+								h.a
+									.attrs({ href: codeSessionHref(card.forked.session), ...sx(...factLook()) })
+									.children(
+										FrameIcon(h, "branch", 12),
+										`Forked from ${sessionOf(h.queries.first)?.title ?? "another session"}`,
+									),
 							// the session it carries on, by the lines Kira wrote in what it was asked
 							earlier !== null &&
 								h.a
@@ -1779,6 +1836,16 @@ export const CodeSessionPage = Html.component({
 						onCancel: CodeSessionMessage.CanceledEnd(),
 						onConfirm: CodeSessionMessage.ConfirmedEnd(),
 					}),
+					model.forking !== null &&
+						ForkDialog(h, {
+							key: `fork:${model.forking}`,
+							props: { session: h.props.id, at: model.forking },
+							onEmit: (event) =>
+								ForkEvents.match(event, {
+									Closed: () => CodeSessionMessage.ClosedFork(),
+									Forked: ({ id }) => CodeSessionMessage.Forked({ id }),
+								}),
+						}),
 					landing._tag === "Open" &&
 						mergeDialog(
 							h,
@@ -1901,6 +1968,9 @@ export const CodeSessionPage = Html.component({
 														: undefined,
 													turn.id === noBranchAfter && turn.state !== "running"
 														? landing
+														: undefined,
+													forkable && turn.endSeq !== null
+														? CodeSessionMessage.OpenedFork({ at: turn.endSeq })
 														: undefined,
 												)
 											}),
@@ -2376,6 +2446,8 @@ const turnView = <M>(
 	waits?: string,
 	/** how its session's work lands, said under it: once, under the turn it is first so of */
 	lands?: Landing,
+	/** pressing Fork under it, where its person may make a session from it */
+	forked?: M,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	// how long it worked: the time it rested on its person's yes is theirs, not its
@@ -2423,6 +2495,7 @@ const turnView = <M>(
 					model,
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
+					...(forked === undefined ? {} : { branched: forked, branchLabel: FORK_FROM_HERE }),
 				}),
 			lands !== undefined && LandingLine(h, lands, "transcript"),
 		)

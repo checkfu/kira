@@ -67,6 +67,8 @@ export interface TurnFooterOptions<M> {
 	readonly quoted?: M
 	/** pressing Branch: the app starts a new chat from this turn. No Branch when left out */
 	readonly branched?: M
+	/** what Branch is called, where the app has its own word for it; "Branch from here" when left out */
+	readonly branchLabel?: string
 }
 
 const styles = stylex.create({
@@ -183,7 +185,7 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 			CopyButton(h, { key: `copy:${o.key}`, props: { value: o.copy, label: t(h, "turnFooter.copy"), accessibleName: "Copy the answer", emphasis: "quiet" } }),
 		),
 		o.quoted !== undefined && state !== "running" && action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
-		o.branched !== undefined && state !== "running" && action(h, "branch", t(h, "turnFooter.branch"), o.branched),
+		o.branched !== undefined && state !== "running" && action(h, "branch", o.branchLabel ?? t(h, "turnFooter.branch"), o.branched),
 		o.rated !== undefined && state !== "running" && h.span.attrs({ role: "group", "aria-label": t(h, "turnFooter.rateThisTurn"), ...sx(styles.thumbs) }).children(
 			thumb(h, "up", o, o.rated),
 			thumb(h, "down", o, o.rated),

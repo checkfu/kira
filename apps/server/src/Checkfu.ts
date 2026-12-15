@@ -1,7 +1,7 @@
 import type { configOf } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { OLDER_HOST } from "@kira/board/MachineWords"
-import type { CodeAsks } from "@kira/board/CodeSessions"
+import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
 import { CAP_ERRORS, CARRY_ON, isCarryOn } from "@kira/board/CarryOn"
 import { digestOf } from "@kira/board/HookSecret"
 import {
@@ -1660,6 +1660,57 @@ export const makeCheckfu = (
 			})
 
 		/**
+		 * Makes a session from another's on the host, as it stood when the turn that ended at `at` did:
+		 * its conversation and its saved files, and its environment, vaults, access and spending limit.
+		 * The host copies the tools as they are now and the first session's name, so both are set from
+		 * the fork's own (`mode`, `kiraId`) before its agent is told anything. `attempt` is the
+		 * idempotency key of each step: the same attempt sent again goes on where it stopped.
+		 */
+		const fork = (options: {
+			readonly kiraId: string
+			readonly attempt: string
+			/** The run it is made from, and where in its events the turn ended. */
+			readonly from: string
+			readonly at: number
+			readonly title: string
+			readonly mode: SessionMode
+			/** What its agent is told of where it is now, as context and not as its person's words. */
+			readonly context: string
+			readonly text: string
+		}) =>
+			Effect.gen(function* () {
+				const made = yield* json(
+					Created,
+					HttpClientRequest.post(`/v1/sessions/${options.from}/fork`).pipe(
+						HttpClientRequest.setHeader("idempotency-key", options.attempt),
+						HttpClientRequest.bodyJsonUnsafe({ at_seq: options.at, title: options.title }),
+					),
+				)
+				yield* send(
+					HttpClientRequest.post(`/v1/sessions/${made.id}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							tools:
+								options.mode === "only_asks"
+									? askOnlyTools
+									: options.mode === "plans_first"
+										? readOnlyTools
+										: null,
+							metadata: { kira_session: options.kiraId },
+						}),
+					),
+				)
+				yield* post(
+					made.id,
+					[
+						{ type: "system.message", content: [{ type: "text", text: options.context }] },
+						userMessage(options.text),
+					],
+					`kira-fork-${options.attempt}`,
+				)
+				return made.id
+			})
+
+		/**
 		 * How a session's turn stands and what its agent said last, from its
 		 * latest events: working while a turn runs, ready once it went idle,
 		 * ended once the host closed it. Read when asked, never kept.
@@ -2946,6 +2997,17 @@ export const makeCheckfu = (
 			 */
 			hasRoute: (method: string, path: string) =>
 				Effect.map(routesOfHost, (known) => known?.has(`${method.toLowerCase()} ${path}`) === true),
+			fork,
+			/**
+			 * Whether a session forked on this host remembers the turns it was made from. Every release
+			 * has the fork route, but before 0.0.6 the fork's agent began with none of them; the route
+			 * that puts a workspace back is new in that release, and tells the two apart.
+			 */
+			forks: () =>
+				Effect.map(
+					routesOfHost,
+					(known) => known?.has("post /v1/sessions/{session_id}/workspace/restore") === true,
+				),
 			/** Removes a file from the host's storage; one it no longer has is already gone. */
 			dropFile: (file: string) =>
 				send(HttpClientRequest.delete(`/v1/files/${encodeURIComponent(file)}`)).pipe(
