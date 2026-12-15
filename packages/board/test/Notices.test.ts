@@ -332,6 +332,37 @@ describe("notices", () => {
 		)
 	})
 
+	it("a status change tells nobody of their own: not the one who made it, not the person a bot acts for", () => {
+		const made = board()
+		made.issues.file({ id: "t", title: "Fix", status: "todo" }, ada(), key())
+		made.notices.follow("issue", "t", true, ben())
+		// Ada files and follows it; her own change tells her nothing, Ben who follows hears
+		made.issues.edit("t", "status", "todo", "in_progress", ada(), key())
+		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
+		assert.deepStrictEqual(
+			inboxOf(made, BEN).entries.map((entry) => [entry.subject, entry.reason, entry.by]),
+			[["t", "status", ADA]],
+		)
+		// a bot acting for Ada is Ada: still nothing for her, Ben hears again
+		made.issues.edit("t", "status", "in_progress", "in_review", adasClaude, key())
+		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 2)
+	})
+
+	it("several status changes while unread are one row, reading the newest", () => {
+		const made = board()
+		made.issues.file({ id: "t", title: "Fix", status: "todo" }, ada(), key())
+		made.issues.edit("t", "status", "todo", "in_progress", ben(), key())
+		made.issues.edit("t", "status", "in_progress", "in_review", ben(), key())
+		made.issues.edit("t", "status", "in_review", "done", ben(), key())
+		const { entries, unread } = inboxOf(made, ADA)
+		assert.strictEqual(entries.length, 1)
+		assert.strictEqual(entries[0]?.state, "unread")
+		assert.strictEqual(entries[0]?.count, 3)
+		assert.strictEqual(entries[0]?.excerpt, "done")
+		assert.strictEqual(unread.all, 1)
+	})
+
 	it("imports tell nobody; an archived subject's notices leave the inbox", () => {
 		const made = board()
 		made.issues.import(
