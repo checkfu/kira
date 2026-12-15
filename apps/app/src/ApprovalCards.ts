@@ -186,12 +186,16 @@ export const detailsOf = (approval: HeldCommand) => {
 	return first === approval.command ? rest.join("\n") : approval.shown
 }
 
+interface More {
+	readonly details?: string
+}
+
 /**
  * What a card shows beside its title and facts: why it waits and what will run, word for word. An
  * automation's question is its title, and its facts say which run and step ask it, so it has more
  * only when the title cut the question short. SEEN: the run's page said each of the three twice.
  */
-export const moreOf = (approval: HeldCommand): { readonly details?: string } => {
+export const moreOf = (approval: HeldCommand): More => {
 	if (approval.command !== "automation_step") {
 		return { details: `${approval.why}\n\n${detailsOf(approval)}` }
 	}

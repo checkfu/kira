@@ -18,6 +18,9 @@ interface Passing {
 	readonly message: string
 }
 
+/** Whether another try may go better. */
+const passes = <E extends Passing>(error: E | SignedOut): error is E => error._tag !== "SignedOut"
+
 export const holding = <
 	C extends { readonly lost: Effect.Effect<never, CoreError> },
 	E extends Passing,
@@ -50,7 +53,7 @@ export const holding = <
 		yield* say(`The line to Kira closed (${code}${reason === "" ? "" : `: ${reason}`}).`)
 	}).pipe(
 		Effect.scoped,
-		Effect.catch((error) => (error instanceof SignedOut ? Effect.fail(error) : say(error.message))),
+		Effect.catchIf(passes, (error) => say(error.message)),
 	)
 	return Effect.gen(function* () {
 		// one that is not on this machine is said at once, to whoever started this: trying again is no help

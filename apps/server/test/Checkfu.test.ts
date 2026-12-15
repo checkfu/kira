@@ -216,11 +216,17 @@ describe("starting a run with a repository", () => {
 	)
 })
 
+/** What a host with many vaults holds that a test changes. */
+interface Held {
+	archived: string | null
+	readonly own: Array<unknown>
+}
+
 describe("a start on a host with many vaults", () => {
 	/** A host with a vault for each secret and bot, and the repository's access in the last. */
 	const many = (count: number) => {
 		const asks: Array<string> = []
-		const state: { archived: string | null; readonly own: Array<unknown> } = {
+		const state: Held = {
 			archived: null,
 			own: [],
 		}
@@ -1347,10 +1353,9 @@ describe("a host that does not answer", () => {
 				)
 				const kind = yield* checkfu.message("sesn_1", "Word ".repeat(8000))
 				const modes = eventsOf(bodies.at(-1) ?? "").events.map((each) => each.while_running ?? null)
-				assert.deepStrictEqual(
-					[kind, modes],
-					knows ? ["asked", ["steer", "steer", "steer"]] : ["without", [null, null, null]],
-				)
+				assert.strictEqual(kind, knows ? "asked" : "without")
+				const mode = knows ? "steer" : null
+				assert.deepStrictEqual(modes, [mode, mode, mode])
 			}
 		}),
 	)

@@ -14,7 +14,7 @@ export const Seat = Schema.Struct({
 	person: Schema.String,
 	here: Schema.NullOr(Schema.String),
 	/** A small number that tells this socket from the person's other tabs. */
-	tab: Schema.Number,
+	tab: Schema.Finite,
 })
 export type Seat = typeof Seat.Type
 /** A seat as a socket kept it, if what it kept is one. */
