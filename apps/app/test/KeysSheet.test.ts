@@ -234,7 +234,7 @@ describe("the whiteboard's keys", () => {
 	it("give each tool its digit and its letter, and gather keys that do one thing", () => {
 		assert.deepStrictEqual(of("Rectangle", WHITEBOARD_TOOLS), ["2", "r"])
 		assert.deepStrictEqual(of("Arrow", WHITEBOARD_TOOLS), ["5", "a", "shift+l"])
-		assert.deepStrictEqual(of("Sticky note", WHITEBOARD_TOOLS), ["s", "n"])
+		assert.deepStrictEqual(of("Sticky note", WHITEBOARD_TOOLS), ["n"])
 		assert.deepStrictEqual(of("Image", WHITEBOARD_TOOLS), ["9"])
 		assert.deepStrictEqual(of("Delete", WHITEBOARD_SHAPES), ["backspace", "delete"])
 		assert.deepStrictEqual(of("Bring to front", WHITEBOARD_SHAPES), ["mod+alt+]", "]"])

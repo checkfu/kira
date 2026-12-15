@@ -49,6 +49,7 @@ import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
 import type { IconName } from "../ui/uicontext/components/whiteboard/icons.ts"
+import { customColors, PALETTE_KEYS } from "../ui/uicontext/components/whiteboard/palette.ts"
 import {
 	applyPick,
 	boardStyle,
@@ -203,7 +204,7 @@ const styles = stylex.create({
 	// a narrow screen's look spans the screen, so each row of swatches stays one row
 	look: {
 		// this style is laid over the panel's own, so the wide width is said twice: keep it the same
-		// as `panel` in ui/uicontext/components/whiteboard/StylePanel.ts (a row of seven swatches)
+		// as `panel` in ui/uicontext/components/whiteboard/StylePanel.ts (a row of colors)
 		width: { default: 228, [NARROW]: "auto" },
 	},
 	// a long look's foot is a fade that stays at the bottom of what shows: over the rows still under
@@ -261,7 +262,7 @@ const styles = stylex.create({
 	},
 })
 
-/** Each tool's digit, and Q to keep the tool picked. */
+/** Each tool's digit, Q to keep the tool picked, and S and G for the colors. */
 const TOOL_KEYS = HtmlKeyboard.shortcuts([
 	...boardTools.flatMap((each) =>
 		each.digit === undefined || LEFT_OUT.includes(each.tool)
@@ -269,6 +270,10 @@ const TOOL_KEYS = HtmlKeyboard.shortcuts([
 			: [{ key: each.digit, message: BoardMessage.PickedTool({ tool: each.tool }) }],
 	),
 	{ key: "q", message: BoardMessage.ToggledToolLock() },
+	...PALETTE_KEYS.map(({ key, opens }) => ({
+		key,
+		message: BoardMessage.PressedPaletteKey({ opens }),
+	})),
 ])
 
 /** The picture asked for from outside, as `way:count`: none when it names no way. */
@@ -327,6 +332,8 @@ export const Board = Html.component({
 		picture: Picture,
 		/** the look copied with Mod+Alt+C, as the panel's picks that give it: Mod+Alt+V puts it on */
 		look: Schema.optional(Schema.Array(LookPick)),
+		/** how many times each color key was pressed, for the look's panel to open its colors */
+		asked: Schema.Struct({ stroke: Schema.Int, background: Schema.Int }),
 		/** the canvas's menu: for what is picked, or for the board when nothing is */
 		menu: ContextMenuState,
 		/** what the menu's Paste last read, for the canvas to put down */
@@ -347,6 +354,7 @@ export const Board = Html.component({
 		mark: props.mark,
 		picture: Picture.None(),
 		menu: contextMenuClosed,
+		asked: { stroke: 0, background: 0 },
 	}),
 	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
 	// they are typed. Mod+Alt+C and V copy a look and paste it, matched by the key's place
@@ -590,6 +598,8 @@ export const Board = Html.component({
 					? $.evolve({ screen: Screen.Phone({ look: "away" }) })
 					: m,
 			ReadGrid: ({ shown }) => $.evolve({ grid: shown }),
+			PressedPaletteKey: ({ opens }) =>
+				$.evolve({ asked: { ...m.asked, [opens]: m.asked[opens] + 1 } }),
 			PickedStyle: ({ pick, group }) => {
 				const result = applyPick(m.style, m.canvas.shapes, m.canvas.selection, pick)
 				return result.changes.length === 0 || $.props.locked
@@ -817,6 +827,8 @@ export const Board = Html.component({
 							locked: selected.length > 0 && selected.every((shape) => shape.locked === true),
 							onChange: (pick, group) =>
 								BoardMessage.PickedStyle({ pick, ...(group === undefined ? {} : { group }) }),
+							custom: (slot) => customColors(m.canvas.shapes, slot),
+							asked: m.asked,
 							onArrange: (action) => BoardMessage.PickedArrange({ action }),
 							style: [styles.look, styles.lookFoot],
 						}),

@@ -1,6 +1,7 @@
 import type { AlignEdge, CanvasCommand } from "../canvas/Scene.ts"
 import { alignKeys, commandKeys, toolKeys } from "../canvas/Viewport.core.ts"
 import type { KeymapEntry } from "../RecordKeys.ts"
+import { PALETTE_KEYS } from "./palette.ts"
 import { boardTools, extraTools } from "./Toolbar.ts"
 
 // A whiteboard's keys, for its part of the keys sheet. Each list is read from the table the canvas
@@ -55,6 +56,7 @@ export const WHITEBOARD_SHAPES: ReadonlyArray<KeymapEntry> = [
 	...gathered(commandKeys, COMMAND_WORDS),
 	{ keys: ["arrowleft", "arrowright", "arrowup", "arrowdown"], does: "Nudge; with Shift, further" },
 	...gathered(alignKeys, ALIGN_WORDS),
+	...PALETTE_KEYS.map(({ key, does }) => ({ keys: [key], does })),
 	{ keys: ["alt+shift+h", "alt+shift+v"], does: "Space evenly, across or up and down" },
 	{ keys: ["mod+a"], does: "Pick everything" },
 	{ keys: ["escape"], does: "Back to Select; then the group they are in; then nothing" },

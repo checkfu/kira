@@ -8,34 +8,6 @@ import type { DrawStyle } from "../canvas/Viewport.core.ts"
 // people set it once and keep drawing. The panel shows the selection's own style while something is
 // selected.
 
-export const strokeColors = [
-	{ name: "Black", color: "#1E1E1E" },
-	{ name: "Red", color: "#E03131" },
-	{ name: "Green", color: "#2F9E44" },
-	{ name: "Blue", color: "#1971C2" },
-	{ name: "Orange", color: "#F08C00" },
-	{ name: "Violet", color: "#7048E8" },
-	{ name: "Grey", color: "#868E96" },
-] as const
-
-export const backgroundColors = [
-	{ name: "Pink", color: "#FFC9C9" },
-	{ name: "Green", color: "#B2F2BB" },
-	{ name: "Blue", color: "#A5D8FF" },
-	{ name: "Yellow", color: "#FFEC99" },
-	{ name: "Violet", color: "#D0BFFF" },
-	{ name: "Grey", color: "#E9ECEF" },
-] as const
-
-export const stickyColors = [
-	{ name: "Yellow", color: "#FFEC99" },
-	{ name: "Green", color: "#B2F2BB" },
-	{ name: "Blue", color: "#A5D8FF" },
-	{ name: "Pink", color: "#FCC2D7" },
-	{ name: "Orange", color: "#FFD8A8" },
-	{ name: "Violet", color: "#D0BFFF" },
-] as const
-
 export const strokeWidths = [{ value: 2, label: "Thin" }, { value: 4, label: "Bold" }, { value: 7, label: "Extra bold" }] as const
 export const fontSizes = [{ value: 16, label: "S" }, { value: 20, label: "M" }, { value: 28, label: "L" }, { value: 40, label: "XL" }] as const
 export const fonts = [
