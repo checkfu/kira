@@ -2282,7 +2282,14 @@ export const makeAutomations = (
 		at: number,
 	) =>
 		notices.fromAutomation(
-			{ person: emailOf(run.forPerson), automation: run.automation, reason, why, key },
+			{
+				person: emailOf(run.forPerson),
+				automation: run.automation,
+				run: run.id,
+				reason,
+				why,
+				key,
+			},
 			at,
 		)
 	/**
