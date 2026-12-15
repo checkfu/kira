@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process"
+import { once } from "node:events"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { stripTypeScriptTypes } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { setTimeout } from "node:timers/promises"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import workerd from "workerd"
@@ -123,11 +125,11 @@ const asked :Workerd.Worker = (
 				assert.strictEqual(answer.status, 200, said)
 				return Schema.decodeUnknownSync(Left)(await answer.json())
 			}
-			await new Promise((done) => setTimeout(done, 100))
+			await setTimeout(100)
 		}
 		throw new Error(`workerd never answered: ${said}`)
 	} finally {
-		const ended = new Promise((done) => served.once("exit", done))
+		const ended = once(served, "exit")
 		served.kill()
 		await ended
 		rmSync(folder, { recursive: true, force: true })
