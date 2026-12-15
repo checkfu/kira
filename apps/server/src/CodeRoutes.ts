@@ -25,6 +25,8 @@ import { stand, standingAfter } from "./CodeRuns.ts"
 import { keepCosts } from "./SessionCosts.ts"
 import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { askToMerge } from "@kira/board/PullMerge"
+import { noteOf } from "@kira/board/SentWith"
+import type { SentWith } from "@kira/board/SentWith"
 import {
 	CodeApi,
 	CodeFault,
@@ -512,8 +514,9 @@ export const makeCodeRoutes = (
 		pictures: ReadonlyArray<Picture> = [],
 		once?: string,
 		whileRunning?: "steer" | "queue",
+		sent?: SentWith,
 	) =>
-		checkfu.message(run, text, pictures, once, whileRunning).pipe(
+		checkfu.message(run, text, pictures, once, whileRunning, sent).pipe(
 			Effect.catchIf(isGone, () =>
 				// a sleeping session is written to after the host let it go: it ended there, so it is kept
 				// as ended, and its page offers a new session to carry on in
@@ -662,8 +665,9 @@ export const makeCodeRoutes = (
 		})
 	/** Says a batch to a session's agent under its name, and what became of it. */
 	const saying =
-		(id: string, run: string, whileRunning?: "steer" | "queue") => (text: string, name: string) =>
-			Effect.match(say(id, run, text, [], name, whileRunning), {
+		(id: string, run: string, whileRunning?: "steer" | "queue") =>
+		(text: string, name: string, sent?: SentWith) =>
+			Effect.match(say(id, run, text, [], name, whileRunning, sent), {
 				onSuccess: () => ({ _tag: "Taken" as const }),
 				onFailure: (failed) => ({
 					_tag: notTaken(failed) ? ("TurnedAway" as const) : ("NotKnown" as const),
@@ -694,7 +698,9 @@ export const makeCodeRoutes = (
 		Effect.gen(function* () {
 			const { session, now, method } = yield* merging.asked(sessionOf(id))
 			const run = yield* heardRun(session)
-			yield* say(id, run, askToMerge(now, method), [], undefined, "queue")
+			yield* say(id, run, askToMerge(now, method), [], undefined, "queue", {
+				kira: noteOf("merge", `Asked to merge pull request #${now.number}`),
+			})
 			return HttpServerResponse.empty({ status: 204 })
 		})
 	/** What waits for a session's agent: its owner's to read, oldest first. */

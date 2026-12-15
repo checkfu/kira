@@ -1,4 +1,4 @@
-import { CARRY_ON } from "@kira/board/CarryOn"
+import { CARRY_ON, CARRY_ON_NOTE } from "@kira/board/CarryOn"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -180,12 +180,13 @@ describe("a turn that ended at the service's cap", () => {
 				)
 				yield* (yield* client(layer)).carryOn("sesn_1", 134)
 				const [{ content: blocks }] = readPost(posts[0]?.body ?? "").events
-				assert.strictEqual(blocks.length, 2)
-				const account = blocks[0]?.text ?? ""
+				// what it is goes first, then the account, then the words
+				assert.strictEqual(blocks.length, 3)
+				const account = blocks[1]?.text ?? ""
 				assert.isTrue(account.startsWith(LOST))
 				assert.include(account, "Count the files in every folder")
 				assert.isBelow(account.indexOf("ls src"), account.indexOf("ls docs"))
-				assert.strictEqual(blocks[1]?.text, CARRY_ON)
+				assert.strictEqual(blocks[2]?.text, CARRY_ON)
 				// no feed shows the account: the message reads as its words
 				const event = codeEventOf({
 					id: "m",
@@ -194,6 +195,7 @@ describe("a turn that ended at the service's cap", () => {
 					content: blocks,
 				})
 				assert.strictEqual(event.text, CARRY_ON)
+				assert.deepStrictEqual(event.kira, CARRY_ON_NOTE)
 			}),
 	)
 })

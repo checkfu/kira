@@ -5,7 +5,9 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
-import { CAP_ERRORS, CARRY_ON, isCarryOn } from "@kira/board/CarryOn"
+import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
+import { readSentWith, sentWithBlock } from "@kira/board/SentWith"
+import type { SentWith } from "@kira/board/SentWith"
 import { digestOf } from "@kira/board/HookSecret"
 import {
 	CHANGE_TEXT_MOST,
@@ -50,7 +52,7 @@ import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
 import { CURRENT_HOST, lacksOf, OpenApi, releaseOf, takesBudgets } from "./HostCan.ts"
 import type { HostRelease } from "./HostCan.ts"
-import { MESSAGE_MOST, openingOf, piecesOf } from "./HostMessages.ts"
+import { MESSAGE_MOST, messagesOf, openingOf } from "./HostMessages.ts"
 import { accountOf, LOST, lostSpan } from "./LostTurns.ts"
 import type { LostEvent } from "./LostTurns.ts"
 import { faultOf } from "./HostWhy.ts"
@@ -733,22 +735,26 @@ export const changeOf = (input: unknown): CodeChange | null =>
 		},
 	})
 
-/** A message's words. What Kira tells the agent of turns it lost is a block of its own, and is not among them. */
-const textOf = (content: (typeof StoredEvent.Type)["content"]) =>
-	content === undefined
-		? ""
-		: typeof content === "string"
-			? content
-			: withPictures(
-					content
-						.map((block) =>
-							block.type === "text" && block.text?.startsWith(LOST) !== true
-								? (block.text ?? "")
-								: "",
-						)
-						.join(""),
-					content.filter((block) => block.type === "image").length,
-				)
+/**
+ * A message's words, and the note with it when Kira wrote it. What Kira tells the agent of turns it
+ * lost is a block of its own too, and is in neither.
+ */
+const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
+	if (content === undefined || typeof content === "string") {
+		return { text: content ?? "", kira: null }
+	}
+	const { sent, words } = readSentWith(
+		content.flatMap((block) => (block.type === "text" ? [block.text ?? ""] : [])),
+	)
+	return {
+		text: withPictures(
+			words.filter((each) => !each.startsWith(LOST)).join(""),
+			content.filter((block) => block.type === "image").length,
+		),
+		kira: sent?.kira ?? null,
+	}
+}
+const textOf = (content: (typeof StoredEvent.Type)["content"]) => saidIn(content).text
 
 /** A message's words, then how many pictures came with it: what a transcript can show of them. */
 const withPictures = (text: string, pictures: number) =>
@@ -782,6 +788,7 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		event.type === "agent.mcp_tool_use" ||
 		event.type === "agent.custom_tool_use"
 	const gate = gateOf(event, isCall)
+	const { kira } = event.type === "user.message" ? saidIn(event.content) : { kira: null }
 	return CodeEvent.make({
 		seq: event.seq,
 		id: event.id,
@@ -802,6 +809,7 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		// an edit or a write: what it did, for the session's changes
 		...(isCall ? { change: changeOf(event.input) } : {}),
 		...(gate === null ? {} : { gate }),
+		...(kira === null ? {} : { kira }),
 		kind: event.tool_kind ?? null,
 		isError: event.is_error === true,
 		tokens:
@@ -1312,10 +1320,13 @@ const userMessage = (
 	whileRunning?: WhileRunning,
 	/** what the agent is told with it of turns it lost (LostTurns.ts) */
 	account: string | null = null,
+	/** what is sent with it when it is not only a person's words: first, where `saidIn` looks */
+	sent: SentWith | null = null,
 ) => ({
 	type: "user.message",
 	...(whileRunning === undefined ? {} : { while_running: whileRunning }),
 	content: [
+		...(sent === null ? [] : [{ type: "text", text: sentWithBlock(sent) }]),
 		...(account === null ? [] : [{ type: "text", text: `${account}\n\n` }]),
 		...(text === "" ? [] : [{ type: "text", text }]),
 		...pictures.map((picture) => ({
@@ -2000,7 +2011,9 @@ export const makeCheckfu = (
 							...(access === undefined
 								? {}
 								: { machine_credentials: [{ credential_id: access.credential }] }),
-							initial_events: openingOf(options).map((text) => userMessage(text)),
+							initial_events: openingOf(options).map(({ text, sent }) =>
+								userMessage(text, [], undefined, null, sent),
+							),
 						}),
 					),
 				)
@@ -2129,7 +2142,7 @@ export const makeCheckfu = (
 						HttpClientRequest.appendUrlParam("types[]", "user.message"),
 					),
 				)
-				const person = said.data.findIndex((event) => !isCarryOn(textOf(event.content)))
+				const person = said.data.findIndex((event) => !isCarryOn(saidIn(event.content)))
 				return { capped: true, carried: person === -1 ? said.data.length : person }
 			})
 
@@ -2150,18 +2163,20 @@ export const makeCheckfu = (
 					data.map((event): LostEvent => ({
 						seq: event.seq,
 						type: event.type,
-						text: event.name === undefined ? textOf(event.content) : inputLine(event.input),
+						...(event.name === undefined
+							? saidIn(event.content)
+							: { text: inputLine(event.input) }),
 						tool: event.name ?? null,
 						stopped: event.stop_reason?.type ?? null,
 					})),
 			)
 
 		/**
-		 * What to tell a session's agent, beside `text`, of the turns it lost since the last one that
-		 * ended by itself; null when it lost none. When that can't be read the message goes without it:
+		 * What to tell a session's agent, beside a message of this length, of the turns it lost since
+		 * the last one that ended by itself; null when it lost none. When that can't be read the message goes without it:
 		 * a person's words are never held up for it.
 		 */
-		const lostIn = (session: string, text: string): Effect.Effect<string | null> =>
+		const lostIn = (session: string, length: number): Effect.Effect<string | null> =>
 			Effect.gen(function* () {
 				const span = lostSpan(
 					yield* newest(session, ["user.message", "user.interrupt", "session.status_idle"]),
@@ -2175,7 +2190,7 @@ export const makeCheckfu = (
 					"agent.mcp_tool_use",
 					"agent.custom_tool_use",
 				])
-				return accountOf(span, did, MESSAGE_MOST - text.length)
+				return accountOf(span, did, MESSAGE_MOST - length)
 			}).pipe(
 				Effect.timeout(LOST_READ_MOST),
 				Effect.catch((error) =>
@@ -2194,11 +2209,11 @@ export const makeCheckfu = (
 		 * often it is sent under `turn`.
 		 */
 		const carryOn = (session: string, turn: number) =>
-			lostIn(session, CARRY_ON).pipe(
+			lostIn(session, CARRY_ON.length + sentWithBlock({ kira: CARRY_ON_NOTE }).length).pipe(
 				Effect.flatMap((account) =>
 					post(
 						session,
-						[userMessage(CARRY_ON, [], undefined, account)],
+						[userMessage(CARRY_ON, [], undefined, account, { kira: CARRY_ON_NOTE })],
 						`kira-carry-on-${session}-${turn}`,
 					),
 				),
@@ -2468,12 +2483,16 @@ export const makeCheckfu = (
 				readonly pictures?: ReadonlyArray<Picture>
 				readonly once?: string | undefined
 				readonly whileRunning?: WhileRunning | undefined
+				readonly sent?: SentWith | undefined
 			},
 		): Effect.Effect<"asked" | "without", CheckfuError> => {
-			const pieces = piecesOf(text)
+			const pieces = messagesOf(text, how.sent ?? null)
+			const [first] = pieces
+			const length =
+				(first?.text.length ?? 0) + (how.sent === undefined ? 0 : sentWithBlock(how.sent).length)
 			const mode = how.whileRunning ?? (pieces.length === 1 ? undefined : "steer")
 			const go = (asked?: WhileRunning) =>
-				lostIn(session, pieces[0] ?? "").pipe(
+				lostIn(session, length).pipe(
 					Effect.flatMap((account) =>
 						post(
 							session,
@@ -2481,8 +2500,8 @@ export const makeCheckfu = (
 								...(how.before ?? []),
 								...pieces.map((piece, index) =>
 									index === 0
-										? userMessage(piece, how.pictures, asked, account)
-										: userMessage(piece, [], asked),
+										? userMessage(piece.text, how.pictures, asked, account, piece.sent)
+										: userMessage(piece.text, [], asked, null, piece.sent),
 								),
 							],
 							how.once,
@@ -3229,7 +3248,9 @@ export const makeCheckfu = (
 										})),
 									}
 								: {}),
-							initial_events: openingOf(options).map((text) => userMessage(text)),
+							initial_events: openingOf(options).map(({ text, sent }) =>
+								userMessage(text, [], undefined, null, sent),
+							),
 						}),
 					),
 				)
@@ -3544,8 +3565,10 @@ export const makeCheckfu = (
 				once?: string,
 				/** what the host does with it while the agent works; none: as it did before it was asked */
 				whileRunning?: WhileRunning,
+				/** what is sent with the words when they are not only a person's (SentWith.ts) */
+				sent?: SentWith,
 			): Effect.Effect<"asked" | "without", CheckfuError> =>
-				say(session, text, { pictures, once, whileRunning }).pipe(
+				say(session, text, { pictures, once, whileRunning, sent }).pipe(
 					Effect.withSpan("Checkfu.message", { attributes: { "checkfu.session": session } }),
 				),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),

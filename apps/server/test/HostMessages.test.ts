@@ -1,16 +1,19 @@
 import { assert, describe, it } from "@effect/vitest"
-import { ABOUT_SESSION, withOneOpening } from "@kira/board/CodeFeed"
+import { ABOUT_SESSION, aboutSession, withOneOpening } from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
+import { sentWithBlock } from "@kira/board/SentWith"
 import { MESSAGE_MOST, openingOf, piecesOf } from "../src/HostMessages.ts"
+import type { HostMessage } from "../src/HostMessages.ts"
 
 // The host refuses a message over its length, the same each time: nothing longer is ever sent.
 
 /** The messages as the host tells of them in its feed, and a turn's first event after them. */
-const feedOf = (texts: ReadonlyArray<string>): ReadonlyArray<CodeEvent> =>
+const feedOf = (messages: ReadonlyArray<HostMessage>): ReadonlyArray<CodeEvent> =>
 	[
-		...texts.map((text) => ["user.message", text] as const),
-		["session.status_running", ""] as const,
-	].map(([type, text], at) => ({
+		...messages.map(({ text, sent }) => ["user.message", text, sent?.kira ?? null] as const),
+		["session.status_running", "", null] as const,
+	].map(([type, text, kira], at) => ({
+		kira,
 		seq: at + 1,
 		id: `e${at + 1}`,
 		type,
@@ -22,8 +25,9 @@ const feedOf = (texts: ReadonlyArray<string>): ReadonlyArray<CodeEvent> =>
 		isError: false,
 		tokens: 0,
 	}))
-const asked = (texts: ReadonlyArray<string>) =>
-	withOneOpening(feedOf(texts)).flatMap((event) =>
+const plain = (...texts: ReadonlyArray<string>) => texts.map((text) => ({ text, sent: null }))
+const asked = (messages: ReadonlyArray<HostMessage>) =>
+	withOneOpening(feedOf(messages)).flatMap((event) =>
 		event.type === "user.message" ? [event.text] : [],
 	)
 
@@ -54,20 +58,30 @@ describe("a message too long for the host", () => {
 			text: prompt,
 			given: "g".repeat(80_000),
 		})
-		assert.isTrue(opening.every((text) => text.length <= MESSAGE_MOST))
+		assert.isTrue(
+			opening.every(
+				({ text, sent }) =>
+					text.length + (sent === null ? 0 : sentWithBlock(sent).length) <= MESSAGE_MOST,
+			),
+		)
 		assert.isAtMost(opening.length, 50)
 		assert.deepStrictEqual(asked(opening), [prompt])
+		// what Kira told it is known by its note, and can still be read
+		const about = aboutSession(feedOf(opening)) ?? ""
+		assert.include(about, "b".repeat(10_000))
+		assert.include(about, "g".repeat(10_000))
+		assert.notInclude(about, "Word Word")
 		// a long one with nothing else to tell is still read as one prompt
 		assert.deepStrictEqual(asked(openingOf({ text: prompt })), [prompt])
 		// a short one alone is sent as it is
-		assert.deepStrictEqual(openingOf({ text: "Build it" }), ["Build it"])
+		assert.deepStrictEqual(openingOf({ text: "Build it" }), plain("Build it"))
 	})
 
 	it("leaves the messages of an older session, and its person's own, as they were sent", () => {
-		assert.deepStrictEqual(asked(["The project.\n\n---\n\nBuild it"]), [
+		assert.deepStrictEqual(asked(plain("The project.\n\n---\n\nBuild it")), [
 			"The project.\n\n---\n\nBuild it",
 		])
-		assert.deepStrictEqual(asked(["One", "Two"]), ["One", "Two"])
-		assert.deepStrictEqual(asked([`${ABOUT_SESSION}all of it`]), [`${ABOUT_SESSION}all of it`])
+		assert.deepStrictEqual(asked(plain("One", "Two")), ["One", "Two"])
+		assert.deepStrictEqual(asked(plain(`${ABOUT_SESSION}all of it`)), [`${ABOUT_SESSION}all of it`])
 	})
 })

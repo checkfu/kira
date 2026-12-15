@@ -1,6 +1,7 @@
 import { makeBoard } from "@kira/board/Board"
 import { actorOf } from "@kira/board/Bots"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
+import type { SentWith } from "@kira/board/SentWith"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -39,10 +40,20 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 		)
 	}
 	const sent: Array<{ readonly run: string; readonly text: string }> = []
+	/** what went with each message: who wrote it, when Kira did */
+	const notes: Array<SentWith["kira"] | undefined> = []
 	let told = 0
 	const host = {
-		message: (run: string, text: string) =>
+		message: (
+			run: string,
+			text: string,
+			_pictures?: unknown,
+			_once?: unknown,
+			_mode?: unknown,
+			sentWith?: SentWith,
+		) =>
 			Effect.sync(() => {
+				notes.push(sentWith?.kira)
 				sent.push({ run, text })
 				return "without" as const
 			}),
@@ -87,7 +98,7 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 			bots: [MAX, SAM],
 			key: "g1",
 		})
-	return { board, sent, told: () => told, call, make }
+	return { board, sent, notes, told: () => told, call, make }
 }
 
 const say = (text: string) => ({ text })
@@ -187,7 +198,7 @@ describe("a group, over HTTP", () => {
 		"sends a bot's suggestion only when its person takes it, with the last answer quoted",
 		() =>
 			Effect.gen(function* () {
-				const { board, sent, call, make } = setUp()
+				const { board, sent, notes, call, make } = setUp()
 				yield* make()
 				const view = (text: string) =>
 					call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, say(text))
@@ -222,6 +233,9 @@ describe("a group, over HTTP", () => {
 				assert.strictEqual(sent[0]?.run, "run_2")
 				assert.include(sent[0]?.text ?? "", "Sam has the numbers")
 				assert.include(sent[0]?.text ?? "", "> Draft: Monday is for planning.")
+				assert.deepStrictEqual(notes, [
+					{ kind: "group-turn", line: "Asked to answer next, as Max suggested" },
+				])
 				// only its person may: another member finds nothing
 				assert.strictEqual(
 					(yield* call(BEN, "POST", `/api/bots/groups/${GROUP}/passes/${again}/take`)).status,
