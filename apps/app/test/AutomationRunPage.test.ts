@@ -110,6 +110,38 @@ describe("a run's own page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says what started it in words with a link, its fields one press away", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, hooked, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.admit(
+				"a1",
+				{
+					key: "event:1",
+					cause: { kind: "event", type: "doc", record: "doc_1", field: "created" },
+					outside: false,
+					input: JSON.stringify({
+						type: "doc",
+						kind: "doc",
+						title: "Launch notes",
+						link: "/doc/doc_1",
+						created_at: 1_797_332_322_090,
+					}),
+				},
+				6,
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Launch notes" }))
+				.toHaveAttribute("href", "/doc/doc_1")
+			yield* page.expect(Locator.text("Its fields, as the steps use them")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows its person the yes it waits for, its question first, and takes the answer there", async () => {
 		// a yes is waited for a day: asked now, or it has expired before the page reads it
 		const now = Date.now()
