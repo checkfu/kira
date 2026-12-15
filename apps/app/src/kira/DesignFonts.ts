@@ -8,7 +8,7 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { Command, Query, UiRpc, UiSchema } from "effect/ui"
 import { KiraClient } from "./Client.ts"
 import { filesOfFamily } from "./ComputerFonts.ts"
-import { FilesOf, HeldFile, makeUpload, uploadRefused } from "./Messages.ts"
+import { bytesOf, FilesOf, makeUpload, uploadRefused } from "./Messages.ts"
 import { failureText } from "./Selectors.ts"
 
 // Fonts brought to a design and kept with it, so everyone who opens it has them, and so has what
@@ -16,7 +16,7 @@ import { failureText } from "./Selectors.ts"
 
 /** Where fonts are brought from. */
 export const FontsFrom = UiSchema.TaggedEnum({
-	Files: { files: Schema.Array(HeldFile) },
+	Files: { files: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	Google: { family: Schema.String },
 	Computer: { family: Schema.String },
 })
@@ -81,7 +81,8 @@ export class BringFonts extends Command.Service<BringFonts>()("kira/BringFonts",
 			})
 			const found = (from: FontsFrom) =>
 				FontsFrom.match(from, {
-					Files: ({ files }) => Effect.succeed(files.map(({ name, uri }) => at(name, uri))),
+					Files: ({ files }) =>
+						Effect.succeed(files.map((file) => ({ name: file.name, bytes: bytesOf(file) }))),
 					Google: ({ family }) =>
 						http.get(`${GOOGLE_FONTS_PATH}/${encodeURIComponent(family)}`).pipe(
 							Effect.flatMap(HttpClientResponse.schemaBodyJson(GoogleFiles)),

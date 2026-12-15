@@ -57,7 +57,6 @@ import { isMac } from "../ui/uicontext/components/Kbd.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { PointsShown } from "./PathEdit.ts"
 import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
-import { HeldFile } from "../kira/Messages.ts"
 import { doublePressed, layersAt, layersUnder, pickedOn, pressed } from "./Reach.ts"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
@@ -281,13 +280,13 @@ export const stageMessages = {
 	/** `near`: the top frame in view, where a paste with nothing selected goes */
 	Pasted: { html: Schema.String, near: Schema.NullOr(Schema.String) },
 	/** pictures were pasted onto the canvas: each as the browser holds it */
-	PastedPictures: { pictures: Schema.Array(HeldFile) },
+	PastedPictures: { pictures: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	/**
 	 * Files were let go on the canvas: the pictures among them, where, and the frame there with
 	 * where it starts and how wide it is, all in the stage's pixels.
 	 */
 	DroppedPictures: {
-		pictures: Schema.Array(HeldFile),
+		pictures: Schema.Array(Schema.instanceOf(globalThis.File)),
 		x: Schema.Finite,
 		y: Schema.Finite,
 		frame: Schema.NullOr(

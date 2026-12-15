@@ -286,16 +286,19 @@ export const HeldFile = Schema.Struct({
 })
 export type HeldFile = typeof HeldFile.Type
 
+/** A file to send up: the browser's own, as picked, pasted or dropped, or one held at an address. */
+export const GivenFile = Schema.Union([Schema.instanceOf(globalThis.File), HeldFile])
+export type GivenFile = typeof GivenFile.Type
+
 /**
  * Uploads files and attaches each to an issue or a project: the bytes go up
- * first, under a new id, then the board attaches them. `uri` is where the
- * browser holds each one now.
+ * first, under a new id, then the board attaches them.
  */
 export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFiles", {
 	args: {
 		homeType: FileHome,
 		home: Schema.String,
-		files: Schema.Array(HeldFile),
+		files: Schema.Array(GivenFile),
 	},
 	/** what was stored, in the order given: a picture's id is what a description names it by */
 	success: Schema.Array(
@@ -313,11 +316,12 @@ export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFile
 			return ({ homeType, home, files }) =>
 				Effect.forEach(files, (file) =>
 					Effect.gen(function* () {
-						// the browser holds the file at its uri until it goes up
-						const bytes = yield* http.get(file.uri).pipe(
-							Effect.flatMap((answer) => answer.arrayBuffer),
-							Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
-						)
+						const bytes = yield* file instanceof globalThis.File
+							? bytesOf(file)
+							: http.get(file.uri).pipe(
+									Effect.flatMap((answer) => answer.arrayBuffer),
+									Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
+								)
 						const id = yield* upload(file.name, file.type, bytes)
 						const key = yield* random.uuidV4()
 						yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))

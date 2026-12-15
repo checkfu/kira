@@ -69,11 +69,7 @@ export interface FillsTo<M> {
 	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
 	readonly picking: (key: string | null) => M
 	/** a picture was picked to fill the layer, over what it has */
-	readonly fillPicked: (file: {
-		readonly name: string
-		readonly type: string
-		readonly uri: string
-	}) => M
+	readonly fillPicked: (file: File) => M
 }
 
 const given = (next: Gradient): Paint => ({ _tag: "Gradient", gradient: next })
@@ -463,9 +459,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					.value("")
 					.on("change", ({ files }) => {
 						const [file] = files
-						return file === undefined
-							? undefined
-							: to.fillPicked({ name: file.name, type: file.type, uri: URL.createObjectURL(file) })
+						return file === undefined ? undefined : to.fillPicked(file)
 					}),
 				FrameIcon(h, "image"),
 			)
