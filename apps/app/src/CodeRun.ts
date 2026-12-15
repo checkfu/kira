@@ -4,7 +4,14 @@ import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
-import { callStates, CodeFeedLine, pathIn, PLAN_TOOL } from "@kira/board/CodeFeed"
+import {
+	ASK_TOOL,
+	callStates,
+	CodeFeedLine,
+	pathIn,
+	PLAN_TOOL,
+	PROPOSE_PLAN_TOOL,
+} from "@kira/board/CodeFeed"
 import { ReviewOffer } from "@kira/board/CodeReviews"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
@@ -1205,7 +1212,12 @@ export type YesFrom = "nobody" | "its person"
 const askedWords = (tool: string | undefined, yes: YesFrom) => {
 	const what = tool === undefined ? "" : ` (to use ${tool.slice(0, 40)})`
 	if (yes === "its person") {
-		return `**It stopped to ask for approval**${what}.`
+		// its own two ways of asking are not a tool to allow: a question, and a plan
+		return tool === ASK_TOOL
+			? "**It has a question for you.**"
+			: tool === PROPOSE_PLAN_TOOL
+				? "**It proposes a plan.**"
+				: `**It stopped to ask for approval**${what}.`
 	}
 	return tool === undefined
 		? "**It asked for approval nobody here can give.** Tell it another way."
