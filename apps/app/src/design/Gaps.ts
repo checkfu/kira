@@ -65,8 +65,10 @@ const toEqual = (moving: Run, beside: ReadonlyArray<Run>, reach: number): number
 			: []),
 	]
 	const [nearest] = starts
-		.map((start) => start - moving.start)
-		.filter((by) => Math.abs(by) <= reach)
+		.flatMap((start) => {
+			const by = start - moving.start
+			return Math.abs(by) <= reach ? [by] : []
+		})
 		.toSorted((one, other) => Math.abs(one) - Math.abs(other))
 	return nearest
 }

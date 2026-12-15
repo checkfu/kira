@@ -11,7 +11,6 @@ interface ComputerFont {
 }
 
 declare global {
-	// eslint-disable-next-line no-var -- how a global is declared
 	var queryLocalFonts: (() => Promise<ReadonlyArray<ComputerFont>>) | undefined
 }
 

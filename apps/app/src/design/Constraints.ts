@@ -1,3 +1,5 @@
+import type { Layer } from "./Stage.ts"
+
 // What a layer at an absolute position keeps to when its frame changes size, one for each axis: the
 // near edge, the far edge, both, the middle, or its share of the room. It is read from the layer's
 // own CSS and written as CSS, so nothing else is stored. Whatever moves or sizes such a layer goes
@@ -6,7 +8,7 @@
 // An offset is a share of the frame and so many pixels, `calc(50% + 12px)`. A layer can then be
 // moved, or stay put while its frame grows, without knowing how large the frame is.
 
-type Styles = Readonly<Record<string, string>>
+type Styles = Layer["styles"]
 
 export const CONSTRAINTS = ["start", "end", "inset", "center", "stretch"] as const
 export type Constraint = (typeof CONSTRAINTS)[number]
@@ -23,7 +25,7 @@ interface Offset {
 	readonly px: number
 }
 
-const NUMBER = "-?\\d+(?:\\.\\d+)?"
+const NUMBER = String.raw`-?\d+(?:\.\d+)?`
 const PIXELS = new RegExp(`^(${NUMBER})(?:px)?$`, "u")
 const SHARE = new RegExp(`^(${NUMBER})%$`, "u")
 const BOTH = new RegExp(`^calc\\((${NUMBER})% ([+-]) (\\d+(?:\\.\\d+)?)px\\)$`, "u")
@@ -46,6 +48,8 @@ export const readOffset = (value: string | undefined): Offset | null => {
 		? null
 		: { share: Number(both[1]), px: Number(both[3]) * (both[2] === "-" ? -1 : 1) }
 }
+
+const inPixels = (px: number): Offset => ({ share: 0, px })
 
 const short = (value: number, digits: number) => {
 	const round = Number(value.toFixed(digits))
@@ -71,10 +75,11 @@ const movesOf = (own: Styles) => {
 	return { x: x === "" || x === "none" ? "0" : x, y }
 }
 
+const isNone = (length: string) => Number.parseFloat(length) === 0
+
 const moving = (own: Styles, axis: Axis, by: string): string => {
 	const moves = { ...movesOf(own), [axis]: by }
-	const none = (each: string) => Number.parseFloat(each) === 0
-	return none(moves.y) ? (none(moves.x) ? "" : moves.x) : `${moves.x} ${moves.y}`
+	return isNone(moves.y) ? (isNone(moves.x) ? "" : moves.x) : `${moves.x} ${moves.y}`
 }
 
 /** The size that reaches between two offsets: for a picture, which does not stretch by itself. */
@@ -139,7 +144,6 @@ export const constrained = (
 	const { near, far, size } = PROPS[axis]
 	const end = at.room - at.near - at.size
 	const moves = constraintOf(own, axis) === "center" ? { translate: moving(own, axis, "0") } : {}
-	const pixels = (px: number): Offset => ({ share: 0, px })
 	const share = (px: number): Offset => ({ share: at.room === 0 ? 0 : (px / at.room) * 100, px: 0 })
 	const reaching = (from: Offset, to: Offset, asShare: boolean): Styles => ({
 		...moves,
@@ -152,7 +156,7 @@ export const constrained = (
 			return {
 				...moves,
 				...ownSize(own, axis, at.size),
-				[near]: writeOffset(pixels(at.near), false),
+				[near]: writeOffset(inPixels(at.near), false),
 				[far]: "",
 			}
 		case "end":
@@ -160,7 +164,7 @@ export const constrained = (
 				...moves,
 				...ownSize(own, axis, at.size),
 				[near]: "",
-				[far]: writeOffset(pixels(end), false),
+				[far]: writeOffset(inPixels(end), false),
 			}
 		case "center":
 			return {
@@ -170,7 +174,7 @@ export const constrained = (
 				translate: moving(own, axis, "-50%"),
 			}
 		case "inset":
-			return reaching(pixels(at.near), pixels(end), false)
+			return reaching(inPixels(at.near), inPixels(end), false)
 		case "stretch":
 			// rounded as it will be written, so a picture's size is worked out from the same
 			return reaching(

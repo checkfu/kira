@@ -180,6 +180,14 @@ const setFlag = (slot: "hidden" | "locked", value: string, id: string): Op => ({
 	value,
 })
 
+const paintedOp = (id: string, value: string): Op => ({
+	id,
+	_tag: "SetPage",
+	page: FIRST_PAGE,
+	slot: "background",
+	value,
+})
+
 describe("a design file", () => {
 	it("is a row of docs of its own kind: listed apart from docs, and found by its id", () => {
 		const made = board()
@@ -669,17 +677,10 @@ describe("a design file", () => {
 	it("keeps a page's background: told to a screen, held in a version, undone and redone", () => {
 		const made = board()
 		const background = () => made.designs.canvas("f").pages.get(FIRST_PAGE)?.background
-		const paint = (id: string, value: string): Op => ({
-			id,
-			_tag: "SetPage",
-			page: FIRST_PAGE,
-			slot: "background",
-			value,
-		})
 		// a page nobody painted has none, and a screen is told so by leaving it out
 		assert.isUndefined(background())
 		assert.notProperty(made.designs.edit("f", 0, [], ada(19)).pages[0] ?? {}, "background")
-		const first = made.designs.edit("f", 0, [paint("bg1", "#112233")], ada(20))
+		const first = made.designs.edit("f", 0, [paintedOp("bg1", "#112233")], ada(20))
 		assert.deepStrictEqual(first.outcomes, ["applied"])
 		assert.strictEqual(background(), "#112233")
 		assert.strictEqual(
@@ -689,11 +690,11 @@ describe("a design file", () => {
 		)
 		// what is not a color is refused, and the page keeps its own
 		assert.deepStrictEqual(
-			made.designs.edit("f", 0, [paint("bg2", "red; position: fixed")], ada(22)).outcomes,
+			made.designs.edit("f", 0, [paintedOp("bg2", "red; position: fixed")], ada(22)).outcomes,
 			["BadValue"],
 		)
 		assert.strictEqual(background(), "#112233")
-		made.designs.edit("f", 0, [paint("bg3", "")], ada(23))
+		made.designs.edit("f", 0, [paintedOp("bg3", "")], ada(23))
 		assert.isUndefined(background())
 		// going back to the version with the color shows it again, and a screen is told
 		const [latest, painted] = made.designs.history("f")

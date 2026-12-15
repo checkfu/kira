@@ -372,9 +372,9 @@ const snapsIn = (stage: Element, layer: Element) => {
 	if (frame === null || frame === undefined) {
 		return null
 	}
-	const beside = [...frame.children]
-		.filter((each) => each !== layer && each.hasAttribute("data-layer"))
-		.map(boxOf)
+	const beside = [...frame.children].flatMap((each) =>
+		each !== layer && each.hasAttribute("data-layer") ? [boxOf(each)] : [],
+	)
 	const lines = [boxOf(frame), ...beside].map(linesOf)
 	// the frame's layout guides, if it has any shown: their lines are met as the layers' are
 	const zoom = Number.parseFloat(stage.getAttribute("data-zoom") ?? "")

@@ -114,7 +114,9 @@ export const valueOf = (
 ): ConditionValue | ReadonlyArray<ConditionValue> | undefined => {
 	const operator = operatorOf(condition)
 	return takesValue(operator)
-		? Object.entries(condition).find(([key]) => key === operator)?.[1]
+		? Object.entries<ConditionValue | ReadonlyArray<ConditionValue>>(condition).find(
+				([key]) => key === operator,
+			)?.[1]
 		: undefined
 }
 

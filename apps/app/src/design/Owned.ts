@@ -128,7 +128,7 @@ export const OWNERS: ReadonlyArray<Owner> = [
 export const otherStyles = (
 	layer: Layer,
 	parent: Layer | undefined,
-	font?: Carried | undefined,
+	font?: Carried,
 ): ReadonlyArray<readonly [prop: string, value: string]> => {
 	const owned = new Set(
 		OWNERS.flatMap(({ props, when }) =>

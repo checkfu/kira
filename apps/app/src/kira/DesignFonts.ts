@@ -50,6 +50,12 @@ export class GoogleFonts extends Query.Service<GoogleFonts>()("kira/GoogleFonts"
 	)
 }
 
+/** A font that could not be read or kept, said in its place. */
+const missed = (name: string) =>
+	Effect.catch((error: Parameters<typeof failureText>[0]) =>
+		Effect.succeed(BroughtFont.Missed({ name, reason: failureText(error) })),
+	)
+
 /**
  * Finds the font files, reads what each says of itself, and keeps it with the design. Never
  * fails: one that could not be read or kept is said so, in its place, and the rest are kept.
@@ -79,18 +85,21 @@ export class BringFonts extends Command.Service<BringFonts>()("kira/BringFonts",
 					Google: ({ family }) =>
 						http.get(`${GOOGLE_FONTS_PATH}/${encodeURIComponent(family)}`).pipe(
 							Effect.flatMap(HttpClientResponse.schemaBodyJson(GoogleFiles)),
-							Effect.map((files) => files.map(({ name, uri }) => at(name, uri))),
-							Effect.mapError(() => uploadRefused("It couldn't be read from Google just now.")),
+							Effect.mapBoth({
+								onSuccess: (files) => files.map(({ name, uri }) => at(name, uri)),
+								onFailure: () => uploadRefused("It couldn't be read from Google just now."),
+							}),
 						),
 					Computer: ({ family }) =>
 						filesOfFamily(family).pipe(
-							Effect.map((files) =>
-								files.map(({ name, bytes }) => ({
-									name,
-									bytes: Effect.mapError(bytes, () => uploadRefused("It couldn't be read.")),
-								})),
-							),
-							Effect.mapError(() => uploadRefused("The browser didn't hand it over.")),
+							Effect.mapBoth({
+								onSuccess: (files) =>
+									files.map(({ name, bytes }) => ({
+										name,
+										bytes: Effect.mapError(bytes, () => uploadRefused("It couldn't be read.")),
+									})),
+								onFailure: () => uploadRefused("The browser didn't hand it over."),
+							}),
 						),
 				})
 			const keep = (id: string, name: string, bytes: ArrayBuffer) =>
@@ -106,10 +115,6 @@ export class BringFonts extends Command.Service<BringFonts>()("kira/BringFonts",
 					yield* UiRpc.wrap(client.FileAttach({ id: file, homeType: "doc", home: id, key }))
 					return BroughtFont.Stored({ name, file, read: read ?? null })
 				})
-			const missed = (name: string) =>
-				Effect.catch((failure: Parameters<typeof failureText>[0]) =>
-					Effect.succeed(BroughtFont.Missed({ name, reason: failureText(failure) })),
-				)
 			return ({ id, from }) =>
 				found(from).pipe(
 					Effect.flatMap(
@@ -122,11 +127,11 @@ export class BringFonts extends Command.Service<BringFonts>()("kira/BringFonts",
 							{ concurrency: 4 },
 						),
 					),
-					Effect.catch((failure) =>
+					Effect.catch((error) =>
 						Effect.succeed([
 							BroughtFont.Missed({
 								name: from._tag === "Files" ? "The font" : from.family,
-								reason: failureText(failure),
+								reason: failureText(error),
 							}),
 						]),
 					),

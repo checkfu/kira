@@ -5,7 +5,7 @@ import type { Layer } from "./Stage.ts"
 // The space in a flex frame, to drag on the canvas: between its layers, and inside each edge. Where
 // each is comes from where the stage drew the layers; what each is, from the frame's own styles.
 
-type Styles = Readonly<Record<string, string>>
+type Styles = Layer["styles"]
 
 export const SPACINGS = ["gap", "top", "right", "bottom", "left"] as const
 export type Spacing = (typeof SPACINGS)[number]
@@ -172,6 +172,12 @@ const growth = (own: Styles, spacing: Spacing, dx: number, dy: number): number =
 /** How near another space's value a pull is drawn to it, in the stage's pixels. */
 const REACH = 2
 
+/** A space as it was pulled to, and the styles that make it so. */
+interface Spaced {
+	readonly value: number
+	readonly styles: Styles
+}
+
 /**
  * What a frame's styles are with a space pulled so far, in the frame's own pixels: whole, never
  * under nothing, and the same as another of its spaces when it comes near.
@@ -186,7 +192,7 @@ export const spacedTo = (
 		readonly shift: boolean
 		readonly zoom: number
 	},
-): { readonly value: number; readonly styles: Readonly<Record<string, string>> } => {
+): Spaced => {
 	const going = setBy(spacing, pull)
 	const raw = (spacingOf(own, spacing) ?? 0) + growth(own, spacing, pull.dx, pull.dy)
 	const near = SPACINGS.flatMap((each) => {
