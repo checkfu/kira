@@ -32,7 +32,9 @@ import {
 } from "./ProjectSecrets.ts"
 import { FilesBackLive } from "./CodeFilesBack.ts"
 import { BotClient } from "./BotClient.ts"
+import { CatalogClient } from "./CatalogClient.ts"
 import { ConnectionClient } from "./ConnectionClient.ts"
+import { GroupClient } from "./GroupClient.ts"
 import { ProjectClient } from "./ProjectClient.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
@@ -118,14 +120,14 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// a project's cloud environment, saved through the server
 		SaveCloud.layer,
 		// a person's groups of their own bots: read as the bots work, written to one bot at a time
-		GroupsOf.layer,
-		GroupOf.layer,
+		GroupsOf.layer.pipe(Layer.provide(GroupClient.layer)),
+		GroupOf.layer.pipe(Layer.provide(GroupClient.layer)),
 		MakeGroup.layer,
 		SayToGroup.layer,
 		AnswerPass.layer,
 		PutAwayGroup.layer,
 		// the apps a bot can be connected to: the agent service's own list, read through the server
-		CatalogOf.layer,
+		CatalogOf.layer.pipe(Layer.provide(CatalogClient.layer)),
 		CatalogEntryOf.layer,
 		// a project's repository access and secrets: each value goes to the agent service's vault, kept nowhere else
 		RepoAccessOf.layer.pipe(Layer.provide(ProjectClient.layer)),
