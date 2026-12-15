@@ -164,6 +164,17 @@ describe("a run's own page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says which step a run was filtered out at", async () => {
+		const { layer } = world((made) => {
+			started()(made)
+			made.automations.ended("a1.1", "done", 0, 9, undefined, undefined, "filtered:post")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page.expect(Locator.text("Filtered out at step 2, Post")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("runs the same delivery again", async () => {
 		const { board, layer } = world((made) => {
 			started()(made)
