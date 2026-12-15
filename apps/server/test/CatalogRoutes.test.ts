@@ -120,8 +120,6 @@ const setUp = (
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
 		const routes = builtOf(makeCatalogRoutes(board, checkfu))
 		const call = (who: string | null, target: string) => {
-			// the route is given the path alone, as the workspace does; the request carries its query
-			const path = target.split("?")[0] ?? target
 			return Effect.flatMap(
 				answeredBy(
 					routes,
