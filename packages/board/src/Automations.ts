@@ -2229,7 +2229,8 @@ export const makeAutomations = (
 					home: notify.to.channel,
 					body: endMessage(existing(run.automation), run.number, said),
 				},
-				automationsActor(at),
+				// why it failed may repeat what it read
+				{ ...automationsActor(at), ...(run.outside ? { outside: true } : {}) },
 				`end:${run.id}:told`,
 			)
 			return
@@ -2805,6 +2806,12 @@ export const makeAutomations = (
 		const facts = { ...record, ...it.about, by: it.actor.by, by_kind: it.actor.kind }
 		const place = it.within ?? { type: it.on, record: it.record }
 		const chains = chainsBehind(it)
+		// the run is given the record's words: any written from outside mark it
+		const outside =
+			it.actor.outside === true ||
+			records.outsideAmong(EVENT_RECORDS[it.on].type, [it.record]).has(it.record) ||
+			(it.within !== undefined &&
+				records.outsideAmong(it.within.type, [it.within.record]).has(it.within.record))
 		return listening.flatMap(({ id, trigger }) =>
 			isOn(trigger.on, record) &&
 			(trigger.project === undefined || isIn(place.type, place.record, trigger.project)) &&
@@ -2825,7 +2832,7 @@ export const makeAutomations = (
 									record,
 								),
 								cause: { kind: "event", type: trigger.on, record: it.record, field: it.event },
-								outside: it.actor.outside === true,
+								outside,
 								before: chainTo(id, chains),
 							},
 							at,
@@ -3363,6 +3370,10 @@ export const makeAutomations = (
 				line.type === "issue" && line.field === "created"
 					? afterRules(matched, rulesKept(sql))
 					: matched
+			// the run is given the record's words: any written from outside mark it, whoever made this change
+			const outside =
+				line.actor.outside === true ||
+				(running.length > 0 && records.outsideAmong(line.type, [line.record]).has(line.record))
 			return running.map(({ id, trigger }) =>
 				admit(
 					id,
@@ -3376,7 +3387,7 @@ export const makeAutomations = (
 							record,
 						),
 						cause: { kind: "event", type: trigger.on, record: line.record, field: line.field },
-						outside: line.actor.outside === true,
+						outside,
 						before: chainTo(id, chains),
 					},
 					line.actor.at,

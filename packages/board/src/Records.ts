@@ -1,5 +1,6 @@
 import type { RecordTypeName } from "./Channels.ts"
 import { Schema } from "effect"
+import { COPIED_OUTSIDE, COPIED_STILL, withCopied } from "./CopiedWords.ts"
 import { batchKeys, importKeys } from "./Imports.ts"
 import { refusal } from "./Refused.ts"
 import { rows, stored, Value } from "./Sql.ts"
@@ -98,7 +99,7 @@ const ChangeRow = Schema.Struct({
 	now: Schema.NullOr(JsonText),
 	outside: Schema.fromJsonString(Schema.Boolean),
 })
-const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE outside WHEN 1 THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along FROM changes`
+const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE WHEN outside = 1 OR (field = 'created' AND json_array_length(now, '$.${COPIED_OUTSIDE}') > 0) THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along FROM changes`
 const Touched = Schema.Struct({ type: Schema.String, record: Schema.String })
 /** A field's latest line, as `amend` weighs it. */
 const Amendable = Schema.Struct({
@@ -482,9 +483,29 @@ export const makeRecords = (
 		/** The record a command with this key touched, if one ran. */
 		ran: ranBefore,
 
-		/** Writes the first line of a record whose row the caller has just inserted. */
-		created: (typeName: string, id: string, shown: Schema.Json, actor: Actor, key: string) =>
-			record(key, typeOf(typeName), id, "created", null, shown, actor, null),
+		/**
+		 * Writes the first line of a record whose row the caller has just inserted. `copied` names
+		 * the fields whose words were copied from outside (see CopiedWords.ts); "created" among
+		 * them marks the whole line, as if an untrusted writer had filed it.
+		 */
+		created: (
+			typeName: string,
+			id: string,
+			shown: { readonly [field: string]: Schema.Json },
+			actor: Actor,
+			key: string,
+			copied: ReadonlyArray<string> = [],
+		) =>
+			record(
+				key,
+				typeOf(typeName),
+				id,
+				"created",
+				null,
+				withCopied(shown, copied),
+				copied.includes("created") ? { ...actor, outside: true } : actor,
+				null,
+			),
 
 		/**
 		 * Writes the line of a change a record holds beside its own row, such as who was in a
@@ -609,10 +630,13 @@ export const makeRecords = (
 			rows(
 				sql,
 				Schema.Struct({ field: Schema.String }),
-				`SELECT c.field FROM changes AS c
+				`SELECT c.field AS field, c.seq AS seq FROM changes AS c
 				 WHERE c.type = ? AND c.record = ? AND c.outside = 1
 				   AND c.seq = (SELECT MAX(seq) FROM changes WHERE type = c.type AND record = c.record AND field = c.field)
-				 ORDER BY c.seq`,
+				 UNION ALL SELECT w.value AS field, c.seq AS seq ${COPIED_STILL} AND c.type = ? AND c.record = ?
+				 ORDER BY seq`,
+				typeName,
+				id,
 				typeName,
 				id,
 			).map((row) => row.field),
@@ -630,7 +654,11 @@ export const makeRecords = (
 					`SELECT DISTINCT c.record FROM changes AS c
 					 WHERE c.type = ? AND c.record IN (SELECT value FROM json_each(?))
 					   AND c.outside = 1 AND c.field != 'archived'
-					   AND c.seq = (SELECT MAX(seq) FROM changes WHERE type = c.type AND record = c.record AND field = c.field)`,
+					   AND c.seq = (SELECT MAX(seq) FROM changes WHERE type = c.type AND record = c.record AND field = c.field)
+					 UNION SELECT c.record AS record ${COPIED_STILL}
+					   AND c.type = ? AND c.record IN (SELECT value FROM json_each(?))`,
+					typeName,
+					JSON.stringify(ids),
 					typeName,
 					JSON.stringify(ids),
 				).map((row) => row.record),
