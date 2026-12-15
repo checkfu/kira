@@ -43,7 +43,14 @@ const TheTable = Html.component({
 		}),
 })
 
-const header = HtmlLocator.role("toolbar", { name: "Table" })
+/** The bar's toolbars: "…" beside the breadcrumb, and the link and layout at the end of the bar. */
+const header = Locator.make("a table's header toolbars", (root) =>
+	Locator.elements(root).filter(
+		(node) =>
+			node.attrs?.["role"] === "toolbar" &&
+			["Table", "Table view"].includes(String(node.attrs["aria-label"])),
+	),
+)
 const inHeader = (name: string) => Locator.inside(header, HtmlLocator.role("button", { name }))
 
 describe("a table's header", () => {

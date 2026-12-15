@@ -93,7 +93,14 @@ const at = (narrow: boolean) => {
 	}
 }
 
-const header = HtmlLocator.role("toolbar", { name: "Issue" })
+/** The bar's toolbars: the star and More beside the breadcrumb, and the link at the end of the bar. */
+const header = Locator.make("an issue's header toolbars", (root) =>
+	Locator.elements(root).filter(
+		(node) =>
+			node.attrs?.["role"] === "toolbar" &&
+			["Issue", "Issue link"].includes(String(node.attrs["aria-label"])),
+	),
+)
 const inHeader = (name: string) => Locator.inside(header, HtmlLocator.role("button", { name }))
 const more = HtmlLocator.role("button", { name: "More" })
 const MOVED = ["Copy issue ID", "Copy git branch name", "Archive issue"]

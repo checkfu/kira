@@ -104,9 +104,10 @@ describe("a whiteboard's page", () => {
 				.all(Locator.tag("div"))
 				.find((each) => each.children?.includes(comments))
 			assert.deepStrictEqual(
-				(row?.children ?? []).map((each) =>
-					each.attrs?.["role"] === "status" ? "status" : Locator.textOf(each),
-				),
+				// a part the page draws only to listen (a hidden span) takes no place in the row
+				(row?.children ?? [])
+					.filter((each) => each.attrs?.["hidden"] === undefined)
+					.map((each) => (each.attrs?.["role"] === "status" ? "status" : Locator.textOf(each))),
 				["status", "File", "Comments"],
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
