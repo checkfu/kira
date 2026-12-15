@@ -3277,6 +3277,19 @@ describe("a design file's page", () => {
 		}
 	})
 
+	// SEEN in the bug bash: a text double-clicked to mend a word opened with all its words picked,
+	// and the first key typed took the place of every one
+	it("opens a text double-clicked with its caret where it was clicked", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title", at: { x: 120, y: 80 } })
+			yield* page.expectMount(
+				TypeWords({ layer: "title", held: false, ended: false, at: { x: 120, y: 80 } }),
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lets no key on the canvas act while a text is open for writing, every binding without ⌘ checked", async () => {
 		const { board, layer } = seeded()
 		const before = JSON.stringify(read(board))
@@ -3312,7 +3325,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
-			yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false }))
+			yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false, at: null }))
 			for (const each of pressable) {
 				yield* page.keydown(canvas, each.key, { code: each.code, shift: each.shift, alt: each.alt })
 			}
@@ -3321,7 +3334,7 @@ describe("a design file's page", () => {
 				yield* page.press(key)
 			}
 			// still open for writing: no key closed it or picked another layer
-			yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false }))
+			yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false, at: null }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(JSON.stringify(read(board)), before)
 	})
@@ -3450,7 +3463,7 @@ describe("a design file's page", () => {
 				yield* TestHost.settle
 				assert.strictEqual(title(), "Leaving words")
 				// still open, and drawn as it was opened: the board's answer puts back no words or caret
-				yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false }))
+				yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false, at: null }))
 				yield* page.expect(canvasText("Hello there")).toExist()
 			}).pipe(
 				Effect.scoped,
@@ -3586,7 +3599,7 @@ describe("a design file's page", () => {
 				yield* TestHost.settle
 				yield* page.expect(Locator.text("front")).toExist()
 				const fresh = others(board).find((each) => each.kind === "text")?.id ?? ""
-				yield* page.expectMount(TypeWords({ layer: fresh, held: true, ended: false }))
+				yield* page.expectMount(TypeWords({ layer: fresh, held: true, ended: false, at: null }))
 				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "front" })
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			// one text, with the words typed, and nothing a tool's letter would have made
@@ -3613,7 +3626,7 @@ describe("a design file's page", () => {
 				yield* TestHost.settle
 				const fresh = others(board).find((each) => each.kind === "text")?.id ?? ""
 				// it is made holding the words, and closes at once: it says what it holds
-				yield* page.expectMount(TypeWords({ layer: fresh, held: true, ended: true }))
+				yield* page.expectMount(TypeWords({ layer: fresh, held: true, ended: true, at: null }))
 				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "q" })
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			assert.deepStrictEqual(

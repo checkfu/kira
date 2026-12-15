@@ -204,7 +204,11 @@ export const stageMessages = {
 		shift: Schema.Boolean,
 	},
 	/** a text was pressed twice: its words are now typed in place */
-	OpenedText: { layer: Schema.String },
+	/** a text double-clicked, and where: its caret goes there */
+	OpenedText: {
+		layer: Schema.String,
+		at: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
+	},
 	/** typing in place ended: the words as they were left, or null when it was given up */
 	ClosedText: { layer: Schema.String, content: Schema.NullOr(Schema.String) },
 	/** a text typed in place holds these words now: kept once the typing pauses */
@@ -585,7 +589,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			const text = under?.closest('[data-plane] [data-kind="text"]')
 			const id = text?.getAttribute("data-layer")
 			if (id !== null && id !== undefined) {
-				offer(StageMessage.OpenedText({ layer: id }))
+				offer(StageMessage.OpenedText({ layer: id, at: { x: event.clientX, y: event.clientY } }))
 			}
 			const drawing = under?.closest('[data-plane] [data-kind="vector"]:not([data-locked])')
 			const drawn = drawing?.getAttribute("data-layer")
@@ -1330,8 +1334,15 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
  */
 export const TypeWords = Mount.makeStream(
 	"DesignStage.TypeWords",
-	{ args: { layer: Schema.String, held: Schema.Boolean, ended: Schema.Boolean } },
-	(node: HTMLElement, { layer, held, ended }) =>
+	{
+		args: {
+			layer: Schema.String,
+			held: Schema.Boolean,
+			ended: Schema.Boolean,
+			at: Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
+		},
+	},
+	(node: HTMLElement, { layer, held, ended, at }) =>
 		Stream.callback<StageMessage>((queue) => {
 			const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
 			return Effect.acquireRelease(
@@ -1367,11 +1378,17 @@ export const TypeWords = Mount.makeStream(
 					node.addEventListener("blur", onBlur)
 					node.addEventListener("input", onInput)
 					node.focus()
-					// words typed before it opened are kept, and go on after; else its words are picked
+					// words typed before it opened are kept, and go on after; double-clicked, the caret is
+					// where it was clicked; else, a text just made, its words are picked to be typed over.
+					// SEEN in the bug bash: a text double-clicked to mend a word opened with all its words
+					// picked, and the first key typed took the place of every one
 					const selection = globalThis.getSelection()
+					const point = at === null ? null : caretAt(node, at)
 					if (held) {
 						selection?.selectAllChildren(node)
 						selection?.collapseToEnd()
+					} else if (point !== null) {
+						selection?.collapse(point.node, point.offset)
 					} else {
 						selection?.selectAllChildren(node)
 					}
@@ -1385,6 +1402,17 @@ export const TypeWords = Mount.makeStream(
 			).pipe(Effect.andThen(Effect.never))
 		}),
 )
+
+/** The place in `node`'s words under a point on the screen, if it is in them. */
+const caretAt = (
+	node: HTMLElement,
+	at: { readonly x: number; readonly y: number },
+): { readonly node: Node; readonly offset: number } | null => {
+	const position = document.caretPositionFromPoint(at.x, at.y)
+	return position !== null && node.contains(position.offsetNode)
+		? { node: position.offsetNode, offset: position.offset }
+		: null
+}
 
 /** The address of a stored file: the only thing an image fetches. */
 const STORED = /^\/api\/files\/[\w-]{1,80}$/u
@@ -1653,6 +1681,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly held?: string
 		/** that text's words were ended before it was made: it takes them and is not opened */
 		readonly ended?: boolean
+		/** where that text was double-clicked, on the screen: its caret goes there */
+		readonly caretAt?: { readonly x: number; readonly y: number } | null
 		/**
 		 * the words that text goes on drawing once some typed in it were kept, whatever the board
 		 * holds since: drawn anew, its words and caret would be put back to them
@@ -1744,6 +1774,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 									layer: layer.id,
 									held: (options.held ?? "") !== "",
 									ended: options.ended === true,
+									at: options.caretAt ?? null,
 								}).pipe(Mount.map(options.to)),
 							)
 							.style(styled(layer))

@@ -1707,10 +1707,10 @@ const DesignPageMade = Html.component({
 				return editing === null || layer === undefined ? $.model : writePoints(editing, layer)
 			},
 			PointsDone: () => $.evolve({ mode: pointsClosed }).run(backToCanvas()),
-			OpenedText: ({ layer }) =>
+			OpenedText: ({ layer, at }) =>
 				readFile($.queries)?.archived === true || !typable(layer)
 					? $.evolve({ selected: ownerOf(layer) })
-					: enter(Mode.Typing({ layer })).evolve({ selected: ownerOf(layer) }),
+					: enter(Mode.Typing({ layer, at })).evolve({ selected: ownerOf(layer) }),
 			ClosedText: ({ layer, content }) => {
 				if (layer !== ownerOf(layer)) {
 					const instance = layers.find((each) => each.id === ownerOf(layer))
@@ -2987,6 +2987,7 @@ const DesignPageMade = Html.component({
 								held: model.held,
 								shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
 								ended: model.mode._tag === "Ending",
+								caretAt: model.mode._tag === "Typing" ? (model.mode.at ?? null) : null,
 								drop: model.drop,
 								// what a copy or a cut puts on the clipboard: every layer picked
 								html:
