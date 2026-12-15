@@ -1,5 +1,5 @@
 import type { BotTemplateWhole } from "@kira/board/Api"
-import type { HostedBot } from "@kira/board/HostedBots"
+import type { HostedBotCopied } from "@kira/board/Api"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -76,7 +76,7 @@ export const Templates = Html.component({
 					: $.evolve({ copying: id, error: null }).run(
 							CopyBotTemplate.make({ template }).pipe(
 								Command.match({
-									onSuccess: (bot: HostedBot) =>
+									onSuccess: ({ bot }: HostedBotCopied) =>
 										TemplatesMessage.Copied({ id: bot.id, error: null }),
 									onFailure: (failure: typeof Failure.Type) =>
 										TemplatesMessage.Copied({ id: null, error: failureText(failure) }),

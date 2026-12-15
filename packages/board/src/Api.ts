@@ -286,6 +286,20 @@ export class BotTemplates extends Rpc.make("BotTemplates", {
 	error: Refused,
 }) {}
 
+/** What a copy of a teammate's bot is: the bot, and what did not come with it, each said. */
+export const HostedBotCopied = Schema.Struct({ bot: HostedBot, left: Schema.Array(Schema.String) })
+export type HostedBotCopied = typeof HostedBotCopied.Type
+
+/**
+ * Copies a bot a teammate offers: the bot, its tasks and its watches, in one change that makes
+ * all of it or none. Only a member, on a screen, where this workspace has a host.
+ */
+export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
+	payload: { from: BotId, id: BotId, zone: Schema.String },
+	success: HostedBotCopied,
+	error: Refused,
+}) {}
+
 /** Makes a bot that lives in Kira. Only a member, on a screen, where this workspace has a host. */
 export class HostedBotMake extends Rpc.make("HostedBotMake", {
 	payload: { bot: NewHostedBot },
@@ -2505,6 +2519,7 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,
+	HostedBotCopy,
 	HostedBotEdit,
 	HostedBotRemove,
 	HostedBotRetry,

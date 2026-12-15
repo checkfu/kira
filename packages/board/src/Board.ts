@@ -21,7 +21,7 @@ import type { Happening } from "./AutomationEvents.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
-import { makeBotTasks } from "./BotTasks.ts"
+import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
@@ -253,6 +253,31 @@ export const makeBoard = (
 	)
 	// what a bot keeps between conversations: its person's alone
 	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner)
+	/**
+	 * What a copy of a bot a teammate offers starts with, besides the bot: its tasks and its
+	 * watches. Left out, and said: a task set for a single time, which has passed, and a watch that
+	 * starts on a webhook, whose address is its owner's. `left` names each.
+	 */
+	const templateParts = (template: string, by: string) => {
+		const theirs = {
+			tasks: tasks.of(template, by),
+			watches: watches.of(template, by),
+		}
+		const left = [
+			...(theirs.tasks.some((each) => each.once)
+				? ["A task set for one time, which has passed"]
+				: []),
+			...(theirs.watches.some((each) => each.kind === "hook")
+				? ["A watch that starts on a webhook: its address is its owner's"]
+				: []),
+			"Its memory, its chats, and its connections with their keys: connect them again",
+		]
+		return {
+			tasks: theirs.tasks.filter((each) => !each.once),
+			watches: theirs.watches.filter((each) => each.kind !== "hook"),
+			left,
+		}
+	}
 	const delegations = makeBotDelegations(
 		sql,
 		hosted,
@@ -1362,6 +1387,61 @@ export const makeBoard = (
 		 * Ends a bot's access, and leaves it no work: the open issues it was
 		 * delegated lose it, each a change in history by its person.
 		 */
+		templateParts,
+
+		/**
+		 * Copies a bot a teammate offers: the new bot, its tasks (in the caller's time zone) and its
+		 * watches, in one change. One part that can't be made leaves nothing: no bot with some of its
+		 * tasks. Nothing else of the template comes with it: not its memory, chats or connections.
+		 */
+		copyBot: (from: string, id: string, zone: string, actor: Actor, door: string | null) =>
+			sql.atomically(() => {
+				const template = hosted.templates(actor.for ?? actor.by).find((each) => each.id === from)
+				if (template === undefined) {
+					throw refusal("NotFound", "That isn't offered as a template.")
+				}
+				const bot = hosted.make(
+					{
+						id,
+						name: template.name,
+						emoji: template.emoji,
+						instructions: template.instructions,
+						model: template.model,
+					},
+					actor,
+					door,
+				)
+				const copied = templateParts(template.id, template.by)
+				copied.tasks.forEach((each, index) => {
+					tasks.add(
+						{
+							id: `task_${shortOf(`${id}:task:${index}`)}`,
+							bot: id,
+							prompt: each.prompt,
+							cron: each.cron,
+							timezone: zone,
+						},
+						actor,
+					)
+				})
+				copied.watches.forEach((each, index) => {
+					watches.add(
+						{
+							id: `watch_${shortOf(`${id}:watch:${index}`)}`,
+							bot: id,
+							prompt: each.prompt,
+							kind: each.kind,
+							...(each.kind === "phrase" ? { phrase: each.phrase } : {}),
+							...(each.event === null ? {} : { event: each.event }),
+							...(each.filters.length === 0 ? {} : { filters: each.filters }),
+						},
+						actor,
+					)
+				})
+				// what a copy does not come with is said, not dropped in silence
+				return { bot, left: copied.left }
+			}),
+
 		disconnectBot: (id: string, actor: Actor) =>
 			sql.atomically(() => {
 				const bot = bots.disconnect(id, actor)
