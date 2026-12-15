@@ -18,7 +18,7 @@ import {
 	linkedCell,
 } from "@kira/board/DataTables"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
-import { FilterOp, ViewFilter } from "@kira/board/TableFilters"
+import { FILTER_TAKES, FilterOp, ViewFilter } from "@kira/board/TableFilters"
 import { ViewChange } from "@kira/board/TableViews"
 import {
 	AddField,
@@ -111,13 +111,15 @@ import {
 	Filtering,
 	filterPills,
 	FilterValue,
-	NOT_FILTERING,
+	filteringOf,
+	notFiltering,
 	passesAll,
 	picked,
 	removed,
 	TableFilterMenu,
 } from "./table/Filters.ts"
 import type { Filtered, FilterStep } from "./table/Filters.ts"
+import { ViewTabs, viewRoute } from "./table/ViewTabs.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
@@ -274,30 +276,15 @@ const COLUMN_ACTIONS = [
 	{ id: "retire", label: "Retire column" },
 ]
 
-/** A column menu's sorts, by the action's id: each orders the rows on this page alone. */
+/** A column menu's sorts, by the action's id: each orders the rows of the view, for everyone. */
 const SORT_ASCENDING = { id: "sort-ascending", label: "Sort ascending" }
 const SORT_DESCENDING = { id: "sort-descending", label: "Sort descending" }
 const CLEAR_SORT = { id: "clear-sort", label: "Clear sort" }
 
-const Direction = Schema.Literals(["asc", "desc"])
-
-/**
- * The order the rows show in: as made, or by one column (the title's is `TITLE`), up or down. It is
- * this page's, not the table's: nothing about it is sent to the board. A page kept by an earlier
- * build has none.
- */
-const RowOrder = Schema.Union([
-	Schema.TaggedStruct("Unsorted", {}),
-	Schema.TaggedStruct("Sorted", { column: Schema.String, direction: Direction }),
-]).pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Unsorted" as const })))
-type RowOrder = typeof RowOrder.Type
-
-const UNSORTED: RowOrder = { _tag: "Unsorted" }
-
 /**
  * Find: every row, or those with the words in any cell. Its field is open while Filtered, even with
- * no words yet. This page's alone, as the order is; the filters on columns are the table's
- * (table/Filters.ts), and a row is shown when both let it through.
+ * no words yet. This page's alone; the filters on columns are the view's (table/Filters.ts), and a
+ * row is shown when both let it through.
  */
 const RowFilter = Schema.Union([
 	Schema.TaggedStruct("Unfiltered", {}),
@@ -316,39 +303,15 @@ const wordsOf = (filter: RowFilter): string | null => {
 	return words === "" ? null : words
 }
 
-/** A table's filters and live columns, as the filters' steps read them. */
-const filteredOf = (table: DataTable): Filtered => {
-	const { id, filters } = shownView(table)
+/** A view's filters and its table's live columns, as the filters' steps read them. */
+const filteredOf = (table: DataTable, asked: string | undefined): Filtered => {
+	const { id, filters } = shownView(table, asked)
 	return { view: id, filters, fields: table.fields.filter((field) => !field.retired) }
 }
 
-/** The grid's sort for the page's order: one key, or none. */
-const sortOf = (order: RowOrder) =>
-	order._tag === "Unsorted" ? [] : [{ key: order.column, direction: order.direction }]
-
-/** The page's order from the grid's sort, as a header press asks for it: its first key. */
-const orderOf = (sort: ReadonlyArray<{ key: string; direction: "asc" | "desc" }>): RowOrder => {
-	const first = sort[0]
-	return first === undefined
-		? UNSORTED
-		: { _tag: "Sorted", column: first.key, direction: first.direction }
-}
-
-/** A column menu's grouping, by the action's id: the rows under each of its choices, on this page. */
+/** A column menu's grouping, by the action's id: the rows under each of its choices. */
 const GROUP_BY = { id: "group-by", label: "Group by this column" }
 const UNGROUP = { id: "ungroup", label: "Ungroup" }
-
-/**
- * How the rows are gathered: one list, or under each choice of one column (a choice, a status or
- * a person). This page's alone, as the order is. A page kept by an earlier build has none.
- */
-const RowGrouping = Schema.Union([
-	Schema.TaggedStruct("Ungrouped", {}),
-	Schema.TaggedStruct("Grouped", { column: Schema.String }),
-]).pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Ungrouped" as const })))
-type RowGrouping = typeof RowGrouping.Type
-
-const UNGROUPED: RowGrouping = { _tag: "Ungrouped" }
 
 /** The kinds a table's rows group by: the ones whose cells hold one of a few values. */
 const GROUPABLE: ReadonlySet<TableField["kind"]> = new Set([
@@ -359,31 +322,27 @@ const GROUPABLE: ReadonlySet<TableField["kind"]> = new Set([
 	"link",
 ])
 
-/** The grid's group for the page's grouping: a column's key, or none. */
-const groupOf = (grouping: RowGrouping) => (grouping._tag === "Grouped" ? grouping.column : null)
-
 /**
  * A column's menu: its sorts (Clear sort on the column sorted), its grouping on a column with
  * choices (Ungroup on the column grouped), then rename and retire.
  */
 const columnActionsFor = (
-	order: RowOrder,
-	grouping: RowGrouping,
+	{ sort, groupBy }: Pick<ReturnType<typeof arranged>, "sort" | "groupBy">,
 	columns: ReadonlyArray<string>,
 	groupable: ReadonlyArray<string>,
 ) => [
 	SORT_ASCENDING,
 	SORT_DESCENDING,
-	...(order._tag === "Sorted" && columns.includes(order.column)
-		? [{ ...CLEAR_SORT, columns: [order.column] }]
+	...(sort.some(({ key }) => columns.includes(key))
+		? [{ ...CLEAR_SORT, columns: sort.map(({ key }) => key) }]
 		: []),
 	...(groupable.length === 0
 		? []
-		: grouping._tag === "Grouped" && groupable.includes(grouping.column)
+		: groupBy !== null && groupable.includes(groupBy)
 			? [
-					{ ...UNGROUP, columns: [grouping.column] },
+					{ ...UNGROUP, columns: [groupBy] },
 					...(groupable.length > 1
-						? [{ ...GROUP_BY, columns: groupable.filter((each) => each !== grouping.column) }]
+						? [{ ...GROUP_BY, columns: groupable.filter((each) => each !== groupBy) }]
 						: []),
 				]
 			: [{ ...GROUP_BY, columns: [...groupable] }]),
@@ -712,7 +671,14 @@ const styles = stylex.create({
 		paddingInline: { default: 56, [NARROW_PAGE]: 16 },
 	},
 	grid: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: space.sm },
-	bar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+	// the views at the start and what narrows or arranges them at the end, wrapping where it is narrow
+	bar: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: space.sm,
+	},
 	filters: { display: "flex", alignItems: "center", gap: space.sm },
 	filterField: { maxWidth: 280 },
 	filterCount: { color: color.muted, fontSize: font.sm },
@@ -941,7 +907,9 @@ export const TablePage = Html.component({
 	reads: { locale: localeSource },
 	props: Schema.Struct({
 		id: Schema.String,
-		/** the layout in the address (`?layout=`); a grid when absent */
+		/** the view in the address (`?view=`); the table's first when absent */
+		view: Schema.optional(Schema.String),
+		/** the layout in the address (`?layout=`), over the view's own */
 		layout: Schema.NullOr(Layout),
 	}),
 	model: Schema.Struct({
@@ -964,21 +932,10 @@ export const TablePage = Html.component({
 		rowsArchiving: ArchivingManyField,
 		/** the live rows alone, or the archived ones too */
 		rowsShown: RowsShown,
-		/** the order the rows show in, on this page */
-		order: RowOrder,
-		/** how the rows are gathered, on this page */
-		grouping: RowGrouping,
 		/** the words looked for in the rows, on this page */
 		filter: RowFilter,
 		/** the Filter menu, and a filter not finished; those kept are the table's */
-		filtering: Filtering.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOT_FILTERING))),
-		/**
-		 * rows made or edited here while something narrowed them: they stay shown, whatever they hold,
-		 * until what narrows them changes, so a new row or an edit never vanishes under the caret
-		 */
-		kept: Schema.Array(Schema.String).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([])),
-		),
+		filtering: Filtering.pipe(Schema.withDecodingDefaultKey(Effect.succeed(notFiltering("")))),
 		/** what is typed in a link cell's menu; null until one is opened */
 		linking: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
@@ -1036,11 +993,8 @@ export const TablePage = Html.component({
 		archiving: AS_READ,
 		rowsArchiving: AS_READ,
 		rowsShown: "live",
-		order: UNSORTED,
-		grouping: UNGROUPED,
 		filter: UNFILTERED,
-		filtering: NOT_FILTERING,
-		kept: [],
+		filtering: notFiltering(""),
 		linking: null,
 	}),
 	subscriptions: ($) => {
@@ -1125,22 +1079,32 @@ export const TablePage = Html.component({
 					),
 				),
 			)
-		/** rows kept shown with this one among them, while something narrows the rows */
-		const keeping = (id: string) =>
-			wordsOf($.model.filter) === null &&
-			(table === undefined || shownView(table).filters.length === 0)
-				? []
-				: [...$.model.kept.filter((each) => each !== id), id]
-		/** A step of the filters, as `step` works it out from the table as it is. */
+		const view = table === undefined ? undefined : shownView(table, $.props.view)
+		const filtering = filteringOf($.model.filtering, view?.id ?? "")
+		/** what is held of the filters, with this row among those kept shown while something narrows them */
+		const keeping = (id: string): Filtering => ({
+			...filtering,
+			kept:
+				wordsOf($.model.filter) === null && (view?.filters.length ?? 0) === 0
+					? []
+					: [...filtering.kept.filter((each) => each !== id), id],
+		})
+		/** A step of the filters, as `step` works it out from the view as it is. */
 		const filterTo = (step: (of: Filtered, filtering: Filtering) => FilterStep) => {
 			if (table === undefined) {
-				return $.evolve({ filtering: NOT_FILTERING })
+				return $.model
 			}
-			const { filtering, changes } = step(filteredOf(table), $.model.filtering)
-			return arrange(changes).evolve({
-				filtering,
-				...(changes.length === 0 ? {} : { kept: [] }),
+			const next = step(filteredOf(table, $.props.view), filtering)
+			return arrange(next.changes).evolve({
+				filtering: next.changes.length === 0 ? next.filtering : { ...next.filtering, kept: [] },
 			})
+		}
+		/** How the rows are sorted or grouped, as the grid would say it, kept on the view. */
+		const rearrange = (next: Partial<Pick<View, "sort" | "groupBy">>) => {
+			const title = titleFieldOf(table?.fields ?? [])
+			return arrange(
+				view === undefined ? [] : columnChanges(view, title, { ...arranged(view, title), ...next }),
+			)
 		}
 		return TablePageMessage.match(message, {
 			AskedLinks: ({ query }) => $.evolve({ linking: query }),
@@ -1172,7 +1136,7 @@ export const TablePage = Html.component({
 				// an edited row stays shown while what narrows the rows is as it was
 				return $.evolve({
 					outcomes: settle(request, { _tag: "Pending", request }),
-					kept: keeping(item),
+					filtering: keeping(item),
 				}).run(
 					SetCells.make({
 						table: $.props.id,
@@ -1231,7 +1195,7 @@ export const TablePage = Html.component({
 			},
 			// a row made while filtered stays shown, whatever it holds, until what narrows the rows does
 			MadeRow: ({ id, reason }) =>
-				$.evolve(id === null ? { error: reason } : { focus: id, kept: keeping(id) }),
+				$.evolve(id === null ? { error: reason } : { focus: id, filtering: keeping(id) }),
 			EnteredTitle: ({ first }) =>
 				first === null
 					? $.run(HtmlCommand.blur(TitleField, () => TablePageMessage.LeftTitle()))
@@ -1253,22 +1217,18 @@ export const TablePage = Html.component({
 					: $.model,
 			ColumnAction: ({ key, action }) => {
 				if (action === SORT_ASCENDING.id || action === SORT_DESCENDING.id) {
-					return $.evolve({
-						order: {
-							_tag: "Sorted",
-							column: key,
-							direction: action === SORT_ASCENDING.id ? "asc" : "desc",
-						},
+					return rearrange({
+						sort: [{ key, direction: action === SORT_ASCENDING.id ? "asc" : "desc" }],
 					})
 				}
 				if (action === GROUP_BY.id) {
-					return $.evolve({ grouping: { _tag: "Grouped", column: key } })
+					return rearrange({ groupBy: key })
 				}
 				if (action === UNGROUP.id) {
-					return $.evolve({ grouping: UNGROUPED })
+					return rearrange({ groupBy: null })
 				}
 				if (action === CLEAR_SORT.id) {
-					return $.evolve({ order: UNSORTED })
+					return rearrange({ sort: [] })
 				}
 				const field =
 					key === TITLE
@@ -1373,17 +1333,13 @@ export const TablePage = Html.component({
 							reason === null ? { form: SHUT, error: null } : { form: form.sent, error: reason },
 						)
 			},
-			// a header pressed sorts by its column: the order is the page's own, and the grouping too. The
-			// columns' order, widths and hiding are the table's: what moved is kept on it
-			ChangedView: ({ view }) =>
+			// a header pressed, dragged or widened: what moved is kept on the view, for everyone
+			ChangedView: ({ view: next }) =>
 				arrange(
-					table === undefined
+					table === undefined || view === undefined
 						? []
-						: columnChanges(shownView(table), titleFieldOf(table.fields), view),
-				).evolve({
-					view: { ...view, sort: [], groupBy: null },
-					order: orderOf(view.sort),
-				}),
+						: columnChanges(view, titleFieldOf(table.fields), next),
+				).evolve({ view: { ...next, sort: [], groupBy: null } }),
 			Arranged: ({ changes }) => arrange(changes),
 			ArrangedDone: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
 			OpenedFind: () =>
@@ -1391,47 +1347,47 @@ export const TablePage = Html.component({
 					filter:
 						$.model.filter._tag === "Filtered" ? $.model.filter : { _tag: "Filtered", words: "" },
 				}).run(focusOpened(FindField)),
-			TypedFind: ({ words }) => $.evolve({ filter: { _tag: "Filtered", words }, kept: [] }),
-			ClearedFind: () => $.evolve({ filter: UNFILTERED, kept: [] }),
+			TypedFind: ({ words }) =>
+				$.evolve({ filter: { _tag: "Filtered", words }, filtering: { ...filtering, kept: [] } }),
+			ClearedFind: () => $.evolve({ filter: UNFILTERED, filtering: { ...filtering, kept: [] } }),
 			OpenedFilter: () =>
 				$.evolve({
-					filtering: { ...$.model.filtering, menu: TableFilterMenu.Fields({ query: "" }) },
+					filtering: { ...filtering, menu: TableFilterMenu.Fields({ query: "" }) },
 				}),
-			ClosedFilter: () =>
-				$.evolve({ filtering: { ...$.model.filtering, menu: TableFilterMenu.Closed() } }),
+			ClosedFilter: () => $.evolve({ filtering: { ...filtering, menu: TableFilterMenu.Closed() } }),
 			TypedFilter: ({ query }) => {
-				const { menu } = $.model.filtering
+				const { menu } = filtering
 				return menu._tag === "Closed"
 					? $.model
-					: $.evolve({ filtering: { ...$.model.filtering, menu: { ...menu, query } } })
+					: $.evolve({ filtering: { ...filtering, menu: { ...menu, query } } })
 			},
 			PickedFilter: ({ value }) => {
-				const next = filterTo((of, filtering) => picked(of, filtering, value))
+				const next = filterTo((of, held) => picked(of, held, value))
 				const kind = table?.fields.find((field) => field.id === value)?.kind
+				const takes = kind === undefined ? undefined : FILTER_TAKES[kind]
+				const takesTyping = takes === "words" || takes === "number"
 				// words or a number are typed in the new pill: the caret goes there
-				return $.model.filtering.menu._tag === "Fields" && (kind === "text" || kind === "number")
+				return filtering.menu._tag === "Fields" && takesTyping
 					? next.run(focusOpened(FilterValue))
 					: next
 			},
 			ReopenedFilter: ({ filter }) =>
 				$.evolve({
-					filtering: { ...$.model.filtering, menu: TableFilterMenu.Values({ filter, query: "" }) },
+					filtering: { ...filtering, menu: TableFilterMenu.Values({ filter, query: "" }) },
 				}),
-			AskedFilter: ({ filter, op }) =>
-				filterTo((of, filtering) => askedBy(of, filtering, filter, op)),
-			ValuedFilter: ({ filter }) => filterTo((of, filtering) => edited(of, filtering, filter)),
-			RemovedFilter: ({ filter }) => filterTo((of, filtering) => removed(of, filtering, filter)),
+			AskedFilter: ({ filter, op }) => filterTo((of, held) => askedBy(of, held, filter, op)),
+			ValuedFilter: ({ filter }) => filterTo((of, held) => edited(of, held, filter)),
+			RemovedFilter: ({ filter }) => filterTo((of, held) => removed(of, held, filter)),
 			ClearedFilters: () => filterTo(cleared),
+			// the view's own, for everyone; an address that said another lets go of it
 			ChoseLayout: ({ layout }) =>
-				$.run(
-					Router.replace(
-						AppRoute,
-						AppRoute.Table({
-							params: { id: $.props.id },
-							search: layout === "board" ? { layout } : {},
-						}),
-					).pipe(Command.as(TablePageMessage.Went())),
-				),
+				table === undefined || view === undefined
+					? $.model
+					: arrange(view.layout === layout ? [] : [{ _tag: "LaidOut", view: view.id, layout }]).run(
+							Router.replace(AppRoute, viewRoute(table.id, table.views, view.id)).pipe(
+								Command.as(TablePageMessage.Went()),
+							),
+						),
 			OpenedRow: ({ item }) =>
 				$.run(
 					Router.push(AppRoute, AppRoute.Row({ params: { id: item } })).pipe(
@@ -1679,7 +1635,8 @@ export const TablePage = Html.component({
 		const live = table.fields.filter((field) => !field.retired)
 		const title = titleFieldOf(table.fields)
 		const columns = live.filter((field) => field !== title)
-		const view = shownView(table)
+		const view = shownView(table, h.props.view)
+		const filtering = filteringOf(model.filtering, view.id)
 		const people = peopleOf(h.queries.people).filter(isMember)
 		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
 		const rows = (loaded?.items ?? []).filter((row) => !leaving(model.rowsArchiving, row.id))
@@ -1703,12 +1660,12 @@ export const TablePage = Html.component({
 		const properties = columns.map((field) => propertyOf(field, people, linksFor))
 		// the rows that pass the table's filters and hold the words, and those kept shown meanwhile
 		const words = wordsOf(model.filter)
-		const filtered = filteredOf(table)
+		const filtered = filteredOf(table, view.id)
 		const narrowed = words !== null || filtered.filters.length > 0
 		const passesFilters = passesAll(filtered.filters, properties, title)
 		const passes = (row: DataRow) =>
 			!narrowed ||
-			model.kept.includes(row.id) ||
+			filtering.kept.includes(row.id) ||
 			((words === null || rowText(row, live, people, prefix).includes(words)) &&
 				passesFilters(itemOf(row, columns, title)))
 		const liveLeft = rows.filter(passes)
@@ -1724,7 +1681,7 @@ export const TablePage = Html.component({
 		// a table with a status field may be drawn as a board, a column for each of its choices
 		const status = live.find((field) => field.kind === "status")
 		const person = live.find((field) => field.kind === "person")
-		const layout = h.props.layout ?? "grid"
+		const layout = h.props.layout ?? view.layout
 		const asBoard = status !== undefined && layout === "board"
 		// a quiet button, beside New row under the grid; a board has no New row, so it waits below it
 		const paste = Button(h, { size: "sm", emphasis: "ghost" })
@@ -1848,11 +1805,21 @@ export const TablePage = Html.component({
 				model.title?._tag === "NotSaved" &&
 					InlineNotice(h, { tone: "danger", text: NAME_NOT_SAVED }),
 				h.div.attrs(sx(styles.bar)).children(
+					ViewTabs(h, {
+						key: "views",
+						props: {
+							table: table.id,
+							views: table.views,
+							current: view.id,
+							boards: status !== undefined,
+							archived: table.archived,
+						},
+					}),
 					h.div.attrs(sx(styles.filters)).children(
 						!table.archived &&
 							filterButton(h, {
 								of: filtered,
-								filtering: model.filtering,
+								filtering,
 								people,
 								messages: {
 									opened: TablePageMessage.OpenedFilter(),
@@ -1868,21 +1835,21 @@ export const TablePage = Html.component({
 								.children(
 									`${liveLeft.length + archivedLeft.length} of ${rows.length + archivedRows.length} rows`,
 								),
+						!asBoard &&
+							propertiesMenu(h, {
+								columns: visibleFields(
+									columns.map((field) => ({ ...field, key: field.id })),
+									{ order: view.order },
+								),
+								view,
+								disabled: table.archived,
+								onChange: (changes) => TablePageMessage.Arranged({ changes }),
+							}),
 					),
-					!asBoard &&
-						propertiesMenu(h, {
-							columns: visibleFields(
-								columns.map((field) => ({ ...field, key: field.id })),
-								{ order: view.order },
-							),
-							view,
-							disabled: table.archived,
-							onChange: (changes) => TablePageMessage.Arranged({ changes }),
-						}),
 				),
 				filterPills(h, {
 					of: filtered,
-					filtering: model.filtering,
+					filtering,
 					people,
 					asked: (filter, op) => TablePageMessage.AskedFilter({ filter, op }),
 					valued: (filter) => TablePageMessage.ValuedFilter({ filter }),
@@ -1915,13 +1882,7 @@ export const TablePage = Html.component({
 										})),
 									],
 									fields: properties,
-									// the page's order of rows over the table's columns
-									view: {
-										...model.view,
-										...arranged(view, title),
-										sort: sortOf(model.order),
-										groupBy: groupOf(model.grouping),
-									},
+									view: { ...model.view, ...arranged(view, title) },
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
 									// rows are picked by their numbers, for the bar's Archive (or Delete)
 									selectable: !table.archived,
@@ -1941,8 +1902,7 @@ export const TablePage = Html.component({
 									create: "New row",
 									addColumn: "Add a column",
 									columnActions: columnActionsFor(
-										model.order,
-										model.grouping,
+										arranged(view, title),
 										[TITLE, ...columns.map((field) => field.id)],
 										columns.filter((field) => GROUPABLE.has(field.kind)).map((field) => field.id),
 									),

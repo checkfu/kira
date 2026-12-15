@@ -90,13 +90,24 @@ describe("a table's columns", () => {
 	it("keeps only what moved, and the title's width under its field", () => {
 		const title = { id: "f0", name: "Name", kind: "text" as const, choices: [], retired: false }
 		const held = { ...FIRST_VIEW, hidden: ["f2"], widths: { f0: 300 } }
-		const same = { order: [], hidden: ["f2"], widths: { title: 300 } }
+		const same = { order: [], hidden: ["f2"], widths: { title: 300 }, sort: [], groupBy: null }
 		assert.deepStrictEqual(columnChanges(held, title, same), [])
 		assert.deepStrictEqual(
 			columnChanges(held, title, { ...same, hidden: [], widths: { title: 340 } }),
 			[
 				{ _tag: "Widened", view: "first", field: "f0", width: 340 },
 				{ _tag: "Shown", view: "first", field: "f2", shown: true },
+			],
+		)
+		assert.deepStrictEqual(
+			columnChanges(held, title, {
+				...same,
+				sort: [{ key: "title", direction: "asc" }],
+				groupBy: "f1",
+			}),
+			[
+				{ _tag: "Sorted", view: "first", sort: [{ field: "f0", direction: "asc" }] },
+				{ _tag: "Grouped", view: "first", group: "f1" },
 			],
 		)
 	})
