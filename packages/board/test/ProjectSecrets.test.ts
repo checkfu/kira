@@ -1,6 +1,11 @@
 import { Option, Redacted, Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { GivenSecret, ProjectSecretName, SecretHosts } from "../src/ProjectSecrets.ts"
+import {
+	GivenSecret,
+	ProjectSecretName,
+	REPO_ACCESS_HELP,
+	SecretHosts,
+} from "../src/ProjectSecrets.ts"
 import { SentSecret } from "../src/SecretRefs.ts"
 
 // What a person may give for a project's secret: a variable's name, a value, and the exact hosts it
@@ -17,6 +22,12 @@ describe("a project's secret", () => {
 		assert.isFalse(named("GIT_ASKPASS"))
 		assert.isFalse(named("LD_PRELOAD"))
 		assert.isFalse(named("A".repeat(65)))
+	})
+
+	it("says what a token does: it opens no pull request, which is a secret for api.github.com", () => {
+		assert.include(REPO_ACCESS_HELP.push, "GH_TOKEN")
+		assert.include(REPO_ACCESS_HELP.push, "api.github.com")
+		assert.notInclude(REPO_ACCESS_HELP.push, "and open pull requests")
 	})
 
 	it("may be sent to exact hosts, at least one and none twice", () => {

@@ -126,4 +126,4 @@ export const accessWords = (shown: RepoAccessShown | undefined, repo: string): s
 
 /** The agent service's own note on where a secret goes. */
 export const SECRETS_NOTE =
-	"A session's machine holds only a placeholder for each secret. The agent service adds the real value, outside the machine, to https requests to the hosts named here, and to no others. Saving a name that is already there replaces it."
+	"A session's machine holds only a placeholder for each secret. The agent service adds the real value, outside the machine, to https requests to the hosts named here, and to no others. Where the cloud environment's network lists hosts, a secret reaches the machine only if one of its hosts is listed there. Saving a name that is already there replaces it."
