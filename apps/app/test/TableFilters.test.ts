@@ -1,0 +1,304 @@
+import { CHECKED } from "@kira/board/DataTables"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { TablePage } from "../src/TablePage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A table's filters: a pill for each, kept on the table for everyone.
+
+const TheTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: [
+								TablePage(h, {
+									key: "page",
+									props: { id: "t1", layout: null },
+								}),
+							],
+						}),
+				}),
+		}),
+})
+
+const SAM = "sam@example.com"
+
+/** Bea, at `at`. */
+const bea = (at: number) => person(BEA, at)
+
+/**
+ * Three rows over a column of each kind. As made: Write, Record, Book. Each column's order is
+ * another, and Book has nothing in its number, date and person cells.
+ */
+const launch = () =>
+	world((board) => {
+		board.people.invite(SAM, bea(2))
+		board.people.join(SAM, "Sam", person(SAM, 2))
+		board.tables.create({ id: "t1", title: "Launch tasks" }, bea(3), "k-t1")
+		board.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, bea(4), "k-f1")
+		board.tables.addField("t1", { id: "f_size", name: "Size", kind: "number" }, bea(5), "k-f2")
+		board.tables.addField("t1", { id: "f_due", name: "Due", kind: "date" }, bea(6), "k-f3")
+		board.tables.addField(
+			"t1",
+			{
+				id: "f_stage",
+				name: "Stage",
+				kind: "choice",
+				choices: [{ name: "Idea" }, { name: "Doing" }, { name: "Done" }],
+			},
+			bea(7),
+			"k-f4",
+		)
+		board.tables.addField("t1", { id: "f_owner", name: "Owner", kind: "person" }, bea(8), "k-f5")
+		board.tables.addRow(
+			{
+				id: "r1",
+				table: "t1",
+				cells: {
+					f_name: "Write the post",
+					f_size: 3,
+					f_due: "2026-12-20",
+					f_stage: "Doing",
+					f_owner: SAM,
+				},
+			},
+			bea(9),
+			"k-r1",
+		)
+		board.tables.addRow(
+			{
+				id: "r2",
+				table: "t1",
+				cells: {
+					f_name: "Record the demo",
+					f_size: 10,
+					f_due: "2026-12-02",
+					f_stage: "Done",
+					f_owner: BEA,
+				},
+			},
+			bea(10),
+			"k-r2",
+		)
+		board.tables.addRow(
+			{ id: "r3", table: "t1", cells: { f_name: "Book the room", f_stage: "Idea" } },
+			bea(11),
+			"k-r3",
+		)
+	})
+
+const WRITE = "Write the post"
+const RECORD = "Record the demo"
+const BOOK = "Book the room"
+
+/** Each row's box that picks it: one a row, in the order the grid shows them ("Select" alone for a row with no title). */
+const ROW_PICKS = HtmlLocator.role("checkbox", { name: /^Select(?! all rows$)/u })
+
+/** The rows' titles, top to bottom, as the grid shows them. */
+const shownRows = (root: TestHost.TestElement) =>
+	Locator.all(root, ROW_PICKS).map((pick) =>
+		(HtmlLocator.nameOf(root, pick) ?? "").replace(/^Select ?/u, ""),
+	)
+
+const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
+const pill = (column: string) => HtmlLocator.role("group", { name: `${column} filter` })
+
+/** Filter, then a column of its menu. */
+const filterBy = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	column: string,
+) =>
+	Effect.gen(function* () {
+		yield* page.click(button("Filter"))
+		yield* TestHost.settle
+		yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: column }))
+		yield* TestHost.settle
+	})
+/** Another way of asking, from a pill's own menu. */
+const ask = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	column: string,
+	from: string,
+	to: string,
+) =>
+	Effect.gen(function* () {
+		yield* page.click(Locator.inside(pill(column), button(from)))
+		yield* TestHost.settle
+		yield* page.click(HtmlLocator.role("menuitemradio", { name: to }))
+		yield* TestHost.settle
+	})
+
+describe("a table's filters", () => {
+	it("words in a column: nothing is held back until there are some, then the table keeps them", async () => {
+		const { board, layer } = launch()
+		const kept = () => board.tables.get("t1")?.views[0].filters
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const root = page.root.container
+			yield* TestHost.settle
+			yield* filterBy(page, "Name")
+			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD, BOOK])
+			assert.deepStrictEqual(kept(), [], "a filter with nothing to look for is not the table's")
+			yield* page.change(HtmlLocator.role("textbox", { name: "Name contains" }), "the R")
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [BOOK])
+			assert.deepStrictEqual(kept(), [
+				{ id: "f_name.1", field: "f_name", op: "contains", value: "the R" },
+			])
+			yield* ask(page, "Name", "contains", "doesn't contain")
+			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD])
+			yield* page.expect(Locator.text("2 of 3 rows")).toExist()
+			yield* page.click(button("Remove the name filter"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD, BOOK])
+			assert.deepStrictEqual(kept(), [])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("choices are ticked in the menu, and is empty asks with none", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const root = page.root.container
+			yield* TestHost.settle
+			yield* filterBy(page, "Stage")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Doing" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE])
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Idea" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE, BOOK])
+			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.inside(pill("Stage"), button("Change the stage filter: Doing, Idea")))
+				.toExist()
+			yield* filterBy(page, "Owner")
+			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE, BOOK], "nobody chosen yet")
+			yield* ask(page, "Owner", "is", "is empty")
+			assert.deepStrictEqual(shownRows(root), [BOOK], "both filters hold")
+			yield* page.click(button("Clear"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD, BOOK])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("the table's own filters hold as the page opens: a number, and a day", async () => {
+		const { board, layer } = launch()
+		const keep = (id: string, field: string, op: "gt" | "before", value: string | number) =>
+			board.tables.changeView(
+				"t1",
+				{ _tag: "Filtered", view: "first", filter: { id, field, op, value } },
+				bea(20),
+				`v-${id}`,
+			)
+		keep("a", "f_size", "gt", 2)
+		keep("b", "f_due", "before", "2026-12-10")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const root = page.root.container
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [RECORD])
+			yield* page
+				.expect(Locator.inside(pill("Due"), button(/Due is before: .*Dec 2|10/u)))
+				.toExist()
+			yield* page.change(HtmlLocator.role("textbox", { name: "Size is more than" }), "twenty")
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				board.tables.get("t1")?.views[0].filters.map(({ id }) => id),
+				["b"],
+			)
+			yield* page.change(HtmlLocator.role("textbox", { name: "Size is more than" }), "10")
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [])
+			yield* page.expect(Locator.text("No rows match")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("a checkbox is checked or not, and several choices are had any, all or none of", async () => {
+		const { board, layer } = launch()
+		board.tables.addField("t1", { id: "f_ok", name: "Ready", kind: "checkbox" }, bea(20), "k-ok")
+		board.tables.addField(
+			"t1",
+			{ id: "f_on", name: "Channels", kind: "multi", choices: [{ name: "Mail" }, { name: "Web" }] },
+			bea(21),
+			"k-on",
+		)
+		const set = (row: string, field: string, value: string, at: number) =>
+			board.tables.setCells(row, { [field]: null }, { [field]: value }, bea(at), `c${at}`)
+		set("r1", "f_ok", CHECKED, 22)
+		set("r1", "f_on", "Mail\nWeb", 23)
+		set("r2", "f_on", "Mail", 24)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const root = page.root.container
+			yield* TestHost.settle
+			yield* filterBy(page, "Ready")
+			assert.deepStrictEqual(shownRows(root), [WRITE])
+			yield* ask(page, "Ready", "is checked", "is not checked")
+			assert.deepStrictEqual(shownRows(root), [RECORD, BOOK])
+			yield* page.click(button("Clear"))
+			yield* TestHost.settle
+			yield* filterBy(page, "Channels")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Mail" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD])
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Web" }))
+			yield* TestHost.settle
+			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
+			yield* TestHost.settle
+			yield* ask(page, "Channels", "has any of", "has all of")
+			assert.deepStrictEqual(shownRows(root), [WRITE])
+			yield* ask(page, "Channels", "has all of", "has none of")
+			assert.deepStrictEqual(shownRows(root), [BOOK])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("F opens the menu, and a row edited out of a filter stays until the filters change", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const root = page.root.container
+			yield* TestHost.settle
+			yield* page.press("f")
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Size" }))
+			yield* TestHost.settle
+			yield* page.change(HtmlLocator.role("textbox", { name: "Size is" }), "10")
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [RECORD])
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^10$/u }))
+			yield* page.press("Enter")
+			const editor = Locator.inside(HtmlLocator.role("grid"), HtmlLocator.role("textbox"))
+			yield* page.type(editor, "7")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r2")?.cells["f_size"], 7)
+			assert.deepStrictEqual(shownRows(root), [RECORD])
+			yield* page.change(HtmlLocator.role("textbox", { name: "Size is" }), "3")
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

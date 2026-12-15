@@ -889,11 +889,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 							"How this table is shown can't be read, so it was left as it is.",
 						)
 					}
-					checkChange(
-						views,
-						fields.map((field) => field.id),
-						change,
-					)
+					checkChange(views, fields, change)
 					const before = partNow(views, change)
 					if (before !== undefined && !samePart(before, change)) {
 						records.editParts(
