@@ -16,7 +16,10 @@ export interface MenuItem {
 	readonly sends: Message
 }
 
-/** One of these holds: the one `checked`. */
+/**
+ * One of these holds: the one `checked`. Its label is the heading over them, which the menu they
+ * are in leaves out when it goes by the same words.
+ */
 export interface OneOf {
 	readonly label: string
 	readonly oneOf: ReadonlyArray<MenuItem>
@@ -28,19 +31,21 @@ export type Part = Flat | { readonly label: string; readonly parts: ReadonlyArra
 
 const LINE = { _tag: "Separator" } as const
 
-const chosen = ({ label, oneOf }: OneOf): FlatEntry => ({
+const chosen = ({ label, oneOf }: OneOf, inside: string | null): FlatEntry => ({
 	_tag: "Radio",
 	group: label,
+	...(label !== inside && { label }),
 	value: oneOf.find((each) => each.checked === true)?.label ?? null,
 	options: oneOf.map((each) => ({ value: each.label, label: each.label })),
 })
 
-const entry = (part: Flat): FlatEntry => {
+/** A part as it is drawn: in the menu opened by the item `inside`, or in the first one. */
+const entry = (part: Flat, inside: string | null): FlatEntry => {
 	if (part === "line") {
 		return LINE
 	}
 	if ("oneOf" in part) {
-		return chosen(part)
+		return chosen(part, inside)
 	}
 	const item = {
 		value: part.label,
@@ -61,9 +66,9 @@ export const entriesOf = (parts: ReadonlyArray<Part>): ReadonlyArray<MenuEntry> 
 					_tag: "Submenu",
 					value: part.label,
 					label: part.label,
-					entries: part.parts.map(entry),
+					entries: part.parts.map((each) => entry(each, part.label)),
 				}
-			: entry(part),
+			: entry(part, null),
 	)
 
 const itemsOf = (part: Part): ReadonlyArray<MenuItem> =>
