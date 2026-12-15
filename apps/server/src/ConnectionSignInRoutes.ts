@@ -22,7 +22,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
-import { orNotOurs, partsOf } from "./RouteCalls.ts"
+import { notOurs, orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
  * Where a person signs in to an app with an account, at the app's own page, for a connection of theirs:
@@ -432,6 +432,8 @@ export const makeConnectionSignInRoutes = (
 
 	const routes = Layer.mergeAll(
 		HttpRouter.add("GET", CALLBACK_PATH, answering(callback)),
+		// reading it uses it up: a HEAD (a link checker's look) is none of ours, as it was before the router
+		HttpRouter.add("HEAD", CALLBACK_PATH, notOurs),
 		HttpRouter.add("POST", `${SIGN_IN_PATH}/:id/sign-in`, ofConnection(begin)),
 		HttpApiBuilder.layer(ConnectionSignInApi).pipe(
 			Layer.provide(signInGroup),

@@ -18,6 +18,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import { Answered, askBoard } from "./Answered.ts"
 import { bytesAt } from "./FromWeb.ts"
 import { answeringFault } from "./Recover.ts"
@@ -118,7 +119,30 @@ export const makeFontRoutes = (board: Pick<Board, "bots">) => {
 	)
 
 	/** Answers a font's route, or None when the path is not one. */
-	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
+	return Effect.map(HttpRouter.toHttpEffect(routes), (router) => {
+		const calls = orNotOurs(router)
+		return Effect.flatMap(HttpServerRequest, (request) =>
+			// a name written wrong (a bad escape) is no font's, said so to a member as to anyone: the
+			// router itself will not read such a path
+			request.method === "GET" && unreadableFont(request.url)
+				? Effect.map(answering(Effect.andThen(member, Effect.fail(NONE))), Option.some)
+				: calls,
+		)
+	})
+}
+
+/** Whether an address is under a font route and has a bad escape in it. */
+const unreadableFont = (url: string): boolean => {
+	const path = new URL(url, "http://kira").pathname
+	if (!path.startsWith(`${GOOGLE_FONTS_PATH}/`) && !path.startsWith(`${GOOGLE_FILE_PATH}/`)) {
+		return false
+	}
+	try {
+		decodeURIComponent(path)
+		return false
+	} catch {
+		return true
+	}
 }
 
 /** What follows a path in the request's own address, as written. */
