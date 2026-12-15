@@ -2573,30 +2573,44 @@ export const subtreeEnd = (blocks: ReadonlyArray<Block>, index: number) => {
 	return end
 }
 
-/**
- * The span the chosen blocks cover, nested blocks included: from the first chosen block to the end
- * of the last one's children. Null when none of them is in the document.
- */
-export const spanOf = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>) => {
-	// many ids (a whole page chosen) look up one index, not the page once each
-	const at = ids.length > 8 ? new Map(blocks.map((b, i) => [b.id, i])) : null
-	const indexes = ids.map((id) => (at === null ? indexOf(blocks, id) : (at.get(id) ?? -1))).filter((i) => i >= 0)
-	if (indexes.length === 0) return null
-	const start = Math.min(...indexes)
-	const end = Math.max(...indexes.map((i) => subtreeEnd(blocks, i)))
-	return { start, end }
+/** The chosen blocks with everything nested under them, as the runs they make in the document: `[start, end)`. */
+const chosenRuns = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>): ReadonlyArray<{ readonly start: number; readonly end: number }> => {
+	const wanted = new Set(ids)
+	const runs: Array<{ readonly start: number; end: number }> = []
+	blocks.forEach((b, i) => {
+		const last = runs.at(-1)
+		if (!wanted.has(b.id)) return
+		const end = subtreeEnd(blocks, i)
+		if (last === undefined || i > last.end) runs.push({ start: i, end })
+		else last.end = Math.max(last.end, end)
+	})
+	return runs
 }
+
+/** The chosen blocks with everything nested under them, in document order: what copying them takes. One between two of them that isn't chosen is not among them. */
+export const chosenBlocks = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>): ReadonlyArray<Block> => chosenRuns(blocks, ids).flatMap((run) => blocks.slice(run.start, run.end))
 
 /** The ids of the chosen blocks with everything nested under them, in document order. */
-export const withChildren = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>): ReadonlyArray<string> => {
-	const span = spanOf(blocks, ids)
-	return span === null ? [] : blocks.slice(span.start, span.end).map((b) => b.id)
-}
+export const withChildren = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>): ReadonlyArray<string> => chosenBlocks(blocks, ids).map((b) => b.id)
 
-/** The chosen blocks with everything nested under them, in document order: what copying them takes. */
-export const chosenBlocks = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>): ReadonlyArray<Block> => {
-	const span = spanOf(blocks, ids)
-	return span === null ? [] : blocks.slice(span.start, span.end)
+/**
+ * The chosen blocks lifted out of the document, to be put down together, and what is left. Chosen
+ * apart from each other, each run comes down to the first one's depth: they land side by side, not
+ * under each other. Null when none of them is in the document.
+ */
+const lifted = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>) => {
+	const runs = chosenRuns(blocks, ids)
+	const first = runs[0]
+	const last = runs.at(-1)
+	if (first === undefined || last === undefined) return null
+	const base = indentOf(blocks[first.start]!)
+	const group = runs.flatMap((run) => {
+		const shift = base - indentOf(blocks[run.start]!)
+		const own = blocks.slice(run.start, run.end)
+		return shift === 0 ? own : own.map((b) => setIndent(b, indentOf(b) + shift))
+	})
+	const moving = new Set(group.map((b) => b.id))
+	return { start: first.start, end: last.end, starts: new Set(runs.map((run) => run.start)), group, moving, rest: blocks.filter((b) => !moving.has(b.id)) }
 }
 
 /** Of `ids`, those not nested under another of them, in document order. */
@@ -2635,22 +2649,20 @@ const placeGroup = (rest: ReadonlyArray<Block>, group: ReadonlyArray<Block>, at:
  * at the same level. At the top or the bottom it leaves the document as it was.
  */
 export const moveBlocks = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>, delta: -1 | 1): ReadonlyArray<Block> => {
-	const span = spanOf(blocks, ids)
-	if (span === null) return blocks
-	const group = blocks.slice(span.start, span.end)
+	const lift = lifted(blocks, ids)
+	if (lift === null) return blocks
+	const { start, end, group, rest } = lift
 	const level = indentOf(group[0]!)
 	if (delta < 0) {
-		if (span.start === 0) return blocks
+		if (start === 0) return blocks
 		// the start of the unit above: its block at this level or shallower
-		let at = span.start - 1
+		let at = start - 1
 		while (at > 0 && indentOf(blocks[at]!) > level) at -= 1
-		const rest = [...blocks.slice(0, span.start), ...blocks.slice(span.end)]
 		return placeGroup(rest, group, at)
 	}
-	if (span.end >= blocks.length) return blocks
-	const rest = [...blocks.slice(0, span.start), ...blocks.slice(span.end)]
+	if (end >= blocks.length) return blocks
 	// past the next block and everything nested under it
-	const at = subtreeEnd(rest, span.start)
+	const at = subtreeEnd(rest, end - group.length)
 	return placeGroup(rest, group, at)
 }
 
@@ -2673,16 +2685,20 @@ export const holdsChildren = (block: Block) =>
 	((block.type === "paragraph" || block.type === "bulleted" || block.type === "numbered" || block.type === "todo" || block.type === "toggle" || block.type === "quote" || block.type === "callout") &&
 		!isPageLink(block)) || folds(block)
 
+/** Where `before` (null: the end) is once the blocks that move are out; before one of them, where they leave. -1 when it isn't there. */
+const placeLeft = (blocks: ReadonlyArray<Block>, moving: ReadonlySet<string>, before: string | null): number => {
+	const target = before === null ? blocks.length : indexOf(blocks, before)
+	return target < 0 ? -1 : blocks.slice(0, target).filter((b) => !moving.has(b.id)).length
+}
+
 export const dropDepths = (
 	blocks: ReadonlyArray<Block>,
 	ids: ReadonlyArray<string>,
 	before: string | null,
 ): { readonly min: number; readonly max: number } => {
-	const span = spanOf(blocks, ids)
-	const rest = span === null ? blocks : [...blocks.slice(0, span.start), ...blocks.slice(span.end)]
-	const target = before === null ? -1 : indexOf(blocks, before)
-	// before one of the blocks that move: where they are now
-	const at = span !== null && target >= span.start && target < span.end ? span.start : before === null ? rest.length : indexOf(rest, before)
+	const lift = lifted(blocks, ids)
+	const rest = lift?.rest ?? blocks
+	const at = placeLeft(blocks, lift?.moving ?? new Set(), before)
 	if (at < 0) return { min: 0, max: 0 }
 	const above = rest[at - 1]
 	const below = rest[at]
@@ -2706,26 +2722,26 @@ export const moveBlocksTo = (
 	column?: number | null,
 	depth?: number,
 ): ReadonlyArray<Block> => {
-	const span = spanOf(blocks, ids)
-	if (span === null) return blocks
+	const lift = lifted(blocks, ids)
+	if (lift === null) return blocks
 	const target = before === null ? blocks.length : indexOf(blocks, before)
-	if (target < 0 || (target > span.start && target < span.end)) return blocks
+	// among the blocks that move: nowhere else to go
+	if (target < 0 || (before !== null && lift.moving.has(before) && !lift.starts.has(target))) return blocks
 	const recolumn = (b: Block): Block => {
 		if (column === undefined || b.column === (column ?? undefined)) return b
 		if (column !== null) return { ...b, column }
 		const { column: _, ...rest } = b
 		return rest
 	}
-	const moved = blocks.slice(span.start, span.end)
-	const rest = [...blocks.slice(0, span.start), ...blocks.slice(span.end)]
-	const at = target === span.start || target === span.end ? span.start : before === null ? rest.length : indexOf(rest, before)
-	let group = moved.map(recolumn)
+	const { rest } = lift
+	const at = placeLeft(blocks, lift.moving, before)
+	let group = lift.group.map(recolumn)
 	if (depth !== undefined) {
 		const range = dropDepths(blocks, ids, before)
 		const shift = Math.max(range.min, Math.min(range.max, depth)) - indentOf(group[0]!)
 		if (shift !== 0) group = group.map((b) => setIndent(b, indentOf(b) + shift))
 	}
-	const next = tidyColumns(placeGroup(unrunEmptied(blocks, rest, new Set(moved.map((b) => b.id))), group, at))
+	const next = tidyColumns(placeGroup(unrunEmptied(blocks, rest, lift.moving), group, at))
 	return next.length === blocks.length && next.every((b, i) => b === blocks[i]) ? blocks : next
 }
 
@@ -2847,12 +2863,11 @@ const unrunEmptied = (before: ReadonlyArray<Block>, rest: ReadonlyArray<Block>, 
  * the two make a run of two columns. The blocks land at the top level of their column.
  */
 export const dropBeside = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>, target: string, side: "left" | "right"): ReadonlyArray<Block> => {
-	const moving = new Set(withChildren(blocks, ids))
-	if (moving.size === 0 || moving.has(target)) return blocks
-	const rest = unrunEmptied(blocks, blocks.filter((b) => !moving.has(b.id)), moving, target)
-	const base = blocks.find((b) => moving.has(b.id))
-	const lift = base === undefined ? 0 : indentOf(base)
-	const group = blocks.filter((b) => moving.has(b.id)).map((b) => setIndent(b, indentOf(b) - lift))
+	const lift = lifted(blocks, ids)
+	if (lift === null || lift.moving.has(target)) return blocks
+	const rest = unrunEmptied(blocks, lift.rest, lift.moving, target)
+	const base = indentOf(lift.group[0]!)
+	const group = lift.group.map((b) => setIndent(b, indentOf(b) - base))
 	const at = indexOf(rest, target)
 	const aim = rest[at]
 	if (aim === undefined || indentOf(aim) > 0) return blocks
@@ -2917,13 +2932,17 @@ export const duplicateBlocks = (
 	ids: ReadonlyArray<string>,
 	makeId: MakeId = newBlockId,
 ): { readonly blocks: ReadonlyArray<Block>; readonly ids: ReadonlyArray<string> } => {
-	const span = spanOf(blocks, ids)
-	if (span === null) return { blocks, ids: [] }
-	const copies = blocks.slice(span.start, span.end).map((b) => ({ ...b, id: makeId() }))
-	return {
-		blocks: [...blocks.slice(0, span.end), ...copies, ...blocks.slice(span.end)],
-		ids: copies.map((b) => b.id),
+	// each run's copies go right after it, where they nest as it does
+	const copied: Array<string> = []
+	const out: Array<Block> = []
+	let at = 0
+	for (const run of chosenRuns(blocks, ids)) {
+		const copies = blocks.slice(run.start, run.end).map((b) => ({ ...b, id: makeId() }))
+		copied.push(...copies.map((b) => b.id))
+		out.push(...blocks.slice(at, run.end), ...copies)
+		at = run.end
 	}
+	return copied.length === 0 ? { blocks, ids: [] } : { blocks: [...out, ...blocks.slice(at)], ids: copied }
 }
 
 /** Deletes the chosen blocks and what's nested under them; the document keeps one line. */
