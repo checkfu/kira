@@ -2173,4 +2173,43 @@ ALTER TABLE projects ADD COLUMN cloud TEXT;
 	`
 ALTER TABLE secret_asks ADD COLUMN connection TEXT;
 `,
+	// what people and bots write on a pull request at the code host (PullComments.ts): words from
+	// outside, kept until they are sent to its session's agent and after. `writer` is author, member,
+	// bot or other; `batch` names the message one goes in, from when it is picked
+	`
+CREATE TABLE code_change_comments (
+	id TEXT PRIMARY KEY,
+	change TEXT NOT NULL,
+	author TEXT NOT NULL,
+	writer TEXT NOT NULL,
+	verdict TEXT,
+	body TEXT NOT NULL,
+	path TEXT,
+	line INTEGER,
+	url TEXT,
+	at INTEGER NOT NULL,
+	batch TEXT,
+	sent_at INTEGER
+) STRICT;
+CREATE INDEX code_change_comments_change ON code_change_comments (change, at);
+-- each message Kira sent a session by itself about its pull request, which the limits count: sha is
+-- the commit whose failed checks it told of, sent_at null until the host is known to have it
+CREATE TABLE code_change_tells (
+	batch TEXT PRIMARY KEY,
+	change TEXT NOT NULL,
+	session TEXT NOT NULL,
+	sha TEXT,
+	at INTEGER NOT NULL,
+	sent_at INTEGER
+) STRICT;
+CREATE INDEX code_change_tells_session ON code_change_tells (session, at);
+CREATE INDEX code_change_tells_change ON code_change_tells (change, at);
+-- when Kira's next message about it is due; null with none
+ALTER TABLE code_changes ADD COLUMN tell_at INTEGER;
+CREATE INDEX code_changes_tell ON code_changes (tell_at) WHERE tell_at IS NOT NULL;
+-- what a project does when a review asks for changes or checks fail: 'agent' tells the session's
+-- agent, null asks its owner; and the bots whose comments count, by name
+ALTER TABLE projects ADD COLUMN review_tells TEXT;
+ALTER TABLE projects ADD COLUMN review_bots TEXT;
+`,
 ]

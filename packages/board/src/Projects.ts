@@ -92,6 +92,26 @@ const CloudFieldText = Schema.String.check(
 	Schema.makeFilter((text: string) => isCloudText(text) || "That cloud environment can't be read."),
 )
 
+/** What a project does when a review asks for changes or checks fail; null is to ask its session's owner. */
+export const ReviewTells = Schema.Literals(["agent"])
+
+const BOT_NAME = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?`
+/** The bots a project listens to: their names at the code host, a space between each, none twice. */
+export const ReviewBots = Schema.String.check(
+	Schema.isPattern(new RegExp(`^${BOT_NAME}( ${BOT_NAME}){0,9}$`, "u")),
+	Schema.makeFilter((bots: string) => {
+		const names = bots.toLowerCase().split(" ")
+		return new Set(names).size === names.length
+	}),
+)
+
+/** The bots a project listens to, as a list. */
+export const reviewBotsOf = (bots: string | null | undefined): ReadonlyArray<string> =>
+	bots === null || bots === undefined ? [] : bots.split(" ")
+
+/** The fields that say when Kira writes to a project's sessions by itself: people alone set them. */
+const REVIEW_FIELDS: ReadonlySet<string> = new Set(["review_tells", "review_bots"])
+
 /** How many hours a coding session of a project may work before it is ended: one unless set. */
 export const SESSION_HOURS_DEFAULT = 1
 /** The most a project may allow: three days. */
@@ -119,6 +139,8 @@ export const ProjectFields = {
 	 * set to a value by anyone: a field is set only to text that reads.
 	 */
 	cloud: Schema.NullOr(CloudFieldText),
+	review_tells: Schema.NullOr(ReviewTells),
+	review_bots: Schema.NullOr(ReviewBots),
 }
 
 export const ProjectField = Schema.Literals([
@@ -135,6 +157,8 @@ export const ProjectField = Schema.Literals([
 	"session_hours",
 	"prompts",
 	"cloud",
+	"review_tells",
+	"review_bots",
 	"archived",
 ])
 
@@ -154,6 +178,9 @@ export const Project = Schema.Struct({
 	 * from a server from before it was a setting
 	 */
 	cloud: Schema.optional(Schema.NullOr(Schema.String)),
+	/** absent from a server from before they were settings: it asks, and listens to no bot */
+	review_tells: Schema.optional(Schema.NullOr(ReviewTells)),
+	review_bots: Schema.optional(Schema.NullOr(ReviewBots)),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -224,6 +251,10 @@ export const projectType = (sql: Sql): RecordType => ({
 	},
 	// which secrets its sessions get is its lead's to say, or, with no lead, whoever made it
 	mayChange: (record, actor, field) => {
+		// what wakes a session by itself spends its owner's money: a person turns that on
+		if (REVIEW_FIELDS.has(field) && actor.kind !== "person") {
+			throw refusal("PeopleOnly")
+		}
 		// once it gives its sessions anything, who leads it decides that too: nobody makes
 		// themselves its lead to get at its secrets
 		const gives =
@@ -260,7 +291,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -451,7 +482,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults, session_hours,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults, session_hours, review_tells, review_bots,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done

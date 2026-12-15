@@ -1,5 +1,4 @@
 import { promptsHeld } from "@kira/board/SavedPrompts"
-import { TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -8,7 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { automateHref, inProject } from "../src/AutomateLink.ts"
-import { NOT_A_REPO, ProjectPage } from "../src/ProjectPage.ts"
+import { NOT_A_REPO, ProjectPage, REVIEW_TELLS_NOTE, TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -274,14 +273,20 @@ describe("a project's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Time limit: 8 hours" })).toExist()
 			// what it means is said under it
 			yield* page.expect(Locator.text(TIME_LIMIT_NOTE)).toExist()
+			// what is written on its pull requests is its person's to send, until the project says else
+			yield* page.expect(Locator.text(REVIEW_TELLS_NOTE)).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Reviews and failed checks: Ask me" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Tell the agent" }))
+			yield* page.expect(Locator.text(REVIEW_TELLS_NOTE)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
 		assert.deepStrictEqual(
 			[
 				hosted.board.projects.get("p1")?.environment,
 				hosted.board.projects.get("p1")?.vaults,
 				hosted.board.projects.get("p1")?.session_hours,
+				hosted.board.projects.get("p1")?.review_tells,
 			],
-			["env_node", "vault_gh", 8],
+			["env_node", "vault_gh", 8, "agent"],
 		)
 		// no host: neither is offered
 		await Effect.gen(function* () {

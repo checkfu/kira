@@ -7,6 +7,7 @@ import { makeBotClocks } from "./BotClocks.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { makeCodeDeadlines } from "./CodeDeadlines.ts"
 import { makeCodeStandings } from "./CodeStandings.ts"
+import { makePullClock } from "./PullClock.ts"
 import { makeScheduler } from "./Scheduler.ts"
 import type { Clock as Timed } from "./Scheduler.ts"
 
@@ -168,6 +169,7 @@ export const makeWorkspaceClocks = ({
 			...makeBotClocks(board, checkfu, settle),
 			...makeCodeDeadlines(board, checkfu, settle),
 			...makeCodeStandings(board, checkfu, settle),
+			...makePullClock(board, checkfu, settle),
 		],
 		other,
 	)

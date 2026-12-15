@@ -3,6 +3,7 @@ import { dayLabel } from "./Dates.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
+import { APART, TELLS_A_DAY } from "@kira/board/PullComments"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -28,6 +29,7 @@ import {
 	ProjectPickers,
 	leadField,
 	projectStatusField,
+	reviewTellsField,
 	sessionHoursField,
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
@@ -316,6 +318,8 @@ const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
 export const TIME_LIMIT_NOTE =
 	"A session is ended at this limit, as it stands when it is looked at: a shorter one can end a long run at once."
 
+export const REVIEW_TELLS_NOTE = `Kira sends a session's agent what members of the repository write on its pull request, and the checks that failed: at most one message every ${APART / 60_000} minutes and ${TELLS_A_DAY} a day, each of which can cost its owner money. What the pull request's own author writes waits for a press.`
+
 export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
 	projectStatusField,
 	priorityField,
@@ -324,6 +328,7 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 	{ key: "target", label: "Target date", kind: "date" },
 	{ key: "repo", label: "Repository", kind: "url" },
 	sessionHoursField,
+	reviewTellsField,
 ]
 
 export const ProjectPage = Html.component({
@@ -502,6 +507,7 @@ export const ProjectPage = Html.component({
 					$.model.picker?.key ?? null,
 					value,
 					shown()?.vaults ?? null,
+					shown()?.review_bots ?? null,
 				)
 				return change === undefined ? $.evolve({ picker: null }) : save(change)
 			},
@@ -989,6 +995,8 @@ const projectView = (
 								environment: project.environment,
 								vaults: project.vaults,
 								sessionHours: project.session_hours ?? null,
+								reviewTells: project.review_tells ?? null,
+								reviewBots: project.review_bots ?? null,
 								environments: host.environments,
 								vaultsToPick: host.vaults,
 							},
@@ -998,6 +1006,10 @@ const projectView = (
 			host !== undefined &&
 				project.repo !== null &&
 				h.p.attrs(sx(styles.limitNote)).children(TIME_LIMIT_NOTE),
+			host !== undefined &&
+				project.repo !== null &&
+				project.review_tells === "agent" &&
+				h.p.attrs(sx(styles.limitNote)).children(REVIEW_TELLS_NOTE),
 			// where its code is kept: coding sessions of the project work on it. A row like the
 			// others; pressed, its address is edited in its place
 			h.div.attrs(sx(styles.repo)).children(

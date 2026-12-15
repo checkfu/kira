@@ -104,7 +104,7 @@ export const checkState = (status: string, conclusion: string | null): CheckStat
 			: "failed"
 
 /** An address on the code host itself, or nothing: a check's link is shown only if it goes there. */
-const onGitHub = (url: string | null): string | null =>
+export const onGitHub = (url: string | null): string | null =>
 	url !== null && url.startsWith("https://github.com/") ? url.slice(0, 500) : null
 
 /** What the code host said of a pull request. Its title, body and branch are outside text. */
@@ -176,6 +176,8 @@ export const makePullRequests = (
 		readonly beat: () => void
 		/** Tells automations of what happened to a pull request. */
 		readonly happened: (it: Happened) => void
+		/** A check on a pull request's head came to stand another way. */
+		readonly checked: (change: string, at: number) => void
 	},
 ) => {
 	const read = (id: string) =>
@@ -429,6 +431,7 @@ export const makePullRequests = (
 							at,
 							{ check: name, check_url: onGitHub(given.url) },
 						)
+						board.checked(change.id, at)
 					}
 				}
 				if (changes.length > 0) {
@@ -436,6 +439,8 @@ export const makePullRequests = (
 				}
 				return changes.length
 			}),
+
+		checksOf,
 
 		/** The pull requests that say they fix an issue, newest first. */
 		fixing: (issue: string): ReadonlyArray<PullRequest> =>
