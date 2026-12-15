@@ -22,6 +22,8 @@ export const Told = Schema.Union([
 		words: Schema.Array(GroupWords),
 		unread: Schema.Array(Schema.String),
 	}),
+	/** its person changed its standing instructions since this conversation began or last heard them: all of them, as they stand */
+	Schema.TaggedStruct("InstructionsChanged", { text: Schema.String }),
 ])
 export type Told = typeof Told.Type
 
@@ -76,11 +78,34 @@ const groupSaid = (
 		.join("\n\n")
 }
 
+/**
+ * The instructions as they stand, said as what replaces the ones the conversation began with: the
+ * agent keeps those for the whole conversation, so a change is told with the next message.
+ */
+const instructionsChanged = (
+	{ text }: Extract<Told, { readonly _tag: "InstructionsChanged" }>,
+	room: number,
+): string => {
+	if (text.trim() === "") {
+		return "Your person took away your standing instructions since this conversation began: you have none now."
+	}
+	const head =
+		"Your person changed your standing instructions since this conversation began. From now on these are your instructions, in place of the ones you began with:"
+	const body = `> ${text.trim().replaceAll("\n", "\n> ")}`
+	const whole = `${head}\n\n${body}`
+	return whole.length <= room
+		? whole
+		: `${whole.slice(0, Math.max(head.length + 3, room - CUT.length))}${CUT}`
+}
+
 /** What a note says, in at most `room` characters; empty when it has nothing to say. */
 const wordsOf = (note: Told, room: number): string => {
 	switch (note._tag) {
 		case "GroupSaid": {
 			return groupSaid(note, room)
+		}
+		case "InstructionsChanged": {
+			return instructionsChanged(note, room)
 		}
 	}
 }

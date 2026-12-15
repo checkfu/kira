@@ -146,6 +146,10 @@ const NOT_MOVES = {
 	vaultFor: "a read: the vault a person's chats with a bot run under, and its agent",
 	chatOnSession: "a read: the chat a host session is, and whose",
 	sessionsOf: "a read: the sessions a change to a bot's agent has still to reach",
+	instructionsToTell:
+		"a read: what a bot's person changed of its instructions since a conversation heard them",
+	instructionsTold:
+		"what a conversation was told of its bot's instructions: the bot's own state is not changed",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true

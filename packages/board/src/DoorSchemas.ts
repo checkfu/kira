@@ -1834,7 +1834,7 @@ export const Acts = {
 		}),
 	},
 	InstructionsSet: {
-		does: "Only for a bot that lives in Kira: write your own standing instructions, what you should do and how, from what the person you act for told you in this chat. text is the whole new instructions (whoami gives the ones you have: keep what still holds and change what they asked), at most 8000 characters. It waits for their yes unless they trust you; once it is yes, every conversation begun after it starts from the new words (the one you are in goes on as it began). Say what you changed in a line.",
+		does: "Only for a bot that lives in Kira: write your own standing instructions, what you should do and how, from what the person you act for told you in this chat. text is the whole new instructions (whoami gives the ones you have: keep what still holds and change what they asked), at most 8000 characters. It waits for their yes unless they trust you; once it is yes, every conversation begun after it starts from the new words, and the one you are in is told them with its next message. Say what you changed in a line.",
 		input: Schema.Struct({
 			text: Schema.String.annotate({
 				description:

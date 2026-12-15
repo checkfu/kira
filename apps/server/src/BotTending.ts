@@ -177,6 +177,7 @@ const tending = (
 										appliedOf(
 											skills.map(({ artifact, version }) => `${artifact}@${version}`),
 											work.bot.model,
+											work.bot.instructions,
 										),
 									),
 								),

@@ -114,6 +114,10 @@ const NOT_MOVES = {
 	setInstructions: "a bot writes its own instructions: nothing of a chat",
 	chatOnSession: "a read: the chat a host session is, and whose",
 	sessionsOf: "a read: the sessions a change to a bot's agent has still to reach",
+	instructionsToTell:
+		"a read: what a bot's person changed of its instructions since a conversation heard them",
+	instructionsTold:
+		"what a conversation was told of its bot's instructions: where the chat stands is not changed",
 	nudge: "what the bot's agent should hold moved: nothing of a chat",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>

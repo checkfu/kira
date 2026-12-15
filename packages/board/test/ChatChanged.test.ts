@@ -19,7 +19,7 @@ const start = () => {
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
 	board.hosted.made(MAX, { agent: "agent_host", vault: "vlt", keyDigest: "d" }, 3)
-	board.hosted.heard(MAX, 10, appliedOf(["art_1@1"], "kimi"))
+	board.hosted.heard(MAX, 10, appliedOf(["art_1@1"], "kimi", ""))
 	board.hosted.startChat({ id: FIRST, bot: MAX, text: "Hello", main: true }, person(ADA, 11))
 	board.hosted.attach(FIRST, "sesn_1", 12)
 	return board
@@ -32,32 +32,51 @@ describe("what a bot changed since its conversation began", () => {
 		const board = start()
 		assert.deepStrictEqual(changed(board), [])
 		// told again with the same, in another order: nothing changed
-		board.hosted.heard(MAX, 20, appliedOf(["art_1@1"], "kimi"))
+		board.hosted.heard(MAX, 20, appliedOf(["art_1@1"], "kimi", ""))
 		assert.deepStrictEqual(changed(board), [])
 	})
 
 	it("says skills when one was added, or a version of one came", () => {
 		const board = start()
-		board.hosted.heard(MAX, 20, appliedOf(["art_1@1", "art_2@1"], "kimi"))
+		board.hosted.heard(MAX, 20, appliedOf(["art_1@1", "art_2@1"], "kimi", ""))
 		assert.deepStrictEqual(changed(board), ["skills"])
-		board.hosted.heard(MAX, 30, appliedOf(["art_1@2"], "kimi"))
+		board.hosted.heard(MAX, 30, appliedOf(["art_1@2"], "kimi", ""))
 		assert.deepStrictEqual(changed(board), ["skills"])
 	})
 
 	it("says the model when it was changed, and both when both were", () => {
 		const board = start()
-		board.hosted.heard(MAX, 20, appliedOf(["art_1@1"], "claude"))
+		board.hosted.heard(MAX, 20, appliedOf(["art_1@1"], "claude", ""))
 		assert.deepStrictEqual(changed(board), ["model"])
-		board.hosted.heard(MAX, 30, appliedOf([], "claude"))
+		board.hosted.heard(MAX, 30, appliedOf([], "claude", ""))
 		assert.deepStrictEqual(changed(board), ["skills", "model"])
 	})
 
 	it("is nothing for a conversation begun after the change, and for one from before this was kept", () => {
 		const board = start()
-		board.hosted.heard(MAX, 20, appliedOf(["art_1@1", "art_2@1"], "kimi"))
+		board.hosted.heard(MAX, 20, appliedOf(["art_1@1", "art_2@1"], "kimi", ""))
 		board.hosted.startChat({ id: SECOND, bot: MAX, text: "Again" }, person(ADA, 21))
 		board.hosted.attach(SECOND, "sesn_2", 22)
 		assert.deepStrictEqual(changed(board, SECOND), [])
 		assert.deepStrictEqual(changed(board, FIRST), ["skills"])
+	})
+
+	it("tells a conversation its bot's new instructions once, and not one begun after them", () => {
+		const board = start()
+		assert.isNull(board.hosted.instructionsToTell(FIRST))
+		board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 20))
+		board.hosted.heard(MAX, 21, appliedOf(["art_1@1"], "kimi", "Plan my week."))
+		// the conversation's agent keeps what it was made with: it is told with the next message
+		assert.strictEqual(board.hosted.instructionsToTell(FIRST), "Plan my week.")
+		board.hosted.instructionsTold(FIRST, "Plan my week.")
+		assert.isNull(board.hosted.instructionsToTell(FIRST))
+		// changed again, and taken away
+		board.hosted.edit(MAX, { instructions: "" }, person(ADA, 30))
+		board.hosted.heard(MAX, 31, appliedOf(["art_1@1"], "kimi", ""))
+		assert.strictEqual(board.hosted.instructionsToTell(FIRST), "")
+		// begun after the change, a conversation has them
+		board.hosted.startChat({ id: SECOND, bot: MAX, text: "Again" }, person(ADA, 32))
+		board.hosted.attach(SECOND, "sesn_2", 33)
+		assert.isNull(board.hosted.instructionsToTell(SECOND))
 	})
 })
