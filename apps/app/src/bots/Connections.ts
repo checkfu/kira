@@ -1,3 +1,4 @@
+import { ConnectApp } from "./ConnectApp.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { unseenWritten } from "@kira/board/Approvals"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -114,6 +115,16 @@ const STATE_WORDS: Readonly<Record<Connection["state"], string>> = {
 	working: "Working",
 	broken: "Broken",
 	disconnected: "Disconnected",
+}
+
+/** Whether a server can change things, said plainly where its tools are read: from what each tool says of itself. */
+export const writeWords = (tools: ReadonlyArray<{ readonly readOnly: boolean }>): string => {
+	const writes = tools.filter((tool) => !tool.readOnly).length
+	return tools.length === 0
+		? ""
+		: writes === 0
+			? "It only reads: none of its tools changes anything."
+			: `It can change things: ${writes} of its ${tools.length} tools may send, post, change or delete. Each asks first until you let it run.`
 }
 
 /** A tool's name and what it says it does, in full, with what can't be seen written out. */
@@ -347,6 +358,7 @@ export const Connections = Html.component({
 									.children(
 										"The check found these tools. Read each one, and confirm the ones to list.",
 									),
+								h.p.attrs(sx(styles.warn)).children(writeWords(connection.found)),
 								h.ul.attrs({ "aria-label": "Found tools", ...sx(styles.tools) }).children(
 									connection.found.map((tool) =>
 										h.li
@@ -409,6 +421,9 @@ export const Connections = Html.component({
 									.attrs(sx(styles.warn))
 									.children("A run already under way keeps the tools and rules it started with."),
 							),
+					connection.tools.length === 0
+						? h.div.attrs({ hidden: "" })
+						: h.p.attrs(sx(styles.warn)).children(writeWords(connection.tools)),
 					connection.tools.length === 0
 						? h.div.attrs({ hidden: "" })
 						: h.ul.attrs({ "aria-label": "Tools", ...sx(styles.tools) }).children(
@@ -488,6 +503,8 @@ export const Connections = Html.component({
 					.children(
 						"Outside servers your bots may call, and the tools on each. Each tool's policy says whether a call goes out, waits for approval, or is refused.",
 					),
+				// an app from the agent service's list; a server by its address is below, for anything else
+				ConnectApp(h, { key: "connect-app" }),
 				form,
 				failed === null
 					? h.div.attrs({ hidden: "" })
