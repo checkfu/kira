@@ -335,7 +335,7 @@ export const CitedProse = <M>(
 			? value
 			: h.span.children(...parts.map((p) => (typeof p === "string" ? p : CiteChip(h, p, options))))
 	}
-	return Prose(h, text, { views: { Text: (_h, node) => withChips(node.value) }, plain: withChips })
+	return Prose(h, text, { views: { Text: (_h, node) => withChips(node.value) } })
 }
 
 const sourceStyles = stylex.create({
