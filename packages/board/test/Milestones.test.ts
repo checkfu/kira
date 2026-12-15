@@ -137,6 +137,18 @@ describe("an issue's milestone", () => {
 		assert.strictEqual(made.issues.get("a")?.milestone, "m2")
 	})
 
+	it("is kept out of a list, or in it, by the filter, none included", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		made.issues.edit("a", "milestone", null, "m1", ada(5), "e1")
+		const ids = (filter: Parameters<typeof made.issues.list>[0]) =>
+			made.issues.list(filter, { order: "oldest", take: 9 }).entries.map((each) => each.id)
+		assert.deepStrictEqual(ids({ milestone: "m1" }), ["a"])
+		assert.deepStrictEqual(ids({ milestone: null }), ["b", "c"])
+		assert.deepStrictEqual(ids({ without: { milestones: ["m1"] } }), ["b", "c"])
+		assert.deepStrictEqual(ids({ without: { milestones: [null] } }), ["a"])
+	})
+
 	it("groups a list by milestone in the project's order, those with none last", () => {
 		const made = board()
 		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")

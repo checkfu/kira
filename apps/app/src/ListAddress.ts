@@ -73,6 +73,7 @@ export const chosenOf = (search: ListSearch): Chosen =>
 		assignee: oneOf(search.assignee),
 		delegate: oneOf(search.delegate),
 		project: oneOf(search.project),
+		milestone: oneOf(search.milestone),
 		archived: archivedPicks(archivedChoice(valuesOf(search.archived))),
 		parent: oneOf(search.parent),
 		outside: valuesOf(search.outside)
