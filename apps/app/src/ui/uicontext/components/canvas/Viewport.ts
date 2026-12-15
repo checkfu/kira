@@ -8,6 +8,7 @@ import { isTypingTarget } from "../PageKeys.ts"
 import { sx, visuallyHidden } from "../Sx.ts"
 import { color, corner, density, elevation, font, motion, space, weight, family, stroke, leading } from "../tokens.stylex.ts"
 import { touchArea } from "../touch.stylex.ts"
+import { arrowLabel } from "./ArrowLabel.ts"
 import { type Hold, sideMiddles } from "./Binding.ts"
 import { boxToScreen, type Camera, gridSpacing, toScreen, toWorld, visibleBounds, zoomLabel } from "./Camera.ts"
 import { ZoomControl } from "./Zoom.ts"
@@ -25,7 +26,7 @@ import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
 import { hasPoints, middles, pointsShown } from "./LineEdit.ts"
-import { BOARD_FRAME, dashArray, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
+import { BOARD_FRAME, dashArray, inkOutline, inkSize, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
 	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, creatingEnds, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
@@ -554,9 +555,7 @@ const styles = stylex.create({
 	hitFill: { pointerEvents: "fill" },
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
 	shapeSvg: { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" },
-	labelHalo: { fill: canvasColor.stage, pointerEvents: "all" },
-	labelSheet: { fill: canvasColor.sheet, pointerEvents: "all" },
-	labelHit: { pointerEvents: "all" },
+	labelHit: { fill: "transparent", pointerEvents: "all" },
 	labelText: { pointerEvents: "all", userSelect: "none" },
 	// a followed view glides between the positions it's told, as the person's cursor does
 	// eslint-disable-next-line no-restricted-syntax -- a steady glide timed to how often positions arrive, not a UI duration
@@ -832,11 +831,6 @@ type Css = (hex: string, opacity?: number) => string
 /** A length on the plane that stays this many pixels on screen at any zoom. */
 const perScreen = (length: number) => `calc(${length}px / var(--canvas-zoom, 1))`
 
-const backgroundColorOf = (shape: Shape, css: Css = toCss) => {
-	const fill = visiblePaints(shape.fills).at(-1)
-	return fill === undefined ? null : css(fill.color, fill.opacity ?? 1)
-}
-
 /** Stacked fills as one CSS background: the last paint is on top. */
 const backgroundOf = (shape: Shape, css: Css = toCss) => {
 	const fills = visiblePaints(shape.fills)
@@ -895,7 +889,7 @@ const CARET_W = 2
 const textBarKeys: ReadonlySet<string> = new Set(["b", "i", "u"])
 
 /** One shape and what's inside it, placed relative to its parent at `ox`, `oy`. */
-const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number, preview: ReadonlyMap<string, Shape>, editing: string | null, sketch?: boolean, ground: string | null = null): View.Content<CanvasViewportMessage> | null => {
+const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number, preview: ReadonlyMap<string, Shape>, editing: string | null, sketch?: boolean): View.Content<CanvasViewportMessage> | null => {
 	const s = preview.get(shape.id) ?? shape
 	if (s.hidden === true) return null
 	const kids = index.children.get(s.id) ?? []
@@ -918,20 +912,22 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		const fillCss = fill === undefined ? null : css(fill.color, fill.opacity ?? 1)
 		const hatch = fillCss === null ? "" : loopHatch(s, sketch === true, s.roughness ?? 1)
 		const clip = `clip-${s.id}`
-		const label = text === "" ? null : labelBox(text, size)
+		const label = text === "" ? null : arrowLabel(s, { a, b, via }, path.mid, text)
+		const cut = `cut-${s.id}`
 		return h.svg.key(s.id).attrs({ ...attrs, ...sx(styles.svg, dyn.place("0px", "0px", "1px", "1px")), width: "1", height: "1", ...(s.opacity !== undefined && s.opacity < 1 && { opacity: String(s.opacity) }) }).children(
 			hatch !== "" && h.defs.children(h.clipPath.attrs({ id: clip }).children(h.path.attrs({ d: path.d }))),
 			fillCss !== null && h.path.attrs({ d: path.d, fill: hatch === "" ? fillCss : "transparent", stroke: "none", ...sx(styles.hitFill) }),
 			hatch !== "" && h.g.attrs({ "clip-path": `url(#${clip})` }).children(
 				h.path.attrs({ d: hatch, transform: `translate(${round(s.x - ox)} ${round(s.y - oy)})`, fill: "none", stroke: fillCss ?? "none", "stroke-width": String(Math.max(1, Math.min(2, width / 2 + 0.5))), "stroke-linecap": "round" }),
 			),
+			label !== null && h.clipPath.key("cut").attrs({ id: cut }).children(h.path.attrs({ d: label.rest })),
 			h.path.attrs({ d: path.d, fill: "none", stroke: "transparent", "stroke-width": String(Math.max(12, width + 10)), ...sx(styles.hit) }),
-			h.path.attrs({ d: sketch === true ? sketchRoute(s.id, drawn.a, drawn.b, drawn.route, s.roughness ?? 1, drawn.via) : routePath(drawn.a, drawn.b, drawn.route, drawn.via).d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
+			h.path.attrs({ ...(label !== null && { "clip-path": `url(#${cut})` }), d: sketch === true ? sketchRoute(s.id, drawn.a, drawn.b, drawn.route, s.roughness ?? 1, drawn.via) : routePath(drawn.a, drawn.b, drawn.route, drawn.via).d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
 			heads.map((head, i) => h.path.key(`head-${i}`).attrs({ d: head.d, fill: head.filled ? ink : "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round" })),
 			label !== null && h.g.key("label").children(
-				h.rect.attrs({ x: String(round(path.mid.x - label.w / 2)), y: String(round(path.mid.y - label.h / 2)), width: String(round(label.w)), height: String(round(label.h)), rx: "4", ...(ground === null ? sx(board ? styles.labelSheet : styles.labelHalo) : { fill: ground, ...sx(styles.labelHit) }) }),
-				h.svgText.attrs({ x: String(round(path.mid.x)), y: String(round(path.mid.y - ((label.lines.length - 1) * size * 1.25) / 2)), "text-anchor": "middle", "dominant-baseline": "central", fill: ink, "font-size": String(size), "font-family": s.font?.family ?? "inherit", ...sx(styles.labelText) })
-					.children(label.lines.map((line, i) => h.tspan.key(`l${i}`).attrs({ x: String(round(path.mid.x)), dy: i === 0 ? "0" : `${size * 1.25}` }).children(line))),
+				h.rect.attrs({ x: String(round(label.x)), y: String(round(label.y)), width: String(round(label.w)), height: String(round(label.h)), ...sx(styles.labelHit) }),
+				h.svgText.attrs({ x: String(round(path.mid.x)), y: String(round(path.mid.y - ((label.lines.length - 1) * label.leading) / 2)), "text-anchor": "middle", "dominant-baseline": "central", fill: ink, "font-size": String(size), "font-family": s.font?.family ?? "inherit", ...sx(styles.labelText) })
+					.children(label.lines.map((line, i) => h.tspan.key(`l${i}`).attrs({ x: String(round(path.mid.x)), dy: i === 0 ? "0" : `${label.leading}` }).children(line))),
 			),
 		)
 	}
@@ -982,7 +978,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 				hatch && h.path.attrs({ d: paths.hatch, fill: "none", stroke: fillCss, "stroke-width": String(Math.max(1, Math.min(2, width / 2 + 0.5))), "stroke-linecap": "round", "clip-path": `url(#${clip})` }),
 				ink !== undefined && width > 0 && h.path.attrs({ d: paths.stroke, fill: "none", stroke: css(ink.color, ink.opacity ?? 1), "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
 			),
-			kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch, ground)),
+			kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch)),
 		)
 	}
 	const fx = effectsOf(s)
@@ -1021,7 +1017,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 			s.kind === "image" && s.uploading === true && styles.uploading,
 			s.kind === "image" && s.src !== undefined && dyn.image(`url("${s.src.replaceAll("\"", "%22")}")`),
 		),
-	}).children(body, kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch, s.kind === "frame" && !board ? backgroundColorOf(s, css) ?? ground : ground)))
+	}).children(body, kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch)))
 }
 
 const decoOf = (font: { readonly italic?: boolean | undefined; readonly decoration?: "none" | "underline" | "strike" | undefined }) =>
@@ -1669,13 +1665,13 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					const conn = isConnector(s)
 					const font = s.font ?? (conn ? { ...defaultFont, lineHeight: 1.25 } : defaultFont)
 					// a label types at its connector's middle, over the line
-					const mid = conn ? (() => { const { a, b, via } = connectorRoute(live, s); return routePath(a, b, s.route, via).mid })() : null
-					const lines = Math.max(1, model.draft.split("\n").length)
+					const label = conn ? (() => { const way = connectorRoute(live, s); return arrowLabel(s, way, routePath(way.a, way.b, s.route, way.via).mid, model.draft) })() : null
 					// a whiteboard's text is as large as what is typed so far (`live`); the caret takes a little more
 					const fitted = holder === undefined && s.kind === "text" && s.textBox !== undefined
-					const box0 = fitted ? { x: s.x - CARET_W * (font.align === "center" ? 0.5 : font.align === "right" ? 1 : 0), y: s.y, w: s.w + CARET_W, h: s.h } : mid === null
+					const box0 = fitted ? { x: s.x - CARET_W * (font.align === "center" ? 0.5 : font.align === "right" ? 1 : 0), y: s.y, w: s.w + CARET_W, h: s.h } : label === null
 						? { x: s.x, y: s.y, w: holder === undefined ? Math.max(s.w, 40) : s.w, h: Math.max(s.h, font.size * font.lineHeight) }
-						: { x: mid.x - 110, y: mid.y - (lines * font.size * 1.25) / 2, w: 220, h: lines * font.size * 1.25 }
+						// as wide as its words, and never too narrow for the caret to be seen in
+						: (() => { const w = Math.max(label.wide + CARET_W, font.size * 2); return { x: label.x + (label.w - w) / 2, y: label.y + (label.h - label.lines.length * label.leading) / 2, w, h: label.lines.length * label.leading } })()
 					const at = toScreen(camera, { x: box0.x, y: box0.y })
 					// SEEN on the live board in dark: words being typed were the stored ink, near black on a
 					// dark sheet, and turned readable only once the caret left. A board's ink follows the
@@ -1760,5 +1756,5 @@ export {
 } from "./Viewport.core.ts"
 export { round as roundCanvas }
 export { pickTarget } from "./Hit.ts"
-export { inkSize, labelBox, stickyHeight } from "./Sketch.ts"
+export { inkSize, stickyHeight } from "./Sketch.ts"
 export type { Box, Point }
