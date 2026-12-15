@@ -34,7 +34,7 @@ export const editorLabels = {
 	"editor.block.tocDescription": "Links to every heading on the page.",
 	"editor.block.button": "Button",
 	"editor.block.buttonDescription": "Runs its steps when pressed.",
-	"editor.block.table": "Table",
+	"editor.block.table": "Simple table",
 	"editor.block.tableDescription": "Rows and columns of text.",
 	"editor.cancel": "Cancel",
 	"editor.editButton": "Edit button",

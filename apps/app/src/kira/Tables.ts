@@ -107,9 +107,14 @@ export class ArchivedRowsOf extends Query.InfiniteService<ArchivedRowsOf>()("kir
 	)
 }
 
-/** Makes a table at the top, under a new id, with a Name field to start with, and answers the id. */
+/** Makes a table at the top, or in a doc, under a new id, with a Name field to start with, and answers the id. */
 export class CreateTable extends Command.Service<CreateTable>()("kira/CreateTable", {
-	args: { title: Title, project: Schema.optional(Schema.NullOr(Id)) },
+	args: {
+		title: Title,
+		/** the doc it sits in; at the top when left out */
+		doc: Schema.optional(Id),
+		project: Schema.optional(Schema.NullOr(Id)),
+	},
 	success: Id,
 	error: Failure,
 	invalidates: () => [TablesOf],
@@ -117,13 +122,18 @@ export class CreateTable extends Command.Service<CreateTable>()("kira/CreateTabl
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed, newId) =>
-				({ title, project }) =>
+				({ title, doc, project }) =>
 					Effect.tap(newId("table"), (id) =>
 						Effect.andThen(
 							UiRpc.wrap(
 								keyed((key) =>
 									client.TableCreate({
-										table: { id, title, ...(project === undefined ? {} : { project }) },
+										table: {
+											id,
+											title,
+											...(doc === undefined ? {} : { doc }),
+											...(project === undefined ? {} : { project }),
+										},
 										key,
 									}),
 								),

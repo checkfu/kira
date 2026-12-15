@@ -315,7 +315,7 @@ export const blockItems: ReadonlyArray<BlockItem> = [
 	{ type: "quote", label: "Quote", description: "Capture a quote.", hint: "\"", glyph: "❝", keywords: ["blockquote", "citation"] },
 	{ type: "callout", label: "Callout", description: "Make writing stand out.", hint: "!", glyph: "💡", keywords: ["note", "info", "tip", "warning"] },
 	{ type: "code", label: "Code", description: "Capture a code snippet.", hint: "```", key: "8", glyph: "</>", keywords: ["snippet", "pre"] },
-	{ type: "table", label: "Table", description: "Rows and columns of text.", glyph: "▦", keywords: ["table", "grid", "rows", "columns", "cells"] },
+	{ type: "table", label: "Simple table", description: "Rows and columns of text.", glyph: "▦", keywords: ["table", "grid", "rows", "columns", "cells"] },
 	{ type: "divider", label: "Divider", description: "Visually divide blocks.", hint: "---", glyph: "—", keywords: ["hr", "line", "separator", "rule"] },
 	{ type: "image", label: "Image", description: "Upload or paste a picture.", glyph: "▣", keywords: ["picture", "photo", "screenshot", "img", "upload"] },
 	{ type: "paragraph", columns: 2, label: "2 columns", description: "Two columns side by side.", glyph: "▥", keywords: ["columns", "layout", "side by side", "split"] },

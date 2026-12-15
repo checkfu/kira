@@ -226,6 +226,7 @@ export const withCards = (
 			readonly kind: string
 			readonly title: string
 			readonly detail?: string | undefined
+			readonly line?: boolean
 			readonly actions?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
 		}): Block => ({
 			...block,
@@ -238,6 +239,7 @@ export const withCards = (
 				title: shown.title,
 				...(shown.detail === undefined ? {} : { detail: shown.detail }),
 				href: found.href,
+				...(shown.line === undefined ? {} : { line: shown.line }),
 				...(shown.actions === undefined ? {} : { actions: shown.actions }),
 			},
 		})
@@ -273,6 +275,8 @@ export const withCards = (
 		const doc = known.docs.get(found.doc)
 		return card({
 			kind: "Doc",
+			// a doc named on a line of its own is a line of the text
+			line: true,
 			title: doc?.title ?? "This doc is archived or gone",
 			detail: doc?.detail,
 		})
