@@ -1709,7 +1709,8 @@ export const makeCheckfu = (
 			)
 			const existing = yield* find
 			if (existing !== undefined) {
-				// the key it was made with may be gone since, or one saved: it pays with the one there is now
+				// the key it was made with may be gone since, or one saved: it pays with the one there is now.
+				// A host that will not say or take it is no reason for a session not to begin: it is used as it is
 				yield* onceMore((again) =>
 					Effect.gen(function* () {
 						const held = again ? yield* find : existing
@@ -1730,6 +1731,15 @@ export const makeCheckfu = (
 							),
 						)
 					}),
+				).pipe(
+					Effect.catch(() =>
+						Effect.logWarning(
+							"checkfu: a coding agent's key could not be changed; it is used as it is",
+							{
+								agent: existing.id,
+							},
+						),
+					),
 				)
 				return existing.id
 			}
