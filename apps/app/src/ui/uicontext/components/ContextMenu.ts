@@ -125,7 +125,8 @@ export const ContextMenu = <M, C extends View.Content<M, any>>(h: Html.H<M>, opt
 										return event === undefined ? undefined : options.onSelect(event, state.target)
 									},
 									openSubmenu: (value) => options.onStateChange({ ...state, submenu: value }),
-									closeSubmenu: (value) => options.onStateChange({ ...state, submenu: state.submenu === value ? null : state.submenu }),
+									// a pick in a submenu closes it after the menu around it: this must not say that one is still open
+									closeSubmenu: (value, closes) => options.onStateChange({ ...state, open: state.open && closes === "submenu", submenu: state.submenu === value ? null : state.submenu }),
 								})
 							: []),
 					),
