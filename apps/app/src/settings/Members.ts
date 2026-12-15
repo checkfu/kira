@@ -150,28 +150,30 @@ const MembersShown = Html.component({
 		) =>
 			h.div
 				.key(person.email)
-				.attrs(sx(part.row))
+				.attrs(sx(part.row, part.person))
 				.children(
 					Avatar(h, { id: person.email, name: person.name }, 24),
 					h.div
-						.attrs(sx(part.rowText))
+						.attrs(sx(part.rowText, part.personText))
 						.children(
 							h.span.attrs(sx(part.label)).children(person.name),
-							h.span.attrs(sx(part.hint)).children(hint),
+							h.span.attrs({ title: hint, ...sx(part.hint, part.personHint) }).children(hint),
 						),
-					person.state === "active" &&
-						now !== null &&
-						ButtonLink(h, changesSinceHref(person.email, now - DAY), {
-							size: "sm",
-							emphasis: "ghost",
-						})
-							.attrs({
-								title: `What ${person.name} changed in the last day, to look over or put back`,
+					h.div.attrs(sx(part.personEnd)).children(
+						person.state === "active" &&
+							now !== null &&
+							ButtonLink(h, changesSinceHref(person.email, now - DAY), {
+								size: "sm",
+								emphasis: "ghost",
 							})
-							// the page opens behind: Settings steps aside for it
-							.on("click", MembersMessage.ClickedChanges())
-							.children("What they changed"),
-					end,
+								.attrs({
+									title: `What ${person.name} changed in the last day, to look over or put back`,
+								})
+								// the page opens behind: Settings steps aside for it
+								.on("click", MembersMessage.ClickedChanges())
+								.children("What they changed"),
+						end,
+					),
 				)
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, "Members", MEMBERS_LEDE),

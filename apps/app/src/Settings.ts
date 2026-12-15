@@ -158,6 +158,13 @@ const styles = stylex.create({
 		// on a phone the row stops short of the close button (12 from the edge, 44 wide), so no
 		// section slides under it; the line under the row is the content's, across the full width
 		marginInlineEnd: { default: 0, [NARROW]: 56 },
+		// and it fades out at its end, so a section cut off there reads as more to swipe to. The room
+		// after the last one is as wide as the fade: swiped all the way, nothing is faded
+		paddingInlineEnd: { default: null, [NARROW]: 32 },
+		maskImage: {
+			default: null,
+			[NARROW]: "linear-gradient(to right, black calc(100% - 32px), transparent)",
+		},
 	},
 	group: {
 		display: { default: null, [NARROW]: "none" },
