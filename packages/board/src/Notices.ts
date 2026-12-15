@@ -102,6 +102,12 @@ export const InboxNotice = Schema.Struct({
 	 * `reason` is the strongest, which the tabs and counts go by. Null from a server before it.
 	 */
 	latest: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * Every reason among its standing causes, strongest first: a notice is in each tab one of them
+	 * names (an issue someone named you on and then assigned you is in Mentions and in Assigned).
+	 * Empty from a server before it.
+	 */
+	reasons: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type InboxNotice = typeof InboxNotice.Type
 
@@ -190,6 +196,7 @@ const InboxRow = Schema.Struct({
 	kind: Schema.String,
 	reason: Schema.Int,
 	latest: Schema.Int,
+	reasons: Schema.String,
 })
 
 /** The person an actor is: a bot counts as the person it acts for. */
@@ -851,6 +858,7 @@ export const makeNotices = (sql: Sql) => {
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 					MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest, COUNT(*) AS count,
+					COALESCE(GROUP_CONCAT(DISTINCT ${rankOf("c")}), '') AS reasons,
 					-- what an automation told them is by Automations, when it told them, in its own words
 					-- and what a bot said on its own is by the bot
 					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
@@ -897,6 +905,12 @@ export const makeNotices = (sql: Sql) => {
 				kind: "notice" as const,
 				reason: RANK[row.reason] ?? "reply",
 				latest: RANK[row.latest] ?? "reply",
+				reasons: row.reasons
+					.split(",")
+					.filter((rank) => rank !== "")
+					.map(Number)
+					.toSorted((a, b) => a - b)
+					.map((rank) => RANK[rank] ?? "reply"),
 			}))
 			const unread = entries.filter((entry) => entry.state === "unread")
 			return {
@@ -905,8 +919,8 @@ export const makeNotices = (sql: Sql) => {
 				automations: [],
 				unread: {
 					all: unread.length,
-					mention: unread.filter((entry) => entry.reason === "mention").length,
-					assigned: unread.filter((entry) => entry.reason === "assigned").length,
+					mention: unread.filter((entry) => entry.reasons.includes("mention")).length,
+					assigned: unread.filter((entry) => entry.reasons.includes("assigned")).length,
 				},
 			}
 		},

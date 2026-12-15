@@ -230,8 +230,15 @@ describe("an answer from the version before", () => {
 			excerpt: null,
 		})
 		assert.deepStrictEqual(
-			[notice.subjectType, notice.reason, notice.message, notice.path, notice.latest],
-			["automation", "automation_off", null, null, null],
+			[
+				notice.subjectType,
+				notice.reason,
+				notice.message,
+				notice.path,
+				notice.latest,
+				notice.reasons,
+			],
+			["automation", "automation_off", null, null, null, []],
 		)
 	})
 
