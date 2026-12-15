@@ -440,14 +440,14 @@ export const BotsSidebar = Html.component({
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Bots"),
 			sidebarLink(h, {
-				href: AppRoute.print(AppRoute.BotsYours()),
+				href: AppRoute.BotsYours.href(),
 				current: h.props.page === "new",
 				icon: "bot",
 				// the page it opens, by its name: the list below is that page's bots
 				label: "Your bots",
 			}),
 			sidebarLink(h, {
-				href: AppRoute.print(AppRoute.BotsGroups()),
+				href: AppRoute.BotsGroups.href(),
 				current: h.props.page === "groups",
 				icon: "people",
 				label: "Groups",
@@ -465,20 +465,20 @@ export const BotsSidebar = Html.component({
 			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
 				sidebarLink(h, {
-					href: AppRoute.print(AppRoute.Bots()),
+					href: AppRoute.Bots.href(),
 					current: h.props.page === "changes",
 					icon: "clock",
 					label: "Sessions",
 				}),
 				sidebarLink(h, {
-					href: AppRoute.print(AppRoute.BotsConnected()),
+					href: AppRoute.BotsConnected.href(),
 					current: h.props.page === "connected",
 					icon: "plug",
 					// the two are named for what each lists: apps that act here as bots, and the tools bots call in other apps
 					label: "Connected apps",
 				}),
 				sidebarLink(h, {
-					href: AppRoute.print(AppRoute.BotsConnections()),
+					href: AppRoute.BotsConnections.href(),
 					current: h.props.page === "connections",
 					icon: "link",
 					label: "Tools from other apps",
@@ -492,7 +492,7 @@ export const BotsSidebar = Html.component({
 						{
 							id: "refused",
 							title: "Refused",
-							href: AppRoute.print(AppRoute.BotsRefused()),
+							href: AppRoute.BotsRefused.href(),
 							current: h.props.page === "refused",
 							mark: sidebarIcon(h, "alert"),
 						},

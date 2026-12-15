@@ -1199,7 +1199,7 @@ const IssuesPageShown = Html.component({
 					inProject === null
 						? [{ label: TITLES[h.props.list] }]
 						: [
-								{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
+								{ label: "Projects", href: AppRoute.Projects.href() },
 								{ label: project?.title ?? "Project", href: projectHref(inProject) },
 								{ label: "Issues" },
 							],

@@ -93,7 +93,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 							),
 				),
 			)
-	const where = run.picked === null ? AppRoute.print(AppRoute.Projects()) : projectHref(run.picked)
+	const where = run.picked === null ? AppRoute.Projects.href() : projectHref(run.picked)
 	return h.section
 		.attrs({ "aria-labelledby": h.id("code-first-run"), ...sx(styles.list) })
 		.children(

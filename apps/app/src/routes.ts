@@ -252,13 +252,11 @@ export const issueBranchName = (prefix: string, issue: Pick<Issue, "number" | "t
 
 export { numberOfKey } from "./Issue.ts"
 
-export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ params: { id } }))
+export const projectHref = (id: string) => AppRoute.Project.href({ params: { id } })
 
-export const projectIssuesHref = (id: string) =>
-	AppRoute.print(AppRoute.ProjectIssues({ params: { id } }))
+export const projectIssuesHref = (id: string) => AppRoute.ProjectIssues.href({ params: { id } })
 
-export const projectDocsHref = (id: string) =>
-	AppRoute.print(AppRoute.ProjectDocs({ params: { id } }))
+export const projectDocsHref = (id: string) => AppRoute.ProjectDocs.href({ params: { id } })
 
 /** A project's pages, as its tabs name them. */
 export const ProjectTab = Schema.Literals(["overview", "issues", "docs"])
@@ -298,27 +296,25 @@ export const projectTabOf = (
 	}
 }
 
-export const docsHref = () => AppRoute.print(AppRoute.Docs())
+export const docsHref = () => AppRoute.Docs.href()
 
-export const docHref = (id: string) => AppRoute.print(AppRoute.Doc({ params: { id } }))
-export const rowHref = (id: string) => AppRoute.print(AppRoute.Row({ params: { id } }))
-export const tableHref = (id: string) => AppRoute.print(AppRoute.Table({ params: { id } }))
+export const docHref = (id: string) => AppRoute.Doc.href({ params: { id } })
+export const rowHref = (id: string) => AppRoute.Row.href({ params: { id } })
+export const tableHref = (id: string) => AppRoute.Table.href({ params: { id } })
 
-export const designsHref = () => AppRoute.print(AppRoute.Designs())
+export const designsHref = () => AppRoute.Designs.href()
 
-export const designHref = (id: string) => AppRoute.print(AppRoute.Design({ params: { id } }))
+export const designHref = (id: string) => AppRoute.Design.href({ params: { id } })
 
-export const whiteboardsHref = () => AppRoute.print(AppRoute.Whiteboards())
+export const whiteboardsHref = () => AppRoute.Whiteboards.href()
 
 export const whiteboardHref = (id: string, shape?: string) =>
-	AppRoute.print(
-		AppRoute.Whiteboard({ params: { id }, search: shape === undefined ? {} : { shape } }),
-	)
+	AppRoute.Whiteboard.href({ params: { id }, search: shape === undefined ? {} : { shape } })
 
-export const codeHref = () => AppRoute.print(AppRoute.Code())
+export const codeHref = () => AppRoute.Code.href()
 
-export const chatHref = () => AppRoute.print(AppRoute.Chat())
-export const threadsHref = () => AppRoute.print(AppRoute.Threads())
+export const chatHref = () => AppRoute.Chat.href()
+export const threadsHref = () => AppRoute.Threads.href()
 /** A message's anchor on its page, for a link that lands on it. */
 export const messageAnchor = (id: string) => `message-${id}`
 /** The #hash that opens a page at a message, or nothing when there is none to open at. */
@@ -342,58 +338,50 @@ export const messageLinkPath = (
 		: `${page.replace(/#.*$/u, "")}${atMessage(message)}`
 
 export const channelHref = (id: string, thread?: string) =>
-	AppRoute.print(
-		AppRoute.Channel({ params: { id }, search: thread === undefined ? {} : { thread } }),
-	)
+	AppRoute.Channel.href({ params: { id }, search: thread === undefined ? {} : { thread } })
 /** A channel opened at a message: the thread it is in beside the channel, the message in view. */
 export const channelAtHref = (id: string, message: string) =>
 	`${channelHref(id, message)}#${messageAnchor(message)}`
 
-export const codeMachinesHref = () => AppRoute.print(AppRoute.CodeMachines())
-export const codeReviewsHref = () => AppRoute.print(AppRoute.CodeReviews())
-export const errorsHref = () => AppRoute.print(AppRoute.Errors())
-export const deploysHref = () => AppRoute.print(AppRoute.Deploys())
-export const dashboardsHref = () => AppRoute.print(AppRoute.Dashboards())
-export const automationsHref = () => AppRoute.print(AppRoute.Automations())
+export const codeMachinesHref = () => AppRoute.CodeMachines.href()
+export const codeReviewsHref = () => AppRoute.CodeReviews.href()
+export const errorsHref = () => AppRoute.Errors.href()
+export const deploysHref = () => AppRoute.Deploys.href()
+export const dashboardsHref = () => AppRoute.Dashboards.href()
+export const automationsHref = () => AppRoute.Automations.href()
 /** The automations that are turned on, failing or not. */
-export const automationsOnHref = () =>
-	AppRoute.print(AppRoute.Automations({ search: { state: "on" } }))
+export const automationsOnHref = () => AppRoute.Automations.href({ search: { state: "on" } })
 /** The rules Kira comes with, each with its switch. */
-export const builtInRulesHref = () =>
-	AppRoute.print(AppRoute.Automations({ search: { state: "built_in" } }))
+export const builtInRulesHref = () => AppRoute.Automations.href({ search: { state: "built_in" } })
 /** The archived automations: off, and kept with their versions and runs. */
 export const automationsArchivedHref = () =>
-	AppRoute.print(AppRoute.Automations({ search: { state: "archived" } }))
+	AppRoute.Automations.href({ search: { state: "archived" } })
 /** One version of an automation, to read. */
 export const automationVersionHref = (id: string, number: number) =>
-	AppRoute.print(AppRoute.AutomationVersion({ params: { id, number: String(number) } }))
+	AppRoute.AutomationVersion.href({ params: { id, number: String(number) } })
 /** The runs list, narrowed as asked: every run when nothing is. */
 export const automationRunsHref = (search: RunSearch = {}) =>
-	AppRoute.print(AppRoute.AutomationRuns({ search }))
-export const automationNewHref = () => AppRoute.print(AppRoute.AutomationNew())
+	AppRoute.AutomationRuns.href({ search })
+export const automationNewHref = () => AppRoute.AutomationNew.href()
 /** A new automation begun from a recipe, by its id. */
 export const automationFromHref = (recipe: string) =>
-	AppRoute.print(AppRoute.AutomationNew({ search: { from: recipe } }))
-export const automationCopyHref = (id: string) =>
-	AppRoute.print(AppRoute.AutomationCopy({ params: { id } }))
-export const automationHref = (id: string) =>
-	AppRoute.print(AppRoute.Automation({ params: { id } }))
+	AppRoute.AutomationNew.href({ search: { from: recipe } })
+export const automationCopyHref = (id: string) => AppRoute.AutomationCopy.href({ params: { id } })
+export const automationHref = (id: string) => AppRoute.Automation.href({ params: { id } })
 /** One of its runs, by its number. */
 export const automationRunHref = (id: string, number: number | string) =>
-	AppRoute.print(AppRoute.AutomationRun({ params: { id, number: String(number) } }))
+	AppRoute.AutomationRun.href({ params: { id, number: String(number) } })
 /** One just made by asking a bot to draft it, in chat `chat`: its page says the bot is at work. */
 export const automationDraftingHref = (id: string, chat: string) =>
-	AppRoute.print(AppRoute.Automation({ params: { id }, search: { drafting: chat } }))
-export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))
+	AppRoute.Automation.href({ params: { id }, search: { drafting: chat } })
+export const errorHref = (id: string) => AppRoute.Error.href({ params: { id } })
 
 /** A machine on the machines page: an address to link and to talk about. */
 export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
 
-export const codeSessionHref = (id: string) =>
-	AppRoute.print(AppRoute.CodeSession({ params: { id } }))
+export const codeSessionHref = (id: string) => AppRoute.CodeSession.href({ params: { id } })
 
-export const codeChangesHref = (id: string) =>
-	AppRoute.print(AppRoute.CodeChanges({ params: { id } }))
+export const codeChangesHref = (id: string) => AppRoute.CodeChanges.href({ params: { id } })
 
 /** A record, as far as its page needs it: its type, id, an issue's number and title, a doc's kind. */
 export interface Placed {
@@ -470,16 +458,15 @@ export const messageHref = (
 			}${atMessage(message.id)}`
 
 export const codeFromMessageHref = (message: string) =>
-	AppRoute.print(AppRoute.CodeFromMessage({ params: { message } }))
+	AppRoute.CodeFromMessage.href({ params: { message } })
 
-export const codeFromIssueHref = (key: string) =>
-	AppRoute.print(AppRoute.CodeFromIssue({ params: { key } }))
+export const codeFromIssueHref = (key: string) => AppRoute.CodeFromIssue.href({ params: { key } })
 
 /** Code's start, carrying on the session with this id. */
-export const codeAfterHref = (id: string) => AppRoute.print(AppRoute.CodeAfter({ params: { id } }))
+export const codeAfterHref = (id: string) => AppRoute.CodeAfter.href({ params: { id } })
 
 export const codeInProjectHref = (project: string) =>
-	AppRoute.print(AppRoute.CodeInProject({ params: { project } }))
+	AppRoute.CodeInProject.href({ params: { project } })
 
 /** Which rows the inbox shows: all of them, or one reason's. */
 export type InboxShows = "all" | "mentions" | "assigned"
@@ -502,43 +489,40 @@ export type InboxOpen = typeof InboxOpen.Type
 
 /** A held command open beside the inbox, which keeps showing the same rows. */
 export const approvalHref = (shows: "all" | "approvals", approval: string) =>
-	AppRoute.print(AppRoute.InboxApproval({ params: { filter: shows, approval } }))
+	AppRoute.InboxApproval.href({ params: { filter: shows, approval } })
 
 /** A notice open beside the inbox, which keeps showing the same rows. */
 export const noticeHref = (shows: InboxShows, notice: string) =>
-	AppRoute.print(AppRoute.InboxNotice({ params: { filter: shows, notice } }))
+	AppRoute.InboxNotice.href({ params: { filter: shows, notice } })
 
 /** Everything one person or bot changed since a moment, that still stands. */
 /** What an import brought in that still stands, to undo it all. */
-export const importChangesHref = (id: string) =>
-	AppRoute.print(AppRoute.BotsImport({ params: { id } }))
+export const importChangesHref = (id: string) => AppRoute.BotsImport.href({ params: { id } })
 
 /** What a run of an automation changed that still stands, to undo it all. */
-export const runChangesHref = (run: string) =>
-	AppRoute.print(AppRoute.BotsRun({ params: { id: run } }))
+export const runChangesHref = (run: string) => AppRoute.BotsRun.href({ params: { id: run } })
 
 export const changesSinceHref = (by: string, from: number) =>
-	AppRoute.print(AppRoute.BotsChanges({ params: { by, from } }))
+	AppRoute.BotsChanges.href({ params: { by, from } })
 
 /** One bot's session: what it changed in a day. */
 export const botSessionHref = (bot: string, day: string) =>
-	AppRoute.print(AppRoute.BotSession({ params: { bot, day } }))
+	AppRoute.BotSession.href({ params: { bot, day } })
 
 /** The caller's own bots that live in Kira. */
-export const botsYoursHref = () => AppRoute.print(AppRoute.BotsYours())
+export const botsYoursHref = () => AppRoute.BotsYours.href()
 
 /** One of the caller's bots: its chats, and what it was told. */
-export const hostedBotHref = (id: string) => AppRoute.print(AppRoute.HostedBot({ params: { id } }))
+export const hostedBotHref = (id: string) => AppRoute.HostedBot.href({ params: { id } })
 
 /** The caller's groups of their own bots. */
-export const botsGroupsHref = () => AppRoute.print(AppRoute.BotsGroups())
+export const botsGroupsHref = () => AppRoute.BotsGroups.href()
 
 /** One group of bots. */
-export const botGroupHref = (id: string) => AppRoute.print(AppRoute.BotGroup({ params: { id } }))
+export const botGroupHref = (id: string) => AppRoute.BotGroup.href({ params: { id } })
 
 /** Everything one of the caller's bots did, newest first. */
-export const botActivityHref = (id: string) =>
-	AppRoute.print(AppRoute.HostedBotActivity({ params: { id } }))
+export const botActivityHref = (id: string) => AppRoute.HostedBotActivity.href({ params: { id } })
 
 /** A chat with a bot. */
-export const botChatHref = (id: string) => AppRoute.print(AppRoute.BotChat({ params: { id } }))
+export const botChatHref = (id: string) => AppRoute.BotChat.href({ params: { id } })

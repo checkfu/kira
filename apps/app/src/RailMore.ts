@@ -143,11 +143,11 @@ export const RailMore = Html.component({
 								section.id === h.props.current,
 							),
 						),
-						row("settings", AppRoute.print(AppRoute.Settings()), "Settings", "settings", false),
+						row("settings", AppRoute.Settings.href(), "Settings", "settings", false),
 						me !== undefined &&
 							row(
 								"account",
-								AppRoute.print(AppRoute.SettingsSection({ params: { section: "profile" } })),
+								AppRoute.SettingsSection.href({ params: { section: "profile" } }),
 								me.name ?? me.email,
 								"account",
 								false,
