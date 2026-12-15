@@ -42,6 +42,25 @@ describe("an inbox row's tools, shown in place of its time", () => {
 		assert.notMatch(source, /when\.ancestor\("[^"]+"\)/u)
 	})
 
+	// SEEN in the side column: the tools lay over the end of the title and of the line under it, on
+	// the row under the pointer and on the one that takes focus after a Done
+	it("stand beside a side row's words, not over them", () => {
+		// the row makes a column for them, and they come into it, for a pointer and for focus alike
+		assert.match(style("rowSideTools"), /":hover": \{[^}]*"28px minmax\(0, 1fr\) auto" \}/u)
+		assert.match(style("rowSideTools"), /":focus-within": "28px minmax\(0, 1fr\) auto"/u)
+		for (const [name, shown] of [
+			["sideOver", "relative"],
+			["toolsSide", "static"],
+		] as const) {
+			const position = /position: \{([\s\S]*?)^\t\t\},/mu.exec(style(name))?.[1] ?? ""
+			assert.match(
+				position,
+				new RegExp(`ancestor\\(":hover", inboxRow\\)\\]: \\{[^}]*"${shown}" \\}`, "u"),
+			)
+			assert.match(position, new RegExp(`":focus-within", inboxRow\\)\\]: "${shown}"`, "u"))
+		}
+	})
+
 	it("reads the styles it is meant to read", () => {
 		// a guard that reads nothing passes: both styles are found, with something in them
 		assert.isAbove(style("tools").length, 100)
