@@ -55,7 +55,14 @@ import { RuleTest, testProblem } from "./RuleTests.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Issues.ts"
 import { emailOf, personOnly } from "./People.ts"
-import { RUN_ORDER, runCursor, type RunFilter, runsAfter, runsWhere, waitingOn } from "./RunList.ts"
+import {
+	RUN_ORDER,
+	runCursor,
+	type RunFilter,
+	runsAfter,
+	runsWhere,
+	waitsForYesOf,
+} from "./RunList.ts"
 import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import { withMessageFacts } from "./ChatEvents.ts"
@@ -3524,7 +3531,7 @@ export const makeAutomations = (
 
 		/** How many runs wait at a step for the reader's own yes. */
 		runsWaiting: (actor: Actor): number => {
-			const waits = waitingOn(emailOf(actor.for ?? actor.by))
+			const waits = waitsForYesOf(emailOf(actor.for ?? actor.by))
 			return (
 				rows(
 					sql,

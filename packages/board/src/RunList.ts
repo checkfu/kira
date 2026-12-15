@@ -54,7 +54,7 @@ interface Where {
 }
 
 /** A run going that waits for this person's yes, on `automation_runs AS runs`. */
-export const waitingOn = (person: string): Where => ({
+export const waitsForYesOf = (person: string): Where => ({
 	sql: `runs.state != 'ended' AND EXISTS (SELECT 1 FROM approvals
 		WHERE approvals.id = runs.approval AND approvals.state = 'asked' AND approvals."for" = ?)`,
 	binds: [person],
@@ -90,7 +90,7 @@ export const runsWhere = (filter: RunFilter, reader: string): Where => {
 						binds: [],
 					},
 				]),
-		...(filter.waitingOnMe === true ? [waitingOn(reader)] : []),
+		...(filter.waitingOnMe === true ? [waitsForYesOf(reader)] : []),
 	]
 	return {
 		sql: parts.length === 0 ? "1 = 1" : parts.map((part) => `(${part.sql})`).join(" AND "),
