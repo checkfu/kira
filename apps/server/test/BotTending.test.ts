@@ -756,7 +756,7 @@ describe("a bot on the host", () => {
 			// its document says so: it is asked with the door's alone, and refuses nothing
 			assert.strictEqual(agents.length, 2)
 			for (const sent of agents) {
-				const agent = yield* Schema.decodeUnknownEffect(
+				const agent = yield* Schema.decodeEffect(
 					Schema.fromJsonString(
 						Schema.Struct({
 							system: Schema.String,
