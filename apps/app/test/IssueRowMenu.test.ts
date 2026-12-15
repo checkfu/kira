@@ -77,6 +77,31 @@ describe("an issue row's menu", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("makes a copy of one issue, with its title, priority and project, as a new issue", async () => {
+		const { board, layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "pk")
+			board.issues.file(
+				{ id: "issue_a", title: "First one", priority: "high", project: "p1" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.fire(rowOf("First one"), "contextmenu", open)
+			yield* TestHost.settle
+			yield* page.click(item(/^Make a copy/u))
+			yield* TestHost.settle
+			const made = board.issues
+				.list({}, { order: "oldest", take: 10 })
+				.entries.filter((each) => each.id !== "issue_a")
+			assert.deepStrictEqual(
+				made.map((each) => [each.title, each.priority, each.project]),
+				[["First one", "high", "p1"]],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("sets and clears the due day", async () => {
 		const { board, layer } = filed()
 		await Effect.gen(function* () {

@@ -183,6 +183,16 @@ export const filedToast = (id: string, key: string, title: string) =>
 		action: { label: "Open", event: OPEN_FILED, detail: [key] },
 	})
 
+/** The notice of a copy just made, "Copied to KIR-n", with Open to go to it: heard as Open on a filed one is. */
+export const copiedToast = (id: string, key: string, title: string) =>
+	showToast({
+		id: `filed:${id}`,
+		title: `Copied to ${key}`,
+		description: title,
+		variant: "success",
+		action: { label: "Open", event: OPEN_FILED, detail: [key] },
+	})
+
 /**
  * Hears Open on a filed issue's notice: one listener a page, by whichever files issues there (the
  * list's own New issue, or the shell's C everywhere else), so a press goes there once.

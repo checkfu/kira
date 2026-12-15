@@ -80,6 +80,8 @@ export const REACH = {
 	Updates: "read",
 
 	IssueFile: { act: ["IssueFile"] },
+	// filing a copy is filing: whoever may file may copy
+	IssueCopy: { act: ["IssueFile"] },
 	IssueEdit: {
 		act: [
 			"IssueRename",

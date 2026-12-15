@@ -127,6 +127,24 @@ export class FileIssue extends Command.Service<FileIssue>()("kira/FileIssue", {
 	)
 }
 
+/** Files a copy of an issue: its title, description, labels, project and priority, outside words still marked. */
+export class CopyIssue extends Command.Service<CopyIssue>()("kira/CopyIssue", {
+	args: { from: Schema.String },
+	success: Issue,
+	error: Failure,
+	invalidates: () => [Issues, IssueCounts, Projects, IssueGet],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ from }) =>
+					Effect.flatMap(newId("issue"), (id) =>
+						UiRpc.wrap(keyed((key) => client.IssueCopy({ from, id, key }))),
+					),
+		),
+	)
+}
+
 /** An issue's or project's thread, oldest first. */
 /** One search over issues, projects and messages. */
 export class Everything extends UiRpc.QueryService<Everything>()("kira/Search", {
@@ -343,6 +361,7 @@ export const IssuesData = together(
 	refreshed(FollowingOf),
 	// the rest: commands
 	held(FileIssue),
+	held(CopyIssue),
 	held(PostUpdate),
 	held(ArchiveUpdate),
 	held(EditIssue),
