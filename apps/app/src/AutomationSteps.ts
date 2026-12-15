@@ -240,15 +240,12 @@ const textsOf = (step: Step): ReadonlyArray<string> => {
 	}
 }
 
+/** The path inside a `{{…}}`: a format step's formatters follow it, as in `trigger.body.title | trim`. */
+const pathOf = (inside: string): string => (inside.split("|")[0] ?? "").trim()
+
 /** What a text fills in at run time, each once in the order written: `trigger.body.title`. */
 export const pathsIn = (text: string): ReadonlyArray<string> => [
-	...new Set(
-		[...text.matchAll(FILLED)].map((found) => {
-			const inside = found[1] ?? ""
-			// a format step's formatters follow the path: `trigger.body.title | trim`
-			return inside.includes("|") ? inside.slice(0, inside.indexOf("|")).trim() : inside
-		}),
-	),
+	...new Set([...text.matchAll(FILLED)].map((found) => pathOf(found[1] ?? ""))),
 ]
 
 /** What a step fills in at run time, each once in the order written: `trigger.body.title`. */
@@ -377,7 +374,7 @@ export const filledWords = (definition: Definition, path: string): string =>
 
 /** A text with each thing it fills in at run time said in words: never a `{{…}}`. */
 export const inWords = (definition: Definition, text: string): string =>
-	text.replaceAll(FILLED, (_, path: string) => filledWords(definition, path))
+	text.replaceAll(FILLED, (_, path: string) => filledWords(definition, pathOf(path)))
 
 /** Words and what is filled in when it runs, in order: each fill said in words, marked as one. */
 export const filledParts = (
@@ -390,7 +387,7 @@ export const filledParts = (
 		.map((part, at) =>
 			at % 2 === 0
 				? { words: part, filled: false }
-				: { words: filledWords(definition, part), filled: true },
+				: { words: filledWords(definition, pathOf(part)), filled: true },
 		)
 		.filter((part) => part.words !== "")
 

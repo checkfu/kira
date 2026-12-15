@@ -236,6 +236,13 @@ const styles = stylex.create({
 	sentence: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
 	/** a row's own action, at its end */
 	end: { marginInlineStart: "auto", flexShrink: 0 },
+	versionHead: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: space.sm,
+	},
 	backlog: {
 		display: "flex",
 		flexDirection: "column",
@@ -2239,11 +2246,21 @@ export const AutomationPage = Html.component({
 											h.section
 												.attrs({ "aria-labelledby": "version", ...sx(styles.section) })
 												.children(
-													h.h2
-														.attrs({ id: "version", ...sx(quietList.heading) })
-														.children(
-															`Version ${latest.number}${automation.live === latest.number && automation.on ? " · on" : ""}`,
-														),
+													h.div.attrs(sx(styles.versionHead)).children(
+														h.h2
+															.attrs({ id: "version", ...sx(quietList.heading) })
+															.children(
+																`Version ${latest.number}${automation.live === latest.number && automation.on ? " · on" : ""}`,
+															),
+														// SEEN: with version 1 on, a saved version 2 was turned on only from the State
+														// menu, which nothing said
+														automation.on &&
+															turnOn !== undefined &&
+															Button(h, { size: "sm" })
+																.attrs({ disabled: busy || turning !== null ? "" : undefined })
+																.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
+																.children(`Turn on version ${turnOn.number}`),
+													),
 													latest.problems.length > 0 &&
 														InlineNotice(h, {
 															tone: "danger",

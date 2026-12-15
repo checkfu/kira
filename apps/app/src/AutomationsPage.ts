@@ -51,6 +51,8 @@ const styles = stylex.create({
 		fontWeight: 500,
 		gap: 6,
 	},
+	/** over the list, whose rows start in from the edge too */
+	notice: { paddingInline: space.md, paddingBlock: space.sm },
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	/** none yet: what one is, then the rules to start from, in one column */
 	recipes: {
@@ -386,7 +388,11 @@ export const AutomationsPage = Html.component({
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			listHostNotice(h.queries.models, needing) !== null &&
-				InlineNotice(h, { tone: "info", text: listHostNotice(h.queries.models, needing) ?? "" }),
+				InlineNotice(h, {
+					tone: "info",
+					text: listHostNotice(h.queries.models, needing) ?? "",
+					style: styles.notice,
+				}),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
