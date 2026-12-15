@@ -15,8 +15,8 @@ export const NODES_MOST = 32
 /** The longest name a step has there. */
 export const NAME_MOST = 40
 const TEXT_MOST = 4096
-const SCRIPT_MOST = 16_384
-const GRAPH_MOST = 100_000
+export const SCRIPT_MOST = 16_384
+export const GRAPH_MOST = 100_000
 const PATHS_MOST = 16
 const COMPARISONS_MOST = 8
 const ANSWERS_MOST = 32

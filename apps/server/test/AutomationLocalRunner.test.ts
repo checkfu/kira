@@ -481,3 +481,49 @@ describe("a flow Kira runs itself", () => {
 			}),
 	)
 })
+
+describe("a retry of a run Kira ran itself", () => {
+	it.effect("goes on from the step that failed, and does nothing done again", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
+			const { board, runner, deliver, run, steps } = setUp({
+				...big,
+				start: "file",
+				steps: {
+					file: {
+						kind: "act",
+						command: "IssueFile",
+						input: { title: "Bug: {{trigger.body.title}}" },
+						next: "start",
+					},
+					start: {
+						kind: "act",
+						command: "IssueSetStatus",
+						input: { issue: "{{trigger.body.other}}", status: "in_progress" },
+						next: "say",
+					},
+					say: { kind: "end", result: "{{nodes.file.output.key}}" },
+				},
+			})
+			const id = deliver({ title: "Card declined", other: "KIR-2" })
+			yield* runner.pass
+			assert.strictEqual(run(id)?.endedHow, "failed")
+			assert.deepStrictEqual(steps(id), [
+				["file", false],
+				["start", true],
+			])
+			// what it lacked is there now
+			board.issues.file({ id: "issue_b", title: "The other" }, person(ADA, 1001), "k-b")
+			const retry = board.automations.retry(id, person(ADA, 1002), "r1")
+			yield* runner.pass
+			assert.deepStrictEqual([run(retry)?.endedHow, run(retry)?.why], ["done", null])
+			assert.deepStrictEqual(steps(retry), [
+				["file", false],
+				["start", false],
+				["say", false],
+			])
+			assert.strictEqual(board.issues.byNumber(2)?.status, "in_progress")
+			assert.isUndefined(board.issues.byNumber(3))
+		}),
+	)
+})

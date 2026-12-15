@@ -387,7 +387,6 @@ const calls = (host: Checkfu) =>
 			),
 		),
 		runAutomation: [host.runAutomation("auto_1", "run_1", { body: { service: "api" } })],
-		rerun: [host.rerun("arun_1", "run_2", "fetch"), host.rerun("arun_1", "run_3", undefined)],
 		signal: [host.signal("arun_1", { node: "wait", visit: 1 })],
 		runSessions: [
 			host.runSessions({

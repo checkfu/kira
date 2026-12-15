@@ -1318,6 +1318,19 @@ export const TRY_KEPT = 24 * 60 * 60_000
 const ACTED = "act:"
 /** A retry's trigger key, before the run it retries: what the runner knows it by. */
 export const RETRY = "retry:"
+/**
+ * What a retry adds to what its automation's copy holds: a retry is sent the workflow with what the
+ * run it retries had done kept (AutomationResume.ts), for that one run. `run` is the run.
+ */
+const RESUMES = `CASE WHEN run.trigger_key LIKE '${RETRY}%' THEN '|' || run.trigger_key ELSE '' END`
+/** Something of the run an automation starts next on its live copy; null when none waits to. */
+const ofNext = (what: string) =>
+	`(SELECT ${what} FROM automation_runs AS run
+		LEFT JOIN automation_runs AS was ON run.trigger_key = '${RETRY}' || was.id
+		WHERE run.automation = automations.id AND run.state = 'queued' AND run.dry = 0
+			AND run.version = automations.live AND ${ROOM}
+		ORDER BY run.created_at, run.id LIMIT 1)`
+const SENT_NEXT = `(${SENT} || COALESCE(${ofNext(RESUMES)}, ''))`
 /** How the key of a run again begins: the run it was, then the caller's key, so it can be done twice. */
 export const AGAIN = "again:"
 
@@ -1374,6 +1387,12 @@ const LifeRow = Schema.Struct({
 	stopBy: Schema.NullOr(Schema.String),
 })
 
+/** A retry about to start, and the run it goes on from, as Checkfu knows it. */
+export interface Resumes {
+	readonly run: string
+	readonly from: string
+}
+
 /** What the runner has to do: see `work`. */
 export interface Work {
 	readonly send: ReadonlyArray<{
@@ -1386,6 +1405,8 @@ export interface Work {
 		/** how many copies of it were let go before: the next one's key says so */
 		readonly copiesGone: number
 		readonly translated: Translated
+		/** the run it starts next, when that is a retry: what it goes on from is put in what is sent */
+		readonly resumes: Resumes | null
 	}>
 	/**
 	 * Dry twins to send: the dry graph of the version an automation's next run tries. A graph Checkfu
@@ -1401,14 +1422,13 @@ export interface Work {
 		/** how many copies of it were let go before: the next one's key says so */
 		readonly copiesGone: number
 		readonly translated: Translated
+		readonly resumes: Resumes | null
 	}>
 	readonly start: ReadonlyArray<{
 		readonly run: AutomationRun
 		readonly checkfuId: string
 		/** what a webhook delivered, as JSON */
 		readonly input: string | null
-		/** A retry: the run it retries, as Checkfu knows it, to continue from its failed step. */
-		readonly retrying: string | null
 	}>
 	/**
 	 * Runs of automations whose steps all need no agent service, which Kira runs itself: queued
@@ -4731,6 +4751,28 @@ export const makeAutomations = (
 						throw refusal("NotAllowedHere", PAUSED)
 					}
 					const automation = existing(failed.automation)
+					// a retry that never started did nothing, and what it was to go on from isn't its own
+					if (failed.triggerKey.startsWith(RETRY) && failed.startedAt === null) {
+						throw refusal(
+							"NotAllowedHere",
+							"That retry never started. Run it again from the start instead.",
+						)
+					}
+					const next = version(
+						failed.automation,
+						failed.dry ? failed.version : (automation.live ?? 0),
+					)
+					// what a run had done is kept where it ran: in Kira, or on the agent service
+					if (
+						failed.startedAt !== null &&
+						next !== undefined &&
+						localSafe(next.definition) !== failed.inKira
+					) {
+						throw refusal(
+							"NotAllowedHere",
+							"It has changed since, so a retry can't go on from what that run did. Run it again from the start instead.",
+						)
+					}
 					// a try is retried while it is off, as it was tried: it sends nothing
 					if (!automation.on && !failed.dry) {
 						throw refusal("NotAllowedHere", "Turn it on to retry a run.")
@@ -4906,8 +4948,11 @@ export const makeAutomations = (
 					copiesGone: Schema.Int,
 					definition: Schema.fromJsonString(Definition),
 					policies: Schema.fromJsonString(Policies),
+					next: Schema.NullOr(Schema.String),
+					from: Schema.NullOr(Schema.String),
 				}),
-				`SELECT automations.id, automations.title, ${SENT} AS digest,
+				`SELECT automations.id, automations.title, ${SENT_NEXT} AS digest,
+					${ofNext("run.id")} AS next, ${ofNext("was.checkfu_run")} AS "from",
 					automations.checkfu_id AS checkfuId, automations.copies_gone AS copiesGone,
 					automation_versions.definition, automations.policies
 				FROM automations
@@ -4915,12 +4960,12 @@ export const makeAutomations = (
 					AND automation_versions.number = automations.live
 				WHERE automations.turned_on = 1 AND automations.archived = 0
 					AND automations.live_digest IS NOT NULL
-					AND automations.checkfu_digest IS NOT ${SENT}`,
+					AND automations.checkfu_digest IS NOT ${SENT_NEXT}`,
 			)
 			// a flow with no step that needs the agent service has no twin there: Kira runs it
 			const send = twins
 				.filter(({ definition }) => !localSafe(definition))
-				.map(({ definition, policies, ...twin }) => {
+				.map(({ definition, policies, next, from, ...twin }) => {
 					// a connection that stopped working, or a tool taken away, since it was turned on: it is
 					// not sent, and so turns off in words, not at some later send
 					const stopped = Object.entries(definition.steps).flatMap(([step, value]) => {
@@ -4933,6 +4978,7 @@ export const makeAutomations = (
 					return {
 						...twin,
 						bot: definition.bot,
+						resumes: next === null || from === null ? null : { run: next, from },
 						translated:
 							stopped.length > 0
 								? { problems: stopped }
@@ -4954,22 +5000,25 @@ export const makeAutomations = (
 					copiesGone: Schema.Int,
 					definition: Schema.fromJsonString(Definition),
 					only: Schema.NullOr(Schema.String),
+					from: Schema.NullOr(Schema.String),
 				}),
-				`SELECT automations.id, run.id AS run, automations.title,
-					version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY} AS digest,
+				`SELECT automations.id, run.id AS run, automations.title, was.checkfu_run AS "from",
+					version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY} || ${RESUMES} AS digest,
 					automations.dry_checkfu_id AS checkfuId, automations.copies_gone AS copiesGone,
 					version.definition, run.only_step AS only
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
 				JOIN automation_versions AS version ON version.automation = run.automation
 					AND version.number = run.version
+				LEFT JOIN automation_runs AS was ON run.trigger_key = '${RETRY}' || was.id
 				WHERE run.state = 'queued' AND run.dry = 1 AND ${ROOM}
 					AND automations.archived = 0
-					AND automations.dry_sent IS NOT version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY}`,
+					AND automations.dry_sent IS NOT version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY} || ${RESUMES}`,
 			)
 				.filter(({ definition }) => !localSafe(definition))
-				.map(({ definition, only, ...twin }) => ({
+				.map(({ definition, only, from, ...twin }) => ({
 					...twin,
+					resumes: from === null ? null : { run: twin.run, from },
 					bot: definition.bot,
 					translated: graphOf(
 						only === null ? definition : upTo(definition, only),
@@ -4986,24 +5035,22 @@ export const makeAutomations = (
 					...RunRow.fields,
 					checkfuId: Schema.String,
 					input: Schema.NullOr(Schema.String),
-					retrying: Schema.NullOr(Schema.String),
 				}),
 				`SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
 					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
 					run.depth, run.state,
 					run.ended_how AS endedHow, run.why, run.created_at AS createdAt, run.started_at AS startedAt,
-					run.ended_at AS endedAt, 0 AS inKira, run.input, was.checkfu_run AS retrying,
+					run.ended_at AS endedAt, 0 AS inKira, run.input,
 					CASE run.dry WHEN 1 THEN automations.dry_checkfu_id ELSE automations.checkfu_id END AS checkfuId
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
-				LEFT JOIN automation_runs AS was ON run.trigger_key = '${RETRY}' || was.id
 				WHERE run.state = 'queued' AND ${ROOM}
 					AND ((run.dry = 0 AND automations.turned_on = 1 AND automations.checkfu_id IS NOT NULL
-							AND automations.checkfu_digest = ${SENT} AND run.version = automations.live)
+							AND automations.checkfu_digest = ${SENT} || ${RESUMES} AND run.version = automations.live)
 						OR (run.dry = 1 AND automations.archived = 0 AND automations.dry_checkfu_id IS NOT NULL
 							AND automations.dry_sent = (SELECT tried.digest || ${runsAs("tried.definition")}
 								FROM automation_versions AS tried
-								WHERE tried.automation = run.automation AND tried.number = run.version) || '${DRY}' || ${ONLY}))
+								WHERE tried.automation = run.automation AND tried.number = run.version) || '${DRY}' || ${ONLY} || ${RESUMES}))
 				ORDER BY run.created_at, run.id`,
 			)
 			const follow = rows(
@@ -5069,11 +5116,10 @@ export const makeAutomations = (
 				send,
 				drySend: stopped ? [] : drySend,
 				// while automations are paused, queued runs wait
-				start: (stopped ? [] : start).map(({ checkfuId, input, retrying, ...run }) => ({
+				start: (stopped ? [] : start).map(({ checkfuId, input, ...run }) => ({
 					run: runFrom(run),
 					checkfuId,
 					input,
-					retrying,
 				})),
 				follow: follow.map((each) => ({ ...each, on: each.on === 1 })),
 				unstopped: rows(

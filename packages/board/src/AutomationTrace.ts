@@ -161,6 +161,11 @@ const loopsAsWritten = (
 		})
 		let at = 0
 		return steps.flatMap((step) => {
+			// which item, as the step that takes it says: a retry goes on at a later one than the first
+			if (step.step === `${name}${ITEM}` && isRecord(step.output)) {
+				const { index } = step.output
+				at = typeof index === "number" ? index : at
+			}
 			if (step === first) {
 				return [loop]
 			}

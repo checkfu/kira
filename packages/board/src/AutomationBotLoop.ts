@@ -1,3 +1,4 @@
+import type { Schema } from "effect"
 import type { Definition, Step } from "./Automations.ts"
 
 // A loop whose step for each item is a bot's. The agent service's own loop runs requests and code
@@ -30,6 +31,16 @@ export const botLoopOf = (
 	const each = loop?.kind === "loop" ? definition.steps[loop.each] : undefined
 	return loop?.kind === "loop" && each?.kind === "agent" ? { loop, each } : undefined
 }
+
+/** What is gathered before the first item, as the step that takes the items writes it. */
+const NONE_GATHERED = "const kept = [];"
+
+/** The script that takes a loop's items, going on after those that gave `gathered`. */
+export const itemsKept = (script: unknown, gathered: ReadonlyArray<Schema.Json>) =>
+	typeof script === "string" && script.includes(NONE_GATHERED)
+		? // a function: an answer may hold "$&", which a replacement's text would read
+			script.replace(NONE_GATHERED, () => `const kept = ${JSON.stringify(gathered)};`)
+		: undefined
 
 /** Why a loop's list can't be read: the agent service takes one value, and nothing written around it. */
 export const listProblem = (items: string): string | null =>
@@ -73,8 +84,9 @@ export const botLoopNodes = <Node extends { readonly prompt?: unknown }>(
 			script: [
 				`const list = ${path}.reduce((at, key) => (at === null || at === undefined ? undefined : at[key]), { trigger, nodes });`,
 				`if (!Array.isArray(list) || list.length > ${loop.max}) { throw new Error("What it goes through has to be a list of at most ${loop.max} items."); }`,
+				NONE_GATHERED,
 				`const before = nodes[${JSON.stringify(item)}]?.output ?? null;`,
-				`const gave = before === null ? [] : [...before.gave, ${gave}];`,
+				`const gave = before === null ? kept : [...before.gave, ${gave}];`,
 				"const index = gave.length;",
 				"return { item: list[index] ?? null, index, of: list.length, going: index < list.length, more: index + 1 < list.length, gave };",
 			].join("\n"),

@@ -120,6 +120,38 @@ export const wholeRun = (
 		}
 	})
 
+/**
+ * Every step a run that is over came to, with each answer whole and each branch's steps after the
+ * step that started it: what a retry goes on from. One that can't be read fails this, so nothing is
+ * taken as not done; an answer past OUTPUT_READ is left without one.
+ */
+export const stepsWhole = (
+	checkfu: Pick<Checkfu, "automationRun" | "stepOutput">,
+	run: CheckfuRun,
+	branch?: string,
+): Effect.Effect<Steps, CheckfuError> =>
+	Effect.map(
+		Effect.forEach(
+			branch === undefined ? run.steps : (run.branch_steps?.steps ?? []),
+			(step, at) =>
+				Effect.gen(function* () {
+					const kept = step.stored_output
+					const whole =
+						kept === undefined || step.output !== undefined || kept.size_bytes > OUTPUT_READ
+							? step
+							: { ...step, output: yield* checkfu.stepOutput(run.id, at + 1, branch) }
+					const under = yield* Effect.forEach(startedBy([step]), (id) =>
+						Effect.flatMap(checkfu.automationRun(run.id, id), (answer) =>
+							stepsWhole(checkfu, answer, id),
+						),
+					)
+					return [whole, ...under.flat()]
+				}),
+			{ concurrency: 4 },
+		),
+		(steps) => steps.flat(),
+	)
+
 /** One thing a run waits at, and where. */
 export interface Waiting extends WaitAt {
 	readonly kind: string
