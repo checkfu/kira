@@ -1,4 +1,5 @@
 import type { Definition, Policies, Problem, Retries, Step } from "./Automations.ts"
+import { formatScript } from "./AutomationFormat.ts"
 import { serviceWhen } from "./RuleTests.ts"
 import {
 	ACT_ADDRESS_AT,
@@ -480,7 +481,15 @@ const nodeOf = (
 				},
 			}
 		case "transform":
-			return { why: `The agent service cannot run a ${step.kind} step yet.` }
+			// the agent service's own transform node maps a list; a format step makes one text or JSON
+			// from what the run holds, so it is a code step of its own, with no tools
+			return {
+				node: {
+					type: "code",
+					script: formatScript(step.template),
+					then: { out: step.next, error: null },
+				},
+			}
 	}
 	return { why: `${id} is a step of no known kind.` }
 }

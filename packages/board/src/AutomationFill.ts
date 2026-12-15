@@ -89,7 +89,13 @@ export const fillText = (
 	})
 
 /** The kinds whose words the host does not fill: a script is handed the values, not filled. */
-const UNFILLED: ReadonlySet<Step["kind"]> = new Set(["code", "wait", "sub", "parallel"])
+const UNFILLED: ReadonlySet<Step["kind"]> = new Set([
+	"code",
+	"wait",
+	"sub",
+	"parallel",
+	"transform",
+])
 
 /**
  * Each step run, with its words filled in from what came before it. `null` where there is nothing
