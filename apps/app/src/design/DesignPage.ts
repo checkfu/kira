@@ -1,3 +1,7 @@
+import { reworded, Run, RUN_PROPS, sameRuns } from "@kira/board/Runs"
+import type { Rich } from "@kira/board/Runs"
+import { divided, DrawText, marked, shownAs, typedIn, wordsSet } from "./TextParts.ts"
+import type { TextMark } from "./TextMarks.ts"
 import { whenHidden } from "../WhenHidden.ts"
 import {
 	anchors,
@@ -152,6 +156,7 @@ import {
 	typed,
 	typingOf,
 	wordsKept,
+	partPicked,
 	wordsTyped,
 } from "./Mode.ts"
 import type { Pen, Points } from "./Mode.ts"
@@ -431,10 +436,10 @@ const HELD_MOST = 300
 const KEEP_TYPED_AFTER = "600 millis"
 
 /** Once typing in `layer` pauses on `words`: started over by each key, as the words change. */
-const typingPaused = (layer: string, words: string) =>
-	Subscription.make("typing-paused", `${layer}:${words}`, () =>
+const typingPaused = (layer: string, words: string, runs?: Rich["runs"]) =>
+	Subscription.make("typing-paused", `${layer}:${JSON.stringify(runs ?? [])}:${words}`, () =>
 		Stream.fromEffect(Effect.sleep(KEEP_TYPED_AFTER)).pipe(
-			Stream.map(() => DesignPageMessage.TypingPaused({ layer, words })),
+			Stream.map(() => DesignPageMessage.TypingPaused({ layer, words, runs })),
 		),
 	)
 
@@ -605,7 +610,13 @@ const DesignPageMade = Html.component({
 		 */
 		written: Schema.optional(
 			Schema.NullOr(
-				Schema.Struct({ layer: Schema.String, content: Schema.String, was: Schema.String }),
+				Schema.Struct({
+					layer: Schema.String,
+					content: Schema.String,
+					runs: Schema.optional(Schema.Array(Run)),
+					was: Schema.String,
+					wasRuns: Schema.optional(Schema.Array(Run)),
+				}),
 			),
 		),
 		camera: Camera,
@@ -839,7 +850,7 @@ const DesignPageMade = Html.component({
 				),
 		$.model.mode._tag === "Typing" &&
 			$.model.mode.words !== undefined &&
-			typingPaused($.model.mode.layer, $.model.mode.words),
+			typingPaused($.model.mode.layer, $.model.mode.words, $.model.mode.runs),
 		// SEEN: the stacking hint stayed for good, over the foot of a low frame. Said, it goes
 		$.model.stacking === "saying" &&
 			Subscription.make("stacking-said", $.model.selected ?? "", () =>
@@ -851,7 +862,11 @@ const DesignPageMade = Html.component({
 		$.model.mode._tag === "Typing" &&
 			$.model.mode.words !== undefined &&
 			whenHidden(
-				DesignPageMessage.TypingPaused({ layer: $.model.mode.layer, words: $.model.mode.words }),
+				DesignPageMessage.TypingPaused({
+					layer: $.model.mode.layer,
+					words: $.model.mode.words,
+					runs: $.model.mode.runs,
+				}),
 			),
 		// what this page shows is told as it moves, for whoever follows; alone, there is no one to tell
 		$.model.here.length > 1 &&
@@ -1287,8 +1302,33 @@ const DesignPageMade = Html.component({
 						}),
 				}),
 			)
-		const edit = (changes: ReadonlyArray<Change>) =>
-			$.evolve({ error: null, steps: cleared }).run(editing(changes, []))
+		/** the text being typed in, with what it holds as typed so far and the part of it picked */
+		const typedNow = () => typedIn($.model.mode, layers.map(writtenBy($.model.written ?? null)))
+		// type and color go on the words picked, while some are; on a whole text, over its parts' own
+		const edit = (changes: ReadonlyArray<Change>) => {
+			const typing = typedNow()
+			const { sent, rich } = divided(changes, layers, typing)
+			const next =
+				rich !== null && sent.length === 0
+					? $.evolve({ error: null })
+					: $.evolve({ error: null, steps: cleared }).run(editing(sent, []))
+			return rich === null || typing === null
+				? next
+				: next
+						.evolve({
+							mode: (mode) => wordsTyped(mode, typing.layer.id, rich.content, rich.runs),
+						})
+						.run(DrawText.make({ layer: typing.layer.id, ...rich, part: typing.part }))
+		}
+		/** ⌘B, ⌘I and ⌘U on the words picked, or on the whole text while only the caret is in it. */
+		const mark = (how: TextMark) => {
+			const typing = typedNow()
+			if (typing === null) {
+				return $.model
+			}
+			const [prop, value] = marked(typing, how)
+			return edit([{ _tag: "SetStyle", layer: typing.layer.id, prop, value }])
+		}
 		// layers added: on their way until the answer, which waits for the canvas read to hold them
 		const adding = (changes: ReadonlyArray<Change>) => {
 			const coming = comingOf(changes)
@@ -2727,6 +2767,18 @@ const DesignPageMade = Html.component({
 				if (selected === undefined) {
 					return $.model
 				}
+				// on the words picked, each color is drawn on them as the picker moves
+				const typing = typedNow()
+				if (
+					typing !== null &&
+					typing.part !== null &&
+					typing.layer.id === selected.id &&
+					props.every((prop) => RUN_PROPS.has(prop))
+				) {
+					return edit(
+						props.map((prop) => ({ _tag: "SetStyle" as const, layer: selected.id, prop, value })),
+					)
+				}
 				const was = shared(selected, props)
 				const tint = { layer: selected.id, props, value, was }
 				if (live && value !== was) {
@@ -2886,7 +2938,7 @@ const DesignPageMade = Html.component({
 			},
 			PointsDone: () => $.evolve({ mode: pointsClosed }).run(backToCanvas()),
 			OpenedText: ({ layer, at }) => openText(layer, at),
-			ClosedText: ({ layer, content }) => {
+			ClosedText: ({ layer, content, runs }) => {
 				if (layer !== ownerOf(layer)) {
 					const instance = layers.find((each) => each.id === ownerOf(layer))
 					const text = layers.find((each) => each.id === keptPart(layer))
@@ -2907,37 +2959,46 @@ const DesignPageMade = Html.component({
 					})
 				}
 				// the words the board holds, or will once a pause's are kept: those are not sent again
+				const ahead = text === undefined ? undefined : writtenBy($.model.written ?? null)(text)
 				return content === null ||
 					text === undefined ||
-					content === writtenBy($.model.written ?? null)(text).content
+					(content === ahead?.content && sameRuns(runs, ahead.runs))
 					? $.evolve({ mode: (mode) => typed(mode, layer), held: "" })
-					: edit([{ _tag: "SetLayer", layer, slot: "content", value: content }]).evolve({
+					: edit([wordsSet(layer, { content, runs })]).evolve({
 							mode: (mode) => typed(mode, layer),
 							held: "",
-							written: { layer, content, was: text.content },
+							written: { layer, content, runs, was: text.content, wasRuns: text.runs },
 						})
 			},
-			TypedText: ({ layer, content }) =>
-				$.evolve({ mode: (mode) => wordsTyped(mode, layer, content) }),
+			TypedText: ({ layer, content, runs }) =>
+				$.evolve({ mode: (mode) => wordsTyped(mode, layer, content, runs) }),
+			PickedPart: ({ layer, from, to }) =>
+				$.evolve({ mode: (mode) => partPicked(mode, layer, { from, to }) }),
+			MarkedPart: ({ mark: how }) => mark(how),
 			// the words typing paused on are kept as closing keeps them, and the text stays open. Each
 			// kept is a step of its own for ⌘Z. None goes for a text emptied: closed so, it is taken away
-			TypingPaused: ({ layer, words }) => {
+			TypingPaused: ({ layer, words, runs }) => {
 				const mode = $.model.mode
-				if (mode._tag !== "Typing" || mode.layer !== layer || mode.words !== words) {
+				if (
+					mode._tag !== "Typing" ||
+					mode.layer !== layer ||
+					mode.words !== words ||
+					!sameRuns(mode.runs, runs)
+				) {
 					return $.model
 				}
 				// what the text is drawn with now: it goes on drawing that, as the board's words change
 				const ahead = drawn(layers.map(writtenBy($.model.written ?? null))).find(
 					(each) => each.id === layer,
-				)?.content
-				const kept = wordsKept(mode, layer, $.model.held === "" ? ahead : $.model.held)
+				)
+				const kept = wordsKept(mode, layer, $.model.held === "" ? ahead : { content: $.model.held })
 				const text = layers.find((each) => each.id === keptPart(layer))
 				const instance = layers.find((each) => each.id === ownerOf(layer))
 				if (
 					text === undefined ||
 					instance === undefined ||
 					words.trim() === "" ||
-					words === ahead
+					(words === ahead?.content && sameRuns(runs, ahead.runs))
 				) {
 					return $.evolve({ mode: kept })
 				}
@@ -2947,9 +3008,9 @@ const DesignPageMade = Html.component({
 						? $.evolve({ mode: kept })
 						: edit(changes).evolve({ mode: kept })
 				}
-				return edit([{ _tag: "SetLayer", layer, slot: "content", value: words }]).evolve({
+				return edit([wordsSet(layer, { content: words, runs })]).evolve({
 					mode: kept,
-					written: { layer, content: words, was: text.content },
+					written: { layer, content: words, runs, was: text.content, wasRuns: text.runs },
 				})
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
@@ -3303,6 +3364,9 @@ const DesignPageMade = Html.component({
 			},
 			// a mix of weights goes bold together; only when every text is bold do they go regular
 			PressedBold: () => {
+				if ((typedNow()?.part ?? null) !== null) {
+					return mark("bold")
+				}
 				const texts = textsPicked($.model, layers)
 				const weights = texts.map((text) =>
 					boldToggled(
@@ -3622,11 +3686,7 @@ const DesignPageMade = Html.component({
 			Wrote: ({ content }) =>
 				selected === undefined || content === selected.content
 					? $.evolve({ typing: null })
-					: edit([
-							{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content },
-						]).evolve({
-							typing: null,
-						}),
+					: edit([wordsSet(selected.id, reworded(selected, content))]).evolve({ typing: null }),
 			// The drawing grows by half the stroke's change on every side, and its layer with it,
 			// so the stroke isn't cut off and the drawing stays the same size and in the same place.
 			Stroked: ({ width }) => {
@@ -4344,6 +4404,11 @@ const DesignPageMade = Html.component({
 		// its fields looking as if they could be changed. An archived file is looked at: nothing
 		// in it is picked
 		const selected = locked ? undefined : layers.find((layer) => layer.id === model.selected)
+		// what the inspector shows: an instance with the styles it is drawn with, its component's under
+		// its own, and a text with how the words picked in it are drawn, or all of them
+		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
+		const inspected =
+			onShow === undefined ? undefined : shownAs(onShow, typedIn(model.mode, layers))
 		const also = new Set(locked ? [] : alsoOf(model))
 		const pickedId = locked ? null : model.selected
 		// where the selected layer's handles go, while it may be changed and is not being typed in
@@ -4844,7 +4909,10 @@ const DesignPageMade = Html.component({
 												background: page?.background,
 												typing,
 												held: model.held,
-												shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
+												shows:
+													model.mode._tag === "Typing" && model.mode.shows !== undefined
+														? { content: model.mode.shows, runs: model.mode.showsRuns }
+														: undefined,
 												ended: model.mode._tag === "Ending",
 												caretAt: model.mode._tag === "Typing" ? (model.mode.at ?? null) : null,
 												drop: model.drop,
@@ -5145,8 +5213,8 @@ const DesignPageMade = Html.component({
 											model.borderSide?.layer === selected?.id
 												? (model.borderSide?.side ?? "all")
 												: "all",
-										// an instance shows the styles it is drawn with: its component's under its own
-										layer: drawnAll.find((each) => each.id === selected?.id) ?? selected,
+										layer: inspected?.layer,
+										mixed: inspected?.mixed ?? new Set(),
 										locked,
 										picking: model.picking,
 										typing: model.typing ?? null,

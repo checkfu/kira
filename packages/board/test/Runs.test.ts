@@ -5,7 +5,7 @@ import { fromHtml, layerHtml, readWords } from "../src/CanvasHtml.ts"
 import { layerReact } from "../src/CanvasReact.ts"
 import { undoOps } from "../src/CanvasUndo.ts"
 import { drawnCanvas, drawnId } from "../src/Instances.ts"
-import { piecesOf, richOf } from "../src/Runs.ts"
+import { piecesOf, reworded, richOf } from "../src/Runs.ts"
 
 // One text with parts of it drawn differently: kept by the engine, written out, and read back.
 
@@ -176,5 +176,13 @@ describe("a text's stretches", () => {
 			["Hello ", "world", "!"],
 		)
 		assert.deepStrictEqual(richOf(piecesOf(text)), text)
+	})
+
+	it("keep how they are drawn as words change around and in them", () => {
+		const text = { content: "Hello world", runs: [RED] }
+		const styles = RED.styles
+		assert.deepStrictEqual(reworded(text, "Oh hello, world").runs, [{ from: 10, to: 15, styles }])
+		assert.deepStrictEqual(reworded(text, "Hello worlds").runs, [{ from: 6, to: 12, styles }])
+		assert.deepStrictEqual(reworded(text, "Hello"), { content: "Hello" })
 	})
 })
