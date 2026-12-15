@@ -84,7 +84,7 @@ export const RecordMore = Html.component({
 				label: "More",
 				iconOnly: true,
 				emphasis: "ghost",
-				size: "sm",
+				size: "md",
 				align: "end",
 				entries: [
 					...(h.props.follow === null
