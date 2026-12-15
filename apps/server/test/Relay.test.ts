@@ -1,4 +1,5 @@
 import {
+	ARRANGES,
 	CHECKS_PROGRAM,
 	LANDS,
 	packView,
@@ -9,7 +10,14 @@ import {
 import type { PushOutcome, Size } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
-import type { LandAnswer, PageLine, PatchAnswer, SayAnswer, StopAnswer } from "../src/Relay.ts"
+import type {
+	ArrangeAnswer,
+	LandAnswer,
+	PageLine,
+	PatchAnswer,
+	SayAnswer,
+	StopAnswer,
+} from "../src/Relay.ts"
 
 const KEYS = new TextEncoder().encode("ls\r")
 const SIZE = JSON.stringify({ _tag: "size", cols: 80, rows: 24 })
@@ -275,6 +283,20 @@ describe("a changed file asked of a machine", () => {
 			{ _tag: "Unanswered" },
 			{ _tag: "Offline" },
 		])
+	})
+
+	it("asks how it is set up only of a connector that says it can be", () => {
+		const heard: Array<ArrangeAnswer> = []
+		const asking = { change: null, title: null }
+		const old = setUp()
+		old.relay.askArrange(asking, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(old.words(), [])
+		const { relay, words } = setUp({ online: true, can: [ARRANGES] })
+		relay.askArrange(asking, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "arrange", ask: 1, ...asking }])
+		const arranged = { _tag: "Refused", why: "missing" } as const
+		relay.machineSaid(JSON.stringify({ _tag: "arranged", ask: 1, arranged }))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", arranged }])
 	})
 
 	it("has it say something to an agent the same way", () => {

@@ -1,4 +1,5 @@
 import {
+	ARRANGES,
 	CHECKS_PROGRAM,
 	LANDS,
 	MAX_KEYS,
@@ -18,6 +19,7 @@ import type {
 	ToMachine,
 	ToPage,
 } from "@kira/wire/Machine"
+import type { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import type { FilePatch } from "@kira/wire/MachineApi"
 
 /**
@@ -55,6 +57,7 @@ export interface MachineLine {
 
 const checksProgram = ({ can }: MachineLine) => can.includes(CHECKS_PROGRAM)
 const lands = ({ can }: MachineLine) => can.includes(LANDS)
+const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
 
 /** A page showing one terminal. */
 export interface PageLine {
@@ -119,6 +122,19 @@ export type LandAnswer<Outcome> =
 	| { readonly _tag: "Outdated" }
 	| { readonly _tag: "Unanswered" }
 
+/** How reading or changing a machine's setup came out, each as for `LandAnswer`. */
+export type ArrangeAnswer =
+	| { readonly _tag: "Answered"; readonly arranged: Arranged }
+	| { readonly _tag: "Offline" }
+	| { readonly _tag: "Outdated" }
+	| { readonly _tag: "Unanswered" }
+
+/** What is asked of a machine's setup: a change, or null to read it, and the project's name. */
+export interface Arranging {
+	readonly change: ArrangeChange | null
+	readonly title: string | null
+}
+
 /** A machine's answer to something asked of it under a number. */
 type Reply = Extract<FromMachine, { readonly ask: number }>
 
@@ -160,12 +176,12 @@ export const makeRelay = (lines: Lines) => {
 			asking.delete(ask)
 		}
 	}
-	/** Why a machine can't be asked to push or merge, or nothing. */
-	const cannotLand = () => {
+	/** Why a machine can't be asked for what only some connectors do, or nothing. */
+	const cannot = (does: (line: MachineLine) => boolean) => {
 		const machine = lines.machine()
 		return machine === undefined
 			? ({ _tag: "Offline" } as const)
-			: lands(machine)
+			: does(machine)
 				? undefined
 				: ({ _tag: "Outdated" } as const)
 	}
@@ -217,7 +233,8 @@ export const makeRelay = (lines: Lines) => {
 				words._tag === "stopped" ||
 				words._tag === "said" ||
 				words._tag === "pushed" ||
-				words._tag === "merged"
+				words._tag === "merged" ||
+				words._tag === "arranged"
 			) {
 				settle(words.ask, words)
 				return
@@ -341,7 +358,7 @@ export const makeRelay = (lines: Lines) => {
 			fixes: string | null,
 			answer: (answer: LandAnswer<PushOutcome>) => void,
 		) => {
-			const not = cannotLand()
+			const not = cannot(lands)
 			if (not !== undefined) {
 				answer(not)
 				return () => {}
@@ -363,7 +380,7 @@ export const makeRelay = (lines: Lines) => {
 			pull: MergeWords,
 			answer: (answer: LandAnswer<MergeOutcome>) => void,
 		) => {
-			const not = cannotLand()
+			const not = cannot(lands)
 			if (not !== undefined) {
 				answer(not)
 				return () => {}
@@ -375,6 +392,24 @@ export const makeRelay = (lines: Lines) => {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "merged") {
 						answer({ _tag: "Answered", outcome: reply.outcome })
+					}
+				},
+			)
+		},
+		/** Reads or changes how the machine is set up, for its owner (see `put`). */
+		askArrange: ({ change, title }: Arranging, answer: (answer: ArrangeAnswer) => void) => {
+			const not = cannot(arranges)
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "arrange", ask, change, title }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "arranged") {
+						answer({ _tag: "Answered", arranged: reply.arranged })
 					}
 				},
 			)

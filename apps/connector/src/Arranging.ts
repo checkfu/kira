@@ -1,0 +1,170 @@
+import { OFFERED_MOST } from "@kira/wire/MachineApi"
+import type {
+	ArrangeChange,
+	Arranged,
+	ArrangedFolder,
+	ArrangedTool,
+	Arrangement,
+	FolderFault,
+	MachineTool,
+} from "@kira/wire/MachineApi"
+import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
+import * as Semaphore from "effect/Semaphore"
+import { homedir } from "node:os"
+import { delimiter, join, resolve } from "node:path"
+import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
+import type { FoldersError } from "./Folders.ts"
+import { keepModel, keptModels, readModels } from "./Models.ts"
+import { git } from "./Places.ts"
+import type { Git } from "./Places.ts"
+
+/**
+ * This machine's setup, read and changed from Kira by its owner: the folder each project's sessions
+ * start in, and the model each tool starts on. The files here are the truth (Folders.ts, Models.ts);
+ * Kira asks, and keeps nothing.
+ *
+ * What it tells of the disk is little. A folder its owner names is looked at for two things: that it
+ * is there, and that git says it is in a repository. The ones offered are repositories already in
+ * use and those right inside the folder sessions start in, by their paths. What a folder holds is
+ * never said.
+ */
+
+/** Each tool's program, looked for to say whether it is on this machine. */
+const PROGRAMS: ReadonlyArray<readonly [MachineTool, string]> = [
+	["claude-code", "claude"],
+	["codex", "codex"],
+]
+
+/** A folder as its owner wrote it, whole: "~" is their home. */
+const whole = (path: string) =>
+	resolve(path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path)
+
+export interface ArrangingOptions {
+	/** the folder every other session starts in */
+	readonly start: string
+	/** the models this connector was started with */
+	readonly usual: Partial<Record<MachineTool, string>>
+	/** where programs are looked for; this program's own PATH when left out */
+	readonly path?: string
+	readonly run?: Git
+}
+
+export const makeArranging = (options: ArrangingOptions) =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const run = options.run ?? git
+		/** one change at a time: each reads the file it writes */
+		const one = yield* Semaphore.make(1)
+		const here = <A, E>(work: Effect.Effect<A, E, FileSystem.FileSystem>) =>
+			Effect.provideService(work, FileSystem.FileSystem, files)
+
+		const isFolder = (path: string) =>
+			files.stat(path).pipe(
+				Effect.map(({ type }) => type === "Directory"),
+				Effect.orElseSucceed(() => false),
+			)
+		const faultOf = (path: string): Effect.Effect<FolderFault | null> =>
+			Effect.gen(function* () {
+				if (!(yield* isFolder(path))) {
+					return "missing"
+				}
+				const top = yield* run(path, ["rev-parse", "--show-toplevel"])
+				return top.code === 0 && top.out.trim() !== "" ? null : "no_repository"
+			})
+
+		/** The repositories right inside a folder: a folder of its own with a `.git` in it. */
+		const repositoriesIn = (folder: string) =>
+			Effect.gen(function* () {
+				const names = yield* Effect.orElseSucceed(files.readDirectory(folder), () => [])
+				const paths = names
+					.filter((name) => !name.startsWith("."))
+					.map((name) => join(folder, name))
+				return yield* Effect.filter(
+					paths.toSorted(),
+					(path) => Effect.orElseSucceed(files.exists(join(path, ".git")), () => false),
+					{ concurrency: 16 },
+				)
+			})
+
+		const isInstalled = (program: string) =>
+			Effect.map(
+				Effect.forEach((options.path ?? process.env["PATH"] ?? "").split(delimiter), (folder) =>
+					folder === ""
+						? Effect.succeed(false)
+						: Effect.orElseSucceed(files.exists(join(folder, program)), () => false),
+				),
+				(found) => found.includes(true),
+			)
+
+		const read: Effect.Effect<Arrangement, FoldersError> = Effect.gen(function* () {
+			const kept = yield* here(keptFolders)
+			const models = yield* here(keptModels)
+			const folders = yield* Effect.forEach(
+				Object.entries(kept),
+				([id, { title, path }]) =>
+					Effect.map(faultOf(path), (fault): ArrangedFolder => ({
+						project: { id, title },
+						path,
+						fault,
+					})),
+				{ concurrency: 8 },
+			)
+			const used = folders.filter(({ fault }) => fault === null).map(({ path }) => path)
+			const start = (yield* faultOf(options.start)) === null ? [options.start] : []
+			const offered = new Set([...start, ...used, ...(yield* repositoriesIn(options.start))])
+			const tools = yield* Effect.forEach(PROGRAMS, ([tool, program]) =>
+				Effect.map(isInstalled(program), (installed): ArrangedTool => ({
+					tool,
+					installed,
+					model: models[tool] ?? null,
+					usual: options.usual[tool] ?? null,
+				})),
+			)
+			return {
+				start: options.start,
+				folders,
+				offered: [...offered].slice(0, OFFERED_MOST),
+				tools,
+			}
+		})
+
+		/** Makes one change. A folder is looked at before it is kept; one that won't do is not. */
+		const change = (wanted: ArrangeChange, title: string | null) =>
+			Effect.gen(function* () {
+				if (wanted._tag === "Model") {
+					yield* here(keepModel(wanted.tool, wanted.model))
+					return null
+				}
+				if (wanted.path === null) {
+					yield* here(dropFolder(wanted.project))
+					return null
+				}
+				const path = whole(wanted.path)
+				const fault = yield* faultOf(path)
+				if (fault === null) {
+					yield* here(keepFolder({ id: wanted.project, title: title ?? wanted.project }, path))
+				}
+				return fault
+			})
+
+		return {
+			/** Reads how this machine is set up, after a change if there is one. */
+			arrange: (wanted: ArrangeChange | null, title: string | null): Effect.Effect<Arranged> =>
+				Effect.gen(function* () {
+					const fault = wanted === null ? null : yield* change(wanted, title)
+					return fault === null
+						? ({ _tag: "Stands", arrangement: yield* read } as const)
+						: ({ _tag: "Refused", why: fault } as const)
+				}).pipe(
+					Effect.orElseSucceed(() => ({ _tag: "Refused", why: "not_kept" }) as const),
+					one.withPermits(1),
+				),
+			/** The folder kept for a project. Read each time, so one set while this runs is used. */
+			folderOf: (project: string) => here(folderOf(project)),
+			/** The model a tool starts on: the one set, else the one this connector was started with. */
+			modelOf: (tool: MachineTool) =>
+				Effect.map(here(readModels), (models) => models[tool] ?? options.usual[tool]),
+		}
+	})
+export type Arranging = Effect.Success<ReturnType<typeof makeArranging>>

@@ -3,6 +3,7 @@ import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
+import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
@@ -44,7 +45,7 @@ import { makeMachineWaiting } from "./MachineWaiting.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import type { pullFromHost } from "./PullFromHost.ts"
 import { makePullMerging, personsPress } from "./PullMerging.ts"
-import type { LandAnswer, Said } from "./Relay.ts"
+import type { ArrangeAnswer, Arranging, LandAnswer, Said } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 
 /**
@@ -77,6 +78,9 @@ import { answeringFault, recovering } from "./Recover.ts"
  * And four routes for a page, answered here because the same gate guards them:
  *
  *   GET /api/code/sessions/:id/shown   what its terminal showed, to whoever may watch it
+ *   GET /api/code/machines/:id/setup    how a machine is set up (the folder kept for each project, the
+ *                                      model of each tool), read from it now, for its owner alone → Arranged
+ *   POST /api/code/machines/:id/setup   { change } changes one thing of it, its owner's alone → Arranged
  *   GET /api/code/sessions/:id/patch?path=…   one file its work changed, read from its
  *                                      machine now, for the person whose session and machine
  *                                      it is, and nobody else
@@ -205,9 +209,13 @@ export interface MachineHand {
 		session: string,
 		pull: MergeWords,
 	) => Effect.Effect<LandAnswer<MergeOutcome>>
+	/** Reads or changes how a machine is set up. */
+	readonly arrange: (machine: string, asked: Arranging) => Effect.Effect<ArrangeAnswer>
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
+const ARRANGE_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/setup$/u
+const ArrangeRequest = Schema.Struct({ change: ArrangeChange })
 const TERMINALS_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
 const WAITING_ROUTE =
@@ -397,6 +405,24 @@ const landed = <Done extends { readonly _tag: string }>(
 	}
 }
 
+/** What a machine's setup was read or changed to, or why its page has no answer. */
+const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => {
+	switch (asked._tag) {
+		case "Offline": {
+			return not("This machine is not connected right now. Run the Kira connector there first.")
+		}
+		case "Outdated": {
+			return not("Update the connector on this machine to set it up from here.")
+		}
+		case "Unanswered": {
+			return not("This machine did not answer in time. Load this page again to see how it stands.")
+		}
+		case "Answered": {
+			return Effect.succeed(asked.arranged)
+		}
+	}
+}
+
 /** What a page is answered for a file: what the machine said, or why it said nothing. */
 export const patchAnswered = (asked: PatchAsked): FilePatch =>
 	asked._tag === "Answered"
@@ -432,6 +458,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		outdated: () => Effect.succeed(false),
 		push: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
+		arrange: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
 	},
 	/** runs work behind an answer: typing a message in may take a minute */
@@ -717,6 +744,42 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.jsonUnsafe(answer, {
 				headers: { "cache-control": "private, no-store" },
 			})
+		})
+
+	/**
+	 * How a machine is set up, for its owner: read from the machine now, or one thing of it changed
+	 * there. The machine's own files are the only place it is kept, and nothing of it is logged here.
+	 */
+	const arrange = (id: string, method: "GET" | "POST") =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			yield* askBoard(() => board.machines.arranged(id, actor()))
+			const change =
+				method === "GET"
+					? null
+					: (yield* request.json.pipe(
+							Effect.flatMap(Schema.decodeUnknownEffect(ArrangeRequest)),
+							Effect.mapError(
+								() =>
+									new Answered({
+										status: 400,
+										message:
+											"A folder starts with / or ~/, and a model's name has no spaces and doesn't start with a dash.",
+									}),
+							),
+						)).change
+			// the machine is told of no project that is not here; a folder kept for one that went can still go
+			const title =
+				change?._tag === "Folder" && change.path !== null
+					? (board.projects.get(change.project)?.title ?? null)
+					: null
+			if (change?._tag === "Folder" && change.path !== null && title === null) {
+				return yield* new Answered({ status: 404, message: "That project isn't here." })
+			}
+			return HttpServerResponse.jsonUnsafe(
+				yield* arrangedOf(yield* hand.arrange(id, { change, title })),
+				{ headers: { "cache-control": "private, no-store" } },
+			)
 		})
 
 	/** Its owner stops or ends a session on their machine. */
@@ -1076,6 +1139,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		 * neither or the session is not on one.
 		 */
 		act: (path: string, method: string) => {
+			const [, arrangeOf] = ARRANGE_ROUTE.exec(path) ?? []
+			if (arrangeOf !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(method === "GET" || method === "POST" ? method : undefined),
+					(found) =>
+						answering(`${method} ${path}`, arrange(arrangeOf, found), "Kira couldn't do that."),
+				)
+			}
 			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []
 			if (of !== undefined) {
 				const change =

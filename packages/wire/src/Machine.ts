@@ -1,3 +1,4 @@
+import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import { FilePatch } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { RefName } from "@kira/board/SessionBase"
@@ -156,6 +157,15 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		pull: MergeWords,
 	}),
+	/**
+	 * The machine's owner reads how it is set up, or changes one thing of it. Sent only to a machine
+	 * that has said it `arranges`. The project's name is only a label in the file the machine keeps.
+	 */
+	Schema.TaggedStruct("arrange", {
+		ask: Ask,
+		change: Schema.NullOr(ArrangeChange),
+		title: Schema.NullOr(Schema.String),
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -199,6 +209,9 @@ export const CHECKS_PROGRAM = "checks_program"
 
 /** What a connector says it can do: push a session's branch, open its pull request, and merge it. */
 export const LANDS = "lands"
+
+/** What a connector says it can do: read and change the folders and models it keeps, for its owner. */
+export const ARRANGES = "arranges"
 
 /**
  * What a connector says it can do: push a session's work onto the branch of the pull request it
@@ -277,6 +290,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("pushedTo", { ask: Ask, outcome: PullPushOutcome }),
 	/** What a `merge` came to. */
 	Schema.TaggedStruct("merged", { ask: Ask, outcome: MergeOutcome }),
+	/** What an `arrange` came to. */
+	Schema.TaggedStruct("arranged", { ask: Ask, arranged: Arranged }),
 ])
 export type FromMachine = typeof FromMachine.Type
 
