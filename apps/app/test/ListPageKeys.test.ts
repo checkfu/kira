@@ -103,10 +103,10 @@ describe("the list's keys, with focus outside the list", () => {
 			// past the first group's heading, on its first row
 			yield* page.press("j")
 			yield* TestHost.settle
-			yield* page.expect(cellWith("Plan the launch")).toBeFocused()
+			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page.press(" ")
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("dialog", { name: "Plan the launch" })).toExist()
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Mend the logout" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -118,15 +118,18 @@ describe("the list's keys, with focus outside the list", () => {
 			yield* page.focus(link)
 			yield* page.press("j")
 			yield* TestHost.settle
-			yield* page.expect(cellWith("Plan the launch")).toBeFocused()
-			// the last row of Backlog, then j: the first row of Todo, not its heading
+			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page.press("j")
 			yield* TestHost.settle
-			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
-			// and k back: the last row of Backlog, not Todo's heading
-			yield* page.press("k")
+			yield* page.expect(cellWith("Fix the login")).toBeFocused()
+			// the last row of Todo, then j: the first row of Backlog, not its heading
+			yield* page.press("j")
 			yield* TestHost.settle
 			yield* page.expect(cellWith("Plan the launch")).toBeFocused()
+			// and k back: the last row of Todo, not Backlog's heading
+			yield* page.press("k")
+			yield* TestHost.settle
+			yield* page.expect(cellWith("Fix the login")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

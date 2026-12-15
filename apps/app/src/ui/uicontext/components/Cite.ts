@@ -198,7 +198,8 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": "transparent" },
 		textDecoration: "line-through",
 	},
-	text: { overflow: "hidden", textOverflow: "ellipsis" },
+	// a normal line height: the chip's tighter one would cut the tail of a g or a y
+	text: { overflow: "hidden", textOverflow: "ellipsis", lineHeight: "normal" },
 	kind: { color: color.faint },
 	list: {
 		display: "flex",
