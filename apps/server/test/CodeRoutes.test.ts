@@ -1,4 +1,6 @@
 import { OLDER_HOST } from "@kira/board/MachineWords"
+import { filesBackIn } from "@kira/board/FilesBack"
+import { NO_SUCH_TURN, NOTHING_BEFORE, STOP_IT_FIRST } from "../src/FilesBack.ts"
 import { makeBoard } from "@kira/board/Board"
 import { cloudOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
@@ -73,6 +75,10 @@ interface CodeHost {
 	fails: boolean
 	/** whether the agent service's forks remember their turns */
 	forks: boolean
+	/** a turn began after the files were looked at: putting them back is refused */
+	busy: boolean
+	/** the service takes no context for the session's agent */
+	deaf: boolean
 }
 
 const setUp = (
@@ -144,12 +150,26 @@ const setUp = (
 		},
 		fails: false,
 		forks: true,
+		busy: false,
+		deaf: false,
 	}
 	const made = makeCodeRoutes(
 		board,
 		{
 			models: () => Effect.succeed(["m"]),
 			forks: () => Effect.sync(() => host.forks),
+			restoreFiles: (run, save) =>
+				Effect.suspend(() =>
+					host.busy
+						? Effect.fail(new CheckfuError({ status: 409, message: "a run going" }))
+						: Effect.sync(() => void sent.push(`${run}: files back to ${save}`)),
+				),
+			tellContext: (run, text, once) =>
+				Effect.suspend(() =>
+					host.deaf
+						? Effect.fail(new CheckfuError({ status: 400, message: "full" }))
+						: Effect.sync(() => takenOnce(run, `told: ${text}`, once)),
+				),
 			environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
 			vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 			follow,
@@ -2002,6 +2022,139 @@ describe("forking a session from a turn (CODE-26)", () => {
 			assert.deepStrictEqual(yield* read(ADA, path), { offered: false })
 			assert.strictEqual(yield* ask(ADA, "POST", path, body), 409)
 			assert.isUndefined(board.code.get(FORK))
+		}),
+	)
+})
+
+describe("putting a session's files back to before a turn (CODE-25)", () => {
+	const path = `/api/code/sessions/${SESSION}/files-back`
+	const A = "/workspace/a.ts"
+	const B = "/workspace/b.ts"
+	const changed = (
+		from: string | null,
+		to: string,
+		file: string,
+		status: "added" | "modified" | "deleted",
+		...lines: ReadonlyArray<string>
+	): HostRunDiff => ({
+		base_commit_id: from,
+		commit_id: to,
+		files: [{ path: file, status }],
+		file_count: 1,
+		patch: [
+			status === "added" ? "--- /dev/null" : `--- a${file}`,
+			status === "deleted" ? "+++ /dev/null" : `+++ b${file}`,
+			...lines,
+			"",
+		].join("\n"),
+		patch_truncated: false,
+	})
+	/** Ada's session after three turns: the first made A, the second B, the third changed A. */
+	const three = () => {
+		const made = setUp()
+		made.board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+		made.hostRuns.push(
+			{ id: "run_1", status: "completed", last_event_seq: 3 },
+			{ id: "run_2", status: "completed", last_event_seq: 6 },
+			{ id: "run_3", status: "stopped", last_event_seq: 9 },
+		)
+		made.hostDiffs.set("run_1", changed(null, "c1", A, "added", "@@ -0,0 +1,1 @@", "+one"))
+		made.hostDiffs.set("run_2", changed("c1", "c2", B, "added", "@@ -0,0 +1,2 @@", "+x", "+y"))
+		made.hostDiffs.set(
+			"run_3",
+			changed("c2", "c3", A, "modified", "@@ -1,1 +1,2 @@", "-one", "+1", "+2"),
+		)
+		return made
+	}
+	const body = { turn: 6, asked: "Add b", key: "b1" }
+
+	it.effect("lists what that turn and those after it did, the other way round", () =>
+		Effect.gen(function* () {
+			const { ask, read } = three()
+			assert.deepStrictEqual(yield* read(ADA, `${path}?turn=6`), {
+				_tag: "Offered",
+				work: {
+					files: [
+						{ path: B, kind: "removed", lines: { added: 0, removed: 2 } },
+						{ path: A, kind: "changed", lines: { added: 1, removed: 2 } },
+					],
+					more: 0,
+				},
+			})
+			assert.deepStrictEqual(yield* read(ADA, `${path}?turn=3`), {
+				_tag: "Cannot",
+				why: NOTHING_BEFORE,
+			})
+			assert.deepStrictEqual(yield* read(ADA, `${path}?turn=99`), {
+				_tag: "Cannot",
+				why: NO_SUCH_TURN,
+			})
+			assert.strictEqual(yield* ask(BEN, "GET", `${path}?turn=6`), 404)
+		}),
+	)
+
+	it.effect("puts them back, keeps that its owner did, and tells the agent", () =>
+		Effect.gen(function* () {
+			const { ask, board, call, hostDiffs, hostRuns, sent } = three()
+			assert.strictEqual(yield* ask(BEN, "POST", path, body), 404)
+			assert.deepStrictEqual(sent, [])
+			assert.deepStrictEqual(yield* call(ADA, "POST", path, body), {
+				status: 200,
+				body: { told: true },
+			})
+			assert.strictEqual(sent[0], "cf_1: files back to c1")
+			assert.include(sent[1], 'before the turn that began "Add b"')
+			assert.include(sent[1], "already pushed is still pushed")
+			const [line] = filesBackIn(board.history("code_session", SESSION))
+			assert.containSubset(line, {
+				did: "back",
+				turn: 6,
+				after: 9,
+				run: "run_3",
+				was: "c3",
+				by: ADA,
+			})
+
+			// undone: the save from before it, once, and only while no turn has begun since
+			hostDiffs.set("run_3", changed("c2", "c4", A, "modified"))
+			assert.strictEqual(yield* ask(BEN, "POST", `${path}/undo`, { key: "u0" }), 404)
+			assert.strictEqual(yield* ask(ADA, "POST", `${path}/undo`, { key: "u1" }), 200)
+			assert.include(sent, "cf_1: files back to c3")
+			assert.strictEqual(yield* ask(ADA, "POST", `${path}/undo`, { key: "u2" }), 409)
+
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ...body, key: "b2" }), 200)
+			hostRuns.push({ id: "run_4", status: "completed", last_event_seq: 14 })
+			assert.strictEqual(yield* ask(ADA, "POST", `${path}/undo`, { key: "u3" }), 409)
+		}),
+	)
+
+	it.effect("says to stop it first while a turn is going, seen before or only by the host", () =>
+		Effect.gen(function* () {
+			const { board, call, host, hostRuns, read, sent } = three()
+			host.busy = true
+			assert.deepStrictEqual(yield* call(ADA, "POST", path, body), {
+				status: 409,
+				body: { error: STOP_IT_FIRST },
+			})
+			hostRuns.push({ id: "run_4", status: "running", last_event_seq: 11 })
+			assert.deepStrictEqual(yield* read(ADA, `${path}?turn=6`), {
+				_tag: "Cannot",
+				why: STOP_IT_FIRST,
+			})
+			assert.deepStrictEqual(sent, [])
+			assert.deepStrictEqual(filesBackIn(board.history("code_session", SESSION)), [])
+		}),
+	)
+
+	it.effect("says when the files went back and the agent could not be told", () =>
+		Effect.gen(function* () {
+			const { board, call, host } = three()
+			host.deaf = true
+			assert.deepStrictEqual(yield* call(ADA, "POST", path, body), {
+				status: 200,
+				body: { told: false },
+			})
+			assert.lengthOf(filesBackIn(board.history("code_session", SESSION)), 1)
 		}),
 	)
 })
