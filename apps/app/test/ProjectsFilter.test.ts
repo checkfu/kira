@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
@@ -148,14 +148,12 @@ describe("the Projects list's Filter and Display", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.type(HtmlLocator.label("Filter by…"), "launch")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Name contains “launch”" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Docs refresh")).toBeAbsent()
 			yield* page.expect(Locator.text("Launch plan")).toExist()
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Change the name filter: contains “launch”" }))
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Clear" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Docs refresh")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -168,12 +166,10 @@ describe("the Projects list's Filter and Display", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.type(HtmlLocator.label("Filter by…"), "planned")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /^Status › / }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Launch plan")).toBeAbsent()
 			yield* page.expect(Locator.text("Docs refresh")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: /^Change the status filter/u }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Is not" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Docs refresh")).toBeAbsent()
 			yield* page.expect(Locator.text("Launch plan")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -189,7 +185,6 @@ describe("the Projects list's Filter and Display", () => {
 				Locator.inside(HtmlLocator.role("group", { name: "Grouping" }), HtmlLocator.role("button")),
 			)
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Priority" }))
-			yield* TestHost.settle
 			const heads = page.root
 				.all(
 					Locator.make("the groups", (root) =>

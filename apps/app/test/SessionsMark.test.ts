@@ -83,7 +83,6 @@ describe("the tab's mark", () => {
 		const { layer } = playing(seed)
 		return Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Frame, {})
-			yield* TestHost.settle
 			const head = page.root.head<HtmlHead.HtmlHead>()
 			return {
 				title: head.title,
@@ -174,11 +173,9 @@ describe("the session sound", () => {
 			const page = yield* HtmlPlay.make(Notifications, {})
 			const sound = HtmlLocator.role("switch", { name: "Session sound" })
 			yield* page.click(sound)
-			yield* TestHost.settle
 			expect(plays.count).toBe(1)
 			expect(board.notices.settings(BEA)).toEqual({ browser: true, sound: true })
 			yield* page.click(sound)
-			yield* TestHost.settle
 			expect(plays.count).toBe(1)
 			expect(board.notices.settings(BEA)).toEqual({ browser: true, sound: false })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

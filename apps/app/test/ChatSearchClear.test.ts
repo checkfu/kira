@@ -100,7 +100,6 @@ describe("Chat's search box", () => {
 			for (const key of ["Enter", "ArrowDown"]) {
 				yield* page.focus(field)
 				yield* page.keydown(field, key)
-				yield* TestHost.settle
 				yield* page.expect(first).toBeFocused()
 				yield* page.expect(second).toBeFocused(false)
 			}

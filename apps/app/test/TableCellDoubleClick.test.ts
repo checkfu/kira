@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -81,10 +81,8 @@ describe("a table's choice cell with the focus", () => {
 			// second lands on the open cell, the menu's trigger
 			yield* page.click(cell)
 			yield* page.click(cell)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Red" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: /^Team:/u }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Red" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

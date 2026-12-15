@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import {
@@ -164,15 +164,10 @@ describe("the board's menu", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TwoBoxes, { locked: false })
 			yield* page.fire(board, "contextmenu", rightClick)
-			yield* TestHost.settle
 			yield* page.click(item(/^Select all/u))
-			yield* TestHost.settle
 			yield* page.fire(board, "contextmenu", rightClick)
-			yield* TestHost.settle
 			yield* page.fire(item(/^Arrange/u), "keydown", { key: "ArrowRight" })
-			yield* TestHost.settle
 			yield* page.click(item(/^Flip horizontal/u))
-			yield* TestHost.settle
 			yield* page.expect(undo.pipe(Locator.and(Locator.attr("disabled")))).toBeAbsent()
 			yield* page.expect(item(/^Duplicate/u)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -183,19 +178,15 @@ describe("the board's menu", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TwoBoxes, { locked: false })
 			yield* page.fire(board, "contextmenu", rightClick)
-			yield* TestHost.settle
 			yield* page.expect(item(/^Select all/u)).toExist()
 			yield* page.expect(off(/^Unlock all/u)).toExist()
 			yield* page.expect(item(/^Duplicate/u)).toBeAbsent()
 			yield* page.click(item(/^Select all/u))
-			yield* TestHost.settle
 			// both are picked now: the same click offers what is done to shapes
 			yield* page.fire(board, "contextmenu", rightClick)
-			yield* TestHost.settle
 			yield* page.expect(off(/^Group/u)).toBeAbsent()
 			yield* page.expect(undo).toHaveAttribute("disabled", "")
 			yield* page.click(item(/^Duplicate/u))
-			yield* TestHost.settle
 			yield* page.expect(undo.pipe(Locator.and(Locator.attr("disabled")))).toBeAbsent()
 			yield* page.expect(item(/^Duplicate/u)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -207,7 +198,6 @@ describe("the board's menu", () => {
 			const page = yield* HtmlPlay.make(TwoBoxes, { locked: false })
 			yield* page.click(HtmlLocator.role("button", { name: /^Draw/u }))
 			yield* page.fire(board, "contextmenu", rightClick)
-			yield* TestHost.settle
 			yield* page.expect(item(/^Select all/u)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

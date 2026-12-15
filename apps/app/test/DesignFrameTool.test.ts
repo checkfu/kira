@@ -116,7 +116,6 @@ describe("the search of the frame sizes", () => {
 			const rows = Locator.inside(sizes, HtmlLocator.role("button"))
 			yield* page.expect(rows).toHaveCount(1)
 			yield* page.click(rows)
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(sizeOf(made(board)[0]).slice(0, 2), ["1280px", "720px"])
 	})
@@ -142,7 +141,6 @@ describe("the frame tool", () => {
 			// the list makes one, and is what a click makes from then on
 			yield* page.click(tool)
 			yield* page.click(Locator.inside(sizes, Locator.text("A5")))
-			yield* TestHost.settle
 			yield* page.expect(sizes).toBeAbsent()
 			assert.deepStrictEqual(sizeOf(made(board)[1]), ["420px", "595px", undefined, undefined])
 			yield* page.click(tool)
@@ -162,9 +160,7 @@ describe("the frame tool", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(tool)
 			yield* page.click(Locator.inside(sizes, Locator.text("A5")))
-			yield* TestHost.settle
 			yield* page.change(HtmlLocator.label("Screen"), "A4")
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(sizeOf(made(board)[0]), ["595px", "842px", undefined, undefined])
 	})

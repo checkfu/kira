@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -55,7 +55,6 @@ describe("Escape on an issue's page", () => {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.expect(Locator.text("Fix the login")).toExist()
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(at._tag, "Issues")
 		}).pipe(
@@ -80,11 +79,9 @@ describe("Escape on an issue's page", () => {
 			const title = HtmlLocator.label("Title")
 			yield* page.focus(title)
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Issue")
 			yield* page.expect(title).toBeFocused(false)
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Issues")
 		}).pipe(
 			Effect.scoped,
@@ -109,11 +106,9 @@ describe("Escape on an issue's page", () => {
 			const status = HtmlLocator.role("button", { name: "Status: Todo" })
 			yield* page.focus(status)
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Issue")
 			yield* page.expect(status).toBeFocused(false)
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Issues")
 		}).pipe(
 			Effect.scoped,

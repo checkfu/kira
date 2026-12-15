@@ -78,7 +78,6 @@ describe("the New issue dialog", () => {
 			yield* page.expect(description).toHaveValue("It fails on a slow line")
 			// Discard empties it, and the next open is empty
 			yield* page.click(discard)
-			yield* TestHost.settle
 			yield* opened
 			yield* page.expect(title).toHaveValue("")
 			yield* page.expect(discard).toBeAbsent()
@@ -99,7 +98,6 @@ describe("the New issue dialog", () => {
 			yield* TestHost.settle
 			yield* opened
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			yield* opened
 			yield* page.expect(title).toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

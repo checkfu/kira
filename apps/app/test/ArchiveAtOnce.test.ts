@@ -123,10 +123,8 @@ describe("archiving a channel from its page", () => {
 		}, held.hold)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChannel, {})
-			yield* TestHost.settle
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive" }))
-			yield* TestHost.settle
 			// the board has not answered: the page says it is archived all the same
 			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toExist()
 			assert.strictEqual(held.asked.times, 1)
@@ -134,7 +132,6 @@ describe("archiving a channel from its page", () => {
 			yield* page.click(restore)
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Restore" }))
-			yield* TestHost.settle
 			assert.strictEqual(held.asked.times, 1)
 			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toExist()
 			// refused: the page goes back, and says why
@@ -157,16 +154,13 @@ describe("archiving a doc from its page", () => {
 		}, held.hold)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* TestHost.settle
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive doc" }))
-			yield* TestHost.settle
 			// the board has not answered: the page says it is archived, with Restore, all the same
 			yield* page.expect(Locator.text(DOC_ARCHIVED)).toExist()
 			assert.strictEqual(held.asked.times, 1)
 			// Restore pressed while the archive is on its way: nothing more is sent
 			yield* page.click(restore)
-			yield* TestHost.settle
 			assert.strictEqual(held.asked.times, 1)
 			yield* page.expect(Locator.text(DOC_ARCHIVED)).toExist()
 			// refused: the page goes back, and says why
@@ -189,16 +183,13 @@ describe("archiving a table from its page", () => {
 		}, held.hold)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive table" }))
-			yield* TestHost.settle
 			// the board has not answered: the page says it is archived, with Restore, all the same
 			yield* page.expect(archivedWords).toExist()
 			assert.strictEqual(held.asked.times, 1)
 			// Restore pressed while the archive is on its way: nothing more is sent
 			yield* page.click(restore)
-			yield* TestHost.settle
 			assert.strictEqual(held.asked.times, 1)
 			yield* page.expect(archivedWords).toExist()
 			// refused: the page goes back, and says why

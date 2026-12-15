@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -101,7 +101,6 @@ describe("an archived record's banner", () => {
 			const page = yield* HtmlPlay.make(TheRecord, { page: "project" })
 			yield* page.expect(Locator.text("This project is archived.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.projects.get("p1")?.archived, false)
 			yield* page.expect(Locator.text("This project is archived.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

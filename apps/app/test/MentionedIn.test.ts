@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { DocBacklinks, MentionedIn } from "../src/MentionedIn.ts"
 import { withOutside } from "./outside.ts"
@@ -38,7 +38,6 @@ describe("the docs that mention an issue", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(12), {})
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Plan" }))
 				.toHaveAttribute("href", "/doc/doc_a")
@@ -51,7 +50,6 @@ describe("the docs that mention an issue", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(7), {})
-			yield* TestHost.settle
 			yield* page.expect(section).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("heading", { name: "Mentioned in" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -94,7 +92,6 @@ describe("where a doc is mentioned", () => {
 		const { layer } = linked()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(docStage("plan"), {})
-			yield* TestHost.settle
 			// the count stands alone until it is pressed
 			yield* page.expect(section).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "3 backlinks" }))
@@ -119,7 +116,6 @@ describe("where a doc is mentioned", () => {
 		const { layer } = linked()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(docStage("alone"), {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button")).toBeAbsent()
 			yield* page.expect(section).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("heading", { name: "Mentioned in" })).toBeAbsent()

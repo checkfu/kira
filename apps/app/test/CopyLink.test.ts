@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { IssuePage } from "../src/IssuePage.ts"
@@ -60,9 +60,7 @@ const pressed = (of: typeof Which.Type, says: string) => {
 	})
 	return Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(ThePage, { of })
-		yield* TestHost.settle
 		yield* page.click(HtmlLocator.role("button", { name: `Copy ${of} link` }))
-		yield* TestHost.settle
 		yield* page.expect(Locator.text(says)).toExist()
 	}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 }

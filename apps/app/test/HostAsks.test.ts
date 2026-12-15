@@ -419,7 +419,6 @@ describe("the card, when the host is a moment behind the feed", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCard, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle

@@ -2,7 +2,6 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { AttachFiles } from "../src/Kira.ts"
@@ -60,14 +59,12 @@ describe("a doc's icon and cover", () => {
 			yield* page.expect(heading("Plan")).toExist()
 			yield* page.click(button("Add icon"))
 			yield* page.click(button("rocket"))
-			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("doc_a")?.icon, "🚀")
 			yield* page.expect(heading("🚀 Plan")).toExist()
 			assert.strictEqual(page.root.head().title, "🚀 Plan")
 			yield* page.expect(button("Add icon")).toBeAbsent()
 			yield* page.click(button("Change icon"))
 			yield* page.click(button("Remove icon"))
-			yield* TestHost.settle
 			assert.isNull(board.docs.get("doc_a")?.icon)
 			yield* page.expect(button("Add icon")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -84,11 +81,9 @@ describe("a doc's icon and cover", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			const file = new File(["x"], "sea.png", { type: "image/png" })
 			yield* page.change(HtmlLocator.label("Add cover"), { files: [file] })
-			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("doc_a")?.cover, PICTURE)
 			yield* page.expect(HtmlLocator.label("Add cover")).toBeAbsent()
 			yield* page.click(button("Remove cover"))
-			yield* TestHost.settle
 			assert.isNull(board.docs.get("doc_a")?.cover)
 		}).pipe(Effect.scoped, Effect.provide([layer, stores]), Effect.runPromise)
 	})

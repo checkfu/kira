@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { definitionOf, formOf } from "../src/AutomationForm.ts"
 import { IssuePage } from "../src/IssuePage.ts"
@@ -67,15 +67,12 @@ describe("an issue set to repeat", () => {
 		const { board, layer } = ready()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(1), {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Repeat…" }))
-			yield* TestHost.settle
 			yield* page.type(inDialog("Every"), "2")
 			yield* page.change(inDialog("On"), "5")
 			yield* page.change(inDialog("Due"), "1")
 			yield* page.click(repeat)
-			yield* TestHost.settle
 			yield* page.expect(dialog).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("link", { name: "Repeats every 2 weeks" })).toExist()
 			// it repeats: how is changed on its automation's page
@@ -108,13 +105,10 @@ describe("an issue set to repeat", () => {
 		const { board, layer } = ready()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(1), {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Repeat…" }))
-			yield* TestHost.settle
 			yield* page.type(inDialog("Every"), "soon")
 			yield* page.click(repeat)
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.inside(dialog, HtmlLocator.role("alert")))
 				.toHaveText("Say how often: 1 to 52 weeks.")
@@ -130,10 +124,8 @@ describe("an issue set to repeat", () => {
 			yield* page.type(HtmlLocator.label("Issue title"), "Send the invoice")
 			yield* page.click(HtmlLocator.role("switch", { name: "Repeat…" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			yield* page.change(inDialog("Create it again"), "done")
 			yield* page.click(repeat)
-			yield* TestHost.settle
 			yield* page.expect(dialog).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const filed = board.issues.byNumber(2)

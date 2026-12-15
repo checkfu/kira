@@ -1,7 +1,7 @@
 import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	ConnectionKey,
@@ -74,12 +74,10 @@ describe("a connection's key", () => {
 		const { layer, kept } = server({ state: none })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(button("Remove its key")).toBeAbsent()
 			yield* page.click(button("Add its key"))
 			yield* page.type(HtmlLocator.label("Key"), TOKEN)
 			yield* page.submit(HtmlLocator.label("Key"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(kept, [{ value: TOKEN, header: undefined }])
 			yield* page.expect(Locator.text(TOKEN)).toBeAbsent()
 			yield* page.expect(button("Remove its key")).toExist()
@@ -98,17 +96,14 @@ describe("a connection's key", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.click(button("Add its key"))
 			yield* page.type(HtmlLocator.label("Key"), "short")
 			yield* page.submit(HtmlLocator.label("Key"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(kept, [])
 			yield* page.expect(Locator.text(WRONG_VALUE)).toExist()
 			yield* page.type(HtmlLocator.label("Key"), TOKEN)
 			yield* page.type(HtmlLocator.label("Header"), "X-Api-Key")
 			yield* page.submit(HtmlLocator.label("Key"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(kept, [{ value: TOKEN, header: "X-Api-Key" }])
 			// refused: the form stays as it was, with why
 			yield* page.expect(Locator.text("The agent service wouldn't keep it (400).")).toExist()
@@ -124,10 +119,8 @@ describe("a connection's key", () => {
 		const { layer, removed } = server({ state: set })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(button("Replace its key")).toExist()
 			yield* page.click(button("Remove its key"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(removed, ["c1"])
 			yield* page.expect(button("Add its key")).toExist()
 		}).pipe(

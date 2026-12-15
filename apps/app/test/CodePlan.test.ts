@@ -2,7 +2,7 @@ import type { PlanStep } from "@kira/board/CodeFeed"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { planCount, PlanList, stepWords } from "../src/CodePlan.ts"
 import { StageMessage, world } from "./world.ts"
@@ -35,7 +35,6 @@ describe("the agent's plan", () => {
 	it("lists each step with its state for a reader who cannot see its mark", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("1 of 3 done")).toExist()
 			for (const name of ["Read the code, done", "Fix the bug, doing", "Run the tests, to do"]) {
 				yield* page.expect(HtmlLocator.role("listitem", { name })).toExist()

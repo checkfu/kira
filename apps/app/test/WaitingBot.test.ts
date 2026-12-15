@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	CodeWaitingList,
@@ -65,10 +65,8 @@ describe("what waits for a bot", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("And then this")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Take back: And then this" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide([world().layer, layer]), Effect.runPromise)
 		assert.deepStrictEqual(taken, ["bot:wait_one"])
 		assert.include(kinds, "bot")

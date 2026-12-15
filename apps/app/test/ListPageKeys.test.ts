@@ -102,10 +102,8 @@ describe("the list's keys, with focus outside the list", () => {
 			yield* page.focus(link)
 			// past the first group's heading, on its first row
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page.press(" ")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Mend the logout" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -117,18 +115,14 @@ describe("the list's keys, with focus outside the list", () => {
 			yield* page.expect(Locator.text("Plan the launch")).toExist()
 			yield* page.focus(link)
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Fix the login")).toBeFocused()
 			// the last row of Todo, then j: the first row of Backlog, not its heading
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Plan the launch")).toBeFocused()
 			// and k back: the last row of Todo, not Backlog's heading
 			yield* page.press("k")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Fix the login")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -141,16 +135,12 @@ describe("the list's keys, with focus outside the list", () => {
 			yield* page.focus(link)
 			// the first j brings the reader into the list at its first row, past the status heading
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Fix the login")).toBeFocused()
 			yield* page.press("k")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page.press(" ")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Mend the logout" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -161,11 +151,9 @@ describe("the list's keys, with focus outside the list", () => {
 			const page = yield* HtmlPlay.make(WithSidebar, {})
 			yield* page.expect(Locator.text("Mend the logout")).toExist()
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page.focus(link)
 			yield* page.press("x")
-			yield* TestHost.settle
 			// back in the list, on the row it was on, and that row is selected
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page
@@ -257,13 +245,10 @@ describe("the inbox's keys, with focus outside the list", () => {
 			yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
 			// newest first: the first j lands on "launch", the next on "general"
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(noticeOf("launch")).toBeFocused()
 			yield* page.press("j")
-			yield* TestHost.settle
 			yield* page.expect(noticeOf("general")).toBeFocused()
 			yield* page.press("k")
-			yield* TestHost.settle
 			yield* page.expect(noticeOf("launch")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

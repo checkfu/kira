@@ -4,7 +4,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { notFiled } from "../src/issue/SubIssues.ts"
 import { IssuePage } from "../src/IssuePage.ts"
@@ -78,7 +78,6 @@ describe("an issue's sub-issues", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add sub-issues" }))
 			yield* page.type(field, "Write the notes")
 			yield* page.submit(field)
-			yield* TestHost.settle
 			assert.lengthOf(board.issues.subIssuesOf("issue_a"), 0)
 			yield* page.expect(field).toHaveValue("Write the notes")
 			yield* page.expect(HtmlLocator.role("alert")).toHaveText("Not now.")

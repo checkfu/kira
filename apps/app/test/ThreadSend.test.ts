@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -84,7 +84,6 @@ describe("a message sent from a thread", () => {
 			board.projects.edit("p1", "archived", false, true, person(BEA, 3), "a1")
 			yield* page.type(box, "Friday")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("alert"))
 				.toHaveText("There is no project like that to post in.")
@@ -93,7 +92,6 @@ describe("a message sent from a thread", () => {
 			// restored, the same words go: the refusal leaves with the next send
 			board.projects.edit("p1", "archived", true, false, person(BEA, 4), "r1")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
 			yield* page.expect(box).toHaveValue("")
 			assert.deepStrictEqual(said(board), ["Ship it?", "Friday"])
@@ -108,7 +106,6 @@ describe("a message sent from a thread", () => {
 			const reply = Locator.inside(HtmlLocator.label("Write a reply"), Locator.tag("textarea"))
 			yield* page.type(reply, "Yes")
 			yield* page.keydown(reply, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Write a reply")).toBeAbsent()
 			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

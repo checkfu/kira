@@ -93,7 +93,6 @@ describe("a table's rows, archived from the grid", () => {
 			yield* page.click(pick("Write the post"))
 			yield* page.click(pick("Record the demo"))
 			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				["r1", "r2", "r3"].map((id) => board.tables.row(id)?.archived),
 				[true, true, false],
@@ -114,11 +113,9 @@ describe("a table's rows, archived from the grid", () => {
 			yield* page.click(pick("Write the post"))
 			yield* page.click(pick("Record the demo"))
 			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
-			yield* TestHost.settle
 			const toast = HtmlLocator.role("region", { name: "Notifications" })
 			yield* page.expect(Locator.inside(toast, Locator.text("Archived 2 rows"))).toExist()
 			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				["r1", "r2", "r3"].map((id) => board.tables.row(id)?.archived),
 				[false, false, false],
@@ -128,7 +125,6 @@ describe("a table's rows, archived from the grid", () => {
 			// the undo says so, and its own Undo archives them again
 			yield* page.expect(Locator.inside(toast, Locator.text("Restored 2 rows"))).toExist()
 			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				["r1", "r2", "r3"].map((id) => board.tables.row(id)?.archived),
 				[true, true, false],
@@ -144,7 +140,6 @@ describe("a table's rows, archived from the grid", () => {
 			yield* page.expect(Locator.text("Book the room")).toExist()
 			yield* page.click(pick("Write the post"))
 			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
-			yield* TestHost.settle
 			yield* page.expect(showing).toExist()
 			// a plain toast is gone by now
 			yield* TestClock.adjust("8 seconds")
@@ -164,14 +159,12 @@ describe("a table's rows, archived from the grid", () => {
 			const size = HtmlLocator.role("gridcell", { name: /^1$/u })
 			yield* page.click(size)
 			yield* page.press("Delete")
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r3")?.archived, false)
 			assert.strictEqual(board.tables.row("r3")?.cells["f_size"] ?? null, null)
 			yield* page.click(pick("Book the room"))
 			// focus on another row's cell: the picked rows go, and that cell keeps its value
 			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
 			yield* page.press("Delete")
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r3")?.archived, true)
 			assert.strictEqual(board.tables.row("r1")?.archived, false)
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
@@ -190,7 +183,6 @@ describe("a table's archived rows", () => {
 			yield* page.expect(Locator.text("Record the demo")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Show archived rows" }))
-			yield* TestHost.settle
 			// the archived row is there, read-only, after the live ones
 			yield* page.expect(Locator.text("Record the demo")).toExist()
 			yield* page
@@ -201,13 +193,11 @@ describe("a table's archived rows", () => {
 				.expect(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
 				.toBeAbsent()
 			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Restore" })))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r2")?.archived, false)
 			yield* page.expect(Locator.text("Restored 1 row")).toExist()
 			// back among the live rows: hidden again, it stays
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Hide archived rows" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Record the demo")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -234,7 +224,6 @@ describe("an archived row shown in its table", () => {
 			yield* page.expect(Locator.text("Book the room")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Show archived rows" }))
-			yield* TestHost.settle
 			const [archived] = page.root.all(HtmlLocator.role("rowheader", { name: /Record the demo/u }))
 			const [live] = page.root.all(HtmlLocator.role("rowheader", { name: /Book the room/u }))
 			assert.isDefined(archived)
@@ -262,17 +251,14 @@ describe("the rows picked in a table", () => {
 			yield* page.expect(Locator.text("Book the room")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Show archived rows" }))
-			yield* TestHost.settle
 			yield* page.click(pick("Record the demo"))
 			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Restore" })))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r2")?.archived, false)
 			// restored and among the live rows, it is not picked: no bar offers Archive in Restore's place
 			yield* page.expect(bar).toBeAbsent()
 			yield* page.expect(pick("Record the demo")).toBeChecked(false)
 			yield* page.click(pick("Book the room"))
 			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r3")?.archived, true)
 			yield* page.expect(bar).toBeAbsent()
 			yield* page.expect(pick("Book the room")).toBeChecked(false)
@@ -289,14 +275,12 @@ describe("the rows picked in a table", () => {
 			yield* page.expect(bar).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Show archived rows" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Record the demo")).toExist()
 			yield* page.expect(bar).toBeAbsent()
 			yield* page.click(pick("Record the demo"))
 			yield* page.expect(bar).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Hide archived rows" }))
-			yield* TestHost.settle
 			yield* page.expect(bar).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

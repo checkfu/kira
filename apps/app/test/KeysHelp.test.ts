@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ISSUE_PAGE_KEYS } from "../src/issue/Keys.ts"
 import { keysFor } from "../src/KeysList.ts"
@@ -85,7 +85,6 @@ describe("the keys sheet", () => {
 			await Effect.gen(function* () {
 				const sheet = yield* HtmlPlay.make(Sheet, { page })
 				yield* sheet.press("?")
-				yield* TestHost.settle
 				yield* sheet.expect(SHEET).toExist()
 				// a design takes the side panel's key for its own panels, and says so in its own words
 				for (const row of SHELL_KEYS.filter(
@@ -107,7 +106,6 @@ describe("the keys sheet", () => {
 		await Effect.gen(function* () {
 			const sheet = yield* HtmlPlay.make(Sheet, { page: "issues" })
 			yield* sheet.press("?")
-			yield* TestHost.settle
 			for (const row of ISSUE_PAGE_KEYS) {
 				yield* sheet.expect(Locator.text(row.does)).toExist()
 			}
@@ -150,7 +148,6 @@ describe("one list, from ? or ⌘/", () => {
 			const page = yield* HtmlPlay.make(Framed, {})
 			yield* page.expect(SHEET).toBeAbsent()
 			yield* page.press("/", { code: "Slash", meta: true })
-			yield* TestHost.settle
 			const sheets = page.root.all(SHEET)
 			assert.strictEqual(sheets.length, 1)
 			// the page's sheet, in its parts: not a list of the frame's keys alone

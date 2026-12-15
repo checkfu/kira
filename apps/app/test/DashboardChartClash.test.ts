@@ -80,7 +80,6 @@ describe("a chart changed while a teammate changes the dashboard", () => {
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
-			yield* TestHost.settle
 			// the third chart is not replaced, and nothing was saved from what is no longer there
 			assert.deepStrictEqual(titles(), ["Two", "Three"])
 			// the editor is still open with the person's words, and says why
@@ -99,7 +98,6 @@ describe("a chart changed while a teammate changes the dashboard", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Change Two" }))
 			yield* page.type(title, "Two, renamed")
 			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				board.dashboards.get("dash_1")?.charts.map((each) => each.title),
 				["One", "Two, renamed", "Three"],

@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CHANNEL_ARCHIVED, ChatPage } from "../src/ChatPage.ts"
 import { ChatSidebar } from "../src/ChatSidebar.ts"
@@ -77,7 +77,6 @@ describe("archived channels in Chat's sidebar", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Shelf, {})
-			yield* TestHost.settle
 			// folded away at first: only its name shows
 			yield* page.expect(toggle).toHaveAttribute("aria-expanded", "false")
 			yield* page.expect(shelved).toHaveCount(0)
@@ -107,14 +106,12 @@ describe("archived channels in Chat's sidebar", () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Shelf, {})
-			yield* TestHost.settle
 			yield* page.click(toggle)
 			yield* page
 				.expect(Locator.inside(shelf, HtmlLocator.role("link", { name: /old-plans/u })))
 				.toHaveAttribute("aria-current", "page")
 			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
-			yield* TestHost.settle
 			assert.isFalse(board.channels.get("c2")?.archived)
 			yield* page.expect(listed(/old-plans/u)).toExist()
 			yield* page
@@ -134,7 +131,6 @@ describe("archived channels in Chat's sidebar", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
-			yield* TestHost.settle
 			yield* page.expect(listed(/general/u)).toExist()
 			yield* page.expect(shelf).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

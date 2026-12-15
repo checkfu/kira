@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { saidOf } from "../src/ActivityFeed.ts"
 import { otherSaid } from "../src/bots/Changes.ts"
@@ -60,7 +60,6 @@ describe("a project's Activity", () => {
 			yield* page.expect(ARCHIVED).toExist()
 			yield* page.expect(RESTORED).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
-			yield* TestHost.settle
 			yield* page.expect(ARCHIVED).toExist()
 			yield* page.expect(RESTORED).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
@@ -84,10 +83,8 @@ describe("a project archived and restored on its page", () => {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.click(Locator.inside(header, HtmlLocator.role("button", { name: "More" })))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive project" }))
-			yield* TestHost.settle
 			yield* page.expect(ARCHIVED).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
-			yield* TestHost.settle
 			assert.isFalse(board.projects.get("p1")?.archived)
 			yield* page.expect(RESTORED).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

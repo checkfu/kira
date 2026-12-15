@@ -1,6 +1,5 @@
 import { Effect } from "effect"
 import { HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
@@ -67,16 +66,13 @@ describe("a paste on a whiteboard", () => {
 			yield* page.mounted(Track, key("c"))
 			yield* page.mounted(Track, point(300, 500))
 			yield* page.mounted(Track, key("v"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(last(shapes()), [250, 450, null])
 			yield* page.mounted(Track, point(600, 300, "f"))
 			yield* page.mounted(Track, key("v"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(last(shapes()), [550, 250, "f"])
 			// off the canvas: where it was copied from, stepped aside
 			yield* page.mounted(Track, { _tag: "LeftViewport" })
 			yield* page.mounted(Track, key("v"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(last(shapes()), [10, 110, null])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

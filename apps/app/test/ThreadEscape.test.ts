@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -74,7 +74,6 @@ describe("Escape in an open thread", () => {
 			yield* page.expect(pane).toHaveText(/Ship it\?.*Not yet/u)
 			yield* page.focus(replyBox)
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			return yield* where
 		}).pipe(Effect.scoped, Effect.provide(threaded().layer), Effect.runPromise)
 		assert.strictEqual(url, "/chat/c1")
@@ -91,7 +90,6 @@ describe("Escape in an open thread", () => {
 			yield* page.expect(field).toExist()
 			yield* page.focus(field)
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			yield* page.expect(field).toBeAbsent()
 			yield* page.expect(pane).toExist()
 			return yield* where
@@ -109,7 +107,6 @@ describe("Escape in an open thread", () => {
 			)
 			yield* page.expect(HtmlLocator.role("button", { name: "React with 👍" })).toExist()
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			yield* page.expect(pane).toExist()
 			return yield* where
 		}).pipe(Effect.scoped, Effect.provide(threaded().layer), Effect.runPromise)

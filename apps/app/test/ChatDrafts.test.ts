@@ -131,21 +131,17 @@ const comesBack = async <R>(
 	await scene(
 		Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* TestHost.settle
 			yield* page.type(field, "half a thought")
 			yield* TestClock.adjust("1 second")
 			yield* page.click(leave)
-			yield* TestHost.settle
 			yield* page.expect(field).toBeAbsent()
 			yield* page.click(back)
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("half a thought")
 		}),
 	)
 	await scene(
 		Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("half a thought")
 		}),
 	)
@@ -165,11 +161,9 @@ describe("a half-written chat message", () => {
 		await scene(
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Channel, {})
-				yield* TestHost.settle
 				yield* page.type(box, "half a thought")
 				yield* TestClock.adjust("1 second")
 				yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
-				yield* TestHost.settle
 				yield* page.expect(box).toHaveValue("")
 				yield* page.type(box, "something else")
 				yield* TestClock.adjust("1 second")
@@ -182,10 +176,8 @@ describe("a half-written chat message", () => {
 		await scene(
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Channel, {})
-				yield* TestHost.settle
 				yield* page.expect(box).toHaveValue("half a thought")
 				yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
-				yield* TestHost.settle
 				yield* page.expect(box).toHaveValue("something else")
 				// sent: the box empties, and nothing is kept of it
 				yield* page.keydown(box, "Enter")
@@ -201,10 +193,8 @@ describe("a half-written chat message", () => {
 		await scene(
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Channel, {})
-				yield* TestHost.settle
 				yield* page.expect(box).toHaveValue("half a thought")
 				yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
-				yield* TestHost.settle
 				yield* page.expect(box).toHaveValue("")
 			}),
 		)

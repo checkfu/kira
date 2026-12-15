@@ -86,11 +86,9 @@ describe("a channel's composer, as the channel opens", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Channels, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Message the channel")).toExist()
 			assert.deepStrictEqual(yield* asks, [{ focus: true, fine: true }])
 			yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
-			yield* TestHost.settle
 			// the next channel's composer is its own field, asked the same
 			assert.deepStrictEqual(yield* asks, [{ focus: true, fine: true }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -101,7 +99,6 @@ describe("a channel's composer, as the channel opens", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Channels, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Open empty" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(yield* asks, [{ focus: true }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -110,9 +107,7 @@ describe("a channel's composer, as the channel opens", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Channels, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Edit" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(yield* asks, [{ focus: false }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -121,9 +116,7 @@ describe("a channel's composer, as the channel opens", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Channels, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Reply" }))
-			yield* TestHost.settle
 			// the channel's own composer stops asking; the reply's asks, on any pointer
 			assert.deepStrictEqual(yield* asks, [{ focus: false }, { focus: true }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

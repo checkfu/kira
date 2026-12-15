@@ -5,7 +5,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ErrorPage } from "../src/ErrorPage.ts"
 import { ErrorsPage } from "../src/ErrorsPage.ts"
@@ -109,12 +109,10 @@ describe("the errors screens", () => {
 			yield* page.expect(Locator.text("from outside")).toExist()
 
 			yield* page.click(HtmlLocator.role("button", { name: "Resolve" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.errors.get(ID)?.state, "resolved")
 			yield* page.expect(HtmlLocator.role("button", { name: "Open again" })).toExist()
 
 			yield* page.click(HtmlLocator.role("button", { name: "Take it" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.errors.get(ID)?.assignee, BEA)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

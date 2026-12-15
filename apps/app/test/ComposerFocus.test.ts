@@ -88,12 +88,10 @@ describe("the channel's message box", () => {
 			const before = yield* reveals
 			// what the list's own listener sends for a press that is not on a control
 			yield* page.mounted(PressedListSpace, undefined)
-			yield* TestHost.settle
 			// the box is asked to take the caret, in view, anew: once per press
 			const once = yield* reveals
 			assert.notDeepEqual(once, before)
 			yield* page.mounted(PressedListSpace, undefined)
-			yield* TestHost.settle
 			assert.notDeepEqual(yield* reveals, once)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

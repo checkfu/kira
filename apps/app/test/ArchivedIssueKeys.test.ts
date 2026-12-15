@@ -80,7 +80,6 @@ describe("an archived issue's keys and properties", () => {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.expect(statusButton).toExist()
 			yield* page.press("s")
-			yield* TestHost.settle
 			yield* page.expect(statusPicker).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

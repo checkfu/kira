@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { TriageRules } from "../src/TriageRules.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -47,7 +47,6 @@ describe("Triage's rules", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRules, {})
 			yield* page.click(button("Rules"))
-			yield* TestHost.settle
 			yield* page.click(button("Add a rule"))
 			yield* page.change(HtmlLocator.label("Field for condition 1"), "title")
 			yield* page.change(HtmlLocator.label("How condition 1 compares"), "contains")
@@ -64,7 +63,6 @@ describe("Triage's rules", () => {
 			yield* page.change(HtmlLocator.label("Label"), "l_bug")
 			yield* page.change(HtmlLocator.label("Assignee"), "on triage")
 			yield* page.click(button("Add rule"))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("link", { name: CRASH })).toExist()
 
 			yield* page.click(button("Add a rule"))
@@ -72,11 +70,8 @@ describe("Triage's rules", () => {
 			yield* page.change(HtmlLocator.label("Priority"), "low")
 			yield* page.change(HtmlLocator.label("Status"), "backlog")
 			yield* page.click(button("Add rule"))
-			yield* TestHost.settle
 			yield* page.click(button(`Move up: ${EVERY}`))
-			yield* TestHost.settle
 			yield* page.change(HtmlLocator.label(`After ${EVERY}`), "continue")
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.deepStrictEqual(
 			board.triage.shown(10).rules.map(({ title, after, on }) => [title, after, on]),
@@ -88,9 +83,7 @@ describe("Triage's rules", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRules, {})
 			yield* page.click(button("Rules"))
-			yield* TestHost.settle
 			yield* page.click(button(`Remove: ${EVERY}`))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("link", { name: EVERY })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.lengthOf(board.triage.shown(10).rules, 1)
@@ -101,12 +94,10 @@ describe("Triage's rules", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRules, {})
 			yield* page.click(button("Rules"))
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.inside(dialog, HtmlLocator.role("heading", { name: /nobody/u })))
 				.toExist()
 			yield* page.click(HtmlLocator.role("checkbox"))
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.inside(dialog, HtmlLocator.role("heading", { name: /nobody/u })))
 				.toBeAbsent()
@@ -119,9 +110,7 @@ describe("Triage's rules", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRules, {})
 			yield* page.click(button("Rules"))
-			yield* TestHost.settle
 			yield* page.click(button("Add a rule"))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("link", { name: "Add a bot" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

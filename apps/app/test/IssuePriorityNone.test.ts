@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
@@ -114,7 +114,6 @@ describe("an issue's priority on its page", () => {
 			yield* page.expect(Locator.inside(none, Locator.tag("svg"))).toHaveCount(1)
 			yield* page.expect(Locator.inside(none, Locator.tag("rect"))).toHaveCount(3)
 			yield* page.click(none)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Priority: No priority" })).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -153,7 +152,6 @@ describe("an issue's priority on its page", () => {
 			yield* page.expect(Locator.text("Login breaks")).toExist()
 			yield* page.click(priorityCell)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "No priority" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.issues.get("issue_a")?.priority, "none")
 	})

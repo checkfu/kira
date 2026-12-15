@@ -3,7 +3,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	AnswerPass,
@@ -158,7 +158,6 @@ describe("a group's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Max", { exact: false })).toExist()
 			yield* page.expect(Locator.text("ready", { exact: false })).toExist()
 			yield* page.expect(Locator.text("needs you", { exact: false })).toExist()
@@ -179,14 +178,11 @@ describe("a group's page", () => {
 		const done = none()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Write to the group"), "Plan the week")
 			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
-			yield* TestHost.settle
 			yield* page.change(HtmlLocator.label("To"), SAM)
 			yield* page.type(HtmlLocator.label("Write to the group"), "And you?")
 			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, viewOf(), done)), Effect.runPromise)
 		assert.deepStrictEqual(done.said, [
 			{ id: GROUP, text: "Plan the week", to: null },
@@ -199,11 +195,9 @@ describe("a group's page", () => {
 		const done = none()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
 			yield* page.type(HtmlLocator.label("Write to the group"), "hello")
 			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Max is still answering", { exact: false })).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -223,7 +217,6 @@ describe("a group's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Max is answering. Write again when it has finished."))
 				.toExist()
@@ -241,12 +234,9 @@ describe("a group's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			yield* TestHost.settle
 			assert.deepStrictEqual(done.passes, [])
 			yield* page.click(HtmlLocator.role("button", { name: "No" }))
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Let Sam answer" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, view, done)), Effect.runPromise)
 		assert.deepStrictEqual(done.passes, [
 			{ seq: 2, yes: false },
@@ -264,7 +254,6 @@ describe("the list of groups", () => {
 		const done = none()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ListStage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Planning")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "New group" }))
 			yield* page.type(HtmlLocator.label("Name"), "Weekly")
@@ -274,7 +263,6 @@ describe("the list of groups", () => {
 			yield* page.expect(Locator.text("A group is 2 to 6 of your bots.")).toExist()
 			yield* page.click(HtmlLocator.role("checkbox", { name: "Sam" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Make the group" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, viewOf(), done)), Effect.runPromise)
 		assert.deepStrictEqual(done.made, [{ title: "Weekly", bots: [MAX, SAM], lead: MAX }])
 	})

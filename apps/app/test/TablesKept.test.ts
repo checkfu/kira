@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	MAY_BE_PASTED,
@@ -89,7 +89,6 @@ describe("a paste the board refuses", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
 			yield* page.type(HtmlLocator.label("Rows"), written)
 			yield* page.click(HtmlLocator.role("button", { name: "Bring them in" }))
-			yield* TestHost.settle
 			// the refusal is in the dialog, and said once: not again on the page behind it
 			yield* page.expect(Locator.inside(dialog, HtmlLocator.role("alert"))).toExist()
 			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(1)
@@ -126,7 +125,6 @@ describe("a cell whose save fails", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Notes/u })
 			yield* page.type(editor, words)
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_notes"], "Short")
 			// the words are back in the cell's editor, to send again or copy
 			yield* page.expect(editor).toHaveValue(words)
@@ -147,7 +145,6 @@ describe("an open cell editor holding words not saved", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Size/u })
 			yield* page.type(editor, "12.5Kept words 77")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
 			yield* page.expect(editor).toHaveValue("12.5Kept words 77")
 			// said where the person is looking, as an alert, and tied to the editor
@@ -166,7 +163,6 @@ describe("an open cell editor holding words not saved", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Notes/u })
 			yield* page.type(editor, words)
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			yield* page.expect(editor).toHaveValue(words)
 			yield* page.expect(HtmlLocator.role("alert")).toHaveText(TOO_LONG)
 			// the toast says where the words are, not that the old value is back
@@ -189,7 +185,6 @@ describe("a cell someone else wrote first", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Size/u })
 			yield* page.type(editor, "5")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
 			// theirs is in the cell: these words are not put back over it
 			yield* page.expect(editor).toBeAbsent()

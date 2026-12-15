@@ -1,7 +1,7 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { assert, describe, it } from "vitest"
@@ -64,14 +64,11 @@ describe("an issue row's menu", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.fire(rowOf("First one"), "contextmenu", open)
-			yield* TestHost.settle
 			for (const name of [/^Status/u, /^Priority/u, /^Assignee/u, /^Labels/u, /^Project/u]) {
 				yield* page.expect(item(name)).toExist()
 			}
 			yield* page.fire(item(/^Priority/u), "keydown", { key: "ArrowRight" })
-			yield* TestHost.settle
 			yield* page.click(choice(/High/u))
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.get("issue_a")?.priority, "high")
 			assert.strictEqual(board.issues.get("issue_b")?.priority, "none")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -89,9 +86,7 @@ describe("an issue row's menu", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.fire(rowOf("First one"), "contextmenu", open)
-			yield* TestHost.settle
 			yield* page.click(item(/^Make a copy/u))
-			yield* TestHost.settle
 			const made = board.issues
 				.list({}, { order: "oldest", take: 10 })
 				.entries.filter((each) => each.id !== "issue_a")
@@ -107,18 +102,12 @@ describe("an issue row's menu", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.fire(rowOf("First one"), "contextmenu", open)
-			yield* TestHost.settle
 			yield* page.fire(item(/^Due date/u), "keydown", { key: "ArrowRight" })
-			yield* TestHost.settle
 			yield* page.click(choice(/Tomorrow/u))
-			yield* TestHost.settle
 			assert.isNumber(board.issues.get("issue_a")?.due)
 			yield* page.fire(rowOf("First one"), "contextmenu", open)
-			yield* TestHost.settle
 			yield* page.fire(item(/^Due date/u), "keydown", { key: "ArrowRight" })
-			yield* TestHost.settle
 			yield* page.click(choice(/No due date/u))
-			yield* TestHost.settle
 			assert.isNull(board.issues.get("issue_a")?.due)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -131,11 +120,8 @@ describe("an issue row's menu", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.fire(rowOf("First one"), "contextmenu", open)
-			yield* TestHost.settle
 			yield* page.fire(item(/^Labels/u), "keydown", { key: "ArrowRight" })
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /Bug/u }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(board.issues.get("issue_a")?.labels, ["l_bug"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -145,11 +131,8 @@ describe("an issue row's menu", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.fire(rowOf("First one"), "contextmenu", open)
-			yield* TestHost.settle
 			yield* page.click(item(/^Favorite$/u))
-			yield* TestHost.settle
 			yield* page.fire(rowOf("First one"), "contextmenu", open)
-			yield* TestHost.settle
 			yield* page.expect(item(/^Remove from favorites$/u)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -161,13 +144,10 @@ describe("an issue row's menu", () => {
 			for (const title of ["First one", "Second one"]) {
 				yield* page.fire(rowOf(title), "pointerenter", { pointerType: "mouse" })
 				yield* page.press("x", { code: "KeyX" })
-				yield* TestHost.settle
 			}
 			yield* page.fire(rowOf("First one"), "contextmenu", open)
-			yield* TestHost.settle
 			yield* page.expect(item(/^Copy link$/u)).toHaveCount(0)
 			yield* page.click(item(/^Archive$/u))
-			yield* TestHost.settle
 			assert.isTrue(board.issues.get("issue_a")?.archived)
 			assert.isTrue(board.issues.get("issue_b")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

@@ -4,7 +4,7 @@ import type { Turn } from "@kira/board/SessionTurns"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeChangesPage } from "../src/CodeChangesPage.ts"
 import { SessionPatch } from "../src/CodeRun.ts"
@@ -127,9 +127,7 @@ const pick = <Model, Msg, Events, Props>(
 ) =>
 	Effect.gen(function* () {
 		yield* play.click(button("All changes"))
-		yield* TestHost.settle
 		yield* play.click(HtmlLocator.role("menuitemradio", { name }))
-		yield* TestHost.settle
 	})
 
 describe("a machine session's turns on its changes", () => {
@@ -137,7 +135,6 @@ describe("a machine session's turns on its changes", () => {
 		const { layers } = page()
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(change("src/login.ts")).toHaveText(/src\/login\.ts in all/u)
 			yield* play.expect(button("Comment on line 1")).toExist()
 			yield* pick(play, /^Last turn/u)
@@ -151,15 +148,12 @@ describe("a machine session's turns on its changes", () => {
 		const { asked, layers } = page()
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* pick(play, /^Turn at/u)
 			assert.notInclude(asked, "back 1")
 			yield* play.click(button("Put files back to before this turn"))
-			yield* TestHost.settle
 			yield* play.expect(dialog).toHaveText(/1 file changes on your machine.*src\/login\.ts/u)
 			assert.isFalse(asked.some((each) => each.startsWith("put")))
 			yield* play.click(Locator.inside(dialog, button("Put files back")))
-			yield* TestHost.settle
 			assert.include(asked, `put 1 ${NOW}`)
 			yield* play.expect(button("All changes")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
@@ -170,19 +164,15 @@ describe("a machine session's turns on its changes", () => {
 		const refused = page({ put: Effect.fail(why) })
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* pick(play, /^Last turn/u)
 			yield* play.click(button("Put files back to before this turn"))
-			yield* TestHost.settle
 			yield* play.click(Locator.inside(dialog, button("Put files back")))
-			yield* TestHost.settle
 			yield* play.expect(Locator.text(why)).toExist()
 			yield* play.expect(change("src/turn2.ts")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(refused.layers), Effect.runPromise)
 
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* pick(play, /^This turn/u)
 			yield* play.expect(button("Put files back to before this turn")).toBeDisabled()
 		}).pipe(Effect.scoped, Effect.provide(page({ standing: "working" }).layers), Effect.runPromise)
@@ -192,7 +182,6 @@ describe("a machine session's turns on its changes", () => {
 		const { asked, layers } = page({ owner: ADA })
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(button("All changes")).toBeAbsent()
 			assert.deepStrictEqual(asked, [])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)

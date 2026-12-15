@@ -73,19 +73,15 @@ describe("j and k with a notice open", () => {
 		// the open one is the newest, "launch": j from the page, outside the list, opens "general"
 		const down = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(id("c2")), {})
-			yield* TestHost.settle
 			yield* page.press("j")
-			yield* TestHost.settle
 			return at(yield* Effect.service(Router.Router))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const read = board.notices.inbox(BEA).entries.find((e) => e.subject === "c1")?.state
 		// "general" open: k on its row opens "launch", the one before
 		const up = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(id("c1")), {})
-			yield* TestHost.settle
 			yield* page.focus(HtmlLocator.role("link", { name: /general/u }))
 			yield* page.keydown(HtmlLocator.role("link", { name: /general/u }), "k")
-			yield* TestHost.settle
 			return at(yield* Effect.service(Router.Router))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const seen = { down, read, up }
@@ -103,7 +99,6 @@ describe("j and k with a notice open", () => {
 			const before = router.location().url
 			yield* page.press("j")
 			yield* page.keydown(HtmlLocator.role("link", { name: /launch/u }), "j")
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /general/u }))
 				.toHaveAttribute("tabindex", "0")
@@ -133,14 +128,12 @@ describe("done with the open notice", () => {
 			const page = yield* HtmlPlay.make(TheInbox(launch), {})
 			const url = Effect.map(Effect.service(Router.Router), at)
 			yield* page.click(HtmlLocator.role("button", { name: "Done: launch" }))
-			yield* TestHost.settle
 			assert.include(yield* url, `/inbox/all/${general}`)
 			assert.strictEqual(
 				board.notices.inbox(BEA).entries.find((entry) => entry.subject === "c1")?.state,
 				"read",
 			)
 			yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
-			yield* TestHost.settle
 			assert.include(yield* url, `/inbox/all/${launch}`)
 			assert.isTrue(board.notices.inbox(BEA).entries.some((entry) => entry.subject === "c2"))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -165,7 +158,6 @@ describe("done with the open notice", () => {
 		const url = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(String(open?.id)), {})
 			yield* page.click(HtmlLocator.role("button", { name: "Done: launch" }))
-			yield* TestHost.settle
 			return at(yield* Effect.service(Router.Router))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(url, "/inbox")

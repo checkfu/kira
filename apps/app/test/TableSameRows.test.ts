@@ -4,7 +4,8 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
+import type { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -189,7 +190,6 @@ describe("the same rows, for a person and for an agent", () => {
 			assert.isAbove(names.length, 0)
 			const shown = await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheTable, {})
-				yield* TestHost.settle
 				return shownRows(page.root.container)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			assert.deepStrictEqual(shown, names)

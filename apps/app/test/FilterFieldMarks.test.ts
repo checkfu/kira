@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Chosen } from "../src/FilterBar.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
@@ -104,7 +104,6 @@ describe("the issue filter's menu", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.type(HtmlLocator.label("Filter by…"), "todo")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Status › Todo" }))
-			yield* TestHost.settle
 			// the filter holds, the list is narrowed, and the menu has closed
 			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
 			yield* page
@@ -125,7 +124,6 @@ describe("the issue filter's menu", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.type(HtmlLocator.label("Filter by…"), "gone")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Title contains “gone”" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Still open")).toBeAbsent()
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Change the title filter: contains “gone”" }))
@@ -153,12 +151,10 @@ describe("the issue filter's menu", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.type(HtmlLocator.label("Filter by…"), "done")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Status › Done" }))
-			yield* TestHost.settle
 			// what it keeps is only the done one; reopened at its field, turned round
 			yield* page.expect(Locator.text("Still open")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Change the status filter: Done" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Is not" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
 			yield* page.expect(Locator.text("Still open")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

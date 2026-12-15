@@ -38,7 +38,6 @@ describe("the notice of a filed issue", () => {
 			yield* page.press("c")
 			yield* page.type(HtmlLocator.label("Issue title"), "Fix the login")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			// the notice, still showing: one that is going has `data-ending-style` while it fades
 			const showing = HtmlLocator.role("dialog", { name: "Filed KIR-1" }).pipe(
 				Locator.and(Locator.not(Locator.attr("data-ending-style"))),
@@ -61,7 +60,6 @@ describe("the notice of a filed issue", () => {
 			yield* page.press("c")
 			yield* page.type(HtmlLocator.label("Issue title"), "Fix the login")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			const notice = HtmlLocator.role("dialog", { name: "Filed KIR-1" })
 			yield* page.click(Locator.inside(notice, HtmlLocator.role("button", { name: "Open" })))
 			yield* TestHost.settle

@@ -69,7 +69,6 @@ describe("an issue's letter keys and its description", () => {
 		return Effect.gen(function* () {
 			const page = yield* opened(layer)
 			yield* page.click(Locator.attr("title", "Edit description"))
-			yield* TestHost.settle
 			yield* page.expect(description).toBeFocused()
 			// "a" in the field is a letter, not the assignee key; nor "s" the status key
 			yield* page.press("a")
@@ -93,13 +92,11 @@ describe("an issue's letter keys and its description", () => {
 		return Effect.gen(function* () {
 			const page = yield* opened(layer)
 			yield* page.press("a")
-			yield* TestHost.settle
 			yield* page.expect(assignee).toExist()
 			// the picker opens with the caret in its search, in A's own update (`focusOpened`): the
 			// next letter is the search's, a letter of a name, never the page's S
 			yield* page.expect(assignee).toBeFocused()
 			yield* page.press("s")
-			yield* TestHost.settle
 			yield* page.expect(status).toBeAbsent()
 			yield* page.expect(assignee).toExist()
 		}).pipe(

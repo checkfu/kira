@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -76,11 +76,9 @@ describe("a posted picture", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Channel, {})
-			yield* TestHost.settle
 			const before = yield* Router.currentRoute(AppRoute)
 			// a thumbnail is a button that opens the viewer, not a link to the file
 			yield* page.click(HtmlLocator.role("button", { name: "View sunset.png" }))
-			yield* TestHost.settle
 			const viewer = HtmlLocator.role("dialog", { name: "sunset.png" })
 			yield* page.expect(viewer).toExist()
 			yield* page
@@ -98,7 +96,6 @@ describe("a posted picture", () => {
 			// Escape and a press outside are the kit dialog's own, and ask the same close; this host has
 			// no document to press them on, so the viewer's Close stands for them
 			yield* page.click(HtmlLocator.role("button", { name: "Close" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

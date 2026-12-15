@@ -7,7 +7,7 @@ import { Command } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { afterEach, beforeEach, describe, it, vi } from "vitest"
 import { AS_YOU_MEANS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
@@ -371,7 +371,6 @@ describe("Make a bot, as every form has its words", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.click(newBot)
-			yield* TestHost.settle
 			yield* page.expect(notSaved).toBeAbsent()
 			yield* page.expect(inDialog("Cancel")).toExist()
 			yield* page.click(HtmlLocator.role("radio", { name: "Green square" }))
@@ -392,7 +391,6 @@ describe("Make a bot, as every form has its words", () => {
 			yield* page.click(inDialog("Discard"))
 			yield* page.expect(dialog).toBeAbsent()
 			yield* page.click(newBot)
-			yield* TestHost.settle
 			yield* page.click(more)
 			yield* page.expect(todo).toHaveValue("")
 			yield* page.expect(notSaved).toBeAbsent()

@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { toolKeys } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
@@ -144,23 +144,19 @@ describe("a row's colors", () => {
 			yield* page.click(button("Pick a"))
 			yield* page.expect(group("Colors")).toBeAbsent()
 			yield* page.press("s")
-			yield* TestHost.settle
 			yield* page.expect(picked("Black")).toExist()
 			// the board's own color is offered too
 			yield* page
 				.expect(Locator.inside(group("Most used custom colors"), button("#123456")))
 				.toExist()
 			yield* page.click(inColors("Grape"))
-			yield* TestHost.settle
 			yield* page.expect(picked("Grape")).toExist()
 			// its shades come with it, and one of them can be had
 			yield* page.click(button("Grape, shade 3"))
-			yield* TestHost.settle
 			yield* page
 				.expect(button("Grape, shade 3").pipe(Locator.and(Locator.attr("aria-pressed", "true"))))
 				.toExist()
 			yield* page.press("s")
-			yield* TestHost.settle
 			yield* page.expect(group("Colors")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -171,13 +167,10 @@ describe("a row's colors", () => {
 			const page = yield* HtmlPlay.make(TheBoard, {})
 			yield* page.click(button("Pick a"))
 			yield* page.press("g")
-			yield* TestHost.settle
 			yield* page.expect(picked("Transparent")).toExist()
 			yield* page.click(button("Pick n"))
-			yield* TestHost.settle
 			yield* page.expect(group("Colors")).toBeAbsent()
 			yield* page.press("g")
-			yield* TestHost.settle
 			yield* page.expect(picked("Yellow")).toExist()
 			yield* page.expect(inColors("Transparent")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -189,11 +182,9 @@ describe("a row's colors", () => {
 			const page = yield* HtmlPlay.make(TheBoard, {})
 			yield* page.click(button("Pick a"))
 			yield* page.press("g")
-			yield* TestHost.settle
 			const hex = HtmlLocator.role("textbox", { name: "Hex" })
 			yield* page.type(hex, "abcdef")
 			yield* page.fire(hex, "blur", {})
-			yield* TestHost.settle
 			yield* page.expect(hex).toHaveValue("ABCDEF")
 			yield* page
 				.expect(Locator.inside(group("Most used custom colors"), button("#ABCDEF")))

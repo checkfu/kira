@@ -70,7 +70,6 @@ describe("C, from any page", () => {
 			yield* page.press("c")
 			yield* page.type(HtmlLocator.label("Issue title"), "Fix the login")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Issue title")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
@@ -98,13 +97,11 @@ describe("C, from any page", () => {
 				)
 				.toExist()
 			yield* page.keydown(title, "Enter")
-			yield* TestHost.settle
 			// nothing is filed yet, and the caret is in the description
 			assert.isUndefined(board.issues.byNumber(1))
 			yield* page.expect(description).toBeFocused()
 			yield* page.type(description, "It fails on a slow line")
 			yield* page.keydown(description, "Enter", { meta: true })
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
 			[board.issues.byNumber(1)?.title, board.issues.byNumber(1)?.description],
@@ -124,17 +121,14 @@ describe("C, from any page", () => {
 			yield* page.press("c")
 			yield* page.type(title, "From the title")
 			yield* page.keydown(title, "Enter", { meta: true })
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.byNumber(1)?.title, "From the title")
 			yield* page.press("c")
 			yield* page.type(title, "With control")
 			yield* page.keydown(title, "Enter", { ctrl: true })
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.byNumber(2)?.title, "With control")
 			// an empty title files nothing, as the button would not
 			yield* page.press("c")
 			yield* page.keydown(title, "Enter", { meta: true })
-			yield* TestHost.settle
 			assert.isUndefined(board.issues.byNumber(3))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -148,7 +142,6 @@ describe("C, from any page", () => {
 			yield* page.press("c")
 			yield* page.type(HtmlLocator.label("Issue title"), "Ship it")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
 			[board.issues.byNumber(1)].map((issue) => [issue?.title, issue?.project]),
@@ -166,7 +159,6 @@ describe("C, from any page", () => {
 			yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
 			yield* page.type(HtmlLocator.label("Issue title"), "First")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			// open again, emptied, still in its project and still creating more
 			yield* page.expect(HtmlLocator.label("Issue title")).toHaveValue("")
 			yield* page
@@ -174,11 +166,9 @@ describe("C, from any page", () => {
 				.toHaveAttribute("aria-checked", "true")
 			yield* page.type(HtmlLocator.label("Issue title"), "Second")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
 			yield* page.type(HtmlLocator.label("Issue title"), "Third")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Issue title")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
@@ -201,7 +191,6 @@ describe("C, from any page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(null), {})
 			yield* page.press("c")
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			// an archived label is offered nowhere
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Old" })).toBeAbsent()
@@ -216,13 +205,11 @@ describe("C, from any page", () => {
 			yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			// open again for the next, its labels kept
 			yield* page.expect(HtmlLocator.label("Issue title")).toHaveValue("")
 			yield* page.expect(HtmlLocator.role("button", { name: /^Labels: Bug/ })).toExist()
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on open")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
 			[1, 2].map((n) => [board.issues.byNumber(n)?.title, board.issues.byNumber(n)?.labels]),
@@ -259,13 +246,11 @@ describe("C, from any page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(null), {})
 			yield* page.press("c")
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
 			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const filed = board.issues.byNumber(1)
 		assert.deepStrictEqual(filed?.labels, ["l_bug"])
@@ -293,22 +278,17 @@ describe("an @ in the new issue dialog's description", () => {
 			const description = HtmlLocator.label("Description")
 			const people = HtmlLocator.role("listbox", { name: "Mention" })
 			yield* page.type(description, "Over to @Ben")
-			yield* TestHost.settle
 			yield* page.expect(people).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "Ben" })).toExist()
 			// no name matches, or no @ at the end: nothing is offered
 			yield* page.type(description, "Over to @Zz")
-			yield* TestHost.settle
 			yield* page.expect(people).toBeAbsent()
 			yield* page.type(description, "Over to @Ben")
-			yield* TestHost.settle
 			yield* page.focus(description)
 			yield* page.press("Enter")
-			yield* TestHost.settle
 			yield* page.expect(description).toHaveValue("Over to @Ben ")
 			yield* page.expect(people).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.byNumber(1)?.description, "Over to @Ben ")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -350,7 +330,6 @@ describe("an @ in the new issue dialog's description finds issues", () => {
 			yield* page.click(HtmlLocator.role("option", { name: /KIR-2 Search is slow/u }))
 			yield* page.expect(description).toHaveValue("See [KIR-2](/issue/KIR-2) ")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.byNumber(3)?.description, "See [KIR-2](/issue/KIR-2) ")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
@@ -424,7 +403,6 @@ describe("pictures pasted into a new issue's description", () => {
 					.expect(description)
 					.toHaveValue(`Look:\n\n![one.png](/api/files/${stored})\n\nCouldn't send two.png.`)
 				yield* page.click(create)
-				yield* TestHost.settle
 			}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, uploads)))
 		}).pipe(Effect.runPromise)
 		assert.strictEqual(

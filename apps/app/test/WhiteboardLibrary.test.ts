@@ -72,10 +72,8 @@ describe("the whiteboard library", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Board, props)
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
-			yield* TestHost.settle
 			yield* page.click(button("Board menu"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Library" }))
-			yield* TestHost.settle
 			// its picture is marked to turn over in the dark, as the board's ink does (base.css)
 			const picture = Locator.attr("data-board-ink", "")
 			yield* page.expect(Locator.inside(button("Put Login on the board"), picture)).toExist()
@@ -83,7 +81,6 @@ describe("the whiteboard library", () => {
 			const put = button("Put Login on the board")
 			yield* page.expect(put).toExist()
 			yield* page.click(put)
-			yield* TestHost.settle
 			const canvas = page.root.model()?.canvas
 			assert.strictEqual(canvas?.shapes.length, 2)
 			assert.strictEqual(canvas?.selection.length, 1)
@@ -95,21 +92,16 @@ describe("the whiteboard library", () => {
 			assert.notStrictEqual(made?.id, "z")
 			const names = () => board.whiteboardItems.list().map((item) => item.name)
 			yield* page.click(button("Rename Login"))
-			yield* TestHost.settle
 			const field = HtmlLocator.role("textbox", { name: "Name of Login" })
 			yield* page.type(field, "Sign in")
 			yield* page.fire(field, "keydown", { key: "Enter" })
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["Sign in"])
 			yield* page.click(undo)
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["Login"])
 			yield* page.click(button("Remove Login from the library"))
-			yield* TestHost.settle
 			yield* page.expect(put).toBeAbsent()
 			assert.strictEqual(board.whiteboardItems.list().length, 0)
 			yield* page.click(undo)
-			yield* TestHost.settle
 			yield* page.expect(put).toExist()
 			yield* page.click(button("Close library"))
 			yield* page.expect(Locator.attr("aria-label", "Library items")).toBeAbsent()
@@ -131,7 +123,6 @@ describe("the whiteboard library", () => {
 				label: false,
 			})
 			yield* page.mounted(Track, { _tag: "ReleasedPointer", ...at })
-			yield* TestHost.settle
 			yield* page.fire(Locator.attr("data-board-canvas", ""), "contextmenu", {
 				clientX: 40,
 				clientY: 40,
@@ -139,7 +130,6 @@ describe("the whiteboard library", () => {
 			})
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Add to library/u }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				board.whiteboardItems.list().map((item) => [item.name, item.shapes.length]),
 				[["Login", 1]],

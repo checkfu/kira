@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { TablePage } from "../src/TablePage.ts"
@@ -60,17 +60,14 @@ describe("a table's header", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.inside(header, HtmlLocator.role("button"))).toHaveCount(2)
 			yield* page.expect(inHeader("Copy table link")).toExist()
 			yield* page.click(inHeader("More"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive table" }))
-			yield* TestHost.settle
 			assert.isTrue(board.tables.get("t1")?.archived)
 			// archived, More is still there and holds Restore
 			yield* page.click(inHeader("More"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Restore table" }))
-			yield* TestHost.settle
 			assert.isFalse(board.tables.get("t1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

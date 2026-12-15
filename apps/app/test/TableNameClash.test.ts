@@ -105,7 +105,6 @@ describe("a table's name two people write", () => {
 			yield* heard(pulse)
 			yield* page.type(title, "Launch checklist")
 			yield* page.change(title, "Launch checklist")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			// theirs is kept, and was never replaced
 			assert.strictEqual(board.tables.get("t1")?.title, "Release tasks")
@@ -129,7 +128,6 @@ describe("a table's name two people write", () => {
 			otherNamed(board)
 			yield* heard(pulse)
 			yield* page.change(title, "Launch checklist")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			yield* page.expect(Locator.text(NAME_NOT_SAVED)).toExist()
 			// told, they write it again: now it is put in place of the other's, knowingly
@@ -137,7 +135,6 @@ describe("a table's name two people write", () => {
 			// still said while they type: nothing of theirs is saved yet
 			yield* page.expect(Locator.text(NAME_NOT_SAVED)).toExist()
 			yield* page.change(title, "Launch checklist, final")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			assert.strictEqual(board.tables.get("t1")?.title, "Launch checklist, final")
 			yield* page.expect(Locator.text(NAME_NOT_SAVED)).toBeAbsent()
@@ -154,12 +151,10 @@ describe("a table's name two people write", () => {
 			otherNamed(board)
 			yield* heard(pulse)
 			yield* page.change(title, "Launch checklist")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			yield* page.expect(Locator.text(NAME_NOT_SAVED)).toExist()
 			yield* page.type(title, "")
 			yield* page.change(title, "")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text(NAME_NOT_SAVED)).toBeAbsent()
 			yield* page.expect(title).toHaveValue("Release tasks")
 			assert.strictEqual(board.tables.get("t1")?.title, "Release tasks")
@@ -182,7 +177,6 @@ describe("a table's name two people write", () => {
 			)
 			yield* heard(pulse)
 			yield* page.change(title, "Launch checklist")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			// as it was sent before: against the stored name
 			assert.deepStrictEqual(namesOf(board), [["Launch tasks", "Launch checklist", BEA]])

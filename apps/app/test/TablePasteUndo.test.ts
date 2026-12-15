@@ -1,7 +1,7 @@
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { BEA } from "./world.ts"
 import { appLayer, opened, seeded, standInBrowser } from "./boardApp.ts"
@@ -24,7 +24,6 @@ describe("a paste brought in from the dialog", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
 			yield* page.type(HtmlLocator.label("Rows"), "Draw\nShip")
 			yield* page.click(HtmlLocator.role("button", { name: "Bring them in" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Bringing in 2 rows", { exact: false })).toExist()
 			// the import job's part: its rows go in, under the ids it gives them
 			const started = board.imports.list()[0]
@@ -38,7 +37,6 @@ describe("a paste brought in from the dialog", () => {
 			)
 			assert.strictEqual(board.tables.rows("t1", { take: 10 }).rows.length, 3)
 			yield* page.click(HtmlLocator.role("button", { name: "Undo paste" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				board.tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
 				["r1"],
@@ -54,7 +52,6 @@ describe("a paste brought in from the dialog", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
 			yield* page.type(HtmlLocator.label("Rows"), "Draw\nShip")
 			yield* page.click(HtmlLocator.role("button", { name: "Bring them in" }))
-			yield* TestHost.settle
 			const started = board.imports.list()[0]?.id ?? ""
 			board.tables.addBatch(
 				started,
@@ -72,7 +69,6 @@ describe("a paste brought in from the dialog", () => {
 				"k-edit",
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Undo paste" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				board.tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
 				["r1", `${started}-r1`],

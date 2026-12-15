@@ -3,7 +3,6 @@ import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { tokenWords } from "../src/AutomationPills.ts"
 import { BLANK_RULE, editedRule, unwrittenTest } from "../src/RuleTestForm.ts"
@@ -95,7 +94,6 @@ describe("the comparison editor", () => {
 			yield* page.expect(HtmlLocator.label("Value of comparison 1")).toBeAbsent()
 			yield* page.change(HtmlLocator.label("How comparison 1 compares"), "gt")
 			yield* page.type(HtmlLocator.label("What comparison 1 compares with"), "100")
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.label("Test"))
 				.toHaveText("{{trigger.body.amount}} is more than 100")
@@ -104,7 +102,6 @@ describe("the comparison editor", () => {
 			yield* page.change(HtmlLocator.label("How comparison 2 compares"), "isNotEmpty")
 			yield* page.expect(HtmlLocator.label("What comparison 2 compares with")).toBeAbsent()
 			yield* page.change(HtmlLocator.label("Which of the comparisons must hold"), "any")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Which of the comparisons must hold")).toHaveValue("any")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

@@ -2,7 +2,6 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -93,7 +92,6 @@ describe("Docs' sidebar", () => {
 		const { layer } = nested()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, { kind: "doc", current: null })
-			yield* TestHost.settle
 			yield* page.expect(link("Time off")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Fold Notes" })).toBeAbsent()
 			const fold = HtmlLocator.role("button", { name: "Fold Handbook" })
@@ -114,7 +112,6 @@ describe("Docs' sidebar", () => {
 		const { layer } = nested()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Opening, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Fold Handbook" }))
 			yield* page.expect(link("Time off")).toBeAbsent()
 			// folded from one page, then a doc inside it opened: the fold opens to show it
@@ -127,7 +124,6 @@ describe("Docs' sidebar", () => {
 		const { layer } = withProject()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, { kind: "doc", current: null })
-			yield* TestHost.settle
 			yield* page.focus(link("Handbook"))
 			// into the doc inside it, out to the next doc, a table, and on under the project's name
 			yield* page.press("ArrowDown")
@@ -157,7 +153,6 @@ describe("Docs' sidebar", () => {
 		const { layer } = withProject()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, { kind: "doc", current: null })
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Fold Handbook" }))
 			yield* page.expect(link("People")).toBeAbsent()
 			yield* page.focus(link("Handbook"))
@@ -185,7 +180,6 @@ describe("Docs' sidebar", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, { kind: "design", current: null })
-			yield* TestHost.settle
 			// a flat list of files puts the one changed last first: Logo was made after Poster
 			yield* page.focus(link("Logo"))
 			yield* page.press("ArrowDown")

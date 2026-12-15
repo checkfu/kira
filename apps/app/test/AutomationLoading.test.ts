@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationPage } from "../src/AutomationPage.ts"
@@ -61,7 +61,6 @@ describe("New automation, before the person's bots are read", () => {
 		const botsHeld = Bots.toLayer(Effect.succeed(() => Effect.never))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* TestHost.settle
 			yield* page.expect(LOADING_BOTS).toExist()
 			yield* page.expect(NONE_CAN_RUN).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, botsHeld)), Effect.runPromise)
@@ -71,7 +70,6 @@ describe("New automation, before the person's bots are read", () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* TestHost.settle
 			yield* page.expect(NONE_CAN_RUN).toExist()
 			yield* page.expect(LOADING_BOTS).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -86,7 +84,6 @@ describe("an automation's page, while it is read", () => {
 		const held = AutomationOf.toLayer(Effect.succeed(() => Effect.never))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("navigation", { name: "Breadcrumb" }))
 				.toHaveText("Automations")

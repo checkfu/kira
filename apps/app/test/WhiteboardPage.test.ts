@@ -218,7 +218,6 @@ describe("a whiteboard's page", () => {
 			yield* page.expect(dialog).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "File" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Export image…" }))
-			yield* TestHost.settle
 			yield* page.expect(dialog).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -456,7 +455,6 @@ describe("the others on a whiteboard", () => {
 			// a view led by theirs is not told back to them: two who follow each other stay still
 			const told = () => sent.at(-1)?.at
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 400, h: 400 })
-			yield* TestHost.settle
 			const before = told()
 			yield* points("w", {
 				from: ADA,
@@ -468,7 +466,6 @@ describe("the others on a whiteboard", () => {
 			assert.deepEqual(told(), before)
 			// moving the board stops it, and that is told
 			yield* page.mounted(Track, { _tag: "ScrolledWheel", x: 0, y: 0, dx: 100, dy: 0, zoom: false })
-			yield* TestHost.settle
 			yield* page.expect(on).toBeAbsent()
 			// half their scale, so the same view is as wide as theirs, 100 pixels further on
 			assert.deepInclude(told(), { view: [700, -100, 800, 800] })

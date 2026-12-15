@@ -124,7 +124,6 @@ describe("a table's page", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Size/u })
 			yield* page.type(editor, "5")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 5)
 			const [line] = board.history("row", "r1").filter((each) => each.field === "cells")
 			assert.deepStrictEqual(
@@ -144,21 +143,18 @@ describe("a table's page", () => {
 			yield* page.press("Enter")
 			yield* page.type(editor, "8")
 			yield* page.blur(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
 			// typed again and Escape pressed: nothing more is written
 			yield* page.click(HtmlLocator.role("gridcell", { name: /^8$/u }))
 			yield* page.press("Enter")
 			yield* page.type(editor, "9")
 			yield* page.keydown(editor, "Escape")
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
 			// a word in a number cell, left: nothing is written
 			yield* page.click(HtmlLocator.role("gridcell", { name: /^8$/u }))
 			yield* page.press("Enter")
 			yield* page.type(editor, "lots")
 			yield* page.blur(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -174,25 +170,20 @@ describe("a table's page", () => {
 			yield* page.press("Enter")
 			yield* page.type(editor, "8")
 			yield* page.keydown(editor, "Escape")
-			yield* TestHost.settle
 			// the old value stays, and the page says what happened
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
 			yield* page.expect(editor).toBeAbsent()
 			yield* page.expect(Locator.text(DROPPED_TYPING.title)).toExist()
 			yield* page.press("z", { code: "KeyZ", ctrl: true })
-			yield* TestHost.settle
 			yield* page.expect(editor).toHaveValue("8")
 			// dropped again: the toast's Undo brings them back too
 			yield* page.type(editor, "9")
 			yield* page.keydown(editor, "Escape")
-			yield* TestHost.settle
 			const toasts = HtmlLocator.role("region", { name: "Notifications" })
 			yield* page.click(Locator.inside(toasts, HtmlLocator.role("button", { name: "Undo" })))
-			yield* TestHost.settle
 			yield* page.expect(editor).toHaveValue("9")
 			// Enter now writes it
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 9)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -206,20 +197,16 @@ describe("a table's page", () => {
 			yield* page.click(size)
 			yield* page.press("Enter")
 			yield* page.keydown(editor, "Escape")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text(DROPPED_TYPING.title)).toBeAbsent()
 			yield* page.press("z", { code: "KeyZ", ctrl: true })
-			yield* TestHost.settle
 			yield* page.expect(editor).toBeAbsent()
 			// typed, dropped, then the focus moves away and back: Mod+Z no longer brings it
 			yield* page.press("Enter")
 			yield* page.type(editor, "8")
 			yield* page.keydown(editor, "Escape")
-			yield* TestHost.settle
 			yield* page.press("ArrowLeft")
 			yield* page.press("ArrowRight")
 			yield* page.press("z", { code: "KeyZ", ctrl: true })
-			yield* TestHost.settle
 			yield* page.expect(editor).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -233,10 +220,8 @@ describe("a table's page", () => {
 			yield* page.expect(title).toExist()
 			yield* page.type(title, "Launch checklist")
 			yield* page.change(title, "Launch checklist")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("grid", { name: "Launch checklist" })).toExist()
 			yield* page.change(title, "   ")
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.tables.get("t1")?.title, "Launch checklist")
 		assert.deepStrictEqual(
@@ -274,11 +259,9 @@ describe("a table's page", () => {
 			yield* page.focus(title)
 			yield* page.type(title, "Vendors")
 			yield* page.keydown(title, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(title).toBeFocused(false)
 			// leaving a field commits it: its change keeps the name
 			yield* page.change(title, "Vendors")
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.tables.get("t1")?.title, "Vendors")
 		assert.lengthOf(board.tables.rows("t1", { take: 10 }).rows, 0)
@@ -290,7 +273,6 @@ describe("a table's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Open Untitled" })).toExist()
 			yield* page.expect(Locator.text("Untitled")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -314,7 +296,6 @@ describe("a table's page", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Name/u })
 			yield* page.type(editor, "Write the launch post")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("rowheader", { name: /Book the room/u })).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.lengthOf(board.tables.rows("t1", { take: 10 }).rows, 2)
@@ -332,7 +313,6 @@ describe("a table's page", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Name/u })
 			yield* page.type(editor, "Write the notes")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const rows = board.tables.rows("t1", { take: 10 }).rows
 		assert.strictEqual(rows.length, 2)
@@ -345,7 +325,6 @@ describe("a table's page", () => {
 		const went = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(HtmlLocator.role("grid", { name: "Untitled table" })).toExist()
-			yield* TestHost.settle
 			const router = yield* Router.Router
 			yield* router.navigate("/docs")
 			yield* TestHost.settle
@@ -360,7 +339,6 @@ describe("a table's page", () => {
 		const went = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(HtmlLocator.role("grid", { name: "Untitled table" })).toExist()
-			yield* TestHost.settle
 			yield* here("t1", [BEA, CY])
 			yield* TestHost.settle
 			yield* here("t1", [BEA])
@@ -379,7 +357,6 @@ describe("a table's page", () => {
 		const went = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(HtmlLocator.role("grid", { name: "Launch tasks" })).toExist()
-			yield* TestHost.settle
 			const router = yield* Router.Router
 			yield* router.navigate("/docs")
 			yield* TestHost.settle
@@ -401,7 +378,6 @@ describe("a table's page", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Size/u })
 			yield* page.type(editor, "5")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
 			yield* page.expect(Locator.text(OVERTAKEN)).toExist()
 			yield* page.expect(HtmlLocator.role("gridcell", { name: /^8$/u })).toExist()
@@ -454,7 +430,6 @@ describe("a table's page", () => {
 			yield* page.expect(bring).toBeDisabled()
 			yield* page.type(HtmlLocator.label("Rows"), written)
 			yield* page.click(bring)
-			yield* TestHost.settle
 			// not begun: nothing says it was, the rows are still written, and they can be sent again
 			yield* page.expect(Locator.text("Bringing in")).toBeAbsent()
 			yield* page.expect(Locator.text("2 rows into Name, Size.")).toExist()
@@ -482,7 +457,6 @@ describe("a table's page", () => {
 			// the table is archived by someone else while the form is open: the board refuses
 			board.tables.edit("t1", "archived", false, true, person(BEA, 9), "k-arch")
 			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Add column" })))
-			yield* TestHost.settle
 			// nothing was added; the form is still open and says why, with the name kept
 			assert.lengthOf(board.tables.get("t1")?.fields ?? [], 2)
 			yield* page.expect(HtmlLocator.label("Column name")).toHaveValue("Points")
@@ -528,7 +502,6 @@ describe("a table's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
 			yield* page.type(HtmlLocator.label("Column name"), "Points")
 			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Rename" })))
-			yield* TestHost.settle
 			assert.strictEqual(
 				board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.name,
 				"Points",
@@ -542,14 +515,12 @@ describe("a table's page", () => {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(Locator.text("Write the post")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.rows("t1", { take: 10 }).rows.length, 2)
 
 			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
 			yield* page.type(HtmlLocator.label("Column name"), "Stage")
 			yield* page.change(HtmlLocator.label("Type"), "status")
 			yield* page.click(HtmlLocator.role("button", { name: "Add column" }))
-			yield* TestHost.settle
 			const stage = board.tables.get("t1")?.fields.find((field) => field.name === "Stage")
 			assert.strictEqual(stage?.kind, "status")
 			assert.deepStrictEqual(
@@ -560,11 +531,9 @@ describe("a table's page", () => {
 
 			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
 			yield* page.click(HtmlLocator.role("button", { name: "Retire column" }))
-			yield* TestHost.settle
 			assert.isTrue(board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.retired)
 			yield* page.expect(HtmlLocator.role("columnheader", { name: /Size/u })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore Size" }))
-			yield* TestHost.settle
 			assert.isFalse(board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.retired)
 			// its value kept all along
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
@@ -625,7 +594,6 @@ describe("a table's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy table link" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive table" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toExist()
 			yield* page
 				.expect(HtmlLocator.role("textbox", { name: "Title" }))
@@ -744,7 +712,6 @@ describe("a table's name, as its page opens", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
-			yield* TestHost.settle
 			assert.deepStrictEqual(yield* asks, [{ unnamed: false }])
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, rowsHeld)), Effect.runPromise)
 	})
@@ -754,7 +721,6 @@ describe("a table's name, as its page opens", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(Locator.text("Write the post")).toExist()
-			yield* TestHost.settle
 			assert.deepStrictEqual(yield* asks, [{ unnamed: false }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -764,7 +730,6 @@ describe("a table's name, as its page opens", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
-			yield* TestHost.settle
 			assert.deepStrictEqual(yield* asks, [{ unnamed: true }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -779,7 +744,6 @@ describe("a table's column form, as it opens", () => {
 			yield* page.expect(Locator.text("Write the post")).toExist()
 			const name = HtmlLocator.label("Column name")
 			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
-			yield* TestHost.settle
 			yield* page.expect(name).toBeFocused()
 			yield* page.click(
 				Locator.inside(
@@ -789,7 +753,6 @@ describe("a table's column form, as it opens", () => {
 			)
 			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
 			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
-			yield* TestHost.settle
 			yield* page.expect(name).toHaveValue("Size")
 			yield* page.expect(name).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -812,7 +775,6 @@ describe("a table's column form, let go", () => {
 			yield* page.expect(Locator.text("Write the post")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
 			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" })))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Add a column" })).toBeAbsent()
 			yield* page
 				.expect(Locator.inside(toast, Locator.text("Dropped", { exact: false })))
@@ -829,11 +791,9 @@ describe("a table's column form, let go", () => {
 			yield* page.type(name, "Points")
 			yield* page.change(HtmlLocator.label("Type"), "number")
 			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" })))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Add a column" })).toBeAbsent()
 			yield* page.expect(Locator.inside(toast, Locator.text("Dropped the new column."))).toExist()
 			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Add a column" })).toExist()
 			yield* page.expect(name).toHaveValue("Points")
 			yield* page.expect(HtmlLocator.label("Type")).toHaveValue("number")
@@ -851,13 +811,11 @@ describe("a table's column form, let go", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
 			yield* page.type(name, "Effort")
 			yield* page.click(Locator.inside(rename, HtmlLocator.role("button", { name: "Cancel" })))
-			yield* TestHost.settle
 			yield* page.expect(rename).toBeAbsent()
 			yield* page
 				.expect(Locator.inside(toast, Locator.text("Dropped the column's new name.")))
 				.toExist()
 			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
-			yield* TestHost.settle
 			yield* page.expect(rename).toExist()
 			yield* page.expect(name).toHaveValue("Effort")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -886,14 +844,11 @@ describe("a table's column form, closed, adds nothing", () => {
 			yield* page.type(HtmlLocator.label("Column name"), "Kind")
 			yield* page.change(HtmlLocator.label("Type"), "choice")
 			yield* page.click(cancel)
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(board), before)
 			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Column name")).toHaveValue("Kind")
 			assert.deepStrictEqual(names(board), before)
 			yield* page.click(cancel)
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(board), before)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -919,7 +874,6 @@ describe("a table's column form, closed, adds nothing", () => {
 			yield* page.click(add)
 			yield* page.click(add)
 			yield* page.click(cancel)
-			yield* TestHost.settle
 			assert.deepStrictEqual(sent, ["Kind"])
 			yield* page.expect(adding).toBeAbsent()
 			yield* page
@@ -943,7 +897,6 @@ describe("Enter on a column form's Type", () => {
 			yield* page.type(HtmlLocator.label("Column name"), "Kind")
 			yield* page.focus(HtmlLocator.label("Type"))
 			yield* page.press("Enter")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Add a column" })).toExist()
 			assert.deepStrictEqual(
 				board.tables.get("t1")?.fields.map((field) => field.name),
@@ -971,7 +924,6 @@ describe("a table's columns, as one is added", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
 			yield* page.type(HtmlLocator.label("Column name"), "Kind")
 			yield* page.click(HtmlLocator.role("button", { name: "Add column" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("columnheader", { name: /Kind/u })).toExist()
 			const after = cols(page.root.get(HtmlLocator.role("grid")))
 			assert.lengthOf(after, before.length + 1)
@@ -1005,14 +957,11 @@ describe("the toast of a dropped column form", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
 			yield* page.type(HtmlLocator.label("Column name"), "Kind")
 			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" })))
-			yield* TestHost.settle
 			yield* page.expect(dropped).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
-			yield* TestHost.settle
 			yield* page.expect(dropped).toBeAbsent()
 			yield* page.type(HtmlLocator.label("Column name"), "Effort")
 			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Add column" })))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("columnheader", { name: /Effort/u })).toExist()
 			yield* page.expect(dropped).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -1026,11 +975,9 @@ describe("the toast of a dropped column form", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
 			yield* page.type(HtmlLocator.label("Column name"), "Kind")
 			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" })))
-			yield* TestHost.settle
 			yield* page.expect(dropped).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
 			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
-			yield* TestHost.settle
 			yield* page.expect(dropped).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

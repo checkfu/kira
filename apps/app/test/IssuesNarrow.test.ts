@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
@@ -131,7 +131,6 @@ describe("an issue's header, at any width", () => {
 					.toHaveAttribute("aria-checked", "true")
 				// what More does is what the button did
 				yield* page.click(HtmlLocator.role("menuitem", { name: "Archive issue" }))
-				yield* TestHost.settle
 				assert.isTrue(board.issues.get("issue_a")?.archived)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		})
@@ -157,7 +156,6 @@ describe("the issue list's toolbar at the frame's narrow width", () => {
 			}
 			yield* page.click(display)
 			yield* page.click(HtmlLocator.role("radio", { name: "Board" }))
-			yield* TestHost.settle
 			const router = yield* Router.Router
 			assert.include(router.location().url, "board")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -187,7 +185,6 @@ describe("the issue list's toolbar at the frame's narrow width", () => {
 			yield* page.expect(Locator.text("Login breaks")).toExist()
 			yield* page.click(views)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Still to do" }))
-			yield* TestHost.settle
 			const router = yield* Router.Router
 			assert.include(router.location().url, "/view/v1")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

@@ -57,7 +57,6 @@ describe("a record list, opening a row", () => {
 			const list = HtmlLocator.role("treegrid", { name: "Things" })
 			// with nothing focused yet, the first row counts as focused
 			yield* page.keydown(list, "Enter")
-			yield* TestHost.settle
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(
 				[at._tag, at._tag === "Project" ? at.params.id : null],
@@ -65,7 +64,6 @@ describe("a record list, opening a row", () => {
 			)
 			yield* page.keydown(list, "j")
 			yield* page.keydown(list, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("asked: bare")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
