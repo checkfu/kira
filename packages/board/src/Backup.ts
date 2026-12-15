@@ -100,6 +100,7 @@ export const TABLES = [
 	"bot_conversation_runs",
 	"bot_chat_channels",
 	"project_chat_channels",
+	"connection_signins",
 	"chat_app_sessions",
 	"bot_handoffs",
 	"bot_note_proposals",
@@ -255,6 +256,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	// a member's link of a chat app to a bot: theirs alone
 	bot_chat_channels: "person = ?1",
 	project_chat_channels: "person = ?1",
+	// an attempt to sign in is its person's alone
+	connection_signins: "person = ?1",
 	// which of a person's bots handed work to which: theirs alone
 	bot_handoffs: "person = ?1",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone

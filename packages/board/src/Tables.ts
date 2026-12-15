@@ -2669,4 +2669,24 @@ CREATE INDEX code_sessions_asked_in ON code_sessions (asked_in) WHERE asked_in I
 	`
 ALTER TABLE code_start_files ADD COLUMN kept TEXT NOT NULL DEFAULT 'host';
 `,
+	// a person signing in to an app at its own page, for a connection (ConnectionSignIns.ts): who pressed, how
+	// it stands, where to bring them back to, and what the app made of Kira to finish with. Nothing secret: the
+	// code and the tokens pass through to the bot's own vault and are written nowhere here
+	`
+CREATE TABLE connection_signins (
+	id TEXT PRIMARY KEY,
+	connection TEXT NOT NULL,
+	person TEXT NOT NULL,
+	state TEXT NOT NULL,
+	why TEXT,
+	return_to TEXT NOT NULL,
+	client_id TEXT NOT NULL,
+	token_endpoint TEXT NOT NULL,
+	resource TEXT,
+	scope TEXT,
+	started_at INTEGER NOT NULL,
+	ended_at INTEGER
+) STRICT;
+CREATE INDEX connection_signins_by_connection ON connection_signins (connection, person, started_at);
+`,
 ]
