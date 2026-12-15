@@ -1,4 +1,5 @@
 import type { AutomationRun } from "@kira/board/Automations"
+import { PageLoading } from "./PageLoading.ts"
 import { SECRET_SHOWN } from "@kira/board/WebHeaders"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -262,7 +263,7 @@ export const AutomationRunPage = Html.component({
 					h,
 					{ width: "reading", style: styles.section },
 					unread === undefined
-						? h.p.attrs(sx(record.muted)).children("Loading…")
+						? PageLoading(h, "this run")
 						: refusedAs(unread, "NotFound")
 							? EmptyState(h, {
 									title: "No run like that",

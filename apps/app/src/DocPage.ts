@@ -1,4 +1,5 @@
 import type { Doc } from "@kira/board/Docs"
+import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -21,7 +22,6 @@ import {
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
-import { record } from "./RecordPage.ts"
 import {
 	designHref,
 	designsHref,
@@ -180,7 +180,7 @@ export const DocPage = Html.component({
 				{ width: "reading" },
 				readFailed(h.queries.detail)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "this doc", page: true } })
-					: h.p.attrs(sx(record.muted)).children("Loading…"),
+					: PageLoading(h, "this doc"),
 			),
 		)
 	},

@@ -90,7 +90,7 @@ describe("an automation's page, while it is read", () => {
 			yield* page
 				.expect(HtmlLocator.role("navigation", { name: "Breadcrumb" }))
 				.toHaveText("Automations")
-			yield* page.expect(Locator.text("Loading…")).toExist()
+			yield* page.expect(Locator.text("Loading this automation")).toExist()
 			yield* page.expect(Locator.text("No automation like that")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, held)), Effect.runPromise)
 	})
