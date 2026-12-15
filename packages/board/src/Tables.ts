@@ -2475,4 +2475,18 @@ CREATE TABLE bot_group_turns (
 ALTER TABLE code_sessions ADD COLUMN grp TEXT;
 CREATE INDEX code_sessions_group ON code_sessions (grp) WHERE grp IS NOT NULL;
 `,
+	// KIR-520. The agent service's webhook, once a person registers it: its id, its signing secret
+	// (kept in this workspace alone: a backup leaves it out), where it calls, and when a signed call
+	// last came and when one was last found missing. One row at most.
+	`
+CREATE TABLE host_hook (
+	only_row INTEGER PRIMARY KEY CHECK (only_row = 1),
+	webhook TEXT NOT NULL,
+	secret TEXT NOT NULL,
+	url TEXT NOT NULL,
+	registered_at INTEGER NOT NULL,
+	heard_at INTEGER,
+	missed_at INTEGER
+);
+`,
 ]

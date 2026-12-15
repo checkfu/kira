@@ -276,6 +276,47 @@ describe("a repository's access a project's form made", () => {
 	)
 })
 
+describe("the agent service's webhook", () => {
+	it.effect(
+		"is made with the events and the address, and its secret comes back once; taken away by its id",
+		() =>
+			Effect.gen(function* () {
+				const seen: Array<string> = []
+				const checkfu = yield* client(
+					slow((path, request) =>
+						Effect.sync(() => {
+							const body =
+								request.body._tag === "Uint8Array"
+									? new TextDecoder().decode(request.body.body)
+									: ""
+							seen.push(`${request.method} ${path} ${body}`)
+							return request.method === "DELETE"
+								? new Response(null, { status: 404 })
+								: Response.json(
+										{ id: "wh_1", signing_secret: "whsec_abc", status: "active" },
+										{ status: 201 },
+									)
+						}),
+					),
+				)
+				const made = yield* checkfu.addWebhook("https://kira.example/api/code/github", [
+					"session.status_idled",
+				])
+				assert.deepStrictEqual([made.id, made.signing_secret], ["wh_1", "whsec_abc"])
+				// one it no longer has is already gone
+				yield* checkfu.dropWebhook("wh_1")
+				assert.deepStrictEqual(seen, [
+					`POST /v1/webhooks ${JSON.stringify({
+						url: "https://kira.example/api/code/github",
+						event_types: ["session.status_idled"],
+						description: "Kira: hear of a session as it moves",
+					})}`,
+					"DELETE /v1/webhooks/wh_1 ",
+				])
+			}),
+	)
+})
+
 describe("what a host's release can do", () => {
 	const RESTORE = "/v1/sessions/{session_id}/workspace/restore"
 	const document = {

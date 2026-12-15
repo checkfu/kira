@@ -100,6 +100,7 @@ const NOT_MOVES = {
 	shownSwept: "forgets what was deleted of an archived session: never its life",
 	unstarted: "a read",
 	live: "a read: the sessions whose run is going",
+	onRun: "a read: the session whose run on the host is this one",
 	waitsForSlot: "a read",
 	slotsTaken: "a read",
 	unsaid: "a read",

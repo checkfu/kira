@@ -18,6 +18,7 @@ import {
 	SayToGroup,
 } from "./bots/Groups.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
+import { ForgetHostHook, HostHookOf, RegisterHostHook } from "./settings/HostHook.ts"
 import {
 	RemoveRepoAccess,
 	RemoveSecret,
@@ -96,6 +97,10 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CatalogEntryOf.layer,
 		// a project's repository access and secrets: each value goes to the agent service's vault, kept nowhere else
 		RepoAccessOf.layer,
+		// whether Kira hears from the agent service as sessions move: a person's press registers it
+		HostHookOf.layer,
+		RegisterHostHook.layer,
+		ForgetHostHook.layer,
 		SecretsOf.layer,
 		SetRepoAccess.layer,
 		RemoveRepoAccess.layer,

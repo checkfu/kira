@@ -319,6 +319,8 @@ export type CatalogSummary = typeof CatalogSummary.Type
 export type CatalogEntryRead = typeof CatalogEntryRead.Type
 
 const Created = Schema.Struct({ id: Schema.String })
+/** A webhook as the host makes it: its id, and the secret it signs with, shown the once. */
+const Webhook = Schema.Struct({ id: Schema.String, signing_secret: Schema.String })
 /** The one-time token that wakes a run waiting at a signal. */
 const SignalToken = Schema.Struct({ token: Schema.String })
 
@@ -2949,6 +2951,30 @@ export const makeCheckfu = (
 			 */
 			hasRoute: (method: string, path: string) =>
 				Effect.map(routesOfHost, (known) => known?.has(`${method.toLowerCase()} ${path}`) === true),
+			/**
+			 * Has the host call this address, signed, when a session starts a turn, stops or ends. The
+			 * signing secret is in this one answer and nowhere else: the caller keeps it, and never says it.
+			 */
+			addWebhook: (url: string, events: ReadonlyArray<string>) =>
+				json(
+					Webhook,
+					HttpClientRequest.post("/v1/webhooks").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							url,
+							event_types: events,
+							description: "Kira: hear of a session as it moves",
+						}),
+					),
+				),
+			/** Takes a webhook away from the host; one it no longer has is already gone. */
+			dropWebhook: (webhook: string) =>
+				send(HttpClientRequest.delete(`/v1/webhooks/${encodeURIComponent(webhook)}`)).pipe(
+					Effect.asVoid,
+					Effect.catchIf(
+						(error) => error.status === 404,
+						() => Effect.void,
+					),
+				),
 			/** Removes a file from the host's storage; one it no longer has is already gone. */
 			dropFile: (file: string) =>
 				send(HttpClientRequest.delete(`/v1/files/${encodeURIComponent(file)}`)).pipe(
