@@ -356,6 +356,9 @@ export const PROPERTIES: ReadonlySet<string> = new Set([
 	"max-width",
 	"max-height",
 	"aspect-ratio",
+	// the size of a frame that fits its layers, while it has none
+	"contain-intrinsic-width",
+	"contain-intrinsic-height",
 	...SIDES,
 	"z-index",
 	...SIDES.map((side) => `padding-${side}`),

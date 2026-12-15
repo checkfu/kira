@@ -35,3 +35,34 @@ export const looseSize = (
 	shrunkAlong(layer, parent, axis) && layer.styles["flex-shrink"] === "0"
 		? [["flex-shrink", ""]]
 		: []
+
+/**
+ * Where a frame that fits its layers keeps the size it has while it holds none. An empty frame is
+ * drawn with its size contained (Export.ts, and the stage), which is when CSS reads it.
+ */
+export const EMPTY_SIZE = {
+	width: "contain-intrinsic-width",
+	height: "contain-intrinsic-height",
+} as const
+
+const ENDS = { width: ["left", "right"], height: ["top", "bottom"] } as const
+
+/** What a fitting frame with nothing in it keeps of the size it is drawn, to set. */
+export const emptySize = (
+	layer: Layer,
+	axis: "width" | "height",
+	drawn: number,
+): ReadonlyArray<readonly [string, string]> => {
+	// the size CSS keeps is the content's: what is around it is added to it
+	const around = ENDS[axis]
+		.flatMap((side) => [`padding-${side}`, `border-${side}-width`])
+		.reduce((sum, prop) => sum + (Number.parseFloat(layer.styles[prop] ?? "") || 0), 0)
+	return [[EMPTY_SIZE[axis], `${Math.max(0, Math.round(drawn - around))}px`]]
+}
+
+/** What lets go of the size a frame kept while it was empty, if it kept one. */
+export const noEmptySize = (
+	layer: Layer,
+	axis: "width" | "height",
+): ReadonlyArray<readonly [string, string]> =>
+	(layer.styles[EMPTY_SIZE[axis]] ?? "") === "" ? [] : [[EMPTY_SIZE[axis], ""]]
