@@ -3395,10 +3395,10 @@ export const makeCheckfu = (
 			/**
 			 * A yes to the agent's plan. Tools given back by `restoreTools` are the session's from its next
 			 * turn, and the turn that proposed the plan goes on with the reading tools alone. So the plan's
-			 * call is answered with an end to that turn, and the go-ahead is a message, which the host keeps
-			 * for the turn after. One request, sent once: the same yes again sends neither again.
+			 * call is answered with an end to that turn, and nothing else goes with it: the host reads a
+			 * message sent now in this same turn. The go-ahead waits for the turn's end (CodeWaiting.ts).
 			 */
-			approvePlan: (session: string, ask: string, goAhead: string) =>
+			approvePlan: (session: string, ask: string) =>
 				post(
 					session,
 					[
@@ -3407,7 +3407,6 @@ export const makeCheckfu = (
 							custom_tool_use_id: ask,
 							content: [{ type: "text", text: PLAN_APPROVED }],
 						},
-						userMessage(goAhead),
 					],
 					`kira-ask-${ask}`,
 				),

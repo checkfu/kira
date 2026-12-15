@@ -28,6 +28,11 @@ export type CodeLooks = Pick<
 
 /** How long between two looks at a run whose agent is at work, or not yet seen to stand any way. */
 export const LOOK_AT_WORK_EVERY = 60_000
+/**
+ * How long between two looks at a run something was just written to, to go when its agent rests
+ * (`goingSoon`): with no page open and no call heard from the host, this is what sees it rest.
+ */
+export const LOOK_FOR_REST_EVERY = 5000
 /** How long between two looks at a run that rests: it moves only when someone says something. */
 export const LOOK_AT_REST_EVERY = 5 * 60_000
 /** How many runs one ring asks the host about. */
@@ -127,9 +132,16 @@ export const makeCodeStandings = (
 		return []
 	}
 	const asked = new Map<string, number>()
-	const dueAt = (session: CodeSession): number =>
-		Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
-		every(session.life, board.hostHook.hearing())
+	/** When each is next due, as things stand `now`. */
+	const dues = (now: number) => {
+		const soon = board.codeWaiting.goingSoon(now)
+		const hearing = board.hostHook.hearing()
+		return (session: CodeSession): number =>
+			Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
+			(hearing !== "hearing" && soon.has(session.id)
+				? LOOK_FOR_REST_EVERY
+				: every(session.life, hearing))
+	}
 	const live = () => {
 		const sessions = board.code.live(LIVE_READ)
 		// one that is over is forgotten
@@ -143,16 +155,18 @@ export const makeCodeStandings = (
 	}
 	const standings: Clock = {
 		name: "code standings",
-		nextDue: () =>
-			Effect.sync(() =>
-				live().reduce<number | null>(
+		nextDue: (now) =>
+			Effect.sync(() => {
+				const dueAt = dues(now)
+				return live().reduce<number | null>(
 					(soonest, session) =>
 						soonest === null ? dueAt(session) : Math.min(soonest, dueAt(session)),
 					null,
-				),
-			),
-		tend: (now) =>
-			Effect.forEach(
+				)
+			}),
+		tend: (now) => {
+			const dueAt = dues(now)
+			return Effect.forEach(
 				live()
 					.filter((session) => dueAt(session) <= now)
 					.slice(0, STANDINGS_A_RING),
@@ -173,7 +187,8 @@ export const makeCodeStandings = (
 						}),
 					),
 				{ concurrency: 4 },
-			).pipe(Effect.flatMap((changed) => (changed.some(Boolean) ? told : Effect.void))),
+			).pipe(Effect.flatMap((changed) => (changed.some(Boolean) ? told : Effect.void)))
+		},
 	}
 	return [standings]
 }

@@ -1276,6 +1276,21 @@ export const makeBoard = (
 					}
 					return edited
 				}),
+			/**
+			 * Its person approved the plan its agent waits on: it plans first no more, and the go-ahead
+			 * waits for its next turn. One step, so neither is ever without the other.
+			 */
+			approvePlan: (id: string, ask: string, goAhead: string, actor: Actor): CodeSession =>
+				sql.atomically(() => {
+					codeWaiting.goAhead(id, ask, goAhead, actor)
+					return code.planApproved(id, actor.at)
+				}),
+			/** The plan is turned down: it plans first again, and a go-ahead an earlier yes left is gone. */
+			turnDownPlan: (id: string, ask: string, at: number): CodeSession =>
+				sql.atomically(() => {
+					codeWaiting.noGoAhead(id, ask)
+					return code.planTurnedDown(id, at)
+				}),
 			/** What a session on this issue is told of it, as the board stands now; see CodeIssue.ts. */
 			issueBrief: (issue: string, startedBy: string) => {
 				const found = issues.get(issue)
