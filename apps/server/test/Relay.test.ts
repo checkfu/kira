@@ -1,4 +1,4 @@
-import { packView, readToMachine, readToPage, unpackView } from "@kira/wire/Machine"
+import { CHECKS_PROGRAM, packView, readToMachine, readToPage, unpackView } from "@kira/wire/Machine"
 import type { Size } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
@@ -17,7 +17,14 @@ const lastBytes = (sent: ReadonlyArray<string | Uint8Array>) => {
 }
 
 /** A relay over lines that keep what they were sent. */
-const setUp = (options: { readonly online: boolean } = { online: true }) => {
+const setUp = (
+	options: {
+		readonly online: boolean
+		/** what its connector has said it can do; a current one unless the test says otherwise */
+		readonly can?: ReadonlyArray<string>
+	} = { online: true },
+) => {
+	let can = options.can ?? [CHECKS_PROGRAM]
 	const sent: Array<string | Uint8Array> = []
 	let online = options.online
 	let dropped: string | undefined
@@ -31,6 +38,10 @@ const setUp = (options: { readonly online: boolean } = { online: true }) => {
 						send: (message) => void sent.push(message),
 						close: (reason) => {
 							dropped = reason
+						},
+						can,
+						saidCan: (said) => {
+							can = said
 						},
 					}
 				: undefined,
@@ -246,6 +257,33 @@ describe("a changed file asked of a machine", () => {
 		setOnline(false)
 		relay.askSay("s1", { text: "and this" }, (answer) => void heard.push(answer))
 		assert.deepStrictEqual(heard, [{ _tag: "Answered", outcome: "queued" }, { _tag: "Offline" }])
+	})
+
+	it("hands no words to a machine that has not said it checks which program it types to", () => {
+		const { relay, words } = setUp({ online: true, can: [] })
+		const heard: Array<SayAnswer> = []
+		const hear = (answer: SayAnswer) => void heard.push(answer)
+		assert.isTrue(relay.outdated())
+		relay.askSay("s1", { text: "by itself", mode: "rest", byItself: true }, hear)
+		relay.askSay("s1", { text: "steered", mode: "steer" }, hear)
+		relay.askSay("s1", { text: "sent", mode: "rest" }, hear)
+		relay.machineSaid(JSON.stringify({ _tag: "hello", can: ["something_else"] }))
+		relay.askSay("s1", { text: "still not", mode: "rest" }, hear)
+		assert.deepStrictEqual(heard, Array(4).fill({ _tag: "Outdated" }))
+		assert.deepStrictEqual(words(), [])
+		// the connector was updated
+		relay.machineSaid(JSON.stringify({ _tag: "hello", can: [CHECKS_PROGRAM] }))
+		assert.isFalse(relay.outdated())
+		relay.askSay("s1", { text: "now", mode: "rest" }, hear)
+		assert.strictEqual(words().length, 1)
+	})
+
+	it("still passes the keys of whoever may type to a machine built before that", () => {
+		const { relay, page, sent } = setUp({ online: true, can: [] })
+		const mine = page(7, true)
+		relay.pageSaid(mine, SIZE)
+		relay.pageSaid(mine, KEYS)
+		assert.deepStrictEqual(lastBytes(sent), { view: 7, bytes: KEYS })
 	})
 
 	it("does not say a message was not sent when the line goes with the message on it", () => {

@@ -27,9 +27,9 @@ export const makeMachineWaiting = (
 ) => {
 	/**
 	 * Sends one message, under its own name. One turned away, or not handed over because the line is
-	 * down, waits again as it did: a short drop, or a deploy, changes nothing. One for an agent its
-	 * machine no longer runs is its owner's to send. One whose end is not known stays claimed, for
-	 * its person to look and decide.
+	 * down or its connector too old, waits again as it did: a short drop, or a deploy, changes
+	 * nothing. One for an agent its machine no longer runs is its owner's to send. One whose end is
+	 * not known stays claimed, for its person to look and decide.
 	 *
 	 * One that goes with nobody pressing Send says so (`byItself`), and its machine then types it only
 	 * to the agent Kira knows of: one that was started again there may not know what it is about.
@@ -52,7 +52,7 @@ export const makeMachineWaiting = (
 				id: waitingName(claimed.id),
 				...(how === "byItself" ? { byItself: true } : {}),
 			})
-			if (asked._tag === "Offline") {
+			if (asked._tag === "Offline" || asked._tag === "Outdated") {
 				board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
 			} else if (asked._tag === "Answered") {
 				switch (asked.outcome) {

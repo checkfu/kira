@@ -1,4 +1,11 @@
-import { MAX_KEYS, packView, readFromMachine, readFromPage, unpackView } from "@kira/wire/Machine"
+import {
+	CHECKS_PROGRAM,
+	MAX_KEYS,
+	packView,
+	readFromMachine,
+	readFromPage,
+	unpackView,
+} from "@kira/wire/Machine"
 import type {
 	FromMachine,
 	SayOutcome,
@@ -26,6 +33,8 @@ import type { FilePatch } from "@kira/wire/MachineApi"
  * - What is asked of the machine (a changed file, to stop an agent) is asked
  *   under a number, and the machine's answer goes to whoever asked under that
  *   number, once. The server decided who may ask before it came here.
+ * - Words for an agent go only to a machine whose connector has said it checks which program it
+ *   types to: an older one would type them into a shell, which runs them.
  */
 
 type Message = string | Uint8Array
@@ -34,7 +43,13 @@ type Message = string | Uint8Array
 export interface MachineLine {
 	readonly send: (message: Message) => void
 	readonly close: (reason: string) => void
+	/** What its connector has said it can do; nothing until it has. */
+	readonly can: ReadonlyArray<string>
+	/** Its connector said what it can do. */
+	readonly saidCan: (can: ReadonlyArray<string>) => void
 }
+
+const checksProgram = ({ can }: MachineLine) => can.includes(CHECKS_PROGRAM)
 
 /** A page showing one terminal. */
 export interface PageLine {
@@ -80,11 +95,13 @@ export type Said = Omit<Extract<ToMachine, { readonly _tag: "say" }>, "_tag" | "
 
 /**
  * How saying something to an agent on a machine came out. `Offline`: it was never handed over.
- * `Unanswered`: it was, and its line went before it answered, so it may have been typed.
+ * `Unanswered`: it was, and its line went before it answered, so it may have been typed. `Outdated`:
+ * it was not, because its connector doesn't check which program it types to.
  */
 export type SayAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: SayOutcome }
 	| { readonly _tag: "Offline" }
+	| { readonly _tag: "Outdated" }
 	| { readonly _tag: "Unanswered" }
 
 /** A machine's answer to something asked of it under a number. */
@@ -167,6 +184,10 @@ export const makeRelay = (lines: Lines) => {
 			if (words === undefined) {
 				return
 			}
+			if (words._tag === "hello") {
+				lines.machine()?.saidCan(words.can)
+				return
+			}
 			if (words._tag === "patched" || words._tag === "stopped" || words._tag === "said") {
 				settle(words.ask, words)
 				return
@@ -230,6 +251,11 @@ export const makeRelay = (lines: Lines) => {
 			}
 			lines.machine()?.close(reason)
 		},
+		/** Whether its line is up, and its connector is too old to be handed words. */
+		outdated: (): boolean => {
+			const machine = lines.machine()
+			return machine !== undefined && !checksProgram(machine)
+		},
 		/** The board has something new for the machine. */
 		poke: () => {
 			const machine = lines.machine()
@@ -263,8 +289,9 @@ export const makeRelay = (lines: Lines) => {
 			),
 		/** Has the machine say something to a session's agent (see `put`). Nothing of it is kept. */
 		askSay: (session: string, said: Said, answer: (answer: SayAnswer) => void) => {
-			if (lines.machine() === undefined) {
-				answer({ _tag: "Offline" })
+			const machine = lines.machine()
+			if (machine === undefined || !checksProgram(machine)) {
+				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })
 				return () => {}
 			}
 			return put(

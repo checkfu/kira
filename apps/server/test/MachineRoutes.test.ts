@@ -891,7 +891,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 	) => {
 		const names: Array<string | undefined> = []
 		/** whether its machine's line is up, and the work it left running behind its answers */
-		const line = { up: true }
+		const line = { up: true, outdated: false }
 		const behind: Array<Effect.Effect<void>> = []
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
@@ -922,6 +922,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 						return first.shift() ?? said
 					}),
 				online: () => Effect.sync(() => line.up),
+				outdated: () => Effect.sync(() => line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
 			(work) => void behind.push(work),
@@ -1128,6 +1129,39 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				yield* stands("idle")
 				assert.strictEqual(heard.length, 2)
 			}),
+	)
+
+	it.effect("says to update a connector that takes no words, and keeps what waits for it", () =>
+		Effect.gen(function* () {
+			const { board, line, placed, route, stands, waits } = working(STOPPED, { _tag: "Outdated" })
+			const update = "Update the connector on this machine to send messages from here."
+			placed()
+			yield* route("messages", ADA, "s1", { text: "later", mode: "queue" })
+			assert.notInclude((yield* waits("GET", ADA)).said, update)
+			line.outdated = true
+			// one that waits goes nowhere as the agent rests, and waits as it did
+			yield* stands("idle")
+			const [kept] = board.codeWaiting.list("s1", person(ADA, 9))
+			assert.deepStrictEqual([kept?.text, kept?.state], ["later", "Waiting"])
+			assert.include((yield* waits("GET", ADA)).said, update)
+			// nor does it when its person presses Send, nor one that steers
+			const pressed = yield* waits("POST", ADA, `${kept?.id}/send`)
+			const steered = yield* route("messages", ADA, "s1", { text: "now", mode: "steer" })
+			for (const { status, said } of [pressed, steered]) {
+				assert.strictEqual(status, 409)
+				assert.include(said, update)
+			}
+			const after = board.codeWaiting.list("s1", person(ADA, 9))
+			assert.deepStrictEqual(
+				after.map(({ text, state }) => [text, state]),
+				[["later", "Waiting"]],
+			)
+			// with nothing before it, what is said at rest is turned away too, and kept nowhere
+			yield* waits("DELETE", ADA, kept?.id)
+			const asked = yield* route("messages", ADA, "s1", { text: "look" })
+			assert.deepStrictEqual([asked.status, asked.said.includes(update)], [409, true])
+			assert.deepStrictEqual(board.codeWaiting.list("s1", person(ADA, 9)), [])
+		}),
 	)
 
 	it.effect("keeps what was written while its machine was away until its owner sends it", () =>
