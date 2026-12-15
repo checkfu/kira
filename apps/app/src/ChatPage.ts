@@ -6,7 +6,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import {
@@ -35,7 +35,8 @@ import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
-import { channelHref, chatHref } from "./routes.ts"
+import { isPhone, keepChannel, opening, readChannel } from "./LastChannel.ts"
+import { AppRoute, channelHref, chatHref } from "./routes.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { recordActions } from "./RecordPage.ts"
@@ -398,6 +399,9 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	Shown: { visible: Schema.Boolean },
 	Watched: {},
 	Seen: {},
+	/** Chat's own page opened on a wide window: `last` is the channel this browser was last in */
+	Arrived: { last: Schema.NullOr(Schema.String) },
+	Went: {},
 	ClickedArchive: { archived: Schema.Boolean },
 	/** the board answered the page's archive or restore, and the page has read the channel again */
 	ArchiveAnswered: { error: Schema.NullOr(Schema.String) },
@@ -421,6 +425,12 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	/** Rename in More: the details open with the caret in the name */
 	ClickedRename: {},
 })
+
+/** The channels read so far that are not archived. */
+const liveOf = (channels: AsyncResult.AsyncResult<ReadonlyArray<Channel>, unknown>) =>
+	Option.getOrElse(AsyncResult.value(channels), (): ReadonlyArray<Channel> => []).filter(
+		(each) => !each.archived,
+	)
 
 export const ChatPage = Html.component({
 	name: "ChatPage",
@@ -478,6 +488,18 @@ export const ChatPage = Html.component({
 		}),
 		subscriptions: ($) => [
 			HtmlSubscription.onVisibility((visible: boolean) => ChatPageMessage.Shown({ visible })),
+			// Chat opens in a channel, once the channels are read: see LastChannel.ts
+			$.props.id === null &&
+				liveOf($.queries.channels).length > 0 &&
+				Subscription.make("chat-opens", "", () =>
+					Stream.fromEffect(Effect.all([isPhone, readChannel])).pipe(
+						Stream.filter(([phone]) => !phone),
+						Stream.map(([, last]) => ChatPageMessage.Arrived({ last })),
+					),
+				),
+			$.props.id !== null &&
+				liveOf($.queries.channels).some((each) => each.id === $.props.id) &&
+				Subscription.make("chat-last", $.props.id, (id) => Stream.fromEffectDrain(keepChannel(id))),
 			// a name or what it is for, typed in, is saved when typing pauses, not only when its
 			// field is left
 			...FIELDS.map((field) => {
@@ -662,6 +684,18 @@ export const ChatPage = Html.component({
 					return first === undefined ? kept : $.set(kept).run(first, ...rest)
 				},
 				Seen: () => $.model,
+				Arrived: ({ last }) => {
+					const to = $.props.id === null ? opening(liveOf($.queries.channels), last) : null
+					return to === null
+						? $.model
+						: $.run(
+								// in the place of Chat's own address, so Back leaves Chat
+								Router.replace(AppRoute, AppRoute.Channel({ params: { id: to }, search: {} })).pipe(
+									Command.as(ChatPageMessage.Went()),
+								),
+							)
+				},
+				Went: () => $.model,
 				ClickedArchive: ({ archived }) => archive(archived),
 				ArchiveAnswered: ({ error }) => $.evolve({ archiving: AS_READ, error }),
 				ClickedMute: ({ on }) =>

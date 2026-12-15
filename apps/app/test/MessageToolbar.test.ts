@@ -172,7 +172,12 @@ describe("a message's actions", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(General, {})
 			yield* page.expect(Locator.text("Lunch?")).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: /Add a reaction/ })).toExist()
+			// reacted: the chips, with the picker after them
+			yield* page.click(
+				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "React with 👍" }))
+			yield* page.expect(HtmlLocator.role("group", { name: "Reactions" })).toExist()
 			yield* page.click(
 				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Edit" })),
 			)
