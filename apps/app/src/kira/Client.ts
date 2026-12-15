@@ -240,10 +240,7 @@ export const held = <Provides, Fails, Needs>(service: {
 }): Domain<Provides, Fails, Needs> => ({ layer: service.layer, refresh: Effect.void })
 
 /** A domain of any services: what `together` takes a list of. */
-interface AnyDomain {
-	readonly layer: Layer.Any & Layer.Layer<never, any, any>
-	readonly refresh: Effect.Effect<void, never, Query.Cache>
-}
+type AnyDomain = Domain<never, unknown, unknown>
 
 /**
  * Puts domains in one: a domain's file lists its own services through this, and Kira.ts every
@@ -257,10 +254,10 @@ export function together<const Each extends readonly [AnyDomain, ...ReadonlyArra
 	Layer.Error<Each[number]["layer"]>,
 	Layer.Services<Each[number]["layer"]>
 >
-export function together(
-	first: AnyDomain,
-	...rest: ReadonlyArray<AnyDomain>
-): Domain<never, any, any> {
+export function together<Fails, Needs>(
+	first: Domain<never, Fails, Needs>,
+	...rest: ReadonlyArray<Domain<never, Fails, Needs>>
+): Domain<never, Fails, Needs> {
 	return {
 		layer: Layer.mergeAll(first.layer, ...rest.map((each) => each.layer)),
 		refresh: Effect.forEach([first, ...rest], (each) => each.refresh, { discard: true }),
