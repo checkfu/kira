@@ -51,13 +51,25 @@ export const sampleFields = (sample: string | undefined): ReadonlyArray<SampleFi
 						: [],
 			})
 
-/** A text with another put in it at a place, as a caret says it; at its end for a place it has not. */
-export const insertedAt = (held: string, caret: number | null, text: string): string => {
+/**
+ * A text with another put in it at a place, as a caret says it, and the caret after it; at the text's
+ * end, set off by a space, for a place it has not.
+ */
+export const inserted = (
+	held: string,
+	caret: number | null,
+	text: string,
+): { readonly value: string; readonly caret: number } => {
 	if (caret === null || caret < 0 || caret > held.length) {
-		return `${held}${held === "" || held.endsWith(" ") ? "" : " "}${text}`
+		const value = `${held}${held === "" || held.endsWith(" ") ? "" : " "}${text}`
+		return { value, caret: value.length }
 	}
-	return `${held.slice(0, caret)}${text}${held.slice(caret)}`
+	return { value: `${held.slice(0, caret)}${text}${held.slice(caret)}`, caret: caret + text.length }
 }
+
+/** A text with another put in it at a place, as a caret says it; at its end for a place it has not. */
+export const insertedAt = (held: string, caret: number | null, text: string): string =>
+	inserted(held, caret, text).value
 
 /**
  * The fields of what a step gave back, as JSON text, each as the path a later step fills it in from:
