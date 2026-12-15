@@ -89,7 +89,7 @@ const credentialFor = (
 			return {
 				why:
 					credentials.length === 0
-						? `No credential in the bot's vault on the agent service is for ${server}. Add one there, then turn this on again.`
+						? `No credential in the bot's vault on the agent service is for ${server}. Add one there, then try again.`
 						: `${credentials.length} credentials in the bot's vault on the agent service are for ${server}: keep one, so a call can't be signed with the wrong one.`,
 			}
 		}
@@ -126,9 +126,13 @@ export const checkTool = (
 			},
 		})
 		const problem = asked.problems.at(0)
-		return problem === undefined
+		if (problem !== undefined) {
+			return `The agent service can't call ${tool} on ${connection.server}: ${problem.problem}`
+		}
+		// no problem is not a pass when nothing was looked at: it must have checked the one tool sent
+		return asked.checked === 1
 			? null
-			: `The agent service can't call ${tool} on ${connection.server}: ${problem.problem}`
+			: `The agent service did not check ${tool} on ${connection.server}, so it is not confirmed.`
 	}).pipe(
 		Effect.catch(() =>
 			Effect.succeed("The agent service couldn't be reached just now, so the tool wasn't checked."),
@@ -219,6 +223,12 @@ export const withTools = (
 				const held = board.connections.get(connectionOf(graph.nodes[problem.node] ?? {}) ?? "")
 				return {
 					why: `${problem.node}: the agent service can't reach the tool${held === undefined ? "" : ` on ${held.server}`}: ${problem.problem}`,
+				}
+			}
+			// it must have looked at every tool sent: none checked is not a pass
+			if (asked.checked !== ids.length) {
+				return {
+					why: `The agent service checked ${asked.checked} of the ${ids.length} tools this sends, so none is sent.`,
 				}
 			}
 		}

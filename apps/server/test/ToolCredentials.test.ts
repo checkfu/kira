@@ -42,6 +42,7 @@ const hostWith = (
 	held: ReadonlyArray<{ readonly id: string; readonly auth: { readonly mcp_server_url?: string } }>,
 	problems: ReadonlyArray<{ readonly node: string; readonly problem: string }> = [],
 	down = false,
+	checked = 1,
 ) => {
 	const asked: Array<string> = []
 	return {
@@ -53,7 +54,7 @@ const hostWith = (
 					? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
 					: Effect.sync(() => {
 							asked.push(JSON.stringify(graph.nodes["check"]))
-							return { checked: 1, problems }
+							return { checked, problems }
 						}),
 		},
 	}
@@ -94,6 +95,12 @@ describe("checking a tool by its name", () => {
 					"No credential",
 				)
 				assert.deepStrictEqual(wrong.asked, [])
+				// no problem with nothing checked is not a pass either
+				const none = hostWith([{ id: "cred_1", auth: { mcp_server_url: SERVER } }], [], false, 0)
+				assert.include(
+					(yield* checkTool(board, none.host, connection, "search")) ?? "",
+					"did not check",
+				)
 				// a host that cannot be reached is a reason, never a pass
 				const down = hostWith([{ id: "cred_1", auth: { mcp_server_url: SERVER } }], [], true)
 				assert.include(
