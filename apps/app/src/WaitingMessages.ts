@@ -19,6 +19,14 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 // a machine and a bot's chat. One whose end is not known says it may have been sent, and its person
 // sends it again or deletes it. When the session is over, what waited stays here, unsent, to copy.
 
+/** Whose agent they wait for: a coding session's, or a bot's chat's. */
+export const WaitingKind = Schema.Literals(["code", "bot"])
+export type WaitingKind = typeof WaitingKind.Type
+
+/** Where its routes begin, by what the messages are written to. */
+export const waitingPath = (kind: WaitingKind | undefined): string =>
+	kind === "bot" ? "/api/bots/chats" : "/api/code/sessions"
+
 /** One message waiting, as the server lists it. */
 export const WaitingOne = Schema.Struct({
 	id: Schema.String,
@@ -36,7 +44,7 @@ const WAITING_AWAITED = "10 seconds"
 
 /** What waits for a session's agent. `tick` changes with each message sent, to read it again at once. */
 export class CodeWaitingList extends Query.Service<CodeWaitingList>()("kira/CodeWaitingList", {
-	args: { id: Schema.String, tick: Schema.String },
+	args: { id: Schema.String, tick: Schema.String, kind: Schema.optional(WaitingKind) },
 	success: Schema.Array(WaitingOne),
 	/** the server's words for why not */
 	error: Schema.String,
@@ -48,11 +56,11 @@ export class CodeWaitingList extends Query.Service<CodeWaitingList>()("kira/Code
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id }) =>
+				({ id, kind }) =>
 					Effect.map(
 						call(
 							http,
-							HttpClientRequest.get(`/api/code/sessions/${id}/waiting`),
+							HttpClientRequest.get(`${waitingPath(kind)}/${id}/waiting`),
 							Schema.Struct({ waiting: Schema.Array(WaitingOne) }),
 						),
 						({ waiting }) => waiting,
@@ -63,7 +71,7 @@ export class CodeWaitingList extends Query.Service<CodeWaitingList>()("kira/Code
 
 /** Its owner takes one back. Once the agent has it, it says so. */
 export class TakeBackWaiting extends Command.Service<TakeBackWaiting>()("kira/TakeBackWaiting", {
-	args: { id: Schema.String, waiting: Schema.String },
+	args: { id: Schema.String, waiting: Schema.String, kind: Schema.optional(WaitingKind) },
 	success: Schema.Void,
 	error: Schema.String,
 	invalidates: () => [CodeWaitingList],
@@ -72,10 +80,10 @@ export class TakeBackWaiting extends Command.Service<TakeBackWaiting>()("kira/Ta
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, waiting }) =>
+				({ id, waiting, kind }) =>
 					call(
 						http,
-						HttpClientRequest.del(`/api/code/sessions/${id}/waiting/${waiting}`),
+						HttpClientRequest.del(`${waitingPath(kind)}/${id}/waiting/${waiting}`),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
 		),
@@ -84,7 +92,7 @@ export class TakeBackWaiting extends Command.Service<TakeBackWaiting>()("kira/Ta
 
 /** Its owner sends one now: one that may have been sent already goes again, under its own name. */
 export class SendWaitingNow extends Command.Service<SendWaitingNow>()("kira/SendWaitingNow", {
-	args: { id: Schema.String, waiting: Schema.String },
+	args: { id: Schema.String, waiting: Schema.String, kind: Schema.optional(WaitingKind) },
 	success: Schema.Void,
 	error: Schema.String,
 	invalidates: () => [CodeWaitingList, CodeSessions, TeamCodeSessions, CodeGet],
@@ -93,10 +101,10 @@ export class SendWaitingNow extends Command.Service<SendWaitingNow>()("kira/Send
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, waiting }) =>
+				({ id, waiting, kind }) =>
 					call(
 						http,
-						HttpClientRequest.post(`/api/code/sessions/${id}/waiting/${waiting}/send`),
+						HttpClientRequest.post(`${waitingPath(kind)}/${id}/waiting/${waiting}/send`),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
 		),
@@ -161,6 +169,8 @@ export const WaitingMessages = Html.component({
 		ended: Schema.Boolean,
 		/** the machine it is on, by name; left out for one on the host */
 		machine: Schema.optionalKey(Schema.String),
+		/** a bot's chat, not a coding session: where its routes are */
+		kind: Schema.optionalKey(WaitingKind),
 	}),
 	model: Schema.Struct({
 		/** why the last thing asked did not happen, until the next */
@@ -169,7 +179,14 @@ export const WaitingMessages = Html.component({
 	message: WaitingMessage,
 	reads: { now: nowSource },
 	queries: {
-		list: { query: CodeWaitingList, args: ({ props }) => ({ id: props.id, tick: props.tick }) },
+		list: {
+			query: CodeWaitingList,
+			args: ({ props }) => ({
+				id: props.id,
+				tick: props.tick,
+				...(props.kind === undefined ? {} : { kind: props.kind }),
+			}),
+		},
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -177,7 +194,11 @@ export const WaitingMessages = Html.component({
 		WaitingMessage.match(message, {
 			ClickedTakeBack: ({ waiting }) =>
 				$.evolve({ error: null }).run(
-					TakeBackWaiting.make({ id: $.props.id, waiting }).pipe(
+					TakeBackWaiting.make({
+						id: $.props.id,
+						waiting,
+						...($.props.kind === undefined ? {} : { kind: $.props.kind }),
+					}).pipe(
 						Command.match({
 							onSuccess: () => WaitingMessage.Settled({ error: null }),
 							onFailure: (error: string) => WaitingMessage.Settled({ error }),
@@ -186,7 +207,11 @@ export const WaitingMessages = Html.component({
 				),
 			ClickedSendNow: ({ waiting }) =>
 				$.evolve({ error: null }).run(
-					SendWaitingNow.make({ id: $.props.id, waiting }).pipe(
+					SendWaitingNow.make({
+						id: $.props.id,
+						waiting,
+						...($.props.kind === undefined ? {} : { kind: $.props.kind }),
+					}).pipe(
 						Command.match({
 							onSuccess: () => WaitingMessage.Settled({ error: null }),
 							onFailure: (error: string) => WaitingMessage.Settled({ error }),

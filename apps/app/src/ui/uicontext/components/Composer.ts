@@ -880,6 +880,8 @@ const ComposerShown = Html.component({
 		 * other is Cmd or Ctrl+Enter and a second button; each `Sent` says which it is in `how`
 		 */
 		whileRunning: Schema.optional(Schema.Literals(["steer", "queue"])),
+		/** what the Stop that stands in the send button's place is called: "Stop" when left out */
+		stopLabel: Schema.optional(Schema.String),
 		/** why the person can't send right now ("You've used this week's limit"), or null */
 		disabledReason: Schema.optional(Schema.NullOr(Schema.String)),
 		/** modes or models to pick from ("Agent", "Ask"); the first is the default */
@@ -1460,7 +1462,7 @@ const ComposerShown = Html.component({
 					// one slot: Send, or Stop while the agent runs and nothing is written
 					stop
 						? h.button.key("send")
-							.attrs({ type: "button", "aria-label": "Stop", title: "Stop", ...sx(...buttonStyle({ tone: "primary", style: styles.send })) })
+							.attrs({ type: "button", "aria-label": h.props.stopLabel ?? "Stop", title: h.props.stopLabel ?? "Stop", ...sx(...buttonStyle({ tone: "primary", style: styles.send })) })
 							.on("click", ComposerMessage.ClickedStop())
 							.children(h.span.attrs({ "aria-hidden": "true", ...sx(styles.stopIcon) }))
 						: h.button.key("send")

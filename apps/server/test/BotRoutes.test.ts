@@ -9,6 +9,7 @@ import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, makeBotRoutes } from "../src/BotRoutes.ts"
+import { sendNext } from "../src/CodeWaitingSend.ts"
 import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
 import type { Picture } from "../src/Checkfu.ts"
 
@@ -35,7 +36,13 @@ const setUp = () => {
 	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, person(ADA, 4))
 	board.hosted.attach(CHAT, "sesn_1", 5)
-	const sent: Array<{ run: string; text: string; pictures: ReadonlyArray<Picture> }> = []
+	const sent: Array<{
+		run: string
+		text: string
+		pictures: ReadonlyArray<Picture>
+		once?: string | undefined
+		mode?: "steer" | "queue" | undefined
+	}> = []
 	const attached: Array<{ run: string | null; name: string; type: string; size: number }> = []
 	/** What the host says the chat's bot left for its person, and those files' bytes. */
 	const left = [{ id: "file_out1", name: "sorted report.csv", size: 12 }]
@@ -63,8 +70,17 @@ const setUp = () => {
 				}
 			}),
 		follow: () => Stream.empty,
-		message: (run, text, pictures = []) =>
-			Effect.sync(() => void sent.push({ run, text, pictures })),
+		message: (run, text, pictures = [], once, mode) =>
+			Effect.sync(() => {
+				sent.push({
+					run,
+					text,
+					pictures,
+					...(once === undefined ? {} : { once }),
+					...(mode === undefined ? {} : { mode }),
+				})
+				return "with" as const
+			}),
 		interrupt: () => Effect.void,
 		liveView: (run) =>
 			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
@@ -407,6 +423,124 @@ describe("a plain yes or no in a chat", () => {
 			held.push({ id: "ask_1", tool: "bash" })
 			assert.strictEqual(yield* ask(BEN, { text: "yes" }), 404)
 			assert.deepStrictEqual(confirmed, [])
+		}),
+	)
+})
+
+describe("a message sent while the bot works", () => {
+	const WAITING = `/api/bots/chats/${CHAT}/waiting`
+	const get = (
+		routes: ReturnType<typeof setUp>["routes"],
+		who: string,
+		path: string,
+		method = "GET",
+	) =>
+		Option.match(routes(path, method), {
+			onNone: () => Effect.succeed({ status: 0, body: "" }),
+			onSome: (answered) =>
+				Effect.flatMap(
+					Effect.provideService(
+						answered,
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}`, { method, headers: { [ACTOR_HEADER]: who } }),
+						),
+					),
+					(response) =>
+						Effect.promise(async () => ({
+							status: response.status,
+							body: await HttpServerResponse.toWeb(response).text(),
+						})),
+				),
+		})
+
+	it.effect(
+		"steers when asked to, and waits its turn when queued: kept here, its person's to read and take back",
+		() =>
+			Effect.gen(function* () {
+				const { board, ask, sent, routes } = setUp()
+				board.hosted.stood(CHAT, "working", 6)
+				// steered: the host is told how, and nothing waits
+				assert.strictEqual(yield* ask(ADA, { text: "Do it this way", mode: "steer" }), 204)
+				assert.deepStrictEqual(
+					sent.map((each) => [each.text, each.mode]),
+					[["Do it this way", "steer"]],
+				)
+				// queued while it works: not sent, but kept
+				assert.strictEqual(yield* ask(ADA, { text: "And then this", mode: "queue" }), 202)
+				assert.strictEqual(sent.length, 1)
+				const listed = JSON.parse((yield* get(routes, ADA, WAITING)).body)
+				assert.deepStrictEqual(
+					listed.waiting.map((each: { text: string; state: string }) => [each.text, each.state]),
+					[["And then this", "Waiting"]],
+				)
+				// a picture can't wait, and neither can anything while the bot waits on a yes
+				assert.strictEqual(
+					yield* ask(ADA, {
+						text: "see",
+						mode: "queue",
+						pictures: [{ mediaType: "image/png", data: DOT }],
+					}),
+					400,
+				)
+				// not someone else's to read or take back
+				assert.strictEqual((yield* get(routes, BEN, WAITING)).status, 404)
+				const id = listed.waiting[0].id
+				assert.strictEqual((yield* get(routes, BEN, `${WAITING}/${id}`, "DELETE")).status, 404)
+				// taken back, it is gone: and taken back again, it says why
+				assert.strictEqual((yield* get(routes, ADA, `${WAITING}/${id}`, "DELETE")).status, 204)
+				const again = yield* get(routes, ADA, `${WAITING}/${id}`, "DELETE")
+				assert.strictEqual(again.status, 404)
+				assert.include(again.body, "isn't waiting any more")
+				assert.deepStrictEqual(JSON.parse((yield* get(routes, ADA, WAITING)).body).waiting, [])
+			}),
+	)
+
+	it.effect("goes now when the bot is at rest, and is refused while it waits on a yes", () =>
+		Effect.gen(function* () {
+			const { board, ask, sent } = setUp()
+			board.hosted.stood(CHAT, "idle", 6)
+			assert.strictEqual(yield* ask(ADA, { text: "Now", mode: "queue" }), 204)
+			assert.deepStrictEqual(
+				sent.map((each) => each.text),
+				["Now"],
+			)
+			board.hosted.stood(CHAT, "waiting", 7)
+			assert.strictEqual(yield* ask(ADA, { text: "Later", mode: "queue" }), 409)
+		}),
+	)
+
+	it.effect("is sent when the bot comes to rest, once, the oldest first", () =>
+		Effect.gen(function* () {
+			const { board, ask, sent } = setUp()
+			board.hosted.stood(CHAT, "working", 6)
+			yield* ask(ADA, { text: "First", mode: "queue" })
+			yield* ask(ADA, { text: "Second", mode: "queue" })
+			yield* sendNext(
+				board,
+				{
+					message: (run, text, pictures = [], once, mode) =>
+						Effect.sync(
+							() =>
+								void sent.push({
+									run,
+									text,
+									pictures,
+									...(once === undefined ? {} : { once }),
+									...(mode === undefined ? {} : { mode }),
+								}),
+						),
+				},
+				CHAT,
+				"sesn_1",
+				20,
+			)
+			assert.deepStrictEqual(
+				sent.map((each) => each.text),
+				["First"],
+			)
+			// under a name of its own: the host takes it once however often it is sent
+			assert.match(sent[0]?.once ?? "", /^kira-waiting-wait_/u)
 		}),
 	)
 })
