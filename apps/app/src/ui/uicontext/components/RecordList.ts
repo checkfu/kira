@@ -2,7 +2,7 @@ import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Menu, VirtualList, VirtualListScrollTo } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { FollowLink } from "./app/FollowLink.ts"
 import { buttonStyle } from "./Button.ts"
@@ -141,6 +141,11 @@ export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	placed: Schema.Array(Schema.Struct({ item: Schema.String, before: Schema.NullOr(Schema.String), group: Schema.String })),
 	/** the record the Peek sheet shows */
 	peek: Schema.NullOr(Schema.String),
+	/**
+	 * the row the mouse is on, or none: with the list's own keys not in use (`pageKeys`), x, Enter
+	 * and the field keys act on it, until j or k moves focus
+	 */
+	pointed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** the right-click menu: open, and on which row's area */
 	rowMenu: ContextMenuState,
 })
@@ -176,8 +181,8 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** "Clear filters" under a list the filter thins out */
 	ClickedClearFilters: {},
 	ClickedPeek: { item: Schema.String },
-	/** the pointer came onto a row while the peek card is open: it shows that row */
-	HoveredRow: { item: Schema.String },
+	/** the mouse came onto a row (or left the list: null); the peek card, open, shows that row */
+	HoveredRow: { item: Schema.NullOr(Schema.String) },
 	ClosedPeek: {},
 	SteppedPeek: { by: Schema.Literals([1, -1]) },
 	OpenedPeekRecord: {},
@@ -1124,6 +1129,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		scroll: null,
 		dragging: null,
 		peek: null,
+		pointed: null,
 		rowMenu: contextMenuClosed,
 	}),
 }).make({
@@ -1145,6 +1151,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		dragging: null,
 		placed: [],
 		peek: null,
+		pointed: null,
 		rowMenu: contextMenuClosed,
 	}),
 	// a row the app just added is gone to once it is on the list: it may land in a group far down,
@@ -1159,7 +1166,13 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		ListAgent($),
 		// pressed inside the list, its own keydown takes these and cancels them, so this never hears them
 		$.props.pageKeys === true &&
-			pageKeys(PAGE_KEYS.map((key) => ({ key, shift: false, message: RecordListMessage.PressedPageKey({ key }) }))),
+			pageKeys(
+				[
+					...PAGE_KEYS,
+					// with the mouse on a row: Enter and the field keys act on it, as on a row focused by keys
+					...($.model.pointed === null ? [] : ["Enter", ...usableShortcuts($.props.shortcuts, $.props.fields).map((sc) => sc.key)]),
+				].map((key) => ({ key, shift: false, message: RecordListMessage.PressedPageKey({ key }) })),
+			),
 		RefusalToasts(untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted), (requests) =>
 			RecordListMessage.RefusedEdits({ requests }),
 		),
@@ -1420,6 +1433,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			},
 			ClickedCell: ({ item, key }) => (key === TITLE ? $.evolve({ focus: { item, key } }) : edit(item, key)),
 			PressedPageKey: ({ key }) => {
+				// the row under the mouse is what x, Enter and the field keys act on, until j or k moves focus
+				const pointed = model.pointed !== null && layout.byId.has(model.pointed) ? model.pointed : null
+				if (pointed !== null && key !== "j" && key !== "k" && key !== "ArrowDown" && key !== "ArrowUp") {
+					if (key === "x") return props.selectable === false ? $.model : flipped(pointed)
+					if (key === "Enter") return opened(pointed)
+					const field = shortcuts.find((sc) => sc.key === key)?.field
+					return field === undefined ? $.model : edit(pointed, field, shortcutTargets(pointed, visibleSelection(model, layout)), true)
+				}
 				// the reader comes into the list at its current row, or the first row after a heading
 				// (a heading alone when no group is open); x also selects it, as there
 				const focus = effectiveFocus(layout, model.focus)
@@ -1614,7 +1635,12 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			ClickedCreate: ({ group }) => $.emit(createIn(layout, group)),
 			ClickedClearFilters: () => $.emit(RecordListEvents.RequestedView({ view: unfiltered(props) })),
 			ClickedPeek: ({ item }) => peekAt(item),
-			HoveredRow: ({ item }) => (card && model.peek !== null && model.peek !== item && layout.byId.has(item) ? $.evolve({ peek: item }) : $.model),
+			HoveredRow: ({ item }) =>
+				item !== null && card && model.peek !== null && model.peek !== item && layout.byId.has(item)
+					? $.evolve({ peek: item, pointed: item })
+					: model.pointed === item
+						? $.model
+						: $.evolve({ pointed: item }),
 			ClosedPeek: closePeek,
 			SteppedPeek: ({ by }) => {
 				if (model.peek === null) return $.model
@@ -2114,10 +2140,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						// a row opens the menu without becoming a Tab stop: its cells are
 						// a row that opens the menu takes the list's keys too, or the menu's would swallow them
 						const menuRow = area === undefined ? attrs : (area(attrs.attr("tabindex", "-1"), `${rowMenuPrefix}${item.id}`, rowStyle) as typeof attrs).on("keydown", listKeys, { preventDefault: true })
-						// while the peek card is open, it shows the row the mouse comes onto
-						const row = props.peek !== "sheet" && model.peek !== null
-							? menuRow.on("pointerenter", ({ pointerType }) => (pointerType === "mouse" ? RecordListMessage.HoveredRow({ item: item.id }) : undefined))
-							: menuRow
+						// the row the mouse comes onto: the keys act on it (`pointed`), and an open peek card shows it
+						const row = menuRow.on("pointerenter", ({ pointerType }) => (pointerType === "mouse" ? RecordListMessage.HoveredRow({ item: item.id }) : undefined))
 						const at = props.prefixAt ?? starts.length
 						return row.children(
 							...starts.slice(0, at).map((c) => cellView(item, c.column, c.property, false)),
@@ -2230,6 +2254,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 												...sx(styles.grid),
 											})
 											.on("keydown", listKeys, { preventDefault: true })
+											// the mouse off the list: no row is under it
+											.on("pointerleave", () => RecordListMessage.HoveredRow({ item: null }))
 											.children(
 												virtualList
 													.list(h.div)
