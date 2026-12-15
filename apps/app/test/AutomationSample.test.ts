@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
-import { definitionOf, edited, formOf, STARTER } from "../src/AutomationForm.ts"
-import { insertedAt, sampleFields } from "../src/AutomationSample.ts"
+import { definitionOf, edited, formOf, STARTER, stepFieldsBefore } from "../src/AutomationForm.ts"
+import { insertedAt, outputFields, sampleFields } from "../src/AutomationSample.ts"
 
 // A sample of what a webhook delivers gives a step its fields to pick, and what fills in goes where
 // the caret was.
@@ -41,5 +41,27 @@ describe("a sample of what a webhook delivers", () => {
 		const moved = edited(sampled, { _tag: "MovedCaret", field: "ask_a_bot:prompt", at: 3 })
 		assert.deepStrictEqual(moved.caret, { field: "ask_a_bot:prompt", at: 3 })
 		assert.deepStrictEqual(definitionOf(moved), definitionOf(start.form))
+	})
+
+	it("offers the fields of what a test's steps gave back, as later steps fill them in", () => {
+		assert.deepStrictEqual(outputFields("post", "Step 2, post", '{"id":7,"by":{"name":"A"}}'), [
+			{ text: "{{nodes.post.output.id}}", words: "Step 2, post, its id" },
+			{ text: "{{nodes.post.output.by.name}}", words: "Step 2, post, its by › name" },
+		])
+		assert.deepStrictEqual(outputFields("post", "x", "7"), [])
+		const start = formOf(STARTER("bot_1"))
+		assert.isTrue("form" in start)
+		if (!("form" in start)) {
+			return
+		}
+		const added = edited(start.form, { _tag: "AddStep", kind: "wait" })
+		const first = added.steps.at(0)?.id ?? ""
+		const tested = edited(added, { _tag: "SetOutputs", outputs: { [first]: '{"answer":"yes"}' } })
+		assert.deepStrictEqual(
+			stepFieldsBefore(tested, 1).map((each) => each.text),
+			[`{{nodes.${first}.output.answer}}`],
+		)
+		// what a test gave is a sample for picking only: the definition is the same
+		assert.deepStrictEqual(definitionOf(tested), definitionOf(added))
 	})
 })

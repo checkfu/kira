@@ -318,6 +318,7 @@ export {
 	RunsWaitingOnMe,
 	RunAutomationAgain,
 	ReadRunInput,
+	ReadRunOutputs,
 	AutomationsData,
 	RefreshRunSteps,
 } from "./kira/Automations.ts"

@@ -20,6 +20,7 @@ import {
 	MakeAutomationHook,
 	People,
 	ReadRunInput,
+	ReadRunOutputs,
 	RetryAutomationRun,
 	StopAutomationRun,
 	RunAutomationNow,
@@ -592,6 +593,10 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	Done: { error: Schema.NullOr(Schema.String) },
 	/** the webhook sample taken from the newest run's input */
 	ClickedSampleFromRun: {},
+	/** the fields of what a test's steps gave back, taken from its newest run */
+	ClickedFieldsFromRun: {},
+	/** what each step gave back, as JSON text by step id; empty when none gave fields */
+	ReadOutputs: { outputs: Schema.Record(Schema.String, Schema.String) },
 	/** that input, as it was read: empty when the run kept none to show */
 	ReadSample: { words: Schema.String },
 	Saved: { error: Schema.NullOr(Schema.String) },
@@ -1454,6 +1459,36 @@ export const AutomationPage = Html.component({
 								),
 							)
 				},
+				ClickedFieldsFromRun: () => {
+					// a test's run if there is one, else the newest run: what its steps gave is as good a sample
+					const tested = detail?.runs.find((run) => run.dry) ?? detail?.runs.at(0)
+					return tested === undefined || isBusy($.model.asked)
+						? $.model
+						: $.evolve({ asked: BUSY }).run(
+								ReadRunOutputs.make({ run: tested.id }).pipe(
+									Command.match({
+										onSuccess: (outputs) => AutomationPageMessage.ReadOutputs({ outputs }),
+										onFailure: (failure: typeof Failure.Type) =>
+											AutomationPageMessage.Done({ error: failureText(failure) }),
+									}),
+								),
+							)
+				},
+				ReadOutputs: ({ outputs }) =>
+					Object.keys(outputs).length === 0
+						? $.evolve({
+								asked: ended("No step of that run gave back fields to pick from."),
+							})
+						: $.evolve({
+								asked: IDLE,
+								draft:
+									$.model.draft._tag === "Building"
+										? {
+												_tag: "Building",
+												form: edited($.model.draft.form, { _tag: "SetOutputs", outputs }),
+											}
+										: $.model.draft,
+							}),
 				ReadSample: ({ words }) =>
 					words === ""
 						? $.evolve({
@@ -2078,6 +2113,8 @@ export const AutomationPage = Html.component({
 											edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 											sampleFromRun:
 												runs.length > 0 ? AutomationPageMessage.ClickedSampleFromRun() : undefined,
+											fieldsFromRun:
+												runs.length > 0 ? AutomationPageMessage.ClickedFieldsFromRun() : undefined,
 											open: model.step,
 											onOpen: (step) => AutomationPageMessage.OpenedStep({ step }),
 										}),

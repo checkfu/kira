@@ -22,6 +22,7 @@ import {
 	OFTEN,
 	oftenOf,
 	startedFields,
+	stepFieldsBefore,
 	stepsBefore,
 	usersOf,
 } from "./AutomationForm.ts"
@@ -176,6 +177,8 @@ export interface BuilderOptions<M> {
 	readonly edit: (edit: FormEdit) => M
 	/** takes the newest run's input as the webhook's sample, where there is a run to take it from */
 	readonly sampleFromRun?: M
+	/** takes the fields of what a test's steps gave back, where there is a run to take them from */
+	readonly fieldsFromRun?: M
 	/** the step whose settings are open beside the path, by its id; null when none is */
 	readonly open: string | null
 	/** a step's settings asked to open, or (null) to close */
@@ -578,10 +581,12 @@ const fillRow = <M>(
 	put: (text: string) => M,
 ): View.Content<M> | false => {
 	const before = stepsBefore(options_.form, at, within)
+	const tested = stepFieldsBefore(options_.form, at, within)
 	const started = startedFrom(options_)
 	const name = nameWords(step.id)
 	const one = started.length === 1 ? started[0] : undefined
-	const just = before.length === 1 ? before[0] : undefined
+	// one step before, nothing tested of it: its whole output is a button; else a menu of it and its fields
+	const just = before.length === 1 && tested.length === 0 ? before[0] : undefined
 	return (
 		(before.length > 0 || started.length > 0) &&
 		h.div.attrs(sx(styles.row)).children(
@@ -591,7 +596,7 @@ const fillRow = <M>(
 					.on("click", put(just.text))
 					.children("+ What the step before gave"),
 			// any step before has run by now, so each is offered, not only the one just before
-			before.length > 1 &&
+			(before.length > 1 || tested.length > 0) &&
 				Menu(h, {
 					key: `before-${step.id}-${field}`,
 					props: {
@@ -599,7 +604,7 @@ const fillRow = <M>(
 						title: `Put what a step before gave in ${name}'s ${field}`,
 						emphasis: "ghost",
 						size: "sm",
-						entries: before.map((each) => ({
+						entries: [...before, ...tested].map((each) => ({
 							_tag: "Item" as const,
 							value: each.text,
 							label: each.words,
@@ -944,7 +949,11 @@ const stepFields = <M>(
 				WebHeadersFields(h, {
 					rows: step.headers,
 					of: nameWords(step.id),
-					fills: [...stepsBefore(options_.form, at, within), ...startedFrom(options_)],
+					fills: [
+						...stepsBefore(options_.form, at, within),
+						...stepFieldsBefore(options_.form, at, within),
+						...startedFrom(options_),
+					],
 					edit: (edit) => options_.edit({ _tag: "SetHeaders", index: at, ...where(within), edit }),
 				}),
 				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose", within),
@@ -1282,7 +1291,11 @@ const listPart = <M>(
 			...BranchColumns(h, {
 				form: options_.form,
 				step,
-				fills: [...stepsBefore(options_.form, place, within), ...startedFrom(options_)],
+				fills: [
+					...stepsBefore(options_.form, place, within),
+					...stepFieldsBefore(options_.form, place, within),
+					...startedFrom(options_),
+				],
 				edit: options_.edit,
 				list: (inside) =>
 					h.ol
@@ -1304,6 +1317,10 @@ const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M,
 	const number =
 		found === undefined ? 0 : stepsRunBefore(options_.form, found.within, found.index).length + 1
 	return h.div.children(
+		options_.fieldsFromRun !== undefined &&
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.on("click", options_.fieldsFromRun)
+				.children("Pick fields from the last test"),
 		h.ol
 			.attrs({ "aria-label": "What it does, in order", ...sx(flow.board) })
 			.children(triggerPart(h, options_), listPart(h, options_)),
