@@ -140,13 +140,15 @@ export const fileWords = (read: Exclude<FileRead, { readonly _tag: "Text" }>): s
 const unread = (what: string, read: AsyncResult.AsyncResult<unknown, string>): string =>
 	[`Couldn't read ${what} just now.`, ...Option.toArray(AsyncResult.error(read))].join(" ")
 
-/** A size in words: "40 B", "3 KB", "1 MB". */
+/** A size in words: "40 B", "3 KB", "1 MB", "1.2 GB". */
 export const bytesWords = (bytes: number): string =>
 	bytes < 1024
 		? `${bytes} B`
 		: bytes < 1024 * 1024
 			? `${Math.round(bytes / 1024)} KB`
-			: `${Math.round(bytes / (1024 * 1024))} MB`
+			: bytes < 1024 ** 3
+				? `${Math.round(bytes / 1024 ** 2)} MB`
+				: `${(bytes / 1024 ** 3).toFixed(1)} GB`
 
 /** The place of a path's parent folder: "/src/a.ts" is "/src", "/a.ts" is "/". */
 export const parentOf = (path: string): string => {
