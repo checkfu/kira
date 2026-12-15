@@ -67,7 +67,7 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			bot: "agent_1",
 			person: "ada@example.com",
 			slot: 1,
-			patience: 60000,
+			patience: 60_000,
 			title: "Morning summary",
 			text: "Kira run: Task: Morning summary, 9:00",
 			state: "sent",

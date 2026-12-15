@@ -186,7 +186,7 @@ const setUp = () => {
 	/** What a GET of a chat's path answers a caller: its status, and its body as JSON. */
 	const read = (who: string, path: string) =>
 		Option.match(routes(path.split("?")[0] ?? "", "GET"), {
-			onNone: () => Effect.succeed({ status: 0, body: null as unknown }),
+			onNone: () => Effect.succeed({ status: 0, body: null }),
 			onSome: (answered) =>
 				Effect.flatMap(
 					Effect.provideService(
@@ -197,10 +197,10 @@ const setUp = () => {
 						),
 					),
 					(response) =>
-						Effect.promise(async () => ({
-							status: response.status,
-							body: (await HttpServerResponse.toWeb(response).json()) as unknown,
-						})),
+						Effect.promise(() => HttpServerResponse.toWeb(response).text()).pipe(
+							Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Schema.Json))),
+							Effect.map((body) => ({ status: response.status, body })),
+						),
 				),
 		})
 	return { board, sent, attached, routes, ask, answer, confirmed, held, read, savedAsked, history }
@@ -310,7 +310,7 @@ describe("a bot's library", () => {
 				})
 				const { status, body } = yield* read(ADA, library(CHAT))
 				assert.strictEqual(status, 200)
-				const got = Schema.decodeUnknownSync(BotLibrary)(body)
+				const got = yield* Schema.decodeUnknownEffect(BotLibrary)(body)
 				assert.deepStrictEqual(
 					got.files.map((one) => [one.name, one.id, one.chat, one.turn]),
 					[
@@ -348,10 +348,9 @@ describe("a bot's library", () => {
 			})
 			history.set("sesn_2", { data: [], next_page: null })
 			assert.strictEqual((yield* read(BEN, library(CHAT))).status, 404)
-			assert.deepStrictEqual(
-				Schema.decodeUnknownSync(BotLibrary)((yield* read(BEN, library(THEIRS))).body).files,
-				[],
-			)
+			const theirs = yield* read(BEN, library(THEIRS))
+			const none = yield* Schema.decodeUnknownEffect(BotLibrary)(theirs.body)
+			assert.deepStrictEqual(none.files, [])
 			const status = (who: string, path: string) =>
 				Option.match(routes(path, "GET"), {
 					onNone: () => Effect.succeed(0),
@@ -664,6 +663,15 @@ describe("a plain yes or no in a chat", () => {
 
 describe("a message sent while the bot works", () => {
 	const WAITING = `/api/bots/chats/${CHAT}/waiting`
+	const waitingOf = Schema.decodeEffect(
+		Schema.fromJsonString(
+			Schema.Struct({
+				waiting: Schema.Array(
+					Schema.Struct({ id: Schema.String, text: Schema.String, state: Schema.String }),
+				),
+			}),
+		),
+	)
 	const get = (
 		routes: ReturnType<typeof setUp>["routes"],
 		who: string,
@@ -704,9 +712,9 @@ describe("a message sent while the bot works", () => {
 				// queued while it works: not sent, but kept
 				assert.strictEqual(yield* ask(ADA, { text: "And then this", mode: "queue" }), 202)
 				assert.strictEqual(sent.length, 1)
-				const listed = JSON.parse((yield* get(routes, ADA, WAITING)).body)
+				const listed = yield* waitingOf((yield* get(routes, ADA, WAITING)).body)
 				assert.deepStrictEqual(
-					listed.waiting.map((each: { text: string; state: string }) => [each.text, each.state]),
+					listed.waiting.map((each) => [each.text, each.state]),
 					[["And then this", "Waiting"]],
 				)
 				// a picture can't wait, and neither can anything while the bot waits on a yes
@@ -720,7 +728,7 @@ describe("a message sent while the bot works", () => {
 				)
 				// not someone else's to read or take back
 				assert.strictEqual((yield* get(routes, BEN, WAITING)).status, 404)
-				const id = listed.waiting[0].id
+				const id = listed.waiting[0]?.id
 				assert.strictEqual((yield* get(routes, BEN, `${WAITING}/${id}`, "DELETE")).status, 404)
 				// taken back, it is gone: and taken back again, it says why
 				assert.strictEqual((yield* get(routes, ADA, `${WAITING}/${id}`, "DELETE")).status, 204)

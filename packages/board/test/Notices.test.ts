@@ -71,7 +71,7 @@ describe("notices", () => {
 			[{ notify_browser: 0, notify_sound: 1, timezone: "America/Los_Angeles" }],
 		)
 		// a server from before the sound does not say it: off
-		assert.deepStrictEqual(Schema.decodeUnknownSync(NotifySettings)({ browser: true }), {
+		assert.deepStrictEqual(Schema.decodeSync(NotifySettings)({ browser: true }), {
 			browser: true,
 			sound: false,
 		})

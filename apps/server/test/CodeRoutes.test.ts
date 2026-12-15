@@ -26,6 +26,15 @@ import type { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "../
 import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
 import { keepingEnd, makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 
+/** What waits on a session's owner, as its page reads it: the calls, and the messages. */
+const AsksListed = Schema.Struct({
+	asks: Schema.Array(Schema.Struct({ tool: Schema.String })),
+	answerable: Schema.Boolean,
+})
+const WaitingListed = Schema.Struct({
+	waiting: Schema.Array(Schema.Struct({ text: Schema.String, state: Schema.String })),
+})
+
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const SESSION = `code_${"a".repeat(32)}`
@@ -777,10 +786,8 @@ describe("Code's routes", () => {
 				const path = `/api/code/sessions/${SESSION}/asks`
 				// listed for anyone to read, answerable by its owner alone
 				const listed = yield* call(BEN, "GET", path)
-				assert.deepStrictEqual(
-					[listed.body.asks.map((each: { tool: string }) => each.tool), listed.body.answerable],
-					[["ask"], false],
-				)
+				const { asks, answerable } = yield* Schema.decodeUnknownEffect(AsksListed)(listed.body)
+				assert.deepStrictEqual([asks.map((each) => each.tool), answerable], [["ask"], false])
 				assert.strictEqual(yield* ask(BEN, "POST", `${path}/sevt_q`, { answer: "main" }), 404)
 				// an answer says something, and a yes or no is not an answer to a question
 				assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_q`, { answer: "  " }), 400)
@@ -807,8 +814,10 @@ describe("Code's routes", () => {
 			])
 			// a command waiting on a yes is no question: nothing is skipped for it
 			sent.length = 0
-			waiting.push({ id: "sevt_b", tool: "bash", input: "ls" })
-			waiting.push({ id: "sevt_q2", tool: "ask", input: JSON.stringify({ question: "Which?" }) })
+			waiting.push(
+				{ id: "sevt_b", tool: "bash", input: "ls" },
+				{ id: "sevt_q2", tool: "ask", input: JSON.stringify({ question: "Which?" }) },
+			)
 			yield* ask(ADA, "POST", messages, { text: "hello" })
 			assert.notInclude(sent.join("|"), "Skipped")
 		}),
@@ -1112,8 +1121,9 @@ describe("Code's routes", () => {
 			const held = yield* call(ADA, "POST", messages, { text: "when you are done", mode: "queue" })
 			assert.strictEqual(held.status, 202)
 			const listed = yield* call(ADA, "GET", waiting)
+			const kept = yield* Schema.decodeUnknownEffect(WaitingListed)(listed.body)
 			assert.deepStrictEqual(
-				listed.body.waiting.map((each: { text: string; state: string }) => [each.text, each.state]),
+				kept.waiting.map((each) => [each.text, each.state]),
 				[["when you are done", "Waiting"]],
 			)
 			// the host was not asked: it would read it at once

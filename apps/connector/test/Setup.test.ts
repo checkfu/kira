@@ -1,5 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
+import { vi } from "vitest"
 import type { SetupAnswer, SetupPlan } from "@kira/wire/MachineApi"
 import { OUTPUT_MOST, SetupWanted } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
@@ -23,7 +24,7 @@ const PLAN: SetupPlan = { script: "bun install", copy: "keys/*.json" }
 const inRepository = (plan: SetupPlan) =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-setup-")))
-		process.env["KIRA_CONFIG_DIR"] = join(root, "config")
+		vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
 		const repo = join(root, "repo")
 		const git = (...args: ReadonlyArray<string>) =>
 			execFileSync("git", [

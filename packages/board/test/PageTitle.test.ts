@@ -22,7 +22,7 @@ describe("a web page's title", () => {
 	})
 
 	it("is cut when long, and none when there is none", () => {
-		assert.strictEqual([...(titleIn(`<title>${"é".repeat(900)}</title>`) ?? "")].length, 200)
+		assert.strictEqual(Array.from(titleIn(`<title>${"é".repeat(900)}</title>`) ?? "").length, 200)
 		for (const none of ["", "<title></title>", "%PDF-1.7", "<p>title</p>"]) {
 			assert.isUndefined(titleIn(none))
 		}

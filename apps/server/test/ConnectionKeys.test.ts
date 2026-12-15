@@ -2,6 +2,7 @@ import { makeBoard } from "@kira/board/Board"
 import { backup } from "@kira/board/Backup"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
+import type { NewSecretAsk } from "@kira/board/SecretAsks"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -250,7 +251,7 @@ describe("a connection's key", () => {
 })
 
 describe("a key a bot asked for, for one of its connections", () => {
-	const ask = (board: ReturnType<typeof makeBoard>, id: string, over: object = {}) =>
+	const ask = (board: ReturnType<typeof makeBoard>, id: string, over: Partial<NewSecretAsk> = {}) =>
 		board.secretAsks.ask(
 			{
 				id,
