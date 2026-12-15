@@ -1,6 +1,7 @@
 import type { DocListed } from "@kira/board/Docs"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
+import { Making } from "./Making.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -92,7 +93,8 @@ export const projectTree = (docs: ReadonlyArray<DocListed>) => {
 export const ProjectDocs = Html.component({
 	name: "ProjectDocs",
 	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	// a doc or a table on its way: a second press makes nothing
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making }),
 	message: ProjectDocsMessage,
 	queries: {
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
@@ -101,41 +103,45 @@ export const ProjectDocs = Html.component({
 		tables: { query: TablesOf, args: ({ props }) => ({ project: props.id }) },
 	},
 }).make({
-	init: () => ({ error: null }),
+	init: () => ({ error: null, making: "ready" as const }),
 	update: ($, message) =>
 		ProjectDocsMessage.match(message, {
 			ClickedNew: () =>
-				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { title: UNTITLED, project: $.props.id } }).pipe(
-						Command.match({
-							onSuccess: (doc) => ProjectDocsMessage.Created({ id: doc.id, reason: null }),
-							onFailure: (failure) =>
-								ProjectDocsMessage.Created({ id: null, reason: failureText(failure) }),
-						}),
-					),
-				),
+				$.model.making === "making"
+					? $.model
+					: $.evolve({ error: null, making: "making" }).run(
+							CreateDoc.make({ doc: { title: UNTITLED, project: $.props.id } }).pipe(
+								Command.match({
+									onSuccess: (doc) => ProjectDocsMessage.Created({ id: doc.id, reason: null }),
+									onFailure: (failure) =>
+										ProjectDocsMessage.Created({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			Created: ({ id, reason }) =>
 				id === null
-					? $.evolve({ error: reason })
-					: $.run(
+					? $.evolve({ error: reason, making: "ready" })
+					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
 								Command.as(ProjectDocsMessage.Navigated()),
 							),
 						),
 			ClickedNewTable: () =>
-				$.evolve({ error: null }).run(
-					CreateTable.make({ title: UNTITLED_TABLE, project: $.props.id }).pipe(
-						Command.match({
-							onSuccess: (id) => ProjectDocsMessage.CreatedTable({ id, reason: null }),
-							onFailure: (failure) =>
-								ProjectDocsMessage.CreatedTable({ id: null, reason: failureText(failure) }),
-						}),
-					),
-				),
+				$.model.making === "making"
+					? $.model
+					: $.evolve({ error: null, making: "making" }).run(
+							CreateTable.make({ title: UNTITLED_TABLE, project: $.props.id }).pipe(
+								Command.match({
+									onSuccess: (id) => ProjectDocsMessage.CreatedTable({ id, reason: null }),
+									onFailure: (failure) =>
+										ProjectDocsMessage.CreatedTable({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
 			CreatedTable: ({ id, reason }) =>
 				id === null
-					? $.evolve({ error: reason })
-					: $.run(
+					? $.evolve({ error: reason, making: "ready" })
+					: $.evolve({ making: "ready" }).run(
 							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(
 								Command.as(ProjectDocsMessage.Navigated()),
 							),

@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -80,6 +80,29 @@ describe("the page with no file open", () => {
 
 const Docs = staged("Docs", "doc")
 
+/** The seeded docs, where a new doc waits for `hold` before the board makes it. */
+const held = (hold: Effect.Effect<void>) =>
+	world(
+		(made) => {
+			made.docs.create({ id: "top", title: "Handbook", text: "" }, person(BEA, 2), "d1")
+			made.docs.create(
+				{ id: "mid", title: "People", text: "", home: "doc:top" },
+				person(BEA, 3),
+				"d2",
+			)
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		[],
+		null,
+		null,
+		null,
+		null,
+		null,
+		hold,
+	)
+
 /** A doc with another inside it. */
 const seeded = () =>
 	world((made) => {
@@ -145,6 +168,35 @@ describe("Docs' own page on a phone", () => {
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: a double click on New doc made two docs, one an Untitled left behind in the list: the
+	// second press came while the first doc was on its way
+	it("makes one doc for a double click, from the page's start and from the list's", async () => {
+		for (const where of [
+			HtmlLocator.role("navigation", { name: "Docs" }),
+			Locator.testId("docs-pick"),
+		]) {
+			const asked = { times: 0 }
+			const answer = Deferred.makeUnsafe<void>()
+			const hold = Effect.suspend(() => {
+				asked.times += 1
+				return Deferred.await(answer)
+			})
+			const { layer, board } = held(hold)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Docs, {})
+				const start = Locator.inside(where, HtmlLocator.role("button", { name: "New doc" }))
+				yield* page.click(start)
+				yield* TestHost.settle
+				yield* page.click(start)
+				yield* TestHost.settle
+				yield* Deferred.succeed(answer, undefined)
+				yield* TestHost.settle
+				assert.strictEqual(asked.times, 1)
+				assert.strictEqual(board.docs.list({ kind: "doc" }).length, 3)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
 	})
 
 	it("with none yet says so plainly at every width, with New doc, and no list", async () => {
