@@ -110,6 +110,7 @@ const NOT_MOVES = {
 	onTheHost:
 		"a read: the bots on the host whose agents' connections are kept as the board has them",
 	conversation: "a read: a person's one conversation with a bot",
+	vaultFor: "a read: the vault a person's chats with a bot run under, and its agent",
 	setInstructions: "a bot writes its own instructions: nothing of a chat",
 	nudge: "what the bot's agent should hold moved: nothing of a chat",
 } as const

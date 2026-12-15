@@ -143,6 +143,7 @@ const NOT_MOVES = {
 	onTheHost:
 		"a read: the bots on the host whose agents' connections are kept as the board has them",
 	conversation: "a read: a person's one conversation with a bot",
+	vaultFor: "a read: the vault a person's chats with a bot run under, and its agent",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true
