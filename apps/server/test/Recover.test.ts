@@ -91,7 +91,7 @@ describe("a route's last resort", () => {
 			const routes = builtOf(
 				makeCodeRoutes(board, {
 					...checkfu,
-					models: () => Effect.die(new TypeError(INSIDE)),
+					models: Effect.die(new TypeError(INSIDE)),
 				}),
 			)
 			const { status, body, logged } = yield* sentAndLogged(

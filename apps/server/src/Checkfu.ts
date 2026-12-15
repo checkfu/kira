@@ -524,6 +524,13 @@ const RELEASE_RETRY = 30_000
 /** How long its reading may hold up what waits on it. */
 const RELEASE_READ_WITHIN = "5 seconds"
 
+/** A host address's path with each id in it as :id, so a span is named by its route and not by one record. */
+export const routeOf = (url: string): string =>
+	new URL(url, "http://host.invalid").pathname
+		.split("/")
+		.map((part) => (/^(?:[a-z]+_[0-9A-Za-z]{6,}|[0-9a-f-]{16,}|\d+)$/u.test(part) ? ":id" : part))
+		.join("/")
+
 /** The most of a no's reason the feed carries. */
 export const DENY_REASON_SHOWN = 2000
 
@@ -1330,6 +1337,10 @@ export const makeCheckfu = (
 			clientFor(request)
 				.execute(request)
 				.pipe(
+					// every call to the host is a span of its own, named by its route (ids made :id)
+					Effect.withSpan(`Checkfu ${request.method} ${routeOf(request.url)}`, {
+						attributes: { "http.url": request.url },
+					}),
 					Effect.mapError((error) =>
 						error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
 							? notInTime
@@ -1580,24 +1591,22 @@ export const makeCheckfu = (
 		 * The host's environments and vaults, live ones, as a person picks them
 		 * for a project: their ids and names, and nothing of what they hold.
 		 */
-		const environments = () =>
-			Effect.map(all("/v1/environments", Environment), (found) =>
-				found
-					.filter((environment) => !environment.archived_at)
-					.map((environment) => ({ id: environment.id, name: environment.name })),
-			)
-		const vaults = () =>
-			Effect.map(all("/v1/vaults", Vault), (found) =>
-				found
-					.filter((vault) => !vault.archived_at)
-					.map((vault) => ({ id: vault.id, name: vault.display_name ?? vault.id })),
-			)
+		const environments = Effect.map(all("/v1/environments", Environment), (found) =>
+			found
+				.filter((environment) => !environment.archived_at)
+				.map((environment) => ({ id: environment.id, name: environment.name })),
+		)
+		const vaults = Effect.map(all("/v1/vaults", Vault), (found) =>
+			found
+				.filter((vault) => !vault.archived_at)
+				.map((vault) => ({ id: vault.id, name: vault.display_name ?? vault.id })),
+		)
 
 		/** The models a harness can run here, as Checkfu lists them for the keys it has. */
-		const models = () =>
-			Effect.map(all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }), (entries) =>
-				entries.map((entry) => entry.id),
-			)
+		const models = Effect.map(
+			all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }),
+			(entries) => entries.map((entry) => entry.id),
+		)
 
 		const findEnvironment = Effect.gen(function* () {
 			const existing = (yield* all("/v1/environments", Environment)).find(
@@ -2500,7 +2509,7 @@ export const makeCheckfu = (
 		/** A bot's model, and a saved key for its provider when there is one. */
 		const modelOf = (wanted: string | null) =>
 			Effect.gen(function* () {
-				const model = wanted ?? (yield* models())[0]
+				const model = wanted ?? (yield* models)[0]
 				if (model === undefined) {
 					return yield* new CheckfuError({
 						status: 409,
@@ -3064,7 +3073,7 @@ export const makeCheckfu = (
 					}
 				}
 				// its bot's own agent, or the agent of the first model the host lists
-				const model = options.as === null ? (yield* models())[0] : undefined
+				const model = options.as === null ? (yield* models)[0] : undefined
 				if (options.as === null && model === undefined) {
 					return yield* new CheckfuError({
 						status: 409,
@@ -3552,7 +3561,7 @@ export const makeCheckfu = (
 					(known) => known?.routes.has(`${method.toLowerCase()} ${path}`) === true,
 				),
 			/** What people here go without on this host's release, each in a sentence; none when it can't be read. */
-			lacks: () => Effect.map(releaseOfHost, (known) => (known === null ? [] : lacksOf(known))),
+			lacks: Effect.map(releaseOfHost, (known) => (known === null ? [] : lacksOf(known))),
 			/**
 			 * Has the host call this address, signed, when a session starts a turn, stops or ends. The
 			 * signing secret is in this one answer and nowhere else: the caller keeps it, and never says it.
@@ -3583,11 +3592,10 @@ export const makeCheckfu = (
 			 * has the fork route, but before 0.0.6 the fork's agent began with none of them; the route
 			 * that puts a workspace back is new in that release, and tells the two apart.
 			 */
-			forks: () =>
-				Effect.map(
-					releaseOfHost,
-					(known) => known?.routes.has("post /v1/sessions/{session_id}/workspace/restore") === true,
-				),
+			forks: Effect.map(
+				releaseOfHost,
+				(known) => known?.routes.has("post /v1/sessions/{session_id}/workspace/restore") === true,
+			),
 			/** Removes a file from the host's storage; one it no longer has is already gone. */
 			dropFile: (file: string) =>
 				send(HttpClientRequest.delete(`/v1/files/${encodeURIComponent(file)}`)).pipe(

@@ -165,7 +165,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 					message: "The agent service can't link that app from here.",
 				})
 			}
-			const model = (yield* Effect.mapError(service.models(), unkept))[0]
+			const model = (yield* Effect.mapError(service.models, unkept))[0]
 			if (model === undefined) {
 				return yield* new Answered({
 					status: 409,
