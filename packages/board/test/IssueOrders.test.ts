@@ -59,6 +59,44 @@ const seeded = () => {
 
 describe("an issue list's orders and groups", () => {
 	const board = seeded()
+	it("places each issue where its list has it, in every order and grouping, with those around it", () => {
+		for (const order of IssueOrder.literals) {
+			for (const group of [undefined, ...IssueGroup.literals]) {
+				const read = { order, ...(group === undefined ? {} : { group }) }
+				const whole = board.issues.list({}, { ...read, take: 100 }).entries
+				for (const [index, { number }] of whole.entries()) {
+					const told = board.issues.place(number, {}, read)
+					assert.deepStrictEqual([told.place, told.of], [index + 1, 40], `${order} ${group}`)
+					assert.deepStrictEqual(
+						told.near.map((issue) => issue.number),
+						whole.map((issue) => issue.number),
+					)
+				}
+			}
+		}
+	})
+
+	it("places an issue by a board's columns, and not at all in a list that leaves it out", () => {
+		const columns = ["backlog", "todo", "done"] as const
+		const filter = { statuses: columns }
+		const shown = columns.flatMap(
+			(status) => board.issues.list({ statuses: [status] }, { order: "board", take: 100 }).entries,
+		)
+		const [first] = shown
+		const told = board.issues.place(first?.number ?? 0, filter, { order: "board", columns })
+		assert.deepStrictEqual([told.place, told.of], [1, shown.length])
+		assert.deepStrictEqual(
+			told.near.map((issue) => issue.number),
+			shown.map((issue) => issue.number),
+		)
+		const [other] = board.issues.list({ statuses: ["canceled"] }, { take: 1 }).entries
+		assert.deepStrictEqual(board.issues.place(other?.number ?? 0, filter, { columns }), {
+			place: null,
+			of: shown.length,
+			near: [],
+		})
+	})
+
 	for (const order of IssueOrder.literals) {
 		for (const group of [undefined, ...IssueGroup.literals]) {
 			it(`pages ${order}${group === undefined ? "" : `, grouped by ${group}`}, as one read does`, () => {

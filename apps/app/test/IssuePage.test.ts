@@ -100,6 +100,7 @@ const start = (loaded: Detail) =>
 			.resolve(ReadWalk, noWalk)
 			.loaded("me", me)
 			.loaded("detail", loaded)
+			.loaded("place", { place: null, of: 0, near: [] })
 			.loaded("projects", [])
 			.loaded("people", [])
 			.loaded("bots", [])

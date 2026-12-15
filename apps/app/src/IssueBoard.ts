@@ -35,7 +35,7 @@ import {
 import { automateHref } from "./AutomateLink.ts"
 import { comesTo } from "./AutomateView.ts"
 import { issueHref } from "./routes.ts"
-import { KeepWalk, walkFrom } from "./issue/Walk.ts"
+import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
 import type { Label } from "./Kira.ts"
 import type { Person } from "./Issue.ts"
 import type { Project } from "./Project.ts"
@@ -257,7 +257,17 @@ const IssueBoardShown = Html.component({
 							item,
 							among,
 							COLUMNS.flatMap((c) => loadedIssues($.queries[c])),
-							COLUMNS.some((c) => $.props.statuses.includes(c) && hasMoreIssues($.queries[c])),
+							{
+								more: COLUMNS.some(
+									(c) => $.props.statuses.includes(c) && hasMoreIssues($.queries[c]),
+								),
+								...countIn($.queries.counts, $.props.statuses),
+								list: {
+									filter: { ...$.props.filter, statuses: $.props.statuses },
+									order: $.props.order ?? "board",
+									columns: COLUMNS.filter((c) => $.props.statuses.includes(c)),
+								},
+							},
 						),
 					}).pipe(Command.asNoop),
 				),

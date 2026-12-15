@@ -136,6 +136,7 @@ import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { WhiteboardChange, WhiteboardRead } from "./Whiteboards.ts"
 import { Value } from "./Sql.ts"
+import { PlaceInList } from "./IssuePlace.ts"
 import {
 	ImportedIssue,
 	NewIssue,
@@ -146,6 +147,7 @@ import {
 	IssueListed,
 	IssueRef,
 	IssueOrder,
+	Status,
 	IssueGroup,
 } from "./Issues.ts"
 import { RunFilter, RunsWaiting } from "./RunList.ts"
@@ -412,6 +414,20 @@ export class IssueList extends Rpc.make("IssueList", {
 		take: Take,
 	},
 	success: page(IssueListed),
+	error: Refused,
+}) {}
+
+/** Where an issue stands in a list, how many the list holds, and the issues around it. */
+export class IssuePlace extends Rpc.make("IssuePlace", {
+	payload: {
+		number: Schema.Int,
+		filter: IssueFilter,
+		order: Schema.optional(IssueOrder),
+		group: Schema.optional(IssueGroup),
+		/** a board's statuses, as its columns stand */
+		columns: Schema.optional(Schema.Array(Status)),
+	},
+	success: PlaceInList,
 	error: Refused,
 }) {}
 
@@ -2251,6 +2267,7 @@ export const Api = RpcGroup.make(
 	BotWatchRemove,
 	Pulse,
 	IssueList,
+	IssuePlace,
 	IssueCounts,
 	IssueGet,
 	IssueFile,

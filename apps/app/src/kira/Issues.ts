@@ -38,6 +38,14 @@ export class IssueCounts extends UiRpc.QueryService<IssueCounts>()("kira/IssueCo
 	staleTime: "30 seconds",
 }) {}
 
+/** Where an issue stands in a list, and the issues around it: what its page goes on to. */
+export class IssuePlace extends UiRpc.QueryService<IssuePlace>()("kira/IssuePlace", {
+	group: Api,
+	client: KiraClient,
+	tag: "IssuePlace",
+	staleTime: "30 seconds",
+}) {}
+
 export class IssueGet extends UiRpc.QueryService<IssueGet>()("kira/IssueGet", {
 	group: Api,
 	client: KiraClient,
@@ -114,7 +122,7 @@ export class FileIssue extends Command.Service<FileIssue>()("kira/FileIssue", {
 	success: Issue,
 	error: Failure,
 	// a sub-issue shows on its parent's page
-	invalidates: () => [Issues, IssueCounts, Projects, IssueGet],
+	invalidates: () => [Issues, IssueCounts, IssuePlace, Projects, IssueGet],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -132,7 +140,7 @@ export class CopyIssue extends Command.Service<CopyIssue>()("kira/CopyIssue", {
 	args: { from: Schema.String },
 	success: Issue,
 	error: Failure,
-	invalidates: () => [Issues, IssueCounts, Projects, IssueGet],
+	invalidates: () => [Issues, IssueCounts, IssuePlace, Projects, IssueGet],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -211,7 +219,13 @@ export class EditIssue extends Command.Service<EditIssue>()("kira/EditIssue", {
 			issue: { ...detail.issue, [field]: to },
 		})),
 	],
-	invalidates: ({ number }) => [Issues, IssueCounts, Projects, IssueGet.entry({ number })],
+	invalidates: ({ number }) => [
+		Issues,
+		IssueCounts,
+		IssuePlace,
+		Projects,
+		IssueGet.entry({ number }),
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -227,7 +241,13 @@ export class PurgeIssue extends Command.Service<PurgeIssue>()("kira/PurgeIssue",
 	args: { id: Id, number: Schema.Int },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: ({ number }) => [Issues, IssueCounts, Projects, IssueGet.entry({ number })],
+	invalidates: ({ number }) => [
+		Issues,
+		IssueCounts,
+		IssuePlace,
+		Projects,
+		IssueGet.entry({ number }),
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -351,6 +371,7 @@ export class EditProject extends Command.Service<EditProject>()("kira/EditProjec
 export const IssuesData = together(
 	// read again by a refresh
 	refreshed(IssueCounts),
+	refreshed(IssuePlace),
 	refreshed(IssueGet),
 	refreshed(ProjectGet),
 	refreshed(Issues),

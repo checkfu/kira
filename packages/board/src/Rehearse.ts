@@ -214,6 +214,11 @@ const readsOf = (
 			},
 			one("as a list opens", api.IssueList({ filter: {}, take: 50 }, who)),
 		],
+		IssuePlace: each(
+			held.issues,
+			(issue) => `issues ${issue.id} (number ${issue.number})`,
+			(issue) => api.IssuePlace({ number: issue.number, filter: {}, order: "board" }, who),
+		),
 		IssueCounts: [one("", api.IssueCounts({ filter: {} }, who))],
 		IssueGet: each(
 			held.issues,

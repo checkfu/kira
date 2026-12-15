@@ -1,5 +1,9 @@
+import { IssueFilter, IssueGroup, IssueOrder, Status } from "@kira/board/Issues"
+import { IssueStop } from "@kira/board/IssuePlace"
+import type { PlaceInList } from "@kira/board/IssuePlace"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Command } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -8,36 +12,54 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // Going from one issue to the next without going back to the list. A list (or board) that opens an
-// issue keeps the issues it showed, in the order it showed them; the issue's page reads them and
-// offers the one before and the one after. Kept in the tab's session storage, so a reload keeps the
-// place and another tab has none.
+// issue keeps the issues it showed, in the order it showed them, and what it reads them by; the
+// issue's page goes through those at once, and asks the board for the list's whole count and for
+// what comes after the last one kept. Kept in the tab's session storage, so a reload keeps the
+// place. An issue opened any other way stands in its project's issues, or in all of them.
 
-/** An issue of the list, as far as its address needs it. */
-export const WalkStop = Schema.Struct({ number: Schema.Int, title: Schema.String })
-export type WalkStop = typeof WalkStop.Type
+/** What a list is read by: enough for the board to say where an issue stands in it. */
+export const WalkList = Schema.Struct({
+	filter: IssueFilter,
+	order: IssueOrder,
+	group: Schema.optional(IssueGroup),
+	/** a board's statuses, as its columns stand */
+	columns: Schema.optional(Schema.Array(Status)),
+})
+export type WalkList = typeof WalkList.Type
 
 /**
  * The list an issue was opened from, as it was then. `at` is the one issue it stands at: a page of
- * any other issue (a link followed, an address typed) was not opened from it, and shows no place.
- * `more` is whether the list had issues it had not read yet.
+ * any other issue (a link followed, an address typed) was not opened from it. `more` is whether the
+ * list holds issues after those kept.
  */
 export const IssueWalk = Schema.Union([
 	Schema.TaggedStruct("NoWalk", {}),
 	Schema.TaggedStruct("Walk", {
 		at: Schema.Int,
-		issues: Schema.Array(WalkStop),
+		issues: Schema.Array(IssueStop),
 		more: Schema.Boolean,
+		/** the place in the list of the first one kept: the list's first when left out */
+		first: Schema.optional(Schema.Int),
+		/** how many the list holds, where that was known */
+		of: Schema.optional(Schema.Int),
+		/** left out by a walk kept before lists were, and where the board can't read the list */
+		list: Schema.optional(WalkList),
 	}),
 ])
 export type IssueWalk = typeof IssueWalk.Type
 export const noWalk: IssueWalk = { _tag: "NoWalk" }
 
+/** The walk as a page holds it: not read from the tab yet, or read. */
+export const PageWalk = Schema.Union([Schema.TaggedStruct("Unread", {}), IssueWalk])
+export type PageWalk = typeof PageWalk.Type
+export const unreadWalk: PageWalk = { _tag: "Unread" }
+
 /** The walk a list starts as it opens `item`: the issues it showed, by the ids it showed them in. */
 export const walkFrom = (
 	item: string,
 	among: ReadonlyArray<string>,
-	issues: ReadonlyArray<WalkStop & { readonly id: string }>,
-	more: boolean,
+	issues: ReadonlyArray<IssueStop & { readonly id: string }>,
+	read: { readonly more: boolean; readonly of?: number; readonly list?: WalkList },
 ): IssueWalk => {
 	const byId = new Map(issues.map((issue) => [issue.id, issue]))
 	const opened = byId.get(item)
@@ -50,11 +72,50 @@ export const walkFrom = (
 					const issue = byId.get(id)
 					return issue === undefined ? [] : [{ number: issue.number, title: issue.title }]
 				}),
-				more,
+				...read,
 			}
 }
 
-/** Where an issue stands in the list it was opened from. */
+/** How many issues the statuses a list shows hold, once its counts are read: all of them when it names none. */
+export const countIn = (
+	counts: AsyncResult.AsyncResult<Readonly<Record<string, number>>, unknown>,
+	statuses: ReadonlyArray<string> | undefined,
+): { readonly of?: number } =>
+	Option.match(AsyncResult.value(counts), {
+		onNone: () => ({}),
+		onSome: (held) => ({
+			of: Object.entries(held).reduce(
+				(sum, [status, count]) => (statuses?.includes(status) === false ? sum : sum + count),
+				0,
+			),
+		}),
+	})
+
+/**
+ * The list an issue's page asks its place in: the one it was opened from, or its project's issues
+ * (all of them, in no project) as that list comes. None until the walk is read, and for an issue
+ * opened on its own the issue too.
+ */
+export const listOf = (
+	walk: PageWalk,
+	number: number | null,
+	issue: { readonly project: string | null } | undefined,
+): WalkList | undefined =>
+	walk._tag === "Unread"
+		? undefined
+		: walk._tag === "Walk" && walk.at === number
+			? walk.list
+			: issue === undefined
+				? undefined
+				: { filter: issue.project === null ? {} : { project: issue.project }, order: "board" }
+
+/** An issue to go to, and the walk that then stands at it. */
+export interface WalkStep {
+	readonly to: IssueStop
+	readonly walk: IssueWalk
+}
+
+/** Where an issue stands in its list. */
 export type WalkPlace =
 	| { readonly _tag: "OnItsOwn" }
 	| {
@@ -62,25 +123,77 @@ export type WalkPlace =
 			/** from 1 */
 			readonly place: number
 			readonly of: number
+			/** the list holds more than `of`, and how many is not known */
 			readonly more: boolean
-			readonly previous: WalkStop | null
-			readonly next: WalkStop | null
+			readonly previous: WalkStep | null
+			readonly next: WalkStep | null
 	  }
 
-export const walkPlace = (walk: IssueWalk, number: number | null): WalkPlace => {
-	const index =
-		walk._tag === "Walk" && walk.at === number
-			? walk.issues.findIndex((issue) => issue.number === number)
-			: -1
-	return walk._tag === "NoWalk" || index === -1
+/**
+ * Where issue `number` stands. The issues kept as its list opened it say its place and its
+ * neighbours at once, and go on saying them when an edit moves it in the list or out of it; what
+ * the board told (`told`, of `list`) says the whole count, and what is beyond those kept.
+ */
+export const walkPlace = (
+	walk: PageWalk,
+	number: number | null,
+	list: WalkList | undefined,
+	told: PlaceInList | undefined,
+): WalkPlace => {
+	const kept = walk._tag === "Walk" && walk.at === number ? walk : undefined
+	const index = kept?.issues.findIndex((issue) => issue.number === number) ?? -1
+	const near = told?.near ?? []
+	const here = near.findIndex((issue) => issue.number === number)
+	const toldPlace = told?.place ?? null
+	const window =
+		toldPlace === null || here === -1 || told === undefined || list === undefined
+			? undefined
+			: { first: toldPlace - here, of: told.of, list }
+	/** to one the board told of: the walk goes on through those it told */
+	const toTold = (to: IssueStop | undefined): WalkStep | null =>
+		to === undefined || window === undefined
+			? null
+			: {
+					to,
+					walk: {
+						_tag: "Walk",
+						at: to.number,
+						issues: near,
+						more: window.first + near.length - 1 < window.of,
+						...window,
+					},
+				}
+	if (kept !== undefined && index !== -1) {
+		const first = kept.first ?? 1
+		const of = told?.of ?? kept.of
+		const toKept = (to: IssueStop | undefined): WalkStep | null =>
+			to === undefined
+				? null
+				: { to, walk: { ...kept, at: to.number, ...(of === undefined ? {} : { of }) } }
+		const isNew = (issue: IssueStop) => !kept.issues.some((each) => each.number === issue.number)
+		return {
+			_tag: "InAList",
+			place: first + index,
+			// an issue gone from the list since still has its place: never past the count
+			of: Math.max(of ?? kept.issues.length, first + index),
+			more: of === undefined && kept.more,
+			previous:
+				toKept(kept.issues[index - 1]) ??
+				(first > 1 ? toTold(near.slice(0, Math.max(here, 0)).findLast(isNew)) : null),
+			next:
+				toKept(kept.issues[index + 1]) ??
+				(kept.more ? toTold(near.slice(here + 1).find(isNew)) : null),
+		}
+	}
+	return window === undefined || toldPlace === null
 		? { _tag: "OnItsOwn" }
 		: {
 				_tag: "InAList",
-				place: index + 1,
-				of: walk.issues.length,
-				more: walk.more,
-				previous: walk.issues[index - 1] ?? null,
-				next: walk.issues[index + 1] ?? null,
+				place: toldPlace,
+				of: window.of,
+				more: false,
+				previous: toTold(near[here - 1]),
+				next: toTold(near[here + 1]),
 			}
 }
 
@@ -145,7 +258,7 @@ export const WalkSteps = <M>(
 	stepped: (by: 1 | -1) => M,
 ) => {
 	const of = `${at.of}${at.more ? "+" : ""}`
-	const step = (by: 1 | -1, label: string, key: string, to: WalkStop | null) =>
+	const step = (by: 1 | -1, label: string, key: string, to: WalkStep | null) =>
 		Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 			.attrs({
 				"aria-label": label,
