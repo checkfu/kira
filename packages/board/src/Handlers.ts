@@ -19,6 +19,7 @@ import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
 import { NO_HOST } from "./CodeSessions.ts"
+import { SHAPES_READ_UNSAID } from "./WhiteboardOldPages.ts"
 
 /**
  * The headers that say who is calling. Only the server may set them, and a
@@ -499,9 +500,9 @@ export const handlers = (
 			change("DesignRestore", headers, (actor) => board.designs.restore(id, mark, actor, key)),
 		WhiteboardGet: ({ id, since }, { headers }) =>
 			read("WhiteboardGet", headers, () => board.whiteboards.read(id, since)),
-		WhiteboardChange: ({ id, changes, key }, { headers }) =>
+		WhiteboardChange: ({ id, changes, key, reads }, { headers }) =>
 			change("WhiteboardChange", headers, (actor) =>
-				board.whiteboards.change(id, changes, actor, key),
+				board.whiteboards.change(id, changes, actor, key, reads ?? SHAPES_READ_UNSAID),
 			),
 		DocPurge: ({ id, key }, { headers }) =>
 			change("DocPurge", headers, (actor) => board.docs.purge(id, actor, key)),

@@ -140,10 +140,11 @@ describe("text align", () => {
 	})
 })
 
+/** Whether the panel offers heads for what is picked. */
+const heads = (selected: ReadonlyArray<Shape>, tool = "select") => styleRows(tool, selected).heads
+
 describe("the rows the panel shows", () => {
 	it("offers heads for an arrow, never for a line", () => {
-		const heads = (selected: ReadonlyArray<Shape>, tool = "select") =>
-			styleRows(tool, selected).heads
 		const line = shape("line", "line")
 		assert.deepStrictEqual([heads([arrow]), heads([], "arrow")], [true, true])
 		assert.deepStrictEqual([heads([line]), heads([], "line")], [false, false])

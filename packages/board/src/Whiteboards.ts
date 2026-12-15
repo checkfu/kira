@@ -7,6 +7,7 @@ import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { keepUnread, removedWith, SHAPES_READ } from "./WhiteboardOldPages.ts"
 
 /**
  * Whiteboards: a row of docs whose kind is "whiteboard", with shapes for a body. The row is
@@ -367,12 +368,14 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 		/**
 		 * Changes a whiteboard's shapes: every change of the call, in order, or none of them.
 		 * Sent again with the same key it does nothing. Answers the count of its steps after.
+		 * A page that reads less of shapes than this build has what it left out kept.
 		 */
 		change: (
 			id: string,
 			changes: ReadonlyArray<WhiteboardChange>,
 			actor: Actor,
 			key: string,
+			reads: number = SHAPES_READ,
 		): { readonly mark: number } =>
 			sql.atomically(() => {
 				const found = file(id)
@@ -388,7 +391,18 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 						: [],
 				)
 				const by = pasting(sql, from, actor)
-				const mark = step(id, found, changes, by)
+				const whole =
+					reads >= SHAPES_READ
+						? changes
+						: keepUnread(
+								{
+									placed: placed(id),
+									shape: (shape) => whiteboards.shape(id, shape),
+									removedWith: (shape) => removedWith(sql, id, shape),
+								},
+								changes,
+							)
+				const mark = step(id, found, whole, by)
 				records.edit("doc", id, "canvas", found.canvas, mark, by, key)
 				return { mark }
 			}),
