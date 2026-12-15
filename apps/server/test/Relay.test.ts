@@ -15,6 +15,7 @@ import {
 import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
 import type { TurnTold } from "@kira/wire/MachineApi"
 import { assert, describe, it } from "@effect/vitest"
+import { SILENT_AFTER } from "../src/MachinePing.ts"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
 import type {
 	ArrangeAnswer,
@@ -49,6 +50,7 @@ const setUp = (
 	const sent: Array<string | Uint8Array> = []
 	let online = options.online
 	let dropped: string | undefined
+	let pinged: number | null = null
 	const pages: Array<
 		PageLine & { readonly heard: Array<string | Uint8Array>; closed: string | undefined }
 	> = []
@@ -59,7 +61,9 @@ const setUp = (
 						send: (message) => void sent.push(message),
 						close: (reason) => {
 							dropped = reason
+							online = false
 						},
+						pinged,
 						can,
 						saidCan: (said) => {
 							can = said
@@ -101,6 +105,10 @@ const setUp = (
 		words,
 		said,
 		dropped: () => dropped,
+		/** The connector pinged at this time. */
+		pingedAt: (at: number) => {
+			pinged = at
+		},
 		setOnline: (now: boolean) => {
 			online = now
 		},
@@ -201,6 +209,32 @@ describe("the relay between a machine and its pages", () => {
 		setOnline(false)
 		relay.machineLeft()
 		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: false, steer: true })
+	})
+
+	it("lets go of a machine that has been silent for too long, and takes it back when it dials", () => {
+		const { relay, page, said, dropped, pingedAt, setOnline } = setUp()
+		const owner = page(1, true)
+		let patch: unknown
+		relay.askPatch("s1", "a.txt", (answer) => {
+			patch = answer
+		})
+		pingedAt(1000)
+		relay.dropSilent(1000 + SILENT_AFTER)
+		assert.isUndefined(dropped())
+		relay.dropSilent(1001 + SILENT_AFTER)
+		assert.strictEqual(dropped(), "Nothing was heard from this machine")
+		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: false, steer: true })
+		// who asked it something is not left waiting
+		assert.deepStrictEqual(patch, { _tag: "Offline" })
+		setOnline(true)
+		relay.machineJoined()
+		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: true, steer: true })
+	})
+
+	it("never takes a connector from before pings for a silent one", () => {
+		const { relay, dropped } = setUp()
+		relay.dropSilent(Number.MAX_SAFE_INTEGER)
+		assert.isUndefined(dropped())
 	})
 
 	it("closes a view when its page leaves, and pokes the machine when asked", () => {
