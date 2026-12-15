@@ -1,9 +1,13 @@
 export const colorPickerLabels = {
 	"colorPicker.blue": "Blue",
+	"colorPicker.blueToYellow": "Blue to yellow",
+	"colorPicker.chroma": "Chroma",
 	"colorPicker.color": "Color",
 	"colorPicker.colorFormat": "Color format",
 	"colorPicker.documentColors": "Document colors",
+	"colorPicker.gamut": "Color range",
 	"colorPicker.green": "Green",
+	"colorPicker.greenToRed": "Green to red",
 	"colorPicker.hex": "Hex",
 	"colorPicker.hue": "Hue",
 	"colorPicker.lightness": "Lightness",
@@ -15,5 +19,6 @@ export const colorPickerLabels = {
 	"colorPicker.saturationAndBrightness": "Saturation and brightness",
 	"colorPicker.saturationPctBrightnessPct": "Saturation {pct}%, brightness {pct2}%",
 	"colorPicker.thisBrowserCanT": "This browser can't pick from the screen",
+	"colorPicker.thisScreenCanT": "This screen can't show P3. Colors past sRGB look duller here.",
 	"colorPicker.tokens": "Tokens",
 } as const

@@ -2,6 +2,7 @@ import { placeBetween } from "@kira/board/Body"
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
 import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
+import { parseColor } from "../ui/uicontext/components/canvas/CssColor.ts"
 import { arranged } from "./Stage.ts"
 import type { Layer, Where } from "./Stage.ts"
 
@@ -45,7 +46,9 @@ export const colorsIn = (layers: ReadonlyArray<Layer>): ReadonlyArray<string> =>
 		for (const [prop, value] of Object.entries(layer.styles)) {
 			if (
 				(prop === "color" || prop.endsWith("-color")) &&
-				/^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(value)
+				// written out, not a name such as `transparent`
+				/^#|\(/u.test(value) &&
+				parseColor(value) !== null
 			) {
 				const color = value.toLowerCase()
 				counts.set(color, (counts.get(color) ?? 0) + 1)
