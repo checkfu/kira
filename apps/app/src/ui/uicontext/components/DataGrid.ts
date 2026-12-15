@@ -3239,6 +3239,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					items: menuItems,
 					query: model.query,
 					autoHighlight: "always",
+					// the grid opens this menu from its own keys and clicks, never from a menu trigger, so
+					// the menu can't see how: opened as by keyboard, its first choice is highlighted and
+					// Enter, Enter picks it
+					openMethod: "keyboard",
 					side: "bottom",
 					align: "start",
 					sideOffset: 0,
