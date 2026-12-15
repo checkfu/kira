@@ -1303,7 +1303,7 @@ describe("running on Checkfu", () => {
 			"d1",
 		)
 		assert.deepStrictEqual(saved.problems, [
-			{ step: "x", why: "It runs a2, which has not been turned on yet." },
+			{ step: "x", why: "The automation it runs has not been turned on yet." },
 		])
 		assert.throws(
 			() => made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on"),

@@ -207,7 +207,7 @@ describe("an automation as Checkfu's workflow", () => {
 			none,
 		)
 		assert.deepStrictEqual(made, {
-			problems: [{ step: "s", why: "It runs a9, which has not been turned on yet." }],
+			problems: [{ step: "s", why: "The automation it runs has not been turned on yet." }],
 		})
 	})
 

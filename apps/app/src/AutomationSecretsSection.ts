@@ -21,6 +21,8 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // until then: this component keeps it in no state, and nothing of it is saved for Back or a reload.
 
 const styles = stylex.create({
+	// its words start under the section's own, its padding outside them
+	bare: { marginInlineStart: `calc(-1 * ${space.md})` },
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
 	form: { display: "flex", flexDirection: "column", gap: space.sm, maxInlineSize: "32rem" },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
@@ -297,7 +299,7 @@ export const AutomationSecretsSection = Html.component({
 							value(),
 						])
 					: h.div.children(
-							Button(h, { size: "sm", emphasis: "ghost" })
+							Button(h, { size: "sm", emphasis: "ghost", style: styles.bare })
 								.attrs({ disabled: busy ? "" : undefined })
 								.on("click", SecretsMessage.ClickedAdd())
 								.children("Add a secret"),

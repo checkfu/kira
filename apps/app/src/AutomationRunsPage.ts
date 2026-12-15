@@ -121,10 +121,16 @@ export const RunsMessage = UiSchema.TaggedEnum({
 })
 
 /** What each view of the list is called, and says with nothing in it. */
-const VIEWS: Readonly<Record<RunsView, { readonly title: string; readonly none: string }>> = {
+const VIEWS: Readonly<
+	Record<RunsView, { readonly title: string; readonly none: string; readonly hint?: string }>
+> = {
 	all: { title: "Runs", none: "No runs match" },
 	failed: { title: "Failed runs", none: "No run has failed" },
-	waiting: { title: "Runs waiting on you", none: "No run waits on you" },
+	waiting: {
+		title: "Runs waiting on you",
+		none: "No run waits on you",
+		hint: "A run that asks for your yes waits here until you answer it.",
+	},
 }
 
 /** The workspace's runs, going first, narrowed by what the address says. */
@@ -244,7 +250,11 @@ export const AutomationRunsPage = Html.component({
 						empty: failed
 							? { title: "Couldn't load the runs", hint: NOT_LOADED, art: "statuses" }
 							: narrowed
-								? { title: view.none, art: "statuses" }
+								? {
+										title: view.none,
+										...(view.hint !== undefined && { hint: view.hint }),
+										art: "statuses",
+									}
 								: {
 										title: "No runs yet",
 										hint: "A run starts when an automation's trigger comes: a schedule, a webhook, a queue, or Run now on its page.",
