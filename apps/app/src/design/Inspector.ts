@@ -50,7 +50,7 @@ import {
 	UNDERLINE,
 } from "./Owned.ts"
 import type { ShadowProp } from "./Shadow.ts"
-import { labelOf } from "./Layers.ts"
+import { isFillsLeast, labelOf } from "./Layers.ts"
 import type { Sizing } from "./Layers.ts"
 import { SizeField } from "./InspectorSizing.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
@@ -424,7 +424,9 @@ export const Inspector = <M, R>(
 	// muted; a number typed alone is taken in pixels, as it always was.
 	const limitsShown =
 		options.eachSide?.includes(LIMITS) === true ||
-		LIMIT_PROPS.some((prop) => shared(layer, [prop]) !== "")
+		LIMIT_PROPS.some(
+			(prop) => shared(layer, [prop]) !== "" && !(prop === "min-width" && isFillsLeast(layer)),
+		)
 	const tokened = tokening(h, {
 		layer: layer.id,
 		tokens: options.tokens,
