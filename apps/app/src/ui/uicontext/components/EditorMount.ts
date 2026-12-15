@@ -22,6 +22,7 @@ import {
 	deleteRange,
 	endingInWords,
 	ensureLine,
+	fenceLanguage,
 	fromHtml,
 	fromText,
 	hiddenBlocks,
@@ -31,6 +32,7 @@ import {
 	mediaSrc,
 	frameSrc,
 	indentBlocks,
+	indentCode,
 	insertImage,
 	insertEmbed,
 	fileEmbed,
@@ -58,6 +60,7 @@ import {
 	plainText,
 	offsetText,
 	ordered,
+	paragraph,
 	opensRule,
 	pressEnter,
 	Range,
@@ -793,6 +796,12 @@ interface Drop {
 	/** a drop on a block's left or right edge, which puts the blocks in a column beside it */
 	readonly beside?: { readonly target: string; readonly side: "left" | "right" }
 }
+
+/**
+ * The whole blocks copied last, and the text they were copied as: only text can be put on the
+ * clipboard from a key, and pasted back on this page it is the blocks again, with their colors.
+ */
+let copiedBlocks: { readonly text: string; readonly blocks: ReadonlyArray<Block> } | null = null
 
 const englishWords: EditorArgs["words"] = {
 	contents: "Table of contents",
@@ -1651,6 +1660,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let pressedCard = false
 	const redo: Array<Snapshot> = []
 	let lastKind = ""
+	/** the code block a typed fence has just opened, until its first Enter */
+	let fenced: string | null = null
 	let lastTime = 0
 	// whole blocks: the block the gutter is beside, the blocks chosen with Escape, and a drag
 	let hovered: string | null = null
@@ -3252,6 +3263,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					blockEdit !== null &&
 					opensRule(blockEdit.blocks, { anchor: blockEdit.caret, focus: blockEdit.caret })
 				lastKind = ruled ? "rule" : "shortcut"
+				fenced = data === "`" && blockEdit !== null ? blockEdit.caret.block : null
 				doc = ensureLine(shortcut.blocks)
 				draw()
 				write({ anchor: shortcut.caret, focus: shortcut.caret })
@@ -3782,6 +3794,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					lastKind = "shortcut"
 					return
 				}
+				// and the one after a fence's language says what the code is written in: "```js"
+				if (sel.focus.block === fenced) {
+					const opened = fenceLanguage(doc, sel, codeLanguages)
+					fenced = null
+					if (opened !== null) {
+						return apply(opened, "format")
+					}
+				}
 				return apply(pressEnter(doc, sel), "split")
 			case "insertLineBreak":
 				cancel()
@@ -3970,6 +3990,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		return true
 	}
 
+	/** Whether the blocks chosen are all there are to see: Mod+A twice. */
+	const takesAll = (chosen: ReadonlyArray<string>) =>
+		visibleBlocks().every((v) => chosen.includes(v.block.id))
+	/** The page with nothing on it but a line to write on. */
+	const emptied = (): Edit => {
+		const line = paragraph(newBlockId())
+		return { blocks: [line], caret: { block: line.id, offset: 0 } }
+	}
+
 	/** Keys while whole blocks are chosen. True when the key was handled. */
 	const blockKey = (event: KeyboardEvent, mod: boolean): boolean => {
 		const key = event.key
@@ -4058,7 +4087,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		if (mod && (key.toLowerCase() === "c" || key.toLowerCase() === "x")) {
 			const part = chosenBlocks(doc, chosen)
-			void navigator.clipboard?.writeText(toMarkdown(part)).catch(() => undefined)
+			copiedBlocks = { text: toMarkdown(part), blocks: part }
+			void navigator.clipboard?.writeText(copiedBlocks.text).catch(() => undefined)
 			if (key.toLowerCase() === "x") {
 				clearBlocks()
 				rearrange(deleteBlocks(doc, chosen), "cut")
@@ -4067,9 +4097,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		// a shortcut with any modifier (Meta+/ off a Mac, Ctrl+/ on one) isn't typing
 		if (key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-			// typing goes back to the text, at the end of the last chosen block
 			const last = chosen.at(-1)
 			clearBlocks()
+			if (takesAll(chosen)) {
+				// the whole page chosen (Mod+A twice): what is typed takes its place
+				record("typing")
+				const edit = emptied()
+				doc = edit.blocks
+				draw()
+				write({ anchor: edit.caret, focus: edit.caret })
+				emit()
+				return false
+			}
+			// else typing goes back to the text, at the end of the last chosen block
 			if (last !== undefined) {
 				caretAtEnd(last)
 			}
@@ -4563,8 +4603,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				return
 			}
 			const block = byId.get(sel.anchor.block)
-			if (block?.type === "code" && !event.shiftKey) {
-				return apply(insertText(doc, sel, "  "), "typing")
+			if (block?.type === "code" && sel.focus.block === block.id) {
+				if (!event.shiftKey && isCollapsed(sel)) {
+					return apply(insertText(doc, sel, "  "), "typing")
+				}
+				// lines of code chosen, or Shift+Tab: the lines move, and nothing chosen is typed over
+				record("indent")
+				const moved = indentCode(doc, block.id, sel, event.shiftKey ? -1 : 1)
+				doc = moved.blocks
+				draw()
+				write(moved.range)
+				emit()
+				follow()
+				return
 			}
 			record("indent")
 			doc = indentBlocks(doc, withChildren(doc, idsIn(doc, sel)), event.shiftKey ? -1 : 1)
@@ -4924,15 +4975,33 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 	})
 
+	const asCaret = (edit: Edit) => ({
+		blocks: edit.blocks,
+		sel: { anchor: edit.caret, focus: edit.caret },
+	})
 	on<ClipboardEvent>(root, "paste", (event) => {
 		const data = event.clipboardData
-		const sel = read()
-		if (data === null || sel === null) {
+		const placed = read()
+		// with whole blocks chosen, a paste takes the place of the whole page, or goes under the last of them
+		const last = blockSel.at(-1)
+		const into =
+			placed !== null
+				? { blocks: doc, sel: placed }
+				: last === undefined
+					? null
+					: asCaret(takesAll(blockSel) ? emptied() : lineAfter(doc, last))
+		if (data === null || into === null) {
 			return
 		}
 		event.preventDefault()
+		const sel = into.sel
 		// a picture (a screenshot, a copied image file) becomes an image block, and any other file a file's card
-		if (addFiles(Array.from(data.files), sel.focus.block)) {
+		if (
+			addFiles(
+				Array.from(data.files),
+				placed === null ? (last ?? sel.focus.block) : sel.focus.block,
+			)
+		) {
 			return
 		}
 		const block = byId.get(sel.anchor.block)
@@ -4948,6 +5017,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			} catch {
 				fragment = null
 			}
+		} else if (copiedBlocks?.text === text.replaceAll("\r\n", "\n")) {
+			fragment = copiedBlocks.blocks
 		}
 		const html = data.getData("text/html")
 		if (fragment === null && html !== "") {
@@ -4982,7 +5053,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			]
 			fragment = [{ ...only, content: around.filter((part) => part.text !== "") }]
 		}
-		apply(replaceRange(doc, sel, fragment), "paste")
+		clearBlocks()
+		apply(replaceRange(into.blocks, sel, fragment), "paste")
 		if (args.linkChoices !== true || selection === null) {
 			return
 		}
