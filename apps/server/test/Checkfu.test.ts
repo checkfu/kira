@@ -1353,10 +1353,9 @@ describe("a host that does not answer", () => {
 				)
 				const kind = yield* checkfu.message("sesn_1", "Word ".repeat(8000))
 				const modes = eventsOf(bodies.at(-1) ?? "").events.map((each) => each.while_running ?? null)
-				assert.deepStrictEqual(
-					[kind, modes],
-					knows ? ["asked", ["steer", "steer", "steer"]] : ["without", [null, null, null]],
-				)
+				assert.strictEqual(kind, knows ? "asked" : "without")
+				const mode = knows ? "steer" : null
+				assert.deepStrictEqual(modes, [mode, mode, mode])
 			}
 		}),
 	)

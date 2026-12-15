@@ -27,7 +27,7 @@ describe("the colours of a field's choices", () => {
 		},
 	]) {
 		it(says, () => {
-			assert.deepStrictEqual(choiceColors(choices), colors)
+			assert.deepStrictEqual<ReadonlyArray<string>>(choiceColors(choices), colors)
 		})
 	}
 
