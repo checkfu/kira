@@ -9,7 +9,14 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
 import { CantAsk, CheckfuError } from "../src/Checkfu.ts"
-import { attemptOf, BRIEF_END, briefOf, startFailureOf, startRun } from "../src/CodeRuns.ts"
+import {
+	attemptOf,
+	BRIEF_END,
+	briefOf,
+	PLAN_FIRST_BRIEF,
+	startFailureOf,
+	startRun,
+} from "../src/CodeRuns.ts"
 
 const ADA = "ada@example.com"
 const ada = person(ADA, 1)
@@ -114,6 +121,53 @@ describe("starting a run", () => {
 					_tag: "Working",
 					run: "cf_1",
 				})
+			}),
+	)
+
+	// CODE-24: a session started to plan first is started so every time (a start that did not take,
+	// tried again, too) until its person approves the plan
+	it.effect(
+		"starts with the reading tools alone, and told to plan, on every start until approved",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", ada)
+				const starts: Array<{ readonly plan?: boolean; readonly text: string }> = []
+				const host = (fails: boolean) => ({
+					models: () => Effect.succeed(["first"]),
+					environments: () => Effect.succeed([]),
+					vaults: () => Effect.succeed([]),
+					end: () => Effect.void,
+					start: (options: { readonly plan?: boolean; readonly text: string }) => {
+						starts.push({ plan: options.plan, text: options.text })
+						return fails
+							? Effect.fail(new CheckfuError({ status: 500, message: "down" }))
+							: Effect.succeed("cf_1")
+					},
+				})
+				const made = board.code.host(
+					{ id: "s1", title: "Go", prompt: "Fix the form", planFirst: true },
+					ada,
+					"k1",
+				)
+				yield* startRun(board, host(true), made, ada)
+				// a restart after it did not start: still planning, so the reading tools alone again
+				yield* startRun(board, host(false), board.code.retry("s1", ada, "r1"), ada)
+				assert.deepStrictEqual(
+					starts.map((each) => each.plan),
+					[true, true],
+				)
+				for (const each of starts) {
+					assert.isTrue(each.text.startsWith(PLAN_FIRST_BRIEF))
+					assert.isTrue(each.text.endsWith("Fix the form"))
+				}
+				assert.isTrue(board.code.get("s1")?.planning)
+				// once approved, a session started again has its agent's own tools and no plan-first words
+				board.code.planApproved("s1", 20)
+				starts.length = 0
+				const again = board.code.host({ id: "s2", title: "Go", prompt: "Next" }, ada, "k2")
+				yield* startRun(board, host(false), again, ada)
+				assert.deepStrictEqual(starts, [{ plan: undefined, text: "Next" }])
 			}),
 	)
 

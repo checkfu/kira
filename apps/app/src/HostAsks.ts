@@ -1,11 +1,17 @@
 import * as stylex from "@stylexjs/stylex"
-import { ASK_TOOL, HANDOFF_TOOL, questionOf } from "@kira/board/CodeFeed"
+import {
+	ASK_TOOL,
+	HANDOFF_TOOL,
+	PROPOSE_PLAN_TOOL,
+	proposedPlanOf,
+	questionOf,
+} from "@kira/board/CodeFeed"
 import type { QuestionAsked } from "@kira/board/CodeFeed"
 import { Effect, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { AnswerCodeAsk, AnswerCodeQuestion, CodeAsks } from "./CodeRun.ts"
+import { AnswerCodeAsk, AnswerCodePlan, AnswerCodeQuestion, CodeAsks } from "./CodeRun.ts"
 import type { CodeAsk } from "./CodeRun.ts"
 import { nameOf, People } from "./Kira.ts"
 import { peopleOf } from "./kira/Selectors.ts"
@@ -129,6 +135,8 @@ const HostAsksMessage = UiSchema.TaggedEnum({
 	Said: { ask: Schema.String, text: Schema.String },
 	/** the answer to the agent's question is sent */
 	Submitted: { ask: Schema.String },
+	/** the plan its agent proposed is approved, approved with the changes typed, or turned down */
+	Decided: { ask: Schema.String, decision: Schema.Literals(["approve", "changes", "reject"]) },
 	/** Escape: the question is folded away, to be opened again */
 	Folded: { ask: Schema.String, folded: Schema.Boolean },
 	Typed: { ask: Schema.String, why: Schema.String },
@@ -195,6 +203,36 @@ export const HostAsks = Html.component({
 						? [...$.model.folded.filter((each) => each !== ask), ask]
 						: $.model.folded.filter((each) => each !== ask),
 				}),
+			Decided: ({ ask, decision }) => {
+				const note = ($.model.said[ask] ?? "").trim()
+				// changes are said; one decision is sent once, and nothing while one is on its way
+				if ($.model.outcome?._tag === "Pending" || (decision === "changes" && note === "")) {
+					return $.model
+				}
+				return $.evolve({ outcome: pending(ask) })
+					.emit(HostAsksEvents.Answering())
+					.run(
+						AnswerCodePlan.make({
+							id: $.props.session,
+							ask,
+							decision,
+							note: note === "" ? null : note,
+						}).pipe(
+							Command.match({
+								onSuccess: () =>
+									HostAsksMessage.Answered({
+										ask,
+										failed: false,
+										text:
+											decision === "reject"
+												? "Turned down: the agent was told."
+												: "Approved: it goes on.",
+									}),
+								onFailure: (why) => HostAsksMessage.Answered({ ask, failed: true, text: why }),
+							}),
+						),
+					)
+			},
 			Submitted: ({ ask }) => {
 				const answer = answerOf($.model.chosen[ask] ?? [], $.model.said[ask] ?? "")
 				// one answer is sent once: nothing while it is on its way
@@ -349,6 +387,49 @@ export const HostAsks = Html.component({
 						: h.p.attrs(sx(styles.late)).children(`Only ${person} can answer: it's their session`),
 				)
 		}
+		/**
+		 * The plan its agent proposed, in its words: Approve, Approve with changes (the words typed),
+		 * or Not this (the words typed, if any, say why). Only the session's owner decides.
+		 */
+		const planCard = (ask: CodeAsk, plan: string) => {
+			const sending = model.outcome?._tag === "Pending" && model.outcome.request === ask.id
+			const note = (model.said[ask.id] ?? "").trim()
+			return h.div
+				.key(`ask:${ask.id}`)
+				.attrs({ role: "group", "aria-label": `A plan from ${named}`, ...sx(styles.ask) })
+				.children(
+					h.p.attrs(sx(styles.askedBy)).children(`${agent} proposes this plan and waits:`),
+					h.blockquote.attrs(sx(styles.quote)).children(plan),
+					read.answerable
+						? [
+								Input(h, { size: "sm" })
+									.attrs({
+										type: "text",
+										"aria-label": `Changes to the plan, or why not, told to ${named}`,
+										placeholder: "Changes to make (for Approve with changes), or why not",
+										maxlength: "2000",
+										autocomplete: "off",
+									})
+									.value(model.said[ask.id] ?? "")
+									.on("input", ({ value }) => HostAsksMessage.Said({ ask: ask.id, text: value })),
+								h.div.attrs(sx(styles.answerRow)).children(
+									Button(h, { size: "sm", tone: "accent" })
+										.disabled(sending)
+										.on("click", HostAsksMessage.Decided({ ask: ask.id, decision: "approve" }))
+										.children("Approve"),
+									Button(h, { size: "sm", emphasis: "outline" })
+										.disabled(sending || note === "")
+										.on("click", HostAsksMessage.Decided({ ask: ask.id, decision: "changes" }))
+										.children("Approve with changes"),
+									Button(h, { size: "sm", emphasis: "outline" })
+										.disabled(sending)
+										.on("click", HostAsksMessage.Decided({ ask: ask.id, decision: "reject" }))
+										.children("Not this"),
+								),
+							]
+						: h.p.attrs(sx(styles.late)).children(`Only ${person} can decide: it's their session`),
+				)
+		}
 		return h.section
 			.attrs({
 				"aria-label": read.answerable
@@ -359,6 +440,10 @@ export const HostAsks = Html.component({
 			.children(
 				late !== null && h.p.attrs({ role: "status", ...sx(styles.late) }).children(late),
 				...asks.map((ask) => {
+					const proposed = ask.tool === PROPOSE_PLAN_TOOL ? proposedPlanOf(ask.input) : undefined
+					if (proposed !== undefined) {
+						return planCard(ask, proposed)
+					}
 					const question = ask.tool === ASK_TOOL ? questionOf(ask.input) : undefined
 					if (question !== undefined) {
 						return questionCard(ask, question)

@@ -251,6 +251,10 @@ export const StartAfter = Schema.Struct({
 })
 export type StartAfter = typeof StartAfter.Type
 
+/** The switch that has the agent plan first, as the start field offers it. */
+export const PLAN_LABEL =
+	"Plan first: it proposes a plan and waits for a yes before changing anything"
+
 /** The choice, as the start field offers it. */
 export const ASKS_LABEL = "Ask before it runs commands or changes files"
 
@@ -301,6 +305,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedAgent: { harness: Schema.String, model: Schema.String },
 	PickedMachine: { machine: Schema.String },
 	ToggledAsks: { asks: Schema.Boolean },
+	/** the Plan first switch: this session reads and proposes a plan before it changes anything */
+	ToggledPlan: { plan: Schema.Boolean },
 	ReadAsks: { choice: AsksChoice },
 	Sent: { text: Schema.String, request: Schema.String, files: Schema.Array(Schema.String) },
 	/** the files picked in the composer, by its ids for them, and what they are */
@@ -398,6 +404,8 @@ export const StartSession = Html.component({
 		model: Schema.NullOr(Schema.String),
 		/** whether a session on the host stops to ask before commands and file changes */
 		asks: AsksChoice,
+		/** whether this session plans first: asked for each time, never kept */
+		plan: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		outcome: Schema.NullOr(Outcome),
 		/** what is in the box: written after Send, it goes with the page to the new session */
 		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
@@ -424,6 +432,7 @@ export const StartSession = Html.component({
 			// one that carries a session on starts on that session's model
 			model: $.props.after?.model ?? null,
 			asks: { _tag: "NeverChosen" as const },
+			plan: false,
 			outcome: null,
 			typed: "",
 			held: [],
@@ -443,6 +452,8 @@ export const StartSession = Html.component({
 					askedIn: $.props.from?.id ?? null,
 					issue: issue?.id ?? null,
 					...(asksOf($.model.asks) ? { asks: "commands_and_files" as const } : {}),
+					// a session that carries another on goes on from where it was: no plan to ask for first
+					...($.model.plan && after === null ? { planFirst: true } : {}),
 				})
 			}
 			return StartSessionMessage.match(message, {
@@ -463,6 +474,7 @@ export const StartSession = Html.component({
 						KeepAsks.make({ on: asks }).pipe(Command.asNoop),
 					),
 				ReadAsks: ({ choice }) => $.evolve({ asks: choice }),
+				ToggledPlan: ({ plan }) => $.evolve({ plan }),
 				Sent: ({ text, request, files }) => {
 					const models = modelsOf($.queries.models)
 					const issue = $.props.issue ?? null
@@ -742,6 +754,16 @@ export const StartSession = Html.component({
 							checked: asksOf(model.asks),
 							label: ASKS_LABEL,
 							onToggle: (asks) => StartSessionMessage.ToggledAsks({ asks }),
+						}),
+					// a session that reads and proposes a plan first, and changes nothing until it is approved
+					onHost &&
+						after === null &&
+						Switch(h, {
+							key: "plan",
+							size: "sm",
+							checked: model.plan,
+							label: PLAN_LABEL,
+							onToggle: (plan) => StartSessionMessage.ToggledPlan({ plan }),
 						}),
 					// said before the first word is typed: a session is the team's to read
 					h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(

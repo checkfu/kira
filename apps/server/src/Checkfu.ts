@@ -11,6 +11,7 @@ import {
 	ASK_TOOL,
 	PLAN_TOOL,
 	planOf,
+	PROPOSE_PLAN_TOOL,
 	planProgress,
 } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
@@ -697,6 +698,39 @@ const codeTools = [
 	askTool,
 ]
 /**
+ * The agent's plan, for a session started to plan first: it waits on its person's yes before it changes
+ * anything, and the answer is the call's result.
+ */
+const proposePlanTool = {
+	type: "custom",
+	name: PROPOSE_PLAN_TOOL,
+	description:
+		"Propose the plan for this work and wait: your person approves it, approves it with changes, or turns it down. You can only read and search until they approve; do not try to change anything. Write the plan in markdown, as the steps you mean to take and why.",
+	input_schema: {
+		type: "object",
+		properties: { plan: { type: "string", description: "The plan, in markdown" } },
+		required: ["plan"],
+	},
+} as const
+/**
+ * What a session started to plan first may use, whatever its agent has: the four tools that read
+ * the workspace (read, ls, find, grep) and nothing else of the host's own, so no shell, no writing
+ * and no pushing (a shell can do all three), and the tools Kira's own agent tools are (plan, ask,
+ * propose a plan). Every other of the host's tools is off by default here, including any a later
+ * host adds. It replaces the agent's whole list for the session, and is given back by `restoreTools`
+ * once the plan is approved.
+ */
+export const readOnlyTools = [
+	{
+		type: "agent_toolset",
+		default_config: { enabled: false },
+		configs: (["read", "ls", "find", "grep"] as const).map((name) => ({ name, enabled: true })),
+	},
+	planTool,
+	askTool,
+	proposePlanTool,
+] as const
+/**
  * A coding session's agent that stops to ask its person before each command it runs and each
  * file it writes, edits, copies or deletes. Reading and searching go on without asking.
  */
@@ -1322,6 +1356,8 @@ export const makeCheckfu = (
 			readonly asks?: CodeAsks | undefined
 			/** Files already on the host, each placed in the session's uploads at its path. */
 			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }> | undefined
+			/** Plan first: it starts with the reading tools alone (`readOnlyTools`). */
+			readonly plan?: boolean | undefined
 		}) =>
 			Effect.gen(function* () {
 				const agent = yield* agentFor(options.model, options.asks)
@@ -1336,7 +1372,14 @@ export const makeCheckfu = (
 					HttpClientRequest.post("/v1/sessions").pipe(
 						HttpClientRequest.setHeader("idempotency-key", options.attempt),
 						HttpClientRequest.bodyJsonUnsafe({
-							agent: { type: "agent", id: agent, overrides: { model: options.model } },
+							agent: {
+								type: "agent",
+								id: agent,
+								overrides: {
+									model: options.model,
+									...(options.plan === true ? { tools: readOnlyTools } : {}),
+								},
+							},
 							environment_id,
 							title: options.title,
 							metadata: { kira_session: options.kiraId },
@@ -1582,7 +1625,9 @@ export const makeCheckfu = (
 						// a custom tool of Kira's own that is not a question (the plan) is answered at once, not asked
 						return call === undefined ||
 							answered.has(id) ||
-							(call.type === "agent.custom_tool_use" && call.name !== ASK_TOOL)
+							(call.type === "agent.custom_tool_use" &&
+								call.name !== ASK_TOOL &&
+								call.name !== PROPOSE_PLAN_TOOL)
 							? []
 							: [
 									{
@@ -2414,6 +2459,27 @@ export const makeCheckfu = (
 					],
 					`kira-ask-${ask}`,
 				),
+			/**
+			 * Gives a session its agent's own tools again, in place of the reading tools alone it was
+			 * started with (null reverts the session's list). The host takes it only between turns:
+			 * a session resting on a held call is idle, and a running one answers 409.
+			 */
+			restoreTools: (session: string) =>
+				send(
+					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({ tools: null }),
+					),
+				).pipe(Effect.asVoid),
+			/**
+			 * Sets the reading tools alone again (`readOnlyTools`): a plan turned down after the session
+			 * was given its tools back, as an approval whose answer did not go leaves it.
+			 */
+			limitTools: (session: string) =>
+				send(
+					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({ tools: readOnlyTools }),
+					),
+				).pipe(Effect.asVoid),
 			/** An answer to the agent's question: the call's result, the words its person gave. */
 			answerQuestion: (session: string, ask: string, text: string) =>
 				post(

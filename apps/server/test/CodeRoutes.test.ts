@@ -58,16 +58,28 @@ interface CodeHost {
 	fails: boolean
 }
 
-const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => Stream.empty) => {
+const setUp = (
+	follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => Stream.empty,
+	planFirst = false,
+) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person("ada@example.com", 1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
 	board.code.host(
-		{ id: SESSION, title: "Go", prompt: "Build it", project: null, model: "m" },
+		{
+			id: SESSION,
+			title: "Go",
+			prompt: "Build it",
+			project: null,
+			model: "m",
+			...(planFirst ? { planFirst: true } : {}),
+		},
 		person(ADA, 2),
 		"k1",
 	)
+	/** whether the host takes the tools it is given back, as a test sets it */
+	const tools = { takes: true }
 	const sent: Array<string> = []
 	/** the pictures each message took to the host, in the order sent */
 	const pictured: Array<ReadonlyArray<Picture>> = []
@@ -208,6 +220,14 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 							hostAsked.push(`search ${query} ${path} ${limit}`)
 							return hostSearch
 						}),
+			limitTools: (run) =>
+				tools.takes
+					? Effect.sync(() => void sent.push(`${run}: tools limited`))
+					: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
+			restoreTools: (run) =>
+				tools.takes
+					? Effect.sync(() => void sent.push(`${run}: tools back`))
+					: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
 			answerQuestion: (run, ask, text) =>
 				Effect.sync(() => {
 					sent.push(`${run}: answer ${ask} (${text})`)
@@ -304,6 +324,7 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 		board,
 		host,
 		sent,
+		tools,
 		messageFails,
 		pictured,
 		modes,
@@ -786,6 +807,148 @@ describe("Code's routes", () => {
 			assert.notInclude(sent.join("|"), "Skipped")
 		}),
 	)
+
+	// CODE-24: planning ends only when its person approves, and the tools go back before the answer
+	describe("a session started to plan first", () => {
+		const plan = {
+			id: "sevt_p",
+			tool: "propose_plan",
+			input: JSON.stringify({ plan: "1. Read the form\n2. Fix it" }),
+		}
+		const planning = (take = true) => {
+			const made = setUp(() => Stream.empty, true)
+			made.board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			made.board.code.stood(SESSION, "waiting", 4)
+			made.waiting.push(plan)
+			made.tools.takes = take
+			return made
+		}
+		const path = `/api/code/sessions/${SESSION}/asks/sevt_p`
+
+		it.effect(
+			"approves: it is given its tools back first, then planning ends, then the call is answered",
+			() =>
+				Effect.gen(function* () {
+					const { board, sent, ask } = planning()
+					assert.isTrue(board.code.get(SESSION)?.planning)
+					assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
+					assert.deepStrictEqual(sent, [
+						"cf_1: tools back",
+						"cf_1: answer sevt_p (Approved. Go ahead: you may change files and run commands now.)",
+					])
+					assert.isFalse(board.code.get(SESSION)?.planning)
+				}),
+		)
+
+		it.effect("approves with changes only with the changes said, and tells the agent them", () =>
+			Effect.gen(function* () {
+				const { board, sent, ask } = planning()
+				assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "changes", note: " " }), 400)
+				assert.deepStrictEqual(sent, [])
+				assert.isTrue(board.code.get(SESSION)?.planning)
+				assert.strictEqual(
+					yield* ask(ADA, "POST", path, { decision: "changes", note: "Skip the tests" }),
+					204,
+				)
+				assert.strictEqual(sent[0], "cf_1: tools back")
+				assert.include(sent[1] ?? "", "Approved with these changes: Skip the tests.")
+				assert.isFalse(board.code.get(SESSION)?.planning)
+			}),
+		)
+
+		it.effect("turns it down: the agent is told, and it stays read-only and planning", () =>
+			Effect.gen(function* () {
+				const { board, sent, ask } = planning()
+				assert.strictEqual(
+					yield* ask(ADA, "POST", path, { decision: "reject", note: "Too big" }),
+					204,
+				)
+				// the reading tools are set again first, whatever it was left with, then the agent is told
+				assert.strictEqual(sent.length, 2)
+				assert.strictEqual(sent[0], "cf_1: tools limited")
+				assert.include(sent[1] ?? "", "Not this: Too big.")
+				assert.notInclude(sent.join("|"), "tools back")
+				assert.isTrue(board.code.get(SESSION)?.planning)
+			}),
+		)
+
+		it.effect(
+			"is turned down after an approval whose answer did not go: the reading tools again, then the no",
+			() =>
+				Effect.gen(function* () {
+					const { board, sent, tools, ask, waiting } = planning()
+					// the tools went back and planning ended, but the answer failed on the host
+					board.code.planApproved(SESSION, 10)
+					assert.isFalse(board.code.get(SESSION)?.planning)
+					assert.strictEqual(
+						yield* ask(ADA, "POST", path, { decision: "reject", note: "Wait" }),
+						204,
+					)
+					assert.strictEqual(sent[0], "cf_1: tools limited")
+					assert.include(sent[1] ?? "", "Not this: Wait.")
+					assert.isTrue(board.code.get(SESSION)?.planning)
+					// and one the host would not limit is not told anything
+					tools.takes = false
+					board.code.planApproved(SESSION, 11)
+					waiting.push(plan)
+					sent.length = 0
+					assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "reject" }), 502)
+					assert.deepStrictEqual(sent, [])
+				}),
+		)
+
+		it.effect("is approved again after such a failure, the tools not given twice", () =>
+			Effect.gen(function* () {
+				const { board, sent, ask } = planning()
+				board.code.planApproved(SESSION, 10)
+				assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
+				assert.deepStrictEqual(sent, [
+					"cf_1: answer sevt_p (Approved. Go ahead: you may change files and run commands now.)",
+				])
+			}),
+		)
+
+		it.effect(
+			"is left planning, the plan still waiting, when the host would not give the tools back",
+			() =>
+				Effect.gen(function* () {
+					const { board, sent, ask, waiting } = planning(false)
+					assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 502)
+					assert.deepStrictEqual(sent, [])
+					assert.isTrue(board.code.get(SESSION)?.planning)
+					assert.strictEqual(waiting.length, 1)
+				}),
+		)
+
+		it.effect("is the owner's alone to approve, and says what to do when nothing is said", () =>
+			Effect.gen(function* () {
+				const { board, sent, ask } = planning()
+				assert.strictEqual(yield* ask(BEN, "POST", path, { decision: "approve" }), 404)
+				assert.strictEqual(yield* ask(ADA, "POST", path, { allow: true }), 400)
+				assert.deepStrictEqual(sent, [])
+				assert.isTrue(board.code.get(SESSION)?.planning)
+			}),
+		)
+
+		it.effect(
+			"is not approved by a message from its owner, by waking it, or by asking again: the tools stay with the host",
+			() =>
+				Effect.gen(function* () {
+					const { board, sent, ask } = planning()
+					const messages = `/api/code/sessions/${SESSION}/messages`
+					// a message from its owner skips the proposal and goes through; it is no approval
+					assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "looks good" }), 204)
+					assert.notInclude(sent.join("|"), "tools back")
+					assert.include(sent.join("|"), "Skipped: see the next message")
+					assert.isTrue(board.code.get(SESSION)?.planning)
+					// a wake after it rested: the same route, the same answer
+					board.code.stood(SESSION, "idle", 9)
+					assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "are you there" }), 204)
+					assert.notInclude(sent.join("|"), "tools back")
+					assert.isTrue(board.code.get(SESSION)?.planning)
+				}),
+		)
+	})
 
 	it.effect("send to a run only once it has started", () =>
 		Effect.gen(function* () {

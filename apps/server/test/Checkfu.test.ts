@@ -89,6 +89,7 @@ const start = (
 		readonly vaults?: ReadonlyArray<string>
 		readonly asks?: "never" | "commands_and_files"
 		readonly project?: string
+		readonly plan?: boolean
 	} = {},
 ) =>
 	Effect.flatMap(
@@ -230,6 +231,93 @@ describe("a repository's access a project's form made", () => {
 				yield* start(REPO, both.layer, { project: "pb" })
 				assert.include(asked(both.made), '"credential_id":"cred_pb"')
 			}),
+	)
+})
+
+describe("a coding session started to plan first", () => {
+	// CODE-24: only the four tools that read; every other of the host's tools is off, and the tools come back by Approve
+	const DANGEROUS = [
+		"bash",
+		"write",
+		"edit",
+		"delete",
+		"copy_file",
+		"save_artifact",
+		"workspace_restore",
+		"send_channel_message",
+		"codemode",
+		"web_fetch",
+		"web_search",
+	]
+
+	it.effect(
+		"runs with the tools that read the workspace and nothing else of the host's: no shell, no writing",
+		() =>
+			Effect.gen(function* () {
+				const { made, layer } = host([])
+				yield* start(undefined, layer, { plan: true })
+				const body = JSON.parse(asked(made)) as {
+					agent: { overrides: { model: string; tools: Array<Record<string, unknown>> } }
+				}
+				const [toolset, ...kiras] = body.agent.overrides.tools
+				// the host's own tools: off unless named, and only the four that read are named
+				assert.deepStrictEqual(toolset, {
+					type: "agent_toolset",
+					default_config: { enabled: false },
+					configs: [
+						{ name: "read", enabled: true },
+						{ name: "ls", enabled: true },
+						{ name: "find", enabled: true },
+						{ name: "grep", enabled: true },
+					],
+				})
+				// and Kira's three, whose calls only wait on its person
+				assert.deepStrictEqual(
+					kiras.map((tool) => [tool["type"], tool["name"]]),
+					[
+						["custom", "set_plan"],
+						["custom", "ask"],
+						["custom", "propose_plan"],
+					],
+				)
+				const text = JSON.stringify(body.agent.overrides.tools)
+				for (const name of DANGEROUS) {
+					assert.notInclude(text, `"name":"${name}"`)
+				}
+			}),
+	)
+
+	it.effect(
+		"is given the agent's own tools, as the session's list reverted, once it is approved",
+		() =>
+			Effect.gen(function* () {
+				const sent: Array<{ readonly path: string; readonly body: string }> = []
+				const checkfu = yield* client(
+					slow((path, request) =>
+						Effect.sync(() => {
+							sent.push({
+								path,
+								body:
+									request.body._tag === "Uint8Array"
+										? new TextDecoder().decode(request.body.body)
+										: "",
+							})
+							return Response.json({})
+						}),
+					),
+				)
+				yield* checkfu.restoreTools("sesn_1")
+				assert.deepStrictEqual(sent, [{ path: "/v1/sessions/sesn_1", body: '{"tools":null}' }])
+			}),
+	)
+
+	it.effect("is started with the agent's own tools when it is not asked to plan first", () =>
+		Effect.gen(function* () {
+			const { made, layer } = host([])
+			yield* start(undefined, layer)
+			assert.notInclude(asked(made), '"tools"')
+			assert.include(asked(made), '"overrides":{"model":')
+		}),
 	)
 })
 

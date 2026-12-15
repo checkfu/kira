@@ -212,6 +212,10 @@ const START_TIMEOUT = "45 seconds"
 /** The project's first issues the agent is told about. */
 const BRIEF_ISSUES = 200
 
+/** What a session started to plan first is told before anything else. */
+export const PLAN_FIRST_BRIEF =
+	"You were started to plan first. You can only read and search the workspace until your person approves your plan: you have no shell and cannot write or change anything. Explore what you need, then call propose_plan with your plan in markdown (the steps you mean to take and why) and wait for the answer. If they ask for another plan, propose it the same way.\n\n"
+
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
 	"start" | "end" | "models" | "environments" | "vaults"
@@ -382,7 +386,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(session.asks === "never" ? {} : { asks: session.asks }),
 				// what its person gave it before it began, theirs alone, placed in its uploads
 				...(held.length === 0 ? {} : { files: held }),
-				text: brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`,
+				// plan first, on every start of it (a retry too) until its person approves the plan
+				...(session.planning ? { plan: true } : {}),
+				text: `${session.planning ? PLAN_FIRST_BRIEF : ""}${brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`}`,
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
 		if (started._tag === "Success") {

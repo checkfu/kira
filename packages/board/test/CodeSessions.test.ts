@@ -232,6 +232,7 @@ describe("code sessions", () => {
 					reviewed: 0,
 					pinned: 0,
 					base: null,
+					planning: 0,
 					named_at: null,
 					place: null,
 					work: null,
