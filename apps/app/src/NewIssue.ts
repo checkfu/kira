@@ -374,6 +374,8 @@ const styles = stylex.create({
 	},
 	// its words stay on one line beside however many pills
 	create: { marginInlineStart: "auto", flexShrink: 0, whiteSpace: "nowrap" },
+	// Discard with nothing to let go: its place is kept, unseen, so the row never moves
+	held: { visibility: "hidden" },
 	title: {
 		borderWidth: 0,
 		borderStyle: "none",
@@ -494,12 +496,18 @@ export const NewIssueDialog = <M>(
 						onToggle: messages.toggledMore,
 					}),
 				),
-				// what was written is kept when the dialog closes: Discard lets it go
-				form._tag === "Writing" &&
-					written(form) &&
-					Button(h, { emphasis: "ghost", type: "button" })
-						.on("click", messages.discarded)
-						.children("Discard"),
+				// what was written is kept when the dialog closes: Discard lets it go. With nothing
+				// to let go it keeps its place, unseen and out of reach, so the chips and Create never
+				// move under the pointer as the first letter is typed
+				form._tag === "Writing" && written(form)
+					? Button(h, { emphasis: "ghost", type: "button" })
+							.key("discard")
+							.on("click", messages.discarded)
+							.children("Discard")
+					: Button(h, { emphasis: "ghost", type: "button", style: styles.held })
+							.key("discard")
+							.attrs({ "aria-hidden": "true", inert: "", tabindex: "-1" })
+							.children("Discard"),
 				Button(h, { tone: "primary", type: "submit" })
 					.attrs({ "aria-keyshortcuts": FILE_KEYS() })
 					// a label on its way is waited for: the issue is filed with it
