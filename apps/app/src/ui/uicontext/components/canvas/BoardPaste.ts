@@ -37,8 +37,13 @@ const color = (v: unknown): string | null => {
 	if (/^#[\da-f]{3}$/iu.test(c)) return `#${c.slice(1).replace(/./gu, "$&$&")}`.toUpperCase()
 	return /^#[\da-f]{6}(?:[\da-f]{2})?$/iu.test(c) ? c.toUpperCase() : null
 }
-const heads: Readonly<Record<string, ArrowHead>> = { arrow: "arrow", triangle: "triangle", triangle_outline: "triangle", dot: "dot", circle: "dot", circle_outline: "dot", bar: "bar" }
-const head = (v: unknown): ArrowHead => heads[str(v)] ?? "none"
+const heads: Readonly<Record<string, ArrowHead>> = {
+	arrow: "arrow", triangle: "triangle", triangle_outline: "triangle-outline", dot: "dot", circle: "dot", circle_outline: "circle-outline",
+	diamond: "diamond", diamond_outline: "diamond-outline", bar: "bar",
+	one: "one", many: "many", one_or_many: "one-or-many", exactly_one: "exactly-one", zero_or_one: "zero-or-one", zero_or_many: "zero-or-many",
+}
+// the heads that say how many go by two names, one of them older
+const head = (v: unknown): ArrowHead => heads[str(v).replace(/^(?:crowfoot|cardinality)_/u, "")] ?? "none"
 const dashes: Readonly<Record<string, Dash>> = { dashed: "dashed", dotted: "dotted" }
 const fills: Readonly<Record<string, FillStyle>> = { hachure: "hachure", "cross-hatch": "cross-hatch", zigzag: "hachure" }
 

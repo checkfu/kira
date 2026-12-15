@@ -1,12 +1,12 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import type { ArrowHead } from "../canvas/Scene.ts"
 import type { DrawStyle } from "../canvas/Viewport.ts"
 import { Slider } from "../Slider.ts"
 import { type Style, sx } from "../Sx.ts"
 import { color, corner, density, font, motion, space, stroke } from "../tokens.stylex.ts"
 import { chrome } from "./chrome.ts"
+import { HeadPicker } from "./HeadPicker.ts"
 import { Icon, type IconName } from "./icons.ts"
 import { PALETTE_KEYS, QUICK_PICKS, sameColor, type PaletteSlot } from "./palette.ts"
 import { PalettePicker } from "./PalettePicker.ts"
@@ -136,13 +136,6 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 		}).on("click", options.onChange(pick)).children(typeof content === "string" ? Icon(h, content) : content.text)
 	const action = (key: ArrangeAction, label: string, icon: IconName, on = false) =>
 		h.button.key(key).attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.option, on && styles.optionOn) }).on("click", options.onArrange(key)).children(Icon(h, icon))
-	const heads: ReadonlyArray<{ readonly head: ArrowHead; readonly label: string; readonly icon: IconName }> = [
-		{ head: "none", label: "None", icon: "none" },
-		{ head: "arrow", label: "Arrow", icon: "headArrow" },
-		{ head: "triangle", label: "Triangle", icon: "headTriangle" },
-		{ head: "dot", label: "Dot", icon: "headDot" },
-		{ head: "bar", label: "Bar", icon: "headBar" },
-	]
 	const n = options.selected
 	return h.div.attrs({ role: "group", "aria-label": "Style", "data-style-panel": "", ...sx(chrome.panel, styles.panel, options.style) }).children(
 		r.stroke && colors("stroke", "Stroke", v.stroke, (color) => (color === null ? null : { _tag: "stroke", color })),
@@ -186,8 +179,13 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("middle", "Middle", (v.valign ?? "middle") === "middle", { _tag: "valign", valign: "middle" }, "alignCenterV"),
 			option("bottom", "Bottom", v.valign === "bottom", { _tag: "valign", valign: "bottom" }, "alignBottom"),
 		]),
-		r.heads && row("start", "Start", heads.map((x) => option(x.head, `Start: ${x.label}`, (v.startHead ?? "none") === x.head, { _tag: "startHead", head: x.head }, x.icon))),
-		r.heads && row("end", "End", heads.map((x) => option(x.head, `End: ${x.label}`, (v.endHead ?? "arrow") === x.head, { _tag: "endHead", head: x.head }, x.icon))),
+		r.heads && h.div.key("heads").attrs(sx(styles.row)).children(
+			h.p.attrs({ id: "wb-style-heads", ...sx(chrome.heading) }).children("Arrowheads"),
+			h.div.attrs({ role: "group", "aria-labelledby": "wb-style-heads", ...sx(styles.choices) }).children(
+				HeadPicker(h, { key: "start", props: { end: "start", value: v.startHead ?? "none" }, onEmit: ({ head }) => options.onChange({ _tag: "startHead", head }) }),
+				HeadPicker(h, { key: "end", props: { end: "end", value: v.endHead ?? "arrow" }, onEmit: ({ head }) => options.onChange({ _tag: "endHead", head }) }),
+			),
+		),
 		// named as every other row is; the slider keeps the name for a screen reader
 		r.any && h.div.key("opacity").attrs(sx(styles.row)).children(h.p.attrs({ "aria-hidden": "true", ...sx(chrome.heading, styles.headed) }).children(h.span.children("Opacity"), h.span.children(`${Math.round((v.opacity ?? 1) * 100)}%`)), h.div.attrs(sx(styles.slider)).children(Slider(h, {
 			key: "opacity",
