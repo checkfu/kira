@@ -32,6 +32,8 @@ import {
 	picksOf,
 	withItem,
 } from "./AutomationActForm.ts"
+import { WAIT_UNIT_WORDS, WAIT_UNITS, waitParts } from "./AutomationWait.ts"
+import type { WaitUnit } from "./AutomationWait.ts"
 import { insertedAt, sampleFields } from "./AutomationSample.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { APP_ICONS } from "./AutomationCatalog.ts"
@@ -275,7 +277,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 	// a schedule picked by name, at its time, or one written as a cron line
 	const often = oftenOf(trigger.cron)
 	// the days of a schedule picked by name with a time: the time input writes them with its time
-	const days = often._tag === "Picked" && often.choice._tag === "At" ? often.choice.days : null
+	const days = often._tag === "Picked" && often.choice._tag === "At" ? often.choice : null
 	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(flow.card) }).children(
 		FlowHead(h, {
 			icon: triggerIcon(trigger.kind),
@@ -365,14 +367,20 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						Input(h)
 							.attrs({ type: "time", "aria-label": "At" })
 							.value(often._tag === "Picked" ? (often.at ?? "") : "")
-							.on("input", ({ value }) => set("cron", cronAt(days, value) ?? trigger.cron)),
+							.on("input", ({ value }) =>
+								set("cron", cronAt(days.days, value, days.monthDay) ?? trigger.cron),
+							),
 					),
 				h.label.attrs(sx(kit.label, styles.grow)).children(
 					"Time zone",
+					// searchable: typing "ber" lists Berlin; any zone the browser knows is offered
 					Input(h)
-						.attrs({ spellcheck: "false" })
+						.attrs({ spellcheck: "false", list: "time-zones" })
 						.value(trigger.timezone)
 						.on("input", ({ value }) => set("timezone", value)),
+					h.datalist
+						.attrs({ id: "time-zones" })
+						.children(ZONES.map((zone) => h.option.key(zone).attrs({ value: zone }))),
 				),
 			),
 		trigger.kind === "schedule" &&
@@ -645,6 +653,43 @@ const stepText = <M>(
 	)
 }
 
+/** How long a wait waits, as its person said it: "2 hours". */
+const waitWords = (step: FormStep): string => {
+	const { amount, unit } = waitParts(step.seconds, step.unit)
+	return `${amount} ${amount === "1" ? unit.slice(0, -1) : unit}`
+}
+
+/** A wait's settings: a number and its unit, kept as seconds. */
+const waitFields = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	step: FormStep,
+	at: number,
+	within?: Within,
+) => {
+	const { amount, unit } = waitParts(step.seconds, step.unit)
+	const set = (next: string, picked: WaitUnit) =>
+		options_.edit({ _tag: "SetWait", index: at, ...where(within), amount: next, unit: picked })
+	return h.div.attrs(sx(styles.row)).children(
+		h.label.attrs(sx(kit.label, styles.grow)).children(
+			"How long to wait",
+			Input(h)
+				.attrs({ inputmode: "numeric" })
+				.value(amount)
+				.on("input", ({ value }) => set(value, unit)),
+		),
+		// named for itself: a label's name would run on into its options
+		Select(h)
+			.attrs({ "aria-label": "Unit of waiting" })
+			.on("change", ({ value }) => set(amount, WAIT_UNITS.find((each) => each === value) ?? unit))
+			.children(options(h, WAIT_UNIT_WORDS, unit)),
+	)
+}
+
+/** The time zones this browser knows, by name. */
+const ZONES: ReadonlyArray<string> =
+	typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []
+
 /** A field's name as words: "replyTo" is "Reply to". */
 const fieldWords = (name: string): string => {
 	const spaced = name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
@@ -913,13 +958,7 @@ const stepFields = <M>(
 				),
 			]
 		case "wait":
-			return h.label.attrs(sx(kit.label)).children(
-				"Seconds to wait",
-				Input(h)
-					.attrs({ inputmode: "numeric" })
-					.value(step.seconds)
-					.on("input", ({ value }) => set("seconds", value)),
-			)
+			return waitFields(h, options_, step, at, within)
 		case "end":
 			return stepText(
 				h,
@@ -1026,7 +1065,7 @@ const stepSummary = (step: FormStep): string => {
 		case "tool":
 			return [step.connection, step.tool].filter((part) => part !== "").join(" · ")
 		case "wait":
-			return step.seconds === "" ? "" : `${step.seconds} seconds`
+			return step.seconds === "" ? "" : waitWords(step)
 		case "end":
 			return firstLine(step.result)
 		case "act":

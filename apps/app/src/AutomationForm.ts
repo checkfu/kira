@@ -39,6 +39,7 @@ import {
 	offsetOf,
 } from "./AutomationDateForm.ts"
 import { actProblem, actOf } from "@kira/board/AutomationActs"
+import { waitSeconds, WaitUnit } from "./AutomationWait.ts"
 import { RuleTest, testWords } from "@kira/board/RuleTests"
 import { catalogAction } from "@kira/board/ActCatalog"
 import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm.ts"
@@ -139,6 +140,8 @@ export const FormStep = Schema.Struct({
 	input: Schema.String,
 	/** wait, in seconds as typed */
 	seconds: Schema.String,
+	/** wait: the unit its person says it in; left out, the largest that fits */
+	unit: Schema.optional(WaitUnit),
 	/** end; empty is none */
 	result: Schema.String,
 	/** act: the door's command, and its input as JSON text in `input` */
@@ -625,7 +628,7 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 			const seconds = Number(step.seconds.trim())
 			return Number.isInteger(seconds) && seconds >= 1
 				? { kind: "wait", seconds, next }
-				: { step: step.id, why: "Say how many seconds it waits, a whole number." }
+				: { step: step.id, why: "Say how long it waits, a whole number of seconds." }
 		}
 		case "end":
 			return { kind: "end", ...(step.result === "" ? {} : { result: step.result }) }
@@ -1030,6 +1033,13 @@ export const FormEdit = Schema.Union([
 		test: Schema.NullOr(RuleTest),
 	}),
 	/** the caret moved in a text field, named by its step and field */
+	/** how long a wait waits, said as a number of a unit and kept in seconds */
+	Schema.TaggedStruct("SetWait", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		amount: Schema.String,
+		unit: WaitUnit,
+	}),
 	Schema.TaggedStruct("MovedCaret", { field: Schema.String, at: Schema.Int }),
 	Schema.TaggedStruct("Set", { field: Schema.Literals(PLAIN_FIELDS), value: Schema.String }),
 ])
@@ -1439,6 +1449,16 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 				? form
 				: withoutBranch(form, edit.owner, edit.branch)
 		}
+		case "SetWait":
+			return withSteps(
+				form,
+				edit.within,
+				replaced(stepsIn(form, edit.within), edit.index, (step) => ({
+					...step,
+					seconds: waitSeconds(edit.amount, edit.unit),
+					unit: edit.unit,
+				})),
+			)
 		case "MovedCaret":
 			return { ...form, caret: { field: edit.field, at: edit.at } }
 		case "Set":
@@ -1615,14 +1635,25 @@ export const turned = (draft: Draft): { readonly draft: Draft } | Refused => {
  * Any other is a cron line they write.
  */
 export type OftenChoice =
-	| { readonly _tag: "At"; readonly id: string; readonly words: string; readonly days: string }
+	| {
+			readonly _tag: "At"
+			readonly id: string
+			readonly words: string
+			/** the days of the week the line names */
+			readonly days: string
+			/** the day of the month it names; every day for "*" */
+			readonly monthDay: string
+	  }
 	| { readonly _tag: "Repeat"; readonly id: string; readonly words: string; readonly cron: string }
 
 export const OFTEN: ReadonlyArray<OftenChoice> = [
-	{ _tag: "At", id: "weekday", words: "Every weekday", days: "1-5" },
-	{ _tag: "At", id: "day", words: "Every day", days: "*" },
-	{ _tag: "At", id: "monday", words: "Every Monday", days: "1" },
+	{ _tag: "At", id: "weekday", words: "Every weekday", days: "1-5", monthDay: "*" },
+	{ _tag: "At", id: "day", words: "Every day", days: "*", monthDay: "*" },
+	{ _tag: "At", id: "monday", words: "Every Monday", days: "1", monthDay: "*" },
+	{ _tag: "At", id: "month", words: "On the first of the month", days: "*", monthDay: "1" },
 	{ _tag: "Repeat", id: "hour", words: "Every hour", cron: "0 * * * *" },
+	{ _tag: "Repeat", id: "two-hours", words: "Every 2 hours", cron: "0 */2 * * *" },
+	{ _tag: "Repeat", id: "six-hours", words: "Every 6 hours", cron: "0 */6 * * *" },
 	{ _tag: "Repeat", id: "quarter", words: "Every 15 minutes", cron: "*/15 * * * *" },
 ]
 
@@ -1645,11 +1676,12 @@ export const oftenOf = (cron: string): Often => {
 		return { _tag: "Picked", choice: repeat, at: null }
 	}
 	const [minute = "", hour = "", day = "", month = "", week = ""] = line
-	const choice = OFTEN.find((each) => each._tag === "At" && each.days === week)
+	const choice = OFTEN.find(
+		(each) => each._tag === "At" && each.days === week && each.monthDay === day,
+	)
 	if (
 		choice === undefined ||
 		line.length !== 5 ||
-		day !== "*" ||
 		month !== "*" ||
 		!/^\d{1,2}$/u.test(minute) ||
 		!/^\d{1,2}$/u.test(hour) ||
@@ -1662,12 +1694,12 @@ export const oftenOf = (cron: string): Often => {
 }
 
 /** The cron line for some days at a time ("16:52"), or undefined for a time that isn't one. */
-export const cronAt = (days: string, at: string): string | undefined => {
+export const cronAt = (days: string, at: string, monthDay = "*"): string | undefined => {
 	const time = /^(\d{2}):(\d{2})$/u.exec(at)
 	if (time === null || Number(time[1]) > 23 || Number(time[2]) > 59) {
 		return undefined
 	}
-	return `${Number(time[2])} ${Number(time[1])} * * ${days}`
+	return `${Number(time[2])} ${Number(time[1])} ${monthDay} * ${days}`
 }
 
 /**
@@ -1684,5 +1716,5 @@ export const cronPicked = (id: string, cron: string): string => {
 	}
 	const was = oftenOf(cron)
 	const at = was._tag === "Picked" && was.choice._tag === "At" && was.at !== null ? was.at : "09:00"
-	return cronAt(choice.days, at) ?? cron
+	return cronAt(choice.days, at, choice.monthDay) ?? cron
 }

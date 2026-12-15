@@ -588,7 +588,8 @@ describe("a schedule picked by name", () => {
 		assert.deepStrictEqual(readOften("0 * * * *"), ["hour", null])
 		assert.deepStrictEqual(readOften("*/15 * * * *"), ["quarter", null])
 		assert.strictEqual(readOften("30 7 * * 2"), "written")
-		assert.strictEqual(readOften("0 9 1 * *"), "written")
+		// the first of the month is named now; another day of the month is still written
+		assert.strictEqual(readOften("0 9 15 * *"), "written")
 		assert.strictEqual(readOften("0 25 * * *"), "written")
 	})
 
@@ -597,6 +598,20 @@ describe("a schedule picked by name", () => {
 		assert.strictEqual(cronPicked("monday", "0 * * * *"), "0 9 * * 1")
 		assert.strictEqual(cronPicked("quarter", "52 16 * * *"), "*/15 * * * *")
 		assert.strictEqual(cronPicked("", "30 7 * * 2"), "30 7 * * 2")
+	})
+
+	it("reads the first of the month and every few hours by name, and writes them back", () => {
+		const month = oftenOf("30 8 1 * *")
+		assert.strictEqual(month._tag === "Picked" ? month.choice.id : "", "month")
+		assert.strictEqual(month._tag === "Picked" ? month.at : "", "08:30")
+		assert.strictEqual(cronAt("*", "08:30", "1"), "30 8 1 * *")
+		assert.strictEqual(cronPicked("month", "0 9 * * 1-5"), "0 9 1 * *")
+		assert.strictEqual(cronPicked("two-hours", "0 9 * * 1-5"), "0 */2 * * *")
+		const hours = oftenOf("0 */6 * * *")
+		assert.strictEqual(hours._tag === "Picked" ? hours.choice.id : "", "six-hours")
+		// every day still reads as every day, not as the first of a month
+		const day = oftenOf("0 9 * * *")
+		assert.strictEqual(day._tag === "Picked" ? day.choice.id : "", "day")
 	})
 })
 
