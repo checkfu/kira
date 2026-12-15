@@ -3,6 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
+import { NamedBotFace } from "./bots/NamedFace.ts"
 import { IssueDelegationOf } from "./Kira.ts"
 import { botChatHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -39,7 +40,11 @@ export const delegationWords = (state: DelegationState): string => {
 
 export const IssueDelegateState = Html.component({
 	name: "IssueDelegateState",
-	props: Schema.Struct({ issue: Schema.String }),
+	props: Schema.Struct({
+		issue: Schema.String,
+		/** the bot it is given to, for its face */
+		bot: Schema.NullOr(Schema.String),
+	}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: { state: { query: IssueDelegationOf, args: ({ props }) => ({ id: props.issue }) } },
@@ -54,6 +59,8 @@ export const IssueDelegateState = Html.component({
 		return h.p
 			.attrs({ role: "status", ...sx(styles.line) })
 			.children(
+				h.props.bot !== null &&
+					NamedBotFace(h, { key: "face", props: { bot: h.props.bot, work: state.state } }),
 				delegationWords(state),
 				state.chat !== null &&
 					h.span.children(

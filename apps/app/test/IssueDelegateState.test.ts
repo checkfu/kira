@@ -20,7 +20,7 @@ const Stage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => IssueDelegateState(h, { key: "state", props: { issue: "i1" } }),
+	view: (h) => IssueDelegateState(h, { key: "state", props: { issue: "i1", bot: MAX } }),
 })
 
 const setUp = (steps: (made: Board) => void) =>
@@ -45,6 +45,10 @@ describe("an issue given to a bot", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Open the run" }))
 				.toHaveAttribute("href", /^\/bots\/chats\/chat_/u)
+			// its face works with it
+			yield* page
+				.expect(Locator.inside(HtmlLocator.role("status"), Locator.attr("data-state", "working")))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
