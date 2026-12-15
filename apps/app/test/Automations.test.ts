@@ -2361,6 +2361,29 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("turns on a version saved while an older one is on, from beside its name", async () => {
+		const manual: Definition = {
+			...morning,
+			trigger: { kind: "manual" },
+			start: "done",
+			steps: { done: { kind: "end" } },
+		}
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, manual, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.saveDraft("a1", 1, { ...manual, budget: 300 }, person(BEA, 6), "d2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 2" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.automations.get("a1")?.live, 2)
+			yield* page.expect(HtmlLocator.role("button", { name: "Turn on version 2" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN in the code: the page sent the newest version it had read as the one a save replaces,
 	// so a draft opened on version 1 replaced a version 2 saved meanwhile without a word.
 	it("does not save a draft over a version saved while it was open, and says which", async () => {

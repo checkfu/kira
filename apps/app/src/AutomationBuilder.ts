@@ -1211,7 +1211,7 @@ const actSummary = (step: FormStep): string => {
 /** What a step does, in a line: the first of what it is set to. */
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? ""
 
-const stepSummary = (step: FormStep): string => {
+const stepSummary = (step: FormStep, automations: ReadonlyArray<Pickable>): string => {
 	switch (step.kind) {
 		case "agent":
 			return firstLine(step.prompt)
@@ -1236,7 +1236,7 @@ const stepSummary = (step: FormStep): string => {
 		case "loop":
 			return firstLine(step.items ?? "")
 		case "sub":
-			return step.automation ?? ""
+			return automations.find((each) => each.id === step.automation)?.title ?? step.automation ?? ""
 		case "transform":
 			return firstLine(step.template ?? "")
 		case "filter":
@@ -1264,7 +1264,7 @@ const stepCard = <M>(
 	within?: Within,
 ) => {
 	const name = nameWords(step.id)
-	const said = spokenOf(stepSummary(step), saidBy(options_.form))
+	const said = spokenOf(stepSummary(step, options_.automations), saidBy(options_.form))
 	const number = stepsRunBefore(options_.form, within, at).length + 1
 	return h.li
 		.key(`step-${step.id}`)

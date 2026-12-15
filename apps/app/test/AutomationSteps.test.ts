@@ -223,6 +223,11 @@ describe("an automation's steps in words", () => {
 			"Tell what step 1, Read, wrote about the title of what started it",
 		)
 		assert.strictEqual(inWords(triage, "{{ trigger.body }}"), "what started it")
+		// a format step's formatters are how it is written out, not part of its name
+		assert.strictEqual(
+			inWords(triage, "Hello {{trigger.body.name | trim | upper}}"),
+			"Hello the name of what started it",
+		)
 		// a step that isn't there, or anything else, is not guessed at
 		assert.strictEqual(inWords(triage, "{{nodes.gone.output}}"), FILLED_WHEN_IT_RUNS)
 		assert.strictEqual(inWords(triage, "{{trigger.day}}"), FILLED_WHEN_IT_RUNS)
