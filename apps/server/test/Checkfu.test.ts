@@ -217,6 +217,100 @@ describe("starting a run with a repository", () => {
 	)
 })
 
+describe("a start on a host with many vaults", () => {
+	/** A host with a vault for each secret and bot, and the repository's access in the last. */
+	const many = (count: number) => {
+		const asks: Array<string> = []
+		const state: { archived: string | null; readonly own: Array<unknown> } = {
+			archived: null,
+			own: [],
+		}
+		const last = `vault_${count - 1}`
+		const access = () => ({ ...prefix("cred_api", REPO), archived_at: state.archived })
+		const layer = slow((path, request) =>
+			Effect.sync(() => {
+				asks.push(`${request.method} ${path}`)
+				if (request.method === "POST") {
+					if (path === "/v1/vaults/vault_0/credentials") {
+						state.own.push(prefix("cred_own", REPO))
+						return Response.json({ id: "cred_own" })
+					}
+					return Response.json({ id: "made_1" })
+				}
+				if (path === `/v1/vaults/${last}/credentials/cred_api`) {
+					return Response.json(access())
+				}
+				const data =
+					path === "/v1/vaults"
+						? Array.from({ length: count }, (_, n) => ({ id: `vault_${n}` }))
+						: path === `/v1/vaults/${last}/credentials`
+							? [access()]
+							: path === "/v1/vaults/vault_0/credentials"
+								? state.own
+								: []
+				return Response.json({ data, next_page: null })
+			}),
+		)
+		const go = (checkfu: Checkfu) =>
+			checkfu.start({
+				kiraId: "s1",
+				attempt: "s1",
+				model: "anthropic/m",
+				title: "Go",
+				text: "Build it",
+				repo: REPO,
+				project: "p1",
+			})
+		return { asks, state, last, layer, go }
+	}
+
+	it.effect("asks as much of one with forty as of one with two, once it has found its access", () =>
+		Effect.gen(function* () {
+			const warm: Array<ReadonlyArray<string>> = []
+			for (const count of [2, 40]) {
+				const { asks, last, layer, go } = many(count)
+				const checkfu = yield* client(layer)
+				yield* go(checkfu)
+				asks.length = 0
+				yield* go(checkfu)
+				assert.include(asks, `GET /v1/vaults/${last}/credentials/cred_api`)
+				warm.push(asks)
+			}
+			assert.deepStrictEqual(
+				warm.map((asks) => asks.length),
+				[2, 2],
+			)
+		}),
+	)
+
+	it.effect("looks again when the access it found is gone, and when a project sets its own", () =>
+		Effect.gen(function* () {
+			const { asks, state, layer, go } = many(3)
+			const checkfu = yield* client(layer)
+			yield* go(checkfu)
+			// its own, set after: it stands first in the host's order, and is the one used
+			yield* checkfu.addRepoAccess(
+				"vault_0",
+				{ repo: REPO, project: "p1", by: "Ada" },
+				Redacted.make("t"),
+			)
+			asks.length = 0
+			yield* go(checkfu)
+			assert.include(asks, "GET /v1/vaults")
+			assert.include(asks, "GET /v1/vaults/vault_0/credentials")
+
+			const other = many(3)
+			const again = yield* client(other.layer)
+			yield* other.go(again)
+			other.state.archived = "2026-12-15T00:00:00Z"
+			other.asks.length = 0
+			yield* other.go(again)
+			assert.include(other.asks, "GET /v1/vaults")
+			assert.lengthOf(state.own, 1)
+		}),
+	)
+})
+
 describe("a run that begins on a branch, or on someone else's code", () => {
 	it.effect(
 		"checks the branch out, and a run of a fork's code is given no access of the repository",
@@ -925,7 +1019,6 @@ describe("a host that does not answer", () => {
 	it.effect("is given a key with everything it is asked to make, the same on each try", () =>
 		Effect.gen(function* () {
 			const made: Array<{ path: string; key: string | undefined }> = []
-			let lost = true
 			const checkfu = yield* client(
 				slow((path, request) => {
 					if (request.method === "GET") {
@@ -936,13 +1029,14 @@ describe("a host that does not answer", () => {
 							}),
 						)
 					}
-					made.push({ path, key: request.headers["idempotency-key"] })
-					// every other answer is lost on its way, after the host made the thing
-					lost = !lost
+					const key = request.headers["idempotency-key"]
+					// the first answer under each key is lost on its way, after the host made the thing
+					const lost = !made.some((each) => each.key === key)
+					made.push({ path, key })
 					return Effect.succeed(
 						lost
-							? Response.json({ id: "made_1", signing_secret: "s" })
-							: new Response("", { status: 502 }),
+							? new Response("", { status: 502 })
+							: Response.json({ id: "made_1", signing_secret: "s" }),
 					)
 				}),
 			)
@@ -987,9 +1081,16 @@ describe("a host that does not answer", () => {
 				whole(checkfu.addWebhook("https://kira.test/hook", [])),
 			]
 			yield* waitedOut(Effect.all(makes, { discard: true }))
-			const tries = made.filter((_, index) => index % 2 === 0)
-			const again = made.filter((_, index) => index % 2 === 1)
-			assert.deepStrictEqual(again, tries)
+			// some are asked for beside each other, so a try and its second are not always neighbours
+			const tries = made.filter(
+				({ key }, index) => made.findIndex((each) => each.key === key) === index,
+			)
+			for (const each of tries) {
+				assert.deepStrictEqual(
+					made.filter(({ key }) => key === each.key),
+					[each, each],
+				)
+			}
 			assert.isTrue(tries.every(({ key }) => key !== undefined))
 			// each thing's key is its own
 			assert.strictEqual(new Set(tries.map(({ key }) => key)).size, tries.length)
