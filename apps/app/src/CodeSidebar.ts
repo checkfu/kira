@@ -6,7 +6,8 @@ import { AsyncResult } from "effect/reactivity"
 import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
-import { DISPLAY, pullsBySession, rowOf } from "./CodeRows.ts"
+import { DISPLAY, groupOf, pullsBySession, rowOf, standingOf } from "./CodeRows.ts"
+import type { StatusGroup } from "./CodeRows.ts"
 import {
 	CodeReviews,
 	EditCode,
@@ -58,6 +59,16 @@ const TEAM = ":team"
 const ENDED = ":ended"
 /** The group of your sessions that ended and you haven't looked over yet. */
 const UNSEEN = ":unseen"
+
+/** The names of the groups under "Status", in the order a person deals with them. */
+const STATUS_NAMES: ReadonlyArray<readonly [StatusGroup, string]> = [
+	["needs", "Needs you"],
+	["working", "Working"],
+	["review", "Ready for review"],
+	["asleep", "Asleep"],
+	["team", "Team"],
+	["done", "Done"],
+]
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },
@@ -264,6 +275,38 @@ export const CodeSidebar = Html.component({
 				readOnly: true,
 			})
 		}
+		// grouped by status: what needs the reader first, whoever's it is read by one function, as the
+		// home page's list reads it
+		const placed = (s: CodeSessionListed): StatusGroup => {
+			const theirs = !mine(s)
+			const standing = standingOf(s, theirs, pulls.get(s.id), now)
+			if (isOver(s.life)) {
+				// yours that ended and wait for a look are ready for review, until you have looked
+				return groupOf(standing, theirs) === "review" || (!theirs && !s.reviewed)
+					? "review"
+					: "done"
+			}
+			return groupOf(standing, theirs)
+		}
+		const everything = [...sessions, ...others, ...over]
+		const byStatus: ReadonlyArray<WorkspaceGroup> = STATUS_NAMES.flatMap(([group, name]) => {
+			const these = everything.filter((s) => placed(s) === group)
+			if (these.length === 0) {
+				return []
+			}
+			// done is closed until opened, as Ended is under projects: what is over stays out of the way
+			const id = group === "done" ? ENDED : `:status:${group}`
+			return [
+				{
+					id,
+					name,
+					workspaces: these.map((s) => row(s, whose(s))),
+					collapsed:
+						group === "done" ? !model.collapsed.includes(id) : model.collapsed.includes(id),
+					readOnly: true,
+				},
+			]
+		})
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Code"),
 			sidebarLink(h, {
@@ -288,8 +331,9 @@ export const CodeSidebar = Html.component({
 			WorkspaceDisplayMenu(h, {
 				key: "display",
 				display: model.display,
-				// what this list honors: grouping is by project here, and its rows have no change size or owner
-				sections: ["whose", "foldWorking"],
+				// what this list honors: by project or by status, and its rows have no change size or owner
+				sections: ["whose", "grouping", "foldWorking"],
+				grouping: { groupings: ["repository", "status"], repositoryWord: "Project" },
 				look: "worded",
 				onChange: (display) => CodeSidebarMessage.ChangedDisplay({ display }),
 			}),
@@ -298,7 +342,7 @@ export const CodeSidebar = Html.component({
 				key: "sessions",
 				props: {
 					label: "Sessions",
-					groups,
+					groups: model.display.grouping === "status" ? byStatus : groups,
 					can: ["archive"],
 					display: model.display,
 					agentId: "code-sessions",

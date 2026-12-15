@@ -140,9 +140,9 @@ export const SHOWN: Shown = {
 	needs_you: { status: "waiting", word: "Needs you" },
 	// said with their name: see `shownAs`
 	waits_on_them: { status: "idle", word: "Waiting on its person" },
-	asks_permission: { status: "waiting", word: "Asks for permission" },
-	has_question: { status: "waiting", word: "Has a question" },
-	asks_sign_in: { status: "waiting", word: "Needs you to sign in" },
+	asks_permission: { status: "waiting", word: "Approve a command" },
+	has_question: { status: "waiting", word: "Answer its question" },
+	asks_sign_in: { status: "waiting", word: "Sign in for it" },
 	awaits_permission: { status: "idle", word: "Waiting for a permission" },
 	awaits_answer: { status: "idle", word: "Waiting for an answer" },
 	awaits_sign_in: { status: "idle", word: "Waiting for a sign-in" },
@@ -318,21 +318,74 @@ export const standingOf = (
 }
 
 /**
- * Whether a session of the reader's own waits on them: its agent asks or rests with something
- * to read, its start failed and is theirs to try again, or its pull request's checks fail.
- * The rest goes on, or is over, without them.
+ * The groups a list under "Status" has, in the order a person deals with them:
+ *
+ * - `needs`: waits on a yes or an answer, did not start, hit an error, or its checks failed.
+ * - `working`: at work, queued or starting, its checks running.
+ * - `review`: rests with something to read, or has a pull request open to look over.
+ * - `asleep`: rested for an hour, kept until a message wakes it.
+ * - `done`: it ended, and was looked over or has nothing to look over.
+ * - `team`: someone else's that waits on its own person, or rests: nothing in it is the reader's.
  */
-export const waitsOnReader = (standing: Standing): boolean =>
-	standing === "needs_you" ||
-	standing === "asks_permission" ||
-	standing === "has_question" ||
-	standing === "asks_sign_in" ||
-	standing === "turn_done" ||
-	standing === "hit_error" ||
-	standing === "ready_for_you" ||
-	standing === "asleep" ||
-	standing === "not_started" ||
-	standing === "checks_failed"
+export const STATUS_GROUPS = ["needs", "working", "review", "asleep", "done", "team"] as const
+export type StatusGroup = (typeof STATUS_GROUPS)[number]
+
+/** The group of each standing as the reader's own; `groupOf` sends what is someone else's to `team`. */
+const GROUPED: Readonly<Record<Standing, StatusGroup>> = {
+	queued: "working",
+	starting: "working",
+	not_started: "needs",
+	working: "working",
+	needs_you: "needs",
+	waits_on_them: "team",
+	asks_permission: "needs",
+	has_question: "needs",
+	asks_sign_in: "needs",
+	awaits_permission: "team",
+	awaits_answer: "team",
+	awaits_sign_in: "team",
+	turn_done: "review",
+	turn_over: "team",
+	hit_error: "needs",
+	runs: "working",
+	ready_for_you: "review",
+	at_rest: "team",
+	asleep: "asleep",
+	asleep_theirs: "asleep",
+	terminal_open: "working",
+	finished: "done",
+	failed: "done",
+	timed_out: "done",
+	at_budget: "done",
+	refused: "done",
+	stopped: "done",
+	unanswered: "done",
+	ended: "done",
+	pull_request: "review",
+	checks_passed: "review",
+	checks_running: "working",
+	checks_failed: "needs",
+}
+
+/**
+ * The one place that says what needs the reader: the group a standing is listed under. `theirs`:
+ * it is someone else's, so a pull request to look over or checks to fix are its person's, not the
+ * reader's; what it does meanwhile (working, asleep, over) is still said.
+ */
+export const groupOf = (standing: Standing, theirs = false): StatusGroup => {
+	const group = GROUPED[standing]
+	return theirs && (group === "needs" || group === "review") ? "team" : group
+}
+
+/**
+ * Whether a session of the reader's own waits on them: its agent asks or rests with something
+ * to read, its start failed and is theirs to try again, its pull request is to look over or its
+ * checks fail, or it sleeps with something to read. The rest goes on, or is over, without them.
+ */
+export const waitsOnReader = (standing: Standing): boolean => {
+	const group = groupOf(standing)
+	return group === "needs" || group === "review" || standing === "asleep"
+}
 
 /** A standing's mark and words; someone else's that waits on them says who. */
 export const shownAs = (

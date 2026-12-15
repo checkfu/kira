@@ -231,12 +231,18 @@ const NEVER = "never"
 export type DisplaySection = "whose" | "grouping" | "ordering" | "foldWorking" | "archiveAfter" | "facts"
 export const DISPLAY_SECTIONS: ReadonlyArray<DisplaySection> = ["whose", "grouping", "ordering", "foldWorking", "archiveAfter", "facts"]
 
+/** What a list's Grouping offers when it is not every way: the ways, and what it calls grouping by repository ("Project"). */
+export interface GroupingOffers {
+	readonly groupings?: ReadonlyArray<WorkspaceDisplay["grouping"]>
+	readonly repositoryWord?: string
+}
+
 /**
  * The Display menu: whose workspaces show, grouping, ordering, folding working agents, archiving
  * finished ones, and the facts rows show; only the `sections` given. "Whose" shows only when the
  * display has one.
  */
-export const displayEntries = (display: WorkspaceDisplay, say: Say, sections: ReadonlyArray<DisplaySection> = DISPLAY_SECTIONS): ReadonlyArray<MenuEntry> => {
+export const displayEntries = (display: WorkspaceDisplay, say: Say, sections: ReadonlyArray<DisplaySection> = DISPLAY_SECTIONS, grouped: GroupingOffers = {}): ReadonlyArray<MenuEntry> => {
 	const offers = (section: DisplaySection) => sections.includes(section)
 	const clusters: ReadonlyArray<ReadonlyArray<MenuEntry | false>> = [
 		[
@@ -246,7 +252,7 @@ export const displayEntries = (display: WorkspaceDisplay, say: Say, sections: Re
 			},
 		],
 		[
-			offers("grouping") && { _tag: "Radio", group: "grouping", label: say("workspaceList.grouping"), value: display.grouping, options: (["repository", "status", "none"] as const).map((g) => ({ value: g, label: say(groupKey[g]) })) },
+			offers("grouping") && { _tag: "Radio", group: "grouping", label: say("workspaceList.grouping"), value: display.grouping, options: (grouped.groupings ?? (["repository", "status", "none"] as const)).map((g) => ({ value: g, label: g === "repository" && grouped.repositoryWord !== undefined ? grouped.repositoryWord : say(groupKey[g]) })) },
 			offers("ordering") && { _tag: "Radio", group: "ordering", label: say("workspaceList.ordering"), value: display.ordering, options: (["activity", "created", "title"] as const).map((g) => ({ value: g, label: say(orderKey[g]) })) },
 		],
 		[
