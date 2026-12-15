@@ -4159,6 +4159,15 @@ export const makeCheckfu = (
 					releaseOfHost,
 					(known) => known?.routes.has(`${method.toLowerCase()} ${path}`) === true,
 				),
+			/**
+			 * Whether its release is known, and has no such route: false for a document that could not be
+			 * read, which proves nothing against it. What is said against a host (that it is too old) asks this.
+			 */
+			lacksRoute: (method: string, path: string) =>
+				Effect.map(
+					releaseOfHost,
+					(known) => known !== null && !known.routes.has(`${method.toLowerCase()} ${path}`),
+				),
 			/** Whether its release sets a machine's size and sleep; null when it could not be asked. */
 			setsMachines,
 			/** Whether its release holds an agent to a budget; null when it could not be asked. */
