@@ -137,4 +137,8 @@ Append schema changes to `MIGRATIONS` in `packages/board/src/Tables.ts`; never e
 ```sh
 bun run check   # format, lint, typecheck, and tests (same as CI)
 bun run test    # tests only
+bun run look design-basic            # a page in a browser, as pictures under .look/
+bun run look issues /inbox           # another page of the same workspace
 ```
+
+`bun run look` starts a local stage of its own, fills it with a scene from `apps/app/scenes`, and writes the page at desktop and phone size with its console; it fails if the page meets an error. It needs no account. `--list` names the scenes and pages, and `--do <file>` runs a script on the page first. The `look` workflow does the same on GitHub.
