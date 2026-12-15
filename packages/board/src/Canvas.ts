@@ -23,6 +23,7 @@
 import { inOrder, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
+import { guidesKept } from "./LayerGuides.ts"
 import type { FontFaces } from "./FontFile.ts"
 
 export const KINDS = ["frame", "text", "image", "vector"] as const
@@ -71,6 +72,8 @@ export interface Layer {
 	readonly textStyle: string | null
 	/** where a click on it goes when the design is presented: a frame straight on a page, or null */
 	readonly link: string | null
+	/** a frame's layout guides as the text LayerGuides.ts reads, or null: drawn over it, never exported */
+	readonly guides: string | null
 }
 
 /**
@@ -207,7 +210,7 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetLayer"
 			readonly layer: string
-			readonly slot: "name" | "content" | "master" | "textStyle" | "link" | FlagSlot
+			readonly slot: "name" | "content" | "master" | "textStyle" | "link" | "guides" | FlagSlot
 			readonly value: string
 			/** with a text's content, the parts of it drawn differently; left out, none are any more */
 			readonly runs?: ReadonlyArray<Run> | undefined
@@ -863,6 +866,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					parent: op.home.parent ?? null,
 					textStyle: null,
 					link: null,
+					guides: null,
 					place: op.place,
 					name,
 					content,
@@ -921,7 +925,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 						? (layer.textStyle ?? "")
 						: slot === "link"
 							? (layer.link ?? "")
-							: layer[slot]
+							: slot === "guides"
+								? (layer.guides ?? "")
+								: layer[slot]
 			if (
 				op.strict === true &&
 				(was !== op.before || (op.beforeRuns !== undefined && !sameRuns(op.beforeRuns, layer.runs)))
@@ -979,6 +985,17 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				return refused === undefined
 					? applied(withLayer(canvas, op.id, { ...layer, link: op.value === "" ? null : op.value }))
 					: refuse(refused)
+			}
+			if (slot === "guides") {
+				if (op.value === "") {
+					return applied(withLayer(canvas, op.id, { ...layer, guides: null }))
+				}
+				if (layer.kind !== "frame") {
+					return refuse("NotAFrame")
+				}
+				return guidesKept(op.value)
+					? applied(withLayer(canvas, op.id, { ...layer, guides: op.value }))
+					: refuse("BadValue")
 			}
 			if (op.value.length > (op.slot === "name" ? NAME_LIMIT : CONTENT_LIMIT)) {
 				return refuse("BadValue")
