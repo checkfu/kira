@@ -14,7 +14,16 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { Bots, failureText, GetMe, StartConnection } from "../Kira.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
@@ -205,17 +214,30 @@ export const ConnectApp = Html.component({
 			ChangedOpen: ({ open }) =>
 				open
 					? $.evolve({ open: true })
-					: $.evolve({ open: false, chosen: "", settings: {}, made: null, asked: IDLE }),
+					: $.evolve({
+							open: false,
+							chosen: "",
+							settings: {},
+							made: null,
+							asked: withoutFailure($.model.asked),
+						}),
 			TypedSearch: ({ value }) => $.evolve({ typed: value }),
 			SubmittedSearch: () => $.evolve({ query: $.model.typed.trim(), pages: [null] }),
 			ClickedNext: ({ page }) => $.evolve({ pages: [...$.model.pages, page] }),
 			ClickedPrevious: () =>
 				$.evolve({ pages: $.model.pages.length > 1 ? $.model.pages.slice(0, -1) : $.model.pages }),
-			Chose: ({ id }) => $.evolve({ chosen: id, settings: {}, made: null, asked: IDLE }),
-			ClickedList: () => $.evolve({ chosen: "", settings: {}, made: null, asked: IDLE }),
+			// an ask on its way stays on its way, whatever the person turns to meanwhile
+			Chose: ({ id }) =>
+				$.evolve({ chosen: id, settings: {}, made: null, asked: withoutFailure($.model.asked) }),
+			ClickedList: () =>
+				$.evolve({ chosen: "", settings: {}, made: null, asked: withoutFailure($.model.asked) }),
 			PickedOwner: ({ value }) => $.evolve({ owner: value, made: null }),
 			TypedSetting: ({ id, value }) =>
-				$.evolve({ settings: { ...$.model.settings, [id]: value }, made: null, asked: IDLE }),
+				$.evolve({
+					settings: { ...$.model.settings, [id]: value },
+					made: null,
+					asked: withoutFailure($.model.asked),
+				}),
 			ClickedConnect: ({ owner }) => {
 				const found = Option.getOrUndefined(AsyncResult.value($.queries.entry))
 				if (
