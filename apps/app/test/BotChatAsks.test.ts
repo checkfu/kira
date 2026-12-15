@@ -8,6 +8,7 @@ import { assert, describe, it } from "vitest"
 import { answerWords, ApprovalCards } from "../src/ApprovalCards.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
+import { only } from "../src/ui/uicontext/components/Emit.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // The reference stops at the point that needs its person's yes, and they answer where they asked.
@@ -50,12 +51,12 @@ const TheAsks = Html.component({
 					ApprovalCards(h, {
 						key: "asks",
 						props: { whenNone: null, chat: { id: CHAT, bot: MAX } },
-						onEmit: {
+						onEmit: only({
 							Answered: ({ tell }) => {
 								told.push(tell)
 								return undefined
 							},
-						},
+						}),
 					}),
 				),
 		}),

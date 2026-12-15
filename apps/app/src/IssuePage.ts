@@ -481,12 +481,13 @@ export const IssuePage = Html.component({
 					const does = escapeDoes(focus, $.model.picker !== null)
 					return does === "leave"
 						? // beside a list, back to the list: the page before this may be another row's
-							$.run(
-								($.reads.beside === undefined
-									? leaveIssue
-									: FollowLink.make({ href: $.reads.beside.back.href })
-								).pipe(Command.as(IssuePageMessage.Left())),
-							)
+							$.reads.beside === undefined
+							? $.run(leaveIssue.pipe(Command.as(IssuePageMessage.Left())))
+							: $.run(
+									FollowLink.make({ href: $.reads.beside.back.href }).pipe(
+										Command.as(IssuePageMessage.Left()),
+									),
+								)
 						: does === "blur"
 							? $.run(
 									HtmlCommand.focus(PageRoot, () => IssuePageMessage.LetGo(), {
