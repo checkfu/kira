@@ -87,8 +87,8 @@ export class BringPictures extends Command.Service<BringPictures>()("kira/BringP
 					yield* UiRpc.wrap(client.FileAttach({ id: file, homeType: "doc", home: id, key }))
 					return Brought.Stored({ uri, name, file, size })
 				}).pipe(
-					Effect.catch((failure) =>
-						Effect.succeed(Brought.Missed({ uri, reason: failureText(failure) })),
+					Effect.catch((error) =>
+						Effect.succeed(Brought.Missed({ uri, reason: failureText(error) })),
 					),
 				)
 			return ({ id, pictures }) =>

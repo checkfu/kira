@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema"
 // took and gave is in automation_step_outputs, and a pass reads its way forward from those rows
 // alone, so a pass that stopped anywhere goes on from the same place.
 
-type Json = typeof Schema.Json.Type
+type Json = Schema.Json
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
 /** How often a run waiting on another automation's run is looked at, besides when that ends. */

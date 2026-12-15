@@ -10,7 +10,7 @@ import { stepBotsOf } from "../src/AutomationStepBots.ts"
 import { ACT_ADDRESS_AT, ACT_SECRET_AT, ACT_SECRET_HEADER } from "../src/AutomationActWire.ts"
 import { ACTS_ALLOWED, ACTS_EXCLUDED, actOf, actProblem } from "../src/AutomationActs.ts"
 
-type Json = typeof Schema.Json.Type
+type Json = Schema.Json
 
 const issuing: Definition = {
 	trigger: { kind: "webhook" },

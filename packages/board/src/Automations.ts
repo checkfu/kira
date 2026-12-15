@@ -58,14 +58,8 @@ import { digestOf } from "./Docs.ts"
 import { afterRules, rulesKept } from "./TriageOrder.ts"
 import { prefixHere } from "./Issues.ts"
 import { emailOf, personOnly } from "./People.ts"
-import {
-	RUN_ORDER,
-	runCursor,
-	type RunFilter,
-	runsAfter,
-	runsWhere,
-	waitsForYesOf,
-} from "./RunList.ts"
+import { RUN_ORDER, runCursor, runsAfter, runsWhere, waitsForYesOf } from "./RunList.ts"
+import type { RunFilter } from "./RunList.ts"
 import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import { withMessageFacts, withNewMentions } from "./ChatEvents.ts"

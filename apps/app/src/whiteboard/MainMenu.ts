@@ -2,7 +2,8 @@ import type { Html } from "effect/ui/html"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { BoardMessage } from "./BoardMessages.ts"
 import type { Choices } from "./Choices.ts"
-import { entriesOf, type Message, messageOf, type Part } from "./MenuParts.ts"
+import { entriesOf, messageOf } from "./MenuParts.ts"
+import type { Message, Part } from "./MenuParts.ts"
 
 // The board's main menu, at its top left: what is done with the whole board, and how its person
 // likes every board. The right-click menu (BoardMenu.ts) is for what is picked.

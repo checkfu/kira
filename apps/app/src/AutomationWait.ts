@@ -11,7 +11,7 @@ const SECONDS_IN = {
 	seconds: 1,
 	minutes: 60,
 	hours: 3600,
-	days: 86400,
+	days: 86_400,
 } as const satisfies Readonly<Record<WaitUnit, number>>
 
 /** Each unit as a person is offered it. */

@@ -20,7 +20,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import type * as Schema from "effect/Schema"
 import { headerOf, notFound, readDelivery, signedBy } from "./SignedDoor.ts"
 
-type Json = typeof Schema.Json.Type
+type Json = Schema.Json
 
 /**
  * An automation's act step, called by the agent service as the run reaches it:

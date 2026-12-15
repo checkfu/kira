@@ -73,7 +73,7 @@ const readInput = Schema.decodeUnknownOption(
 )
 
 /** A step's input as the object it is, when it is one. */
-const objectOf = (text: string): Readonly<Record<string, typeof Schema.Json.Type>> | undefined =>
+const objectOf = (text: string): Readonly<Record<string, Schema.Json>> | undefined =>
 	Option.getOrUndefined(readInput(text === "" ? "{}" : text))
 
 /** What a field holds, as its control shows it: a list as words with commas between. */
@@ -95,7 +95,7 @@ export const fieldText = (input: string, field: ActField): string | undefined =>
 }
 
 /** What a person typed for a field, as the type the field has while it reads as one; none for nothing typed. */
-const valueOf = (kind: ActFieldKind, text: string): typeof Schema.Json.Type | undefined => {
+const valueOf = (kind: ActFieldKind, text: string): Schema.Json | undefined => {
 	const typed = text.trim()
 	if (typed === "") {
 		return undefined
@@ -149,8 +149,7 @@ export const inputForCommand = (input: string, command: string): string => {
 }
 
 /** A step's input as the object it is: nothing for text that isn't one. */
-export const inputOf = (text: string): Readonly<Record<string, typeof Schema.Json.Type>> =>
-	objectOf(text) ?? {}
+export const inputOf = (text: string): Readonly<Record<string, Schema.Json>> => objectOf(text) ?? {}
 
 /** What a field is picked from by name, when it names one of the workspace's things. */
 export type ActPicks = "person" | "project" | "channel" | "label"

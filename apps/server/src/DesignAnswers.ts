@@ -53,7 +53,7 @@ const measured = (
 						missing,
 					}
 				}),
-				Effect.catch((why) => Effect.succeed({ layers, missing, unmeasured: why.message })),
+				Effect.catch((error) => Effect.succeed({ layers, missing, unmeasured: error.message })),
 			)
 	})
 

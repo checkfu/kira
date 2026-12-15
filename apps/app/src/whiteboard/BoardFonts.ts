@@ -75,7 +75,7 @@ const covers = (range: string, letters: ReadonlySet<number>) =>
 export const facesFor = (svg: string, faces: ReadonlyArray<Face>): ReadonlyArray<Face> => {
 	const letters = new Set(
 		[...svg.matchAll(/<tspan[^>]*>([^<]*)</gu)].flatMap(([, words = ""]) =>
-			[...words].map((letter) => letter.codePointAt(0) ?? 0),
+			Array.from(words, (letter) => letter.codePointAt(0) ?? 0),
 		),
 	)
 	const families = [...svg.matchAll(/font-family="([^"]*)"/gu)].map(([, stack = ""]) => stack)

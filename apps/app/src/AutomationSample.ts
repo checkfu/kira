@@ -18,7 +18,7 @@ export interface SampleField {
 }
 
 const walk = (
-	value: typeof Schema.Json.Type,
+	value: Schema.Json,
 	path: ReadonlyArray<string>,
 	at_: (path: ReadonlyArray<string>) => SampleField,
 ): ReadonlyArray<SampleField> => {

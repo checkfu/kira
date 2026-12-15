@@ -67,7 +67,7 @@ const setUp = (definition: Definition = big, manual = false) => {
 	)
 	assert.deepStrictEqual(saved.problems, [])
 	board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
-	let clock = 1_000
+	let clock = 1000
 	const runner = makeLocalRunner(board, () => clock)
 	let sent = 0
 	const deliver = (body: object) => {
@@ -152,7 +152,7 @@ describe("a flow Kira runs itself", () => {
 			assert.strictEqual(run(id)?.state, "waiting")
 			assert.strictEqual(board.issues.byNumber(1), undefined)
 			// due when the wait is up, and not before
-			assert.strictEqual(runner.nextDue(1_000), 1_000 + 60_000)
+			assert.strictEqual(runner.nextDue(1000), 1000 + 60_000)
 			later(30_000)
 			yield* runner.pass
 			assert.strictEqual(run(id)?.state, "waiting")
@@ -177,7 +177,7 @@ describe("a flow Kira runs itself", () => {
 			const id = deliver({})
 			yield* runner.pass
 			assert.strictEqual(run(id)?.state, "waiting")
-			const open = board.approvals.open(1_000)
+			const open = board.approvals.open(1000)
 			assert.strictEqual(open.length, 1)
 			// nobody answered yet: still waiting
 			later(10_000)
@@ -294,13 +294,13 @@ describe("a flow Kira runs itself", () => {
 			yield* runner.pass
 			assert.strictEqual(run(id)?.state, "waiting")
 			// asleep until the wait ends
-			assert.strictEqual(runner.nextDue(1_000), 1_000 + day * 1000)
+			assert.strictEqual(runner.nextDue(1000), 1000 + day * 1000)
 			// a person stops it: due now, and the pass ends it
 			board.automations.stop(id, person(ADA, 50), "stop1")
-			assert.strictEqual(runner.nextDue(2_000), 2_000)
+			assert.strictEqual(runner.nextDue(2000), 2000)
 			yield* runner.pass
 			assert.strictEqual(run(id)?.endedHow, "stopped")
-			assert.isNull(runner.nextDue(3_000))
+			assert.isNull(runner.nextDue(3000))
 		}),
 	)
 
@@ -314,9 +314,9 @@ describe("a flow Kira runs itself", () => {
 			const { board, runner, deliver } = setUp(waiting)
 			deliver({})
 			yield* runner.pass
-			assert.isAbove(runner.nextDue(1_000) ?? 0, 1_000)
+			assert.isAbove(runner.nextDue(1000) ?? 0, 1000)
 			board.automations.turnOff("a1", person(ADA, 51), "off1")
-			assert.strictEqual(runner.nextDue(2_000), 2_000)
+			assert.strictEqual(runner.nextDue(2000), 2000)
 		}),
 	)
 
@@ -332,11 +332,11 @@ describe("a flow Kira runs itself", () => {
 			const { board, runner, deliver, later } = setUp(asking)
 			deliver({})
 			yield* runner.pass
-			const open = board.approvals.open(1_000)
+			const open = board.approvals.open(1000)
 			assert.strictEqual(open.length, 1)
 			// no look in between: asleep until the yes is told long, then expires
 			later(60_000)
-			assert.strictEqual(runner.nextDue(61_000), 1_000 + 4 * 60 * 60 * 1000)
+			assert.strictEqual(runner.nextDue(61_000), 1000 + 4 * 60 * 60 * 1000)
 			makeDoor(board).answer(open[0]?.id ?? "", true, person(ADA, 41))
 			assert.strictEqual(runner.nextDue(62_000), 62_000)
 		}),
@@ -354,18 +354,18 @@ describe("a flow Kira runs itself", () => {
 				const { runner, deliver, run, later } = setUp(asking)
 				const id = deliver({})
 				yield* runner.pass
-				const told = 1_000 + 4 * 60 * 60 * 1000
-				const expires = 1_000 + 24 * 60 * 60 * 1000
+				const told = 1000 + 4 * 60 * 60 * 1000
+				const expires = 1000 + 24 * 60 * 60 * 1000
 				// a minute past the time it is told long, with no answer: the expiry, not "now"
-				later(told + 60_000 - 1_000)
+				later(told + 60_000 - 1000)
 				yield* runner.pass
 				assert.strictEqual(runner.nextDue(told + 60_000), expires)
 				// after it expires one pass ends it, and nothing is due
-				later(expires + 1_000 - (told + 60_000))
-				assert.strictEqual(runner.nextDue(expires + 1_000), expires + 1_000)
+				later(expires + 1000 - (told + 60_000))
+				assert.strictEqual(runner.nextDue(expires + 1000), expires + 1000)
 				yield* runner.pass
 				assert.strictEqual(run(id)?.endedHow, "failed")
-				assert.isNull(runner.nextDue(expires + 2_000))
+				assert.isNull(runner.nextDue(expires + 2000))
 			}),
 	)
 })

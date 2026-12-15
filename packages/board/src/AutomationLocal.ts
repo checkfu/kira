@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import type { Schema } from "effect"
 import { fillText } from "./AutomationFill.ts"
 import type { Definition, Step } from "./Automations.ts"
 import { comparisonsOf } from "./RuleTests.ts"
@@ -10,7 +10,7 @@ import type { RuleComparison, RuleTest } from "./RuleTests.ts"
 // automation) is the runner's, which calls the one act executor (ActRun.ts) for an action, so a
 // local run and one on the agent service are held, marked and chained the same.
 
-type Json = typeof Schema.Json.Type
+type Json = Schema.Json
 
 /** The kinds of step Kira runs itself: they need no model, no connection and nothing outside. */
 export const LOCAL_STEPS: ReadonlySet<Step["kind"]> = new Set([

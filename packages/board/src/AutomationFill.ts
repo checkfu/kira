@@ -66,7 +66,7 @@ export const fillText = (
 	/** what a path that is not held becomes; left out, it stays as it was written */
 	missing?: string,
 ): string =>
-	text.replace(/\{\{([^}]+)\}\}/gu, (whole, path: string) => {
+	text.replaceAll(/\{\{([^}]+)\}\}/gu, (whole, path: string) => {
 		if (SECRET_PATH.test(path)) {
 			return SECRET_SHOWN
 		}
