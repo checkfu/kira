@@ -11,6 +11,7 @@ import { makeCosts } from "./Costs.ts"
 import { makeRunSpends } from "./RunSpends.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
 import { makeBotChatChannels } from "./BotChatChannels.ts"
+import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeNoteProposals } from "./BotNoteProposals.ts"
@@ -349,6 +350,8 @@ export const makeBoard = (
 	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
 	// a member's private conversation in a team chat app, linked to a bot: a channel of their own
 	const chatChannels = makeBotChatChannels(sql)
+	// the same for a project's code agent, and the sessions Kira took up by such a channel
+	const projectChat = makeProjectChatApp(sql)
 	/**
 	 * What a copy of a bot a teammate offers starts with, besides the bot: its tasks and its
 	 * watches. Left out, and said: a task set for a single time, which has passed, and a watch that
@@ -1356,6 +1359,7 @@ export const makeBoard = (
 		botNotes,
 		noteProposals,
 		chatChannels,
+		projectChat,
 		handoffs,
 		botGroups,
 		timeline,
