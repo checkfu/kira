@@ -325,10 +325,9 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 	if (actor.kind !== "agent") {
 		return true
 	}
-	// a bot's memory is its own to write, wherever its day began; a marked session suggests there too
-	const memory = memoryOf(sql, id)
-	if (memory !== null) {
-		return actor.outside !== true && actor.by === memory
+	// a bot's memory is notes now (BotNotes.ts): the doc it was is closed to every writer
+	if (memoryOf(sql, id) !== null) {
+		return false
 	}
 	const kind = rows(
 		sql,
@@ -476,24 +475,12 @@ export const docType = (sql: Sql): RecordType => ({
 	// suggests. And a bot its person doesn't trust changes nothing else of a doc it didn't make.
 	mayChange: (record, actor, field) => {
 		const id = String(record["id"])
-		// a shared bot's memory is its person's: in a teammate's chat it keeps nothing there
-		const memory = memoryOf(sql, id)
-		if (
-			memory !== null &&
-			actor.by === memory &&
-			actor.for !== null &&
-			!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", memory, actor.for)
-		) {
+		// a bot's memory is notes now: the doc it was keeps what it held, and nobody changes it
+		if (memoryOf(sql, id) !== null) {
 			throw refusal(
-				"NotYours",
-				"A shared bot's memory is its person's: it keeps nothing there for you.",
+				"NotAllowedHere",
+				"A bot's memory is kept as notes now: a bot saves one with Remember, and its person edits them on its Memory tab.",
 			)
-		}
-		if (
-			(field === "home" || field === "project" || field === "archived") &&
-			memoryOf(sql, id) !== null
-		) {
-			throw refusal("NotAllowedHere", "A bot's memory stays under its bot.")
 		}
 		if (field === "body" && !writesDirectly(sql, id, actor)) {
 			throw refusal("NotAllowedHere", ONLY_SUGGESTS)
@@ -1110,7 +1097,9 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			})
 		},
 
-		get: (id: string) => read(id),
+		// a bot's old memory doc is no one's to read: its words moved into notes, which only its person
+		// reads (BotNotes.ts). It is kept, untouched, so nothing is lost
+		get: (id: string) => (memoryOf(sql, id) === null ? read(id) : undefined),
 		/**
 		 * A bot's memory doc, made the first time the bot asks for it (whoami): an empty doc of its
 		 * own, under the bot. One that has it already is answered it as it is.
@@ -1134,6 +1123,10 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		/** A bot's memory doc, if it has one yet. */
 		memory: (bot: string): Doc | undefined => read(memoryId(bot)),
 		bornOutside,
+		/** The bot whose old memory doc this is, or null for any other doc. */
+		memoryBot: (id: string): string | null => memoryOf(sql, id),
+		/** A bot's old memory doc's text, for what moves into its notes. */
+		memoryText: (bot: string): string => read(memoryId(bot))?.text ?? "",
 
 		/** Whether this writer changes the doc's text directly; see `writesDirectly`. */
 		writable: (id: string, actor: Actor): boolean => writesDirectly(sql, id, actor),
@@ -1216,13 +1209,15 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 
 		/** One kept version's text, with who saved it and when. */
 		version: (id: string, digest: string) =>
-			rows(
-				sql,
-				Schema.Struct({ text: Schema.String, by: Schema.String, at: Schema.Int }),
-				"SELECT body AS text, by, at FROM doc_versions WHERE doc = ? AND digest = ?",
-				id,
-				digest,
-			)[0],
+			memoryOf(sql, id) !== null
+				? undefined
+				: rows(
+						sql,
+						Schema.Struct({ text: Schema.String, by: Schema.String, at: Schema.Int }),
+						"SELECT body AS text, by, at FROM doc_versions WHERE doc = ? AND digest = ?",
+						id,
+						digest,
+					)[0],
 
 		/**
 		 * Docs, design files and whiteboards whose words match, the newest first: what a search
@@ -1250,10 +1245,8 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			}
 			where.push("docs.kind = ?")
 			binds.push(filter.kind ?? "doc")
-			// a bot's memory lives under its bot, not in the tree or a list; a search still finds it
-			if ((filter.text ?? "").trim() === "") {
-				where.push("docs.memory_of IS NULL")
-			}
+			// a bot's old memory is no list's or search's: its words are notes, which only its person reads
+			where.push("docs.memory_of IS NULL")
 			const found = containing(filter.text ?? "", "doc_words", "docs.title", "docs.rowid")
 			where.push(...found.where)
 			binds.push(...found.binds)

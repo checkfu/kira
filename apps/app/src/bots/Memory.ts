@@ -1,0 +1,301 @@
+import type { NoteChange, NoteLine } from "@kira/board/BotNotes"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { AsyncResult } from "effect/reactivity"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
+import {
+	BotNoteGet,
+	BotNoteHistory,
+	BotNotes,
+	DropBotNote,
+	SaveBotNote,
+	settledAs,
+	UndoBotNote,
+} from "../Kira.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { notRead, part } from "./parts.ts"
+
+// What a bot keeps from one conversation to the next, for its person alone: its notes by path. The
+// bot saves them as it works; its person reads each, corrects it, drops it, and undoes the newest
+// change of one, whoever made it. Nobody else sees any of this: not a teammate, not another bot.
+
+/** What the page says of what it shows, once. */
+export const MEMORY_NOTE_WORDS = (name: string) =>
+	`What ${name} keeps from one conversation to the next. Only you and ${name} read these notes: not your teammates, and not your other bots. Edit one and ${name} reads your words next time; every change is kept below, and the newest of each can be undone.`
+
+/** What it says when its old memory could not become a note. */
+export const UNMOVED_WORDS =
+	"Some of what it remembered before notes couldn't be moved into a note, so it is kept as it was. It does not read it now."
+
+/** The most a path may be, said where it is typed. */
+const PATH_HINT = "such as people/ada.md"
+
+const MemoryMessage = UiSchema.TaggedEnum({
+	ClickedNote: { path: Schema.String },
+	ClickedAdd: {},
+	TypedPath: { value: Schema.String },
+	TypedText: { value: Schema.String },
+	ClickedSave: {},
+	ClickedDrop: {},
+	ClickedClose: {},
+	ClickedHistory: {},
+	ClickedUndo: { seq: Schema.Int },
+	Settled: { reason: Schema.NullOr(Schema.String) },
+	Saved: { reason: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	list: { display: "flex", flexDirection: "column", gap: 8, margin: 0, padding: 0 },
+	note: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: 12,
+		paddingBlock: 10,
+		paddingInline: 12,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+		listStyle: "none",
+	},
+	words: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		minWidth: 0,
+		flexGrow: 1,
+		flexBasis: 220,
+	},
+	path: {
+		fontSize: font.base,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
+	said: { marginBlock: 0, marginBlockEnd: 12 },
+	buttons: { display: "flex", alignItems: "center", gap: 4, flexShrink: 0 },
+})
+
+/** Who made a change, in words. */
+const whoWords = (change: NoteChange, name: string): string =>
+	change.kind === "bot"
+		? name
+		: change.kind === "person"
+			? "You"
+			: change.kind === "undo"
+				? "You (an undo)"
+				: "Moved from its old memory:"
+
+/** What a change did, in words. */
+const didWords = (change: NoteChange): string =>
+	change.was === null ? "made" : change.now === null ? "dropped" : "changed"
+
+/** One bot's notes, for its person. */
+export const Memory = Html.component({
+	name: "BotMemory",
+	props: Schema.Struct({ bot: Schema.String, name: Schema.String }),
+	model: Schema.Struct({
+		/** the note open: its path, or "" while a new one is being made, or none */
+		open: Schema.NullOr(Schema.String),
+		/** a new note's path */
+		path: Schema.String,
+		/** what is typed, once it is: none until then, so the note as read shows */
+		typed: Schema.NullOr(Schema.String),
+		history: Schema.Boolean,
+		asked: Asked,
+	}),
+	message: MemoryMessage,
+	queries: {
+		notes: { query: BotNotes, args: ({ props }) => ({ bot: props.bot }) },
+		note: {
+			query: BotNoteGet,
+			args: ({ props, model }) => ({ bot: props.bot, path: model.open ?? "" }),
+		},
+		changes: {
+			query: BotNoteHistory,
+			args: ({ props }) => ({ bot: props.bot, path: null }),
+		},
+	},
+}).make({
+	init: () => ({ open: null, path: "", typed: null, history: false, asked: IDLE }),
+	update: ($, message) => {
+		const settled = settledAs((reason) => MemoryMessage.Settled({ reason }))
+		return MemoryMessage.match(message, {
+			ClickedNote: ({ path }) =>
+				$.evolve({ open: path, typed: null, path: "", asked: withoutFailure($.model.asked) }),
+			ClickedAdd: () =>
+				$.evolve({ open: "", typed: "", path: "", asked: withoutFailure($.model.asked) }),
+			TypedPath: ({ value }) => $.evolve({ path: value }),
+			TypedText: ({ value }) => $.evolve({ typed: value }),
+			ClickedClose: () => $.evolve({ open: null, typed: null, path: "" }),
+			ClickedHistory: () => $.evolve({ history: !$.model.history }),
+			ClickedSave: () => {
+				const open = $.model.open
+				const text = $.model.typed
+				if (open === null || text === null || isBusy($.model.asked)) {
+					return $.model
+				}
+				const path = open === "" ? $.model.path.trim() : open
+				if (path === "" || text.trim() === "") {
+					return $.model
+				}
+				const read = Option.getOrNull(AsyncResult.value($.queries.note))
+				return $.evolve({ asked: BUSY }).run(
+					SaveBotNote.make({
+						bot: $.props.bot,
+						path,
+						text,
+						base: open === "" ? "" : (read?.base ?? ""),
+					}).pipe(settledAs((reason) => MemoryMessage.Saved({ reason }))),
+				)
+			},
+			Saved: ({ reason }) =>
+				reason === null
+					? $.evolve({ asked: IDLE, open: null, typed: null, path: "" })
+					: $.evolve({ asked: ended(reason) }),
+			ClickedDrop: () => {
+				const open = $.model.open
+				return open === null || open === "" || isBusy($.model.asked)
+					? $.model
+					: $.evolve({ open: null, typed: null, asked: withoutFailure($.model.asked) }).run(
+							DropBotNote.make({ bot: $.props.bot, path: open }).pipe(settled),
+						)
+			},
+			ClickedUndo: ({ seq }) =>
+				$.evolve({ typed: null, asked: withoutFailure($.model.asked) }).run(
+					UndoBotNote.make({ bot: $.props.bot, seq }).pipe(settled),
+				),
+			Settled: ({ reason }) => (reason === null ? $.model : $.evolve({ asked: ended(reason) })),
+		})
+	},
+	view: (h, model) => {
+		const listed = Option.getOrNull(AsyncResult.value(h.queries.notes))
+		const notes: ReadonlyArray<NoteLine> = listed?.notes ?? []
+		const changes: ReadonlyArray<NoteChange> = Option.getOrElse(
+			AsyncResult.value(h.queries.changes),
+			() => [],
+		)
+		const read = Option.getOrNull(AsyncResult.value(h.queries.note))
+		const failed = failureOf(model.asked)
+		const unread = notRead(h, h.queries.notes)
+		const text = model.typed ?? read?.text ?? ""
+		const making = model.open === ""
+		return h.div.children(
+			h.p.attrs(sx(part.hint, styles.said)).children(MEMORY_NOTE_WORDS(h.props.name)),
+			listed?.unmoved === true && InlineNotice(h, { tone: "info", text: UNMOVED_WORDS }),
+			unread !== null
+				? unread
+				: notes.length === 0
+					? h.p
+							.attrs(sx(part.hint))
+							.children(
+								`Nothing yet. ${h.props.name} saves notes as it learns what matters to you.`,
+							)
+					: h.ul.attrs(sx(styles.list)).children(
+							notes.map((note) =>
+								h.li
+									.key(note.path)
+									.attrs(sx(styles.note))
+									.children(
+										h.div
+											.attrs(sx(styles.words))
+											.children(
+												h.span.attrs(sx(styles.path)).children(note.path),
+												h.span.attrs(sx(part.hint)).children(note.first),
+											),
+										h.div.attrs(sx(styles.buttons)).children(
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-label": `Read and edit ${note.path}` })
+												.on("click", MemoryMessage.ClickedNote({ path: note.path }))
+												.children(model.open === note.path ? "Open" : "Read"),
+										),
+									),
+							),
+						),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+			model.open !== null &&
+				h.form
+					.attrs({ "aria-label": making ? "Add a note" : `Edit ${model.open}`, ...sx(styles.form) })
+					.on("submit", MemoryMessage.ClickedSave())
+					.children(
+						making
+							? FormField(h, { id: `note-path-${h.props.bot}`, label: "Path" }, (attrs) =>
+									Input(h, { size: "sm" })
+										.attrs({ ...attrs, maxLength: "120", placeholder: PATH_HINT })
+										.value(model.path)
+										.on("input", ({ value }) => MemoryMessage.TypedPath({ value })),
+								)
+							: h.p.attrs(sx(part.hint)).children(model.open),
+						FormField(
+							h,
+							{ id: `note-text-${h.props.bot}`, label: making ? "The note" : "Its text" },
+							(attrs) =>
+								Textarea(h, { size: "sm" })
+									.attrs({ ...attrs, rows: "8" })
+									.value(text)
+									.on("input", ({ value }) => MemoryMessage.TypedText({ value })),
+						),
+						h.div.attrs(sx(styles.buttons)).children(
+							Button(h, { size: "sm" })
+								.attrs({ type: "submit", disabled: isBusy(model.asked) ? "" : undefined })
+								.children(isBusy(model.asked) ? "Saving…" : "Save note"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ type: "button" })
+								.on("click", MemoryMessage.ClickedClose())
+								.children("Close"),
+							!making &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ type: "button", "aria-label": `Drop ${model.open}` })
+									.on("click", MemoryMessage.ClickedDrop())
+									.children("Drop"),
+						),
+					),
+			h.div.attrs(sx(styles.buttons)).children(
+				!making &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", MemoryMessage.ClickedAdd())
+						.children("Add a note"),
+				changes.length > 0 &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-expanded": model.history ? "true" : "false" })
+						.on("click", MemoryMessage.ClickedHistory())
+						.children(model.history ? "Hide changes" : "Changes"),
+			),
+			model.history &&
+				h.ul.attrs({ "aria-label": "Changes to its notes", ...sx(styles.list) }).children(
+					changes.map((change) =>
+						h.li
+							.key(`change:${change.seq}`)
+							.attrs(sx(styles.note))
+							.children(
+								h.div
+									.attrs(sx(styles.words))
+									.children(
+										h.span
+											.attrs(sx(styles.path))
+											.children(
+												change.kind === "moved"
+													? `${whoWords(change, h.props.name)} ${change.path}`
+													: `${whoWords(change, h.props.name)} ${didWords(change)} ${change.path}`,
+											),
+									),
+								change.latest &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-label": `Undo the change to ${change.path}` })
+										.on("click", MemoryMessage.ClickedUndo({ seq: change.seq }))
+										.children("Undo"),
+							),
+					),
+				),
+		)
+	},
+})

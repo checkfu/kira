@@ -77,15 +77,25 @@ const toTheEnd = <Entry>(
 const heldBy = (sql: Sql) => ({
 	issues: rows(sql, Numbered, "SELECT id, number FROM issues"),
 	projects: idsOf(sql, "projects"),
-	docs: idsOf(sql, "docs", "id", "WHERE kind = 'doc'"),
-	// a bot's memory is a doc the lists leave out on purpose: it is read by itself, not looked for
+	docs: idsOf(sql, "docs", "id", "WHERE kind = 'doc' AND memory_of IS NULL"),
+	// a bot's old memory is a doc nobody reads now: its words are notes, read below
+	notes: rows(
+		sql,
+		Schema.Struct({ bot: Schema.String, person: Schema.String, path: Schema.String }),
+		"SELECT bot, person, path FROM bot_notes",
+	),
+	botOwners: rows(
+		sql,
+		Schema.Struct({ id: Schema.String, owner: Schema.String }),
+		"SELECT id, owner FROM bots",
+	),
 	memories: idsOf(sql, "docs", "id", "WHERE memory_of IS NOT NULL"),
 	designs: idsOf(sql, "docs", "id", "WHERE kind = 'design'"),
 	whiteboards: idsOf(sql, "docs", "id", "WHERE kind = 'whiteboard'"),
 	versions: rows(
 		sql,
 		Schema.Struct({ id: Schema.String, digest: Schema.String }),
-		"SELECT doc AS id, digest FROM doc_versions",
+		"SELECT doc AS id, digest FROM doc_versions WHERE doc NOT IN (SELECT id FROM docs WHERE memory_of IS NOT NULL)",
 	),
 	channels: idsOf(sql, "channels"),
 	// a message that still stands: one retracted reads as gone, by design (Handlers, standingMessage)
@@ -196,6 +206,21 @@ const readsOf = (
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.BotWatches({ bot }, who),
+		),
+		BotNotes: each(
+			held.botOwners.filter((bot) => bot.owner === me),
+			(bot) => `bots ${bot.id}`,
+			(bot) => api.BotNotes({ bot: bot.id }, who),
+		),
+		BotNoteGet: each(
+			held.notes.filter((note) => note.person === me),
+			(note) => `bot_notes ${note.bot} ${note.path}`,
+			(note) => api.BotNoteGet({ bot: note.bot, path: note.path }, who),
+		),
+		BotNoteHistory: each(
+			held.botOwners.filter((bot) => bot.owner === me),
+			(bot) => `bots ${bot.id}`,
+			(bot) => api.BotNoteHistory({ bot: bot.id, path: null }, who),
 		),
 		BotTaskRuns: each(
 			held.tasks.filter((task) => task.person === me),

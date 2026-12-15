@@ -234,7 +234,6 @@ it("says a bot has no chats only once its chats have been read", () => {
 					.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 					.loaded("shared", [])
 					.loaded("people", [])
-					.loaded("connected", [])
 					.loaded("models", ["anthropic/model-1"])
 					.expectMount(DialogFrame({}))
 					.expect(Locator.text("Reading…"))
@@ -260,7 +259,6 @@ const home = () => {
 			.loaded("shared", [])
 			.loaded("people", [])
 			.loaded("chats", [])
-			.loaded("connected", [])
 			.loaded("models", ["anthropic/model-1"])
 			.expectMount(DialogFrame({})),
 	)
@@ -306,7 +304,6 @@ describe("finding one of a bot's chats", () => {
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", [])
 						.loaded("people", [])
-						.loaded("connected", [])
 						.loaded("models", ["anthropic/model-1"])
 						// as few as the sidebar lists: nothing to find them with
 						.loaded("chats", chats.slice(0, 2))
@@ -341,39 +338,90 @@ describe("finding one of a bot's chats", () => {
 })
 
 describe("what a bot remembers", () => {
-	const read = HtmlLocator.role("link", { name: "Read Max's memory" })
+	const region = HtmlLocator.role("region", { name: "Memory" })
+	const kept = (board: ReturnType<typeof makeBoard>) =>
+		board.botNotes.remember("people/bea.md", "# Bea\nShort PRs.", {
+			by: MAX,
+			kind: "agent",
+			for: BEA,
+			door: "mcp",
+			at: 6,
+		})
 
-	it("is linked from its page once it keeps any, and not before", () => {
-		const board = makeBoard(memory())
-		board.people.join(BEA, "Bea", person(BEA, 1))
-		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
-		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-		const connected = (doc: string | null) =>
-			board.bots.of(BEA).map((bot) => ({ ...bot, memory: doc }))
-		assert.deepStrictEqual(
-			connected(null).map((bot) => bot.id),
-			[MAX],
-		)
-		Effect.runSync(
-			Effect.scoped(
-				Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
-					s.loaded("bots", board.hosted.of(BEA))
-						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-						.loaded("shared", [])
-						.loaded("people", [])
-						.loaded("chats", [])
-						.loaded("connected", connected(null))
-						.loaded("models", ["anthropic/model-1"])
-						.expectMount(DialogFrame({}))
-						.expect(read)
-						.toBeAbsent()
-						.loaded("connected", connected("memory_1"))
-						.loaded("models", ["anthropic/model-1"])
-						.expect(read)
-						.toHaveAttribute("href", "/doc/memory_1")
-				}),
-			),
-		)
+	it("lists its notes for its person alone, who reads one, corrects it, and undoes the change", async () => {
+		let held: ReturnType<typeof makeBoard> | undefined
+		const { layer } = world((made) => {
+			held = made
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			kept(made)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.inside(region, Locator.text("people/bea.md"))).toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						region,
+						Locator.text("Only you and Max read these notes", { exact: false }),
+					),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Read and edit people/bea.md" }))
+			yield* TestHost.settle
+			const text = HtmlLocator.role("textbox", { name: "Its text" })
+			yield* page.expect(text).toHaveValue("# Bea\nShort PRs.")
+			yield* page.type(text, "# Bea\nShort PRs, and no Fridays.")
+			yield* page.click(HtmlLocator.role("button", { name: "Save note" }))
+			yield* TestHost.settle
+			assert.strictEqual(
+				held?.botNotes.get(MAX, BEA, "people/bea.md")?.text,
+				"# Bea\nShort PRs, and no Fridays.",
+			)
+			// the change is on the list, and the newest of a note can be undone
+			yield* page.click(HtmlLocator.role("button", { name: "Changes" }))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Undo the change to people/bea.md" }))
+			yield* TestHost.settle
+			assert.strictEqual(held?.botNotes.get(MAX, BEA, "people/bea.md")?.text, "# Bea\nShort PRs.")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("makes a note its person adds, and drops one", async () => {
+		let held: ReturnType<typeof makeBoard> | undefined
+		const { layer } = world((made) => {
+			held = made
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			kept(made)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Add a note" }))
+			yield* page.type(HtmlLocator.role("textbox", { name: "Path" }), "how-we-deploy.md")
+			yield* page.type(HtmlLocator.role("textbox", { name: "The note" }), "Fridays are quiet.")
+			yield* page.click(HtmlLocator.role("button", { name: "Save note" }))
+			yield* TestHost.settle
+			assert.strictEqual(
+				held?.botNotes.get(MAX, BEA, "how-we-deploy.md")?.text,
+				"Fridays are quiet.",
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Read and edit how-we-deploy.md" }))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Drop how-we-deploy.md" }))
+			yield* TestHost.settle
+			assert.isUndefined(held?.botNotes.get(MAX, BEA, "how-we-deploy.md"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 
@@ -481,7 +529,6 @@ describe("a bot shared with teammates", () => {
 						.loaded("shared", board.hosted.sharedWith(BEA))
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
-						.loaded("connected", [])
 						.loaded("models", ["anthropic/model-1"])
 						.expectMount(DialogFrame({}))
 						.expect(
@@ -502,6 +549,9 @@ describe("a bot shared with teammates", () => {
 						.expect(HtmlLocator.role("switch", { name: "Share with teammates" }))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("region", { name: "On its own" }))
+						.toBeAbsent()
+						// its notes are its person's alone: a teammate sees none of them, nor the place for them
+						.expect(HtmlLocator.role("region", { name: "Memory" }))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("region", { name: "Model" }))
 						.toBeAbsent()
@@ -530,7 +580,6 @@ describe("a shared bot that failed", () => {
 						.loaded("shared", board.hosted.sharedWith(BEA))
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
-						.loaded("connected", [])
 						.loaded("models", ["anthropic/model-1"])
 						.expectMount(DialogFrame({}))
 						.expect(
@@ -574,7 +623,6 @@ describe("a bot its host forgot", () => {
 							.loaded("shared", board.hosted.sharedWith(viewer))
 							.loaded("people", board.people.list())
 							.loaded("chats", [])
-							.loaded("connected", [])
 							.loaded("models", ["anthropic/model-1"])
 							.expectMount(DialogFrame({}))
 							.expect(said)

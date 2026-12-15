@@ -7,7 +7,9 @@ import { MANY_HELD, personsOwn, shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { BotTask } from "./BotTasks.ts"
-import { personOnly } from "./People.ts"
+import { digestOf } from "./Docs.ts"
+import type { Note } from "./BotNotes.ts"
+import { emailOf, personOnly } from "./People.ts"
 import { NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
@@ -105,10 +107,15 @@ const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
 ])
 
 /** `hosted`: whether this workspace has an agents' host for a session to run on. */
-/** A bot's memory as whoami gives it, or null before it has one. */
-const memoryLine = (
-	doc: { readonly id: string; readonly body: string; readonly text: string } | undefined,
-) => (doc === undefined ? null : { id: doc.id, base: doc.body, text: doc.text })
+/**
+ * A bot's memory as whoami gives it: the doc it was, whose id an agent that writes it still sends,
+ * and the note memory.md for its text and base (what a write is checked against).
+ */
+const memoryLine = (doc: string, memory: Note | null) => ({
+	id: doc,
+	base: memory?.base ?? digestOf(""),
+	text: memory?.text ?? "",
+})
 
 /** A bot's task as whoami gives it: enough to change or remove it. */
 const taskLine = (task: BotTask) => ({
@@ -471,6 +478,23 @@ export const makeDoor = (board: Board, hosted = false) => {
 		}
 	}
 	/** How many messages name the agent calling and wait for it. A person has an inbox, not these. */
+	/** What a bot keeps for its person, or null where it keeps none: not its person's, not its own. */
+	const keptFor = (call: DoorCall) => {
+		const owner = board.bots.get(call.actor.by)?.owner
+		if (
+			owner === undefined ||
+			(call.actor.for !== null && emailOf(call.actor.for) !== emailOf(owner))
+		) {
+			return null
+		}
+		// the doc a connected agent knew its memory by is still made, for the id it writes
+		const doc = board.docs.remember(
+			call.actor.by,
+			board.bots.get(call.actor.by)?.client ?? "Bot",
+			call.actor.at,
+		)
+		return { doc, ...board.botNotes.forBot(call.actor) }
+	}
 	const mentionsOf = (call: DoorCall): number =>
 		call.actor.kind === "agent" ? board.botMentions.count(call.actor) : 0
 	/** Who asked in a message, for a screen: the app's own paths. Null with no message, or once it is purged. */
@@ -603,6 +627,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 
 		whoami: (call: DoorCall) => {
 			const person = call.actor.for ?? call.actor.by
+			// a shared bot's notes are its person's: in a teammate's chat it brings none of them
+			const kept = board.hosted.teammate(call.actor.by, person) ? null : keptFor(call)
 			return {
 				agent: call.actor.by,
 				for: {
@@ -617,15 +643,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 				mentions: mentionsOf(call),
 				// its own memory, whole: what it chose to keep from one session to the next. A shared
 				// bot's is its person's: in a teammate's chat it brings none of it
-				memory: board.hosted.teammate(call.actor.by, person)
-					? null
-					: memoryLine(
-							board.docs.remember(
-								call.actor.by,
-								board.bots.get(call.actor.by)?.client ?? "Bot",
-								call.actor.at,
-							),
-						),
+				// its memory: the note memory.md, in the shape the doc it was had, so an agent that
+				// writes that doc still works
+				memory: kept === null ? null : memoryLine(kept.doc.id, kept.memory),
+				// and its other notes, newest first: path, first line and size. Recall reads one whole
+				notes: kept === null ? null : { all: kept.all, latest: kept.notes },
 				// what an automation may run as for its person: AutomationSaveDraft's bot names one
 				bots: runsAsOf(person),
 				// a bot that lives in Kira: what it does on its own for its person, on a schedule

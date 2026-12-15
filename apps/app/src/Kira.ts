@@ -391,6 +391,12 @@ export {
 	SetHostedBot,
 	RemoveBotWatch,
 	BotTaskRuns,
+	BotNotes,
+	BotNoteGet,
+	BotNoteHistory,
+	SaveBotNote,
+	DropBotNote,
+	UndoBotNote,
 	RemoveBotTask,
 	HostedBotsData,
 } from "./kira/HostedBots.ts"

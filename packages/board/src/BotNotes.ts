@@ -1,0 +1,444 @@
+import { Schema } from "effect"
+import { digestOf } from "./Docs.ts"
+import { emailOf } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import type { Actor } from "./Values.ts"
+
+// What a bot keeps from one conversation to the next: notes, each with a path, private to the bot
+// and its person. Nobody else reads them: not other members, not their bots, not the owner's other
+// bots, and not a teammate's conversation with a shared bot, which neither reads nor writes any.
+//
+// A note's changes are not lines in `changes`, which many readers see (activity, search, webhooks):
+// each is a line of its own history here, which only its person reads. Each can be undone, and
+// says who made it: the person, or the bot acting for them.
+
+/** NOTES_MOST: the most notes a bot keeps for one person. */
+export const NOTES_MOST = 1000
+/** NOTE_TEXT_MOST: the longest a note is, in characters. */
+export const NOTE_TEXT_MOST = 100_000
+/** NOTE_PATH_MOST: the longest a note's path is. */
+export const NOTE_PATH_MOST = 120
+/** HISTORY_SHOWN: the latest changes a person is shown of one note, or of all. */
+export const HISTORY_SHOWN = 50
+/** WHOAMI_NOTES: the most notes a bot's whoami lists; the rest it finds with `Recall`. */
+export const WHOAMI_NOTES = 100
+/** The note old connected agents' memory doc becomes, and the one whoami still gives whole as `memory`. */
+export const MEMORY_NOTE = "memory.md"
+
+/** What a note's path may be: words, digits and ./-, in folders; never `..`, a leading slash or a blank. */
+const PATH = /^[A-Za-z0-9][A-Za-z0-9 ._-]*(?:\/[A-Za-z0-9][A-Za-z0-9 ._-]*)*$/u
+
+export const NotePath = Schema.String.check(
+	Schema.makeFilter((path) =>
+		path.length <= NOTE_PATH_MOST && PATH.test(path) && !path.includes("..")
+			? undefined
+			: `A note's path is ${NOTE_PATH_MOST} characters or fewer: words, digits, spaces and . _ -, in folders with /, such as people/ada.md`,
+	),
+)
+
+/** What a list of notes shows: the path, its first line and size, and when it was last saved. */
+export const NoteLine = Schema.Struct({
+	path: Schema.String,
+	first: Schema.String,
+	size: Schema.Int,
+	at: Schema.Int,
+	/** who saved it last: a person's email, or the bot's id */
+	by: Schema.String,
+})
+export type NoteLine = typeof NoteLine.Type
+
+export const Note = Schema.Struct({
+	...NoteLine.fields,
+	text: Schema.String,
+	/** names the text as it is now: a save sends it back, and is refused if the note moved on */
+	base: Schema.String,
+})
+export type Note = typeof Note.Type
+
+export const NoteChange = Schema.Struct({
+	seq: Schema.Int,
+	path: Schema.String,
+	/** the text before, and after: null for no note */
+	was: Schema.NullOr(Schema.String),
+	now: Schema.NullOr(Schema.String),
+	by: Schema.String,
+	kind: Schema.Literals(["bot", "person", "undo", "moved"]),
+	at: Schema.Int,
+	/** the change this one undid */
+	undoes: Schema.NullOr(Schema.Int),
+	/** whether it is the newest of its note, which is the one that can be undone */
+	latest: Schema.Boolean,
+})
+export type NoteChange = typeof NoteChange.Type
+
+const NoteRow = Schema.Struct({
+	path: Schema.String,
+	text: Schema.String,
+	by: Schema.String,
+	at: Schema.Int,
+})
+const ChangeRow = Schema.Struct({
+	seq: Schema.Int,
+	path: Schema.String,
+	was: Schema.NullOr(Schema.String),
+	now: Schema.NullOr(Schema.String),
+	by: Schema.String,
+	kind: Schema.Literals(["bot", "person", "undo", "moved"]),
+	at: Schema.Int,
+	undoes: Schema.NullOr(Schema.Int),
+})
+
+/** A note's first line, as a list shows it: without the marks of a heading or a list. */
+export const firstLineOf = (text: string): string => {
+	const line =
+		text
+			.split("\n")
+			.map((each) => each.replace(/^[\s#>*\-+]+/u, "").trim())
+			.find((each) => each !== "") ?? ""
+	return line.length > 120 ? `${line.slice(0, 119)}…` : line
+}
+
+const lineOf = (row: typeof NoteRow.Type): NoteLine => ({
+	path: row.path,
+	first: firstLineOf(row.text),
+	size: row.text.length,
+	at: row.at,
+	by: row.by,
+})
+
+/** What a bot's notes are said to be, in a refusal, so a bot does not tell its person they were kept. */
+export const NOT_KEPT =
+	"Nothing was kept: you read words from outside today, so you save no notes until tomorrow."
+
+export const makeBotNotes = (
+	sql: Sql,
+	/** a bot's owner, or undefined for none */
+	ownerOf: (bot: string) => string | undefined,
+) => {
+	/** The person whose notes these are: a bot's owner, nobody else. */
+	const ownerOnly = (bot: string, person: string): string => {
+		const owner = ownerOf(bot)
+		if (owner === undefined || emailOf(owner) !== emailOf(person)) {
+			throw refusal("NotFound", "There are no notes here.")
+		}
+		return emailOf(owner)
+	}
+	const rowOf = (bot: string, person: string, path: string) =>
+		rows(
+			sql,
+			NoteRow,
+			"SELECT path, text, by, updated_at AS at FROM bot_notes WHERE bot = ? AND person = ? AND path = ?",
+			bot,
+			person,
+			path,
+		)[0]
+	const count = (bot: string, person: string) =>
+		rows(
+			sql,
+			Schema.Struct({ n: Schema.Int }),
+			"SELECT COUNT(*) AS n FROM bot_notes WHERE bot = ? AND person = ?",
+			bot,
+			person,
+		)[0]?.n ?? 0
+	const latestSeq = (bot: string, person: string, path: string) =>
+		rows(
+			sql,
+			Schema.Struct({ seq: Schema.NullOr(Schema.Int) }),
+			"SELECT MAX(seq) AS seq FROM bot_note_history WHERE bot = ? AND person = ? AND path = ?",
+			bot,
+			person,
+			path,
+		)[0]?.seq ?? null
+
+	/** Sets a note to a text, or none, in one step with its line of history. */
+	const set = (
+		bot: string,
+		person: string,
+		path: string,
+		text: string | null,
+		by: string,
+		kind: typeof ChangeRow.Type.kind,
+		at: number,
+		undoes: number | null = null,
+	) => {
+		const had = rowOf(bot, person, path)
+		if ((had?.text ?? null) === text) {
+			return
+		}
+		if (text === null) {
+			sql.run("DELETE FROM bot_notes WHERE bot = ? AND person = ? AND path = ?", bot, person, path)
+		} else if (had === undefined) {
+			sql.run(
+				"INSERT INTO bot_notes (bot, person, path, text, by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				bot,
+				person,
+				path,
+				text,
+				by,
+				at,
+				at,
+			)
+		} else {
+			sql.run(
+				"UPDATE bot_notes SET text = ?, by = ?, updated_at = ? WHERE bot = ? AND person = ? AND path = ?",
+				text,
+				by,
+				at,
+				bot,
+				person,
+				path,
+			)
+		}
+		sql.run(
+			`INSERT INTO bot_note_history (bot, person, path, was, now, by, kind, at, undoes)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			bot,
+			person,
+			path,
+			had?.text ?? null,
+			text,
+			by,
+			kind,
+			at,
+			undoes,
+		)
+	}
+
+	/** The checks a text and a path pass to be kept. */
+	const kept = (bot: string, person: string, path: string, text: string) => {
+		if (text.trim() === "") {
+			throw refusal("BadInput", "A note says something: to drop one, forget it.")
+		}
+		if (text.length > NOTE_TEXT_MOST) {
+			throw refusal(
+				"BadInput",
+				`A note is ${NOTE_TEXT_MOST.toLocaleString("en")} characters at most: split it into notes.`,
+			)
+		}
+		if (rowOf(bot, person, path) === undefined && count(bot, person) >= NOTES_MOST) {
+			throw refusal(
+				"TooMany",
+				`A bot keeps ${NOTES_MOST.toLocaleString("en")} notes at most: forget one first.`,
+			)
+		}
+	}
+
+	/** Whether this actor is the bot itself, acting for its owner: not for a teammate. */
+	const botFor = (actor: Actor): { readonly bot: string; readonly person: string } => {
+		const owner = ownerOf(actor.by)
+		if (actor.kind !== "agent" || owner === undefined) {
+			throw refusal("NotFound", "There are no notes here.")
+		}
+		if (actor.for !== null && emailOf(actor.for) !== emailOf(owner)) {
+			throw refusal(
+				"NotYours",
+				"A shared bot's notes are its person's: it keeps none for you, and reads none of theirs.",
+			)
+		}
+		return { bot: actor.by, person: emailOf(owner) }
+	}
+
+	return {
+		/** A bot's notes for its owner, oldest path first: for the bot itself, or the owner. */
+		list: (bot: string, person: string): ReadonlyArray<NoteLine> => {
+			const owner = ownerOnly(bot, person)
+			return rows(
+				sql,
+				NoteRow,
+				"SELECT path, text, by, updated_at AS at FROM bot_notes WHERE bot = ? AND person = ? ORDER BY path",
+				bot,
+				owner,
+			).map(lineOf)
+		},
+
+		/** One note, whole, or undefined when there is none at that path. */
+		get: (bot: string, person: string, path: string): Note | undefined => {
+			const owner = ownerOnly(bot, person)
+			const found = rowOf(bot, owner, path)
+			return found === undefined
+				? undefined
+				: { ...lineOf(found), text: found.text, base: digestOf(found.text) }
+		},
+
+		/** How many notes a bot keeps for its owner. */
+		count: (bot: string, person: string): number => count(bot, ownerOnly(bot, person)),
+
+		/**
+		 * The person saves a note: a new one (base ""), or a new text for one they read (its base).
+		 * A note the bot changed since is not overwritten: they read it again.
+		 */
+		save: (bot: string, path: string, text: string, base: string, actor: Actor): Note => {
+			const person = ownerOnly(bot, actor.by)
+			Schema.decodeUnknownSync(NotePath)(path)
+			const had = rowOf(bot, person, path)
+			if ((had === undefined ? "" : digestOf(had.text)) !== base) {
+				throw refusal("Changed")
+			}
+			kept(bot, person, path, text)
+			sql.atomically(() => set(bot, person, path, text, person, "person", actor.at))
+			const saved = rowOf(bot, person, path)
+			if (saved === undefined) {
+				throw refusal("NotFound")
+			}
+			return { ...lineOf(saved), text: saved.text, base: digestOf(saved.text) }
+		},
+
+		/** The person drops a note. Its text stays in history, until nothing can undo it. */
+		drop: (bot: string, path: string, actor: Actor): void => {
+			const person = ownerOnly(bot, actor.by)
+			sql.atomically(() => {
+				if (rowOf(bot, person, path) === undefined) {
+					throw refusal("NotFound", "There's no such note.")
+				}
+				set(bot, person, path, null, person, "person", actor.at)
+			})
+		},
+
+		/**
+		 * The bot keeps a note for its owner. Refused on a day it read outside words, or for a
+		 * teammate. The same text again is nothing.
+		 */
+		remember: (path: string, text: string, actor: Actor): void => {
+			const { bot, person } = botFor(actor)
+			if (actor.outside === true) {
+				throw refusal("NotAllowedHere", NOT_KEPT)
+			}
+			Schema.decodeUnknownSync(NotePath)(path)
+			sql.atomically(() => {
+				kept(bot, person, path, text)
+				set(bot, person, path, text, bot, "bot", actor.at)
+			})
+		},
+
+		/**
+		 * The bot keeps a text as its memory note, as a connected agent that writes its old memory doc
+		 * does: `base` is what it read of it.
+		 */
+		rememberOver: (text: string, base: string, actor: Actor): void => {
+			const { bot, person } = botFor(actor)
+			if (actor.outside === true) {
+				throw refusal("NotAllowedHere", NOT_KEPT)
+			}
+			sql.atomically(() => {
+				const had = rowOf(bot, person, MEMORY_NOTE)
+				if ((had === undefined ? digestOf("") : digestOf(had.text)) !== base) {
+					throw refusal(
+						"Changed",
+						`Your memory changed since you read it, so nothing was kept. Its base is now ${had === undefined ? digestOf("") : digestOf(had.text)}: read it again with whoami, then write.`,
+					)
+				}
+				kept(bot, person, MEMORY_NOTE, text)
+				set(bot, person, MEMORY_NOTE, text, bot, "bot", actor.at)
+			})
+		},
+
+		/** The bot drops a note of its owner's. Refused on an outside day or for a teammate. */
+		forget: (path: string, actor: Actor): void => {
+			const { bot, person } = botFor(actor)
+			if (actor.outside === true) {
+				throw refusal("NotAllowedHere", NOT_KEPT)
+			}
+			sql.atomically(() => {
+				if (rowOf(bot, person, path) === undefined) {
+					throw refusal("NotFound", "You have no note at that path: whoami lists them.")
+				}
+				set(bot, person, path, null, bot, "bot", actor.at)
+			})
+		},
+
+		/** What the bot reads of its notes: the lines whoami lists, newest first, and how many there are. */
+		forBot: (
+			actor: Actor,
+		): {
+			readonly notes: ReadonlyArray<NoteLine>
+			readonly all: number
+			readonly memory: Note | null
+		} => {
+			const { bot, person } = botFor(actor)
+			const notes = rows(
+				sql,
+				NoteRow,
+				`SELECT path, text, by, updated_at AS at FROM bot_notes WHERE bot = ? AND person = ?
+				ORDER BY updated_at DESC, path LIMIT ?`,
+				bot,
+				person,
+				WHOAMI_NOTES,
+			).map(lineOf)
+			const memory = rowOf(bot, person, MEMORY_NOTE)
+			return {
+				notes,
+				all: count(bot, person),
+				memory:
+					memory === undefined
+						? null
+						: { ...lineOf(memory), text: memory.text, base: digestOf(memory.text) },
+			}
+		},
+
+		/** One note the bot reads whole, for its owner. */
+		recall: (path: string, actor: Actor): Note | undefined => {
+			const { bot, person } = botFor(actor)
+			const found = rowOf(bot, person, path)
+			return found === undefined
+				? undefined
+				: { ...lineOf(found), text: found.text, base: digestOf(found.text) }
+		},
+
+		/** A note's changes, or all the bot's, newest first: its person's to read. */
+		history: (bot: string, path: string | null, actor: Actor): ReadonlyArray<NoteChange> => {
+			const person = ownerOnly(bot, actor.by)
+			return rows(
+				sql,
+				ChangeRow,
+				`SELECT seq, path, was, now, by, kind, at, undoes FROM bot_note_history
+				WHERE bot = ? AND person = ? AND (?3 IS NULL OR path = ?3) ORDER BY seq DESC LIMIT ?4`,
+				bot,
+				person,
+				path,
+				HISTORY_SHOWN,
+			).map((line) => ({ ...line, latest: latestSeq(bot, person, line.path) === line.seq }))
+		},
+
+		/**
+		 * The person undoes the newest change of a note: it goes back as it was. One that has moved on
+		 * is not undone (Changed), and an undo can itself be undone.
+		 */
+		undo: (bot: string, seq: number, actor: Actor): void => {
+			const person = ownerOnly(bot, actor.by)
+			sql.atomically(() => {
+				const line = rows(
+					sql,
+					ChangeRow,
+					`SELECT seq, path, was, now, by, kind, at, undoes FROM bot_note_history
+					WHERE seq = ? AND bot = ? AND person = ?`,
+					seq,
+					bot,
+					person,
+				)[0]
+				if (line === undefined) {
+					throw refusal("NotFound", "That change isn't here.")
+				}
+				if (latestSeq(bot, person, line.path) !== seq) {
+					throw refusal("Changed", "The note changed again since: undo that one first.")
+				}
+				if (line.was !== null) {
+					kept(bot, person, line.path, line.was)
+				}
+				set(bot, person, line.path, line.was, person, "undo", actor.at, seq)
+			})
+		},
+
+		/** What a bot's notes for a person hold, as one list of their paths: for a backup of theirs. */
+		paths: (bot: string, person: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ path: Schema.String }),
+				"SELECT path FROM bot_notes WHERE bot = ? AND person = ? ORDER BY path",
+				bot,
+				person,
+			).map((row) => row.path),
+	}
+}
+export type BotNotes = ReturnType<typeof makeBotNotes>

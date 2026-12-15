@@ -351,4 +351,95 @@ describe("migrations", () => {
 			["d"],
 		])
 	})
+
+	// A bot's memory was a doc everyone read; it is notes now, private to its person (BotNotes.ts).
+	it("move each bot's memory doc into a note of its owner, copying it and leaving the doc as it was", () => {
+		const sql = memory()
+		const move = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE bot_notes"))
+		assert.isAbove(move, 0)
+		migrate(sql, MIGRATIONS.slice(0, move))
+		for (const email of ["ada@example.com", "ben@example.com"]) {
+			sql.run("INSERT INTO people (email, name, joined_at) VALUES (?, ?, 1)", email, email)
+		}
+		const bot = (id: string, owner: string) =>
+			sql.run(
+				"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, 'Claude', ?, 1, 1, 1, 1)",
+				id,
+				owner,
+			)
+		const doc = (id: string, of: string, text: string) =>
+			sql.run(
+				`INSERT INTO docs (id, title, body, text, created_by, created_at, updated_at, memory_of)
+				VALUES (?, 'memory', 'digest', ?, 'memory', 1, 7, ?)`,
+				id,
+				text,
+				of,
+			)
+		bot("agent_a", "ada@example.com")
+		bot("agent_b", "ben@example.com")
+		bot("agent_c", "ada@example.com")
+		bot("agent_d", "ada@example.com")
+		doc("memory_a", "agent_a", "Ada likes short PRs.")
+		doc("memory_b", "agent_b", "Ben deploys on Fridays.")
+		// nothing written, and too much (it was never allowed, but nothing here cuts a text short)
+		doc("memory_c", "agent_c", "")
+		doc("memory_d", "agent_d", "x".repeat(100_001))
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({
+					bot: Schema.String,
+					person: Schema.String,
+					path: Schema.String,
+					text: Schema.String,
+				}),
+				"SELECT bot, person, path, text FROM bot_notes ORDER BY bot",
+			),
+			[
+				{
+					bot: "agent_a",
+					person: "ada@example.com",
+					path: "memory.md",
+					text: "Ada likes short PRs.",
+				},
+				{
+					bot: "agent_b",
+					person: "ben@example.com",
+					path: "memory.md",
+					text: "Ben deploys on Fridays.",
+				},
+			],
+		)
+		// each move is a line of its own history: the first, with nothing before
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({
+					bot: Schema.String,
+					kind: Schema.String,
+					was: Schema.NullOr(Schema.String),
+				}),
+				"SELECT bot, kind, was FROM bot_note_history ORDER BY seq",
+			),
+			[
+				{ bot: "agent_a", kind: "moved", was: null },
+				{ bot: "agent_b", kind: "moved", was: null },
+			],
+		)
+		// the docs are as they were: a copy, not a cut; the one too big is left where it is
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, text: Schema.String, memory: Schema.String }),
+				"SELECT id, text, memory_of AS memory FROM docs ORDER BY id",
+			).map((row) => [row.id, row.text.length, row.memory]),
+			[
+				["memory_a", 20, "agent_a"],
+				["memory_b", 23, "agent_b"],
+				["memory_c", 0, "agent_c"],
+				["memory_d", 100_001, "agent_d"],
+			],
+		)
+	})
 })

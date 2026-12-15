@@ -1498,6 +1498,14 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			}
 			case "DocWrite": {
 				const given = decode(Acts.DocWrite.input, input)
+				// an agent that writes its old memory doc, as it did, keeps the text as its note memory.md
+				if (board.docs.memoryBot(given.doc) !== null) {
+					if (board.docs.memoryBot(given.doc) !== call.actor.by) {
+						throw refusal("NotFound", "That isn't here. It may have been removed.")
+					}
+					board.botNotes.rememberOver(given.markdown, given.base, call.actor)
+					return { done: "Kept in your memory" }
+				}
 				const doc = findDoc(given.doc)
 				if (doc.body !== given.base) {
 					throw refusal(
@@ -1679,6 +1687,24 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				return home.homeType === "issue"
 					? issue(home.issue.number, did)
 					: { done: `${did} ${home.project.title}`, project: home.project.id }
+			}
+			case "Remember": {
+				const given = decode(Acts.Remember.input, input)
+				board.botNotes.remember(given.path, given.text, call.actor)
+				return { done: `Kept the note ${given.path}` }
+			}
+			case "Forget": {
+				const given = decode(Acts.Forget.input, input)
+				board.botNotes.forget(given.path, call.actor)
+				return { done: `Dropped the note ${given.path}` }
+			}
+			case "Recall": {
+				const given = decode(Acts.Recall.input, input)
+				const note = board.botNotes.recall(given.path, call.actor)
+				if (note === undefined) {
+					throw refusal("NotFound", "You have no note at that path: whoami lists them.")
+				}
+				return { done: note.text }
 			}
 			case "TaskAdd": {
 				const given = decode(Acts.TaskAdd.input, input)

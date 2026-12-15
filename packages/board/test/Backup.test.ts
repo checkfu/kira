@@ -57,6 +57,34 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		},
 	],
 	["standing_uses", { standing: "s1", at: 3, digest: "abc", summary: "query" }],
+	// a bot's notes and what changed in them, for its person alone (BotNotes.ts)
+	[
+		"bot_notes",
+		{
+			bot: "agent_1",
+			person: "ada@example.com",
+			path: "people/ada.md",
+			text: "Short PRs.",
+			by: "agent_1",
+			created_at: 1,
+			updated_at: 2,
+		},
+	],
+	[
+		"bot_note_history",
+		{
+			seq: 1,
+			bot: "agent_1",
+			person: "ada@example.com",
+			path: "people/ada.md",
+			was: null,
+			now: "Short PRs.",
+			by: "agent_1",
+			kind: "bot",
+			at: 2,
+			undoes: null,
+		},
+	],
 	[
 		"code_changes",
 		{
@@ -145,6 +173,9 @@ describe("a backup", () => {
 			hosted_bots:
 				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
+			// a bot's notes: their words are its person's alone, and a backup of anyone else's leaves them out
+			bot_notes: "bot, person, path, text, by, created_at, updated_at",
+			bot_note_history: "seq, bot, person, path, was, now, by, kind, at, undoes",
 			// an automation's secret: where the agent service keeps it, and not even a digest of it
 			automation_secrets:
 				"owner, name, site, header, before, vault, credential, made_at, replaced_at",
@@ -192,5 +223,30 @@ describe("a backup", () => {
 		made.undo(last, ada(40), "undo")
 		assert.deepStrictEqual(copy.designs.html("f"), made.designs.html("f"))
 		assert.notInclude(copy.designs.html("f")[0]?.html ?? "", "One")
+	})
+
+	it("leaves a bot's notes, and the doc they came from, out of a backup of anyone but their person", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+		made.people.invite("ben@example.com", person("ada@example.com", 1))
+		made.people.join("ben@example.com", "Ben", person("ben@example.com", 1))
+		const bot = `agent_${"c".repeat(32)}`
+		made.bots.connect(bot, "Claude", person("ada@example.com", 2))
+		const actor = {
+			by: bot,
+			kind: "agent" as const,
+			for: "ada@example.com",
+			door: "mcp" as const,
+			at: 5,
+		}
+		made.docs.remember(bot, "Claude", 4)
+		made.botNotes.remember("a.md", "Ada's dentist is Dr Quill", actor)
+		const own = JSON.stringify(backup(sql, "ada@example.com"))
+		const others = JSON.stringify(backup(sql, "ben@example.com"))
+		assert.include(own, "Quill")
+		assert.include(own, `memory_${"c".repeat(32)}`)
+		assert.notInclude(others, "Quill")
+		assert.notInclude(others, `memory_${"c".repeat(32)}`)
 	})
 })

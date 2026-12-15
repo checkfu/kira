@@ -2239,5 +2239,41 @@ CREATE TABLE code_start_files (
 	PRIMARY KEY (session, file)
 ) STRICT;
 CREATE INDEX code_start_files_age ON code_start_files (created_at);
+	// what a bot keeps from one conversation to the next (BotNotes.ts): notes by path, private to the
+	// bot and its person, with a line of history for each change (a note's changes are not lines in
+	// `changes`, which many readers see). A change with `was` null made the note, `now` null dropped
+	// it; `kind` says who: the bot, its person, an undo (`undoes` names the line) or the move of
+	// the old memory doc. Each bot's memory doc becomes the note memory.md of its owner, if it has
+	// words and they fit; the doc is kept, untouched, and read by nobody
+	`
+CREATE TABLE bot_notes (
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	path TEXT NOT NULL,
+	text TEXT NOT NULL,
+	by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	PRIMARY KEY (bot, person, path)
+) STRICT;
+CREATE TABLE bot_note_history (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	path TEXT NOT NULL,
+	was TEXT,
+	now TEXT,
+	by TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	undoes INTEGER
+) STRICT;
+CREATE INDEX bot_note_history_of ON bot_note_history (bot, person, path, seq);
+INSERT INTO bot_notes (bot, person, path, text, by, created_at, updated_at)
+SELECT d.memory_of, b.owner, 'memory.md', d.text, d.memory_of, d.updated_at, d.updated_at
+FROM docs AS d JOIN bots AS b ON b.id = d.memory_of
+WHERE d.memory_of IS NOT NULL AND trim(d.text) <> '' AND length(d.text) <= 100000;
+INSERT INTO bot_note_history (bot, person, path, was, now, by, kind, at)
+SELECT bot, person, path, NULL, text, bot, 'moved', created_at FROM bot_notes;
 `,
 ]
