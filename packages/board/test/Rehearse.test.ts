@@ -42,9 +42,19 @@ const workspace = () => {
 	)
 	sql.run("UPDATE bot_tasks SET cron = '0 9 31 2 *' WHERE id = ?", TASK)
 	made.tasks.due(2 * 24 * 60 * 60 * 1000)
-	// an issue delegated to that bot where no session could start: its person's inbox holds a
-	// notice on the issue whose cause is a coding session's, not a line of history
-	made.issues.edit("a", "delegate", null, MAX, ada(16), "a-delegate")
+	// a coding session that did not start for an issue: its person's inbox holds a notice on the
+	// issue whose cause is a coding session's, not a line of history
+	made.notices.fromCodeSession(
+		{
+			person: ADA,
+			issue: "a",
+			session: MAX,
+			reason: "status",
+			said: "No session started for Max: the issue is in no project with a repository.",
+			key: "a-delegate:no-repo",
+		},
+		16,
+	)
 	// SEEN on a real board: an automation that is not archived was called left out, because the
 	// list was asked for the archived ones alone
 	made.automations.create({ id: "auto", title: "Triage" }, ada(17), "auto")

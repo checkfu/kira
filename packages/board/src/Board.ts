@@ -12,6 +12,7 @@ import { makeBotMentions } from "./BotMentions.ts"
 import { actorOf, cannotRun, makeBots } from "./Bots.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import type { TaskHappened } from "./BotTasks.ts"
+import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeBotTasks } from "./BotTasks.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
@@ -213,6 +214,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const notices = makeNotices(sql)
 	const tasks = makeBotTasks(sql, hosted, notices, () => records.beat(), taskHappened)
 	const watches = makeBotWatches(sql, hosted, () => records.beat())
+	const delegations = makeBotDelegations(
+		sql,
+		hosted,
+		() => prefix(),
+		() => records.beat(),
+	)
 	const botMentions = makeBotMentions(sql, (bot, message, actor) => {
 		const [posted] = rows(
 			sql,
@@ -628,8 +635,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	/**
 	 * After a person delegated an issue to a bot that lives in Kira: its session, in the same
 	 * write. Only a person's delegation starts one; a bot's at the door does not. An issue that
-	 * already has a session going gets no second. With no repository to work in none is started
-	 * and the person is told why; the delegation stands either way.
+	 * already has a session going gets no second. With no repository to work in none is started:
+	 * the bot is woken in a chat instead.
 	 */
 	const delegated = (issue: Issue, bot: string, actor: Actor, key: string): void => {
 		if (actor.kind !== "person" || !livesHere(bot) || sessionsOn(issue.id).length > 0) {
@@ -639,18 +646,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		const name = told?.name ?? "The bot"
 		const issueKey = `${prefix()}-${issue.number}`
 		const repo = issue.project === null ? null : (projects.get(issue.project)?.repo ?? null)
+		// no repository to work in: the work is not code, and the bot is woken in a chat instead
+		// (BotDelegations.ts)
 		if (repo === null) {
-			notices.fromCodeSession(
-				{
-					person: actor.by,
-					issue: issue.id,
-					session: bot,
-					reason: "status",
-					said: `No session started for ${name}: ${issueKey} is in no project with a repository to work in. Put it in one, then delegate it again.`,
-					key: `${key}:no-repo`,
-				},
-				actor.at,
-			)
 			return
 		}
 		host(
@@ -1039,6 +1037,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		bots,
 		hosted,
 		tasks,
+		delegations,
 		watches,
 
 		/**

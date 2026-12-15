@@ -7,7 +7,7 @@ import type { HostedBots } from "./HostedBots.ts"
 import type { Notices } from "./Notices.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { Flag, rows } from "./Sql.ts"
+import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -228,7 +228,7 @@ export const nextOf = (cron: string, timezone: string, after: number): number =>
 }
 
 /** Two FNV-1a hashes of a text, as base 36: a short name for it that a chat's id has room for. */
-const shortOf = (text: string) => {
+export const shortOf = (text: string) => {
 	let one = 0x81_1c_9d_c5
 	let two = 0x01_00_01_93
 	for (let index = 0; index < text.length; index += 1) {
@@ -698,8 +698,9 @@ export const makeBotTasks = (
 						wokenAt: Schema.NullOr(Schema.Int),
 						namedAt: Schema.NullOr(Schema.Int),
 						task: Schema.NullOr(Schema.String),
+						issue: Schema.NullOr(Schema.String),
 					}),
-					"SELECT bot, owner AS person, woken_at AS wokenAt, named_at AS namedAt, task FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
+					"SELECT bot, owner AS person, woken_at AS wokenAt, named_at AS namedAt, task, issue FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
 					chat,
 				)
 				if (found === undefined || found.wokenAt === null) {
@@ -729,21 +730,52 @@ export const makeBotTasks = (
 							: heard._tag === "Capped"
 								? cappedWords
 								: ""
+				const said =
+					text === ""
+						? "It finished without saying anything."
+						: text.length > NOTICE_MOST
+							? `${text.slice(0, NOTICE_MOST - 1)}…`
+							: text
 				notices.fromBot(
 					{
 						person: found.person,
 						bot: found.bot,
 						chat,
-						said:
-							text === ""
-								? "It finished without saying anything."
-								: text.length > NOTICE_MOST
-									? `${text.slice(0, NOTICE_MOST - 1)}…`
-									: text,
+						said,
 						key: `bot_chat:${chat}:${found.wokenAt}`,
 					},
 					at,
 				)
+				// woken for an issue given to it by someone else: they hear the answer too
+				if (found.issue !== null) {
+					const [gave] = rows(
+						sql,
+						Schema.Struct({ by: Schema.String }),
+						`SELECT COALESCE(on_behalf, by) AS by FROM changes
+						WHERE type = 'issue' AND record = ? AND field = 'delegate' AND now = ? AND undoes IS NULL
+						ORDER BY seq DESC LIMIT 1`,
+						found.issue,
+						// a change keeps its new value as JSON
+						JSON.stringify(found.bot),
+					)
+					const by = gave === undefined ? null : emailOf(gave.by)
+					if (
+						by !== null &&
+						by !== found.person &&
+						any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", by)
+					) {
+						notices.fromBot(
+							{
+								person: by,
+								bot: found.bot,
+								chat,
+								said,
+								key: `bot_chat:${chat}:${found.wokenAt}:to:${by}`,
+							},
+							at,
+						)
+					}
+				}
 			})
 			beat()
 		},
