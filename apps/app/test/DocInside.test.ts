@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { withCards } from "../src/DocCards.ts"
 import { withLinkAt } from "../src/doc/Inside.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -18,6 +19,7 @@ import {
 	caretAtChange,
 	historyOnArrival,
 	placedOnly,
+	reshownOnly,
 	stepOnArrival,
 } from "../src/ui/uicontext/components/EditorMount.ts"
 import type { Arrival } from "../src/ui/uicontext/components/EditorMount.ts"
@@ -388,6 +390,36 @@ describe("whose change an arrival is, in the text as it is drawn", () => {
 			arrivalOf(before, { blocks, own: null, placed: 1 }, { own: 0, placed: 1 }),
 			"replace",
 		)
+	})
+
+	it("is the reader's own when a link is shown another way: a page as its link, an address as its title", () => {
+		const href = "https://maps.example/7"
+		const shown = (note: string | undefined, text = href): Block => ({
+			id: "page",
+			type: "paragraph",
+			content: [{ text, href }],
+			...(note === undefined ? {} : { note }),
+		})
+		const draw = (...blocks: ReadonlyArray<Block>) =>
+			withCards(blocks, "https://kira.test", { issues: undefined, docs: undefined }, String)
+		const arrival = (was: ReadonlyArray<Block>, blocks: ReadonlyArray<Block>, placed = 1) =>
+			arrivalOf(draw(...was), { blocks: draw(...blocks), own: null, placed }, taken)
+		const words = line("one", "A few words")
+		assert.strictEqual(arrival([words, shown("embed")], [words, shown(undefined)]), "own")
+		assert.strictEqual(
+			arrival([shown("preview"), words], [shown("preview", "Area 7"), words]),
+			"own",
+		)
+		// not asked for by the reader, or with someone else's words beside it, it is another's change
+		assert.strictEqual(arrival([shown("embed")], [shown(undefined)], 0), "replace")
+		const theirs = line("one", "Their words")
+		assert.strictEqual(arrival([words, shown("embed")], [theirs, shown(undefined)]), "replace")
+		assert.strictEqual(arrival([shown("embed"), words], [shown(undefined), theirs]), "replace")
+		// nor when the line goes somewhere else now, or is another line
+		const elsewhere = { ...shown(undefined), content: [{ text: "x", href: "https://b.example/" }] }
+		assert.strictEqual(arrival([shown("embed")], [elsewhere]), "replace")
+		assert.strictEqual(arrival([shown("embed")], [{ ...shown(undefined), id: "new" }]), "replace")
+		assert.isFalse(reshownOnly([words], [words]))
 	})
 
 	it("is no change of words when a link turns into its table, or a record's name comes", () => {

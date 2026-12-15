@@ -251,4 +251,35 @@ describe("a file in a doc", () => {
 			["File", undefined, undefined],
 		)
 	})
+
+	it("is downloaded when its card is pressed: its address is no page of the app", async () => {
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "d", title: "Plan", text: `${LINE}\n` }, person(BEA, 2), "k")
+		})
+		const pressed: Array<unknown> = []
+		const was = globalThis.document
+		const link = {
+			href: "",
+			download: undefined as string | undefined,
+			click() {
+				pressed.push([this.href, this.download])
+			},
+		}
+		globalThis.document = { createElement: () => link } as unknown as Document
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
+			page.root.send(DocBodyMessage.Followed({ href: `/api/files/${MINE}` }))
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(withOutside(layer)),
+			Effect.ensuring(
+				Effect.sync(() => {
+					globalThis.document = was
+				}),
+			),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(pressed, [[`/api/files/${MINE}`, ""]])
+	})
 })

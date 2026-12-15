@@ -114,6 +114,8 @@ import { DocBacklinks } from "../MentionedIn.ts"
 import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
 import { OpenPdf, showsPdfs } from "./PdfView.ts"
+import { SaveFile } from "./SaveFile.ts"
+import { storedFileOf } from "../DescriptionBlocks.ts"
 import { going, stopped, Upload, uploadAt } from "./Uploads.ts"
 import { fileLine, fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { docsAbove } from "./Above.ts"
@@ -1234,7 +1236,12 @@ export const DocBody = Html.component({
 			DismissedMine: () => $.evolve({ letGo: null }),
 			OpenedComment: ({ id }) => $.evolve({ comment: (open) => (open === id ? null : id) }),
 			OpenedPdf: ({ file }) => $.run(OpenPdf.make({ file }).pipe(Command.asNoop)),
-			Followed: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
+			Followed: ({ href }) => {
+				const file = storedFileOf(href)
+				return file === undefined
+					? $.run(FollowLink.make({ href }).pipe(Command.asNoop))
+					: $.run(SaveFile.make({ file }).pipe(Command.asNoop))
+			},
 			// moving to another page waits for the save: the move is run again once the text is kept
 			// a doc opened and left untouched is removed on the way out: a New doc pressed by mistake
 			// leaves no empty "Untitled" behind (the board keeps it if its maker is someone else, or
