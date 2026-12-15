@@ -33,7 +33,9 @@ export const Appearance = Html.component({
 				row(
 					h,
 					"Interface theme",
-					h.span.attrs(sx(part.hint)).children("Follow your system, or pick light or dark"),
+					h.span
+						.attrs(sx(part.hint, part.hintWrap))
+						.children("Follow your system, or pick light or dark"),
 					SegmentedControl(h, {
 						label: "Interface theme",
 						size: "sm",
