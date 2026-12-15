@@ -649,6 +649,52 @@ describe("a design file", () => {
 		assert.throws(() => made.designs.restore("f", 9999, ada(32), "nowhere"))
 	})
 
+	it("keeps a page's background: told to a screen, held in a version, undone and redone", () => {
+		const made = board()
+		const background = () => made.designs.canvas("f").pages.get(FIRST_PAGE)?.background
+		const paint = (id: string, value: string): Op => ({
+			id,
+			_tag: "SetPage",
+			page: FIRST_PAGE,
+			slot: "background",
+			value,
+		})
+		// a page nobody painted has none, and a screen is told so by leaving it out
+		assert.isUndefined(background())
+		assert.notProperty(made.designs.edit("f", 0, [], ada(19)).pages[0] ?? {}, "background")
+		const first = made.designs.edit("f", 0, [paint("bg1", "#112233")], ada(20))
+		assert.deepStrictEqual(first.outcomes, ["applied"])
+		assert.strictEqual(background(), "#112233")
+		assert.strictEqual(
+			made.designs.edit("f", 0, [], ada(21)).pages.find((page) => page.id === FIRST_PAGE)
+				?.background,
+			"#112233",
+		)
+		// what is not a color is refused, and the page keeps its own
+		assert.deepStrictEqual(
+			made.designs.edit("f", 0, [paint("bg2", "red; position: fixed")], ada(22)).outcomes,
+			["BadValue"],
+		)
+		assert.strictEqual(background(), "#112233")
+		made.designs.edit("f", 0, [paint("bg3", "")], ada(23))
+		assert.isUndefined(background())
+		// going back to the version with the color shows it again, and a screen is told
+		const [latest, painted] = made.designs.history("f")
+		assert.isDefined(latest)
+		made.designs.restore("f", painted?.mark ?? 0, ada(30), "back")
+		assert.strictEqual(background(), "#112233")
+		// the undo key takes the latest line away, and redo brings it back
+		const lines = () => made.history("doc", "f").filter((line) => line.field === "canvas")
+		made.undo(lines().at(-1)?.seq ?? 0, ada(31), "undo")
+		assert.isUndefined(background())
+		made.undo(lines().at(-1)?.seq ?? 0, ada(32), "redo")
+		assert.strictEqual(background(), "#112233")
+		// a backup carries it, and a file restored from one shows it
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.strictEqual(copy.designs.canvas("f").pages.get(FIRST_PAGE)?.background, "#112233")
+	})
+
 	it("carries fonts drawn from its own files, written ahead of a page and kept in its versions", () => {
 		const made = board()
 		made.files.begin(font("display"), "blob-display", ada(20))

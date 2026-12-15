@@ -82,5 +82,22 @@ describe("a design's pages", () => {
 		})
 		const links = changes.flatMap((each) => (each._tag === "SetLayer" ? [each.value] : []))
 		assert.deepStrictEqual(links, [added.find((each) => each.name === "next")?.layer, "other"])
+		// a page with no background of its own gives its copy none
+		assert.isFalse(changes.some((each) => each._tag === "SetPage"))
+	})
+
+	it("are copied with their background", () => {
+		const painted = { id: "a", name: "A", place: "a", background: "#112233" }
+		const { page, changes } = pageCopied([painted], [], painted, "x")
+		assert.deepStrictEqual(
+			changes.map((each) => each._tag),
+			["AddPage", "SetPage"],
+		)
+		assert.deepStrictEqual(changes[1], {
+			_tag: "SetPage",
+			page,
+			slot: "background",
+			value: "#112233",
+		})
 	})
 })

@@ -1231,6 +1231,14 @@ export const Acts = {
 		does: "Rename a page of a design, named by its present name.",
 		input: Schema.Struct({ design: DocId, page: Schema.String, name: Title }),
 	},
+	DesignSetPageBackground: {
+		does: "Set the color behind a page's layers, the page named by its present name: a CSS color or a design token such as var(--surface). With color left out, the page goes back to the canvas's own. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			page: Schema.String,
+			color: Schema.optional(Schema.String.annotate({ description: "A CSS color, or var(--token)" })),
+		}),
+	},
 	DesignMovePage: {
 		does: "Put a page of a design before another, or with before left out, last. Both by name. Undone by Undo.",
 		input: Schema.Struct({
@@ -1536,6 +1544,7 @@ export const COMMANDS = [
 	"DesignMove",
 	"DesignAddPage",
 	"DesignRenamePage",
+	"DesignSetPageBackground",
 	"DesignMovePage",
 	"DesignRemovePage",
 	"DesignSetToken",

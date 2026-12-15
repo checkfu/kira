@@ -2301,6 +2301,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly commenting?: boolean
 		/** the hand is the tool picked: a drag carries the view */
 		readonly panning?: boolean
+		/** the page's own color behind its layers, a CSS color or a token; none leaves the stage's */
+		readonly background?: string | undefined
 		/** the page's only frame while nothing is picked: measured where it is drawn */
 		readonly lone?: string | null
 		/** the text whose words are being typed in place */
@@ -2472,6 +2474,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				"data-also": [...options.also].join(" ") || undefined,
 				"data-lone": options.lone ?? undefined,
 				"data-zoom": String(camera.zoom),
+				"data-background": options.background ?? "",
 				"data-html": options.html ?? undefined,
 				"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
 				...sx(
@@ -2481,6 +2484,17 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				),
 			})
 			.onMount(Track().pipe(Mount.map(options.to)))
+			// a token the color names is defined here too: the stage is above the plane that holds them
+			.style(
+				options.background === undefined || options.background === ""
+					? {}
+					: {
+							...Object.fromEntries(
+								options.tokens.map((token) => [`--${token.name}`, token.value]),
+							),
+							backgroundColor: options.background,
+						},
+			)
 			// Enter and Tab are told of by Track, which knows whether a button over the canvas has them
 			.on("keydown", ({ key, code, meta, ctrl, shift, alt }) =>
 				key === "Enter" || key === "Tab"

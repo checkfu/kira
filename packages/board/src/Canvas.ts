@@ -35,6 +35,8 @@ export interface Page {
 	/** a sort key among the pages */
 	readonly place: string
 	readonly deleted: boolean
+	/** the color behind the page's layers: a CSS color or a color token; none draws the canvas's own */
+	readonly background?: string | undefined
 }
 
 export interface Layer {
@@ -175,7 +177,7 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetPage"
 			readonly page: string
-			readonly slot: "name" | "place" | "deleted"
+			readonly slot: "name" | "place" | "deleted" | "background"
 			readonly value: string
 	  } & Strict<string>)
 	| {
@@ -777,9 +779,19 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (page === undefined) {
 				return refuse("NotThere")
 			}
-			const was = op.slot === "deleted" ? (page.deleted ? "1" : "") : page[op.slot]
+			const was = op.slot === "deleted" ? (page.deleted ? "1" : "") : (page[op.slot] ?? "")
 			if (op.strict === true && was !== op.before) {
 				return refuse("Changed")
+			}
+			if (op.slot === "background") {
+				// nothing clears it; else a color as a layer's would be, so it is drawn as one
+				if (op.value !== "" && !checkStyle("background-color", op.value)) {
+					return refuse("BadValue")
+				}
+				const { background: _, ...rest } = page
+				return applied(
+					withPage(canvas, op.id, op.value === "" ? rest : { ...rest, background: op.value }),
+				)
 			}
 			if (op.slot === "deleted") {
 				const deleted = flag(op.value)
