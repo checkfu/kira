@@ -1,6 +1,7 @@
 // A schedule as a cron line in a time zone: minute, hour, day of the month, month and day of the
 // week, each `*`, a number, a range `a-b`, a list `a,b`, or any of them with a step `/n`. Days of
-// the week run 0 (Sunday) to 6; 7 is Sunday too. As cron has it, when both the day of the month and
+// the week run 0 (Sunday) to 6; 7 is Sunday too. A day of the month may also be `31L`: the 31st,
+// or the last day of a month too short to have one. As cron has it, when both the day of the month and
 // the day of the week are given, a day that matches either one counts.
 
 const MINUTE = 60_000
@@ -18,6 +19,8 @@ export interface Cron {
 	readonly minutes: ReadonlyArray<number>
 	readonly hours: ReadonlyArray<number>
 	readonly days: Field
+	/** days of the month that fall on its last one where it is shorter */
+	readonly orLast: ReadonlyArray<number>
 	readonly months: ReadonlySet<number>
 	readonly weekdays: Field
 }
@@ -44,6 +47,21 @@ const fieldOf = (text: string, low: number, high: number): Field | undefined => 
 	return { values, any: text === "*" }
 }
 
+/** The days of the month of a line: the plain ones, and those written `31L`. */
+const monthDaysOf = (
+	text: string,
+): { readonly days: Field; readonly orLast: ReadonlyArray<number> } | undefined => {
+	const parts = text.split(",")
+	const orLast = parts.flatMap((part) => (/^\d+L$/u.test(part) ? [Number(part.slice(0, -1))] : []))
+	if (orLast.some((day) => day < 1 || day > 31)) {
+		return undefined
+	}
+	const plain = parts.filter((part) => !/^\d+L$/u.test(part))
+	const days =
+		plain.length === 0 ? { values: new Set<number>(), any: false } : fieldOf(plain.join(","), 1, 31)
+	return days === undefined ? undefined : { days, orLast }
+}
+
 /** A cron line read, or undefined for one that isn't. */
 export const parseCron = (line: string): Cron | undefined => {
 	const parts = line.trim().split(/\s+/u)
@@ -53,13 +71,13 @@ export const parseCron = (line: string): Cron | undefined => {
 	const [minute = "", hour = "", day = "", month = "", weekday = ""] = parts
 	const minutes = fieldOf(minute, 0, 59)
 	const hours = fieldOf(hour, 0, 23)
-	const days = fieldOf(day, 1, 31)
+	const monthDays = monthDaysOf(day)
 	const months = fieldOf(month, 1, 12)
 	const weekdays = fieldOf(weekday, 0, 7)
 	if (
 		minutes === undefined ||
 		hours === undefined ||
-		days === undefined ||
+		monthDays === undefined ||
 		months === undefined ||
 		weekdays === undefined
 	) {
@@ -69,7 +87,7 @@ export const parseCron = (line: string): Cron | undefined => {
 	return {
 		minutes: [...minutes.values].toSorted((a, b) => a - b),
 		hours: [...hours.values].toSorted((a, b) => a - b),
-		days,
+		...monthDays,
 		months: months.values,
 		weekdays: { values: sunday, any: weekdays.any },
 	}
@@ -160,7 +178,12 @@ export const nextSlot = (cron: Cron, zone: string, after: number): number | unde
 		if (!cron.months.has(day.getUTCMonth() + 1)) {
 			continue
 		}
-		const byDay = cron.days.values.has(dayOfMonth)
+		const lastOfMonth = new Date(
+			Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0),
+		).getUTCDate()
+		const byDay =
+			cron.days.values.has(dayOfMonth) ||
+			cron.orLast.some((each) => Math.min(each, lastOfMonth) === dayOfMonth)
 		const byWeekday = cron.weekdays.values.has(weekday)
 		const fits =
 			cron.days.any && cron.weekdays.any

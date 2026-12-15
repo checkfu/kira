@@ -2861,6 +2861,11 @@ describe("an automation's words", () => {
 		assert.strictEqual(cronWords("*/15 * * * *"), "every 15 minutes")
 		assert.strictEqual(cronWords("0 * * * *"), "every hour")
 		assert.strictEqual(cronWords("0 9 1 * *"), "on day 1 of every month at 9:00")
+		assert.strictEqual(cronWords("0 9 31L * *"), "on the last day of every month at 9:00")
+		assert.strictEqual(
+			cronWords("0 9 30L * *"),
+			"on day 30 of every month, or its last day, at 9:00",
+		)
 		assert.strictEqual(cronWords("5 4 * 2 *"), "on the cron schedule 5 4 * 2 *")
 	})
 

@@ -21,6 +21,10 @@ describe("cron", () => {
 			"60 * * * *",
 			"* 24 * * *",
 			"* * 0 * *",
+			"* * 0L * *",
+			"* * 32L * *",
+			"* * L * *",
+			"* 5L * * *",
 			"5-1 * * * *",
 			"a * * * *",
 		]) {
@@ -35,6 +39,44 @@ describe("cron", () => {
 			next("*/15 * * * *", "UTC", "2026-12-12T10:07:00Z"),
 			"2026-12-12T10:15:00.000Z",
 		)
+	})
+
+	it("falls on the last day of a month too short for the day it names", () => {
+		const days = (line: string, zone: string, from: string) => {
+			const found: Array<string> = []
+			let after = from
+			for (let slot = 0; slot < 4; slot += 1) {
+				after = next(line, zone, after) ?? after
+				found.push(after.slice(0, 10))
+			}
+			return found
+		}
+		const from = "2027-01-15T00:00:00Z"
+		assert.deepStrictEqual(days("0 9 31L * *", "UTC", from), [
+			"2027-01-31",
+			"2027-02-28",
+			"2027-03-31",
+			"2027-04-30",
+		])
+		// a leap year has the 29th
+		assert.deepStrictEqual(days("0 9 29L * *", "UTC", "2028-01-30T00:00:00Z").slice(0, 2), [
+			"2028-02-29",
+			"2028-03-29",
+		])
+		// the month is the zone's: nine in the morning in Auckland is the evening before in UTC
+		assert.deepStrictEqual(days("0 9 30L * *", "Pacific/Auckland", from).slice(0, 2), [
+			"2027-01-29",
+			"2027-02-27",
+		])
+		// beside plain days, and without the L the short months are left out
+		assert.deepStrictEqual(days("0 9 15,31L * *", "UTC", "2027-02-01T00:00:00Z").slice(0, 2), [
+			"2027-02-15",
+			"2027-02-28",
+		])
+		assert.deepStrictEqual(days("0 9 31 * *", "UTC", from).slice(0, 2), [
+			"2027-01-31",
+			"2027-03-31",
+		])
 	})
 
 	it("keeps to weekdays, months and days of the month", () => {

@@ -9,7 +9,7 @@ import { IssuePage } from "../src/IssuePage.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
 import { RepeatDialog } from "../src/RepeatDialog.ts"
-import { everyWeek, repeatOf, repeatsWords } from "../src/RepeatForm.ts"
+import { everyWeek, MONTH_DAYS, repeatOf, repeatsWords } from "../src/RepeatForm.ts"
 import type { Every } from "../src/RepeatForm.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -100,7 +100,7 @@ describe("an issue set to repeat", () => {
 			status: "todo",
 			priority: "none",
 			dueIn: 1,
-			again: { whileOpen: "skip", apart: 14 },
+			again: { whileOpen: "skip", apart: 14, outside: [] },
 		})
 	})
 
@@ -159,8 +159,17 @@ describe("how often an issue repeats", () => {
 			10,
 			"Repeats every 10 days",
 		])
-		// the 31st is missing from some months
-		assert.deepStrictEqual(every({ unit: "months" }), ["0 9 28 * *", null, "Repeats monthly"])
+		// the 31st is the last day of a month without one
+		assert.deepStrictEqual(every({ unit: "months" }), ["0 9 31L * *", null, "Repeats monthly"])
+		assert.deepStrictEqual(every({ unit: "months", day: 28 }), [
+			"0 9 28 * *",
+			null,
+			"Repeats monthly",
+		])
+		assert.deepStrictEqual(MONTH_DAYS.slice(27, 29), [
+			["28", "28"],
+			["29", "29, or the last day"],
+		])
 		for (const count of [2, 3, 6, 11, 12]) {
 			const [, apart, words] = every({ unit: "months", count: String(count) }) as ReadonlyArray<
 				string | number | null

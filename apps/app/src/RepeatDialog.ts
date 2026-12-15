@@ -12,7 +12,7 @@ import { onRepeatAsked, RepeatedIssue } from "./RepeatAsked.ts"
 import {
 	DUE_CHOICES,
 	everyWeek,
-	LAST_DAY,
+	MONTH_DAYS,
 	RepeatForm,
 	repeatOf,
 	repeatsWords,
@@ -246,16 +246,7 @@ export const RepeatDialog = Html.component({
 								WEEKDAYS.map((day, index) => [String(index), day] as const),
 								String(when.weekday),
 							),
-						when.unit === "months" &&
-							picks(
-								"day",
-								"On day",
-								Array.from({ length: LAST_DAY }, (_, index) => {
-									const day = String(index + 1)
-									return [day, day] as const
-								}),
-								String(when.day),
-							),
+						when.unit === "months" && picks("day", "On day", MONTH_DAYS, String(when.day)),
 						FormField(h, { id: "repeat-time", label: "At" }, (attrs) =>
 							Input(h)
 								.attrs({ ...attrs, type: "time" })
