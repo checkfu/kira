@@ -41,6 +41,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 
 const styles = stylex.create({
 	composer: { display: "flex", flexDirection: "column", gap: 8 },
@@ -288,31 +289,33 @@ export const ProjectUpdates = Html.component({
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					AsyncResult.isFailure(h.queries.updates)
 						? NotLoaded(h, { key: "not-loaded", props: { what: "the updates" } })
-						: updates.length === 0
-							? h.p.attrs(sx(styles.empty)).children("No updates yet.")
-							: h.ol.attrs({ "aria-label": "Updates", ...sx(styles.list) }).children(
-									...updates.map((update) =>
-										h.li
-											.key(update.id)
-											.attrs(sx(styles.update))
-											.children(
-												h.div.attrs(sx(styles.head)).children(
-													updateLine(h, update, actors, nowOf(h)),
-													!archived &&
-														mayArchive(update) &&
-														h.span.attrs(sx(styles.end)).children(
-															Button(h, { size: "sm", emphasis: "ghost" })
-																.on(
-																	"click",
-																	ProjectUpdatesMessage.ClickedArchive({ id: update.id }),
-																)
-																.children("Archive"),
-														),
+						: AsyncResult.isInitial(h.queries.updates)
+							? SkeletonList(h, { label: "Loading the updates", count: 3 })
+							: updates.length === 0
+								? h.p.attrs(sx(styles.empty)).children("No updates yet.")
+								: h.ol.attrs({ "aria-label": "Updates", ...sx(styles.list) }).children(
+										...updates.map((update) =>
+											h.li
+												.key(update.id)
+												.attrs(sx(styles.update))
+												.children(
+													h.div.attrs(sx(styles.head)).children(
+														updateLine(h, update, actors, nowOf(h)),
+														!archived &&
+															mayArchive(update) &&
+															h.span.attrs(sx(styles.end)).children(
+																Button(h, { size: "sm", emphasis: "ghost" })
+																	.on(
+																		"click",
+																		ProjectUpdatesMessage.ClickedArchive({ id: update.id }),
+																	)
+																	.children("Archive"),
+															),
+													),
+													h.p.attrs(sx(styles.said)).children(update.description),
 												),
-												h.p.attrs(sx(styles.said)).children(update.description),
-											),
+										),
 									),
-								),
 				],
 			}),
 		)

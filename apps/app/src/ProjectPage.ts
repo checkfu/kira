@@ -14,6 +14,7 @@ import type { Change } from "@kira/board/Values"
 import { Day } from "@kira/board/Values"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
+import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { ProjectActions } from "./ProjectActions.ts"
@@ -639,7 +640,7 @@ export const ProjectPage = Html.component({
 				onNone: () =>
 					readFailed(h.queries.detail)
 						? NotLoaded(h, { key: "not-loaded", props: { what: "this project", page: true } })
-						: h.p.attrs(sx(record.muted)).children("Loading…"),
+						: SkeletonList(h, { label: "Loading this project", count: 4 }),
 				onSome: (loaded) =>
 					projectView(
 						h,
@@ -659,6 +660,10 @@ export const ProjectPage = Html.component({
 						Option.getOrElse(AsyncResult.value(h.queries.automations), () => []).filter(
 							(automation) => automation.project === h.props.id,
 						),
+						{
+							updates: AsyncResult.isInitial(h.queries.updates),
+							open: AsyncResult.isInitial(h.queries.open),
+						},
 					),
 			}),
 		)
@@ -672,6 +677,7 @@ const latestView = (
 	latest: Update | undefined,
 	actors: ReadonlyArray<Actor>,
 	now: number | null,
+	loading: boolean,
 ) =>
 	h.section.attrs({ "aria-labelledby": "latest-heading", ...sx(styles.progress) }).children(
 		h.div.attrs(sx(styles.progressHead)).children(
@@ -683,12 +689,14 @@ const latestView = (
 				})
 				.children(latest === undefined ? "Post an update →" : "All updates →"),
 		),
-		latest === undefined
-			? h.p.attrs(sx(styles.latestEmpty)).children("No updates yet.")
-			: h.div.children(
-					updateLine(h, latest, actors, now),
-					h.p.attrs(sx(styles.latestSaid)).children(latest.description),
-				),
+		loading && latest === undefined
+			? SkeletonList(h, { label: "Loading the latest update", count: 2 })
+			: latest === undefined
+				? h.p.attrs(sx(styles.latestEmpty)).children("No updates yet.")
+				: h.div.children(
+						updateLine(h, latest, actors, now),
+						h.p.attrs(sx(styles.latestSaid)).children(latest.description),
+					),
 	)
 
 /** The issues still to do in the project, the first few, each linked. */
@@ -697,6 +705,7 @@ const openView = (
 	projectId: string,
 	open: ReadonlyArray<IssueListed>,
 	prefix: string,
+	loading: boolean,
 ) =>
 	h.section.attrs({ "aria-labelledby": "open-heading", ...sx(styles.progress) }).children(
 		h.div
@@ -707,26 +716,28 @@ const openView = (
 					.attrs({ href: projectIssuesHref(projectId), ...sx(styles.progressLink) })
 					.children("All issues →"),
 			),
-		open.length === 0
-			? h.p.attrs(sx(styles.latestEmpty)).children("Nothing open.")
-			: h.ul.attrs(sx(styles.openList)).children(
-					...open.slice(0, OPEN_SHOWN).map((issue) => {
-						const glyph = statusField.options?.find(
-							(option) => option.value === issue.status,
-						)?.glyph
-						return h.li
-							.key(issue.id)
-							.children(
-								h.a
-									.attrs({ href: issueHref(prefix, issue), ...sx(styles.openIssue) })
-									.children(
-										glyph === undefined ? null : GlyphView(h, glyph, 14),
-										h.span.attrs(sx(styles.openKey)).children(issueKey(prefix, issue)),
-										h.span.attrs(sx(styles.openTitle)).children(issue.title),
-									),
-							)
-					}),
-				),
+		loading && open.length === 0
+			? SkeletonList(h, { label: "Loading the open issues", shape: "rows", count: 3 })
+			: open.length === 0
+				? h.p.attrs(sx(styles.latestEmpty)).children("Nothing open.")
+				: h.ul.attrs(sx(styles.openList)).children(
+						...open.slice(0, OPEN_SHOWN).map((issue) => {
+							const glyph = statusField.options?.find(
+								(option) => option.value === issue.status,
+							)?.glyph
+							return h.li
+								.key(issue.id)
+								.children(
+									h.a
+										.attrs({ href: issueHref(prefix, issue), ...sx(styles.openIssue) })
+										.children(
+											glyph === undefined ? null : GlyphView(h, glyph, 14),
+											h.span.attrs(sx(styles.openKey)).children(issueKey(prefix, issue)),
+											h.span.attrs(sx(styles.openTitle)).children(issue.title),
+										),
+								)
+						}),
+					),
 	)
 
 /** The channels about this project, each a link: only when one names it. */
@@ -892,6 +903,8 @@ const projectView = (
 	/** the channels that name the project */
 	channels: ReadonlyArray<Channel>,
 	automations: ReadonlyArray<Automation>,
+	/** what is still on its way: its empty words wait for the answer, as a failure has its own */
+	loading: { readonly updates: boolean; readonly open: boolean },
 ) =>
 	RecordLayout(h, {
 		id: project.id,
@@ -971,9 +984,9 @@ const projectView = (
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(NOT_SAVED.title),
 			model.typing.repo?._tag === "NotSaved" &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(NOT_SAVED.repo),
-			latestView(h, project.id, latest, actors, now),
+			latestView(h, project.id, latest, actors, now, loading.updates),
 			progressView(h, project, byStatus),
-			openView(h, project.id, open, prefix),
+			openView(h, project.id, open, prefix, loading.open),
 			channelsView(h, channels),
 			automationsView(h, project, automations),
 			// one stream: what changed and what was said, in the order it happened, then the composer
