@@ -194,12 +194,26 @@ const formStep = (id: string, step: Step): Option.Option<FormStep> => {
 const nextOf = (step: Step): string | null =>
 	"next" in step && typeof step.next === "string" ? step.next : null
 
-const formCondition = (condition: EventCondition): FormCondition =>
-	"is" in condition
-		? { field: condition.field, op: "is", value: condition.is }
-		: "has" in condition
-			? { field: condition.field, op: "has", value: condition.has }
-			: { field: condition.field, op: "hasNot", value: condition.hasNot }
+/**
+ * A trigger's conditions as the builder holds them: is, has and has not. None where one of them says
+ * more than that (is more than, contains, was, by...): the builder has no field for it, so the
+ * automation is written as text.
+ */
+const formConditions = (
+	trigger: Parameters<typeof conditionsOf>[0],
+): ReadonlyArray<FormCondition> | null => {
+	const all = conditionsOf(trigger)
+	const held = all.flatMap((condition): ReadonlyArray<FormCondition> =>
+		"is" in condition
+			? [{ field: condition.field, op: "is", value: condition.is }]
+			: "has" in condition
+				? [{ field: condition.field, op: "has", value: condition.has }]
+				: "hasNot" in condition
+					? [{ field: condition.field, op: "hasNot", value: condition.hasNot }]
+					: [],
+	)
+	return held.length === all.length ? held : null
+}
 
 const formTrigger = (trigger: Trigger): FormTrigger | null => {
 	switch (trigger.kind) {
@@ -209,7 +223,11 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 			return { ...BLANK_TRIGGER, kind: trigger.kind }
 		case "schedule":
 			return { ...BLANK_TRIGGER, kind: "schedule", cron: trigger.cron, timezone: trigger.timezone }
-		case "event":
+		case "event": {
+			const conditions = formConditions(trigger)
+			if (conditions === null) {
+				return null
+			}
 			return {
 				...BLANK_TRIGGER,
 				kind: "event",
@@ -220,18 +238,24 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 					trigger.when?.kind === "changed" && trigger.when.field !== undefined
 						? trigger.when.field
 						: "",
-				conditions: conditionsOf(trigger).map(formCondition),
+				conditions,
 			}
-		case "date":
+		}
+		case "date": {
+			const conditions = formConditions(trigger)
+			if (conditions === null) {
+				return null
+			}
 			return {
 				...BLANK_TRIGGER,
 				kind: "date",
 				on: trigger.on,
 				project: trigger.project ?? "",
 				timezone: trigger.timezone ?? BLANK_TRIGGER.timezone,
-				conditions: conditionsOf(trigger).map(formCondition),
+				conditions,
 				date: formDate(trigger),
 			}
+		}
 		case "queue":
 			return null
 	}
@@ -244,7 +268,9 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 export const formOf = (definition: Definition): { form: Form } | { why: string } => {
 	const trigger = formTrigger(definition.trigger)
 	if (trigger === null) {
-		return { why: "It starts from a queue of records, which is written as text." }
+		return {
+			why: "It starts from a queue of records, or from a condition the builder has no field for, which is written as text.",
+		}
 	}
 	const steps: Array<FormStep> = []
 	const seen = new Set<string>()

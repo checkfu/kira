@@ -132,25 +132,27 @@ describe("a condition's operators", () => {
 describe("the operators on offer", () => {
 	it("are all and only the ones the schema decodes, each said in words", () => {
 		const decode = Schema.decodeUnknownSync(Condition)
-		const examples: Readonly<Record<(typeof OPERATORS)[number], unknown>> = {
-			is: "x",
-			isNot: "x",
-			has: "x",
-			hasNot: "x",
-			contains: "x",
-			notContains: "x",
-			startsWith: "x",
-			gt: 1,
-			gte: 1,
-			lt: 1,
-			lte: 1,
-			isEmpty: true,
-			isNotEmpty: true,
-			in: ["x"],
-		}
+		const examples = [
+			{ field: "f", is: "x" },
+			{ field: "f", isNot: "x" },
+			{ field: "f", has: "x" },
+			{ field: "f", hasNot: "x" },
+			{ field: "f", contains: "x" },
+			{ field: "f", notContains: "x" },
+			{ field: "f", startsWith: "x" },
+			{ field: "f", gt: 1 },
+			{ field: "f", gte: 1 },
+			{ field: "f", lt: 1 },
+			{ field: "f", lte: 1 },
+			{ field: "f", isEmpty: true },
+			{ field: "f", isNotEmpty: true },
+			{ field: "f", in: ["x"] },
+		] satisfies ReadonlyArray<Condition>
+		assert.deepStrictEqual(
+			examples.map((each) => operatorOf(decode(each))),
+			[...OPERATORS],
+		)
 		for (const operator of OPERATORS) {
-			const condition = decode({ field: "f", [operator]: examples[operator] })
-			assert.strictEqual(operatorOf(condition), operator)
 			assert.isString(OPERATOR_WORDS[operator])
 		}
 		assert.throws(() => decode({ field: "f", matches: "x" }))

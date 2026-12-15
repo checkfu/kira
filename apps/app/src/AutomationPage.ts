@@ -37,6 +37,7 @@ import type {
 	Step,
 	Trigger,
 } from "@kira/board/Automations"
+import { OPERATOR_WORDS, operatorOf, valueOf } from "@kira/board/Conditions"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
@@ -257,11 +258,21 @@ const conditionWords = (condition: EventCondition, labelName: (id: string) => st
 	if ("is" in condition) {
 		return `its ${condition.field} is ${valueWords(condition.is)}`
 	}
-	const value = "has" in condition ? condition.has : condition.hasNot
-	const has = "has" in condition ? "has" : "hasn't"
-	return condition.field === "labels"
-		? `it ${has} the label ${labelName(value)}`
-		: `its ${condition.field} ${has} "${value}"`
+	if ("has" in condition || "hasNot" in condition) {
+		const value = "has" in condition ? condition.has : condition.hasNot
+		const has = "has" in condition ? "has" : "hasn't"
+		return condition.field === "labels"
+			? `it ${has} the label ${labelName(value)}`
+			: `its ${condition.field} ${has} "${value}"`
+	}
+	// the rest, said by the operator's words: "its priority is at least 2", "its title contains "bug""
+	const operator = operatorOf(condition)
+	const value = valueOf(condition)
+	return `its ${condition.field} ${OPERATOR_WORDS[operator]}${
+		value === undefined
+			? ""
+			: ` ${Array.isArray(value) ? value.map((each) => valueWords(each)).join(", ") : valueWords(value as string | number | boolean | null)}`
+	}`
 }
 
 /**
