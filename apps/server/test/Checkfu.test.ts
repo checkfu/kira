@@ -2316,3 +2316,30 @@ describe("a run's at-once branches, as the host is asked of them", () => {
 			}),
 	)
 })
+
+describe("putting a session's files back (CODE-25)", () => {
+	it.effect("asks for that save once, and passes on that a turn is running", () =>
+		Effect.gen(function* () {
+			const sent: Array<string> = []
+			let busy = false
+			const checkfu = yield* client(
+				slow((path, request) =>
+					Effect.sync(() => {
+						const body =
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+						sent.push(`${request.method} ${path} ${body}`)
+						return busy
+							? Response.json({ error: { message: "a run going" } }, { status: 409 })
+							: Response.json({ id: "c9" })
+					}),
+				),
+			)
+			yield* checkfu.restoreFiles("sesn_1", "c1")
+			busy = true
+			const no = yield* Effect.flip(checkfu.restoreFiles("sesn_1", "c1"))
+			assert.strictEqual(no.status, 409)
+			const asked = 'POST /v1/sessions/sesn_1/workspace/restore {"commit_id":"c1"}'
+			assert.deepStrictEqual(sent, [asked, asked])
+		}),
+	)
+})

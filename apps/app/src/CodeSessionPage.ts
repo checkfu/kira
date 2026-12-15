@@ -32,6 +32,7 @@ import type { MergeMethod } from "@kira/board/PullMerge"
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -135,6 +136,9 @@ import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { LandingLine, landingOf, mergeQuestion, mergeWords, nextStep } from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
 import { HostAsks } from "./HostAsks.ts"
+import { FilesBackDialog, FilesBackEvents, FilesBackSaid, filesBackUnder } from "./CodeFilesBack.ts"
+import { filesBackIn } from "@kira/board/FilesBack"
+import type { FilesBackLine } from "@kira/board/FilesBack"
 import { FORK_FROM_HERE, ForkDialog, ForkEvents } from "./CodeFork.ts"
 import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
@@ -760,6 +764,9 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** Fork was pressed under a turn, by where in the session's events that turn ended */
 	OpenedFork: { at: Schema.Int },
 	ClosedFork: {},
+	/** Put back was pressed under a turn: by where it ended, and what it was asked */
+	OpenedFilesBack: { turn: Schema.Int, asked: Schema.String },
+	ClosedFilesBack: {},
 	/** the fork was made: its page opens */
 	Forked: { id: Schema.String },
 	/** its person took the browser over, answering the agent's request for it */
@@ -904,6 +911,10 @@ export const CodeSessionPage = Html.component({
 		),
 		/** where the turn being forked ended, while its dialog is open; null otherwise */
 		forking: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** the turn whose dialog to put the files back is open; null otherwise */
+		puttingBack: Schema.NullOr(Schema.Struct({ turn: Schema.Int, asked: Schema.String })).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
 		/**
@@ -1069,6 +1080,7 @@ export const CodeSessionPage = Html.component({
 				limiting: false,
 				fromAnswer: null,
 				forking: null,
+				puttingBack: null,
 				held: [],
 			}).run(
 				ReadEnter.make({}).pipe(Command.map((enter) => CodeSessionMessage.ReadEnter({ enter }))),
@@ -1331,6 +1343,8 @@ export const CodeSessionPage = Html.component({
 					),
 				OpenedFork: ({ at }) => $.evolve({ forking: at }),
 				ClosedFork: () => $.evolve({ forking: null }),
+				OpenedFilesBack: ({ turn, asked }) => $.evolve({ puttingBack: { turn, asked } }),
+				ClosedFilesBack: () => $.evolve({ puttingBack: null }),
 				Forked: ({ id }) =>
 					$.evolve({ forking: null }).run(
 						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop),
@@ -1443,6 +1457,9 @@ export const CodeSessionPage = Html.component({
 			)
 			const said = saidBy(turns, history)
 			const unsent = history.filter((line) => line.field === "unsent")
+			const putBack = filesBackIn(history)
+			const putBackUnder = filesBackUnder(turns, putBack)
+			const lastPutBack = putBack.at(-1)
 			const botNames = new Map(
 				[
 					...Option.getOrElse(AsyncResult.value(h.queries.named), () => []),
@@ -1924,6 +1941,15 @@ export const CodeSessionPage = Html.component({
 						onCancel: CodeSessionMessage.CanceledEnd(),
 						onConfirm: CodeSessionMessage.ConfirmedEnd(),
 					}),
+					model.puttingBack !== null &&
+						FilesBackDialog(h, {
+							key: `files-back:${model.puttingBack.turn}`,
+							props: { session: h.props.id, ...model.puttingBack },
+							onEmit: (event) =>
+								FilesBackEvents.match(event, {
+									Closed: () => CodeSessionMessage.ClosedFilesBack(),
+								}),
+						}),
 					model.forking !== null &&
 						ForkDialog(h, {
 							key: `fork:${model.forking}`,
@@ -2060,6 +2086,29 @@ export const CodeSessionPage = Html.component({
 													forkable && turn.endSeq !== null
 														? CodeSessionMessage.OpenedFork({ at: turn.endSeq })
 														: undefined,
+													// the release whose forks remember is the one that puts files back
+													forkable && card?.life._tag !== "Ended" && turn.endSeq !== null
+														? CodeSessionMessage.OpenedFilesBack({
+																turn: turn.endSeq,
+																asked: turn.prompt,
+															})
+														: undefined,
+													(putBackUnder.get(turn.id) ?? []).map((line) =>
+														FilesBackSaid(h, {
+															key: `files-back:${line.seq}`,
+															props: {
+																session: h.props.id,
+																words: putBackWords(line, turns, now),
+																undo:
+																	card?.owner === me?.email &&
+																	card?.life._tag !== "Ended" &&
+																	line.seq === lastPutBack?.seq &&
+																	line.did === "back" &&
+																	line.was !== null &&
+																	index === turns.length - 1,
+															},
+														}),
+													),
 												)
 											}),
 											// what a bot said that never reached the host: when, never what
@@ -2539,7 +2588,23 @@ const changesHead = <M>(h: Html.H<M>, closed: M, title = "Changes", close = "Clo
 			CloseButton(h, { label: close, press: closed }),
 		)
 
-const turnView = <M>(
+/** What the conversation says of one time the files were put back: to before which turn, and when. */
+const putBackWords = (line: FilesBackLine, turns: ReadonlyArray<Turn>, now: number | null) => {
+	if (line.did === "undone") {
+		return `Undid that: the files are as they were, ${ago(line.at, now)}.`
+	}
+	const asked = turns
+		.find(({ endSeq }) => endSeq === line.turn)
+		?.prompt.trim()
+		.split("\n")[0]
+	const turn =
+		asked === undefined || asked === ""
+			? "an earlier turn"
+			: `“${asked.length > 60 ? `${asked.slice(0, 59).trimEnd()}…` : asked}”`
+	return `Put the files back to before ${turn}, ${ago(line.at, now)}.`
+}
+
+const turnView = <M, R = never>(
 	h: Html.H<M>,
 	session: string,
 	turn: Turn,
@@ -2555,6 +2620,10 @@ const turnView = <M>(
 	lands?: Landing,
 	/** pressing Fork under it, where its person may make a session from it */
 	forked?: M,
+	/** pressing Put back under it, where its person may put the files back to before it */
+	reverted?: M,
+	/** what is said under it: each time the files were put back while it was the newest */
+	putBack: ReadonlyArray<View.Content<M, R>> = [],
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	// how long it worked: the time it rested on its person's yes is theirs, not its
@@ -2603,7 +2672,9 @@ const turnView = <M>(
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
 					...(forked === undefined ? {} : { branched: forked, branchLabel: FORK_FROM_HERE }),
+					...(reverted === undefined ? {} : { reverted }),
 				}),
+			putBack,
 			lands !== undefined && LandingLine(h, lands, "transcript"),
 		)
 }
