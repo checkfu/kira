@@ -116,6 +116,7 @@ describe("the board's menu", () => {
 			"Edit line",
 			"Add to library",
 			"Add link",
+			"Copy link to shape",
 			"Duplicate",
 			"Lock",
 			"Hide",

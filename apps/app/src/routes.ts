@@ -137,7 +137,11 @@ export const AppRoute = Route.union(
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
 		Whiteboards: Route.make("/whiteboards"),
-		Whiteboard: Route.make("/whiteboard/:id", { params: { id: Schema.String } }),
+		// shape: one shape on the board, picked and brought into view as it opens
+		Whiteboard: Route.make("/whiteboard/:id", {
+			params: { id: Schema.String },
+			search: { shape: Schema.optional(Schema.String) },
+		}),
 		Code: Route.make("/code"),
 		CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
 		/** Code's start, with a message's words to begin from. */
@@ -294,8 +298,10 @@ export const designHref = (id: string) => AppRoute.print(AppRoute.Design({ param
 
 export const whiteboardsHref = () => AppRoute.print(AppRoute.Whiteboards())
 
-export const whiteboardHref = (id: string) =>
-	AppRoute.print(AppRoute.Whiteboard({ params: { id } }))
+export const whiteboardHref = (id: string, shape?: string) =>
+	AppRoute.print(
+		AppRoute.Whiteboard({ params: { id }, search: shape === undefined ? {} : { shape } }),
+	)
 
 export const codeHref = () => AppRoute.print(AppRoute.Code())
 
@@ -403,7 +409,7 @@ export const placeRoute = (prefix: string, record: Placed) => {
 			return record.kind === "design"
 				? AppRoute.Design({ params: { id: record.id } })
 				: record.kind === "whiteboard"
-					? AppRoute.Whiteboard({ params: { id: record.id } })
+					? AppRoute.Whiteboard({ params: { id: record.id }, search: {} })
 					: AppRoute.Doc({ params: { id: record.id } })
 		case "row":
 			return AppRoute.Row({ params: { id: record.id } })
