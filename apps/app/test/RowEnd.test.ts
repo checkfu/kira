@@ -82,7 +82,7 @@ describe("an issue row's end", () => {
 			),
 			Effect.runPromise,
 		)
-		// the cells often left empty first; the row ends with the project, the assignee and the dates, side by side
+		// the cells often left empty first; the row ends with the project, the assignee, an SLA's time left and the dates, side by side
 		assert.deepEqual(names, [
 			"Priority",
 			"Status",
@@ -91,6 +91,7 @@ describe("an issue row's end", () => {
 			"Delegate",
 			"Project",
 			"Assignee",
+			"SLA",
 			"Due date",
 			"Created",
 		])

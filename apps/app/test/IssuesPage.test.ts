@@ -839,6 +839,9 @@ describe("the issue list's kept Display", () => {
 				hidden: ["created"],
 				grouping: null,
 				ordering: "oldest",
+				subGrouping: null,
+				subIssues: true,
+				emptyGroups: false,
 			})
 			// a reload: a new page reads what was kept, and shows it
 			const next = yield* HtmlPlay.make(AllIssues, {})
