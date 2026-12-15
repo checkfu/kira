@@ -20,6 +20,8 @@ import type { View as SavedView } from "@kira/board/Views"
 import { viewsOf } from "./SavedViews.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
+import { issueKey } from "./Issue.ts"
+import { RecordKey } from "./ui/uicontext/components/RecordMarks.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -67,8 +69,15 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	key: { flexShrink: 0, minWidth: 56, color: color.muted, fontVariantNumeric: "tabular-nums" },
-	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	key: { minWidth: 56 },
+	title: {
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		fontSize: font.sm,
+		fontWeight: 500,
+	},
 	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.base },
 	more: {
 		paddingInline: 12,
@@ -201,7 +210,7 @@ export const DocView = Html.component({
 													.attrs({ href: issueHref(prefix, issue), ...sx(styles.row) })
 													.children(
 														glyph === undefined ? null : GlyphView(h, glyph, 14),
-														h.span.attrs(sx(styles.key)).children(`${prefix}-${issue.number}`),
+														RecordKey(h, issueKey(prefix, issue), styles.key),
 														h.span.attrs(sx(styles.title)).children(issue.title),
 													),
 											)

@@ -19,6 +19,8 @@ import { groupValue, sortedDropValues } from "./domain/RecordQuery.ts"
 import { createIn, type Entry, foldKey, groupKey, iconOnly, type Layout, layoutOf, type Moves, placingKeys, type RecordListColumn, RecordListEvents, RecordListProps, unfiltered } from "./RecordList.core.ts"
 import { slot } from "./Slot.ts"
 import { iconPaths } from "./icons/paths.ts"
+import type { IconName } from "./icons/paths.ts"
+import { MarkedValue, RecordKey, recordKeyWidth } from "./RecordMarks.ts"
 import { EmptyState } from "./EmptyState.ts"
 import { type Style, sx, visuallyHidden } from "./Sx.ts"
 import "./Truncated.ts"
@@ -61,6 +63,7 @@ import {
 	sameValue,
 	shownEdit,
 	TITLE,
+	drawsChips,
 	ValueView,
 	emptyLook,
 } from "./Property.ts"
@@ -467,9 +470,8 @@ const ListAgent = Agent.contract({
 const NARROW = "@media (max-width: 639px)"
 
 const prefixStyles = stylex.create({
-	width: (chars: number) => ({ width: `${chars}ch` }),
+	width: (width: string) => ({ width }),
 })
-const prefixWidth = (chars: number) => prefixStyles.width(chars)
 
 const styles = stylex.create({
 	root: {
@@ -695,7 +697,7 @@ const styles = stylex.create({
 	// a short name over a column of glyphs, centred on them; it may reach a little past the glyph's width
 	headOverGlyph: { justifyContent: "center", overflow: "visible" },
 	// a chip that shows its border always, as wide as its own words
-	chipOwn: { borderColor: color.lineStrong, borderRadius: corner.pill, paddingInline: space.md, color: color.muted, fontSize: font.xs },
+	chipOwn: { borderColor: color.lineStrong, borderRadius: corner.pill, paddingInline: space.md, color: color.muted, fontSize: font.meta },
 	// around values that are chips themselves (labels): no edge or padding to cut theirs
 	chipBare: { borderWidth: 0, paddingInline: 0 },
 	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: 1, minWidth: 28 },
@@ -758,8 +760,6 @@ const styles = stylex.create({
 	rowOneLine: { flexWrap: "nowrap" },
 	titleOneLine: { flexBasis: 0 },
 	linePeople: { order: { default: 0, [NARROW]: 4 } },
-	// a cell's mark before its value, in the value's own colour
-	cellGlyph: { flexShrink: 0, width: 13, height: 13 },
 	check: { margin: 0, accentColor: color.accent, flexShrink: 0 },
 	// The checkbox sits in the row's start gutter, out of sight until the row is hovered or
 	// reached by the keyboard, and stays once anything is selected. A click leaves the focus on the
@@ -817,19 +817,16 @@ const styles = stylex.create({
 			insetInlineEnd: collectionTouch.checkInsetEnd,
 		},
 	},
+	// where the id stands: how it looks is RecordKey's
 	prefix: {
-		flexShrink: 0,
-		fontVariantNumeric: "tabular-nums",
-		color: color.faint,
 		minWidth: { default: 56, [NARROW]: 0 },
 		// on a phone the id sits under the title, small, so the title keeps the row's width
 		order: { default: 0, [NARROW]: 1 },
-		fontSize: { default: font.sm, [NARROW]: font.xs },
 		lineHeight: { default: null, [NARROW]: 1.3 },
 	},
-	// the id as its own column (prefixAt): the same size as the title, never under it
+	// the id as its own column (prefixAt), never under the title
 	// a line a cell high, so on a phone's two-line row it sits on the first line with the marks
-	prefixColumn: { order: 0, minWidth: 0, fontSize: font.meta, fontFamily: font.mono, paddingInline: 0, marginInlineStart: -1, marginInlineEnd: -3, lineHeight: { default: null, [NARROW]: "28px" } },
+	prefixColumn: { order: 0, minWidth: 0, paddingInline: 0, marginInlineStart: -1, marginInlineEnd: -3, lineHeight: { default: null, [NARROW]: "28px" } },
 	// the id and the title: side by side in a row, stacked on a phone
 	titleStack: {
 		display: { default: "contents", [NARROW]: "flex" },
@@ -989,23 +986,8 @@ const styles = stylex.create({
 
 const depthStyles = [null, styles.depth1, styles.depth2, styles.depth3, styles.depth4, styles.depth5]
 /** A cell's mark, by its name in the kit's icons; none for a name the kit lacks. */
-const glyphPath = (name: string | undefined) =>
-	name === undefined ? undefined : Object.entries(iconPaths).find(([key]) => key === name)?.[1]
-
-/** A cell's mark before its value: drawn in the value's colour, said by the value's words. */
-const CellGlyph = <M>(h: Html.H<M>, path: string) =>
-	h.svg
-		.attrs({
-			viewBox: "0 0 24 24",
-			fill: "none",
-			stroke: "currentColor",
-			"stroke-width": "1.8",
-			"stroke-linecap": "round",
-			"stroke-linejoin": "round",
-			"aria-hidden": "true",
-			...sx(styles.cellGlyph),
-		})
-		.children(h.path.attr("d", path))
+const iconOf = (name: string | undefined): IconName | undefined =>
+	Object.keys(iconPaths).find((key): key is IconName => key === name)
 
 
 const MEASURED = new Set<PropertyKind>(["number", "rollup", "formula"])
@@ -1926,7 +1908,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				}),
 				view: (menu) => {
 					// the id column is as wide as the longest id, so what follows it lines up row to row
-					const longestPrefix = props.records.reduce((n, r) => Math.max(n, r.prefix?.length ?? 0), 0)
+					const keyWidth = prefixStyles.width(recordKeyWidth(props.records.flatMap((r) => r.prefix ?? [])))
 					const cellView = (item: Item, column: RecordListColumn, property: Property, trailing: boolean) => {
 						const key = property.key
 						const compact = iconOnly(column)
@@ -1936,12 +1918,12 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const isFocus = focusItem?.item === item.id && focusItem.key === key
 						const editing = model.editing?.item === item.id && model.editing.key === key
 						const state = item.cells?.[key]
-						const glyph = isEmpty(value) ? undefined : glyphPath(column.glyph)
+						const icon = isEmpty(value) ? undefined : iconOf(column.glyph)
+						const drawn = ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale) })
 						const display = h.span
 							.attrs(sx(styles.display, state?.tone === "danger" && styles.danger))
 							.children(
-								glyph !== undefined && CellGlyph(h, glyph),
-								ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale) }),
+								icon === undefined ? drawn : MarkedValue(h, { icon, tone: state?.tone === "danger" ? "danger" : "quiet" }, drawn),
 								CellMarks(h, state),
 							)
 						const name = `${property.label}: ${formatValue(property, value, localeOf(h, props.locale)) || "empty"}`
@@ -2010,9 +1992,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									...cellHintHost,
 									styles.cell,
 									trailing && styles.chip,
-									// a value that is already a chip (labels) keeps its own outline, not a second one around it
-									trailing && column.own === true && !isEmpty(value) && property.kind !== "multiSelect" && styles.chipOwn,
-									trailing && property.kind === "multiSelect" && !editing && styles.chipBare,
+									// a value that is already a chip (labels, a project) keeps its own outline, not a second one around it
+									trailing && column.own === true && !isEmpty(value) && !drawsChips(property, value) && styles.chipOwn,
+									trailing && drawsChips(property, value) && !editing && styles.chipBare,
 									trailing && editing && styles.chipOpen,
 									trailing && locked !== undefined && styles.chipLocked,
 									!trailing && locked === undefined && styles.cellEditable,
@@ -2118,7 +2100,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											.on("click", ({ shift }) => RecordListMessage.ClickedSelect({ item: item.id, shift })),
 									),
 								h.span.attrs(sx(styles.titleStack)).children(
-									props.prefixAt === undefined && item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
+									props.prefixAt === undefined && item.prefix !== undefined && RecordKey(h, item.prefix, styles.prefix),
 									item.href === undefined
 										? h.span.attrs({ dir: "auto", ...sx(styles.titleText) }).children(item.title)
 										: h.a
@@ -2194,10 +2176,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						return row.children(
 							...starts.slice(0, at).map((c) => cellView(item, c.column, c.property, false)),
 							props.prefixAt !== undefined &&
-								h.span
-									.key("prefix")
-									.attrs(sx(styles.prefix, styles.prefixColumn, prefixWidth(longestPrefix)))
-									.children(item.prefix ?? ""),
+								RecordKey(h, item.prefix ?? "", [styles.prefix, styles.prefixColumn, keyWidth], "prefix"),
 							...starts.slice(at).map((c) => cellView(item, c.column, c.property, false)),
 							h.div
 								.key("body")
@@ -2259,7 +2238,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					// their field's name themselves, so this is for the eye alone
 					const headRow = props.heads === undefined ? null : h.div.key("heads").attrs({ "aria-hidden": "true", ...sx(styles.row, styles.heads) }).children(
 						...layout.columns.filter((c) => c.column.at === "start").map((c) => h.span.key(c.column.key).attrs(sx(styles.cell, styles.cellCompact))),
-						props.prefixAt !== undefined && h.span.key("prefix").attrs(sx(styles.prefix, styles.prefixColumn, prefixWidth(longestPrefix))),
+						props.prefixAt !== undefined && RecordKey(h, "", [styles.prefix, styles.prefixColumn, keyWidth], "prefix"),
 						h.div.key(TITLE).attrs(sx(styles.cell, styles.title, styles.head)).children(props.heads),
 						...layout.columns.filter((c) => c.column.at !== "start").map((c) =>
 							h.div.key(c.column.key).attrs(sx(

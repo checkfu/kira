@@ -74,6 +74,11 @@ export const PropertyOption = /* @__PURE__ */ Schema.Struct({
 	offered: Schema.optional(Schema.Boolean),
 	/** dim words after the label in a picker, telling like-named choices apart: "3d ago" */
 	hint: Schema.optional(Schema.String),
+	/**
+	 * Shows the choice on a record as a chip with this mark, saying `note` on hover: a project's own
+	 * icon, with its status in the note. A picker's list still draws `glyph`.
+	 */
+	chip: Schema.optional(Schema.Struct({ glyph: Glyph, note: Schema.String })),
 	/** a relation's record: its own page, so its chip opens it */
 	href: Schema.optional(Schema.String),
 })

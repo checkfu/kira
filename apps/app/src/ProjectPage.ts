@@ -15,6 +15,7 @@ import { Day } from "@kira/board/Values"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
+import { RecordKey } from "./ui/uicontext/components/RecordMarks.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { touch } from "./ui/uicontext/components/Touch.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -275,6 +276,8 @@ const styles = stylex.create({
 	},
 	openKey: { color: color.muted, flexShrink: 0 },
 	openTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	/** an issue's name, as a list and a board write it */
+	openName: { fontSize: font.sm, fontWeight: 500 },
 	openEmpty: { margin: 0, color: color.muted, fontSize: font.base },
 	progressTitle: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
 	progressLink: {
@@ -709,8 +712,8 @@ const openView = (
 										.attrs({ href: issueHref(prefix, issue), ...sx(styles.openIssue) })
 										.children(
 											glyph === undefined ? null : GlyphView(h, glyph, 14),
-											h.span.attrs(sx(styles.openKey)).children(issueKey(prefix, issue)),
-											h.span.attrs(sx(styles.openTitle)).children(issue.title),
+											RecordKey(h, issueKey(prefix, issue)),
+											h.span.attrs(sx(styles.openTitle, styles.openName)).children(issue.title),
 										),
 								)
 						}),

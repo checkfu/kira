@@ -171,7 +171,7 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.lineStrong,
 		// a chip's words are smaller and quieter than the title's: 12px, the muted grey
-		fontSize: font.xs,
+		fontSize: font.meta,
 		fontWeight: weight.regular,
 		color: color.muted,
 		whiteSpace: "nowrap",
@@ -341,13 +341,20 @@ export const FitChips = /* @__PURE__ */ Mount.makeStream("Property.FitChips", {}
 
 export const Pill = <M>(h: Html.H<M>, option: PropertyOption) =>
 	h.span
-		.attrs({ title: option.label, "data-tone": option.tone, ...sx(styles.pill) })
+		.attrs({ title: option.chip?.note ?? option.label, "data-tone": option.tone, ...sx(styles.pill) })
 		.children(
-			option.glyph !== undefined && option.glyph._tag !== "Swatch"
+			option.chip !== undefined
+				? GlyphView(h, option.chip.glyph)
+				: option.glyph !== undefined && option.glyph._tag !== "Swatch"
 				? GlyphView(h, option.glyph)
 				: option.tone !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, styles[option.tone]) }),
 			h.span.attrs(sx(styles.chipText)).children(option.label),
 		)
+
+/** Whether a value is drawn as chips of its own, so nothing around it draws another edge. */
+export const drawsChips = (property: Property, value: Value | undefined) =>
+	property.kind === "multiSelect" ||
+	(property.kind === "select" && optionOf(property, String(value))?.chip !== undefined)
 
 export const ValueView = <M>(
 	h: Html.H<M>,
@@ -411,7 +418,7 @@ export const ValueView = <M>(
 			if (option?.tone !== undefined && compact === true && (option.glyph === undefined || option.glyph._tag === "Swatch")) {
 				return h.span.attrs({ title: label, ...sx(styles.value) }).children(h.span.attrs({ role: "img", "aria-label": label, ...sx(styles.dot, styles[option.tone]) }))
 			}
-			if (option?.tone !== undefined) return Pill(h, option)
+			if (option?.tone !== undefined || option?.chip !== undefined) return Pill(h, option)
 			if (option?.glyph !== undefined && compact === true) {
 				return h.span.attrs({ title: label, ...sx(styles.value) }).children(GlyphView(h, option.glyph))
 			}

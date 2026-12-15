@@ -18,7 +18,7 @@ import { color, signal, status as statusColor } from "./ui/uicontext/components/
 import { issueHref } from "./routes.ts"
 import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import type { Project } from "./Project.ts"
-import { dayFromIso, dayToIso, projectRing } from "./Project.ts"
+import { dayFromIso, dayToIso, projectRing, projectStatusLabel } from "./Project.ts"
 
 const ring = (status: Status) => {
 	const label = statusLabel[status]
@@ -143,6 +143,21 @@ export const dueField: Property = {
 /** Today, as an issue's due day is kept. */
 export const today = () => dayFromIso(todayIso()) ?? 0
 
+/** The time an issue's SLA leaves it, as a list and a board show it; undefined while none runs. */
+export const slaOf = (
+	issue: { readonly slaBy?: number | null | undefined },
+	now: number | null,
+) => {
+	const by = issue.slaBy ?? null
+	return by === null || now === null
+		? undefined
+		: {
+				label: slaLeft(by, now),
+				note: `SLA: by ${new Date(by).toLocaleString()}`,
+				tone: by <= now ? ("danger" as const) : ("quiet" as const),
+			}
+}
+
 export const toItem =
 	(
 		prefix: string,
@@ -150,51 +165,57 @@ export const toItem =
 		/** the shared time (`nowOf(h)`), for what an SLA leaves; null, as before its first reading, says none */
 		now: number | null = null,
 	) =>
-	(issue: Issue): Item => ({
-		id: issue.id,
-		title: issue.title,
-		href: issueHref(prefix, issue),
-		prefix: issueKey(prefix, issue),
-		values: {
-			status: issue.status,
-			priority: issue.priority === "none" ? null : issue.priority,
-			created: filedOn(issue.createdAt),
-			assignee: issue.assignee,
-			delegate: issue.delegate,
-			labels: issue.labels.length === 0 ? null : [...issue.labels],
-			project: issue.project,
-			// counted in the words the issue's own page uses: a percent alone ("0%") says not of what
-			subIssues: issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
-			due: dayToIso(issue.due),
-			estimate: issue.estimate === null ? null : String(issue.estimate),
-			// the group by milestone: an id, named by the field `groupFields` makes
-			milestone: issue.milestone,
-			// what the groups by due day and by month filed are made of: not a column of its own
-			dueDay: dayToIso(issue.due),
-			createdMonth: monthOf(issue.createdAt),
-			sla: (issue.slaBy ?? null) === null || now === null ? null : slaLeft(issue.slaBy ?? 0, now),
-		},
-		cells: {
-			// a row shows two dates side by side: each says on hover which one it is
-			...(issue.due === null
-				? {}
-				: {
-						due: {
-							note: `Due ${dayLabel(issue.due) ?? ""}`,
-							...(dueStanding(issue, on) === "overdue" ? { tone: "danger" as const } : {}),
-						},
-					}),
-			...((issue.slaBy ?? null) === null || now === null
-				? {}
-				: {
-						sla: {
-							note: `SLA: by ${new Date(issue.slaBy ?? 0).toLocaleString()}`,
-							...((issue.slaBy ?? 0) <= now ? { tone: "danger" as const } : {}),
-						},
-					}),
-			created: { note: `Filed ${dayLabel(dayFromIso(todayIso(new Date(issue.createdAt)))) ?? ""}` },
-		},
-	})
+	(issue: Issue): Item => {
+		const sla = slaOf(issue, now)
+		return {
+			id: issue.id,
+			title: issue.title,
+			href: issueHref(prefix, issue),
+			prefix: issueKey(prefix, issue),
+			values: {
+				status: issue.status,
+				priority: issue.priority === "none" ? null : issue.priority,
+				created: filedOn(issue.createdAt),
+				assignee: issue.assignee,
+				delegate: issue.delegate,
+				labels: issue.labels.length === 0 ? null : [...issue.labels],
+				project: issue.project,
+				// counted in the words the issue's own page uses: a percent alone ("0%") says not of what
+				subIssues:
+					issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
+				due: dayToIso(issue.due),
+				estimate: issue.estimate === null ? null : String(issue.estimate),
+				// the group by milestone: an id, named by the field `groupFields` makes
+				milestone: issue.milestone,
+				// what the groups by due day and by month filed are made of: not a column of its own
+				dueDay: dayToIso(issue.due),
+				createdMonth: monthOf(issue.createdAt),
+				sla: sla?.label ?? null,
+			},
+			cells: {
+				// a row shows two dates side by side: each says on hover which one it is
+				...(issue.due === null
+					? {}
+					: {
+							due: {
+								note: `Due ${dayLabel(issue.due) ?? ""}`,
+								...(dueStanding(issue, on) === "overdue" ? { tone: "danger" as const } : {}),
+							},
+						}),
+				...(sla === undefined
+					? {}
+					: {
+							sla: {
+								note: sla.note,
+								...(sla.tone === "danger" ? { tone: "danger" as const } : {}),
+							},
+						}),
+				created: {
+					note: `Filed ${dayLabel(dayFromIso(todayIso(new Date(issue.createdAt)))) ?? ""}`,
+				},
+			},
+		}
+	}
 
 const decodeStatus = Schema.decodeUnknownOption(Status)
 const decodePriority = Schema.decodeUnknownOption(Priority)
@@ -234,7 +255,13 @@ export const changeOf = (key: string, value: Value): IssueChange | undefined => 
 	return undefined
 }
 
-/** The project field: the projects an issue can join, each with its status ring. */
+/** A project's own icon, wherever one is named on an issue: its status is another thing. */
+const PROJECT_GLYPH = { _tag: "Text", text: "", icon: "cube" } as const
+
+/**
+ * The project field: the projects an issue can join. A picker shows each one's status ring; on an
+ * issue, in a list or on a board, it is a chip with a project's icon that says the status on hover.
+ */
 export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 	key: "project",
 	label: "Project",
@@ -244,6 +271,10 @@ export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 		value: project.id,
 		label: project.title,
 		glyph: projectRing(project.status),
+		chip: {
+			glyph: PROJECT_GLYPH,
+			note: `${project.title}, ${projectStatusLabel[project.status]}`,
+		},
 	})),
 })
 
