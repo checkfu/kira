@@ -47,7 +47,14 @@ import {
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import type { Failure } from "./kira/Client.ts"
-import { codeFromIssueHref, codeHref, codeSessionHref, issueHref, projectHref } from "./routes.ts"
+import {
+	codeChangesHref,
+	codeFromIssueHref,
+	codeHref,
+	codeSessionHref,
+	issueHref,
+	projectHref,
+} from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
 import { peopleOf, prefixShown } from "./kira/Selectors.ts"
@@ -1298,6 +1305,14 @@ export const CodeSessionPage = Html.component({
 							),
 						// its pull request's checks, as on the host's panel from its feed
 						!onMachine && pull !== undefined && PullRequestChecks(h, pull),
+						// with room to read: its files at the side, old beside new
+						work._tag === "files" &&
+							h.div.children(
+								ButtonLink(h, codeChangesHref(h.props.id), {
+									size: "sm",
+									emphasis: "outline",
+								}).children("Review on a full page"),
+							),
 						work._tag === "files" &&
 							WorkChanges(h, {
 								key: `work:${h.props.id}`,
