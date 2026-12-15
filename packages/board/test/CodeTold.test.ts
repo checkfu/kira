@@ -54,9 +54,32 @@ const TELLS: Tells = {
 	started: {},
 	opened: {},
 	// what it waited on came: it no longer needs them
-	working: { waiting: SETTLED },
-	waiting: { started: "needs_you", opened: "needs_you", working: "needs_you", idle: "needs_you" },
-	idle: { started: "ready", working: "ready" },
+	working: { waiting: SETTLED, at_limit: SETTLED, no_price: SETTLED },
+	waiting: {
+		started: "needs_you",
+		opened: "needs_you",
+		working: "needs_you",
+		idle: "needs_you",
+		at_limit: "needs_you",
+		no_price: "needs_you",
+	},
+	// its limit no longer stops it: what said so is read
+	idle: { started: "ready", working: "ready", at_limit: SETTLED, no_price: SETTLED },
+	// told once: from one of the two to the other says nothing more
+	at_limit: {
+		started: "at_limit",
+		opened: "at_limit",
+		working: "at_limit",
+		waiting: "at_limit",
+		idle: "at_limit",
+	},
+	no_price: {
+		started: "no_price",
+		opened: "no_price",
+		working: "no_price",
+		waiting: "no_price",
+		idle: "no_price",
+	},
 	finished: { started: "finished", working: "finished", waiting: "finished" },
 	failed: {
 		started: "failed",
@@ -64,15 +87,19 @@ const TELLS: Tells = {
 		working: "failed",
 		waiting: "failed",
 		idle: "failed",
+		at_limit: "failed",
+		no_price: "failed",
 	},
 	// its person ended it: what it said of resting or waiting is over with
-	stopped: { waiting: SETTLED, idle: SETTLED },
+	stopped: { waiting: SETTLED, idle: SETTLED, at_limit: SETTLED, no_price: SETTLED },
 	at_budget: {
 		started: "at_budget",
 		opened: "at_budget",
 		working: "at_budget",
 		waiting: "at_budget",
 		idle: "at_budget",
+		at_limit: "at_budget",
+		no_price: "at_budget",
 	},
 	timed_out: {
 		started: "timed_out",
@@ -80,6 +107,8 @@ const TELLS: Tells = {
 		working: "timed_out",
 		waiting: "timed_out",
 		idle: "timed_out",
+		at_limit: "timed_out",
+		no_price: "timed_out",
 	},
 	refused: {
 		started: "refused",
@@ -87,6 +116,8 @@ const TELLS: Tells = {
 		working: "refused",
 		waiting: "refused",
 		idle: "refused",
+		at_limit: "refused",
+		no_price: "refused",
 	},
 	closed: { working: "closed", waiting: "closed_waiting" },
 }
@@ -122,7 +153,11 @@ describe("when a session's person is told of it", () => {
 							was,
 							now,
 							// stopping one that waited on them: it no longer does
-							now === "idle" ? (was === "waiting" ? SETTLED : null) : (TELLS[now][was] ?? null),
+							now === "idle"
+								? was === "waiting" || was === "at_limit" || was === "no_price"
+									? SETTLED
+									: null
+								: (TELLS[now][was] ?? null),
 						] as const,
 				),
 			),

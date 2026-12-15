@@ -56,6 +56,7 @@ import { ProjectMilestones } from "./ProjectMilestones.ts"
 import { ProjectPrompts } from "./ProjectPrompts.ts"
 import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectReviewLooks } from "./ProjectReviewLooks.ts"
+import { ProjectSpend } from "./ProjectSpend.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
@@ -1002,6 +1003,10 @@ const projectView = (
 			}),
 			ProjectReviewLooks(h, {
 				key: `review:${project.id}`,
+				props: { project: project.id, archived: project.archived },
+			}),
+			ProjectSpend(h, {
+				key: `spend:${project.id}`,
 				props: { project: project.id, archived: project.archived },
 			}),
 			channelsView(h, channels),

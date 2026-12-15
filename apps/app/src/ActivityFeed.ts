@@ -4,6 +4,10 @@ import { automationRunHref } from "./routes.ts"
 import { saidText } from "./StreamLines.ts"
 import type { Said, StreamLine } from "./StreamLines.ts"
 import { an } from "@kira/board/Automations"
+import { CodeEffort } from "@kira/board/SpendLimits"
+import { Schema } from "effect"
+import { limitWords } from "./SpendWords.ts"
+import { effortName } from "./ui/uicontext/components/domain/AgentDefault.ts"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Issue.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -103,6 +107,14 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 			]
 		case "review_looks":
 			return ["changed what to look for in review"]
+		case "spend_limit":
+			return typeof line.now === "number"
+				? words`set the spending limit to ${fact(limitWords(line.now))}`
+				: ["removed the spending limit"]
+		case "effort":
+			return Schema.is(CodeEffort)(line.now)
+				? words`set the effort to ${fact(effortName[line.now])}`
+				: ["set the effort to the model's own"]
 	}
 	const field = record.fields.find((each) => each.key === line.field)
 	const label = (field?.label ?? line.field).toLowerCase()

@@ -48,6 +48,7 @@ import type { Keep } from "./FromWeb.ts"
 import type { Looks } from "./Looks.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
 import { isRefused, refusal } from "@kira/board/Refused"
+import { limitStopOf } from "@kira/board/SpendLimits"
 import type { Refused } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { APP_URL_HEADER, logUnreadable } from "@kira/board/Handlers"
@@ -621,7 +622,10 @@ export const doorHandlers = (
 			if (read.value.turn === "ended") {
 				ended(session.id, now)
 			} else {
-				stand(board, session.id, standingOf(read.value), now)
+				stand(board, session.id, standingOf(read.value), now, "host", {
+					stop: limitStopOf(read.value.stopped),
+					at: read.value.at ?? session.updatedAt,
+				})
 			}
 			return reading
 		})

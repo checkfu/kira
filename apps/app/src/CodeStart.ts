@@ -8,6 +8,9 @@ import { AsyncResult } from "effect/reactivity"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { repoName, vaultsOf } from "@kira/board/Projects"
+import { CodeEffort } from "@kira/board/SpendLimits"
+import { EFFORT_NOTE, LIMIT_LABEL, LIMIT_NOTE, limitFrom, limitText } from "./SpendWords.ts"
+import { Effort } from "./ui/uicontext/components/domain/AgentDefault.ts"
 import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
@@ -104,6 +107,8 @@ const styles = stylex.create({
 		borderColor: color.line,
 		borderRadius: 6,
 	},
+	// short enough for an amount, and it wraps under the model's button where there is no room
+	spend: { inlineSize: "8.5rem" },
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
@@ -118,7 +123,11 @@ const pickers = <M>(
 		}>
 		readonly project: string | null
 		readonly harness: MachineHarness
-		readonly picked: (choice: { readonly harness: string; readonly model: string }) => M
+		readonly picked: (choice: {
+			readonly harness: string
+			readonly model: string
+			readonly effort: Effort
+		}) => M
 		readonly pickedProject: (project: string | null) => M
 		/** The caller's own machines, and which are reachable now. */
 		readonly machines: ReadonlyArray<Mine>
@@ -129,6 +138,11 @@ const pickers = <M>(
 		readonly models: ReadonlyArray<string>
 		/** The model picked, when it runs on the host. */
 		readonly model: string | null
+		/** how hard it thinks, on the host */
+		readonly effort: Effort
+		/** the most it may spend, as typed, on the host */
+		readonly spend: string
+		readonly typedSpend: (text: string) => M
 		/** where it starts from, as typed; null when its project has no repository to start from */
 		readonly startFrom: string | null
 		readonly typedStartFrom: (text: string) => M
@@ -219,11 +233,16 @@ const pickers = <M>(
 		options.machine === null
 			? AgentPicker(h, {
 					key: "model",
-					models: options.models.map((id) => ({ id, name: modelLabel(id) })),
+					// the host gives a model without a level its nearest, and does not say which it has
+					models: options.models.map((id) => ({
+						id,
+						name: modelLabel(id),
+						efforts: CodeEffort.literals,
+					})),
 					value: {
 						harness: HOST,
 						model: options.model ?? options.models[0] ?? "",
-						effort: "default",
+						effort: options.effort,
 						fast: false,
 					},
 					onChange: (choice) => options.picked(choice),
@@ -241,7 +260,30 @@ const pickers = <M>(
 					},
 					onChange: (choice) => options.picked(choice),
 				}),
+		options.machine === null &&
+			h.input
+				.attrs({
+					name: "spend-limit",
+					placeholder: "Spend at most: $",
+					"aria-label": LIMIT_LABEL,
+					title: "The most this session may spend, in dollars. Empty is no limit.",
+					autocomplete: "off",
+					inputmode: "decimal",
+					...sx(styles.startFrom, styles.spend),
+				})
+				.value(options.spend)
+				.on("input", ({ value }) => options.typedSpend(value)),
 	)
+
+/** How hard a session thinks: as picked, else as its project has it, else the model's own. */
+const effortOf = (picked: Effort | null, project: Effort | null): Effort =>
+	picked ?? project ?? "default"
+
+/** What a project gives each session it starts: nothing before it is read, or with none picked. */
+const givenBy = (project: string | null, projects: Parameters<typeof liveProjectsOf>[0]) => {
+	const found = liveProjectsOf(projects).find((each) => each.id === project)
+	return { limit: found?.spend_limit ?? null, effort: found?.effort ?? null }
+}
 
 /** A message a session starts from: its words, and who wrote it and where, as a thread says it. */
 export const StartFrom = Schema.Struct({
@@ -328,7 +370,8 @@ const startOf = (
 
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
-	PickedAgent: { harness: Schema.String, model: Schema.String },
+	PickedAgent: { harness: Schema.String, model: Schema.String, effort: Effort },
+	TypedSpend: { text: Schema.String },
 	PickedMachine: { machine: Schema.String },
 	ToggledAsks: { asks: Schema.Boolean },
 	/** the Plan first switch: this session reads and proposes a plan before it changes anything */
@@ -436,6 +479,10 @@ export const StartSession = Html.component({
 		model: Schema.NullOr(Schema.String),
 		/** whether a session on the host stops to ask before commands and file changes */
 		asks: AsksChoice,
+		/** how hard it thinks, once picked; null is as its project has it */
+		effort: Schema.NullOr(Effort).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** the most it may spend, once typed; null is as its project has it, and nothing typed is no limit */
+		spend: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** whether this session plans first: asked for each time, never kept */
 		plan: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** whether this session only asks: never with plan first, asked for each time, never kept */
@@ -468,6 +515,8 @@ export const StartSession = Html.component({
 			// one that carries a session on starts on that session's model
 			model: $.props.after?.model ?? null,
 			asks: { _tag: "NeverChosen" as const },
+			effort: null,
+			spend: null,
 			plan: false,
 			ask: false,
 			outcome: null,
@@ -481,6 +530,8 @@ export const StartSession = Html.component({
 			const hostedStart = (id: string | undefined, text: string, model: string) => {
 				const issue = $.props.issue ?? null
 				const after = $.props.after ?? null
+				const spend =
+					$.model.spend === null ? ({ _tag: "AsItsProject" } as const) : limitFrom($.model.spend)
 				return HostCode.make({
 					...(id === undefined ? {} : { id }),
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
@@ -494,14 +545,30 @@ export const StartSession = Html.component({
 					// a session that carries another on goes on from where it was: no plan to ask for first
 					...($.model.plan && after === null ? { planFirst: true } : {}),
 					...($.model.ask && after === null ? { askOnly: true } : {}),
+					...($.model.effort === null
+						? {}
+						: { effort: $.model.effort === "default" ? null : $.model.effort }),
+					// what can't be read as an amount was refused before this: see Sent
+					...(spend._tag === "Limit"
+						? { spendLimit: spend.micros }
+						: spend._tag === "None"
+							? { spendLimit: null }
+							: {}),
 				})
 			}
 			return StartSessionMessage.match(message, {
 				PickedProject: ({ project }) =>
 					$.set($.model).emit(StartSessionEvents.PickedProject({ project })),
-				PickedAgent: ({ harness, model }) =>
+				PickedAgent: ({ harness, model, effort }) =>
 					harness === HOST
-						? $.evolve({ model })
+						? $.evolve({
+								model,
+								// picking a model alone leaves the effort as its project has it
+								...(effort ===
+								effortOf($.model.effort, givenBy($.props.project, $.queries.projects).effort)
+									? {}
+									: { effort }),
+							})
 						: Schema.is(MachineHarness)(harness)
 							? $.evolve({ harness })
 							: $.model,
@@ -532,6 +599,10 @@ export const StartSession = Html.component({
 					// one that carries a session on runs where that one did, on the host; a session from an
 					// issue runs where it is picked, and is told the issue either way
 					if (after !== null || hosted($.model.where, models)) {
+						const spend = limitFrom($.model.spend ?? "")
+						if (spend._tag === "Refused") {
+							return $.evolve({ outcome: refused(request, spend.why) })
+						}
 						const model = modelOf($.model.model, models)
 						return model === undefined
 							? after === null
@@ -628,6 +699,7 @@ export const StartSession = Html.component({
 							)
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
+				TypedSpend: ({ text }) => $.evolve({ spend: text }),
 				TypedStartFrom: ({ text }) => $.evolve({ startFrom: text }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
 			})
@@ -639,6 +711,9 @@ export const StartSession = Html.component({
 			const after = h.props.after ?? null
 			const onHost = after !== null || hosted(model.where, models)
 			const machine = onHost ? null : machineOf(mine, model.where)
+			const given = givenBy(h.props.project, h.queries.projects)
+			const spend = model.spend ?? limitText(given.limit)
+			const effort = effortOf(model.effort, given.effort)
 			// until your machines and the host's models are read there is nothing to offer or to ask for
 			if (!startDrawn(h.queries)) {
 				return h.div
@@ -793,6 +868,9 @@ export const StartSession = Html.component({
 								machine,
 								models,
 								model: modelOf(model.model, models) ?? null,
+								effort,
+								spend,
+								typedSpend: (text) => StartSessionMessage.TypedSpend({ text }),
 								pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
 								startFrom:
 									after === null &&
@@ -805,6 +883,16 @@ export const StartSession = Html.component({
 							}),
 						},
 					}),
+					// what a limit and an effort mean, once either is set
+					onHost &&
+						(spend.trim() !== "" || effort !== "default") &&
+						h.p
+							.attrs({ role: "note", ...sx(styles.note, styles.shared) })
+							.children(
+								[spend.trim() === "" ? "" : LIMIT_NOTE, effort === "default" ? "" : EFFORT_NOTE]
+									.filter((part) => part !== "")
+									.join(" "),
+							),
 					// on a machine its own tool asks, in its terminal: the choice is the host's alone
 					onHost &&
 						Switch(h, {

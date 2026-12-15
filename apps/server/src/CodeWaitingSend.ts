@@ -54,6 +54,10 @@ export const sendNext = (
 	run: string,
 	at: number,
 ): Effect.Effect<Sending> => {
+	// stopped at its spending limit, its agent would read nothing: what waits is held until that is put right
+	if (board.spendLimits.stopOf(session) !== null) {
+		return Effect.succeed("none")
+	}
 	const next = board.codeWaiting.next(session)
 	const claimed = next === undefined ? undefined : board.codeWaiting.claim(next.id, at)
 	return claimed === undefined ? Effect.succeed("none") : deliver(board, checkfu, claimed, run)
