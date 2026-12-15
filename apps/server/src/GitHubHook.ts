@@ -158,41 +158,43 @@ type Written =
 	| { readonly _tag: "Unused" }
 	| { readonly _tag: "Seen"; readonly seen: PullCommentSeen }
 
+/** What was done to one, as the board is told of it; nothing for a thing done that Kira has no use for. */
+const seenIn = (
+	kind: string,
+	action: string,
+	comment: typeof Comment.Type,
+	opened: typeof Opened.Type,
+	repo: string,
+	verdict: PullVerdict | null,
+): Written => {
+	const did = DID.get(action)
+	return did === undefined
+		? { _tag: "Unused" }
+		: {
+				_tag: "Seen",
+				seen: {
+					repo,
+					number: opened.number,
+					id: `${kind}:${comment.id}`,
+					author: comment.user?.login ?? "ghost",
+					writer: writerOf(comment, opened),
+					verdict,
+					body: comment.body ?? "",
+					path: comment.path ?? null,
+					line: comment.line ?? null,
+					url: comment.html_url ?? null,
+					did,
+				},
+			}
+}
+
 const writtenIn = (event: (typeof WRITTEN)[number], text: string): Written => {
-	const seen = (
-		kind: string,
-		action: string,
-		comment: typeof Comment.Type,
-		opened: typeof Opened.Type,
-		repo: string,
-		verdict: PullVerdict | null,
-	): Written => {
-		const did = DID.get(action)
-		return did === undefined
-			? { _tag: "Unused" }
-			: {
-					_tag: "Seen",
-					seen: {
-						repo,
-						number: opened.number,
-						id: `${kind}:${comment.id}`,
-						author: comment.user?.login ?? "ghost",
-						writer: writerOf(comment, opened),
-						verdict,
-						body: comment.body ?? "",
-						path: comment.path ?? null,
-						line: comment.line ?? null,
-						url: comment.html_url ?? null,
-						did,
-					},
-				}
-	}
 	switch (event) {
 		case "pull_request_review": {
 			return Option.match(decodeReview(text), {
 				onNone: (): Written => ({ _tag: "Unread" }),
 				onSome: ({ action, review, pull_request, repository }) =>
-					seen(
+					seenIn(
 						"review",
 						action,
 						review,
@@ -206,7 +208,7 @@ const writtenIn = (event: (typeof WRITTEN)[number], text: string): Written => {
 			return Option.match(decodeLineComment(text), {
 				onNone: (): Written => ({ _tag: "Unread" }),
 				onSome: ({ action, comment, pull_request, repository }) =>
-					seen("line", action, comment, pull_request, repository.full_name, null),
+					seenIn("line", action, comment, pull_request, repository.full_name, null),
 			})
 		}
 		case "issue_comment": {
@@ -215,7 +217,7 @@ const writtenIn = (event: (typeof WRITTEN)[number], text: string): Written => {
 				onSome: ({ action, comment, issue, repository }): Written =>
 					issue.pull_request === undefined
 						? { _tag: "Unused" }
-						: seen("comment", action, comment, issue, repository.full_name, null),
+						: seenIn("comment", action, comment, issue, repository.full_name, null),
 			})
 		}
 	}
