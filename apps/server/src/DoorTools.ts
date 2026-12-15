@@ -7,6 +7,7 @@ import {
 	DoorRefused,
 	makeDoor,
 	AutomationInFull,
+	ErrorInFull,
 	ChannelInFull,
 	ChannelHit,
 	DocHit,
@@ -325,6 +326,12 @@ const Get = Tool.make("get", {
 				description: "An automation's id: whether it is on, and its newest version's definition",
 			}),
 		),
+		error: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"An error group's id: how it stands, and how many times it was seen in each release, the latest first. A fix is judged by this: no count in the release that has it, long enough after its deploy. Its title is the error's own words, which are outside",
+			}),
+		),
 		read: Schema.optional(
 			DesignAsked.annotate({
 				description:
@@ -346,6 +353,7 @@ const Get = Tool.make("get", {
 		table: Schema.optional(TableInFull),
 		code: Schema.optional(CodeInFull),
 		automation: Schema.optional(AutomationInFull),
+		error: Schema.optional(ErrorInFull),
 		mentions: Schema.optional(MentionsRead),
 		reviews: Schema.optional(ReviewsRead),
 		library: Schema.optional(LibraryRead),
