@@ -49,7 +49,7 @@ export const InboxCount = Html.component({
 	name: "InboxCount",
 	props: Schema.Struct({ which: Schema.Literals(["all", "mention", "assigned", "approvals"]) }),
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: Schema.Never,
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
 		approvals: { query: ApprovalsOf, args: () => ({}) },
@@ -77,7 +77,6 @@ export const InboxCount = Html.component({
 
 const InboxDotMessage = UiSchema.TaggedEnum({
 	Shown: { visible: Schema.Boolean },
-	Refreshed: {},
 	/** the newest unread notice, each time a newer one comes in */
 	Newest: { id: Schema.Int, at: Schema.Int },
 })
@@ -121,12 +120,7 @@ export const InboxDot = Html.component({
 	update: ($, message) =>
 		InboxDotMessage.match(message, {
 			Shown: ({ visible }) =>
-				visible
-					? $.evolve({ visible }).run(
-							RefreshInbox.make({}).pipe(Command.as(InboxDotMessage.Refreshed())),
-						)
-					: $.evolve({ visible }),
-			Refreshed: () => $.model,
+				visible ? $.evolve({ visible }).run(RefreshInbox.make({})) : $.evolve({ visible }),
 			Newest: ({ id, at }) => {
 				const first = $.model.heard === null
 				const heard = Math.max(at, $.model.heard ?? 0)
@@ -154,7 +148,7 @@ export const InboxDot = Html.component({
 						body: whatHappened(notice, who),
 						href: noticeHref("all", String(notice.id)),
 						tag: `kira-notice-${notice.id}`,
-					}).pipe(Command.as(InboxDotMessage.Refreshed())),
+					}).pipe(Command.asNoop),
 				)
 			},
 		}),

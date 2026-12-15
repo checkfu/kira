@@ -1,7 +1,7 @@
 import type { Doc } from "@kira/board/Docs"
 import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
-import { Command, Head, Subscription, UiSchema } from "effect/ui"
+import { Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -47,10 +47,8 @@ const docOf = (detail: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>):
 	Option.getOrUndefined(Option.map(AsyncResult.value(detail), (got) => got.doc))
 
 const DocPageMessage = UiSchema.TaggedEnum({
-	Noop: {},
 	/** the workspace says the doc changed: someone edited it, or wrote in its thread */
 	Nudged: {},
-	Reread: {},
 })
 
 /** A doc: its title and its text, to read and to write. */
@@ -88,12 +86,7 @@ export const DocPage = Html.component({
 	],
 	update: ($, message) =>
 		DocPageMessage.match(message, {
-			Noop: () => $.model,
-			Nudged: () =>
-				$.set($.model).run(
-					RereadDoc.make({ id: $.props.id }).pipe(Command.as(DocPageMessage.Reread())),
-				),
-			Reread: () => $.model,
+			Nudged: () => $.set($.model).run(RereadDoc.make({ id: $.props.id })),
 		}),
 	head: ({ queries }) => [Head.title(docTabTitle(docOf(queries.detail)))],
 	view: (h) => {

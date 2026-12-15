@@ -127,7 +127,6 @@ const AutomationVersionPageMessage = UiSchema.TaggedEnum({
 	ClickedRestore: {},
 	Restored: {},
 	Refused: { text: Schema.String },
-	Went: {},
 })
 
 const HOW = { added: "Added", removed: "Removed", changed: "Changed" } as const
@@ -239,7 +238,7 @@ export const AutomationVersionPage = Html.component({
 							params: { id, number },
 							search: value === "" ? {} : { with: value },
 						}),
-					).pipe(Command.as(AutomationVersionPageMessage.Went())),
+					).pipe(Command.asNoop),
 				),
 			ClickedRestore: () => {
 				const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
@@ -263,12 +262,9 @@ export const AutomationVersionPage = Html.component({
 			// the draft it became is the newest version: the automation's page shows it
 			Restored: () =>
 				$.evolve({ asked: IDLE }).run(
-					Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(
-						Command.as(AutomationVersionPageMessage.Went()),
-					),
+					Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(Command.asNoop),
 				),
 			Refused: ({ text }) => $.evolve({ asked: { _tag: "Failed", text } }),
-			Went: () => $.model,
 		})
 	},
 	head: (h) => [

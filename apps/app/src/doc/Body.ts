@@ -306,9 +306,6 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** whether this opening came from Enter in the docs list */
 	/** `typed`: what was typed while this new doc was on its way: it goes in the title */
 	Opened: { byKey: Schema.Boolean, typed: Schema.String },
-	TitleFocused: {},
-	/** the line a notice named was found and shown, or never drawn: either way the looking is over */
-	Revealed: {},
 	LeftEditor: {},
 	/** the page was hidden: the text and the title go at once, as a hidden page may be discarded */
 	PageHidden: {},
@@ -349,7 +346,6 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	PickedPlace: { home: Schema.NullOr(Schema.String) },
 	LetGoOfMove: {},
 	Moved: { move: Move, to: Schema.String, reason: Schema.NullOr(Schema.String) },
-	FocusedMore: {},
 	/** "/" asked for a doc or a table inside this one, on the line `block` */
 	AskedInside: { block: Schema.String, kind: InsideKind },
 	/** a doc made inside waits to open: its link is sent, then, once kept, it opens */
@@ -415,8 +411,6 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	Here: { people: Schema.Array(Schema.String) },
 	/** this person's caret or selection moved, or left the text */
 	MovedCaret: { range: Schema.NullOr(Range) },
-	/** it was said; nothing follows */
-	Pointed: {},
 	/** where someone else on this doc points now; `at` is whatever their page sent */
 	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
 	/** one of an issue card's actions was pressed; `issue` is the issue as the card had it */
@@ -812,7 +806,7 @@ export const DocBody = Html.component({
 			// a notice that named the reader in a line opens the doc at it, once the text is drawn
 			reveal !== undefined &&
 				Subscription.make("doc-reveal", `${$.props.id}:${reveal}`, () =>
-					Stream.fromEffect(revealLine(reveal)).pipe(Stream.map(() => DocBodyMessage.Revealed())),
+					Stream.fromEffect(revealLine(reveal)).pipe(Stream.drain),
 				),
 			// this page is on the doc for as long as it shows it, and hears who else is
 			!$.props.archived &&
@@ -1080,10 +1074,7 @@ export const DocBody = Html.component({
 				})
 			},
 			MovedCaret: ({ range }) =>
-				$.run(
-					PointAt.make({ id: $.props.id, at: range }).pipe(Command.as(DocBodyMessage.Pointed())),
-				),
-			Pointed: () => $.model,
+				$.run(PointAt.make({ id: $.props.id, at: range }).pipe(Command.asNoop)),
 			PointedBy: (point) => $.evolve({ carets: (carets) => pointed(carets, point) }),
 			PressedCard: ({ block, action, issue }) => {
 				if (action === AS_LINK) {
@@ -1172,12 +1163,10 @@ export const DocBody = Html.component({
 					? // typed before the page was there: it is the start of the title, and the caret is after it
 						$.evolve({
 							title: (was) => typedOver(was, typed, $.model.titleSent ?? $.props.title),
-						}).run(HtmlCommand.focus(TitleField, () => DocBodyMessage.TitleFocused()))
+						}).run(HtmlCommand.focus(TitleField, () => Component.noop))
 					: byKey
-						? $.run(HtmlCommand.focus(TitleField, () => DocBodyMessage.TitleFocused()))
+						? $.run(HtmlCommand.focus(TitleField, () => Component.noop))
 						: $.model,
-			TitleFocused: () => $.model,
-			Revealed: () => $.model,
 			LeftEditor: () => save(),
 			// the text as leaving the editor sends it, and a title being typed as a pause sends it
 			PageHidden: () => {
@@ -1547,10 +1536,7 @@ export const DocBody = Html.component({
 			},
 			ClickedMove: () => $.evolve({ error: null, placing: true }),
 			LetGoOfMove: () =>
-				$.evolve({ placing: false }).run(
-					HtmlCommand.focus(MoreSpot, () => DocBodyMessage.FocusedMore()),
-				),
-			FocusedMore: () => $.model,
+				$.evolve({ placing: false }).run(HtmlCommand.focus(MoreSpot, () => Component.noop)),
 			PickedPlace: ({ home }) => {
 				const move: Move = {
 					id: $.props.id,

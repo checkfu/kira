@@ -107,7 +107,6 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 	ClickedAccount: {},
 	/** its address came while it was already there: a link to /settings, as a phone's More has */
 	Addressed: { at: Schema.String },
-	Noop: {},
 })
 type SettingsMessage = typeof SettingsMessage.Type
 
@@ -282,13 +281,11 @@ export const Settings = Html.component({
 				}
 				switch ($.model.came) {
 					case "Linked": {
-						return next.run(Router.Back.make({}).pipe(Command.as(SettingsMessage.Noop())))
+						return next.run(Router.Back.make({}).pipe(Command.asNoop))
 					}
 					case "Rail":
 					case "Landed": {
-						return next.run(
-							Router.push(AppRoute, AppRoute.Issues()).pipe(Command.as(SettingsMessage.Noop())),
-						)
+						return next.run(Router.push(AppRoute, AppRoute.Issues()).pipe(Command.asNoop))
 					}
 				}
 			},
@@ -299,7 +296,7 @@ export const Settings = Html.component({
 					? next
 					: next.run(
 							Router.replace(AppRoute, AppRoute.SettingsSection({ params: { section } })).pipe(
-								Command.as(SettingsMessage.Noop()),
+								Command.asNoop,
 							),
 						)
 			},
@@ -310,7 +307,6 @@ export const Settings = Html.component({
 					section: Option.getOrElse(decodeSection(at), () => "appearance" as const),
 					came: "Linked",
 				}),
-			Noop: () => $.model,
 		}),
 	view: (h, model) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))

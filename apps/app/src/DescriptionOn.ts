@@ -10,7 +10,7 @@ import {
 } from "./Naming.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
-import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { descriptionChange } from "./DescriptionBlocks.ts"
@@ -121,7 +121,6 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	PickedMention: { index: Schema.Int },
 	/** Escape: the list is put away until more is typed */
 	DismissedMention: {},
-	Noop: {},
 })
 
 /** Whether the field is open for typing, and where its caret is, for a picture to go. */
@@ -326,7 +325,7 @@ export const DescriptionOn = Html.component({
 			leaving === null
 				? $.evolve({ leaving: null })
 				: $.evolve({ leaving: null }).run(
-						Router.Retry.make({ attempt: leaving }).pipe(Command.as(DescriptionMessage.Noop())),
+						Router.Retry.make({ attempt: leaving }).pipe(Command.asNoop),
 					)
 		/**
 		 * Sends what the reader holds, typed or refused; `leaving` is a move that waits on it. One
@@ -396,8 +395,8 @@ export const DescriptionOn = Html.component({
 					? $.evolve({})
 					: $.evolve({ field: { _tag: "Editing", caret: 0 } })
 				)
-					.run(HtmlCommand.focus(FieldRef, () => DescriptionMessage.Noop()))
-					.run(HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), { start: 0 })),
+					.run(HtmlCommand.focus(FieldRef, () => Component.noop))
+					.run(HtmlCommand.select(FieldRef, () => Component.noop, { start: 0 })),
 			// pressed anywhere in it: the caret goes after its last word, where more is written
 			Began: () => {
 				if ($.model.field._tag !== "Reading") {
@@ -405,8 +404,8 @@ export const DescriptionOn = Html.component({
 				}
 				const end = (heldOf($.model.save) ?? $.props.text).length
 				return $.evolve({ field: { _tag: "Editing", caret: end } })
-					.run(HtmlCommand.focus(FieldRef, () => DescriptionMessage.Noop()))
-					.run(HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), { start: end }))
+					.run(HtmlCommand.focus(FieldRef, () => Component.noop))
+					.run(HtmlCommand.select(FieldRef, () => Component.noop, { start: end }))
 			},
 			PressedMark: ({ mark, start, end }) => {
 				if ($.model.field._tag !== "Editing") {
@@ -414,7 +413,7 @@ export const DescriptionOn = Html.component({
 				}
 				const next = wrapped(heldOf($.model.save) ?? $.props.text, start, end, mark)
 				return typedTo(next.text, next.end).run(
-					HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), {
+					HtmlCommand.select(FieldRef, () => Component.noop, {
 						start: next.start,
 						end: next.end,
 					}),
@@ -431,7 +430,7 @@ export const DescriptionOn = Html.component({
 				const next = insertNamed(now, $.model.field.caret, taken.text)
 				return typedTo(next.text, next.caret)
 					.evolve({ menu: OFFERED_FIRST })
-					.run(HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), { start: next.caret }))
+					.run(HtmlCommand.select(FieldRef, () => Component.noop, { start: next.caret }))
 			},
 			DismissedMention: () => $.evolve({ menu: { _tag: "Dismissed" } }),
 			// the caret is kept for where a picture goes, and one only goes in while editing
@@ -504,7 +503,6 @@ export const DescriptionOn = Html.component({
 				const next = withoutUploading(now, request)
 				return next === now ? $.evolve({}) : typedTo(next, null)
 			},
-			Noop: () => $.evolve({}),
 		})
 	},
 	view: (h, model) => {

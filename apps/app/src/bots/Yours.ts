@@ -76,7 +76,6 @@ const YoursMessage = UiSchema.TaggedEnum({
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	/** made: what it should do, kept for a new one, is let go before its page opens */
 	LetGoOf: { made: Schema.String },
-	Navigated: {},
 	/** a move away while what it should do is typed and the bot not made: asked about first */
 	Leaving: { attempt: Router.Attempt },
 	KeptEditing: {},
@@ -146,9 +145,7 @@ const NEW_BOT_KEPT = "new-bot-instructions"
 
 /** Opens a bot just made: its page. */
 const openBot = (id: string) =>
-	Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(
-		Command.as(YoursMessage.Navigated()),
-	)
+	Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(Command.asNoop)
 
 /** What a bot's row says after its name: how it stands, and the first line of what it was told. */
 const noteOf = (bot: HostedBot) =>
@@ -273,7 +270,6 @@ const YoursShown = Html.component({
 				)
 			},
 			LetGoOf: ({ made }) => $.run(openBot(made)),
-			Navigated: () => $.model,
 			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
 			KeptEditing: () => $.evolve({ leaving: STAYING }),
 			Left: () => {

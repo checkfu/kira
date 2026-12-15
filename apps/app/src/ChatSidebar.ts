@@ -237,9 +237,6 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	SubmittedName: {},
 	Created: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
-	Navigated: {},
-	/** the form just opened has the caret */
-	Focused: {},
 	/** words typed to find a message by */
 	TypedQuery: { query: Schema.String },
 	/**
@@ -542,7 +539,7 @@ export const ChatSidebar = Html.component({
 					$.evolve({
 						form: { _tag: "Channel", name: "" },
 						asked: withoutFailure,
-					}).run(HtmlCommand.focus(NameField, () => ChatSidebarMessage.Focused())),
+					}).run(HtmlCommand.focus(NameField, () => Component.noop)),
 				// Escape puts the row back
 				PressedKey: ({ key }) =>
 					key === "Escape" ? $.evolve({ form: CLOSED, asked: withoutFailure }) : $.model,
@@ -570,29 +567,23 @@ export const ChatSidebar = Html.component({
 					id === null
 						? $.evolve({ asked: ended(error) })
 						: $.evolve({ form: CLOSED, asked: IDLE }).run(
-								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(
-									Command.as(ChatSidebarMessage.Navigated()),
-								),
+								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(Command.asNoop),
 							),
-				Navigated: () => $.model,
-				Focused: () => $.model,
 				TypedQuery: ({ query }) => $.evolve({ query }),
 				// nothing found yet, the caret stays: focusing a link not drawn finds nothing
 				PressedFoundKey: () =>
-					$.evolve({}).run(HtmlCommand.focus(FirstFound, () => ChatSidebarMessage.Focused())),
+					$.evolve({}).run(HtmlCommand.focus(FirstFound, () => Component.noop)),
 				// emptied by its clear button: the list comes back at once, and the caret stays in the
 				// field for the next words
 				ChangedQuery: ({ query }) =>
 					query === $.model.query
 						? $.model
 						: query === ""
-							? $.evolve({ query }).run(
-									HtmlCommand.focus(SearchField, () => ChatSidebarMessage.Focused()),
-								)
+							? $.evolve({ query }).run(HtmlCommand.focus(SearchField, () => Component.noop))
 							: $.evolve({ query }),
 				ClickedWrite: () =>
 					$.evolve({ form: { _tag: "Message", who: "", chosen: [] }, asked: withoutFailure }).run(
-						HtmlCommand.focus(WhoField, () => ChatSidebarMessage.Focused()),
+						HtmlCommand.focus(WhoField, () => Component.noop),
 					),
 				TypedWho: ({ who }) =>
 					$.model.form._tag === "Message"
@@ -644,9 +635,7 @@ export const ChatSidebar = Html.component({
 					id === null
 						? $.evolve({ asked: ended(error) })
 						: $.evolve({ form: CLOSED, asked: IDLE }).run(
-								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(
-									Command.as(ChatSidebarMessage.Navigated()),
-								),
+								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(Command.asNoop),
 							),
 			}),
 		view: (h, model) => {

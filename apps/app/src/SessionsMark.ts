@@ -1,6 +1,6 @@
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, Subscription, UiSchema } from "effect/ui"
+import { Head, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlHead } from "effect/ui/html"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
@@ -72,7 +72,6 @@ export const tabIcon = (mark: TabMark): string =>
 const SessionsMarkMessage = UiSchema.TaggedEnum({
 	/** which sessions call the reader, each time that changes */
 	Called: { calls: Schema.Array(Schema.String) },
-	Played: {},
 })
 
 const MarkOwner = Html.component({
@@ -96,10 +95,9 @@ const MarkOwner = Html.component({
 				const on = Option.getOrUndefined(AsyncResult.value($.queries.notify))?.sound === true
 				// what already called when the tab opened is not news
 				return on && heard !== null && calls.some((call) => !heard.includes(call))
-					? next.run(PlaySessionSound.make({}).pipe(Command.as(SessionsMarkMessage.Played())))
+					? next.run(PlaySessionSound.make({}))
 					: next
 			},
-			Played: () => $.model,
 		}),
 	subscriptions: ($) => {
 		const sessions = Option.getOrUndefined(AsyncResult.value($.queries.sessions))?.entries

@@ -1,4 +1,3 @@
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ViewLayout } from "@kira/board/IssueLayouts"
 import { Schema } from "effect"
@@ -24,7 +23,7 @@ export const SavedViewPage = Html.component({
 		layout: Schema.NullOr(ViewLayout),
 	}),
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: Schema.Never,
 	queries: { views: { query: ViewsOf, args: () => ({}) } },
 }).make({
 	init: () => ({}),

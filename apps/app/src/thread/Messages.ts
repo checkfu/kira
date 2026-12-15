@@ -62,8 +62,6 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	PickedEditName: { index: Schema.Int },
 	/** Escape: the names are put away until more is typed */
 	DismissedEditNames: {},
-	/** the edit box's caret is where a picked name left it */
-	PlacedEditCaret: {},
 	CanceledEdit: {},
 	SavedEdit: { id: Schema.String, was: Schema.String },
 	ClickedRetract: { id: Schema.String, archived: Schema.Boolean },
@@ -99,6 +97,5 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	PressedListSpace: {},
 	/** the workspace says a message here was saved: the thread is read again now */
 	Nudged: {},
-	Reread: {},
 })
 export type ThreadMessage = typeof ThreadMessage.Type

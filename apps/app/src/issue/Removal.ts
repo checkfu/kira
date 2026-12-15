@@ -21,7 +21,6 @@ const RemovalMessage = UiSchema.TaggedEnum({
 	Canceled: {},
 	Confirmed: {},
 	Purged: { reason: Schema.NullOr(Schema.String) },
-	Left: {},
 })
 
 // its parts sit in the page's own column
@@ -65,9 +64,8 @@ export const IssueRemoval = Html.component({
 					? $.send(
 							ToastProvider,
 							showToast({ id: "purged", title: "Deleted for good", variant: "success" }),
-						).run(Router.push(AppRoute, AppRoute.Issues()).pipe(Command.as(RemovalMessage.Left())))
+						).run(Router.push(AppRoute, AppRoute.Issues()).pipe(Command.asNoop))
 					: $.evolve({ error: reason }),
-			Left: () => $.model,
 		}),
 	view: (h, model) =>
 		h.div.attrs(sx(styles.root)).children(

@@ -539,7 +539,6 @@ export class AutomationRunStepsOf extends UiRpc.QueryService<AutomationRunStepsO
 /** Reads a run's steps from the host again: open steps of a run going follow it this way. */
 export class RefreshRunSteps extends Command.Service<RefreshRunSteps>()("kira/RefreshRunSteps", {
 	args: { run: Schema.String },
-	success: Schema.Void,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.succeed(({ run }) => AutomationRunStepsOf.invalidate({ run })),

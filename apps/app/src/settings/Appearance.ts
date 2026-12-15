@@ -12,7 +12,6 @@ const ReadScheme = Command.make("settings/ReadScheme", {}, () => Effect.sync(cur
 const AppearanceMessage = UiSchema.TaggedEnum({
 	ReadScheme: { scheme: SchemeChoice },
 	PickedScheme: { scheme: SchemeChoice },
-	Noop: {},
 })
 
 /** How Kira looks on this device: the system's theme, light, or dark. */
@@ -29,10 +28,7 @@ export const Appearance = Html.component({
 		AppearanceMessage.match(message, {
 			ReadScheme: ({ scheme }) => $.evolve({ scheme }),
 			PickedScheme: ({ scheme }) =>
-				$.evolve({ scheme }).run(
-					ChangeScheme.make({ scheme }).pipe(Command.as(AppearanceMessage.Noop())),
-				),
-			Noop: () => $.model,
+				$.evolve({ scheme }).run(ChangeScheme.make({ scheme }).pipe(Command.asNoop)),
 		}),
 	view: (h, model) =>
 		h.div.attrs(sx(part.section)).children(
@@ -55,7 +51,8 @@ export const Appearance = Html.component({
 						],
 						onChange: (value) =>
 							Option.match(Schema.decodeUnknownOption(SchemeChoice)(value), {
-								onNone: () => AppearanceMessage.Noop(),
+								// a value it does not offer leaves the theme as it is
+								onNone: () => AppearanceMessage.PickedScheme({ scheme: model.scheme }),
 								onSome: (picked) => AppearanceMessage.PickedScheme({ scheme: picked }),
 							}),
 					}),

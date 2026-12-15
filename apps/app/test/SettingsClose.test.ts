@@ -14,7 +14,7 @@ import { sx } from "../src/ui/uicontext/components/Sx.ts"
 
 const close = HtmlLocator.role("button", { name: "Close settings" })
 const ME = { email: "bea@example.com", name: "Bea", prefix: "KIR" }
-const gone = Command.as(SettingsMessage.Noop())
+const gone = Command.asNoop
 
 // On a phone the sections are one row that scrolls along the top, and the close button sits at
 // its end. StyleX writes one class per declaration, so the same declaration here is the same class.

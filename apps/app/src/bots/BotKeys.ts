@@ -37,7 +37,6 @@ const BotKeysMessage = UiSchema.TaggedEnum({
 	Asked: { act: BotAct },
 	/** a number: the bot at that place, counted from one */
 	Numbered: { place: Schema.Int },
-	Navigated: {},
 	Stopped: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -94,7 +93,7 @@ export const BotKeys = Html.component({
 		const says = (title: string, variant: "neutral" | "danger" = "neutral") =>
 			$.send(ToastProvider, showToast({ id: "bots:key", title, variant }))
 		const opens = (bot: BotListed) =>
-			$.run(Router.push(AppRoute, botRoute(bot)).pipe(Command.as(BotKeysMessage.Navigated())))
+			$.run(Router.push(AppRoute, botRoute(bot)).pipe(Command.asNoop))
 		const does = (act: BotAct, asked: boolean) => {
 			switch (act) {
 				case "needs": {
@@ -129,7 +128,6 @@ export const BotKeys = Html.component({
 				const bot = listed[place - 1]
 				return bot === undefined ? $.model : opens(bot)
 			},
-			Navigated: () => $.model,
 			Stopped: ({ reason }) => (reason === null ? $.model : says(reason, "danger")),
 		})
 	},

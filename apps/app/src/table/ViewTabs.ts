@@ -2,7 +2,7 @@ import { changedViews, TableView, TableViews, VIEWS_A_TABLE } from "@kira/board/
 import type { NewView, ViewChange, ViewLayout } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { Command, Router, UiSchema } from "effect/ui"
+import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { SortableList } from "effect/ui/kit"
 import { READ_BACK } from "../Archiving.ts"
@@ -92,7 +92,6 @@ const Message = UiSchema.TaggedEnum({
 	Deleted: { view: TableView },
 	/** Undo on the toast of a deleted view */
 	BroughtBack: { view: TableView },
-	Done: {},
 	Refused: { reason: Schema.String },
 })
 
@@ -127,7 +126,7 @@ export const ViewTabs = Html.component({
 	update: ($, message) => {
 		const { table, views } = $.props
 		const current = views.find((view) => view.id === $.props.current)
-		const change = (what: ViewChange, done: typeof Message.Type) =>
+		const change = (what: ViewChange, done: typeof Message.Type | Component.Noop) =>
 			ChangeTableView.make({ table, change: what }).pipe(
 				Command.match({
 					onSuccess: () => done,
@@ -145,7 +144,7 @@ export const ViewTabs = Html.component({
 				),
 			)
 		const goTo = (id: string) =>
-			Router.replace(AppRoute, viewRoute(table, views, id)).pipe(Command.as(Message.Done()))
+			Router.replace(AppRoute, viewRoute(table, views, id)).pipe(Command.asNoop)
 		/** The view at one place in the row moved to another; the page goes on showing what it shows. */
 		const place = (from: number, to: number) => {
 			const view = views[from]
@@ -155,10 +154,10 @@ export const ViewTabs = Html.component({
 			const others = views.filter((each) => each !== view)
 			const what: ViewChange = { _tag: "Placed", view: view.id, after: others[to - 1]?.id ?? null }
 			return $.evolve({ error: null }).run(
-				change(what, Message.Done()),
+				change(what, Component.noop),
 				// the first view has the table's own address, so whichever is first now changes it
 				Router.replace(AppRoute, viewRoute(table, changedViews(views, what), $.props.current)).pipe(
-					Command.as(Message.Done()),
+					Command.asNoop,
 				),
 			)
 		}
@@ -236,13 +235,10 @@ export const ViewTabs = Html.component({
 					}),
 				).run(
 					// the table's own address shows its first view, whichever that is now
-					Router.replace(AppRoute, AppRoute.Table({ params: { id: table } })).pipe(
-						Command.as(Message.Done()),
-					),
+					Router.replace(AppRoute, AppRoute.Table({ params: { id: table } })).pipe(Command.asNoop),
 				),
 			BroughtBack: ({ view: { id, ...as } }) =>
 				$.run(change({ _tag: "Added", view: id, as }, Message.Made({ id }))),
-			Done: () => $.model,
 			Refused: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},

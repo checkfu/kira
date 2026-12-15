@@ -241,7 +241,6 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ToggledProperty: { key: Schema.String },
 	/** what this browser kept of the Display choices, read as the page opens */
 	ReadDisplay: { kept: Schema.NullOr(DisplayKept) },
-	Went: {},
 	/** the window turned as narrow as the frame's phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
 })
@@ -721,11 +720,7 @@ const IssuesPageShown = Html.component({
 					return $.run(
 						...issues
 							.slice(0, 1)
-							.map((issue) =>
-								OpenTab.make({ href: issueHref(prefixShown($.queries.me), issue) }).pipe(
-									Command.as(IssuesPageMessage.Went()),
-								),
-							),
+							.map((issue) => OpenTab.make({ href: issueHref(prefixShown($.queries.me), issue) })),
 					)
 			}
 		}
@@ -768,7 +763,7 @@ const IssuesPageShown = Html.component({
 							: list === "triage"
 								? AppRoute.Triage()
 								: AppRoute.Issues({ search }),
-			).pipe(Command.as(IssuesPageMessage.Went()))
+			).pipe(Command.asNoop)
 		}
 		const readdress = (layout: ViewLayout, chosen: Chosen) => $.run(addressed(layout, chosen))
 		// a Display choice, kept by this browser for every list
@@ -801,7 +796,7 @@ const IssuesPageShown = Html.component({
 										...searchOf($.model.chosen),
 									},
 								}),
-					).pipe(Command.as(IssuesPageMessage.Went())),
+					).pipe(Command.asNoop),
 				),
 			// a choice made here is in the list already when its address comes back, its menu still open
 			ChangedAddress: ({ chosen }) =>
@@ -834,7 +829,6 @@ const IssuesPageShown = Html.component({
 							subIssues: kept.subIssues,
 							emptyGroups: kept.emptyGroups,
 						}),
-			Went: () => $.model,
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			FreshFaded: () => $.evolve({ fresh: [] }),
 			OpenedFiled: ({ key }) => $.run(openFiled(key)),
@@ -913,9 +907,7 @@ const IssuesPageShown = Html.component({
 				const pastes = $.model.pastes + 1
 				const draft = picturesPasted($.model.draft, pastes, pictures)
 				return $.evolve({ draft, pastes }).run(
-					caretInDescription(draft.naming.caret ?? draft.description.length, () =>
-						IssuesPageMessage.Went(),
-					),
+					caretInDescription(draft.naming.caret ?? draft.description.length),
 					...uploadPictures(pastes, pictures, (answer) =>
 						IssuesPageMessage.AnsweredPicture({ answer }),
 					),
@@ -924,10 +916,8 @@ const IssuesPageShown = Html.component({
 			AnsweredPicture: ({ answer }) => $.evolve({ draft: (d) => pictureAnswered(d, answer) }),
 			MovedNaming: ({ at }) => draft((d) => ({ ...d, naming: at })),
 			TookName: ({ description, caret }) =>
-				draft((d) => describedAs(d, description, caret)).run(
-					caretInDescription(caret, () => IssuesPageMessage.Went()),
-				),
-			EnteredNewTitle: () => $.run(toDescription(() => IssuesPageMessage.Went())),
+				draft((d) => describedAs(d, description, caret)).run(caretInDescription(caret)),
+			EnteredNewTitle: () => $.run(toDescription()),
 			OpenedPicker: ({ key }) =>
 				draft((d) => ({ ...d, picker: openPicker(key) })).run(focusOpened(PickerSearch)),
 			ClosedPicker: () => draft((d) => ({ ...d, picker: closedPicker })),

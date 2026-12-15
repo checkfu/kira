@@ -185,7 +185,6 @@ const ONE_TAB_FOR = "3 seconds"
 /** The short sound of a session coming to rest or asking. With several tabs open, one plays it. */
 export class PlaySessionSound extends Command.Service<PlaySessionSound>()("kira/PlaySessionSound", {
 	args: {},
-	success: Schema.Void,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.succeed(() =>
@@ -281,7 +280,6 @@ export class AnswerApprovals extends Command.Service<AnswerApprovals>()("kira/An
 /** Reads the inbox and the held commands again: when the tab comes back, as nothing else would tell it. */
 export class RefreshInbox extends Command.Service<RefreshInbox>()("kira/RefreshInbox", {
 	args: {},
-	success: Schema.Void,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.succeed(() =>

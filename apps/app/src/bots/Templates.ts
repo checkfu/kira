@@ -22,7 +22,6 @@ import { quiet } from "../QuietRow.ts"
 const TemplatesMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { id: Schema.String },
 	Copied: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
-	Navigated: {},
 })
 
 const styles = stylex.create({
@@ -87,11 +86,8 @@ export const Templates = Html.component({
 				id === null
 					? $.evolve({ copying: null, error })
 					: $.evolve({ copying: null }).run(
-							Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(
-								Command.as(TemplatesMessage.Navigated()),
-							),
+							Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(Command.asNoop),
 						),
-			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
 		const templates = Option.getOrElse(AsyncResult.value(h.queries.templates), () => [])

@@ -616,8 +616,6 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	TitlePaused: {},
 	/** the save a pause or leaving the field sent was not kept: `was` is the title it was typed over again */
 	TitleNotKept: { was: Schema.String, error: Schema.String },
-	/** the save a pause sent was kept */
-	TitleKept: {},
 	/** the save leaving the field sent was kept: `to` is the title now */
 	TitleChanged: { to: Schema.String },
 	ChangedTitle: { title: Schema.String },
@@ -630,12 +628,10 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	/** an archived one back among the others, off as it was archived */
 	ClickedRestore: {},
 	Restored: { error: Schema.NullOr(Schema.String) },
-	Went: {},
 	/** Enter in the title: it is kept as the field is left, and a title has one line */
 	EnteredTitle: {},
 	/** Escape in the title: the name it has is put back */
 	EscapedTitle: {},
-	LeftTitle: {},
 	/** a move away while the open draft holds changes: held, to ask first */
 	Leaving: { attempt: Router.Attempt },
 	StayedOnDraft: {},
@@ -1379,7 +1375,7 @@ export const AutomationPage = Html.component({
 									AppRoute.AutomationRun({
 										params: { id: $.props.id, number: numberOf(opens) },
 									}),
-								).pipe(Command.as(AutomationPageMessage.Went())),
+								).pipe(Command.asNoop),
 							)
 				},
 				// an address shown, or one in use, is not let go by a press: asked first, saying what goes
@@ -1601,14 +1597,13 @@ export const AutomationPage = Html.component({
 						: $.evolve({ naming: { ...naming, saw: to } }).run(
 								EditAutomation.make({ id: $.props.id, field: "title", was, to }).pipe(
 									Command.match({
-										onSuccess: () => AutomationPageMessage.TitleKept(),
+										onSuccess: () => Component.noop,
 										onFailure: (failure: typeof Failure.Type) =>
 											AutomationPageMessage.TitleNotKept({ was, error: failureText(failure) }),
 									}),
 								),
 							)
 				},
-				TitleKept: () => $.model,
 				TitleChanged: ({ to }) =>
 					$.evolve({
 						naming: (naming) =>
@@ -1625,7 +1620,7 @@ export const AutomationPage = Html.component({
 				ClickedDuplicate: () =>
 					$.run(
 						Router.push(AppRoute, AppRoute.AutomationCopy({ params: { id: $.props.id } })).pipe(
-							Command.as(AutomationPageMessage.Went()),
+							Command.asNoop,
 						),
 					),
 				ClickedArchive: () => $.evolve({ archiving: true, asked: withoutFailure($.model.asked) }),
@@ -1656,15 +1651,11 @@ export const AutomationPage = Html.component({
 							),
 				// restored, it stays here: off, among the others again
 				Restored: ({ error }) => $.evolve({ asked: error === null ? IDLE : ended(error) }),
-				Went: () => $.model,
 				// leaving the field sends its change, which keeps the title
-				EnteredTitle: () =>
-					$.run(HtmlCommand.blur(TitleField, () => AutomationPageMessage.LeftTitle())),
+				EnteredTitle: () => $.run(HtmlCommand.blur(TitleField, () => Component.noop)),
 				// put back before the field is left, so leaving it keeps nothing
 				EscapedTitle: () =>
-					$.evolve({ naming: null }).run(
-						HtmlCommand.blur(TitleField, () => AutomationPageMessage.LeftTitle()),
-					),
+					$.evolve({ naming: null }).run(HtmlCommand.blur(TitleField, () => Component.noop)),
 				Leaving: ({ attempt }) => $.evolve({ leaving: attempt }),
 				StayedOnDraft: () => $.evolve({ leaving: null }),
 				// let go of, the draft no longer holds the move, and it goes on
@@ -1702,7 +1693,6 @@ export const AutomationPage = Html.component({
 									text: keptOpenDraftText({ from: $.model.from, draft: $.model.draft }),
 								}),
 							),
-				LeftTitle: () => $.model,
 				Drafted: () =>
 					$.run(
 						Router.replace(AppRoute, AppRoute.Automation({ params: { id: $.props.id } })).pipe(

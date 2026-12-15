@@ -79,7 +79,6 @@ const ProjectDocsMessage = UiSchema.TaggedEnum({
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
-	Navigated: {},
 })
 
 /** Each doc and table of a project in the order it is drawn, with how far in it sits. */
@@ -132,9 +131,7 @@ export const ProjectDocs = Html.component({
 				id === null
 					? $.evolve({ error: reason, making: "ready" })
 					: $.evolve({ making: "ready" }).run(
-							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
-								Command.as(ProjectDocsMessage.Navigated()),
-							),
+							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(Command.asNoop),
 						),
 			ClickedNewTable: () =>
 				$.model.making === "making"
@@ -152,11 +149,8 @@ export const ProjectDocs = Html.component({
 				id === null
 					? $.evolve({ error: reason, making: "ready" })
 					: $.evolve({ making: "ready" }).run(
-							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(
-								Command.as(ProjectDocsMessage.Navigated()),
-							),
+							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(Command.asNoop),
 						),
-			Navigated: () => $.model,
 		}),
 	head: ({ queries }) => [
 		Head.title(

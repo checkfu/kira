@@ -74,7 +74,6 @@ const CodeKeysMessage = UiSchema.TaggedEnum({
 	Pressed: { act: CodeAct },
 	/** chosen in Search, where an act that comes to nothing says so */
 	Asked: { act: CodeAct },
-	Navigated: {},
 	ConfirmedArchive: {},
 	CanceledArchive: {},
 	/** what an act came to: nothing to say, its words once done, or why it was not */
@@ -113,7 +112,7 @@ const CodeKeysShown = Html.component({
 	],
 	update: ($, message) => {
 		const go = (route: typeof AppRoute.Type) =>
-			$.run(Router.push(AppRoute, route).pipe(Command.as(CodeKeysMessage.Navigated())))
+			$.run(Router.push(AppRoute, route).pipe(Command.asNoop))
 		const opens = (session: CodeSessionListed | undefined, none: string) =>
 			session === undefined
 				? says(none)
@@ -148,7 +147,7 @@ const CodeKeysShown = Html.component({
 				const [pull] = pullRequests
 				return pull === undefined
 					? says("This session has no pull request.")
-					: $.run(Command.asNoop(OpenTab.make({ href: pull.url })))
+					: $.run(OpenTab.make({ href: pull.url }))
 			}
 			const status = SHOWN[standingOf(session)].status
 			if (act === "stop") {
@@ -209,7 +208,6 @@ const CodeKeysShown = Html.component({
 		return CodeKeysMessage.match(message, {
 			Pressed: ({ act }) => does(act, false),
 			Asked: ({ act }) => does(act, true),
-			Navigated: () => $.model,
 			CanceledArchive: () => $.evolve({ archiving: null }),
 			ConfirmedArchive: () =>
 				$.model.archiving === null

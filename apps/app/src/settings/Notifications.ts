@@ -17,7 +17,6 @@ import { failed, header, part, row } from "./parts.ts"
 const NotificationsMessage = UiSchema.TaggedEnum({
 	ToggledBrowserNotify: { on: Schema.Boolean },
 	ToggledSound: { on: Schema.Boolean },
-	Played: {},
 	Permitted: { state: Schema.String },
 	NotifySaved: { reason: Schema.NullOr(Schema.String) },
 })
@@ -59,11 +58,8 @@ export const Notifications = Html.component({
 				const next = $.evolve({ error: null }).run(
 					SetNotifySettings.make({ sound: on }).pipe(saved),
 				)
-				return on
-					? next.run(PlaySessionSound.make({}).pipe(Command.as(NotificationsMessage.Played())))
-					: next
+				return on ? next.run(PlaySessionSound.make({})) : next
 			},
-			Played: () => $.model,
 			Permitted: ({ state }) =>
 				state === "granted"
 					? $.evolve({ permission: state }).run(

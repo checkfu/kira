@@ -1,7 +1,7 @@
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
-import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
@@ -501,7 +501,6 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	 * first cell is next; with no rows the field is left, which keeps the name.
 	 */
 	EnteredTitle: { first: Schema.NullOr(Schema.String) },
-	LeftTitle: {},
 	/** an item of the bar's More menu, by its value */
 	ClickedArchive: {},
 	ClickedRestore: {},
@@ -525,8 +524,6 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	AskedField: {},
 	ColumnAction: { key: Schema.String, action: Schema.String },
-	/** the column form's name has the caret (and, for a rename, the name selected) */
-	ReadiedName: {},
 	/** Enter on the form's Type: kept from the form, which only Add and Enter in a typed field send */
 	PressedEnterOnType: {},
 	/** Undo on the toast of a dropped field form: it opens again as it was let go */
@@ -576,7 +573,6 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	ToggledArchivedRows: {},
 	ChoseLayout: { layout: Layout },
 	MovedCard: { item: Schema.String, field: Schema.String, to: Schema.String },
-	Went: {},
 	/** Show more rows, or the page reading on by itself */
 	AskedMore: { of: Schema.Literals(["rows", "archivedRows"]) },
 	OpenedPaste: {},
@@ -1219,7 +1215,7 @@ export const TablePage = Html.component({
 						request,
 						reason: overtaken(cellOf(yours)),
 					}),
-				}).run(RereadRows.make({ table: $.props.id }).pipe(Command.as(TablePageMessage.Went()))),
+				}).run(RereadRows.make({ table: $.props.id })),
 			Settled: ({ request, reason }) =>
 				$.evolve({
 					outcomes: settle(
@@ -1250,9 +1246,8 @@ export const TablePage = Html.component({
 				$.evolve(id === null ? { error: reason } : { focus: id, filtering: keeping(id) }),
 			EnteredTitle: ({ first }) =>
 				first === null
-					? $.run(HtmlCommand.blur(TitleField, () => TablePageMessage.LeftTitle()))
+					? $.run(HtmlCommand.blur(TitleField, () => Component.noop))
 					: $.evolve({ focus: first, focusAsks: (n) => n + 1 }),
-			LeftTitle: () => $.model,
 			ClickedArchive: () => archive(true),
 			ClickedRestore: () => archive(false),
 			// archived or restored at once, and the reader stays: the page says which, as an issue's does
@@ -1265,7 +1260,7 @@ export const TablePage = Html.component({
 						})
 							// a form dropped before is not offered back once a new one is open
 							.send(ToastProvider, closeToast(FORM_DROPPED))
-							.run(HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()))
+							.run(HtmlCommand.focus(ColumnName, () => Component.noop))
 					: $.model,
 			ColumnAction: ({ key, action }) => {
 				if (action === SORT_ASCENDING.id || action === SORT_DESCENDING.id) {
@@ -1300,8 +1295,8 @@ export const TablePage = Html.component({
 								.send(ToastProvider, closeToast(FORM_DROPPED))
 								.run(
 									// the caret in the name, all of it selected, so typing replaces it
-									HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()),
-									HtmlCommand.select(ColumnName, () => TablePageMessage.ReadiedName()),
+									HtmlCommand.focus(ColumnName, () => Component.noop),
+									HtmlCommand.select(ColumnName, () => Component.noop),
 								)
 						: $.model
 				}
@@ -1313,7 +1308,6 @@ export const TablePage = Html.component({
 					}).pipe(fieldDone),
 				)
 			},
-			ReadiedName: () => $.model,
 			PressedEnterOnType: () => $.model,
 			TypedName: ({ value }) =>
 				$.model.form._tag === "Adding" || $.model.form._tag === "Renaming"
@@ -1370,7 +1364,7 @@ export const TablePage = Html.component({
 			ReopenedField: ({ form }) =>
 				$.evolve({ form, error: null })
 					.send(ToastProvider, closeToast(FORM_DROPPED))
-					.run(HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName())),
+					.run(HtmlCommand.focus(ColumnName, () => Component.noop)),
 			Restored: ({ field }) =>
 				$.evolve({ error: null }).run(
 					EditField.make({ table: $.props.id, field, change: { retired: false } }).pipe(fieldDone),
@@ -1436,15 +1430,11 @@ export const TablePage = Html.component({
 					? $.model
 					: arrange(view.layout === layout ? [] : [{ _tag: "LaidOut", view: view.id, layout }]).run(
 							Router.replace(AppRoute, viewRoute(table.id, table.views, view.id)).pipe(
-								Command.as(TablePageMessage.Went()),
+								Command.asNoop,
 							),
 						),
 			OpenedRow: ({ item }) =>
-				$.run(
-					Router.push(AppRoute, AppRoute.Row({ params: { id: item } })).pipe(
-						Command.as(TablePageMessage.Went()),
-					),
-				),
+				$.run(Router.push(AppRoute, AppRoute.Row({ params: { id: item } })).pipe(Command.asNoop)),
 			// shown at once, sent once: see Archiving.ts
 			AskedArchiveRows: ({ items, archived }) =>
 				$.model.rowsArchiving._tag === "OnItsWay" || items.length === 0
@@ -1471,7 +1461,6 @@ export const TablePage = Html.component({
 				),
 			ToggledArchivedRows: () =>
 				$.evolve({ rowsShown: $.model.rowsShown === "live" ? "withArchived" : "live" }),
-			Went: () => $.model,
 			MovedCard: ({ item, field, to }) => {
 				const row = Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
 					(each) => each.id === item,

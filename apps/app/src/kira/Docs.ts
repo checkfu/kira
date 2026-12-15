@@ -32,7 +32,6 @@ export class DocGet extends UiRpc.QueryService<DocGet>()("kira/DocGet", {
  */
 export class RereadDoc extends Command.Service<RereadDoc>()("kira/RereadDoc", {
 	args: { id: Id },
-	success: Schema.Void,
 }) {
 	static readonly layer = this.toLayer(Effect.succeed((args) => DocGet.invalidate(args)))
 }

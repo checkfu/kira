@@ -24,7 +24,6 @@ const styles = stylex.create({
 
 const InboxApprovalMessage = UiSchema.TaggedEnum({
 	PressedClose: {},
-	Closed: {},
 	/** its card was answered here: what came of it */
 	Settled: { said: Schema.String },
 })
@@ -55,12 +54,7 @@ export const InboxApproval = Html.component({
 	update: ($, message) =>
 		InboxApprovalMessage.match(message, {
 			PressedClose: () =>
-				$.run(
-					FollowLink.make({ href: inboxHref($.props.shows) }).pipe(
-						Command.as(InboxApprovalMessage.Closed()),
-					),
-				),
-			Closed: () => $.model,
+				$.run(FollowLink.make({ href: inboxHref($.props.shows) }).pipe(Command.asNoop)),
 			Settled: ({ said }) => $.evolve({ answer: { _tag: "Here", said } }),
 		}),
 	subscriptions: () => [

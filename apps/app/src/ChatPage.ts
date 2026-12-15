@@ -398,10 +398,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	/** the tab came to the front, or went behind another */
 	Shown: { visible: Schema.Boolean },
 	Watched: {},
-	Seen: {},
 	/** Chat's own page opened on a wide window: `last` is the channel this browser was last in */
 	Arrived: { last: Schema.NullOr(Schema.String) },
-	Went: {},
 	ClickedArchive: { archived: Schema.Boolean },
 	/** the board answered the page's archive or restore, and the page has read the channel again */
 	ArchiveAnswered: { error: Schema.NullOr(Schema.String) },
@@ -671,25 +669,17 @@ export const ChatPage = Html.component({
 					}
 					const replies = Option.getOrElse(AsyncResult.value($.queries.threads), () => [])
 						.filter((thread) => thread.channel === channel.id && thread.unread > 0)
-						.map((thread) =>
-							SeeReplies.make({ top: thread.top }).pipe(Command.as(ChatPageMessage.Seen())),
-						)
+						.map((thread) => SeeReplies.make({ top: thread.top }).pipe(Command.asNoop))
 					// a mark the reader moved back (mark unread from a message) is kept while this stays open
 					const looked = watched($.model.since, channel)
 					const seen = looked.mark
-						? [
-								SeeThread.make({ type: "channel", id: channel.id }).pipe(
-									Command.as(ChatPageMessage.Seen()),
-								),
-								...replies,
-							]
+						? [SeeThread.make({ type: "channel", id: channel.id }).pipe(Command.asNoop), ...replies]
 						: replies
 					const [first, ...rest] = seen
 					// where they had looked, kept before the mark moves: once a visit
 					const kept = { ...$.model, since: looked.visit }
 					return first === undefined ? kept : $.set(kept).run(first, ...rest)
 				},
-				Seen: () => $.model,
 				Arrived: ({ last }) => {
 					const to = $.props.id === null ? opening(liveOf($.queries.channels), last) : null
 					return to === null
@@ -697,11 +687,10 @@ export const ChatPage = Html.component({
 						: $.run(
 								// in the place of Chat's own address, so Back leaves Chat
 								Router.replace(AppRoute, AppRoute.Channel({ params: { id: to }, search: {} })).pipe(
-									Command.as(ChatPageMessage.Went()),
+									Command.asNoop,
 								),
 							)
 				},
-				Went: () => $.model,
 				ClickedArchive: ({ archived }) => archive(archived),
 				ArchiveAnswered: ({ error }) => $.evolve({ archiving: AS_READ, error }),
 				ClickedMute: ({ on }) =>

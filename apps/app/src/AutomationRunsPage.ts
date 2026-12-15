@@ -143,7 +143,6 @@ export const RunsMessage = UiSchema.TaggedEnum({
 	PickedDays: { started: Started },
 	ClearedFilters: {},
 	RequestedMore: {},
-	Went: {},
 })
 
 /** What each view of the list is called, and says with nothing in it. */
@@ -176,7 +175,7 @@ export const AutomationRunsPage = Html.component({
 		const chose = (chosen: RunsChosen, menu: RunFilterMenu) =>
 			$.evolve({ menu }).run(
 				Router.replace(AppRoute, AppRoute.AutomationRuns({ search: runSearchOf(chosen) })).pipe(
-					Command.as(RunsMessage.Went()),
+					Command.asNoop,
 				),
 			)
 		return RunsMessage.match(message, {
@@ -206,7 +205,6 @@ export const AutomationRunsPage = Html.component({
 				Option.getOrUndefined(AsyncResult.value($.queries.runs))?.more._tag === "Available"
 					? $.set($.model).loadMore("runs")
 					: $.model,
-			Went: () => $.model,
 		})
 	},
 	head: ({ props }) => [Head.title(VIEWS[runsViewOf(runSearchOf(props.chosen))].title)],

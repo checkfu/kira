@@ -138,7 +138,6 @@ const AutomationRunPageMessage = UiSchema.TaggedEnum({
 	Started: { run: Schema.String },
 	Said: { text: Schema.String },
 	Refused: { text: Schema.String },
-	Opened: {},
 })
 
 const refusedWith = (failure: typeof Failure.Type) =>
@@ -242,11 +241,10 @@ export const AutomationRunPage = Html.component({
 					Router.push(
 						AppRoute,
 						AppRoute.AutomationRun({ params: { id, number: numberOf(started) } }),
-					).pipe(Command.as(AutomationRunPageMessage.Opened())),
+					).pipe(Command.asNoop),
 				),
 			Said: ({ text }) => $.evolve({ asked: { _tag: "Said", text } }),
 			Refused: ({ text }) => $.evolve({ asked: { _tag: "Failed", text } }),
-			Opened: () => $.model,
 		})
 	},
 	head: (h) => [

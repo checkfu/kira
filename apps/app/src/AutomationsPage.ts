@@ -276,7 +276,6 @@ const itemOf = (automation: Automation, values: Readonly<Record<string, string |
 
 const AutomationsMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
-	Went: {},
 })
 
 /**
@@ -321,11 +320,8 @@ export const AutomationsPage = Html.component({
 			// nothing is made until its first save: the new one's page makes it
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					Router.push(AppRoute, AppRoute.AutomationNew()).pipe(
-						Command.as(AutomationsMessage.Went()),
-					),
+					Router.push(AppRoute, AppRoute.AutomationNew()).pipe(Command.asNoop),
 				),
-			Went: () => $.model,
 		}),
 	head: () => [Head.title("Automations")],
 	view: (h, model) => {

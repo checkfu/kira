@@ -1,4 +1,3 @@
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -45,7 +44,7 @@ export const AutomationsSidebar = Html.component({
 		runs: Schema.NullOr(RunsView),
 	}),
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: Schema.Never,
 	queries: { waiting: { query: RunsWaitingOnMe, args: () => ({}) } },
 }).make({
 	init: () => ({}),
