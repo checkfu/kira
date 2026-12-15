@@ -123,6 +123,15 @@ const styles = stylex.create({
 		paddingBlockEnd: 12,
 	},
 	paneDock: { flexShrink: 0, paddingBlockStart: 8 },
+	// the open thread alone, the inbox's panel around it: the whole width, no rule beside it
+	paneAlone: {
+		flexGrow: 1,
+		inlineSize: "100%",
+		marginInlineStart: 0,
+		paddingInline: 16,
+		paddingBlockStart: 12,
+		borderInlineStartWidth: 0,
+	},
 	paneCount: {
 		display: "flex",
 		alignItems: "center",
@@ -505,6 +514,12 @@ export const ThreadPanel = Html.component({
 		thread: Schema.optional(Schema.NullOr(Schema.String)),
 		/** what the stream is called, in place of "Thread" */
 		heading: Schema.optional(Schema.String),
+		/**
+		 * Where the panel is drawn. "page" (the default): a page of its own. "inbox": beside the inbox,
+		 * whose keys are the reader's: no field takes the caret on its own, and in a channel with a
+		 * `thread` given, only that thread shows, to read and answer, the inbox's panel its frame.
+		 */
+		place: Schema.optional(Schema.Literals(["page", "inbox"])),
 	}),
 	model: Schema.Struct({
 		replyTo: Schema.NullOr(Schema.String),
@@ -923,16 +938,17 @@ export const ThreadPanel = Html.component({
 					// pointer is fine: the first letters typed are a message, not the page's keys. On a
 					// touch screen it does not (the keyboard would cover what was said), and never while
 					// a thread's reply is open or a message is being edited: that is where the cursor is
-					autoFocus: h.props.archived
-						? false
-						: replying ||
-							  (where === "top" &&
-									AsyncResult.isSuccess(h.queries.thread) &&
-									messages.length === 0)
-							? true
-							: where === "top" && replyingTo === undefined && model.editing === null
-								? "fine"
-								: false,
+					autoFocus:
+						h.props.archived || h.props.place === "inbox"
+							? false
+							: replying ||
+								  (where === "top" &&
+										AsyncResult.isSuccess(h.queries.thread) &&
+										messages.length === 0)
+								? true
+								: where === "top" && replyingTo === undefined && model.editing === null
+									? "fine"
+									: false,
 					agentId: `thread:${h.props.homeType}:${h.props.home}${where === "reply" ? ":reply" : ""}`,
 					// a half-written message comes back here after a reload: a reply, under its thread's root
 					...keptAs(
@@ -1172,30 +1188,36 @@ export const ThreadPanel = Html.component({
 			]
 		})
 		const replyCount = replyingTo === undefined ? 0 : repliesTo(replyingTo.id).length
+		// the open thread with nothing beside it: drawn beside the inbox
+		const alone = h.props.place === "inbox" && h.props.thread !== undefined
 		// the open thread, beside the channel: its first message, its replies, and a reply composer
 		const pane =
 			replyingTo !== undefined &&
-			h.aside.attrs({ "aria-label": "Thread", ...sx(styles.pane) }).children(
-				h.div
-					.attrs(sx(styles.paneHead))
-					.children(
-						h.h2.attrs(sx(styles.paneTitle)).children("Thread"),
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-label": "Close the thread" })
-							.on("click", ThreadMessage.CanceledReply())
-							.children("Close"),
-					),
-				h.div.attrs(sx(styles.paneBody)).children(
-					messageView(h, replyingTo, shown, false, false),
-					// the replies read flat under a count, as the thread's own conversation
-					replyCount > 0 &&
+			h.aside
+				.attrs({ "aria-label": "Thread", ...sx(styles.pane, alone && styles.paneAlone) })
+				.children(
+					// beside the inbox, its panel names it and closes it
+					!alone &&
 						h.div
-							.attrs(sx(styles.paneCount))
-							.children(`${replyCount} ${replyCount === 1 ? "reply" : "replies"}`),
-					...repliesTo(replyingTo.id).map((reply) => messageView(h, reply, shown, false, false)),
-				),
-				!h.props.archived && h.div.attrs(sx(styles.paneDock)).children(composer("reply")),
-			)
+							.attrs(sx(styles.paneHead))
+							.children(
+								h.h2.attrs(sx(styles.paneTitle)).children("Thread"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-label": "Close the thread" })
+									.on("click", ThreadMessage.CanceledReply())
+									.children("Close"),
+							),
+					h.div.attrs(sx(styles.paneBody)).children(
+						messageView(h, replyingTo, shown, false, false),
+						// the replies read flat under a count, as the thread's own conversation
+						replyCount > 0 &&
+							h.div
+								.attrs(sx(styles.paneCount))
+								.children(`${replyCount} ${replyCount === 1 ? "reply" : "replies"}`),
+						...repliesTo(replyingTo.id).map((reply) => messageView(h, reply, shown, false, false)),
+					),
+					!h.props.archived && h.div.attrs(sx(styles.paneDock)).children(composer("reply")),
+				)
 		// a posted picture, looked at over the page: one viewer for the whole thread
 		const viewing = model.viewing
 		const viewer = pictureViewer(h, {
@@ -1209,63 +1231,79 @@ export const ThreadPanel = Html.component({
 		})
 		// a channel reads as a conversation: what was said scrolls above, newest at the bottom, and
 		// the composer stays docked under it; under a record the thread reads down the page
-		return chat
+		return chat && alone
 			? h.section
-					.attrs({ id: "thread", "aria-label": label, ...sx(styles.thread, styles.chat) })
+					.attrs({ id: "thread", "aria-label": "Thread", ...sx(styles.thread, styles.chat) })
 					.children(
-						h.div.attrs(sx(styles.chatMain, pane !== false && styles.chatMainCovered)).children(
-							h.div
-								.attrs(sx(styles.chatViewport))
-								// a press in the list that is not on a control gives the caret back to the box
-								.onMount(PressedListSpace().pipe(Mount.map(() => ThreadMessage.PressedListSpace())))
-								.children(
-									ConversationViewport(h, {
-										key: `messages:${h.props.home}`,
-										props: {
-											label: "Messages in the channel",
-											bottom: true,
-											// each message the reader sends: the view follows it down; loading is not one
-											...(model.sends === 0 ? {} : { latest: String(model.sends) }),
-											...(firstNew === undefined
-												? {}
-												: {
-														unread: UNREAD_LINE,
-														unreadLabel: `${fresh.length} new ${fresh.length === 1 ? "message" : "messages"}`,
-													}),
-										},
-										slots: {
-											content: h.div.attrs(sx(styles.chatList)).children(
-												// a read that failed says so, in the messages' own place
-												failedRead(h, "the messages", h.queries.thread),
-												// a channel nobody has written in says so, not nothing
-												AsyncResult.isSuccess(h.queries.thread) &&
-													messages.length === 0 &&
-													(h.props.opening === undefined
-														? h.p.attrs(sx(styles.nobody)).children("Nobody has written here yet.")
-														: opening(h, h.props.opening)),
-												...said,
-											),
-										},
-									}),
-								),
-							h.div
-								.attrs(sx(styles.chatDock))
-								.children(
-									model.error !== null &&
-										h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-									h.props.repliesOnly !== true && composer("top"),
-								),
-						),
+						// a read that failed says so; one still on its way shows nothing yet
+						failedRead(h, "the thread", h.queries.thread),
+						AsyncResult.isSuccess(h.queries.thread) &&
+							pane === false &&
+							h.p.attrs(sx(styles.nobody)).children("That message is no longer here."),
 						pane,
 						viewer,
 					)
-			: h.section
-					.attrs({
-						id: "thread",
-						"aria-label": label,
-						...sx(styles.thread, h.props.lines !== undefined && styles.stream),
-					})
-					.children(heading, ...stream, ...dock, viewer)
+			: chat
+				? h.section
+						.attrs({ id: "thread", "aria-label": label, ...sx(styles.thread, styles.chat) })
+						.children(
+							h.div.attrs(sx(styles.chatMain, pane !== false && styles.chatMainCovered)).children(
+								h.div
+									.attrs(sx(styles.chatViewport))
+									// a press in the list that is not on a control gives the caret back to the box
+									.onMount(
+										PressedListSpace().pipe(Mount.map(() => ThreadMessage.PressedListSpace())),
+									)
+									.children(
+										ConversationViewport(h, {
+											key: `messages:${h.props.home}`,
+											props: {
+												label: "Messages in the channel",
+												bottom: true,
+												// each message the reader sends: the view follows it down; loading is not one
+												...(model.sends === 0 ? {} : { latest: String(model.sends) }),
+												...(firstNew === undefined
+													? {}
+													: {
+															unread: UNREAD_LINE,
+															unreadLabel: `${fresh.length} new ${fresh.length === 1 ? "message" : "messages"}`,
+														}),
+											},
+											slots: {
+												content: h.div.attrs(sx(styles.chatList)).children(
+													// a read that failed says so, in the messages' own place
+													failedRead(h, "the messages", h.queries.thread),
+													// a channel nobody has written in says so, not nothing
+													AsyncResult.isSuccess(h.queries.thread) &&
+														messages.length === 0 &&
+														(h.props.opening === undefined
+															? h.p
+																	.attrs(sx(styles.nobody))
+																	.children("Nobody has written here yet.")
+															: opening(h, h.props.opening)),
+													...said,
+												),
+											},
+										}),
+									),
+								h.div
+									.attrs(sx(styles.chatDock))
+									.children(
+										model.error !== null &&
+											h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+										h.props.repliesOnly !== true && composer("top"),
+									),
+							),
+							pane,
+							viewer,
+						)
+				: h.section
+						.attrs({
+							id: "thread",
+							"aria-label": label,
+							...sx(styles.thread, h.props.lines !== undefined && styles.stream),
+						})
+						.children(heading, ...stream, ...dock, viewer)
 	},
 })
 

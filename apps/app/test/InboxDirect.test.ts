@@ -149,9 +149,11 @@ describe("a notice about something said in chat, opened from the inbox", () => {
 			yield* follow(noticeHref("all", notice.id))
 			const conversation = `/chat/${OURS}`
 			yield* page.expect(onItsOwn).toHaveAttribute("href", conversation)
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Open Sam" }))
-				.toHaveAttribute("href", conversation)
+			// beside the inbox: the conversation itself, to answer in its own field, not a link to it
+			yield* page.expect(HtmlLocator.role("link", { name: "Open Sam" })).toBeAbsent()
+			yield* page.expect(Locator.text("Lunch at noon?")).toExist()
+			yield* page.expect(ownField).toExist()
+			yield* page.expect(replyField).toBeAbsent()
 			yield* follow(conversation)
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(at._tag === "Channel" ? [at.params.id, at.search.thread] : at._tag, [
@@ -219,9 +221,10 @@ describe("a notice about something said in chat, opened from the inbox", () => {
 			yield* follow(noticeHref("all", notice.id))
 			const thread = "/chat/c1?thread=m1#message-m1"
 			yield* page.expect(onItsOwn).toHaveAttribute("href", thread)
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Open general" }))
-				.toHaveAttribute("href", thread)
+			// beside the inbox: the message in its thread, to answer there, not a link to it
+			yield* page.expect(HtmlLocator.role("link", { name: "Open general" })).toBeAbsent()
+			yield* page.expect(Locator.text("can you look?", { exact: false })).toExist()
+			yield* page.expect(replyField).toExist()
 			yield* follow(thread)
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(at._tag === "Channel" ? [at.params.id, at.search.thread] : at._tag, [
