@@ -4,6 +4,7 @@ import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
 import type { PickerMessages as Messages, PickerRow, PickersAccess } from "./PropertyPickers.ts"
 import { Status } from "@kira/board/Issues"
 import type { Estimate } from "@kira/board/Issues"
+import type { MilestoneListed } from "./Kira.ts"
 import { Priority } from "@kira/board/Values"
 import type { Day } from "@kira/board/Values"
 import type { DueStanding, IssueChange, Person } from "./Issue.ts"
@@ -14,6 +15,7 @@ import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import {
 	changeOf,
 	estimateField,
+	milestoneField,
 	assigneeField,
 	delegateField,
 	labelsField,
@@ -32,6 +34,7 @@ export const PickerKey = Schema.Literals([
 	"labels",
 	"project",
 	"estimate",
+	"milestone",
 	"original",
 	"parent",
 	// a link to add: what the other issue is to this one
@@ -81,6 +84,9 @@ export const pickedChange = (picking: PickerKey | null, value: string): IssueCha
 	}
 	if (picking === "estimate") {
 		return changeOf("estimate", value === NONE ? null : value)
+	}
+	if (picking === "milestone") {
+		return changeOf("milestone", value === NONE ? null : value)
 	}
 	if (picking === "original") {
 		return { original: value === NONE ? null : value }
@@ -185,6 +191,14 @@ export const IssuePickers = <M>(
 		/** where the page offers points: the ones it holds, or none */
 		readonly estimate?: Estimate | null
 		/**
+		 * Where the page offers a milestone: the one the issue is in, and the milestones its project
+		 * has. Left out for a project that has none, as for an issue in no project.
+		 */
+		readonly milestones?: {
+			readonly milestone: string | null
+			readonly of: ReadonlyArray<MilestoneListed>
+		}
+		/**
 		 * Where the page offers a bot to do the issue: the bots that can
 		 * be given work, and the one doing it now.
 		 */
@@ -287,6 +301,16 @@ export const IssuePickers = <M>(
 					empty: "Estimate",
 					unset: { _tag: "Icon", name: "chart" },
 					addLabel: "Estimate",
+				},
+		options.milestones === undefined || options.milestones.of.length === 0
+			? undefined
+			: {
+					key: "milestone",
+					field: milestoneField(options.milestones.of),
+					value: options.milestones.milestone ?? "",
+					empty: "Milestone",
+					unset: { _tag: "Icon", name: "flag" },
+					addLabel: "Milestone",
 				},
 		options.labelling && {
 			key: "labels",

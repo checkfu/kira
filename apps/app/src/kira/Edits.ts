@@ -120,6 +120,7 @@ export const ISSUE_FIELDS = [
 	"delegate",
 	"due",
 	"estimate",
+	"milestone",
 ] as const
 
 export const PROJECT_FIELDS = [
