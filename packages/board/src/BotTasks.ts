@@ -27,12 +27,14 @@ import type { Actor } from "./Values.ts"
 /** A time in a zone as a person reads it on a card: "9:00". */
 const timeOf = (at: number, timezone: string): string => {
 	try {
-		return new Intl.DateTimeFormat("en-US", {
+		const parts = new Intl.DateTimeFormat("en-US", {
 			hour: "numeric",
 			minute: "2-digit",
 			hourCycle: "h23",
 			timeZone: timezone,
-		}).format(at)
+		}).formatToParts(at)
+		const part = (type: string) => parts.find((each) => each.type === type)?.value ?? "0"
+		return `${Number(part("hour"))}:${part("minute")}`
 	} catch {
 		return new Date(at).toISOString().slice(11, 16)
 	}

@@ -818,6 +818,8 @@ describe("a task or a watch that runs in its person's conversation", () => {
 		const made = setUp(answer, telling)
 		made.board.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(ADA, 4))
 		made.board.hosted.attach(MAIN, "sesn_main", 5)
+		// it answered "Hello" and rests
+		made.board.hosted.stood(MAIN, "idle", 6)
 		return made
 	}
 
