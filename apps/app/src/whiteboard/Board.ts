@@ -97,6 +97,9 @@ const settled = (shapes: ReadonlyArray<Shape>) => shapes.filter((shape) => shape
 
 const PictureInput = Html.ref("WhiteboardBoard.picture", "input")
 
+/** What an empty board says of pictures: one pastes, drops, or comes from the Image tool. */
+export const PICTURE_HINT = "Paste a picture, drop one here, or pick Image to choose one."
+
 const NARROW = "@media (max-width: 639px)"
 
 /** Narrower than this, the board is a phone's. As NARROW says for the page. */
@@ -696,6 +699,8 @@ export const Board = Html.component({
 								pins: h.props.pins,
 								reveal: h.props.shown,
 								uploads: true,
+								// a picture dropped or pasted takes at most a third of the view
+								pictureShare: 1 / 3,
 								image: forCanvas(m.picture),
 								reportPointer: true,
 								drawStyle: m.style,
@@ -734,6 +739,8 @@ export const Board = Html.component({
 									Kbd(h, "A", { size: "sm" }),
 									" for an arrow. Double-click anywhere to write.",
 								),
+						// SEEN in a bug bash: nobody found that a picture pastes or drops onto the board
+						h.p.attrs(sx(styles.emptyHint)).children(PICTURE_HINT),
 					),
 				!locked &&
 					BoardToolbar(h, {
