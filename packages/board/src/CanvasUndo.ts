@@ -48,6 +48,45 @@ const everyOf = <A extends { readonly id: string }>(
 ]
 
 /**
+ * The moves in an order the engine takes: a layer goes back into a frame only once that frame is no
+ * longer inside it. Two frames the edit turned inside out would otherwise be refused as a loop,
+ * whichever went first in the file's own order. What no order frees keeps its place at the end.
+ */
+const unlooped = (moves: ReadonlyArray<Op>, now: ReadonlyMap<string, Layer>): ReadonlyArray<Op> => {
+	const parents = new Map([...now].map(([id, layer]) => [id, layer.parent]))
+	const inside = (frame: string, layer: string) => {
+		const seen = new Set<string>()
+		let at: string | null | undefined = frame
+		while (at !== null && at !== undefined && !seen.has(at)) {
+			if (at === layer) {
+				return true
+			}
+			seen.add(at)
+			at = parents.get(at)
+		}
+		return false
+	}
+	const waiting = [...moves]
+	const ordered: Array<Op> = []
+	while (waiting.length > 0) {
+		const next = waiting.findIndex((op) => {
+			return (
+				op._tag !== "MoveLayer" || op.home.parent === undefined || !inside(op.home.parent, op.layer)
+			)
+		})
+		const [op] = waiting.splice(next === -1 ? 0 : next, 1)
+		if (op === undefined) {
+			break
+		}
+		ordered.push(op)
+		if (op._tag === "MoveLayer") {
+			parents.set(op.layer, op.home.parent ?? null)
+		}
+	}
+	return ordered
+}
+
+/**
  * The strict ops that put back what taking a canvas from `was` to `now` moved, in an order
  * the engine takes: pages and layers brought back first, so what moves into them finds them,
  * and pages and layers taken away last. `stem` names the ops; it must be new to the file.
@@ -291,7 +330,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	return [
 		...back,
 		...freed,
-		...moves,
+		...unlooped(moves, now.layers),
 		...styleBack,
 		...renamed,
 		...styled,
