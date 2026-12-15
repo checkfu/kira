@@ -48,6 +48,8 @@ export const Happening = Schema.Literals([
 	"task_failed",
 	"paused",
 	"disconnected",
+	"sla_soon",
+	"sla_breached",
 ])
 export type Happening = typeof Happening.Type
 
@@ -289,6 +291,10 @@ export const EVENT_CATALOG: ReadonlyArray<NamedEvent> = [
 		{ id: "due", does: "'s due date changes", field: "due" },
 		{ id: "project", does: " moves to another project", field: "project" },
 		archived,
+	]),
+	...happensTo("issue", [
+		["sla_soon", " is nearly past its SLA"],
+		["sla_breached", " is past its SLA"],
 	]),
 	...eventsOf("project", [
 		{ id: "status", does: "'s status changes", field: "status" },

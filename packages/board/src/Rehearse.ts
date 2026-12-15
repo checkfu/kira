@@ -444,6 +444,7 @@ const readsOf = (
 			),
 		],
 		AutomationRunsWaiting: [one("", api.AutomationRunsWaiting({}, who))],
+		Slas: [one("", api.Slas(undefined, who))],
 		AutomationRunsListed: [one("", api.AutomationRunsListed({}, who))],
 		// a run's trace is read from the service that ran it, for the person it ran as alone: none of
 		// it is kept in this workspace's rows, so a copy of them has nothing of it to read

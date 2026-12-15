@@ -376,6 +376,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							tell,
 						),
 				}
+				/** Issues nearly past the time a rule gives them, or past it: told of as each comes. */
+				const slaClock: Timed = {
+					name: "SLAs",
+					nextDue: () => Effect.sync(() => board.slas.nextDue()),
+					tend: (now) =>
+						Effect.andThen(
+							Effect.sync(() => board.slas.tend(now)),
+							tell,
+						),
+				}
 				/** Automations' runs on Checkfu: sent, started and followed while any is going. */
 				const runner = makeAutomationRunner(board, checkfu, Date.now, actKey)
 				const runsClock: Timed = {
@@ -403,6 +413,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						datesClock,
 						queuesClock,
 						staleClock,
+						slaClock,
 						runsClock,
 						localClock,
 						...makeBotClocks(board, checkfu, settle),

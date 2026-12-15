@@ -828,6 +828,11 @@ export const handlers = (
 			read("StaleRuleCount", headers, (actor) => board.stale.count(rule, project, does, actor.at)),
 		StaleRuleSet: ({ rule, project, does, key }, { headers }) =>
 			change("StaleRuleSet", headers, (actor) => board.stale.set(rule, project, does, actor, key)),
+		Slas: (_, { headers }) => read("Slas", headers, () => board.slas.shown()),
+		SlaKeep: ({ sla, key }, { headers }) =>
+			change("SlaKeep", headers, (actor) => board.slas.keep(sla, actor, key)),
+		SlaDrop: ({ id, key }, { headers }) =>
+			change("SlaDrop", headers, (actor) => board.slas.drop(id, actor, key)),
 		AutomationHookMake: ({ id, key, by }, { headers }) =>
 			Effect.flatMap(by === "email" ? newMailSecret : newHookSecret, ({ secret, digest }) =>
 				change("AutomationHookMake", headers, (actor) => {

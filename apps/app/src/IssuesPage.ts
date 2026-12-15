@@ -1103,6 +1103,8 @@ const IssuesPageShown = Html.component({
 									{ key: "delegate", iconOnly: true },
 									...(inProject === null ? [{ key: "project", own: true }] : []),
 									{ key: "assignee", iconOnly: true },
+									// the time an SLA leaves it, while one does
+									{ key: "sla", glyph: "clock" },
 									// a calendar tells the due day from the day it was filed; on a phone both dates end
 									// the second line, just before the people
 									{ key: "due", glyph: "calendar", trail: true },

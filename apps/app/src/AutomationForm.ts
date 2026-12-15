@@ -433,7 +433,7 @@ const formSteps = (
  * A trigger's conditions as the builder holds them: the field, the operator, and what it is
  * compared with as one value (an "is one of" as its values, joined by commas; an "is empty" as none).
  */
-const formConditions = (
+export const formConditions = (
 	trigger: Parameters<typeof conditionsOf>[0],
 ): ReadonlyArray<FormCondition> =>
 	conditionsOf(trigger).map((condition): FormCondition => ({
@@ -540,7 +540,7 @@ const valuesOf = (value: typeof EventValue.Type): ReadonlyArray<string | number>
 	return each.every((part) => Number.isFinite(Number(part))) ? each.map(Number) : each
 }
 
-const writeCondition = ({ field, op, value }: FormCondition): EventCondition => {
+export const writeCondition = ({ field, op, value }: FormCondition): EventCondition => {
 	switch (op) {
 		case "is":
 			return { field, is: value }
