@@ -36,6 +36,7 @@ import {
 	sidebarShelf,
 	toggledShelf,
 } from "./Sidebar.ts"
+import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -69,6 +70,8 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	RequestedOpen: { href: Schema.String },
 	RequestedNew: { group: Schema.String },
 	RequestedArchive: { id: Schema.String },
+	ConfirmedArchive: {},
+	CanceledArchive: {},
 	Archived: { reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
 	ChangedDisplay: { display: WorkspaceDisplay },
@@ -94,6 +97,10 @@ export const CodeSidebar = Html.component({
 	model: Schema.Struct({
 		collapsed: Schema.Array(Schema.String),
 		error: Schema.NullOr(Schema.String),
+		/** the session whose archiving would close terminals, while its person is asked */
+		archiving: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** whose sessions show, and whether working ones fold: the Display menu's */
 		display: WorkspaceDisplay,
 		/**
@@ -117,12 +124,22 @@ export const CodeSidebar = Html.component({
 	init: () => ({
 		collapsed: [],
 		error: null,
+		archiving: null,
 		display: { ...DISPLAY, whose: "everyone" },
 		operator: null,
 	}),
 	update: ($, message) => {
 		const go = (route: typeof AppRoute.Type) =>
 			Router.push(AppRoute, route).pipe(Command.as(CodeSidebarMessage.Navigated()))
+		const archive = (id: string) =>
+			$.evolve({ error: null, archiving: null }).run(
+				EditCode.make({ id, field: "archived", was: false, to: true }).pipe(
+					Command.match({
+						onSuccess: () => CodeSidebarMessage.Archived({ reason: null }),
+						onFailure: (failure) => CodeSidebarMessage.Archived({ reason: failureText(failure) }),
+					}),
+				),
+			)
 		return CodeSidebarMessage.match(message, {
 			ToggledOperator: () =>
 				$.evolve({
@@ -150,15 +167,14 @@ export const CodeSidebar = Html.component({
 							: AppRoute.CodeInProject({ params: { project: group } }),
 					),
 				),
-			RequestedArchive: ({ id }) =>
-				$.evolve({ error: null }).run(
-					EditCode.make({ id, field: "archived", was: false, to: true }).pipe(
-						Command.match({
-							onSuccess: () => CodeSidebarMessage.Archived({ reason: null }),
-							onFailure: (failure) => CodeSidebarMessage.Archived({ reason: failureText(failure) }),
-						}),
-					),
-				),
+			RequestedArchive: ({ id }) => {
+				const asked = codeSessionsOf($.queries.sessions).find((each) => each.id === id)
+				return asked !== undefined && closesWhenArchived(asked)
+					? $.evolve({ error: null, archiving: id })
+					: archive(id)
+			},
+			ConfirmedArchive: () => ($.model.archiving === null ? $.model : archive($.model.archiving)),
+			CanceledArchive: () => $.evolve({ archiving: null }),
 			Archived: ({ reason }) => $.evolve({ error: reason }),
 			Navigated: () => $.model,
 			ChangedDisplay: ({ display }) => $.evolve({ display: () => display }),
@@ -296,6 +312,12 @@ export const CodeSidebar = Html.component({
 					RequestedToggleGroup: ({ group, collapsed }) =>
 						CodeSidebarMessage.ToggledGroup({ group, collapsed }),
 				}),
+			}),
+			ArchiveConfirm(h, {
+				session: everyones.find((each) => each.id === model.archiving),
+				machines,
+				onCancel: CodeSidebarMessage.CanceledArchive(),
+				onConfirm: CodeSidebarMessage.ConfirmedArchive(),
 			}),
 			// what the workspace's operator reads, not every member: folded until wanted
 			sidebarShelf(h, {

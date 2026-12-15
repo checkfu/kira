@@ -526,6 +526,8 @@ export const CodeSessionListed = CodeSession.mapFields(({ prompt: _, ...fields }
 	...fields,
 	/** Not started yet because its person already has all their runs going: queued for one to end. */
 	waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** How many terminals it has on its machine besides its agent's; left out where it has none. */
+	otherTerminals: Schema.optionalKey(Schema.Int),
 }))
 export type CodeSessionListed = typeof CodeSessionListed.Type
 
@@ -1688,13 +1690,19 @@ export const makeCodeSessions = (
 
 		/**
 		 * The live sessions on a machine, oldest first, for the machine's own line:
-		 * the terminals it is to start, and the ones it may show.
+		 * the terminals it is to start, and the ones it may show. One archived while its
+		 * terminals were open is among them until its machine has closed them all.
 		 */
 		onMachine: (machine: string): ReadonlyArray<CodeSession> =>
 			rows(
 				sql,
 				Row,
-				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE machine = ? AND bot IS NULL AND archived = 0
+				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE machine = ? AND bot IS NULL
+					AND (
+						archived = 0
+						OR (end_asked_at IS NOT NULL AND terminal IS NOT NULL AND state IS NOT 'ended')
+						OR EXISTS (SELECT 1 FROM code_terminals t WHERE t.session = code_sessions.id)
+					)
 				ORDER BY created_at, id`,
 				machine,
 			).flatMap(sessionOf),

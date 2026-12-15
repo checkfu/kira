@@ -149,6 +149,29 @@ describe("a session's other terminals", () => {
 		)
 	})
 
+	it("are closed with their session's when it is archived: its machine hears of it until they are", () => {
+		const { made, terminals } = placed()
+		const heard = () => made.code.onMachine(MINI).map((each) => [each.id, each.endAskedAt !== null])
+		terminals.add(SHELL, "s1", ada(6), 6)
+		terminals.told("x1", "s1", "t2", "idle", 7)
+		assert.deepStrictEqual(heard(), [["s1", false]])
+		made.code.edit("s1", "archived", false, true, ada(8), "k3")
+		assert.deepStrictEqual(heard(), [["s1", true]])
+		// ended by its owner's own hand, so they are not told of it
+		made.code.told("s1", "ended", ada(9), 9)
+		assert.strictEqual(made.code.get("s1")?.endedWhy, "stopped")
+		assert.strictEqual(made.notices.inbox(ADA).entries.length, 0)
+		assert.deepStrictEqual(heard(), [["s1", true]])
+		terminals.told("x1", "s1", "t2", "ended", 10)
+		assert.deepStrictEqual(heard(), [])
+	})
+
+	it("of a session archived before its terminals were closed with it stay as they were", () => {
+		const { made, sql } = placed()
+		sql.run("UPDATE code_sessions SET archived = 1 WHERE id = 's1'")
+		assert.deepStrictEqual(made.code.onMachine(MINI), [])
+	})
+
 	it("are in no backup", () => {
 		const { sql, terminals } = placed()
 		terminals.add(SHELL, "s1", ada(6), 6)

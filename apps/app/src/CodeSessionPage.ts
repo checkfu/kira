@@ -1282,7 +1282,9 @@ export const CodeSessionPage = Html.component({
 					key: "end-session",
 					open: model.action._tag === "ConfirmingEnd",
 					title: "End this session?",
-					description: onMachine ? endOnMachineWords(machineName, machineUp) : END_WORDS,
+					description: onMachine
+						? endOnMachineWords(machineName, machineUp, detail?.terminals?.length ?? 0)
+						: END_WORDS,
 					confirmLabel: "End for good",
 					onCancel: CodeSessionMessage.CanceledEnd(),
 					onConfirm: CodeSessionMessage.ConfirmedEnd(),

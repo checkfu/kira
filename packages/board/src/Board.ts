@@ -994,6 +994,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					if (field === "reviewed" && to === true) {
 						notices.codeLookedOver(edited.owner, id)
 					}
+					// put away, nobody looks at its terminals any more: its machine closes them
+					if (field === "archived" && to === true && edited.life._tag === "Terminal") {
+						code.askEnd(id, actor.at)
+					}
 					return edited
 				}),
 			/** What a session on this issue is told of it, as the board stands now; see CodeIssue.ts. */
