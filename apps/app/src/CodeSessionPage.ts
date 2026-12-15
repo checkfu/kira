@@ -3,7 +3,7 @@ import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dia
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { enterKept, KeepEnter, WhileRunning } from "./EnterKept.ts"
-import { WaitingMessages } from "./WaitingMessages.ts"
+import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { factLook } from "./HeaderFacts.ts"
 import {
@@ -626,6 +626,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	MendedFeed: {},
 	/** a message to an agent on a machine was taken */
 	SaidOnMachine: {},
+	/** a waiting message was taken back: its words go back in the box */
+	TookBack: { given: Given },
 	/**
 	 * `request`: the composer's own name for this send, which its answer is told by; `files`: the
 	 * pictures that go with it, by the composer's ids for them
@@ -836,6 +838,8 @@ export const CodeSessionPage = Html.component({
 		note: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the file being named in the composer: the letters after its "@" */
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** the words of the message last taken back, for the box to take in */
+		given: Schema.NullOr(Given).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -926,6 +930,7 @@ export const CodeSessionPage = Html.component({
 			enter: enterKept(),
 			note: null,
 			naming: null,
+			given: null,
 			held: [],
 		}),
 		subscriptions: ($) => [
@@ -979,6 +984,7 @@ export const CodeSessionPage = Html.component({
 					return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))
 				},
 				// what waits is read again: it may wait now
+				TookBack: ({ given }) => $.evolve({ given }),
 				SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
 				SentMessage: ({ text, files, request, how }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
@@ -1960,6 +1966,7 @@ export const CodeSessionPage = Html.component({
 							WaitingMessages(h, {
 								key: `waiting:${h.props.id}`,
 								props: { id: h.props.id, tick: model.latest, ended, machine: machineName },
+								onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
 							}),
 						steers &&
 							MachineComposer(h, {
@@ -1971,6 +1978,7 @@ export const CodeSessionPage = Html.component({
 									stands: standingIn(card.life),
 									changed: work._tag === "files" ? work.work.files : [],
 									project: card.project,
+									given: model.given,
 								},
 								onEmit: (event) =>
 									event._tag === "Taken"
@@ -2012,6 +2020,7 @@ export const CodeSessionPage = Html.component({
 							WaitingMessages(h, {
 								key: `waiting:${h.props.id}`,
 								props: { id: h.props.id, tick: model.latest, ended },
+								onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
 							}),
 						!ended &&
 							card !== undefined &&
@@ -2021,6 +2030,7 @@ export const CodeSessionPage = Html.component({
 								props: {
 									label: "Message the agent",
 									agentId: `code-composer:${h.props.id}`,
+									given: model.given,
 									...keptAs(h.queries.me, `code:${h.props.id}`),
 									placeholder: starting
 										? "The agent is starting…"

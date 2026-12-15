@@ -552,7 +552,7 @@ export const CodeChangesPage = Html.component({
 					open: model.listing,
 					onToggle: (open) => Message.ToggledComments({ open }),
 					label: "Comments on these changes",
-					children: h.ul.attrs(sx(styles.comments)).children(notes.comments.map(listed)),
+					children: [h.ul.attrs(sx(styles.comments)).children(notes.comments.map(listed))],
 				}),
 				mine &&
 					waiting.length > 0 &&
