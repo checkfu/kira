@@ -3,7 +3,13 @@ import { ISSUE_KEYS } from "../fields.ts"
 // The keys of an issue's page, as one table: the page binds each row and the keys sheet lists each
 // row's words, so a key cannot be bound there without being listed.
 
-type Field = (typeof ISSUE_KEYS)[number]["field"]
+/**
+ * The field keys an issue's page has beyond a list's: a list's rows take no labels by key, so L is
+ * the page's alone.
+ */
+const PAGE_FIELD_KEYS = [{ key: "l", field: "labels" }] as const
+
+type Field = (typeof ISSUE_KEYS)[number]["field"] | (typeof PAGE_FIELD_KEYS)[number]["field"]
 
 /** The fields the issue keys open, as the keys sheet names them. */
 export const FIELD_NAMES: Readonly<Record<Field, string>> = {
@@ -11,6 +17,7 @@ export const FIELD_NAMES: Readonly<Record<Field, string>> = {
 	priority: "priority",
 	assignee: "assignee",
 	project: "project",
+	labels: "labels",
 }
 
 /**
@@ -61,7 +68,7 @@ export const ISSUE_PAGE_KEYS: ReadonlyArray<{
 	readonly act: IssueKeyAct
 	readonly edits: boolean
 }> = [
-	...ISSUE_KEYS.map(({ key, field }) => ({
+	...[...ISSUE_KEYS, ...PAGE_FIELD_KEYS].map(({ key, field }) => ({
 		key,
 		does: `Change its ${FIELD_NAMES[field]}`,
 		act: { _tag: "Field", field } as const,
