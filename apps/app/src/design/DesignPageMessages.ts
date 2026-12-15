@@ -106,8 +106,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedCopyHtml: {},
 	/** put the selected layer's picture on the clipboard as a PNG */
 	ClickedCopyPng: {},
-	/** copy the selected layer as a React component */
-	ClickedCopyReact: {},
+	/** copy the selected layer as code: a component in styles or in classes, or a drawing's SVG */
+	ClickedCopyCode: { as: Schema.Literals(["react", "tailwind", "svg"]) },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	/** a copy of the selected layer, beside it */
 	ClickedDuplicate: {},

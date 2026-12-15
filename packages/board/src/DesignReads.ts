@@ -4,6 +4,7 @@ import type { Canvas, Layer } from "./Canvas.ts"
 import { keeps, layerHtml } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { layerReact } from "./CanvasReact.ts"
+import { layerTailwind } from "./CanvasTailwind.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
@@ -43,9 +44,9 @@ export const DesignAsked = Schema.Union([
 		what: Schema.Literal("layer"),
 		layer: LayerId,
 		as: Schema.optional(
-			Schema.Literals(["html", "outline", "react"]).annotate({
+			Schema.Literals(["html", "outline", "react", "tailwind"]).annotate({
 				description:
-					"html by default; outline: a line a layer; react: a component with inline styles, to paste into a project",
+					"html by default; outline: a line a layer; react: a component with inline styles, to paste into a project; tailwind: the same in Tailwind v4 classes",
 			}),
 		),
 		depth: Schema.optional(
@@ -163,7 +164,7 @@ export const DesignAnswer = Schema.Union([
 	}),
 	Schema.Struct({
 		what: Schema.Literal("layer"),
-		as: Schema.Literals(["html", "outline", "react"]),
+		as: Schema.Literals(["html", "outline", "react", "tailwind"]),
 		text: Schema.String,
 	}),
 	Schema.Struct({
@@ -385,11 +386,13 @@ export const readDesign = (
 						? layerHtml(canvas, layer, { tokens: true })
 						: as === "react"
 							? layerReact(canvas, layer, origin)
-							: // a layer drawn inside an instance is its component's: the outline of it is too
-								layerOutline(canvas.layers.has(layer.id) ? canvas : drawnCanvas(canvas), layer, {
-									depth: asked.depth,
-									most: READ_LINES,
-								}),
+							: as === "tailwind"
+								? layerTailwind(canvas, layer, origin)
+								: // a layer drawn inside an instance is its component's: the outline of it is too
+									layerOutline(canvas.layers.has(layer.id) ? canvas : drawnCanvas(canvas), layer, {
+										depth: asked.depth,
+										most: READ_LINES,
+									}),
 			}
 		}
 	}

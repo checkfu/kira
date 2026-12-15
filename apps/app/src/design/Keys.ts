@@ -17,6 +17,9 @@ export type DesignAction =
 	| "ungroup"
 	| "copyStyles"
 	| "pasteStyles"
+	| "copyReact"
+	| "copyTailwind"
+	| "copyPng"
 	| "toggleHidden"
 	| "toggleLocked"
 	| "forward"
@@ -238,6 +241,24 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Paste styles onto the selected layers",
 		action: "pasteStyles",
 		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyV",
+	},
+	{
+		keys: "alt+r",
+		label: "Copy the selected layer as React",
+		action: "copyReact",
+		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "KeyR",
+	},
+	{
+		keys: "alt+t",
+		label: "Copy the selected layer as Tailwind",
+		action: "copyTailwind",
+		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "KeyT",
+	},
+	{
+		keys: "mod+shift+c",
+		label: "Copy the selected layer as a PNG",
+		action: "copyPng",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyC",
 	},
 	{
 		keys: "mod+alt+g",

@@ -635,6 +635,11 @@ describe("a design file's page", () => {
 			// what it copies is the board's layerReact, tested there; the menu closes on the pick
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Copy as React" }))
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy as React" })).toBeAbsent()
+			// a frame is no drawing: it is not offered as an SVG, and Tailwind is
+			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy as SVG" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Copy as Tailwind" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy as Tailwind" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
