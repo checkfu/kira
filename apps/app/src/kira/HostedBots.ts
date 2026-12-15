@@ -283,6 +283,8 @@ export class AddBotTask extends Command.Service<AddBotTask>()("kira/AddBotTask",
 		cron: Schema.String,
 		timezone: Schema.String,
 		runsIn: Schema.optional(RunsIn),
+		once: Schema.optional(Schema.Int),
+		catchUp: Schema.optional(Schema.Boolean),
 	},
 	success: BotTask,
 	error: Failure,
@@ -291,7 +293,7 @@ export class AddBotTask extends Command.Service<AddBotTask>()("kira/AddBotTask",
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, prompt, cron, timezone, runsIn }) =>
+				({ bot, prompt, cron, timezone, runsIn, once, catchUp }) =>
 					UiRpc.wrap(
 						Effect.flatMap(newId("task"), (id) =>
 							client.BotTaskAdd({
@@ -302,6 +304,8 @@ export class AddBotTask extends Command.Service<AddBotTask>()("kira/AddBotTask",
 									cron,
 									timezone,
 									...(runsIn === undefined ? {} : { runsIn }),
+									...(once === undefined ? {} : { once }),
+									...(catchUp === undefined ? {} : { catchUp }),
 								},
 							}),
 						),

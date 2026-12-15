@@ -1,4 +1,13 @@
 import { RunsIn } from "@kira/board/ConversationRuns"
+import {
+	everyHours,
+	everyMinutes,
+	momentIn,
+	monthlyOn,
+	repeatOf,
+	repeatWords,
+	zonesFor,
+} from "./TaskTimes.ts"
 import type { BotTask, TaskRunState } from "@kira/board/BotTasks"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { Command, Router, UiSchema } from "effect/ui"
@@ -33,6 +42,7 @@ import {
 } from "../UnsavedText.ts"
 import { botChatHref } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -64,7 +74,26 @@ const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 const FORM_CRON = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/u
 
 /** A schedule in words where it is one the form makes, else the line itself. */
-export const scheduleWords = (cron: string) => {
+export const scheduleWords = (cron: string, once = false) => {
+	const timeOf = (hour: string, minute: string) =>
+		new Date(Date.UTC(2000, 0, 1, Number(hour), Number(minute))).toLocaleTimeString([], {
+			hour: "numeric",
+			minute: "2-digit",
+			timeZone: "UTC",
+		})
+	if (once) {
+		const [minute = "0", hour = "0", day = "1", month = "1"] = cron.trim().split(/\s+/u)
+		const date = new Date(Date.UTC(2000, Number(month) - 1, Number(day))).toLocaleDateString([], {
+			month: "short",
+			day: "numeric",
+			timeZone: "UTC",
+		})
+		return `Once, ${date} at ${timeOf(hour, minute)}`
+	}
+	const other = repeatWords(cron, timeOf)
+	if (other !== undefined) {
+		return other
+	}
 	const found = FORM_CRON.exec(cron.trim())
 	if (found === null) {
 		return cron
@@ -120,20 +149,79 @@ export const cronOf = (time: string, days: string) => {
 interface FormWhen {
 	readonly time: string
 	readonly days: string
+	readonly every?: string
+	readonly day?: string
 }
 
-/** A cron line back as the form's time and days; null when it is one the form doesn't make. */
+/** A cron line back as the form's way of saying when; null when it is one the form doesn't make. */
 const whenOf = (cron: string): FormWhen | null => {
 	const found = FORM_CRON.exec(cron.trim())
-	if (found === null) {
+	if (found !== null) {
+		const [, minute = "0", hour = "0", days = "*"] = found
+		return { time: `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`, days }
+	}
+	const other = repeatOf(cron)
+	if (other === undefined) {
 		return null
 	}
-	const [, minute = "0", hour = "0", days = "*"] = found
-	return { time: `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`, days }
+	return other.repeat === "monthly"
+		? { time: other.time, days: "monthly", day: other.day }
+		: { time: BLANK.time, days: other.repeat, every: other.every }
 }
 
 /** The form as it opens: nothing written, weekdays at nine. */
-const BLANK = { prompt: "", time: "09:00", days: "1-5", runsIn: "conversation" as RunsIn }
+const BLANK = {
+	prompt: "",
+	time: "09:00",
+	days: "1-5",
+	runsIn: "conversation" as RunsIn,
+	/** the number of minutes or hours, the day of the month, and the date of one set for once */
+	every: "15",
+	day: "1",
+	date: "",
+	zone: "",
+	catchUp: false,
+}
+
+/** The other ways the form says when, beside a day or days. */
+const OTHER_WHEN = [
+	{ value: "minutes", label: "Every few minutes" },
+	{ value: "hours", label: "Every few hours" },
+	{ value: "monthly", label: "Monthly, on a day" },
+	{ value: "once", label: "Once, at a date and time" },
+] as const
+
+/** The schedule the form says, as the board takes it; undefined while it says none. */
+const scheduleOf = (form: {
+	readonly days: string
+	readonly time: string
+	readonly every: string
+	readonly day: string
+	readonly date: string
+	readonly zone: string
+}): { readonly cron: string; readonly once?: number } | undefined => {
+	switch (form.days) {
+		case "minutes": {
+			const cron = everyMinutes(form.every)
+			return cron === undefined ? undefined : { cron }
+		}
+		case "hours": {
+			const cron = everyHours(form.every)
+			return cron === undefined ? undefined : { cron }
+		}
+		case "monthly": {
+			const cron = monthlyOn(form.day, form.time)
+			return cron === undefined ? undefined : { cron }
+		}
+		case "once": {
+			const once = momentIn(form.date, form.time, form.zone)
+			// the board reads its own line from the moment: this one stands for it
+			return once === undefined ? undefined : { cron: "0 0 1 1 *", once }
+		}
+		default:
+			return { cron: cronOf(form.time, form.days) }
+	}
+}
 
 /** Where a task runs, as the form says it. */
 const RUNS_IN_WORDS = {
@@ -152,9 +240,22 @@ const TasksMessage = UiSchema.TaggedEnum({
 	PickedTime: { value: Schema.String },
 	PickedDays: { value: Schema.String },
 	PickedRunsIn: { value: RunsIn },
+	PickedEvery: { value: Schema.String },
+	PickedDay: { value: Schema.String },
+	PickedDate: { value: Schema.String },
+	PickedZone: { value: Schema.String },
+	ToggledCatchUp: { value: Schema.Boolean },
 	ClickedAdd: {},
 	/** a task's row opened in the form, to change its words or when it runs */
-	ClickedEdit: { id: Schema.String, prompt: Schema.String, cron: Schema.String, runsIn: RunsIn },
+	ClickedEdit: {
+		id: Schema.String,
+		prompt: Schema.String,
+		cron: Schema.String,
+		runsIn: RunsIn,
+		timezone: Schema.String,
+		once: Schema.Boolean,
+		catchUp: Schema.Boolean,
+	},
 	CanceledEdit: {},
 	ClickedSave: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
@@ -266,7 +367,21 @@ const styles = stylex.create({
 	// in a task's row, in place of its words: the row's whole width
 	formInRow: { flexBasis: "100%", marginBlockStart: 0 },
 	when: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" },
+	catchUp: { display: "flex", gap: 8, alignItems: "center", fontSize: font.sm, color: color.muted },
 })
+
+/** How long a run took, in a few words. */
+export const tookWords = (ms: number): string => {
+	const seconds = Math.round(ms / 1000)
+	if (seconds < 1) {
+		return "under a second"
+	}
+	if (seconds < 60) {
+		return `${seconds} s`
+	}
+	const minutes = Math.round(seconds / 60)
+	return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+}
 
 /** How a time a task ran went, in a few words. */
 const runWords = (state: TaskRunState): string => {
@@ -312,13 +427,15 @@ const TaskRuns = Html.component({
 				h.ul.attrs({ "aria-label": "The times it ran", ...sx(styles.runList) }).children(
 					runs.map((run) =>
 						h.li
-							.key(run.chat)
+							.key(`${run.at}:${run.chat}`)
 							.attrs(sx(part.hint))
 							.children(
-								h.a
-									.attrs({ href: botChatHref(run.chat) })
-									.children(whenWords(run.at, nowOf(h) ?? run.at)),
-								` · ${runWords(run.state)}${run.why === undefined ? "" : `: ${run.why}`}`,
+								run.chat === ""
+									? whenWords(run.at, nowOf(h) ?? run.at)
+									: h.a
+											.attrs({ href: botChatHref(run.chat) })
+											.children(whenWords(run.at, nowOf(h) ?? run.at)),
+								` · ${run.tried === true ? "tried by hand, " : ""}${runWords(run.state)}${run.why === undefined ? "" : `: ${run.why}`}${run.took === undefined ? "" : ` · took ${tookWords(run.took)}`}`,
 							),
 					),
 				),
@@ -415,33 +532,46 @@ export const Tasks = Html.component({
 			PickedTime: ({ value }) => $.evolve({ time: value }),
 			PickedDays: ({ value }) => $.evolve({ days: value }),
 			PickedRunsIn: ({ value }) => $.evolve({ runsIn: value }),
-			ClickedAdd: () =>
-				isBusy($.model.asked) || $.model.prompt.trim() === ""
+			PickedEvery: ({ value }) => $.evolve({ every: value }),
+			PickedDay: ({ value }) => $.evolve({ day: value }),
+			PickedDate: ({ value }) => $.evolve({ date: value }),
+			PickedZone: ({ value }) => $.evolve({ zone: value }),
+			ToggledCatchUp: ({ value }) => $.evolve({ catchUp: value }),
+			ClickedAdd: () => {
+				const zone = $.model.zone === "" ? zoneHere() : $.model.zone
+				const when = scheduleOf({ ...$.model, zone })
+				return isBusy($.model.asked) || $.model.prompt.trim() === "" || when === undefined
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							AddBotTask.make({
 								bot: $.props.bot,
 								prompt: $.model.prompt.trim(),
-								cron: cronOf($.model.time, $.model.days),
-								timezone: zoneHere(),
+								cron: when.cron,
+								timezone: zone,
 								runsIn: $.model.runsIn,
+								...(when.once === undefined ? {} : { once: when.once }),
+								...($.model.catchUp ? { catchUp: true } : {}),
 							}).pipe(settledAs((reason) => TasksMessage.Added({ reason }))),
-						),
+						)
+			},
 			Added: ({ reason }) =>
 				reason === null
 					? $.evolve({ asked: IDLE, prompt: "", letGo: KEPT })
 					: $.evolve({ asked: ended(reason) }),
 			// the form takes the task's words and time, in place of a new one half written
-			ClickedEdit: ({ id, prompt, cron, runsIn }) => {
+			ClickedEdit: ({ id, prompt, cron, runsIn, timezone, once, catchUp }) => {
 				if (isBusy($.model.asked)) {
 					return $.model
 				}
-				const when = whenOf(cron)
+				// one set for a time has none to change: its words, where it runs and catching up
+				const when = once ? null : whenOf(cron)
 				// the form opens in the task's row with the caret in what to do
 				return $.evolve({
 					...(when ?? BLANK),
 					prompt,
 					runsIn,
+					zone: timezone,
+					catchUp,
 					editing: { id, schedule: when !== null },
 					asked: withoutFailure($.model.asked),
 					letGo: KEPT,
@@ -472,8 +602,14 @@ export const Tasks = Html.component({
 							EditBotTask.make({
 								id: editing.id,
 								edit: editing.schedule
-									? { prompt, cron: cronOf($.model.time, $.model.days), runsIn: $.model.runsIn }
-									: { prompt, runsIn: $.model.runsIn },
+									? {
+											prompt,
+											cron: scheduleOf({ ...$.model, zone: $.model.zone })?.cron ?? "",
+											timezone: $.model.zone === "" ? zoneHere() : $.model.zone,
+											runsIn: $.model.runsIn,
+											catchUp: $.model.catchUp,
+										}
+									: { prompt, runsIn: $.model.runsIn, catchUp: $.model.catchUp },
 							}).pipe(settledAs((reason) => TasksMessage.Saved({ reason }))),
 						)
 			},
@@ -576,7 +712,7 @@ export const Tasks = Html.component({
 								.attrs(attrs)
 								.on("change", ({ value }) => TasksMessage.PickedDays({ value }))
 								.children(
-									DAYS.map((each) =>
+									[...DAYS, ...OTHER_WHEN].map((each) =>
 										h.option
 											.key(each.value)
 											.attrs({
@@ -587,13 +723,69 @@ export const Tasks = Html.component({
 									),
 								),
 						),
-						FormField(h, { id: `task-time-${h.props.bot}`, label: "At" }, (attrs) =>
-							Input(h, { size: "sm" })
-								.attrs({ ...attrs, type: "time" })
-								.value(model.time)
-								.on("input", ({ value }) => TasksMessage.PickedTime({ value })),
+						(model.days === "minutes" || model.days === "hours") &&
+							FormField(
+								h,
+								{
+									id: `task-every-${h.props.bot}`,
+									label: model.days === "minutes" ? "Every (minutes)" : "Every (hours)",
+								},
+								(attrs) =>
+									Input(h, { size: "sm" })
+										.attrs({ ...attrs, type: "number", min: "1", max: "59" })
+										.value(model.every)
+										.on("input", ({ value }) => TasksMessage.PickedEvery({ value })),
+							),
+						model.days === "monthly" &&
+							FormField(h, { id: `task-day-${h.props.bot}`, label: "On day" }, (attrs) =>
+								Input(h, { size: "sm" })
+									.attrs({ ...attrs, type: "number", min: "1", max: "31" })
+									.value(model.day)
+									.on("input", ({ value }) => TasksMessage.PickedDay({ value })),
+							),
+						model.days === "once" &&
+							FormField(h, { id: `task-date-${h.props.bot}`, label: "On" }, (attrs) =>
+								Input(h, { size: "sm" })
+									.attrs({ ...attrs, type: "date" })
+									.value(model.date)
+									.on("input", ({ value }) => TasksMessage.PickedDate({ value })),
+							),
+						model.days !== "minutes" &&
+							model.days !== "hours" &&
+							FormField(h, { id: `task-time-${h.props.bot}`, label: "At" }, (attrs) =>
+								Input(h, { size: "sm" })
+									.attrs({ ...attrs, type: "time" })
+									.value(model.time)
+									.on("input", ({ value }) => TasksMessage.PickedTime({ value })),
+							),
+						FormField(h, { id: `task-zone-${h.props.bot}`, label: "Time zone" }, (attrs) =>
+							Select(h, { size: "sm" })
+								.attrs(attrs)
+								.on("change", ({ value }) => TasksMessage.PickedZone({ value }))
+								.children(
+									zonesFor(zoneHere()).map((zone) =>
+										h.option
+											.key(zone)
+											.attrs({
+												value: zone,
+												selected:
+													zone === (model.zone === "" ? zoneHere() : model.zone) ? "" : undefined,
+											})
+											.children(zone.replaceAll("_", " ")),
+									),
+								),
 						),
 					],
+					// whether a time that came while Kira was away is caught up: off, it is skipped and says so
+					h.div.attrs(sx(styles.catchUp)).children(
+						Switch(h, {
+							key: "catch-up",
+							checked: model.catchUp,
+							ariaLabel: "If a run was missed, run it once when back",
+							onToggle: (to) => TasksMessage.ToggledCatchUp({ value: to }),
+						}),
+						h.span.children("If a run was missed, run it once when back"),
+					),
 					submitRow(h, {
 						// what to do, typed and not set or saved: kept for a reload, asked about before leaving
 						before: UnsavedText(h, {
@@ -660,7 +852,7 @@ export const Tasks = Html.component({
 															h.span
 																.attrs(sx(part.hint))
 																.children(
-																	`${scheduleWords(task.cron)} (${task.timezone})`,
+																	`${scheduleWords(task.cron, task.once)} (${task.timezone})`,
 																	task.paused
 																		? " · paused"
 																		: h.props.botPaused === true
@@ -686,7 +878,7 @@ export const Tasks = Html.component({
 																.children(model.open === task.id ? "Hide history" : "History"),
 														Button(h, { size: "sm", emphasis: "ghost" })
 															.attrs({
-																"aria-label": `Run now: ${task.prompt}`,
+																"aria-label": `Try it: ${task.prompt}`,
 																// a paused bot answers nothing: said, not offered
 																disabled:
 																	h.props.botPaused === true || model.starting !== null
@@ -699,7 +891,7 @@ export const Tasks = Html.component({
 																		: undefined,
 															})
 															.on("click", TasksMessage.ClickedRun({ id: task.id }))
-															.children(model.starting === task.id ? "Starting…" : "Run now"),
+															.children(model.starting === task.id ? "Starting…" : "Try it"),
 														Button(h, { size: "sm", emphasis: "ghost" })
 															.attrs({
 																"aria-label": `Change the task: ${task.prompt}`,
@@ -712,6 +904,9 @@ export const Tasks = Html.component({
 																	prompt: task.prompt,
 																	cron: task.cron,
 																	runsIn: task.runsIn,
+																	timezone: task.timezone,
+																	once: task.once,
+																	catchUp: task.catchUp,
 																}),
 															)
 															.children("Change"),

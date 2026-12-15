@@ -97,6 +97,18 @@ const runsAsSaid = (
 /** A count of shapes, in words. */
 const shapesCounted = (count: number) => `${count} ${count === 1 ? "shape" : "shapes"}`
 
+/** A date and time as the door is given it, in ms; refused when it is not one. */
+const onceAt = (text: string): number => {
+	const at = Date.parse(text)
+	if (Number.isNaN(at) || !/[zZ]$|[+-]\d\d:?\d\d$/u.test(text.trim())) {
+		throw refusal(
+			"BadInput",
+			`"${text}" isn't a date and time with its offset, such as 2027-01-05T14:30:00+01:00.`,
+		)
+	}
+	return at
+}
+
 export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const {
 		keyOf,
@@ -1733,6 +1745,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 						prompt: given.prompt,
 						cron: given.cron,
 						timezone: given.timezone,
+						...(given.once === undefined ? {} : { once: onceAt(given.once) }),
+						...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
 					},
 					call.actor,
 				)
@@ -1749,6 +1763,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 						...(given.cron === undefined ? {} : { cron: given.cron }),
 						...(given.timezone === undefined ? {} : { timezone: given.timezone }),
 						...(given.paused === undefined ? {} : { paused: given.paused }),
+						...(given.catchUp === undefined ? {} : { catchUp: given.catchUp }),
 					},
 					call.actor,
 				)

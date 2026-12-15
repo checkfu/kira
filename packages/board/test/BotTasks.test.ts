@@ -4,12 +4,16 @@ import { makeBoard } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/DoorSchemas.ts"
 import {
+	MISSED_AFTER,
 	NAMED_AN_HOUR,
 	NAMED_APART,
 	NAMED_PROMPT,
 	namedChatId,
 	nextOf,
+	onceCronOf,
 	taskChatId,
+	TASK_FAILS_IN_A_ROW,
+	TASKS_MOST,
 } from "../src/BotTasks.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -86,7 +90,9 @@ describe("a bot's tasks", () => {
 	it("refuses a schedule that isn't one, never comes round, or comes too often", () => {
 		refused("BadInput", () => nextOf("every morning", "UTC", MONDAY_8))
 		refused("BadInput", () => nextOf("0 9 * * *", "Mars/Olympus", MONDAY_8))
-		refused("BadInput", () => nextOf("*/5 * * * *", "UTC", MONDAY_8))
+		refused("BadInput", () => nextOf("*/4 * * * *", "UTC", MONDAY_8))
+		// every five minutes is the most often there is
+		assert.strictEqual(nextOf("*/5 * * * *", "UTC", MONDAY_8), MONDAY_8 + 5 * 60_000)
 		assert.strictEqual(
 			nextOf("0 9 * * *", "America/New_York", MONDAY_8),
 			Date.UTC(2026, 11, 14, 14),
@@ -132,10 +138,15 @@ describe("a bot's tasks", () => {
 		const ran = b.tasks.runNow(TASK, person(ADA, at))
 		assert.deepStrictEqual(
 			[ran.runs, ran.lastChat, ran.nextAt],
-			[1, taskChatId(TASK, at), MONDAY_8 + HOUR],
+			[0, taskChatId(TASK, at), MONDAY_8 + HOUR],
+		)
+		// a try is no scheduled run: it counts for none, and the list says it was tried
+		assert.deepStrictEqual(
+			b.tasks.history(TASK, person(ADA, at)).map((each) => [each.state, each.tried]),
+			[["waiting", true]],
 		)
 		// asked again in the same minute it is the same chat
-		assert.strictEqual(b.tasks.runNow(TASK, person(ADA, at + 5000)).runs, 1)
+		assert.strictEqual(b.tasks.runNow(TASK, person(ADA, at + 5000)).runs, 0)
 		assert.deepStrictEqual(
 			b.hosted.unstarted(5).map((each) => each.first),
 			["What's due today?"],
@@ -162,10 +173,12 @@ describe("a bot's tasks", () => {
 		const [first = ""] = b.tasks.due(MONDAY_8 + HOUR)
 		b.hosted.attach(first, "sesn_1", MONDAY_8 + HOUR + 5)
 		b.tasks.told(first, { _tag: "Said", text: "Nothing is due." }, MONDAY_8 + HOUR + 60)
+		// the time it was due was HOUR; the chat began at the moment it was started
 		const second = b.tasks.runNow(TASK, person(ADA, MONDAY_8 + 2 * HOUR)).lastChat ?? ""
 		assert.deepStrictEqual(b.tasks.history(TASK, person(ADA, MONDAY_8 + 3 * HOUR)), [
-			{ chat: second, at: MONDAY_8 + 2 * HOUR, state: "waiting" },
-			{ chat: first, at: MONDAY_8 + HOUR + 0, state: "answered" },
+			{ chat: second, at: MONDAY_8 + 2 * HOUR, state: "waiting", tried: true },
+			// how long it took: from its time to the answer
+			{ chat: first, at: MONDAY_8 + HOUR + 0, state: "answered", took: 60 },
 		])
 		refused("NotYours", () => b.tasks.history(TASK, person(BOB, MONDAY_8)))
 	})
@@ -269,6 +282,215 @@ const withChannel = () => {
 		b.messages.post({ id, homeType: "channel", home: "c1", body }, person(by, at), id)
 	return { b, say }
 }
+
+describe("a task's schedules, limits and failures", () => {
+	it("runs as often as every five minutes, and keeps 50 a bot", () => {
+		const b = board()
+		b.tasks.add({ ...MORNINGS, cron: "*/5 * * * *" }, person(ADA, MONDAY_8))
+		assert.strictEqual(b.tasks.nextDue(), MONDAY_8 + 5 * 60_000)
+		refused("BadInput", () =>
+			b.tasks.add(
+				{ ...MORNINGS, id: `task_${"2".repeat(32)}`, cron: "*/4 * * * *" },
+				person(ADA, MONDAY_8),
+			),
+		)
+		for (let index = 1; index < TASKS_MOST; index += 1) {
+			b.tasks.add(
+				{ ...MORNINGS, id: `task_${String(index).padStart(8, "0")}` },
+				person(ADA, MONDAY_8),
+			)
+		}
+		refused("BadInput", () =>
+			b.tasks.add({ ...MORNINGS, id: `task_${"9".repeat(12)}` }, person(ADA, MONDAY_8)),
+		)
+		assert.strictEqual(TASKS_MOST, 50)
+	})
+
+	it("runs once at a date and time, and is done: it is paused after, and cannot be moved or resumed", () => {
+		const b = board()
+		const at = Date.UTC(2026, 11, 20, 14, 30)
+		const made = b.tasks.add({ ...MORNINGS, once: at }, person(ADA, MONDAY_8))
+		// its line says when, as a schedule reads it
+		assert.deepStrictEqual([made.once, made.cron, made.nextAt], [true, "30 14 20 12 *", at])
+		assert.strictEqual(onceCronOf(at, "UTC"), "30 14 20 12 *")
+		assert.deepStrictEqual(b.tasks.due(at - 1), [])
+		assert.strictEqual(b.tasks.due(at).length, 1)
+		const after = b.tasks.get(TASK)
+		assert.deepStrictEqual([after?.paused, after?.nextAt, after?.runs], [true, null, 1])
+		assert.deepStrictEqual(b.tasks.due(at + DAY * 365), [])
+		refused("BadInput", () => b.tasks.edit(TASK, { paused: false }, person(ADA, at + 1)))
+		refused("BadInput", () => b.tasks.edit(TASK, { cron: "0 9 * * *" }, person(ADA, at + 1)))
+		// a time that has passed, or is too far, is not one
+		refused("BadInput", () =>
+			b.tasks.add(
+				{ ...MORNINGS, id: `task_${"2".repeat(32)}`, once: MONDAY_8 - 1 },
+				person(ADA, MONDAY_8),
+			),
+		)
+		refused("BadInput", () =>
+			b.tasks.add(
+				{ ...MORNINGS, id: `task_${"3".repeat(32)}`, once: MONDAY_8 + 400 * DAY },
+				person(ADA, MONDAY_8),
+			),
+		)
+	})
+
+	it("skips a time that came while Kira was away, and says so; one set to catch up runs it once", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		b.tasks.add({ ...MORNINGS, id: `task_${"2".repeat(32)}`, catchUp: true }, person(ADA, MONDAY_8))
+		// back two hours after nine
+		const back = MONDAY_8 + HOUR + 2 * HOUR
+		assert.strictEqual(MISSED_AFTER, 10 * 60_000)
+		assert.strictEqual(b.tasks.due(back).length, 1)
+		const skipped = b.tasks.history(TASK, person(ADA, back))
+		assert.deepStrictEqual(
+			skipped.map((each) => [each.state, each.why]),
+			[["skipped", "missed while Kira was away"]],
+		)
+		assert.deepStrictEqual(
+			b.tasks.history(`task_${"2".repeat(32)}`, person(ADA, back)).map((each) => each.state),
+			["waiting"],
+		)
+		// both go on to their next time
+		assert.strictEqual(b.tasks.get(TASK)?.nextAt, MONDAY_8 + 25 * HOUR)
+		// on time, a task is not skipped
+		assert.strictEqual(b.tasks.due(MONDAY_8 + 25 * HOUR + 60_000).length, 2)
+	})
+
+	it("is paused when its last three runs stopped short, and its person is told; an answer begins the count again", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		const stop = { _tag: "Capped" } as const
+		const run = (at: number, heard: Parameters<typeof b.tasks.told>[1]) => {
+			const [chat = ""] = b.tasks.due(at)
+			b.hosted.attach(chat, `sesn_${at}`, at + 1)
+			b.tasks.told(chat, heard, at + 60_000)
+		}
+		const nine = MONDAY_8 + HOUR
+		run(nine, stop)
+		run(nine + DAY, stop)
+		// an answer in between begins the count again
+		run(nine + 2 * DAY, { _tag: "Said", text: "All good." })
+		run(nine + 3 * DAY, stop)
+		run(nine + 4 * DAY, stop)
+		assert.isFalse(b.tasks.get(TASK)?.paused)
+		run(nine + 7 * DAY, stop)
+		assert.strictEqual(TASK_FAILS_IN_A_ROW, 3)
+		const paused = b.tasks.get(TASK)
+		assert.deepStrictEqual([paused?.paused, paused?.nextAt], [true, null])
+		const told = b.notices
+			.inbox(ADA)
+			.entries.filter((entry) => entry.subjectType === "bot")
+			.map((entry) => entry.excerpt)
+		assert.isTrue(told.some((words) => words?.includes("Paused its task") === true))
+		// resumed, it counts from none
+		b.tasks.edit(TASK, { paused: false }, person(ADA, nine + 8 * DAY))
+		assert.isNotNull(b.tasks.get(TASK)?.nextAt)
+	})
+
+	it("never counts a try by hand toward its failures, however it ends", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		for (let tried = 1; tried <= 4; tried += 1) {
+			const at = MONDAY_8 + tried * HOUR
+			const chat = b.tasks.runNow(TASK, person(ADA, at)).lastChat ?? ""
+			b.hosted.attach(chat, `sesn_${tried}`, at + 1)
+			b.tasks.told(chat, { _tag: "Capped" }, at + 60_000)
+		}
+		assert.isFalse(b.tasks.get(TASK)?.paused)
+		// and a try is of its own kind, whatever it is called
+		assert.deepStrictEqual(
+			b.conversationRuns.of("task", TASK, 10).map((run) => [run.kind, run.state]),
+			[
+				["tried", "stopped"],
+				["tried", "stopped"],
+				["tried", "stopped"],
+				["tried", "stopped"],
+			],
+		)
+	})
+
+	it("tells its person a task set for one time did not run when its time was missed", () => {
+		const b = board()
+		const at = Date.UTC(2026, 11, 20, 14, 30)
+		b.tasks.add({ ...MORNINGS, once: at }, person(ADA, MONDAY_8))
+		b.tasks.due(at + HOUR)
+		assert.deepStrictEqual(
+			b.conversationRuns.of("task", TASK, 5).map((run) => [run.kind, run.state, run.why]),
+			[["missed", "skipped", "missed while Kira was away"]],
+		)
+		const told = b.notices
+			.inbox(ADA)
+			.entries.filter((entry) => entry.subjectType === "bot")
+			.map((entry) => entry.excerpt)
+		assert.isTrue(
+			told.some((words) => words?.includes("its time came while Kira was away") === true),
+		)
+		// done: it never runs, and nothing is due
+		assert.isNull(b.tasks.nextDue())
+		// one set to catch up runs it, whenever Kira is back
+		const other = board()
+		other.tasks.add({ ...MORNINGS, once: at, catchUp: true }, person(ADA, MONDAY_8))
+		assert.strictEqual(other.tasks.due(at + HOUR).length, 1)
+	})
+
+	it("never counts a deploy of a few minutes as a missed time", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		// nine o'clock, rung nine minutes late
+		assert.strictEqual(b.tasks.due(MONDAY_8 + HOUR + 9 * 60_000).length, 1)
+		assert.deepStrictEqual(
+			b.conversationRuns.of("task", TASK, 5).map((run) => run.kind),
+			[],
+		)
+	})
+
+	it("is paused too when the host would not take its runs three times in a row", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		b.tasks.ranBadly(TASK, MONDAY_8 + 1)
+		b.tasks.ranBadly(TASK, MONDAY_8 + 2)
+		assert.isFalse(b.tasks.get(TASK)?.paused)
+		b.tasks.ranBadly(TASK, MONDAY_8 + 3)
+		assert.isTrue(b.tasks.get(TASK)?.paused)
+	})
+
+	it("is set for one time, or to catch up, by the bot at the door", () => {
+		const b = board()
+		const door = makeDoor(b)
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_${"5".repeat(12)}`,
+		}
+		const made = door.act(
+			{
+				command: "TaskAdd",
+				input: {
+					prompt: "Remind me.",
+					cron: "0 9 * * *",
+					timezone: "UTC",
+					once: "2026-12-20T14:30:00+00:00",
+					catchUp: true,
+				},
+			},
+			call,
+		)
+		assert.include(made.done, "Set the task")
+		const [task] = b.tasks.of(MAX, ADA)
+		assert.deepStrictEqual([task?.once, task?.catchUp, task?.cron], [true, true, "30 14 20 12 *"])
+		refused("BadInput", () =>
+			door.act(
+				{
+					command: "TaskAdd",
+					input: { prompt: "Remind me.", cron: "0 9 * * *", timezone: "UTC", once: "tomorrow" },
+				},
+				{ ...call, newId: (type) => `${type}_${"6".repeat(12)}` },
+			),
+		)
+	})
+})
 
 describe("a bot named in Kira's chat", () => {
 	it("is woken in a chat of its own, once for what names it, and again only for something newer", () => {

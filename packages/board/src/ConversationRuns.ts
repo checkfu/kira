@@ -31,6 +31,14 @@ export const RUNS_IN_NEW: RunsIn = "conversation"
 export const RunState = Schema.Literals(["due", "sent", "answered", "stopped", "skipped", "failed"])
 export type RunState = typeof RunState.Type
 
+/**
+ * What a run is, as every reader matches it: `due`, one that came at its time (a task's or a watch's);
+ * `tried`, a task tried by hand, no scheduled run; `missed`, a time that came while Kira was away
+ * and was never run.
+ */
+export const RunKind = Schema.Literals(["due", "tried", "missed"])
+export type RunKind = typeof RunKind.Type
+
 /** How long finished runs are kept, in ms: the clock removes older ones. */
 export const RUNS_KEPT = 30 * 86_400_000
 /** The most runs one pass of the clock removes. */
@@ -87,6 +95,7 @@ const Row = Schema.Struct({
 	patience: Schema.Int,
 	title: Schema.String,
 	text: Schema.String,
+	kind: RunKind,
 	state: RunState,
 	why: Schema.NullOr(Schema.String),
 	chat: Schema.NullOr(Schema.String),
@@ -96,7 +105,7 @@ const Row = Schema.Struct({
 	endedAt: Schema.NullOr(Schema.Int),
 })
 export type ConversationRun = typeof Row.Type
-const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, state, why,
+const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, kind, state, why,
 	chat, outside, sent_at AS sentAt, ended_at AS endedAt`
 
 /** A run to send now: its message, and where. */
@@ -135,8 +144,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			}
 			sql.run(
 				`INSERT INTO bot_conversation_runs
-					(id, source, source_id, bot, person, slot, patience, title, text, outside, state, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'due', ?)`,
+					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'due', 'due', ?)`,
 				run.id,
 				run.source,
 				run.sourceId,
@@ -154,6 +163,76 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		},
 
 		get: one,
+
+		/**
+		 * A task tried by hand: a run that is sent as soon as it is made, in a chat of its own, and is
+		 * no scheduled run. Named `kira-try-…`, so it is told from the others.
+		 */
+		tried: (
+			run: {
+				readonly id: string
+				readonly sourceId: string
+				readonly bot: string
+				readonly person: string
+				readonly title: string
+				readonly chat: string
+			},
+			at: number,
+		): void => {
+			if (one(run.id) !== undefined) {
+				return
+			}
+			sql.run(
+				`INSERT INTO bot_conversation_runs
+					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, chat, created_at, sent_at)
+				VALUES (?, 'task', ?, ?, ?, ?, 0, ?, '', 0, 'tried', 'sent', ?, ?, ?)`,
+				run.id,
+				run.sourceId,
+				run.bot,
+				run.person,
+				at,
+				run.title,
+				run.chat,
+				at,
+				at,
+			)
+			beat()
+		},
+
+		/** A run that never was: a time the task missed. Made once, as a run is, and over from the start. */
+		skipped: (
+			run: {
+				readonly id: string
+				readonly source: "task" | "watch"
+				readonly sourceId: string
+				readonly bot: string
+				readonly person: string
+				readonly slot: number
+				readonly title: string
+			},
+			why: string,
+			at: number,
+		): void => {
+			if (one(run.id) !== undefined) {
+				return
+			}
+			sql.run(
+				`INSERT INTO bot_conversation_runs
+					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, why, created_at, ended_at)
+				VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', 0, 'missed', 'skipped', ?, ?, ?)`,
+				run.id,
+				run.source,
+				run.sourceId,
+				run.bot,
+				run.person,
+				run.slot,
+				run.title,
+				why,
+				at,
+				at,
+			)
+			beat()
+		},
 
 		/** Whether any run waits to be sent. */
 		waiting: (): boolean =>

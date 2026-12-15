@@ -155,6 +155,7 @@ const MERGED: ReadonlyArray<string> = [
 	"2e788cbc9bdf3dc2",
 	"59c9eb06b28be68c",
 	"47cbfabf6419375f",
+	"90fd356a19119892",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -488,6 +489,49 @@ describe("migrations", () => {
 				(row) => row.kind,
 			),
 			["phrase"],
+		)
+	})
+
+	// A task set before keeps its times; a run in the conversation from before is a run that came at its time.
+	it("keep every task's times as they were, and the runs before as runs that came at their time", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN catch_up"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES ('ada@example.com', 'Ada', 1)")
+		sql.run(
+			"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES ('agent_a', 'Max', 'ada@example.com', 1, 1, 1, 1)",
+		)
+		sql.run(
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, next_at, created_at, updated_at)
+			VALUES ('task_1', 'agent_a', 'ada@example.com', 'p', '0 9 * * 1-5', 'UTC', 0, 'conversation', 1800000, 1, 1)`,
+		)
+		sql.run(
+			`INSERT INTO bot_conversation_runs (id, source, source_id, bot, person, slot, patience, title, text, state, created_at, outside)
+			VALUES ('run_1', 'task', 'task_1', 'agent_a', 'ada@example.com', 5, 60000, 't', 'x', 'sent', 6, 0)`,
+		)
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({
+					nextAt: Schema.Int,
+					once: Schema.Int,
+					catchUp: Schema.Int,
+					failures: Schema.Int,
+					runsIn: Schema.String,
+				}),
+				"SELECT next_at AS nextAt, once, catch_up AS catchUp, failures, runs_in AS runsIn FROM bot_tasks",
+			),
+			[{ nextAt: 1_800_000, once: 0, catchUp: 0, failures: 0, runsIn: "conversation" }],
+		)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ kind: Schema.String }),
+				"SELECT kind FROM bot_conversation_runs",
+			).map((row) => row.kind),
+			["due"],
 		)
 	})
 })
