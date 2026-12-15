@@ -15,6 +15,7 @@ import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
 import { OutwardPolicy } from "./Outward.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
+import { BotCheckIn as CheckIn, BotSuggestion, SuggestionAnswer } from "./BotSuggestions.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
@@ -304,6 +305,32 @@ export class BotNoteProposals extends Rpc.make("BotNoteProposals", {
 export class BotNoteProposalAnswer extends Rpc.make("BotNoteProposalAnswer", {
 	payload: { id: Schema.String, add: Schema.Boolean },
 	success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
+	error: Refused,
+}) {}
+
+/** The cards a bot put in its conversation with the caller: what it suggests, oldest first. */
+export class BotSuggestions extends Rpc.make("BotSuggestions", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotSuggestion),
+	error: Refused,
+}) {}
+
+/** The caller adds what a bot suggests (the task is made, or the issue is the bot's), dismisses it, or undoes either. */
+export class BotSuggestionAnswer extends Rpc.make("BotSuggestionAnswer", {
+	payload: { id: Schema.String, answer: SuggestionAnswer },
+	error: Refused,
+}) {}
+
+/** Whether a bot is the caller's main bot, which checks in with them on weekday mornings. */
+export class BotCheckIn extends Rpc.make("BotCheckIn", {
+	payload: { bot: BotId },
+	success: CheckIn,
+	error: Refused,
+}) {}
+
+/** Makes a bot the caller's one main bot, or stops it checking in. */
+export class BotCheckInSet extends Rpc.make("BotCheckInSet", {
+	payload: { bot: BotId, on: Schema.Boolean, timezone: Schema.String },
 	error: Refused,
 }) {}
 
@@ -2649,6 +2676,10 @@ export const PeopleCalls = RpcGroup.make(
 	BotNoteUndo,
 	BotNoteProposals,
 	BotNoteProposalAnswer,
+	BotSuggestions,
+	BotSuggestionAnswer,
+	BotCheckIn,
+	BotCheckInSet,
 	BotTaskRemove,
 	BotTemplates,
 	BotWatches,

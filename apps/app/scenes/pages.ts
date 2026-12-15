@@ -1,3 +1,7 @@
+import type { Schema } from "effect"
+import { actorOf } from "@kira/board/Bots"
+import { makeDoor } from "@kira/board/Door"
+import type { Command } from "@kira/board/DoorSchemas"
 import { bea, BEA } from "./scene.ts"
 import type { Scene } from "./scene.ts"
 
@@ -105,5 +109,52 @@ export const chat: Scene = {
 				`look-message-${n}`,
 			)
 		}
+	},
+}
+
+const MAX = `agent_${"b".repeat(32)}`
+const CHAT = `chat_${"1".repeat(32)}`
+
+/** A person's conversation with a bot that suggested a task and offered to take an issue. */
+export const suggestions: Scene = {
+	path: `/bots/chats/${CHAT}`,
+	seed: (board) => {
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea(1), null)
+		board.hosted.made(MAX, { agent: "look-agent", vault: "look-vault", keyDigest: "look" }, 2)
+		const { number } = board.issues.file(
+			{ id: "look_crash", title: "Fix the crash on save" },
+			bea(2),
+			"look-crash",
+		)
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Morning, Max.", main: true }, bea(3))
+		const door = makeDoor(board, true)
+		const suggest = (command: Command, input: Schema.Json, minute: number) => {
+			door.act(
+				{ command, input, key: `look-${command}` },
+				{
+					actor: actorOf(BEA, MAX, "mcp", bea(minute).at),
+					link: (path) => path,
+					newId: (type) => `${type}_${minute}`,
+				},
+			)
+		}
+		suggest(
+			"TaskSuggest",
+			{
+				what: "List what is due this week, and who has it.",
+				cron: "0 9 * * 1",
+				timezone: "Europe/London",
+				why: "You asked me that the last three Mondays.",
+			},
+			4,
+		)
+		suggest(
+			"WorkOffer",
+			{
+				issue: `KIR-${number}`,
+				plan: "Find the save that fails, write a test for it, then fix it.",
+			},
+			5,
+		)
 	},
 }

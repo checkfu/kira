@@ -127,6 +127,24 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 5,
 		},
 	],
+	// what a bot suggested to its person, and the bot that checks in with them (BotSuggestions.ts)
+	[
+		"bot_suggestions",
+		{
+			id: "sugg_1",
+			bot: "agent_1",
+			person: "ada@example.com",
+			kind: "task",
+			words: "List what is due.",
+			cron: "0 9 * * 1-5",
+			timezone: "UTC",
+			why: "You ask for it each morning.",
+			at: 5,
+			state: "dismissed",
+			ended_at: 6,
+		},
+	],
+	["main_bots", { person: "ada@example.com", bot: "agent_1", task: "task_checkin_1", at: 5 }],
 	// a note a shared bot proposed from a teammate's conversation (BotNoteProposals.ts)
 	[
 		"bot_note_proposals",

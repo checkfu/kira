@@ -235,6 +235,11 @@ export const REACH = {
 	BotNoteUndo: { person: "ChangeBot" },
 	BotNoteProposals: "read",
 	BotNoteProposalAnswer: { person: "ChangeBot" },
+	// what a bot suggests: made at the door, and added, dismissed or undone by its person's press alone
+	BotSuggestions: "read",
+	BotSuggestionAnswer: { person: "ChatWithBot" },
+	BotCheckIn: "read",
+	BotCheckInSet: { person: "ChatWithBot" },
 	// what a bot does when a message says something: its person's to set, on a screen
 	BotWatches: "read",
 	BotTemplates: "read",

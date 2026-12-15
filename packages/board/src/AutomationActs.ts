@@ -21,6 +21,9 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"AutomationSaveDraft",
 	"WatchAdd",
 	"TaskAdd",
+	// a card in a bot's conversation with its person, made from there
+	"TaskSuggest",
+	"WorkOffer",
 	// what a bot should do is its person's to say, in a chat with it, not a run's
 	"InstructionsSet",
 	// a secret is asked of a person in their chat, not by a run
