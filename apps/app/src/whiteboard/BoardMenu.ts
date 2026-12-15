@@ -1,5 +1,6 @@
 import { indexScene, topmost } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasCommand, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+import { hasPoints } from "../ui/uicontext/components/canvas/LineEdit.ts"
 import { marqueeCandidates } from "../ui/uicontext/components/canvas/Hit.ts"
 import { alignKeys, commandKeys } from "../ui/uicontext/components/canvas/Viewport.core.ts"
 import type { FlatEntry, MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
@@ -147,6 +148,15 @@ const onBoard = ({
 	]
 }
 
+/** The line whose points can be opened: the one shape picked, when it is a line that has them and is not locked. */
+export const lineToEdit = (
+	shapes: ReadonlyArray<Shape>,
+	selection: ReadonlyArray<string>,
+): string | undefined => {
+	const line = selection.length === 1 ? shapes.find((each) => each.id === selection[0]) : undefined
+	return line !== undefined && hasPoints(line) && line.locked !== true ? line.id : undefined
+}
+
 /** The menu for the shapes picked. */
 const onShapes = ({ shapes, selection, locked, look }: OnMenu): ReadonlyArray<Part> => {
 	const index = indexScene(shapes)
@@ -211,6 +221,12 @@ const onShapes = ({ shapes, selection, locked, look }: OnMenu): ReadonlyArray<Pa
 			],
 		},
 		"line",
+		{
+			label: "Edit line",
+			shortcut: "mod+enter",
+			off: locked || lineToEdit(shapes, ids) === undefined,
+			sends: BoardMessage.ClickedEditLine(),
+		},
 		commanded("Duplicate", "duplicate", locked),
 		commanded(fixed ? "Unlock" : "Lock", "lock", locked),
 		commanded("Hide", "hide", locked),

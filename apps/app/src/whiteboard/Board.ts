@@ -84,7 +84,7 @@ import {
 	storePicture,
 } from "./BoardPictures.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
-import { menuEntries, menuMessage } from "./BoardMenu.ts"
+import { lineToEdit, menuEntries, menuMessage } from "./BoardMenu.ts"
 import { ReadClipboard } from "./ReadClipboard.ts"
 import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
@@ -308,6 +308,8 @@ export const Board = Html.component({
 		look: Schema.optional(Schema.Array(LookPick)),
 		/** how many times each color key was pressed, for the look's panel to open its colors */
 		asked: Schema.Struct({ stroke: Schema.Int, background: Schema.Int }),
+		/** the line last asked to be opened, and how many times one was: the canvas acts on each once */
+		editLine: Schema.NullOr(Schema.Struct({ id: Schema.String, ask: Schema.Int })),
 		/** the canvas's menu: for what is picked, or for the board when nothing is */
 		menu: ContextMenuState,
 		/** what the menu's Paste last read, for the canvas to put down */
@@ -329,6 +331,7 @@ export const Board = Html.component({
 		picture: Picture.None(),
 		menu: contextMenuClosed,
 		asked: { stroke: 0, background: 0 },
+		editLine: null,
 		choices: FIRST,
 	}),
 	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
@@ -612,6 +615,12 @@ export const Board = Html.component({
 					? m
 					: stepped(changeCanvas(m.canvas, put.changes), { style: put.style })
 			},
+			ClickedEditLine: () => {
+				const line = lineToEdit(m.canvas.shapes, m.canvas.selection)
+				return line === undefined || $.props.locked
+					? m
+					: $.evolve({ editLine: { id: line, ask: (m.editLine?.ask ?? 0) + 1 } })
+			},
 			PickedArrange: ({ action }) => {
 				const ids = m.canvas.selection
 				if (ids.length === 0 || $.props.locked) {
@@ -734,6 +743,7 @@ export const Board = Html.component({
 										peers: h.props.peers,
 										pins: h.props.pins,
 										reveal: h.props.shown,
+										editLine: m.editLine === null ? null : `${m.editLine.id}:${m.editLine.ask}`,
 										uploads: true,
 										// a picture dropped or pasted takes at most a third of the view
 										pictureShare: 1 / 3,
@@ -823,6 +833,10 @@ export const Board = Html.component({
 							custom: (slot) => customColors(m.canvas.shapes, slot),
 							asked: m.asked,
 							onArrange: (action) => BoardMessage.PickedArrange({ action }),
+							onEditLine:
+								lineToEdit(m.canvas.shapes, m.canvas.selection) === undefined
+									? undefined
+									: BoardMessage.ClickedEditLine(),
 							style: [styles.look, styles.lookFoot],
 						}),
 					),

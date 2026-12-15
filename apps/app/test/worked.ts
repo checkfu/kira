@@ -110,12 +110,33 @@ export const worked = (
 			send({ _tag: "ReleasedPointer", ...here, ...held })
 		},
 		gesture: () => model.gesture,
+		/** Two presses at one place on `target`, the second the double one. */
+		doubled: (
+			at: readonly [number, number],
+			target: string | null = null,
+			held: typeof keys = keys,
+		) => {
+			const here = { x: at[0], y: at[1], target }
+			for (const clicks of [1, 2]) {
+				send({
+					_tag: "PressedPointer",
+					...here,
+					button: 0,
+					clicks,
+					handle: null,
+					label: false,
+					...held,
+				})
+				send({ _tag: "ReleasedPointer", ...here, ...held })
+			}
+		},
 		/** Presses at one point and lets go at another; gives what was shown just before. */
 		pull: (
 			handle: string | null,
 			from: readonly [number, number],
 			to: readonly [number, number],
 			held: typeof keys = keys,
+			onto: string | null = null,
 		) => {
 			send({
 				_tag: "PressedPointer",
@@ -126,9 +147,9 @@ export const worked = (
 				target: null,
 				handle,
 				label: false,
-				...keys,
+				...held,
 			})
-			const at = { x: to[0], y: to[1], target: null }
+			const at = { x: to[0], y: to[1], target: onto }
 			send({ _tag: "MovedPointer", ...at, pressed: true, ...held })
 			const shown = previewOf(props(), indexScene(state.shapes), model.gesture)
 			send({ _tag: "ReleasedPointer", ...at, ...held })

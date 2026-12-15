@@ -44,6 +44,7 @@ const paths = {
 	elbow: "M5 19v-7h14V5",
 	curved: "M4 19C5 9 11 5 20 5",
 	none: "M5 12h14",
+	points: "M6.6 16.4l3.8-7.8M13.6 8.6l3.8 7.8M7.5 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM14 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM20.5 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
 	headArrow: "M5 12h14m-5-5 5 5-5 5",
 	headTriangle: "M5 12h10m0-5 5 5-5 5z",
 	headDot: "M5 12h11m3 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z",
