@@ -320,3 +320,22 @@ describe("connections", () => {
 		)
 	})
 })
+
+describe("a bot that holds a connection's tools", () => {
+	it("writes as outside while it holds one that brings outside words, and not once it need not", () => {
+		const board = working()
+		const outside = () => board.bots.admit(ADA, AGENT, "mcp", 50).outside === true
+		// trusted by its person, it would write unmarked: but what a connection returns is outside words
+		board.bots.set(AGENT, "trusted", true, person(ADA, 20))
+		assert.isTrue(outside())
+		// its person says this server's words are not from outside: it writes as itself again
+		board.connections.bringsOutside("c1", true, false, person(ADA, 21), "k-out")
+		assert.isFalse(outside())
+		board.connections.bringsOutside("c1", false, true, person(ADA, 22), "k-in")
+		assert.isTrue(outside())
+		// every tool off, or the connection gone: nothing it reads
+		board.connections.setPolicy("c1", "search", "ask", "off", person(ADA, 23), "k-s")
+		board.connections.setPolicy("c1", "send", "each", "off", person(ADA, 24), "k-d")
+		assert.isFalse(outside())
+	})
+})

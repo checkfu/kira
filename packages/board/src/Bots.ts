@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { Flag, rows } from "./Sql.ts"
+import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -179,11 +179,26 @@ export const makeBots = (
 			bot,
 			dayOf(at),
 		)[0]?.why
+	/**
+	 * Whether the bot holds a tool of a connection whose words may come from outside (as one does
+	 * unless its person said no): what such a tool returns is outside words, so the bot acts as
+	 * marked for as long as it holds one. Its agent cannot say when one was used.
+	 */
+	const readsOutside = (bot: string): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM connections c WHERE c.owner = ? AND c.state = 'working' AND c.brings_outside = 1
+			AND EXISTS (SELECT 1 FROM connection_tools t WHERE t.connection = c.id AND t.archived = 0 AND t.policy != 'off')`,
+			bot,
+		)
 	/** Whether what a bot writes for a member is marked as from outside: see `actor` for each reason. */
 	const writesOutside = (bot: string, member: string, at: number): boolean => {
 		const found = get(bot)
 		return (
-			found?.trusted !== true || found.owner !== emailOf(member) || marked(bot, at) !== undefined
+			found?.trusted !== true ||
+			found.owner !== emailOf(member) ||
+			marked(bot, at) !== undefined ||
+			readsOutside(bot)
 		)
 	}
 	/** A bot its person may change: theirs, and only by them, on a screen. */
@@ -392,7 +407,9 @@ export const makeBots = (
 			if (get(bot)?.trusted !== true || get(bot)?.owner !== emailOf(member)) {
 				return { ...actor, outside: true, untrusted: true }
 			}
-			return marked(bot, at) === undefined ? actor : { ...actor, outside: true }
+			return marked(bot, at) === undefined && !readsOutside(bot)
+				? actor
+				: { ...actor, outside: true }
 		},
 	}
 }
