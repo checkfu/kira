@@ -37,6 +37,11 @@ describe("a line picked with a triple-click", () => {
 		)
 	})
 
+	it("is a caret at the line's end when all it took was the line's end (a double-click past it)", () => {
+		const past = endingInWords([heading, empty], range(["a", 9], ["b", 0]))
+		assert.deepStrictEqual(past, range(["a", 9], ["a", 9]))
+	})
+
 	it("keeps the way it was picked", () => {
 		assert.deepStrictEqual(
 			endingInWords([heading, after], range(["b", 0], ["a", 0])),
