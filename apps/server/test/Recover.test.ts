@@ -15,7 +15,7 @@ import * as Redacted from "effect/Redacted"
 import { DatabaseSync } from "node:sqlite"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
-import { answeredBy, builtOf } from "./CodeCalls.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 import { answeringFault } from "../src/Recover.ts"
 
 const ADA = "ada@example.com"
