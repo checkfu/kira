@@ -330,6 +330,7 @@ export const REACH = {
 	RowsOpen: "read",
 	TableGet: "read",
 	RowList: "read",
+	RowsMovedSince: "read",
 	RowGet: "read",
 	RowCards: "read",
 	TableCreate: { notYet: "a door act to make a table comes with the table screen (KIR-194)" },

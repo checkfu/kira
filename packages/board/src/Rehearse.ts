@@ -512,6 +512,11 @@ const readsOf = (
 			(id) => `data_tables ${id}`,
 			(id) => api.TableGet({ id }, who),
 		),
+		RowsMovedSince: each(
+			held.tables,
+			(id) => `data_tables ${id}`,
+			(id) => api.RowsMovedSince({ table: id, since: 0 }, who),
+		),
 		RowList: held.tables.map((table) => ({
 			of: `data_tables ${table}: every row, archived too`,
 			// the read answers one side at a time: the rows not archived, or those archived
