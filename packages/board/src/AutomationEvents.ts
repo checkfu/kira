@@ -23,6 +23,7 @@ export const EventOn = Schema.Literals([
 	"pull_request",
 	"error",
 	"deploy",
+	"bot",
 ])
 export type EventOn = typeof EventOn.Type
 
@@ -40,6 +41,13 @@ export const Happening = Schema.Literals([
 	"closed",
 	"check_failed",
 	"check_passed",
+	"mentioned",
+	"asked_approval",
+	"approval_answered",
+	"task_finished",
+	"task_failed",
+	"paused",
+	"disconnected",
 ])
 export type Happening = typeof Happening.Type
 
@@ -77,6 +85,7 @@ export const EVENT_APPS = {
 	code: "Code",
 	errors: "Errors",
 	deploys: "Deploys",
+	bots: "Bots",
 } as const
 export type EventApp = keyof typeof EVENT_APPS
 
@@ -136,6 +145,16 @@ export const EVENT_RECORDS: { readonly [On in EventOn]: EventRecord } = {
 	},
 	error: { type: "error", table: "error_groups", noun: "error", made: "first seen", app: "errors" },
 	deploy: { type: "deploy", table: "deploys", noun: "deploy", made: "first seen", app: "deploys" },
+	bot: {
+		type: "bot",
+		table: "bots",
+		came: "connected_at",
+		happensOnly: true,
+		about: ["name", "message", "body", "approval", "command", "why", "answer", "task"],
+		noun: "bot",
+		made: "connected",
+		app: "bots",
+	},
 }
 
 const ALL_ON = EventOn.literals
@@ -344,6 +363,15 @@ export const EVENT_CATALOG: ReadonlyArray<NamedEvent> = [
 			implied: [{ field: "current", is: true }],
 		},
 	]),
+	...happensTo("bot", [
+		["mentioned", " is mentioned"],
+		["asked_approval", " asks for approval"],
+		["approval_answered", "'s ask for approval is answered"],
+		["task_finished", " finishes a task on its schedule"],
+		["task_failed", "'s scheduled task fails"],
+		["paused", " is paused"],
+		["disconnected", " is disconnected"],
+	]),
 ]
 
 /** Whether something can happen to a thing at all. */
@@ -516,6 +544,22 @@ export const NEW_EVENT_FIELDS: ReadonlyArray<readonly [EventOn, ReadonlySet<stri
 			"sha",
 			"current",
 			"first_seen",
+		]),
+	],
+	[
+		"bot",
+		new Set([
+			"id",
+			"owner",
+			// what its happening says, beside the record
+			"name",
+			"message",
+			"body",
+			"approval",
+			"command",
+			"why",
+			"answer",
+			"task",
 		]),
 	],
 ]

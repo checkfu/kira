@@ -55,8 +55,18 @@ const botOf = (actor: Actor): string => {
  * A mention is a request from whoever wrote it. It gives the bot nothing
  * it could not do before: what it does in answer is checked as always.
  */
-export const makeBotMentions = (sql: Sql) => {
-	const name = (message: string, bots: ReadonlyArray<string>, actor: Actor) => {
+export const makeBotMentions = (
+	sql: Sql,
+	/** Tells automations that a message newly names a bot. */
+	mentioned: (bot: string, message: string, actor: Actor) => void = () => undefined,
+) => {
+	/** `by` says whether the message names them, or woke them as their channel's listener. */
+	const name = (
+		message: string,
+		bots: ReadonlyArray<string>,
+		actor: Actor,
+		by: "name" | "listening",
+	) => {
 		for (const bot of bots) {
 			// naming yourself tells you nothing
 			if (bot === actor.by) {
@@ -72,6 +82,10 @@ export const makeBotMentions = (sql: Sql) => {
 				message,
 				bot,
 			)
+			const [kept] = rows(sql, Schema.Struct({ n: Schema.Int }), "SELECT changes() AS n")
+			if (by === "name" && (kept?.n ?? 0) > 0) {
+				mentioned(bot, message, actor)
+			}
 		}
 	}
 	/**
@@ -121,7 +135,12 @@ export const makeBotMentions = (sql: Sql) => {
 					line.actor.kind === "person" &&
 					!namesAPerson(message.body) &&
 					mayWake(message.listener, message.home, line.actor.at)
-				name(line.record, heard ? [message.listener] : named, line.actor)
+				name(
+					line.record,
+					heard ? [message.listener] : named,
+					line.actor,
+					heard ? "listening" : "name",
+				)
 				return
 			}
 			if (line.field === "body" && typeof line.now === "string") {
@@ -130,6 +149,7 @@ export const makeBotMentions = (sql: Sql) => {
 					line.record,
 					botsIn(line.now).filter((bot) => !before.has(bot)),
 					line.actor,
+					"name",
 				)
 			}
 		},

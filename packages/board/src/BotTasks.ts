@@ -106,6 +106,18 @@ export const TaskRun = Schema.Struct({
 })
 export type TaskRun = typeof TaskRun.Type
 
+/** Told of how a time a task ran went: which bot's, for whom, and the chat it was. */
+export type TaskHappened = (
+	run: {
+		readonly bot: string
+		readonly person: string
+		readonly task: string
+		readonly chat: string
+	},
+	event: "task_finished" | "task_failed",
+	at: number,
+) => void
+
 /** How many of a task's latest runs its history shows. */
 export const TASK_RUNS_SHOWN = 10
 
@@ -264,6 +276,8 @@ export const makeBotTasks = (
 	hosted: Pick<HostedBots, "get">,
 	notices: Pick<Notices, "fromBot" | "fromBotTask">,
 	beat: () => void = () => undefined,
+	/** Tells automations how a time one of its tasks ran went. */
+	happened: TaskHappened = () => undefined,
 ) => {
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
 
@@ -669,8 +683,9 @@ export const makeBotTasks = (
 						person: Email,
 						wokenAt: Schema.NullOr(Schema.Int),
 						namedAt: Schema.NullOr(Schema.Int),
+						task: Schema.NullOr(Schema.String),
 					}),
-					"SELECT bot, owner AS person, woken_at AS wokenAt, named_at AS namedAt FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
+					"SELECT bot, owner AS person, woken_at AS wokenAt, named_at AS namedAt, task FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
 					chat,
 				)
 				if (found === undefined || found.wokenAt === null) {
@@ -681,6 +696,13 @@ export const makeBotTasks = (
 					heard._tag === "Asked" ? TOLD_STOPPED : TOLD_ANSWERED,
 					chat,
 				)
+				if (found.task !== null) {
+					happened(
+						{ bot: found.bot, person: found.person, task: found.task, chat },
+						heard._tag === "Asked" ? "task_failed" : "task_finished",
+						at,
+					)
+				}
 				// woken by a message that names it, it answered where it was named: nothing for the inbox
 				if (found.namedAt !== null && heard._tag !== "Asked") {
 					return
