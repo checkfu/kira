@@ -308,7 +308,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
-				const hostHookScreen = makeHostHookScreen(board, checkfu)
+				const hostHookScreen = yield* makeHostHookScreen(board, checkfu)
 				const hostCall = makeHostCall(board, checkfu, makeChatAppAdoption(board, checkfu))
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
 				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
@@ -728,9 +728,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(catalogued)) {
 							return catalogued.value
 						}
-						const heardOf = hostHookScreen(path, request.method)
+						const heardOf = yield* hostHookScreen
 						if (Option.isSome(heardOf)) {
-							return yield* heardOf.value
+							return heardOf.value
 						}
 						const projectKept = yield* projectSecretRoutes
 						if (Option.isSome(projectKept)) {

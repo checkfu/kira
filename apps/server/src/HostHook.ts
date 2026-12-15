@@ -8,6 +8,8 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
@@ -15,6 +17,7 @@ import type { Checkfu } from "./Checkfu.ts"
 import type { Adopted } from "./ChatAppAdoption.ts"
 import { lookAtSession } from "./CodeStandings.ts"
 import type { CodeLooks } from "./CodeStandings.ts"
+import { orNotOurs } from "./RouteCalls.ts"
 import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
 
 /**
@@ -207,6 +210,14 @@ export const publicDoor = (door: string): URL | undefined => {
 const Pressed = Schema.Struct({ door: Schema.String })
 const decodePressed = Schema.decodeUnknownOption(Schema.fromJsonString(Pressed))
 
+type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
+
+/** What a route answers with: a refusal in its words. */
+const answering = (reply: Answer) =>
+	Effect.catchTag(reply, "Answered", (failed) =>
+		Effect.succeed(answer(failed.status, failed.message)),
+	)
+
 /**
  * Where a person registers the webhook, takes it away, and reads how it stands. `checkfu`: undefined
  * where this workspace has no agent service. Registering is the person's press and nothing else.
@@ -256,67 +267,61 @@ export const makeHostHookScreen = (
 		status: 502,
 		message: "The agent service couldn't be reached, so nothing changed: try again.",
 	})
-	return (path: string, method: string) =>
-		path !== SCREEN_PATH
-			? Option.none()
-			: Option.some(
-					Effect.gen(function* () {
-						yield* member
-						if (method === "GET") {
-							return yield* shown
-						}
-						const service = yield* host
-						if (method === "DELETE") {
-							const held = board.hostHook.registered()
-							if (held !== undefined) {
-								yield* Effect.mapError(service.dropWebhook(held.webhook), () => unreached)
-								board.hostHook.forget()
-							}
-							return yield* shown
-						}
-						if (method !== "POST") {
-							return answer(405, "Only GET, POST or DELETE")
-						}
-						const request = yield* HttpServerRequest
-						const text = yield* Effect.orElseSucceed(request.text, () => "")
-						const pressed = decodePressed(text)
-						const door = Option.isSome(pressed) ? publicDoor(pressed.value.door) : undefined
-						if (door === undefined) {
-							return yield* new Answered({
-								status: 409,
-								message:
-									"Kira can hear from the agent service only where this workspace has a public address. A local stage has none.",
-							})
-						}
-						if (
-							!(yield* Effect.mapError(service.hasRoute("POST", "/v1/webhooks"), () => unreached))
-						) {
-							return yield* new Answered({
-								status: 409,
-								message: "This agent service's release doesn't send webhooks.",
-							})
-						}
-						const url = `${door.origin}${GITHUB_HOOK_PATH}`
-						// one at a time: one made before is taken away first, so no two call
-						const before = board.hostHook.registered()
-						if (before !== undefined) {
-							yield* Effect.mapError(service.dropWebhook(before.webhook), () => unreached)
-						}
-						const made = yield* Effect.mapError(
-							service.addWebhook(url, HOST_HOOK_EVENTS),
-							() => unreached,
-						)
-						board.hostHook.register(
-							made.id,
-							made.signing_secret,
-							url,
-							yield* Clock.currentTimeMillis,
-						)
-						return yield* shown
-					}).pipe(
-						Effect.catchTag("Answered", (failed) =>
-							Effect.succeed(answer(failed.status, failed.message)),
-						),
-					),
-				)
+	const read: Answer = Effect.andThen(member, shown)
+
+	const remove: Answer = Effect.gen(function* () {
+		yield* member
+		const service = yield* host
+		const held = board.hostHook.registered()
+		if (held !== undefined) {
+			yield* Effect.mapError(service.dropWebhook(held.webhook), () => unreached)
+			board.hostHook.forget()
+		}
+		return yield* shown
+	})
+
+	const press: Answer = Effect.gen(function* () {
+		yield* member
+		const service = yield* host
+		const request = yield* HttpServerRequest
+		const text = yield* Effect.orElseSucceed(request.text, () => "")
+		const pressed = decodePressed(text)
+		const door = Option.isSome(pressed) ? publicDoor(pressed.value.door) : undefined
+		if (door === undefined) {
+			return yield* new Answered({
+				status: 409,
+				message:
+					"Kira can hear from the agent service only where this workspace has a public address. A local stage has none.",
+			})
+		}
+		if (!(yield* Effect.mapError(service.hasRoute("POST", "/v1/webhooks"), () => unreached))) {
+			return yield* new Answered({
+				status: 409,
+				message: "This agent service's release doesn't send webhooks.",
+			})
+		}
+		const url = `${door.origin}${GITHUB_HOOK_PATH}`
+		// one at a time: one made before is taken away first, so no two call
+		const before = board.hostHook.registered()
+		if (before !== undefined) {
+			yield* Effect.mapError(service.dropWebhook(before.webhook), () => unreached)
+		}
+		const made = yield* Effect.mapError(service.addWebhook(url, HOST_HOOK_EVENTS), () => unreached)
+		board.hostHook.register(made.id, made.signing_secret, url, yield* Clock.currentTimeMillis)
+		return yield* shown
+	})
+
+	/** Any other method is refused in words, to a member only. */
+	const refuseOther: Answer = Effect.as(member, answer(405, "Only GET, POST or DELETE"))
+
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", SCREEN_PATH, answering(read)),
+		HttpRouter.add("POST", SCREEN_PATH, answering(press)),
+		HttpRouter.add("DELETE", SCREEN_PATH, answering(remove)),
+		HttpRouter.add("PUT", SCREEN_PATH, answering(refuseOther)),
+		HttpRouter.add("PATCH", SCREEN_PATH, answering(refuseOther)),
+	)
+
+	/** Answers the host hook's screen call, or None when it is not one. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }

@@ -3,12 +3,14 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
 import { createHmac } from "node:crypto"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { LOOK_AT_REST_EVERY, LOOK_AT_WORK_EVERY } from "../src/CodeStandings.ts"
 import { HOST_HOOK_WINDOW, makeHostCall, makeHostHookScreen, publicDoor } from "../src/HostHook.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 import { scriptedHost, standingsClocks } from "./host.ts"
 
 // The agent service's calls: believed only after their signature checks against the secret it gave,
@@ -244,39 +246,36 @@ describe("a person's press to hear from the agent service", () => {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		const asked: Array<string> = []
-		const route = makeHostHookScreen(board, {
-			hasRoute: () => Effect.succeed(routes),
-			setsMachines: Effect.succeed(routes),
-			setsBudgets: Effect.succeed(routes),
-			lacks: Effect.succeed(routes ? [] : ["A hosted session's files can't be opened."]),
-			addWebhook: (url, events) =>
-				Effect.sync(() => {
-					asked.push(`add ${url} ${events.length}`)
-					return { id: `wh_${asked.length}`, signing_secret: SECRET }
-				}),
-			dropWebhook: (id) =>
-				Effect.sync(() => {
-					asked.push(`drop ${id}`)
-				}),
-		})
-		const press = (method: string, door?: string) => {
-			const found = route("/api/code/host-hook", method)
-			if (found._tag === "None") {
-				throw new Error("no route")
-			}
-			return found.value.pipe(
-				Effect.provideService(
-					HttpServerRequest.HttpServerRequest,
-					HttpServerRequest.fromWeb(
-						new Request("https://kira.internal/api/code/host-hook", {
-							method,
-							headers: { [ACTOR_HEADER]: ADA },
-							...(method === "POST" ? { body: JSON.stringify({ door }) } : {}),
-						}),
-					),
+		const route = builtOf(
+			makeHostHookScreen(board, {
+				hasRoute: () => Effect.succeed(routes),
+				setsMachines: Effect.succeed(routes),
+				setsBudgets: Effect.succeed(routes),
+				lacks: Effect.succeed(routes ? [] : ["A hosted session's files can't be opened."]),
+				addWebhook: (url, events) =>
+					Effect.sync(() => {
+						asked.push(`add ${url} ${events.length}`)
+						return { id: `wh_${asked.length}`, signing_secret: SECRET }
+					}),
+				dropWebhook: (id) =>
+					Effect.sync(() => {
+						asked.push(`drop ${id}`)
+					}),
+			}),
+		)
+		const press = (method: string, door?: string) =>
+			Effect.flatMap(
+				answeredBy(
+					route,
+					new Request("https://kira.internal/api/code/host-hook", {
+						method,
+						headers: { [ACTOR_HEADER]: ADA },
+						...(method === "POST" ? { body: JSON.stringify({ door }) } : {}),
+					}),
 				),
+				(found) =>
+					Option.isNone(found) ? Effect.die(new Error("no route")) : Effect.succeed(found.value),
 			)
-		}
 		return { board, asked, press }
 	}
 
@@ -326,6 +325,20 @@ describe("a person's press to hear from the agent service", () => {
 					[local.board.hostHook.hearing(), old.board.hostHook.hearing()],
 					["off", "off"],
 				)
+			}),
+	)
+
+	it.effect(
+		"refuses a method it never offered in words, and a path that is not its own is none",
+		() =>
+			Effect.gen(function* () {
+				const { press } = screen()
+				assert.strictEqual((yield* press("PUT")).status, 405)
+				const other = yield* answeredBy(
+					builtOf(makeHostHookScreen(makeBoard(memory()), undefined)),
+					new Request("https://kira.internal/api/code/host-hook/other", { method: "GET" }),
+				)
+				assert.isTrue(Option.isNone(other))
 			}),
 	)
 })
