@@ -1,20 +1,15 @@
-import {
-	FileRead,
-	FilesFound,
-	FolderRead,
-	FILE_READ_MOST,
-	OLDER_HOST,
-} from "@kira/board/MachineWords"
-import type { FolderEntry } from "@kira/board/MachineWords"
+import { FILE_READ_MOST, OLDER_HOST } from "@kira/board/MachineWords"
+import type { FileRead, FolderEntry } from "@kira/board/MachineWords"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Query, UiHttpApi, UiSchema } from "effect/ui"
 import { CodeApi } from "@kira/wire/CodeApi"
-import { CodeClient } from "./CodeClient.ts"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import type { CodeRefused } from "@kira/wire/CodeApi"
+import { HttpApiClientError } from "effect/http-api"
+import { BotClient } from "./BotClient.ts"
+import { CodeClient, refusalWords } from "./CodeClient.ts"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { call } from "./CodeRun.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -31,10 +26,6 @@ import { color, family, font, space } from "./ui/uicontext/components/tokens.sty
 export const SavedKind = Schema.Literals(["code", "bot"])
 export type SavedKind = typeof SavedKind.Type
 
-/** Where the server answers for them. A bot's `/files` are what it left for its person. */
-const savedAt = (kind: SavedKind, id: string): string =>
-	kind === "code" ? `/api/code/sessions/${id}/files` : `/api/bots/chats/${id}/saved`
-
 /**
  * What the agents' host can answer, as its release says: a page offers Files only where they can be
  * read. Not known yet, or not answered, is not offered; asked again now and then, so they appear by
@@ -48,6 +39,12 @@ export class HostOffers extends UiHttpApi.QueryService<HostOffers>()("kira/HostO
 	staleTime: "5 minutes",
 }) {}
 
+// Both kinds are read through the contract of the server that answers for them: a session's files
+// through `CodeApi`, a bot's conversation's through `BotApi`, which declare the same answers.
+const folderSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "folder" })
+const fileSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "file" })
+const searchSchemas = UiHttpApi.schemas({ api: CodeApi, group: "saved", endpoint: "search" })
+
 /** One page of a folder of a session's saved files. */
 export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
 	args: {
@@ -56,72 +53,64 @@ export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
 		path: Schema.String,
 		page: Schema.NullOr(Schema.String),
 	},
-	success: FolderRead,
-	/** the server's words for why not */
-	error: Schema.String,
+	success: folderSchemas.success,
+	error: folderSchemas.error,
 	// what is saved changes when a command ends: a short while is fresh enough to browse
 	staleTime: "30 seconds",
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ kind, id, path, page }) =>
-					call(
-						http,
-						HttpClientRequest.get(savedAt(kind, id)).pipe(
-							HttpClientRequest.setUrlParam("path", path),
-							page === null ? (request) => request : HttpClientRequest.setUrlParam("page", page),
-						),
-						FolderRead,
-					),
-		),
+		Effect.gen(function* () {
+			const code = yield* CodeClient
+			const bot = yield* BotClient
+			return ({ kind, id, path, page }) => {
+				const asked = { params: { id }, query: page === null ? { path } : { path, page } }
+				return HttpApiClientError.wrap(
+					kind === "code" ? code.saved.folder(asked) : bot.saved.folder(asked),
+				)
+			}
+		}),
 	)
 }
 
 /** One file of a session's saved files, to read. */
 export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
 	args: { kind: SavedKind, id: Schema.String, path: Schema.String },
-	success: FileRead,
-	error: Schema.String,
+	success: fileSchemas.success,
+	error: fileSchemas.error,
 	staleTime: "30 seconds",
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ kind, id, path }) =>
-					call(
-						http,
-						HttpClientRequest.get(`${savedAt(kind, id)}/content`).pipe(
-							HttpClientRequest.setUrlParam("path", path),
-						),
-						FileRead,
-					),
-		),
+		Effect.gen(function* () {
+			const code = yield* CodeClient
+			const bot = yield* BotClient
+			return ({ kind, id, path }) => {
+				const asked = { params: { id }, query: { path } }
+				return HttpApiClientError.wrap(
+					kind === "code" ? code.saved.file(asked) : bot.saved.file(asked),
+				)
+			}
+		}),
 	)
 }
 
 /** The lines of a session's saved files that hold some text. */
 export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
 	args: { kind: SavedKind, id: Schema.String, query: Schema.String },
-	success: FilesFound,
-	error: Schema.String,
+	success: searchSchemas.success,
+	error: searchSchemas.error,
 	staleTime: "30 seconds",
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ kind, id, query }) =>
-					call(
-						http,
-						HttpClientRequest.get(`${savedAt(kind, id)}/search`).pipe(
-							HttpClientRequest.setUrlParam("query", query),
-						),
-						FilesFound,
-					),
-		),
+		Effect.gen(function* () {
+			const code = yield* CodeClient
+			const bot = yield* BotClient
+			return ({ kind, id, query }) => {
+				const asked = { params: { id }, query: { query } }
+				return HttpApiClientError.wrap(
+					kind === "code" ? code.saved.search(asked) : bot.saved.search(asked),
+				)
+			}
+		}),
 	)
 }
 
@@ -152,8 +141,14 @@ export const fileWords = (read: Exclude<FileRead, { readonly _tag: "Text" }>): s
 }
 
 /** Why a read of the saved files failed: what could not be read, then the server's words for it. */
-const unread = (what: string, read: AsyncResult.AsyncResult<unknown, string>): string =>
-	[`Couldn't read ${what} just now.`, ...Option.toArray(AsyncResult.error(read))].join(" ")
+const unread = (
+	what: string,
+	read: AsyncResult.AsyncResult<unknown, CodeRefused | HttpApiClientError.HttpApiClientError>,
+): string =>
+	[
+		`Couldn't read ${what} just now.`,
+		...Option.toArray(Option.map(AsyncResult.error(read), refusalWords)),
+	].join(" ")
 
 /** A size in words: "40 B", "3 KB", "1 MB", "1.2 GB". */
 export const bytesWords = (bytes: number): string =>
@@ -545,7 +540,7 @@ export const FilesPanel = Html.component({
 		return h.section.attrs({ "aria-label": "Files", ...sx(styles.panel) }).children(
 			h.p.attrs(sx(styles.note)).children(kind === "bot" ? BOT_FILES_NOTE : FILES_NOTE),
 			// an older agent service can't search either: no box that could find nothing
-			Option.getOrNull(AsyncResult.error(h.queries.top)) !== OLDER_HOST &&
+			Option.getOrNull(Option.map(AsyncResult.error(h.queries.top), refusalWords)) !== OLDER_HOST &&
 				h.form
 					.attrs({ role: "search", "aria-label": "Search the files", ...sx(styles.search) })
 					.on("submit", PanelMessage.SubmittedSearch(), { preventDefault: true })
@@ -621,7 +616,7 @@ export const FilesButton = Html.component({
 /** The reads the Files panel makes, wired once with the app's other Code services. */
 export const CodeFilesReads = Layer.mergeAll(
 	HostOffers.layer.pipe(Layer.provide(CodeClient.layer)),
-	FolderOf.layer,
-	FileOf.layer,
-	FoundIn.layer,
+	FolderOf.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
+	FileOf.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
+	FoundIn.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
 )
