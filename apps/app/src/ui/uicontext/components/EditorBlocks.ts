@@ -1207,8 +1207,8 @@ export const BlocksView = <M>(
 				return h.pre
 					.attrs({ ...attrs, dir: "ltr", "data-language": block.language })
 					.children(
-						block.language !== undefined &&
-							h.span.attrs({ "aria-hidden": "true", ...sx(blockStyles.codeLabel) }).children(languageName(block.language)),
+						// as the live editor's list reads it, "Plain text" with none, so a page read only keeps its shape
+						h.span.attrs({ "aria-hidden": "true", ...sx(blockStyles.codeLabel) }).children(languageName(block.language ?? "")),
 						h.code.attrs(sx(...textStyle(block))).children(block.content.map((i) => i.text).join("")),
 					)
 			case "bulleted":
