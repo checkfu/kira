@@ -179,6 +179,43 @@ describe("a link on a shape", () => {
 	})
 })
 
+describe("setting a shape's link", () => {
+	const mark = (name: string) => HtmlLocator.role("link", { name: `Open the link on ${name}` })
+	const MOD_K = { code: "KeyK", meta: true } as const
+
+	it("is Mod+K on the one shape picked: a field takes a web address, saves it, and takes it off", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
+			// nothing picked: the key is the workspace search's, and the board does not take it
+			yield* page.press("k", MOD_K)
+			yield* page.expectIgnored()
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Link on Rectangle" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Show a" }))
+			yield* page.press("k", MOD_K)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Link on Rectangle" })).toExist()
+			// what is not a web address is told so, and cannot be saved
+			yield* page.type(HtmlLocator.label("Link"), "javascript:alert(1)")
+			yield* page.expect(Locator.text("A link starts with http:// or https://")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Save" }))
+				.toHaveAttribute("disabled", "")
+			yield* page.type(HtmlLocator.label("Link"), "https://example.com/plan")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* TestHost.settle
+			yield* page.expect(mark("Rectangle")).toHaveAttribute("href", "https://example.com/plan")
+			// again: the field holds it, and Remove takes it off
+			yield* page.press("k", MOD_K)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Link")).toHaveValue("https://example.com/plan")
+			yield* page.click(HtmlLocator.role("button", { name: "Remove link" }))
+			yield* TestHost.settle
+			yield* page.expect(mark("Rectangle")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a whiteboard's canvas", () => {
 	it("offers its tools, picks one, and shows the look of what it will draw", async () => {
 		const { layer } = world(() => {})

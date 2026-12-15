@@ -165,6 +165,11 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	/** Export image was asked for, and its dialog closed again */
 	OpenedExport: {},
 	ClosedExport: {},
+	/** a shape's link: its field was asked for, saved, taken off, or closed */
+	OpenedLink: {},
+	SavedLink: { address: Schema.String },
+	RemovedLink: {},
+	ClosedLink: {},
 	/** a picture chosen in the dialog: where it goes, its drawing and its size */
 	Exported: {
 		to: Schema.Literals(["png", "svg", "clipboard"]),

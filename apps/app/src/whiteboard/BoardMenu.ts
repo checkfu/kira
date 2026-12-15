@@ -1,4 +1,5 @@
 import { indexScene, topmost } from "../ui/uicontext/components/canvas/Scene.ts"
+import { linkAddress } from "../ui/uicontext/components/canvas/ShapeLink.ts"
 import type { CanvasCommand, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { hasPoints } from "../ui/uicontext/components/canvas/LineEdit.ts"
 import { marqueeCandidates } from "../ui/uicontext/components/canvas/Hit.ts"
@@ -182,6 +183,12 @@ const onShapes = ({ shapes, selection, locked, look }: OnMenu): ReadonlyArray<Pa
 			shortcut: "mod+enter",
 			off: locked || lineToEdit(shapes, ids) === undefined,
 			sends: BoardMessage.ClickedEditLine(),
+		},
+		{
+			label: linkAddress(picked.at(0)?.link ?? "") === null ? "Add link" : "Edit link",
+			shortcut: "mod+k",
+			off: locked || ids.length !== 1,
+			sends: BoardMessage.OpenedLink(),
 		},
 		commanded("Duplicate", "duplicate", locked),
 		commanded(fixed ? "Unlock" : "Lock", "lock", locked),
