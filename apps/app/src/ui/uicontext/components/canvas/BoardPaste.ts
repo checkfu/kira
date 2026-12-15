@@ -23,6 +23,8 @@ const Extra = /* @__PURE__ */ Schema.Struct({
 	elbow: Schema.optional(Schema.Boolean),
 	/** the ends of a line with no place of their own on their shape: they face the other end */
 	slides: Schema.optional(Schema.Array(Schema.Literals(["from", "to"]))),
+	/** the part of a picture that shows, as it is kept here */
+	crop: Schema.optional(Shape.fields.crop),
 	/** a picture that is of a path: the path itself */
 	curves: Schema.optional(Schema.Struct({ path: Shape.fields.path, subpaths: Shape.fields.subpaths, fillRule: Shape.fields.fillRule, fills: Shape.fields.fills, strokes: Shape.fields.strokes, strokeWidth: Shape.fields.strokeWidth })),
 })
@@ -80,8 +82,17 @@ const head = (v: unknown): ArrowHead => heads[str(v).replace(/^(?:crowfoot|cardi
 const dashes: Readonly<Record<string, Dash>> = { dashed: "dashed", dotted: "dotted" }
 const fills: Readonly<Record<string, FillStyle>> = { hachure: "hachure", "cross-hatch": "cross-hatch", zigzag: "hachure" }
 
-/** What an element says that a layer here can't: a crop, a flip, an address it opens. */
-const losesSome = (e: Rec) => str(e["link"]) !== "" || rec(e["crop"]) !== undefined || (Array.isArray(e["scale"]) && e["scale"].some((each) => num(each, 1) < 0))
+/** The part of a picture an element shows: the layout says it in the picture's own pixels, and how many of those there are. */
+const cropIn = (e: Rec): Shape["crop"] => {
+	const part = rec(e["crop"])
+	const w = num(part?.["naturalWidth"]), h = num(part?.["naturalHeight"])
+	const of = (n: unknown, all: number) => Math.round((num(n) / all) * 1e5) / 1e5
+	return part === undefined || w <= 0 || h <= 0 || num(part["width"]) <= 0 || num(part["height"]) <= 0 ? undefined
+		: { x: of(part["x"], w), y: of(part["y"], h), w: of(part["width"], w), h: of(part["height"], h) }
+}
+
+/** What an element says that a layer here can't: a crop of a picture whose size it leaves out, a flip, an address it opens. */
+const losesSome = (e: Rec) => str(e["link"]) !== "" || (rec(e["crop"]) !== undefined && cropIn(e) === undefined) || (Array.isArray(e["scale"]) && e["scale"].some((each) => num(each, 1) < 0))
 
 /** Copied whiteboard elements as layers, or null when the text isn't such a copy. */
 export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape> | null => readBoard(text, prefix)?.shapes ?? null
@@ -200,9 +211,11 @@ export const readBoard = (text: string, prefix = "board"): { readonly shapes: Re
 				const pressures = e["simulatePressure"] === false && Array.isArray(e["pressures"]) ? (e["pressures"] as ReadonlyArray<unknown>).map((each) => r2(num(each))) : []
 				return [{ ...base, kind: "draw", ...named("Drawing"), ...(extra.highlight === true && { highlight: true }), x: r2(x + left), y: r2(y + top), w: r2(Math.max(...xs) - left), h: r2(Math.max(...ys) - top), points: points.map(([px, py]) => [r2(px - left), r2(py - top)]), ...(pressures.length === points.length && { pressures }), ...stroke }]
 			}
-			case "image":
+			case "image": {
 				if (extra.curves !== undefined) return [{ ...base, kind: "path", ...named("Path"), ...extra.curves }]
-				return str(e["src"]) === "" ? [] : [{ ...base, kind: "image", ...named("Image"), src: str(e["src"]) }]
+				const crop = extra.crop ?? cropIn(e)
+				return str(e["src"]) === "" ? [] : [{ ...base, kind: "image", ...named("Image"), src: str(e["src"]), ...(crop !== undefined && { crop }) }]
+			}
 			case "frame":
 			case "magicframe":
 				return [{ ...base, kind: "frame", name: str(e["name"]) || "Frame", fills: [], clip: true }]

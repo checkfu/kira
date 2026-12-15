@@ -6,6 +6,7 @@ import { makeRequestNonce } from "../RequestNonce.ts"
 import { themeSource } from "../theme/key.ts"
 import { bringIntoView, Camera, centerOn, fitBounds, fitWidth, initialCamera, panBy, stepZoom, toScreen, toWorld, visibleBounds, wheelZoom, zoomAt } from "./Camera.ts"
 import { defaultInk, defaultSticky, isLight } from "./Color.ts"
+import { CropDrag, croppedBy, onPicture } from "./Crop.ts"
 import { type Box, box, boxFromPoints, center, containsPoint, intersects, mainCluster, type Point, rotatePoint, round, thinPoints, union } from "./Geometry.ts"
 import type { Side } from "./Elbow.ts"
 import { isStep, KEY_SIDES, opposite, SIDE_MIDDLE, stepsBeside, stepToward } from "./Flowchart.ts"
@@ -199,6 +200,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	show: Schema.optional(Schema.NullOr(Schema.String)),
 	/** Open a line or an arrow (its id) to change its points. Each new value acts once, as `show`'s do. */
 	editLine: Schema.optional(Schema.NullOr(Schema.String)),
+	/** Open a picture (its id) to crop it. Each new value acts once, as `show`'s do. */
+	cropPicture: Schema.optional(Schema.NullOr(Schema.String)),
 	/**
 	 * the system clipboard doesn't hold the canvas's last copy yet (its write is pending or was
 	 * refused): text pasted now is older than that copy, so a paste brings back the canvas's own
@@ -303,6 +306,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	/** one end of the connector `id` on the move: where it is, and the hold it would have on a shape there */
 	Schema.TaggedStruct("Ending", { id: Schema.String, end: ConnectorEnd, current: P, onto: Schema.NullOr(Hold) }),
 	/** a line open for its points to be changed: those picked, and what the pointer has hold of */
+	/** a picture open for cropping, and what of it is being dragged */
+	Schema.TaggedStruct("Cropping", { id: Schema.String, drag: Schema.NullOr(CropDrag) }),
 	Schema.TaggedStruct("LineEditing", { id: Schema.String, picked: Schema.Array(Schema.Number), drag: Schema.NullOr(LineDrag) }),
 	/** steps of a flowchart coming out of one side of a shape, one for each press of the arrow key: made when Mod is let go */
 	Schema.TaggedStruct("Growing", { from: Schema.String, side: Schema.Literals(["e", "s", "w", "n"]), count: Schema.Int }),
@@ -374,6 +379,7 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ChangedReveal: { reveal: Schema.String },
 	ChangedShow: { show: Schema.String },
 	AskedLineEdit: { id: Schema.String },
+	AskedCrop: { id: Schema.String },
 	ChangedFollow: { x: Schema.Number, y: Schema.Number, w: Schema.optional(Schema.Number), h: Schema.optional(Schema.Number) },
 	FadedTrail: {},
 	UpdatedDraft: { text: Schema.String },
@@ -707,6 +713,8 @@ const boardAt = (index: SceneIndex, point: Point, moving: ReadonlySet<string>) =
 const framedBy = (index: SceneIndex, area: Box): ReadonlyArray<string> =>
 	(index.children.get(null) ?? []).filter((s) => !isBoard(s) && !isLocked(index, s) && containsPoint(area, center(boundsOf(index, s)))).map((s) => s.id)
 
+const isHandle = /* @__PURE__ */ Schema.is(HandleName)
+
 /** How much is left to see of a shape the eraser has crossed, until it is let go. */
 const ERASED = 0.2
 
@@ -980,6 +988,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 	}
 	const startLineEdit = (id: string): Result =>
 		openLine(id) === undefined ? none : { model: { ...m, gesture: { _tag: "LineEditing", id, picked: [], drag: null } }, events: [select([id])] }
+	/** A whiteboard's picture that can be cropped: there, and not locked. */
+	const openPicture = (id: string) => {
+		const s = index.byId.get(id)
+		return s !== undefined && s.kind === "image" && s.src !== undefined && edit && props.sketch !== undefined && !isLocked(index, s) ? s : undefined
+	}
+	const startCrop = (id: string): Result =>
+		openPicture(id) === undefined ? none : { model: { ...m, gesture: { _tag: "Cropping", id, drag: null } }, events: [select([id])] }
 	/** What a line's drag has as the pointer goes to `p`. */
 	const pulled = (line: Shape, drag: LineDrag, p: Point, at: Parameters<typeof landing>[0]): LineDrag => {
 		const end = drag.what._tag === "Points" ? endHeld(line, drag.what.at) : null
@@ -1080,6 +1095,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		}
 		case "AskedLineEdit":
 			return startLineEdit(message.id)
+		case "AskedCrop":
+			return startCrop(message.id)
 		case "ChangedFollow":
 			return m.size.w === 0 ? none : { model: { ...m, camera: message.w === undefined || message.h === undefined ? centerOn(m.camera, message, m.size) : fitBounds({ x: message.x - message.w / 2, y: message.y - message.h / 2, w: message.w, h: message.h }, m.size, { padding: 0, maxZoom: Number.POSITIVE_INFINITY }), pendingReveal: null }, events: [] }
 		case "ScrolledWheel": {
@@ -1127,6 +1144,14 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			}
 			// a line being put down point by point holds still for the hand: the wheel moves the board under it
 			if (m.gesture._tag === "Pointing" && (message.button !== 0 || m.space)) return out(pre)
+			if (m.gesture._tag === "Cropping" && props.tool === "select" && message.button === 0 && !m.space) {
+				const picture = openPicture(m.gesture.id)
+				const side = isHandle(message.handle) ? message.handle : null
+				if (picture !== undefined && (side !== null || onPicture(picture, p))) return out({ ...pre, gesture: { ...m.gesture, drag: { what: side ?? "picture", start: p, current: p } } })
+				// a press anywhere else closes it and counts as an ordinary press
+				const ended = reduce(props, { ...pre, gesture: idle }, message)
+				return { ...ended, events: [...preEvents, ...ended.events] }
+			}
 			if (m.gesture._tag === "LineEditing" && props.tool === "select" && message.button === 0 && !m.space) {
 				const g = m.gesture
 				const line = openLine(g.id)
@@ -1260,6 +1285,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				// a line opens for its points to be changed, and an arrow does with Mod: alone, its words do
 				if (openLine(pick) !== undefined && (shape.kind === "line" || message.mod)) {
 					const opened = startLineEdit(pick)
+					return { ...opened, model: { ...pre, gesture: opened.model.gesture }, events: [...preEvents, ...opened.events] }
+				}
+				if (openPicture(pick) !== undefined) {
+					const opened = startCrop(pick)
 					return { ...opened, model: { ...pre, gesture: opened.model.gesture }, events: [...preEvents, ...opened.events] }
 				}
 				if (shape.kind === "text" || shape.kind === "sticky" || (!isContainer(shape) && labels.length === 1) || (isConnector(shape) && props.sketch !== undefined)) return startEditing(pick)
@@ -1462,6 +1491,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const onto = landing(message, p, index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null)
 					return { model: { ...base, gesture: { ...g, current: put(p, message.mod), onto } }, events: presence }
 				}
+				case "Cropping":
+					return { model: g.drag === null ? base : { ...base, gesture: { ...g, drag: { ...g.drag, current: p } } }, events: presence }
 				case "LineEditing": {
 					const line = openLine(g.id)
 					if (line === undefined || g.drag === null) return { model: base, events: presence }
@@ -1636,6 +1667,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				}
 				case "Growing":
 					return none
+				case "Cropping": {
+					const picture = openPicture(g.id)
+					if (picture === undefined) return { model: done, events: [] }
+					if (g.drag === null) return none
+					const moved = Math.hypot(g.drag.current.x - g.drag.start.x, g.drag.current.y - g.drag.start.y) * m.camera.zoom > DRAG_PX
+					return { model: { ...m, gesture: { ...g, drag: null } }, events: moved ? [change([patch([{ id: g.id, patch: croppedBy(picture, g.drag) }])])] : [] }
+				}
 				case "LineEditing": {
 					const line = openLine(g.id)
 					if (line === undefined) return { model: done, events: [] }
@@ -1684,6 +1722,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const shortcut = `${message.mod ? "mod+" : ""}${message.alt ? "alt+" : ""}${message.shift ? "shift+" : ""}${k.toLowerCase()}`
 			if (g._tag === "Pointing" && (k === "Escape" || k === "Enter")) return finishPoints(g)
 			if (g._tag === "Penning" && (k === "Escape" || k === "Enter")) return finishPath(g.nodes, false)
+			if (g._tag === "Cropping") {
+				// Escape gives up a drag under way, and then the cropping
+				if (k === "Escape" || k === "Enter") return { model: { ...m, gesture: g.drag === null ? idle : { ...g, drag: null } }, events: [] }
+				if (g.drag !== null || (shortcut !== "mod+z" && shortcut !== "mod+shift+z" && shortcut !== "mod+y")) return none
+				return { model: m, events: [shortcut === "mod+z" ? CanvasViewportEvents.RequestedUndo() : CanvasViewportEvents.RequestedRedo()] }
+			}
 			if (g._tag === "LineEditing") {
 				if (k === "Escape" || k === "Enter") return { model: { ...m, gesture: idle }, events: [] }
 				const line = openLine(g.id)
@@ -1735,6 +1779,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				const labelled = shape === undefined ? null : startLabel(shape, (index.children.get(shape.id) ?? []).filter((c) => c.kind === "text").length, m)
 				if (labelled !== null) return labelled
 			}
+			if (shortcut === "enter" && ids.length === 1 && openPicture(ids[0]!) !== undefined) return startCrop(ids[0]!)
 			if (shortcut === "mod+enter" && ids.length === 1 && openLine(ids[0]!) !== undefined) return startLineEdit(ids[0]!)
 			switch (shortcut) {
 				case "shift+0": case "mod+0": return moved(zoomCenter(1))
@@ -2043,6 +2088,10 @@ export const previewOf = (props: CanvasViewportProps, index: SceneIndex, g: Gest
 		const line = index.byId.get(g.id)
 		if (line !== undefined) apply([lineChange(index, line, g.drag)])
 	}
+	if (g._tag === "Cropping" && g.drag !== null) {
+		const picture = index.byId.get(g.id)
+		if (picture !== undefined) apply([patch([{ id: g.id, patch: croppedBy(picture, g.drag) }])])
+	}
 	if (g._tag === "Spacing") {
 		// the frame lays its children out again as the value changes
 		const frame = index.byId.get(g.id)
@@ -2099,6 +2148,7 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		$.props.reveal !== undefined && $.props.reveal !== null && Subscription.make("CanvasViewport.reveal", $.props.reveal, () => Stream.make(CanvasViewportMessage.ChangedReveal({ reveal: $.props.reveal! }))),
 		$.props.show !== undefined && $.props.show !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.show", $.props.show, () => Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! }))),
 		$.props.editLine !== undefined && $.props.editLine !== null && Subscription.make("CanvasViewport.editLine", $.props.editLine, () => Stream.make(CanvasViewportMessage.AskedLineEdit({ id: $.props.editLine!.split(":")[0]! }))),
+		$.props.cropPicture !== undefined && $.props.cropPicture !== null && Subscription.make("CanvasViewport.crop", $.props.cropPicture, () => Stream.make(CanvasViewportMessage.AskedCrop({ id: $.props.cropPicture!.split(":")[0]! }))),
 		$.props.follow !== undefined && $.props.follow !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.follow", `${$.props.follow.x},${$.props.follow.y},${$.props.follow.w},${$.props.follow.h}`, () => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!))),
 		$.props.zoomTo !== undefined && $.props.zoomTo !== null && Subscription.make("CanvasViewport.zoomTo", String($.props.zoomTo.ask), () => Stream.make(CanvasViewportMessage.PickedZoom({ value: $.props.zoomTo!.value }))),
 		$.props.paste !== undefined && $.props.paste !== null && Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () => Stream.make(CanvasViewportMessage.AskedPaste({ what: $.props.paste!.what, ...($.props.paste!.menu === true && { menu: true }) }))),

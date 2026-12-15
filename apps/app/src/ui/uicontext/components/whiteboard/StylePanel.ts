@@ -79,6 +79,8 @@ export interface StylePanelOptions<M> {
 	readonly onArrange: (action: ArrangeAction) => M
 	/** opens the one line picked for its points to be changed; left out when there is none to open */
 	readonly onEditLine?: M | undefined
+	/** opens the picture picked to be cropped; left out, there is no such action */
+	readonly onCrop?: M | undefined
 	readonly style?: Style
 }
 
@@ -219,6 +221,7 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			h.p.attrs(sx(chrome.heading)).children("Actions"),
 			h.div.attrs({ role: "group", "aria-label": "Actions", ...sx(styles.choices) }).children(
 				options.onEditLine !== undefined && h.button.key("edit-line").attrs({ type: "button", "aria-label": "Edit line", title: "Edit line", ...sx(styles.option) }).on("click", options.onEditLine).children(Icon(h, "points")),
+				options.onCrop !== undefined && h.button.key("crop").attrs({ type: "button", "aria-label": "Crop", title: "Crop — Enter", ...sx(styles.option) }).on("click", options.onCrop).children(Icon(h, "crop")),
 				action("duplicate", "Duplicate", "duplicate"),
 				action("delete", "Delete", "trash"),
 				n > 1 && action("group", "Group", "group"),

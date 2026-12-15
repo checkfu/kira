@@ -122,6 +122,18 @@ export const lineToEdit = (
 	return line !== undefined && hasPoints(line) && line.locked !== true ? line.id : undefined
 }
 
+/** The one picture picked, when it can be cropped: the panel offers it then. */
+export const pictureToCrop = (
+	shapes: ReadonlyArray<Shape>,
+	selection: ReadonlyArray<string>,
+): string | undefined => {
+	const picture =
+		selection.length === 1 ? shapes.find((each) => each.id === selection[0]) : undefined
+	return picture?.kind === "image" && picture.src !== undefined && picture.locked !== true
+		? picture.id
+		: undefined
+}
+
 /** The menu for the shapes picked. */
 const onShapes = ({ shapes, selection, locked, look }: OnMenu): ReadonlyArray<Part> => {
 	const index = indexScene(shapes)

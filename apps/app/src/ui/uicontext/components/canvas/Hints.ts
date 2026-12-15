@@ -20,6 +20,7 @@ export const hintOf = (props: Pick<CanvasViewportProps, "tool" | "shapes" | "sel
 		case "Creating":
 			if (g.kind === "arrow" || g.kind === "line") return END_HINT
 			break
+		case "Cropping": return "Drag a side to crop, or the picture to move it; Escape or Enter to finish"
 		case "Rotating": return "Hold Shift to turn by 15 degrees at a time"
 		default: break
 	}
