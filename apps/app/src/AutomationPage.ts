@@ -350,6 +350,8 @@ export const stepWords = (step: Step): string => {
 			return step.prompt
 		case "tool":
 			return `${step.connection ?? "a connection filled in at run time"} · ${step.tool ?? "a tool filled in at run time"} · ${inputWords(step.input)}`
+		case "act":
+			return `${step.command} · ${inputWords(step.input)}`
 		case "web":
 			return `${step.method} ${step.url}`
 		case "code":

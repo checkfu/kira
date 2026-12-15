@@ -62,6 +62,18 @@ export const Step = Schema.Union([
 		next: Next,
 		failed: Schema.optional(Next),
 	}),
+	/**
+	 * A command of the door, run as the automation's bot for the run's person, with no model: its
+	 * `input` is the command's own, and may hold templates. Which commands, and whether the input
+	 * fits, are checked at save (AutomationActs.ts).
+	 */
+	Schema.Struct({
+		kind: Schema.Literal("act"),
+		command: Schema.String,
+		input: Schema.Json,
+		next: Next,
+		failed: Schema.optional(Next),
+	}),
 	/** A web request. Its host is named outright; only the path and body may be filled in. */
 	Schema.Struct({
 		kind: Schema.Literal("web"),
@@ -350,6 +362,7 @@ const exitsOf = (step: Step): ReadonlyArray<string | null> => {
 		case "tool":
 		case "web":
 		case "code":
+		case "act":
 			return [step.next, step.failed ?? null]
 		default:
 			return [step.next]
@@ -378,6 +391,8 @@ export interface Checking {
 	readonly fieldOf?: (type: string, field: string) => "none" | "list" | "value"
 	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
 	readonly labelStands?: (id: string) => boolean
+	/** Why an act step's input does not fit its command, or null; absent, not asked. */
+	readonly actProblem?: (command: string, input: unknown) => string | null
 }
 
 /** A record type with its article: "an issue", "a doc". */
@@ -496,6 +511,12 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 				step: name,
 				why: "Its host is left to be filled in at run time, or isn't https: name it.",
 			})
+		}
+		if (step.kind === "act") {
+			const why = checking.actProblem?.(step.command, step.input) ?? null
+			if (why !== null) {
+				problems.push({ step: name, why })
+			}
 		}
 		if (step.kind === "sub") {
 			if (step.automation === checking.self) {
@@ -1241,6 +1262,8 @@ export interface Whose {
 	readonly ownerOf: (bot: string) => string | undefined
 	/** a person's name, by their email, or the email when they have none */
 	readonly nameOf: (person: string) => string
+	/** why an act step's input does not fit its command, or null (AutomationActs.ts); absent, not asked */
+	readonly actProblem?: (command: string, input: unknown) => string | null
 }
 
 /** Why someone else is refused acting on an automation: it runs as the person named. */
@@ -1626,6 +1649,7 @@ export const makeAutomations = (
 				return column === undefined ? "none" : column.dflt === "'[]'" ? "list" : "value"
 			},
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
+			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
 		})
 		const number = automation.latest + 1
 		sql.run(

@@ -48,6 +48,7 @@ const waysOut = (
 		case "tool":
 		case "web":
 		case "code":
+		case "act":
 			return [...on(step.next), ...failing(step.failed)]
 		case "if":
 			return [
@@ -196,6 +197,7 @@ const textsOf = (step: Step): ReadonlyArray<string> => {
 		case "agent":
 			return [step.prompt]
 		case "tool":
+		case "act":
 			return [JSON.stringify(step.input)]
 		case "web":
 			return [step.url, step.body ?? ""]
@@ -234,6 +236,7 @@ export const filledIn = (step: Step): ReadonlyArray<string> => [
 export const STEP_WORDS = {
 	agent: "bot",
 	tool: "tool",
+	act: "Kira action",
 	web: "web request",
 	code: "code",
 	if: "if",
@@ -363,6 +366,8 @@ export const stepSentence = (definition: Definition, step: Step): string => {
 			return inWords(definition, step.prompt)
 		case "tool":
 			return `Calls ${step.tool ?? "a tool picked when it runs"} in ${step.connection ?? "an app picked when it runs"}${using(definition, step)}`
+		case "act":
+			return `Does ${step.command} in Kira${using(definition, step)}`
 		case "web":
 			return `Sends a ${step.method} request to ${hostOf(step.url) ?? "an address filled in when it runs"}${using(definition, step)}`
 		case "code":
