@@ -73,3 +73,10 @@ export const refolded = (
 					? { ...block, collapsed: true }
 					: block,
 			)
+
+/** Whether two readings of a page differ in nothing but what is folded: there is no text to save. */
+export const onlyFolds = (was: ReadonlyArray<Block>, now: ReadonlyArray<Block>): boolean => {
+	const said = (blocks: ReadonlyArray<Block>) =>
+		JSON.stringify(blocks.map(({ collapsed: _, ...block }) => block))
+	return was.length === now.length && said(was) === said(now)
+}
