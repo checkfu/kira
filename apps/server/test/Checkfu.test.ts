@@ -1381,16 +1381,18 @@ describe("an agent changed on the host", () => {
 		}),
 	)
 
-	it.effect("told its connections, nothing else of a bot is sent", () =>
-		Effect.gen(function* () {
-			const { updates, host } = holding({ pinned: null, keys: [] })
-			const checkfu = yield* client(host)
-			yield* checkfu.updateBot("agent_1", BOT, { door: "https://kira.test", connections: [] })
-			assert.deepStrictEqual(
-				updates.map((each) => Object.keys(each).toSorted()),
-				[["mcp_servers", "tools", "version"]],
-			)
-		}),
+	it.effect(
+		"told its connections, its text is sent with them (it names the apps), nothing else of a bot",
+		() =>
+			Effect.gen(function* () {
+				const { updates, host } = holding({ pinned: null, keys: [] })
+				const checkfu = yield* client(host)
+				yield* checkfu.updateBot("agent_1", BOT, { door: "https://kira.test", connections: [] })
+				assert.deepStrictEqual(
+					updates.map((each) => Object.keys(each).toSorted()),
+					[["mcp_servers", "system", "tools", "version"]],
+				)
+			}),
 	)
 
 	it.effect(

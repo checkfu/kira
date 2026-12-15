@@ -19,6 +19,7 @@ import { BOT_DOOR_PATH, makeCheckfu } from "../src/Checkfu.ts"
 
 /** The servers and tools an agent was sent with, and what a session was started with. */
 const AgentSent = Schema.Struct({
+	system: Schema.optional(Schema.String),
 	mcp_servers: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String })),
 	tools: Schema.Array(Schema.Record(Schema.String, Schema.Json)),
 })
@@ -162,6 +163,9 @@ describe("what the host is sent of a bot's connections", () => {
 				],
 			)
 			assert.isTrue(body.tools.some((tool) => tool.mcp_server_name === serverNameOf(connection())))
+			// its text says the same, so the bot can find each tool by its full name
+			assert.include(body.system ?? "", `mcp__${serverNameOf(connection())}__search`)
+			assert.include(body.system ?? "", "tool search")
 			// none left: the agent holds the door alone, so what was taken away is gone from it too
 			yield* checkfu.updateBot("agent_host_1", bot, { door: DOOR, connections: [] })
 			const again = yield* agentOf(
@@ -171,6 +175,7 @@ describe("what the host is sent of a bot's connections", () => {
 				again.mcp_servers.map((each) => each.name),
 				["kira"],
 			)
+			assert.notInclude(again.system ?? "", "tool search")
 		}),
 	)
 
