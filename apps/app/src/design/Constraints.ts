@@ -23,7 +23,7 @@ interface Offset {
 	readonly px: number
 }
 
-const NUMBER = "-?\\d+(?:\\.\\d+)?"
+const NUMBER = String.raw`-?\d+(?:\.\d+)?`
 const PIXELS = new RegExp(`^(${NUMBER})(?:px)?$`, "u")
 const SHARE = new RegExp(`^(${NUMBER})%$`, "u")
 const BOTH = new RegExp(`^calc\\((${NUMBER})% ([+-]) (\\d+(?:\\.\\d+)?)px\\)$`, "u")
@@ -71,10 +71,11 @@ const movesOf = (own: Styles) => {
 	return { x: x === "" || x === "none" ? "0" : x, y }
 }
 
+const isNone = (each: string) => Number.parseFloat(each) === 0
+
 const moving = (own: Styles, axis: Axis, by: string): string => {
 	const moves = { ...movesOf(own), [axis]: by }
-	const none = (each: string) => Number.parseFloat(each) === 0
-	return none(moves.y) ? (none(moves.x) ? "" : moves.x) : `${moves.x} ${moves.y}`
+	return isNone(moves.y) ? (isNone(moves.x) ? "" : moves.x) : `${moves.x} ${moves.y}`
 }
 
 /** The size that reaches between two offsets: for a picture, which does not stretch by itself. */
@@ -125,6 +126,8 @@ const ownSize = (own: Styles, axis: Axis, size: number): Styles => {
 	return kept === "inset" || kept === "stretch" ? { [PROPS[axis].size]: `${short(size, 2)}px` } : {}
 }
 
+const pixels = (px: number): Offset => ({ share: 0, px })
+
 /**
  * The styles that keep a layer to something else along an axis, where it is now and as large.
  * "" takes one off. `picture`: it needs its size written to reach between two edges.
@@ -135,13 +138,12 @@ export const constrained = (
 	as: Constraint,
 	at: Room,
 	picture: boolean,
-): Styles => {
+) => {
 	const { near, far, size } = PROPS[axis]
 	const end = at.room - at.near - at.size
 	const moves = constraintOf(own, axis) === "center" ? { translate: moving(own, axis, "0") } : {}
-	const pixels = (px: number): Offset => ({ share: 0, px })
 	const share = (px: number): Offset => ({ share: at.room === 0 ? 0 : (px / at.room) * 100, px: 0 })
-	const reaching = (from: Offset, to: Offset, asShare: boolean): Styles => ({
+	const reaching = (from: Offset, to: Offset, asShare: boolean) => ({
 		...moves,
 		[near]: writeOffset(from, asShare),
 		[far]: writeOffset(to, asShare),
@@ -182,7 +184,7 @@ export const constrained = (
 }
 
 /** A layer no longer kept to anything but its near edge, as large as it is: it is placed anew. */
-export const loosened = (own: Styles, axis: Axis, size: number | null): Styles => {
+export const loosened = (own: Styles, axis: Axis, size: number | null) => {
 	const kept = constraintOf(own, axis)
 	return {
 		...(own[PROPS[axis].far] === undefined ? {} : { [PROPS[axis].far]: "" }),
@@ -239,7 +241,7 @@ export const shifted = (own: Styles, axis: Axis, start: number, end: number): St
  * The styles that leave a layer where it is on the canvas when its frame's near edge moves by
  * `start` and the frame grows by `grown`.
  */
-export const heldStill = (own: Styles, axis: Axis, start: number, grown: number): Styles => {
+export const heldStill = (own: Styles, axis: Axis, start: number, grown: number) => {
 	const { size } = PROPS[axis]
 	const part = readOffset(own[size])
 	const share = (offset: Offset) => (offset.share * grown) / 100

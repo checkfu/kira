@@ -12,6 +12,9 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 export const kept = (value: number, whole: boolean): number =>
 	(whole ? Math.round(value) : Math.round(value * 100) / 100) || 0
 
+const nearestHalf = (value: number, start: number, scale: number) =>
+	Math.round((value - start) * scale * 2) / (2 * scale) + start
+
 /** A path's point at the nearest half pixel, so a line of any width can sit sharp; else as it is. */
 export const halved = <P extends { readonly x: number; readonly y: number }>(
 	point: P,
@@ -29,10 +32,12 @@ export const halved = <P extends { readonly x: number; readonly y: number }>(
 		down: 1,
 	},
 ): P => {
-	const near = (value: number, start: number, scale: number) =>
-		Math.round((value - start) * scale * 2) / (2 * scale) + start
 	return whole && from.across > 0 && from.down > 0
-		? { ...point, x: near(point.x, from.x, from.across), y: near(point.y, from.y, from.down) }
+		? {
+				...point,
+				x: nearestHalf(point.x, from.x, from.across),
+				y: nearestHalf(point.y, from.y, from.down),
+			}
 		: point
 }
 

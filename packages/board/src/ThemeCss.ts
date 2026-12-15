@@ -53,13 +53,16 @@ const DECLARED = /--([\w-]+)\s*:\s*([^;]*?)\s*(?:;|$)(?:[^\S\n]*\/\*([\s\S]*?)\*
 /** A comment that is not one after a value on its own line says nothing of a token. */
 const LOOSE = /(?<=(?:^|[{}\n])\s*)\/\*[\s\S]*?\*\//gu
 
+interface ThemeRead {
+	readonly tokens: ReadonlyArray<Themed>
+	readonly skipped: number
+}
+
 /**
  * The tokens a style sheet's `@theme` and `:root` blocks define, or, with neither, those it is a
  * bare list of; the last said of a name wins. What no token can be is counted, not taken.
  */
-export const readTheme = (
-	css: string,
-): { readonly tokens: ReadonlyArray<Themed>; readonly skipped: number } => {
+export const readTheme = (css: string): ThemeRead => {
 	const said = css.replaceAll("\r\n", "\n").replaceAll(LOOSE, "")
 	const blocks = [...said.matchAll(BLOCK)].map((block) =>
 		directly(said, block.index + block[0].length),

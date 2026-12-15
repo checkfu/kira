@@ -4,7 +4,8 @@ import { Effect, Schema } from "effect"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { Filter, Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
-import { FilterButton, type FilterButtonMessages, FilterChipRow } from "./FilterParts.ts"
+import { FilterButton, FilterChipRow } from "./FilterParts.ts"
+import type { FilterButtonMessages } from "./FilterParts.ts"
 import { healthField, priorityField } from "./fields.ts"
 import type { Person } from "./Issue.ts"
 import { leadField, projectStatusField } from "./ProjectPickers.ts"
@@ -91,12 +92,17 @@ export const ProjectFilterMenu = Schema.NullOr(
 )
 export type ProjectFilterMenu = typeof ProjectFilterMenu.Type
 
+interface Picked {
+	readonly menu: ProjectFilterMenu
+	readonly chosen: ProjectChosen
+}
+
 /** What a pick does: the next step of the menu, and what is chosen then. */
 export const pickedProject = (
 	menu: ProjectFilterMenu,
 	chosen: ProjectChosen,
 	value: string,
-): { readonly menu: ProjectFilterMenu; readonly chosen: ProjectChosen } => {
+): Picked => {
 	if (menu === null) {
 		return { menu, chosen }
 	}

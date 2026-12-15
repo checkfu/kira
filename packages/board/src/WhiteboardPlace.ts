@@ -30,12 +30,17 @@ export const itemBox = (shapes: ReadonlyArray<Shape>) => {
 	}
 }
 
+interface Copied {
+	readonly shapes: ReadonlyArray<Shape>
+	readonly top: ReadonlyArray<string>
+}
+
 /** The copy of an item to draw: its shapes, and the ids of those inside none of its others. */
 export const placedItem = (
 	shapes: ReadonlyArray<Shape>,
 	stem: string,
 	at: { readonly x: number; readonly y: number; readonly into?: string | undefined },
-): { readonly shapes: ReadonlyArray<Shape>; readonly top: ReadonlyArray<string> } => {
+): Copied => {
 	const from = itemBox(shapes)
 	const dx = at.x - from.x
 	const dy = at.y - from.y

@@ -172,6 +172,11 @@ const growth = (own: Styles, spacing: Spacing, dx: number, dy: number): number =
 /** How near another space's value a pull is drawn to it, in the stage's pixels. */
 const REACH = 2
 
+interface Spaced {
+	readonly value: number
+	readonly styles: Styles
+}
+
 /**
  * What a frame's styles are with a space pulled so far, in the frame's own pixels: whole, never
  * under nothing, and the same as another of its spaces when it comes near.
@@ -186,7 +191,7 @@ export const spacedTo = (
 		readonly shift: boolean
 		readonly zoom: number
 	},
-): { readonly value: number; readonly styles: Readonly<Record<string, string>> } => {
+): Spaced => {
 	const going = setBy(spacing, pull)
 	const raw = (spacingOf(own, spacing) ?? 0) + growth(own, spacing, pull.dx, pull.dy)
 	const near = SPACINGS.flatMap((each) => {

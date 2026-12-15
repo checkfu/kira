@@ -109,12 +109,16 @@ const percents = (point: { readonly x: number; readonly y: number }) => ({
 	y: r2(point.y * 100),
 })
 
+/** A place along a gradient, in percent. */
+const percent = (place: number) => r2(place * 100)
+
+interface Run {
+	readonly shape: GradientShape
+	readonly along: (at: number) => number
+}
+
 /** A gradient as CSS runs it: its shape, and where along it one of its own places falls, in percent. */
-const runOf = (
-	paint: Rec,
-	width: number,
-	height: number,
-): { readonly shape: GradientShape; readonly along: (at: number) => number } => {
+const runOf = (paint: Rec, width: number, height: number): Run => {
 	const { at, reach } = within(paint)
 	const type = str(paint["type"])
 	const from = at(0, 0.5)
@@ -123,7 +127,6 @@ const runOf = (
 	const dy = (to.y - from.y) * (height || 1)
 	const turn = Math.atan2(dx, -dy)
 	const angle = r2(((turn * 180) / Math.PI + 360) % 360)
-	const plain = (place: number) => r2(place * 100)
 	if (type === "GRADIENT_LINEAR") {
 		// CSS runs it corner to corner at that angle, so its places are put where they were on it
 		const length =
@@ -137,13 +140,13 @@ const runOf = (
 		const end = placed(to)
 		return {
 			shape: { _tag: "Linear", angle },
-			along: (place) => plain(start + place * (end - start)),
+			along: (place) => percent(start + place * (end - start)),
 		}
 	}
 	const center = percents(at(0.5, 0.5))
 	return type === "GRADIENT_ANGULAR"
-		? { shape: { _tag: "Conic", angle, center }, along: plain }
-		: { shape: { _tag: "Radial", center, radius: percents(reach) }, along: plain }
+		? { shape: { _tag: "Conic", angle, center }, along: percent }
+		: { shape: { _tag: "Radial", center, radius: percents(reach) }, along: percent }
 }
 
 /** One paint as a fill; none for a kind a design has no paint for. */
@@ -268,12 +271,17 @@ const SIDES = ["top", "right", "bottom", "left"] as const
 type Sides = Readonly<Record<(typeof SIDES)[number], number>>
 const NO_SIDES: Sides = { top: 0, right: 0, bottom: 0, left: 0 }
 
+interface Stroke {
+	readonly styles: Styles
+	readonly takes: Sides
+}
+
 /**
  * A layer's stroke. One inside its edge is a border, which takes room in CSS and none where it was
  * copied: `takes` is that room, for what is in the layer to give back. One on the edge or outside
  * it is an outline, which takes none.
  */
-const strokeOf = (node: Rec): { readonly styles: Styles; readonly takes: Sides } => {
+const strokeOf = (node: Rec): Stroke => {
 	const color = strokeColor(node)
 	const all = num(node["strokeWeight"], 1)
 	const each = node["borderStrokeWeightsIndependent"] === true
@@ -372,12 +380,13 @@ const layoutOf = (node: Rec, takes: Sides): Styles => {
 }
 
 type Sizing = "fixed" | "hug" | "fill"
+interface Sizings {
+	readonly width: Sizing
+	readonly height: Sizing
+}
 
 /** How a layer is sized across and down: as it is, to what it holds, or to the frame it is in. */
-const sizingOf = (
-	node: Rec,
-	around: Around,
-): { readonly width: Sizing; readonly height: Sizing } => {
+const sizingOf = (node: Rec, around: Around): Sizings => {
 	const holds = holdsOf(node)
 	const hugging = (along: boolean): Sizing =>
 		hugs(node[along ? "stackPrimarySizing" : "stackCounterSizing"]) ? "hug" : "fixed"
@@ -414,12 +423,7 @@ type Around =
 	| { readonly _tag: "At"; readonly takes: Sides }
 
 /** Its size, as a design writes each way of sizing (Layers.ts `sizedAs`). */
-const sizeStyles = (
-	sizing: { readonly width: Sizing; readonly height: Sizing },
-	width: number,
-	height: number,
-	around: Around,
-): Styles => {
+const sizeStyles = (sizing: Sizings, width: number, height: number, around: Around): Styles => {
 	const own = (axis: "width" | "height", drawn: number): Styles => {
 		const main = around._tag === "Flow" && around.row === (axis === "width")
 		switch (sizing[axis]) {
@@ -573,8 +577,13 @@ const outlinesOf = (geometry: Value | undefined, blobs: ReadonlyArray<Uint8Array
 			: [{ ...outline, odd: str(each["windingRule"]) === "ODD" }]
 	})
 
+interface Ink {
+	readonly paint: string
+	readonly made: string
+}
+
 /** A fill as an svg paints with it: its color, or a gradient and the name it is given. */
-const inkOf = (fill: Fill, name: string): { readonly paint: string; readonly made: string } => {
+const inkOf = (fill: Fill, name: string): Ink => {
 	if (fill.paint._tag === "Solid") {
 		return { paint: fill.paint.color, made: "" }
 	}
@@ -708,18 +717,20 @@ const changesOf = (instance: Rec): ReadonlyMap<string, Rec> => {
 }
 
 /** A layer with what the instances around it change, the outermost last. */
-const changed = (node: Rec, around: ReadonlyArray<Changed>): Rec =>
-	around.reduce<Rec>(
-		(held, { by, way }) => ({
-			...held,
-			...by.get([...way, keyOf(node)].join("/")),
-			guid: node["guid"] ?? null,
-		}),
-		node,
-	)
+const changed = (node: Rec, around: ReadonlyArray<Changed>): Rec => {
+	if (around.length === 0) {
+		return node
+	}
+	const key = keyOf(node)
+	return Object.fromEntries([
+		...Object.entries(node),
+		...around.flatMap(({ by, way }) => Object.entries(by.get([...way, key].join("/")) ?? {})),
+		["guid", node["guid"] ?? null],
+	])
+}
 
 /** What is an instance's own, never its component's. */
-const OWN = [
+const OWN = new Set([
 	"guid",
 	"parentIndex",
 	"type",
@@ -731,7 +742,20 @@ const OWN = [
 	"stackPositioning",
 	"stackChildPrimaryGrow",
 	"stackChildAlignSelf",
-]
+])
+
+const homeOf = (node: Rec) => guidOf(rec(node["parentIndex"])?.["guid"])
+const positionOf = (node: Rec) => str(rec(node["parentIndex"])?.["position"])
+const byPosition = (one: Rec, other: Rec) =>
+	positionOf(one) < positionOf(other) ? -1 : positionOf(one) > positionOf(other) ? 1 : 0
+
+const isPage = (node: Rec | undefined) =>
+	node === undefined || ["CANVAS", "DOCUMENT"].includes(str(node["type"]))
+
+const framed = (name: string, styles: Styles, inside: string): Made => ({
+	framed: true,
+	html: element("frame", name, styles, inside),
+})
 
 /**
  * The layers in a paste's archive as HTML, for where they go. Throws an Error whose message
@@ -743,10 +767,6 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		(node) => str(node["phase"]) !== "REMOVED" && str(node["styleType"]) === "",
 	)
 	const byGuid = new Map(nodes.map((node) => [guidOf(node["guid"]), node]))
-	const homeOf = (node: Rec) => guidOf(rec(node["parentIndex"])?.["guid"])
-	const position = (node: Rec) => str(rec(node["parentIndex"])?.["position"])
-	const byPosition = (one: Rec, other: Rec) =>
-		position(one) < position(other) ? -1 : position(one) > position(other) ? 1 : 0
 	const held = new Map<string, Array<Rec>>()
 	for (const node of nodes) {
 		const home = held.get(homeOf(node)) ?? []
@@ -757,17 +777,10 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		home.sort(byPosition)
 	}
 	const inside = (node: Rec): ReadonlyArray<Rec> => held.get(guidOf(node["guid"])) ?? []
-	const isPage = (node: Rec | undefined) =>
-		node === undefined || ["CANVAS", "DOCUMENT"].includes(str(node["type"]))
 
 	let count = 0
 	let pictures = 0
 	let left = 0
-
-	const framed = (name: string, styles: Styles, inside: string): Made => ({
-		framed: true,
-		html: element("frame", name, styles, inside),
-	})
 
 	/** `seen` holds the components being shown, so one that shows itself ends. */
 	const draw = (
@@ -918,7 +931,7 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 			symbol === undefined
 				? node
 				: {
-						...Object.fromEntries(Object.entries(symbol).filter(([key]) => !OWN.includes(key))),
+						...Object.fromEntries(Object.entries(symbol).filter(([key]) => !OWN.has(key))),
 						...node,
 					}
 		const takes = strokeOf(borrowed)

@@ -108,14 +108,18 @@ export const takesValue = (operator: Operator): boolean =>
 export const operatorOf = (condition: Condition): Operator =>
 	OPERATORS.find((operator) => operator in condition) ?? "is"
 
+/** A condition as what it may hold under each operator: it holds one. */
+type Held = {
+	readonly [Each in Operator]?: ConditionValue | ReadonlyArray<ConditionValue>
+}
+
 /** The value a condition compares with; none for one that takes none ("is empty"). */
 export const valueOf = (
 	condition: Condition,
 ): ConditionValue | ReadonlyArray<ConditionValue> | undefined => {
 	const operator = operatorOf(condition)
-	return takesValue(operator)
-		? Object.entries(condition).find(([key]) => key === operator)?.[1]
-		: undefined
+	const held: Held = condition
+	return takesValue(operator) ? held[operator] : undefined
 }
 
 /**

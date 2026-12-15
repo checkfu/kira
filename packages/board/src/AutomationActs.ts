@@ -81,7 +81,8 @@ export const actProblem = (command: string, input: unknown): string | null => {
 	if (missing.length > 0) {
 		return `${command} needs ${missing.map((field) => field.name).join(", ")}.`
 	}
-	const shapes = "fields" in schema ? Object.entries(schema.fields) : []
+	const shapes: ReadonlyArray<readonly [string, unknown]> =
+		"fields" in schema ? Object.entries(schema.fields) : []
 	for (const [key, value] of held) {
 		const shape = shapes.find(([name]) => name === key)?.[1]
 		if (!isCodec(shape) || hasTemplate(value)) {

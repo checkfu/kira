@@ -87,36 +87,33 @@ export const instead = (
 	targets: ReadonlyArray<Layer>,
 	stem: string,
 ): Pasted => {
-	const going = targets
-		.filter(
-			(target) =>
-				!target.locked &&
-				!heldIn(
-					layers,
-					target,
-					targets.map((each) => ({ layer: each.id })),
-				),
-		)
-		.map((target) => {
-			const spot = after(layers, target)
-			const next =
-				layers
-					.filter(
-						(each) => !each.deleted && each.parent === target.parent && each.page === target.page,
-					)
-					.map((each) => each.place)
-					.filter((place) => place > target.place)
-					.toSorted()
-					.at(0) ?? null
-			// several in one's place stand one after another there, in their order
-			const places = copied
-				.slice(1)
-				.reduce<ReadonlyArray<string>>(
-					(made) => [...made, placeBetween(made.at(-1) ?? spot.place, next)],
-					[spot.place],
+	const held = targets.map((each) => ({ layer: each.id }))
+	const going = targets.flatMap((target) => {
+		if (target.locked || heldIn(layers, target, held)) {
+			return []
+		}
+		const spot = after(layers, target)
+		const next =
+			layers
+				.flatMap((each) =>
+					!each.deleted &&
+					each.parent === target.parent &&
+					each.page === target.page &&
+					each.place > target.place
+						? [each.place]
+						: [],
 				)
-			return { target, spots: places.map((place) => ({ home: spot.home, place })) }
-		})
+				.toSorted()
+				.at(0) ?? null
+		// several in one's place stand one after another there, in their order
+		const places = copied
+			.slice(1)
+			.reduce<ReadonlyArray<string>>(
+				(made) => [...made, placeBetween(made.at(-1) ?? spot.place, next)],
+				[spot.place],
+			)
+		return [{ target, spots: places.map((place) => ({ home: spot.home, place })) }]
+	})
 	const made = copiesOf(
 		layers,
 		going.flatMap(({ target, spots }) =>

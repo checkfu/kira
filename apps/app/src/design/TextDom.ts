@@ -25,17 +25,20 @@ interface Stretch extends Piece {
 	readonly node: Text | HTMLBRElement
 }
 
+const isText = (node: Node): node is Text => node.nodeType === Node.TEXT_NODE
+const isBreak = (node: Node): node is HTMLBRElement => node.nodeName === "BR"
+
 const stretchesIn = (root: Node): ReadonlyArray<Stretch> => {
 	const found: Array<Stretch> = []
 	const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
 	for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
-		if (!(node instanceof Text || node instanceof HTMLBRElement)) {
+		if (!(isText(node) || isBreak(node))) {
 			continue
 		}
 		const held = heldOf(node.parentElement?.closest(`[${RUN}]`)?.getAttribute(RUN) ?? "{}")
 		found.push({
 			node,
-			text: node instanceof Text ? node.data : "\n",
+			text: isText(node) ? node.data : "\n",
 			styles: new Map(Object.entries(Option.getOrElse(held, () => ({})))),
 		})
 	}
@@ -79,14 +82,14 @@ const rangeOf = (node: HTMLElement, part: Part): Range => {
 		// it starts in the stretch after a seam and ends in the one before it
 		if (!started && (part.from < end || part.from === part.to) && part.from <= end) {
 			started = true
-			if (each instanceof Text) {
+			if (isText(each)) {
 				range.setStart(each, part.from - at)
 			} else {
 				range.setStartBefore(each)
 			}
 		}
 		if (part.to <= end) {
-			if (each instanceof Text) {
+			if (isText(each)) {
 				range.setEnd(each, part.to - at)
 			} else if (part.to === end) {
 				range.setEndAfter(each)

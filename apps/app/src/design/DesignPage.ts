@@ -807,7 +807,7 @@ const DesignPageMade = Html.component({
 			{ key: "c", shift: false, message: DesignPageMessage.ToggledComment() },
 			{ key: "/", message: DesignPageMessage.PressedSay() },
 			// from the button pressed to follow them too, where the canvas does not hear it
-			...($.model.following == null
+			...($.model.following === null || $.model.following === undefined
 				? []
 				: [{ key: "Escape", message: DesignPageMessage.StoppedFollowing() }]),
 			// the page's own undo and redo, in place of the workspace's undo key: a field keeps them
@@ -1750,11 +1750,11 @@ const DesignPageMade = Html.component({
 				const over = copied.length === 0 ? undefined : onTop(layers, copied, shownPage()?.id, stem)
 				return over === undefined ? pasted(html, near) : addCopies(over.changes, over.made)
 			}
-			const picked = [selected?.id, ...alsoOf($.model)]
+			const picked = new Set([selected?.id, ...alsoOf($.model)])
 			const put = instead(
 				layers,
 				copied,
-				layers.filter((each) => picked.includes(each.id)),
+				layers.filter((each) => picked.has(each.id)),
 				stem,
 			)
 			return copied.length === 0
@@ -2637,7 +2637,9 @@ const DesignPageMade = Html.component({
 					here: people,
 					points: (points) => points.filter((point) => people.includes(point.from)),
 					following: (following) =>
-						following != null && people.includes(following.person) ? following : null,
+						following !== null && following !== undefined && people.includes(following.person)
+							? following
+							: null,
 				}),
 			// Said in the canvas's own measure, so it lands on the same spot whatever each one's view.
 			MovedPointer: ({ at, over }) => {
@@ -5175,7 +5177,10 @@ const DesignPageMade = Html.component({
 											// the space between a flex frame's layers and inside its edges, to drag
 											SpacingHandles(h, {
 												zones:
-													selected === undefined || model.within == null || pickedBoxes.length > 1
+													selected === undefined ||
+													model.within === null ||
+													model.within === undefined ||
+													pickedBoxes.length > 1
 														? []
 														: zonesOf(
 																drawnAll.find((each) => each.id === selected.id) ?? selected,

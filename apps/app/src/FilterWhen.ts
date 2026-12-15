@@ -28,14 +28,16 @@ export const dueSpan = (preset: string, now: Date) => {
 	}
 }
 
+/** The first millisecond of a day. */
+const startOf = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
+
 /** What each filed-or-changed choice asks of the board: a span of milliseconds, whole days. */
 export const timeSpan = (preset: string, now: Date) => {
-	const start = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
 	switch (preset) {
 		case "today":
-			return { from: start(now), to: start(plusDays(now, 1)) - 1 }
+			return { from: startOf(now), to: startOf(plusDays(now, 1)) - 1 }
 		case "week":
-			return { from: start(mondayOf(now)), to: start(plusDays(mondayOf(now), 7)) - 1 }
+			return { from: startOf(mondayOf(now)), to: startOf(plusDays(mondayOf(now), 7)) - 1 }
 		case "month":
 			return {
 				from: new Date(now.getFullYear(), now.getMonth(), 1).getTime(),

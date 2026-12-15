@@ -1,6 +1,5 @@
 import { LOOK_BYTES, LOOK_PATH, LookAsked } from "@kira/board/Looks"
-import type { LookTold } from "@kira/board/Looks"
-import type { BoardLook, LayoutLook, PictureLook } from "@kira/board/Looks"
+import type { BoardLook, LayoutLook, LookTold, PictureLook } from "@kira/board/Looks"
 import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Command } from "effect/ui"

@@ -295,15 +295,17 @@ export const cropChanges = (
 	]
 }
 
+/** Where a picture is let go along one way, no further than it still covers its crop. */
+const coveringAt = (at: number, size: number, room: number | undefined) =>
+	room === undefined || size < room ? at : Math.min(0, Math.max(room - size, at))
+
 /**
  * Where a picture carried inside its crop goes: as far as it still covers the crop, so no edge of
  * it is pulled into sight. One smaller than its crop stays where it is let go.
  */
 export const covering = (crop: Crop, to: { readonly left: number; readonly top: number }) => {
-	const kept = (at: number, size: number, room: number | undefined) =>
-		room === undefined || size < room ? at : Math.min(0, Math.max(room - size, at))
 	return {
-		left: kept(to.left, crop.width, pixels(crop.frame.styles["width"])),
-		top: kept(to.top, crop.height, pixels(crop.frame.styles["height"])),
+		left: coveringAt(to.left, crop.width, pixels(crop.frame.styles["width"])),
+		top: coveringAt(to.top, crop.height, pixels(crop.frame.styles["height"])),
 	}
 }

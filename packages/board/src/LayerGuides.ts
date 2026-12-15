@@ -18,7 +18,7 @@ export type GuideAlign = typeof GuideAlign.Type
 export const GUIDES_MOST = 6
 export const TRACKS_MOST = 100
 
-const Space = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 10000 }))
+const Space = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }))
 
 export const Guide = Schema.Struct({
 	id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
@@ -30,7 +30,7 @@ export const Guide = Schema.Struct({
 	/** the space before the first and after the last, for tracks stretched */
 	margin: Space,
 	/** a column's or row's own size when it is not stretched; a square grid's cell */
-	size: Schema.Finite.check(Schema.isBetween({ minimum: 1, maximum: 10000 })),
+	size: Schema.Finite.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
 	/** left out: stretch */
 	align: Schema.optional(GuideAlign),
 	/** left out: shown */

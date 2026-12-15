@@ -137,14 +137,16 @@ const stretches = (own: string, frame: string) =>
 
 const inPixels = (said: string) => Number.parseFloat(said) || 0
 
+/** One way of a `translate`, in pixels: a share of it is of the element's own size. */
+const movedBy = (said: string, size: number) => {
+	const read = Number.parseFloat(said) || 0
+	return said.endsWith("%") ? (read / 100) * size : read
+}
+
 /** How far an element is moved by its own `translate`, which its offsets leave out. */
 const translated = (style: CSSStyleDeclaration, width: number, height: number) => {
 	const [x = "0", y = "0"] = (style.translate ?? "").split(" ")
-	const by = (said: string, size: number) => {
-		const read = Number.parseFloat(said) || 0
-		return said.endsWith("%") ? (read / 100) * size : read
-	}
-	return { x: by(x, width), y: by(y, height) }
+	return { x: movedBy(x, width), y: movedBy(y, height) }
 }
 
 /** Where a layer is in the frame that holds it; null for one on the page itself. */
@@ -341,17 +343,14 @@ export const sized = (
 		readonly wide?: boolean
 		readonly tall?: boolean
 	},
-): Styles => {
+) => {
 	const width = kept(styles["width"], size.wide ?? true, size.width)
 	const height = kept(styles["height"], size.tall ?? true, size.height)
 	return { ...(width === null ? {} : { width }), ...(height === null ? {} : { height }) }
 }
 
 /** What kept a layer to more than its frame's top left corner, taken off it, as large as it is. */
-const loose = (
-	layer: Layer,
-	size?: { readonly width: number; readonly height: number },
-): Readonly<Record<string, string>> => {
+const loose = (layer: Layer, size?: { readonly width: number; readonly height: number }) => {
 	const across = loosened(layer.styles, "x", size?.width ?? null)
 	const down = loosened({ ...layer.styles, ...across }, "y", size?.height ?? null)
 	return { ...across, ...down }

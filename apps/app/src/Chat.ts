@@ -121,6 +121,11 @@ export interface Visit {
 	readonly held: boolean
 }
 
+interface Watched {
+	readonly visit: Visit
+	readonly mark: boolean
+}
+
 /**
  * What a look at a channel does while its page is open: whether to mark it seen now, and the visit
  * after. Something new marks it, as it has; but a mark found moved back below where this visit had
@@ -130,7 +135,7 @@ export interface Visit {
 export const watched = (
 	visit: Visit | null,
 	channel: { readonly id: string; readonly seenAt: number | null; readonly unread: number },
-): { readonly visit: Visit; readonly mark: boolean } => {
+): Watched => {
 	const base: Visit =
 		visit !== null && visit.channel === channel.id
 			? visit

@@ -59,19 +59,26 @@ export const OnPage = Schema.Struct({
 	middle: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 })
 
+/** Why nothing was read, when the code that reads them is what failed to come. */
+const unloaded = () => "What reads those layers couldn't load. Try the paste again."
+
 export const ReadLayers = Command.make(
 	"design/ReadLayers",
 	{ args: { html: Schema.String, page: Schema.NullOr(OnPage) } },
 	({ html, page }) =>
 		Effect.gen(function* () {
-			const { designArchive } = yield* Effect.tryPromise(
-				() => import("../ui/uicontext/components/canvas/Clipboard.ts"),
-			)
+			const { designArchive } = yield* Effect.tryPromise({
+				try: () => import("../ui/uicontext/components/canvas/Clipboard.ts"),
+				catch: unloaded,
+			})
 			const archive = designArchive(html)
 			if (archive === null) {
 				return ReadAs.Plain()
 			}
-			const { copiedLayers } = yield* Effect.tryPromise(() => import("./LayersPaste.ts"))
+			const { copiedLayers } = yield* Effect.tryPromise({
+				try: () => import("./LayersPaste.ts"),
+				catch: unloaded,
+			})
 			return yield* Effect.try({
 				try: () =>
 					copiedLayers(
@@ -88,13 +95,6 @@ export const ReadLayers = Command.make(
 						? ReadAs.Layers({ html: layers.html, pictures: layers.pictures, left: layers.left })
 						: ReadAs.Unread({ reason })
 				}),
-				Effect.catch((reason) => Effect.succeed(ReadAs.Unread({ reason }))),
 			)
-		}).pipe(
-			Effect.catch(() =>
-				Effect.succeed(
-					ReadAs.Unread({ reason: "What reads those layers couldn't load. Try the paste again." }),
-				),
-			),
-		),
+		}).pipe(Effect.catch((error) => Effect.succeed(ReadAs.Unread({ reason: error })))),
 )

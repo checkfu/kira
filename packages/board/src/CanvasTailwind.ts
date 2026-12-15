@@ -542,11 +542,16 @@ const whole =
 				? `-${prefix}-${value.slice(1)}`
 				: other(prefix, value)
 
+interface Classed {
+	readonly classes: ReadonlyArray<string>
+	readonly styles: ReadonlyMap<string, string>
+}
+
 /** The classes a layer's styles are, and the styles no class can say. */
 export const classesOf = (
 	styles: ReadonlyMap<string, string>,
 	theme: ReadonlySet<string> = new Set(),
-): { readonly classes: ReadonlyArray<string>; readonly styles: ReadonlyMap<string, string> } => {
+): Classed => {
 	const left: Left = { styles: new Map(styles), classes: [], theme }
 	const word = (prop: string) => one(left, prop, (value) => NAMED.get(prop)?.[value])
 

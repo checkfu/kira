@@ -548,7 +548,7 @@ export const sizedAs = (
 		case "relative":
 			return drawn === null || room === null || room <= 0
 				? []
-				: [[axis, `${Math.round((drawn / room) * 10000) / 100}%`], ...off]
+				: [[axis, `${Math.round((drawn / room) * 10_000) / 100}%`], ...off]
 		case "fill":
 			return !flex
 				? [[axis, "100%"], ...off]

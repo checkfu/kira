@@ -917,6 +917,20 @@ const VIEWING_KEYS: ReadonlySet<string> = new Set(["c", "/", "h", "z", "mod+.", 
 const isViewing = (binding: Binding) =>
 	VIEWING.has(binding.action) || VIEWING_KEYS.has(binding.keys)
 
+/** Two keys for one thing are one row: the sheet tells its rows apart by what they do. */
+const rowsOf = (bindings: ReadonlyArray<Binding>): ReadonlyArray<KeymapEntry> => {
+	const rows = new Map<string, Array<string>>()
+	for (const { keys, label } of bindings) {
+		const row = rows.get(label)
+		if (row === undefined) {
+			rows.set(label, [keys])
+		} else {
+			row.push(keys)
+		}
+	}
+	return Array.from(rows, ([does, keys]) => ({ keys, does }))
+}
+
 /** The design's keys as ? shows them, in parts, read from the same table the canvas acts on. */
 export const DESIGN_PARTS: ReadonlyArray<{
 	readonly heading: string
@@ -930,12 +944,5 @@ export const DESIGN_PARTS: ReadonlyArray<{
 	{ heading: "The canvas", test: isViewing },
 ].map(({ heading, test }) => ({
 	heading,
-	// two keys for one thing are one row: the sheet tells its rows apart by what they do
-	entries: BINDINGS.filter(test).reduce<ReadonlyArray<KeymapEntry>>(
-		(rows, { keys, label }) =>
-			rows.some((row) => row.does === label)
-				? rows.map((row) => (row.does === label ? { ...row, keys: [...row.keys, keys] } : row))
-				: [...rows, { keys: [keys], does: label }],
-		[],
-	),
+	entries: rowsOf(BINDINGS.filter(test)),
 }))
