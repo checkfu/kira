@@ -383,6 +383,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					},
 					call.actor,
 					key,
+					again?.outside,
 				)
 				if (again !== undefined) {
 					board.repeats.filed(filed.id, again.automation)

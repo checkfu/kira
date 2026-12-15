@@ -841,9 +841,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			 * is uploaded before there is an issue to hold it. One that cannot be attached (not theirs,
 			 * more than an hour old, already on something) is left as it was; filing never fails for it.
 			 */
-			file: (issue: Parameters<typeof issues.file>[0], actor: Actor, key: string): Issue =>
+			file: (...[issue, actor, key, copied]: Parameters<typeof issues.file>): Issue =>
 				sql.atomically(() => {
-					const filed = issues.file(issue, actor, key)
+					const filed = issues.file(issue, actor, key, copied)
 					for (const match of new Set(
 						(issue.description ?? "").matchAll(/\/api\/files\/(file_[0-9a-f]{32})\b/gu),
 					)) {
