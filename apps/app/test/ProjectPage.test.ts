@@ -172,25 +172,49 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("picks where its sessions run and the secrets they get from what the host has, and only with a host", async () => {
+	// SEEN in a bug bash: a plain project, no code to it, said "Runs on: Kira's default" and
+	// "Secrets: none". Both are about its coding sessions, which work on its repository: they are
+	// there once it has one, in words a first-day reader follows
+	it("picks where its code runs and the keys it gets from what the host has, only with a host and a repository", async () => {
 		const hosted = seeded(["sonnet"])
+		// a project with no repository: neither row, though the host has both to pick from
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Repository" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: /^Runs on|^Code runs on/u }))
+				.toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: /^Secrets|^Passwords and keys/u }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
+		hosted.board.projects.edit(
+			"p1",
+			"repo",
+			null,
+			"https://github.com/acme/launch",
+			person(BEA, 3),
+			"r1",
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			// each row says what it is, beside its value, and more on hover
 			yield* page
 				.expect(
 					Locator.and(
-						HtmlLocator.role("button", { name: "Runs on: Kira's default" }),
+						HtmlLocator.role("button", { name: "Code runs on: the standard set-up" }),
 						Locator.attr("title", /coding sessions start in/u),
 					),
 				)
 				.toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Runs on: Kira's default" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Code runs on: the standard set-up" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Node 24" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Runs on: Node 24" })).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Secrets: none" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Code runs on: Node 24" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Passwords and keys: none" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "GitHub" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Secrets: GitHub" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Passwords and keys: GitHub" }))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
 		assert.deepStrictEqual(
 			[hosted.board.projects.get("p1")?.environment, hosted.board.projects.get("p1")?.vaults],
@@ -200,8 +224,8 @@ describe("a project's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Repository" })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: /^Runs on/u })).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("button", { name: /^Secrets/u })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Code runs on/u })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Passwords and keys/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(seeded([]).layer)), Effect.runPromise)
 	})
 })

@@ -54,18 +54,18 @@ const decodePriority = Schema.decodeUnknownOption(
 /** The host's environments, as a project's field: none is Kira's own. */
 export const environmentField = (environments: ReadonlyArray<HostThing>): Property => ({
 	key: "environment",
-	label: "Environment",
+	label: "Code runs on",
 	kind: "select",
-	empty: "Kira's default",
+	empty: "The standard set-up",
 	options: environments.map((environment) => ({ value: environment.id, label: environment.name })),
 })
 
 /** The host's vaults, as a project's field: the secrets its sessions get. */
 export const vaultsField = (vaults: ReadonlyArray<HostThing>): Property => ({
 	key: "vaults",
-	label: "Secrets",
+	label: "Passwords and keys",
 	kind: "multiSelect",
-	empty: "No secrets",
+	empty: "None",
 	options: vaults.map((vault) => ({ value: vault.id, label: vault.name })),
 })
 
@@ -173,8 +173,8 @@ export const ProjectPickers = <M>(
 							key: "environment" as const,
 							field: environmentField(host.environments),
 							value: host.environment ?? "",
-							empty: "Kira's default",
-							lead: "Runs on",
+							empty: "the standard set-up",
+							lead: "Code runs on",
 							tip: "Where bots run this project's code: the set-up its coding sessions start in",
 							unset: { _tag: "Icon", name: "terminal" } as const,
 						},
@@ -184,7 +184,7 @@ export const ProjectPickers = <M>(
 							value: host.vaults ?? "",
 							values: vaultsOf(host.vaults),
 							empty: "none",
-							lead: "Secrets",
+							lead: "Passwords and keys",
 							tip: "The passwords and keys this project's coding sessions may use",
 							unset: { _tag: "Icon", name: "lock" } as const,
 						},
