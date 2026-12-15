@@ -44,6 +44,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	ClosedPicture: {},
 	ClickedReply: { id: Schema.String },
 	CanceledReply: {},
+	/** Escape on the page while a thread is open beside its channel, and nothing in it took the key */
+	PressedLeaveThread: {},
 	ClickedEdit: { id: Schema.String, body: Schema.String },
 	/** ↑ in an empty box: edit the last message I said there, at the top or in the thread open */
 	PressedEditLast: { parent: Schema.NullOr(Schema.String) },
