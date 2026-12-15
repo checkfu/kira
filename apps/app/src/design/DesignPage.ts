@@ -219,7 +219,7 @@ import {
 } from "./Pictures.ts"
 import { BringFonts, FontsFrom } from "../kira/DesignFonts.ts"
 import { BringPictures } from "../kira/DesignPictures.ts"
-import type { HeldFile } from "../kira/Messages.ts"
+import type { GivenFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
 import { allFolded, foldToggled, KeepFolds, openedTo, readFolds } from "./Folds.ts"
 import { PageList } from "./PageList.ts"
@@ -1677,7 +1677,7 @@ const DesignPageMade = Html.component({
 		// the frame a new layer goes in: the selected frame, or the one the selected layer is in
 		const frameOf = () => holderFor(layers, selected)
 		/** Keeps pictures with the design, and puts those kept at the spot once they are. */
-		const bring = (pictures: ReadonlyArray<HeldFile>, spot: PictureSpot) =>
+		const bring = (pictures: ReadonlyArray<GivenFile>, spot: PictureSpot) =>
 			readFile($.queries)?.archived === true
 				? $.model
 				: pictures.length === 0
@@ -4408,7 +4408,7 @@ const DesignPageMade = Html.component({
 			PickedFonts: ({ files }) => {
 				const fonts = files.flatMap((file) => {
 					const kind = fontKindOf(file.name, file.type)
-					return kind === undefined ? [] : [{ ...file, type: kind }]
+					return kind === undefined ? [] : [new File([file], file.name, { type: kind })]
 				})
 				return fonts.length < files.length
 					? $.evolve({ error: "A font is a .woff2, .woff, .ttf or .otf file." })
@@ -4455,14 +4455,14 @@ const DesignPageMade = Html.component({
 						)
 			},
 			RemovedFont: ({ family }) => edit([{ _tag: "SetFont", family, file: null }]),
-			PickedFill: ({ name, type, uri }) => {
+			PickedFill: ({ file: picked }) => {
 				if (selected === undefined) {
 					return $.model
 				}
 				const layer = selected.id
-				return type.startsWith("image/")
+				return picked.type.startsWith("image/")
 					? $.evolve({ error: null }).run(
-							storedAs($.props.id, { name, type, uri }, (file, reason) =>
+							storedAs($.props.id, picked, (file, reason) =>
 								DesignPageMessage.StoredFill({ layer, file, reason }),
 							),
 						)
@@ -5603,7 +5603,7 @@ const DesignPageMade = Html.component({
 													from,
 													texts: textsPicked(model, layers).map((text) => text.id),
 												}),
-											fillPicked: (picked) => DesignPageMessage.PickedFill(picked),
+											fillPicked: (file) => DesignPageMessage.PickedFill({ file }),
 											aligned: (how) => DesignPageMessage.Aligned({ how }),
 											stroked: (width) => DesignPageMessage.Stroked({ width }),
 											moved: (frame) => DesignPageMessage.MovedInto({ frame }),

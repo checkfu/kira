@@ -85,11 +85,13 @@ const seeded = () =>
 const keeps = BringPictures.toLayer(
 	Effect.succeed(({ pictures }) =>
 		Effect.succeed(
-			pictures.map(({ name, uri }, nth) =>
-				uri.includes("gone")
+			pictures.map((picture, nth) => {
+				const { name } = picture
+				const uri = "uri" in picture ? picture.uri : ""
+				return uri.includes("gone")
 					? Brought.Missed({ uri, reason: `${name} couldn't be read.` })
-					: Brought.Stored({ uri, name, file: `pic-${nth}`, size: { width: 400, height: 200 } }),
-			),
+					: Brought.Stored({ uri, name, file: `pic-${nth}`, size: { width: 400, height: 200 } })
+			}),
 		),
 	),
 )
@@ -102,11 +104,10 @@ const attaches = AttachFiles.toLayer(
 )
 
 const held = (count: number) =>
-	Array.from({ length: count }, (_, nth) => ({
-		name: `shot-${nth}.png`,
-		type: "image/png",
-		uri: `blob:shot-${nth}`,
-	}))
+	Array.from(
+		{ length: count },
+		(_, nth) => new globalThis.File(["x"], `shot-${nth}.png`, { type: "image/png" }),
+	)
 
 type Seeded = ReturnType<typeof seeded>
 const layersOf = (board: Seeded["board"]) =>

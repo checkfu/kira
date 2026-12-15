@@ -3,6 +3,7 @@ import { Command, Query } from "effect/ui"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { HtmlFiles } from "effect/ui/html"
 import { call, feedAt } from "../CodeRun.ts"
 import type { CodeFeedNews } from "../CodeRun.ts"
 import { BotChatGet, BotChats, BotChatsMine } from "../Kira.ts"
@@ -76,14 +77,16 @@ export const withAttached = (text: string, paths: ReadonlyArray<string>) =>
 /** Gives one file to a chat, begun or not: where its bot finds it. */
 const give = (http: HttpClient.HttpClient, chat: string, file: globalThis.File) =>
 	Effect.flatMap(
-		Effect.promise(() => file.arrayBuffer()),
+		HtmlFiles.readAsBytes(file).pipe(
+			Effect.mapError(() => `${file.name} couldn't be read. Pick it again.`),
+		),
 		(bytes) =>
 			call(
 				http,
 				HttpClientRequest.post(`/api/bots/chats/${chat}/files`).pipe(
 					HttpClientRequest.setHeader("x-file-name", encodeURIComponent(file.name)),
 					HttpClientRequest.bodyUint8Array(
-						new Uint8Array(bytes),
+						bytes,
 						file.type === "" ? "application/octet-stream" : file.type,
 					),
 				),

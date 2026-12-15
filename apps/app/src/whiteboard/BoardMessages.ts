@@ -138,9 +138,9 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	/** the picture picked is opened to be cropped, from the panel */
 	ClickedCrop: {},
 	ClickedShowHidden: {},
-	/** a picture chosen for the image tool, where the browser holds it */
-	PickedPicture: HeldFile.fields,
-	/** that picture's own size, or that it could not be opened */
+	/** a picture chosen for the image tool */
+	PickedPicture: { file: Schema.instanceOf(globalThis.File) },
+	/** where the canvas draws it from until it is kept, and its own size, or that it could not be opened */
 	ReadPicture: {
 		...HeldFile.fields,
 		size: Schema.NullOr(Schema.Struct({ w: Schema.Finite, h: Schema.Finite })),
@@ -167,10 +167,7 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	TypedFind: { words: Schema.String },
 	SteppedFind: { by: Schema.Literals([1, -1]) },
 	ClosedFind: {},
-	PickedFile: {
-		uri: Schema.String,
-		at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
-	},
+	PickedFile: { file: Schema.instanceOf(globalThis.File) },
 	ReadFile: {
 		shapes: Schema.Array(Shape),
 		/** what is said of it, when not all of it could come */

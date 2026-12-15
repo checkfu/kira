@@ -18,7 +18,6 @@ import { SIDE_TABS } from "./SidePanel.ts"
 import { stageMessages } from "./Stage.ts"
 import { Brought } from "../kira/DesignPictures.ts"
 import { BroughtFont, FontsFrom } from "../kira/DesignFonts.ts"
-import { HeldFile } from "../kira/Messages.ts"
 import { PictureSpot } from "./Pictures.ts"
 import { PasteWay } from "./PasteOn.ts"
 import { PixelChoice } from "./Pixels.ts"
@@ -122,7 +121,7 @@ export const pageMessages = {
 	PressedTool: { kind: Kind },
 	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** pictures were chosen to put in the selected frame */
-	PickedPictures: { pictures: Schema.Array(HeldFile) },
+	PickedPictures: { pictures: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	/** ⇧⌘K: choose pictures, as the picture tool does */
 	PressedPlacePicture: {},
 	/** pictures pasted, dropped or chosen were kept with the design, or not, to go to this spot */
@@ -293,14 +292,14 @@ export const pageMessages = {
 	Detached: {},
 	Worded: { text: Schema.String, words: Schema.String },
 	/** font files were picked, to be read, stored and carried */
-	PickedFonts: { files: Schema.Array(HeldFile) },
+	PickedFonts: { files: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	/** a font was chosen that the design doesn't have: it is brought in, and these texts use it */
 	WantedFont: { from: FontsFrom, texts: Schema.Array(Schema.String) },
 	/** what came of each file, and the texts waiting for the font */
 	BroughtFonts: { brought: Schema.Array(BroughtFont), texts: Schema.Array(Schema.String) },
 	RemovedFont: { family: Schema.String },
 	/** a picture was picked to fill the selected layer, to be stored first */
-	PickedFill: HeldFile.fields,
+	PickedFill: { file: Schema.instanceOf(globalThis.File) },
 	/** the picture was stored, or why not */
 	StoredFill: {
 		layer: Schema.String,

@@ -92,7 +92,7 @@ const styles = stylex.create({
 const failedToast = (title: string) => showToast({ id: "doc:look", title, variant: "danger" })
 
 const CoverPickMessage = UiSchema.TaggedEnum({
-	Picked: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	Picked: { file: Schema.instanceOf(globalThis.File) },
 	/** the picture is with the doc's files, or why it is not */
 	Stored: { file: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
@@ -113,14 +113,14 @@ const CoverPick = Html.component({
 }).make({
 	init: () => ({ storing: false }),
 	update: {
-		Picked: ($, { name, type, uri }) =>
+		Picked: ($, { file }) =>
 			$.model.storing
 				? $.model
 				: $.evolve({ storing: true }).run(
 						AttachFiles.make({
 							homeType: "doc",
 							home: $.props.id,
-							files: [{ name, type, uri }],
+							files: [file],
 						}).pipe(
 							Command.match({
 								onSuccess: ([stored]) =>
@@ -161,13 +161,7 @@ const CoverPick = Html.component({
 					.value("")
 					.on("change", ({ files }) => {
 						const [file] = files
-						return file === undefined
-							? undefined
-							: CoverPickMessage.Picked({
-									name: file.name,
-									type: file.type,
-									uri: URL.createObjectURL(file),
-								})
+						return file === undefined ? undefined : CoverPickMessage.Picked({ file })
 					}),
 				h.span
 					.attrs({ "aria-hidden": "true" })

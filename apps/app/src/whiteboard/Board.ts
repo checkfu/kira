@@ -26,6 +26,7 @@ import {
 	canRedo,
 	canUndo,
 	carriedOver,
+	storedShapes,
 	storeImages,
 } from "../ui/uicontext/components/canvas/History.ts"
 import { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
@@ -77,6 +78,7 @@ import {
 	CopySvg,
 	dataIn,
 	fileName,
+	LetPictureGo,
 	MeasurePicture,
 	drawingOf,
 	PLAIN,
@@ -575,7 +577,7 @@ export const Board = Html.component({
 				),
 			ClickedOpenFile: () =>
 				$.set(m).run(HtmlCommand.showPicker(FileInput, () => BoardMessage.Opened())),
-			PickedFile: (file) => $.set(m).run(OpenFile.make({ uri: file.uri, at: file.at })),
+			PickedFile: ({ file }) => $.set(m).run(OpenFile.make({ from: { _tag: "Picked", file } })),
 			ReadFile: ({ shapes, said, at }) => {
 				const next = $.evolve({
 					paste: {
@@ -705,7 +707,11 @@ export const Board = Html.component({
 						).run(...pictures.map((picture) => storePicture($.props.id, picture)))
 					}
 					case "RequestedFile":
-						return $.set(m).run(OpenFile.make({ uri: event.uri, at: { x: event.x, y: event.y } }))
+						return $.set(m).run(
+							OpenFile.make({
+								from: { _tag: "Dropped", uri: event.uri, at: { x: event.x, y: event.y } },
+							}),
+						)
 					case "RequestedChange": {
 						if (still) {
 							return m
@@ -745,9 +751,9 @@ export const Board = Html.component({
 					? $.set(m).run(HtmlCommand.showPicker(PictureInput, () => BoardMessage.Opened()))
 					: stepped(withTool(m.canvas, tool)),
 			Opened: () => m,
-			PickedPicture: (picked) =>
-				picked.type.startsWith("image/")
-					? $.set(m).run(MeasurePicture.make(picked))
+			PickedPicture: ({ file }) =>
+				file.type.startsWith("image/")
+					? $.set(m).run(MeasurePicture.make({ file }))
 					: $.set(m).emit(BoardEvents.Refused({ reason: "Only a picture can be put here." })),
 			ReadPicture: ({ name, type, uri, size }) =>
 				size === null
@@ -767,13 +773,20 @@ export const Board = Html.component({
 							...unplaced(m.canvas, preview),
 							tool: waitsOn(m.picture, preview) ? "select" : m.canvas.tool,
 						},
-					}).emit(BoardEvents.Refused({ reason: reason ?? "The picture couldn't be kept." }))
+					})
+						.run(LetPictureGo.make({ preview }).pipe(Command.asNoop))
+						.emit(BoardEvents.Refused({ reason: reason ?? "The picture couldn't be kept." }))
 				}
 				const src = fileSrc(file)
 				// the address takes the preview's place, in the undo steps too; it is not a step
 				return stepped(storeImages(m.canvas, new Map([[preview, src]])), {
 					picture: kept(m.picture, preview, src),
-				})
+					// a copy made meanwhile is pasted from where it is kept too
+					clipboard: {
+						...m.clipboard,
+						shapes: storedShapes(m.clipboard.shapes, new Map([[preview, src]])),
+					},
+				}).run(LetPictureGo.make({ preview }).pipe(Command.asNoop))
 			},
 			ToggledToolLock: () => $.evolve({ toolLocked: !m.toolLocked }),
 			// a phone that stays a phone keeps its look as it was
@@ -1217,9 +1230,7 @@ export const Board = Html.component({
 						.value("")
 						.on("change", ({ files }) => {
 							const [file] = files
-							return file === undefined
-								? undefined
-								: BoardMessage.PickedFile({ uri: URL.createObjectURL(file), at: null })
+							return file === undefined ? undefined : BoardMessage.PickedFile({ file })
 						}),
 				!locked &&
 					h.input
@@ -1235,13 +1246,7 @@ export const Board = Html.component({
 						.value("")
 						.on("change", ({ files }) => {
 							const [file] = files
-							return file === undefined
-								? undefined
-								: BoardMessage.PickedPicture({
-										name: file.name,
-										type: file.type,
-										uri: URL.createObjectURL(file),
-									})
+							return file === undefined ? undefined : BoardMessage.PickedPicture({ file })
 						}),
 			)
 	},

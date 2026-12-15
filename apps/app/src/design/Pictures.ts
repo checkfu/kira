@@ -4,7 +4,6 @@ import { SHOWN_PICTURES } from "@kira/board/Files"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import type { Brought } from "../kira/DesignPictures.ts"
-import type { HeldFile } from "../kira/Messages.ts"
 import { viewBoxOf } from "./Drawing.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { mayHoldLayers } from "./ReadLayers.ts"
@@ -20,13 +19,9 @@ export const ACCEPTED_PICTURES = [...SHOWN_PICTURES, DRAWING].join(",")
 
 export const isPicture = (type: string): boolean => SHOWN_PICTURES.has(type) || type === DRAWING
 
-/** The pictures among these files, each as the browser holds it until it is kept. */
-export const heldPictures = (files: Iterable<File>): ReadonlyArray<HeldFile> =>
-	[...files].flatMap((file) =>
-		isPicture(file.type)
-			? [{ name: file.name, type: file.type, uri: URL.createObjectURL(file) }]
-			: [],
-	)
+/** The pictures among these files. */
+export const heldPictures = (files: Iterable<File>): ReadonlyArray<File> =>
+	[...files].filter((file) => isPicture(file.type))
 
 /**
  * Whether a paste is of the pictures on the clipboard, not of its words: a picture copied from a

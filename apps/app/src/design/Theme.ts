@@ -81,9 +81,7 @@ export interface ThemeTo<M> {
 	readonly textStyleSet: (name: string, value: TextStyleValue | null) => M
 	readonly textStyleAdded: () => M
 	/** font files were picked to carry in the design */
-	readonly fontsPicked: (
-		files: ReadonlyArray<{ readonly name: string; readonly type: string; readonly uri: string }>,
-	) => M
+	readonly fontsPicked: (files: ReadonlyArray<File>) => M
 	/** the design stops carrying a font */
 	readonly fontRemoved: (family: string) => M
 }
@@ -306,17 +304,7 @@ export const Theme = <M>(
 					...sx(visuallyHidden),
 				})
 				.value("")
-				.on("change", ({ files }) =>
-					files.length === 0
-						? undefined
-						: to.fontsPicked(
-								[...files].map((file) => ({
-									name: file.name,
-									type: file.type,
-									uri: URL.createObjectURL(file),
-								})),
-							),
-				),
+				.on("change", ({ files }) => (files.length === 0 ? undefined : to.fontsPicked(files))),
 			FrameIcon(h, "plus"),
 		)
 	const fonts =

@@ -6,7 +6,6 @@ import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { BoardMessage } from "./BoardMessages.ts"
-import { HeldFile } from "../kira/Messages.ts"
 import { carrying } from "./BoardFonts.ts"
 
 // The work a whiteboard's editor sends out for pictures: one put on the board is kept with the
@@ -63,24 +62,39 @@ export const storePicture = (
 /** Opens a picture to learn its own size. */
 export const MeasurePicture = Command.make(
 	"whiteboard/MeasurePicture",
-	{ args: HeldFile.fields },
-	(args) =>
+	{ args: { file: Schema.instanceOf(globalThis.File) } },
+	({ file }) =>
 		Effect.callback<typeof BoardMessage.Type>((resume) => {
+			const held = { name: file.name, type: file.type, uri: URL.createObjectURL(file) }
 			const image = new Image()
 			image.addEventListener("load", () =>
 				resume(
 					Effect.succeed(
 						BoardMessage.ReadPicture({
-							...args,
+							...held,
 							size: { w: image.naturalWidth || 320, h: image.naturalHeight || 240 },
 						}),
 					),
 				),
 			)
-			image.addEventListener("error", () =>
-				resume(Effect.succeed(BoardMessage.ReadPicture({ ...args, size: null }))),
-			)
-			image.src = args.uri
+			image.addEventListener("error", () => {
+				URL.revokeObjectURL(held.uri)
+				resume(Effect.succeed(BoardMessage.ReadPicture({ ...held, size: null })))
+			})
+			image.src = held.uri
+		}),
+)
+
+/** Lets the browser forget a picture it held for the canvas, once nothing draws it from there. */
+export const LetPictureGo = Command.make(
+	"whiteboard/LetPictureGo",
+	{ args: { preview: Schema.String } },
+	({ preview }) =>
+		Effect.sync(() => {
+			// a picture that came as data has nothing to forget
+			if (preview.startsWith("blob:")) {
+				URL.revokeObjectURL(preview)
+			}
 		}),
 )
 

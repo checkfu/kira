@@ -282,11 +282,7 @@ export interface InspectorTo<M> {
 	/** a drawing's stroke width set: the drawing grows to hold it */
 	readonly stroked: (width: string) => M
 	/** a picture was picked to fill the selected layer */
-	readonly fillPicked: (file: {
-		readonly name: string
-		readonly type: string
-		readonly uri: string
-	}) => M
+	readonly fillPicked: (file: File) => M
 }
 
 /** The picker the Page section's background opens, told from every layer's property. */
