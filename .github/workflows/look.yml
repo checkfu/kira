@@ -1,0 +1,53 @@
+name: look
+
+# The app in a real browser, on a stage started on the runner from a fresh clone, with no account
+# and no keys: one scene's page as pictures, kept with the run. By hand for any scene, and on a
+# try/look branch for a change to the tool itself.
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: A scene of apps/app/scenes (bun run look --list)
+        default: design-basic
+      path:
+        description: A page other than the scene's own
+        default: ""
+  push:
+    branches: ["try/look**"]
+
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # what it says last is also the run's note, read without opening the log
+      - run: |
+          if ! bun run look "$SCENE" $PAGE 2>&1 | tee look.log; then
+            echo "::error::$(tail -n 30 look.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+        shell: bash
+        env:
+          SCENE: ${{ inputs.scene || 'design-basic' }}
+          PAGE: ${{ inputs.path }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: look
+          path: .look
+          include-hidden-files: true
