@@ -141,10 +141,9 @@ export const stepsInOrder = (definition: Definition): ReadonlyArray<PlacedStep> 
 	}
 	const depths = new Map<string, number>()
 	const numbers = new Map<string, number>(order.map((name, at) => [name, at + 1]))
-	const placedAs = (name: string) => {
-		const step = definition.steps[name]!
+	const placedAs = (name: string, step: Step) => {
 		const from = parent.get(name)
-		const via = from === undefined ? null : (ways(from.from)[from.at]?.via ?? null)
+		const via = from === undefined ? null : (ways(from.from).at(from.at)?.via ?? null)
 		const depth = from === undefined ? 0 : (depths.get(from.from) ?? 0) + (via === null ? 0 : 1)
 		depths.set(name, depth)
 		const own = ways(name).map((way, at) => ({
@@ -155,7 +154,10 @@ export const stepsInOrder = (definition: Definition): ReadonlyArray<PlacedStep> 
 		}))
 		return { name, step, depth, via, ways: own } satisfies PlacedStep
 	}
-	const placed = order.map(placedAs)
+	const placed = order.flatMap((name) => {
+		const step = definition.steps[name]
+		return step === undefined ? [] : [placedAs(name, step)]
+	})
 	for (const [name, step] of Object.entries(definition.steps)) {
 		if (!seen.has(name)) {
 			placed.push({

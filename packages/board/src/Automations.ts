@@ -23,6 +23,17 @@ import {
 	WAITING_LONG,
 } from "./AutomationTells.ts"
 import type { Translated } from "./AutomationGraph.ts"
+import {
+	aboutChange,
+	BY_FIELDS,
+	Condition,
+	holdsCondition,
+	listOf,
+	OPERATOR_WORDS,
+	OPERATORS_FOR,
+	operatorOf,
+	WAS,
+} from "./Conditions.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Issues.ts"
@@ -185,16 +196,13 @@ export const EventWhen = Schema.Union([
 export type EventWhen = typeof EventWhen.Type
 
 /**
- * A condition on the record as it is after the change: a field is a value, or a list it keeps
- * has, or hasn't, one. An issue's labels hold label ids: a label's name is taken when it is saved
+ * A condition on the record as it is after the change (see Conditions.ts for every operator): a
+ * field is a value, or a list it keeps has, or hasn't, one; `was.<field>` is the record as it was
+ * before, and `by` and `by_kind` are who made the change. An issue's labels hold label ids: a label's name is taken when it is saved
  * and kept as its id.
  */
-export const EventCondition = Schema.Union([
-	Schema.Struct({ field: FieldName, is: EventValue }),
-	Schema.Struct({ field: FieldName, has: Schema.String.check(Schema.isMaxLength(200)) }),
-	Schema.Struct({ field: FieldName, hasNot: Schema.String.check(Schema.isMaxLength(200)) }),
-])
-export type EventCondition = typeof EventCondition.Type
+export const EventCondition = Condition
+export type EventCondition = Condition
 
 /** The most conditions an event trigger holds. */
 export const CONDITIONS_MOST = 20
@@ -213,22 +221,6 @@ export const conditionsOf = (trigger: {
 	...(trigger.conditions ?? []),
 ]
 
-/** A list a record keeps: as JSON text in its row, or the list itself. */
-const listOf = (value: unknown): ReadonlyArray<unknown> => {
-	if (Array.isArray(value)) {
-		return value
-	}
-	if (typeof value !== "string") {
-		return []
-	}
-	try {
-		const read: unknown = JSON.parse(value)
-		return Array.isArray(read) ? read : []
-	} catch {
-		return []
-	}
-}
-
 /** A record's row as an event trigger reads it: each field's text, number or nothing. */
 export type EventRow = Readonly<Record<string, string | number | null>>
 
@@ -242,17 +234,15 @@ const asKept = (value: unknown): string | number | null =>
 				: 0
 			: JSON.stringify(value)
 
-/** Whether a record, as it is after a change, holds a condition. A yes or no is kept as 1 or 0. */
-export const holds = (record: EventRow | undefined, condition: EventCondition): boolean => {
-	const now = record?.[condition.field]
-	if ("is" in condition) {
-		return typeof condition.is === "boolean" ? now === (condition.is ? 1 : 0) : now === condition.is
-	}
-	if ("has" in condition) {
-		return listOf(now).includes(condition.has)
-	}
-	return !listOf(now).includes(condition.hasNot)
-}
+/**
+ * Whether a record, as it is after a change, holds a condition; `was` is the record as it was, for a
+ * `was.<field>` condition. A yes or no is kept as 1 or 0.
+ */
+export const holds = (
+	record: EventRow | undefined,
+	condition: EventCondition,
+	was?: EventRow,
+): boolean => holdsCondition(record, condition, was)
 
 /**
  * Whether a change of this field ("created" for a record being made) is one that starts its run.
@@ -421,9 +411,9 @@ export interface Checking {
 	readonly self: string
 	/**
 	 * What a record of this type keeps in this field, for an event trigger's values: nothing, a
-	 * list (one value is never equal to it), or one value. Absent, not asked.
+	 * list (one value is never equal to it), one value of words, or a number. Absent, not asked.
 	 */
-	readonly fieldOf?: (type: string, field: string) => "none" | "list" | "value"
+	readonly fieldOf?: (type: string, field: string) => "none" | "list" | "value" | "number"
 	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
 	readonly labelStands?: (id: string) => boolean
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
@@ -468,23 +458,39 @@ const eventProblems = (
 	}
 	for (const condition of conditionsOf(trigger)) {
 		const { field } = condition
-		const kept = fieldOf(on, field)
+		const operator = operatorOf(condition)
+		const words = OPERATOR_WORDS[operator]
+		// what it was before is a column of the same record; who made the change is words
+		const column = field.startsWith(WAS) ? field.slice(WAS.length) : field
+		const kept = BY_FIELDS.has(field) ? "value" : fieldOf(on, column)
 		if (kept === "none") {
 			never(
 				`Its trigger asks for ${field}, which isn't a field ${an(noun)} has, so it never starts.`,
 			)
-		} else if (kept === "list" && "is" in condition) {
+		} else if (kept === "list" && operator === "is") {
 			never(
 				`Its trigger compares ${field} with one value, but ${an(noun)} keeps a list there, so it never starts: ask whether it has the value.`,
 			)
-		} else if (kept === "value" && !("is" in condition)) {
+		} else if (kept !== "list" && (operator === "has" || operator === "hasNot")) {
 			never(
 				`Its trigger asks whether ${field} has a value, but ${an(noun)} keeps one value there: ask whether it is the value.`,
+			)
+		} else if (
+			!OPERATORS_FOR[kept === "list" ? "list" : kept === "number" ? "number" : "text"].includes(
+				operator,
+			)
+		) {
+			never(
+				kept === "list"
+					? `Its trigger asks whether ${field} ${words}, but ${an(noun)} keeps a list there, so it never starts: ask whether it has the value, or is empty.`
+					: kept === "number"
+						? `Its trigger asks whether ${field} ${words}, but that is a number: ask whether it is, is more than, or is less than a number.`
+						: `Its trigger asks whether ${field} ${words}, but that is words, not a number: ask whether it is, contains or starts with the words.`,
 			)
 		} else if (on === "issue" && field === "labels" && labelStands !== undefined) {
 			const label =
 				"has" in condition ? condition.has : "hasNot" in condition ? condition.hasNot : ""
-			if (!labelStands(label)) {
+			if (label !== "" && !labelStands(label)) {
 				never(`No label is called "${label}".`)
 			}
 		}
@@ -1823,12 +1829,18 @@ export const makeAutomations = (
 			fieldOf: (type, field) => {
 				const column = rows(
 					sql,
-					Schema.Struct({ dflt: Schema.NullOr(Schema.String) }),
-					"SELECT dflt_value AS dflt FROM pragma_table_info(?) WHERE name = ?",
+					Schema.Struct({ dflt: Schema.NullOr(Schema.String), type: Schema.String }),
+					"SELECT dflt_value AS dflt, type FROM pragma_table_info(?) WHERE name = ?",
 					Schema.is(EventOn)(type) ? EVENT_RECORDS[type].table : "",
 					field,
 				)[0]
-				return column === undefined ? "none" : column.dflt === "'[]'" ? "list" : "value"
+				return column === undefined
+					? "none"
+					: column.dflt === "'[]'"
+						? "list"
+						: /^(INTEGER|REAL|NUMERIC)$/iu.test(column.type)
+							? "number"
+							: "value"
 			},
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
 			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
@@ -1959,13 +1971,29 @@ export const makeAutomations = (
 			)
 		)
 	}
+	/** A person's or a bot's name, as the people and the connected apps carry it; none for neither. */
+	const nameBehind = (who: string): string | null =>
+		rows(
+			sql,
+			Schema.Struct({ name: Schema.String }),
+			`SELECT name FROM people WHERE email = ?
+			UNION ALL SELECT client AS name FROM bots WHERE id = ?`,
+			who,
+			who,
+		)[0]?.name ?? null
 	/**
 	 * What an event run is given as its trigger's body: the record as it is after the change, the
 	 * field that changed ("created" for a new one), its address in Kira, and for an issue its key
 	 * and its labels by name. A long text is cut, and only the fields a person would name are given.
 	 */
 	const eventBody = (
-		line: { readonly type: EventOn; readonly field: string },
+		line: {
+			readonly type: EventOn
+			readonly field: string
+			/** the field's value before the change, and who made it: a try's sample has neither */
+			readonly was?: unknown
+			readonly actor?: Actor
+		},
 		record: EventRow | undefined,
 	): string => {
 		const fields = Object.fromEntries(
@@ -1987,6 +2015,16 @@ export const makeAutomations = (
 				: {}
 		const link =
 			record === undefined ? null : linkOf(EVENT_RECORDS[line.type].type, String(record["id"]))
+		// what the changed field was before, and who made the change: `{{trigger.body.was.status}}`,
+		// `{{trigger.body.by_name}}`; left out of a try's sample, which is no change
+		const before =
+			line.actor === undefined || line.field === "created"
+				? {}
+				: { was: { [line.field]: asKept(line.was) } }
+		const by =
+			line.actor === undefined
+				? {}
+				: { by: line.actor.by, by_kind: line.actor.kind, by_name: nameBehind(line.actor.by) }
 		return JSON.stringify({
 			type: line.type,
 			change: line.field,
@@ -1994,6 +2032,8 @@ export const makeAutomations = (
 			...issue,
 			...drawnOn(line.type, record),
 			...(link === null ? {} : { link }),
+			...before,
+			...by,
 		})
 	}
 	/**
@@ -2006,7 +2046,8 @@ export const makeAutomations = (
 			return null
 		}
 		const { table, type } = EVENT_RECORDS[trigger.on]
-		const conditions = conditionsOf(trigger)
+		// a record in its table cannot say what it was or who changed it: those are left to a real run
+		const conditions = conditionsOf(trigger).filter((condition) => !aboutChange(condition.field))
 		// a date's try is given a record that has the date
 		const dateOf = trigger.kind === "date" ? trigger.field : null
 		const record = rows(
@@ -2047,12 +2088,16 @@ export const makeAutomations = (
 			return definition
 		}
 		const conditions = trigger.conditions.map((condition) => {
-			if (condition.field !== "labels" || "is" in condition) {
+			if (condition.field !== "labels") {
 				return condition
 			}
-			return "has" in condition
-				? { field: condition.field, has: labelIdOf(condition.has) ?? condition.has }
-				: { field: condition.field, hasNot: labelIdOf(condition.hasNot) ?? condition.hasNot }
+			if ("has" in condition) {
+				return { field: condition.field, has: labelIdOf(condition.has) ?? condition.has }
+			}
+			if ("hasNot" in condition) {
+				return { field: condition.field, hasNot: labelIdOf(condition.hasNot) ?? condition.hasNot }
+			}
+			return condition
 		})
 		return { ...definition, trigger: { ...trigger, conditions } }
 	}
@@ -2429,18 +2474,23 @@ export const makeAutomations = (
 					return []
 				}
 				const conditions = conditionsOf(trigger)
-				if (!conditions.every((condition) => holds(record, condition))) {
+				// the record as it is, with who made the change; and as it was, by rebuilding the one
+				// field the change line says it was
+				const facts = { ...record, by: line.actor.by, by_kind: line.actor.kind }
+				const was = { ...facts, [line.field]: asKept(line.was) }
+				if (!conditions.every((condition) => holds(facts, condition, was))) {
 					return []
 				}
 				// a change of the field it waits on starts it only when that change makes it hold: a
-				// label taken off an issue that keeps the one asked for is no new reason to run
+				// label taken off an issue that keeps the one asked for is no new reason to run. What
+				// held before is judged on the record, not on what it was before that.
+				const ofRecord = conditions.filter((condition) => !aboutChange(condition.field))
 				if (
 					trigger.when?.kind === "changed" &&
 					trigger.when.field === line.field &&
-					conditions.some((condition) => condition.field === line.field)
+					ofRecord.some((condition) => condition.field === line.field)
 				) {
-					const before = { ...record, [line.field]: asKept(line.was) }
-					if (conditions.every((condition) => holds(before, condition))) {
+					if (ofRecord.every((condition) => holds(was, condition))) {
 						return []
 					}
 				}
@@ -2452,7 +2502,10 @@ export const makeAutomations = (
 							// once writes them all at the same moment
 							key: `event:${line.type}:${line.record}:${line.actor.at}`,
 							// SEEN: a run on a new bug had no title or key to reply to
-							input: eventBody({ type: trigger.on, field: line.field }, record),
+							input: eventBody(
+								{ type: trigger.on, field: line.field, was: line.was, actor: line.actor },
+								record,
+							),
 							cause: { kind: "event", type: trigger.on, record: line.record, field: line.field },
 							outside: line.actor.outside === true,
 						},
