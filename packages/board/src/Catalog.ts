@@ -25,9 +25,9 @@ export interface CatalogAuth {
 
 /**
  * How an app signs in, from the ways its entry names. One that takes a key says so even when it
- * also offers a sign-in, since a key is what Kira can give; one with no way named needs none; one
- * that only signs in, or takes a login or a token that is set up by hand, cannot be connected from
- * here (yet), and says why.
+ * also offers a sign-in, since a key is the shorter way; one with no way named needs none; one that
+ * only signs in is signed in to at its own page; one that takes a login or a token set up by hand
+ * cannot be connected from here, and says why.
  */
 export const howOf = (auth: ReadonlyArray<CatalogAuth>): CatalogHow => {
 	if (auth.length === 0) {
