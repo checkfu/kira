@@ -329,7 +329,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	/** runs work behind an answer: typing a message in may take a minute */
 	behind: (work: Effect.Effect<void>) => void = () => undefined,
 ) => {
-	const waiting = makeMachineWaiting(board, hand)
+	const waiting = makeMachineWaiting(board, hand, behind)
 	/**
 	 * The machine, if this is still the one its sign-in was for. Connects it
 	 * the first time: only for a member, and never again once revoked.
@@ -411,7 +411,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Effect.tap(({ sessions }) =>
 						Effect.sync(() => {
 							for (const { id } of sessions) {
-								behind(waiting.deliver(id))
+								waiting.deliver(id)
 							}
 						}),
 					),
@@ -448,7 +448,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								board.code.told(session, state, person(owner, at), at, why, "host", detail).life,
 							),
 						}
-					}).pipe(Effect.tap(() => Effect.sync(() => behind(waiting.deliver(session))))),
+					}).pipe(Effect.tap(() => Effect.sync(() => waiting.deliver(session)))),
 				),
 			extra: ({ payload: { session, id, terminal, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, at }) =>
@@ -675,14 +675,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							id: `waiting_${ulid.toLowerCase()}`,
 							session: id,
 							text: words,
-							...(up ? {} : { held: "offline" }),
+							held: up ? undefined : "offline",
 						},
 						board.bots.admit(email, null, "screen", at),
 					),
 				)
 				board.beat()
 				// it may have come to rest since its person looked
-				behind(waiting.deliver(id))
+				waiting.deliver(id)
 				return HttpServerResponse.jsonUnsafe({ outcome: "queued", id: kept.id })
 			}
 			if (words.length > SAID_MOST) {

@@ -90,7 +90,7 @@ export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession
 		rows(
 			sql,
 			Row,
-			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? ORDER BY at, id`,
+			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? ORDER BY at, rowid`,
 			session,
 		).map(shaped)
 	const one = (id: string) =>

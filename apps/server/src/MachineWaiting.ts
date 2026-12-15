@@ -19,7 +19,12 @@ interface Hand {
 /** What came of sending one: what its machine made of it, or that it is on its way already. */
 export type WaitingSent = SayAsked | { readonly _tag: "OnItsWay" }
 
-export const makeMachineWaiting = (board: Board, hand: Hand) => {
+export const makeMachineWaiting = (
+	board: Board,
+	hand: Hand,
+	/** runs work behind an answer */
+	behind: (work: Effect.Effect<void>) => void,
+) => {
 	/**
 	 * Sends one message, under its own name. One turned away waits again as it did. One whose end is
 	 * not known stays claimed, for its person to look and decide.
@@ -29,7 +34,7 @@ export const makeMachineWaiting = (board: Board, hand: Hand) => {
 			const at = yield* Clock.currentTimeMillis
 			const claimed = board.codeWaiting.claim(waiting.id, at)
 			if (claimed === undefined) {
-				return { _tag: "OnItsWay" }
+				return { _tag: "OnItsWay" } as const
 			}
 			board.beat()
 			const asked = yield* hand.say(machine, claimed.session, {
@@ -69,27 +74,28 @@ export const makeMachineWaiting = (board: Board, hand: Hand) => {
 		send,
 
 		/**
-		 * Sends the oldest that waits for a session's agent, if the agent rests. One at a time: the
-		 * next goes the next time it is heard to rest. Never to a program that doesn't say how it
-		 * stands: it may be asking something.
+		 * Sends the oldest that waits for a session's agent, if the agent rests, behind the answer.
+		 * One at a time: the next goes the next time it is heard to rest. Never to a program that
+		 * doesn't say how it stands: it may be asking something.
 		 */
-		deliver: (id: string): Effect.Effect<void> =>
-			Effect.suspend(() => {
-				const session = board.code.get(id)
-				if (
-					session === undefined ||
-					session.machine === null ||
-					session.archived ||
-					session.endAskedAt !== null ||
-					session.life._tag !== "Terminal" ||
-					session.life.standing !== "idle" ||
-					session.doing?.kind === "unknown"
-				) {
-					return Effect.void
-				}
-				const next = board.codeWaiting.next(id)
-				return next === undefined ? Effect.void : Effect.asVoid(send(session.machine, next))
-			}),
+		deliver: (id: string): void => {
+			const session = board.code.get(id)
+			if (
+				session === undefined ||
+				session.machine === null ||
+				session.archived ||
+				session.endAskedAt !== null ||
+				session.life._tag !== "Terminal" ||
+				session.life.standing !== "idle" ||
+				session.doing?.kind === "unknown"
+			) {
+				return
+			}
+			const next = board.codeWaiting.next(id)
+			if (next !== undefined) {
+				behind(Effect.asVoid(send(session.machine, next)))
+			}
+		},
 
 		/** A machine's line came up, so it was down: what waited for it meanwhile is for its owner to send. */
 		returned: (machine: string): void => {
