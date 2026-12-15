@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex"
 import { person } from "@kira/board/Values"
 import { Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -8,6 +9,7 @@ import { assert, describe, it } from "vitest"
 import { DocsPage } from "../src/DocsPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { sx } from "../src/ui/uicontext/components/Sx.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -169,6 +171,45 @@ describe("Docs' own page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "New doc" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// SEEN on a phone (KIR-254): a docs list row ended in two times, "2d ago 2d ago", with nothing to say
+// which was which. One time is enough there, and it is the one that says what changed: Edited. The
+// host draws no layout, so what is pinned is the style that leaves a column out on a narrow screen,
+// written here as the list writes it (StyleX makes one class per declaration).
+const NARROW = "@media (max-width: 639px)"
+const left = stylex.create({ out: { display: { default: "flex", [NARROW]: "none" } } })
+
+describe("a docs list's row on a phone", () => {
+	it("says one time, Edited, and leaves Created to the wide screen", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "d1", title: "Handbook", text: "" }, person(BEA, 2), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(staged("Docs", "doc"), {})
+			yield* TestHost.settle
+			const nodes = page.root.all(Locator.make("every element", (root) => Locator.elements(root)))
+			const slotOf = (name: string) => {
+				const cell = nodes.find(
+					(node) =>
+						node.attrs?.["role"] === "gridcell" && Locator.textOf(node).startsWith(`${name}: `),
+				)
+				assert.isDefined(cell, `no ${name} cell`)
+				const slot = nodes.find((node) => (node.children ?? []).includes(cell))
+				assert.isDefined(slot, `no slot around ${name}`)
+				return slot
+			}
+			const out = String(sx(left.out).class ?? "")
+				.split(/\s+/u)
+				.filter((one) => one !== "")
+			const carries = (node: Locator.Node) => {
+				const has = new Set(String(node.attrs?.["class"] ?? "").split(/\s+/u))
+				return out.every((one) => has.has(one))
+			}
+			assert.isTrue(carries(slotOf("Created")), "Created is left out on a phone")
+			assert.isFalse(carries(slotOf("Edited")), "Edited stays")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
