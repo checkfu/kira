@@ -5,7 +5,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DESIGN_KEYS, DESIGN_PARTS } from "../src/design/Keys.ts"
 import { KeysAsks } from "../src/KeysAsked.ts"
-import { ANYWHERE, KeysSheet } from "../src/KeysSheet.ts"
+import { ANYWHERE, keysFor, keysFound, KeysSheet } from "../src/KeysSheet.ts"
 import { appShellLabels } from "../src/ui/uicontext/components/locale/en/appShell.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { INBOX_KEYS, MOVE_KEYS, toolsOf } from "../src/ui/uicontext/components/Inbox.core.ts"
@@ -87,6 +87,41 @@ describe("?, from any page", () => {
 			yield* page.expect(Locator.text("New issue; inside a project, in that project")).toBeAbsent()
 			yield* page.expect(Locator.text("Open the issue")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a shortcut looked for", () => {
+	const does = (sought: string, page = "design") =>
+		keysFound(keysFor(page), sought).flatMap(({ entries }) => entries.map((each) => each.does))
+
+	it("is found by what it does, by its key's name, or by both", () => {
+		assert.deepStrictEqual(does("fit selected"), ["Fit the selected layer"])
+		assert.isTrue(does("option").every((each) => each !== "Show these keys"))
+		assert.include(does("cmd duplicate"), "Duplicate the selected layer")
+		assert.deepStrictEqual(does("no such thing"), [])
+		assert.deepStrictEqual(keysFound(keysFor("design"), "  "), keysFor("design"))
+	})
+
+	it("is typed in the sheet, which starts whole each time it opens", async () => {
+		const { layer } = world()
+		const field = HtmlLocator.label("Find a shortcut")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "design" })
+			yield* page.press("?")
+			yield* TestHost.settle
+			yield* page.type(field, "duplicate")
+			yield* page.expect(Locator.text("Duplicate the selected layer")).toExist()
+			yield* page.expect(Locator.text("Undo the last change")).toBeAbsent()
+			yield* page.type(field, "duplicate nothing")
+			yield* page.expect(Locator.text("No shortcut like that here.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lists a key once on a design, where ⌘. is for its own panels", () => {
+		const keys = keysFor("design")
+			.filter(({ heading }) => heading !== "In Search")
+			.flatMap(({ entries }) => entries.flatMap((each) => each.keys))
+		assert.strictEqual(keys.filter((each) => each === "mod+.").length, 1)
 	})
 })
 

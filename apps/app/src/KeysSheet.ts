@@ -12,6 +12,7 @@ import type { Mark } from "./ui/uicontext/components/Blocks.ts"
 import { SHELL_KEYS } from "./ui/uicontext/components/AppShell.ts"
 import { LINK_KEY, MARK_KEYS } from "./ui/uicontext/components/EditorMount.ts"
 import { appShellLabels } from "./ui/uicontext/components/locale/en/appShell.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { INBOX_SETUP } from "./InboxNotices.ts"
@@ -111,6 +112,10 @@ const anywhere = (entries: ReadonlyArray<KeymapEntry> = ANYWHERE): Parts => [
 const ON_A_CANVAS = (): ReadonlyArray<KeymapEntry> =>
 	ANYWHERE.filter((entry) => !entry.keys.includes("c") && !entry.keys.includes("mod+z"))
 
+/** On a design ⌘. is for its own panels, and is listed with them. */
+const ON_A_DESIGN = (): ReadonlyArray<KeymapEntry> =>
+	ON_A_CANVAS().filter((entry) => !entry.keys.includes("mod+."))
+
 /** The sheets of the pages that have keys of their own, by page; any other page shows Anywhere alone. */
 const SHEETS = {
 	whiteboard: () => [
@@ -130,7 +135,7 @@ const SHEETS = {
 			entries: [...WHITEBOARD_VIEW, ...MODES, FIND_KEY, EXPORT_KEY, PICTURE_KEY],
 		},
 	],
-	design: () => [...anywhere(ON_A_CANVAS()), ...DESIGN_PARTS],
+	design: () => [...anywhere(ON_A_DESIGN()), ...DESIGN_PARTS],
 	inbox: () => [
 		...anywhere(),
 		{
@@ -190,6 +195,8 @@ const styles = stylex.create({
 		paddingBlock: "12px 24px",
 		paddingInline: 24,
 	},
+	find: { gridColumn: "1 / -1", display: "grid" },
+	none: { gridColumn: "1 / -1", margin: 0, color: color.muted },
 	// a part spans both columns and takes them from the sheet
 	part: {
 		display: "grid",
@@ -208,14 +215,48 @@ const styles = stylex.create({
 	legend: { gridColumn: "1 / -1", gridTemplateColumns: "subgrid" },
 })
 
+/** What a key is called by whoever looks for it, beside how it is written. */
+const CALLED = new Map([
+	["mod", "mod cmd command ctrl control ⌘"],
+	["alt", "alt option ⌥"],
+	["shift", "shift ⇧"],
+	["backspace", "backspace delete"],
+	["escape", "escape esc"],
+	["enter", "enter return"],
+])
+
+const calledBy = ({ keys, does }: KeymapEntry): string =>
+	[does, ...keys, ...keys.flatMap((each) => each.split("+").map((key) => CALLED.get(key) ?? key))]
+		.join(" ")
+		.toLowerCase()
+
+/** The parts of a sheet with a key for every word looked for, in what it does or in its name. */
+export const keysFound = (parts: Parts, sought: string): Parts => {
+	const words = sought.toLowerCase().split(/\s+/u).filter(Boolean)
+	return words.length === 0
+		? parts
+		: parts.flatMap(({ heading, entries }) => {
+				const found = entries.filter((entry) => {
+					const called = calledBy(entry)
+					return words.every((word) => called.includes(word))
+				})
+				return found.length === 0 ? [] : [{ heading, entries: found }]
+			})
+}
+
 const KeysSheetMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
+	Sought: { words: Schema.String },
 })
 
 /** Listens for ? and ⌘/, and for a page's own button (KeysAsked), and shows the keys. */
 export const KeysSheet = Html.component({
 	name: "KeysSheet",
-	model: Schema.Struct({ open: Schema.Boolean }),
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		/** what is looked for in the sheet; all of it shows when nothing is */
+		sought: Schema.optional(Schema.String),
+	}),
 	message: KeysSheetMessage,
 	/** the page that is open, as the sheet's table names it: "issues", "whiteboard", "design", … */
 	props: Schema.Struct({ page: Schema.String }),
@@ -231,16 +272,34 @@ export const KeysSheet = Html.component({
 		onKeysAsked(KeysSheetMessage.ChangedOpen({ open: true })),
 	],
 	update: ($, message) =>
-		KeysSheetMessage.match(message, { ChangedOpen: ({ open }) => $.evolve({ open }) }),
-	view: (h, model) =>
-		Dialog(h, {
+		KeysSheetMessage.match(message, {
+			// each opening starts with the whole sheet
+			ChangedOpen: ({ open }) => $.evolve({ open, sought: "" }),
+			Sought: ({ words }) => $.evolve({ sought: words }),
+		}),
+	view: (h, model) => {
+		const found = keysFound(keysFor(h.props.page), model.sought ?? "")
+		return Dialog(h, {
 			key: "keys",
 			open: model.open,
 			onOpenChange: (open) => KeysSheetMessage.ChangedOpen({ open }),
 			title: "Keyboard shortcuts",
 			size: "md",
 			children: h.div.attrs(sx(styles.body)).children(
-				...keysFor(h.props.page).map(({ heading, entries }) =>
+				h.div.attrs(sx(styles.find)).children(
+					Input(h, { size: "md" })
+						.attrs({
+							type: "search",
+							"aria-label": "Find a shortcut",
+							placeholder: "Find a shortcut",
+							autocomplete: "off",
+						})
+						.value(model.sought ?? "")
+						.on("input", ({ value }) => KeysSheetMessage.Sought({ words: value })),
+				),
+				found.length === 0 &&
+					h.p.attrs({ role: "status", ...sx(styles.none) }).children("No shortcut like that here."),
+				...found.map(({ heading, entries }) =>
 					h.section
 						.key(heading)
 						.attrs(sx(styles.part))
@@ -250,5 +309,6 @@ export const KeysSheet = Html.component({
 						),
 				),
 			),
-		}),
+		})
+	},
 })
