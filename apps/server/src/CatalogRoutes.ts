@@ -140,9 +140,7 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			const query = url.searchParams.get("query") ?? ""
 			const page = url.searchParams.get("page")
 			if (!Schema.is(QUERY)(query) || (page !== null && !Schema.is(PAGE)(page))) {
-				return yield* Effect.fail(
-					new Answered({ status: 400, message: "That search can't be read." }),
-				)
+				return yield* new Answered({ status: 400, message: "That search can't be read." })
 			}
 			const now = yield* Clock.currentTimeMillis
 			const key = `${query}\u0000${page ?? ""}`
@@ -154,7 +152,7 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				.catalogEntries({ query, ...(page === null ? {} : { page }) })
 				.pipe(
 					Effect.catch((error) =>
-						noCatalogue(error.status) ? Effect.succeed(undefined) : Effect.fail(unread),
+						noCatalogue(error.status) ? Effect.undefined : Effect.fail(unread),
 					),
 				)
 			if (read === undefined) {
@@ -179,18 +177,14 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 	const one = (id: string): Answer =>
 		Effect.gen(function* () {
 			if (checkfu === undefined) {
-				return yield* Effect.fail(
-					new Answered({ status: 409, message: "This workspace has no agent service." }),
-				)
+				return yield* new Answered({ status: 409, message: "This workspace has no agent service." })
 			}
 			const found = yield* detail(checkfu, id)
 			return found === null
-				? yield* Effect.fail(
-						new Answered({
-							status: 404,
-							message: "That app can't be read or can't be connected from here.",
-						}),
-					)
+				? yield* new Answered({
+						status: 404,
+						message: "That app can't be read or can't be connected from here.",
+					})
 				: shown(found)
 		})
 

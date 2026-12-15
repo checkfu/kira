@@ -21,6 +21,14 @@ import { CATALOG_KEPT_FOR, detailOf, makeCatalogRoutes } from "../src/CatalogRou
 
 const ADA = "ada@example.com"
 
+/** What the list route answers, read as a list of rows. */
+const listOf = (
+	text: string,
+): {
+	readonly _tag: string
+	readonly rows: ReadonlyArray<{ readonly id: string; readonly how: string | null }>
+} => JSON.parse(text)
+
 interface Entry {
 	readonly id: string
 	readonly name: string
@@ -141,11 +149,11 @@ describe("the list of apps", () => {
 			const { sent, call } = yield* setUp()
 			const listed = yield* call(ADA, "/api/catalog")
 			assert.strictEqual(listed.status, 200)
-			const body = JSON.parse(listed.said)
+			const body = listOf(listed.said)
 			assert.strictEqual(body._tag, "Listed")
 			// an app that only has an api is not a server to connect
 			assert.deepStrictEqual(
-				body.rows.map((row: { id: string; how: string }) => [row.id, row.how]),
+				body.rows.map((row) => [row.id, row.how]),
 				[
 					["keyed", "key"],
 					["signs", "sign_in"],
@@ -161,7 +169,7 @@ describe("the list of apps", () => {
 			const { sent, call } = yield* setUp()
 			const first = yield* call(ADA, "/api/catalog?query=keyed")
 			assert.deepStrictEqual(
-				JSON.parse(first.said).rows.map((row: { id: string }) => row.id),
+				listOf(first.said).rows.map((row) => row.id),
 				["keyed"],
 			)
 			const before = sent.length
@@ -203,9 +211,9 @@ describe("the list of apps", () => {
 		() =>
 			Effect.gen(function* () {
 				const { sent, call } = yield* setUp({ broken: ["signs"] })
-				const rows = JSON.parse((yield* call(ADA, "/api/catalog")).said).rows
+				const rows = listOf((yield* call(ADA, "/api/catalog")).said).rows
 				assert.deepStrictEqual(
-					rows.map((row: { id: string; how: string | null }) => [row.id, row.how]),
+					rows.map((row) => [row.id, row.how]),
 					[
 						["keyed", "key"],
 						["signs", null],
