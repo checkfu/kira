@@ -64,7 +64,10 @@ describe("a machine session's folder in an editor", () => {
 	it("has an address of the editor's own, with every name in the path escaped", () => {
 		assert.strictEqual(editorHref("vscode", PATH), "vscode://file/Users/bea/work/shop%20%232/")
 		assert.strictEqual(editorHref("zed", "/srv/app/"), "zed://file/srv/app/")
-		assert.strictEqual(editorHref("cursor", "C:\\work\\a?b"), "cursor://file/C:/work/a%3Fb/")
+		assert.strictEqual(
+			editorHref("cursor", String.raw`C:\work\a?b`),
+			"cursor://file/C:/work/a%3Fb/",
+		)
 		// a path can't leave the editor's address for another
 		assert.strictEqual(
 			editorHref("vscode", "javascript:alert(1)"),
