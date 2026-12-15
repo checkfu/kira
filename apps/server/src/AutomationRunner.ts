@@ -205,7 +205,7 @@ export const makeAutomationRunner = (
 			// a tool step is signed by the credential the host holds for its connection's server, found
 			// now; and the host is asked whether it can reach the tool
 			if (hasTools(graph)) {
-				const toolled = yield* Effect.result(withTools(board, checkfu, graph))
+				const toolled = yield* Effect.result(withTools(board, checkfu, graph, each.bot))
 				if (toolled._tag === "Failure") {
 					yield* Effect.logWarning(
 						`automations: ${each.id} could not be sent: ${toolled.failure.message}`,
