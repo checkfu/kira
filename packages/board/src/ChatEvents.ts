@@ -9,17 +9,38 @@ import type { Member } from "./Notices.ts"
 /** A message's own words and place, as far as these read them. */
 type MessageRow = Readonly<Record<string, string | number | null>>
 
+/** Who some words name: the people by email, then the bots by id. */
+const namedIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<string> => [
+	...mentionsIn(body, members),
+	...botsIn(body),
+]
+
+const withMentions = (record: MessageRow, mentions: ReadonlyArray<string>) => ({
+	...record,
+	reply: (record["parent"] ?? null) === null ? 0 : 1,
+	mentioned: mentions.length === 0 ? 0 : 1,
+	mentions: JSON.stringify(mentions),
+})
+
 /**
  * A message's row with what it says: `reply` and `mentioned`, kept as a yes or no is, and
  * `mentions`, the people by email and the bots by id, kept as a list is.
  */
-export const withMessageFacts = (record: MessageRow, members: ReadonlyArray<Member>) => {
-	const body = String(record["body"] ?? "")
-	const mentions = [...mentionsIn(body, members), ...botsIn(body)]
-	return {
-		...record,
-		reply: (record["parent"] ?? null) === null ? 0 : 1,
-		mentioned: mentions.length === 0 ? 0 : 1,
-		mentions: JSON.stringify(mentions),
-	}
+export const withMessageFacts = (record: MessageRow, members: ReadonlyArray<Member>) =>
+	withMentions(record, namedIn(String(record["body"] ?? ""), members))
+
+/**
+ * The same of a message just edited, as far as the edit is news: it mentions only whom none of its
+ * earlier words did, as a bot is told once of a message that names it.
+ */
+export const withNewMentions = (
+	record: MessageRow,
+	earlier: ReadonlyArray<string>,
+	members: ReadonlyArray<Member>,
+) => {
+	const before = new Set(earlier.flatMap((body) => namedIn(body, members)))
+	return withMentions(
+		record,
+		namedIn(String(record["body"] ?? ""), members).filter((each) => !before.has(each)),
+	)
 }
