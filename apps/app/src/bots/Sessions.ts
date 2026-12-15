@@ -1,4 +1,6 @@
 import { Option, Schema } from "effect"
+import { dayWords } from "../Dates.ts"
+import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -15,7 +17,7 @@ export const Sessions = Html.component({
 	name: "BotSessions",
 	model: Schema.Struct({}),
 	message: Schema.Never,
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -29,6 +31,7 @@ export const Sessions = Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const actors = actorsOf(h.queries.people, h.queries.bots)
+		const now = nowOf(h)
 		const sessions = Option.getOrUndefined(AsyncResult.value(h.queries.sessions))
 		// the bots whose faces their people chose: the reader's own and those shared with them
 		const known = [
@@ -70,7 +73,11 @@ export const Sessions = Html.component({
 												h.div.attrs(sx(part.rowText)).children(
 													h.span
 														.attrs(sx(part.label))
-														.children(`${sessionName(session, actors)} · ${session.day}`),
+														// the day of its last change where the reader is: its day on the board is
+														// UTC's, and the address keeps that one
+														.children(
+															`${sessionName(session, actors)} · ${dayWords(session.last, now)}`,
+														),
 													h.span.attrs(sx(part.hint)).children(
 														[
 															countsOf(session),
