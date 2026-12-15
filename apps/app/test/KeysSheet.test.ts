@@ -90,10 +90,10 @@ describe("?, from any page", () => {
 	})
 })
 
-describe("a shortcut looked for", () => {
-	const does = (sought: string, page = "design") =>
-		keysFound(keysFor(page), sought).flatMap(({ entries }) => entries.map((each) => each.does))
+const does = (sought: string, page = "design") =>
+	keysFound(keysFor(page), sought).flatMap(({ entries }) => entries.map((each) => each.does))
 
+describe("a shortcut looked for", () => {
 	it("is found by what it does, by its key's name, or by both", () => {
 		assert.sameMembers(does("fit selected"), [
 			"Fit the selected layer",

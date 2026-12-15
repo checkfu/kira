@@ -111,7 +111,12 @@ const holding = (text: string) =>
 	})
 
 const AWAIT_PASTE = Effect.andThen(
-	Effect.promise(() => new Promise((done) => setTimeout(done, 20))),
+	Effect.promise(
+		() =>
+			new Promise((done) => {
+				setTimeout(done, 20)
+			}),
+	),
 	TestHost.settle,
 )
 

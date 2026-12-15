@@ -81,7 +81,7 @@ const withoutId = ({ id: _, ...block }: Block) => block
 describe("every block a doc offers", () => {
 	it("comes back from a save as itself: nested, in a column and colored, in every combination", () => {
 		assert.deepStrictEqual(
-			OFFERED.filter((each) => each.toggle).map((each) => each.type),
+			OFFERED.flatMap((each) => (each.toggle ? [each.type] : [])),
 			["heading1", "heading2", "heading3"],
 		)
 		for (const { type, toggle } of OFFERED) {

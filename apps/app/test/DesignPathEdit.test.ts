@@ -13,6 +13,12 @@ import { drawnPoints, endUnder } from "../src/design/PenOn.ts"
 
 const at = (x: number, y: number, hx = 0, hy = 0) => ({ x, y, hx, hy })
 
+const near = (by: { x: number; y: number }, x: number, y: number) => {
+	const to = squared(by)
+	assert.closeTo(to.x, x, 1e-9)
+	assert.closeTo(to.y, y, 1e-9)
+}
+
 describe("a drawn path's points", () => {
 	it("reads back what the pen wrote: lines, curves, and a closed shape", () => {
 		const curve = [at(0, 0), at(10, 0, 2, 3), at(20, 10)]
@@ -163,11 +169,6 @@ describe("a point's two handles", () => {
 	})
 
 	it("keep to an eighth of a turn with shift", () => {
-		const near = (by: { x: number; y: number }, x: number, y: number) => {
-			const to = squared(by)
-			assert.closeTo(to.x, x, 1e-9)
-			assert.closeTo(to.y, y, 1e-9)
-		}
 		near({ x: 10, y: 1 }, 10, 0)
 		near({ x: 6, y: 4 }, 5, 5)
 		near({ x: -1, y: -8 }, 0, -8)

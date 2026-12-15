@@ -50,6 +50,23 @@ const ThePage = Html.component({
 	},
 })
 
+/** Presses the button on one record's page, and reads what the page then says. */
+const pressed = (of: typeof Which.Type, says: string) => {
+	const { layer } = world((board) => {
+		board.issues.file({ id: "i1", title: "Login breaks" }, person(BEA, 2), "i1")
+		board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
+		board.docs.create({ id: "d1", title: "Plan", text: "Words.\n" }, person(BEA, 2), "d1")
+		board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "t1")
+	})
+	return Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(ThePage, { of })
+		yield* TestHost.settle
+		yield* page.click(HtmlLocator.role("button", { name: `Copy ${of} link` }))
+		yield* TestHost.settle
+		yield* page.expect(Locator.text(says)).toExist()
+	}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+}
+
 describe("Copy link in a record's bar", () => {
 	const copied: Array<string> = []
 	let refuses = false
@@ -71,23 +88,6 @@ describe("Copy link in a record's bar", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals()
 	})
-
-	/** Presses the button on one record's page, and reads what the page then says. */
-	const pressed = (of: typeof Which.Type, says: string) => {
-		const { layer } = world((board) => {
-			board.issues.file({ id: "i1", title: "Login breaks" }, person(BEA, 2), "i1")
-			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
-			board.docs.create({ id: "d1", title: "Plan", text: "Words.\n" }, person(BEA, 2), "d1")
-			board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "t1")
-		})
-		return Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ThePage, { of })
-			yield* TestHost.settle
-			yield* page.click(HtmlLocator.role("button", { name: `Copy ${of} link` }))
-			yield* TestHost.settle
-			yield* page.expect(Locator.text(says)).toExist()
-		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-	}
 
 	for (const [of, name, path] of [
 		["issue", "KIR-1", "/issue/KIR-1/login-breaks"],

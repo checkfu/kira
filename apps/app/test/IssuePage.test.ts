@@ -1,3 +1,4 @@
+import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
@@ -55,6 +56,8 @@ const detail = {
 
 const me = { email: "ada@example.com", name: "Ada", prefix: "KIR" }
 type Detail = typeof detail
+/** A command a scene expects: what is compared is the command itself, not what its answer becomes. */
+const asked = Command.match({ onSuccess: () => null, onFailure: () => null })
 
 /** A picker's search box: the one that finds an issue to link, or the properties' own. */
 const searchOf = (linking: boolean) =>
@@ -166,7 +169,7 @@ describe("the issue's Make a copy", () => {
 	it("files a copy from More, and says what it was filed as, with a way to open it", () => {
 		scene(detail, (s) => {
 			s.childEmit(RecordMore, "more:issue_1", RecordMoreEvents.Picked({ value: "copy" }))
-				.expectExact(CopyIssue.make({ from: "issue_1" }))
+				.expectExact(CopyIssue.make({ from: "issue_1" }).pipe(asked))
 				.resolve(CopyIssue, { ...issue, id: "issue_2", number: 10 })
 				.sent(ToastProvider, copiedToast("issue_2", "KIR-10", issue.title))
 		})

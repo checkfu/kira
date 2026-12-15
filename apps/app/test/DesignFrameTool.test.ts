@@ -89,10 +89,10 @@ const viewed = {
 	all: { x: 100, y: 80, width: 200, height: 100 },
 } as const
 
-describe("the search of the frame sizes", () => {
-	const names = (typed: string) =>
-		presetsFound(typed).flatMap(({ presets }) => presets.map((each) => each.name))
+const names = (typed: string) =>
+	presetsFound(typed).flatMap(({ presets }) => presets.map((each) => each.name))
 
+describe("the search of the frame sizes", () => {
 	it("finds one by its name, by what it is for, or by a number in its size", () => {
 		assert.deepStrictEqual(names("a4"), ["A4"])
 		assert.deepStrictEqual(names("watch"), ["Watch, small", "Watch, large"])

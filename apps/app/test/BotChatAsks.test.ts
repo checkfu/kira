@@ -80,6 +80,19 @@ const seeded = () => {
 	return made
 }
 
+/** One of many issues a bot asks to file, as the board is asked. */
+const file = (id: string, title: string) => ({
+	id,
+	bot: MAX,
+	for: BEA,
+	day: new Date().toISOString().slice(0, 10),
+	why: "It files more than 20 in a day.",
+	held: { command: "IssueFile", input: JSON.stringify({ title }), key: `key-${id}` },
+	shown: `IssueFile\ntitle: ${title}`,
+})
+
+const press = (name: string) => HtmlLocator.role("button", { name })
+
 describe("a bot's chat, when it holds a change for its person's yes", () => {
 	it("shows only what its bot holds for the person signed in, in plain lines", async () => {
 		const { layer } = seeded()
@@ -168,15 +181,6 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 	// The same pile as the inbox's: a bot that files many sends them a few to a call, and each call
 	// waits on its own. In its chat they are one card too, with one answer, told to the bot once.
 	describe("when it asks for many of one kind at once", () => {
-		const file = (id: string, title: string) => ({
-			id,
-			bot: MAX,
-			for: BEA,
-			day: new Date().toISOString().slice(0, 10),
-			why: "It files more than 20 in a day.",
-			held: { command: "IssueFile", input: JSON.stringify({ title }), key: `key-${id}` },
-			shown: `IssueFile\ntitle: ${title}`,
-		})
 		const piled = () => {
 			const made = seeded()
 			for (let n = 1; n <= 14; n += 1) {
@@ -185,7 +189,6 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 			return made
 		}
 		const card = HtmlLocator.role("region", { name: /^Approval: File 14 issues/u })
-		const press = (name: string) => HtmlLocator.role("button", { name })
 		const open = (board: ReturnType<typeof piled>["board"]) =>
 			board.approvals.open(Date.now()).filter((each) => each.command === "IssueFile")
 

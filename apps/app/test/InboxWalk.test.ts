@@ -65,6 +65,15 @@ const seeded = () =>
 /** Where the router stands: its address and hash. */
 const at = (router: Router.Router) => `${router.location().url}${router.location().hash}`
 
+const row = (id: string, read: boolean) => ({
+	id,
+	title: id,
+	summary: "",
+	href: "",
+	at: "",
+	read,
+})
+
 describe("j and k with a notice open", () => {
 	it("open the next and the one before in its place, at its message, and read it", async () => {
 		const { board, layer } = seeded()
@@ -139,14 +148,6 @@ describe("done with the open notice", () => {
 
 	// SEEN by a tester: an approval at the top took every Done back to it, whatever row was open
 	it("goes down the list, and back up only from its end, to what still waits there", () => {
-		const row = (id: string, read: boolean) => ({
-			id,
-			title: id,
-			summary: "",
-			href: "",
-			at: "",
-			read,
-		})
 		const rows = [row("waits", false), row("a", true), row("open", true), row("b", true)]
 		assert.deepStrictEqual(onwardFrom(rows, "open"), ["b", "waits", "a"])
 		assert.deepStrictEqual(onwardFrom(rows, "b"), ["waits", "a", "open"])

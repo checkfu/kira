@@ -572,7 +572,11 @@ const DocsSidebarShown = Html.component({
 		const path = new Set(
 			props.current === null
 				? []
-				: docsAbove(entries.map(factsOf), props.current).map((above) => above.id),
+				: docsAbove(
+						// a table has no icon of its own
+						entries.map((entry) => ({ icon: null, ...factsOf(entry) })),
+						props.current,
+					).map((above) => above.id),
 		)
 		const inside = (doc: DocListed) => (under.get(`doc:${doc.id}`) ?? []).length > 0
 		// one with none inside starts shut: opened, it says it has none
