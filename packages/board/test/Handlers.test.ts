@@ -429,7 +429,7 @@ describe("the server's answers", () => {
 			assert.strictEqual((yield* api.CodeGet({ id: "s1" }, BOB)).session.owner, "ada@example.com")
 			// what it cost is told to everyone who can open it: the money is the workspace's
 			board.costs.keep("s1", [{ turn: 1, micros: 420_000, unpriced: 0, at: 4 }])
-			const cost = { _tag: "Known", micros: 420_000 }
+			const cost = { _tag: "Known" as const, micros: 420_000 }
 			assert.deepStrictEqual((yield* api.CodeGet({ id: "s1" }, ADA)).cost, cost)
 			assert.deepStrictEqual((yield* api.CodeGet({ id: "s1" }, CLAUDE)).cost, cost)
 			assert.deepStrictEqual((yield* api.CodeGet({ id: "s1" }, BOB)).cost, cost)
