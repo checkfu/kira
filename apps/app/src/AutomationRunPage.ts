@@ -301,7 +301,9 @@ export const AutomationRunPage = Html.component({
 		const definition = version?.definition
 		const needsHost = definition === undefined ? null : (needsHostAt(definition) ?? null)
 		const failed =
-			run.endedHow === "failed" && run.why !== null ? runFailed(run.why, definition?.steps) : null
+			run.endedHow === "failed" && run.why !== null
+				? runFailed({ why: run.why, inKira: run.inKira }, definition?.steps)
+				: null
 		// the yes it waits for, which only the person it runs for is shown and may give
 		const asks =
 			run.state === "ended"
@@ -475,6 +477,7 @@ export const AutomationRunPage = Html.component({
 											going: run.state !== "ended",
 											began: run.startedAt,
 											failed,
+											inKira: run.inKira,
 										},
 									})
 								: [
