@@ -725,8 +725,9 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 				.attrs({ role: "status", tabindex: "-1", ...sx(liveRegion.quiet, styles.empty) })
 				.on("keydown", onKey, { preventDefault: true })
 				.children(empty ? [
-					// the caller's own empty state, when it passes `slots.empty`, replaces this one
-					h.div.attrs(sx(slot.box)).children(h.slots.empty),
+					// the caller's own empty state, when it passes `slots.empty`, replaces this one when
+					// nothing is listed at all; Unread and Snoozed say their own words over a list that isn't
+					h.div.attrs(sx(slot.box)).children(model.view === "all" ? h.slots.empty : null),
 					h.p.attrs(sx(slot.fallback)).children(
 						model.view === "snoozed" ? t(h, "inbox.nothingSnoozed") : (model.view === "unread" ? t(h, "inbox.nothingUnread") : (props.empty ?? t(h, "inbox.youReAllCaught"))),
 					),
