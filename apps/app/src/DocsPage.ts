@@ -326,7 +326,7 @@ export const DocsPage = Html.component({
 						// on a phone one time is enough, and it says which: Created is left out there
 						columns: [
 							...(both ? [{ key: "which", at: "start" as const, iconOnly: true }] : []),
-							{ key: "edited" },
+							{ key: "edited", trail: true },
 							{ key: "created", wide: true },
 						],
 						barFields: false,
