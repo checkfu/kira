@@ -36,11 +36,36 @@ export type CodeStopped =
 	| { readonly _tag: "Said"; readonly said: string | null }
 	| { readonly _tag: "Asked"; readonly what: string | null }
 
+/** What a bot is told when the bot it handed work to has stopped: what came of it, to tell its person. */
+const handedBackText = (to: string, person: string, how: CodeStopped): string =>
+	[
+		`Kira here, not ${person}: ${to}, the bot of theirs you handed work to, ${
+			how._tag === "Failed"
+				? `couldn't start: ${how.failure}`
+				: how._tag === "Asked"
+					? "stopped before it finished: it asked for a yes nobody there can give, so Kira stopped its turn."
+					: "has stopped."
+		}`,
+		how._tag !== "Said" || how.said === null
+			? ""
+			: `Its last words:\n\n${how.said.length > CODE_SAID_MOST ? `${how.said.slice(0, CODE_SAID_MOST - 1)}…` : how.said}`,
+		`Tell ${person} in a few lines what came of it, and what's next if anything.`,
+	]
+		.filter((line) => line !== "")
+		.join("\n\n")
+
 export const codeStoppedText = (
-	follow: { readonly code: string; readonly title: string; readonly person: string },
+	follow: {
+		readonly code: string
+		readonly title: string
+		readonly person: string
+		readonly handedTo?: string | null
+	},
 	how: CodeStopped,
 ) =>
-	[
+	follow.handedTo !== null && follow.handedTo !== undefined
+		? handedBackText(follow.handedTo, follow.person, how)
+		: [
 		`Kira here, not ${follow.person}: the coding session "${follow.title}" (${follow.code}) that you started on Kira's host ${
 			how._tag === "Failed"
 				? `couldn't start: ${how.failure}`

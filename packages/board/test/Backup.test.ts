@@ -80,6 +80,19 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			ended_at: null,
 		},
 	],
+	// a bot handed work to another of its person's (BotHandoffs.ts)
+	[
+		"bot_handoffs",
+		{
+			id: "chat_1h",
+			from_bot: "agent_1",
+			to_bot: "agent_2",
+			person: "ada@example.com",
+			from_chat: "chat_0",
+			depth: 1,
+			at: 5,
+		},
+	],
 	// what a bot's watch is to start on: an event, or what was delivered to it (BotWatches.ts)
 	[
 		"bot_watch_hits",

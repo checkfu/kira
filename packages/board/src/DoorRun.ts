@@ -32,6 +32,7 @@ import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type { DoorTables } from "./DoorTables.ts"
 import { ADDED_WITH } from "./Records.ts"
+import { handoffChatId } from "./BotHandoffs.ts"
 import type { Command, LinkWord, DoorCall, Done, RunsAsLine } from "./DoorSchemas.ts"
 import { Acts, dayOf, decode } from "./DoorSchemas.ts"
 import { linksOwn, wasOwn } from "./DocLinks.ts"
@@ -1717,6 +1718,24 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				return home.homeType === "issue"
 					? issue(home.issue.number, did)
 					: { done: `${did} ${home.project.title}`, project: home.project.id }
+			}
+			case "Handoff": {
+				const given = decode(Acts.Handoff.input, input)
+				if (call.actor.for === null) {
+					throw refusal("NotYours", "A bot hands work on for its person.")
+				}
+				// the chat is named by the key: the same key again is the hand-off there is
+				const handed = board.handoffs.start(
+					handoffChatId(key),
+					call.actor.by,
+					call.actor.for,
+					given.bot,
+					given.what,
+					call.actor.at,
+				)
+				return {
+					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
+				}
 			}
 			case "Remember": {
 				const given = decode(Acts.Remember.input, input)

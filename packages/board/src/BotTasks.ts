@@ -220,6 +220,8 @@ export interface CodeFollow {
 	readonly archived: boolean
 	/** the bot's person, by name */
 	readonly person: string
+	/** the name of the bot it was handed to, when this is a hand-off and no coding session */
+	readonly handedTo: string | null
 }
 
 const CodeFollowRow = Schema.Struct({
@@ -232,6 +234,7 @@ const CodeFollowRow = Schema.Struct({
 	failure: Schema.NullOr(Schema.String),
 	archived: Flag,
 	person: Schema.String,
+	handedTo: Schema.NullOr(Schema.String),
 })
 
 /** A chat started by a task, with its run on the host, whose bot's answer its person hasn't heard. */
@@ -1172,7 +1175,8 @@ export const makeBotTasks = (
 				sql,
 				CodeFollowRow,
 				`SELECT f.code, f.chat, ch.checkfu AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, c.failure,
-					c.archived, COALESCE(p.name, ch.owner) AS person
+					c.archived, COALESCE(p.name, ch.owner) AS person,
+					(SELECT name FROM hosted_bots WHERE bot = c.bot) AS handedTo
 				FROM bot_code AS f
 				JOIN code_sessions AS c ON c.id = f.code
 				JOIN code_sessions AS ch ON ch.id = f.chat

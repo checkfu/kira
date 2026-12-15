@@ -7,6 +7,7 @@ import { makeCodeReviews } from "./CodeReviews.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
+import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
@@ -257,6 +258,13 @@ export const makeBoard = (
 		conversationRuns,
 		// event watches match with the automations' own matching
 		() => hearing.automations,
+		() => records.beat(),
+	)
+	// one bot hands work to another of its person's: the first is told in its chat when it stops
+	const handoffs = makeBotHandoffs(
+		sql,
+		hosted,
+		(chat, bot, person, at) => tasks.followCode(chat, bot, person, at),
 		() => records.beat(),
 	)
 	// what a bot keeps between conversations: its person's alone
@@ -1210,6 +1218,7 @@ export const makeBoard = (
 		delegations,
 		watches,
 		botNotes,
+		handoffs,
 		conversationRuns,
 
 		/**

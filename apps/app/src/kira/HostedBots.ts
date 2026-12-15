@@ -69,6 +69,14 @@ export class BotChatGet extends UiRpc.QueryService<BotChatGet>()("kira/BotChatGe
 	staleTime: "5 seconds",
 }) {}
 
+/** What a chat's bot handed to other bots of its person's, as cards. */
+export class BotChatHandoffs extends UiRpc.QueryService<BotChatHandoffs>()("kira/BotChatHandoffs", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChatHandoffs",
+	staleTime: "5 seconds",
+}) {}
+
 /** Makes a bot of the caller's: its id made here, the host told by the server. */
 export class MakeHostedBot extends Command.Service<MakeHostedBot>()("kira/MakeHostedBot", {
 	args: {
@@ -482,6 +490,7 @@ export const HostedBotsData = together(
 	refreshed(HostedBotsShared),
 	refreshed(BotChats),
 	refreshed(BotChatGet),
+	refreshed(BotChatHandoffs),
 	held(MakeHostedBot),
 	held(EditHostedBot),
 	held(RemoveHostedBot),
