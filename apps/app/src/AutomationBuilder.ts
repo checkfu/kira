@@ -174,6 +174,8 @@ export interface BuilderOptions<M> {
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
+	/** takes the newest run's input as the webhook's sample, where there is a run to take it from */
+	readonly sampleFromRun?: M
 	/** the step whose settings are open beside the path, by its id; null when none is */
 	readonly open: string | null
 	/** a step's settings asked to open, or (null) to close */
@@ -477,6 +479,10 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					})
 					.value(options_.form.sample ?? "")
 					.on("input", ({ value }) => options_.edit({ _tag: "Set", field: "sample", value })),
+				options_.sampleFromRun !== undefined &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", options_.sampleFromRun)
+						.children("Use the latest run's input"),
 				h.span
 					.attrs(sx(styles.note))
 					.children(

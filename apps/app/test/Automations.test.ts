@@ -2732,6 +2732,50 @@ describe("an automation's page", () => {
 		)
 	})
 
+	it("takes the newest run's input as the webhook's sample, and offers its fields to a step", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{ ...morning, trigger: { kind: "webhook" } },
+				person(BEA, 4),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.admit(
+				"a1",
+				{
+					key: "hook:1",
+					cause: { kind: "webhook" },
+					outside: true,
+					input: JSON.stringify({ customer: { email: "a@b.test" } }),
+				},
+				6,
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Use the latest run's input" }))
+			yield* page
+				.expect(HtmlLocator.label("A sample of what it receives (optional)"))
+				.toHaveValue('{\n  "customer": {\n    "email": "a@b.test"\n  }\n}')
+			yield* inStep(
+				page,
+				"Summarize",
+				Effect.gen(function* () {
+					yield* page.click(HtmlLocator.role("button", { name: "+ What started it" }))
+					yield* page
+						.expect(HtmlLocator.role("menuitem", { name: "Its customer › email" }))
+						.toExist()
+				}),
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN: a second press cleared the address shown at once, its secret not yet copied and gone for good
 	it("asks before a new address takes the place of one shown, and a cancel keeps it as it is", async () => {
 		const { layer } = world(
