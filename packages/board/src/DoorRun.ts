@@ -1,4 +1,5 @@
 import type { Board } from "./Board.ts"
+import { needsBot } from "./AutomationLocal.ts"
 import { placeBetween } from "./Body.ts"
 import type { Edit } from "./Body.ts"
 import { digestOf, marked } from "./Docs.ts"
@@ -1715,7 +1716,12 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					automation === undefined || automation.latest === 0
 						? undefined
 						: board.automations.version(automation.id, automation.latest)?.definition.bot
-				const bot = given.definition.bot ?? kept ?? choices.find((each) => each.runs)?.id
+				// with only steps Kira does itself it needs none: it runs as the person who turns it on
+				const needs = needsBot({ ...given.definition, bot: "" })
+				const bot =
+					given.definition.bot ??
+					(kept === "" && needs ? undefined : kept) ??
+					(needs ? choices.find((each) => each.runs)?.id : "")
 				if (bot === undefined) {
 					throw refusal(
 						"BadInput",
@@ -1739,15 +1745,20 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 								.join(" ")}`
 				const picked =
 					given.definition.bot === undefined
-						? ` Its bot was left out: it runs as ${choices.find((each) => each.id === bot)?.name ?? bot} (${bot}).`
+						? bot === ""
+							? " Its bot was left out, and no step needs one: it runs as the person who turns it on."
+							: ` Its bot was left out: it runs as ${choices.find((each) => each.id === bot)?.name ?? bot} (${bot}).`
 						: ""
-				const said = runsAsSaid(
-					bot,
-					person,
-					choices,
-					Object.values(given.definition.steps).some((step) => step.kind === "agent"),
-					board.bots.get(bot) !== undefined,
-				)
+				const said =
+					bot === "" && !needs
+						? ""
+						: runsAsSaid(
+								bot,
+								person,
+								choices,
+								Object.values(given.definition.steps).some((step) => step.kind === "agent"),
+								board.bots.get(bot) !== undefined,
+							)
 				// its name from the draft, while its title is still the one the bot was given
 				const namedWords = (): string => {
 					const name = given.name

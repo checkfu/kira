@@ -52,7 +52,13 @@ import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
 import { AutomationPick, heldProblem } from "./AutomationPick.ts"
 import type { Pickable } from "./AutomationPick.ts"
-import { branchesHeld, locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
+import {
+	branchesHeld,
+	formNeedsBot,
+	locate,
+	stepsIn,
+	stepsRunBefore,
+} from "./AutomationFormPaths.ts"
 import { chatPicked } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
 import { columnChoices, columnsIn, tablePicked } from "./AutomationRowPick.ts"
@@ -1502,12 +1508,16 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 	// only what can run one now is offered. The one a draft already names stays listed, saying so,
 	// when it no longer can: a select that showed another would lie about what is saved
 	const usable = options_.bots.filter((bot) => bot.runs)
+	// with only steps Kira does itself it may run as the person who turns it on, with no bot
+	const needs = formNeedsBot(form)
 	const named = options_.bots.find((bot) => bot.id === form.bot)
 	const held =
 		form.bot === ""
-			? usable.length === 0
-				? [["", "No bot can run it"] as const]
-				: [["", "Pick a bot"] as const]
+			? !needs
+				? []
+				: usable.length === 0
+					? [["", "No bot can run it"] as const]
+					: [["", "Pick a bot"] as const]
 			: named === undefined
 				? // named in words, never by its id: an id says nothing to a person
 					[
@@ -1531,6 +1541,7 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 					.on("change", ({ value }) => set("bot", value))
 					.children(
 						options(h, held, form.bot),
+						!needs && options(h, [["", "Whoever turns it on, with no bot"]], form.bot),
 						both
 							? [
 									h.optgroup
@@ -1571,7 +1582,8 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 			}),
 		),
 		// said before the save: a draft with no bot that can run it could never be tried
-		usable.length === 0 &&
+		needs &&
+			usable.length === 0 &&
 			(options_.readingBots === true
 				? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Loading your bots…")
 				: h.p

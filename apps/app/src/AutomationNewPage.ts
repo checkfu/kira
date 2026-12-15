@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
+import { formNeedsBot } from "./AutomationFormPaths.ts"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import { openChannels } from "./AutomationTells.ts"
 import {
@@ -85,14 +86,17 @@ const styles = stylex.create({
 })
 
 /**
- * A draft in the builder that names no bot of the person's starts as a new one does: on the first
+ * A draft in the builder that needs a bot and names none of the person's starts on the first
  * of theirs that can run one, or on none ("No bot can run it") when none can. Nothing moves before
  * their bots are read (`read`). SEEN: a person who typed before their bots were read was left on
  * "Pick a bot", though one of theirs could run it; and a copy of a teammate's automation kept the
  * teammate's bot, shown by its id, so her first save was refused.
  */
 const onBot = <D extends Draft>(draft: D, choices: ReadonlyArray<RunsAsChoice>, read: boolean): D =>
-	draft._tag === "Building" && read && !choices.some((each) => each.id === draft.form.bot)
+	draft._tag === "Building" &&
+	read &&
+	(draft.form.bot !== "" || formNeedsBot(draft.form)) &&
+	!choices.some((each) => each.id === draft.form.bot)
 		? { ...draft, form: { ...draft.form, bot: firstRunsAs(choices) } }
 		: draft
 

@@ -369,3 +369,124 @@ describe("a flow Kira runs itself", () => {
 			}),
 	)
 })
+
+// With only steps Kira does itself an automation needs no bot: it runs as whoever turns it on.
+describe("a flow with no bot", () => {
+	const BEN = "ben@example.com"
+	const flow: Definition = {
+		trigger: { kind: "manual" },
+		start: "file",
+		steps: {
+			file: { kind: "act", command: "IssueFile", input: { title: "Weekly tidy" }, next: "say" },
+			say: {
+				kind: "act",
+				command: "MessagePost",
+				input: { channel: "general", body: "Filed it. Please look." },
+				next: null,
+			},
+		},
+		bot: "",
+		budget: 0,
+	}
+	const begun = (definition: Definition = flow) => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.people.invite(BEN, person(ADA, 1))
+		board.people.join(BEN, "Ben", person(BEN, 2))
+		board.channels.create({ id: "general", title: "general" }, person(ADA, 2), "general")
+		board.automations.create({ id: "a1", title: "Tidy" }, person(ADA, 3), "a1")
+		const saved = board.automations.saveDraft("a1", 0, definition, person(ADA, 4), "d1")
+		return { board, saved, runner: makeLocalRunner(board, () => 1000) }
+	}
+
+	it.effect("acts as the person who turned it on, through the automation, and is undone", () =>
+		Effect.gen(function* () {
+			const { board, saved, runner } = begun()
+			assert.deepStrictEqual(saved.problems, [])
+			board.automations.turnOn("a1", 1, saved.digest, {}, person(BEN, 5), "on")
+			assert.throws(() => board.automations.runNow("a1", person(ADA, 6), "no"), "runs as Ben")
+			const admitted = board.automations.runNow("a1", person(BEN, 7), "r1")
+			yield* runner.pass
+			const run = admitted.outcome === "admitted" ? admitted.run : ""
+			assert.strictEqual(board.automations.run(run)?.endedHow, "done")
+			const issue = board.issues.byNumber(1)
+			const [made] = board.history("issue", issue?.id ?? "")
+			assert.deepStrictEqual([made?.by, made?.kind, made?.run?.id], [BEN, "person", run])
+			// its words in a channel say the automation wrote them
+			const [said] = board.messages.thread("channel", "general")
+			assert.deepStrictEqual([said?.author, said?.through], [BEN, "Tidy"])
+			// and what only a person's own hand may do, it may not
+			assert.throws(
+				() => board.automations.turnOn("a1", 1, saved.digest, {}, { ...person(BEN, 8), run }, "x"),
+				"person",
+			)
+			board.undo(made?.seq ?? 0, person(ADA, 2000), "undo")
+			assert.isTrue(board.issues.get(issue?.id ?? "")?.archived)
+		}),
+	)
+
+	it("is taken over by whoever turns it on next, and its person is told", () => {
+		const { board, saved } = begun()
+		const runsAs = () => {
+			const automation = board.automations.get("a1")
+			return automation === undefined ? undefined : board.automations.runsAs(automation)
+		}
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
+		assert.strictEqual(runsAs(), ADA)
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(BEN, 6), "on2")
+		assert.strictEqual(runsAs(), BEN)
+		assert.strictEqual(board.notices.inbox(ADA).entries[0]?.latest, "automation_taken")
+	})
+
+	it("asks for a bot once a step needs one, a coding session's too", () => {
+		for (const step of [
+			{ kind: "agent", prompt: "Think.", next: null },
+			{ kind: "act", command: "CodeStart", input: { prompt: "Fix it." }, next: null },
+		] as const) {
+			const { saved } = begun({ ...flow, start: "one", steps: { one: step } })
+			assert.include(
+				saved.problems.map((problem) => problem.why),
+				"Pick who it runs as.",
+			)
+		}
+	})
+
+	it.effect("never starts itself again, by what it did as its person", () =>
+		Effect.gen(function* () {
+			const { board, saved, runner } = begun({
+				...flow,
+				trigger: { kind: "event", on: "issue", when: { kind: "created" } },
+			})
+			assert.deepStrictEqual(saved.problems, [])
+			board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
+			board.issues.file({ id: "i1", title: "By hand" }, person(ADA, 6), "i1")
+			yield* runner.pass
+			yield* runner.pass
+			assert.isDefined(board.issues.byNumber(2))
+			assert.lengthOf(board.automations.runs("a1"), 1)
+			assert.isUndefined(board.issues.byNumber(3))
+		}),
+	)
+
+	it.effect("waits for its own person's yes", () =>
+		Effect.gen(function* () {
+			const { board, saved, runner } = begun({
+				...flow,
+				start: "ask",
+				steps: {
+					ask: { kind: "approve", message: "File it?", yes: "file", no: null },
+					...flow.steps,
+				},
+			})
+			board.automations.turnOn("a1", 1, saved.digest, {}, person(BEN, 5), "on")
+			board.automations.runNow("a1", person(BEN, 7), "r1")
+			yield* runner.pass
+			const [asked] = board.approvals.open(1001)
+			assert.deepStrictEqual([asked?.bot, asked?.for], [BEN, BEN])
+			assert.throws(() => makeDoor(board).answer(asked?.id ?? "", true, person(ADA, 1002)), "Ben")
+			makeDoor(board).answer(asked?.id ?? "", true, person(BEN, 1003))
+			yield* runner.pass
+			assert.isDefined(board.issues.byNumber(1))
+		}),
+	)
+})

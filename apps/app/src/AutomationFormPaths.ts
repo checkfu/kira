@@ -1,3 +1,4 @@
+import { BOTS_COMMANDS, LOCAL_STEPS } from "@kira/board/AutomationLocal"
 import type { Form, FormBranch, FormStep, Within } from "./AutomationForm.ts"
 
 // Where a step is in a form: on its path, or inside one of the branches of another step. Every list
@@ -8,6 +9,15 @@ export const allSteps = (form: Form): ReadonlyArray<FormStep> => [
 	...form.steps,
 	...(form.branches ?? []).flatMap((branch) => branch.steps),
 ]
+
+/** Whether a step here needs a bot, as the board's `needsBot` says of the definition it makes. */
+export const formNeedsBot = (form: Form): boolean =>
+	allSteps(form).some((step) =>
+		step.kind === "act"
+			? BOTS_COMMANDS.has(step.command ?? "")
+			: // a filter is saved as an if
+				step.kind !== "filter" && !LOCAL_STEPS.has(step.kind),
+	)
 
 /** The branches of a step, each with its place among them. */
 const ownedBy = (form: Form, owner: string) =>

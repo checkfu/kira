@@ -88,6 +88,8 @@ export const Message = Schema.Struct({
 	source: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Held for a mirrored message not seen yet: no words, from nobody yet. */
 	placeholder: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** The automation that posted it as its author, by title; left out for one they wrote themself. */
+	through: Schema.optional(Schema.String),
 })
 export type Message = typeof Message.Type
 
@@ -141,12 +143,19 @@ const AS_STORED = {
 	spotX: Schema.NullOr(Schema.Finite),
 	spotY: Schema.NullOr(Schema.Finite),
 	placeholder: Flag,
+	through: Schema.NullOr(Schema.String),
 }
+/** The title of the automation that posted a message as its author: in a run, with no bot. */
+const THROUGH = `CASE WHEN messages.by = messages.author THEN (SELECT automations.title FROM changes
+	JOIN automation_runs ON automation_runs.id = changes.via_run
+	JOIN automations ON automations.id = automation_runs.automation
+	WHERE changes.type = 'message' AND changes.record = messages.id AND changes.field = 'created') END AS through`
 const MessageRow = Schema.Struct({ ...Message.fields, ...AS_STORED })
 const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED, homeArchived: Flag })
 const COLUMNS =
 	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, spot_page AS spotPage, spot_x AS spotX, spot_y AS spotY, created_at AS createdAt, updated_at AS updatedAt, source, placeholder, " +
-	"COALESCE(mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt"
+	"COALESCE(mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt, " +
+	THROUGH
 /** Messages that are not retracted, each with its home's title, and whether that home is archived. */
 const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
 					messages.author, messages.by, messages.body,
@@ -154,7 +163,7 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 					messages.spot_page AS spotPage, messages.spot_x AS spotX, messages.spot_y AS spotY,
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
 					COALESCE(messages.mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt,
-					messages.source, messages.placeholder,
+					messages.source, messages.placeholder, ${THROUGH},
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title) AS homeTitle, issues.number AS homeNumber,
 					COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, 0) AS homeArchived
 				FROM messages
@@ -175,9 +184,11 @@ const shaped = <R extends typeof MessageRow.Type>({
 	spotPage,
 	spotX,
 	spotY,
+	through,
 	...row
 }: R) => ({
 	...row,
+	...(through === null ? {} : { through }),
 	archived: row.archived === 1,
 	resolved: row.resolved === 1,
 	placeholder: row.placeholder === 1,

@@ -6,6 +6,7 @@ import type { Line } from "./Notices.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { byHand } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** How many mentions one read hands a bot, oldest first. */
@@ -132,7 +133,7 @@ export const makeBotMentions = (
 					named.length === 0 &&
 					message.listener !== null &&
 					message.parent === null &&
-					line.actor.kind === "person" &&
+					byHand(line.actor) &&
 					!namesAPerson(message.body) &&
 					mayWake(message.listener, message.home, line.actor.at)
 				name(

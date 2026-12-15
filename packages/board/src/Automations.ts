@@ -26,7 +26,7 @@ import { changedInput, inputWords } from "./AutomationFill.ts"
 import { couldHold, RunOn, watchesInside } from "./AutomationHere.ts"
 import type { AutomationsOnRecord } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
-import { localSafe } from "./AutomationLocal.ts"
+import { localSafe, needsBot, runsAsAnyone } from "./AutomationLocal.ts"
 import { localStep, makeStepOutputs } from "./AutomationOutputs.ts"
 import { arriving, PACE_FIELDS, queueMostOf, ROOM } from "./AutomationPace.ts"
 import {
@@ -451,9 +451,9 @@ export const Definition = Schema.Struct({
 	start: StepId,
 	steps: Schema.Record(StepId, Step),
 	/**
-	 * The bot whose connections its steps use, and whose sessions its agent steps are. A draft may
-	 * leave it empty while nobody has picked one (a workspace with no bot yet): it saves, and says
-	 * "Pick who it runs as" as its one problem, which keeps it from being turned on.
+	 * The bot whose connections its steps use, and whose sessions its agent steps are. Empty, it runs
+	 * as the person who turns it on, when every step is one Kira does itself (`needsBot`); otherwise
+	 * nobody has picked one yet: it saves, and "Pick who it runs as" keeps it from being turned on.
 	 */
 	bot: Schema.String.check(Schema.isMaxLength(200)),
 	/** The most one run may spend, in cents. */
@@ -773,7 +773,9 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		problems.push(...secretProblems(definition.steps, checking.secretOf))
 	}
 	if (definition.bot === "") {
-		problems.push({ step: null, why: NO_BOT })
+		if (needsBot(definition)) {
+			problems.push({ step: null, why: NO_BOT })
+		}
 	} else {
 		const cannot = checking.botCannot(definition.bot)
 		if (cannot !== null) {
@@ -1650,7 +1652,7 @@ export const automationType = (sql: Sql): RecordType => ({
 /** What the list says of an automation beyond its own fields: its bot, how it last ran, when it runs next, and what it spent today. */
 export const AutomationGlance = Schema.Struct({
 	id: Id,
-	/** the live version's bot, or the newest version's before one was on */
+	/** the live version's bot, or the newest version's before one was on; with no bot, who turned it on */
 	bot: Schema.NullOr(Schema.String),
 	/** its newest ended run that was not a try */
 	lastRun: Schema.NullOr(Schema.Struct({ number: Schema.Int, endedHow: EndedHow, at: Schema.Int })),
@@ -1832,7 +1834,15 @@ export const makeAutomations = (
 	 */
 	const runsAsPerson = (automation: Automation): string => {
 		const acting = version(automation.id, automation.live ?? automation.latest)
-		return acting === undefined ? personOf(automation.createdBy) : versionRunsAs(acting)
+		if (acting === undefined) {
+			return personOf(automation.createdBy)
+		}
+		// with no bot, it is whoever turned the live version on
+		return automation.live !== null &&
+			automation.turnedOnBy !== null &&
+			runsAsAnyone(acting.definition)
+			? personOf(automation.turnedOnBy)
+			: versionRunsAs(acting)
 	}
 	const mustBe = (person: string, actor: Actor, words: (name: string) => string): void => {
 		if (emailOf(actor.for ?? actor.by) !== person) {
@@ -1846,9 +1856,15 @@ export const makeAutomations = (
 	 */
 	const mustRunAs = (automation: Automation, actor: Actor): void =>
 		mustBe(runsAsPerson(automation), actor, runsAsWords)
-	/** The same rule for one version, live or not: a try and a turning on act as that version's person. */
-	const mustRunVersionAs = (each: AutomationVersion, actor: Actor): void =>
-		mustBe(versionRunsAs(each), actor, versionRunsAsWords)
+	/**
+	 * The same rule for one version, live or not: a try and a turning on act as that version's person,
+	 * which with no bot is whoever does it.
+	 */
+	const mustRunVersionAs = (each: AutomationVersion, actor: Actor): void => {
+		if (!runsAsAnyone(each.definition)) {
+			mustBe(versionRunsAs(each), actor, versionRunsAsWords)
+		}
+	}
 	/** The automations that are on with a schedule: each with its line read, and its last slot. */
 	const scheduled = () =>
 		rows(
@@ -2610,19 +2626,34 @@ export const makeAutomations = (
 					id,
 				).some(({ repo, host }) => repoName(repo).toLowerCase() === host)
 			: projectOf(type, id) === project
+	/** The automations before a run, and its own. */
+	const chainOf = (run: string | undefined): ReadonlyArray<ReadonlyArray<string>> =>
+		run === undefined
+			? []
+			: rows(
+					sql,
+					Schema.Struct({
+						automation: Schema.String,
+						before: Schema.fromJsonString(Schema.Array(Schema.String)),
+					}),
+					"SELECT automation, before FROM automation_runs WHERE id = ?",
+					run,
+				).map(({ automation, before }) => [...before, automation])
 	/**
 	 * The automations behind what a bot did at a moment: for each run going then that runs as that
 	 * bot, the ones before it and its own. A bot at the door doesn't say which of its runs it acts
-	 * in, so what it does while one goes is taken as that run's. None for anyone but a bot. `going`
+	 * in, so what it does while one goes is taken as that run's. A person's is the run their
+	 * automation says it acts in, and what they do by hand has none. `going`
 	 * leaves out a run that only waits, for something a bot does as often outside its runs.
 	 */
 	const runsOf = (
-		actor: Pick<Actor, "by" | "kind">,
+		actor: Pick<Actor, "by" | "kind" | "run">,
 		at: number,
 		which: "in_flight" | "going",
 	): ReadonlyArray<ReadonlyArray<string>> =>
 		actor.kind !== "agent"
-			? []
+			? // as a person it says which run it acts in; by hand there is none
+				chainOf(actor.run)
 			: rows(
 					sql,
 					Schema.Struct({
@@ -3163,8 +3194,9 @@ export const makeAutomations = (
 					spentToday: Schema.Int,
 					spentMonth: Schema.Int,
 					lastTestAt: Schema.NullOr(Schema.Int),
+					turnedOnBy: Schema.NullOr(Schema.String),
 				}),
-				`SELECT a.id, v.definition, a.turned_on AS "on", a.last_slot AS lastSlot,
+				`SELECT a.id, a.turned_on_by AS turnedOnBy, v.definition, a.turned_on AS "on", a.last_slot AS lastSlot,
 					a.queue_due AS queueDue, a.queue_asked AS queueAsked,
 					last.number AS lastNumber, last.ended_how AS lastHow, last.ended_at AS lastAt,
 					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
@@ -3196,7 +3228,7 @@ export const makeAutomations = (
 								: null
 				return {
 					id: row.id,
-					bot: row.definition?.bot ?? null,
+					bot: row.definition?.bot === "" ? row.turnedOnBy : (row.definition?.bot ?? null),
 					lastRun:
 						row.lastNumber === null || row.lastHow === null || row.lastAt === null
 							? null
@@ -3222,7 +3254,7 @@ export const makeAutomations = (
 
 		/** The person it acts and spends as: the one who alone makes it act. */
 		runsAs: runsAsPerson,
-		/** The person its newest version would act and spend as: who alone turns that one on. */
+		/** The person its newest version would act and spend as: who alone turns that one on, unless it names no bot and is anyone's to. */
 		draftRunsAs: (automation: Automation): string => {
 			const newest = version(automation.id, automation.latest)
 			return newest === undefined ? runsAsPerson(automation) : versionRunsAs(newest)
@@ -3417,7 +3449,7 @@ export const makeAutomations = (
 								person: before,
 								automation: id,
 								reason: "automation_taken",
-								why: `${whose.nameOf(emailOf(actor.by))} turned it on with a bot of their own: it acts and spends as them now, not as you.`,
+								why: `${whose.nameOf(emailOf(actor.by))} turned it on as theirs: it acts and spends as them now, not as you.`,
 								key: `taken:${key}`,
 							},
 							actor.at,
@@ -4006,7 +4038,8 @@ export const makeAutomations = (
 		):
 			| {
 					readonly person: string
-					readonly bot: string
+					/** null for one that runs as that person, with no bot */
+					readonly bot: string | null
 					readonly command: string
 					readonly input: Schema.Json
 					/** the run was started by words from outside the team: what it changes is marked so */
@@ -4027,7 +4060,7 @@ export const makeAutomations = (
 				? undefined
 				: {
 						person: known.forPerson,
-						bot: found.definition.bot,
+						bot: found.definition.bot === "" ? null : found.definition.bot,
 						command: at.command,
 						input: at.input,
 						outside: known.outside,
@@ -4920,7 +4953,11 @@ export const makeAutomations = (
 			approvals.ask(
 				{
 					id,
-					bot: live?.definition.bot ?? automation.createdBy,
+					// with no bot, its person asks
+					bot:
+						live === undefined || live.definition.bot === ""
+							? known.forPerson
+							: live.definition.bot,
 					for: known.forPerson,
 					day: new Date(at).toISOString().slice(0, 10),
 					why: "An automation's step waits for a yes before it runs.",

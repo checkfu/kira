@@ -105,7 +105,7 @@ import type { Issue } from "./Issues.ts"
 import { holdsEachWord, inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
-import { FIRST_PREFIX, person } from "./Values.ts"
+import { byHand, FIRST_PREFIX, person } from "./Values.ts"
 
 /**
  * A workspace: everything it holds, in one SQLite database.
@@ -332,6 +332,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		const name = people.list().find((each) => each.email === email)?.name ?? ""
 		return name === "" ? email : name
 	}
+	/** Who asks for a yes: a bot for its person, or a person whose automation runs as them. */
+	const askerOf = (asked: Pick<Approval, "bot" | "for">, at: number): Actor =>
+		actorOf(asked.for, emailOf(asked.bot) === emailOf(asked.for) ? null : asked.bot, "mcp", at)
 	const approvals = makeApprovals(
 		sql,
 		() => records.beat(),
@@ -340,9 +343,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				approval.bot,
 				event,
 				approval.id,
-				approval.answeredBy === null
-					? actorOf(approval.for, approval.bot, "mcp", at)
-					: person(approval.answeredBy, at),
+				approval.answeredBy === null ? askerOf(approval, at) : person(approval.answeredBy, at),
 				{
 					// what it would run is for the person asked: only the command's name is told
 					about: {
@@ -391,7 +392,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					"approval_waiting",
 					approval.id,
 					{
-						...actorOf(approval.for, approval.bot, "mcp", approval.askedAt),
+						...askerOf(approval, approval.askedAt),
 						// the bot's own words for what it asks: marked as whatever else it wrote then
 						...(bots.writesOutside(approval.bot, approval.for, approval.askedAt)
 							? { outside: true }
@@ -636,7 +637,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	 * and the person is told why; the delegation stands either way.
 	 */
 	const delegated = (issue: Issue, bot: string, actor: Actor, key: string): void => {
-		if (actor.kind !== "person" || !livesHere(bot) || sessionsOn(issue.id).length > 0) {
+		if (!byHand(actor) || !livesHere(bot) || sessionsOn(issue.id).length > 0) {
 			return
 		}
 		const told = hosted.get(bot)

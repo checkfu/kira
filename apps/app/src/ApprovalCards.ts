@@ -176,7 +176,9 @@ export const detailsOf = (approval: HeldCommand) => {
 
 /** Who asks: "Ada via Claude", or "Ada via a bot" when the app gave no name. */
 export const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
-	`${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
+	approval.bot === approval.for
+		? `${nameOf(actors, approval.for)} through an automation`
+		: `${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
 
 /** What a settled approval tells the person who answered. */
 const settledText = (approval: HeldCommand) =>

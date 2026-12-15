@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Email } from "./Values.ts"
+import { byHand, Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** A person's name as the workspace shows it. */
@@ -120,7 +120,7 @@ export type PersonOnly = (typeof PERSON_ONLY)[number]
 
 /** Refuses a bot the operation: it is on the person-only list, by its name. */
 export const personOnly = (operation: PersonOnly, actor: Actor): void => {
-	if (PERSON_ONLY.includes(operation) && actor.kind !== "person") {
+	if (PERSON_ONLY.includes(operation) && !byHand(actor)) {
 		throw refusal("PeopleOnly")
 	}
 }

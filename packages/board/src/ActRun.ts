@@ -19,6 +19,7 @@ export type Acted =
 
 /**
  * Runs an act step's command for a run that is going: the version's bot acting for the run's person,
+ * or with no bot that person, named with the run (`byHand` tells it from what they do themself),
  * marked outside when the run came from outside (only a mark: nothing is refused for it), a run it
  * starts chained to this one, and `key` as the change key so a retry does it once. `input` is the
  * step's own input with what it fills in put in. A command held for a person's yes is `Held`: it

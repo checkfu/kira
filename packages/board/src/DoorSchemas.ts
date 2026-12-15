@@ -796,7 +796,7 @@ export const DoorDefinition = Schema.Struct({
 	bot: Schema.optional(
 		Definition.fields.bot.annotate({
 			description:
-				"The id of the bot it runs as: its agent steps are sessions of that bot. whoami's bots lists the ones you may name, with their names. Leave it out to keep the bot its newest version runs as or, before the first version, the first of your person's bots that can run one (bots that live in Kira first). Only a bot that lives in Kira acts in Kira from an agent step: an app connected from outside Kira (an agent calling from elsewhere) runs nothing itself, so its steps run as Kira's own agent, which can't act in Kira.",
+				"The id of the bot it runs as: its agent steps are sessions of that bot. whoami's bots lists the ones you may name, with their names. When every step is one Kira does itself (act but not CodeStart or CodeSay, if, wait, approve, sub, end) it may be an empty string: it then runs as the person who turns it on. Leave it out to keep what its newest version runs as or, before the first version, no bot when no step needs one, else the first of your person's bots that can run one (bots that live in Kira first). Only a bot that lives in Kira acts in Kira from an agent step: an app connected from outside Kira (an agent calling from elsewhere) runs nothing itself, so its steps run as Kira's own agent, which can't act in Kira.",
 		}),
 	),
 })

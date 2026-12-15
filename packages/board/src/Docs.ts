@@ -14,7 +14,7 @@ import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing, prefixHere } from "./Issues.ts"
-import { Id, Kind, ownWork, Title } from "./Values.ts"
+import { byHand, Id, Kind, ownWork, Title } from "./Values.ts"
 import { compared, countsOf } from "./VersionDiff.ts"
 import type { Actor } from "./Values.ts"
 
@@ -310,8 +310,11 @@ const DAY = 24 * 60 * 60_000
 export const ALL_BUILT_ON =
 	"Nothing was taken back: everything this change made has been changed or built on since, so it all stays as it is."
 
-/** Whether a writer's session is marked: a bot its person doesn't trust, or one that has read outside words. */
-export const marked = (actor: Actor): boolean => actor.kind === "agent" && actor.outside === true
+/**
+ * Whether a writer's session is marked: a bot its person doesn't trust, one that has read outside
+ * words, or an automation started by some. A person's own paste is theirs, though its words are not.
+ */
+export const marked = (actor: Actor): boolean => !byHand(actor) && actor.outside === true
 
 /**
  * Whether this writer changes a doc's text directly. A person always does. A bot does only in
@@ -322,7 +325,7 @@ export const marked = (actor: Actor): boolean => actor.kind === "agent" && actor
  * `writable` by it, so the two never disagree.
  */
 export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
-	if (actor.kind !== "agent") {
+	if (actor.kind !== "agent" && !marked(actor)) {
 		return true
 	}
 	// a bot's memory is its own to write, wherever its day began; a marked session suggests there too

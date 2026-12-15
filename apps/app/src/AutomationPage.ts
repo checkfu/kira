@@ -63,7 +63,7 @@ import {
 	STOPS_AFTER,
 } from "@kira/board/Automations"
 import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
-import { needsHostAt } from "@kira/board/AutomationLocal"
+import { needsHostAt, runsAsAnyone } from "@kira/board/AutomationLocal"
 import { EVENT_CATALOG, EVENT_RECORDS, eventNamed, EventOn } from "@kira/board/AutomationEvents"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -481,10 +481,33 @@ const opening = (definition: Definition, from: number, step?: string) => {
 		: AutomationPageMessage.OpenedEditor({ text: JSON.stringify(definition, null, 2), from })
 }
 
+/** The newest version, when it names no bot and needs none: whoever turns it on is who it runs as. */
+const anyoneCan = (detail: {
+	readonly automation: Pick<Automation, "latest">
+	readonly versions: ReadonlyArray<AutomationVersion>
+}): boolean =>
+	detail.versions.some(
+		(version) => version.number === detail.automation.latest && runsAsAnyone(version.definition),
+	)
+
+/**
+ * The person the newest version would run as: who turns it on and tries it. A server from before
+ * says only who the automation runs as, which was the same person then.
+ */
+const draftPersonOf = (
+	detail: Parameters<typeof anyoneCan>[0] & {
+		readonly runsAs: string | null
+		readonly draftRunsAs: string | null
+	},
+	me: string | undefined,
+): string | null =>
+	me !== undefined && anyoneCan(detail) ? me : (detail.draftRunsAs ?? detail.runsAs)
+
 /** Whom turning the newest version on would take it over from; null when it is nobody else's. */
 const takenFrom = (
 	detail: {
-		readonly automation: Pick<Automation, "live">
+		readonly automation: Pick<Automation, "live" | "latest">
+		readonly versions: ReadonlyArray<AutomationVersion>
 		readonly runsAs: string | null
 		readonly draftRunsAs: string | null
 	},
@@ -492,14 +515,14 @@ const takenFrom = (
 ): string | null =>
 	detail.automation.live !== null &&
 	detail.runsAs !== null &&
-	detail.draftRunsAs?.toLowerCase() === me &&
+	draftPersonOf(detail, me)?.toLowerCase() === me &&
 	detail.runsAs.toLowerCase() !== me
 		? detail.runsAs
 		: null
 
 /** What taking it over does, said before it is done. */
 export const takingOverMeans = (from: string): string =>
-	`From now on it acts and spends as you, through the bot this version runs as. Until now it did so as ${from}, who is told. Its webhook and email addresses keep working.`
+	`From now on it acts and spends as you. Until now it did so as ${from}, who is told. Its webhook and email addresses keep working.`
 
 /** What a draft's editor is headed: the version it started from. */
 const draftHeading = (from: number) => (from === 0 ? "First draft" : `Draft from version ${from}`)
@@ -1753,9 +1776,8 @@ export const AutomationPage = Html.component({
 			// board refuses everyone else. Any member saves a draft, renames it, stops it or puts it away
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
 			const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
-			// the newest version is turned on and tried by the person it would run as. A server from
-			// before says only who the automation runs as, which was the same person then
-			const draftIs = detail.draftRunsAs ?? detail.runsAs
+			// the newest version is turned on and tried by the person it would run as
+			const draftIs = draftPersonOf(detail, me)
 			const drafts = draftIs !== null && me === draftIs.toLowerCase()
 			// archived, it is read: only Restore and Duplicate act on it
 			const writes = !detail.automation.archived
@@ -1817,6 +1839,11 @@ export const AutomationPage = Html.component({
 				!(automation.on && automation.live === latest.number)
 			const nothingStarts =
 				latest === undefined ? undefined : startsNothing(latest.definition.trigger)
+			// someone else's, with no button that makes it the reader's: a draft as their bot does, or, with
+			// no bot and on already, turning the same version on again as themselves
+			const takeable =
+				latest !== undefined &&
+				(!drafts || (takesFrom !== null && automation.live === latest.number))
 			// a version with no problems may be tested up to a step, and a test that meets a bot spends
 			const testable =
 				drafts && latest !== undefined && latest.problems.length === 0 && !automation.archived
@@ -1872,13 +1899,15 @@ export const AutomationPage = Html.component({
 					? []
 					: [{ _tag: "Item" as const, value: "duplicate", label: "Duplicate" }]),
 				// the same steps, run as a bot of the reader's: theirs once they turn it on
-				...(!drafts && writes && written._tag === "Closed" && latest !== undefined
+				...(takeable && writes && written._tag === "Closed"
 					? [
 							{
 								_tag: "Item" as const,
 								value: "take-over",
 								label: "Take it over",
-								description: "Opens a draft that runs as your bot. It is yours once you turn it on",
+								description: anyoneCan(detail)
+									? "It runs as you from now on"
+									: "Opens a draft that runs as your bot. It is yours once you turn it on",
 							},
 						]
 					: []),
@@ -1895,7 +1924,9 @@ export const AutomationPage = Html.component({
 					: value === "try"
 						? AutomationPageMessage.ClickedTry({ version: null })
 						: value === "take-over" && latest !== undefined
-							? opening({ ...latest.definition, bot: firstBot }, latest.number)
+							? anyoneCan(detail)
+								? AutomationPageMessage.ClickedTurnOn({ backlog: null })
+								: opening({ ...latest.definition, bot: firstBot }, latest.number)
 							: value === "edit"
 								? opened
 								: value === "duplicate"
@@ -1965,7 +1996,14 @@ export const AutomationPage = Html.component({
 							},
 							{
 								label: "Runs as",
-								words: `Runs as ${runsAsWords(actors, latest.definition.bot)}`,
+								words: `Runs as ${
+									// with no bot, the person who turned this version on
+									latest.definition.bot === "" &&
+									automation.live === latest.number &&
+									detail.runsAs !== null
+										? nameOf(actors, detail.runsAs)
+										: runsAsWords(actors, latest.definition.bot)
+								}`,
 								icon: "bot" as const,
 							},
 							{

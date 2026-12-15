@@ -80,6 +80,13 @@ export const Actor = Schema.Struct({
 })
 export type Actor = typeof Actor.Type
 
+/**
+ * Whether a person did this themself. An automation that runs as a person makes its changes as them,
+ * and in a run: what only a person's own hand may do, or is started by one, is not for it.
+ */
+export const byHand = (actor: Pick<Actor, "kind" | "run">): boolean =>
+	actor.kind === "person" && actor.run === undefined
+
 export const person = (email: string, at: number, door: Actor["door"] = "screen"): Actor => ({
 	by: email,
 	kind: "person",

@@ -6,7 +6,7 @@ import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing } from "./Issues.ts"
-import { Day, Description, Email, Id, Priority, Title } from "./Values.ts"
+import { byHand, Day, Description, Email, Id, Priority, Title } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
 
 export const ProjectStatus = Schema.Literals([
@@ -187,7 +187,7 @@ export const projectType = (sql: Sql): RecordType => ({
 		if (!HOST_FIELDS.includes(field) && !(field === "lead" && gives)) {
 			return
 		}
-		if (actor.kind !== "person") {
+		if (!byHand(actor)) {
 			throw refusal("PeopleOnly")
 		}
 		const lead = typeof record["lead"] === "string" ? record["lead"] : null

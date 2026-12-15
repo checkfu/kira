@@ -40,9 +40,14 @@ export const ENDED: Readonly<Record<EndedHow, string>> = {
 	over_budget: "Over budget",
 }
 
-/** The bot an automation runs as, and for whom: "Ben via Rex", the same on its row and its page. */
+/**
+ * The bot an automation runs as, and for whom: "Ben via Rex", the same on its row and its page. One
+ * with no bot is whoever turns it on, or the person who did.
+ */
 export const runsAsWords = (actors: ReadonlyArray<Actor>, bot: string): string =>
-	actorName(actors, { by: bot, kind: "agent" })
+	bot === ""
+		? "whoever turns it on"
+		: actorName(actors, { by: bot, kind: bot.includes("@") ? "person" : "agent" })
 
 /** A state's mark, as an issue's status ring reads: on its page and in the list. */
 export const ringOf = (tag: Standing["_tag"], label: string): Glyph => {

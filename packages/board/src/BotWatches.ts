@@ -154,7 +154,11 @@ export const makeBotWatches = (
 			WHERE m.home_type = 'channel' AND m.archived = 0 AND m.placeholder = 0
 				-- the phrase as itself, in any case: never a LIKE pattern, which a deployed board
 				-- refuses past 50 bytes, and a phrase may be 80 characters
-				AND m.created_at > ? AND m.by = m.author AND instr(lower(m.body), lower(?)) > 0
+				AND m.created_at > ? AND m.by = m.author
+				-- nor what an automation posted as its person
+				AND NOT EXISTS (SELECT 1 FROM changes WHERE type = 'message' AND record = m.id
+					AND field = 'created' AND via_run IS NOT NULL)
+				AND instr(lower(m.body), lower(?)) > 0
 				-- what the bot may read: never a direct conversation, which no bot is in
 				AND ${readable.channel("c")}
 			ORDER BY m.created_at, m.id`,

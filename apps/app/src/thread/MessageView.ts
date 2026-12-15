@@ -332,19 +332,22 @@ export const messageView = (
 				: Avatar(h, { id: message.author, name: author }, 20),
 			h.div.attrs(sx(styles.content)).children(
 				!follows &&
-					h.div
-						.attrs(sx(styles.meta))
-						.children(
-							h.span
-								.attrs(sx(styles.author))
-								.children(via === null ? author : `${author} via ${via}`),
-							h.span
-								.attrs(sx(styles.muted))
-								.children(
-									`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
-								),
-							message.outside === true && OutsideMark(h),
+					h.div.attrs(sx(styles.meta)).children(
+						h.span.attrs(sx(styles.author)).children(
+							via !== null
+								? `${author} via ${via}`
+								: // what an automation posted as its person is never read as typed by them
+									message.through === undefined
+									? author
+									: `${author} through ${message.through}`,
 						),
+						h.span
+							.attrs(sx(styles.muted))
+							.children(
+								`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
+							),
+						message.outside === true && OutsideMark(h),
+					),
 				follows &&
 					message.editedAt !== null &&
 					!message.archived &&

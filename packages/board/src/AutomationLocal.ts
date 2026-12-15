@@ -39,6 +39,24 @@ export const needsHostAt = (
 /** Whether every step of a definition is one Kira runs itself: then its runs need no agent service. */
 export const localSafe = (definition: Definition): boolean => needsHostAt(definition) === undefined
 
+/** The commands that start or go on with a coding session: one is a bot's, so they need a bot. */
+export const BOTS_COMMANDS: ReadonlySet<string> = new Set(["CodeStart", "CodeSay"])
+
+/**
+ * Whether a definition can only run as a bot: a step needs the agent service, or a coding session.
+ * One that can't go without is asked for a bot; any other may name none, and then runs as the
+ * person who turns it on.
+ */
+export const needsBot = (definition: Definition): boolean =>
+	!localSafe(definition) ||
+	Object.values(definition.steps).some(
+		(step) => step.kind === "act" && BOTS_COMMANDS.has(step.command),
+	)
+
+/** Whether it runs as whoever turns it on, with no bot. */
+export const runsAsAnyone = (definition: Definition): boolean =>
+	definition.bot === "" && !needsBot(definition)
+
 /** What a step reads: the trigger's body, and what each step before it gave back. */
 export interface Scope {
 	readonly trigger: Json | null

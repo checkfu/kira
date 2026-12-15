@@ -3220,6 +3220,50 @@ describe("an automation that runs as someone else", () => {
 		assert.isFalse(board.automations.get("a1")?.on)
 	})
 
+	it("with no bot and none needed, is taken over as it is, and may stay with no bot", async () => {
+		const { board, layer } = world((made) => {
+			bens(made)
+			const noBot = made.automations.saveDraft(
+				"a1",
+				1,
+				{
+					...morning,
+					start: "file",
+					steps: {
+						file: { kind: "act", command: "IssueFile", input: { title: "Tidy" }, next: null },
+					},
+					bot: "",
+				},
+				person(BEN, 6),
+				"d2",
+			)
+			made.automations.turnOn("a1", 2, noBot.digest, {}, person(BEN, 7), "on2")
+		})
+		const runsAs = () => {
+			const automation = board.automations.get("a1")
+			return automation === undefined ? null : board.automations.runsAs(automation)
+		}
+		assert.strictEqual(runsAs(), BEN)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const side = HtmlLocator.role("complementary", { name: "Properties" })
+			yield* page.expect(Locator.inside(side, Locator.text("Runs as Ben"))).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page
+				.expect(HtmlLocator.role("option", { name: "Whoever turns it on, with no bot" }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Take it over/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Take it over and turn it on" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.inside(side, Locator.text("Runs as Bea"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(runsAs(), BEA)
+		assert.strictEqual(board.automations.get("a1")?.latest, 2)
+	})
+
 	it("is taken over with a bot of the reader's, once they say yes to what that means", async () => {
 		const { board, layer } = world(bens)
 		const runsAs = () => {
