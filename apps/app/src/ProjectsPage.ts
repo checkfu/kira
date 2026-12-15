@@ -6,7 +6,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Day } from "@kira/board/Values"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -44,6 +44,7 @@ import {
 	toProjectDescription,
 } from "./NewProject.ts"
 import { projectHref } from "./routes.ts"
+import { dayToIso } from "./Project.ts"
 import {
 	progressByProject,
 	editProject,
@@ -58,6 +59,27 @@ import {
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { DisplayPanel } from "./DisplayPanel.ts"
+import {
+	anyProjectChosen,
+	nothingChosenProjects,
+	pickedProject,
+	ProjectChosen,
+	ProjectFilterButton,
+	ProjectFilterChips,
+	ProjectFilterField,
+	ProjectFilterMenu,
+	projectFilterOf,
+	withoutProjectField,
+} from "./ProjectFilter.ts"
+import {
+	PROJECT_GROUPINGS,
+	PROJECT_ORDERINGS,
+	PROJECT_PROPERTIES,
+	projectViewOf,
+	targetDayField,
+} from "./ProjectDisplay.ts"
+import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 
 type Tab = "all" | "active" | "backlog" | "closed" | "archived"
 const TabSchema = Schema.Literals(["all", "active", "backlog", "closed", "archived"])
@@ -97,6 +119,19 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	FailedCreateProject: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	OpenedFilter: {},
+	/** a chip's value was pressed: the menu opens on that field */
+	OpenedFilterField: { field: ProjectFilterField },
+	ClosedFilter: {},
+	TypedFilter: { query: Schema.String },
+	PickedFilter: { value: Schema.String },
+	RemovedFilter: { field: ProjectFilterField },
+	ClearedFilters: {},
+	ChoseGrouping: { value: Schema.String },
+	ChoseSubGrouping: { value: Schema.String },
+	ChoseOrdering: { value: Schema.String },
+	ToggledEmptyGroups: {},
+	ToggledProperty: { key: Schema.String },
 })
 
 const createProject = (draft: ProjectWriting) => {
@@ -125,6 +160,7 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 	leadField(people),
 	{ ...healthField, required: false, empty: "No updates", readOnly: "From its latest update" },
 	{ key: "target", label: "Target date", kind: "text", empty: "No target" },
+	targetDayField,
 	{
 		key: "issues",
 		label: "Issues",
@@ -170,6 +206,7 @@ const toProjectItem = (project: Project, progress: Progress): Item => ({
 		lead: project.lead,
 		health: project.health,
 		target: dayLabel(project.target),
+		targetDay: dayToIso(project.target),
 		issues: progress.total,
 		progress: progress.total === 0 ? 0 : progress.done / progress.total,
 	},
@@ -209,6 +246,24 @@ export const ProjectsPage = Html.component({
 		draft: ProjectDraftSchema,
 		fresh: Schema.Array(Schema.String),
 		outcomes: Schema.Array(Outcome),
+		/** what the filter keeps, and its menu */
+		chosen: ProjectChosen.pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(nothingChosenProjects)),
+		),
+		filterMenu: ProjectFilterMenu.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** how the rows show: null is the list's own (by status; by priority) */
+		grouping: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
+		subGrouping: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
+		ordering: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
+		emptyGroups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** the properties pressed off in Display */
+		hidden: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	message: ProjectsPageMessage,
 	restore: (model) => ({ ...model, draft: projectDraftAtRest(model.draft) }),
@@ -217,12 +272,59 @@ export const ProjectsPage = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ tab: "all", draft: closedProjectDraft, fresh: [], outcomes: [] }),
+	init: () => ({
+		tab: "all",
+		draft: closedProjectDraft,
+		fresh: [],
+		outcomes: [],
+		chosen: nothingChosenProjects,
+		filterMenu: null,
+		grouping: null,
+		subGrouping: null,
+		ordering: null,
+		emptyGroups: false,
+		hidden: [],
+	}),
+	// F opens the filter, as on the issues
+	subscriptions: () => [pageKeys([{ key: "f", message: ProjectsPageMessage.OpenedFilter() }])],
 	update: ($, message) => {
 		const draft = (change: (d: ProjectWriting) => ProjectWriting) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		return ProjectsPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
+			OpenedFilterField: ({ field }) => $.evolve({ filterMenu: { step: field, query: "" } }),
+			ClosedFilter: () => $.evolve({ filterMenu: null }),
+			TypedFilter: ({ query }) =>
+				$.evolve({
+					filterMenu: $.model.filterMenu === null ? null : { ...$.model.filterMenu, query },
+				}),
+			PickedFilter: ({ value }) => {
+				const next = pickedProject($.model.filterMenu, $.model.chosen, value)
+				return $.evolve({ filterMenu: next.menu, chosen: next.chosen })
+			},
+			RemovedFilter: ({ field }) =>
+				$.evolve({ chosen: withoutProjectField($.model.chosen, field) }),
+			ClearedFilters: () => $.evolve({ chosen: nothingChosenProjects }),
+			ChoseGrouping: ({ value }) =>
+				$.evolve({
+					grouping: PROJECT_GROUPINGS.some((each) => each.value === value) ? value : null,
+				}),
+			ChoseSubGrouping: ({ value }) =>
+				$.evolve({
+					subGrouping: PROJECT_GROUPINGS.some((each) => each.value === value) ? value : null,
+				}),
+			ChoseOrdering: ({ value }) =>
+				$.evolve({
+					ordering: PROJECT_ORDERINGS.some((each) => each.value === value) ? value : null,
+				}),
+			ToggledEmptyGroups: () => $.evolve({ emptyGroups: !$.model.emptyGroups }),
+			ToggledProperty: ({ key }) =>
+				$.evolve({
+					hidden: $.model.hidden.includes(key)
+						? $.model.hidden.filter((each) => each !== key)
+						: [...$.model.hidden, key],
+				}),
 			// what was written is kept as the dialog closes, and taken up again as it opens
 			ChangedComposer: ({ open }) =>
 				$.evolve({
@@ -344,7 +446,60 @@ export const ProjectsPage = Html.component({
 							}),
 					}),
 				),
+				h.div.attrs(sx(listToolbar.end)).children(
+					ProjectFilterButton(h, {
+						chosen: model.chosen,
+						people,
+						menu: model.filterMenu,
+						messages: {
+							opened: ProjectsPageMessage.OpenedFilter(),
+							closed: ProjectsPageMessage.ClosedFilter(),
+							typed: (query) => ProjectsPageMessage.TypedFilter({ query }),
+							picked: (value) => ProjectsPageMessage.PickedFilter({ value }),
+						},
+					}),
+					DisplayPanel(h, {
+						key: "display",
+						props: {
+							layout: "list",
+							groupings: PROJECT_GROUPINGS,
+							orderings: PROJECT_ORDERINGS,
+							groupingStarts: "status",
+							orderingStarts: "priority",
+							grouping: model.grouping,
+							ordering: model.ordering,
+							subGrouping: model.subGrouping,
+							shows: [
+								{ key: "emptyGroups", label: "Empty groups", on: model.emptyGroups, starts: false },
+							],
+							groups: true,
+							properties: PROJECT_PROPERTIES,
+							hidden: model.hidden,
+						},
+						onEmit: only({
+							ChoseDisplay: ({ choice, value }) =>
+								choice === "grouping"
+									? ProjectsPageMessage.ChoseGrouping({ value })
+									: choice === "subGrouping"
+										? ProjectsPageMessage.ChoseSubGrouping({ value })
+										: choice === "ordering"
+											? ProjectsPageMessage.ChoseOrdering({ value })
+											: undefined,
+							ToggledProperty: ({ key }) => ProjectsPageMessage.ToggledProperty({ key }),
+							ToggledShown: () => ProjectsPageMessage.ToggledEmptyGroups(),
+						}),
+					}),
+				),
 			),
+			// what is chosen, in a row of its own under the toolbar
+			ProjectFilterChips(h, {
+				chosen: model.chosen,
+				people,
+				removed: (field) => ProjectsPageMessage.RemovedFilter({ field }),
+				reopened: (field) => ProjectsPageMessage.OpenedFilterField({ field }),
+				added: ProjectsPageMessage.OpenedFilter(),
+				cleared: ProjectsPageMessage.ClearedFilters(),
+			}),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
@@ -355,8 +510,11 @@ export const ProjectsPage = Html.component({
 						records,
 						loading: AsyncResult.isInitial(h.queries.projects),
 						fields: projectListFields(people),
-						view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
-						columns: projectColumns(records),
+						view: {
+							...projectViewOf(model),
+							...(anyProjectChosen(model.chosen) ? { filter: projectFilterOf(model.chosen) } : {}),
+						},
+						columns: projectColumns(records).filter((column) => !model.hidden.includes(column.key)),
 						shortcuts: [
 							{ key: "s", field: "status" },
 							{ key: "p", field: "priority" },
