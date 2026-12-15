@@ -653,3 +653,40 @@ describe("the builder's conditions, every operator", () => {
 		}
 	})
 })
+
+// KIR-325: the issue's own example, "status changed from In progress to Done, by a person, and
+// priority at least High", is held by the builder and written back unchanged. Priority is words, so
+// "at least High" is "one of urgent, high": the operator list for words offers it, not "at least".
+describe("the issue's example condition", () => {
+	const example: Definition = {
+		trigger: {
+			kind: "event",
+			on: "issue",
+			when: { kind: "changed", field: "status" },
+			conditions: [
+				{ field: "was.status", is: "in_progress" },
+				{ field: "status", is: "done" },
+				{ field: "by_kind", is: "person" },
+				{ field: "priority", in: ["urgent", "high"] },
+			],
+		},
+		start: "say",
+		steps: { say: { kind: "agent", prompt: "Say it shipped.", next: null } },
+		bot: "bot_1",
+		budget: 100,
+	}
+
+	it("is held by the builder and written back as it was", () => {
+		const form = formFrom(example)
+		assert.deepStrictEqual(
+			form.trigger.conditions.map((condition) => [condition.field, condition.op, condition.value]),
+			[
+				["was.status", "is", "in_progress"],
+				["status", "is", "done"],
+				["by_kind", "is", "person"],
+				["priority", "in", "urgent, high"],
+			],
+		)
+		assert.deepStrictEqual(definitionFrom(form), example)
+	})
+})
