@@ -34,6 +34,8 @@ export type Reach =
  */
 export const BY_ROUTE: Partial<Record<Command, string>> = {
 	CodeSay: "POST /api/code/sessions/:id/messages",
+	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
+	Recall: "BotNoteGet",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
 }
@@ -215,8 +217,8 @@ export const REACH = {
 	BotNotes: "read",
 	BotNoteGet: "read",
 	BotNoteHistory: "read",
-	BotNoteSave: { person: "ChangeBot" },
-	BotNoteDrop: { person: "ChangeBot" },
+	BotNoteSave: { act: ["Remember"] },
+	BotNoteDrop: { act: ["Forget"] },
 	BotNoteUndo: { person: "ChangeBot" },
 	// what a bot does when a message says something: its person's to set, on a screen
 	BotWatches: "read",
