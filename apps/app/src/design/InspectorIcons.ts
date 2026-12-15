@@ -39,3 +39,19 @@ export const InspectorIcon = <M>(h: Html.H<M>, path: string) =>
 			"aria-hidden": "true",
 		})
 		.children(h.path.attrs({ d: path }))
+
+/** Six dots: what a row is carried by. */
+export const GripIcon = <M>(h: Html.H<M>) =>
+	h.svg
+		.attrs({
+			width: "8",
+			height: "14",
+			viewBox: "0 0 8 14",
+			fill: "currentColor",
+			"aria-hidden": "true",
+		})
+		.children(
+			h.path.attrs({
+				d: "M1 2h2v2H1zM5 2h2v2H5zM1 6h2v2H1zM5 6h2v2H5zM1 10h2v2H1zM5 10h2v2H5z",
+			}),
+		)

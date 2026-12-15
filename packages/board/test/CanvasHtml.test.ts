@@ -152,6 +152,38 @@ describe("HTML as layers", () => {
 		assert.strictEqual(styles.bottom, "0")
 	})
 
+	it("reads a stack of fills back as it was written, one of them hidden", () => {
+		const styles = {
+			"background-color": "#ff0000",
+			"background-image":
+				'url("/api/files/photo-1"), linear-gradient(180deg, rgba(0, 0, 0, 0.5) 0%, #ffffff80 100%)',
+			// nothing wide is a fill hidden: the board keeps the width as it keeps any other
+			"background-size": "calc(0 * 200px) 100px, auto",
+			"background-position": "center, 0% 0%",
+			"background-repeat": "no-repeat, repeat",
+			"background-clip": "text",
+		}
+		const canvas = built([
+			{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "i" },
+			{
+				id: "2",
+				_tag: "AddLayer",
+				layer: "hero",
+				kind: "frame",
+				home: { page: "p" },
+				place: "i",
+			},
+		])
+		const hero = canvas.layers.get("hero")
+		assert.isDefined(hero)
+		const filled = { ...hero, styles: new Map(Object.entries(styles)) }
+		const html = layerHtml({ ...canvas, layers: new Map([[hero.id, filled]]) }, filled)
+		const read = fromHtml(html, (address) => address === "/api/files/photo-1")
+		assert.isObject(read, String(read))
+		const [layer] = typeof read === "string" ? [] : read.layers
+		assert.deepStrictEqual(Object.fromEntries(layer?.styles ?? []), styles)
+	})
+
 	it("leaves out what is not allowed and names it, keeping the rest", () => {
 		const read = readStyles(
 			"color: red; position: fixed; background-image: url(https://example.com/a.png); behavior: url(x); width: 10px !important",

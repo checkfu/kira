@@ -1659,7 +1659,8 @@ const styles = stylex.create({
 		borderColor: color.accent,
 		borderRadius: 2,
 	},
-	typing: { userSelect: "text", cursor: "text", outlineStyle: "none" },
+	// a text painted by its background has a clear color, which its caret would take
+	typing: { userSelect: "text", cursor: "text", outlineStyle: "none", caretColor: color.accent },
 	stage: {
 		position: "relative",
 		flex: 1,

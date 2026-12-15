@@ -167,6 +167,7 @@ import { aligned, HELD_BY_FRAME, heldByFrame, spread } from "./Align.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
+import { pictured, readFills, writeFills } from "./Fills.ts"
 import { oriented } from "./Orient.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import {
@@ -2634,22 +2635,23 @@ const DesignPageMade = Html.component({
 						)
 					: $.evolve({ error: "Only a picture can fill a layer." })
 			},
-			StoredFill: ({ layer, file, reason }) =>
-				file === null
-					? $.evolve({ error: reason ?? "That picture could not be stored." })
-					: edit(
-							[
-								["background-image", `url("/api/files/${file}")`],
-								["background-size", "cover"],
-								["background-position", "center"],
-								["background-repeat", "no-repeat"],
-							].map(([prop = "", value = ""]) => ({
-								_tag: "SetStyle" as const,
-								layer,
-								prop,
-								value,
-							})),
-						),
+			// over what it is painted with already, an instance by its component's
+			StoredFill: ({ layer, file, reason }) => {
+				if (file === null) {
+					return $.evolve({ error: reason ?? "That picture could not be stored." })
+				}
+				const held = drawn(layers).find((each) => each.id === layer)
+				const text = held?.kind === "text"
+				const fills = [pictured(`/api/files/${file}`), ...readFills(held?.styles ?? {}, text)]
+				return edit(
+					writeFills(fills, text).map(([prop, value]) => ({
+						_tag: "SetStyle" as const,
+						layer,
+						prop,
+						value: value === "" ? null : value,
+					})),
+				)
+			},
 			Worded: ({ text, words }) => {
 				const layer = layers.find((each) => each.id === text)
 				return selected === undefined || layer === undefined
