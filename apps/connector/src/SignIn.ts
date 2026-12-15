@@ -1,9 +1,11 @@
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import * as SynchronizedRef from "effect/SynchronizedRef"
 import { createHash, randomBytes } from "node:crypto"
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
@@ -325,3 +327,30 @@ export const fresh = (kept: Kept, now: Effect.Effect<number>) =>
 		yield* writeKept(renewed)
 		return renewed
 	})
+
+/** How long a renewal is given: one that hangs holds up every call behind it. */
+const RENEWAL_WAIT = "30 seconds"
+
+/** This machine's sign-in while it runs: a token that works now, asked for at every use. */
+export interface SignedIn {
+	readonly door: string
+	readonly current: Effect.Effect<Kept, SignInError, HttpClient.HttpClient>
+}
+
+/**
+ * The sign-in, renewed when it is about to run out and by one caller at a time: the rest wait for
+ * the token that one gets. A renewal goes on though its caller is stopped, as the door may have
+ * given out the new tokens already.
+ */
+export const signedInAs = (kept: Kept, now: Effect.Effect<number>): Effect.Effect<SignedIn> =>
+	Effect.map(SynchronizedRef.make(kept), (ref) => ({
+		door: kept.door,
+		current: SynchronizedRef.updateAndGetEffect(ref, (held) => fresh(held, now)).pipe(
+			Effect.timeoutOrElse({
+				duration: RENEWAL_WAIT,
+				orElse: () => Effect.fail(failed("Kira took too long to renew the sign-in.")),
+			}),
+			Effect.forkDetach,
+			Effect.flatMap(Fiber.join),
+		),
+	}))

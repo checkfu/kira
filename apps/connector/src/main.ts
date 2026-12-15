@@ -33,7 +33,7 @@ import { makeLanding } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { makePlaces } from "./Places.ts"
-import { fresh, keptPath, readKept, signIn } from "./SignIn.ts"
+import { keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
 
 /**
@@ -94,7 +94,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 	Effect.gen(function* () {
 		const cwd = resolve(dir ?? ".")
 		const files = yield* Effect.context<FileSystem.FileSystem>()
-		let kept = signed
+		const signedIn = yield* signedInAs(signed, now)
 		// over every line this program holds: a message cut off with one is not typed again over the next
 		const typed = makeTyped()
 		const scripts = yield* makeArchiveScripts((project, script) =>
@@ -102,16 +102,16 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 		)
 		const start = (core: Core) =>
 			Effect.gen(function* () {
-				kept = yield* fresh(kept, now)
+				const kira = kiraOf(signedIn)
 				// Kira answers 401 once this machine was disconnected there
-				const asked = yield* Effect.result(kiraOf(kept).sessions)
+				const asked = yield* Effect.result(kira.sessions)
 				if (Result.isFailure(asked) && asked.failure.status === 401) {
 					return yield* new SignedOut({ message: SIGNED_OUT })
 				}
 				const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
 				const arranging = yield* makeArranging({ start: cwd, usual })
 				const places = makePlaces()
-				const bridge = yield* makeBridge(core, kiraOf(kept), {
+				const bridge = yield* makeBridge(core, kira, {
 					cwd,
 					// as a new window of their own terminal starts it: with their profile read
 					shell: [shell, "-l"],
@@ -123,13 +123,14 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 					},
 					scripts,
 					typed,
-					pictures: yield* makePictures(picturesPath(kept.door)),
+					pictures: yield* makePictures(picturesPath(signedIn.door)),
 					log: (line) => Console.log(line),
 				})
-				const { line, ended } = yield* dial(kept)
-				yield* Console.log(`Connected to ${kept.door}. Sessions start in ${cwd}.`)
+				const { line, ended } = yield* dial(yield* signedIn.current)
+				yield* Console.log(`Connected to ${signedIn.door}. Sessions start in ${cwd}.`)
 				yield* Effect.forkScoped(bridge.over(line))
-				return { ended: Fiber.join(ended) }
+				// a 401 to any later call ends this try: the next one finds out whether the sign-in is over
+				return { ended: Effect.raceFirst(Fiber.join(ended), kira.refused) }
 			}).pipe(
 				Effect.mapError((error) =>
 					"ended" in error && error.ended ? new SignedOut({ message: SIGNED_OUT }) : error,
@@ -164,7 +165,7 @@ const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 			if (Option.isNone(info) || info.value.type !== "Directory") {
 				return yield* notDone(`${folder} is not a folder on this machine. Nothing was kept.`)
 			}
-			const found = yield* kiraOf(yield* fresh(kept, now)).projects(name)
+			const found = yield* kiraOf(yield* signedInAs(kept, now)).projects(name)
 			const [project, ...others] = found
 			if (project === undefined) {
 				return yield* notDone(
@@ -187,7 +188,7 @@ const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 		if (!process.stdin.isTTY || !process.stdout.isTTY) {
 			return yield* notDone("Run this in a terminal: it shows what would run, and asks you.")
 		}
-		const kira = kiraOf(yield* fresh(kept, now))
+		const kira = kiraOf(yield* signedInAs(kept, now))
 		return yield* allowing({
 			sessions: yield* kira.sessions,
 			is: isAgreed,
