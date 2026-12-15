@@ -154,9 +154,13 @@ describe("the inbox beside the record", () => {
 		await Effect.gen(function* () {
 			const app = yield* wholeApp
 			yield* TestHost.settle
-			const held = rowOf(/Max wants to archive the issue KIR-1/u)
+			const held = rowOf(/^Archive an issue: KIR-1/u)
 			yield* app.expect(held).toHaveAttribute("href", "/inbox/all/approval/appr_1")
 			yield* app.expect(held).toHaveAttribute("aria-current", "page")
+			// open beside the list, it reads as its row does
+			yield* app
+				.expect(HtmlLocator.role("region", { name: "Approval: Archive an issue: KIR-1" }))
+				.toExist()
 			// nothing but its answer takes it away
 			yield* app
 				.expect(HtmlLocator.role("button", { name: /^Done: Max wants/u, hidden: true }))

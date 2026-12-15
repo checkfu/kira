@@ -92,7 +92,7 @@ const GHOST = only(
 )
 
 const CARD = HtmlLocator.role("region", {
-	name: "Approval: Claude wants to file an issue: Fix the login page",
+	name: "Approval: File an issue: Fix the login page",
 })
 
 describe("the inbox's approval cards", () => {
