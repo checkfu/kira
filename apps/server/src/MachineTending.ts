@@ -1,6 +1,7 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import { recovering } from "./Recover.ts"
+import { Board } from "./Services.ts"
 
 /** What tending needs of a machine's object: to drop its lines, and to be told to look. */
 interface MachineLine<E> {
@@ -12,8 +13,12 @@ interface MachineLine<E> {
  * Keeps the machines in step with the board. It remembers what it last saw,
  * so it is made once for a workspace and run after every change.
  */
-export const makeMachineTending = <E>(
-	board: Board,
+export const makeMachineTending = <E>(machines: {
+	readonly getByName: (id: string) => MachineLine<E>
+}) => Effect.map(Board, (board) => machineTendingOf(board, machines))
+
+const machineTendingOf = <E>(
+	board: TheBoard,
 	machines: { readonly getByName: (id: string) => MachineLine<E> },
 ) => {
 	/** Who is a member, and which sessions stand on which machines, as last looked. */
