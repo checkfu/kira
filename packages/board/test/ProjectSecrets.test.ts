@@ -24,6 +24,9 @@ describe("a project's secret", () => {
 		assert.isTrue(hosts(["registry.npmjs.org"]))
 		assert.isTrue(hosts(["api.example.com", "files.example.com"]))
 		assert.isFalse(hosts([]))
+		// the agent service holds a credential to eight targets at most: more would be refused when it is kept
+		assert.isTrue(hosts(Array.from({ length: 8 }, (_, at) => `h${at}.example.com`)))
+		assert.isFalse(hosts(Array.from({ length: 9 }, (_, at) => `h${at}.example.com`)))
 		assert.isFalse(hosts(["*.example.com"]))
 		assert.isFalse(hosts(["https://api.example.com"]))
 		assert.isFalse(hosts(["api.example.com/v1"]))

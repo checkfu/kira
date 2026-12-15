@@ -48,8 +48,8 @@ export const SecretHost = Schema.String.check(
 	Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u),
 )
 
-/** The most hosts one secret may be sent to. */
-export const SECRET_HOSTS_MOST = 10
+/** The most hosts one secret may be sent to: the agent service's own (eight), which refuses a credential with more when it is kept. */
+export const SECRET_HOSTS_MOST = 8
 
 /** The hosts a secret may be sent to: at least one, so a secret is never sent anywhere, and none twice. */
 export const SecretHosts = Schema.Array(SecretHost).check(
