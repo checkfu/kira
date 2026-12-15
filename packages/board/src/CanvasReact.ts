@@ -1,5 +1,6 @@
 import { layersIn, tokensOf } from "./Canvas.ts"
 import { drawnCanvas } from "./Instances.ts"
+import { piecesOf } from "./Runs.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 
 /**
@@ -79,7 +80,14 @@ const write = (
 		lines.push(
 			layer.content === ""
 				? `${indent}<div${attrs} />`
-				: `${indent}<div${attrs}>${wordsOf(layer.content)}</div>`,
+				: `${indent}<div${attrs}>${piecesOf(layer)
+						.map(({ text, styles }) =>
+							styles.size === 0
+								? wordsOf(text)
+								: // part of its layer, not the layer: what is defined on that is not said again
+									`<span${look(styles, { ...layer, id: "" })}>${wordsOf(text)}</span>`,
+						)
+						.join("")}</div>`,
 		)
 		return
 	}

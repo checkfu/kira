@@ -128,7 +128,7 @@ describe("HTML as layers", () => {
 
 	it("makes texts of words that sit straight in a frame, in their order", () => {
 		assert.deepStrictEqual(drawn(`<div>Before <span>mid</span> after</div>`), [
-			"frame() [text(Before), text(span|mid), text(after)]",
+			"text(Before mid after)",
 		])
 	})
 

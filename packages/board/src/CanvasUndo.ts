@@ -1,5 +1,6 @@
 import { apply, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "./Canvas.ts"
 import { sameFaces } from "./FontFile.ts"
+import { sameRuns } from "./Runs.ts"
 import type { Canvas, Home, Layer, MayLoad, Op, Page, TextStyle, TextStyleValue } from "./Canvas.ts"
 
 // Undoing one edit of a canvas that others have edited since.
@@ -143,18 +144,30 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 				before: { home: homeOf(after), place: after.place },
 			})
 		}
-		for (const slot of ["name", "content"] as const) {
-			if (before[slot] !== after[slot]) {
-				sets.push({
-					id: id("layer"),
-					_tag: "SetLayer",
-					layer: after.id,
-					slot,
-					value: before[slot],
-					strict: true,
-					before: after[slot],
-				})
-			}
+		if (before.name !== after.name) {
+			sets.push({
+				id: id("layer"),
+				_tag: "SetLayer",
+				layer: after.id,
+				slot: "name",
+				value: before.name,
+				strict: true,
+				before: after.name,
+			})
+		}
+		// a text's words and how parts of them are drawn go back together, or neither does
+		if (before.content !== after.content || !sameRuns(before.runs, after.runs)) {
+			sets.push({
+				id: id("layer"),
+				_tag: "SetLayer",
+				layer: after.id,
+				slot: "content",
+				value: before.content,
+				runs: before.runs,
+				strict: true,
+				before: after.content,
+				beforeRuns: after.runs ?? [],
+			})
 		}
 		if (before.master !== after.master) {
 			sets.push({

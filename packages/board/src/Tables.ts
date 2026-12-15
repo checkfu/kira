@@ -1916,4 +1916,9 @@ ALTER TABLE design_pages ADD COLUMN background TEXT;
 	`
 ALTER TABLE docs ADD COLUMN background TEXT;
 `,
+	// the parts of a text drawn differently from the rest of it, beside its words, which stay plain
+	// (Runs.ts). Null for a text drawn all alike, and for every other layer.
+	`
+ALTER TABLE design_layers ADD COLUMN runs TEXT;
+`,
 ]

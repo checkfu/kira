@@ -61,6 +61,7 @@ To change what is there, change it: DesignChange takes many layers at once, Desi
 ## What HTML is kept
 
 - An element holding only words is a text, an svg a drawing, an img a picture, anything else a frame. Only frames stand straight on a page, each with a width.
+- Part of a text may look different: span with a style, b, i, u and s inside a heading, a paragraph or beside words stay in that text. They take color, font, size, weight, slant, spacing, case, underline and stroke, never a background or a box.
 - Only the style attribute is read, with data-name, alt, and an img's src, width and height. Classes, style sheets, scripts and events are dropped.
 - A style that isn't kept is left out, and the answer names it. Read the answer.
 - Pictures: an img's src, or a background-image, at an https address is read once and kept with the design: ${BROUGHT} in a call, ${BROUGHT_BYTES / 1024 / 1024} MB each, as PNG, JPEG, GIF, WebP or AVIF. Nothing else loads from another site.

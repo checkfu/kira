@@ -15,6 +15,8 @@ import {
 } from "./Canvas.ts"
 import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas } from "./Instances.ts"
+import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
+import type { Piece, Rich, Run } from "./Runs.ts"
 import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
 
 /**
@@ -46,6 +48,16 @@ const escapeAttr = (text: string): string => escapeText(text).replaceAll('"', "&
 
 const styleText = (styles: ReadonlyMap<string, string>): string =>
 	[...styles].map(([prop, value]) => `${prop}: ${value}`).join("; ")
+
+/** A text's words, each part drawn differently in a span with what it has of its own. */
+const wordsHtml = (rich: Rich): string =>
+	piecesOf(rich)
+		.map(({ text, styles }) =>
+			styles.size === 0
+				? escapeText(text)
+				: `<span style="${escapeAttr(styleText(styles))}">${escapeText(text)}</span>`,
+		)
+		.join("")
 
 const write = (
 	canvas: Canvas,
@@ -83,7 +95,7 @@ const write = (
 	}
 	if (layer.kind !== "frame") {
 		// a drawing's content is markup of its own, a text's is words
-		const inner = layer.kind === "vector" ? layer.content : escapeText(layer.content)
+		const inner = layer.kind === "vector" ? layer.content : wordsHtml(layer)
 		lines.push(`${indent}${open}${inner}</div>`)
 		return
 	}
@@ -639,6 +651,8 @@ export interface Drawn {
 	readonly kind: Kind
 	readonly name: string
 	readonly content: string
+	/** how parts of a text's words are drawn (Runs.ts); left out, all alike */
+	readonly runs?: ReadonlyArray<Run> | undefined
 	readonly styles: ReadonlyMap<string, string>
 	readonly inside: ReadonlyArray<Drawn>
 	/** a text written with a text style (data-text-style): drawn where that style is, it uses it */
@@ -669,9 +683,9 @@ const instanceWords = (element: Element, instance: string): ReadonlyMap<string, 
 			? id.slice(instance.length + DRAWN_APART.length)
 			: ""
 		if (each.attrs.get("data-kind") === "text" && text !== "" && !text.includes(DRAWN_APART)) {
-			const written = onlyWords(each)
+			const written = onlyWords(each, true)
 			if (written !== undefined) {
-				words.set(text, written)
+				words.set(text, written.rich.content)
 			}
 		}
 		for (const child of each.children) {
@@ -735,19 +749,105 @@ const collapse = (text: string): string => text.replaceAll(/[ \t\n\r\f]+/gu, " "
 
 const trimmed = (text: string): string => text.replaceAll(/^ +| +$/gu, "")
 
-/** The words of an element that holds only words and line breaks; undefined when it holds more. */
-const onlyWords = (element: Element): string | undefined => {
-	let text = ""
-	for (const child of element.children) {
-		if (child._tag === "Words") {
-			text += collapse(child.text)
-		} else if (child.tag === "br") {
-			text += "\n"
-		} else {
-			return undefined
-		}
+/** The tags that say how words in a line of text look, and what each says. */
+const INLINE: ReadonlyMap<string, Declared> = new Map<string, Declared>([
+	["span", []],
+	["b", [["font-weight", "700"]]],
+	["strong", [["font-weight", "700"]]],
+	["i", [["font-style", "italic"]]],
+	["em", [["font-style", "italic"]]],
+	["u", [["text-decoration-line", "underline"]]],
+	["s", [["text-decoration-line", "line-through"]]],
+])
+/** The elements that are one text whatever words are in them. */
+const TEXT_TAG = /^(?:p|h[1-6]|blockquote|figcaption)$/u
+/** A box that lays out what is in it: each thing in it is a layer of its own. */
+const LAYS_OUT = /flex|grid/u
+
+/** An element's words, and what was asked of parts of them and left out, as written. */
+interface WordsRead {
+	readonly rich: Rich
+	readonly left: ReadonlyArray<string>
+}
+
+/**
+ * The words of an element that holds only words, line breaks and what says how words look;
+ * undefined when it holds more. Elements within elements are written out flat, the inner one's
+ * styles over the outer's. What is a layer of its own (one with a box, or written as a layer)
+ * is more than words, unless the element is said to be `text`.
+ */
+const onlyWords = (element: Element, text = false): WordsRead | undefined => {
+	const pieces: Array<Piece> = []
+	const left: Array<string> = []
+	const visit = (each: Element, over: ReadonlyMap<string, string>): boolean =>
+		each.children.every((child) => {
+			if (child._tag === "Words") {
+				// a line's end in the markup is a space: only a break breaks the line
+				pieces.push({ text: child.text.replaceAll("\n", " "), styles: over })
+				return true
+			}
+			if (child.tag === "br") {
+				pieces.push({ text: "\n", styles: over })
+				return true
+			}
+			const looks = INLINE.get(child.tag)
+			if (looks === undefined || (!text && child.attrs.has("data-layer"))) {
+				return false
+			}
+			const read = readStyles(child.attrs.get("style") ?? "")
+			const own = [...read.styles].filter(([prop]) => RUN_PROPS.has(prop))
+			if (own.length < read.styles.size) {
+				if (!text) {
+					return false
+				}
+				left.push(
+					...[...read.styles].flatMap(([prop, value]) =>
+						RUN_PROPS.has(prop) ? [] : [`${prop}: ${value}`],
+					),
+				)
+			}
+			left.push(...read.left)
+			const styles = new Map([...over, ...looks, ...own])
+			// a word underlined within one struck through is both, as a page draws it
+			const line = over.get("text-decoration-line")
+			const its = styles.get("text-decoration-line")
+			if (line !== undefined && its !== undefined && its !== "none" && !line.includes(its)) {
+				styles.set("text-decoration-line", `${line} ${its}`)
+			}
+			return visit(child, styles)
+		})
+	return visit(element, new Map()) ? { rich: richOf(collapsed(pieces)), left } : undefined
+}
+
+/**
+ * Whether an element is one text though it holds elements: it has words of its own beside them,
+ * or is a tag for text, and does not lay them out itself. `<div><span>Hi</span></div>` is a box
+ * with a text in it.
+ */
+const isText = (element: Element, styles: ReadonlyMap<string, string>): boolean =>
+	element.children.every((each) => each._tag === "Words" || each.tag === "br") ||
+	(!LAYS_OUT.test(styles.get("display") ?? "") &&
+		(TEXT_TAG.test(element.tag) ||
+			element.children.some((each) => each._tag === "Words" && each.text.trim() !== "")))
+
+/** A tag that says how words look, or breaks a line: words with none are taken as they are. */
+const MARKED = /<(?:span|b|strong|i|em|u|s|br)(?:\s[^<>]*)?\/?>/iu
+
+/**
+ * A text's words as an agent writes them: plain, or marked up to draw part of them differently.
+ * What may not be drawn is named in `left`, and markup that is more than words with it.
+ */
+export const readWords = (written: string): Rich & Pick<WordsRead, "left"> => {
+	if (!MARKED.test(written)) {
+		return { content: written, left: [] }
 	}
-	return text.split("\n").map(trimmed).join("\n")
+	// its own line ends are kept: here they are the writer's, not the markup's
+	const nodes = read(`<p>${written.replaceAll("\n", "<br>")}</p>`)
+	const [only, more] = typeof nodes === "string" ? [] : nodes
+	const words = only?._tag === "Element" && more === undefined ? onlyWords(only, true) : undefined
+	return words === undefined
+		? { content: written, left: ["markup other than span, b, i, u, s and br in its text"] }
+		: { ...words.rich, left: words.left }
 }
 
 /** The one svg an element holds, with nothing but space beside it; none otherwise. */
@@ -830,14 +930,19 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 				},
 			]
 		}
-		const text = element.attrs.get("data-kind") === "frame" ? undefined : onlyWords(element)
-		if (text !== undefined && text !== "") {
+		const kind = element.attrs.get("data-kind")
+		const text =
+			kind === "frame" || !(kind === "text" || isText(element, styles))
+				? undefined
+				: onlyWords(element, kind === "text")
+		if (text !== undefined && text.rich.content !== "") {
+			left.push(...text.left)
 			const textStyle = element.attrs.get("data-text-style") ?? ""
 			return [
 				{
 					kind: "text",
 					name,
-					content: text.slice(0, CONTENT_LIMIT),
+					...cutTo(text.rich, CONTENT_LIMIT),
 					styles,
 					inside: [],
 					...(textStyle === "" ? {} : { textStyle }),

@@ -20,6 +20,8 @@
 // This file is the engine alone: plain values in, plain values out, no tables. The rules it
 // keeps are tested on generated op sequences in test/Canvas.test.ts.
 
+import { inOrder, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
+import type { Run } from "./Runs.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
 import type { FontFaces } from "./FontFile.ts"
 
@@ -51,6 +53,8 @@ export interface Layer {
 	readonly name: string
 	/** a text's words, an image's file address, a vector's drawing; "" for a frame */
 	readonly content: string
+	/** the parts of a text's words drawn differently from the rest (Runs.ts); left out, none are */
+	readonly runs?: ReadonlyArray<Run> | undefined
 	/** a deleted layer stays, marked, and what is inside it is not shown */
 	readonly deleted: boolean
 	/** a hidden layer is kept but not drawn, with what is in it */
@@ -189,6 +193,7 @@ export type Op =
 			readonly place: string
 			readonly name?: string | undefined
 			readonly content?: string | undefined
+			readonly runs?: ReadonlyArray<Run> | undefined
 			readonly styles?: Readonly<Record<string, string>> | undefined
 	  }
 	| ({
@@ -204,6 +209,10 @@ export type Op =
 			readonly layer: string
 			readonly slot: "name" | "content" | "master" | "textStyle" | "link" | FlagSlot
 			readonly value: string
+			/** with a text's content, the parts of it drawn differently; left out, none are any more */
+			readonly runs?: ReadonlyArray<Run> | undefined
+			/** with `strict`, the runs it had; left out, they are not looked at */
+			readonly beforeRuns?: ReadonlyArray<Run> | undefined
 	  } & Strict<string>)
 	| ({
 			readonly id: string
@@ -476,6 +485,17 @@ export const checkStyle = (
 	}
 	return urls.every((url) => mayLoad(url[1] ?? ""))
 }
+
+/**
+ * Whether a text may be drawn with these runs: in order within its words, and each style one a
+ * part of a text may have, checked as a layer's is. A run loads nothing.
+ */
+export const checkRuns = (content: string, runs: ReadonlyArray<Run>): boolean =>
+	runs.length <= RUNS_MOST &&
+	inOrder(content, runs) &&
+	runs.every(({ styles }) =>
+		Object.entries(styles).every(([prop, value]) => RUN_PROPS.has(prop) && checkStyle(prop, value)),
+	)
 
 // ---- Applying -------------------------------------------------------------------------------
 
@@ -824,8 +844,15 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (name.length > NAME_LIMIT || content.length > CONTENT_LIMIT || !PLACE.test(op.place)) {
 				return refuse("BadValue")
 			}
+			const runs = op.runs ?? []
+			if (runs.length > 0 && op.kind !== "text") {
+				return refuse("BadKind")
+			}
 			const styles = Object.entries(op.styles ?? {})
-			if (!styles.every(([prop, value]) => checkStyle(prop, value, mayLoad))) {
+			if (
+				!checkRuns(content, runs) ||
+				!styles.every(([prop, value]) => checkStyle(prop, value, mayLoad))
+			) {
 				return refuse("BadStyle")
 			}
 			return applied(
@@ -839,6 +866,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					place: op.place,
 					name,
 					content,
+					...(runs.length > 0 && { runs }),
 					deleted: false,
 					hidden: false,
 					locked: false,
@@ -894,7 +922,10 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 						: slot === "link"
 							? (layer.link ?? "")
 							: layer[slot]
-			if (op.strict === true && was !== op.before) {
+			if (
+				op.strict === true &&
+				(was !== op.before || (op.beforeRuns !== undefined && !sameRuns(op.beforeRuns, layer.runs)))
+			) {
 				return refuse("Changed")
 			}
 			if (isFlagSlot(slot)) {
@@ -952,7 +983,23 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (op.value.length > (op.slot === "name" ? NAME_LIMIT : CONTENT_LIMIT)) {
 				return refuse("BadValue")
 			}
-			return applied(withLayer(canvas, op.id, { ...layer, [slot]: op.value }))
+			if (slot === "name") {
+				return applied(withLayer(canvas, op.id, { ...layer, name: op.value }))
+			}
+			const { runs: _, ...plain } = layer
+			const runs = op.runs ?? []
+			if (runs.length > 0 && layer.kind !== "text") {
+				return refuse("BadKind")
+			}
+			return checkRuns(op.value, runs)
+				? applied(
+						withLayer(canvas, op.id, {
+							...plain,
+							content: op.value,
+							...(runs.length > 0 && { runs }),
+						}),
+					)
+				: refuse("BadStyle")
 		}
 		case "SetStyle": {
 			const layer = canvas.layers.get(op.layer)

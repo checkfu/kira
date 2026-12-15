@@ -1,5 +1,6 @@
 import { DRAWN_APART } from "./Canvas.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
+import type { Run } from "./Runs.ts"
 
 // How an instance is drawn: as its component's layers, copied into it.
 //
@@ -19,6 +20,8 @@ export interface Drawable<Styles> {
 	readonly parent: string | null
 	readonly page: string | null
 	readonly content: string
+	/** how parts of a text's words are drawn: an instance's own words for it are drawn plain */
+	readonly runs?: ReadonlyArray<Run> | undefined
 	readonly deleted: boolean
 	readonly component: boolean
 	readonly master: string | null
@@ -103,7 +106,7 @@ export const drawnLayers = <S, L extends Drawable<S>>(
 					parent: into,
 					page: null,
 					component: false,
-					content: own ?? layer.content,
+					...(own !== undefined && { content: own, runs: undefined }),
 					styles: master === undefined ? layer.styles : over(master.styles, layer.styles),
 				}
 				drawn.push(each)

@@ -703,6 +703,9 @@ const tokensIn = (canvas: Canvas, layer: Layer): ReadonlyMap<string, string> => 
 		for (const value of each.styles.values()) {
 			read(value)
 		}
+		for (const run of each.runs ?? []) {
+			Object.values(run.styles).forEach(read)
+		}
 		for (const inner of layersIn(canvas, { parent: each.id })) {
 			visit(inner)
 		}
