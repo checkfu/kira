@@ -1,3 +1,4 @@
+import { pdfViewOf } from "@kira/board/Files"
 import { storedFileOf } from "./DescriptionBlocks.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Status } from "./Issue.ts"
@@ -293,6 +294,22 @@ export interface CardFile {
 	readonly name?: string
 	/** "2.4 MB" */
 	readonly size?: string
+	/** a PDF: read in the page above its card where the browser can, else its card alone */
+	readonly pdf?: "page" | "card"
+}
+
+/** What a PDF's card offers: to read it in a tab of its own, or to keep it. */
+export const OPEN_PDF = "open"
+export const DOWNLOAD_PDF = "download"
+const PDF_ACTIONS = [
+	{ id: OPEN_PDF, label: "Open" },
+	{ id: DOWNLOAD_PDF, label: "Download" },
+]
+
+/** The stored file a block is the card of, when it is one. */
+export const cardFileOf = (block: Block, origin: string): string | undefined => {
+	const found = linked(block, origin)
+	return found?.kind === "file" ? found.file : undefined
 }
 
 /** Another doc as its card shows it. */
@@ -354,6 +371,8 @@ export const withCards = (
 			readonly detail?: string | undefined
 			readonly line?: boolean
 			readonly actions?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
+			/** the PDF shown above the card: its address */
+			readonly pdf?: string | undefined
 		}): Block => ({
 			...block,
 			type: "embed",
@@ -367,6 +386,7 @@ export const withCards = (
 				href: found.href,
 				...(shown.line === undefined ? {} : { line: shown.line }),
 				...(shown.actions === undefined ? {} : { actions: shown.actions }),
+				...(shown.pdf === undefined ? {} : { media: "pdf" as const, src: shown.pdf }),
 			},
 		})
 		if (found.kind === "issue") {
@@ -389,7 +409,13 @@ export const withCards = (
 			const file = known.files?.get(found.file)
 			return file === undefined
 				? block
-				: card({ kind: "File", title: file.name ?? found.label, detail: file.size })
+				: card({
+						kind: file.pdf === undefined ? "File" : "PDF",
+						title: file.name ?? found.label,
+						detail: file.size,
+						actions: file.pdf === undefined ? undefined : PDF_ACTIONS,
+						pdf: file.pdf === "page" ? pdfViewOf(found.file) : undefined,
+					})
 		}
 		if (found.kind === "row") {
 			if (known.rows === undefined) {

@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { SHOWN_PICTURES } from "@kira/board/Files"
+import { beginsAsPdf, PDF, SHOWN_PICTURES } from "@kira/board/Files"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -7,7 +7,7 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
-import type * as Stream from "effect/Stream"
+import * as Stream from "effect/Stream"
 import { SecureRandom } from "effect/crypto"
 import { Answered, askBoard } from "./Answered.ts"
 import { answeringFault, recovering } from "./Recover.ts"
@@ -17,6 +17,7 @@ import { answeringFault, recovering } from "./Recover.ts"
  *
  *   PUT /api/files/:id?name=&kind=&digest=   the bytes, with their length; → the file
  *   GET /api/files/:id                       the bytes, to a member
+ *   GET /api/files/:id/pdf                   the same bytes to show in a page of Kira's, if a PDF
  *
  * The board decides everything: whether the upload is allowed, under which
  * key the bytes are kept, and who may read them. The bucket has no public
@@ -36,12 +37,16 @@ export interface FileBucket<E, R, BodyE> {
 			readonly httpMetadata: { readonly contentType: string }
 		},
 	) => Effect.Effect<{ readonly size: number }, E, R>
+	/** the whole of it, or only its first bytes */
 	readonly get: (
 		key: string,
+		part?: { readonly range: { readonly offset: number; readonly length: number } },
 	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, BodyE> } | null, E, R>
 	readonly delete: (keys: Array<string>) => Effect.Effect<void, E, R>
 }
-const FILE_ROUTE = /^\/api\/files\/([A-Za-z0-9_-]{1,64})$/u
+const FILE_ROUTE = /^\/api\/files\/([A-Za-z0-9_-]{1,64})(\/pdf)?$/u
+/** How far into a file its kind is read. */
+const FIRST = { range: { offset: 0, length: 5 } } as const
 /** Kinds a browser may show in the page: pictures that cannot run script. Everything else downloads. */
 const SHOWN = SHOWN_PICTURES
 /** A name safe inside a header: what is left is letters, digits and a few marks. */
@@ -122,17 +127,28 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 			)
 		})
 
-	const download = (id: string) =>
+	/** A file this member may read, and how to read its bytes or only the first of them. */
+	const readable = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* caller
 			const { file, blob } = yield* askBoard(() => board.files.bytesOf(id, actor))
-			const object = yield* Effect.mapError(
-				bucket.get(blob),
-				() => new Answered({ status: 502, message: "The file's bytes couldn't be read." }),
-			)
-			if (object === null) {
-				return yield* new Answered({ status: 404, message: "The file's bytes are gone." })
-			}
+			const read = (part?: typeof FIRST) =>
+				bucket.get(blob, part).pipe(
+					Effect.mapError(
+						() => new Answered({ status: 502, message: "The file's bytes couldn't be read." }),
+					),
+					Effect.filterOrFail(
+						(object) => object !== null,
+						() => new Answered({ status: 404, message: "The file's bytes are gone." }),
+					),
+				)
+			return { file, read }
+		})
+
+	const download = (id: string) =>
+		Effect.gen(function* () {
+			const { file, read } = yield* readable(id)
+			const object = yield* read()
 			const shown = SHOWN.has(file.kind)
 			return HttpServerResponse.stream(object.body, {
 				contentType: shown ? file.kind : "application/octet-stream",
@@ -147,18 +163,54 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 			})
 		})
 
+	/**
+	 * A PDF for the browser's own viewer. It is one only if it was stored as one and its first bytes
+	 * say the same; anything else is refused here and stays a download. The type sent is always a
+	 * PDF's and never guessed at, so nothing at this address runs as a page. The download's sandbox
+	 * stays on it too: a browser's viewer opens under it.
+	 */
+	const view = (id: string) =>
+		Effect.gen(function* () {
+			const { file, read } = yield* readable(id)
+			const notOne = new Answered({ status: 415, message: "This file isn't a PDF." })
+			if (file.kind !== PDF) {
+				return yield* notOne
+			}
+			const first = yield* Effect.mapError(
+				Stream.runCollect((yield* read(FIRST)).body),
+				() => new Answered({ status: 502, message: "The file's bytes couldn't be read." }),
+			)
+			if (!beginsAsPdf(Uint8Array.from([...first].flatMap((part) => [...part])))) {
+				return yield* notOne
+			}
+			return HttpServerResponse.stream((yield* read()).body, {
+				contentType: PDF,
+				headers: {
+					"content-length": String(file.size),
+					"x-content-type-options": "nosniff",
+					// only a page of Kira's own may frame it (the Worker frames nothing that doesn't say)
+					"content-security-policy": "default-src 'none'; sandbox; frame-ancestors 'self'",
+					"x-frame-options": "SAMEORIGIN",
+					"content-disposition": `inline; filename*=UTF-8''${headerName(file.name)}`,
+					"cache-control": "private, no-store",
+				},
+			})
+		})
+
 	return {
 		sweep,
 		/** Answers a file route, or None when the path is not one. */
 		route: (path: string, method: string) => {
-			const [, id] = FILE_ROUTE.exec(path) ?? []
+			const [, id, pdf] = FILE_ROUTE.exec(path) ?? []
 			const answer =
 				id === undefined
 					? undefined
-					: method === "PUT"
-						? upload(id)
-						: method === "GET"
+					: method === "GET"
+						? pdf === undefined
 							? download(id)
+							: view(id)
+						: method === "PUT" && pdf === undefined
+							? upload(id)
 							: undefined
 			return Option.map(Option.fromUndefinedOr(answer), (found) =>
 				found.pipe(

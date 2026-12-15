@@ -131,7 +131,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const files = makeFileRoutes(board, {
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
-					get: (key) => bucket.get(key),
+					get: (key, part) => bucket.get(key, part),
 					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
 				const gate = makeMachineRoutes(

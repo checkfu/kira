@@ -71,18 +71,22 @@ import {
 	storedImage,
 	toMarkdown,
 } from "../ui/uicontext/components/Blocks.ts"
+import { PDF } from "@kira/board/Files"
 import { Spot } from "@kira/board/Messages"
 import { byPlace, foundOf, spotOf } from "../DocComments.ts"
 import {
 	AS_LINK,
 	asLink,
 	cardActionOf,
+	cardFileOf,
 	cardIssueOf,
 	cardNumbers,
 	cardRowIds,
 	docIdOf,
+	DOWNLOAD_PDF,
 	LINK_CHOICES,
 	mentionedNumbers,
+	OPEN_PDF,
 	ownPaths,
 	soleLink,
 	titled,
@@ -108,6 +112,7 @@ import { foldedIn, KeepFolds, onlyFolds, ReadFolds, refolded } from "./Folds.ts"
 import { DocBacklinks } from "../MentionedIn.ts"
 import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
+import { OpenPdf, showsPdfs } from "./PdfView.ts"
 import { fileLine, fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { docsAbove } from "./Above.ts"
 import { visitNoted } from "./Visits.ts"
@@ -408,6 +413,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 		action: Schema.String,
 		issue: Schema.NullOr(Schema.Struct({ id: Schema.String, number: Schema.Int, status: Status })),
 	},
+	/** a PDF's card: read it in a tab of its own */
+	OpenedPdf: { file: Schema.String },
 	/** what a previewed link's page calls itself; null when it would not say */
 	TitledLink: {
 		block: Schema.String,
@@ -1177,6 +1184,7 @@ export const DocBody = Html.component({
 			},
 			DismissedMine: () => $.evolve({ letGo: null }),
 			OpenedComment: ({ id }) => $.evolve({ comment: (open) => (open === id ? null : id) }),
+			OpenedPdf: ({ file }) => $.run(OpenPdf.make({ file }).pipe(Command.asNoop)),
 			Followed: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
 			// moving to another page waits for the save: the move is run again once the text is kept
 			// a doc opened and left untouched is removed on the way out: a New doc pressed by mistake
@@ -1720,10 +1728,21 @@ export const DocBody = Html.component({
 			...model.stored,
 			...files.filter((file) => file.kind.startsWith("image/")).map((file) => file.id),
 		])
+		const inPage = showsPdfs() ? ("page" as const) : ("card" as const)
 		// one just stored is a card at once, so the editor takes it as its own upload and keeps undo
 		const fileCards = new Map<string, CardFile>([
 			...model.stored.map((id) => [id, {}] as const),
-			...files.map((file) => [file.id, { name: file.name, size: formatBytes(file.size) }] as const),
+			...files.map(
+				(file) =>
+					[
+						file.id,
+						{
+							name: file.name,
+							size: formatBytes(file.size),
+							...(file.kind === PDF ? { pdf: inPage } : {}),
+						},
+					] as const,
+			),
 		])
 		const places = thread.flatMap((message) =>
 			message.parent !== null || message.spot === null || message.archived || message.resolved
@@ -1981,6 +2000,14 @@ export const DocBody = Html.component({
 					ChangedSelection: ({ range }) => DocBodyMessage.MovedCaret({ range }),
 					RequestedEmbedAction: ({ block, action }) => {
 						const at = model.blocks.find((each) => each.id === block)
+						const file = at === undefined ? undefined : cardFileOf(at, props.site)
+						if (file !== undefined) {
+							return action === OPEN_PDF
+								? DocBodyMessage.OpenedPdf({ file })
+								: action === DOWNLOAD_PDF
+									? DocBodyMessage.Followed({ href: fileSrc(file) })
+									: undefined
+						}
 						const number = at === undefined ? undefined : cardIssueOf(at, props.site)
 						const change = number === undefined ? undefined : cards?.get(number)?.change
 						return DocBodyMessage.PressedCard({
