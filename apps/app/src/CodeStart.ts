@@ -107,8 +107,16 @@ const styles = stylex.create({
 		borderColor: color.line,
 		borderRadius: 6,
 	},
-	// short enough for an amount, and it wraps under the model's button where there is no room
-	spend: { inlineSize: "8.5rem" },
+	// what the amount is stays beside it once one is typed; the two wrap as one where there is no room
+	spend: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		paddingInline: space.sm,
+		fontSize: font.sm,
+		whiteSpace: "nowrap",
+	},
+	amount: { inlineSize: "5rem" },
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
@@ -261,18 +269,21 @@ const pickers = <M>(
 					onChange: (choice) => options.picked(choice),
 				}),
 		options.machine === null &&
-			h.input
-				.attrs({
-					name: "spend-limit",
-					placeholder: "Spend at most: $",
-					"aria-label": LIMIT_LABEL,
-					title: "The most this session may spend, in dollars. Empty is no limit.",
-					autocomplete: "off",
-					inputmode: "decimal",
-					...sx(styles.startFrom, styles.spend),
-				})
-				.value(options.spend)
-				.on("input", ({ value }) => options.typedSpend(value)),
+			h.label.attrs(sx(styles.spend)).children(
+				"Spend at most $",
+				h.input
+					.attrs({
+						name: "spend-limit",
+						placeholder: "No limit",
+						"aria-label": LIMIT_LABEL,
+						title: "The most this session may spend, in dollars. Empty is no limit.",
+						autocomplete: "off",
+						inputmode: "decimal",
+						...sx(styles.startFrom, styles.amount),
+					})
+					.value(options.spend)
+					.on("input", ({ value }) => options.typedSpend(value)),
+			),
 	)
 
 /** How hard a session thinks: as picked, else as its project has it, else the model's own. */

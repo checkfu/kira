@@ -558,7 +558,7 @@ const styles = stylex.create({
 	// at the left edge
 	push: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
 	// the cost, where pressing it sets a limit: the same chip, as a button
-	spend: { fontFamily: "inherit", cursor: "pointer" },
+	spend: { fontFamily: "inherit", backgroundColor: "transparent", cursor: "pointer" },
 	// End session: last on a wide screen, as ever; on a phone, at the end of the title's line
 	end: { flexShrink: 0, order: { default: 1, [NARROW_SHELL]: 0 } },
 	// the one chip that may be long (a repository and a branch): it gives way before the title does
@@ -1586,14 +1586,15 @@ export const CodeSessionPage = Html.component({
 			// its person sets what it may spend, while it can spend anything; everyone sees what it is
 			const limitable =
 				card !== undefined && !onMachine && !ended && !card.archived && runIn(card.life) !== null
-			const spend = [
-				cost === null ? "" : `Cost ${costWords(cost)}`,
-				!limitable || card.spend_limit === null
-					? ""
-					: `${cost === null ? "Limit" : "of"} ${limitWords(card.spend_limit)}`,
-			]
-				.filter((part) => part !== "")
-				.join(" ")
+			const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
+			const spend =
+				cost === null
+					? limit === null
+						? ""
+						: `Limit ${limit}`
+					: `Cost ${costWords(cost)}${
+							limit === null ? "" : cost._tag === "NotKnown" ? `, limit ${limit}` : ` of ${limit}`
+						}`
 			const step = nextStep(
 				landing,
 				{
@@ -1821,7 +1822,13 @@ export const CodeSessionPage = Html.component({
 											...sx(...factLook(styles.spend)),
 										})
 										.on("click", CodeSessionMessage.ToggledLimit({ open: !model.limiting }))
-										.children(spend === "" ? "Set a spending limit" : spend)
+										.children(
+											spend === ""
+												? "Set a spending limit"
+												: limit === null
+													? `${spend} · Set a limit`
+													: spend,
+										)
 								: spend !== "" &&
 										h.span
 											.attrs({
