@@ -252,6 +252,17 @@ describe("a whiteboard's canvas", () => {
 			}
 			yield* page.expect(tool(/^Diamond/u)).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "More tools" })).toExist()
+			// one picked from More takes the place of the last: as many in the bar, so More and Style
+			// stay on a 390px screen. The one that left is in More, and back once another is picked
+			yield* page.click(HtmlLocator.role("button", { name: "More tools" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Diamond" }))
+			yield* page.expect(tool(/^Diamond/u)).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(tool(/^Arrow/u)).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "More tools" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Diamond" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Arrow" }))
+			yield* page.expect(tool(/^Arrow/u)).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(tool(/^Diamond/u)).toBeAbsent()
 			// a tool alone opens no look on a phone, where it would cover the top of the board
 			yield* page.click(tool(/^Rectangle/u))
 			yield* page.expect(HtmlLocator.role("group", { name: "Style" })).toBeAbsent()
