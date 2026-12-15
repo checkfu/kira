@@ -62,23 +62,31 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	const moves: Array<Op> = []
 	const sets: Array<Op> = []
 	const away: Array<Op> = []
-	// a text style goes back before its texts' type, which it writes through; a text's name of
-	// its style goes back after, once its type is what it was
+	// A text style writes its type through to its texts, and a text whose type moves off its style
+	// drops the style's name. So in turn: a style that went comes back; a text the edit gave a style
+	// has it taken off, or its old one put on, which writes its type; a style that stayed goes back;
+	// the type of each text; the name of a style the edit took off a text, once its type is what it
+	// was; and last, a style the edit made goes.
+	const styleBack: Array<Op> = []
+	const renamed: Array<Op> = []
 	const styled: Array<Op> = []
 	const named: Array<Op> = []
+	const styleAway: Array<Op> = []
 	const restyled = new Set(
 		[...new Set([...was.textStyles.keys(), ...now.textStyles.keys()])].filter(
 			(name) => !sameValue(valueOf(was.textStyles.get(name)), valueOf(now.textStyles.get(name))),
 		),
 	)
 	for (const name of restyled) {
-		styled.push({
+		const value = valueOf(was.textStyles.get(name))
+		const held = valueOf(now.textStyles.get(name))
+		;(value === null ? styleAway : held === null ? styleBack : styled).push({
 			id: id("text-style"),
 			_tag: "SetTextStyle",
 			style: name,
-			value: valueOf(was.textStyles.get(name)),
+			value,
 			strict: true,
-			before: valueOf(now.textStyles.get(name)),
+			before: held,
 		})
 	}
 	// a part only one side holds is gone on the other: so a redo, which goes from a version
@@ -203,7 +211,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			})
 		}
 		if (before.textStyle !== after.textStyle) {
-			named.push({
+			;(after.textStyle === null ? named : renamed).push({
 				id: id("layer"),
 				_tag: "SetLayer",
 				layer: after.id,
@@ -213,11 +221,12 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 				before: after.textStyle ?? "",
 			})
 		}
-		// the type a restyled text style writes back is not put back a second time
+		// the type a text style writes back is not put back a second time
 		const written =
 			before.textStyle !== null &&
-			before.textStyle === after.textStyle &&
-			restyled.has(before.textStyle)
+			(before.textStyle === after.textStyle
+				? restyled.has(before.textStyle)
+				: after.textStyle !== null)
 				? valueOf(was.textStyles.get(before.textStyle))
 				: null
 		for (const prop of new Set([...before.styles.keys(), ...after.styles.keys()])) {
@@ -277,7 +286,17 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			})
 		}
 	}
-	return [...back, ...moves, ...styled, ...sets, ...named, ...away]
+	return [
+		...back,
+		...moves,
+		...styleBack,
+		...renamed,
+		...styled,
+		...sets,
+		...named,
+		...styleAway,
+		...away,
+	]
 }
 
 /** An edit undone over later ones: the canvas it leaves, and how many parts went back or stayed. */
