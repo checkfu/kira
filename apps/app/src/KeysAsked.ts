@@ -1,5 +1,6 @@
-import { Command, Subscription } from "effect/ui"
+import { Subscription } from "effect/ui"
 import { Context, Effect, Queue, Stream } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 
 /** The keys that open this sheet: bound by KeysSheet.ts, and listed with what works anywhere. */
 export const SHEET_KEYS = {
@@ -47,7 +48,7 @@ export const KeysAsks: Context.Reference<KeysAsksShape> = Context.Reference<Keys
 )
 
 /** Ask the keys sheet to open. */
-export const AskKeys = Command.make("AskKeys", { args: {} }, () =>
+export const AskKeys = AppCommand.make("AskKeys", { args: {} }, () =>
 	Effect.map(Effect.service(KeysAsks), (asks) => {
 		asks.ask()
 	}),

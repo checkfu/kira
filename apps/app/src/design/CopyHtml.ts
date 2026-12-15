@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Base64 } from "effect/encoding"
 import { HttpClient } from "effect/http"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { CopySettled } from "../Clipboard.ts"
 
 // A layer's HTML, copied to be pasted somewhere else. It must stand alone there: a stored picture
@@ -70,7 +70,7 @@ const read = (http: HttpClient.HttpClient, path: string) =>
 	)
 
 /** Copies a layer's HTML so it stands alone where it is pasted, and says how it went. */
-export class CopyHtml extends Command.Service<CopyHtml>()("kira/design/CopyHtml", {
+export class CopyHtml extends AppCommand.Service<CopyHtml>()("kira/design/CopyHtml", {
 	args: { html: Schema.String },
 	success: CopySettled,
 }) {

@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Review } from "@kira/board/PullRequests"
 import { Option, Schema } from "effect"
@@ -78,7 +79,7 @@ export const CodeReviewsPage = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	head: () => [Head.title("Reviews")],
-	view: (h) => {
+	view: keptDrawn((h) => {
 		const prefix = prefixShown(h.queries.me)
 		const reviews = Option.getOrElse(
 			Option.map(AsyncResult.value(h.queries.reviews), (answer) => answer.open),
@@ -146,5 +147,5 @@ export const CodeReviewsPage = Html.component({
 							),
 			),
 		)
-	},
+	}),
 })

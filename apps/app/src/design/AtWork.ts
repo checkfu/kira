@@ -1,6 +1,6 @@
 import type { BotAtWork } from "@kira/board/AtWork"
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { personaColor } from "../ui/uicontext/components/persona.stylex.ts"
 import { faceOf } from "../bots/Face.ts"
 import type { Layer } from "./Stage.ts"
@@ -125,7 +125,7 @@ export const readCalmBots = Effect.sync(() => {
 })
 
 /** Keeps the choice for every design opened in this browser. */
-export const KeepCalmBots = Command.make(
+export const KeepCalmBots = AppCommand.make(
 	"design/KeepCalmBots",
 	{ args: { on: Schema.Boolean } },
 	({ on }) =>

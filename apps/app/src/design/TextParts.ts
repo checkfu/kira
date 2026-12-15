@@ -1,8 +1,9 @@
 import { piecesIn, restyled, Run, RUN_PROPS, without } from "@kira/board/Runs"
 import type { Part, Rich } from "@kira/board/Runs"
-import { Command, Component } from "effect/ui"
+import { Component } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { ownerOf } from "@kira/board/Instances"
+import { AppCommand } from "../AppCommand.ts"
 import type { Change } from "./DesignPageRead.ts"
 import type { Mode } from "./Mode.ts"
 import type { Layer } from "./Stage.ts"
@@ -204,7 +205,7 @@ export const shownAs = (layer: Layer, typed: Typed | null): Shown => {
 }
 
 /** Draws the text being typed as the page now has it, where the caret is in it. */
-export const DrawText = Command.make(
+export const DrawText = AppCommand.make(
 	"design/DrawText",
 	{
 		args: {

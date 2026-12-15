@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { SHEET } from "../ui/uicontext/components/canvas/Color.ts"
 import { layersHtml, layersJson } from "../ui/uicontext/components/canvas/Clipboard.ts"
 import { copyShapes } from "../ui/uicontext/components/canvas/Editor.ts"
@@ -31,7 +31,7 @@ export const forClipboard = (
 }
 
 /** Puts a copy on the system clipboard. A browser that refuses leaves the board's own copy. */
-export const KeepCopy = Command.make(
+export const KeepCopy = AppCommand.make(
 	"whiteboard/KeepCopy",
 	{ args: { html: Schema.String, json: Schema.String } },
 	(copy) => copyLayers(copy).pipe(Effect.ignore),

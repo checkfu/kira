@@ -1,4 +1,5 @@
 import type { BotChat } from "@kira/board/HostedBots"
+import { keptDrawn } from "../Drawn.ts"
 import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
 import { NOT_SENT, notSentWords, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { BotChoices } from "./Choices.ts"
@@ -551,7 +552,7 @@ const BotHomeShown = Html.component({
 			},
 		})
 	},
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const own = bots.find((each) => each.id === h.props.id)
 		// not the reader's own: a teammate's, shared with them, to chat with and not to change
@@ -1013,7 +1014,7 @@ const BotHomeShown = Html.component({
 				}),
 			),
 		)
-	},
+	}),
 })
 
 /** A bot's page, with where the words written after Send are kept for the new chat: this tab's session storage. */

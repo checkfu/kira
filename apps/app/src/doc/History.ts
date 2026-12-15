@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import {
 	actorName,
 	actorsOf,
@@ -166,7 +167,7 @@ export const HistoryMessage = UiSchema.TaggedEnum({
 })
 
 /** "Put back" goes, as long after a revert as a toast stays. */
-export const PutBackDue = Command.make(
+export const PutBackDue = AppCommand.make(
 	"DocHistory.PutBackDue",
 	{ args: { seq: Schema.Int } },
 	({ seq }) =>

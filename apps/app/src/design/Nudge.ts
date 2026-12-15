@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
 import type { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { FormField, Input, InputGroup } from "../ui/uicontext/components/FormControls.ts"
@@ -76,7 +76,7 @@ export const readFarNudge = Effect.sync(() => {
 })
 
 /** Keeps the distance for every design opened in this browser. */
-export const KeepFarNudge = Command.make(
+export const KeepFarNudge = AppCommand.make(
 	"design/KeepFarNudge",
 	{ args: { px: Schema.Finite } },
 	({ px }) =>

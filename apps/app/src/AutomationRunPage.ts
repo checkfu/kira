@@ -1,5 +1,6 @@
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import type { AutomationRun, Definition } from "@kira/board/Automations"
+import { keptDrawn } from "./Drawn.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { stepAskPrefix } from "@kira/board/Approvals"
 import { SECRET_SHOWN } from "@kira/board/WebHeaders"
@@ -254,7 +255,7 @@ export const AutomationRunPage = Html.component({
 			}),
 		),
 	],
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const { props } = h
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.read))
@@ -529,5 +530,5 @@ export const AutomationRunPage = Html.component({
 				],
 			}),
 		)
-	},
+	}),
 })

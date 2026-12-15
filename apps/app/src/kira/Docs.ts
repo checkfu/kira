@@ -4,7 +4,8 @@ import { Value } from "@kira/board/Sql"
 import { Suggestion } from "@kira/board/Suggestions"
 import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { bundled, insideOf } from "../DocDownload.ts"
 import { saveFile } from "../Download.ts"
 import { TypedAhead } from "../doc/TypedAhead.ts"
@@ -30,13 +31,13 @@ export class DocGet extends UiRpc.QueryService<DocGet>()("kira/DocGet", {
  * Reads one doc again now: what the workspace's nudge asks of the pages on that doc, so text
  * someone else wrote shows without waiting for the pulse's paced reading of everything.
  */
-export class RereadDoc extends Command.Service<RereadDoc>()("kira/RereadDoc", {
+export class RereadDoc extends AppCommand.Service<RereadDoc>()("kira/RereadDoc", {
 	args: { id: Id },
 }) {
 	static readonly layer = this.toLayer(Effect.succeed((args) => DocGet.invalidate(args)))
 }
 
-export class CreateDoc extends Command.Service<CreateDoc>()("kira/CreateDoc", {
+export class CreateDoc extends AppCommand.Service<CreateDoc>()("kira/CreateDoc", {
 	args: { doc: NewDoc.mapFields(({ id: _, ...fields }) => fields) },
 	success: Doc,
 	error: Failure,
@@ -72,7 +73,7 @@ export class CreateDoc extends Command.Service<CreateDoc>()("kira/CreateDoc", {
 }
 
 /** Renames a doc, moves it, sets its project, or archives it. */
-export class EditDoc extends Command.Service<EditDoc>()("kira/EditDoc", {
+export class EditDoc extends AppCommand.Service<EditDoc>()("kira/EditDoc", {
 	args: { id: Id, field: DocField, was: Value, to: Value },
 	success: Doc,
 	error: Failure,
@@ -95,7 +96,7 @@ const DocPlace = Schema.Struct({ home: DocListed.fields.home, project: DocListed
  * The lists show it there at once. A doc under something names no project, so the board is told
  * the place first and then, at the top, the project.
  */
-export class MoveDoc extends Command.Service<MoveDoc>()("kira/MoveDoc", {
+export class MoveDoc extends AppCommand.Service<MoveDoc>()("kira/MoveDoc", {
 	args: { id: Id, from: DocPlace, to: DocPlace },
 	success: Schema.Void,
 	error: Failure,
@@ -133,7 +134,7 @@ export class MoveDoc extends Command.Service<MoveDoc>()("kira/MoveDoc", {
 export { UNTITLED } from "@kira/board/Docs"
 
 /** Removes a doc its maker opened and left untouched; the board keeps one anything was done in. */
-export class DiscardDoc extends Command.Service<DiscardDoc>()("kira/DiscardDoc", {
+export class DiscardDoc extends AppCommand.Service<DiscardDoc>()("kira/DiscardDoc", {
 	args: { id: Id },
 	success: Schema.Void,
 	error: Failure,
@@ -149,7 +150,7 @@ export class DiscardDoc extends Command.Service<DiscardDoc>()("kira/DiscardDoc",
 }
 
 /** Saves a doc's text whole, against the digest of the text the writer has. */
-export class SaveDoc extends Command.Service<SaveDoc>()("kira/SaveDoc", {
+export class SaveDoc extends AppCommand.Service<SaveDoc>()("kira/SaveDoc", {
 	args: {
 		id: Id,
 		was: BodyDigest,
@@ -178,7 +179,7 @@ export class SaveDoc extends Command.Service<SaveDoc>()("kira/SaveDoc", {
  * Changes a doc's body by ops, from the edit count the page holds, and answers what the page
  * lacks; with no ops it only reads what others changed.
  */
-export class EditDocBody extends Command.Service<EditDocBody>()("kira/EditDocBody", {
+export class EditDocBody extends AppCommand.Service<EditDocBody>()("kira/EditDocBody", {
 	args: { id: Id, since: Schema.Int, ops: Schema.Array(BodyOp) },
 	success: BodyEdited,
 	error: Failure,
@@ -194,7 +195,7 @@ export class EditDocBody extends Command.Service<EditDocBody>()("kira/EditDocBod
 }
 
 /** A doc as the board has it now, read past what the screen holds: to take someone else's text. */
-export class ReadDoc extends Command.Service<ReadDoc>()("kira/ReadDoc", {
+export class ReadDoc extends AppCommand.Service<ReadDoc>()("kira/ReadDoc", {
 	args: { id: Id },
 	success: Doc,
 	error: Failure,
@@ -212,7 +213,7 @@ export class ReadDoc extends Command.Service<ReadDoc>()("kira/ReadDoc", {
  * Saves a doc as one markdown file: the text given (what the page holds now), then every doc
  * inside it, read here, each under its title.
  */
-export class DownloadDoc extends Command.Service<DownloadDoc>()("kira/DownloadDoc", {
+export class DownloadDoc extends AppCommand.Service<DownloadDoc>()("kira/DownloadDoc", {
 	args: { id: Id, name: Schema.String, text: Schema.String },
 	success: Schema.Void,
 	error: Failure,
@@ -259,7 +260,7 @@ export class DocMentionsOf extends UiRpc.QueryService<DocMentionsOf>()("kira/Doc
 }) {}
 
 /** The text of one kept version of a doc. */
-export class ReadDocVersion extends Command.Service<ReadDocVersion>()("kira/ReadDocVersion", {
+export class ReadDocVersion extends AppCommand.Service<ReadDocVersion>()("kira/ReadDocVersion", {
 	args: { id: Id, digest: BodyDigest },
 	success: Schema.String,
 	error: Failure,
@@ -282,7 +283,7 @@ export class DocSuggestions extends UiRpc.QueryService<DocSuggestions>()("kira/D
 }) {}
 
 /** Takes one hunk of a suggestion into the doc, as the person's own edit. */
-export class AcceptHunk extends Command.Service<AcceptHunk>()("kira/AcceptHunk", {
+export class AcceptHunk extends AppCommand.Service<AcceptHunk>()("kira/AcceptHunk", {
 	args: {
 		doc: Id,
 		suggestion: Schema.String,

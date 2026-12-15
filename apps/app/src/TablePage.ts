@@ -1,3 +1,4 @@
+import { keptDrawn } from "./Drawn.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
@@ -1689,7 +1690,7 @@ export const TablePage = Html.component({
 	head: ({ queries }) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value(queries.table))?.title ?? "Table"),
 	],
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.table))
 		// as the page shows it: archived at once, while its archive is on its way
 		const table =
@@ -2258,5 +2259,5 @@ export const TablePage = Html.component({
 				],
 			}),
 		)
-	},
+	}),
 })

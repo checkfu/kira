@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
-import { Command, Mount } from "effect/ui"
+import { Mount } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { Kept } from "../Kept.ts"
 import type { KeptValue } from "../Kept.ts"
 import { folds } from "../ui/uicontext/components/Blocks.ts"
@@ -41,7 +42,7 @@ export const ReadFolds = Mount.make("DocFolds.Read", { args: { id: Schema.String
 )
 
 /** Keeps the items folded now. */
-export class KeepFolds extends Command.Service<KeepFolds>()("doc/KeepFolds", {
+export class KeepFolds extends AppCommand.Service<KeepFolds>()("doc/KeepFolds", {
 	args: { id: Schema.String, items: Schema.Array(Schema.String) },
 }) {
 	static readonly layer = this.toLayer(

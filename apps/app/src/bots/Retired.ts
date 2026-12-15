@@ -5,6 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { ago } from "../Dates.ts"
@@ -42,7 +43,7 @@ import { notRead, part } from "./parts.ts"
  * Retires a bot of the caller's, through the server, which stops the turns it is on first. It
  * answers how many it could not stop: whose they are is not said, as a teammate's chat is theirs.
  */
-export class RetireBot extends Command.Service<RetireBot>()("kira/RetireBot", {
+export class RetireBot extends AppCommand.Service<RetireBot>()("kira/RetireBot", {
 	args: { id: Schema.String },
 	success: Schema.Struct({ unstopped: Schema.Int }),
 	/** the server's words for why not */

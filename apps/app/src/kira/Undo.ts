@@ -4,7 +4,8 @@ import { GoBackLine } from "@kira/board/GoBack"
 import { UndoGroup, UndoRun } from "@kira/board/Sessions"
 import { Id } from "@kira/board/Values"
 import { Clock, Effect, Layer, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 import { CodeGet, CodeSessions } from "./Code.ts"
@@ -23,7 +24,7 @@ export class GoBackPlanOf extends UiRpc.QueryService<GoBackPlanOf>()("kira/GoBac
 }) {}
 
 /** Sets a record back to how it was just after one of its changes: each field its own undoable change. */
-export class GoBackTo extends Command.Service<GoBackTo>()("kira/GoBackTo", {
+export class GoBackTo extends AppCommand.Service<GoBackTo>()("kira/GoBackTo", {
 	args: { type: Schema.Literals(["issue", "project"]), id: Id, seq: Schema.Int },
 	success: Schema.Array(GoBackLine),
 	error: Failure,
@@ -38,7 +39,7 @@ export class GoBackTo extends Command.Service<GoBackTo>()("kira/GoBackTo", {
 	)
 }
 
-export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange", {
+export class UndoChange extends AppCommand.Service<UndoChange>()("kira/UndoChange", {
 	args: { seq: Schema.Int },
 	success: Undone,
 	error: Failure,
@@ -121,7 +122,7 @@ export class PlanSessionUndo extends UiRpc.CommandService<PlanSessionUndo>()(
 	},
 ) {}
 
-export class UndoSession extends Command.Service<UndoSession>()("kira/UndoSession", {
+export class UndoSession extends AppCommand.Service<UndoSession>()("kira/UndoSession", {
 	args: { bot: BotId, day: Schema.String },
 	success: UndoRun,
 	error: Failure,
@@ -166,7 +167,7 @@ export class PlanGroupUndo extends UiRpc.CommandService<PlanGroupUndo>()("kira/P
  * Puts back what a group changed that still stands. Answers with the undo's
  * key too: undoing `{undo: key}` puts back what this undo did.
  */
-export class UndoGroupRun extends Command.Service<UndoGroupRun>()("kira/UndoGroupRun", {
+export class UndoGroupRun extends AppCommand.Service<UndoGroupRun>()("kira/UndoGroupRun", {
 	args: { group: UndoGroup },
 	success: Schema.Struct({ run: UndoRun, key: Schema.String }),
 	error: Failure,
@@ -194,7 +195,7 @@ export class UndoGroupRun extends Command.Service<UndoGroupRun>()("kira/UndoGrou
 	)
 }
 
-export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/UndoLastChange", {
+export class UndoLastChange extends AppCommand.Service<UndoLastChange>()("kira/UndoLastChange", {
 	/** `inside`: only the changes made to that one thing */
 	args: { inside: Schema.optional(UndoInside) },
 	success: Undone,

@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Option, Schema } from "effect"
 import { typedMentions } from "./Mentions.ts"
@@ -105,7 +106,7 @@ export const ThreadsPage = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	head: () => [Head.title("Threads")],
-	view: (h) => {
+	view: keptDrawn((h) => {
 		const loaded = AsyncResult.isSuccess(h.queries.threads)
 		const threads = Option.getOrElse(AsyncResult.value(h.queries.threads), () => [])
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
@@ -179,5 +180,5 @@ export const ThreadsPage = Html.component({
 						),
 			),
 		)
-	},
+	}),
 })

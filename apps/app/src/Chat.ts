@@ -3,7 +3,8 @@ import { SubjectType } from "@kira/board/Notices"
 import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "./AppCommand.ts"
 import { Channels, InboxOf, KiraClient, ProjectChannels, ThreadsMine } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
 import type { Person } from "./Issue.ts"
@@ -17,7 +18,7 @@ import { formatList } from "./ui/uicontext/components/domain/Format.ts"
  * Makes a channel with this name, which everyone in the workspace reads: a small team's workspace,
  * every channel open.
  */
-export class CreateChannel extends Command.Service<CreateChannel>()("kira/CreateChannel", {
+export class CreateChannel extends AppCommand.Service<CreateChannel>()("kira/CreateChannel", {
 	args: { title: Schema.String },
 	success: Channel,
 	error: Failure,
@@ -43,7 +44,7 @@ export class CreateChannel extends Command.Service<CreateChannel>()("kira/Create
  * Starts a direct conversation with these people, or opens the one the reader has with just them:
  * one for each set of people.
  */
-export class StartDirect extends Command.Service<StartDirect>()("kira/StartDirect", {
+export class StartDirect extends AppCommand.Service<StartDirect>()("kira/StartDirect", {
 	args: { with: Schema.Array(Schema.String) },
 	success: Channel,
 	error: Failure,
@@ -64,7 +65,7 @@ export class StartDirect extends Command.Service<StartDirect>()("kira/StartDirec
 }
 
 /** Renames or describes a channel, or archives or restores it. */
-export class EditChannel extends Command.Service<EditChannel>()("kira/EditChannel", {
+export class EditChannel extends AppCommand.Service<EditChannel>()("kira/EditChannel", {
 	args: { id: Schema.String, field: ChannelField, was: Value, to: Value },
 	success: Channel,
 	error: Failure,
@@ -94,7 +95,7 @@ export class EditChannel extends Command.Service<EditChannel>()("kira/EditChanne
 }
 
 /** Mutes a channel for the reader, or stops: muted, it tells them only of a mention. */
-export class MuteChannel extends Command.Service<MuteChannel>()("kira/MuteChannel", {
+export class MuteChannel extends AppCommand.Service<MuteChannel>()("kira/MuteChannel", {
 	args: { id: Schema.String, on: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
@@ -154,7 +155,7 @@ export const watched = (
 }
 
 /** The reader has seen a channel or thread up to now: its unread count clears. */
-export class SeeThread extends Command.Service<SeeThread>()("kira/SeeThread", {
+export class SeeThread extends AppCommand.Service<SeeThread>()("kira/SeeThread", {
 	args: { type: SubjectType, id: Schema.String },
 	success: Schema.Void,
 	invalidates: () => [Channels, InboxOf],
@@ -169,7 +170,7 @@ export class SeeThread extends Command.Service<SeeThread>()("kira/SeeThread", {
 }
 
 /** Moves the reader's place in a channel back to a message: it and what follows are new again. */
-export class MarkUnseen extends Command.Service<MarkUnseen>()("kira/MarkUnseen", {
+export class MarkUnseen extends AppCommand.Service<MarkUnseen>()("kira/MarkUnseen", {
 	args: { channel: Schema.String, message: Schema.String },
 	success: Schema.Void,
 	invalidates: () => [Channels, InboxOf],
@@ -184,7 +185,7 @@ export class MarkUnseen extends Command.Service<MarkUnseen>()("kira/MarkUnseen",
 }
 
 /** The reader has seen a channel thread's replies up to now: its count clears. */
-export class SeeReplies extends Command.Service<SeeReplies>()("kira/SeeReplies", {
+export class SeeReplies extends AppCommand.Service<SeeReplies>()("kira/SeeReplies", {
 	args: { top: Schema.String },
 	success: Schema.Void,
 	invalidates: () => [ThreadsMine],

@@ -3,7 +3,8 @@ import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientResponse } from "effect/http"
-import { Command, UiRpc, UiSchema } from "effect/ui"
+import { UiRpc, UiSchema } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { KiraClient } from "./Client.ts"
 import { bytesOf, FilesOf, GivenFile, makeUpload, uploadRefused } from "./Messages.ts"
 import { failureText } from "./Selectors.ts"
@@ -48,7 +49,7 @@ const sizeOf = (bytes: ArrayBuffer, type: string) =>
  * Reads each picture from where it is and keeps it with the design. Never fails: one that could
  * not be read or kept is said so, in its place, and the rest are kept.
  */
-export class BringPictures extends Command.Service<BringPictures>()("kira/BringPictures", {
+export class BringPictures extends AppCommand.Service<BringPictures>()("kira/BringPictures", {
 	args: { id: Id, pictures: Schema.Array(GivenFile) },
 	success: Schema.Array(Brought),
 	error: Schema.Never,

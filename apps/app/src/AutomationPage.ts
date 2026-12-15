@@ -1,5 +1,6 @@
 import { actWords } from "@kira/board/ActCatalog"
 import { isRecord } from "@kira/board/JsonValues"
+import { keptDrawn } from "./Drawn.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { flow, triggerIcon } from "./AutomationFlow.ts"
 import { atOnceWords } from "./AutomationPaceFields.ts"
@@ -1794,7 +1795,7 @@ export const AutomationPage = Html.component({
 				}),
 			),
 		],
-		view: (h, model) => {
+		view: keptDrawn((h, model) => {
 			// an ask on its way holds every button until it is answered
 			const busy = model.asked._tag === "Busy"
 			const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
@@ -2926,6 +2927,6 @@ export const AutomationPage = Html.component({
 					],
 				}),
 			)
-		},
+		}),
 	})
 	.pipe(Component.provide(keptDraftLayer))

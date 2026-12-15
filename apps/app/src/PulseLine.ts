@@ -1,8 +1,8 @@
-import { Command } from "effect/ui"
 import type { Cause } from "effect"
 import { Clock, Context, Effect, Layer, PubSub, Queue, Ref, Schema, Stream } from "effect"
 import { BotAtWork } from "@kira/board/AtWork"
 import { POINT_GAP_MS } from "@kira/board/LiveLine"
+import { AppCommand } from "./AppCommand.ts"
 import { KiraClient } from "./Kira.ts"
 
 /** Where open pages hold their WebSocket: it sends the last change's number as text when it moves. */
@@ -379,7 +379,7 @@ export class Presence extends Context.Service<
 }
 
 /** Says where this page points on a record to the others there: `Presence.point`, as a command. */
-export class PointAt extends Command.Service<PointAt>()("kira/PointAt", {
+export class PointAt extends AppCommand.Service<PointAt>()("kira/PointAt", {
 	args: { id: Schema.String, at: Schema.Unknown },
 	success: Schema.Void,
 	error: Schema.Never,

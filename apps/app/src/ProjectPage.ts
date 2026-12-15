@@ -1,3 +1,4 @@
+import { keptDrawn } from "./Drawn.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { dayLabel } from "./Dates.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -629,7 +630,7 @@ export const ProjectPage = Html.component({
 	head: ({ queries }) => [
 		Head.title(Option.getOrUndefined(projectOf(queries.detail))?.title ?? "Project"),
 	],
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const project = projectOf(h.queries.detail)
 		if (Option.isNone(project) && refusedAs(h.queries.detail, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-project", props: { what: "project" } })
@@ -699,7 +700,7 @@ export const ProjectPage = Html.component({
 					),
 			}),
 		)
-	},
+	}),
 })
 
 /** The issues still to do in the project, the first few, each linked. */

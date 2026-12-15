@@ -8,6 +8,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { ALLOW_SETUP } from "./CodeConnect.ts"
 import { call } from "./CodeRun.ts"
 import { codeSessionHref } from "./routes.ts"
@@ -48,7 +49,7 @@ export class CodeRunOf extends Query.Service<CodeRunOf>()("kira/CodeRunOf", {
 }
 
 /** The machine's owner runs the project's run script in a session there. */
-export class StartRun extends Command.Service<StartRun>()("kira/StartRun", {
+export class StartRun extends AppCommand.Service<StartRun>()("kira/StartRun", {
 	args: { id: Schema.String },
 	success: Schema.Void,
 	error: Schema.String,
@@ -74,7 +75,7 @@ export class StartRun extends Command.Service<StartRun>()("kira/StartRun", {
 }
 
 /** They stop it, or put away what is left of one that ended. */
-export class StopRun extends Command.Service<StopRun>()("kira/StopRun", {
+export class StopRun extends AppCommand.Service<StopRun>()("kira/StopRun", {
 	args: { id: Schema.String, run: Schema.String },
 	success: Schema.Void,
 	error: Schema.String,

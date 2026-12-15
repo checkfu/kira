@@ -3,7 +3,8 @@ import { Issue } from "@kira/board/Issues"
 import { Label, LabelColor, LabelField, LabelName, labelIdsText } from "@kira/board/Labels"
 import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { IssueCounts, IssueGet, IssuePlace, Issues } from "./Issues.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
@@ -28,7 +29,7 @@ export class LabelsOf extends UiRpc.QueryService<LabelsOf>()("kira/Labels", {
  * Sets the labels an issue carries: `to` is the whole list. With `make`, a label of that name is
  * made first and put on with them, so a name typed into the picker is one step.
  */
-export class SetIssueLabels extends Command.Service<SetIssueLabels>()("kira/SetIssueLabels", {
+export class SetIssueLabels extends AppCommand.Service<SetIssueLabels>()("kira/SetIssueLabels", {
 	args: {
 		id: Id,
 		number: Schema.Int,
@@ -88,7 +89,7 @@ export class SetIssueLabels extends Command.Service<SetIssueLabels>()("kira/SetI
 }
 
 /** Makes a label in Settings, before any issue carries it. */
-export class CreateLabel extends Command.Service<CreateLabel>()("kira/CreateLabel", {
+export class CreateLabel extends AppCommand.Service<CreateLabel>()("kira/CreateLabel", {
 	args: { name: LabelName, color: LabelColor },
 	success: Label,
 	error: Failure,
@@ -112,7 +113,7 @@ export class CreateLabel extends Command.Service<CreateLabel>()("kira/CreateLabe
  * Renames, recolours, archives or restores a label, against what the page shows it as: everywhere
  * it is on an issue, the issue shows it as it is now.
  */
-export class EditLabel extends Command.Service<EditLabel>()("kira/EditLabel", {
+export class EditLabel extends AppCommand.Service<EditLabel>()("kira/EditLabel", {
 	args: {
 		id: Id,
 		field: LabelField,

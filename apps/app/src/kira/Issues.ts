@@ -14,7 +14,8 @@ import {
 } from "@kira/board/Issues"
 import { Id } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
-import { Command, Query, UiRpc } from "effect/ui"
+import { Query, UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import {
 	KiraClient,
 	withClient,
@@ -114,7 +115,7 @@ export class Projects extends Query.Service<Projects>()("kira/Projects", {
 	)
 }
 
-export class FileIssue extends Command.Service<FileIssue>()("kira/FileIssue", {
+export class FileIssue extends AppCommand.Service<FileIssue>()("kira/FileIssue", {
 	args: { issue: IssueToFile.mapFields(({ id: _, ...fields }) => fields) },
 	success: Issue,
 	error: Failure,
@@ -133,7 +134,7 @@ export class FileIssue extends Command.Service<FileIssue>()("kira/FileIssue", {
 }
 
 /** Files a copy of an issue: its title, description, labels, project and priority, outside words still marked. */
-export class CopyIssue extends Command.Service<CopyIssue>()("kira/CopyIssue", {
+export class CopyIssue extends AppCommand.Service<CopyIssue>()("kira/CopyIssue", {
 	args: { from: Schema.String },
 	success: Issue,
 	error: Failure,
@@ -151,7 +152,7 @@ export class CopyIssue extends Command.Service<CopyIssue>()("kira/CopyIssue", {
 }
 
 /** Puts an issue before another in the manual order everyone shares (null: last). */
-export class ReorderIssue extends Command.Service<ReorderIssue>()("kira/ReorderIssue", {
+export class ReorderIssue extends AppCommand.Service<ReorderIssue>()("kira/ReorderIssue", {
 	args: { id: Schema.String, before: Schema.NullOr(Schema.String) },
 	success: Issue,
 	error: Failure,
@@ -175,7 +176,7 @@ export class Everything extends UiRpc.QueryService<Everything>()("kira/Search", 
 	staleTime: "30 seconds",
 }) {}
 
-export class EditIssue extends Command.Service<EditIssue>()("kira/EditIssue", {
+export class EditIssue extends AppCommand.Service<EditIssue>()("kira/EditIssue", {
 	args: { id: Id, number: Schema.Int, field: IssueField, was: Value, to: Value },
 	success: Issue,
 	error: Failure,
@@ -204,7 +205,7 @@ export class EditIssue extends Command.Service<EditIssue>()("kira/EditIssue", {
 }
 
 /** Erases an archived issue for good: a person's choice, on the issue's page. It can't be undone. */
-export class PurgeIssue extends Command.Service<PurgeIssue>()("kira/PurgeIssue", {
+export class PurgeIssue extends AppCommand.Service<PurgeIssue>()("kira/PurgeIssue", {
 	args: { id: Id, number: Schema.Int },
 	success: Schema.Void,
 	error: Failure,
@@ -259,7 +260,7 @@ export class SetFollow extends UiRpc.CommandService<SetFollow>()("kira/SetFollow
 }) {}
 
 /** Turns a link between two records on or off. */
-export class SetLink extends Command.Service<SetLink>()("kira/SetLink", {
+export class SetLink extends AppCommand.Service<SetLink>()("kira/SetLink", {
 	args: { link: NewLink, on: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
@@ -277,7 +278,7 @@ export class SetLink extends Command.Service<SetLink>()("kira/SetLink", {
 	)
 }
 
-export class CreateProject extends Command.Service<CreateProject>()("kira/CreateProject", {
+export class CreateProject extends AppCommand.Service<CreateProject>()("kira/CreateProject", {
 	args: { project: NewProject.mapFields(({ id: _, ...fields }) => fields) },
 	success: Project,
 	error: Failure,
@@ -294,7 +295,7 @@ export class CreateProject extends Command.Service<CreateProject>()("kira/Create
 	)
 }
 
-export class EditProject extends Command.Service<EditProject>()("kira/EditProject", {
+export class EditProject extends AppCommand.Service<EditProject>()("kira/EditProject", {
 	args: { id: Id, field: ProjectField, was: Value, to: Value },
 	success: Project,
 	error: Failure,

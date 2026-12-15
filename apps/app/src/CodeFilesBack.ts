@@ -7,6 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, Query, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { call, HostWork } from "./CodeRun.ts"
 import { WorkFiles } from "./CodeWork.ts"
 import { CodeGet } from "./kira/Code.ts"
@@ -42,7 +43,7 @@ export class FilesBackLook extends Query.Service<FilesBackLook>()("kira/FilesBac
 }
 
 /** Puts the files back to before the turn that ended at `turn`, and says whether the agent was told. */
-export class PutFilesBack extends Command.Service<PutFilesBack>()("kira/PutFilesBack", {
+export class PutFilesBack extends AppCommand.Service<PutFilesBack>()("kira/PutFilesBack", {
 	args: { id: Schema.String, turn: Schema.Int, asked: Schema.String },
 	success: FilesBackDone,
 	error: Schema.String,
@@ -67,7 +68,7 @@ export class PutFilesBack extends Command.Service<PutFilesBack>()("kira/PutFiles
 }
 
 /** Takes the last time back: the files are as they were before it. */
-export class UndoFilesBack extends Command.Service<UndoFilesBack>()("kira/UndoFilesBack", {
+export class UndoFilesBack extends AppCommand.Service<UndoFilesBack>()("kira/UndoFilesBack", {
 	args: { id: Schema.String },
 	success: FilesBackDone,
 	error: Schema.String,

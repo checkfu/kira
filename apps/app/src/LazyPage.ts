@@ -4,6 +4,7 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "./AppCommand.ts"
 import { reload } from "./kira/Client.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { PageStopped, ReloadPage } from "./PageStays.ts"
@@ -48,7 +49,7 @@ const AT_MOST = 3
  * Loads the app again, when that can help: "Stays" when the server can't be reached (the browser
  * would put its own error page in the app's place), or when it was loaded again a few times just now.
  */
-export class LoadAfresh extends Command.Service<LoadAfresh>()("kira/LoadAfresh", {
+export class LoadAfresh extends AppCommand.Service<LoadAfresh>()("kira/LoadAfresh", {
 	args: {},
 	success: Schema.Literals(["Reloading", "Stays"]),
 }) {

@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { keptDrawn } from "./Drawn.ts"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import { openChannels } from "./AutomationTells.ts"
@@ -451,7 +452,7 @@ export const AutomationNewPage = Html.component({
 		})
 	},
 	head: () => [Head.title("New automation")],
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
 		const choices = runsAsChoices(
@@ -609,5 +610,5 @@ export const AutomationNewPage = Html.component({
 				),
 			),
 		)
-	},
+	}),
 })

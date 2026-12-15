@@ -1,6 +1,6 @@
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
-import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
+import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
 
@@ -29,7 +29,7 @@ const DISPLAY: KeptValue<DisplayKept, null> = {
 }
 
 /** Reads what this person kept, if they ever did. */
-export class ReadDisplay extends Command.Service<ReadDisplay>()("issues/ReadDisplay", {
+export class ReadDisplay extends AppCommand.Service<ReadDisplay>()("issues/ReadDisplay", {
 	args: {},
 	success: Schema.NullOr(DisplayKept),
 }) {
@@ -39,7 +39,7 @@ export class ReadDisplay extends Command.Service<ReadDisplay>()("issues/ReadDisp
 }
 
 /** Keeps the choices for this person's next lists. */
-export class KeepDisplay extends Command.Service<KeepDisplay>()("issues/KeepDisplay", {
+export class KeepDisplay extends AppCommand.Service<KeepDisplay>()("issues/KeepDisplay", {
 	args: { kept: DisplayKept },
 }) {
 	static readonly layer = this.toLayer(

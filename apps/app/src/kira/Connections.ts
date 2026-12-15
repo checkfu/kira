@@ -3,7 +3,8 @@ import { OutwardPolicy } from "@kira/board/Outward"
 import { Fixed } from "@kira/board/Standing"
 import { Id } from "@kira/board/Values"
 import { Clock, Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Connections, as the screens read and change them: the outside servers agents were given, the
@@ -18,7 +19,7 @@ export class ConnectionsOf extends UiRpc.QueryService<ConnectionsOf>()("kira/Con
 }) {}
 
 /** Gives one of the person's own agents a server, to be checked. Answers the new connection's id. */
-export class StartConnection extends Command.Service<StartConnection>()("kira/StartConnection", {
+export class StartConnection extends AppCommand.Service<StartConnection>()("kira/StartConnection", {
 	args: {
 		owner: Schema.String,
 		server: Schema.String,
@@ -49,7 +50,7 @@ export class StartConnection extends Command.Service<StartConnection>()("kira/St
 }
 
 /** Confirms the tools a check found, by the list the person saw. */
-export class ConfirmTools extends Command.Service<ConfirmTools>()("kira/ConfirmTools", {
+export class ConfirmTools extends AppCommand.Service<ConfirmTools>()("kira/ConfirmTools", {
 	args: { id: Id, was: Schema.String, tools: Schema.Array(Schema.String) },
 	success: Schema.Void,
 	error: Failure,
@@ -70,7 +71,7 @@ export class ConfirmTools extends Command.Service<ConfirmTools>()("kira/ConfirmT
  * Confirms one tool by its name. The agent service is asked first, and the tool is listed only when
  * it finds no problem calling it through the connection's credential.
  */
-export class NameTool extends Command.Service<NameTool>()("kira/NameTool", {
+export class NameTool extends AppCommand.Service<NameTool>()("kira/NameTool", {
 	args: { id: Id, tool: Schema.String },
 	success: Schema.Void,
 	error: Failure,
@@ -86,7 +87,7 @@ export class NameTool extends Command.Service<NameTool>()("kira/NameTool", {
 }
 
 /** A tool's policy, from what the person saw to what they picked. */
-export class SetToolPolicy extends Command.Service<SetToolPolicy>()("kira/SetToolPolicy", {
+export class SetToolPolicy extends AppCommand.Service<SetToolPolicy>()("kira/SetToolPolicy", {
 	args: { connection: Id, tool: Schema.String, was: OutwardPolicy, to: OutwardPolicy },
 	success: Schema.Void,
 	error: Failure,
@@ -104,7 +105,7 @@ export class SetToolPolicy extends Command.Service<SetToolPolicy>()("kira/SetToo
 }
 
 /** Checks a broken connection again. */
-export class ReconnectTool extends Command.Service<ReconnectTool>()("kira/ReconnectTool", {
+export class ReconnectTool extends AppCommand.Service<ReconnectTool>()("kira/ReconnectTool", {
 	args: { id: Id },
 	success: Schema.Void,
 	error: Failure,
@@ -120,7 +121,7 @@ export class ReconnectTool extends Command.Service<ReconnectTool>()("kira/Reconn
 }
 
 /** Disconnects a connection for good. */
-export class DisconnectTool extends Command.Service<DisconnectTool>()("kira/DisconnectTool", {
+export class DisconnectTool extends AppCommand.Service<DisconnectTool>()("kira/DisconnectTool", {
 	args: { id: Id },
 	success: Schema.Void,
 	error: Failure,
@@ -144,7 +145,7 @@ export class StandingsOf extends UiRpc.QueryService<StandingsOf>()("kira/Standin
 }) {}
 
 /** Lets a bot use one tool without asking, within the fields fixed, for so many uses and days. */
-export class GrantStanding extends Command.Service<GrantStanding>()("kira/GrantStanding", {
+export class GrantStanding extends AppCommand.Service<GrantStanding>()("kira/GrantStanding", {
 	args: {
 		connection: Id,
 		bot: Schema.String,
@@ -186,7 +187,7 @@ export class GrantStanding extends Command.Service<GrantStanding>()("kira/GrantS
 }
 
 /** Takes a standing approval back. */
-export class RevokeStanding extends Command.Service<RevokeStanding>()("kira/RevokeStanding", {
+export class RevokeStanding extends AppCommand.Service<RevokeStanding>()("kira/RevokeStanding", {
 	args: { connection: Id, id: Id },
 	success: Schema.Void,
 	error: Failure,

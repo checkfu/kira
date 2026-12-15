@@ -5,7 +5,8 @@ import { Id } from "@kira/board/Values"
 import { Effect, Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientResponse } from "effect/http"
-import { Command, Query, UiRpc, UiSchema } from "effect/ui"
+import { Query, UiRpc, UiSchema } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { KiraClient } from "./Client.ts"
 import { filesOfFamily } from "./ComputerFonts.ts"
 import { bytesOf, FilesOf, makeUpload, uploadRefused } from "./Messages.ts"
@@ -60,7 +61,7 @@ const missed = (name: string) =>
  * Finds the font files, reads what each says of itself, and keeps it with the design. Never
  * fails: one that could not be read or kept is said so, in its place, and the rest are kept.
  */
-export class BringFonts extends Command.Service<BringFonts>()("kira/BringFonts", {
+export class BringFonts extends AppCommand.Service<BringFonts>()("kira/BringFonts", {
 	args: { id: Id, from: FontsFrom },
 	success: Schema.Array(BroughtFont),
 	error: Schema.Never,

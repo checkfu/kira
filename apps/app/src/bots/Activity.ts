@@ -7,6 +7,7 @@ import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
+import { keptDrawn } from "../Drawn.ts"
 import type { Described } from "../ActivityFeed.ts"
 import { dayHeading, sameDay } from "../Dates.ts"
 import { listFields } from "../fields.ts"
@@ -212,7 +213,7 @@ export const BotActivity = Html.component({
 					}),
 				),
 		}),
-	view: (h, model) => {
+	view: keptDrawn((h, model) => {
 		const now = nowOf(h)
 		const people = peopleOf(h.queries.people)
 		const actors = actorsOf(h.queries.people, h.queries.bots)
@@ -345,5 +346,5 @@ export const BotActivity = Html.component({
 						: h.p.attrs(sx(part.hint)).children("There is more. Pick a day to see it.")),
 			),
 		)
-	},
+	}),
 })

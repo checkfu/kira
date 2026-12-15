@@ -4,7 +4,8 @@ import { CodeSession } from "@kira/board/CodeSessions"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { Effect } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { CodeListed, CodeSessions, TeamCodeSessions } from "./Code.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
@@ -28,7 +29,7 @@ export class PullCommentsOf extends UiRpc.QueryService<PullCommentsOf>()("kira/P
 }) {}
 
 /** Writes a comment on lines of a file. */
-export class AddCodeComment extends Command.Service<AddCodeComment>()("kira/AddCodeComment", {
+export class AddCodeComment extends AppCommand.Service<AddCodeComment>()("kira/AddCodeComment", {
 	args: { comment: NewCodeComment.mapFields(({ id: _, ...fields }) => fields) },
 	success: CodeComment,
 	error: Failure,
@@ -49,7 +50,7 @@ export class AddCodeComment extends Command.Service<AddCodeComment>()("kira/AddC
 }
 
 /** Asks for a review of a session's changes: a second session, the caller's own, that only reads. */
-export class AskCodeReview extends Command.Service<AskCodeReview>()("kira/AskCodeReview", {
+export class AskCodeReview extends AppCommand.Service<AskCodeReview>()("kira/AskCodeReview", {
 	args: { session: Id },
 	success: CodeSession,
 	error: Failure,
@@ -68,7 +69,7 @@ export class AskCodeReview extends Command.Service<AskCodeReview>()("kira/AskCod
 }
 
 /** Changes a comment's words, deletes it, or brings it back, against what the page shows. */
-export class EditCodeComment extends Command.Service<EditCodeComment>()("kira/EditCodeComment", {
+export class EditCodeComment extends AppCommand.Service<EditCodeComment>()("kira/EditCodeComment", {
 	args: { id: Id, field: CodeCommentField, was: Value, to: Value },
 	success: CodeComment,
 	error: Failure,
