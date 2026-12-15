@@ -40,13 +40,13 @@ const PAGES: ReadonlyArray<
 > = [
 	["a channel", "/chat/c1", "Message the channel", "board", () => undefined],
 	["a direct conversation", `/chat/${DIRECT}`, "Message Sam", "board", () => undefined],
-	["an issue's thread", "/issue/KIR-1", "Write in the thread", "board", () => undefined],
-	["a project's thread", "/project/p1", "Write in the thread", "board", () => undefined],
-	["a row's thread", "/row/r1", "Write in the thread", "board", () => undefined],
+	["an issue's thread", "/issue/KIR-1", "Leave a comment", "board", () => undefined],
+	["a project's thread", "/project/p1", "Leave a comment", "board", () => undefined],
+	["a row's thread", "/row/r1", "Leave a comment", "board", () => undefined],
 	[
 		"a doc's comments",
 		"/doc/d1",
-		"Write in the thread",
+		"Leave a comment",
 		"board",
 		// a doc shows its comments once it has one
 		(board) =>

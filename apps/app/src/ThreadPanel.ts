@@ -456,6 +456,27 @@ const openedBy = <M extends { readonly id: string; readonly parent: string | nul
 }
 
 /** What an archived thread's home is called: a direct conversation is not "a channel". */
+/**
+ * A thread's box: the name it is heard by and the words it shows, one from the other, so the two
+ * never part. A reply's box shows the short "Reply…" beside its quote, and is named in full.
+ */
+const boxWords = (
+	replying: boolean,
+	to: string | undefined,
+	homeType: HomeType,
+): { readonly name: string; readonly shown: string } => {
+	if (replying) {
+		return { name: "Write a reply", shown: "Reply…" }
+	}
+	const name =
+		to !== undefined
+			? `Message ${to}`
+			: homeType === "channel"
+				? "Message the channel"
+				: "Leave a comment"
+	return { name, shown: `${name}…` }
+}
+
 const archivedWhat = (props: { readonly homeType: HomeType; readonly to?: string | undefined }) =>
 	props.homeType === "channel" && props.to !== undefined ? "conversation" : props.homeType
 
@@ -908,19 +929,14 @@ export const ThreadPanel = Html.component({
 		 */
 		const composer = (where: "thread" | "top" | "reply") => {
 			const replying = where === "reply" || (where === "thread" && replyingTo !== undefined)
+			const words = boxWords(replying, h.props.to, h.props.homeType)
 			return Composer(h, {
 				key:
 					where === "reply" ? `reply:${h.props.home}:${replyingTo?.id}` : `thread:${h.props.home}`,
 				props: {
-					// named for what it writes to: a channel's own box is not "the thread", and a direct
-					// conversation's names its people, as its placeholder does
-					label: replying
-						? "Write a reply"
-						: h.props.to !== undefined
-							? `Message ${h.props.to}`
-							: h.props.homeType === "channel"
-								? "Message the channel"
-								: "Write in the thread",
+					// named for what it writes to, in the words it shows: a channel's own box is not a
+					// record's comments, and a direct conversation's names its people
+					label: words.name,
 					// Reply goes straight to the field: on a phone, no second tap to start typing. So does
 					// a channel nobody has written in: the only thing to do there is say the first thing
 					// words just chosen to comment on: the field takes the cursor, in view, under their quote
@@ -957,13 +973,7 @@ export const ThreadPanel = Html.component({
 							? `${h.props.homeType}:${h.props.home}:reply:${replyingTo?.id ?? ""}`
 							: `${h.props.homeType}:${h.props.home}`,
 					),
-					placeholder: replying
-						? "Reply…"
-						: h.props.to !== undefined
-							? `Message ${h.props.to}…`
-							: h.props.homeType === "channel"
-								? "Message the channel…"
-								: "Leave a comment…",
+					placeholder: words.shown,
 					outcome: outcomeOf(model.send),
 					// an archived record's thread is read, and its composer says why it takes nothing
 					...(h.props.archived ? { disabledReason: archivedWords(archivedWhat(h.props)) } : {}),
