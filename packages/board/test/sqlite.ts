@@ -82,17 +82,20 @@ const opened = () => {
 			running(query, () => prepare(query).run(...binds))
 		},
 		atomically: (work) => {
-			if (depth > 0) {
-				return work()
-			}
+			// as the object's own `transactionSync` does at any depth (apps/server/test/BoardSql.test.ts)
+			const block = `nested_${depth}`
+			const [begin, keep, takeBack] =
+				depth === 0
+					? ["BEGIN", "COMMIT", "ROLLBACK"]
+					: [`SAVEPOINT ${block}`, `RELEASE ${block}`, `ROLLBACK TO ${block}; RELEASE ${block}`]
+			database.exec(begin)
 			depth += 1
-			database.exec("BEGIN")
 			try {
 				const result = work()
-				database.exec("COMMIT")
+				database.exec(keep)
 				return result
 			} catch (error) {
-				database.exec("ROLLBACK")
+				database.exec(takeBack)
 				throw error
 			} finally {
 				depth -= 1

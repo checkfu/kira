@@ -23,17 +23,20 @@ const memory = (): Sql => {
 			database.prepare(query).run(...binds)
 		},
 		atomically: (work) => {
-			if (depth > 0) {
-				return work()
-			}
+			// a block inside another is a savepoint, as it is in the object's own database
+			const block = `nested_${depth}`
+			const [begin, keep, takeBack] =
+				depth === 0
+					? ["BEGIN", "COMMIT", "ROLLBACK"]
+					: [`SAVEPOINT ${block}`, `RELEASE ${block}`, `ROLLBACK TO ${block}; RELEASE ${block}`]
+			database.exec(begin)
 			depth += 1
-			database.exec("BEGIN")
 			try {
 				const result = work()
-				database.exec("COMMIT")
+				database.exec(keep)
 				return result
 			} catch (error) {
-				database.exec("ROLLBACK")
+				database.exec(takeBack)
 				throw error
 			} finally {
 				depth -= 1
