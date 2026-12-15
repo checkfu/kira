@@ -423,11 +423,12 @@ export const AutomationRunPage = Html.component({
 					h.section.attrs({ "aria-labelledby": "run-steps", ...sx(styles.section) }).children(
 						h.div.attrs(sx(styles.heading)).children(
 							h.h2.attrs({ id: "run-steps", ...sx(quietList.heading) }).children("Steps"),
-							// what it did here, with one Undo for all of it; a try changes nothing
+							// what it did here, with one Undo for all of it: known once it is over; a try changes nothing
 							run.startedAt !== null &&
+								run.endedAt !== null &&
 								!run.dry &&
 								ButtonLink(h, runChangesHref(run.id), { size: "sm", emphasis: "ghost" }).children(
-									"See or undo what its actions changed",
+									"See or undo what it changed",
 								),
 						),
 						run.startedAt === null

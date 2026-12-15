@@ -1019,8 +1019,25 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return {}
 		}
 	}
+	/**
+	 * An act's answer with its receipt, for a bot on the agent service: the lines it wrote, all of
+	 * them and no others, since a command runs from start to end with nothing between. One that
+	 * wrote nothing has none.
+	 */
+	const receipted = (call: DoorCall, work: () => ActAnswer): ActAnswer => {
+		// an act step's lines name their run as they are written, and its answer is the step's output
+		if (call.inRun !== undefined || board.hosted.get(call.actor.by) === undefined) {
+			return work()
+		}
+		const before = board.lastLine()
+		const answer = work()
+		const last = board.lastLine()
+		return last === before ? answer : { receipt: `${before + 1}-${last}`, ...answer }
+	}
 	return {
 		...door,
+		act: (given: Parameters<typeof door.act>[0], call: DoorCall): ActAnswer =>
+			receipted(call, () => door.act(given, call)),
 		/**
 		 * Runs several commands in order, each on its own: a refusal answers for
 		 * that command and the rest still run, since each is written or not by
@@ -1044,13 +1061,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 				// every command makes its own ids: the call's seed, then its place. Unique while a
 				// command makes at most one record of a type, as every command does today.
 				const own: DoorCall = { ...call, newId: (type) => `${call.newId(type)}_${index}` }
-				const result = answering(() => door.act(one, own))
+				const result = answering(() => receipted(own, () => door.act(one, own)))
 				const key = one.key ?? null
 				if (Result.isFailure(result)) {
 					return { index, key, refused: result.failure.refused, reason: result.failure.reason }
 				}
 				return {
 					index,
+					...(result.success.receipt === undefined ? {} : { receipt: result.success.receipt }),
 					key,
 					done: result.success.done,
 					...(result.success.issue === undefined ? {} : { issue: result.success.issue.key }),

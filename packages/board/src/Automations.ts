@@ -3950,6 +3950,33 @@ export const makeAutomations = (
 		},
 
 		/**
+		 * Says these lines of history are this run's: those its own sessions were answered receipts
+		 * for (RunReceipts.ts). Only a bot's lines for the run's own person, and never one that is
+		 * said to be a run's already.
+		 */
+		claimed: (
+			run: string,
+			receipts: ReadonlyArray<{ readonly from: number; readonly to: number }>,
+		): void => {
+			const known = runOf(run)
+			if (known === undefined) {
+				return
+			}
+			sql.atomically(() => {
+				for (const { from, to } of receipts) {
+					sql.run(
+						`UPDATE changes SET via_run = ? WHERE seq BETWEEN ? AND ? AND via_run IS NULL
+							AND kind = 'agent' AND lower(on_behalf) = ?`,
+						run,
+						from,
+						to,
+						emailOf(known.forPerson),
+					)
+				}
+			})
+		},
+
+		/**
 		 * The run of another automation an act step starts, one deeper in the chain, for the same
 		 * person: refused for itself, for one that is off or runs as someone else, and past the depth a
 		 * chain may reach, as a sub step is. Admitted once for each change key.

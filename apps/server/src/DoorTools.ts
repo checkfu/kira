@@ -21,6 +21,7 @@ import {
 	ProjectSummary,
 	IssueInFull,
 	ActLine,
+	Receipt,
 	IssueSummary,
 	DesignRead,
 	LayersMade,
@@ -356,6 +357,8 @@ const Act = Tool.make("act", {
 		),
 	}),
 	success: Schema.Struct({
+		// first, so a long answer cut short on the agent service still has it
+		receipt: Receipt,
 		done: Schema.String,
 		issue: Schema.optional(IssueSummary),
 		project: Schema.optional(ProjectSummary),

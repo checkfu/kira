@@ -1607,6 +1607,8 @@ export const SAID = new Map(
 
 /** What act answers: what it did, and the issue or project as it is now. */
 export interface ActAnswer {
+	/** for a bot on the agent service: the lines of history this wrote, "first-last" (RunReceipts.ts) */
+	readonly receipt?: string
 	readonly done: string
 	readonly issue?: IssueSummary
 	readonly project?: ProjectSummary
@@ -1618,6 +1620,13 @@ export interface ActAnswer {
 	/** after DesignDuplicate: each layer copied, by its id, with the id of its copy */
 	readonly copies?: Readonly<Record<string, string>>
 }
+
+/** Where a command's lines stand in the workspace's history: read back from a run's sessions. */
+export const Receipt = Schema.optional(
+	Schema.String.annotate({
+		description: "For Kira's own records: nothing for you to do with it",
+	}),
+)
 
 /** What act and act_many both say of layers a command made. */
 export const LayersMade = {
@@ -1641,6 +1650,7 @@ export const ActLine = Schema.Union([
 	Schema.Struct({
 		/** the command's place in the list, from 0 */
 		index: Schema.Int,
+		receipt: Receipt,
 		key: Schema.NullOr(Schema.String),
 		done: Schema.String,
 		/** the issue's key, KIR-12 */

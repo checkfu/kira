@@ -1123,6 +1123,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 
 		/** The record a command with this key touched, if one ran. */
 		ran: records.ran,
+		lastLine: records.lastLine,
 		/** A bot's own name for itself ("Claude"), for "Ada via Claude". */
 		botName: (id: string): string | undefined => bots.get(id)?.client,
 
