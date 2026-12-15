@@ -41,6 +41,7 @@ import { Inbox } from "./ui/uicontext/components/Inbox.ts"
 
 import { saidIn } from "./Mentions.ts"
 import type { InboxItem, InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
+import type { Actor as InboxActor } from "./ui/uicontext/components/domain/Actor.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -124,6 +125,22 @@ export const inTab = (
 	return shows === "all" || notice.reasons.includes(reason) || notice.reason === reason
 }
 
+/**
+ * Who did what a row says, as the list draws them before it: a person by their face; an
+ * automation, a bot or a coding session telling in its own words by its mark.
+ */
+const actorOf = (notice: InboxNotice, actors: ReadonlyArray<Actor>): InboxActor => {
+	const kind =
+		notice.subjectType === "automation"
+			? "routine"
+			: notice.subjectType === "bot"
+				? "agent"
+				: notice.subjectType === "code_session"
+					? "system"
+					: "person"
+	return { id: notice.by, name: nameOf(actors, notice.by), kind }
+}
+
 /** A notice as an inbox row: its subject, what happened, and a link to it. */
 const rowOf = (
 	notice: InboxNotice,
@@ -158,6 +175,7 @@ const rowOf = (
 						: { detail: saidIn(notice.excerpt, actors) }),
 				}),
 		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
+		actor: actorOf(notice, actors),
 		...(row === undefined ? {} : { prefix: row.tableTitle }),
 		// it opens beside the inbox, at the message behind it; the panel links to its own page. A kind
 		// of subject added since this page was loaded opens where the server says.
