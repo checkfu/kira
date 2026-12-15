@@ -278,6 +278,11 @@ export interface ChatAtWork {
 	readonly run: string
 	/** when its row last moved */
 	readonly movedAt: number
+	readonly bot: string
+	/** whose chat it is */
+	readonly person: string
+	/** its bot is paused: nothing is carried on for it */
+	readonly paused: boolean
 }
 
 export interface UnstartedChat {
@@ -1100,13 +1105,21 @@ export const makeHostedBots = (
 		atWork: (before: number, take = 20): ReadonlyArray<ChatAtWork> =>
 			rows(
 				sql,
-				Schema.Struct({ chat: Schema.String, run: Schema.String, movedAt: Schema.Int }),
-				`SELECT id AS chat, checkfu AS run, updated_at AS movedAt FROM code_sessions
-				WHERE bot IS NOT NULL AND standing = 'working' AND checkfu IS NOT NULL AND woken_at IS NULL
-				AND updated_at <= ? ORDER BY updated_at, id LIMIT ?`,
+				Schema.Struct({
+					chat: Schema.String,
+					run: Schema.String,
+					movedAt: Schema.Int,
+					bot: Schema.String,
+					person: Schema.String,
+					paused: Flag,
+				}),
+				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, b.paused AS paused
+				FROM code_sessions s JOIN bots b ON b.id = s.bot
+				WHERE s.bot IS NOT NULL AND s.standing = 'working' AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
+				AND s.updated_at <= ? ORDER BY s.updated_at, s.id LIMIT ?`,
 				before,
 				take,
-			),
+			).map((row) => ({ ...row, paused: row.paused === 1 })),
 		/**
 		 * The agent and vault on the host a bot runs as, once the host made it: what an automation of
 		 * its runs its agent steps as, so they work in Kira with its door key. Null for a bot that

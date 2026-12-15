@@ -8,6 +8,7 @@ import { isRefused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
+import { carryOn } from "./CarryOnLook.ts"
 import { CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
 import { recovering } from "./Recover.ts"
@@ -102,22 +103,21 @@ export const look = (
 				return { _tag: "Stands", standing, since, unanswered: turn.unanswered === true }
 			}
 			// a turn the host ended at its own cap is carried on, as its person would say "continue"
-			if (turn.turn === "ready" && turn.stopped === "retries_exhausted" && turn.endedAt !== undefined) {
-				const ended = turn.endedAt
-				return Effect.gen(function* () {
-					const read = yield* checkfu.capRead(run)
-					if (!read.capped) {
-						return stands(standingOf(turn))
-					}
-					// too many in a row: it needs its person, and rests so until they say something
-					if (read.carried >= CODE_CARRY_ON_MOST) {
-						return stands("waiting")
-					}
-					yield* checkfu.carryOn(run, ended)
-					stand(board, session.id, "working", Math.max(now, session.updatedAt))
-					board.code.heard(session.id, now)
-					return { _tag: "Stands", standing: "working", since: now, unanswered: false } satisfies Looked
-				})
+			if (turn.turn === "ready" && turn.stopped === "retries_exhausted") {
+				return carryOn(checkfu, run, turn, CODE_CARRY_ON_MOST).pipe(
+					Effect.map((carried): Looked => {
+						// too many in a row: it needs its person, and rests so until they say something
+						if (carried === "limit") {
+							return stands("waiting")
+						}
+						if (carried === "not") {
+							return stands(standingOf(turn))
+						}
+						stand(board, session.id, "working", Math.max(now, session.updatedAt))
+						board.code.heard(session.id, now)
+						return { _tag: "Stands", standing: "working", since: now, unanswered: false }
+					}),
+				)
 			}
 			if (turn.turn !== "ready" || !turn.asks) {
 				return Effect.succeed(stands(standingOf(turn)))
@@ -179,7 +179,11 @@ export const standingAfter = (event: {
 		: event.type === "session.status_idle"
 			? event.text === "requires_action"
 				? "waiting"
-				: "idle"
+				: // a turn the host ended at its cap may be carried on: it stays at work until a clock has
+					// looked, and either carried it on or said it rests
+					event.text === "retries_exhausted"
+					? undefined
+					: "idle"
 			: undefined
 
 /** Between what the agent should know about the project and what the person asked. */
