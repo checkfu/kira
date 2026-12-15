@@ -65,6 +65,7 @@ import { fontsArrive, inBoardFonts } from "./BoardFonts.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
 import { Choices, FIRST, KeepChoices, ReadChoices } from "./Choices.ts"
+import type { SomeChoices } from "./Choices.ts"
 import {
 	BoardEvents,
 	BoardMessage,
@@ -384,7 +385,7 @@ export const Board = Html.component({
 			return copy === null ? next : next.run(KeepCopy.make(copy).pipe(Command.asNoop))
 		}
 		// what this person likes, for this board and their next ones
-		const chose = (more: Partial<Choices>) => {
+		const chose = (more: typeof SomeChoices.Type) => {
 			const choices = { ...m.choices, ...more }
 			return $.evolve({ choices }).run(KeepChoices.make({ choices }).pipe(Command.asNoop))
 		}
@@ -583,7 +584,7 @@ export const Board = Html.component({
 					? $.evolve({ screen: Screen.Phone({ look: "away" }) })
 					: m,
 			ReadChoices: ({ choices }) => $.evolve({ choices }),
-			PickedMarquee: ({ takes }) => chose({ marquee: takes }),
+			Chose: ({ more }) => chose(more),
 			PressedPaletteKey: ({ opens }) =>
 				$.evolve({ asked: { ...m.asked, [opens]: m.asked[opens] + 1 } }),
 			// not a step: the same words in the same shapes, in the font they were always in
@@ -686,8 +687,7 @@ export const Board = Html.component({
 			selection: locked ? [] : m.canvas.selection,
 			locked,
 			look: m.look !== undefined,
-			grid: m.choices.grid,
-			marquee: m.choices.marquee,
+			choices: m.choices,
 		}
 		const step = (
 			label: string,
@@ -744,6 +744,7 @@ export const Board = Html.component({
 										background: m.choices.grid ? "dots" : "plain",
 										gridChoice: true,
 										marquee: m.choices.marquee,
+										hints: m.choices.hints,
 										...(m.paste !== undefined && { paste: m.paste }),
 										// on a phone the zoom sits in the row the undo pair is in, just above the tools
 										narrowZoom: { above: 80 },
