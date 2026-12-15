@@ -18,7 +18,7 @@ bun run dev                       # local dev (~1 min first start)
 bun run deploy --stage live_you   # deploy to Cloudflare behind Access
 ```
 
-`dev` and `deploy` print `{ app, door }`. Open `app` (`http://localhost:1337` locally), sign in as `KIRA_OWNER_EMAIL`, and claim the workspace or restore a backup. Save the `door` URL for AI apps, machines, and webhooks.
+`dev` and `deploy` print `{ app, door }`. Open the printed `app` address (its local port varies), sign in as `KIRA_OWNER_EMAIL`, and claim the workspace or restore a backup. Save the `door` URL for AI apps, machines, and webhooks.
 
 Use one stage name per workspace. A different stage deploys a separate, empty workspace.
 
