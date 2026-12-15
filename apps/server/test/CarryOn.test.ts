@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { codeEventOf, makeCheckfu } from "../src/Checkfu.ts"
@@ -319,5 +320,68 @@ describe("the turns a session lost", () => {
 		assert.notInclude(account, "step 801 ")
 		assert.include(account, "or more before these")
 		assert.isNull(accountOf(span, did, 300))
+	})
+})
+
+describe("the files a person sent with a message", () => {
+	const event = (...texts: ReadonlyArray<string>) =>
+		codeEventOf({
+			...said(1, ""),
+			content: texts.map((text) => ({ type: "text", text })),
+		})
+	const path = "/mnt/session/uploads/a/note.txt"
+
+	it("are read beside its words, with an account of a lost turn between them", () => {
+		const files = [{ name: "note.txt", size: 12, path }]
+		const read = event(sentWithBlock({ files }), `${LOST}\n\nWhat it was\n\n`, "Read it")
+		assert.deepStrictEqual([read.text, read.files], ["Read it", files])
+	})
+
+	it.effect("are opened by their path, among what their own session was given", () =>
+		Effect.gen(function* () {
+			const asked: Array<string> = []
+			const layer = Layer.succeed(
+				HttpClient.HttpClient,
+				HttpClient.make((request) =>
+					Effect.sync(() => {
+						asked.push(request.url)
+						return HttpClientResponse.fromWeb(
+							request,
+							Response.json({
+								data: [
+									{
+										type: "github_repository",
+										url: "https://code.test/a",
+										mount_path: "/workspace/a",
+									},
+									// the service may name one from its uploads, or whole
+									{ type: "file", file_id: "file_1", mount_path: "a/note.txt" },
+									{ type: "file", file_id: "file_2", mount_path: "/mnt/session/uploads/b/two.txt" },
+								],
+								next_page: null,
+							}),
+						)
+					}),
+				),
+			)
+			const checkfu = yield* client(layer)
+			const open = (at: string) => Effect.map(checkfu.attachedFile("sesn_1", at), Option.getOrNull)
+			assert.deepStrictEqual(
+				[
+					yield* open(path),
+					yield* open("/mnt/session/uploads/b/two.txt"),
+					yield* open("/mnt/session/uploads/c/three.txt"),
+					yield* open("/workspace/a"),
+				],
+				["file_1", "file_2", null, null],
+			)
+			assert.include(asked[0] ?? "", "/v1/sessions/sesn_1/resources")
+		}),
+	)
+
+	it("are found under the words of one sent before, and are none where there are none", () => {
+		const read = event(`Read it\n\nAttached:\n- ${path}`)
+		assert.deepStrictEqual([read.text, read.files], ["Read it", [{ name: "note.txt", path }]])
+		assert.isUndefined(event("Read it").files)
 	})
 })

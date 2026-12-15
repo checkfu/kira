@@ -1,3 +1,5 @@
+import { readPaths } from "@kira/board/SentWith"
+import type { SentFile } from "@kira/board/SentWith"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { codeAfterHref } from "./routes.ts"
 
@@ -95,4 +97,17 @@ export const carriedFrom = (
 export const askedFirst = (prompt: string): string => {
 	const found = READ.exec(prompt)
 	return found === null ? prompt : prompt.slice(0, found.index)
+}
+
+/**
+ * A session's first message as its person sent it: its words, without what it was told of an earlier
+ * session, and its files. Those of one from before files went beside the words are named under them.
+ */
+export const firstAsked = (
+	prompt: string,
+	files: ReadonlyArray<SentFile> | undefined,
+): { readonly prompt: string; readonly files?: ReadonlyArray<SentFile> } => {
+	const said = readPaths(askedFirst(prompt))
+	const sent = files ?? said.files
+	return { prompt: said.text, ...(sent.length === 0 ? {} : { files: sent }) }
 }

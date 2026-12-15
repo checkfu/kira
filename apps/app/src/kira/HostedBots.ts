@@ -1,3 +1,4 @@
+import { SentFiles } from "@kira/board/SentWith"
 import { Api, BotTemplateWhole, HostedBotCopied } from "@kira/board/Api"
 import { BotTask } from "@kira/board/BotTasks"
 import { BotWatch, WatchKind } from "@kira/board/BotWatches"
@@ -218,6 +219,8 @@ export class StartBotChat extends AppCommand.Service<StartBotChat>()("kira/Start
 		id: Schema.optional(Schema.String),
 		/** the person's one conversation with the bot, not a chat of its own */
 		main: Schema.optional(Schema.Boolean),
+		/** the files sent ahead of it */
+		attached: Schema.optional(SentFiles),
 	},
 	success: BotChat,
 	error: Failure,
@@ -226,7 +229,7 @@ export class StartBotChat extends AppCommand.Service<StartBotChat>()("kira/Start
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, text, id: made, main }) =>
+				({ bot, text, id: made, main, attached = [] }) =>
 					UiRpc.wrap(
 						Effect.flatMap(made === undefined ? newId("chat") : Effect.succeed(made), (id) =>
 							client.BotChatStart({
@@ -236,6 +239,7 @@ export class StartBotChat extends AppCommand.Service<StartBotChat>()("kira/Start
 									text,
 									zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 									...(main === true ? { main } : {}),
+									...(attached.length === 0 ? {} : { attached }),
 								},
 							}),
 						),

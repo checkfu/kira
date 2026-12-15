@@ -11,6 +11,7 @@ import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { SentFiles } from "@kira/board/SentWith"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -112,10 +113,11 @@ const BotMessage = UiSchema.TaggedEnum({
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		),
 	},
-	/** files went ahead of a chat about to begin: the id to start it with, and its first message */
+	/** files went ahead of a chat about to begin: the id to start it with, its first message and they */
 	Held: {
 		id: Schema.NullOr(Schema.String),
 		text: Schema.String,
+		attached: SentFiles,
 		error: Schema.NullOr(Schema.String),
 	},
 	Started: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
@@ -422,16 +424,16 @@ const BotHomeShown = Html.component({
 					: starting.run(
 							HoldForNewChat.make({ text, files: picked }).pipe(
 								Command.match({
-									onSuccess: (held: { readonly id: string; readonly text: string }) =>
-										BotMessage.Held({ id: held.id, text: held.text, error: null }),
-									onFailure: (error: string) => BotMessage.Held({ id: null, text, error }),
+									onSuccess: (held) => BotMessage.Held({ ...held, error: null }),
+									onFailure: (error: string) =>
+										BotMessage.Held({ id: null, text, attached: [], error }),
 								}),
 							),
 						)
 			},
 			Attached: ({ ids, added }) =>
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
-			Held: ({ id, text, error }) =>
+			Held: ({ id, text, attached, error }) =>
 				id === null
 					? // the files did not go ahead: the composer keeps them and the words, and says why
 						$.evolve({
@@ -439,7 +441,9 @@ const BotHomeShown = Html.component({
 							first: notStarted($.model.first, error),
 						})
 					: // held until the chat has started, so a start that fails can send them again
-						$.run(StartBotChat.make({ bot: $.props.id, text, id, main: true }).pipe(started)),
+						$.run(
+							StartBotChat.make({ bot: $.props.id, text, id, attached, main: true }).pipe(started),
+						),
 			Started: ({ id, error }) => {
 				const next = mode._tag === "Starting" ? settled(mode) : mode
 				return id === null

@@ -8,7 +8,7 @@ import type { People } from "./People.ts"
 import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { SpendLimit } from "./SpendLimits.ts"
-import { KeptWithColumn } from "./SentWith.ts"
+import { keepWith, KeptWithColumn, SentFiles } from "./SentWith.ts"
 import type { KeptWith } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -177,6 +177,8 @@ export const NewBotChat = Schema.Struct({
 	zone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
 	/** the person's one conversation with this bot, not a chat of its own: there is one at a time */
 	main: Schema.optional(Schema.Boolean),
+	/** the files sent ahead of it, which its first message goes with */
+	attached: Schema.optional(SentFiles),
 })
 export type NewBotChat = typeof NewBotChat.Type
 
@@ -1329,6 +1331,9 @@ export const makeHostedBots = (
 					actor.at,
 					input.main === true ? 1 : null,
 				)
+				if (input.attached !== undefined && input.attached.length > 0) {
+					keepWith(sql, input.id, { files: input.attached })
+				}
 				const started = chat(input.id)
 				if (started === undefined) {
 					throw refusal("NotFound")

@@ -499,6 +499,7 @@ const calls = (host: Checkfu) =>
 		workspaceSearch: [host.workspaceSearch(SESSION, "todo", "src", 10)],
 		outputs: [host.outputs(SESSION)],
 		outputHistory: [host.outputHistory(SESSION, "p2")],
+		attachedFile: [host.attachedFile(SESSION, "/mnt/session/uploads/a/note.txt")],
 		fileBytes: [host.fileBytes("file_1")],
 		attach: [
 			host.attach(

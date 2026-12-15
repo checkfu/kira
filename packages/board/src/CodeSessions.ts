@@ -22,7 +22,7 @@ import { refusal } from "./Refused.ts"
 import { SessionBase } from "./SessionBase.ts"
 import { CodeEffort, limitStopAfter, LIMIT_STOPPED, LimitStop, SpendLimit } from "./SpendLimits.ts"
 import { startFrom, StartFrom } from "./StartFrom.ts"
-import { KeptWith, KeptWithColumn } from "./SentWith.ts"
+import { keepWith, KeptWith, KeptWithColumn, SentFiles } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { Email, Id } from "./Values.ts"
@@ -669,6 +669,8 @@ export const NewHostedSession = Schema.Struct({
 	spendLimit: Schema.optional(Schema.NullOr(SpendLimit)),
 	/** How hard its agent thinks; null for the model's own. Left out, its project's. A person's to say. */
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
+	/** The files sent ahead of it, which its prompt goes with. */
+	attached: Schema.optional(SentFiles),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
@@ -1336,6 +1338,9 @@ export const makeCodeSessions = (
 						actor.at,
 						actor.at,
 					)
+					if (session.attached !== undefined && session.attached.length > 0) {
+						keepWith(sql, session.id, { files: session.attached })
+					}
 					records.created(
 						"code_session",
 						session.id,

@@ -2,7 +2,7 @@ import { Effect, Option, Schema } from "effect"
 import type { Sql } from "./Sql.ts"
 
 // What goes to an agent with a message's words and is not among them: that Kira wrote it, not the
-// agent's person. The agent service keeps a message's content and nothing else, so this is a text
+// agent's person; and the files its person sent with it, by where the agent finds each. The agent service keeps a message's content and nothing else, so this is a text
 // block of its own, the first in the message. A person cannot write one: what they say is always one
 // block, so a message that begins like this and has no words after it is their own.
 
@@ -53,10 +53,30 @@ export const noteOf = (kind: KiraNoteKind, line: string): KnownNote => {
 	}
 }
 
+/** Where an agent finds the files its person sends it, read only. */
+export const UPLOADS = "/mnt/session/uploads"
+
+/** The most files one message is sent with: as many as a session may start with. */
+export const FILES_SENT_MOST = 20
+
+/** A file sent with a message: what its person sees of it, and where the agent finds it. */
+export const SentFile = Schema.Struct({
+	name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
+	/** in bytes; not known of one sent before it was kept */
+	size: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+	path: Schema.String.check(
+		Schema.isPattern(new RegExp(`^${UPLOADS}/`, "u")),
+		Schema.isMaxLength(1024),
+	),
+})
+export type SentFile = typeof SentFile.Type
+export const SentFiles = Schema.Array(SentFile).check(Schema.isMaxLength(FILES_SENT_MOST))
+
 /** What is sent with a message's words. */
 export const SentWith = Schema.Struct({
 	/** set when Kira wrote them */
 	kira: Schema.optionalKey(KnownNote),
+	files: Schema.optionalKey(SentFiles),
 })
 export type SentWith = typeof SentWith.Type
 
@@ -72,7 +92,8 @@ export type KeptWith = typeof KeptWith.Type
 export const KeptWithColumn = Schema.NullOr(Schema.fromJsonString(KeptWith)).pipe(
 	Schema.catchDecoding(() => Effect.succeedSome(null)),
 )
-const keptJson = Schema.encodeSync(Schema.fromJsonString(KeptWith))
+/** It as the column holds it. */
+export const keptJson = Schema.encodeSync(Schema.fromJsonString(KeptWith))
 /** The same read strictly, for a rehearsal: what the column takes for plain words throws here. */
 export const readKept = Schema.decodeUnknownSync(Schema.fromJsonString(KeptWith))
 
@@ -101,4 +122,32 @@ export const readSentWith = (
 	return words.length > 0 && first.startsWith(MARK)
 		? { sent: Option.getOrNull(read(first.slice(MARK.length))), words }
 		: { sent: null, words: blocks }
+}
+
+/**
+ * A message's words with where each file is written under them: how files were sent before a message
+ * carried them beside its words, and how they go back to a box with words that are taken back.
+ */
+export const withPaths = (text: string, paths: ReadonlyArray<string>): string =>
+	paths.length === 0
+		? text
+		: `${text}${text.trim() === "" ? "" : "\n\n"}${PATHS}${paths.map((path) => `- ${path}`).join("\n")}`
+const PATHS = "Attached:\n"
+const WITH_PATHS = new RegExp(`(?:^|\\n\\n)${PATHS}((?:- ${UPLOADS}/[^\\n]+(?:\\n|$))+)$`, "u")
+
+/** Such words read again: what its person wrote, and the files named under it. */
+export const readPaths = (
+	text: string,
+): { readonly text: string; readonly files: ReadonlyArray<SentFile> } => {
+	const found = WITH_PATHS.exec(text)
+	return found === null
+		? { text, files: [] }
+		: {
+				text: text.slice(0, found.index),
+				files: (found[1] ?? "")
+					.trimEnd()
+					.split("\n")
+					.map((line) => line.slice(2))
+					.map((path) => ({ name: path.slice(path.lastIndexOf("/") + 1), path })),
+			}
 }
