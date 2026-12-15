@@ -40,6 +40,20 @@ type Caret = { readonly _tag: "Here" } | { readonly _tag: "Styling" }
 const HERE: Caret = { _tag: "Here" }
 const STYLING: Caret = { _tag: "Styling" }
 
+/**
+ * Ends the typing in a text. The caret goes to the canvas, which hears its keys only while it has
+ * it: left on the page, the next Backspace or arrow would go nowhere. The text hears the caret
+ * leave, and says what it holds.
+ */
+export const leaveText = (node: HTMLElement): void => {
+	const canvas = node.closest<HTMLElement>('[role="application"]')
+	if (canvas === null) {
+		node.blur()
+	} else {
+		canvas.focus({ preventScroll: true })
+	}
+}
+
 /** Hears the typing in a text's element, from when it is given the caret; answers how to stop. */
 export const hearTyping = (node: HTMLElement, to: TypingTo): (() => void) => {
 	let caret: Caret = HERE
@@ -66,15 +80,7 @@ export const hearTyping = (node: HTMLElement, to: TypingTo): (() => void) => {
 		// lost to the key that ends the writing are the surprise; ⌘Z takes them back
 		if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
 			event.preventDefault()
-			// the caret goes to the canvas, which hears its keys only while it has it: left on the
-			// page, the next Backspace or arrow would go nowhere. The text hears the caret leave, and
-			// says what it holds
-			const canvas = node.closest<HTMLElement>('[role="application"]')
-			if (canvas === null) {
-				node.blur()
-			} else {
-				canvas.focus({ preventScroll: true })
-			}
+			leaveText(node)
 		}
 	}
 	const onBlur = (event: FocusEvent) => {
