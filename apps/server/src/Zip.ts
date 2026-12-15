@@ -4,33 +4,54 @@ import * as Effect from "effect/Effect"
 // Reading a zip file with what the platform gives: its central directory read by hand, each
 // entry inflated by DecompressionStream("deflate-raw"). Enough for an export a person
 // downloaded: stored and deflated entries, UTF-8 names, no encryption, no ZIP64, and a zip
-// inside it read as part of it. Every entry and the whole are bounded, so a small file that
-// inflates to a huge one stops early.
+// inside it read as part of it. It is never held whole: listing it reads its directory alone,
+// and a file's bytes are read when they are asked for. Every file is bounded, so a small one
+// that inflates to a huge one stops early.
 
 /** A zip that could not be read, said in fixed words. */
 export class ZipError extends Data.TaggedError("ZipError")<{ readonly why: string }> {}
 
-/** One file in a zip: its path inside, and its bytes. */
-export interface ZipEntry {
-	readonly path: string
-	readonly bytes: Uint8Array
+/** Bytes kept somewhere, read a stretch at a time. */
+export interface KeptBytes<E> {
+	readonly size: number
+	/** The bytes from `at` on, `length` of them; both within `size`. */
+	readonly read: (at: number, length: number) => Effect.Effect<Uint8Array, E>
 }
 
-/** The most one entry may inflate to. */
-export const MOST_ENTRY = 8 * 1024 * 1024
-/** The most every entry together may inflate to. */
-export const MOST_TOTAL = 100 * 1024 * 1024
-/** The most entries a zip may hold, counting those of a zip inside. */
+/** One file in a zip: its path inside, how large it says it is, and its bytes, read when asked for. */
+export interface ZipFile<E> {
+	readonly path: string
+	readonly size: number
+	readonly bytes: Effect.Effect<Uint8Array, E | ZipError>
+}
+
+const MB = 1024 * 1024
+/** The most one file may inflate to, a zip inside the zip too. */
+export const MOST_ENTRY = 8 * MB
+/** The most a zip's directory may weigh: it is held while the zip is listed. */
+const MOST_DIRECTORY = 8 * MB
+/** The most the files asked for may inflate to together. */
+export const MOST_TOTAL = 100 * MB
+/** The most files that may be asked for, counting those of a zip inside. */
 export const MOST_ENTRIES = 5000
 
 const END = 0x06_05_4b_50
 const CENTRAL = 0x02_01_4b_50
 const LOCAL = 0x04_03_4b_50
 
-/** Where the end record starts: searched back from the end, past a comment of up to 64 KiB. */
+/** The end record's own size, and the longest comment that may follow it. */
+const END_SIZE = 22
+const MOST_COMMENT = 0xff_ff
+/** A file's own header, before its name. */
+const LOCAL_SIZE = 30
+/** Read past where a file should end: its own header may say more than the directory's does. */
+const SLACK = 1024
+
+const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+
+/** Where the end record starts in a zip's last bytes: searched back from the end, past a comment. */
 const endOf = (view: DataView) => {
-	const last = Math.max(0, view.byteLength - 22 - 0xff_ff)
-	for (let at = view.byteLength - 22; at >= last; at -= 1) {
+	for (let at = view.byteLength - END_SIZE; at >= 0; at -= 1) {
 		if (view.getUint32(at, true) === END) {
 			return at
 		}
@@ -92,80 +113,161 @@ export const safePath = (path: string) => {
 	)
 }
 
-/** The files in a zip, in the order its directory lists them; folders are left out. */
-export const readZip = (
-	bytes: Uint8Array,
-	budget: { total: number; entries: number } = { total: MOST_TOTAL, entries: MOST_ENTRIES },
-): Effect.Effect<ReadonlyArray<ZipEntry>, ZipError> =>
+const damaged = () => new ZipError({ why: "That zip is damaged." })
+
+/** Bytes already in hand, read as kept ones are. */
+export const inHand = (bytes: Uint8Array): KeptBytes<never> => ({
+	size: bytes.byteLength,
+	read: (at, length) => Effect.sync(() => bytes.subarray(at, at + length)),
+})
+
+/** A file as the directory lists it. */
+interface Listed {
+	readonly path: string
+	readonly local: number
+	/** its name and extra field, as long as the directory says */
+	readonly named: number
+	readonly compressed: number
+	readonly size: number
+	readonly method: number
+	readonly locked: boolean
+}
+
+/** The plain files a zip's directory lists, in its order. */
+const directoryOf = <E>(from: KeptBytes<E>) =>
 	Effect.gen(function* () {
-		const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-		const end = bytes.byteLength >= 22 ? endOf(view) : -1
+		const last = Math.min(from.size, END_SIZE + MOST_COMMENT)
+		const tail = viewOf(yield* from.read(from.size - last, last))
+		const end = endOf(tail)
 		if (end < 0) {
 			return yield* new ZipError({ why: "That file isn't a zip." })
 		}
-		const count = view.getUint16(end + 10, true)
-		const start = view.getUint32(end + 16, true)
+		const count = tail.getUint16(end + 10, true)
+		const start = tail.getUint32(end + 16, true)
 		if (count === 0xff_ff || start === 0xff_ff_ff_ff) {
 			return yield* new ZipError({ why: "That zip is too large to read here." })
 		}
-		const found: Array<ZipEntry> = []
-		let at = start
+		const length = from.size - last + end - start
+		if (length < 0) {
+			return yield* damaged()
+		}
+		if (length > MOST_DIRECTORY) {
+			return yield* new ZipError({ why: "That zip holds too many files." })
+		}
+		const bytes = yield* from.read(start, length)
+		const view = viewOf(bytes)
+		const listed: Array<Listed> = []
+		let at = 0
 		for (let index = 0; index < count; index += 1) {
 			if (at + 46 > bytes.byteLength || view.getUint32(at, true) !== CENTRAL) {
-				return yield* new ZipError({ why: "That zip is damaged." })
+				return yield* damaged()
 			}
 			const madeOn = view.getUint8(at + 5)
-			const flags = view.getUint16(at + 8, true)
-			const method = view.getUint16(at + 10, true)
-			const compressed = view.getUint32(at + 20, true)
-			const size = view.getUint32(at + 24, true)
 			const nameLength = view.getUint16(at + 28, true)
 			const extra = view.getUint16(at + 30, true)
-			const comment = view.getUint16(at + 32, true)
 			const mode = view.getUint32(at + 38, true) >>> 16
-			const local = view.getUint32(at + 42, true)
 			const path = names.decode(bytes.subarray(at + 46, at + 46 + nameLength))
-			at += 46 + nameLength + extra + comment
 			// folders, links and anything else that isn't a plain file stay behind, and so does a
 			// name that could reach outside the export: up a level, from the root, or on a drive
 			const plain = madeOn !== 3 || mode === 0 || (mode & 0o17_0000) === 0o10_0000
-			if (path.endsWith("/") || !plain || !safePath(path)) {
+			// what one system keeps beside each file, under the same name, is no file of the export
+			const beside = path.split(/[\\/]/u).some((part) => part.startsWith("__MACOSX"))
+			if (!path.endsWith("/") && plain && safePath(path) && !beside) {
+				listed.push({
+					path,
+					local: view.getUint32(at + 42, true),
+					named: nameLength + extra,
+					compressed: view.getUint32(at + 20, true),
+					size: view.getUint32(at + 24, true),
+					method: view.getUint16(at + 10, true),
+					locked: (view.getUint16(at + 8, true) & 1) === 1,
+				})
+			}
+			at += 46 + nameLength + extra + view.getUint16(at + 32, true)
+		}
+		return listed
+	})
+
+/** One file's bytes, inflated to no more than it said it holds. */
+const bytesOf = <E>(from: KeptBytes<E>, file: Listed) =>
+	Effect.gen(function* () {
+		if (file.locked) {
+			return yield* new ZipError({ why: "That zip is locked with a password." })
+		}
+		if (file.size > MOST_ENTRY || file.compressed > MOST_ENTRY + SLACK) {
+			return yield* new ZipError({ why: "A file in the zip is too big." })
+		}
+		const { local, compressed } = file
+		if (local + LOCAL_SIZE > from.size) {
+			return yield* damaged()
+		}
+		const near = yield* from.read(
+			local,
+			Math.min(LOCAL_SIZE + file.named + compressed + SLACK, from.size - local),
+		)
+		const view = viewOf(near)
+		if (view.getUint32(0, true) !== LOCAL) {
+			return yield* damaged()
+		}
+		const data = LOCAL_SIZE + view.getUint16(26, true) + view.getUint16(28, true)
+		if (local + data + compressed > from.size) {
+			return yield* damaged()
+		}
+		const raw =
+			data + compressed <= near.byteLength
+				? near.subarray(data, data + compressed)
+				: yield* from.read(local + data, compressed)
+		if (file.method === 0) {
+			return raw
+		}
+		return file.method === 8
+			? yield* inflate(raw, file.size)
+			: yield* new ZipError({ why: "That zip is packed in a way this can't read." })
+	})
+
+/**
+ * The files in a zip that are `wanted`, in the order its directory lists them, those of a zip
+ * inside it among them. None of their bytes are read yet. An export split in parts comes as zips
+ * inside the zip: of those, the one last read from is all that is held.
+ */
+export const listZip = <E>(
+	from: KeptBytes<E>,
+	wanted: (path: string) => boolean,
+	budget: { total: number; entries: number } = { total: MOST_TOTAL, entries: MOST_ENTRIES },
+): Effect.Effect<ReadonlyArray<ZipFile<E | ZipError>>, E | ZipError> =>
+	Effect.gen(function* () {
+		const found: Array<ZipFile<E | ZipError>> = []
+		let opened: { readonly part: Listed; readonly bytes: Uint8Array } | undefined
+		for (const file of yield* directoryOf(from)) {
+			const inside = file.path.toLowerCase().endsWith(".zip")
+			if (!inside && !wanted(file.path)) {
 				continue
 			}
 			budget.entries -= 1
 			if (budget.entries < 0) {
 				return yield* new ZipError({ why: "That zip holds too many files." })
 			}
-			if ((flags & 1) === 1) {
-				return yield* new ZipError({ why: "That zip is locked with a password." })
-			}
-			if (size > MOST_ENTRY || size > budget.total) {
-				return yield* new ZipError({ why: "A file in the zip is too big." })
-			}
-			if (local + 30 > bytes.byteLength || view.getUint32(local, true) !== LOCAL) {
-				return yield* new ZipError({ why: "That zip is damaged." })
-			}
-			const data = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
-			const raw = bytes.subarray(data, data + compressed)
-			if (raw.byteLength !== compressed) {
-				return yield* new ZipError({ why: "That zip is damaged." })
-			}
-			const inflated =
-				method === 0
-					? raw
-					: method === 8
-						? yield* inflate(raw, Math.min(MOST_ENTRY, budget.total))
-						: yield* new ZipError({ why: "That zip is packed in a way this can't read." })
-			budget.total -= inflated.byteLength
+			budget.total -= file.size
 			if (budget.total < 0) {
 				return yield* new ZipError({ why: "That zip unpacks to too much." })
 			}
-			// an export split in parts comes as zips inside the zip: their files are its files
-			if (path.toLowerCase().endsWith(".zip")) {
-				found.push(...(yield* readZip(inflated, budget)))
-			} else {
-				found.push({ path, bytes: inflated })
+			if (!inside) {
+				found.push({ path: file.path, size: file.size, bytes: bytesOf(from, file) })
+				continue
 			}
+			const open = Effect.gen(function* () {
+				if (opened?.part !== file) {
+					// the one before is let go first
+					opened = undefined
+					opened = { part: file, bytes: yield* bytesOf(from, file) }
+				}
+				return opened.bytes
+			})
+			const part: KeptBytes<E | ZipError> = {
+				size: (yield* open).byteLength,
+				read: (at, length) => Effect.map(open, (bytes) => bytes.subarray(at, at + length)),
+			}
+			found.push(...(yield* listZip(part, wanted, budget)))
 		}
 		return found
 	})

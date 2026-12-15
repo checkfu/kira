@@ -26,6 +26,7 @@ import { makeRowsImport } from "../src/RowsImport.ts"
 import { chatSource } from "../src/ChatExport.ts"
 import { githubApi } from "../src/GitHubApi.ts"
 import { UploadUnread, workspaceSource } from "../src/WorkspaceExport.ts"
+import { inHand } from "../src/Zip.ts"
 import { zipOf } from "./zipOf.ts"
 
 const ADA = "ada@example.com"
@@ -499,6 +500,12 @@ describe("an import's job", () => {
 	)
 })
 
+/** An upload as an import opens it, or none. */
+const openIn = (uploads: ReadonlyMap<string, Uint8Array>, blob: string) => {
+	const bytes = uploads.get(blob)
+	return bytes === undefined ? null : inHand(bytes)
+}
+
 /** A start of a docs export import from upload `key`. */
 const exportBody = (id: string, key: string) => JSON.stringify({ id, source: "workspace", key })
 
@@ -511,7 +518,7 @@ describe("an import of a docs export", () => {
 				const { board, start, run } = setUp({
 					workspace: workspaceSource({
 						blobOf: (file) => board.imports.heldBlob(file),
-						read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+						open: (blob) => Effect.succeed(openIn(uploads, blob)),
 					}),
 				})
 				const zip = yield* Effect.promise(() =>
@@ -562,6 +569,26 @@ describe("an import of a docs export", () => {
 				assert.include(board.files.sweep(CONFIRM_WITHIN), "blob-f1")
 			}),
 	)
+
+	it.effect("ends saying what is wrong with the upload, when it can't be brought in as it is", () =>
+		Effect.gen(function* () {
+			const { board, start, run } = setUp({
+				workspace: workspaceSource({
+					blobOf: (file) => board.imports.heldBlob(file),
+					open: () => Effect.succeed(inHand(new TextEncoder().encode("not a zip at all, this"))),
+				}),
+			})
+			board.files.begin(
+				{ id: "f1", name: "export.zip", kind: "application/zip", size: 22, digest: "0".repeat(64) },
+				"blob-f1",
+				person(ADA, 0),
+			)
+			assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, exportBody("i1", "f1")), 200)
+			yield* run("i1")
+			const ended = board.imports.get("i1")
+			assert.deepStrictEqual([ended?.state, ended?.why], ["failed", "That file isn't a zip."])
+		}),
+	)
 })
 
 /** A start of a chat export import from upload `key`. */
@@ -581,7 +608,7 @@ describe("an import of a chat export", () => {
 				const { sql, board, start, run } = setUp({
 					chat: chatSource({
 						blobOf: (file) => board.imports.heldBlob(file),
-						read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+						open: (blob) => Effect.succeed(openIn(uploads, blob)),
 						isMember: (email) => board.people.get(email)?.state === "active",
 					}),
 				})
