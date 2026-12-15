@@ -81,8 +81,19 @@ describe("finding words on a board", () => {
 			const here = Locator.attr("data-mark", "here")
 			const found = Locator.attr("data-mark", "found")
 			yield* page.expect(field).toBeAbsent()
+			// typed in a field beside the board, a comment's: the key is the browser's
+			yield* page.press("f", { meta: true, editable: true })
+			yield* page.expectIgnored()
+			yield* TestHost.settle
+			yield* page.expect(field).toBeAbsent()
 			yield* page.press("f", { meta: true })
 			yield* TestHost.settle
+			// in a field of the board's own it picks what is there, to type over
+			const asked = page.root.model()?.finding.ask ?? 0
+			const board = Locator.attr("data-canvas-keys", "")
+			yield* page.keydown(board, "f", { meta: true, editable: true })
+			yield* TestHost.settle
+			assert.strictEqual(page.root.model()?.finding.ask, asked + 1)
 			yield* page.type(field, "login")
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("1 of 3")).toExist()
