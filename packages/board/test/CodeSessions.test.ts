@@ -170,6 +170,7 @@ describe("code sessions", () => {
 					asked_by: null,
 					thread: null,
 					reviewed: 0,
+					pinned: 0,
 					named_at: null,
 					place: null,
 					work: null,
@@ -288,6 +289,28 @@ describe("code sessions", () => {
 			assert.strictEqual(line?.now, true)
 			records.undo(line?.seq ?? 0, ada(7), "u1")
 			assert.isFalse(code.get("h1")?.reviewed)
+		})
+
+		it("is pinned by its person, in any state, and that can be undone", () => {
+			const { code, records } = board()
+			code.host(HOSTED, ada(1), "k1")
+			assert.isFalse(code.get("h1")?.pinned)
+			// its person's alone: not another's, and not a bot's for them
+			refused("NotYours", () => code.edit("h1", "pinned", false, true, bob, "p1"))
+			refused("PeopleOnly", () => code.edit("h1", "pinned", false, true, claude, "p2"))
+			assert.isTrue(code.edit("h1", "pinned", false, true, ada(2), "p3").pinned)
+			assert.isTrue(
+				code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "h1")?.pinned,
+			)
+			// it stays pinned as it runs and ends
+			code.attach("h1", "run_1", ada(3), "k3")
+			code.finished("h1", 5, "finished")
+			assert.isTrue(code.get("h1")?.pinned)
+			// a change like any other: in its history, and put back by undo
+			const line = records.history("code_session", "h1").find((each) => each.field === "pinned")
+			assert.strictEqual(line?.now, true)
+			records.undo(line?.seq ?? 0, ada(7), "u1")
+			assert.isFalse(code.get("h1")?.pinned)
 		})
 
 		it("runs three of a person's at a time: the next waits, oldest first, for one to end", () => {

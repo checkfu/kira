@@ -96,8 +96,12 @@ export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
 		CodeSessions.patchAll((list) =>
 			list.map((session) => (session.id === id ? { ...session, [field]: to } : session)),
 		),
+		// the sidebar reads everyone's: a pin or a rename shows in it at once
+		TeamCodeSessions.patchAll((list) =>
+			list.map((session) => (session.id === id ? { ...session, [field]: to } : session)),
+		),
 	],
-	invalidates: ({ id }) => [CodeSessions, CodeGet.entry({ id })],
+	invalidates: ({ id }) => [CodeSessions, TeamCodeSessions, CodeGet.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
