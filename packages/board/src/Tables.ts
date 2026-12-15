@@ -2572,4 +2572,22 @@ ALTER TABLE projects ADD COLUMN effort TEXT;
 	`
 ALTER TABLE automations ADD COLUMN copies_gone INTEGER NOT NULL DEFAULT 0;
 `,
+	// a member's private conversation in a team chat app, linked to a bot (BotChatChannels.ts): the channel
+	// on the agent service, whose it is, which conversation. Nothing secret: the app's token is in the
+	// member's own vault and its signing secret went to the service
+	`
+CREATE TABLE bot_chat_channels (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	type TEXT NOT NULL,
+	space TEXT NOT NULL,
+	path TEXT NOT NULL,
+	application TEXT NOT NULL,
+	team TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	revoked_at INTEGER
+) STRICT;
+CREATE UNIQUE INDEX bot_chat_channels_live ON bot_chat_channels (bot, person) WHERE revoked_at IS NULL;
+`,
 ]

@@ -6,6 +6,7 @@ import { RetireBot } from "./bots/Retired.ts"
 import { BotLibraryOf } from "./bots/Library.ts"
 import { HoldForNewSession } from "./CodeStartFiles.ts"
 import { BotAsksOf } from "./bots/Asks.ts"
+import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatApp.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
@@ -136,6 +137,10 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// what a bot's run waits on a yes for, read while its card is up
 		BotAsksOf.layer,
 		// a connection's key, from its card to the bot's own vault on the agent service
+		ChatAppOf.layer,
+		ChatAppsOf.layer,
+		LinkChatApp.layer,
+		UnlinkChatApp.layer,
 		ConnectionKeyOf.layer,
 		KeepConnectionKey.layer,
 		RemoveConnectionKey.layer,
