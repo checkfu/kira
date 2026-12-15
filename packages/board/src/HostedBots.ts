@@ -185,6 +185,39 @@ export type NewBotChat = typeof NewBotChat.Type
 /** The most chats a person's list of all their bots' chats holds. */
 export const CHATS_LISTED = 300
 
+/** What a chat's agent was made with that the host cannot change in a conversation under way. */
+export const ChatChange = Schema.Literals(["skills", "model"])
+export type ChatChange = typeof ChatChange.Type
+
+/** What a bot held on the host when it was told: each skill as the host keeps it, and its model. */
+const Applied = Schema.Struct({
+	skills: Schema.Array(Schema.String),
+	model: Schema.String,
+})
+const AppliedText = Schema.fromJsonString(Applied)
+/** The text a bot's applied state is kept as: the same state is the same text, whatever order skills came in. */
+export const appliedOf = (skills: ReadonlyArray<string>, model: string | null): string =>
+	Schema.encodeSync(AppliedText)({ skills: skills.toSorted(), model: model ?? "" })
+const readApplied = Schema.decodeUnknownOption(AppliedText)
+/**
+ * What changed of a bot since its conversation began, by what each was kept as: none when either is
+ * unknown (a conversation from before this was kept), skills and the model otherwise.
+ */
+export const changedSince = (
+	madeWith: string | null,
+	applied: string | null,
+): ReadonlyArray<ChatChange> => {
+	const made = madeWith === null ? undefined : readApplied(madeWith)
+	const now = applied === null ? undefined : readApplied(applied)
+	if (made === undefined || now === undefined || made._tag === "None" || now._tag === "None") {
+		return []
+	}
+	return [
+		...(made.value.skills.join("\n") === now.value.skills.join("\n") ? [] : ["skills" as const]),
+		...(made.value.model === now.value.model ? [] : ["model" as const]),
+	]
+}
+
 /** How a chat's bot stands, as last seen: working on a turn, waiting for its person, or done. */
 export const ChatStanding = Schema.Literals(["working", "waiting", "idle"])
 export type ChatStanding = typeof ChatStanding.Type
@@ -223,6 +256,11 @@ export const BotChat = Schema.Struct({
 	 * before conversations, where none is.
 	 */
 	main: Schema.optional(Schema.Boolean),
+	/**
+	 * What its bot has changed since this conversation began that the host cannot give a conversation
+	 * under way: its skills, its model. Reset to use them. Absent from a server from before this was kept.
+	 */
+	changed: Schema.optional(Schema.Array(ChatChange)),
 	/**
 	 * Put away by its person: it is left out of their lists, and its page still reads. Absent
 	 * from a server from before chats were archived, where none is.
@@ -509,16 +547,20 @@ const ChatRow = Schema.Struct({
 	standing: Schema.NullOr(Schema.String),
 	archived: Schema.Int,
 	main: Schema.NullOr(Schema.Int),
+	madeWith: Schema.NullOr(Schema.String),
+	applied: Schema.NullOr(Schema.String),
 })
 // a chat is a session with a bot: its person is the session's owner, its run the host's
 const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived, main,
 	CASE WHEN answered_at > COALESCE(read_at, 0) THEN answered_at END AS unreadAt,
+	made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
-const shownChat = (row: typeof ChatRow.Type): BotChat => ({
+const shownChat = ({ madeWith, applied, ...row }: typeof ChatRow.Type): BotChat => ({
 	...row,
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
 	archived: row.archived === 1,
 	main: row.main === 1,
+	changed: changedSince(madeWith, applied),
 })
 
 /** How long after a bot is made again that its host forgetting it again is a failure, not a host replaced. */
@@ -926,7 +968,7 @@ export const makeHostedBots = (
 					: own(id, actor, "retired")
 			goneOnHost(found)
 			sql.run(
-				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL,
+				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL, applied = NULL,
 					failure = NULL, behind = 0, shared = 0, offered = 0, updated_at = ? WHERE bot = ?`,
 				actor.at,
 				id,
@@ -1059,10 +1101,22 @@ export const makeHostedBots = (
 				at,
 				id,
 			)
+			// made with no skills to tell it, it holds its model and nothing else; with some, it is told them first
+			sql.run(
+				"UPDATE hosted_bots SET applied = ? WHERE bot = ? AND applied IS NULL AND behind = 0",
+				appliedOf([], row(id)?.model ?? null),
+				id,
+			)
 			beat()
 		},
-		/** The host heard what changed, as it stood when `asOf` began. */
-		heard: (id: string, asOf: number) => {
+		/**
+		 * The host heard what changed, as it stood when `asOf` began; `applied` is what it now holds
+		 * that a conversation under way cannot be given (`appliedOf`).
+		 */
+		heard: (id: string, asOf: number, applied: string | null = null) => {
+			if (applied !== null) {
+				sql.run("UPDATE hosted_bots SET applied = ? WHERE bot = ?", applied, id)
+			}
 			sql.run("UPDATE hosted_bots SET behind = 0 WHERE bot = ? AND updated_at <= ?", id, asOf)
 			beat()
 		},
@@ -1102,7 +1156,7 @@ export const makeHostedBots = (
 					return false
 				}
 				sql.run(
-					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, behind = 0,
+					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, applied = NULL, behind = 0,
 						failure = NULL, remade_at = ?, updated_at = ? WHERE bot = ?`,
 					at,
 					at,
@@ -1416,7 +1470,7 @@ export const makeHostedBots = (
 					door: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
-					c.created_at AS createdAt,
+					NULL AS madeWith, NULL AS applied, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model,
 					c.owner <> b.owner AS teammate, h.door AS door
@@ -1451,7 +1505,9 @@ export const makeHostedBots = (
 		 */
 		attach: (id: string, run: string, at: number) => {
 			sql.run(
-				"UPDATE code_sessions SET checkfu = ?, failure = NULL, standing = 'working', updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL",
+				`UPDATE code_sessions SET checkfu = ?, failure = NULL, standing = 'working', updated_at = ?,
+					made_with = (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot)
+				WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL`,
 				run,
 				at,
 				id,

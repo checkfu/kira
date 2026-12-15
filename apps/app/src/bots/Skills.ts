@@ -503,7 +503,7 @@ export const BotSkills = Html.component({
 				.children(
 					full
 						? `${h.props.name} has ${A_BOT_MOST} skills, the most a bot takes: turn one off to give it another. `
-						: `What ${h.props.name} reads when the job comes up. A change reaches it in its next chat. `,
+						: `What ${h.props.name} reads when the job comes up. A change reaches a conversation begun after it: one already going says so, and can be started afresh. `,
 					h.a.attrs({ href: botsSkillsHref() }).children("All skills"),
 				),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),

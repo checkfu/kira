@@ -2730,4 +2730,11 @@ ALTER TABLE code_waiting ADD COLUMN sent_with TEXT;
 ALTER TABLE connection_signins ADD COLUMN verifier TEXT;
 ALTER TABLE connection_signins ADD COLUMN redirect TEXT;
 `,
+	// what a bot held on the host when it was last told (HostedBots.ts `appliedOf`), and what its conversation
+	// began with: the session on the host keeps the agent as it was made, so a change of skills or model
+	// reaches only a conversation begun after it. Null for what began before this was kept
+	`
+ALTER TABLE hosted_bots ADD COLUMN applied TEXT;
+ALTER TABLE code_sessions ADD COLUMN made_with TEXT;
+`,
 ]
