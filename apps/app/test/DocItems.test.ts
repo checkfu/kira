@@ -12,6 +12,7 @@ import {
 	drawn,
 	merged,
 	opsFor,
+	orderAgreed,
 	ownersOf,
 	redrawn,
 	sentOf,
@@ -35,6 +36,9 @@ const heldOf = (body: Body, seq = 1): Held => ({
 	seq,
 	items: shown(body).map((item): Told => ({ ...item, seq })),
 })
+
+/** The order the page holds its items in. */
+const order = (held: Held) => held.items.map((item) => item.id)
 
 /** The editor's blocks changed by `edit`, sent as ops, applied to the board: the text it then has. */
 const saved = (body: Body, edit: (blocks: ReadonlyArray<Block>) => ReadonlyArray<Block>) => {
@@ -75,7 +79,7 @@ describe("a folded toggle", () => {
 			),
 		}
 		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
-		const after = redrawn(fold(page.blocks), page.owners, agreed, theirs)
+		const after = redrawn(fold(page.blocks), page.owners, agreed, order(held), theirs)
 		assert.strictEqual(after.blocks[0]?.content[0]?.text, "most")
 		assert.strictEqual(after.blocks[0]?.collapsed, true)
 	})
@@ -200,7 +204,7 @@ describe("the editor after others' edits", () => {
 			itemsFrom(body, "One.\n\nTwo, by Ben.\n\nThree, new.\n", ids("t")),
 		).body
 		const now = merged(held, told(theirs, 2))
-		const after = redrawn(page.blocks, page.owners, agreed, now)
+		const after = redrawn(page.blocks, page.owners, agreed, order(held), now)
 		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nTwo, by Ben.\n\nThree, new.")
 		// the first block is the very one the reader had: its caret stays
 		assert.strictEqual(after.blocks[0], page.blocks[0])
@@ -215,7 +219,7 @@ describe("the editor after others' edits", () => {
 			index === 0 ? retyped(block, "One, mine.") : block,
 		)
 		const theirs = applyAll(body, itemsFrom(body, "One, theirs.\n\nTwo, theirs.\n", ids("t"))).body
-		const after = redrawn(typing, page.owners, agreed, merged(held, told(theirs, 2)))
+		const after = redrawn(typing, page.owners, agreed, order(held), merged(held, told(theirs, 2)))
 		assert.strictEqual(toMarkdown(after.blocks), "One, mine.\n\nTwo, theirs.")
 	})
 
@@ -226,7 +230,7 @@ describe("the editor after others' edits", () => {
 		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
 		const typing = [...page.blocks, paragraph("mine", "Just typed.")]
 		const theirs = applyAll(body, itemsFrom(body, "One.\n", ids("t"))).body
-		const after = redrawn(typing, page.owners, agreed, merged(held, told(theirs, 2)))
+		const after = redrawn(typing, page.owners, agreed, order(held), merged(held, told(theirs, 2)))
 		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nJust typed.")
 	})
 
@@ -239,7 +243,7 @@ describe("the editor after others' edits", () => {
 			index === 1 ? retyped(block, "Two, mine.") : block,
 		)
 		const theirs = applyAll(body, itemsFrom(body, "One.\n", ids("t"))).body
-		const after = redrawn(typing, page.owners, agreed, merged(held, told(theirs, 2)))
+		const after = redrawn(typing, page.owners, agreed, order(held), merged(held, told(theirs, 2)))
 		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nTwo, mine.")
 		// it belongs to no item now: the next save sends it as new
 		assert.deepStrictEqual(Object.keys(after.owners), [page.blocks[0]?.id])
@@ -254,7 +258,7 @@ describe("the editor after others' edits", () => {
 		// sent, so the block has its item; the board answered that it took nothing
 		const owners = ownersOf(wanted(typing, page.owners, held))
 		const theirs = applyAll(body, itemsFrom(body, "One, theirs.\n", ids("t"))).body
-		const after = redrawn(typing, owners, agreed, merged(held, told(theirs, 2)))
+		const after = redrawn(typing, owners, agreed, order(held), merged(held, told(theirs, 2)))
 		assert.strictEqual(toMarkdown(after.blocks), "One, theirs.\n\nJust typed.")
 	})
 
@@ -267,7 +271,7 @@ describe("the editor after others' edits", () => {
 		const first = page.blocks[0]
 		const typing: ReadonlyArray<Block> = first === undefined ? [] : [{ ...first, type: "heading1" }]
 		const owners = ownersOf(wanted(typing, page.owners, held))
-		const after = redrawn(typing, owners, agreed, merged(held, told(body, 2)))
+		const after = redrawn(typing, owners, agreed, order(held), merged(held, told(body, 2)))
 		assert.strictEqual(new Set(after.blocks.map((block) => block.id)).size, after.blocks.length)
 		// and the paragraph it was is not drawn beside it
 		assert.strictEqual(toMarkdown(after.blocks), "# One.")
@@ -280,7 +284,7 @@ describe("the editor after others' edits", () => {
 		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
 		const typing = page.blocks.filter((_, index) => index !== 1)
 		// read again with the reader's change unsent: the board still has all three
-		const after = redrawn(typing, page.owners, agreed, merged(held, told(body, 2)))
+		const after = redrawn(typing, page.owners, agreed, order(held), merged(held, told(body, 2)))
 		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nThree.")
 		// the next save still says it is gone
 		const ops = opsFor(held, wanted(after.blocks, after.owners, held), ids("op"))
@@ -297,7 +301,7 @@ describe("the editor after others' edits", () => {
 		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
 		const typing = page.blocks.filter((_, index) => index !== 1)
 		const theirs = applyAll(body, itemsFrom(body, "One.\n\nTwo, theirs.\n", ids("t"))).body
-		const after = redrawn(typing, page.owners, agreed, merged(held, told(theirs, 2)))
+		const after = redrawn(typing, page.owners, agreed, order(held), merged(held, told(theirs, 2)))
 		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nTwo, theirs.")
 	})
 
@@ -307,7 +311,13 @@ describe("the editor after others' edits", () => {
 		const page = drawn(held.items)
 		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
 		const theirs = applyAll(body, itemsFrom(body, "One.\n\nTwo, theirs.\n", ids("t"))).body
-		const after = redrawn(page.blocks, page.owners, agreed, merged(held, told(theirs, 2)))
+		const after = redrawn(
+			page.blocks,
+			page.owners,
+			agreed,
+			order(held),
+			merged(held, told(theirs, 2)),
+		)
 		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nTwo, theirs.")
 	})
 
@@ -357,5 +367,95 @@ describe("what a save carried, against what the board answered", () => {
 		assert.deepStrictEqual(tookOf(sent, ["Changed", "Changed", "Changed", "Changed"]), {})
 		// an answer shorter than what was sent took nothing of the rest
 		assert.deepStrictEqual(tookOf(sent, ["applied"]), { [one]: "Mine." })
+	})
+})
+
+// An answer comes while the reader has moved a block and not yet saved it: their own save of a
+// moment ago, or someone else's typing. It once put the block back where it was.
+describe("a block moved before the answer comes", () => {
+	const body = boardOf("One.\n\nTwo.\n\nThree.\n\nFour.\n")
+	const held = heldOf(body)
+	const page = drawn(held.items)
+	const agreed = new Map(held.items.map((item) => [item.id, item.content]))
+	/** The page's blocks in the order their numbers say. */
+	const put = (...at: ReadonlyArray<number>) => at.map((index) => page.blocks[index - 1]!)
+	const sends = (blocks: ReadonlyArray<Block>) => {
+		const want = wanted(blocks, page.owners, held)
+		const ops = opsFor(held, want, ids("op"))
+		const after = applyAll(body, ops)
+		return { sent: sentOf(ops, want, 400), outcomes: after.outcomes, body: after.body, ops, want }
+	}
+	const text = (blocks: ReadonlyArray<Block>) => toMarkdown(blocks).replaceAll("\n\n", " ")
+
+	it("stays where it was put when someone else typed, and the next save says so", () => {
+		const theirs = applyAll(
+			body,
+			itemsFrom(body, "One.\n\nTwo.\n\nThree.\n\nFour, theirs.\n", ids("t")),
+		).body
+		const now = merged(held, told(theirs, 2))
+		const after = redrawn(put(3, 1, 2, 4), page.owners, agreed, order(held), now)
+		assert.strictEqual(text(after.blocks), "Three. One. Two. Four, theirs.")
+		const ops = opsFor(now, wanted(after.blocks, after.owners, now), ids("op"))
+		assert.isTrue(ops.every((op) => op.slot === "place" || op.slot === "gap"))
+		assert.strictEqual(
+			textOf(applyAll(theirs, ops).body).trim().replaceAll("\n\n", " "),
+			"Three. One. Two. Four, theirs.",
+		)
+	})
+
+	it("stays when the save before it is answered, a move or not", () => {
+		const first = sends([...put(1, 2, 3), retyped(put(4)[0]!, "Four, typed.")])
+		const typed = put(3, 4, 1, 2).map((block) =>
+			block.id === put(4)[0]!.id ? retyped(block, "Four, typed.") : block,
+		)
+		const taken = new Map([...agreed, ...Object.entries(tookOf(first.sent, first.outcomes))])
+		assert.strictEqual(
+			text(
+				redrawn(
+					typed,
+					page.owners,
+					taken,
+					orderAgreed(held, first.sent, first.outcomes),
+					merged(held, told(first.body, 2)),
+				).blocks,
+			),
+			"Three. Four, typed. One. Two.",
+		)
+		// a move is on its way, and the reader takes it back before it is answered
+		const move = sends(put(3, 4, 1, 2))
+		assert.strictEqual(
+			text(
+				redrawn(
+					put(1, 2, 3, 4),
+					page.owners,
+					agreed,
+					orderAgreed(held, move.sent, move.outcomes),
+					merged(held, told(move.body, 2)),
+				).blocks,
+			),
+			"One. Two. Three. Four.",
+		)
+	})
+
+	it("is where the board says when someone else moved it and the reader did not", () => {
+		const theirs = sends(put(4, 1, 2, 3)).body
+		const now = merged(held, told(theirs, 2))
+		const read = (blocks: ReadonlyArray<Block>) =>
+			text(redrawn(blocks, page.owners, agreed, order(held), now).blocks)
+		assert.strictEqual(read(page.blocks), "Four. One. Two. Three.")
+		// each moved one: both moves stand
+		assert.strictEqual(read(put(2, 1, 3, 4)), "Two. Four. One. Three.")
+	})
+
+	it("is agreed only when the board took the whole save", () => {
+		const { ops, want, outcomes } = sends(put(2, 1, 3, 4))
+		const all = order(held)
+		assert.deepStrictEqual(
+			orderAgreed(held, sentOf(ops, want, 400), outcomes),
+			want.map((item) => item.id),
+		)
+		assert.deepStrictEqual(orderAgreed(held, sentOf(ops, want, 0), []), all)
+		assert.deepStrictEqual(orderAgreed(held, sentOf(ops, want, 400), ["Changed"]), all)
+		assert.deepStrictEqual(orderAgreed(held, null, []), all)
 	})
 })

@@ -238,10 +238,12 @@ export const ownersOf = (want: ReadonlyArray<Wanted>): Owners =>
 /**
  * What one save carried: the item each of its ops was for, in the order sent, and the words
  * of each item all of whose ops went in it. Kept with the save, to be read against its answer.
+ * `order` is every item in the order the save asked for; null when the rest of it waits for the next call.
  */
 export const Sent = Schema.Struct({
 	ops: Schema.Array(Schema.String),
 	words: Schema.Record(Schema.String, Schema.String),
+	order: Schema.NullOr(Schema.Array(Schema.String)),
 })
 export type Sent = typeof Sent.Type
 
@@ -257,7 +259,7 @@ export const sentOf = (ops: ReadonlyArray<Op>, want: ReadonlyArray<Wanted>, most
 			words[item.id] = item.content
 		}
 	}
-	return { ops: going, words }
+	return { ops: going, words, order: waiting.size === 0 ? want.map((item) => item.id) : null }
 }
 
 /**
@@ -277,6 +279,83 @@ export const tookOf = (
 		}),
 	)
 	return Object.fromEntries(Object.entries(sent.words).filter(([item]) => !left.has(item)))
+}
+
+/**
+ * The order the reader and the board agreed on before the board's answer: the one a save asked
+ * for, when the board took all of it, and otherwise the one the page held. What the reader's
+ * blocks have in another order, they have moved since (see `redrawn`).
+ */
+export const orderAgreed = (
+	held: Held | null,
+	sent: Sent | null,
+	outcomes: ReadonlyArray<"applied" | "nothing" | "Changed" | "Refused">,
+): ReadonlyArray<string> =>
+	sent !== null &&
+	sent.order !== null &&
+	outcomes.every((outcome) => outcome === "applied" || outcome === "nothing")
+		? sent.order
+		: (held?.items ?? []).map((item) => item.id)
+
+/** The longest run of `ids` that is still in the order `rank` gives them. */
+const inOrder = (ids: ReadonlyArray<string>, rank: ReadonlyMap<string, number>) => {
+	const at = ids.map((id) => rank.get(id) ?? 0)
+	// the index that ends the best run of each length so far, and what comes before each index in its run
+	const ends: Array<number> = []
+	const before: Array<number | undefined> = []
+	at.forEach((value, index) => {
+		let low = 0
+		let high = ends.length
+		while (low < high) {
+			const middle = (low + high) >> 1
+			if (at[ends[middle] ?? 0]! < value) {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		before[index] = ends[low - 1]
+		ends[low] = index
+	})
+	const kept = new Set<string>()
+	for (let index = ends.at(-1); index !== undefined; index = before[index]) {
+		kept.add(ids[index]!)
+	}
+	return kept
+}
+
+/**
+ * The board's items in the order to draw them: the board's, but for the ones the reader moved
+ * since the two agreed (`agreed`), which stay after the item they were put after. So a block
+ * dragged while a save is on its way, or while someone else types, stays where it was dropped.
+ */
+export const ordered = (
+	board: ReadonlyArray<string>,
+	mine: ReadonlyArray<string>,
+	agreed: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+	const shown = new Set(board)
+	const rank = new Map(agreed.map((id, index) => [id, index]))
+	const both = mine.filter((id) => shown.has(id) && rank.has(id))
+	const still = inOrder(both, rank)
+	if (still.size === both.length) {
+		return board
+	}
+	const moved = new Set(both.filter((id) => !still.has(id)))
+	// each moved item, by the item of the board's it now follows; undefined: before them all
+	const after = new Map<string | undefined, Array<string>>()
+	let last: string | undefined
+	for (const id of mine) {
+		if (moved.has(id)) {
+			after.set(last, [...(after.get(last) ?? []), id])
+		} else if (shown.has(id)) {
+			last = id
+		}
+	}
+	return [
+		...(after.get(undefined) ?? []),
+		...board.flatMap((id) => (moved.has(id) ? [] : [id, ...(after.get(id) ?? [])])),
+	]
 }
 
 /** The reader's blocks of each item, by the item's id. */
@@ -398,12 +477,14 @@ export const withTheirs = (
  * An item the reader took out (the page agreed on it, and no block of theirs is its any more:
  * deleted, joined to another, or made another kind) stays out while the board still has the
  * words they saw, and the next save says so; if someone has changed its words since, it is
- * drawn again, so their words are not deleted unseen.
+ * drawn again, so their words are not deleted unseen. An item the reader moved since the two
+ * agreed on an order (`placed`) stays where they put it, and the next save says so.
  */
 export const redrawn = (
 	blocks: ReadonlyArray<Block>,
 	owners: Owners,
 	agreed: ReadonlyMap<string, string>,
+	placed: ReadonlyArray<string>,
 	now: Held,
 ): Page => {
 	const mine = new Map<string, Array<Block>>()
@@ -475,12 +556,17 @@ export const redrawn = (
 	}
 	// what the reader typed before any item stays first
 	emit(undefined)
-	for (const item of now.items) {
-		for (const block of use.get(item.id) ?? []) {
+	const order = ordered(
+		now.items.map((item) => item.id),
+		[...mine.keys()],
+		placed,
+	)
+	for (const item of order) {
+		for (const block of use.get(item) ?? []) {
 			out.push(block)
-			next[block.id] = item.id
+			next[block.id] = item
 		}
-		emit(item.id)
+		emit(item)
 	}
 	// typed after an item the board has since deleted: kept, at the end
 	for (const { after, block } of unowned) {
