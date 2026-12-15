@@ -41,6 +41,19 @@ export const END_REASON = {
 /** A reason as the end of a sentence: without the full stop it may come with. */
 const asEnd = (why: string): string => why.trim().replace(/[.\s]+$/u, "")
 
+/** The step a reason opens with, as the runners write it: "set_it: That isn't here." */
+const STEP_OPENING = /^([a-z][a-z0-9_]*): (.+)$/su
+
+/** Where and why a run failed, after "Run 1 failed": " at Set it: That isn't here.", never a step's id. */
+const failedWords = (why: string): string => {
+	const [, step, said] = STEP_OPENING.exec(why.trim()) ?? []
+	if (step === undefined || said === undefined) {
+		return `. ${asEnd(why)}.`
+	}
+	const words = step.replaceAll("_", " ")
+	return ` at ${words.charAt(0).toUpperCase()}${words.slice(1)}: ${asEnd(said)}.`
+}
+
 /** How a run ended, in a sentence that stands after the automation's name. */
 export const endWords = (run: {
 	readonly number: number
@@ -54,7 +67,7 @@ export const endWords = (run: {
 		case "failed":
 			return run.why === null || run.why.trim() === ""
 				? `Run ${run.number} failed.`
-				: `Run ${run.number} failed. ${asEnd(run.why)}.`
+				: `Run ${run.number} failed${failedWords(run.why)}`
 		case "over_budget":
 			return `Run ${run.number} was stopped: it went over its budget of $${(run.budget / 100).toFixed(2)}, which counts what its bot steps spend too.`
 		case "done":
