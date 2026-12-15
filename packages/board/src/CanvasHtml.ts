@@ -1,3 +1,4 @@
+import { notAColour } from "./ColourText.ts"
 import {
 	checkStyle,
 	CONTENT_LIMIT,
@@ -47,7 +48,10 @@ const escapeText = (text: string): string =>
 const escapeAttr = (text: string): string => escapeText(text).replaceAll('"', "&quot;")
 
 const styleText = (styles: ReadonlyMap<string, string>): string =>
-	[...styles].map(([prop, value]) => `${prop}: ${value}`).join("; ")
+	[...styles]
+		.filter(([prop, value]) => !notAColour(prop, value))
+		.map(([prop, value]) => `${prop}: ${value}`)
+		.join("; ")
 
 /** A text's words, each part drawn differently in a span with what it has of its own. */
 const wordsHtml = (rich: Rich): string =>

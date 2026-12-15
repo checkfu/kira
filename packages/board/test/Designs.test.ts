@@ -727,7 +727,7 @@ describe("a design file", () => {
 		// what is not a color is refused, and the page keeps its own
 		assert.deepStrictEqual(
 			made.designs.edit("f", 0, [paintedOp("bg2", "red; position: fixed")], ada(22)).outcomes,
-			["BadValue"],
+			["NotAColour"],
 		)
 		assert.strictEqual(background(), "#112233")
 		made.designs.edit("f", 0, [paintedOp("bg3", "")], ada(23))

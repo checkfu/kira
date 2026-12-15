@@ -13,6 +13,7 @@ import {
 	homeOf,
 	paintCss,
 	paintedAs,
+	pastedPaint,
 	readFills,
 	refilled,
 	repainted,
@@ -406,10 +407,16 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				locked,
 				palette,
 				toggled,
-				typed: (value) =>
-					value === ""
-						? keep(fills.filter((_, at) => at !== index))
-						: repaint(index, { _tag: "Solid", color: value }),
+				typed: (value) => {
+					if (value === "") {
+						return keep(fills.filter((_, at) => at !== index))
+					}
+					// a gradient pasted where a color goes is that gradient: not a color a text may take
+					const pasted = text ? undefined : pastedPaint(value)
+					return pasted === undefined
+						? repaint(index, { _tag: "Solid", color: value })
+						: keep(refilled(fills, index, { paint: pasted }))
+				},
 			})
 		}
 		if (paint._tag === "Css") {
