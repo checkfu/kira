@@ -38,6 +38,18 @@ export const CodeTitle = Schema.String.check(
 export const START_FILES_MOST = 20
 /** How long a file given to a session that never began is kept: a day. */
 export const START_FILES_KEPT = 24 * 60 * 60 * 1000
+/**
+ * Where a file given to a session waits for its start: on the agents' host, for a session there, or
+ * in Kira's own bucket, for one on a machine, which fetches it.
+ */
+export const FileKept = Schema.Literals(["host", "kira"])
+export type FileKept = typeof FileKept.Type
+/**
+ * The files whose session will not take them any more: it never began. One in Kira's bucket is also
+ * over once its machine has started the session, and has it, or could not.
+ */
+const HELD_OVER = `code_start_files.session NOT IN (SELECT id FROM code_sessions WHERE code_start_files.kept = 'host'
+	OR (terminal IS NULL AND state IS NOT 'ended' AND archived = 0))`
 
 /** What its coding agent is asked first, when the person wrote it in Kira. */
 export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000))
@@ -1480,8 +1492,8 @@ export const makeCodeSessions = (
 			),
 
 		/**
-		 * Keeps a file a person gave a session that has not begun: already on the host, to be placed in
-		 * its uploads when it starts. Only a person, only for an id that belongs to no session yet, a
+		 * Keeps a file a person gave a session that has not begun: already where it waits, to be placed
+		 * with it when it starts. Only a person, only for an id that belongs to no session yet, a
 		 * file held once, and not too many.
 		 */
 		holdFile: (
@@ -1490,6 +1502,7 @@ export const makeCodeSessions = (
 				readonly file: string
 				readonly path: string
 				readonly name: string
+				readonly kept: FileKept
 			},
 			actor: Actor,
 		): void =>
@@ -1515,52 +1528,57 @@ export const makeCodeSessions = (
 					throw refusal("BadInput", "That file is already held.")
 				}
 				sql.run(
-					"INSERT INTO code_start_files (session, person, file, path, name, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+					"INSERT INTO code_start_files (session, person, file, path, name, kept, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
 					input.session,
 					person,
 					input.file,
 					input.path,
 					input.name,
+					input.kept,
 					actor.at,
 				)
 			}),
 
-		/** The files held for a session by the person who starts it, in the order they came: nobody else's. */
+		/** The files held in one place for a session by the person who starts it, in the order they came: nobody else's. */
 		heldFiles: (
 			session: string,
 			person: string,
+			kept: FileKept,
 		): ReadonlyArray<{ readonly file: string; readonly path: string; readonly name: string }> =>
 			rows(
 				sql,
 				Schema.Struct({ file: Schema.String, path: Schema.String, name: Schema.String }),
-				"SELECT file, path, name FROM code_start_files WHERE session = ? AND person = ? ORDER BY created_at, file",
+				"SELECT file, path, name FROM code_start_files WHERE session = ? AND person = ? AND kept = ? ORDER BY created_at, rowid",
 				session,
 				person,
+				kept,
 			),
 
 		/**
-		 * When files given to a session that never began are next to go: a day after the oldest was
-		 * given; null with none.
+		 * When files no session will take any more are next to go: a day after the oldest was given;
+		 * null with none.
 		 */
 		nextHeldDue: (): number | null => {
 			const [oldest] = rows(
 				sql,
 				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
-				"SELECT MIN(created_at) AS at FROM code_start_files WHERE session NOT IN (SELECT id FROM code_sessions)",
+				`SELECT MIN(created_at) AS at FROM code_start_files WHERE ${HELD_OVER}`,
 			)
 			return oldest === undefined || oldest.at === null ? null : oldest.at + START_FILES_KEPT
 		},
 
-		/** The held files of sessions that never began and are a day old: to be removed from the host. */
-		staleHeldFiles: (now: number): ReadonlyArray<string> =>
+		/** The held files no session will take any more that are a day old: to be removed from where they are. */
+		staleHeldFiles: (
+			now: number,
+		): ReadonlyArray<{ readonly file: string; readonly kept: FileKept }> =>
 			rows(
 				sql,
-				Schema.Struct({ file: Schema.String }),
-				"SELECT file FROM code_start_files WHERE created_at <= ? AND session NOT IN (SELECT id FROM code_sessions) ORDER BY created_at LIMIT 100",
+				Schema.Struct({ file: Schema.String, kept: FileKept }),
+				`SELECT file, kept FROM code_start_files WHERE created_at <= ? AND ${HELD_OVER} ORDER BY created_at LIMIT 100`,
 				now - START_FILES_KEPT,
-			).map((row) => row.file),
+			),
 
-		/** A held file is gone from the host: it is forgotten here. */
+		/** A held file is gone from where it was kept: it is forgotten here. */
 		forgetHeld: (file: string): void => {
 			sql.run("DELETE FROM code_start_files WHERE file = ?", file)
 		},

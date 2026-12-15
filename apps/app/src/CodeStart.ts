@@ -422,7 +422,13 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 		),
 	},
 	/** the files went ahead of the session: its id, its first words and what did not go */
-	Held: { id: Schema.String, text: Schema.String, failed: Schema.Array(NotGiven) },
+	Held: {
+		id: Schema.String,
+		/** the machine it begins on; null for the agent service */
+		machine: Schema.NullOr(Schema.String),
+		text: Schema.String,
+		failed: Schema.Array(NotGiven),
+	},
 	/** the files could not be sent at all: why */
 	NotHeld: { error: Schema.String },
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
@@ -603,6 +609,32 @@ export const StartSession = Html.component({
 							: {}),
 				})
 			}
+			// the session on a person's own machine, on the tool picked there
+			const machineStart = (id: string | undefined, text: string, machine: string) => {
+				const issue = $.props.issue ?? null
+				return StartCode.make({
+					...(id === undefined ? {} : { id }),
+					prompt: text,
+					project: $.props.project,
+					machine,
+					harness: toolOf($.model.harness, toolsOn($.queries.setup)),
+					askedIn: $.props.from?.id ?? null,
+					...(issue === null ? {} : { issue: issue.id }),
+					...startOf($.props.project, $.queries.projects, $.model.startFrom),
+				})
+			}
+			// files go ahead of the session, for the id made there
+			const giveFiles = (
+				text: string,
+				files: ReadonlyArray<globalThis.File>,
+				machine: string | null,
+			) =>
+				HoldForNewSession.make({ text, files, machine }).pipe(
+					Command.match({
+						onSuccess: (given) => StartSessionMessage.Held(given),
+						onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
+					}),
+				)
 			return StartSessionMessage.match(message, {
 				PickedProject: ({ project }) =>
 					$.set($.model).emit(StartSessionEvents.PickedProject({ project })),
@@ -638,7 +670,6 @@ export const StartSession = Html.component({
 						return $.evolve({ outcome: refused(request, place.why) })
 					}
 					const models = modelsOf($.queries.models)
-					const issue = $.props.issue ?? null
 					const after = $.props.after ?? null
 					const picked = files.flatMap(
 						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
@@ -663,25 +694,11 @@ export const StartSession = Html.component({
 							: picked.length > 0
 								? // files go ahead of the session, for the id made here
 									$.evolve({ outcome: pending(request), notGiven: [] }).run(
-										HoldForNewSession.make({ text, files: picked }).pipe(
-											Command.match({
-												onSuccess: ({ id, text: told, failed }) =>
-													StartSessionMessage.Held({ id, text: told, failed }),
-												onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
-											}),
-										),
+										giveFiles(text, picked, null),
 									)
 								: $.evolve({ outcome: pending(request) }).run(
 										hostedStart(undefined, text, model).pipe(answered),
 									)
-					}
-					if (picked.length > 0) {
-						return $.evolve({
-							outcome: refused(
-								request,
-								"Files go with a session on the agent service. A session on your machine does not take them yet.",
-							),
-						})
 					}
 					const machine = machineOf(mineOf($.queries), $.model.where)
 					if (machine === undefined) {
@@ -689,22 +706,21 @@ export const StartSession = Html.component({
 							outcome: refused(request, "None of your machines is online to run this."),
 						})
 					}
-					return $.evolve({ outcome: pending(request) }).run(
-						StartCode.make({
-							prompt: text,
-							project: $.props.project,
-							machine: machine.id,
-							harness: toolOf($.model.harness, toolsOn($.queries.setup)),
-							askedIn: $.props.from?.id ?? null,
-							...(issue === null ? {} : { issue: issue.id }),
-							...startOf($.props.project, $.queries.projects, $.model.startFrom),
-						}).pipe(answered),
-					)
+					return picked.length > 0
+						? $.evolve({ outcome: pending(request), notGiven: [] }).run(
+								giveFiles(text, picked, machine.id),
+							)
+						: $.evolve({ outcome: pending(request) }).run(
+								machineStart(undefined, text, machine.id).pipe(answered),
+							)
 				},
 				Attached: ({ ids, added }) =>
 					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
-				Held: ({ id, text, failed }) => {
+				Held: ({ id, machine, text, failed }) => {
 					const request = $.model.outcome?.request ?? ""
+					if (machine !== null) {
+						return $.set($.model).run(machineStart(id, text, machine).pipe(answered))
+					}
 					const model = modelOf($.model.model, modelsOf($.queries.models))
 					return model === undefined
 						? $.evolve({
@@ -869,9 +885,7 @@ export const StartSession = Html.component({
 									: "Describe an issue, a bug, or a question about the code…",
 							outcome: model.outcome,
 							hints: false,
-							// files go with the first words of a session on the agent service; a machine's
-							// does not take them yet
-							attachments: onHost,
+							attachments: true,
 							// the page is this one question: the caret is in it, where the pointer is fine (on a
 							// touch screen that would raise the keyboard over the page before it is read)
 							autoFocus: "fine",

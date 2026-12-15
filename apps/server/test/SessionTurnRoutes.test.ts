@@ -68,6 +68,7 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 			outdated: () => Effect.succeed(false),
 			runs: () => Effect.succeed(false),
 			carries: () => Effect.succeed(false),
+			takesFiles: () => Effect.succeed(false),
 			arrange: () => Effect.succeed(OFFLINE),
 			poke: () => Effect.void,
 			push: () => Effect.succeed(OFFLINE),

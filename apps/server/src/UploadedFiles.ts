@@ -1,3 +1,9 @@
+import * as Effect from "effect/Effect"
+import * as Headers from "effect/http/Headers"
+import type { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as Option from "effect/Option"
+import { Answered } from "./Answered.ts"
+
 // What a file a person gives a chat or a session is held to, on the server: the same words for both.
 
 /** The biggest file a chat or a session takes. */
@@ -49,3 +55,42 @@ export const typeOfBytes = (bytes: Uint8Array): string => {
 	}
 	return "application/octet-stream"
 }
+
+/**
+ * The file a person sends for a session that has not begun: its cleaned name and its bytes, or why
+ * it is not taken. The size is counted here, never the browser's word for it.
+ */
+export const givenFile = (request: HttpServerRequest) =>
+	Effect.gen(function* () {
+		const sent = Option.getOrElse(Headers.get(request.headers, FILE_NAME_HEADER), () => "")
+		const name = yield* Effect.try({
+			try: () => fileNameOf(decodeURIComponent(sent)),
+			catch: () => new Answered({ status: 400, message: "That file has no name Kira can read." }),
+		})
+		if (name === undefined) {
+			return yield* new Answered({ status: 400, message: "Send the file's name with it." })
+		}
+		const tooBig = new Answered({
+			status: 413,
+			message: `${name} is too big: a session takes files up to 20 MB.`,
+		})
+		if (
+			Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
+			FILE_BYTES_MOST
+		) {
+			return yield* tooBig
+		}
+		const bytes = new Uint8Array(
+			yield* Effect.mapError(
+				request.arrayBuffer,
+				() => new Answered({ status: 400, message: `${name} couldn't be read.` }),
+			),
+		)
+		if (bytes.length === 0) {
+			return yield* new Answered({ status: 400, message: `${name} is empty.` })
+		}
+		if (bytes.length > FILE_BYTES_MOST) {
+			return yield* tooBig
+		}
+		return { name, bytes }
+	})

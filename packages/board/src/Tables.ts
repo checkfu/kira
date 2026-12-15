@@ -2664,4 +2664,9 @@ CREATE TABLE bot_budgets (
 CREATE INDEX messages_firsts ON messages (home_type, home, created_at, id) WHERE parent IS NULL;
 CREATE INDEX code_sessions_asked_in ON code_sessions (asked_in) WHERE asked_in IS NOT NULL;
 `,
+	// where a file given to a session before it began waits (CODE-32): on the agents' host, as all of them
+	// did, or in Kira's own bucket ('kira') for a session on a person's machine, which fetches it
+	`
+ALTER TABLE code_start_files ADD COLUMN kept TEXT NOT NULL DEFAULT 'host';
+`,
 ]

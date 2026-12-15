@@ -58,6 +58,7 @@ const workspace = () => {
 	board.bots.connect(CLAUDE, "Claude", person(ADA, 2))
 	const { alarm, storage } = stored()
 	const { scheduler } = makeWorkspaceClocks({
+		erase: () => Effect.succeed(true),
 		board,
 		storage,
 		checkfu: undefined,

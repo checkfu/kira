@@ -42,6 +42,42 @@ describe("the pictures sent to a session", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
+	it.effect(
+		"are beside the files given before it began, each by its own name and in its own place",
+		() =>
+			Effect.gen(function* () {
+				const files = yield* FileSystem.FileSystem
+				const root = join(yield* files.makeTempDirectoryScoped(), "pictures")
+				const pictures = yield* makePictures(root)
+				const bytes = new TextEncoder().encode("the spec")
+				const own = join(root, "code_one")
+				const given = yield* pictures.give("code_one", 0, "spec v2.pdf", bytes)
+				assert.strictEqual(given, join(own, "given-1", "spec v2.pdf"))
+				assert.strictEqual(yield* files.readFileString(given), "the spec")
+				assert.strictEqual((yield* files.stat(given)).mode & 0o77, 0)
+				// another of the same name has a place of its own; the same one again takes its own place
+				assert.notStrictEqual(yield* pictures.give("code_one", 1, "spec v2.pdf", bytes), given)
+				assert.strictEqual(yield* pictures.give("code_one", 0, "spec v2.pdf", bytes), given)
+				// a name that is a way elsewhere, or a hidden file's, is not used
+				for (const name of [
+					"../../up.txt",
+					"a/b.txt",
+					"..",
+					".bashrc",
+					"",
+					String.raw`a\b`,
+					"a\nb",
+				]) {
+					assert.strictEqual(
+						yield* pictures.give("code_one", 2, name, bytes),
+						join(own, "given-3", "file-3"),
+					)
+				}
+				const refused = yield* Effect.flip(pictures.give("../elsewhere", 0, "a.txt", bytes))
+				assert.strictEqual(refused._tag, "PicturesError")
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
 	it.effect("go with every session that is not among the ones named", () =>
 		Effect.gen(function* () {
 			const files = yield* FileSystem.FileSystem
