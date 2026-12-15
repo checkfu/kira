@@ -73,8 +73,8 @@ import {
 	ringOf,
 } from "./AutomationWords.ts"
 import { RunFailure, runFailed } from "./RunSteps.ts"
-import { Builder, StepCard } from "./AutomationBuilder.ts"
-import { onlyMovesCaret, pillFocus } from "./AutomationPillField.ts"
+import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
+import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { waitedWords, WAITING_EVENT } from "./AutomationWaited.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import { queueWords } from "./AutomationQueueForm.ts"
@@ -884,6 +884,11 @@ export const stillTrue = (
 	)
 }
 
+/** A step dragged to another place in its list: the same edit the keys make. */
+const StepDrag = stepDrag("AutomationPage.StepDrag", (edit) =>
+	AutomationPageMessage.EditedForm({ edit }),
+)
+
 export const AutomationPage = Html.component({
 	name: "AutomationPage",
 	props: Schema.Struct({
@@ -1374,7 +1379,7 @@ export const AutomationPage = Html.component({
 									changed: true,
 									asked: withoutFailure($.model.asked),
 								})
-					).run(...pillFocus(form, edit))
+					).run(...focusAfter(now.form, form, edit))
 				},
 				ClickedAsText: () => turn("Building"),
 				ClickedAsForm: () => turn("Writing"),
@@ -2110,6 +2115,7 @@ export const AutomationPage = Html.component({
 											botsHref: botsYoursHref(),
 											problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 											edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
+											drag: StepDrag,
 											sampleFromRun:
 												runs.length > 0 ? AutomationPageMessage.ClickedSampleFromRun() : undefined,
 											fieldsFromRun:

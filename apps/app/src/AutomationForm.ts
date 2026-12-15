@@ -51,6 +51,7 @@ import { actFieldsOf, inputForCommand, withFieldText } from "./AutomationActForm
 import {
 	allSteps,
 	branchesHeld,
+	locate,
 	stepsIn,
 	withBranch,
 	withoutBranch,
@@ -250,6 +251,10 @@ export const Form = Schema.Struct({
 	branches: Schema.optional(Schema.Array(FormBranch)),
 	/** a sample of what a webhook or an email delivers, to pick its fields from; it is not saved with the steps */
 	sample: Schema.optional(Schema.String),
+	/** the last step moved, and the step it stood before, so one press can put it back; not saved */
+	moved: Schema.optional(
+		Schema.Struct({ step: Schema.String, before: Schema.NullOr(Schema.String) }),
+	),
 	/** what each step gave back in the last test, as JSON text by the step's id, to pick its fields from; not saved with the steps */
 	outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	/** where the caret is in the text field a person last used: what fills in goes there */
@@ -1137,6 +1142,15 @@ export const FormEdit = Schema.Union([
 		within: Schema.optional(Within),
 		by: Schema.Literals([-1, 1]),
 	}),
+	/** a step dragged to stand before another of its list, or last (null) */
+	Schema.TaggedStruct("MoveStepBefore", {
+		step: Schema.String,
+		before: Schema.NullOr(Schema.String),
+		/** the list it was dropped on, from `zoneOf`: a step moves only within its own */
+		zone: Schema.String,
+	}),
+	/** the last move put back */
+	Schema.TaggedStruct("UndoMove", {}),
 	Schema.TaggedStruct("RemoveStep", { index: Schema.Int, within: Schema.optional(Within) }),
 	/** another path for a step: an if's rule, a decide's answer, or what a step does if it fails */
 	Schema.TaggedStruct("AddBranch", { owner: Schema.String }),
@@ -1386,12 +1400,78 @@ export const caretOf = (
 			}
 }
 
+/** The name of a list of steps, as a drag says where it dropped: the path, or a branch of a step. */
+export const zoneOf = (within: Within | undefined): string =>
+	within === undefined ? "path" : `${within.owner}:${within.branch}`
+
+/**
+ * A step put before another of its own list, or last; an end stays last, and nothing else changes. A
+ * zone says which list it was dropped on: any other than its own leaves it where it was.
+ */
+const movedBefore = (
+	form: Form,
+	id: string,
+	before: string | null,
+	zone: string | undefined,
+): Form => {
+	const found = locate(form, id)
+	if (found === undefined || (zone !== undefined && zone !== zoneOf(found.within))) {
+		return form
+	}
+	const list = stepsIn(form, found.within)
+	const moving = list[found.index]
+	if (moving === undefined || moving.kind === "end") {
+		return form
+	}
+	const rest = list.filter((step) => step.id !== id)
+	const target = before === null ? rest.length : rest.findIndex((step) => step.id === before)
+	if (target < 0) {
+		return form
+	}
+	const place = rest.at(-1)?.kind === "end" && target === rest.length ? rest.length - 1 : target
+	const next = [...rest.slice(0, place), moving, ...rest.slice(place)]
+	return next.every((step, at) => step.id === list[at]?.id)
+		? form
+		: withSteps(form, found.within, next)
+}
+
+/** The step a move would put back before: the one after it in its list now; null when it is last. */
+const standsBefore = (
+	form: Form,
+	id: string,
+): { readonly step: string; readonly before: string | null } | undefined => {
+	const found = locate(form, id)
+	return found === undefined
+		? undefined
+		: { step: id, before: stepsIn(form, found.within)[found.index + 1]?.id ?? null }
+}
+
+/** The step an edit moves, if it moves one. */
+const movesStep = (form: Form, edit: FormEdit): string | undefined => {
+	if (edit._tag === "MoveStepBefore") {
+		return edit.step
+	}
+	return edit._tag === "MoveStep" ? stepsIn(form, edit.within)[edit.index]?.id : undefined
+}
+
 export const edited = (form: Form, edit: FormEdit): Form => {
 	const moved = caretOf(form, edit)
 	const made = applied(form, edit)
-	return moved === undefined
-		? made
-		: { ...made, caret: { field: caretKey(moved.step, moved.field), at: moved.caret } }
+	const placed =
+		moved === undefined
+			? made
+			: { ...made, caret: { field: caretKey(moved.step, moved.field), at: moved.caret } }
+	// a move keeps where the step stood, to put it back; any other edit, but a caret's, lets it go
+	const moving = movesStep(form, edit)
+	const stood = moving === undefined ? undefined : standsBefore(form, moving)
+	if (stood !== undefined) {
+		return placed === form ? form : { ...placed, moved: stood }
+	}
+	if (edit._tag === "MovedCaret" || edit._tag === "SteppedCaret" || form.moved === undefined) {
+		return placed
+	}
+	const { moved: _put, ...rest } = placed
+	return rest
 }
 
 const applied = (form: Form, edit: FormEdit): Form => {
@@ -1557,6 +1637,12 @@ const applied = (form: Form, edit: FormEdit): Form => {
 				list.map((step, at) => (at === edit.index ? other : at === to ? from : step)),
 			)
 		}
+		case "MoveStepBefore":
+			return movedBefore(form, edit.step, edit.before, edit.zone)
+		case "UndoMove":
+			return form.moved === undefined
+				? form
+				: movedBefore(form, form.moved.step, form.moved.before, undefined)
 		case "RemoveStep":
 			return withoutStep(form, edit.within, edit.index)
 		case "AddBranch": {

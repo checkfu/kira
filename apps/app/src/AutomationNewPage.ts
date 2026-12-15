@@ -20,8 +20,8 @@ import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { namesFrom } from "./AutomationNames.ts"
-import { Builder, StepCard } from "./AutomationBuilder.ts"
-import { onlyMovesCaret, pillFocus } from "./AutomationPillField.ts"
+import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
+import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
@@ -177,6 +177,11 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 /** The first draft written as text: it takes the caret each time it opens. */
 const DefinitionField = Html.ref("AutomationNewPage.definition", "textarea")
 const focusDefinition = HtmlCommand.Focus.make({ ref: DefinitionField }).pipe(Command.asNoop)
+
+/** A step dragged to another place in its list: the same edit the keys make. */
+const StepDrag = stepDrag("AutomationNewPage.StepDrag", (edit) =>
+	NewAutomationMessage.EditedForm({ edit }),
+)
 
 export const AutomationNewPage = Html.component({
 	name: "AutomationNewPage",
@@ -354,7 +359,7 @@ export const AutomationNewPage = Html.component({
 								edited: true,
 								asked: IDLE,
 							})
-				).run(...pillFocus(form, edit))
+				).run(...focusAfter(now.form, form, edit))
 			},
 			// closed: focus goes back to the step's card
 			OpenedStep: ({ step }) =>
@@ -559,6 +564,7 @@ export const AutomationNewPage = Html.component({
 										AsyncResult.isInitial(h.queries.hosted),
 									problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 									edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
+									drag: StepDrag,
 									open: model.step,
 									onOpen: (step) => NewAutomationMessage.OpenedStep({ step }),
 								}),
