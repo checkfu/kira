@@ -854,8 +854,16 @@ export const makeBotTasks = (
 					// a time that came while Kira was away is skipped, and says so, unless the task is to be
 					// caught up: then it runs once now
 					const missed = now - slot > MISSED_AFTER && each.catchUp !== 1
+					// nor one whose bot is paused or not made yet: it says so on the task, and does not go without
+					// a word (a bot that is gone has no task to tell of)
+					const idle =
+						bot === undefined || runs
+							? null
+							: bot.paused
+								? "its bot was paused"
+								: "its bot was not ready"
 					// nor does one run whose bot is stopped at its monthly limit: the host would end it at once
-					if (missed || (runs && atLimit(each.bot, now))) {
+					if (missed || idle !== null || (runs && atLimit(each.bot, now))) {
 						conversationRuns.skipped(
 							{
 								id: `${runIdOf("task", each.id, slot)}-missed`,
@@ -866,7 +874,7 @@ export const makeBotTasks = (
 								slot,
 								title: titleOf(each.prompt),
 							},
-							missed ? "missed while Kira was away" : AT_LIMIT,
+							missed ? "missed while Kira was away" : (idle ?? AT_LIMIT),
 							now,
 						)
 						// one set for a time has no next time: its person is told it did not run
@@ -878,7 +886,7 @@ export const makeBotTasks = (
 									task: each.id,
 									said: missedOnceWords(
 										each,
-										missed ? "its time came while Kira was away" : AT_LIMIT,
+										missed ? "its time came while Kira was away" : (idle ?? AT_LIMIT),
 									),
 									key: `bot_task:${each.id}:missed:${slot}`,
 								},
