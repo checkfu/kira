@@ -83,7 +83,7 @@ const styles = stylex.create({
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontWeight: 500,
 	},
 	preview: {

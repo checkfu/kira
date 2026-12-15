@@ -167,10 +167,10 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		height: density.navRow,
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.faint,
 	},
-	error: { margin: 0, paddingInline: 8, fontSize: font.sm, color: color.danger },
+	error: { margin: 0, paddingInline: 8, fontSize: font.base, color: color.danger },
 	// a doc's row, with the chevron over its icon when it has docs inside. The space between two
 	// rows is inside the rows, so a drag between them is always over one
 	branch: {

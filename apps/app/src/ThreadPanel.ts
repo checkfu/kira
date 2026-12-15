@@ -66,11 +66,11 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		gap: 12,
-		fontSize: font.sm,
+		fontSize: font.base,
 		containerType: "inline-size",
 		containerName: "thread",
 	},
-	head: { margin: 0, fontSize: font.sm, fontWeight: 500 },
+	head: { margin: 0, fontSize: font.base, fontWeight: 500 },
 	// a channel's conversation takes the page's height: it scrolls, the dock under it stays
 	chat: { flexGrow: 1, minHeight: 0, gap: 0, flexDirection: "row" },
 	chatMain: { flexGrow: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -92,7 +92,7 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		font: "inherit",
 		// secondary to the message above it: the size of the time beside a name, never its words
-		fontSize: font.sm,
+		fontSize: font.base,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
@@ -118,7 +118,7 @@ const styles = stylex.create({
 		justifyContent: "space-between",
 		paddingBlockEnd: 8,
 	},
-	paneTitle: { margin: 0, fontSize: font.sm, fontWeight: 600 },
+	paneTitle: { margin: 0, fontSize: font.base, fontWeight: 600 },
 	paneBody: {
 		flexGrow: 1,
 		minHeight: 0,

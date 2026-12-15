@@ -72,8 +72,8 @@ const styles = stylex.create({
 		borderRadius: 8,
 		backgroundColor: color.panel,
 	},
-	title: { margin: 0, fontSize: font.sm, fontWeight: 600, color: color.fg },
-	warn: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
+	title: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
+	warn: { margin: 0, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 	card: {
 		display: "flex",
 		flexDirection: "column",
@@ -86,8 +86,8 @@ const styles = stylex.create({
 		borderRadius: 8,
 	},
 	head: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
-	server: { fontSize: font.sm, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
-	state: { fontSize: font.sm, color: color.muted, flexShrink: 0 },
+	server: { fontSize: font.base, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
+	state: { fontSize: font.base, color: color.muted, flexShrink: 0 },
 	tools: {
 		display: "flex",
 		flexDirection: "column",
@@ -98,9 +98,9 @@ const styles = stylex.create({
 	},
 	tool: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
 	toolText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
-	toolName: { fontSize: font.sm, fontWeight: 500, color: color.fg },
+	toolName: { fontSize: font.base, fontWeight: 500, color: color.fg },
 	described: {
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.muted,
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",

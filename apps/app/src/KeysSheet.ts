@@ -200,7 +200,7 @@ const styles = stylex.create({
 	heading: {
 		gridColumn: "1 / -1",
 		margin: 0,
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.fg,
 	},

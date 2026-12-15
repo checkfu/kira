@@ -381,7 +381,7 @@ const listFilter = (
 
 const styles = stylex.create({
 	/** Triage's one line on what it is, where the other lists keep their views */
-	says: { margin: 0, paddingInline: 4, color: color.muted, fontSize: font.sm },
+	says: { margin: 0, paddingInline: 4, color: color.muted, fontSize: font.base },
 
 	list: {
 		flexGrow: 1,

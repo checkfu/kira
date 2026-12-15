@@ -36,7 +36,7 @@ export const quiet = stylex.create({
 /** A part that holds a list of links: its heading, the list, and each row's title and how it stands. */
 export const quietList = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2 },
-	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.sm, fontWeight: 500, color: color.fg },
+	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.base, fontWeight: 500, color: color.fg },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -55,7 +55,7 @@ export const quietList = stylex.create({
 		paddingInline: 8,
 		borderRadius: 6,
 		color: color.fg,
-		fontSize: font.sm,
+		fontSize: font.base,
 		textDecoration: "none",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },

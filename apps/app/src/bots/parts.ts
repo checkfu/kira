@@ -21,7 +21,7 @@ export const HOST_UNREACHABLE_BOTS = `${HOST_UNREACHED}, so your bots' chats and
 
 export const part = stylex.create({
 	body: { paddingBlock: 16, paddingInline: 16 },
-	lede: { margin: 0, marginBlockEnd: 16, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
+	lede: { margin: 0, marginBlockEnd: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 	list: { display: "flex", flexDirection: "column", margin: 0, padding: 0, listStyle: "none" },
 	row: {
 		display: "flex",
@@ -46,7 +46,7 @@ export const part = stylex.create({
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontWeight: weight.medium,
 		color: color.fg,
 	},
@@ -58,16 +58,16 @@ export const part = stylex.create({
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.faint,
 	},
-	label: { fontSize: font.sm, fontWeight: 500, color: color.fg },
-	hint: { fontSize: font.sm, color: color.muted },
+	label: { fontSize: font.base, fontWeight: 500, color: color.fg },
+	hint: { fontSize: font.base, color: color.muted },
 	empty: {
 		margin: 0,
 		paddingBlock: 24,
 		textAlign: "center",
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	head: { display: "flex", alignItems: "center", gap: 12, marginBlockEnd: 16 },

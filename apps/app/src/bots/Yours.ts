@@ -98,7 +98,7 @@ const styles = stylex.create({
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
 	newBot: {
 		color: { default: color.muted, ":hover": color.fg },
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontWeight: 500,
 		gap: 6,
 	},
