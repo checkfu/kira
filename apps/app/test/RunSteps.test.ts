@@ -343,6 +343,8 @@ describe("a run's steps as rows", () => {
 		assert.strictEqual(said({}, true), "Waits for approval")
 		assert.strictEqual(said({}, false), "Approval")
 		assert.strictEqual(said({ output: { approved: true } }, true), "Approval")
+		// SEEN: answered, the agent service gave its time and no answer, and it said it waited 50 minutes
+		assert.strictEqual(said({ tookMs: 5000 }, true), "Approval · 5s")
 		assert.strictEqual(said({ reached: false }, true), "Approval · Not done yet")
 	})
 
