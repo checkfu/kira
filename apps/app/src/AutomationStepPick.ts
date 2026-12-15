@@ -36,9 +36,11 @@ export interface StepPick {
 /** The picker's entries: each app with its actions, then Flow and Outside. */
 export const stepEntries = (last: boolean): ReadonlyArray<MenuEntry> => {
 	const kinds = (held: ReadonlyArray<FormKind>): ReadonlyArray<FlatEntry> =>
-		held
-			.filter((kind) => kind !== "end" || last)
-			.map((kind) => ({ _tag: "Item" as const, value: kind, label: KIND_WORDS[kind] }))
+		held.flatMap((kind) =>
+			kind === "end" && !last
+				? []
+				: [{ _tag: "Item" as const, value: kind, label: KIND_WORDS[kind] }],
+		)
 	return [
 		...CATALOG_APPS.map((app) => ({
 			_tag: "Submenu" as const,

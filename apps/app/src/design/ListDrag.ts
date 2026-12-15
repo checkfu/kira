@@ -1,5 +1,6 @@
 import { Effect, Queue, Stream } from "effect"
 import { Mount } from "effect/ui"
+import { elementOf } from "./Targets.ts"
 
 /** A row of a short list carried to another's place: both by where they are, from the top. */
 export interface ListDrop {
@@ -26,11 +27,11 @@ export const ListDrag = Mount.makeStream("DesignInspector.ListDrag", {}, (node: 
 					marked = null
 				}
 				const rowOf = (target: EventTarget | null) => {
-					const row = target instanceof Element ? target.closest<HTMLElement>("[data-item]") : null
+					const row = elementOf(target)?.closest<HTMLElement>("[data-item]") ?? null
 					return row !== null && node.contains(row) ? row : null
 				}
 				const onDown = (event: PointerEvent) => {
-					const grip = event.target instanceof Element ? event.target.closest("[data-grip]") : null
+					const grip = elementOf(event.target)?.closest("[data-grip]") ?? null
 					const row = rowOf(grip)
 					if (event.button === 0 && row !== null) {
 						from = indexOf(row)
@@ -67,7 +68,7 @@ export const ListDrag = Mount.makeStream("DesignInspector.ListDrag", {}, (node: 
 				}
 				const onKey = (event: KeyboardEvent) => {
 					const way = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0
-					const grip = event.target instanceof Element ? event.target.closest("[data-grip]") : null
+					const grip = elementOf(event.target)?.closest("[data-grip]") ?? null
 					const row = rowOf(grip)
 					if (way === 0 || row === null) {
 						return

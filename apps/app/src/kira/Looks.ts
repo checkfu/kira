@@ -13,6 +13,9 @@ import { carriedBy } from "./DesignExport.ts"
 /** How many times a picture too large to send is drawn again at half its scale. */
 const SMALLER = 3
 
+/** Why a look fails: this page can't draw what was asked for. */
+const undrawn = () => "undrawn" as const
+
 /** The ground a look's layers are laid on, with what it draws read in, and its fonts ready. */
 const groundFor = (
 	http: HttpClient.HttpClient,
@@ -21,12 +24,14 @@ const groundFor = (
 	Effect.gen(function* () {
 		const { files, faces } = yield* carriedBy(http, asked.html, asked.fonts)
 		// the words are measured in the fonts they are drawn in
-		yield* Effect.promise(() =>
-			Promise.all(
-				fontsIn(asked.html, asked.fonts).map(({ family }) =>
-					document.fonts.load(`16px "${family}"`).catch(() => []),
+		yield* Effect.forEach(
+			fontsIn(asked.html, asked.fonts),
+			({ family }) =>
+				// one that can't be loaded leaves the next in its stack
+				Effect.ignore(
+					Effect.tryPromise({ try: () => document.fonts.load(`16px "${family}"`), catch: undrawn }),
 				),
-			),
+			{ concurrency: "unbounded", discard: true },
 		)
 		return { ground: groundOf(asked.html, new Map(files)), faces }
 	})
@@ -53,7 +58,10 @@ const sendable = (drawing: {
 const pictured = (http: HttpClient.HttpClient, asked: PictureLook) =>
 	Effect.gen(function* () {
 		const { ground, faces } = yield* groundFor(http, asked)
-		const layer = yield* Effect.tryPromise(() => measured(ground, asked.layer))
+		const layer = yield* Effect.tryPromise({
+			try: () => measured(ground, asked.layer),
+			catch: undrawn,
+		})
 		const cut = layer === undefined ? undefined : cutOf(layer, asked.region)
 		if (cut === undefined) {
 			return yield* Effect.fail("undrawn" as const)
@@ -70,8 +78,14 @@ const pictured = (http: HttpClient.HttpClient, asked: PictureLook) =>
 /** The whiteboard asked for, as a PNG. What draws one is read in when first asked: few pages are. */
 const boardPictured = (asked: BoardLook) =>
 	Effect.gen(function* () {
-		const { boardLook } = yield* Effect.tryPromise(() => import("../whiteboard/BoardLook.ts"))
-		const { carrying } = yield* Effect.tryPromise(() => import("../whiteboard/BoardFonts.ts"))
+		const { boardLook } = yield* Effect.tryPromise({
+			try: () => import("../whiteboard/BoardLook.ts"),
+			catch: undrawn,
+		})
+		const { carrying } = yield* Effect.tryPromise({
+			try: () => import("../whiteboard/BoardFonts.ts"),
+			catch: undrawn,
+		})
 		const drawing = boardLook(asked)
 		if (drawing === null) {
 			return yield* Effect.fail("undrawn" as const)
@@ -119,9 +133,10 @@ export class DrawLook extends Command.Service<DrawLook>()("kira/DrawLook", {
 						return yield* tell({ _tag: "Selection", layers: selected })
 					case "Layout": {
 						const { ground } = yield* groundFor(http, asked)
-						const layers = yield* Effect.tryPromise(() =>
-							layoutOf(ground, asked.layers, asked.styles),
-						)
+						const layers = yield* Effect.tryPromise({
+							try: () => layoutOf(ground, asked.layers, asked.styles),
+							catch: undrawn,
+						})
 						return yield* tell({ _tag: "Layout", layers })
 					}
 					case "Board":

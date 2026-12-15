@@ -18,14 +18,18 @@ const COPIES = [
 
 /** A menu's rows for a layer of this kind: only a drawing is an SVG, and a picture needs it drawn. */
 export const copyRows = (kind: string | undefined, drawn: boolean) =>
-	COPIES.filter(({ as }) => as !== "svg" || kind === "vector").map(
-		({ value, label, shortcut, as }) => ({
-			_tag: "Item" as const,
-			value,
-			label,
-			...(shortcut === undefined ? {} : { shortcut }),
-			disabled: as === "png" && !drawn,
-		}),
+	COPIES.flatMap(({ value, label, shortcut, as }) =>
+		as === "svg" && kind !== "vector"
+			? []
+			: [
+					{
+						_tag: "Item" as const,
+						value,
+						label,
+						...(shortcut === undefined ? {} : { shortcut }),
+						disabled: as === "png" && !drawn,
+					},
+				],
 	)
 
 /** What a menu's pick copies the layer as, if it names a copy. */
