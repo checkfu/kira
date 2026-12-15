@@ -5,7 +5,13 @@ import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Found } from "@kira/board/Api"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
-import { ARCHIVED_BY_WORDS, BY_WORDS, inSearchOrder, searchRank } from "@kira/board/SearchOrder"
+import {
+	ARCHIVED_SAID,
+	holdsEachWord,
+	inSearchOrder,
+	SAID,
+	searchRank,
+} from "@kira/board/SearchOrder"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
@@ -376,7 +382,7 @@ const groupsOf = (
 						// on an archived record: found, said to be archived, and below what stands
 						archived: message.homeArchived,
 						// found by its words, never by a title
-						rank: message.homeArchived ? ARCHIVED_BY_WORDS : BY_WORDS,
+						rank: message.homeArchived ? ARCHIVED_SAID : SAID,
 					},
 					message.id,
 				),
@@ -404,21 +410,11 @@ interface Named {
 const byName = <A extends { readonly title: string; readonly archived: boolean }>(
 	records: ReadonlyArray<A>,
 	query: string,
-): ReadonlyArray<A> => {
-	const words = query
-		.trim()
-		.toLowerCase()
-		.split(/\s+/u)
-		.filter((word) => word !== "")
-	if (words.length === 0) {
-		return []
-	}
-	const holding = records.filter((record) => {
-		const title = record.title.toLowerCase()
-		return words.every((word) => title.includes(word))
-	})
-	return inSearchOrder(holding, query).slice(0, EACH)
-}
+): ReadonlyArray<A> =>
+	inSearchOrder(
+		records.filter((record) => holdsEachWord(record.title, query)),
+		query,
+	).slice(0, EACH)
 
 /** A hit where its record opens; none for a record with no page of its own. */
 const placed = (
