@@ -41,7 +41,7 @@ import {
 	settledAs,
 	UNTITLED,
 	UNTITLED_TABLE,
-	ReadPageTitle,
+	ReadWebPage,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
 import { CopyLink } from "../CopyLink.ts"
@@ -84,10 +84,11 @@ import {
 	cardRowIds,
 	docIdOf,
 	DOWNLOAD_PDF,
-	LINK_CHOICES,
+	linkChoices,
 	mentionedNumbers,
 	OPEN_PDF,
 	ownPaths,
+	PastedPage,
 	soleLink,
 	titled,
 	toTitle,
@@ -415,6 +416,10 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	},
 	/** a PDF's card: read it in a tab of its own */
 	OpenedPdf: { file: Schema.String },
+	/** an address was pasted on a line of its own: its page is asked whether it may be shown here */
+	PastedLink: { href: Schema.String },
+	/** what that page said; null when it may not be shown, or could not be read */
+	ReadPasted: PastedPage.fields,
 	/** what a previewed link's page calls itself; null when it would not say */
 	TitledLink: {
 		block: Schema.String,
@@ -612,6 +617,8 @@ export const DocBody = Html.component({
 		blocks: Schema.Array(Block),
 		/** what was last typed after `@` */
 		mentionQuery: Schema.String,
+		/** the address last pasted on a line of its own, and where its page may be shown from */
+		pasted: Schema.NullOr(PastedPage).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** what this page holds of the board's items; null until they are first read */
 		held: Schema.NullOr(Held),
 		/** which item each block belongs to; a block not here is new */
@@ -745,6 +752,7 @@ export const DocBody = Html.component({
 		$.set({
 			blocks: readMentions(fromMarkdown($.props.text)),
 			mentionQuery: "",
+			pasted: null,
 			held: null,
 			owners: {},
 			agreed: {},
@@ -991,8 +999,8 @@ export const DocBody = Html.component({
 					previewed === undefined
 						? edited
 						: edited.run(
-								ReadPageTitle.make({ url: previewed.href }).pipe(
-									Command.map((title) => DocBodyMessage.TitledLink({ ...previewed, title })),
+								ReadWebPage.make({ url: previewed.href }).pipe(
+									Command.map(({ title }) => DocBodyMessage.TitledLink({ ...previewed, title })),
 								),
 							)
 				const items = foldedIn(blocks, $.model.owners)
@@ -1007,6 +1015,15 @@ export const DocBody = Html.component({
 					.evolve({ folded: items })
 					.run(KeepFolds.make({ id: $.props.id, items }).pipe(Command.asNoop))
 			},
+			PastedLink: ({ href }) =>
+				$.evolve({ pasted: { href, frame: null } }).run(
+					ReadWebPage.make({ url: href }).pipe(
+						Command.map(({ frame }) => DocBodyMessage.ReadPasted({ href, frame })),
+					),
+				),
+			// an answer about an address pasted before this one is too late to offer anything
+			ReadPasted: ({ href, frame }) =>
+				$.model.pasted?.href === href ? $.evolve({ pasted: { href, frame } }) : $.model,
 			TitledLink: ({ block, href, title }) =>
 				title === null
 					? $.model
@@ -1947,7 +1964,7 @@ export const DocBody = Html.component({
 					columns: true,
 					pageTitle: props.id,
 					commands: INSIDE_COMMANDS,
-					linkChoices: LINK_CHOICES,
+					linkChoices: linkChoices(model.pasted),
 					files: true,
 					placed: model.placed,
 					// a block is found again by its item: the board keeps that, not the id it was typed under
@@ -1997,6 +2014,7 @@ export const DocBody = Html.component({
 						return kind === undefined ? undefined : DocBodyMessage.AskedInside({ block, kind })
 					},
 					RequestedQueryMention: ({ query }) => DocBodyMessage.QueriedMention({ query }),
+					RequestedLinkChoices: ({ href }) => DocBodyMessage.PastedLink({ href }),
 					ChangedSelection: ({ range }) => DocBodyMessage.MovedCaret({ range }),
 					RequestedEmbedAction: ({ block, action }) => {
 						const at = model.blocks.find((each) => each.id === block)

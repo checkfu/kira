@@ -47,7 +47,7 @@ const WRONG_KIND: Readonly<Record<Wanted, NotBrought>> = {
 	font: new NotBrought({ why: "it isn't a WOFF2, WOFF, TTF or OTF font file" }),
 }
 
-/** A file's bytes from its address, redirects followed here so each is checked. */
+/** A file's bytes and headers from its address, redirects followed here so each is checked. */
 export const bytesAt = (address: string) =>
 	Effect.gen(function* () {
 		const http = yield* HttpClient.HttpClient
@@ -81,7 +81,7 @@ export const bytesAt = (address: string) =>
 				bytes.set(part, at)
 				at += part.length
 			}
-			return { bytes, url }
+			return { bytes, url, headers: response.headers }
 		}
 		return yield* new NotBrought({ why: "the site sends on too many times" })
 	}).pipe(
