@@ -7,7 +7,6 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -95,7 +94,7 @@ const setUp = () =>
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = makeConnectionKeyRoutes(board, checkfu)
+		const routes = builtOf(makeConnectionKeyRoutes(board, checkfu).calls)
 		const secretRoutes = builtOf(makeAutomationSecretRoutes(board, checkfu))
 		/** A card's Save: the value to the ask, by its id */
 		const gives = (who: string, ask: string, body: unknown) => {
@@ -120,28 +119,24 @@ const setUp = () =>
 			)
 		}
 		const call = (who: string, method: string, body?: unknown) =>
-			Option.match(routes(PATH, method), {
-				onNone: () => Effect.succeed({ status: 0, said: "" }),
-				onSome: (answer) =>
-					Effect.flatMap(
-						Effect.provideService(
-							answer,
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${PATH}`, {
-									method,
-									headers: { [ACTOR_HEADER]: who },
-									...(body === undefined ? {} : { body: JSON.stringify(body) }),
-								}),
-							),
-						),
-						(response) =>
-							Effect.promise(async () => ({
-								status: response.status,
-								said: await HttpServerResponse.toWeb(response).text(),
-							})),
-					),
-			})
+			Effect.flatMap(
+				answeredBy(
+					routes,
+					new Request(`http://kira${PATH}`, {
+						method,
+						headers: { [ACTOR_HEADER]: who },
+						...(body === undefined ? {} : { body: JSON.stringify(body) }),
+					}),
+				),
+				Option.match({
+					onNone: () => Effect.succeed({ status: 0, said: "" }),
+					onSome: (response) =>
+						Effect.promise(async () => ({
+							status: response.status,
+							said: await HttpServerResponse.toWeb(response).text(),
+						})),
+				}),
+			)
 		const everything = () =>
 			JSON.stringify(
 				rows(
