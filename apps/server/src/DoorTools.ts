@@ -204,10 +204,15 @@ const Get = Tool.make("get", {
 					"true reads the open pull requests waiting on a person, newest first, with their checks and the issues each fixes",
 			}),
 		),
-		key: Schema.optional(
+		issue: Schema.optional(
 			Schema.String.annotate({
 				description:
-					"An issue's key: the workspace's prefix and the issue's number, such as KIR-12",
+					"An issue's key: the workspace's prefix and the issue's number, such as KIR-12. The commands call it `issue` too",
+			}),
+		),
+		key: Schema.optional(
+			Schema.String.annotate({
+				description: "The same as `issue`, for clients that send it",
 			}),
 		),
 		project: Schema.optional(
@@ -279,6 +284,7 @@ const Describe = Tool.make("describe", {
 		),
 		refusals: Schema.Array(Schema.Struct({ refused: Schema.String, reason: Schema.String })),
 		mentions: Schema.String.annotate({ description: "What it means when a message names you" }),
+		retryKey: Schema.String.annotate({ description: "What act's own `key` is" }),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -289,7 +295,7 @@ const Describe = Tool.make("describe", {
 
 const Act = Tool.make("act", {
 	description:
-		"Run one command (see describe). Answers with a summary of the issue or project as it is now: its fields, without the description, activity or a project's issues (get reads those). Send the same `key` again and the command runs once.",
+		"Run one command (see describe). Answers with a summary of the issue or project as it is now: its fields, without the description, activity or a project's issues (get reads those). Act's own `key` is the retry key, not an issue's: the issue is named `issue` in the command's input. Send the same `key` again and the command runs once.",
 	parameters: Schema.Struct({
 		command: Schema.Literals(COMMANDS),
 		input: Schema.Record(Schema.String, Schema.Unknown),
