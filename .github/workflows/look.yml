@@ -43,7 +43,7 @@ jobs:
           fi
         shell: bash
         env:
-          SCENE: ${{ inputs.scene || 'design-basic' }}
+          SCENE: ${{ inputs.scene || 'design-looks' }}
           PAGE: ${{ inputs.path }}
       - if: always()
         uses: actions/upload-artifact@v4
