@@ -129,6 +129,7 @@ export const kiraOf = (
 					}),
 				),
 			),
+		file: (session, file) => asking((calls) => calls.file({ query: { session, file } })),
 		setup: (session, state) =>
 			Effect.asVoid(asking((calls) => calls.setup({ payload: { session, state } }))),
 		placed: (session, terminal) =>

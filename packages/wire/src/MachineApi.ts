@@ -1,6 +1,12 @@
 import * as Context from "effect/Context"
 import * as Schema from "effect/Schema"
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
+import {
+	HttpApi,
+	HttpApiEndpoint,
+	HttpApiGroup,
+	HttpApiMiddleware,
+	HttpApiSchema,
+} from "effect/http-api"
 import {
 	ASKED_MOST,
 	ExtraState,
@@ -89,6 +95,10 @@ export const MachineStart = Schema.Struct({
 })
 export type MachineStart = typeof MachineStart.Type
 
+/** A file given with a session's first words: what to fetch it by, and its name, cleaned. */
+export const MachineFile = Schema.Struct({ id: Schema.String, name: Schema.String })
+export type MachineFile = typeof MachineFile.Type
+
 /** A session as its machine is told of it. */
 export const MachineSession = Schema.Struct({
 	id: Schema.String,
@@ -114,6 +124,11 @@ export const MachineSession = Schema.Struct({
 	carry: Schema.optionalKey(CarryWanted),
 	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
 	start: Schema.optionalKey(MachineStart),
+	/**
+	 * The files its person gave with its first words, only until its terminal has started: the machine
+	 * fetches each (`file`). Left out when there are none, and by a Kira built before them.
+	 */
+	files: Schema.optionalKey(Schema.Array(MachineFile)),
 })
 export type MachineSession = typeof MachineSession.Type
 
@@ -190,6 +205,15 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 		HttpApiEndpoint.get("projects", "/projects", {
 			query: { name: Schema.optional(Schema.String) },
 			success: Schema.Struct({ projects: Schema.Array(MachineProject) }),
+		}),
+		/**
+		 * The bytes of one file its person gave a session of this machine's before it began, until it has
+		 * started. 404 when it is not kept any more.
+		 */
+		HttpApiEndpoint.get("file", "/file", {
+			query: { session: Schema.String, file: Schema.String },
+			success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+			error: MachineRefused,
 		}),
 		/** The machine started a session's terminal: one terminal, never another. */
 		HttpApiEndpoint.post("placed", "/placed", {

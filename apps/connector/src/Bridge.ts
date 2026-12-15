@@ -4,6 +4,7 @@ import type {
 	FilePatch,
 	CarryWanted,
 	MachineArchiving,
+	MachineFile,
 	MachineStart,
 	RunWanted,
 	SessionPlace,
@@ -21,6 +22,7 @@ import {
 	CARRIES,
 	CHECKS_PROGRAM,
 	KEEPS_TURNS,
+	TAKES_FILES,
 	LANDS,
 	LANDS_PULL,
 	packView,
@@ -57,7 +59,7 @@ import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Stays } from "./Archiving.ts"
 import { EXTRA_LABEL, makeExtras, OF_LABEL } from "./Extras.ts"
 import type { TellExtra } from "./Extras.ts"
-import { PicturesError } from "./Pictures.ts"
+import { PicturesError, withFiles } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Landing } from "./Landing.ts"
 import { worktreesPath } from "./Places.ts"
@@ -113,6 +115,8 @@ export interface MachineSession {
 	readonly carry?: CarryWanted | undefined
 	/** Where it starts from, when that is not the default. */
 	readonly start?: MachineStart | undefined
+	/** The files given with its first words. Left out when there are none. */
+	readonly files?: ReadonlyArray<MachineFile> | undefined
 }
 
 /** What the bridge asks of Kira. */
@@ -122,6 +126,8 @@ export interface Kira {
 	readonly archived?: Effect.Effect<ReadonlyArray<string>>
 	/** What projects say is done as their worktrees are put away, as that reading said. */
 	readonly archiving?: Effect.Effect<ReadonlyArray<MachineArchiving>>
+	/** The bytes of a file given to a session before it began. Left out, this machine takes none. */
+	readonly file?: (session: string, file: string) => Effect.Effect<Uint8Array, KiraError>
 	readonly placed: (session: string, terminal: string) => Effect.Effect<void, KiraError>
 	/** How a session's coding agent stands now. */
 	readonly told: (
@@ -218,6 +224,9 @@ export interface Line {
 }
 
 const isTool = Schema.is(MachineTool)
+
+/** Whether Kira's answer is a no that asking again will not change: not a fault, nor a sign-in that ended. */
+const isFinal = (status: number | undefined) => status === 400 || status === 403 || status === 404
 
 export interface BridgeOptions {
 	/** The folder new sessions start in. */
@@ -592,6 +601,38 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				Effect.map((outcome): StopOutcome => outcome),
 			)
 
+		/**
+		 * Brings the files given to a session here, one at a time, before its agent starts: its first
+		 * words say where each is. One Kira no longer has, or that cannot be written here, is named in
+		 * them as missing. A Kira that does not answer is asked again at the next reading, and the
+		 * session waits: started now, its agent would be told its files are missing when they are not.
+		 */
+		const filesOf = (session: MachineSession) =>
+			Effect.gen(function* () {
+				const brought: Array<{ readonly file: MachineFile; readonly path: string | null }> = []
+				for (const [at, file] of (session.files ?? []).entries()) {
+					const bringing: Effect.Effect<string, KiraError | PicturesError> =
+						pictures === undefined || kira.file === undefined
+							? Effect.fail(new PicturesError({ message: "This connector keeps no files" }))
+							: kira
+									.file(session.id, file.id)
+									.pipe(Effect.flatMap((bytes) => pictures.give(session.id, at, file.name, bytes)))
+					const found = yield* Effect.result(bringing)
+					if (Result.isSuccess(found)) {
+						brought.push({ file, path: found.success })
+						continue
+					}
+					const why = found.failure
+					if (why._tag === "KiraError" && !isFinal(why.status)) {
+						yield* log(`Could not fetch the files of "${session.title}" yet: ${why.message}`)
+						return "not_yet" as const
+					}
+					yield* log(`A file of "${session.title}" could not be brought here: ${file.name}`)
+					brought.push({ file, path: null })
+				}
+				return brought
+			})
+
 		/** Start a terminal for every session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one
 			.withPermits(1)(
@@ -635,10 +676,14 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						) {
 							continue
 						}
+						const given = yield* filesOf(session)
+						if (given === "not_yet") {
+							continue
+						}
 						const started = yield* Effect.result(
 							core.run({
 								// the agent starts on the person's first words, as if typed at its prompt
-								argv: startArgv(argv, session.prompt),
+								argv: startArgv(argv, withFiles(session.prompt ?? null, given)),
 								cwd: housed.cwd,
 								labels: { [SESSION_LABEL]: session.id },
 								keep: true,
@@ -903,6 +948,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						...(options.arranging === undefined ? [] : [ARRANGES]),
 						...(running === undefined ? [] : [RUNS]),
 						...(carrying === undefined ? [] : [CARRIES]),
+						...(pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 					],
 				})
 				const show = (

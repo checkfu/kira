@@ -168,7 +168,7 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	},
 	{
 		table: "code_start_files",
-		why: "files given to a session before it began: they live on the agent service for a day at most, and a restored row would point at nothing",
+		why: "files given to a session before it began: they live on the agent service or in the bucket for a day at most once it began or never did, and a restored row would point at nothing",
 	},
 	{
 		table: "host_hook",

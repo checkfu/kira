@@ -251,6 +251,8 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				runs: () => heard(() => relay.runs()),
 				/** Whether its line is up and its connector can carry a session on. */
 				carries: () => heard(() => relay.carries()),
+				/** Whether its line is up and its connector fetches the files given to a session. */
+				takesFiles: () => heard(() => relay.takesFiles()),
 				/** What let these lines open may no longer hold: close them all. */
 				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
 				/** The board has something new for the machine. */

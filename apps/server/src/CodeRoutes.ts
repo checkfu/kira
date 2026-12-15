@@ -10,11 +10,10 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
-import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
-import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, typeOfBytes } from "./UploadedFiles.ts"
+import { givenFile, typeOfBytes } from "./UploadedFiles.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, feedBody, hostSaid, passedOn } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
@@ -1035,41 +1034,15 @@ export const makeCodeRoutes = (
 					message: "That session has begun: send the file in it.",
 				})
 			}
-			const sent = Option.getOrElse(Headers.get(request.headers, FILE_NAME_HEADER), () => "")
-			const name = yield* Effect.try({
-				try: () => fileNameOf(decodeURIComponent(sent)),
-				catch: () => new Answered({ status: 400, message: "That file has no name Kira can read." }),
-			})
-			if (name === undefined) {
-				return yield* new Answered({ status: 400, message: "Send the file's name with it." })
-			}
-			const tooBig = new Answered({
-				status: 413,
-				message: `${name} is too big: a session takes files up to 20 MB.`,
-			})
-			if (
-				Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
-				FILE_BYTES_MOST
-			) {
-				return yield* tooBig
-			}
-			const bytes = new Uint8Array(
-				yield* Effect.mapError(
-					request.arrayBuffer,
-					() => new Answered({ status: 400, message: `${name} couldn't be read.` }),
-				),
-			)
-			if (bytes.length === 0) {
-				return yield* new Answered({ status: 400, message: `${name} is empty.` })
-			}
-			if (bytes.length > FILE_BYTES_MOST) {
-				return yield* tooBig
-			}
+			const { name, bytes } = yield* givenFile(request)
 			const folder = (yield* Clock.currentTimeMillis).toString(36)
 			const placed = yield* checkfu.attach(null, { name, type: typeOfBytes(bytes), bytes }, folder)
 			// held for its start; one that cannot be held (too many, a person's alone) is not left on the host
 			yield* askBoard(() =>
-				board.code.holdFile({ session: id, file: placed.file, path: placed.mount, name }, actor),
+				board.code.holdFile(
+					{ session: id, file: placed.file, path: placed.mount, name, kept: "host" },
+					actor,
+				),
 			).pipe(Effect.tapError(() => checkfu.dropFile(placed.file).pipe(Effect.ignoreCause)))
 			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
 		})

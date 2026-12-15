@@ -498,7 +498,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		const vaults = works && !foreign ? vaultsOf(project?.vaults ?? null) : []
 		const prompt = session.prompt
 		const held = board.code
-			.heldFiles(session.id, session.owner)
+			.heldFiles(session.id, session.owner, "host")
 			.map(({ file, path }) => ({ file, path }))
 		const started = yield* Effect.gen(function* () {
 			if (session.forked !== null) {
