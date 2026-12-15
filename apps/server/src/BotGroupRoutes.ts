@@ -135,7 +135,7 @@ export const makeBotGroupRoutes = (
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				board.hosted.touched(sent.chat, at)
-				board.hosted.stood(sent.chat, "working", at)
+				board.tasks.goesOn(sent.chat, at)
 			})
 			yield* told
 		})

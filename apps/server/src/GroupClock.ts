@@ -58,7 +58,7 @@ const groupClockOf = (
 						failures.delete(group)
 						board.botGroups.gone(group, claimed.seq)
 						board.hosted.touched(claimed.chat, now)
-						board.hosted.stood(claimed.chat, "working", now)
+						board.tasks.goesOn(claimed.chat, now)
 					}),
 				),
 				Effect.andThen(started),

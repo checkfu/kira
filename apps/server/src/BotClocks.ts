@@ -292,6 +292,9 @@ const botClocksOf = (
 											}
 										})
 									: Effect.sync(() => {
+											if (turn.turn === "working") {
+												board.tasks.waitsNoMore(chat.chat)
+											}
 											// a turn that stopped before the bot was woken is not its answer; without the
 											// host's time, idle before it said anything may be its run not begun yet
 											const early =
@@ -363,7 +366,7 @@ const botClocksOf = (
 									}
 									// carried on: at work again, its turns' use counted as it goes
 									if (carried === "carried") {
-										board.hosted.stood(chat.chat, "working", now)
+										board.tasks.goesOn(chat.chat, now)
 										return
 									}
 									// when the host says the turn stopped, so the list keeps its order; never

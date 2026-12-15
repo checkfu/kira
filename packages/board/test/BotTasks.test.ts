@@ -277,6 +277,82 @@ describe("a bot's tasks", () => {
 	})
 })
 
+describe("what a bot told its person of how it stands", () => {
+	const started = () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		const at = MONDAY_8 + HOUR
+		const [chat = ""] = b.tasks.due(at)
+		b.hosted.attach(chat, "sesn_1", at + 5)
+		const said = () =>
+			b.notices
+				.inbox(ADA)
+				.entries.filter((entry) => entry.subjectType === "bot")
+				.map((entry) => entry.excerpt?.split(/[ :]/u)[0])
+		return { b, at, chat, said }
+	}
+
+	// SEEN on a bot's limit: the inbox went on saying what had long been put right
+	it("that it waits for a yes goes once it is given, and it is told anew when it asks again", () => {
+		const { b, at, chat, said } = started()
+		b.tasks.waitingOnYes(chat, "send_message", 1, at + 10)
+		b.tasks.waitingOnYes(chat, "send_message", 1, at + 20)
+		assert.deepStrictEqual(said(), ["Max"])
+		// answered in its chat
+		b.tasks.goesOn(chat, at + 30)
+		assert.deepStrictEqual(said(), [])
+		b.tasks.waitingOnYes(chat, "write_file", 1, at + 40)
+		assert.deepStrictEqual(said(), ["Max"])
+		// answered somewhere else: the host says it is at work
+		b.tasks.waitsNoMore(chat)
+		assert.deepStrictEqual(said(), [])
+		b.tasks.waitingOnYes(chat, "write_file", 1, at + 50)
+		b.tasks.told(chat, { _tag: "Said", text: "Done." }, at + 60)
+		assert.deepStrictEqual(said(), ["Done."])
+	})
+
+	it("that it stopped short goes once its chat goes on or is put away; what it answered stays", () => {
+		const { b, at, chat, said } = started()
+		b.tasks.told(chat, { _tag: "Asked", what: "send_message" }, at + 60)
+		assert.deepStrictEqual(said(), ["Stopped"])
+		// its page reading what came before it stopped is not it going on
+		b.hosted.stood(chat, "working", at + 61)
+		b.hosted.stood(chat, "idle", at + 62)
+		assert.deepStrictEqual(said(), ["Stopped"])
+		b.tasks.goesOn(chat, at + 70)
+		assert.deepStrictEqual(said(), [])
+		const [next = ""] = b.tasks.due(at + DAY)
+		b.hosted.attach(next, "sesn_2", at + DAY + 5)
+		b.tasks.told(next, { _tag: "Capped" }, at + DAY + 60)
+		assert.deepStrictEqual(said(), ["It"])
+		b.editChat(next, "archived", false, true, person(ADA, at + DAY + 70), "put-away")
+		assert.deepStrictEqual(said(), [])
+		const [last = ""] = b.tasks.due(at + 2 * DAY)
+		b.hosted.attach(last, "sesn_3", at + 2 * DAY + 5)
+		b.tasks.told(last, { _tag: "Said", text: "Nothing is due." }, at + 2 * DAY + 60)
+		b.tasks.goesOn(last, at + 2 * DAY + 70)
+		assert.deepStrictEqual(said(), ["Nothing"])
+	})
+
+	it("that a task is paused goes once it is resumed or removed, not when only its words change", () => {
+		for (const put of ["resumed", "removed"] as const) {
+			const { b, at, said } = started()
+			for (let run = 1; run <= TASK_FAILS_IN_A_ROW; run += 1) {
+				b.tasks.ranBadly(TASK, at + run)
+			}
+			assert.deepStrictEqual(said(), ["Paused"])
+			b.tasks.edit(TASK, { prompt: "What's late?" }, person(ADA, at + 10))
+			assert.deepStrictEqual(said(), ["Paused"])
+			if (put === "resumed") {
+				b.tasks.edit(TASK, { paused: false }, person(ADA, at + 11))
+			} else {
+				b.tasks.remove(TASK, person(ADA, at + 11))
+			}
+			assert.deepStrictEqual(said(), [], put)
+		}
+	})
+})
+
 /** A board with Max made and a channel to name him in. */
 const withChannel = () => {
 	const b = board()
