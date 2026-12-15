@@ -15,7 +15,7 @@ import {
 	fieldChoices,
 	isWaiting,
 } from "./AutomationEventPick.ts"
-import type { Form, FormEdit, FormKind, FormStep, Within } from "./AutomationForm.ts"
+import type { Form, FormEdit, FormKind, FormStep, FormTrigger, Within } from "./AutomationForm.ts"
 import {
 	ADDABLE,
 	caretKey,
@@ -332,6 +332,17 @@ const onePart = <M>(
 	)
 }
 
+/** The table a start on rows is about: the one place it is picked, kept or let go. */
+const tablePart = <M>(h: Html.H<M>, trigger: FormTrigger, options_: BuilderOptions<M>) =>
+	onePart(h, options_, {
+		field: "table",
+		picked: tablePicked(trigger),
+		label: "Which table",
+		any: "in any table",
+		gone: "a table",
+		names: options_.names.table,
+	})
+
 const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M, QueueNeeds> => {
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
@@ -391,14 +402,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						.attrs({ "aria-label": "Which field changes" })
 						.on("change", ({ value }) => set("whenField", value))
 						.children(options(h, changed, trigger.whenField)),
-				onePart(h, options_, {
-					field: "table",
-					picked: tablePicked(trigger),
-					label: "Which table",
-					any: "in any table",
-					gone: "a table",
-					names: options_.names.table,
-				}),
+				tablePart(h, trigger, options_),
 				columns !== null &&
 					Select(h, { style: styles.fit })
 						.attrs({ "aria-label": "Which column" })
@@ -490,7 +494,8 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					),
 				),
 		trigger.kind === "date" && DatePart(h, trigger, options_.edit),
-		trigger.kind === "date" && h.div.attrs(sx(styles.row)).children(inProject(h, options_)),
+		trigger.kind === "date" &&
+			h.div.attrs(sx(styles.row)).children(tablePart(h, trigger, options_), inProject(h, options_)),
 		...(trigger.kind === "queue"
 			? QueuePart(
 					h,

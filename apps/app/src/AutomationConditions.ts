@@ -217,7 +217,7 @@ const askedOfChange = (
 export const ConditionsPart = <M>(
 	h: Html.H<M>,
 	trigger: Pick<FormTrigger, "on" | "conditions"> &
-		Partial<Pick<FormTrigger, "kind" | "when" | "whenField">>,
+		Partial<Pick<FormTrigger, "kind" | "when" | "whenField" | "table">>,
 	conditions: ReadonlyArray<FormCondition>,
 	group: ConditionGroup,
 	names: Names,
@@ -228,7 +228,10 @@ export const ConditionsPart = <M>(
 		columns.find((each) => each.field === field.replace(/^was\./u, ""))?.kind
 	const any = group.group === "any"
 	const offered = [
-		...[...columns, ...FIELDS[trigger.on]].flatMap((each) => (each.offered ? [each.field] : [])),
+		// a row's table is picked in its own picker, never on a line
+		...[...columns, ...FIELDS[trigger.on]].flatMap((each) =>
+			each.offered && each.field !== "table_id" ? [each.field] : [],
+		),
 		...askedOfChange(trigger, any),
 	]
 	const called = any ? "any-of condition" : "condition"
