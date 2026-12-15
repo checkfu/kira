@@ -1354,6 +1354,24 @@ describe("the yes a run's step waits for", () => {
 		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x\n\ngoodbye"), 37), undefined)
 	})
 
+	it("is taken back when its run ends without an answer", () => {
+		const made = waiting()
+		made.automations.yesFor("a1.1", wait("POST /x"), 30)
+		const [asked] = made.approvals.open(31)
+		made.automations.ended("a1.1", "stopped", 0, 32, ADA)
+		assert.strictEqual(made.approvals.open(33).length, 0)
+		assert.strictEqual(made.approvals.get(asked?.id ?? "")?.state, "withdrawn")
+	})
+
+	it("keeps the answer it had when its run ends after it", () => {
+		const made = waiting()
+		made.automations.yesFor("a1.1", wait("POST /x"), 30)
+		const [asked] = made.approvals.open(31)
+		makeDoor(made).answer(asked?.id ?? "", true, ada(32))
+		made.automations.ended("a1.1", "done", 0, 33)
+		assert.strictEqual(made.approvals.get(asked?.id ?? "")?.state, "used")
+	})
+
 	it("answers declined to a no, and expired when nobody answers in time", () => {
 		const made = waiting()
 		made.automations.yesFor("a1.1", wait("POST /x"), 30)

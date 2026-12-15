@@ -185,7 +185,7 @@ const settledText = (approval: HeldCommand) =>
 		: approval.state === "failed"
 			? `It didn't run: ${approval.result ?? "the board refused it."}`
 			: approval.state === "withdrawn"
-				? "Withdrawn: the bot was disconnected."
+				? `Withdrawn. ${approval.result ?? "The bot was disconnected."}`
 				: approval.state === "expired"
 					? "It expired before anyone answered: nothing ran."
 					: "Denied: nothing ran."

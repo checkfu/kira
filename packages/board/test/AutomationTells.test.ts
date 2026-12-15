@@ -62,7 +62,7 @@ describe("how a run's end is told", () => {
 		fail(made, "a1.1", 40, "post: the address answered 500")
 		fail(made, "a1.1", 41, "post: the address answered 500")
 		assert.deepStrictEqual(told(made), [
-			["run_failed", "Run 1 failed. post: the address answered 500.", 1],
+			["run_failed", "Run 1 failed at Post: the address answered 500.", 1],
 		])
 		assert.deepStrictEqual(told(made, BEN), [])
 	})
@@ -86,7 +86,7 @@ describe("how a run's end is told", () => {
 		fail(made, "a1.1", 40, "post: no")
 		made.automations.started("a1.2", "run_2", 41)
 		fail(made, "a1.2", 42, "post: still no")
-		assert.deepStrictEqual(told(made), [["run_failed", "Run 2 failed. post: still no.", 2]])
+		assert.deepStrictEqual(told(made), [["run_failed", "Run 2 failed at Post: still no.", 2]])
 	})
 
 	it("says a run over its budget, and says nothing of one done or stopped", () => {
@@ -112,7 +112,7 @@ describe("how a run's end is told", () => {
 		const [body, ...more] = said(made)
 		assert.strictEqual(
 			body,
-			"[Nightly report](/automation/a1/run/1): Run 1 failed. post: ask ＠ben＠example.com.",
+			"[Nightly report](/automation/a1/run/1): Run 1 failed at Post: ask ＠ben＠example.com.",
 		)
 		assert.deepStrictEqual(more, [])
 		assert.deepStrictEqual(told(made), [])
@@ -126,7 +126,7 @@ describe("how a run's end is told", () => {
 		made.channels.edit("ops", "archived", false, true, ada(35), "gone")
 		fail(made, "a1.1", 40, "post: no")
 		assert.deepStrictEqual(told(made), [
-			["run_failed", "Run 1 failed. post: no. The channel it tells is gone.", 1],
+			["run_failed", "Run 1 failed at Post: no. The channel it tells is gone.", 1],
 		])
 	})
 

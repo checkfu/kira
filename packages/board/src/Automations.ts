@@ -3076,6 +3076,17 @@ export const makeAutomations = (
 		keys: { readonly how: string; readonly state: string },
 	) => {
 		sql.run("UPDATE automation_runs SET ended_at = ? WHERE id = ?", actor.at, run)
+		// a yes it still waits for has nothing left to let on. SEEN: a stopped run's question stayed in
+		// the Inbox, and answering it did nothing
+		const waits = rows(
+			sql,
+			Schema.Struct({ approval: Schema.String }),
+			"SELECT approval FROM automation_runs WHERE id = ? AND approval IS NOT NULL",
+			run,
+		)[0]
+		if (waits !== undefined) {
+			approvals.settle(waits.approval, "withdrawn", null, actor.at, "Its run ended first.")
+		}
 		records.set("automation_run", run, "ended_how", how, actor, keys.how)
 		records.set("automation_run", run, "state", "ended", actor, keys.state)
 	}
