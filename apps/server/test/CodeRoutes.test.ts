@@ -1707,7 +1707,8 @@ describe("what a session on the host changed in its workspace", () => {
 			hostRuns.push({ id: "run_1", status: "completed" })
 			for (const path of [work, `${work}/file?path=${encodeURIComponent(PATH)}`]) {
 				assert.strictEqual(yield* ask(BEN, "GET", path), 501, path)
-				assert.deepStrictEqual(yield* read(BEN, path), { error: OLDER_HOST })
+				// a declared call names the refusal beside its words
+				assert.strictEqual((yield* read(BEN, path)).error, OLDER_HOST)
 			}
 		}),
 	)

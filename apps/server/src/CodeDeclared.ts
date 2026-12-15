@@ -1,0 +1,61 @@
+import { Cause, Effect } from "effect"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpEffect from "effect/http/HttpEffect"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import {
+	CodeConflict,
+	CodeFault,
+	CodeHostFailed,
+	CodeHostOlder,
+	CodeNotAllowed,
+	CodeNotFound,
+	CodeSignedOut,
+} from "@kira/wire/CodeApi"
+import { Answered } from "./Answered.ts"
+import { passedOn } from "./Checkfu.ts"
+import type { CheckfuError } from "./Checkfu.ts"
+
+/**
+ * What a route declared in `CodeApi` does with the ways its work fails: each refusal is the one the
+ * contract names for its status, the host's fault is the host's, and any other fault is logged with
+ * the call it was and told as nothing more than that.
+ */
+export const declared = <A, R>(work: Effect.Effect<A, Answered | CheckfuError, R>) =>
+	Effect.flatMap(HttpServerRequest, (request) =>
+		work.pipe(
+			Effect.catchTags({
+				Answered: (refused) => {
+					const said = { error: refused.message }
+					return refused.status === 401
+						? Effect.fail(new CodeSignedOut(said))
+						: refused.status === 403
+							? Effect.fail(new CodeNotAllowed(said))
+							: refused.status === 404
+								? Effect.fail(new CodeNotFound(said))
+								: refused.status === 409
+									? Effect.fail(new CodeConflict(said))
+									: Effect.die(refused)
+				},
+				CheckfuError: (failed) => {
+					const { status, body } = passedOn(failed)
+					return status === 501
+						? Effect.fail(new CodeHostOlder(body))
+						: Effect.fail(new CodeHostFailed(body))
+				},
+			}),
+			Effect.catchDefect((defect) =>
+				Effect.logError("code: a request failed", Cause.die(defect)).pipe(
+					Effect.annotateLogs({
+						method: request.method,
+						path: new URL(request.url, "http://localhost").pathname,
+					}),
+					Effect.andThen(Effect.fail(new CodeFault({ error: "Code couldn't do that." }))),
+				),
+			),
+		),
+	)
+
+/** An answer read from the host for one page: kept by no cache. */
+export const unkeptAnswer = HttpEffect.appendPreResponseHandler((_request, response) =>
+	Effect.succeed(HttpServerResponse.setHeader(response, "cache-control", "private, no-store")),
+)
