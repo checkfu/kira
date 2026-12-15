@@ -130,6 +130,29 @@ export type CallState =
 	| { readonly _tag: "Succeeded"; readonly result: CodeEvent }
 
 const isResult = (event: CodeEvent) => event.type.endsWith("tool_result")
+
+/**
+ * What the agent service tells an agent when its machine's setup did not finish: it is put in front of
+ * the output of the first command run on the machine afterwards, and nowhere else. A person is shown it
+ * as a notice of its own, since a session that "works" with half its packages is not what they asked for.
+ */
+const SETUP_FAILED = /^\[The machine's setup (?:failed at|could not start)[^\]]*\]/u
+
+/** Why the machine's setup failed, in the service's words as far as they go, or none where it did not. */
+export const setupFailure = (events: ReadonlyArray<CodeEvent>): string | null => {
+	for (const event of events) {
+		if (event.tool !== null && isResult(event)) {
+			const found = SETUP_FAILED.exec(event.text.trimStart())
+			if (found !== null) {
+				return found[0]
+					.slice(1, -1)
+					.replace(/\. Its last output:?$/u, ".")
+					.trim()
+			}
+		}
+	}
+	return null
+}
 const isAnswer = (event: CodeEvent) => event.type === "user.tool_confirmation"
 
 /**

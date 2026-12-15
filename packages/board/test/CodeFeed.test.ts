@@ -11,6 +11,7 @@ import {
 	PLAN_STEPS_MOST,
 	planOf,
 	planProgress,
+	setupFailure,
 } from "../src/CodeFeed.ts"
 import type { CodeEvent } from "../src/CodeFeed.ts"
 
@@ -216,5 +217,49 @@ describe("the agent's browser", () => {
 			handoffOf([withId, browserEvent("agent.tool_result", null, "", { toolId: "h1" }), resting]),
 		)
 		assert.isNull(handoffOf([resting]))
+	})
+})
+
+describe("the machine's setup that failed", () => {
+	const result = (text: string, tool: string | null = "bash"): CodeEvent => ({
+		seq: (seq += 1),
+		id: `r${seq}`,
+		type: "agent.tool_result",
+		at: "",
+		text,
+		tool,
+		toolId: null,
+		kind: "execute",
+		isError: false,
+		tokens: 0,
+	})
+
+	// SEEN by reading: the service tells only the agent, in front of its first command's output, and the page said Working
+	it("is read from the notice the service put before the first command's output, and is said to its person", () => {
+		assert.strictEqual(
+			setupFailure([
+				result(
+					"[The machine's setup failed at the npm packages. Later steps did not run. Its last output:]\nnpm ERR! 404 nope-pkg\nhello",
+				),
+			]),
+			"The machine's setup failed at the npm packages. Later steps did not run.",
+		)
+		assert.strictEqual(
+			setupFailure([result("[The machine's setup could not start. Its last output:]\nno space")]),
+			"The machine's setup could not start.",
+		)
+	})
+
+	it("is nothing for a setup that finished, for the words of a person or an agent, and for no events", () => {
+		assert.isNull(setupFailure([]))
+		assert.isNull(setupFailure([result("[The machine's setup finished in 12 seconds.]\nok")]))
+		// what an agent printed itself is no notice of the service's: only a tool's own result counts, and a
+		// message is not one
+		const said: CodeEvent = {
+			...result("[The machine's setup failed at the setup script. Its last output:]"),
+			type: "agent.message",
+			tool: null,
+		}
+		assert.isNull(setupFailure([said]))
 	})
 })
