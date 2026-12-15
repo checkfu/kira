@@ -18,7 +18,14 @@ import { SIZING_SAYS } from "../src/design/InspectorSizing.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
 import { ComputerFontsTold, ListComputerFonts } from "../src/kira/ComputerFonts.ts"
 import { BringFonts, BroughtFont, GoogleFonts } from "../src/kira/DesignFonts.ts"
-import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
+import {
+	colorsIn,
+	dropped,
+	droppedTogether,
+	grouped,
+	ungrouped,
+	widened,
+} from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
 import {
@@ -3190,6 +3197,59 @@ describe("a design file's page", () => {
 		assert.isUndefined(dropped(layers, "a", "deep", "inside"))
 		assert.isUndefined(dropped(layers, "a", "a", "before"))
 		assert.isUndefined(dropped(layers, "two", "one", "inside"))
+	})
+
+	// SEEN: two rows picked and dragged into a frame: only the one under the pointer went
+	it("takes every layer picked where one of them is let go, in the order they stand", () => {
+		const layers = [
+			plain("a", "frame", null, "b"),
+			plain("b", "frame", null, "d"),
+			plain("one", "text", "a", "b"),
+			plain("two", "text", "a", "d"),
+			plain("three", "text", "a", "f"),
+			plain("box", "frame", "a", "h"),
+			plain("in", "text", "box", "b"),
+		]
+		// where each stands after the moves, as the list of what its frame holds
+		const held = (
+			ids: ReadonlyArray<string>,
+			over: string,
+			where: "before" | "after" | "inside",
+		) => {
+			const moves = droppedTogether(layers, new Set(ids), over, where)
+			const homes = new Map(moves.map((move) => [move.layer, move]))
+			const at = layers.map((each) => {
+				const move = homes.get(each.id)
+				return move === undefined
+					? { id: each.id, parent: each.parent, place: each.place }
+					: {
+							id: each.id,
+							parent: "parent" in move.home ? move.home.parent : null,
+							place: move.place,
+						}
+			})
+			return (parent: string | null) =>
+				at
+					.filter((each) => each.parent === parent)
+					.toSorted((x, y) => (x.place < y.place ? -1 : 1))
+					.map((each) => each.id)
+		}
+		const picked = ["three", "one"]
+		assert.deepStrictEqual(held(picked, "box", "inside")("box"), ["in", "one", "three"])
+		assert.deepStrictEqual(held(picked, "in", "after")("box"), ["in", "one", "three"])
+		assert.deepStrictEqual(held(picked, "in", "before")("box"), ["one", "three", "in"])
+		// beside a top frame a text goes inside it, in the same order
+		assert.deepStrictEqual(held(picked, "b", "after")("b"), ["one", "three"])
+		// one held in another picked goes with it, and the one they are let go over stays
+		assert.deepStrictEqual(held(["box", "in"], "b", "after")(null), ["a", "b", "box"])
+		assert.deepStrictEqual(held(["one", "two"], "two", "after")("a"), [
+			"two",
+			"one",
+			"three",
+			"box",
+		])
+		// one that cannot go there keeps them all
+		assert.lengthOf(droppedTogether(layers, new Set(["one", "box"]), "in", "after"), 0)
 	})
 
 	it("sizes a frame on the page as a named screen", async () => {
