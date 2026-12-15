@@ -6,6 +6,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import {
+	DrawLook,
 	DocGet,
 	GetMe,
 	meOf,
@@ -88,6 +89,9 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** someone changed this whiteboard: the workspace says so, not what */
 	Nudged: {},
 	Reread: {},
+	/** an agent asked to see this whiteboard, and this page is asked to draw it: see `DrawLook` */
+	AskedLook: { look: Schema.String },
+	LookDrawn: {},
 	/** a step on the canvas, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
@@ -215,6 +219,11 @@ export const WhiteboardPage = Html.component({
 				Effect.map(Effect.service(Presence), (presence) => presence.nudges($.props.id)),
 			).pipe(Stream.map(() => WhiteboardPageMessage.Nudged())),
 		),
+		Subscription.make("looks", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.looks($.props.id)),
+			).pipe(Stream.map((look) => WhiteboardPageMessage.AskedLook({ look }))),
+		),
 	],
 	init: () => ({
 		error: null,
@@ -314,6 +323,11 @@ export const WhiteboardPage = Html.component({
 							),
 						),
 			Reread: () => $.model,
+			AskedLook: ({ look }) =>
+				$.set($.model).run(
+					DrawLook.make({ look, selected: [] }).pipe(Command.as(WhiteboardPageMessage.LookDrawn())),
+				),
+			LookDrawn: () => $.model,
 			Here: ({ people }) =>
 				$.evolve({
 					here: [...people],

@@ -25,6 +25,7 @@ import {
 	DesignRead,
 	LayersMade,
 	PictureAsked,
+	BoardShown,
 	PictureShown,
 } from "@kira/board/Door"
 import { runIn } from "@kira/board/CodeSessions"
@@ -260,7 +261,7 @@ const Get = Tool.make("get", {
 		picture: Schema.optional(
 			PictureAsked.annotate({
 				description:
-					"With doc, a design's id: a picture of one of its layers as it is drawn, usually a top frame, instead of its html. A page that has the design open draws it, so a person must have it open",
+					"With doc, a design's id: a picture of one of its layers as it is drawn, usually a top frame, instead of its html. With a whiteboard's id: a picture of it, or of the shapes named. A page that has it open draws it, so a person must have it open",
 			}),
 		),
 	}),
@@ -274,6 +275,7 @@ const Get = Tool.make("get", {
 		mentions: Schema.optional(MentionsRead),
 		reviews: Schema.optional(ReviewsRead),
 		picture: Schema.optional(PictureShown),
+		board: Schema.optional(BoardShown),
 		design: Schema.optional(DesignRead),
 		waiting: Waiting,
 	}),
@@ -655,7 +657,7 @@ export const doorHandlers = (
 	const lookAt = (design: string, asked: PictureAsked) =>
 		Effect.gen(function* () {
 			const { name: _, ...layer } = yield* Effect.fromResult(
-				answering(() => board.designs.looked(design, asked.layer)),
+				answering(() => board.designs.looked(design, asked.layer ?? "")),
 			)
 			return yield* worded(
 				eyes.look(design, {
@@ -666,6 +668,38 @@ export const doorHandlers = (
 				}),
 			)
 		})
+
+	/** A whiteboard as a picture a page drew: the shapes named, or all of them. */
+	const lookOver = (whiteboard: string, asked: PictureAsked) =>
+		Effect.gen(function* () {
+			const shapes = yield* Effect.fromResult(
+				answering(() => {
+					const kept = board.whiteboards.read(whiteboard).shapes
+					const missing = asked.shapes?.find((id) => !kept.some((shape) => shape["id"] === id))
+					if (missing !== undefined) {
+						throw refusal("NotFound", `There is no shape ${missing} on this whiteboard.`)
+					}
+					if (kept.length === 0) {
+						throw refusal("NotFound", "This whiteboard is empty: there is nothing to see.")
+					}
+					return kept
+				}),
+			)
+			return yield* worded(
+				eyes.look(whiteboard, {
+					_tag: "Board",
+					shapes,
+					ids: asked.shapes ?? [],
+					scale: asked.scale ?? 1,
+				}),
+			)
+		})
+
+	/** An answer in words with a picture beside it, never in it: base64 would bury the words. */
+	const besides = (said: unknown, fileName: string, bytes: Uint8Array) => [
+		Prompt.makePart("text", { text: JSON.stringify(said) }),
+		Prompt.makePart("file", { mediaType: "image/png", fileName, data: Base64.encode(bytes) }),
+	]
 
 	const handlers = DoorTools.toLayer({
 		whoami: () => answerRead("whoami", (caller) => door.whoami(caller)),
@@ -681,14 +715,14 @@ export const doorHandlers = (
 					const { bytes, ...size } = yield* lookAt(answer.picture.design, given.picture)
 					const shown = { ...answer, picture: { ...answer.picture, ...size } }
 					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
-					yield* modelOutput([
-						Prompt.makePart("text", { text: JSON.stringify(said) }),
-						Prompt.makePart("file", {
-							mediaType: "image/png",
-							fileName: "layer.png",
-							data: Base64.encode(bytes),
-						}),
-					])
+					yield* modelOutput(besides(said, "layer.png", bytes))
+					return shown
+				}
+				if (answer.board !== undefined && given.picture !== undefined) {
+					const { bytes, ...size } = yield* lookOver(answer.board.whiteboard, given.picture)
+					const shown = { ...answer, board: { ...answer.board, ...size } }
+					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
+					yield* modelOutput(besides(said, "whiteboard.png", bytes))
 					return shown
 				}
 				if (answer.design !== undefined && given.read !== undefined) {

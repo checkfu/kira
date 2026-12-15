@@ -561,11 +561,22 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 		if (given.picture !== undefined) {
 			if (given.doc === undefined) {
-				throw refusal("BadInput", "picture is of a design's layer: send the design's id as doc.")
+				throw refusal(
+					"BadInput",
+					"picture is of a design's layer or a whiteboard: send its id as doc.",
+				)
 			}
 			const doc = findDoc(given.doc)
 			if (doc.archived || doc.hidden) {
-				throw refusal("Archived", "This design is archived: a person restores it to open it.")
+				throw refusal("Archived", `This ${doc.kind} is archived: a person restores it to open it.`)
+			}
+			if (doc.kind === "whiteboard") {
+				return {
+					board: { whiteboard: doc.id, ...outsideOf("doc", doc.id, call.actor.by) },
+				}
+			}
+			if (given.picture.layer === undefined) {
+				throw refusal("BadInput", "Name the layer of the design to see, by its id.")
 			}
 			const { name } = board.designs.looked(doc.id, given.picture.layer)
 			return {
