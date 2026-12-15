@@ -256,6 +256,23 @@ describe("a group's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says in words why a bot could not start, and who needs its person, not only by faces", async () => {
+		const layer = serving((board) => {
+			planning(board)
+			said(board, MAX, "Plan the week", 10, "idle")
+			// its chat begun, and the host would not start its run
+			const sent = board.botGroups.say(GROUP, "What is the budget?", person(BEA, 20), SAM)
+			board.hosted.failChat(sent.chat, "The agent service refused to start it.", 30)
+		}, none())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			yield* page
+				.expect(Locator.text("Sam couldn't start: The agent service refused to start it."))
+				.toExist()
+			yield* page.expect(Locator.text("· couldn't start")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("writes to the lead, to the bot picked, or to the one the words name", async () => {
 		const done = none()
 		await Effect.gen(function* () {

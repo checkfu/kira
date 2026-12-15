@@ -38,7 +38,7 @@ const styles = stylex.create({
 		fontWeight: 500,
 		gap: 6,
 	},
-	faces: { display: "inline-flex", gap: space.xxs, flexShrink: 0 },
+	faces: { display: "inline-flex", gap: space.xxs, flexShrink: 0, marginInlineStart: "auto" },
 	fields: { display: "flex", flexDirection: "column", gap: 12 },
 	picks: { display: "flex", flexDirection: "column" },
 	pick: { display: "flex", alignItems: "center", minHeight: 32 },
@@ -244,6 +244,9 @@ export const BotGroups = Html.component({
 									h.a
 										.attrs({ href: botGroupHref(group.id), ...sx(part.row, part.listRow) })
 										.children(
+											h.span.attrs(sx(part.listName)).children(group.title),
+											h.span.attrs(sx(part.listNote)).children(noteOf(group)),
+											// at the row's end, so the names line up whatever the number of bots
 											h.span.attrs(sx(styles.faces)).children(
 												group.members.map((member) =>
 													BotFace(h, {
@@ -253,8 +256,6 @@ export const BotGroups = Html.component({
 													}),
 												),
 											),
-											h.span.attrs(sx(part.listName)).children(group.title),
-											h.span.attrs(sx(part.listNote)).children(noteOf(group)),
 										),
 								),
 							),
