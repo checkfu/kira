@@ -25,6 +25,7 @@ import {
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -58,7 +59,9 @@ const ConnectionsMessage = UiSchema.TaggedEnum({
 		to: OutwardPolicy,
 	},
 	ClickedReconnect: { connection: Schema.String },
-	ClickedDisconnect: { connection: Schema.String },
+	ClickedDisconnect: { connection: Schema.String, server: Schema.String },
+	/** one was disconnected: it leaves the list, and the page says so */
+	Disconnected: { server: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String), connected: Schema.Boolean },
 	/** a typed tool name was checked: confirmed, or why not; the name is kept until it is confirmed */
 	ToolNamed: { connection: Schema.String, error: Schema.NullOr(Schema.String) },
@@ -270,8 +273,26 @@ export const Connections = Html.component({
 						),
 			ClickedReconnect: ({ connection }) =>
 				$.evolve({ asked: BUSY }).run(ReconnectTool.make({ id: connection }).pipe(settled)),
-			ClickedDisconnect: ({ connection }) =>
-				$.evolve({ asked: BUSY }).run(DisconnectTool.make({ id: connection }).pipe(settled)),
+			ClickedDisconnect: ({ connection, server }) =>
+				$.evolve({ asked: BUSY }).run(
+					DisconnectTool.make({ id: connection }).pipe(
+						Command.match({
+							onSuccess: () => ConnectionsMessage.Disconnected({ server }),
+							onFailure: (failure: typeof Failure.Type) =>
+								ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
+						}),
+					),
+				),
+			// its key is gone from the agent service with it: it comes back only by connecting again
+			Disconnected: ({ server }) =>
+				$.evolve({ asked: ended(null) }).send(
+					ToastProvider,
+					showToast({
+						id: "bot-connections:disconnected",
+						title: `Disconnected ${server}. Its key is gone with it: connect it again to use it.`,
+						variant: "success",
+					}),
+				),
 			Settled: ({ error, connected }) =>
 				connected
 					? $.evolve({ asked: ended(error), server: "" })
@@ -287,7 +308,10 @@ export const Connections = Html.component({
 			owner === "workspace"
 				? "The workspace"
 				: (bots.find((bot) => bot.id === owner)?.client ?? "A bot")
-		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))
+		// a disconnected one is gone, and its key with it: the list is what can still be used
+		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))?.filter(
+			(each) => each.state !== "disconnected",
+		)
 		const people = peopleOf(h.queries.people)
 		/** Whose own account it is, as the card says it: yours, or theirs by name. */
 		const ownWords = (ownAccount: string) =>
@@ -524,7 +548,13 @@ export const Connections = Html.component({
 									: h.span.attrs({ hidden: "" }),
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ disabled: busy ? "" : undefined })
-									.on("click", ConnectionsMessage.ClickedDisconnect({ connection: connection.id }))
+									.on(
+										"click",
+										ConnectionsMessage.ClickedDisconnect({
+											connection: connection.id,
+											server: connection.server,
+										}),
+									)
 									.children("Disconnect"),
 							),
 				)
