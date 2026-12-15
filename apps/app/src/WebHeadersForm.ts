@@ -21,6 +21,8 @@ export const HeadersEdit = Schema.Union([
 	Schema.TaggedStruct("Valued", { at: Schema.Int, value: Schema.String }),
 	/** what fills it in when it runs, put at the end of a value */
 	Schema.TaggedStruct("Filled", { at: Schema.Int, text: Schema.String }),
+	/** a secret picked: the header it is sent in, and where its value goes, as it was made */
+	Schema.TaggedStruct("Signed", { at: Schema.Int, name: Schema.String, value: Schema.String }),
 	Schema.TaggedStruct("Removed", { at: Schema.Int }),
 ])
 export type HeadersEdit = typeof HeadersEdit.Type
@@ -48,6 +50,8 @@ export const editedHeaders = (
 						}
 					: row,
 			)
+		case "Signed":
+			return rows.map((row, at) => (at === edit.at ? { name: edit.name, value: edit.value } : row))
 		case "Removed":
 			return rows.filter((_, at) => at !== edit.at)
 	}

@@ -22,6 +22,7 @@ import { DashboardsData } from "./kira/Dashboards.ts"
 import { AutomationsData } from "./kira/Automations.ts"
 import { TriageData } from "./kira/Triage.ts"
 import { RepeatsData } from "./kira/Repeats.ts"
+import { AutomationSecretsData } from "./kira/AutomationSecrets.ts"
 import { HostedBotsData } from "./kira/HostedBots.ts"
 import { LabelsData } from "./kira/Labels.ts"
 
@@ -328,6 +329,7 @@ export {
 	AutomationsData,
 	RefreshRunSteps,
 } from "./kira/Automations.ts"
+export { AutomationSecretsOf, KeepSecret, RemoveSecret } from "./kira/AutomationSecrets.ts"
 
 export {
 	HostedBots,
@@ -387,6 +389,7 @@ const everything = together(
 	ErrorsData,
 	DashboardsData,
 	AutomationsData,
+	AutomationSecretsData,
 	TriageData,
 	RepeatsData,
 	HostedBotsData,

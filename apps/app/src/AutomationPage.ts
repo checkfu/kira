@@ -21,6 +21,7 @@ import {
 	failureText,
 	GetMe,
 	nameOf,
+	AutomationSecretsOf,
 	MakeAutomationHook,
 	People,
 	ReadRunInput,
@@ -123,6 +124,7 @@ import {
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLabel, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
+import { AutomationSecretsSection } from "./AutomationSecretsSection.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -977,6 +979,7 @@ export const AutomationPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
 		channels: { query: Channels, args: () => ({}) },
+		secrets: { query: AutomationSecretsOf, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		// the chat the address says a bot drafts it in: read only while it says so
 		chat: {
@@ -2114,6 +2117,7 @@ export const AutomationPage = Html.component({
 												Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 											),
 											botsHref: botsYoursHref(),
+											secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
 											problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 											edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 											drag: StepDrag,
@@ -2522,6 +2526,8 @@ export const AutomationPage = Html.component({
 													),
 												),
 										],
+						// the writer's own keys, whichever way the draft is being written
+						writes && AutomationSecretsSection(h, { key: "secrets" }),
 						ConfirmDialog(h, {
 							key: "leave-draft",
 							open: model.leaving !== null,

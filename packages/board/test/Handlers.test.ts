@@ -614,6 +614,7 @@ describe("the server's answers", () => {
 					),
 				),
 				DisconnectBot: refusedTag(api.BotDisconnect({ id: AGENT }, CLAUDE)),
+				AutomationSecret: refusedTag(api.AutomationSecretRemove({ name: "POST_KEY" }, CLAUDE)),
 				UndoLast: refusedTag(api.UndoLast({ since: 0, key: "u" }, CLAUDE)),
 				ImportIssue: refusedTag(
 					api.IssueImport(
