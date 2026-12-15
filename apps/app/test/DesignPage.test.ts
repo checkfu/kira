@@ -4933,7 +4933,9 @@ describe("a design file's page", () => {
 	// they dragged
 	it("draws a shape where and as large as it is dragged, and adds it at a click", async () => {
 		const { board, layer } = seeded()
-		const shapes = () => read(board).filter((each) => each.name === "Rectangle")
+		// the frame made around each is named after it, and stands on the page
+		const shapes = () =>
+			read(board).filter((each) => each.name === "Rectangle" && each.parent !== null)
 		const holder = (shape: { parent: string | null } | undefined) =>
 			read(board).find((each) => each.id === shape?.parent)
 		await Effect.gen(function* () {
