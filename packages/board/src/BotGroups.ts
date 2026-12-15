@@ -19,11 +19,12 @@ import type { Actor } from "./Values.ts"
 // A group conversation: two to six of a person's own bots, talked to from one page. Each bot talks
 // in a chat of its own (one conversation of the person's with that bot, made on its first turn), so
 // its memory, files, key and limits stay its own; the group is only the order of what the person
-// said and to whom. A message goes to the bot it names with @, or to the lead; the others never see
-// it. One bot speaks at a time: a message written while any member is still answering waits its
-// turn, and goes once all are at rest. A bot's answer never starts another bot: a bot may suggest the turn
-// pass to another (a `Pass`), which does nothing until the person takes it, and what is sent then is
-// marked as words from another bot, never as the person's own.
+// said and to whom. A message goes to the bot it names with @, or to the lead; the others are
+// told what was said when they are next written to (apps/server/src/GroupHeard.ts). One bot speaks
+// at a time: a message written while any member is still answering waits its turn, and goes once all
+// are at rest. A bot's answer never starts another bot: a bot may suggest the turn pass to another
+// (a `Pass`), which does nothing until the person takes it, and what is sent then is marked as words
+// from another bot, never as the person's own.
 
 export const GroupId = Schema.String.check(Schema.isPattern(/^group_[0-9a-z]{8,64}$/u))
 export const GROUP_MEMBERS_LEAST = 2
@@ -185,6 +186,21 @@ export type GroupSend =
 			readonly note: KnownNote | null
 	  }
 
+/** What is needed to tell a bot of a group what was said there since it last spoke. */
+export interface GroupListener {
+	readonly bot: string
+	/** its session on the agent service; null before its first message here */
+	readonly run: string | null
+	/** the last words it was sent in the group, and when */
+	readonly last: { readonly text: string; readonly at: number } | null
+	/** the others that have a session here */
+	readonly others: ReadonlyArray<{
+		readonly bot: string
+		readonly name: string
+		readonly run: string
+	}>
+}
+
 /** The bot a message goes to: the first one it names that is in the group, else the lead. */
 export const targetOf = (
 	text: string,
@@ -197,11 +213,14 @@ export const framing = (
 	group: { readonly id: string; readonly title: string },
 	bot: string,
 	names: ReadonlyArray<string>,
+	/** what was said in the group before it was first written to, as Kira tells it */
+	told: string | null = null,
 ) =>
 	[
 		`Kira here, not your person: you are ${bot} in the group conversation "${group.title}" with ${names.join(", ")}.`,
-		"Your person talks to the group from one page and chooses who answers. You speak when you are written to, and only to your person. The others do not see what is said to you unless your person passes it on, and you do not see what is said to them.",
+		"Your person talks to the group from one page and chooses who answers. You speak when you are written to, and only to your person. It is one conversation: each time you are written to, Kira first tells you what was said in the group since you last spoke, by whom, and the others are told what you said in the same way.",
 		`Your memory, notes and files are yours alone, as always. To suggest that another bot of the group answers next, call Handoff with group "${group.id}", the bot and a line on why: in a group that is only a suggestion, and nothing is sent until your person says yes.`,
+		...(told === null ? [] : ["", told]),
 		"",
 		"Your person says:",
 	].join("\n")
@@ -425,6 +444,7 @@ export const makeBotGroups = (
 		text: string,
 		note: KnownNote | null,
 		actor: Actor,
+		told: string | null,
 	): Exclude<GroupSend, { readonly _tag: "Waits" }> => {
 		const { bot } = member
 		const existing = member.chat === null ? undefined : hosted.chat(member.chat)
@@ -438,6 +458,7 @@ export const makeBotGroups = (
 				group,
 				hostedName(bot),
 				group.members.map((each) => hostedName(each.bot)),
+				told,
 			),
 			...(note === null ? {} : { kira: note }),
 		})
@@ -452,6 +473,7 @@ export const makeBotGroups = (
 		bot: string,
 		text: string,
 		actor: Actor,
+		told: string | null,
 		turn: {
 			readonly kind: "said" | "pass"
 			readonly fromBot: string | null
@@ -507,6 +529,7 @@ export const makeBotGroups = (
 								`Asked to answer next, as ${hostedName(turn.fromBot)} suggested`,
 							),
 					actor,
+					told,
 				)
 	}
 
@@ -531,9 +554,63 @@ export const makeBotGroups = (
 		speaking: speaking(group.id)?.bot ?? null,
 	})
 
+	/** A group a person may write to now, the bot their words go to, and the words. */
+	const addressed = (id: string, text: string, actor: Actor, to?: string) => {
+		const group = live(id, actor)
+		const said = text.trim()
+		if (said === "" || said.length > BOT_MESSAGE_MOST) {
+			throw refusal("BadInput", `A message is 1 to ${BOT_MESSAGE_MOST} characters.`)
+		}
+		// a bot chosen on the page, else the one the words name, else the lead
+		if (to !== undefined && !group.members.some((member) => member.bot === to)) {
+			throw refusal("BadInput", "That bot is not in this group.")
+		}
+		return { group, said, bot: to ?? targetOf(said, group.members, group.lead) }
+	}
+
 	return {
 		get: read,
 		turns: turnsOf,
+
+		/**
+		 * The bot words said now would go to at once; null when they would wait their turn. Asked before
+		 * `say`, so the server can read what that bot is to be told with them.
+		 */
+		addressee: (id: string, text: string, actor: Actor, to?: string): string | null => {
+			const { group, bot } = addressed(id, text, actor, to)
+			return speaking(group.id) !== undefined || waitingIn(group.id).length > 0 ? null : bot
+		},
+
+		/** The bot the next message that waits is for, when it can go now. Asked before `claim`. */
+		nextFor: (id: string, at: number): string | null => {
+			const group = read(id)
+			return group === undefined || group.archived ? null : (nextOf(group, at)?.bot ?? null)
+		},
+
+		/** What is needed to tell a bot of a group what was said there since it last spoke. */
+		listener: (id: string, bot: string): GroupListener | undefined => {
+			const group = read(id)
+			if (group === undefined || !group.members.some((member) => member.bot === bot)) {
+				return undefined
+			}
+			const runOf = (chat: string | null) =>
+				chat === null ? null : (hosted.chat(chat)?.run ?? null)
+			const last = turnsOf(id).findLast((turn) =>
+				turn._tag === "Said" ? turn.bot === bot : turn._tag === "PassTaken" && turn.to === bot,
+			)
+			return {
+				bot,
+				run: runOf(group.members.find((member) => member.bot === bot)?.chat ?? null),
+				last:
+					last === undefined
+						? null
+						: { text: last._tag === "Said" ? last.text : last.note, at: last.at },
+				others: group.members.flatMap((member) => {
+					const run = member.bot === bot ? null : runOf(member.chat)
+					return run === null ? [] : [{ bot: member.bot, name: hostedName(member.bot), run }]
+				}),
+			}
+		},
 		speaking,
 
 		/** A group of this person's as its page shows it. */
@@ -663,26 +740,18 @@ export const makeBotGroups = (
 		/**
 		 * The person writes to the group: to the bot the words name with @, or to the lead. Kept as a
 		 * turn, and the server is told how to deliver it; while a member is still answering, or others
-		 * wait, it waits behind them.
+		 * wait, it waits behind them. `told` is what Kira tells a bot written to here for the first time.
 		 */
-		say: (id: string, text: string, actor: Actor, to?: string): GroupSend =>
+		say: (
+			id: string,
+			text: string,
+			actor: Actor,
+			to?: string,
+			told: string | null = null,
+		): GroupSend =>
 			sql.atomically(() => {
-				const group = live(id, actor)
-				const said = text.trim()
-				if (said === "" || said.length > BOT_MESSAGE_MOST) {
-					throw refusal("BadInput", `A message is 1 to ${BOT_MESSAGE_MOST} characters.`)
-				}
-				// a bot chosen on the page, else the one the words name, else the lead
-				const chosen =
-					to === undefined ? undefined : group.members.find((member) => member.bot === to)
-				if (to !== undefined && chosen === undefined) {
-					throw refusal("BadInput", "That bot is not in this group.")
-				}
-				return keep(group, chosen?.bot ?? targetOf(said, group.members, group.lead), said, actor, {
-					kind: "said",
-					fromBot: null,
-					state: "sent",
-				})
+				const { group, said, bot } = addressed(id, text, actor, to)
+				return keep(group, bot, said, actor, told, { kind: "said", fromBot: null, state: "sent" })
 			}),
 
 		/** The groups whose bots are all at rest and hold a message that can go now. */
@@ -702,7 +771,7 @@ export const makeBotGroups = (
 		 * it goes, after what was said while it waited. One already on its way, whose end was never
 		 * heard, is answered again under the same name: the host takes a name once.
 		 */
-		claim: (id: string, at: number): GroupClaimed | undefined =>
+		claim: (id: string, at: number, told: string | null = null): GroupClaimed | undefined =>
 			sql.atomically(() => {
 				const group = read(id)
 				const next = group === undefined || group.archived ? undefined : nextOf(group, at)
@@ -711,7 +780,7 @@ export const makeBotGroups = (
 					return undefined
 				}
 				const seq = next.sending ? next.seq : nextSeq(id)
-				const sent = toChat(group, member, next.text, null, person(group.person, at))
+				const sent = toChat(group, member, next.text, null, person(group.person, at), told)
 				if (!next.sending) {
 					sql.run(
 						"UPDATE bot_group_turns SET seq = ?, at = ?, state = ? WHERE grp = ? AND seq = ?",
@@ -821,7 +890,13 @@ export const makeBotGroups = (
 		 * The person says yes to a suggestion: it is marked taken and the bot it names is written to,
 		 * with the note and what the suggesting bot last answered (`quoted`, as the server read it).
 		 */
-		take: (id: string, seq: number, quoted: string, actor: Actor): GroupSend =>
+		take: (
+			id: string,
+			seq: number,
+			quoted: string,
+			actor: Actor,
+			told: string | null = null,
+		): GroupSend =>
 			sql.atomically(() => {
 				const group = live(id, actor)
 				const [row] = rows(
@@ -840,6 +915,7 @@ export const makeBotGroups = (
 					turn.to,
 					passedWords(hostedName(turn.from), emailOf(actor.by), turn.note, quoted),
 					actor,
+					told,
 					// the turn that sends is the pass itself, now taken: no second line for it
 					{ kind: "pass", fromBot: turn.from, state: "taken" },
 				)

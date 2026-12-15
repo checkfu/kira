@@ -2,6 +2,9 @@ import { makeBoard } from "@kira/board/Board"
 import { actorOf } from "@kira/board/Bots"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import type { SentWith } from "@kira/board/SentWith"
+import type { SessionWords } from "../src/Checkfu.ts"
+import { toldWith } from "../src/ToldWith.ts"
+import type { Told } from "../src/ToldWith.ts"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -42,6 +45,10 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 	const sent: Array<{ readonly run: string; readonly text: string }> = []
 	/** what went with each message: who wrote it, when Kira did */
 	const notes: Array<SentWith["kira"] | undefined> = []
+	/** what Kira told the bot beside each message */
+	const beside: Array<string | null> = []
+	/** what was said in each session, as the host has it */
+	const words = new Map<string, ReadonlyArray<SessionWords>>()
 	let told = 0
 	const host = {
 		message: (
@@ -51,12 +58,15 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 			_once?: unknown,
 			_mode?: unknown,
 			sentWith?: SentWith,
+			besides: ReadonlyArray<Told> = [],
 		) =>
 			Effect.sync(() => {
+				beside.push(toldWith(besides, 8000))
 				notes.push(sentWith?.kira)
 				sent.push({ run, text })
 				return "without" as const
 			}),
+		words: (run: string) => Effect.succeed(words.get(run) ?? []),
 		latest: () =>
 			Effect.succeed({
 				said: "Draft: Monday is for planning.",
@@ -98,7 +108,7 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 			bots: [MAX, SAM],
 			key: "g1",
 		})
-	return { board, sent, notes, told: () => told, call, make }
+	return { board, sent, notes, beside, words, told: () => told, call, make }
 }
 
 const say = (text: string) => ({ text })
@@ -190,6 +200,46 @@ describe("a group, over HTTP", () => {
 			assert.deepStrictEqual([back.status, JSON.parse(back.said)], [200, { text: "Also" }])
 			assert.strictEqual((yield* call(ADA, "DELETE", waiting)).status, 404)
 		}),
+	)
+
+	it.effect(
+		"tells a bot what the others were asked and answered since it last spoke, beside the words",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, beside, words, call, make } = setUp()
+				yield* make()
+				const write = (text: string, to: string) =>
+					call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, { text, to })
+				const chatAt = (index: number) => board.botGroups.get(GROUP)?.members[index]?.chat ?? ""
+				yield* write("Plan the week", MAX)
+				board.hosted.attach(chatAt(0), "run_1", 20)
+				board.hosted.stood(chatAt(0), "idle", 21)
+				const said = (by: SessionWords["by"], text: string, at: number) => ({
+					by,
+					text,
+					at,
+					lost: false,
+				})
+				words.set("run_1", [
+					said("person", "Plan the week", 100),
+					said("bot", "Monday first.", 101),
+				])
+				// Sam is written to for the first time: what was said before is in what Kira tells it first
+				yield* write("Do you agree?", SAM)
+				const [first] = board.hosted.unstarted(5).filter((each) => each.chat.id === chatAt(1))
+				assert.strictEqual(first?.first, "Do you agree?")
+				assert.include(first?.sentWith?.about ?? "", "Max:\n> Monday first.")
+				board.hosted.attach(chatAt(1), "run_2", 22)
+				board.hosted.stood(chatAt(1), "idle", 23)
+				words.set("run_2", [said("person", "Do you agree?", 200), said("bot", "No, Tuesday.", 201)])
+				yield* write("Which day did Sam say?", MAX)
+				// the person's words are theirs alone
+				assert.deepStrictEqual(sent, [{ run: "run_1", text: "Which day did Sam say?" }])
+				assert.include(beside[0] ?? "", "Your person to Sam:\n> Do you agree?")
+				assert.include(beside[0] ?? "", "Sam:\n> No, Tuesday.")
+				// nothing it said or was asked itself
+				assert.notInclude(beside[0] ?? "", "Monday first.")
+			}),
 	)
 
 	it.effect("says so, and keeps nothing, where there is no agent service to answer", () =>
