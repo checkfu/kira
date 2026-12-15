@@ -812,7 +812,8 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 					),
 				] : null),
 			h.div
-					.attrs({ role: "status", ...sx(liveRegion.quiet, styles.undo, side && props.undo != null && styles.undoSide) })
+					// the live region stays, so the next undo is announced; it has a bar, its padding and its line, only while there is something to take back
+					.attrs({ role: "status", ...sx(liveRegion.quiet, props.undo != null && styles.undo, side && props.undo != null && styles.undoSide) })
 					.children(
 						props.undo != null ? [h.span.attrs(sx(styles.undoText)).children(props.undo.text),
 						h.button
