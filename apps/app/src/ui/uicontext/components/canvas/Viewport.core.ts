@@ -7,6 +7,8 @@ import { themeSource } from "../theme/key.ts"
 import { bringIntoView, Camera, centerOn, fitBounds, fitWidth, initialCamera, panBy, stepZoom, toScreen, toWorld, visibleBounds, wheelZoom, zoomAt } from "./Camera.ts"
 import { defaultInk, defaultSticky, isLight } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, containsPoint, intersects, mainCluster, type Point, rotatePoint, round, thinPoints, union } from "./Geometry.ts"
+import type { Side } from "./Elbow.ts"
+import { isStep, KEY_SIDES, opposite, SIDE_MIDDLE, stepsBeside, stepToward } from "./Flowchart.ts"
 import { bindDistance, Hold, holdAt, holdOf } from "./Binding.ts"
 import { aimedAt, ATTACH_PX, attachNear, isBoard, marqueeCandidates, MarqueeTakes, onFrame, pickTarget, shapesIn } from "./Hit.ts"
 import {
@@ -289,6 +291,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Ending", { id: Schema.String, end: ConnectorEnd, current: P, onto: Schema.NullOr(Hold) }),
 	/** a line open for its points to be changed: those picked, and what the pointer has hold of */
 	Schema.TaggedStruct("LineEditing", { id: Schema.String, picked: Schema.Array(Schema.Number), drag: Schema.NullOr(LineDrag) }),
+	/** steps of a flowchart coming out of one side of a shape, one for each press of the arrow key: made when Mod is let go */
+	Schema.TaggedStruct("Growing", { from: Schema.String, side: Schema.Literals(["e", "s", "w", "n"]), count: Schema.Int }),
 	/** a new point pulled out of a picked line, which is not open */
 	Schema.TaggedStruct("Bending", { id: Schema.String, drag: LineDrag }),
 	Schema.TaggedStruct("Lasering", { points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])) }),
@@ -739,6 +743,26 @@ const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Bo
 	}
 }
 
+/** The steps a flowchart grows, each a shape like the one it comes from with no words yet, and the arrow to it. */
+export const grownSteps = (props: CanvasViewportProps, index: SceneIndex, g: Extract<Gesture, { readonly _tag: "Growing" }>, id: (n: number) => string): ReadonlyArray<Shape> => {
+	const from = index.byId.get(g.from)
+	if (from === undefined) return []
+	const stroke = visiblePaints(from.strokes)[0]
+	return stepsBeside(index, from, g.side, g.count).flatMap(({ x, y }, i) => {
+		const step: Shape = { ...from, id: id(i * 2), x, y, ...(from.kind === "sticky" && { text: "" }) }
+		const end = (s: Shape, side: Side) => {
+			// a turned shape has its sides elsewhere: the arrow finds the one that faces
+			const fixed = SIDE_MIDDLE[side]
+			return { x: s.x + s.w * fixed[0], y: s.y + s.h * fixed[1], shape: s.id, ...((s.rotation ?? 0) === 0 && { fixed, mode: "orbit" as const }) }
+		}
+		const { points: _, x: ax, y: ay, w, h, ...ends } = placeLine(end(from, g.side), end(step, opposite[g.side]))
+		const arrow = newShape(props, "arrow", id(i * 2 + 1), { x: ax, y: ay, w, h }, {
+			...ends, parent: from.parent ?? null, route: "elbow", ...(stroke !== undefined && { strokes: [{ ...stroke, id: `${id(i * 2 + 1)}-s` }] }),
+		})
+		return [step, arrow]
+	})
+}
+
 /** A whiteboard's text begun at a point: empty, its first line across it, to hug what is typed. */
 const textAt = (props: CanvasViewportProps, id: string, p: Point): Shape => {
 	const shape = newShape(props, "text", id, { x: Math.round(p.x), y: Math.round(p.y), w: 1, h: 1 }, { textBox: "hug" })
@@ -877,6 +901,17 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		const s = index.byId.get(id)
 		return s !== undefined && edit && props.sketch !== undefined && hasPoints(s) && !isLocked(index, s) ? s : undefined
 	}
+	/** The steps grown so far, made and picked. */
+	const finishGrowing = (g: Extract<Gesture, { readonly _tag: "Growing" }>): Result => {
+		const shapes = grownSteps(props, index, g, idAt)
+		const done = { ...m, counter: m.counter + shapes.length, gesture: idle }
+		return shapes.length === 0 ? { model: done, events: [] } : { model: done, events: [change([create(shapes)]), select(shapes.filter((s) => !isConnector(s)).map((s) => s.id))] }
+	}
+	/** The view moved, if it must be, to have these in it. */
+	const seeing = (shown: CanvasViewportModel, b: Box | null): Result => {
+		const camera = b === null || m.size.w === 0 ? null : bringIntoView(m.camera, b, m.size, insets)
+		return camera === null ? { model: shown, events: [] } : { model: { ...shown, camera, pendingReveal: null }, events: [CanvasViewportEvents.RequestedMoveCamera({ camera })] }
+	}
 	const startLineEdit = (id: string): Result =>
 		openLine(id) === undefined ? none : { model: { ...m, gesture: { _tag: "LineEditing", id, picked: [], drag: null } }, events: [select([id])] }
 	/** What a line's drag has as the pointer goes to `p`. */
@@ -991,6 +1026,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		case "LeftViewport":
 			return { model: { ...m, hover: null, pointer: null }, events: props.reportPointer === true ? [CanvasViewportEvents.LeftPointer()] : [] }
 		case "PressedPointer": {
+			if (m.gesture._tag === "Growing") {
+				// a press makes the steps grown so far, then does what it does
+				const grown = finishGrowing(m.gesture)
+				const pressed = reduce(props, grown.model, message)
+				return { ...pressed, events: [...grown.events, ...pressed.events] }
+			}
 			const p = world(message.x, message.y)
 			// a touch on the canvas ends fitting as it settles: a bar that appears for a selection must not move the page
 			const base: CanvasViewportModel = { ...m, pointer: p, holdDraft: false, dropped: null, pendingReveal: null }
@@ -1358,6 +1399,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const snapped = g.handle === "gap" && message.shift ? { value: Math.max(0, Math.round(raw / 8) * 8), hit: null } : snapSpacing(frame, g.handle, sides, raw, m.camera.zoom)
 					return { model: { ...base, gesture: { ...g, ...snapped, sides } }, events: presence }
 				}
+				case "Growing":
+					return { model: base, events: presence }
 				case "Guiding": {
 					const screen = { x: message.x, y: message.y }
 					return { model: { ...base, gesture: { ...g, at: worldAt(m.camera, g.axis, screen[g.axis]), off: props.rulers === true && overRuler(g.axis, screen) } }, events: presence }
@@ -1503,6 +1546,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const moved = endChange(index, g)
 					return { model: done, events: moved === null ? [] : [change([moved])] }
 				}
+				case "Growing":
+					return none
 				case "LineEditing": {
 					const line = openLine(g.id)
 					if (line === undefined) return { model: done, events: [] }
@@ -1577,6 +1622,23 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				const parents = [...new Set(ids.map((id) => index.byId.get(id)?.parent ?? null))].filter((x): x is string => x !== null && !isBoard(index.byId.get(x)!))
 				if (parents.length > 0) return { model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null }, events: [select(parents)] }
 				return { model: { ...m, scope: null }, events: ids.length > 0 ? [select([])] : [] }
+			}
+			if (props.sketch !== undefined && KEY_SIDES[k] !== undefined && !message.shift && message.mod !== message.alt && ids.length === 1) {
+				const side = KEY_SIDES[k], from = index.byId.get(ids[0]!)
+				// Mod and an arrow key joins a new step on that side; again, one more beside it
+				if (message.mod && edit && from !== undefined && isStep(from) && !isLocked(index, from) && (g._tag === "Idle" || g._tag === "Growing")) {
+					if (message.repeat) return none
+					const growing = { _tag: "Growing" as const, from: from.id, side, count: g._tag === "Growing" && g.from === from.id && g.side === side ? g.count + 1 : 1 }
+					const steps = grownSteps(props, index, growing, (n) => `grown-${n}`).filter((s) => !isConnector(s))
+					return seeing({ ...m, gesture: growing }, union(steps))
+				}
+				// Alt and an arrow key goes to the step that way
+				const next = message.alt && g._tag === "Idle" && from !== undefined ? stepToward(index, from.id, side) : undefined
+				if (next === null) return none
+				if (next !== undefined) {
+					const seen = seeing(m, boundsOf(index, index.byId.get(next)!))
+					return { ...seen, events: [select([next]), ...seen.events] }
+				}
 			}
 			if (g._tag !== "Idle") return none
 			// Enter on one picked bare shape starts its words, as a double-click on it does
@@ -1676,6 +1738,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		case "ReleasedKey":
 			if (message.key === " ") return { model: { ...m, space: false, gesture: m.gesture._tag === "Panning" ? idle : m.gesture }, events: [] }
 			if (message.key === "Alt") return { model: { ...m, alt: false }, events: [] }
+			if ((message.key === "Meta" || message.key === "Control") && m.gesture._tag === "Growing") return finishGrowing(m.gesture)
 			return none
 		case "UpdatedDraft":
 			return { model: { ...m, draft: message.text }, events: [] }

@@ -216,8 +216,10 @@ const longestMid = (pts: ReadonlyArray<Point>): Point => {
 const TURN = 16
 
 /** The places an elbow turns at, its ends with them: in the middle between two ends with nothing said of the way. */
-const squarePoints = (a: Point, b: Point, via?: ReadonlyArray<Point>): ReadonlyArray<Point> => {
+export const squarePoints = (a: Point, b: Point, via?: ReadonlyArray<Point>): ReadonlyArray<Point> => {
 	if (via !== undefined && via.length > 0) return elbowPoints(a, via, b)
+	// straight across or straight down there is nothing to turn at
+	if (Math.abs(b.x - a.x) < 0.5 || Math.abs(b.y - a.y) < 0.5) return [a, b]
 	const across = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
 	const m = across ? (a.x + b.x) / 2 : (a.y + b.y) / 2
 	return across ? [a, { x: m, y: a.y }, { x: m, y: b.y }, b] : [a, { x: a.x, y: m }, { x: b.x, y: m }, b]

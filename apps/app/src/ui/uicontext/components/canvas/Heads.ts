@@ -1,6 +1,6 @@
-import { elbowPoints, type Point } from "./Geometry.ts"
+import type { Point } from "./Geometry.ts"
 import type { ArrowHead, Shape } from "./Scene.ts"
-import { routePath } from "./Sketch.ts"
+import { routePath, squarePoints } from "./Sketch.ts"
 
 // What an arrow ends in. A head is drawn in the line's color at the line's width: filled, or its
 // outline alone. The line stops short of one that is seen through, so nothing runs across it.
@@ -83,7 +83,7 @@ export const headedLine = (s: Shape, a: Point, b: Point, via: ReadonlyArray<Poin
 		heads: [start, end].filter((head) => head.d !== ""),
 		ink: start.back === 0 && end.back === 0 ? whole
 			// an elbow keeps the corners it has: worked out again from where it is cut, they would move
-			: s.route === "elbow" ? { ...cut, route: s.route, via: via === undefined || via.length === 0 ? [path.after, path.before] : elbowPoints(a, via, b).slice(1, -1) }
+			: s.route === "elbow" ? { ...cut, route: s.route, via: squarePoints(a, b, via).slice(1, -1) }
 			: { ...whole, ...cut },
 	}
 }
