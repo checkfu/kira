@@ -36,6 +36,7 @@ const board = () => {
 	const shape = (id: string): Shape | undefined => made.whiteboards.shape("w", id)
 	return {
 		old: (...changes: ReadonlyArray<WhiteboardChange>) => change(SHAPES_READ_UNSAID, ...changes),
+		before: (...changes: ReadonlyArray<WhiteboardChange>) => change(SHAPES_READ - 1, ...changes),
 		now: (...changes: ReadonlyArray<WhiteboardChange>) => change(SHAPES_READ, ...changes),
 		shape,
 	}
@@ -69,6 +70,15 @@ describe("a change from a page older than the shapes", () => {
 		made.old(copy)
 		assert.deepInclude(made.shape("box"), { parent: "group", link: "https://example.com" })
 		assert.deepInclude(made.shape("arrow"), { parent: "group", endHead: "many" })
+	})
+
+	it("draws a picture again with the crop the page before this build's didn't read", () => {
+		const made = board()
+		const crop = { x: 0.5, y: 0, w: 0.5, h: 1 }
+		made.now({ _tag: "Create", shapes: [{ id: "photo", kind: "image", parent: null, crop }] })
+		made.before({ _tag: "Remove", ids: ["photo"] })
+		made.before({ _tag: "Create", shapes: [{ id: "photo", kind: "image", parent: null }] })
+		assert.deepStrictEqual(made.shape("photo")?.["crop"], crop)
 	})
 
 	it("moves an arrow's end and keeps its place on the shape, but not on another", () => {
