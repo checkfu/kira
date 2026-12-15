@@ -130,6 +130,46 @@ const opened = Effect.gen(function* () {
 })
 
 describe("a picture on a whiteboard", () => {
+	it("come with a whiteboard opened from a file, kept with this one, and one Undo takes all off", async () => {
+		const { layer, board } = seeded()
+		const size = { width: 100, height: 80, groupIds: [] }
+		const file = new Blob([
+			JSON.stringify({
+				type: "elsewhere",
+				version: 2,
+				elements: [
+					{ ...size, id: "p", type: "image", x: 5000, y: 5000, fileId: "f" },
+					{ ...size, id: "r", type: "rectangle", x: 5200, y: 5000, link: "https://example.com" },
+				],
+				files: { f: { id: "f", mimeType: "image/png", dataURL: "data:image/png;base64,aGk=" } },
+			}),
+		])
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.fire(HtmlLocator.label("Open a whiteboard"), "change", { files: [file] })
+			yield* TestHost.settle
+			yield* page
+				.expect(
+					Locator.text(
+						"Opened. 1 item was left out or changed, as a board here has no place for it",
+					),
+				)
+				.toExist()
+			const [kept] = picturesOn(board)
+			assert.strictEqual(kept?.src, fileSrc(KEPT))
+			// the view opens on the words there are: the two together stand in its middle, over them
+			assert.deepStrictEqual(middleOf(kept), [0, 50])
+			yield* page.click(undo)
+			yield* TestHost.settle
+			assert.deepStrictEqual(picturesOn(board), [])
+			assert.strictEqual(board.whiteboards.read("w").shapes.length, 1)
+			const not = new Blob(["hello"])
+			yield* page.fire(HtmlLocator.label("Open a whiteboard"), "change", { files: [not] })
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("That file isn't a whiteboard")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
+	})
+
 	it("pasted, is one picture in the middle of the view, a third of it at most, kept and drawn from where it is kept", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

@@ -129,7 +129,7 @@ const facesHere = (): ReadonlyArray<Face> =>
 	})
 
 /** A file as data an SVG can hold: of the kind named, or the one it is sent as. */
-const dataOf = (url: string, kind?: string) =>
+export const dataOf = (url: string, kind?: string) =>
 	Effect.tryPromise(async (signal) => {
 		const answer = await fetch(url, { signal })
 		if (!answer.ok) {

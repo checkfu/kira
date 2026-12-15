@@ -22,6 +22,8 @@ export interface OnMainMenu {
 }
 
 export const mainParts = (on: OnMainMenu): ReadonlyArray<Part> => [
+	...(on.locked ? [] : [{ label: "Open…", sends: BoardMessage.ClickedOpenFile() }]),
+	{ label: "Save as a file", off: on.empty, sends: BoardMessage.ClickedSaveFile() },
 	{
 		label: "Export image…",
 		shortcut: "mod+shift+e",
