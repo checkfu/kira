@@ -159,7 +159,7 @@ export const boardFile = (shapes: ReadonlyArray<Shape>, pictures: ReadonlyMap<st
 				return [of, words(label, s.text!, lines, s.id, {}, wordsId(s))]
 			}
 			case "draw":
-				return [element(s, "freedraw", { backgroundColor: "transparent", points: s.points ?? [], pressures: [], simulatePressure: true, lastCommittedPoint: null }, { ...(s.highlight === true && { highlight: true }) })]
+				return [element(s, "freedraw", { backgroundColor: "transparent", points: s.points ?? [], pressures: s.pressures ?? [], simulatePressure: s.pressures === undefined, lastCommittedPoint: null }, { ...(s.highlight === true && { highlight: true }) })]
 			case "image": {
 				const data = s.src === undefined ? undefined : s.src.startsWith("data:") ? s.src : pictures.get(s.src)
 				return data === undefined ? [] : [picture(data)]

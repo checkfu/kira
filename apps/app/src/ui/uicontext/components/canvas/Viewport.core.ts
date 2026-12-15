@@ -172,6 +172,11 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	snapGrid: Schema.optional(Schema.Number),
 	/** offer `snap` as a choice, by Alt+S: the app keeps what is chosen */
 	snapChoice: Schema.optional(Schema.Boolean),
+	/**
+	 * a whiteboard drawn on with a stylus: with a drawing tool in hand a finger moves around the board
+	 * and the stylus draws. Left out until one is used, which `UsedPen` says
+	 */
+	penMode: Schema.optional(Schema.Boolean),
 	/** rulers along the top and left; drag from one to add a guide */
 	rulers: Schema.optional(Schema.Boolean),
 	/** lines across the page that moving and resizing snap to; drag one to move it, back onto its ruler to delete it */
@@ -280,7 +285,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 		kind: Schema.Literals(["line", "arrow"]), start: P, from: Schema.NullOr(Hold),
 		points: Schema.Array(P), on: Schema.NullOr(Hold), current: P, to: Schema.NullOr(Hold),
 	}),
-	Schema.TaggedStruct("Drawing", { points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])) }),
+	/** `pressures`: how hard a stylus pressed at each point, while it says so */
+	Schema.TaggedStruct("Drawing", { points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])), pressures: Schema.optional(Schema.Array(Schema.Number)) }),
 	/** the pen tool's path so far, in world units: a press adds a node, a drag pulls out its curve */
 	Schema.TaggedStruct("Penning", { nodes: Schema.Array(PathNode), dragging: Schema.Boolean }),
 	/**
@@ -354,8 +360,8 @@ export type CanvasViewportModel = typeof CanvasViewportModel.Type
 const Modifiers = { shift: Schema.Boolean, alt: Schema.Boolean, mod: Schema.Boolean }
 
 export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
-	PressedPointer: { x: Schema.Number, y: Schema.Number, button: Schema.Number, clicks: Schema.Number, target: Schema.NullOr(Schema.String), handle: Schema.NullOr(Schema.String), label: Schema.Boolean, /** by a finger, which reaches further than a mouse */ touch: Schema.optional(Schema.Boolean), ...Modifiers },
-	MovedPointer: { x: Schema.Number, y: Schema.Number, target: Schema.NullOr(Schema.String), pressed: Schema.Boolean, ...Modifiers },
+	PressedPointer: { x: Schema.Number, y: Schema.Number, button: Schema.Number, clicks: Schema.Number, target: Schema.NullOr(Schema.String), handle: Schema.NullOr(Schema.String), label: Schema.Boolean, /** by a finger, which reaches further than a mouse */ touch: Schema.optional(Schema.Boolean), /** by a stylus, and how hard, 0 to 1, where it says */ pen: Schema.optional(Schema.Boolean), pressure: Schema.optional(Schema.Number), ...Modifiers },
+	MovedPointer: { x: Schema.Number, y: Schema.Number, target: Schema.NullOr(Schema.String), pressed: Schema.Boolean, pressure: Schema.optional(Schema.Number), ...Modifiers },
 	ReleasedPointer: { x: Schema.Number, y: Schema.Number, target: Schema.NullOr(Schema.String), ...Modifiers },
 	CancelledPointer: {},
 	LeftViewport: {},
@@ -424,6 +430,8 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedChange: { changes: Schema.Array(CanvasChangeSchema), group: Schema.optional(Schema.String) },
 	RequestedCommand: { command: CanvasCommand },
 	RequestedTool: { tool: CanvasTool },
+	/** a whiteboard was pressed with a stylus, with `penMode` not yet said either way */
+	UsedPen: {},
 	RequestedUndo: {},
 	RequestedRedo: {},
 	/** with `gridChoice`: the grid shown or taken away, from the zoom menu or Mod+' */
@@ -807,6 +815,7 @@ export const reduce = (props: CanvasViewportProps, model: CanvasViewportModel, m
 	// what the last press offered, or opened a menu for, goes with the next
 	const left = (message._tag === "PressedPointer" || message._tag === "PressedKey") && ((model.unlocking ?? null) !== null || (model.menuAt ?? null) !== null)
 	const result = step(props, left ? { ...model, unlocking: null, menuAt: null } : model, message)
+	if (message._tag === "PressedPointer" && message.pen === true && props.penMode === undefined && props.sketch !== undefined) return { ...result, events: [...result.events, CanvasViewportEvents.UsedPen()] }
 	// words opened or closed: no letters typed ahead of their field yet
 	return result.model.editing === model.editing || result.model.lead === undefined ? result : { ...result, model: { ...result.model, lead: undefined } }
 }
@@ -1140,7 +1149,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				const ended = reduce(props, { ...pre, gesture: idle }, message)
 				return { ...ended, events: [...preEvents, ...ended.events] }
 			}
-			if (message.button === 1 || m.space || props.tool === "hand") return out({ ...pre, gesture: { _tag: "Panning", last: { x: message.x, y: message.y } } })
+			const byHand = props.penMode === true && message.touch === true && editTools.has(props.tool ?? "select")
+			if (message.button === 1 || m.space || props.tool === "hand" || byHand) return out({ ...pre, gesture: { _tag: "Panning", last: { x: message.x, y: message.y } } })
 			if (m.gesture._tag === "Pointing") {
 				const g = m.gesture
 				// another tool taken up meanwhile: the line is kept as it is, and the press is that tool's
@@ -1184,7 +1194,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				if (message.clicks >= 2 || (g.nodes.length >= 2 && nodeAt(g.nodes.slice(-1), p, PEN_CLOSE_PX / m.camera.zoom) === 0)) return finishPath(g.nodes, false)
 				return out({ ...pre, gesture: { _tag: "Penning", nodes: [...g.nodes, { x: round(p.x), y: round(p.y) }], dragging: true } })
 			}
-			if (edit && (tool === "pen" || tool === "highlighter")) return out({ ...pre, gesture: { _tag: "Drawing", points: [[p.x, p.y]] } })
+			if (edit && (tool === "pen" || tool === "highlighter")) return out({ ...pre, gesture: { _tag: "Drawing", points: [[p.x, p.y]], ...(message.pressure !== undefined && { pressures: [message.pressure] }) } })
 			if (edit && tool === "eraser") {
 				const hit = pickTarget(index, aimed(message.target, p, message.touch), null, true)
 				const top = hit === null ? undefined : [index.byId.get(hit)!, ...ancestorsOf(index, hit)].reverse().find((s) => erasable(index, s))
@@ -1421,8 +1431,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const current = closesLoop(g, at, m.camera.zoom) ? g.start : at
 					return { model: { ...base, gesture: { ...g, current, to: current === g.start ? null : landing(message, at, g.from?.shape ?? null) } }, events: presence }
 				}
-				case "Drawing":
-					return { model: { ...base, gesture: { ...g, points: thinPoints([...g.points, [p.x, p.y]], 1.5 / m.camera.zoom) } }, events: presence }
+				case "Drawing": {
+					const points = thinPoints([...g.points, [p.x, p.y]], 1.5 / m.camera.zoom)
+					// the new point is the last, in place of the one before it where they are too near to keep both
+					const pressures = g.pressures === undefined ? undefined : [...g.pressures.slice(0, points.length - 1), message.pressure ?? g.pressures.at(-1)!]
+					return { model: { ...base, gesture: { ...g, points, ...(pressures !== undefined && { pressures }) } }, events: presence }
+				}
 				case "PathEditing": {
 					const e = g.drag === null ? undefined : editablePath(g.id)
 					if (g.drag === null || e === undefined) return { model: base, events: presence }
@@ -1608,6 +1622,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const highlight = props.tool === "highlighter"
 					const shape = newShape(props, "draw", id, { x, y, w: Math.max(1, Math.ceil(Math.max(...xs)) - x), h: Math.max(1, Math.ceil(Math.max(...ys)) - y) }, {
 						points: g.points.map(([px, py]) => [round(px - x), round(py - y)] as const),
+						...(g.pressures !== undefined && !highlight && { pressures: g.pressures.map((each) => round(each, 2)) }),
 						...(highlight && { highlight: true, strokeWidth: (props.drawStyle?.strokeWidth ?? 2) * 6, strokes: [{ id: `${id}-s`, color: "#FFD43B", opacity: 0.5 }] }),
 					})
 					const board = boardAt(index, { x: g.points[0]![0], y: g.points[0]![1] }, new Set())

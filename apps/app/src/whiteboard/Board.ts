@@ -553,6 +553,8 @@ export const Board = Html.component({
 				switch (event._tag) {
 					case "RequestedGrid":
 						return chose({ grid: event.shown })
+					case "UsedPen":
+						return chose({ pen: "on" })
 					case "RequestedSnap":
 						return chose({ objects: event.on })
 					case "RequestedSelect":
@@ -902,6 +904,7 @@ export const Board = Html.component({
 												tone: id === found ? ("here" as const) : ("found" as const),
 											})),
 										}),
+										...(m.choices.pen !== "unseen" && { penMode: m.choices.pen === "on" }),
 										gridChoice: true,
 										...(m.choices.grid && { snapGrid: CELL }),
 										snap: m.choices.objects,
@@ -1005,6 +1008,14 @@ export const Board = Html.component({
 						locked: m.toolLocked,
 						onToolChange: (picked) => BoardMessage.PickedTool({ tool: picked }),
 						onLock: BoardMessage.ToggledToolLock(),
+						...(m.choices.pen !== "unseen" && {
+							pen: {
+								on: m.choices.pen === "on",
+								onToggle: BoardMessage.Chose({
+									more: { pen: m.choices.pen === "on" ? "off" : "on" },
+								}),
+							},
+						}),
 						// a phone's bar keeps the everyday tools, and the rest are a press away in More
 						layout: phone ? "phone" : "auto",
 						// a phone's look is a press away, once there is something to style

@@ -231,7 +231,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 				const d = (s.points ?? []).map(([x, y], i) => `${i === 0 ? "M" : "L"}${n(x)} ${n(y)}`).join(" ")
 				return `<g ${at}${opacity}><path d="${d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"/></g>`
 			}
-			return `<g ${at}${opacity}><path d="${inkOutline(s.points ?? [], inkSize(width))}" fill="${color}"/></g>`
+			return `<g ${at}${opacity}><path d="${inkOutline(s.points ?? [], inkSize(width), s.pressures)}" fill="${color}"/></g>`
 		}
 		case "path": {
 			if (s.path === undefined) return kids
