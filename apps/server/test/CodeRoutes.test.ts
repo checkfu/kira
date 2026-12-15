@@ -1,5 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { runIn, standingIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import type { Sql } from "@kira/board/Sql"
@@ -201,9 +202,9 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 					(response) => Effect.promise(() => HttpServerResponse.toWeb(response).json()),
 				),
 		})
-	/** What a POST answers with, as JSON (null for no body). */
-	const post = (who: string, path: string, body: unknown) =>
-		Option.match(routes(path, "POST"), {
+	/** What a route answers with, as JSON (null for no body). */
+	const call = (who: string, method: string, path: string, body?: unknown) =>
+		Option.match(routes(path, method), {
 			onNone: () => Effect.die("no such route"),
 			onSome: (answer) =>
 				Effect.flatMap(
@@ -212,9 +213,9 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 						HttpServerRequest.HttpServerRequest,
 						HttpServerRequest.fromWeb(
 							new Request(`http://kira${path}`, {
-								method: "POST",
+								method,
 								headers: { [ACTOR_HEADER]: who },
-								body: JSON.stringify(body),
+								...(body === undefined ? {} : { body: JSON.stringify(body) }),
 							}),
 						),
 					),
@@ -234,7 +235,8 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 		modes,
 		ask,
 		read,
-		post,
+		call,
+		post: (who: string, path: string, body: unknown) => call(who, "POST", path, body),
 		waiting,
 		routes,
 		hostRuns,
@@ -584,6 +586,8 @@ describe("Code's routes", () => {
 		Effect.gen(function* () {
 			const { board, modes, ask } = setUp()
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			// at rest, where one to queue goes now (while it works, Kira holds it: see below)
+			board.code.stood(SESSION, "idle", 4)
 			const messages = `/api/code/sessions/${SESSION}/messages`
 			assert.deepStrictEqual(
 				[
@@ -611,6 +615,120 @@ describe("Code's routes", () => {
 			const taken = yield* post(ADA, messages, { text: "plain", mode: "steer" })
 			assert.deepStrictEqual([taken.status, taken.body], [204, null])
 		}),
+	)
+
+	it.effect("keeps a message written while the agent works until it rests, and gives it back", () =>
+		Effect.gen(function* () {
+			const { board, sent, call } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.stood(SESSION, "working", 4)
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			const waiting = `/api/code/sessions/${SESSION}/waiting`
+			const held = yield* call(ADA, "POST", messages, { text: "when you are done", mode: "queue" })
+			assert.strictEqual(held.status, 202)
+			const listed = yield* call(ADA, "GET", waiting)
+			assert.deepStrictEqual(
+				listed.body.waiting.map((each: { text: string; state: string }) => [each.text, each.state]),
+				[["when you are done", "Waiting"]],
+			)
+			// the host was not asked: it would read it at once
+			assert.deepStrictEqual(sent, [])
+			// not Ben's to read or take back
+			assert.strictEqual((yield* call(BEN, "GET", waiting)).status, 404)
+			const id = listed.body.waiting[0].id
+			assert.strictEqual((yield* call(BEN, "DELETE", `${waiting}/${id}`)).status, 404)
+			assert.strictEqual((yield* call(ADA, "DELETE", `${waiting}/${id}`)).status, 204)
+			// once taken back, it is gone: a second take-back finds nothing
+			assert.strictEqual((yield* call(ADA, "DELETE", `${waiting}/${id}`)).status, 404)
+			assert.deepStrictEqual((yield* call(ADA, "GET", waiting)).body, { waiting: [] })
+		}),
+	)
+
+	it.effect(
+		"sends a message to queue at once when the agent is at rest, and holds none that waits on a yes",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, call, waiting } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				const messages = `/api/code/sessions/${SESSION}/messages`
+				const list = `/api/code/sessions/${SESSION}/waiting`
+				board.code.stood(SESSION, "idle", 4)
+				assert.strictEqual(
+					(yield* call(ADA, "POST", messages, { text: "now then", mode: "queue" })).status,
+					204,
+				)
+				assert.deepStrictEqual(sent, ["cf_1: now then"])
+				// its turn waits on a yes: it takes no message, and none is kept to be read as the answer
+				board.code.stood(SESSION, "waiting", 5)
+				assert.strictEqual(
+					(yield* call(ADA, "POST", messages, { text: "later", mode: "queue" })).status,
+					409,
+				)
+				assert.deepStrictEqual((yield* call(ADA, "GET", list)).body, { waiting: [] })
+				assert.strictEqual(waiting.length, 0)
+			}),
+	)
+
+	it.effect(
+		"holds words only: a picture with a message to queue is refused, in words, and nothing is kept",
+		() =>
+			Effect.gen(function* () {
+				const { board, call } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				board.code.stood(SESSION, "working", 4)
+				const answered = yield* call(ADA, "POST", `/api/code/sessions/${SESSION}/messages`, {
+					text: "see this",
+					mode: "queue",
+					pictures: [{ mediaType: "image/png", data: DOT }],
+				})
+				assert.strictEqual(answered.status, 400)
+				assert.include(answered.body.error, "picture")
+				assert.deepStrictEqual(
+					(yield* call(ADA, "GET", `/api/code/sessions/${SESSION}/waiting`)).body,
+					{ waiting: [] },
+				)
+			}),
+	)
+
+	it.effect("holds eight at most", () =>
+		Effect.gen(function* () {
+			const { board, call } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.stood(SESSION, "working", 4)
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			const statuses: Array<number> = []
+			for (let n = 1; n <= 9; n++) {
+				statuses.push((yield* call(ADA, "POST", messages, { text: `m${n}`, mode: "queue" })).status)
+			}
+			assert.deepStrictEqual(statuses.slice(0, 8), Array(8).fill(202))
+			assert.isTrue(statuses[8] !== undefined && statuses[8] >= 400)
+			const listed = yield* call(ADA, "GET", `/api/code/sessions/${SESSION}/waiting`)
+			assert.strictEqual(listed.body.waiting.length, 8)
+		}),
+	)
+
+	it.effect(
+		"sends again, at its person's word, one that may have been sent, under the same name",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, call } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				board.code.stood(SESSION, "working", 4)
+				board.codeWaiting.add({ id: "w1", session: SESSION, text: "maybe sent" }, person(ADA, 5))
+				board.codeWaiting.claim("w1", 6)
+				const route = `/api/code/sessions/${SESSION}/waiting/w1/send`
+				// on its way just now: not again yet
+				yield* TestClock.setTime(10)
+				assert.strictEqual((yield* call(ADA, "POST", route)).status, 409)
+				yield* TestClock.setTime(6 + UNSURE_AFTER)
+				assert.strictEqual((yield* call(BEN, "POST", route)).status, 404)
+				assert.strictEqual((yield* call(ADA, "POST", route)).status, 204)
+				assert.deepStrictEqual(sent, ["cf_1: maybe sent"])
+				assert.deepStrictEqual(
+					(yield* call(ADA, "GET", `/api/code/sessions/${SESSION}/waiting`)).body,
+					{ waiting: [] },
+				)
+			}),
 	)
 
 	it.effect(

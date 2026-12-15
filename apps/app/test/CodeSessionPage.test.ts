@@ -38,6 +38,9 @@ import {
 	stateWord,
 } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
+import type { WaitingOne } from "../src/WaitingMessages.ts"
+import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
@@ -353,7 +356,13 @@ describe("A hosted session's page", () => {
 				// before its turns are read, the server's word is that it rests, and for how long
 				stateWord(idle, false, false, true, true),
 			],
-			["asleep", "asleep", "working", "ready for you", "asleep"],
+			[
+				"ready for you, asleep",
+				"idle, asleep",
+				"working",
+				"ready for you",
+				"ready for you, asleep",
+			],
 		)
 	})
 
@@ -2669,6 +2678,34 @@ describe("a message sent while the agent works", () => {
 		assert.strictEqual(kept.get("code-enter"), "steer")
 	})
 
+	it("keeps the words and the picture in the box when a picture is sent to wait, and says why", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const client = working()
+		const why =
+			"A picture can't wait for its turn. Send it with Steer, or once the agent has finished."
+		const sends = SendCode.toLayer(
+			Effect.succeed(({ how, files = [] }) =>
+				how === "queue" && files.length > 0 ? Effect.fail(why) : Effect.succeed(null),
+			),
+		)
+		const shot = new File([Uint8Array.from([137, 80, 78, 71])], "shot.png", { type: "image/png" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.change(HtmlLocator.label("Attach files"), { files: [shot] })
+			yield* page.type(field, "Look at this when you are done")
+			yield* page.keydown(field, "Enter", { meta: true })
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(why)).toExist()
+			// nothing lost: the words are still there, and so is the picture
+			yield* page.expect(field).toHaveValue("Look at this when you are done")
+			yield* page.expect(Locator.text("shot.png", { exact: false })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+
 	it("says so when the agent service could only queue it", async () => {
 		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
 		const client = working()
@@ -2686,6 +2723,134 @@ describe("a message sent while the agent works", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+})
+
+describe("what waits for the agent, above the box", () => {
+	const field = HtmlLocator.role("combobox", { name: "Message the agent" })
+	const waiting = (more: Partial<WaitingOne> = {}): WaitingOne => ({
+		id: "wait_1",
+		text: "when you are done, add a test",
+		at: 1,
+		state: "Waiting",
+		sendingAt: null,
+		...more,
+	})
+	/** The page's reads and commands of what waits, as a server would answer them. */
+	const served = (
+		list: ReadonlyArray<WaitingOne>,
+		takeBack: (id: string) => Effect.Effect<void, string>,
+	) => {
+		const taken: Array<string> = []
+		const sent: Array<string> = []
+		const layer = Layer.mergeAll(
+			CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed(list))),
+			TakeBackWaiting.toLayer(
+				Effect.succeed(({ waiting: id }: { readonly waiting: string }) =>
+					Effect.andThen(
+						Effect.sync(() => void taken.push(id)),
+						takeBack(id),
+					),
+				),
+			),
+			SendWaitingNow.toLayer(
+				Effect.succeed(({ waiting: id }: { readonly waiting: string }) =>
+					Effect.sync(() => void sent.push(id)),
+				),
+			),
+		)
+		return { layer, taken, sent }
+	}
+
+	it("lists each message in order, with a way to take it back", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const { client } = rested()
+		const waits = served(
+			[waiting(), waiting({ id: "wait_2", text: "and update the docs" })],
+			() => Effect.void,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("2 waiting for the agent to finish:")).toExist()
+			yield* page.expect(Locator.text("when you are done, add a test")).toExist()
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Take back: when you are done, add a test" }),
+			)
+			yield* TestHost.settle
+			yield* page.expect(field).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, waits.layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(waits.taken, ["wait_1"])
+	})
+
+	it("says, when it is gone, that the agent has it", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const { client } = rested()
+		const waits = served([waiting()], () =>
+			Effect.fail("It isn't waiting any more: the agent has it."),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Take back: when you are done, add a test" }),
+			)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("It isn't waiting any more: the agent has it.")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, waits.layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("says one that may have been sent, and sends it again or deletes it, as its person says", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const { client } = rested()
+		// claimed long ago and never heard of: the clock of these tests stands at 0
+		const waits = served(
+			[waiting({ state: "Sending", sendingAt: -(UNSURE_AFTER + 1) })],
+			() => Effect.void,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("It may have been sent already.", { exact: false })).toExist()
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Send again: when you are done, add a test" }),
+			)
+			yield* TestHost.settle
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Take back: when you are done, add a test" }),
+			)
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, waits.layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual([waits.sent, waits.taken], [["wait_1"], ["wait_1"]])
+	})
+
+	it("stays on the page, unsent, to copy, when the session is over", async () => {
+		const { layer } = hosted(BEA, false, "ended", inProject("vault_1"))
+		const waits = served([waiting()], () => Effect.void)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("These were written for the agent and not sent:")).toExist()
+			yield* page.expect(Locator.text("when you are done, add a test")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Copy: when you are done, add a test" }))
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Take back: when you are done, add a test" }))
+				.toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, waits.layer, Layer.succeed(HttpClient.HttpClient, silent)]),
 			Effect.runPromise,
 		)
 	})

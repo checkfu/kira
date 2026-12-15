@@ -103,7 +103,12 @@ export const look = (
 				return { _tag: "Stands", standing, since, unanswered: turn.unanswered === true }
 			}
 			// a turn the host ended at its own cap is carried on, as its person would say "continue"
-			if (turn.turn === "ready" && turn.stopped === "retries_exhausted") {
+			// unless its person wrote something for it to read next: that goes in the place of "continue"
+			if (
+				turn.turn === "ready" &&
+				turn.stopped === "retries_exhausted" &&
+				board.codeWaiting.next(session.id) === undefined
+			) {
 				return carryOn(checkfu, run, turn, CODE_CARRY_ON_MOST).pipe(
 					Effect.map((carried): Looked => {
 						// too many in a row: it needs its person, and rests so until they say something

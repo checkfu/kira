@@ -3,6 +3,7 @@ import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { enterKept, KeepEnter, WhileRunning } from "./EnterKept.ts"
+import { WaitingMessages } from "./WaitingMessages.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { factLook } from "./HeaderFacts.ts"
 import {
@@ -1626,6 +1627,14 @@ export const CodeSessionPage = Html.component({
 												? "refused"
 												: "answered",
 								}),
+						}),
+					// what was written while it worked and has not been read yet: above the box, in order
+					card !== undefined &&
+						!onMachine &&
+						card.owner === me?.email &&
+						WaitingMessages(h, {
+							key: `waiting:${h.props.id}`,
+							props: { id: h.props.id, tick: model.latest, ended },
 						}),
 					!ended &&
 						card !== undefined &&

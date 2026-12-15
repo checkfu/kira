@@ -44,7 +44,12 @@ export const scriptedHost = () => {
 				return run
 			}),
 		message: (run: string, text: string) =>
-			runs.has(run) ? Effect.sync(() => void heard.push({ run, text })) : Effect.fail(gone(run)),
+			runs.has(run)
+				? Effect.sync(() => {
+						heard.push({ run, text })
+						return "asked" as const
+					})
+				: Effect.fail(gone(run)),
 		latest: (run: string) =>
 			Effect.suspend(() => {
 				if (down) {
