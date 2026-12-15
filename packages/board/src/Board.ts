@@ -24,7 +24,7 @@ import { makeChatMade } from "./ChatMade.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
-import { makeHostedBots } from "./HostedBots.ts"
+import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
@@ -232,7 +232,15 @@ export const makeBoard = (
 	// what a chat said stays between its person and the bot: only which task it was is told
 	const taskHappened: TaskHappened = ({ bot, person: whose, task, chat }, event, at) =>
 		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })
-	const hosted = makeHostedBots(sql, people, bots, () => records.beat(), taskHappened)
+	const hosted = makeHostedBots(
+		sql,
+		people,
+		bots,
+		() => records.beat(),
+		taskHappened,
+		(id, was, to, actor, key) =>
+			records.edit("hosted_bot", id, "instructions", was, to, actor, key),
+	)
 	const notices = makeNotices(sql)
 	const conversationRuns = makeConversationRuns(sql, () => records.beat())
 	const tasks = makeBotTasks(
@@ -322,6 +330,7 @@ export const makeBoard = (
 			channelType(sql),
 			labelType(sql),
 			milestoneType(sql),
+			hostedBotType(sql),
 			pinType(sql),
 			connectionType(sql),
 			toolType(sql),
