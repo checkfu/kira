@@ -430,7 +430,7 @@ export const DocsSidebar = Html.component({
 		return h.nav.attrs({ "aria-label": kind.heading, ...sx(styles.root) }).children(
 			props.bare !== true && sidebarHeading(h, kind.heading),
 			h.button
-				.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
+				.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
 				.on("click", DocsSidebarMessage.ClickedNew())
 				.children(sidebarIcon(h, "plus"), kind.create),
 			model.error !== null &&
@@ -477,7 +477,7 @@ export const DocsSidebar = Html.component({
 									],
 						),
 						h.button
-							.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
+							.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
 							.on("click", DocsSidebarMessage.ClickedNewTable())
 							.children(sidebarIcon(h, "plus"), "New table"),
 					),
