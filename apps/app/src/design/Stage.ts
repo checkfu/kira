@@ -790,7 +790,7 @@ export const onNothing = (pointer: string): "pan" | "sweep" =>
 export const unscrolled = (
 	hides: { readonly overflowX: string; readonly overflowY: string },
 	at: { readonly left: number; readonly top: number },
-): { readonly left: number; readonly top: number } => ({
+) => ({
 	left: hides.overflowX === "hidden" ? 0 : at.left,
 	top: hides.overflowY === "hidden" ? 0 : at.top,
 })
