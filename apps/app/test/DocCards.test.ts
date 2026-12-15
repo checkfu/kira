@@ -149,6 +149,11 @@ describe("an issue's card in a doc", () => {
 		const other = `doc_${"b".repeat(32)}`
 		assert.strictEqual(docIdOf(`/doc/${id}`, ORIGIN), id)
 		assert.strictEqual(docIdOf(`${ORIGIN}/doc/${id}`, ORIGIN), id)
+		// a doc a bot made has an id of the door's
+		assert.strictEqual(
+			docIdOf("/doc/doc_01m9wmngx24e6k5wjszc66092m", ORIGIN),
+			"doc_01m9wmngx24e6k5wjszc66092m",
+		)
 		for (const href of [
 			`https://other.example/doc/${id}`,
 			`/doc/${id}/x`,
