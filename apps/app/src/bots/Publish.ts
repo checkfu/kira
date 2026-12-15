@@ -24,6 +24,8 @@ const PublishMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	box: { display: "flex", flexDirection: "column", gap: 8 },
+	// what it is for stands apart from the instructions above it
+	root: { marginBlockStart: 16 },
 	draft: {
 		margin: 0,
 		whiteSpace: "pre-wrap",
@@ -89,7 +91,7 @@ export const Publish = Html.component({
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
 		const purpose = model.purpose ?? h.props.purpose
-		return h.div.attrs(sx(styles.box)).children(
+		return h.div.attrs(sx(styles.box, styles.root)).children(
 			h.form
 				.attrs({ "aria-label": "What it is for", ...sx(styles.box) })
 				.on("submit", PublishMessage.ClickedSavePurpose())
