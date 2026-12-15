@@ -155,6 +155,8 @@ const Page = <S extends Schema.Top>(item: S) =>
 
 const Metadata = Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String)))
 
+const AgentVersion = Schema.Struct({ version: Schema.Int })
+
 const Agent = Schema.Struct({
 	id: Schema.String,
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1669,6 +1671,12 @@ export const makeCheckfu = (
 				(queued) => queued.id,
 			)
 
+		/** The version an agent is at on the host now: a node that names the agent pins it. */
+		const agentVersion = (agent: string) =>
+			json(AgentVersion, HttpClientRequest.get(`/v1/agents/${agent}`)).pipe(
+				Effect.map((found) => found.version),
+			)
+
 		/** How a run stands on Checkfu: read when asked, never kept. */
 		const automationRun = (checkfuRun: string) =>
 			json(CheckfuRun, HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}`))
@@ -1723,6 +1731,7 @@ export const makeCheckfu = (
 			rerun,
 			signal,
 			automationRun,
+			agentVersion,
 			cancelRun,
 			resolveApproval,
 			start,

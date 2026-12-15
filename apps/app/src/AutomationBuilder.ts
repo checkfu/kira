@@ -756,7 +756,31 @@ const stepFields = <M>(
 		options_.edit({ _tag: "SetStep", index: at, ...where(within), field, value })
 	switch (step.kind) {
 		case "agent":
-			return stepText(h, options_, step, at, "prompt", "What its bot is asked", "prose", within)
+			return [
+				stepText(h, options_, step, at, "prompt", "What its bot is asked", "prose", within),
+				// the automation's own bot unless another of the person's is named here
+				options_.bots.filter((bot) => bot.runs && bot.kind === "bot").length > 1 &&
+					h.label.attrs(sx(kit.label, styles.cell)).children(
+						"Done by",
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": `${nameWords(step.id)}'s bot` })
+							.on("change", ({ value }) => set("bot", value))
+							.children(
+								options(
+									h,
+									[
+										["", "The bot the automation runs as"] as const,
+										...options_.bots
+											.filter(
+												(bot) => bot.runs && bot.kind === "bot" && bot.id !== options_.form.bot,
+											)
+											.map((bot) => [bot.id, bot.name] as const),
+									],
+									step.bot ?? "",
+								),
+							),
+					),
+			]
 		case "web":
 			return [
 				h.div.attrs(sx(styles.row)).children(

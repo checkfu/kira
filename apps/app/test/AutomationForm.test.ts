@@ -157,6 +157,32 @@ const HELD: ReadonlyArray<readonly [string, Definition]> = [
 			budget: 10,
 		},
 	],
+	[
+		"a step done by another bot, and requests tried again",
+		{
+			trigger: { kind: "manual" },
+			start: "triage",
+			steps: {
+				triage: { kind: "agent", prompt: "Triage.", bot: "bot_2", next: "get" },
+				get: {
+					kind: "web",
+					method: "GET",
+					url: "https://example.com/x",
+					retries: { times: 2, backoffSeconds: 5 },
+					next: "file",
+				},
+				file: {
+					kind: "act",
+					command: "IssueFile",
+					input: { title: "Hi" },
+					retries: { times: 1, backoffSeconds: 3 },
+					next: null,
+				},
+			},
+			bot: BOT,
+			budget: 100,
+		},
+	],
 ]
 
 /** One of HELD's definitions. */
