@@ -85,6 +85,8 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 			return [line.now === null ? "removed the setup script" : "changed the setup script"]
 		case "copy_files":
 			return ["changed the files to copy"]
+		case "base_branch":
+			return [line.now === null ? "removed the base branch" : "changed the base branch"]
 	}
 	const field = record.fields.find((each) => each.key === line.field)
 	const label = (field?.label ?? line.field).toLowerCase()

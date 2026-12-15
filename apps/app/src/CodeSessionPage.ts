@@ -1,3 +1,4 @@
+import { baseWords, trustOf } from "@kira/board/SessionBase"
 import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
@@ -1565,6 +1566,21 @@ export const CodeSessionPage = Html.component({
 										FrameIcon(h, "branch", 12),
 										h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
 									),
+							// where it started from, when that is not its project's own base: a fork's pull
+							// request is someone else's code, and ran with none of the project's secrets
+							card !== undefined &&
+								card.base !== null &&
+								h.span
+									.attrs({
+										role: "note",
+										"aria-label": `Started from ${baseWords(card.base)}`,
+										title:
+											trustOf(card.base) === "foreign"
+												? "Someone else's code: it ran with none of the project's secrets and none of its repository access."
+												: `Started from ${baseWords(card.base)}`,
+										...sx(...factLook()),
+									})
+									.children(FrameIcon(h, "branch", 12), `From ${baseWords(card.base)}`),
 							worksOn !== null &&
 								h.a
 									.attrs({

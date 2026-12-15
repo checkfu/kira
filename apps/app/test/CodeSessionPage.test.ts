@@ -542,6 +542,78 @@ describe("A hosted session's page", () => {
 		)
 	})
 
+	describe("where a session started from", () => {
+		const startedFrom = (
+			base: { kind: "branch"; name: string } | { kind: "pull"; number: number } | undefined,
+		) =>
+			world(
+				(board) => {
+					board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
+					board.projects.edit(
+						"p1",
+						"repo",
+						null,
+						"https://github.com/acme/web",
+						person(BEA, 3),
+						"k2",
+					)
+					board.pullRequests.seen(
+						{
+							repo: "acme/web",
+							number: 8,
+							title: "Fix it",
+							url: "https://github.com/acme/web/pull/8",
+							state: "open",
+							body: "",
+							branch: "fix/8",
+							fork: true,
+						},
+						5,
+					)
+					board.code.host(
+						{
+							id: "code_one",
+							title: "Fix the login bug",
+							prompt: "Fix the login bug",
+							model: "sonnet",
+							project: "p1",
+							...(base === undefined ? {} : { base }),
+						},
+						person(BEA, Date.now()),
+						"s1",
+					)
+					board.code.attach("code_one", "cf_1", person(BEA, Date.now()), "a1")
+				},
+				["sonnet"],
+			)
+		const chip = HtmlLocator.role("note", { name: /^Started from/u })
+		const looks = (made: ReturnType<typeof startedFrom>) =>
+			Effect.provide([made.layer, Layer.succeed(HttpClient.HttpClient, silent)])
+		it("is not said when it is its project's own base", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(chip).toBeAbsent()
+			}).pipe(Effect.scoped, looks(startedFrom(undefined)), Effect.runPromise)
+		})
+		it("is a branch's name", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(chip).toHaveText("From release/2")
+			}).pipe(
+				Effect.scoped,
+				looks(startedFrom({ kind: "branch", name: "release/2" })),
+				Effect.runPromise,
+			)
+		})
+		it("says a fork's pull request is someone else's code", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(chip).toHaveText("From pull request #8 (fix/8, from a fork)")
+				yield* page.expect(chip).toHaveAttribute("title", /Someone else's code/u)
+			}).pipe(Effect.scoped, looks(startedFrom({ kind: "pull", number: 8 })), Effect.runPromise)
+		})
+	})
+
 	it("offers no box to type in once it has ended, and a way to go on instead", async () => {
 		const { layer } = hosted(BEA, false, "ended")
 		await Effect.gen(function* () {
