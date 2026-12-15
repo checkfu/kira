@@ -417,6 +417,7 @@ export const app = createApp({
 					props: {
 						id: route.params.id,
 						layout: route.search.layout ?? null,
+						...(route.search.view === undefined ? {} : { view: route.search.view }),
 					},
 				})
 			case "Doc":

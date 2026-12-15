@@ -102,10 +102,14 @@ export const AppRoute = Route.union(
 		Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
 		// a row of a table, with its thread and history
 		Row: Route.make("/row/:id", { params: { id: Schema.String } }),
-		// a table's page; `?layout=board` draws a table with a status field as a board
+		// a table's page, by its first view; `?view=` is another of them. `?layout=` draws whichever it
+		// is as a board or a grid: the address a board had before layouts were kept with the view
 		Table: Route.make("/table/:id", {
 			params: { id: Schema.String },
-			search: { layout: Schema.optional(Schema.Literals(["grid", "board"])) },
+			search: {
+				view: Schema.optional(Schema.String),
+				layout: Schema.optional(Schema.Literals(["grid", "board"])),
+			},
 		}),
 		// `?state=on` is the turned-on ones: the sidebar's On; `?state=archived`, the archived ones;
 		// `?state=built_in`, the rules Kira comes with

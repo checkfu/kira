@@ -1,21 +1,26 @@
 import type { DataTable, TableField } from "@kira/board/DataTables"
-import type { TableView, ViewChange } from "@kira/board/TableViews"
+import type { SortBy, TableView, ViewChange } from "@kira/board/TableViews"
 import type { Html } from "effect/ui/html"
 import type { View } from "../ui/uicontext/components/domain/Record.ts"
 import { TITLE } from "../ui/uicontext/components/domain/RecordQuery.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 
-// A table's columns as its view keeps them, for everyone: their order, their widths and which are
-// hidden. The grid draws them and asks for the next view whole; what is kept is the part that moved.
+// A table's view as the grid takes it, for everyone: its columns' order, their widths, which are
+// hidden, and how the rows are sorted and grouped. The grid draws them and asks for the next view whole; what is kept is the part that moved.
 // The grid calls the title's column `TITLE`; the board knows it by its field.
 
-type Arranged = Pick<View, "order" | "hidden" | "widths">
+type Arranged = Pick<View, "order" | "hidden" | "widths" | "sort" | "groupBy">
 
-/** The view a table is shown by: its first. */
-export const shownView = (table: DataTable): TableView => table.views[0]
+/** The view a table is shown by: the one asked for, or its first when there is none like it. */
+export const shownView = (table: DataTable, asked?: string): TableView =>
+	table.views.find((view) => view.id === asked) ?? table.views[0]
 
-/** What the grid is told of the columns. */
+const sameSort = (a: ReadonlyArray<SortBy>, b: ReadonlyArray<SortBy>): boolean =>
+	a.length === b.length &&
+	a.every(({ field, direction }, n) => b[n]?.field === field && b[n]?.direction === direction)
+
+/** What the grid is told of the view. */
 export const arranged = (view: TableView, title: TableField | undefined) => ({
 	order: view.order,
 	hidden: view.hidden,
@@ -25,15 +30,29 @@ export const arranged = (view: TableView, title: TableField | undefined) => ({
 			width,
 		]),
 	),
+	sort: view.sort.map(({ field, direction }) => ({
+		key: field === title?.id ? TITLE : field,
+		direction,
+	})),
+	groupBy: view.group,
 })
 
-/** What moved between the columns as they were and as the grid asks for them. */
+/** What moved between the view as it was and as the grid asks for them. */
 export const columnChanges = (
 	view: TableView,
 	title: TableField | undefined,
 	next: Arranged,
 ): ReadonlyArray<ViewChange> => {
 	const was = arranged(view, title)
+	const sort = next.sort.flatMap(({ key, direction }) => {
+		const field = key === TITLE ? title?.id : key
+		return field === undefined ? [] : [{ field, direction }]
+	})
+	const sorted: ReadonlyArray<ViewChange> = sameSort(sort, view.sort)
+		? []
+		: [{ _tag: "Sorted", view: view.id, sort }]
+	const grouped: ReadonlyArray<ViewChange> =
+		next.groupBy === view.group ? [] : [{ _tag: "Grouped", view: view.id, group: next.groupBy }]
 	const widened = Object.entries(next.widths ?? {}).flatMap(([key, width]): Array<ViewChange> => {
 		const field = key === TITLE ? title?.id : key
 		return field === undefined || was.widths[key] === width
@@ -55,7 +74,7 @@ export const columnChanges = (
 		...next.hidden.filter((field) => !was.hidden.includes(field)),
 		...was.hidden.filter((field) => !next.hidden.includes(field)),
 	]
-	return [...widened, ...ordered, ...turned.map(shown)]
+	return [...widened, ...ordered, ...turned.map(shown), ...sorted, ...grouped]
 }
 
 const SHOW_ALL = ":show-all"

@@ -68,8 +68,7 @@ describe("how a table is shown", () => {
 			"v1",
 		)
 		assert.deepStrictEqual(view(), {
-			id: "first",
-			filters: [],
+			...FIRST_VIEW,
 			order: ["due", "size"],
 			hidden: ["due"],
 			widths: { size: 240 },
@@ -225,6 +224,80 @@ describe("how a table is shown", () => {
 		// its column retired, a filter holds nothing back
 		tables.editField("t1", "due", { retired: true }, person(ADA, 91), "r")
 		assert.isFalse(filters()?.some((filter) => filter.field === "due"))
+	})
+
+	it("views are added, named, sorted, grouped and removed, each undone alone; the last one stays", () => {
+		const made = tasks()
+		const { tables } = made
+		const { id: _, ...plain } = FIRST_VIEW
+		let at = 20
+		/** makes a change, and answers the line of history that says so */
+		const change = (what: ViewChange): number => {
+			at += 1
+			tables.changeView("t1", what, person(ADA, at), `v${at}`)
+			return Math.max(...made.history("table", "t1").map((line) => line.seq))
+		}
+		const undo = (seq: number) => {
+			at += 1
+			made.undo(seq, person(ADA, at), `u${at}`)
+		}
+		const views = () => tables.get("t1")?.views
+		const added = change({ _tag: "Added", view: "v2", as: { ...plain, name: "By size" } })
+		const sorted = change({
+			_tag: "Sorted",
+			view: "v2",
+			sort: [{ field: "size", direction: "desc" }],
+		})
+		change({ _tag: "Grouped", view: "v2", group: "due" })
+		change({ _tag: "LaidOut", view: "v2", layout: "board" })
+		const second = {
+			...FIRST_VIEW,
+			id: "v2",
+			name: "By size",
+			group: "due",
+			layout: "board" as const,
+		}
+		assert.deepStrictEqual(views(), [
+			FIRST_VIEW,
+			{ ...second, sort: [{ field: "size", direction: "desc" }] },
+		])
+		undo(sorted)
+		assert.deepStrictEqual(views(), [FIRST_VIEW, second])
+		// its adding is not undone once it has changed: that would take what came after with it
+		assert.strictEqual(
+			tagOf(() => undo(added)),
+			"Changed",
+		)
+		const removed = change({ _tag: "Removed", view: "v2" })
+		assert.deepStrictEqual(views(), [FIRST_VIEW])
+		undo(removed)
+		assert.deepStrictEqual(views(), [FIRST_VIEW, second])
+		const third = change({ _tag: "Added", view: "v3", as: plain })
+		change({ _tag: "Removed", view: "first" })
+		change({ _tag: "Removed", view: "v2" })
+		assert.strictEqual(
+			tagOf(() => change({ _tag: "Removed", view: "v3" })),
+			"BadInput",
+		)
+		assert.strictEqual(
+			tagOf(() => undo(third)),
+			"Changed",
+		)
+		assert.strictEqual(
+			tagOf(() => change({ _tag: "Added", view: "v3", as: plain })),
+			"BadInput",
+		)
+		assert.deepStrictEqual(
+			views()?.map(({ id }) => id),
+			["v3"],
+		)
+	})
+
+	it("an answer with a view this page can't read costs it the views, not the table", () => {
+		const { tables } = tasks()
+		const answer = { ...tables.get("t1"), views: [{ ...FIRST_VIEW, layout: "globe" }] }
+		const read = Schema.decodeUnknownSync(DataTable)(answer)
+		assert.deepStrictEqual([read.id, read.views], ["t1", [FIRST_VIEW]])
 	})
 
 	it("refuses a view or a field the table does not have, and a width past the grid's", () => {
