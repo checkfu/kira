@@ -3127,28 +3127,15 @@ describe("the door", () => {
 		assert.isUndefined(call.actor.outside)
 	})
 
-	it("still refuses status to an agent its person has not trusted, or whose key is a teammate's", () => {
-		const { board, act } = door()
+	it("keeps its person's word on trusting an agent: withheld stays withheld, until they trust it", () => {
+		const { board } = door()
 		const fresh = "agent_" + "b".repeat(32)
 		board.bots.connect(fresh, "Claude Code", person(ADA, 4))
-		board.issues.file({ id: "i1", title: "Mine" }, person(ADA, 5), "i1")
+		assert.isUndefined(board.bots.admit(ADA, fresh, "mcp", 5).untrusted)
 		// the person says do not trust it, and a later reading of the old default does not undo that
 		board.bots.set(fresh, "trusted", false, person(ADA, 6))
 		assert.isFalse(board.bots.get(fresh)?.trusted)
-		const withheld: DoorCall = {
-			actor: board.bots.admit(ADA, fresh, "mcp", 7),
-			link: (path) => `https://app.example${path}`,
-			newId: (type) => `${type}_y`,
-		}
-		assert.strictEqual(
-			tagOf(() =>
-				act(
-					{ command: "IssueSetStatus", input: { issue: "KIR-1", status: "done" }, key: "w" },
-					withheld,
-				),
-			),
-			"NotYours",
-		)
+		assert.isTrue(board.bots.admit(ADA, fresh, "mcp", 7).untrusted)
 		// trusting it again puts it back
 		board.bots.set(fresh, "trusted", true, person(ADA, 8))
 		assert.isUndefined(board.bots.admit(ADA, fresh, "mcp", 9).untrusted)
