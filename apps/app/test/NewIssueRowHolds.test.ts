@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -38,12 +38,10 @@ describe("the New issue dialog's row", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.press("c")
-			yield* TestHost.settle
 			// nothing written: the place is there, and nothing to press
 			yield* page.expect(heldPlace).toExist()
 			yield* page.expect(discard).toBeAbsent()
 			yield* page.type(HtmlLocator.label("Issue title"), "F")
-			yield* TestHost.settle
 			yield* page.expect(discard).toExist()
 			yield* page.expect(heldPlace).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

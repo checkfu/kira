@@ -313,7 +313,6 @@ describe("A hosted session's page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			// one function words it: the page and the notice say the same
 			yield* page.expect(Locator.text(why)).toExist()
-			yield* TestHost.settle
 			assert.deepStrictEqual(told(), [["code_one", `Didn't start. ${why}`, "read"]])
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
@@ -1161,7 +1160,6 @@ describe("which turns a bot asked for", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* TestHost.settle
 			// the request has a card of its own: the page's general card for a held call leaves it out
 			yield* page
 				.expect(Locator.text("The agent needs you in its browser: Sign in to the dashboard"))
@@ -1169,7 +1167,6 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Browser" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Take control" }))
-			yield* TestHost.settle
 			// it opens large beside the conversation, and the person has it until they say
 			const panel = HtmlLocator.role("complementary", { name: "Browser" })
 			yield* page.expect(panel).toExist()
@@ -1178,7 +1175,6 @@ describe("which turns a bot asked for", () => {
 				.toHaveAttribute("src", "https://live.example/view")
 			yield* page.expect(Locator.text("You have The agent's browser.", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "I'm done" }))
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, reads, Layer.succeed(HttpClient.HttpClient, client)]),
@@ -1222,7 +1218,6 @@ describe("which turns a bot asked for", () => {
 		])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* TestHost.settle
 			const button = HtmlLocator.role("button", { name: "Progress, 1 of 3" })
 			yield* page.click(button)
 			const panel = HtmlLocator.role("complementary", { name: "Progress" })
@@ -1260,7 +1255,6 @@ describe("which turns a bot asked for", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* TestHost.settle
 			const box = HtmlLocator.role("combobox", { name: "Message the agent" })
 			yield* page.type(box, "/")
 			yield* page.expect(HtmlLocator.role("option", { name: /Review/u })).toExist()
@@ -1325,30 +1319,24 @@ describe("which turns a bot asked for", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* TestHost.settle
 			const box = HtmlLocator.role("combobox", { name: "Message the agent" })
 			const option = (name: RegExp) => HtmlLocator.role("option", { name })
 			yield* page.type(box, "Look at @")
-			yield* TestHost.settle
 			yield* page.expect(option(/^src\/login\.ts/u)).toExist()
 			yield* page.expect(option(/^README\.md/u)).toExist()
 			yield* page.expect(option(/old\.ts/u)).toBeAbsent()
 			yield* page.expect(option(/\.env/u)).toBeAbsent()
 			// a folder picked is still being named: what is in it comes next
 			yield* page.type(box, "Look at @sr")
-			yield* TestHost.settle
 			yield* page.keydown(box, "ArrowDown")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("Look at @src/")
 			yield* page.expect(option(/^README\.md/u)).toBeAbsent()
 			yield* page.type(box, "Look at @src/ap")
-			yield* TestHost.settle
 			yield* page.keydown(box, "Enter")
 			yield* page.expect(box).toHaveValue("Look at /workspace/src/app.ts ")
 			// the words a file holds find it too
 			yield* page.type(box, "Look at @token")
-			yield* TestHost.settle
 			yield* page.expect(option(/^lib\/session\.ts/u)).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -1380,7 +1368,6 @@ describe("which turns a bot asked for", () => {
 			const files = HtmlLocator.role("button", { name: "Files" })
 			const shell = HtmlLocator.role("button", { name: "Shell" })
 			yield* page.click(files)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Files" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "a.txt, 3 B" })).toExist()
 			yield* page.expect(files).toHaveAttribute("aria-pressed", "true")
@@ -1482,7 +1469,6 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(Locator.inside(panel, Locator.text("not shown here"))).toBeAbsent()
 			// Ada's session, and Bea opens a file all the same: read from what the host saved
 			yield* page.click(Locator.inside(panel, Locator.text("/workspace/shop/build.sh")))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("make all")).toExist()
 			assert.deepStrictEqual(asked, [
 				{ id: "code_one", path: "/workspace/shop/build.sh", hosted: true },
@@ -2783,12 +2769,10 @@ describe("a message that could not be sent", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.type(field, "Rename the helper and keep its tests green")
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 			// the words are still the person's to send again, and the page says why they did not go
 			yield* page.expect(field).toHaveValue("Rename the helper and keep its tests green")
 			yield* page.expect(Locator.text("Couldn't reach the server.", { exact: false })).toExist()
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("")
 			assert.strictEqual(asked, 2)
 		}).pipe(
@@ -2832,13 +2816,10 @@ describe("a message sent while the agent works", () => {
 				.toExist()
 			yield* page.type(field, "Use the other helper")
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 			yield* page.type(field, "Then update the docs")
 			yield* page.keydown(field, "Enter", { meta: true })
-			yield* TestHost.settle
 			yield* page.type(field, "And the changelog")
 			yield* page.keydown(field, "Enter", { ctrl: true })
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
@@ -2859,10 +2840,8 @@ describe("a message sent while the agent works", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.type(field, "Use the other helper")
 			yield* page.click(HtmlLocator.role("button", { name: "Steer" }))
-			yield* TestHost.settle
 			yield* page.type(field, "Then update the docs")
 			yield* page.click(HtmlLocator.role("button", { name: "Queue" }))
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
@@ -2895,15 +2874,12 @@ describe("a message sent while the agent works", () => {
 					.toExist()
 				yield* page.type(field, "When you are done, add a test")
 				yield* page.keydown(field, "Enter")
-				yield* TestHost.settle
 				yield* page.type(field, "Stop, do this instead")
 				yield* page.keydown(field, "Enter", { meta: true })
-				yield* TestHost.settle
 				// the person swaps them again from the page
 				yield* page.click(HtmlLocator.role("button", { name: "Enter steers instead" }))
 				yield* page.type(field, "Now Enter steers")
 				yield* page.keydown(field, "Enter")
-				yield* TestHost.settle
 			}).pipe(
 				Effect.scoped,
 				Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
@@ -2936,7 +2912,6 @@ describe("a message sent while the agent works", () => {
 			yield* page.change(HtmlLocator.label("Attach files"), { files: [shot] })
 			yield* page.type(field, "Look at this when you are done")
 			yield* page.keydown(field, "Enter", { meta: true })
-			yield* TestHost.settle
 			yield* page.expect(Locator.text(why)).toExist()
 			// nothing lost: the words are still there, and so is the picture
 			yield* page.expect(field).toHaveValue("Look at this when you are done")
@@ -2958,7 +2933,6 @@ describe("a message sent while the agent works", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.type(field, "Use the other helper")
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("The agent service can't steer a turn yet, so your message waits."))
 				.toExist()
@@ -3126,14 +3100,11 @@ describe("pictures with a message to its running agent", () => {
 			yield* page.change(HtmlLocator.label("Attach files"), { files: [shot()] })
 			yield* page.type(field, "Why does the button sit here?")
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 			yield* page.change(HtmlLocator.label("Attach files"), { files: [shot()] })
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 			// a message with no picture picked goes as words alone
 			yield* page.type(field, "and now?")
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
@@ -3170,10 +3141,8 @@ describe("pictures with a message to its running agent", () => {
 			yield* page.change(HtmlLocator.label("Attach files"), { files: [shot()] })
 			yield* page.type(field, "Look")
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 			yield* page.type(field, "and this")
 			yield* page.keydown(field, "Enter")
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
@@ -3201,7 +3170,6 @@ describe("How a hosted session's work lands", () => {
 				.expect(HtmlLocator.role("link", { name: "Open it yourself on acme/web" }))
 				.toHaveAttribute("href", "https://github.com/acme/web/compare/kira/code_one?expand=1")
 			yield* page.click(HtmlLocator.role("button", { name: "Open a pull request" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				posted.map((each) => each.id),
 				["code_one"],
@@ -3277,7 +3245,6 @@ describe("How a hosted session's work lands", () => {
 			yield* page.expect(lands).toHaveText(/Pull request #7 is open, checks failing\./u)
 			yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Fix the checks" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				posted.map((each) => each.text),
 				[
@@ -3370,13 +3337,11 @@ describe("How a hosted session's work lands", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.click(press("Merge"))
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("dialog", { name: "Merge pull request #7 into release?" }))
 				.toHaveText(/acme\/web at commit eeeeeeeeee\. Its checks pass\./u)
 			assert.deepStrictEqual(bodies, [])
 			yield* page.click(answered("Merge"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(bodies, [{ pull: "acme/web#7", head: NOW.head, anyway: null }])
 			// asked, and not yet answered: nothing to press twice
 			yield* page.expect(press("Merge")).toBeAbsent()
@@ -3388,15 +3353,12 @@ describe("How a hosted session's work lands", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.click(press("Merge"))
-			yield* TestHost.settle
 			yield* page.click(answered("Merge"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(bodies, [])
 			yield* page
 				.expect(HtmlLocator.role("dialog", { name: "Merge #7 anyway?" }))
 				.toHaveText(/Its checks are failing\./u)
 			yield* page.click(answered("Merge anyway"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(bodies, [{ pull: "acme/web#7", head: NOW.head, anyway: "failing" }])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
@@ -3410,7 +3372,6 @@ describe("How a hosted session's work lands", () => {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.click(press("Merge"))
-				yield* TestHost.settle
 				const dialog = HtmlLocator.role("dialog", { name: "Merge pull request #7?" })
 				yield* page.expect(dialog).toHaveText(words)
 				yield* page.expect(answered("Merge")).toBeAbsent()
@@ -3437,9 +3398,7 @@ describe("How a hosted session's work lands", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.click(press("Merge"))
-			yield* TestHost.settle
 			yield* page.click(answered("Merge"))
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Somebody pushed to it since you looked", { exact: false }))
 				.toExist()
@@ -3467,9 +3426,7 @@ describe("How a hosted session's work lands", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.click(press("Mark reviewed"))
-			yield* TestHost.settle
 			yield* page.click(press("Archive session"))
-			yield* TestHost.settle
 			yield* page.expect(press("Archive session")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,

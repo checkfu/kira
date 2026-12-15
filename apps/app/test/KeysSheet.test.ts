@@ -41,7 +41,6 @@ describe("?, from any page", () => {
 			const page = yield* HtmlPlay.make(Stage, { page: "issues" })
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toBeAbsent()
 			yield* page.press("?")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toExist()
 			yield* page.expect(Locator.text("New issue; inside a project, in that project")).toExist()
 			yield* page.expect(Locator.text("Open the issue")).toExist()
@@ -53,7 +52,6 @@ describe("?, from any page", () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "whiteboard" })
-			yield* TestHost.settle
 			const asks = yield* Effect.service(KeysAsks)
 			asks.ask()
 			yield* TestHost.settle
@@ -66,7 +64,6 @@ describe("?, from any page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "whiteboard" })
 			yield* page.press("?")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toExist()
 			// every tool, with its digit and letter
 			for (const words of [
@@ -111,7 +108,6 @@ describe("a shortcut looked for", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "design" })
 			yield* page.press("?")
-			yield* TestHost.settle
 			yield* page.type(field, "duplicate")
 			yield* page.expect(Locator.text("Duplicate the selected layer")).toExist()
 			yield* page.expect(Locator.text("Undo the last change")).toBeAbsent()
@@ -137,7 +133,6 @@ describe("?, in the inbox and in a table", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "inbox" })
 			yield* page.press("?")
-			yield* TestHost.settle
 			yield* page.expect(part("In the inbox")).toExist()
 			for (const words of [
 				"Next notice; with one open, open it",
@@ -160,7 +155,6 @@ describe("?, in the inbox and in a table", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "table" })
 			yield* page.press("?")
-			yield* TestHost.settle
 			yield* page.expect(part("In a table")).toExist()
 			for (const entry of gridKeymap) {
 				yield* page.expect(Locator.text(entry.does)).toExist()
@@ -200,7 +194,6 @@ describe("?, on a page with no keys of its own", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "Doc" })
 			yield* page.press("?")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Search, and go to what you find")).toExist()
 			yield* page.expect(part("In an issue list")).toBeAbsent()
 			yield* page.expect(part("On an issue")).toBeAbsent()
@@ -215,7 +208,6 @@ describe("?, the frame's own keys", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "Doc" })
 			yield* page.press("?")
-			yield* TestHost.settle
 			// ⌘B is the sidebar's outside an editor; in one, the editor makes the words bold
 			yield* page.expect(Locator.text("Show or hide the sidebar; in a text editor, bold")).toExist()
 			yield* page.expect(Locator.text("Show or hide the side panel")).toExist()
@@ -231,7 +223,6 @@ describe("?, on an open design", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "design" })
 			yield* page.press("?")
-			yield* TestHost.settle
 			for (const [name, words] of [
 				["Add", "Draw a path with the pen"],
 				["Add", "Move: put the tool in hand away"],
@@ -274,7 +265,6 @@ describe("?, on a whiteboard", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "whiteboard" })
 			yield* page.press("?")
-			yield* TestHost.settle
 			for (const words of ["Copy the look", "Paste the copied look"]) {
 				yield* page.expect(Locator.inside(part("Picked shapes"), Locator.text(words))).toExist()
 			}

@@ -127,7 +127,6 @@ describe("a picture pulled by a handle with the command key", () => {
 				.expect(HtmlLocator.role("application", { name: "Canvas" }))
 				.toHaveAttribute("data-selected", crop?.id ?? "")
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* TestHost.settle
 			assert.strictEqual(named(board, "photo")?.parent, "card")
 			assert.strictEqual(named(board, "photo")?.styles["max-width"], "100%")
 			assert.lengthOf(read(board), 2)

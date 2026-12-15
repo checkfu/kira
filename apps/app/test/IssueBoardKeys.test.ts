@@ -170,7 +170,6 @@ describe("the issue board's keys", () => {
 			yield* press(page, "j")
 			yield* press(page, "p")
 			yield* page.click(HtmlLocator.role("menuitem", { name: "High" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.get("issue_a")?.priority, "high")
 			yield* page.expect(card("Fix the login")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -183,7 +182,6 @@ describe("the issue board's keys", () => {
 			yield* press(page, "j")
 			yield* press(page, "s")
 			yield* page.click(HtmlLocator.role("menuitem", { name: "In Progress" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.get("issue_a")?.status, "in_progress")
 			yield* page.expect(card("Fix the login")).toBeFocused()
 			// it is In Progress's card now: h goes back to Todo, where one card is left

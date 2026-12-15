@@ -123,10 +123,8 @@ describe("the inbox beside the record", () => {
 			const app = yield* wholeApp
 			yield* TestHost.settle
 			yield* app.press("j")
-			yield* TestHost.settle
 			assert.strictEqual(yield* at, `/inbox/all/${noticeOf(board, "issue_a")?.id}`)
 			yield* app.press("Escape")
-			yield* TestHost.settle
 			return yield* at
 		}).pipe(
 			Effect.scoped,
@@ -171,7 +169,6 @@ describe("the inbox beside the record", () => {
 				.toExist()
 			yield* app.expect(HtmlLocator.role("button", { name: "Details" })).toBeAbsent()
 			yield* app.click(Locator.inside(page$, HtmlLocator.role("button", { name: "Deny" })))
-			yield* TestHost.settle
 			yield* app.expect(Locator.inside(page$, Locator.text("Denied: nothing ran."))).toExist()
 			yield* app.expect(held).toBeAbsent()
 		}).pipe(

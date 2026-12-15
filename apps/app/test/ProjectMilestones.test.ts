@@ -1,7 +1,7 @@
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { changeOf, milestoneField } from "../src/fields.ts"
 import { pickedChange } from "../src/IssuePickers.ts"
@@ -33,15 +33,12 @@ describe("a project's milestones", () => {
 			yield* page.expect(HtmlLocator.role("progressbar", { name: "Alpha: 1 of 2 done" })).toExist()
 			yield* page.type(HtmlLocator.label("New milestone's name"), "Beta")
 			yield* page.click(HtmlLocator.role("button", { name: "Add" }))
-			yield* TestHost.settle
 			assert.isDefined(board.milestones.named("p1", "Beta"))
 			yield* page.expect(HtmlLocator.role("group", { name: "Beta" })).toExist()
 			yield* page.type(HtmlLocator.label("Rename Alpha"), "First")
 			yield* page.change(HtmlLocator.label("Rename Alpha"), "First")
-			yield* TestHost.settle
 			assert.strictEqual(board.milestones.get("m1")?.name, "First")
 			yield* page.click(HtmlLocator.role("button", { name: "Delete First" }))
-			yield* TestHost.settle
 			assert.isTrue(board.milestones.get("m1")?.archived)
 			yield* page.expect(HtmlLocator.role("group", { name: "First" })).toBeAbsent()
 			// its issues read as in none
@@ -59,17 +56,14 @@ describe("a project's milestones", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
 			yield* page.keydown(handle("Alpha"), "ArrowDown")
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["Beta", "Alpha", "Gamma"])
 			yield* page.expect(Locator.text("Alpha is now 2 of 3")).toExist()
 			yield* page.keydown(handle("Alpha"), "ArrowDown")
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["Beta", "Gamma", "Alpha"])
 			// the last has nowhere further down to go
 			yield* page.keydown(handle("Alpha"), "ArrowDown")
 			yield* page.expectIgnored()
 			yield* page.keydown(handle("Gamma"), "ArrowUp")
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["Gamma", "Beta", "Alpha"])
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -80,7 +74,6 @@ describe("a project's milestones", () => {
 			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
 			yield* page.type(HtmlLocator.label("New milestone's name"), "alpha")
 			yield* page.click(HtmlLocator.role("button", { name: "Add" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("alert")).toExist()
 			yield* page.expect(HtmlLocator.label("New milestone's name")).toHaveValue("alpha")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

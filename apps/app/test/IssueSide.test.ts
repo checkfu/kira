@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { HOUR, slaFact } from "../src/Dates.ts"
 import { IssuePage } from "../src/IssuePage.ts"
@@ -50,7 +50,6 @@ describe("an issue's side column", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* TestHost.settle
 			for (const name of ["Properties", "Labels", "Project"]) {
 				yield* page.expect(heading(name)).toExist()
 			}
@@ -85,11 +84,9 @@ describe("an issue's side column", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("SLA: 4h left")).toExist()
 			yield* page.click(button("Status: Backlog"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "In Progress" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("SLA: ")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -108,11 +105,9 @@ describe("an issue's side column", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.inside(labels, button("Add label"))).toExist()
 			yield* page.click(Locator.inside(project, button("Add to project")))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Launch" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.inside(project, button("Project: Launch"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

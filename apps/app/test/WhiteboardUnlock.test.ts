@@ -1,6 +1,5 @@
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
@@ -40,7 +39,6 @@ const opened = (shapes: ReadonlyArray<Shape>, locked = false) =>
 	Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(Board, props(shapes, locked))
 		yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
-		yield* TestHost.settle
 		return page
 	})
 
@@ -82,7 +80,6 @@ describe("a locked shape", () => {
 			yield* page.mounted(Track, press("a"))
 			yield* page.mounted(Track, letGo("a"))
 			yield* page.click(button("Unlock a"))
-			yield* TestHost.settle
 			yield* page.expect(button("Unlock a")).toBeAbsent()
 			const canvas = page.root.model()?.canvas
 			assert.deepStrictEqual(

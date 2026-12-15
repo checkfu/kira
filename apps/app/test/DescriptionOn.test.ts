@@ -97,7 +97,6 @@ const services = (layer: ReturnType<typeof made>["layer"]) =>
 /** The stage drawn, once it has read the issue. */
 const opened = Effect.gen(function* () {
 	const page = yield* HtmlPlay.make(Stage, {})
-	yield* TestHost.settle
 	return page
 })
 
@@ -110,7 +109,6 @@ describe("a description", () => {
 			yield* page.expect(field).toBeAbsent()
 			// pressed: the same words, in a field that has the focus
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("Old words")
 			yield* page.expect(read).toBeAbsent()
 			// left with nothing typed: read again, and nothing is written
@@ -134,23 +132,18 @@ describe("a description", () => {
 			const page = yield* opened
 			const people = HtmlLocator.role("listbox", { name: "Mention" })
 			yield* page.type(field, "Hello @Be")
-			yield* TestHost.settle
 			yield* page.expect(people).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "Ben" })).toExist()
 			// no name matches: nothing is offered
 			yield* page.type(field, "Hello @Zz")
-			yield* TestHost.settle
 			yield* page.expect(people).toBeAbsent()
 			// back to a match, and Enter puts the name in, the caret after it
 			yield* page.type(field, "Hello @Ben")
-			yield* TestHost.settle
 			yield* page.focus(field)
 			yield* page.press("Enter")
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("Hello @Ben ")
 			yield* page.expect(people).toBeAbsent()
 			yield* page.blur(field)
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.get("i1")?.description, "Hello @Ben ")
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
@@ -175,7 +168,6 @@ describe("a description", () => {
 			yield* searched
 			yield* page.focus(field)
 			yield* page.press("Enter")
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("See [KIR-2](/issue/KIR-2) ")
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
@@ -199,7 +191,6 @@ describe("a description", () => {
 			yield* page.focus(field)
 			yield* page.press("ArrowDown")
 			yield* page.press("Enter")
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("See [Launch draft plan](/doc/doc_a) ")
 			// a project, pressed
 			yield* page.type(field, "Part of @laun")
@@ -228,17 +219,13 @@ describe("a description", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "New words")
-			yield* TestHost.settle
 			assert.deepStrictEqual(writesOf(board), [])
 			yield* page.blur(field)
-			yield* TestHost.settle
 			assert.deepStrictEqual(writesOf(board), ["New words"])
 			yield* page.expect(read).toHaveText(/New words/u)
 			// edited again and typed back to what is kept: nothing more is written
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "Other")
 			yield* page.type(field, "New words")
 			yield* page.blur(field)
@@ -253,7 +240,6 @@ describe("a description", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "New")
 			yield* TestClock.adjust("1 second")
 			// still typing: each key starts the wait over
@@ -271,7 +257,6 @@ describe("a description", () => {
 			yield* page.expect(Locator.text("Saved")).toBeAbsent()
 			// leaving the field after that writes nothing more
 			yield* page.blur(field)
-			yield* TestHost.settle
 			assert.deepStrictEqual(writesOf(board), ["New words"])
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
@@ -285,7 +270,6 @@ describe("a description", () => {
 			yield* page.focus(field)
 			yield* page.type(field, "First words")
 			yield* page.blur(field)
-			yield* TestHost.settle
 			assert.deepStrictEqual(writesOf(board), ["First words"])
 			yield* page.expect(read).toHaveText(/First words/u)
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
@@ -298,7 +282,6 @@ describe("a description two people have open", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "Mine")
 			// on their own page: this reader's field keeps the keyboard
 			page.root.send(StageMessage.OtherWrote())
@@ -307,13 +290,11 @@ describe("a description two people have open", () => {
 			// the pause, and leaving the field, write nothing: the other's words are still kept
 			yield* TestClock.adjust("2 seconds")
 			yield* page.blur(field)
-			yield* TestHost.settle
 			assert.deepStrictEqual(writesOf(board), [THEIRS])
 			yield* page.expect(kept).toHaveText(THEIRS)
 			yield* page.expect(field).toHaveValue("Mine")
 			// the reader chooses theirs to go in: written once, and read again
 			yield* page.click(HtmlLocator.role("button", { name: "Save mine" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(writesOf(board), [THEIRS, "Mine"])
 			yield* page.expect(kept).toHaveText("Mine")
 			yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
@@ -326,12 +307,10 @@ describe("a description two people have open", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "Mine")
 			page.root.send(StageMessage.OtherWrote())
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Show theirs" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(writesOf(board), [THEIRS])
 			yield* page.expect(read).toHaveText(/Words by someone else/u)
 			yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
@@ -349,7 +328,6 @@ describe("a description two people have open", () => {
 			yield* page.expect(field).toHaveValue(THEIRS)
 			yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
 			yield* page.blur(field)
-			yield* TestHost.settle
 			assert.deepStrictEqual(writesOf(board), [THEIRS])
 			yield* page.expect(read).toHaveText(/Words by someone else/u)
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
@@ -364,13 +342,10 @@ describe("marks typed in a description with Mod+B, Mod+I and Mod+K", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(read)
-			yield* TestHost.settle
 			// " beta" selected, its space in front
 			yield* page.keydown(field, "i", { meta: true, selectionStart: 5, selectionEnd: 10 })
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("alpha _beta_ gamma")
 			yield* page.keydown(field, "b", { ctrl: true, selectionStart: 0, selectionEnd: 5 })
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("**alpha** _beta_ gamma")
 			yield* page.blur(field)
 			yield* TestClock.adjust("2 seconds")
@@ -393,16 +368,13 @@ describe("marks typed in a description with Mod+B, Mod+I and Mod+K", () => {
 			await Effect.gen(function* () {
 				const page = yield* opened
 				yield* page.focus(field)
-				yield* TestHost.settle
 				yield* page.type(field, "start ")
 				yield* page.keydown(field, key, { meta: true, selectionStart: 6, selectionEnd: 6 })
-				yield* TestHost.settle
 				yield* page.expect(field).toHaveValue(`start ${pair}${pair}`)
 				yield* page.type(field, `start ${pair}strong${pair}`)
 				const end = `start ${pair}strong`.length
 				// the second press, the caret before the closing marks: it steps out, nothing new
 				yield* page.keydown(field, key, { meta: true, selectionStart: end, selectionEnd: end })
-				yield* TestHost.settle
 				yield* page.expect(field).toHaveValue(`start ${pair}strong${pair}`)
 				yield* page.type(field, `start ${pair}strong${pair} tail`)
 				yield* page.blur(field)
@@ -420,10 +392,8 @@ describe("marks typed in a description with Mod+B, Mod+I and Mod+K", () => {
 			await Effect.gen(function* () {
 				const page = yield* opened
 				yield* page.focus(field)
-				yield* TestHost.settle
 				yield* page.type(field, "start")
 				yield* page.keydown(field, key, { meta: true, selectionStart: 5, selectionEnd: 5 })
-				yield* TestHost.settle
 				yield* page.type(field, `start${pair} strong${pair}`)
 				yield* page.blur(field)
 				yield* TestClock.adjust("2 seconds")
@@ -439,9 +409,7 @@ describe("marks typed in a description with Mod+B, Mod+I and Mod+K", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.keydown(field, "k", { meta: true, selectionStart: 4, selectionEnd: 12 })
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("see [the spec]()")
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})

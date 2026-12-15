@@ -92,7 +92,6 @@ describe("archived docs in Docs' sidebar", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Shelf, {})
-			yield* TestHost.settle
 			// folded away at first: only its name shows
 			yield* page.expect(toggle).toHaveAttribute("aria-expanded", "false")
 			yield* page.expect(listed("Plan")).toBeAbsent()
@@ -121,14 +120,12 @@ describe("archived docs in Docs' sidebar", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TableShelf, {})
-			yield* TestHost.settle
 			yield* page.expect(listed("Budget")).toExist()
 			yield* page.expect(listed("Vendors")).toBeAbsent()
 			yield* page.click(toggle)
 			yield* page.expect(shelved("Vendors")).toHaveAttribute("href", "/table/t1")
 			yield* page.expect(shelved("Budget")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
-			yield* TestHost.settle
 			assert.isFalse(board.tables.get("t1")?.archived)
 			yield* page.expect(shelf).toBeAbsent()
 			yield* page.expect(listed("Vendors")).toExist()
@@ -142,18 +139,15 @@ describe("archived docs in Docs' sidebar", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Shelf, {})
-			yield* TestHost.settle
 			yield* page.expect(listed("Plan")).toExist()
 			yield* page.expect(shelf).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive doc" }))
-			yield* TestHost.settle
 			// the page stays on it, and the list has it under Archived
 			yield* page.expect(Locator.text("This doc is archived.")).toExist()
 			yield* page.click(toggle)
 			yield* page.expect(shelved("Plan")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
-			yield* TestHost.settle
 			yield* page.expect(shelf).toBeAbsent()
 			yield* page.expect(listed("Plan")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

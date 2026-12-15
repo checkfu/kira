@@ -120,7 +120,6 @@ describe.each(stages)("the New issue dialog's labels, opened by $name", ({ list 
 			yield* page.click(newLabelRow)
 			// and the browser may send the form around the search, as it does for Enter in a field
 			yield* page.submit(search)
-			yield* TestHost.settle
 			assert.isUndefined(board.issues.byNumber(1))
 			assert.strictEqual(board.labels.named("Perf")?.name, "Perf")
 			yield* page
@@ -133,10 +132,8 @@ describe.each(stages)("the New issue dialog's labels, opened by $name", ({ list 
 			assert.isUndefined(board.issues.byNumber(1))
 			// with the menu closed, the draft files with the label made for it
 			yield* page.keydown(search, "Escape")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Perf" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(board.issues.byNumber(1)?.labels, [board.labels.named("Perf")?.id ?? ""])
 		assert.isUndefined(board.issues.byNumber(2))

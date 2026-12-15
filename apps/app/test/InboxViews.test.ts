@@ -4,7 +4,6 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -86,7 +85,6 @@ describe("the inbox's heading", () => {
 			const page = yield* HtmlPlay.make(TheInbox, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Mentions (2)" }))
-			yield* TestHost.settle
 			return (yield* Effect.service(Router.Router)).location().url
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(url, "/inbox/mentions")

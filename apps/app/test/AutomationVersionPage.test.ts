@@ -3,7 +3,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { versionDiffers } from "../src/AutomationVersionDiff.ts"
 import { AutomationVersionPage } from "../src/AutomationVersionPage.ts"
@@ -142,7 +142,6 @@ describe("a version's page", () => {
 				.toHaveText("Version 1Summarize yesterday's issues.")
 
 			yield* page.click(HtmlLocator.role("button", { name: "Restore as a new draft" }))
-			yield* TestHost.settle
 			const [newest] = board.automations.versions("a1")
 			assert.strictEqual(newest?.number, 3)
 			assert.deepStrictEqual(newest?.definition, first)

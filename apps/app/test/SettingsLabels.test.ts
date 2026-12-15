@@ -2,7 +2,7 @@ import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CreateLabel, EditLabel } from "../src/Kira.ts"
 import { Labels } from "../src/settings/Labels.ts"
@@ -28,26 +28,21 @@ describe("settings: labels", () => {
 			yield* page.expect(HtmlLocator.role("group", { name: "Bug" })).toExist()
 			yield* page.type(HtmlLocator.label("New label's name"), "Docs")
 			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
-			yield* TestHost.settle
 			const made = board.labels.named("Docs")
 			assert.isDefined(made)
 			yield* page.expect(HtmlLocator.role("group", { name: "Docs" })).toExist()
 			// Enter, or leaving the field, sends the name typed: the field's change
 			yield* page.type(HtmlLocator.label("Rename Bug"), "Defect")
 			yield* page.change(HtmlLocator.label("Rename Bug"), "Defect")
-			yield* TestHost.settle
 			assert.strictEqual(board.labels.get("l_bug")?.name, "Defect")
 			yield* page.click(HtmlLocator.role("button", { name: "Blue" }))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Purple" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.labels.get("l_perf")?.color, "purple")
 			yield* page.expect(HtmlLocator.role("menu")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Archive Perf" }))
-			yield* TestHost.settle
 			assert.isTrue(board.labels.get("l_perf")?.archived)
 			yield* page.expect(Locator.text("Archived")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore Perf" }))
-			yield* TestHost.settle
 			assert.isFalse(board.labels.get("l_perf")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -58,7 +53,6 @@ describe("settings: labels", () => {
 			const page = yield* HtmlPlay.make(Labels, {})
 			yield* page.type(HtmlLocator.label("Rename Bug"), "perf")
 			yield* page.change(HtmlLocator.label("Rename Bug"), "perf")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("alert")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(board.labels.get("l_bug")?.name, "Bug")
@@ -71,7 +65,6 @@ describe("settings: labels", () => {
 			const page = yield* HtmlPlay.make(Labels, {})
 			yield* page.type(HtmlLocator.label("New label's name"), "Docs")
 			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("New label's name")).toHaveValue("Docs")
 			yield* page.expect(HtmlLocator.role("alert")).toHaveText("Not now.")
 			yield* page.expect(HtmlLocator.role("group", { name: "Docs" })).toBeAbsent()
@@ -85,7 +78,6 @@ describe("settings: labels", () => {
 			const page = yield* HtmlPlay.make(Labels, {})
 			yield* page.type(HtmlLocator.label("New label's name"), "Docs")
 			yield* page.click(HtmlLocator.role("button", { name: "Create" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("New label's name")).toHaveValue("")
 			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -99,7 +91,6 @@ describe("settings: labels", () => {
 			const page = yield* HtmlPlay.make(Labels, {})
 			yield* page.type(HtmlLocator.label("Rename Bug"), "Defect")
 			yield* page.change(HtmlLocator.label("Rename Bug"), "Defect")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Rename Bug")).toHaveValue("Defect")
 			yield* page.expect(HtmlLocator.role("alert")).toHaveText("Not now.")
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
@@ -112,7 +103,6 @@ describe("settings: labels", () => {
 			const page = yield* HtmlPlay.make(Labels, {})
 			yield* page.type(HtmlLocator.label("Rename Bug"), "Defect")
 			yield* page.change(HtmlLocator.label("Rename Bug"), "Defect")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Rename Defect")).toHaveValue("Defect")
 			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

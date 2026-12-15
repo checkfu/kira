@@ -5,7 +5,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { deflateSync } from "fflate"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
@@ -309,7 +309,6 @@ const pastedOn = async (html: string, says: string) => {
 		yield* page.expect(HtmlLocator.role("button", { name: "Here" })).toExist()
 		yield* page.mounted(Track, { _tag: "Pasted", html, near: "here" })
 		yield* page.expect(Locator.text(says)).toExist()
-		yield* TestHost.settle
 	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	return board.designs.edit("f", 0, [], person(BEA, 9)).layers.filter((each) => !each.deleted)
 }

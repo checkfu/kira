@@ -3,7 +3,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -78,7 +78,6 @@ describe("a step's settings in the builder", () => {
 			yield* page.expect(seconds).toBeAbsent()
 			// closing them (Escape does the same) puts focus on the card again
 			yield* page.click(Locator.inside(stepSettings(1, "Summarize"), closeIt))
-			yield* TestHost.settle
 			yield* page.expect(stepSettings(1, "Summarize")).toBeAbsent()
 			yield* page.expect(stepCard("Summarize")).toBeFocused()
 			// the other step's card opens its own
@@ -98,10 +97,8 @@ describe("a step's settings in the builder", () => {
 			yield* page.type(prompt, "Summarize the week.")
 			// the card says it as it is typed
 			yield* page.click(Locator.inside(stepSettings(1, "Summarize"), closeIt))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Summarize the week.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const saved = board.automations.version("a1", 2)
 		assert.strictEqual(

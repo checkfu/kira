@@ -74,7 +74,6 @@ describe("Chat's sidebar", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("2 with new replies")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		// seen, the count clears
@@ -82,7 +81,6 @@ describe("Chat's sidebar", () => {
 		board.channels.threadSeen("m2", person(BEA, 21))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("2 with new replies")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

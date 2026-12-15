@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -60,7 +60,6 @@ describe("Move to… on a doc's page", () => {
 			yield* page.expect(listed(/^Dates/u)).toBeAbsent()
 			yield* page.expect(listed(/^Plan/u)).toBeAbsent()
 			yield* page.click(listed(/^Handbook/u))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Moved Plan into Handbook")).toExist()
 			// its menu is back
 			yield* page.click(more)

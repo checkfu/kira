@@ -4,7 +4,7 @@ import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { BotHome } from "../src/bots/Bot.ts"
@@ -121,7 +121,6 @@ describe("a form's submit, as its words are typed, discarded and brought back", 
 		const { layer } = withMax()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* TestHost.settle
 			yield* page.click(button("Change"))
 			const forms = [
 				{ field: HtmlLocator.role("textbox", { name: "Instructions" }), submit: "Save" },
@@ -144,7 +143,6 @@ describe("a form's submit, as its words are typed, discarded and brought back", 
 				const place = () => placeOf(page.root.get(rowOf(submit)), submit)
 				const was = place()
 				yield* page.type(field, "Tell me what changed.")
-				yield* TestHost.settle
 				assert.strictEqual(place(), was, `${submit}, words typed`)
 			}
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
@@ -172,12 +170,10 @@ describe("a form's submit, as its words are typed, discarded and brought back", 
 			yield* page.expect(Locator.text(NOT_SAVED_YET)).toExist()
 			assert.strictEqual(place(), was)
 			yield* page.click(button("Discard"))
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("")
 			yield* page.expect(Locator.text(DISCARDED)).toExist()
 			assert.strictEqual(place(), was)
 			yield* page.click(button("Undo"))
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("post yesterday's new issues at 9.")
 			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
 			assert.strictEqual(place(), was)
@@ -190,17 +186,14 @@ describe("Discard, on a form whose words wait for its Save", () => {
 		const { layer } = withMax()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* TestHost.settle
 			const instructions = HtmlLocator.role("region", { name: "Instructions" })
 			const field = HtmlLocator.role("textbox", { name: "Instructions" })
 			yield* page.click(button("Change"))
 			yield* page.type(field, "Answer in lists.")
 			yield* page.click(Locator.inside(instructions, button("Discard")))
-			yield* TestHost.settle
 			yield* page.expect(field).toBeAbsent()
 			yield* page.expect(Locator.inside(instructions, Locator.text(DISCARDED))).toExist()
 			yield* page.click(Locator.inside(instructions, button("Undo")))
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("Answer in lists.")
 			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
@@ -210,17 +203,14 @@ describe("Discard, on a form whose words wait for its Save", () => {
 		const { layer } = withMax()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* TestHost.settle
 			for (const form of ["Set a task", "Set a watch"]) {
 				const shown = HtmlLocator.role("form", { name: form })
 				const field = Locator.inside(shown, HtmlLocator.role("textbox", { name: "What to do" }))
 				yield* page.type(field, "Tell me what changed.")
 				yield* page.click(Locator.inside(shown, button("Discard")))
-				yield* TestHost.settle
 				yield* page.expect(field).toHaveValue("")
 				yield* page.expect(Locator.inside(shown, Locator.text(DISCARDED))).toExist()
 				yield* page.click(Locator.inside(shown, button("Undo")))
-				yield* TestHost.settle
 				yield* page.expect(field).toHaveValue("Tell me what changed.")
 				// typed again, it is the form's words: nothing waits to be brought back
 				yield* page.type(field, "Tell me what changed today.")
@@ -241,11 +231,9 @@ describe("Discard, on a form whose words wait for its Save", () => {
 			yield* page.click(Locator.inside(dialog, button("More")))
 			yield* page.type(todo, "Keep the board tidy.")
 			yield* page.click(Locator.inside(dialog, button("Discard")))
-			yield* TestHost.settle
 			yield* page.expect(dialog).toBeAbsent()
 			yield* page.expect(Locator.text(DISCARDED)).toExist()
 			yield* page.click(button("Undo"))
-			yield* TestHost.settle
 			yield* page.expect(todo).toHaveValue("Keep the board tidy.")
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toHaveValue("Max")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

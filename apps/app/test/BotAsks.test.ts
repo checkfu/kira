@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { serverNameOf } from "@kira/board/Connections"
 import { appNameOf, askWords, BotAsks, BotAsksOf } from "../src/bots/Asks.ts"
@@ -42,11 +42,9 @@ describe("what a bot's run waits on a yes for", () => {
 		])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("It wants to run a command")).toExist()
 			yield* page.expect(Locator.text("rm -rf build")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Allow once" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(given, [{ ask: "ask_1", allow: true, why: null }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -55,14 +53,12 @@ describe("what a bot's run waits on a yes for", () => {
 		const { layer, given } = server([{ id: "ask_1", tool: "write", input: '{"path":"notes.md"}' }])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: /Always allow/u })).toBeAbsent()
 			yield* page.type(
 				HtmlLocator.label("Why not, told to the bot with a Deny"),
 				"Not in that folder",
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Deny" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(given, [{ ask: "ask_1", allow: false, why: "Not in that folder" }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -71,7 +67,6 @@ describe("what a bot's run waits on a yes for", () => {
 		const { layer } = server([{ id: "ask_h", tool: "request_browser_handoff", input: "{}" }])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow once" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

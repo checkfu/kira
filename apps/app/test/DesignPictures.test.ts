@@ -164,7 +164,6 @@ describe("pictures put on a design", () => {
 					"relative",
 				)
 				yield* page.press("z", { code: "KeyZ", meta: true })
-				yield* TestHost.settle
 				assert.strictEqual(picturesOf(seed.board).length, 0)
 			}),
 		)
@@ -175,7 +174,6 @@ describe("pictures put on a design", () => {
 		await onPage(seed, (page) =>
 			Effect.gen(function* () {
 				yield* page.mounted(Track, { _tag: "PastedPictures", pictures: held(1) })
-				yield* TestHost.settle
 				const [alone] = picturesOf(seed.board)
 				const around = layersOf(seed.board).find((each) => each.id === alone?.parent)
 				assert.strictEqual(around?.parent, null)
@@ -183,7 +181,6 @@ describe("pictures put on a design", () => {
 				assert.strictEqual(alone?.styles["width"], "400px")
 				yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 				yield* page.mounted(Track, { _tag: "PastedPictures", pictures: held(1) })
-				yield* TestHost.settle
 				assert.strictEqual(
 					picturesOf(seed.board).filter((each) => each.parent === "card").length,
 					1,

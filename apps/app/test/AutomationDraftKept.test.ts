@@ -90,7 +90,6 @@ const saveDraft = HtmlLocator.role("button", { name: "Save draft" })
 /** The page as a reload opens it: nothing held but what the tab kept. */
 const reopened = Effect.gen(function* () {
 	const page = yield* HtmlPlay.make(ThePage, {})
-	yield* TestHost.settle
 	return page
 })
 
@@ -129,7 +128,6 @@ describe("an automation's open draft", () => {
 			yield* page.click(Locator.inside(stepSettings(1, "Tidy"), closeStep))
 			yield* page.click(saveDraft)
 			yield* page.expect(saveDraft).toBeAbsent()
-			yield* TestHost.settle
 			assert.isFalse(kept.has(KEPT_AT), "saved: let go")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		assert.isDefined(board.automations.version("a1", 2))
@@ -151,7 +149,6 @@ describe("an automation's open draft", () => {
 			assert.isTrue(kept.has(KEPT_AT))
 			yield* page.click(Locator.inside(stepSettings(1, "Tidy"), closeStep))
 			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
-			yield* TestHost.settle
 			assert.isFalse(kept.has(KEPT_AT), "discarded: let go")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		await Effect.gen(function* () {

@@ -167,7 +167,6 @@ describe("cropping a picture", () => {
 				prefix: "t",
 			})
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
-			yield* TestHost.settle
 			const crop = HtmlLocator.role("button", { name: "Crop" })
 			const around = Locator.attr("data-crop-around", "")
 			yield* page.expect(crop).toBeAbsent()
@@ -181,7 +180,6 @@ describe("cropping a picture", () => {
 			yield* TestHost.settle
 			yield* page.expect(around).toBeAbsent()
 			yield* page.click(crop)
-			yield* TestHost.settle
 			yield* page.expect(around).toExist()
 			yield* page.mounted(Track, { _tag: "PressedKey", key: "Escape", repeat: false, ...keys })
 			yield* page.expect(around).toBeAbsent()

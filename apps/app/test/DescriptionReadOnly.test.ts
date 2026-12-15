@@ -89,7 +89,6 @@ describe("an archived issue's description", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.click(Locator.attr("title", "Edit description"))
-			yield* TestHost.settle
 			yield* page.expect(field).toBeFocused()
 		}).pipe(
 			Effect.scoped,

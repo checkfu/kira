@@ -68,7 +68,6 @@ describe("↑ in an empty message box", () => {
 			// Enter saves what was typed; the box closes on the new words
 			yield* page.type(HtmlLocator.label("Message"), "Last of mine, fixed")
 			yield* page.keydown(HtmlLocator.label("Message"), "Enter")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Last of mine, fixed")).toExist()
 			yield* page.expect(HtmlLocator.label("Message")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -131,7 +130,6 @@ describe("the box a posted message is rewritten in", () => {
 			yield* page.click(HtmlLocator.role("option", { name: "KIR-1 Launch checklist" }))
 			yield* page.expect(edit).toHaveValue("Ask @Ada about KIR-1 ")
 			yield* page.keydown(edit, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(edit).toBeAbsent()
 			assert.strictEqual(board.messages.get("m1")?.body, `Ask @${ADA} about KIR-1`)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)

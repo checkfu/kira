@@ -1,7 +1,7 @@
 import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { ProjectSecretShown, RepoAccessShown } from "@kira/board/ProjectSecrets"
 import {
@@ -84,15 +84,12 @@ describe("a project's repository access, in its page", () => {
 		const sent: Array<Sent> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(REPO), {})
-			yield* TestHost.settle
 			yield* page.click(openAccess)
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("No access yet", { exact: false })).toExist()
 			yield* page.expect(Locator.text("smallest rights", { exact: false })).toExist()
 			yield* page.expect(Locator.text("Contents: Read-only", { exact: false })).toExist()
 			yield* page.type(HtmlLocator.label("Token"), `${TOKEN}\n`)
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(serving(NONE, sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [{ line: `set access ${TOKEN}` }])
 	})
@@ -101,13 +98,10 @@ describe("a project's repository access, in its page", () => {
 		const sent: Array<Sent> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(REPO), {})
-			yield* TestHost.settle
 			yield* page.click(openAccess)
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("was set by Ada on 15 Dec 2026", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.label("New token")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Take it away" }))
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(
@@ -127,9 +121,7 @@ describe("a project's repository access, in its page", () => {
 	it("says the access was for another address, so it is not used, and asks again", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(REPO), {})
-			yield* TestHost.settle
 			yield* page.click(openAccess)
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("so it is not used", { exact: false })).toExist()
 			yield* page
 				.expect(Locator.text("for https://github.com/acme/old", { exact: false }))
@@ -158,15 +150,12 @@ describe("a project's repository access, in its page", () => {
 		const sent: Array<Sent> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(REPO), {})
-			yield* TestHost.settle
 			yield* page.click(openAccess)
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Token"), "short")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
 			yield* page.expect(Locator.text("8 characters or more", { exact: false })).toExist()
 			yield* page.type(HtmlLocator.label("Token"), TOKEN)
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Only the project's lead may.", { exact: false })).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -179,7 +168,6 @@ describe("a project's repository access, in its page", () => {
 	it("has no row to open for a project with no repository", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(null), {})
-			yield* TestHost.settle
 			yield* page
 				.expect(
 					HtmlLocator.role("button", {
@@ -196,14 +184,11 @@ describe("a project's secrets, in its page", () => {
 		const sent: Array<Sent> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(REPO), {})
-			yield* TestHost.settle
 			yield* page.click(openSecrets)
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("NPM_TOKEN", { exact: false })).toExist()
 			yield* page.expect(Locator.text("registry.npmjs.org", { exact: false })).toExist()
 			yield* page.expect(Locator.text("outside the machine", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Take NPM_TOKEN away" }))
-			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(
@@ -231,9 +216,7 @@ describe("a project's secrets, in its page", () => {
 		const sent: Array<Sent> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(REPO), {})
-			yield* TestHost.settle
 			yield* page.click(openSecrets)
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Name (the variable the machine sees)"), "NPM_TOKEN")
 			yield* page.type(HtmlLocator.label("Value"), NEXT)
 			yield* page.click(HtmlLocator.role("button", { name: "Save secret" }))
@@ -243,7 +226,6 @@ describe("a project's secrets, in its page", () => {
 				"registry.npmjs.org",
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Save secret" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(serving(NONE, sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [{ line: `set NPM_TOKEN to registry.npmjs.org ${NEXT}` }])
 	})

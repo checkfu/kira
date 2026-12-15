@@ -66,11 +66,9 @@ describe("a table's columns", () => {
 			// the keys on a header do what dragging it, or its edge, does
 			yield* page.click(header("Due"))
 			yield* page.keydown(header("Due"), "ArrowLeft", { alt: true, shift: true })
-			yield* TestHost.settle
 			assert.deepStrictEqual(headers(root), ["Name", "Due", "Size"])
 			assert.deepStrictEqual(view()?.order, ["f2", "f1"])
 			yield* page.keydown(header("Due"), "ArrowRight", { alt: true, shift: false })
-			yield* TestHost.settle
 			assert.deepStrictEqual(view()?.widths, { f2: 236 })
 
 			yield* page.click(HtmlLocator.role("button", { name: "Size column menu" }))
@@ -82,10 +80,8 @@ describe("a table's columns", () => {
 			assert.deepStrictEqual(view()?.hidden, ["f1"])
 			yield* page.click(HtmlLocator.role("button", { name: "Properties, 1 hidden" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Due" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(headers(root), ["Name"])
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Show all" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(headers(root), ["Name", "Due", "Size"])
 			assert.deepStrictEqual(view()?.hidden, [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

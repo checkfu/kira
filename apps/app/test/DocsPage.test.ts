@@ -52,7 +52,6 @@ describe("the page with no file open", () => {
 			const page = yield* HtmlPlay.make(List, {})
 			yield* page.expect(Locator.text("No whiteboards yet")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "New whiteboard" }))
-			yield* TestHost.settle
 			assert.strictEqual(whiteboards(board), 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -70,7 +69,6 @@ describe("the page with no file open", () => {
 			const page = yield* HtmlPlay.make(List, {})
 			yield* page.expect(HtmlLocator.role("link", { name: /^Launch sketch/u })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "New whiteboard" }))
-			yield* TestHost.settle
 			assert.strictEqual(whiteboards(board), 2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -91,7 +89,6 @@ describe("the page with no file open", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(List, {})
 			yield* page.click(HtmlLocator.role("button", { name: "New whiteboard" }))
-			yield* TestHost.settle
 			assert.strictEqual(whiteboards(board), 1)
 			assert.deepStrictEqual(state, { begun: 1, removed: 1 })
 		}).pipe(
@@ -161,7 +158,6 @@ describe("Docs' own page", () => {
 			const page = yield* HtmlPlay.make(Docs, {})
 			yield* page.click(HtmlLocator.role("button", { name: "New" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Doc" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -202,7 +198,6 @@ describe("Docs' own page", () => {
 			yield* page.expect(Locator.text("No docs yet")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "New" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Doc" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -222,7 +217,6 @@ describe("a docs list's row on a phone", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(staged("Docs", "doc"), {})
-			yield* TestHost.settle
 			const nodes = page.root.all(Locator.make("every element", (root) => Locator.elements(root)))
 			const slotOf = (name: string) => {
 				const cell = nodes.find(
@@ -268,7 +262,6 @@ describe("the docs opened last", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
-			yield* TestHost.settle
 			yield* page.expect(recent).toBeAbsent()
 			// what its mount reads from this browser
 			yield* page.mounted(ReadVisited, ["b", "c", "gone", "a"])

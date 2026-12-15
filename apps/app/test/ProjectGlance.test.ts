@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
@@ -54,7 +54,6 @@ describe("a project's properties under its name", () => {
 		const { board, layer } = project()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* TestHost.settle
 			for (const name of ["Status: Backlog", "Priority: No priority", "Lead: Bea"]) {
 				yield* page.expect(pill(name)).toExist()
 				yield* page.expect(row(name)).toExist()
@@ -65,14 +64,12 @@ describe("a project's properties under its name", () => {
 			yield* page.click(pill("Priority: No priority"))
 			yield* page.expect(choice("High")).toHaveCount(1)
 			yield* page.click(choice("High"))
-			yield* TestHost.settle
 			yield* page.expect(pill("Priority: High")).toExist()
 			yield* page.expect(row("Priority: High")).toExist()
 			// and from its row, the one menu again
 			yield* page.click(row("Status: Backlog"))
 			yield* page.expect(choice("Planned")).toHaveCount(1)
 			yield* page.click(choice("Planned"))
-			yield* TestHost.settle
 			yield* page.expect(pill("Status: Planned")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(board.projects.get("p1")?.priority, "high")
@@ -83,7 +80,6 @@ describe("a project's properties under its name", () => {
 		const { layer } = project(true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.inside(pills, Locator.text("Bea"))).toExist()
 			yield* page.expect(Locator.inside(pills, HtmlLocator.role("button"))).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

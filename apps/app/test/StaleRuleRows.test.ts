@@ -3,7 +3,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { staleItems, StaleRuleRows } from "../src/StaleRuleRows.ts"
 import { BEA, world } from "./world.ts"
@@ -51,7 +51,6 @@ describe("the rules for issues nobody touches", () => {
 				.toExist()
 			assert.deepStrictEqual(board.stale.shown(), [])
 			yield* page.click(HtmlLocator.role("button", { name: "Turn on" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
 			board.stale.shown().map(({ rule, project, does }) => ({ rule, project, does })),

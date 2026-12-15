@@ -5,7 +5,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 import { Clock, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { byViewed, markersOf, stillThere } from "../src/CodeComments.ts"
 import type { CodeComment } from "@kira/board/CodeComments"
@@ -150,10 +150,8 @@ describe("a session's changes on a page of their own", () => {
 		const { asked, layers } = page(WORK, shownText)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(change("src/login.ts")).toHaveText(/new line of src\/login\.ts/u)
 			yield* play.click(fileRow("src/new.ts, new"))
-			yield* TestHost.settle
 			yield* play.expect(change("src/new.ts")).toHaveText(/new line of src\/new\.ts/u)
 			yield* play.expect(change("src/login.ts")).toBeAbsent()
 			assert.deepStrictEqual(asked, ["src/login.ts", "src/new.ts"])
@@ -168,10 +166,8 @@ describe("a session's changes on a page of their own", () => {
 		)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(change("src/login.ts")).toHaveText(/It is not text/u)
 			yield* play.click(fileRow("src/new.ts, new"))
-			yield* TestHost.settle
 			yield* play.expect(change("src/new.ts")).toHaveText(/The agent service is busy\./u)
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
@@ -181,7 +177,6 @@ describe("a session's changes on a page of their own", () => {
 		const older = HostWork.toLayer(Effect.succeed(() => Effect.fail(OLDER_HOST)))
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(Locator.text(OLDER_HOST)).toExist()
 			yield* play.expect(Locator.text("No changes yet")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layers, older)), Effect.runPromise)
@@ -191,7 +186,6 @@ describe("a session's changes on a page of their own", () => {
 		const { asked, layers } = page({ files: [], more: 0 }, shownText)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(Locator.text("No changes yet")).toExist()
 			assert.deepStrictEqual(asked, [])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
@@ -222,12 +216,10 @@ describe("what is said of a session's changes", () => {
 		const { board, layers } = page(MARKED, shownText)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			const toReview = HtmlLocator.role("region", { name: /^To review/u })
 			const viewed = HtmlLocator.role("region", { name: /^Viewed/u })
 			yield* play.expect(viewed).toBeAbsent()
 			yield* play.click(HtmlLocator.role("checkbox", { name: "Viewed" }))
-			yield* TestHost.settle
 			yield* play.expect(viewed).toHaveText(/login\.ts/u)
 			yield* play.expect(toReview).toHaveText(/To review 2/u)
 			// the file stays open
@@ -247,7 +239,6 @@ describe("what is said of a session's changes", () => {
 		const { layers } = page(WORK, shownText)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play
 				.expect(HtmlLocator.role("region", { name: /^To review/u }))
 				.toHaveText(/To review 3/u)
@@ -260,20 +251,15 @@ describe("what is said of a session's changes", () => {
 		const kept = () => board.codeComments.of("code_one", person(BEA, 9)).comments
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.click(lineButton(4))
-			yield* TestHost.settle
 			yield* play.type(box, "Why four?")
 			yield* play.click(HtmlLocator.role("button", { name: "Comment" }))
-			yield* TestHost.settle
 			// down on line 2, over line 3, and let go
 			yield* play.fire(lineButton(2), "pointerdown", { button: 0 })
 			yield* play.fire(lineRow(3), "pointerenter", {})
 			yield* play.fire(lineButton(3), "pointerup", {})
-			yield* TestHost.settle
 			yield* play.type(box, "Words, please")
 			yield* play.click(HtmlLocator.role("button", { name: "Comment" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				kept().map(({ from, to, quoted, text }) => ({ from, to, quoted, text })),
 				[
@@ -282,7 +268,6 @@ describe("what is said of a session's changes", () => {
 				],
 			)
 			yield* play.click(HtmlLocator.role("button", { name: "Send 2 comments to the agent" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [kept().map(({ id }) => id)])
 			yield* play.expect(HtmlLocator.role("button", { name: /^Send/u })).toBeAbsent()
 			assert.deepStrictEqual(
@@ -297,10 +282,8 @@ describe("what is said of a session's changes", () => {
 		const review = HtmlLocator.role("button", { name: "Review" })
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			// whoever reads the changes may ask: the review is theirs
 			yield* play.click(review)
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				board.codeReviews.of("code_one").map(({ owner, stands }) => [owner, stands._tag]),
 				[[BEA, "Working"]],
@@ -330,10 +313,8 @@ describe("what is said of a session's changes", () => {
 		const button = (name: string) => HtmlLocator.role("button", { name })
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(button("Review")).toBeDisabled(false)
 			yield* play.click(button("1 comment on line 2"))
-			yield* TestHost.settle
 			const here = HtmlLocator.role("list", { name: "Comments on line 2" })
 			yield* play.expect(here).toHaveText(/Reviewer/u)
 			// an agent's words are in a quote
@@ -343,12 +324,9 @@ describe("what is said of a session's changes", () => {
 			// nobody rewrites what a reviewer said
 			yield* play.expect(button("Edit")).toBeAbsent()
 			yield* play.click(button("Send to the agent"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [first === undefined ? [] : [first.id]])
 			yield* play.click(button("1 comment on line 4"))
-			yield* TestHost.settle
 			yield* play.click(button("Dismiss the comment by Reviewer"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				kept().map(({ id }) => id),
 				first === undefined ? [] : [first.id],
@@ -378,7 +356,6 @@ describe("what is said of a session's changes", () => {
 		)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play
 				.expect(HtmlLocator.role("region", { name: "Comments on the whole file" }))
 				.toHaveText(/login\.ts, the whole file.*Line 40: No newline/u)
@@ -395,7 +372,6 @@ describe("what is said of a session's changes", () => {
 		})
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(Locator.text(why)).toExist()
 			yield* play.expect(HtmlLocator.role("button", { name: "Review" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
@@ -405,7 +381,6 @@ describe("what is said of a session's changes", () => {
 		const { layers } = page(MARKED, () => Effect.succeed(THREE), BEA, { on: "machine" })
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(lineButton(2)).toExist()
 			yield* play.expect(HtmlLocator.role("button", { name: "Review" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
@@ -429,13 +404,11 @@ describe("what is said of a session's changes", () => {
 		)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(lineButton(2)).toExist()
 			yield* play.expect(HtmlLocator.role("button", { name: "1 comment" })).toExist()
 			yield* play.expect(HtmlLocator.role("button", { name: /^Send/u })).toBeAbsent()
 			// its words are Ada's to change, and it can be read where it is
 			yield* play.click(HtmlLocator.role("button", { name: "1 comment on line 4" }))
-			yield* TestHost.settle
 			yield* play
 				.expect(HtmlLocator.role("list", { name: "Comments on line 4" }))
 				.toHaveText(/Ada's/u)
@@ -451,24 +424,18 @@ describe("what is said of a session's changes", () => {
 		const kept = () => board.codeComments.of("code_one", person(BEA, 9)).comments
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(HtmlLocator.role("checkbox", { name: "Viewed" })).toExist()
 			yield* play.click(lineButton(4))
-			yield* TestHost.settle
 			yield* play.type(box, "Why four?")
 			yield* play.click(HtmlLocator.role("button", { name: "Comment" }))
-			yield* TestHost.settle
 			yield* play.click(HtmlLocator.role("button", { name: "Send 1 comment to the agent" }))
-			yield* TestHost.settle
 			yield* play.expect(Locator.text("Its machine did not answer.")).toExist()
 			assert.strictEqual(kept().at(0)?.state._tag, "Sending")
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 		// opened again, as the server's push has an open page do: it asks what became of it
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.click(HtmlLocator.role("button", { name: "It did not" }))
-			yield* TestHost.settle
 			assert.strictEqual(kept().at(0)?.state._tag, "Draft")
 			yield* play.expect(HtmlLocator.role("button", { name: "It did not" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
@@ -494,7 +461,6 @@ describe("what is said of a session's changes", () => {
 		)
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* play.expect(fileRow(/login/u)).toExist()
 			yield* play.expect(HtmlLocator.role("button", { name: /comment/iu })).toBeAbsent()
 			yield* play.expect(HtmlLocator.role("checkbox")).toBeAbsent()

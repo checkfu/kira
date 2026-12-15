@@ -218,13 +218,11 @@ describe("the projects list, by keyboard", () => {
 			const description = HtmlLocator.label("Description")
 			yield* page.type(name, "Launch")
 			yield* page.keydown(name, "Enter")
-			yield* TestHost.settle
 			// nothing is made yet, and the caret is in the description
 			assert.deepStrictEqual(made(board), [])
 			yield* page.expect(description).toBeFocused()
 			yield* page.type(description, "Ship it in spring")
 			yield* page.keydown(description, "Enter", { meta: true })
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(made(board), [["Launch", "Ship it in spring"]])
 	})
@@ -255,7 +253,6 @@ describe("the projects list, by keyboard", () => {
 			yield* page.expect(name).toHaveValue("prj-kept")
 			yield* page.expect(description).toHaveValue("Half a thought")
 			yield* page.click(discard)
-			yield* TestHost.settle
 			yield* opened
 			yield* page.expect(name).toHaveValue("")
 			yield* page.expect(discard).toBeAbsent()
@@ -276,7 +273,6 @@ describe("the projects list, by keyboard", () => {
 			const name = HtmlLocator.label("Project name")
 			yield* page.type(name, "Launch")
 			yield* page.keydown(name, "Enter", { meta: true })
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(made(board), [["Launch", ""]])
 	})
@@ -293,7 +289,6 @@ describe("the projects list, by keyboard", () => {
 			yield* page.keydown(list, "j")
 			yield* page.keydown(list, "j")
 			yield* page.keydown(list, "Enter")
-			yield* TestHost.settle
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(
 				[at._tag, at._tag === "Project" ? at.params.id : null],
@@ -319,11 +314,9 @@ describe("the projects list's Archived tab", () => {
 			yield* page.expect(Locator.text("Old plan")).toBeAbsent()
 			for (const tab of ["Active", "Backlog", "Closed", "All projects"]) {
 				yield* page.click(HtmlLocator.role("radio", { name: tab }))
-				yield* TestHost.settle
 				yield* page.expect(Locator.text("Old plan")).toBeAbsent()
 			}
 			yield* page.click(HtmlLocator.role("radio", { name: "Archived" }))
-			yield* TestHost.settle
 			yield* page.expect(rowOf("Old plan")).toExist()
 			yield* page.expect(Locator.text("Launch")).toBeAbsent()
 			yield* page.expect(linkTo(projectHref("p2"))).toExist()

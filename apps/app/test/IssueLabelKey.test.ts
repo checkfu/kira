@@ -2,7 +2,6 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { ON_AN_ISSUE } from "../src/KeysSheet.ts"
@@ -45,7 +44,6 @@ describe("L on an issue's page", () => {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Status: Backlog" })).toExist()
 			yield* page.press("l", { code: "KeyL" })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

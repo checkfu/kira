@@ -104,7 +104,6 @@ describe("a table's views", () => {
 		add("board", { ...plain, name: "Work", layout: "board" }, 21)
 		await Effect.gen(function* () {
 			const first = yield* HtmlPlay.make(tableAt(), {})
-			yield* TestHost.settle
 			assert.deepStrictEqual(tabs(first.root.container), ["All rows", "Biggest", "Work"])
 			assert.deepStrictEqual(rows(first.root.container), ["Write", "Record", "Book"])
 			yield* first
@@ -113,7 +112,6 @@ describe("a table's views", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		await Effect.gen(function* () {
 			const big = yield* HtmlPlay.make(tableAt("big"), {})
-			yield* TestHost.settle
 			assert.deepStrictEqual(rows(big.root.container), ["Record", "Book"])
 			yield* big.click(button("Size column menu"))
 			yield* big.click(
@@ -129,11 +127,9 @@ describe("a table's views", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		await Effect.gen(function* () {
 			const work = yield* HtmlPlay.make(tableAt("board"), {})
-			yield* TestHost.settle
 			const doing = HtmlLocator.role("region", { name: /^Doing/u })
 			yield* work.expect(Locator.inside(doing, Locator.text("Write"))).toExist()
 			yield* work.click(HtmlLocator.role("radio", { name: "Grid" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(rows(work.root.container), ["Write", "Record", "Book"])
 			assert.strictEqual(view("board")?.layout, "grid")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -146,7 +142,6 @@ describe("a table's views", () => {
 		board.tables.changeView("t1", { _tag: "Filtered", view: "first", filter }, bea(21), "f")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(tableAt(), {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Book")).toExist()
 			yield* page.expect(Locator.text("Write")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -162,7 +157,6 @@ describe("a table's views", () => {
 			yield* TestHost.settle
 			yield* page.click(button("New view"))
 			yield* page.click(item("Board"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["", "Board"])
 			const made = board.tables.get("t1")?.views[1]
 			assert.strictEqual(made?.layout, "board")
@@ -170,25 +164,20 @@ describe("a table's views", () => {
 
 			yield* page.click(button("All rows view menu"))
 			yield* page.click(item("Rename…"))
-			yield* TestHost.settle
 			const name = HtmlLocator.role("textbox", { name: "View name" })
 			yield* page.type(name, "Everything")
 			yield* page.submit(name)
-			yield* TestHost.settle
 			assert.deepStrictEqual(tabs(root), ["Everything", "Board"])
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Rename view" })).toBeAbsent()
 
 			yield* page.click(button("Everything view menu"))
 			yield* page.click(item("Duplicate"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["Everything", "Board", "Everything copy"])
 
 			yield* page.click(button("Everything view menu"))
 			yield* page.click(item("Delete view"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(tabs(root), ["Board", "Everything copy"])
 			yield* page.click(button("Undo"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["Board", "Everything copy", "Everything"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -206,7 +195,6 @@ describe("a table's views", () => {
 			yield* TestHost.settle
 			yield* page.click(button("Biggest view menu"))
 			yield* page.click(item("Move left"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(tabs(root), ["Biggest", "All rows", "Work"])
 			assert.deepStrictEqual(
 				board.tables.get("t1")?.views.map(({ id }) => id),

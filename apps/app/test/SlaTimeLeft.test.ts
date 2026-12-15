@@ -56,7 +56,6 @@ describe("the time an SLA leaves", () => {
 			})
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Open, { layout })
-				yield* TestHost.settle
 				yield* page.expect(Locator.text("4h left")).toExist()
 				yield* TestClock.adjust(2 * HOUR)
 				yield* TestHost.settle

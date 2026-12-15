@@ -107,7 +107,6 @@ describe("an issue's title two people write", () => {
 			yield* heard(pulse)
 			yield* page.type(title, "Fix the sign-in page")
 			yield* page.change(title, "Fix the sign-in page")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			// theirs is kept, and was never replaced
 			assert.strictEqual(board.issues.byNumber(1)?.title, "Login fails on phones")
@@ -139,7 +138,6 @@ describe("an issue's title two people write", () => {
 			)
 			yield* heard(pulse)
 			yield* page.change(title, "Fix the sign-in")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			yield* page.expect(Locator.text(TITLE_NOT_SAVED)).toExist()
 			// told, they write it again: now it is put in place of the other's, knowingly
@@ -147,7 +145,6 @@ describe("an issue's title two people write", () => {
 			// still said while they type: nothing of theirs is saved yet
 			yield* page.expect(Locator.text(TITLE_NOT_SAVED)).toExist()
 			yield* page.change(title, "Fix the sign-in on phones")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			assert.strictEqual(board.issues.byNumber(1)?.title, "Fix the sign-in on phones")
 			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
@@ -174,12 +171,10 @@ describe("an issue's title two people write", () => {
 			)
 			yield* heard(pulse)
 			yield* page.change(title, "Fix the sign-in")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			yield* page.expect(Locator.text(TITLE_NOT_SAVED)).toExist()
 			yield* page.type(title, "")
 			yield* page.change(title, "")
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
 			yield* page.expect(title).toHaveValue("Login fails on phones")
 			assert.strictEqual(board.issues.byNumber(1)?.title, "Login fails on phones")
@@ -199,7 +194,6 @@ describe("an issue's title two people write", () => {
 			board.issues.edit("issue_a", "status", "todo", "in_progress", person(SAM, 30), "k-other")
 			yield* heard(pulse)
 			yield* page.change(title, "Fix the sign-in")
-			yield* TestHost.settle
 			yield* heard(pulse)
 			assert.strictEqual(board.issues.byNumber(1)?.title, "Fix the sign-in")
 			assert.strictEqual(board.issues.byNumber(1)?.status, "in_progress")

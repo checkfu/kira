@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { OpenRows } from "../src/OpenRows.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -63,7 +63,6 @@ describe("a person's open rows", () => {
 		const { layer } = launch(true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("heading", { name: "Rows · 1" })).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: /Write the post/u })).toExist()
 			yield* page.expect(Locator.text("Ship the build")).toBeAbsent()
@@ -77,7 +76,6 @@ describe("a person's open rows", () => {
 		const { layer } = launch(false)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("heading", { name: /Rows/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

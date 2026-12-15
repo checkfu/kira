@@ -189,7 +189,6 @@ describe("the same rows, for a person and for an agent", () => {
 			assert.isAbove(names.length, 0)
 			const shown = await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheTable, {})
-				yield* TestHost.settle
 				return shownRows(page.root.container)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			assert.deepStrictEqual(shown, names)

@@ -4,7 +4,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Chosen } from "../src/FilterBar.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
@@ -69,7 +69,6 @@ describe("an issue list a filter leaves empty", () => {
 				.expect(Locator.text("An issue is one piece of work: file the first."))
 				.toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Clear filters" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Still to do")).toExist()
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Remove the status filter" }))

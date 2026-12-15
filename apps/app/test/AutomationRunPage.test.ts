@@ -123,7 +123,6 @@ describe("a run's own page", () => {
 				.expect(Locator.text("Answer an automation: \u201cPost it?\u201d", { exact: false }))
 				.toExist()
 			yield* page.click(button("Approve"))
-			yield* TestHost.settle
 			assert.strictEqual(
 				board.automations.yesFor("a1.1", { node: "ask", visit: 1, message: "Post it?" }, now + 1),
 				"approved",
@@ -183,7 +182,6 @@ describe("a run's own page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRun, {})
 			yield* page.click(button("Run again"))
-			yield* TestHost.settle
 			assert.strictEqual(board.automations.run("a1.2")?.cause.kind, "webhook")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -239,7 +237,6 @@ describe("a run's own page", () => {
 			assert.isUndefined(board.automations.run("a1.2"))
 			yield* page.type(field, JSON.stringify({ title: "Crash on open", token: SECRET_SHOWN }))
 			yield* page.click(button("Run it"))
-			yield* TestHost.settle
 			const read = board.automations.runRead("a1.2", person(BEA, 20)).started
 			assert.deepStrictEqual(read.kind === "input" && JSON.parse(read.words), {
 				title: "Crash on open",

@@ -3,7 +3,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ConnectApp, CatalogEntryOf, CatalogOf } from "../src/bots/ConnectApp.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -113,9 +113,7 @@ describe("connecting an app from the list", () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Keyed App, Key" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Open App, No sign-in" })).toExist()
 			yield* page.expect(Locator.text("Sign-in", { exact: false })).toExist()
@@ -139,12 +137,9 @@ describe("connecting an app from the list", () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Search apps"), "keyed")
 			yield* page.submit(HtmlLocator.role("search", { name: "Find an app" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST, asked)), Effect.runPromise)
 		assert.deepStrictEqual(asked, [
 			{ query: "", page: null },
@@ -156,9 +151,7 @@ describe("connecting an app from the list", () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("The agent service has no list of apps", { exact: false }))
 				.toExist()
@@ -173,11 +166,8 @@ describe("connecting an app from the list", () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Keyed App, Key" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("the X-Keyed header", { exact: false })).toExist()
 			yield* page.expect(Locator.text("read only is enough", { exact: false })).toExist()
 			// a setting left empty is asked for, and nothing is made
@@ -191,7 +181,6 @@ describe("connecting an app from the list", () => {
 			assert.deepStrictEqual(board.connections.list(), [])
 			yield* page.type(HtmlLocator.label("Region"), "eu-west")
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
 		assert.deepStrictEqual(
 			board.connections.list().map((each) => [each.owner, each.server, each.state]),
@@ -203,14 +192,10 @@ describe("connecting an app from the list", () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Open App, No sign-in" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("signs in with a key", { exact: false })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(serving(layer, LIST)), Effect.runPromise)
 		assert.deepStrictEqual(
 			board.connections.list().map((each) => each.server),

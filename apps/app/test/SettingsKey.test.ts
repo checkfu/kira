@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ANYWHERE, KeysSheet } from "../src/KeysSheet.ts"
 import { Settings, SETTINGS_KEYS } from "../src/Settings.ts"
@@ -45,7 +45,6 @@ describe("the Settings key", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(settings).toBeAbsent()
 			yield* page.press(",", { code: "Comma", meta: true })
-			yield* TestHost.settle
 			yield* page.expect(settings).toExist()
 			yield* page.expect(HtmlLocator.role("heading", { name: "Appearance" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -60,7 +59,6 @@ describe("the Settings key", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.press("?")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text(SETTINGS_KEYS.does)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DashboardPage } from "../src/DashboardPage.ts"
 import { DashboardsPage } from "../src/DashboardsPage.ts"
@@ -103,7 +103,6 @@ describe("dashboards", () => {
 		const empty = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("No saved views yet")).toExist()
 			yield* page.expect(Locator.text("Save view", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(empty.layer), Effect.runPromise)
@@ -122,7 +121,6 @@ describe("dashboards", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Urgent bugs")).toExist()
 			yield* page.expect(Locator.attr("href", "/view/view_1")).toExist()
 			yield* page.expect(Locator.text("No saved views yet")).toBeAbsent()

@@ -106,7 +106,6 @@ describe("the @ menu in a doc", () => {
 			yield* page.expect(Locator.text("Words.")).toExist()
 			yield* page.mounted(AttachEditor, { _tag: "Live" })
 			yield* page.mounted(AttachEditor, typedAt(""))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Cy")).toExist()
 			yield* page.expect(Locator.text("cy@example.com")).toBeAbsent()
 			yield* page.expect(Locator.text(BEA)).toBeAbsent()
@@ -155,7 +154,6 @@ describe("an archived issue in the @ menu", () => {
 			yield* page.expect(Locator.text("Words.")).toExist()
 			yield* page.mounted(AttachEditor, { _tag: "Live" })
 			yield* page.mounted(AttachEditor, typedAt("KIR-1"))
-			yield* TestHost.settle
 			// asked for, not yet answered: the menu says so, not "No results"
 			yield* page.expect(Locator.text("Searching…")).toExist()
 			yield* page.expect(Locator.text("No results")).toBeAbsent()

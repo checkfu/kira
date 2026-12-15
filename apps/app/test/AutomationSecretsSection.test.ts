@@ -3,7 +3,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { typedSecret } from "../src/AutomationSecretsSection.ts"
@@ -83,7 +83,6 @@ describe("a person's secrets on an automation's page", () => {
 			yield* page.type(HtmlLocator.label("Address it may be sent to"), "https://api.example.com/v1")
 			yield* page.type(HtmlLocator.label("Value"), TOKEN)
 			yield* page.click(button("Save secret"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [TOKEN])
 			yield* page.expect(HtmlLocator.label("Value")).toBeAbsent()
 			yield* page.expect(Locator.text("POST_KEY")).toExist()
@@ -100,7 +99,6 @@ describe("a person's secrets on an automation's page", () => {
 				}),
 			)
 			yield* page.click(button("Save draft"))
-			yield* TestHost.settle
 			const saved = board.automations.version("a1", 2)
 			assert.deepStrictEqual(saved?.problems, [])
 			const step = saved?.definition.steps["post"]
@@ -110,7 +108,6 @@ describe("a person's secrets on an automation's page", () => {
 
 			yield* page.click(button("Remove POST_KEY"))
 			yield* page.click(button("Remove"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(board.secrets.list(person(BEA, 9)), [])
 			yield* page.expect(button("Remove POST_KEY")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(keeps, layer)), Effect.runPromise)

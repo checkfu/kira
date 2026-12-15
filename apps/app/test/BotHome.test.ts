@@ -362,7 +362,6 @@ describe("what a bot remembers", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.inside(region, Locator.text("people/bea.md"))).toExist()
 			yield* page
 				.expect(
@@ -378,21 +377,17 @@ describe("what a bot remembers", () => {
 				)
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Read and edit people/bea.md" }))
-			yield* TestHost.settle
 			const text = HtmlLocator.role("textbox", { name: "Its text" })
 			yield* page.expect(text).toHaveValue("# Bea\nShort PRs.")
 			yield* page.type(text, "# Bea\nShort PRs, and no Fridays.")
 			yield* page.click(HtmlLocator.role("button", { name: "Save note" }))
-			yield* TestHost.settle
 			assert.strictEqual(
 				held?.botNotes.get(MAX, BEA, "people/bea.md")?.text,
 				"# Bea\nShort PRs, and no Fridays.",
 			)
 			// the change is on the list, and the newest of a note can be undone
 			yield* page.click(HtmlLocator.role("button", { name: "Changes" }))
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Undo the change to people/bea.md" }))
-			yield* TestHost.settle
 			assert.strictEqual(held?.botNotes.get(MAX, BEA, "people/bea.md")?.text, "# Bea\nShort PRs.")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -411,20 +406,16 @@ describe("what a bot remembers", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Add a note" }))
 			yield* page.type(HtmlLocator.role("textbox", { name: "Path" }), "how-we-deploy.md")
 			yield* page.type(HtmlLocator.role("textbox", { name: "The note" }), "Fridays are quiet.")
 			yield* page.click(HtmlLocator.role("button", { name: "Save note" }))
-			yield* TestHost.settle
 			assert.strictEqual(
 				held?.botNotes.get(MAX, BEA, "how-we-deploy.md")?.text,
 				"Fridays are quiet.",
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Read and edit how-we-deploy.md" }))
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Drop how-we-deploy.md" }))
-			yield* TestHost.settle
 			assert.isUndefined(held?.botNotes.get(MAX, BEA, "how-we-deploy.md"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -461,7 +452,6 @@ describe("a bot with no conversation yet", () => {
 			const box = HtmlLocator.role("textbox", { name: "Message Max" })
 			yield* page.expect(box).toHaveValue("")
 			yield* page.click(HtmlLocator.role("button", { name: "Summarise my day at 9" }))
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("Summarise my day at 9")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -869,7 +859,6 @@ describe("instructions changed and not saved", () => {
 			// a chat started opens it: a move away, held while the change is not saved
 			yield* page.type(message, "What is stuck?")
 			yield* page.keydown(message, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(leave).toExist()
 			assert.strictEqual(router.location().url, before)
 			yield* page.click(Locator.inside(leave, HtmlLocator.role("button", { name: "Keep editing" })))
@@ -887,7 +876,6 @@ describe("instructions changed and not saved", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
 			yield* page.type(message, "What is stuck?")
 			yield* page.keydown(message, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(leave).toBeAbsent()
 			assert.match(router.location().url, /^\/bots\/chats\//u)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -899,7 +887,6 @@ describe("instructions changed and not saved", () => {
 			yield* page.type(instructions, "Close what is done.")
 			yield* page.type(message, "What is stuck?")
 			yield* page.keydown(message, "Enter")
-			yield* TestHost.settle
 			yield* page.click(Locator.inside(leave, HtmlLocator.role("button", { name: "Leave" })))
 			yield* TestHost.settle
 			assert.match(router.location().url, /^\/bots\/chats\//u)
@@ -911,10 +898,8 @@ describe("instructions changed and not saved", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
 			yield* page.type(instructions, "Close what is done.")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 			yield* page.type(message, "What is stuck?")
 			yield* page.keydown(message, "Enter")
-			yield* TestHost.settle
 			yield* page.expect(leave).toBeAbsent()
 			assert.match(router.location().url, /^\/bots\/chats\//u)
 		}).pipe(Effect.scoped, Effect.provide(third.layer), Effect.runPromise)

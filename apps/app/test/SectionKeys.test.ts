@@ -80,7 +80,6 @@ const pageAt = (at: At) =>
 const opened = (at: At) =>
 	Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(pageAt(at), {})
-		yield* TestHost.settle
 		const router = yield* Effect.service(Router.Router)
 		return { page, url: () => router.location().url }
 	})
@@ -147,7 +146,6 @@ describe("Code's keys", () => {
 		return Effect.gen(function* () {
 			const { page, url } = yield* opened(at)
 			yield* page.press(key)
-			yield* TestHost.settle
 			return url()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	}
@@ -184,10 +182,8 @@ describe("Code's keys", () => {
 		await Effect.gen(function* () {
 			const { page } = yield* opened(working.at)
 			yield* page.press("Escape", { editable: true })
-			yield* TestHost.settle
 			assert.deepStrictEqual(working.sent, [])
 			yield* page.press("Escape", { editable: true })
-			yield* TestHost.settle
 			assert.deepStrictEqual(working.sent, ["working"])
 		}).pipe(Effect.scoped, Effect.provide(working.layer), Effect.runPromise)
 		const rests = codeAt("inproject")
@@ -195,7 +191,6 @@ describe("Code's keys", () => {
 			const { page } = yield* opened(rests.at)
 			yield* page.press("Escape")
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			assert.deepStrictEqual(rests.sent, [])
 		}).pipe(Effect.scoped, Effect.provide(rests.layer), Effect.runPromise)
 	})
@@ -205,17 +200,14 @@ describe("Code's keys", () => {
 		await Effect.gen(function* () {
 			const { page } = yield* opened(ended.at)
 			yield* page.press("r")
-			yield* TestHost.settle
 			assert.isTrue(ended.board.code.get("ended")?.reviewed)
 			yield* page.press("A", { shift: true })
-			yield* TestHost.settle
 			assert.isTrue(ended.board.code.get("ended")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(ended.layer), Effect.runPromise)
 		const working = codeAt("working")
 		await Effect.gen(function* () {
 			const { page } = yield* opened(working.at)
 			yield* page.press("r")
-			yield* TestHost.settle
 			assert.isFalse(working.board.code.get("working")?.reviewed)
 			yield* page.expect(Locator.text("A session is reviewed once it has ended.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(working.layer), Effect.runPromise)
@@ -258,13 +250,10 @@ describe("Bots' keys", () => {
 			const { page, url } = yield* opened(at)
 			// as the sidebar lists them: Owl waits on her and is first, then Max, at work
 			yield* page.press("1", { meta: true, editable: true })
-			yield* TestHost.settle
 			assert.strictEqual(url(), `/bots/chats/${OWLS}`)
 			yield* page.press("2", { meta: true })
-			yield* TestHost.settle
 			assert.strictEqual(url(), `/bots/chats/${MAXS}`)
 			yield* page.press("u")
-			yield* TestHost.settle
 			assert.strictEqual(url(), `/bots/chats/${OWLS}`)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -274,10 +263,8 @@ describe("Bots' keys", () => {
 		await Effect.gen(function* () {
 			const { page } = yield* opened(at)
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [])
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [MAXS])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -289,7 +276,6 @@ describe("Bots' keys", () => {
 		await Effect.gen(function* () {
 			const { page } = yield* opened(at)
 			yield* page.press("m")
-			yield* TestHost.settle
 			assert.strictEqual(focus.mock.calls.length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -316,21 +302,18 @@ describe("the acts elsewhere", () => {
 		await Effect.gen(function* () {
 			const { page } = yield* opened(open.at)
 			yield* page.press("k", { meta: true })
-			yield* TestHost.settle
 			for (const act of CODE_ACTS) {
 				if (act.offered !== undefined) {
 					yield* page.expect(option(act.offered.label)).toExist()
 				}
 			}
 			yield* page.click(option("Stop the agent"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(open.sent, ["working"])
 		}).pipe(Effect.scoped, Effect.provide(open.layer), Effect.runPromise)
 		const none = codeAt(null)
 		await Effect.gen(function* () {
 			const { page } = yield* opened(none.at)
 			yield* page.press("k", { meta: true })
-			yield* TestHost.settle
 			yield* page.expect(option("Next session that needs you")).toExist()
 			yield* page.expect(option("Stop the agent")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(none.layer), Effect.runPromise)

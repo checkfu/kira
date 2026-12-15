@@ -57,14 +57,12 @@ describe("a change to several issues that the board refused", () => {
 		const services = Layer.merge(withOutside(layer), EditIssue.toLayer(Effect.succeed(down)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("First one")).toExist()
 			// both picked, then archived from the actions
 			yield* page.click(HtmlLocator.role("checkbox", { name: /First one/u }))
 			yield* page.click(HtmlLocator.role("checkbox", { name: /Second one/u }))
 			yield* page.click(HtmlLocator.role("button", { name: "Actions" }))
 			yield* page.click(HtmlLocator.role("option", { name: /Archive 2 issues/u }))
-			yield* TestHost.settle
 			assert.isFalse(board.issues.get("issue_a")?.archived)
 			yield* page
 				.expect(HtmlLocator.role("alert"))
@@ -79,7 +77,6 @@ describe("a change to several issues that the board refused", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("checkbox", { name: /First one/u }))
 			yield* page.click(HtmlLocator.role("checkbox", { name: /Second one/u }))
 			yield* page.click(HtmlLocator.role("button", { name: "Actions" }))

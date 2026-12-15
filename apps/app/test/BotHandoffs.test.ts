@@ -4,7 +4,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { HandoffCards, standingWords } from "../src/bots/Handoffs.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -44,7 +44,6 @@ describe("what a bot handed to another bot", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("list", { name: "Work handed to other bots" }))
 				.toHaveCount(0)
@@ -87,7 +86,6 @@ describe("what a bot handed to another bot", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Handed to Owl: Draft the release notes.")).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: /read its run/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

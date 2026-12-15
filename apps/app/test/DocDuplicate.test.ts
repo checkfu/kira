@@ -4,7 +4,6 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -67,7 +66,6 @@ describe("Duplicate on a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.click(more)
 			yield* page.click(duplicate)
-			yield* TestHost.settle
 			return (yield* Router.Router).location().url
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const copy = board.docs.list({}).find((doc) => doc.title === "Plan copy")
@@ -102,7 +100,6 @@ describe("Duplicate on a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.click(more)
 			yield* page.click(duplicate)
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const copy = board.docs.list({}).find((doc) => doc.title === "Our plan copy")
 		assert.isDefined(copy)
@@ -123,7 +120,6 @@ describe("Duplicate on a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.click(more)
 			yield* page.click(duplicate)
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		const copy = board.docs.list({}).find((doc) => doc.title === "Plan copy")
 		assert.strictEqual(copy?.home, null)

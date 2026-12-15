@@ -122,7 +122,6 @@ const enter = <Model, Msg, Events, Props>(
 	Effect.gen(function* () {
 		yield* page.type(box, words)
 		yield* page.keydown(box, "Enter")
-		yield* TestHost.settle
 	})
 
 const answer = <Model, Msg, Events, Props>(
@@ -160,12 +159,10 @@ describe("the message box, with messages written faster than they are taken", ()
 			const send = HtmlLocator.role("button", { name: "Send" })
 			yield* enter(page, "one")
 			yield* page.type(box, "two")
-			yield* TestHost.settle
 			yield* page
 				.expect(send)
 				.toHaveAttributes({ "aria-busy": false, "aria-disabled": false, "data-look": "filled" })
 			yield* page.click(send)
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("")
 			yield* answer(page, takeIt)
 			assert.deepStrictEqual(gotLines(page), ["one", "two"])
@@ -209,7 +206,6 @@ describe("the message box, with messages written faster than they are taken", ()
 			yield* page.expect(box).toHaveValue("draft")
 			yield* page.expect(Locator.text("Couldn't send: The channel is archived.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Put it back" }))
-			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue("one\n\ntwo\ndraft")
 			assert.deepStrictEqual(gotLines(page), ["one"])
 		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
@@ -229,7 +225,6 @@ describe("the message box, with messages written faster than they are taken", ()
 			yield* enter(page, "three")
 			yield* attach("c.txt")
 			yield* page.keydown(box, "Enter")
-			yield* TestHost.settle
 			yield* answer(page, takeIt)
 			yield* answer(page, takeIt)
 			assert.deepStrictEqual(gotLines(page), ["one [a.txt]", "two [b.txt]", "three"])
@@ -425,7 +420,6 @@ const writeThree = (page: Page, name: string) =>
 		for (const words of WORDS) {
 			yield* page.type(boxNamed(name), words)
 			yield* page.keydown(boxNamed(name), "Enter")
-			yield* TestHost.settle
 		}
 	})
 

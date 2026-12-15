@@ -262,7 +262,6 @@ describe("the issue list", () => {
 			const page = yield* HtmlPlay.make(IssuesWithC, {})
 			yield* page.expect(Locator.text("Already here")).toExist()
 			yield* page.press("c", { code: "KeyC" })
-			yield* TestHost.settle
 			// the one dialog C opened
 			const opened = HtmlLocator.role("dialog")
 			yield* page.expect(opened).toHaveCount(1)
@@ -300,14 +299,12 @@ describe("the issue list", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.click(headerNew)
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
 			// the menu is closed before the form goes on: a press outside it only closes it
 			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const filed = board.issues.byNumber(1)
 		assert.deepStrictEqual(filed?.labels, ["l_bug"])
@@ -335,7 +332,6 @@ describe("the issue list", () => {
 			yield* page.click(offered)
 			yield* page.type(HtmlLocator.label("Issue title"), "The first")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
 			board.issues.list({}, { take: 10 }).entries.map((issue) => issue.title),
@@ -400,11 +396,9 @@ describe("the issue list", () => {
 			yield* page.expect(inChips("Save")).toExist()
 			// taking a filter off puts what is left in the address, in place of what was there
 			yield* page.click(HtmlLocator.role("button", { name: "Remove the status filter" }))
-			yield* TestHost.settle
 			const left = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual([left._tag, left.search], ["Issues", { priority: "urgent" }])
 			yield* page.click(HtmlLocator.role("button", { name: "Remove the priority filter" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Done and gone")).toExist()
 			// with nothing chosen there is no row
 			yield* page.expect(chips).toBeAbsent()
@@ -430,7 +424,6 @@ describe("the issue list's labels", () => {
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Labels" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Login breaks")).toExist()
 			yield* page.expect(Locator.text("New header")).toBeAbsent()
 			const narrowed = yield* Router.currentRoute(AppRoute)
@@ -467,10 +460,8 @@ describe("the issue list's status groups", () => {
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Labels" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
 			yield* page.press("Escape")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Finished")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Remove the labels filter" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Finished")).toExist()
 			const after = page.root.all(order).map((node) => Locator.textOf(node))
 			for (const seen of [before, after]) {
@@ -563,10 +554,8 @@ describe("the issue list ordered by hand", () => {
 			yield* page.expect(Locator.text("First filed")).toExist()
 			yield* choseDisplay(page, "Ordering", "Manual")
 			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
-			yield* TestHost.settle
 			yield* page.press("j", { code: "KeyJ" })
 			yield* page.press("ArrowDown", { code: "ArrowDown", alt: true })
-			yield* TestHost.settle
 			assert.deepStrictEqual(manualOrder(board), ["b", "c", "a"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -726,7 +715,6 @@ describe("the issue list narrowed to a milestone", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.type(HtmlLocator.label("Filter by…"), "Alpha")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /^Milestone › Alpha/ }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("In nothing")).toBeAbsent()
 			yield* page.expect(Locator.text("In alpha")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -810,7 +798,6 @@ describe("the issue board's Display", () => {
 				Locator.inside(HtmlLocator.role("group", { name: "Ordering" }), HtmlLocator.role("button")),
 			)
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Oldest" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(shown(), ["Filed first", "Filed second"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -895,7 +882,6 @@ describe("the filter bar's Save and Clear", () => {
 			const naming = HtmlLocator.role("dialog", { name: "Save view" })
 			yield* page.type(Locator.inside(naming, HtmlLocator.label("View name")), "Urgent to do")
 			yield* page.click(Locator.inside(naming, HtmlLocator.role("button", { name: "Save" })))
-			yield* TestHost.settle
 			const saved = board.views.of(BEA)
 			assert.deepStrictEqual(
 				saved.map((view) => [view.name, view.chosen.status, view.chosen.priority]),
@@ -903,7 +889,6 @@ describe("the filter bar's Save and Clear", () => {
 			)
 			// Clear takes every filter off at once, and the bar with them
 			yield* page.click(inBar("Clear"))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Done and gone")).toExist()
 			yield* page.expect(HtmlLocator.role("group", { name: "Filters" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -945,7 +930,6 @@ describe("the issue list's kept Display", () => {
 			})
 			// a reload: a new page reads what was kept, and shows it
 			const next = yield* HtmlPlay.make(AllIssues, {})
-			yield* TestHost.settle
 			yield* next.click(HtmlLocator.role("button", { name: "Display" }))
 			yield* next.expect(created).toHaveAttribute("aria-pressed", "false")
 			yield* next
@@ -986,7 +970,6 @@ const readsWith = async (
 	)
 	await Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(stage, {})
-		yield* TestHost.settle
 		yield* page.expect(Locator.text("Filed first")).toExist()
 	}).pipe(Effect.scoped, Effect.provide(late.pipe(Layer.provideMerge(layer))), Effect.runPromise)
 	return asked
@@ -1033,7 +1016,6 @@ describe("the issue list, by keyboard", () => {
 			yield* page.keydown(list, "j")
 			yield* page.keydown(list, "j")
 			yield* page.keydown(list, "Enter")
-			yield* TestHost.settle
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(
 				[at._tag, at._tag === "Issue" ? at.params.key : null],
@@ -1054,7 +1036,6 @@ describe("the issue list's F", () => {
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(Locator.text("Fix the login")).toExist()
 			yield* page.press("f", { code: "KeyF" })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Status" })).toExist()
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Priority" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -1078,9 +1059,7 @@ describe("the issue list's row under the pointer", () => {
 			yield* page.expect(Locator.text("First one")).toExist()
 			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
 			yield* page.press("s", { code: "KeyS" })
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("menuitem", { name: /Done/u }))
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.get("issue_a")?.status, "done")
 			assert.strictEqual(board.issues.get("issue_b")?.status, "backlog")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -1093,11 +1072,9 @@ describe("the issue list's row under the pointer", () => {
 			yield* page.expect(Locator.text("First one")).toExist()
 			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
 			yield* page.press("x", { code: "KeyX" })
-			yield* TestHost.settle
 			yield* page.expect(pointAt("First one")).toHaveAttribute("aria-selected", "true")
 			yield* page.expect(pointAt("Second one")).toHaveAttribute("aria-selected", "false")
 			yield* page.press("Enter", { code: "Enter" })
-			yield* TestHost.settle
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(at._tag, "Issue")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -1111,10 +1088,8 @@ describe("the issue list's row under the pointer", () => {
 			yield* page.expect(Locator.text("First one")).toExist()
 			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
 			yield* page.press("x", { code: "KeyX" })
-			yield* TestHost.settle
 			yield* page.expect(pointAt("First one")).toHaveAttribute("aria-selected", "true")
 			yield* page.press("Escape", { code: "Escape" })
-			yield* TestHost.settle
 			yield* page.expect(pointAt("First one")).toHaveAttribute("aria-selected", "false")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -1126,9 +1101,7 @@ describe("the issue list's row under the pointer", () => {
 			yield* page.expect(Locator.text("First one")).toExist()
 			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
 			yield* page.press("x", { code: "KeyX" })
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "New issue" }))
-			yield* TestHost.settle
 			yield* page.press("Escape", { code: "Escape" })
 			// the dialog holds the page: the list never hears it
 			yield* page.expectIgnored()
@@ -1240,7 +1213,6 @@ describe("the Issues page's pills", () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(IssuesAt("mine", "assigned"), {})
-			yield* TestHost.settle
 			const pills = page.root
 				.all(HtmlLocator.role("radio"))
 				.map((node) => Locator.textOf(node).trim())
@@ -1265,7 +1237,6 @@ describe("the Issues page's pills", () => {
 		await Effect.gen(function* () {
 			const router = yield* Router.Router
 			const all = yield* HtmlPlay.make(IssuesAt("all", "assigned"), {})
-			yield* TestHost.settle
 			yield* all
 				.expect(HtmlLocator.role("radio", { name: "All" }))
 				.toHaveAttribute("aria-checked", "true")
@@ -1274,7 +1245,6 @@ describe("the Issues page's pills", () => {
 			yield* TestHost.settle
 			assert.match(router.location().url, /\/my-issues\?tab=created$/u)
 			const created = yield* HtmlPlay.make(IssuesAt("mine", "created"), {})
-			yield* TestHost.settle
 			yield* created.expect(Locator.text("I filed this")).toExist()
 			yield* created.expect(Locator.text("Sam filed this")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)

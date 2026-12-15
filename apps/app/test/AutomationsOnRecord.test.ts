@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { definitionOf, edited, formOf } from "../src/AutomationForm.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
@@ -102,7 +102,6 @@ describe("a record's automations", () => {
 			const page = yield* HtmlPlay.make(ThePage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Run automation…" }))
-			yield* TestHost.settle
 			const inside = (name: string) =>
 				Locator.inside(dialog, HtmlLocator.role("button", { name: `Run ${name}` }))
 			// one for an issue is not offered on a project
@@ -111,7 +110,6 @@ describe("a record's automations", () => {
 				.expect(Locator.inside(dialog, HtmlLocator.role("link", { name: "Greet a project" })))
 				.toExist()
 			yield* page.click(inside("Write its brief"))
-			yield* TestHost.settle
 			yield* page.expect(dialog).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.automations.runs("a1").length, 1)
@@ -125,7 +123,6 @@ describe("a record's automations", () => {
 			yield* page.press("k", { meta: true })
 			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "run auto")
 			yield* page.click(HtmlLocator.role("option", { name: /Run automation/u }))
-			yield* TestHost.settle
 			yield* page.expect(dialog).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -155,7 +152,6 @@ describe("a record's automations", () => {
 			const page = yield* HtmlPlay.make(TheNew, {})
 			yield* page.change(HtmlLocator.label("What it is run on"), "doc")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const made = board.automations.list().find(({ id }) => !before.has(id))
 		assert.deepStrictEqual(board.automations.version(made?.id ?? "", 1)?.definition.trigger, {

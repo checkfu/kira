@@ -3,7 +3,6 @@ import { person } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	automateHref,
@@ -99,7 +98,6 @@ describe("Automate on a record", () => {
 			const page = yield* HtmlPlay.make(TheNew, { trigger: inProject("p1") })
 			yield* page.type(HtmlLocator.label("Name"), "Sort new issues")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.automations.list()
 		assert.strictEqual(made?.project, "p1")
