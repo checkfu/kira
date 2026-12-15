@@ -104,7 +104,7 @@ Runs get sender, subject, text, and attachment names (no files); emails over 10 
 
 ## Backup, restore, and upgrade
 
-Download a JSON backup in **Settings** (excludes private chats you aren't in; uploaded files stay in R2) and restore it on an empty workspace's setup screen to recover or migrate. To upgrade, back up first and deploy a newer commit; migrations run automatically.
+Download a JSON backup in **Settings** (excludes private chats you aren't in; uploaded files stay in R2) and restore it on an empty workspace's setup screen to recover or migrate. To upgrade, back up first and deploy a newer commit; migrations run automatically. A backup says how far its workspace had come, so a newer version can take it too; a backup from a newer version, or one holding something this version can't place, is refused and nothing of it goes in.
 
 ## Architecture
 
