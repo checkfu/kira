@@ -96,12 +96,11 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 		board.people.list().find((each) => each.email === emailOf(actor.by))?.name ?? "A teammate"
 
 	const projectOf = (id: string) =>
-		Effect.flatMap(
-			askBoard(() => board.projects.get(id)),
-			(project) =>
-				project === undefined
-					? Effect.fail(new Answered({ status: 404, message: "No such project" }))
-					: Effect.succeed(project),
+		askBoard(() => board.projects.get(id)).pipe(
+			Effect.filterOrFail(
+				(project) => project !== undefined,
+				() => new Answered({ status: 404, message: "No such project" }),
+			),
 		)
 
 	/** The project's own vault's credentials as the service holds them now (none when it has no vault yet). */
@@ -176,12 +175,10 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			if (listed.length >= MOST_VAULTS) {
 				const known = yield* Effect.mapError(service.findProjectVault(project), unkept)
 				if (known === undefined || !listed.includes(known)) {
-					return yield* Effect.fail(
-						new Answered({
-							status: 409,
-							message: `A project lists at most ${MOST_VAULTS} vaults: take one away first.`,
-						}),
-					)
+					return yield* new Answered({
+						status: 409,
+						message: `A project lists at most ${MOST_VAULTS} vaults: take one away first.`,
+					})
 				}
 			}
 			const vault = yield* Effect.mapError(service.projectVault(project), unkept)
@@ -218,12 +215,10 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			)
 			const now = yield* projectOf(project)
 			if (now.repo === null) {
-				return yield* Effect.fail(
-					new Answered({
-						status: 409,
-						message: "This project has no repository: set its address first.",
-					}),
-				)
+				return yield* new Answered({
+					status: 409,
+					message: "This project has no repository: set its address first.",
+				})
 			}
 			// who may, before anything is sent to the service
 			yield* askBoard(() => board.projects.mayEdit(project, "vaults", actor))
@@ -288,7 +283,7 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 				() => new Answered({ status: 400, message: UNREAD }),
 			)
 			if (!Schema.is(ProjectSecretName)(name)) {
-				return yield* Effect.fail(new Answered({ status: 400, message: UNREAD }))
+				return yield* new Answered({ status: 400, message: UNREAD })
 			}
 			yield* projectOf(project)
 			yield* askBoard(() => board.projects.mayEdit(project, "vaults", actor))
