@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { accessWords, hostsOf, secretFrom, setBy, valueFrom } from "../src/ProjectSecretsForm.ts"
+import { SECRET_HOSTS_MOST } from "@kira/board/ProjectSecrets"
 
 // What the forms for a project's repository access and secrets accept, in the words a person can act
 // on. The limits are the agent service's own.
@@ -49,8 +50,11 @@ describe("a secret", () => {
 		assert.match(why({ hosts: "*.npmjs.org" }), /is not an exact host name/u)
 		assert.match(why({ hosts: "https://registry.npmjs.org" }), /is not an exact host name/u)
 		assert.match(why({ hosts: "registry.npmjs.org/path" }), /is not an exact host name/u)
-		const many = Array.from({ length: 11 }, (_, at) => `h${at}.example.com`).join("\n")
-		assert.match(why({ hosts: many }), /at most 10/u)
+		const many = Array.from(
+			{ length: SECRET_HOSTS_MOST + 1 },
+			(_, at) => `h${at}.example.com`,
+		).join("\n")
+		assert.match(why({ hosts: many }), new RegExp(`at most ${SECRET_HOSTS_MOST}`, "u"))
 		for (const bad of ["short", "npm token", ""]) {
 			assert.notInclude(why({ value: bad, name: "OK_NAME" }), bad === "" ? "\u0000" : bad)
 		}

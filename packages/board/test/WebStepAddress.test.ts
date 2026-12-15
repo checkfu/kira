@@ -30,13 +30,12 @@ const problemsOf = (url: string) => {
 }
 
 describe("the host of a web request", () => {
-	it("is named outright when it is a host, with a port or a path, query or fragment after", () => {
+	it("is named outright when it is a host, with a port or a path or query after", () => {
 		for (const url of [
 			"https://api.example.com/v1/{{trigger.body.id}}",
 			"https://api.example.com",
 			"https://api.example.com:8443/x",
 			"https://api.example.com?id=1",
-			"https://api.example.com#top",
 			"https://münchen.example/x",
 		]) {
 			assert.deepStrictEqual(problemsOf(url), [], url)
@@ -54,6 +53,8 @@ describe("the host of a web request", () => {
 			"http://api.example.com/x",
 			"https://api.example.com:99999999/x",
 			"https:///x",
+			// the agent service refuses an address with a fragment
+			"https://api.example.com#top",
 		]) {
 			assert.strictEqual(problemsOf(url).length > 0, true, url)
 		}
