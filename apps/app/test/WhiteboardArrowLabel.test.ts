@@ -3,6 +3,7 @@ import { arrowLabel } from "../src/ui/uicontext/components/canvas/ArrowLabel.ts"
 import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
 import { textWidth } from "../src/ui/uicontext/components/canvas/Measure.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import { worked } from "./worked.ts"
 
 // The words on an arrow: the line is left out where they are, and they keep to a share of it.
 
@@ -70,5 +71,23 @@ describe("the words on an arrow", () => {
 			sceneToSvg([arrow("")], { sketch: true, background: null })?.svg ?? "",
 			"clip",
 		)
+	})
+
+	it("are in the board's font and size, as other words on it, unless the arrow has its own", () => {
+		// SEEN in a browser: they were in the app's plain font, while the panel showed the hand's
+		const written = (shape: Shape) => {
+			const made = worked([shape], "select", ["a"], { font: "Hand, cursive", fontSize: 28 })
+			made.doubled([100, 0], "a")
+			made.type("yes")
+			return made.first()
+		}
+		const first = written(arrow(""))
+		assert.strictEqual(first.text, "yes")
+		assert.strictEqual(first.font?.family, "Hand, cursive")
+		assert.strictEqual(first.font?.size, 28)
+		const own = { ...font, lineHeight: 1.25, align: "center" as const }
+		assert.deepStrictEqual(written(arrow("", { font: own })).font, own)
+		// words already there keep the look they were drawn with
+		assert.isUndefined(written(arrow("no")).font)
 	})
 })

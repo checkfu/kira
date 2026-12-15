@@ -765,6 +765,11 @@ const resizeTurned = (from: Box, rotation: number, handle: HandleName, dx: numbe
 
 export const defaultFont: TextStyle = { family: "Inter", size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, align: "left" }
 
+/** A line as its words are written: the first on a whiteboard's line are in the board's own font and size, as any words on it are. */
+export const withWordsFont = (props: CanvasViewportProps, line: Shape): Shape =>
+	props.sketch === undefined || line.font !== undefined || (line.text ?? "") !== "" ? line
+		: { ...line, font: { ...defaultFont, lineHeight: 1.25, align: "center", size: props.drawStyle?.fontSize ?? 20, ...(props.drawStyle?.font !== undefined && { family: props.drawStyle.font }) } }
+
 const faded = (style: DrawStyle | undefined) => (style?.opacity !== undefined && style.opacity < 1 ? { opacity: style.opacity } : {})
 /** a roughness other than the middle one, carried by the new shape */
 const roughened = (style: DrawStyle | undefined) => (style?.roughness !== undefined && style.roughness !== 1 ? { roughness: style.roughness } : {})
@@ -932,7 +937,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		}
 		if (text === (shape.text ?? "")) return []
 		// a connector's label; a note grows to hold its lines, and shrinks back while it was sized by them
-		if (isConnector(shape)) return [change([patch([{ id: shape.id, patch: { text: text.trim() } }])])]
+		if (isConnector(shape)) {
+			const { font } = withWordsFont(props, shape)
+			return [change([patch([{ id: shape.id, patch: { text: text.trim(), ...(font !== undefined && { font }) } }])])]
+		}
 		if (shape.kind === "sticky") {
 			const needed = stickyHeight(shape, text)
 			const h = shape.h === stickyHeight(shape, shape.text ?? "") ? needed : Math.max(shape.h, needed)
