@@ -286,6 +286,31 @@ describe("any run of commands", () => {
 		{ arbitrary: { runs: 60 } },
 	)
 
+	it("puts an issue back as it was once the parent it was given is taken off", () => {
+		const start = makeBoard(fresh()).backup()
+		const { board, from, at } = run([
+			{ command: { _tag: "FileIssue", title: "Plan", project: null }, by: BEN, minutes: 30 },
+			{
+				command: { _tag: "EditIssue", which: 0, edit: { field: "parent", to: "i2" } },
+				by: ADA,
+				minutes: 1,
+			},
+		])
+		const seqs = (board.backup().tables["changes"] ?? [])
+			.filter((line) => Number(line["seq"]) > from)
+			.toReversed()
+		for (const line of seqs) {
+			board.undo(Number(line["seq"]), person(ADA, at + MINUTE), `undo${String(line["seq"])}`)
+		}
+		const had = (id: string) => ["i0", "i1"].includes(id)
+		// it left its project for the parent's, and history says so
+		assert.deepInclude(seqs[1], { record: "i0", field: "project", was: '"p0"', now: "null" })
+		assert.deepStrictEqual(
+			recordsOf(board.backup(), had)["issues"],
+			recordsOf(start, had)["issues"],
+		)
+	})
+
 	it.prop(
 		"is taken back by undoing every change, the last one first",
 		[Steps],
