@@ -1,7 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { ACCESS_TEAM } from "@kira/board/AccessToken"
 import { MAIL_ADDRESS } from "@kira/board/HookSecret"
-import { signInRules } from "@kira/board/ScreensDoor"
+import { FRAME_HEADERS_FILE, signInRules } from "@kira/board/ScreensDoor"
 import KiraCollector from "@kira/server/KiraCollector"
 import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { LIMITS } from "./apps/door/src/Limits.ts"
+import { CONSENT_PATH } from "./apps/door/src/Waiting.ts"
 
 export default Alchemy.Stack(
 	"Kira",
@@ -90,8 +91,10 @@ export default Alchemy.Stack(
 			},
 			...(signIn === undefined ? {} : { access: signIn }),
 			dev: { access: { identity: { email: owner } } },
-			// every answer passes the worker, which marks it never to be framed
-			assets: { runWorkerFirst: true },
+			// Pages and files are served without the worker, marked never to be framed by the asset
+			// layer. The worker answers what is asked of the board and the sign-in's consent page, and
+			// marks its own answers the same.
+			assets: { runWorkerFirst: ["/api/*", CONSENT_PATH], headers: FRAME_HEADERS_FILE },
 			...tailed,
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.

@@ -16,6 +16,15 @@ export const FRAME_HEADERS = {
 } as const
 
 /**
+ * The same headers as Cloudflare's `_headers` file says them, for every path: a page or a file is
+ * served without the worker, which would otherwise have to run for each only to add these.
+ */
+export const FRAME_HEADERS_FILE = [
+	"/*",
+	...Object.entries(FRAME_HEADERS).map(([name, value]) => `  ${name}: ${value}`),
+].join("\n")
+
+/**
  * Whether a request was sent by another site's page. A browser says where a
  * request came from, and a page cannot change what it says: `Sec-Fetch-Site`
  * on every request, `Origin` on every command and socket. A request that

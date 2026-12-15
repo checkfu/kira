@@ -4,6 +4,7 @@ import {
 	CLAIM_PREFIX,
 	dropClaims,
 	FRAME_HEADERS,
+	FRAME_HEADERS_FILE,
 	fromAnotherSite,
 	signInRules,
 } from "../src/ScreensDoor.ts"
@@ -13,6 +14,20 @@ const ask = (given: Partial<Parameters<typeof fromAnotherSite>[0]>) =>
 	fromAnotherSite({ method: "POST", url: URL_, origin: null, site: null, upgrade: false, ...given })
 
 describe("the screens door", () => {
+	it("tells the asset layer the same frame rules as the worker's own answers", () => {
+		const [path, ...lines] = FRAME_HEADERS_FILE.split("\n")
+		assert.strictEqual(path, "/*")
+		assert.deepStrictEqual(
+			Object.fromEntries(
+				lines.map((line) => {
+					const at = line.indexOf(": ")
+					return [line.slice(0, at).trim(), line.slice(at + 2)]
+				}),
+			),
+			FRAME_HEADERS,
+		)
+	})
+
 	it("no page loads inside another site's frame", () => {
 		assert.match(FRAME_HEADERS["Content-Security-Policy"], /frame-ancestors 'none'/u)
 		// and what Kira's page frames is its own address or an https one, never http, data: or blob:
