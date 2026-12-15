@@ -3047,6 +3047,8 @@ export const makeAutomations = (
 					readonly bot: string
 					readonly command: string
 					readonly input: typeof Schema.Json.Type
+					/** the run was started by words from outside the team: what it changes is marked so */
+					readonly outside: boolean
 			  }
 			| undefined => {
 			const known = runOf(run)
@@ -3065,6 +3067,7 @@ export const makeAutomations = (
 						bot: found.definition.bot,
 						command: at.command,
 						input: at.input,
+						outside: known.outside,
 					}
 		},
 
