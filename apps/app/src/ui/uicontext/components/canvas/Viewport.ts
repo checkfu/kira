@@ -18,7 +18,7 @@ import { cornersOnScreen, handlePoints, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
-import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
+import { boundsOf, connectorEnds, connectorRoute, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
 import { hintOf } from "./Hints.ts"
 import { headedLine } from "./Heads.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
@@ -903,12 +903,12 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 	const board = sketch !== undefined
 	const css: Css = board ? boardCss : toCss
 	if (isConnector(s)) {
-		const [a0, b0] = connectorEnds({ ...index, byId: new Map([...index.byId, ...preview]) }, s)
+		const { a: a0, b: b0, via: via0 } = connectorRoute({ ...index, byId: new Map([...index.byId, ...preview]) }, s)
 		const a = { x: a0.x - ox, y: a0.y - oy }, b = { x: b0.x - ox, y: b0.y - oy }
 		const stroke = visiblePaints(s.strokes)[0]
 		const width = s.strokeWidth ?? 2
 		const ink = css(stroke === undefined ? defaultInk : stroke.color, stroke?.opacity ?? 1)
-		const via = connectorVia(s)?.map((p) => ({ x: p.x - ox, y: p.y - oy }))
+		const via = via0?.map((p) => ({ x: p.x - ox, y: p.y - oy }))
 		const { path, heads, ink: drawn } = headedLine(s, a, b, via, width)
 		const dash = dashArray(s.dash, width)
 		const text = editing === s.id ? "" : s.text ?? ""
@@ -1669,7 +1669,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					const conn = isConnector(s)
 					const font = s.font ?? (conn ? { ...defaultFont, lineHeight: 1.25 } : defaultFont)
 					// a label types at its connector's middle, over the line
-					const mid = conn ? (() => { const [a, b] = connectorEnds(live, s); return routePath(a, b, s.route, connectorVia(s)).mid })() : null
+					const mid = conn ? (() => { const { a, b, via } = connectorRoute(live, s); return routePath(a, b, s.route, via).mid })() : null
 					const lines = Math.max(1, model.draft.split("\n").length)
 					// a whiteboard's text is as large as what is typed so far (`live`); the caret takes a little more
 					const fitted = holder === undefined && s.kind === "text" && s.textBox !== undefined

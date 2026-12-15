@@ -212,6 +212,30 @@ const longestMid = (pts: ReadonlyArray<Point>): Point => {
 	return best
 }
 
+/** How round an elbow's corners are, where its runs are long enough. */
+const TURN = 16
+
+/** The places an elbow turns at, its ends with them: in the middle between two ends with nothing said of the way. */
+const squarePoints = (a: Point, b: Point, via?: ReadonlyArray<Point>): ReadonlyArray<Point> => {
+	if (via !== undefined && via.length > 0) return elbowPoints(a, via, b)
+	const across = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
+	const m = across ? (a.x + b.x) / 2 : (a.y + b.y) / 2
+	return across ? [a, { x: m, y: a.y }, { x: m, y: b.y }, b] : [a, { x: a.x, y: m }, { x: b.x, y: m }, b]
+}
+
+/** An elbow in its straight runs and the round turns between them: where each turn starts, its corner, and where it ends. */
+const rounded = (pts: ReadonlyArray<Point>) => {
+	const toward = (p: Point, q: Point, by: number) => { const run = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: p.x + ((q.x - p.x) * by) / run, y: p.y + ((q.y - p.y) * by) / run } }
+	const turns = pts.slice(1, -1).map((corner, i) => {
+		const from = pts[i]!, to = pts[i + 2]!
+		const r = Math.min(TURN, Math.hypot(corner.x - from.x, corner.y - from.y) / 2, Math.hypot(to.x - corner.x, to.y - corner.y) / 2)
+		return [toward(corner, from, r), corner, toward(corner, to, r)] as const
+	})
+	const runs = [...turns.map((turn) => turn[0]), pts.at(-1)!].map((end, i) => [i === 0 ? pts[0]! : turns[i - 1]![2], end] as const)
+	return { runs, turns }
+}
+const turnPath = ([, corner, end]: readonly [Point, Point, Point]) => ` Q${pt(corner)} ${pt(end)}`
+
 /**
  * A connector's path between its ends, by route, and the point its end arrives from. An elbow with
  * waypoints runs through them, so it can go around shapes instead of through them.
@@ -224,17 +248,11 @@ export const routePath = (a: Point, b: Point, route: Shape["route"], via?: Reado
 		const pieces = smoothPieces([a, ...via, b])
 		return { d: smoothPath(pieces), before: pieces[pieces.length - 1]![2], after: pieces[0]![1], mid }
 	}
-	if (route === "elbow" && via !== undefined && via.length > 0) {
-		const pts = elbowPoints(a, via, b)
-		return { d: pts.map((p, i) => `${i === 0 ? "M" : "L"}${pt(p)}`).join(" "), before: pts[pts.length - 2]!, after: pts[1]!, mid: longestMid(pts) }
-	}
 	if (route === "elbow") {
-		if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
-			const mx = (a.x + b.x) / 2
-			return { d: `M${pt(a)} L${r2(mx)} ${r2(a.y)} L${r2(mx)} ${r2(b.y)} L${pt(b)}`, before: { x: mx, y: b.y }, after: { x: mx, y: a.y }, mid: { x: mx, y: (a.y + b.y) / 2 } }
-		}
-		const my = (a.y + b.y) / 2
-		return { d: `M${pt(a)} L${r2(a.x)} ${r2(my)} L${r2(b.x)} ${r2(my)} L${pt(b)}`, before: { x: b.x, y: my }, after: { x: a.x, y: my }, mid: { x: (a.x + b.x) / 2, y: my } }
+		const pts = squarePoints(a, b, via)
+		const { runs, turns } = rounded(pts)
+		const d = `M${pt(a)}${runs.map(([, end], i) => ` L${pt(end)}${turns[i] === undefined ? "" : turnPath(turns[i]!)}`).join("")}`
+		return { d, before: pts[pts.length - 2]!, after: pts[1]!, mid: longestMid(pts) }
 	}
 	return { d: `M${pt(a)} L${pt(b)}`, before: a, after: b, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
 }
@@ -256,15 +274,12 @@ export const sketchRoute = (id: string, a: Point, b: Point, route: Shape["route"
 		})
 		return `${smoothPath(pieces)} ${smoothPath(second)}`
 	}
-	if (route === "elbow" && via !== undefined && via.length > 0) {
-		const pts = elbowPoints(a, via, b)
-		return pts.slice(1).map((p, i) => sketchLine(pts[i]!, p, rand, roughness * 0.8)).join(" ")
-	}
 	if (route === "elbow") {
-		const across = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
-		const m = across ? (a.x + b.x) / 2 : (a.y + b.y) / 2
-		const pts = across ? [a, { x: m, y: a.y }, { x: m, y: b.y }, b] : [a, { x: a.x, y: m }, { x: b.x, y: m }, b]
-		return pts.slice(1).map((p, i) => sketchLine(pts[i]!, p, rand, roughness * 0.8)).join(" ")
+		const { runs, turns } = rounded(squarePoints(a, b, via))
+		return [
+			...runs.map(([p, q]) => sketchLine(p, q, rand, roughness * 0.8)),
+			...turns.map((turn) => `M${pt(turn[0])}${turnPath(turn)}`),
+		].join(" ")
 	}
 	return sketchLine(a, b, rand, roughness)
 }
