@@ -1,3 +1,4 @@
+import { BotClient } from "../src/BotClient.ts"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -53,7 +54,7 @@ const layerOf = (running: boolean) =>
 		SendToBot.layer,
 		BrowserLink.layer,
 		AnswerBotAsk.layer,
-		BotChatFiles.layer,
+		BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
 		ChatFeedOf.toLayer(() => Stream.never),
 	).pipe(
 		Layer.provide(SecureRandom.layerWebCrypto),

@@ -1,12 +1,17 @@
 import * as stylex from "@stylexjs/stylex"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
-import { SentFiles, withPaths } from "@kira/board/SentWith"
+import { withPaths } from "@kira/board/SentWith"
 import { Effect, Layer, Schema } from "effect"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Command, Query, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { CodeApi } from "@kira/wire/CodeApi"
+import type { WaitingOne } from "@kira/wire/CodeApi"
+import { HttpApiClientError } from "effect/http-api"
 import { AppCommand } from "./AppCommand.ts"
+import { BotClient } from "./BotClient.ts"
+import { CodeClient } from "./CodeClient.ts"
 import { call } from "./CodeRun.ts"
 import { CodeSessions, TeamCodeSessions } from "./Kira.ts"
 import { CodeGet } from "./kira/Code.ts"
@@ -29,51 +34,36 @@ export type WaitingKind = typeof WaitingKind.Type
 export const waitingPath = (kind: WaitingKind | undefined): string =>
 	kind === "bot" ? "/api/bots/chats" : "/api/code/sessions"
 
-/** One message waiting, as the server lists it. */
-export const WaitingOne = Schema.Struct({
-	id: Schema.String,
-	text: Schema.String,
-	at: Schema.Int,
-	state: Schema.Literals(["Waiting", "Offline", "Sending"]),
-	sendingAt: Schema.NullOr(Schema.Int),
-	/** why none of them can go now, the same on each: its machine needs something done first */
-	note: Schema.optionalKey(Schema.String),
-	/** why this one is its person's to send, where that is not its machine */
-	why: Schema.optionalKey(Schema.String),
-	/** the files its person sent with it */
-	files: Schema.optionalKey(SentFiles),
-})
-export type WaitingOne = typeof WaitingOne.Type
+export { WaitingOne } from "@kira/wire/CodeApi"
 
 /** How often it is read again, while a message waits: the agent may have taken it. */
 const WAITING_HELD = "2 seconds"
 /** And when none waits: one may have been written from another screen. */
 const WAITING_AWAITED = "10 seconds"
 
+// A session's and a bot chat's lists are declared alike: one is read through `CodeApi`, the other through `BotApi`.
+const waitingSchemas = UiHttpApi.schemas({ api: CodeApi, group: "session", endpoint: "waiting" })
+
 /** What waits for a session's agent. `tick` changes with each message sent, to read it again at once. */
 export class CodeWaitingList extends Query.Service<CodeWaitingList>()("kira/CodeWaitingList", {
 	args: { id: Schema.String, tick: Schema.String, kind: Schema.optional(WaitingKind) },
-	success: Schema.Array(WaitingOne),
-	/** the server's words for why not */
-	error: Schema.String,
+	success: waitingSchemas.success,
+	error: waitingSchemas.error,
 	staleTime: 0,
 	refetchInterval: (result) =>
 		AsyncResult.isSuccess(result) && result.value.length > 0 ? WAITING_HELD : WAITING_AWAITED,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, kind }) =>
-					Effect.map(
-						call(
-							http,
-							HttpClientRequest.get(`${waitingPath(kind)}/${id}/waiting`),
-							Schema.Struct({ waiting: Schema.Array(WaitingOne) }),
-						),
-						({ waiting }) => waiting,
-					),
-		),
+		Effect.gen(function* () {
+			const code = yield* CodeClient
+			const bot = yield* BotClient
+			return ({ id, kind }) => {
+				const asked = { params: { id } }
+				return HttpApiClientError.wrap(
+					kind === "bot" ? bot.chat.waiting(asked) : code.session.waiting(asked),
+				)
+			}
+		}),
 	)
 }
 
@@ -121,7 +111,7 @@ export class SendWaitingNow extends AppCommand.Service<SendWaitingNow>()("kira/S
 
 /** The reads and commands of what waits, as the app wires them. */
 export const WaitingLayers = Layer.mergeAll(
-	CodeWaitingList.layer,
+	CodeWaitingList.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
 	TakeBackWaiting.layer,
 	SendWaitingNow.layer,
 )

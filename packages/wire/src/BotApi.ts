@@ -1,7 +1,15 @@
-import { Schema } from "effect"
+import { Schema, SchemaTransformation } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
-import { CodeRefused, SavedFileQuery, SavedFolderQuery, SavedSearchQuery } from "./CodeApi.ts"
+import { BotLibrary } from "@kira/board/BotLibrary"
+import {
+	CodeRefused,
+	listOf,
+	SavedFileQuery,
+	SavedFolderQuery,
+	SavedSearchQuery,
+	WaitingListed,
+} from "./CodeApi.ts"
 
 /**
  * What the app asks Kira's server about bots, declared once: the server answers from this and the
@@ -12,6 +20,61 @@ import { CodeRefused, SavedFileQuery, SavedFolderQuery, SavedSearchQuery } from 
 
 /** What a chat's id looks like: one that does not is not a bot's path. */
 export const BotChatId = Schema.String.check(Schema.isPattern(/^chat_[0-9a-z]{8,64}$/u))
+
+/** A file the chat's bot left for its person: its id on the host, its name and its size. */
+export const BotFile = Schema.Struct({ id: Schema.String, name: Schema.String, size: Schema.Int })
+export type BotFile = typeof BotFile.Type
+
+/** The files the chat's bot left for its person, sent as `{ files }` and read as the list. */
+export const BotFilesListed = Schema.Struct({ files: listOf(BotFile) }).pipe(
+	Schema.decodeTo(
+		Schema.Array(BotFile),
+		SchemaTransformation.transform({
+			decode: ({ files }) => files,
+			encode: (files: ReadonlyArray<BotFile>) => ({ files }),
+		}),
+	),
+)
+
+/** A tool call a chat's run stopped to ask a yes for, on the host. */
+export const HeldCall = Schema.Struct({
+	id: Schema.String,
+	tool: Schema.String,
+	input: Schema.String,
+	server: Schema.optional(Schema.String),
+})
+export type HeldCall = typeof HeldCall.Type
+
+/** What the host holds a chat's run on, for its person. */
+export const HeldCalls = Schema.Struct({ asks: listOf(HeldCall) })
+
+const BotChatGroup = HttpApiGroup.make("chat").add(
+	/** What waits for a chat's bot: its person's to read, oldest first. */
+	HttpApiEndpoint.get("waiting", "/api/bots/chats/:id/waiting", {
+		params: { id: BotChatId },
+		success: WaitingListed,
+		error: CodeRefused,
+	}),
+	/** What the host holds the chat's run on, for its person. */
+	HttpApiEndpoint.get("asks", "/api/bots/chats/:id/asks", {
+		params: { id: BotChatId },
+		success: HeldCalls,
+		error: CodeRefused,
+	}),
+	/** The files the chat's bot left for its person: what it saved under its outputs. */
+	HttpApiEndpoint.get("files", "/api/bots/chats/:id/files", {
+		params: { id: BotChatId },
+		success: BotFilesListed,
+		error: CodeRefused,
+	}),
+	/** Every file the chat's bot saved for this person, ten conversations at a time from `from`. */
+	HttpApiEndpoint.get("library", "/api/bots/chats/:id/library", {
+		params: { id: BotChatId },
+		query: { from: Schema.optional(Schema.FiniteFromString) },
+		success: BotLibrary,
+		error: CodeRefused,
+	}),
+)
 
 const BotSavedGroup = HttpApiGroup.make("saved").add(
 	/** A folder of what the chat's computer last saved, a page at a time: its person's alone. */
@@ -38,4 +101,4 @@ const BotSavedGroup = HttpApiGroup.make("saved").add(
 )
 
 /** Everything the app asks Kira's server about bots that is declared here so far. */
-export class BotApi extends HttpApi.make("kira-bots").add(BotSavedGroup) {}
+export class BotApi extends HttpApi.make("kira-bots").add(BotSavedGroup).add(BotChatGroup) {}

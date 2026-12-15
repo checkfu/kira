@@ -386,13 +386,10 @@ export const makeBotRoutes = (
 	 * What the host holds the chat's run for a yes on, for its person only: a call it will not make
 	 * until someone answers, such as the bot's request for them to take its browser over.
 	 */
-	const asks = (id: string): Answer =>
+	const asksRead = (id: string) =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(chatOf(id), runOf)
-			return HttpServerResponse.jsonUnsafe(
-				{ asks: yield* checkfu.asks(run) },
-				{ headers: { "cache-control": "no-store" } },
-			)
+			return { asks: yield* checkfu.asks(run) }
 		})
 
 	/**
@@ -492,30 +489,24 @@ export const makeBotRoutes = (
 		})
 
 	/** The files the chat's bot left for its person: what it saved under its outputs. */
-	const made = (id: string): Answer =>
-		Effect.gen(function* () {
-			const files = yield* checkfu.outputs(yield* Effect.flatMap(readOf(id), runOf))
-			return HttpServerResponse.jsonUnsafe({ files }, { headers: { "cache-control": "no-store" } })
-		})
+	const madeRead = (id: string) =>
+		Effect.flatMap(Effect.flatMap(readOf(id), runOf), (run) => checkfu.outputs(run))
 
 	/**
 	 * Every file the chat's bot saved for this person, over their conversations with it. Theirs
 	 * alone: a teammate with the same shared bot has a library of their own.
 	 */
-	const library = (id: string): Answer =>
+	const libraryRead = (id: string, asked: number | undefined) =>
 		Effect.gen(function* () {
 			const chat = yield* readOf(id)
-			const request = yield* HttpServerRequest
-			const from = Number(new URL(request.url, "http://kira").searchParams.get("from") ?? "0")
+			const from = asked ?? 0
 			if (!Number.isSafeInteger(from) || from < 0) {
 				return yield* new Answered({ status: 400, message: "Say where to start: ?from=10" })
 			}
 			const others = board.hosted.chats(chat.bot, chat.person)
 			// one put away is not among them, and is read from its own page all the same
 			const chats = others.some((each) => each.id === chat.id) ? others : [chat, ...others]
-			return HttpServerResponse.jsonUnsafe(yield* libraryFrom(checkfu, chats, from), {
-				headers: { "cache-control": "private, no-store" },
-			})
+			return yield* libraryFrom(checkfu, chats, from)
 		})
 
 	/**
@@ -560,6 +551,24 @@ export const makeBotRoutes = (
 	 * each person reads their own conversation's files. A chat not started yet has saved nothing.
 	 */
 	const saved = savedFiles(checkfu)
+	const chatGroup = HttpApiBuilder.group(BotApi, "chat", (handlers) =>
+		handlers
+			.handle("waiting", ({ params }) =>
+				Effect.andThen(unkeptAnswer, declared(waitingRead(params.id), "bots: a request failed")),
+			)
+			.handle("asks", ({ params }) =>
+				Effect.andThen(unkeptAnswer, declared(asksRead(params.id), "bots: a request failed")),
+			)
+			.handle("files", ({ params }) =>
+				Effect.andThen(unkeptAnswer, declared(madeRead(params.id), "bots: a request failed")),
+			)
+			.handle("library", ({ params, query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(libraryRead(params.id, query.from), "bots: a request failed"),
+				),
+			),
+	)
 	const savedGroup = HttpApiBuilder.group(BotApi, "saved", (handlers) =>
 		handlers
 			.handle("folder", ({ params, query }) =>
@@ -592,7 +601,7 @@ export const makeBotRoutes = (
 	)
 
 	/** What waits for a chat's bot: its person's to read, oldest first. */
-	const waitingList = (id: string): Answer =>
+	const waitingRead = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			const waiting = yield* askBoard(() => board.codeWaiting.list(id, actor))
@@ -600,22 +609,18 @@ export const makeBotRoutes = (
 			const limit = bot === undefined ? null : board.botBudgets.atLimit(bot, actor.by, actor.at)
 			/** written at the limit in a month that is over: raised or not, it goes only as its person sends it */
 			const isLeft = (at: number) => limit === null || at < monthOf(actor.at).from
-			return HttpServerResponse.jsonUnsafe(
-				{
-					waiting: waiting.map(({ id: waited, text, at, state, held, sendingAt, sentWith }) => ({
-						...(sentWith?.files === undefined ? {} : { files: sentWith.files }),
-						id: waited,
-						text,
-						at,
-						// held at the limit it waits for that; left from a month that is over, it is its person's
-						state: held === "limit" && !isLeft(at) && state !== "Sending" ? "Waiting" : state,
-						sendingAt,
-						...(limit === null ? {} : { note: heldWords(limit) }),
-						...(held === "limit" && isLeft(at) ? { why: LEFT_OVER } : {}),
-					})),
-				},
-				{ headers: { "cache-control": "private, no-store" } },
-			)
+			return waiting.map(({ id: waited, text, at, state, held, sendingAt, sentWith }) => ({
+				...(sentWith?.files === undefined ? {} : { files: sentWith.files }),
+				id: waited,
+				text,
+				at,
+				// held at the limit it waits for that; left from a month that is over, it is its person's
+				state:
+					held === "limit" && !isLeft(at) && state !== "Sending" ? ("Waiting" as const) : state,
+				sendingAt,
+				...(limit === null ? {} : { note: heldWords(limit) }),
+				...(held === "limit" && isLeft(at) ? { why: LEFT_OVER } : {}),
+			}))
 		})
 	/** Its person takes one back. Once it has gone, it is not there to take. */
 	const waitingRemove = (id: string, waited: string): Answer =>
@@ -667,10 +672,9 @@ export const makeBotRoutes = (
 	const CHAT = "/api/bots/chats/:id"
 	const routes = Layer.mergeAll(
 		HttpApiBuilder.layer(BotApi).pipe(
-			Layer.provide(savedGroup),
+			Layer.provide([savedGroup, chatGroup]),
 			Layer.provide(HttpServer.layerServices),
 		),
-		HttpRouter.add("GET", `${CHAT}/waiting`, ofChat(waitingList)),
 		HttpRouter.add("DELETE", `${CHAT}/waiting/:waited`, ofWaiting(waitingRemove)),
 		HttpRouter.add("POST", `${CHAT}/waiting/:waited/send`, ofWaiting(waitingSend)),
 		HttpRouter.add("POST", "/api/bots/:agent/retire", ofAgent(retire)),
@@ -679,7 +683,6 @@ export const makeBotRoutes = (
 		HttpRouter.add("GET", `${CHAT}/feed`, ofChat(feed)),
 		HttpRouter.add("POST", `${CHAT}/messages`, ofChat(message)),
 		HttpRouter.add("POST", `${CHAT}/files`, ofChat(attach)),
-		HttpRouter.add("GET", `${CHAT}/files`, ofChat(made)),
 		HttpRouter.add(
 			"GET",
 			`${CHAT}/attached`,
@@ -687,8 +690,6 @@ export const makeBotRoutes = (
 				Effect.flatMap(Effect.flatMap(readOf(id), runOf), (run) => sentFile(checkfu, run)),
 			),
 		),
-		HttpRouter.add("GET", `${CHAT}/library`, ofChat(library)),
-		HttpRouter.add("GET", `${CHAT}/asks`, ofChat(asks)),
 		HttpRouter.add("POST", `${CHAT}/live`, ofChat(live)),
 		HttpRouter.add("POST", `${CHAT}/interrupt`, ofChat(interrupt)),
 	)

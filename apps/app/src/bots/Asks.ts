@@ -1,15 +1,15 @@
 import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import type { Connection } from "@kira/board/Connections"
 import { serverNameOf } from "@kira/board/Connections"
 import { AnswerBotAsk } from "../BrowserPane.ts"
 import { ConnectionsOf } from "../kira/Connections.ts"
-import { call } from "../CodeRun.ts"
+import { BotApi } from "@kira/wire/BotApi"
+import { BotClient } from "../BotClient.ts"
 import { doingOf, readingOf } from "../HostAsks.ts"
 import { Approval } from "../ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "../ui/uicontext/components/domain/Outcome.ts"
@@ -22,38 +22,21 @@ import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 // in the bot's conversation, for its person to allow once, or deny with a reason the bot is told.
 // (Always allow is a rule of its own, and not here.)
 
-const HeldCall = Schema.Struct({
-	id: Schema.String,
-	tool: Schema.String,
-	input: Schema.String,
-	server: Schema.optional(Schema.String),
-})
-
 const ASKS_AWAITED = "1 second"
 const ASKS_HELD = "5 seconds"
 
 /** What the host holds a chat's run on, for its person: read afresh while the card is up. */
-export class BotAsksOf extends Query.Service<BotAsksOf>()("kira/BotAsks", {
+export class BotAsksOf extends UiHttpApi.QueryService<BotAsksOf>()("kira/BotAsks", {
+	api: BotApi,
+	client: BotClient,
+	group: "chat",
+	endpoint: "asks",
 	args: { id: Schema.String },
-	success: Schema.Struct({ asks: Schema.Array(HeldCall) }),
-	error: Schema.String,
+	request: ({ id }) => ({ params: { id } }),
 	staleTime: 0,
 	refetchInterval: (result) =>
 		AsyncResult.isSuccess(result) && result.value.asks.length > 0 ? ASKS_HELD : ASKS_AWAITED,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(
-						http,
-						HttpClientRequest.get(`/api/bots/chats/${id}/asks`),
-						Schema.Struct({ asks: Schema.Array(HeldCall) }),
-					),
-		),
-	)
-}
+}) {}
 
 /** The words an app's name is said in: the host of its address. */
 export const appNameOf = (server: string): string =>

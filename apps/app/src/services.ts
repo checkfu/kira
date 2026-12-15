@@ -31,6 +31,7 @@ import {
 	SetSecret,
 } from "./ProjectSecrets.ts"
 import { FilesBackLive } from "./CodeFilesBack.ts"
+import { BotClient } from "./BotClient.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
@@ -139,7 +140,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
 		// what a bot's run waits on a yes for, read while its card is up
-		BotAsksOf.layer,
+		BotAsksOf.layer.pipe(Layer.provide(BotClient.layer)),
 		// a connection's key, from its card to the bot's own vault on the agent service
 		ChatAppOf.layer,
 		SignInOf.layer,
@@ -150,11 +151,11 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		ConnectionKeyOf.layer,
 		KeepConnectionKey.layer,
 		RemoveConnectionKey.layer,
-		BotChatFiles.layer.pipe(Layer.provide(kira)),
+		BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
 		ChatFeedOf.layer.pipe(Layer.provide(kira)),
 		CodeFeedOf.layer.pipe(Layer.provide(kira)),
 		// every file a bot saved for its person, over their conversations with it
-		BotLibraryOf.layer,
+		BotLibraryOf.layer.pipe(Layer.provide(BotClient.layer)),
 		// a bot retired, its turns stopped first by the server
 		RetireBot.layer,
 		HoldForNewChat.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),

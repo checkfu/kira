@@ -1,3 +1,4 @@
+import { BotClient } from "../src/BotClient.ts"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema, Stream } from "effect"
@@ -152,8 +153,8 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 				SendToBot.layer,
 				BrowserLink.layer,
 				AnswerBotAsk.layer,
-				BotChatFiles.layer,
-				BotLibraryOf.layer,
+				BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
+				BotLibraryOf.layer.pipe(Layer.provide(BotClient.layer)),
 				CodeFilesReads,
 				ChatFeedOf.toLayer(() => Stream.never),
 			).pipe(

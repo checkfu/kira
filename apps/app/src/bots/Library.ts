@@ -1,12 +1,12 @@
-import { BotLibrary } from "@kira/board/BotLibrary"
-import { Effect, Option, Schema } from "effect"
-import { Query, UiSchema } from "effect/ui"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import { Option, Schema } from "effect"
+import { UiHttpApi, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { bytesWords } from "../CodeFiles.ts"
-import { call } from "../CodeRun.ts"
+import { BotApi } from "@kira/wire/BotApi"
+import { BotClient } from "../BotClient.ts"
+import { refusalWords } from "../CodeClient.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { botChatHref } from "../routes.ts"
@@ -25,28 +25,15 @@ import { botFileHref } from "./Chat.ts"
  * Ten conversations' files from `from`. Read again after each turn that ended: `turns` is how many
  * have, and is only there to ask again.
  */
-export class BotLibraryOf extends Query.Service<BotLibraryOf>()("kira/BotLibraryOf", {
+export class BotLibraryOf extends UiHttpApi.QueryService<BotLibraryOf>()("kira/BotLibraryOf", {
+	api: BotApi,
+	client: BotClient,
+	group: "chat",
+	endpoint: "library",
 	args: { id: Schema.String, from: Schema.Int, turns: Schema.Int },
-	success: BotLibrary,
-	/** the server's words for why not */
-	error: Schema.String,
+	request: ({ id, from }) => ({ params: { id }, query: { from } }),
 	staleTime: "1 minute",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, from }) =>
-					call(
-						http,
-						HttpClientRequest.get(`/api/bots/chats/${id}/library`).pipe(
-							HttpClientRequest.setUrlParam("from", String(from)),
-						),
-						BotLibrary,
-					),
-		),
-	)
-}
+}) {}
 
 /** What the panel says under its name. */
 export const LIBRARY_NOTE =
@@ -117,7 +104,9 @@ const LibraryPage = Html.component({
 			if (!AsyncResult.isFailure(h.queries.library)) {
 				return SkeletonList(h, { label: "Loading the library", shape: "rows", count: 3 })
 			}
-			const why = Option.getOrUndefined(AsyncResult.error(h.queries.library))
+			const why = Option.getOrUndefined(
+				Option.map(AsyncResult.error(h.queries.library), refusalWords),
+			)
 			return h.p
 				.attrs({ role: "alert", ...sx(styles.note) })
 				.children(["Couldn't read the library just now.", why].filter(Boolean).join(" "))
