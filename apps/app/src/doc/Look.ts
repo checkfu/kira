@@ -22,9 +22,11 @@ import { fileSrc } from "./Pictures.ts"
 const PICTURES = [...SHOWN_PICTURES].join(",")
 
 const styles = stylex.create({
-	// over the title, in the page's own space above it: adding nothing moves nothing
+	// over the title, in the page's own space above it: adding nothing moves nothing. With a finger
+	// the words always show and are taller than that space, so they have a line of their own.
 	adds: {
-		position: "absolute",
+		position: { default: "absolute", "@media (hover: none)": "static" },
+		marginInlineStart: { default: null, "@media (hover: none)": -8 },
 		insetBlockEnd: "100%",
 		insetInlineStart: -8,
 		display: "flex",
