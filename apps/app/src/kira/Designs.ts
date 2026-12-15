@@ -8,11 +8,11 @@ import {
 	mergeTold,
 } from "@kira/board/Designs"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import { CopyLayerPng, ExportLayers } from "./DesignExport.ts"
 import { BringPictures } from "./DesignPictures.ts"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // A design file's canvas. The file itself is a doc of kind "design": it is listed, made,
 // renamed and put away with the doc services (Docs.ts).
@@ -318,21 +318,21 @@ export class RereadCanvas extends Command.Service<RereadCanvas>()("kira/RereadCa
 }
 
 /** This file's services, design files. */
-export const DesignsData = pipe(
+export const DesignsData = together(
 	// read again by a refresh
 	refreshed(Canvas),
-	and(refreshed(CanvasVersions)),
-	and(refreshed(CanvasAgentEdits)),
+	refreshed(CanvasVersions),
+	refreshed(CanvasAgentEdits),
 	// the rest: commands
-	and(held(EditCanvas)),
-	and(held(RereadCanvas)),
-	and(held(AddLayer)),
-	and(held(GroupLayers)),
-	and(held(AddPage)),
-	and(held(RestoreCanvas)),
-	and(held(SeeAgentEdits)),
-	and(held(PasteCanvas)),
-	and(held(BringPictures)),
-	and(held(ExportLayers)),
-	and(held(CopyLayerPng)),
+	held(EditCanvas),
+	held(RereadCanvas),
+	held(AddLayer),
+	held(GroupLayers),
+	held(AddPage),
+	held(RestoreCanvas),
+	held(SeeAgentEdits),
+	held(PasteCanvas),
+	held(BringPictures),
+	held(ExportLayers),
+	held(CopyLayerPng),
 )

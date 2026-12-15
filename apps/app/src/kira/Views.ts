@@ -2,9 +2,9 @@ import { Api } from "@kira/board/Api"
 import { Id, Title } from "@kira/board/Values"
 import { NewView, ViewField } from "@kira/board/Views"
 import { Value } from "@kira/board/Sql"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 /** The signed-in person's saved views, oldest first. */
 export class ViewsOf extends UiRpc.QueryService<ViewsOf>()("kira/Views", {
@@ -107,13 +107,13 @@ export class DeleteView extends Command.Service<DeleteView>()("kira/DeleteView",
 }
 
 /** This file's services, saved views. */
-export const ViewsData = pipe(
+export const ViewsData = together(
 	// read again by a refresh
 	refreshed(ViewsOf),
 	// the rest: commands
-	and(held(SaveView)),
-	and(held(RenameView)),
-	and(held(EditView)),
-	and(held(ShareView)),
-	and(held(DeleteView)),
+	held(SaveView),
+	held(RenameView),
+	held(EditView),
+	held(ShareView),
+	held(DeleteView),
 )

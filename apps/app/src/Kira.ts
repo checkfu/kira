@@ -1,7 +1,7 @@
-import { Effect, Layer, pipe, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Command } from "effect/ui"
-import { and } from "./kira/Client.ts"
+import { together } from "./kira/Client.ts"
 import type { KiraClient } from "./kira/Client.ts"
 import { WorkspaceData } from "./kira/Workspace.ts"
 import { IssuesData } from "./kira/Issues.ts"
@@ -367,26 +367,28 @@ export type { Label } from "./kira/Labels.ts"
 
 export { RepeatIssue } from "./kira/Repeats.ts"
 
-const everything = pipe(
+const everything = together(
 	WorkspaceData,
-	and(IssuesData),
-	and(DocsData),
-	and(DesignsData),
-	and(LooksData),
-	and(WhiteboardsData),
-	and(CodeData),
-	and(MessagesData),
-	and(NoticesData),
-	and(UndoData),
-	and(ImportsData),
-	and(ViewsData),
-	and(TablesData),
-	and(ErrorsData),
-	and(DashboardsData),
-	and(pipe(AutomationsData, and(TriageData), and(RepeatsData))),
-	and(HostedBotsData),
-	and(ConnectionsData),
-	and(LabelsData),
+	IssuesData,
+	DocsData,
+	DesignsData,
+	LooksData,
+	WhiteboardsData,
+	CodeData,
+	MessagesData,
+	NoticesData,
+	UndoData,
+	ImportsData,
+	ViewsData,
+	TablesData,
+	ErrorsData,
+	DashboardsData,
+	AutomationsData,
+	TriageData,
+	RepeatsData,
+	HostedBotsData,
+	ConnectionsData,
+	LabelsData,
 )
 
 /**

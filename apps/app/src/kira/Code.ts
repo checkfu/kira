@@ -3,7 +3,7 @@ import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/Co
 import { Refused } from "@kira/board/Refused"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { pipe, Schema } from "effect"
+import { Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
@@ -11,7 +11,7 @@ import {
 	ALL_A_PAGE,
 	Failure,
 	allPages,
-	and,
+	together,
 	held,
 	refreshed,
 } from "./Client.ts"
@@ -109,14 +109,14 @@ export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
 }
 
 /** This file's services, coding sessions and the machines they run on. */
-export const CodeData = pipe(
+export const CodeData = together(
 	// read again by a refresh
 	refreshed(CodeGet),
-	and(refreshed(Machines)),
-	and(refreshed(CodeSessions)),
-	and(refreshed(TeamCodeSessions)),
-	and(refreshed(CodeListed)),
-	and(refreshed(CodeReviews)),
+	refreshed(Machines),
+	refreshed(CodeSessions),
+	refreshed(TeamCodeSessions),
+	refreshed(CodeListed),
+	refreshed(CodeReviews),
 	// the rest: commands
-	and(held(EditCode)),
+	held(EditCode),
 )

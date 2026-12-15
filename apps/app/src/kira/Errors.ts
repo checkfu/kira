@@ -1,9 +1,9 @@
 import { Api } from "@kira/board/Api"
 import { ErrorGroup, ErrorState } from "@kira/board/Errors"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // Errors from the team's own Workers, as the screens read and change them: the groups in a state,
 // one group with its samples and counts, and a change to one through its RPC under a key of its own.
@@ -67,10 +67,10 @@ export class AssignError extends Command.Service<AssignError>()("kira/AssignErro
 }
 
 /** Everything errors need, read and changed. */
-export const ErrorsData = pipe(
+export const ErrorsData = together(
 	refreshed(ErrorsOf),
-	and(refreshed(ErrorOf)),
-	and(refreshed(DeploysOf)),
-	and(held(SetErrorState)),
-	and(held(AssignError)),
+	refreshed(ErrorOf),
+	refreshed(DeploysOf),
+	held(SetErrorState),
+	held(AssignError),
 )
