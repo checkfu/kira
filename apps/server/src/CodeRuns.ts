@@ -1,5 +1,5 @@
 import { CODE_CARRY_ON_MOST } from "@kira/board/CarryOn"
-import { ASK_WAITS, branchOf, runIn } from "@kira/board/CodeSessions"
+import { ASK_WAITS, branchOf, hostWordsOf, runIn } from "@kira/board/CodeSessions"
 import { cloudOf } from "@kira/board/CloudEnvironment"
 import { isRefName, trustOf } from "@kira/board/SessionBase"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
@@ -627,15 +627,21 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			{ session: session.id },
 			started.failure,
 		)
-		board.code.fail(
-			session.id,
+		const why =
 			started.failure._tag === "SettingsGone"
 				? "settings"
 				: started.failure._tag === "CantAsk"
 					? "asks"
-					: startFailureOf(started.failure),
+					: startFailureOf(started.failure)
+		board.code.fail(
+			session.id,
+			why,
 			actor,
 			`run:${attempt}:${board.history("code_session", session.id).length}:failed`,
+			// the service's own words, when it refused: what to change is in them (a host not listed, too many secrets)
+			why === "refused" && started.failure._tag === "CheckfuError"
+				? hostWordsOf(started.failure.message)
+				: null,
 		)
 		return true
 	}).pipe(
