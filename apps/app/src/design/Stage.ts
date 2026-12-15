@@ -18,7 +18,8 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
-import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
+import { carriedTo } from "./Gaps.ts"
+import { edgesSnapped, linesOf } from "./Snap.ts"
 import {
 	frameUnder,
 	freedAt,
@@ -344,13 +345,14 @@ const snapsIn = (stage: Element, layer: Element) => {
 	if (frame === null || frame === undefined) {
 		return null
 	}
-	const lines = [
-		frame,
-		...[...frame.children].filter((each) => each !== layer && each.hasAttribute("data-layer")),
-	].map((each) => linesOf(boxOf(each)))
+	const beside = [...frame.children]
+		.filter((each) => each !== layer && each.hasAttribute("data-layer"))
+		.map(boxOf)
+	const lines = [boxOf(frame), ...beside].map(linesOf)
 	return {
 		box: boxOf(layer),
 		frame: boxOf(frame),
+		beside,
 		xs: lines.flatMap((each) => each.xs),
 		ys: lines.flatMap((each) => each.ys),
 	}
@@ -1165,6 +1167,15 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						offer(StageMessage.Guided({ lines }))
 					}
 				}
+				// the gaps as wide as one beside the layer carried, shown as distances are
+				let spacing = "[]"
+				const spaced = (lines: ReadonlyArray<Measure>) => {
+					const said = JSON.stringify(lines)
+					if (said !== spacing) {
+						spacing = said
+						offer(StageMessage.Measuring({ lines }))
+					}
+				}
 				const moved = (
 					event: Pulled,
 					phase: "start" | "move" | "end",
@@ -1180,12 +1191,13 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const snap =
 						held.snap === null || event.metaKey || event.ctrlKey
 							? null
-							: snapped(
+							: carriedTo(
 									{ ...held.snap.box, x: held.snap.box.x + dx, y: held.snap.box.y + dy },
 									held.snap,
-									held.snap.frame,
+									Number(node.getAttribute("data-zoom") ?? "1") || 1,
 								)
 					guide(phase === "end" || snap === null ? [] : snap.guides)
+					spaced(phase === "end" || snap === null ? [] : snap.gaps)
 					const into = event.altKey ? null : entered(event, held)
 					showMark(phase === "end" ? null : (into?.mark ?? null))
 					offer(
@@ -1534,6 +1546,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					if (was?.far === true) {
 						showMark(null)
 						guide([])
+						spaced([])
 						offer(StageMessage.GaveUp())
 					}
 				}
@@ -1731,23 +1744,29 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						offer(StageMessage.Measuring({ lines }))
 					}
 				}
-				const gauging = (event: PointerEvent) => {
+				/** where the pointer was last, for alt pressed with it held still */
+				let rested: PointerEvent | null = null
+				const gauging = (event: PointerEvent, alt = event.altKey) => {
 					const picked = node.getAttribute("data-selected")
 					const from =
 						picked === null
 							? null
 							: node.querySelector(`[data-plane] [data-layer="${CSS.escape(picked)}"]`)
-					const over = document
+					const under = document
 						.elementFromPoint(event.clientX, event.clientY)
 						?.closest("[data-plane] [data-kind][data-layer]")
+					// over nothing, or over itself: how far it is from each edge of its frame
+					const over =
+						under === null || under === undefined || under === from
+							? from?.parentElement?.closest("[data-plane] [data-kind][data-layer]")
+							: under
 					if (
-						!event.altKey ||
+						!alt ||
 						// with the button down, alt carries a copy instead
 						event.buttons !== 0 ||
 						from === null ||
 						over === null ||
-						over === undefined ||
-						over === from
+						over === undefined
 					) {
 						return gauge([])
 					}
@@ -1764,7 +1783,12 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const zoom = Number(node.getAttribute("data-zoom") ?? "1") || 1
 					gauge(distances(boxOf(from), boxOf(over), zoom))
 				}
-				// alt let go: the distances go with it, the pointer moved or not
+				// alt pressed or let go: the distances come and go with it, the pointer moved or not
+				const onAltDown = (event: KeyboardEvent) => {
+					if (event.key === "Alt" && rested !== null) {
+						gauging(rested, true)
+					}
+				}
 				const onAltUp = (event: KeyboardEvent) => {
 					if (event.key === "Alt") {
 						gauge([])
@@ -1797,6 +1821,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				}
 				const onMove = (event: PointerEvent) => {
 					const rect = node.getBoundingClientRect()
+					rested = event
 					gauging(event)
 					hovering(event)
 					at = { x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top) }
@@ -1810,6 +1835,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 				}
 				const onLeave = () => {
+					rested = null
 					gauge([])
 					hover(null)
 					at = null
@@ -1819,6 +1845,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 				}
 				node.addEventListener("pointermove", onMove)
+				window.addEventListener("keydown", onAltDown)
 				window.addEventListener("keyup", onAltUp)
 				node.addEventListener("pointerleave", onLeave)
 				node.addEventListener("load", soon, true)
@@ -1849,6 +1876,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					window.removeEventListener("pointercancel", onLift)
 					window.removeEventListener("keydown", onEscape, true)
 					node.removeEventListener("pointermove", onMove)
+					window.removeEventListener("keydown", onAltDown)
 					window.removeEventListener("keyup", onAltUp)
 					node.removeEventListener("pointerleave", onLeave)
 					node.removeEventListener("load", soon, true)
