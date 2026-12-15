@@ -1,6 +1,7 @@
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
 import { actProblem } from "./AutomationActs.ts"
+import { toolProblem } from "./AutomationTools.ts"
 import { makeStanding, standingType } from "./Standing.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
@@ -341,6 +342,20 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		{
 			ownerOf: (id) => bots.get(id)?.owner,
 			actProblem,
+			toolProblem: (bot, connection, tool, input) =>
+				toolProblem(
+					connection === null ? undefined : connections.get(connection),
+					connection,
+					tool,
+					bot,
+					Schema.is(Schema.Json)(input) ? input : null,
+				),
+			toolPolicy: (bot, connection, tool) => {
+				const found = connections.get(connection)
+				return found?.owner === bot
+					? found.tools.find((each) => each.name === tool)?.policy
+					: undefined
+			},
 			nameOf: (email) => {
 				const name = people.list().find((each) => each.email === email)?.name ?? ""
 				return name === "" ? email : name
