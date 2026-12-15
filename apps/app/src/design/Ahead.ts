@@ -2,6 +2,8 @@ import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { apply } from "@kira/board/Canvas"
 import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
 
+type Change = typeof CanvasChange.Type
+
 // A canvas as an edit just sent will leave it, before the board has answered. A control writes a
 // property whole, worked out from what the layer holds: without this, a second press before the
 // answer was worked out from the old value, and took the first one back.
@@ -29,7 +31,7 @@ const engineOf = (canvas: CanvasEdited): EngineCanvas => ({
  * rules: what it refuses is left as it was. The board says which files a design may show, so a
  * picture is taken here and refused there. Layers added, moved or deleted wait for the board.
  */
-export const ahead = (canvas: CanvasEdited, changes: ReadonlyArray<CanvasChange>): CanvasEdited => {
+export const ahead = (canvas: CanvasEdited, changes: ReadonlyArray<Change>): CanvasEdited => {
 	const set = changes.filter((each) => each._tag === "SetStyle" || each._tag === "SetLayer")
 	if (set.length === 0) {
 		return canvas

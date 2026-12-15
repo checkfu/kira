@@ -128,7 +128,7 @@ describe("cropping a picture", () => {
 			readBoard(boardFile([cropped], new Map()))?.shapes[0]?.crop,
 			cropped.crop,
 		)
-		const svg = sceneToSvg([cropped], { background: null, padding: 0 })?.svg ?? ""
+		const svg = sceneToSvg([cropped], { sketch: false, background: null, padding: 0 })?.svg ?? ""
 		assert.include(svg, '<svg width="200" height="100" overflow="hidden">')
 		assert.include(svg, 'x="-200" y="0" width="400" height="100"')
 	})

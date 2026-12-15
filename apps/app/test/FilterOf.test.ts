@@ -56,7 +56,7 @@ describe("what the filter asks of the board", () => {
 		assert.strictEqual(week?.to, new Date(2026, 11, 21).getTime() - 1)
 		assert.strictEqual(timeSpan("today", WEDNESDAY)?.from, new Date(2026, 11, 16).getTime())
 		assert.strictEqual(timeSpan("month", WEDNESDAY)?.to, new Date(2027, 0, 1).getTime() - 1)
-		assert.deepStrictEqual(
+		assert.deepStrictEqual<unknown>(
 			filterOf(
 				{
 					...nothingChosen,

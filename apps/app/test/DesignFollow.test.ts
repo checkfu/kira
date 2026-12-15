@@ -69,7 +69,9 @@ const together = (
 	seed: Seeded,
 	work: (
 		page: Effect.Success<ReturnType<typeof start>>,
-		ada: (at: unknown) => Effect.Effect<unknown>,
+		ada: (
+			at: unknown,
+		) => Effect.Effect<unknown, Effect.Error<typeof TestHost.settle>, TestHost.TestHost>,
 	) => Effect.Effect<void, Play.StepError, TestHost.TestHost>,
 ) =>
 	Effect.gen(function* () {
@@ -153,7 +155,14 @@ describe("following someone on a design", () => {
 				yield* page.expect(HtmlLocator.role("button", { name: /50%/u })).toExist()
 				yield* ada({ ...point, view: [0, 0, 4000, 600] })
 				yield* page.expect(HtmlLocator.role("button", { name: /25%/u })).toExist()
-				yield* page.mounted(Track, { _tag: "ScrolledWheel", dx: 10, dy: 0 })
+				yield* page.mounted(Track, {
+					_tag: "ScrolledWheel",
+					x: 0,
+					y: 0,
+					dx: 10,
+					dy: 0,
+					zoom: false,
+				})
 				yield* page.expect(follow).toHaveAttribute("aria-pressed", "false")
 				yield* ada({ ...point, view: [0, 0, 1000, 600] })
 				yield* page.expect(HtmlLocator.role("button", { name: /25%/u })).toExist()

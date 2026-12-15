@@ -251,15 +251,15 @@ type PenMessage =
 			readonly x: number
 			readonly y: number
 			readonly frame: typeof PenFrame.Type | null
-			readonly shift: boolean
-			readonly drawings: ReadonlyArray<PenDrawing>
+			readonly shift?: boolean
+			readonly drawings?: ReadonlyArray<PenDrawing>
 	  }
 	| {
 			readonly _tag: "PenDragged"
 			readonly x: number
 			readonly y: number
-			readonly shift: boolean
-			readonly alt: boolean
+			readonly shift?: boolean
+			readonly alt?: boolean
 	  }
 	| { readonly _tag: "PenReleased" }
 	| {

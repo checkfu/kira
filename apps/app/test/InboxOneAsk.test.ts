@@ -59,7 +59,7 @@ const seeded = () => {
 	}
 	for (let batch = 0; batch < 14; batch += 1) {
 		const commands = Array.from({ length: batch === 13 ? 10 : 6 }, (_, at) => ({
-			command: "IssueFile",
+			command: "IssueFile" as const,
 			input: {
 				title: `Issue ${batch + 1}.${at + 1}`,
 				project: "Alpha Launch",

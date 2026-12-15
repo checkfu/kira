@@ -62,7 +62,11 @@ describe("the whiteboard library", () => {
 		const { layer, board } = world(() => {})
 		const ada = person("ada@example.com", 5)
 		board.whiteboardItems.add(
-			{ id: "one", name: "Login", shapes: [{ ...box("z", { text: "Login" }) }] },
+			{
+				id: "one",
+				name: "Login",
+				shapes: [{ id: "z", kind: "rect", name: "z", x: 0, y: 0, w: 100, h: 60, text: "Login" }],
+			},
 			ada,
 		)
 		await Effect.gen(function* () {
