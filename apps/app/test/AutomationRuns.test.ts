@@ -125,6 +125,9 @@ describe("the runs page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRuns, { at: { waiting: "me" } })
 			yield* page.expect(Locator.text("No run waits on you")).toExist()
+			yield* page
+				.expect(Locator.text("A run that asks for your yes waits here until you answer it."))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

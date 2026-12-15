@@ -19,6 +19,8 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: space.sm },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	// a bare button's words start where the rows above it do, its padding outside them
+	bare: { marginInlineStart: `calc(-1 * ${space.md})` },
 })
 
 export const HANDING_OVER_MEANS =
@@ -128,7 +130,7 @@ export const AutomationHandOver = Html.component({
 		const { handing } = model
 		return h.div.attrs(sx(styles.root)).children(
 			first !== undefined &&
-				Button(h, { size: "sm", emphasis: "ghost" })
+				Button(h, { size: "sm", emphasis: "ghost", style: styles.bare })
 					.on("click", HandOverMessage.ClickedHandOver({ first: first.email }))
 					.children("Hand over to…"),
 			handing._tag === "Told" &&

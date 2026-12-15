@@ -195,7 +195,9 @@ const styles = stylex.create({
 	/** the settings in the panel: one column of fields */
 	panel: { display: "flex", flexDirection: "column", gap: space.md },
 	/** the panel's own actions: kind, and where the step goes */
-	panelTools: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
+	// on one line: the kind gives way, so at 390 its move and remove stay beside it
+	panelTools: { display: "flex", alignItems: "center", gap: space.sm },
+	panelKind: { inlineSize: "auto", minInlineSize: 0, flexShrink: 1 },
 })
 
 /** Said beside a request's retries, and where they would be for one that has none. */
@@ -1395,7 +1397,7 @@ const stepPanel = <M>(
 	const number = stepsRunBefore(options_.form, within, at).length + 1
 	return h.div.attrs(sx(styles.panel)).children(
 		h.div.attrs(sx(styles.panelTools)).children(
-			Select(h, { size: "sm", style: styles.fit })
+			Select(h, { size: "sm", style: styles.panelKind })
 				.attrs({ "aria-label": `${name}'s kind` })
 				.on("change", ({ value }) =>
 					options_.edit({ _tag: "SetStep", index: at, ...where(within), field: "kind", value }),
