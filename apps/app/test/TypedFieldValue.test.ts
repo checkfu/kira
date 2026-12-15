@@ -32,8 +32,11 @@ const fieldAttrs = (source: string): ReadonlyArray<string> =>
 	].map((match) => match[1]!)
 
 /** Whether an attribute list sets `value` (a checkbox or a radio names its choice that way: not a typed value). */
+// what a field of a form only begins with, named `starts`, is the attribute's to say: the form holds
+// what is typed over it
 const setsTypedValue = (attrs: string) =>
-	/(?:^|[\s,{])value:/u.test(attrs) && !/type:\s*"(?:checkbox|radio|hidden)"/u.test(attrs)
+	/(?:^|[\s,{])value:(?!\s*(?:\w+\.)?starts\b)/u.test(attrs) &&
+	!/type:\s*"(?:checkbox|radio|hidden)"/u.test(attrs)
 
 describe("a text field that shows a value from the page's state", () => {
 	it("is given it as the field's own value, not as an attribute", () => {
@@ -55,6 +58,8 @@ describe("a text field that shows a value from the page's state", () => {
 		assert.lengthOf(fieldAttrs(right), 1)
 		assert.isFalse(fieldAttrs(right).some(setsTypedValue))
 		assert.isFalse(setsTypedValue('type: "checkbox", value: "on"'))
+		assert.isFalse(setsTypedValue("name: id, value: more.starts"))
+		assert.isTrue(setsTypedValue("name: id, value: form.startsAt"))
 		// and it reads the real page: the table's form has its fields
 		const table = readFileSync(new URL("TablePage.ts", ROOT), "utf8")
 		assert.isAtLeast(fieldAttrs(table).length, 2)
