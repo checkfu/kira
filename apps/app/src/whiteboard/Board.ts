@@ -2,6 +2,7 @@ import { Effect, Queue, Schema, Stream } from "effect"
 import { Command, Mount, Subscription } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
+import { AddLibraryItem, failureText } from "../Kira.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { color, density, space } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -89,6 +90,8 @@ import { modeKeyOf } from "./ModeKey.ts"
 import { isPictureKey } from "./PictureKey.ts"
 import { FindBar, FindField } from "./FindBar.ts"
 import { Finding, foundAt, matchesOf, NOTHING_SOUGHT, steppedTo } from "./Finding.ts"
+import { forLibrary } from "./ForLibrary.ts"
+import { Library } from "./Library.ts"
 import { LinkDialog } from "./LinkDialog.ts"
 import { linkAddress } from "../ui/uicontext/components/canvas/ShapeLink.ts"
 import { AskKeys } from "../KeysAsked.ts"
@@ -363,6 +366,8 @@ export const Board = Html.component({
 		linking: Schema.Boolean,
 		/** what was last looked for on the board, and whether the find field is open */
 		finding: Finding,
+		/** the workspace's library is open beside the board */
+		library: Schema.Boolean,
 		/** only the board, its tools and its menu are shown */
 		zen: Schema.Boolean,
 		/** this person looks around and changes nothing, until they say otherwise */
@@ -395,6 +400,7 @@ export const Board = Html.component({
 		crop: null,
 		zoomTo: null,
 		finding: NOTHING_SOUGHT,
+		library: false,
 		zen: false,
 		viewing: false,
 		exporting: false,
@@ -572,6 +578,34 @@ export const Board = Html.component({
 				})
 				return said === null ? next : next.emit(BoardEvents.Noted({ ok: true, title: said }))
 			},
+			ClickedAddToLibrary: () => {
+				const item = forLibrary(m.canvas.shapes, m.canvas.selection, $.props.id)
+				return item === null || still
+					? m
+					: $.set(m).run(
+							AddLibraryItem.make(item).pipe(
+								Command.match({
+									onSuccess: () =>
+										BoardMessage.Noted({ ok: true, title: `Added ${item.name} to the library` }),
+									onFailure: (failure) =>
+										BoardMessage.Noted({ ok: false, title: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			ToggledLibrary: () => $.evolve({ library: !m.library }),
+			// a copy in the middle of the view, as a file's shapes land; a phone's library lies over the
+			// board, so it gets out of the way
+			PickedItem: ({ shapes }) =>
+				still
+					? m
+					: $.evolve({
+							library: m.library && m.screen._tag === "Wide",
+							paste: {
+								ask: (m.paste?.ask ?? 0) + 1,
+								what: { _tag: "Layers", shapes, outside: true },
+							},
+						}),
 			Noted: ({ ok, title }) => $.set(m).emit(BoardEvents.Noted({ ok, title })),
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
 			Shown: ({ id }) =>
@@ -1006,6 +1040,16 @@ export const Board = Html.component({
 						}),
 					),
 				m.finding.open && FindBar(h, { finding: m.finding, matches: matches.length }),
+				m.library &&
+					!locked &&
+					Library(h, {
+						key: "library",
+						props: {},
+						onEmit: (event) =>
+							event._tag === "Picked"
+								? BoardMessage.PickedItem({ shapes: event.shapes })
+								: BoardMessage.ToggledLibrary(),
+					}),
 				m.linking &&
 					selected.length === 1 &&
 					LinkDialog(h, {

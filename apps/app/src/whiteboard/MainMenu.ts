@@ -39,6 +39,7 @@ export const mainParts = (on: OnMainMenu): ReadonlyArray<Part> => [
 		off: on.empty,
 		sends: BoardMessage.OpenedExport(),
 	},
+	...(on.locked ? [] : [{ label: "Library", sends: BoardMessage.ToggledLibrary() }]),
 	"line",
 	{ label: "Find…", shortcut: "mod+f", off: on.empty, sends: BoardMessage.OpenedFind() },
 	{

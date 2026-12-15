@@ -1,4 +1,4 @@
-import { designArchive, readPaste } from "./Clipboard.ts"
+import { designArchive, LAYERS_DRAG, readPaste } from "./Clipboard.ts"
 import { Component, Mount, type View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -451,11 +451,20 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					else images.forEach((file, i) => readImage(file, node.dataset.uploads !== undefined, (image) => offer(CanvasViewportMessage.DroppedImage({ ...image, x: 0, y: 0, at: false, index: i }))))
 				}
 				const dragover = (e: DragEvent) => {
-					if (![...(e.dataTransfer?.types ?? [])].includes("Files")) return
+					const types = e.dataTransfer?.types ?? []
+					if (!types.includes("Files") && !types.includes(LAYERS_DRAG)) return
 					e.preventDefault()
 					if (e.dataTransfer !== null) e.dataTransfer.dropEffect = "copy"
 				}
 				const drop = (e: DragEvent) => {
+					// layers dragged from beside the canvas, such as a library's: a copy goes where they are let go
+					const layers = e.dataTransfer?.getData(LAYERS_DRAG) ?? ""
+					if (layers !== "") {
+						e.preventDefault()
+						const read = readPaste({ html: "", text: layers })
+						if (read?._tag === "Layers") offer(CanvasViewportMessage.PastedLayers({ shapes: read.shapes, outside: true, ...local(e) }))
+						return
+					}
 					const images = imagesIn(e.dataTransfer)
 					const svgs = svgsIn(e.dataTransfer)
 					// a whiteboard reads other files too: a saved board

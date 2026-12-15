@@ -15,6 +15,9 @@ import { isSvg, svgToShapes } from "./Svg.ts"
 const Layers = /* @__PURE__ */ Schema.Struct({ type: Schema.Literal("canvas/layers"), shapes: Schema.Array(Shape) })
 const decode = /* @__PURE__ */ Schema.decodeUnknownOption(Layers)
 
+/** The drag type layers are dropped on a canvas by, from beside it: their JSON text (`layersJson`). */
+export const LAYERS_DRAG = "application/x-canvas-layers"
+
 /** The layers as JSON text, to paste back into a canvas or read anywhere. */
 export const layersJson = (shapes: ReadonlyArray<Shape>) => JSON.stringify({ type: "canvas/layers", shapes })
 
