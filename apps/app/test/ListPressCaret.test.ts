@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { DRAG_FROM, LIST_CONTROLS, pressGivesCaret } from "../src/ThreadPanel.ts"
+import { DRAG_FROM, pressGivesCaret } from "../src/ThreadPanel.ts"
+import { PRESS_CONTROLS } from "../src/ui/uicontext/components/PressControls.ts"
 
 // SEEN: with a picture attached, a click beside a message's words or right of a picture gave the
 // caret to the scrolling list (a ring round it), not the box: " cat" then ran the page's keys and
@@ -44,6 +45,6 @@ describe("a press in the message list", () => {
 		'[role="listbox"]',
 		'[role="dialog"]',
 	])("%s is a control", (selector) => {
-		expect(LIST_CONTROLS.split(", ")).toContain(selector)
+		expect(PRESS_CONTROLS.split(", ")).toContain(selector)
 	})
 })

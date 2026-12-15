@@ -21,6 +21,7 @@ import {
 	nameRows,
 	personOffered,
 } from "./MentionMenu.ts"
+import { isElement, PRESS_CONTROLS } from "./PressControls.ts"
 import { makeRequestNonce } from "./RequestNonce.ts"
 import { ReceiveFiles } from "./upload/Receive.ts"
 import type { Received } from "./upload/Receive.ts"
@@ -667,9 +668,61 @@ const ComposerModel = Schema.Struct({
 type ComposerModel = typeof ComposerModel.Type
 
 const Draft = Html.ref("Composer.draft", "textarea")
+
+/** What a press on the box's card is read by: the control it landed on, if any, and the field's state. */
+export interface CardPress {
+	/** the mouse's button: 0 is the main one, and a finger's or a pen's tap */
+	readonly button: number
+	/** it landed on a control (PRESS_CONTROLS), or on words to copy, or inside one */
+	readonly onControl: boolean
+	/** the field takes no text now */
+	readonly disabled: boolean
+}
+
+/**
+ * Whether a press on the box's card puts the caret in its field: the card's padding, the blank in
+ * its row of buttons, anywhere that is not a control.
+ */
+export const pressGivesField = (press: CardPress): boolean =>
+	press.button === 0 && !press.onControl && !press.disabled
+
+/** What on the card a press is never the field's: a control, a list open over it, why a send was refused. */
+const CARD_CONTROLS = `${PRESS_CONTROLS}, [role="alert"]`
+
+/**
+ * Listens on the field's card for a press that is the field's (`pressGivesField`). It is taken as it
+ * goes down, so the field never loses the caret on the way. A field without it gets it after what is
+ * written; one that has it keeps it where it is. Answers how to stop.
+ */
+const takeCardPresses = (field: HTMLTextAreaElement) => {
+	const card = field.form
+	const down = (event: MouseEvent) => {
+		if (
+			!isElement(event.target) ||
+			!pressGivesField({
+				button: event.button,
+				onControl: event.target.closest(CARD_CONTROLS) !== null,
+				disabled: field.disabled,
+			})
+		) {
+			return
+		}
+		event.preventDefault()
+		if (field.ownerDocument.activeElement !== field) {
+			field.focus({ preventScroll: true })
+			field.setSelectionRange(field.value.length, field.value.length)
+		}
+	}
+	card?.addEventListener("mousedown", down)
+	return () => card?.removeEventListener("mousedown", down)
+}
+
 /** The subscription that holds the microphone while dictation is on. */
 export const DICTATION = "composer-dictation"
-/** Takes focus when the composer mounts asking for it, and again each time it is asked anew, as a Reply opens it. */
+/**
+ * Takes focus when the composer mounts asking for it, and again each time it is asked anew, as a
+ * Reply opens it; and on a press anywhere on the box's card that is not on a control.
+ */
 // `reveal`, when given, asks for the cursor again each time it changes, with the field scrolled into
 // view: what a comment will be about was just chosen somewhere else on the page.
 export const FocusDraft = Mount.make(
@@ -699,7 +752,7 @@ export const FocusDraft = Mount.make(
 		} else if (asked) {
 			node.focus({ preventScroll: true })
 		}
-		return Stream.runForEach(changes, ({ focus: asks, fine, reveal: next }) =>
+		const follow = Stream.runForEach(changes, ({ focus: asks, fine, reveal: next }) =>
 			Effect.sync(() => {
 				const focus = wanted(asks, fine)
 				if (next !== undefined && next !== revealed) {
@@ -710,6 +763,11 @@ export const FocusDraft = Mount.make(
 				asked = focus
 				revealed = next
 			}),
+		)
+		return Effect.acquireUseRelease(
+			Effect.sync(() => takeCardPresses(node)),
+			() => follow,
+			(stop) => Effect.sync(stop),
 		).pipe(Effect.as(Component.noop))
 	},
 )
