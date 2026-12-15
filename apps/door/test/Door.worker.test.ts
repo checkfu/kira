@@ -1,5 +1,6 @@
+import { ACT_RUN_HEADER, ACT_SECRET_HEADER, ACT_STEP_HEADER } from "@kira/board/AutomationActWire"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
-import { automationHookPath } from "@kira/board/HookSecret"
+import { AUTOMATION_ACT_PATH, automationHookPath } from "@kira/board/HookSecret"
 import { MACHINE_PROTOCOL, protocolToken, tokenProtocol } from "@kira/wire/Machine"
 import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
@@ -262,6 +263,36 @@ describe("a webhook from outside, at the door", () => {
 		await ask(path, { method: "POST", headers: { "content-length": "2" }, body: "hi" })
 		assert.strictEqual(new URL(sent[0]?.url ?? "").pathname, path)
 		assert.strictEqual(await sent[0]?.text(), "hi")
+	})
+
+	it("hands on an action step's call with its proof, its run and its step, naming nobody", async () => {
+		const { sent, ask } = setUp()
+		// as the agent service sends it: the names are the graph's own
+		const headers = {
+			[ACT_SECRET_HEADER]: `sha256=${"0".repeat(64)}`,
+			[ACT_RUN_HEADER]: "a1.7",
+			[ACT_STEP_HEADER]: "file",
+			"idempotency-key": "k1",
+		}
+		const answer = await ask(`${AUTOMATION_ACT_PATH}a1`, {
+			method: "POST",
+			headers: {
+				...headers,
+				"content-length": "2",
+				[ACTOR_HEADER]: "ada@example.com",
+				[AGENT_HEADER]: "agent_1",
+			},
+			body: "hi",
+		})
+		assert.strictEqual(await answer.text(), "the server answered")
+		const [forwarded] = sent
+		assert.deepStrictEqual(
+			Object.keys(headers).map((name) => forwarded?.headers.get(name)),
+			Object.values(headers),
+		)
+		for (const name of [ACTOR_HEADER, AGENT_HEADER]) {
+			assert.isNull(forwarded?.headers.get(name), name)
+		}
 	})
 
 	it("turns away what it can without the workspace, which hears nothing", async () => {

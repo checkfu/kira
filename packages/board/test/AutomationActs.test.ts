@@ -154,7 +154,7 @@ describe("an act step as the agent service runs it", () => {
 		)
 		assert.strictEqual(headers[ACT_SECRET_HEADER], ACT_SECRET_AT)
 		assert.strictEqual(headers["Idempotency-Key"], "kira-{{trigger.body.run}}-file")
-		assert.strictEqual(headers["X-Kira-Act-Run"], "{{trigger.body.run}}")
+		assert.strictEqual(headers["X-Act-Run"], "{{trigger.body.run}}")
 		const body = String(node?.["body"])
 		assert.notInclude(body, "IssueFile")
 		assert.notInclude(body, "todo")
@@ -208,7 +208,7 @@ describe("an act step in a loop", () => {
 			request.headers["Idempotency-Key"],
 			"kira-{{trigger.body.run}}-file-{{trigger.index}}",
 		)
-		assert.strictEqual(request.headers["X-Kira-Act-Step"], "file")
+		assert.strictEqual(request.headers["X-Act-Step"], "file")
 		assert.include(request.body, "{{trigger.item.title}}")
 		assert.notInclude(request.body, "IssueFile")
 	})
