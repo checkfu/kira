@@ -18,7 +18,6 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Layer from "effect/Layer"
-import * as Option from "effect/Option"
 import { Answered, askBoard } from "./Answered.ts"
 import { bytesAt } from "./FromWeb.ts"
 import { answeringFault } from "./Recover.ts"
@@ -125,7 +124,7 @@ export const makeFontRoutes = (board: Pick<Board, "bots">) => {
 			// a name written wrong (a bad escape) is no font's, said so to a member as to anyone: the
 			// router itself will not read such a path
 			request.method === "GET" && unreadableFont(request.url)
-				? Effect.map(answering(Effect.andThen(member, Effect.fail(NONE))), Option.some)
+				? Effect.asSome(answering(Effect.andThen(member, Effect.fail(NONE))))
 				: calls,
 		)
 	})
