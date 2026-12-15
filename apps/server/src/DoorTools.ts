@@ -430,7 +430,7 @@ export const doorHandlers = (
 	names: CallerHeaders,
 	hosted = false,
 	host?: Pick<Checkfu, "latest" | "calls">,
-	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null, unknown>,
+	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
 ) => {
 	const door = makeDoor(board, hosted)
 	/** The host said the run is over: kept as the feed keeps it. Already said, nothing changes. */
@@ -572,10 +572,7 @@ export const doorHandlers = (
 				if (total + file.size > PICTURE_BYTES_SHOWN) {
 					continue
 				}
-				const bytes = yield* Effect.orElseSucceed(
-					Effect.suspend(() => bytesOf(board.files.bytesOf(file.id, caller.actor).blob)),
-					() => null,
-				)
+				const bytes = yield* bytesOf(board.files.bytesOf(file.id, caller.actor).blob)
 				if (bytes !== null) {
 					total += bytes.length
 					pictures.push({ name: file.name, kind: file.kind, data: Base64.encode(bytes) })
@@ -614,7 +611,7 @@ export const doorMcp = (
 	names: CallerHeaders,
 	hosted = false,
 	host?: Pick<Checkfu, "latest" | "calls">,
-	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null, unknown>,
+	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
 ) => {
 	const handlers = doorHandlers(board, names, hosted, host, bytesOf)
 	return McpServer.toolkit(DoorTools).pipe(

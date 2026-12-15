@@ -436,7 +436,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					doorMcp(board, names, checkfu !== undefined, checkfu, (blob) =>
 						Effect.flatMap(bucket.get(blob), (found) =>
 							found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
-						).pipe(Effect.provideContext(runtime)),
+						).pipe(
+							// a picture that can't be read is left out: the issue's words still answer
+							Effect.orElseSucceed(() => null),
+							Effect.provideContext(runtime),
+						),
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
