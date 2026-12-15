@@ -44,7 +44,7 @@ interface Stand {
 }
 
 const setUp = (server = SERVER) =>
-	Effect.gen(function* () {
+	Effect.sync(() => {
 		const sql = memory()
 		const board = makeBoard(sql)
 		board.people.join(ADA, "Ada", person(ADA, 1))

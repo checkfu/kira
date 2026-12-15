@@ -3,9 +3,10 @@ import { ownPath } from "@kira/board/ConnectionSignIns"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { emailOf } from "@kira/board/People"
 import * as Clock from "effect/Clock"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
-import * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -13,7 +14,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
-import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 
 /**
@@ -90,7 +91,7 @@ const Registered = Schema.Struct({ client_id: Schema.String })
 const Tokens = Schema.Struct({
 	access_token: Schema.String,
 	refresh_token: Schema.optional(Schema.String),
-	expires_in: Schema.optional(Schema.Number),
+	expires_in: Schema.optional(Schema.Finite),
 	scope: Schema.optional(Schema.String),
 })
 const Given = Schema.Struct({ returnTo: Schema.String })
@@ -105,15 +106,6 @@ const WORDS = {
 	given: "The app didn't give Kira a sign-in. Nothing was connected.",
 } as const
 
-const unkept = (failed: CheckfuError): Answered =>
-	new Answered({
-		status: 502,
-		message:
-			failed.status >= 400 && failed.status < 500
-				? `The agent service wouldn't keep it (${failed.status}).`
-				: WORDS.unreached,
-	})
-
 type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
 
 const shown = (body: unknown) =>
@@ -121,6 +113,22 @@ const shown = (body: unknown) =>
 
 const back = (to: string) =>
 	HttpServerResponse.empty({ status: 302, headers: { location: to, "cache-control": "no-store" } })
+
+const getting = (address: string) =>
+	HttpClientRequest.get(address).pipe(HttpClientRequest.setHeader("accept", "application/json"))
+
+const originOf = (request: HttpServerRequest): string | undefined => {
+	const sent = Headers.get(request.headers, "origin")
+	if (Option.isNone(sent)) {
+		return undefined
+	}
+	try {
+		const url = new URL(sent.value)
+		return url.protocol === "https:" || url.hostname === "localhost" ? url.origin : undefined
+	} catch {
+		return undefined
+	}
+}
 
 /**
  * `web`: asks the app's own servers, which a person named. `checkfu`: undefined where this workspace has
@@ -172,19 +180,16 @@ export const makeConnectionSignInRoutes = (
 	): Effect.Effect<A | undefined> =>
 		web.execute(request).pipe(
 			Effect.flatMap((response) =>
-				response.status >= 200 && response.status < 300 ? response.text : Effect.succeed(undefined),
+				response.status >= 200 && response.status < 300 ? response.text : Effect.undefined,
 			),
 			Effect.timeout("10 seconds"),
 			Effect.map((text) =>
 				text === undefined || text.length > ANSWER_MOST
 					? undefined
-					: Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(schema))(text)),
+					: Option.getOrUndefined(Schema.decodeOption(Schema.fromJsonString(schema))(text)),
 			),
 			Effect.orElseSucceed(() => undefined),
 		)
-
-	const getting = (address: string) =>
-		HttpClientRequest.get(address).pipe(HttpClientRequest.setHeader("accept", "application/json"))
 
 	/** The server that signs people in to an app's server, and what it takes: found as the app says. */
 	const discover = (server: URL) =>
@@ -217,19 +222,6 @@ export const makeConnectionSignInRoutes = (
 				? { ...meta, registration_endpoint: meta.registration_endpoint }
 				: undefined
 		})
-
-	const originOf = (request: HttpServerRequest): string | undefined => {
-		const sent = Headers.get(request.headers, "origin")
-		if (Option.isNone(sent)) {
-			return undefined
-		}
-		try {
-			const url = new URL(sent.value)
-			return url.protocol === "https:" || url.hostname === "localhost" ? url.origin : undefined
-		} catch {
-			return undefined
-		}
-	}
 
 	const begin = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -395,7 +387,7 @@ export const makeConnectionSignInRoutes = (
 					expiresAt:
 						tokens.expires_in === undefined
 							? null
-							: new Date(at + tokens.expires_in * 1000).toISOString(),
+							: DateTime.formatIso(DateTime.makeUnsafe(at + tokens.expires_in * 1000)),
 				},
 				{ access: Redacted.make(tokens.access_token), refresh },
 			),
