@@ -1081,6 +1081,7 @@ describe("which turns a bot asked for", () => {
 						files: [
 							{ path: "/workspace/src/login.ts", kind: "changed" as const, lines: null },
 							{ path: "/workspace/src/old.ts", kind: "removed" as const, lines: null },
+							{ path: "/workspace/.env", kind: "changed" as const, lines: null },
 						],
 						more: 0,
 					}),
@@ -1118,6 +1119,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(option(/^src\/login\.ts/u)).toExist()
 			yield* page.expect(option(/^README\.md/u)).toExist()
 			yield* page.expect(option(/old\.ts/u)).toBeAbsent()
+			yield* page.expect(option(/\.env/u)).toBeAbsent()
 			// a folder picked is still being named: what is in it comes next
 			yield* page.type(box, "Look at @sr")
 			yield* TestHost.settle

@@ -231,6 +231,7 @@ describe("A session on a machine, on the session page", () => {
 						files: [
 							{ path: "src/login.ts", kind: "changed", lines: null },
 							{ path: "src/gone.ts", kind: "removed", lines: null },
+							{ path: ".env.local", kind: "changed", lines: null },
 						],
 						more: 0,
 					},
@@ -248,6 +249,9 @@ describe("A session on a machine, on the session page", () => {
 			yield* page.expect(box).toHaveValue("Test src/login.ts ")
 			yield* page.type(box, "Test @gone")
 			yield* page.expect(HtmlLocator.role("option", { name: /gone/u })).toBeAbsent()
+			// a name that says it holds a secret is never offered
+			yield* page.type(box, "Test @env")
+			yield* page.expect(HtmlLocator.role("option", { name: /env/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
