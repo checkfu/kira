@@ -1,0 +1,109 @@
+import { emailOf } from "@kira/board/People"
+import * as Clock from "effect/Clock"
+import * as Effect from "effect/Effect"
+import type { Board } from "@kira/board/Board"
+import { CheckfuError } from "./Checkfu.ts"
+import type { Checkfu } from "./Checkfu.ts"
+
+// A bot's conversations on the agent service are pinned to the version of its agent they began on,
+// so a tool turned off, made stricter or newly connected reaches one that is going only by being told
+// to it. This keeps them level: when the bot's agent is changed, its person's sessions are given the
+// agent's tools at once (those that are between turns), and before any message goes to a session that
+// has not been given the latest, it is, or the message is not sent. A session mid-turn answers busy:
+// the message goes into that turn, and the tools are given again before the next one.
+//
+// Only the bot's own person's sessions: a teammate's holds the door alone, whatever the agent holds of
+// its owner's connections, and is never given them. What passes through here is names, addresses and
+// policies, never a credential.
+
+/** How far back an agent's change is pushed to sessions on its own: a session older than this is given the tools at its next message. */
+const PUSHED_BACK = 30 * 24 * 3_600_000
+/** The most sessions given a change on the spot. */
+const PUSHED_MOST = 50
+
+/** Words for a person when a session could not be brought level and the message was not sent. */
+export const NOT_LEVEL =
+	"This conversation's tools could not be brought up to date with the bot's, so the message was not sent. Try again in a moment."
+
+/**
+ * The host with its changes carried to the sessions they concern. Everything that tells a bot's
+ * agent of a change (`updateBot`) and everything that sends a message (`message`) goes through it.
+ */
+type Host = Pick<Checkfu, "updateBot" | "message" | "syncSession">
+
+export const withSessionTools = <H extends Host>(board: Board, host: H): H => {
+	/** How many times an agent was changed here: a session level with an older count is behind. */
+	const changed = new Map<string, number>()
+	/** The count each session was last made level at. */
+	const level = new Map<string, number>()
+
+	const countOf = (agent: string) => changed.get(agent) ?? 0
+
+	/** Whether a session is the bot's person's own (a teammate's is not, and nothing here touches it). */
+	const ownOf = (session: string) => {
+		const found = board.hosted.chatOnSession(session)
+		if (found === undefined) {
+			return undefined
+		}
+		const bot = board.hosted.get(found.bot)
+		const on = board.hosted.onHost(found.bot)
+		return bot === undefined || on === null || emailOf(bot.owner) !== emailOf(found.person)
+			? undefined
+			: { bot: found.bot, agent: on.agent }
+	}
+
+	/** Gives one session the agent's tools; answers whether it is level now (false: mid-turn). */
+	const levelUp = (session: string, agent: string) =>
+		Effect.gen(function* () {
+			const asOf = countOf(agent)
+			const gave = yield* host.syncSession(session, agent)
+			if (gave === "synced") {
+				level.set(session, asOf)
+				return true
+			}
+			return false
+		})
+
+	const updateBot: H["updateBot"] = (agent, bot, told) =>
+		Effect.gen(function* () {
+			yield* host.updateBot(agent, bot, told)
+			// the agent changed: every session of the bot's person is behind until given it
+			changed.set(agent, countOf(agent) + 1)
+			const now = yield* Clock.currentTimeMillis
+			const owner = board.hosted.get(bot.kiraId)?.owner
+			if (owner === undefined) {
+				return
+			}
+			// the ones between turns are given it now; one mid-turn is given it before its next message
+			yield* Effect.forEach(
+				board.hosted.sessionsOf(bot.kiraId, owner, now - PUSHED_BACK, PUSHED_MOST),
+				(session) =>
+					levelUp(session, agent).pipe(
+						Effect.orElseSucceed(() => false),
+						Effect.asVoid,
+					),
+				{ concurrency: 4, discard: true },
+			)
+		})
+
+	const message: H["message"] = (session, ...rest) => {
+		const sent = host.message(session, ...rest)
+		const own = ownOf(session)
+		if (own === undefined || level.get(session) === countOf(own.agent)) {
+			return sent
+		}
+		// behind: given the tools first. A turn is running (busy): the message joins it, and the tools
+		// are given again before the next. A refusal stops the message, and says so.
+		return Effect.andThen(
+			levelUp(session, own.agent).pipe(
+				Effect.mapError(
+					(error) =>
+						new CheckfuError({ status: error.status, message: `${NOT_LEVEL} (${error.message})` }),
+				),
+			),
+			sent,
+		)
+	}
+
+	return { ...host, updateBot, message }
+}
