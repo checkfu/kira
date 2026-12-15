@@ -1,5 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
+import { vi } from "vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
@@ -29,7 +30,7 @@ const scratch = (
 ) =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-landing-")))
-		process.env["KIRA_CONFIG_DIR"] = join(root, "config")
+		vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
 		const remote = join(root, "remote.git")
 		const repo = join(root, "repo")
 		mkdirSync(remote)

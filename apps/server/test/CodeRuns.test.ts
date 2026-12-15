@@ -455,7 +455,7 @@ describe("starting a run", () => {
 	it.effect("runs in the environment made from its project's cloud settings", () =>
 		Effect.gen(function* () {
 			const { board, session } = started()
-			const stored = Schema.encodeSync(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
+			const stored = yield* Schema.encodeEffect(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
 			board.projects.edit("p", "cloud", null, stored, ada, "c1")
 			const made = checkfuAnswering(["cf_0"], { environments: ["env_cloud"], vaults: [] })
 			yield* startRun(board, made.checkfu, session, ada)
@@ -472,7 +472,7 @@ describe("starting a run", () => {
 				"p",
 				"cloud",
 				null,
-				Schema.encodeSync(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" }),
+				yield* Schema.encodeEffect(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" }),
 				ada,
 				"c1",
 			)
@@ -484,7 +484,10 @@ describe("starting a run", () => {
 				"p",
 				"cloud",
 				null,
-				Schema.encodeSync(CloudText)({ cloud: { ...NO_CLOUD, browser: true }, env: "env_cloud" }),
+				yield* Schema.encodeEffect(CloudText)({
+					cloud: { ...NO_CLOUD, browser: true },
+					env: "env_cloud",
+				}),
 				ada,
 				"c1",
 			)
@@ -499,7 +502,7 @@ describe("starting a run", () => {
 		() =>
 			Effect.gen(function* () {
 				const { board, session } = started()
-				const stored = Schema.encodeSync(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
+				const stored = yield* Schema.encodeEffect(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
 				board.projects.edit("p", "cloud", null, stored, ada, "c1")
 				const gone = checkfuAnswering(["cf_0"], { environments: [], vaults: [] })
 				yield* startRun(board, gone.checkfu, session, ada)
@@ -513,7 +516,7 @@ describe("starting a run", () => {
 		() =>
 			Effect.gen(function* () {
 				const { board, session } = started()
-				const stored = Schema.encodeSync(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
+				const stored = yield* Schema.encodeEffect(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
 				board.projects.edit("p", "cloud", null, stored, ada, "c1")
 				board.projects.edit("p", "environment", null, "env_own", ada, "c2")
 				const named = checkfuAnswering(["cf_0"], {

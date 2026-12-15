@@ -46,7 +46,7 @@ describe("a branch name", () => {
 			"a&b",
 			"a>b",
 			"a<b",
-			"a\\b",
+			String.raw`a\b`,
 			"a*b",
 			"a?b",
 			"a[b]",
@@ -55,7 +55,7 @@ describe("a branch name", () => {
 			"a:b",
 			"a@{b}",
 			"a\0b",
-			"a\x7fb",
+			"a\u007Fb",
 		]) {
 			assert.isFalse(isRefName(name), JSON.stringify(name))
 		}

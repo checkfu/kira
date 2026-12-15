@@ -442,11 +442,11 @@ describe("a flow Kira runs itself", () => {
 				assert.isNull(runner.nextDue(1000))
 
 				// neither a run, nor a try, nor turning it on starts anything; saving a draft is allowed
-				const refused = (work: () => unknown) => {
+				const refused = (work: () => void) => {
 					try {
 						work()
-					} catch (thrown) {
-						return (thrown as { readonly message?: string }).message
+					} catch (error) {
+						return error instanceof Error ? error.message : String(error)
 					}
 					return "not refused"
 				}

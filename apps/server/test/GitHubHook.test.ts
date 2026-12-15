@@ -231,7 +231,12 @@ describe("the code host's webhook", () => {
 			})
 			// the same number from a head elsewhere, said by the host: a fork
 			yield* pullRequest(delivery({ headRepo: "mallory/web" }), "d2")
-			assert.strictEqual((startedFrom(7) as { fork: boolean }).fork, true)
+			assert.deepStrictEqual(startedFrom(7), {
+				kind: "pull",
+				number: 7,
+				branch: "feature",
+				fork: true,
+			})
 		}),
 	)
 
@@ -250,7 +255,12 @@ describe("the code host's webhook", () => {
 				person(ADA, 5),
 				"k1",
 			).base
-			assert.strictEqual((base as { fork: boolean }).fork, true)
+			assert.deepStrictEqual(base, {
+				kind: "pull",
+				number: 7,
+				branch: "feature",
+				fork: true,
+			})
 		}),
 	)
 

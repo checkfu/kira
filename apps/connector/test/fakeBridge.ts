@@ -13,7 +13,7 @@ import { fakeCore } from "./fakeCore.ts"
 /** The pictures of each session, held in memory: how many it was sent, by its id. */
 export const fakePictures = () => {
 	const of = new Map<string, number>()
-	const full: { now: boolean } = { now: false }
+	const full = { now: false }
 	const pictures: Pictures = {
 		keep: (session, sent) =>
 			Effect.suspend(() => {
@@ -38,6 +38,11 @@ export const fakePictures = () => {
 	return { ...pictures, of, full }
 }
 
+/** How Kira answers what a terminal showed: the status it refuses it with, if it does. */
+interface FakeKira {
+	refuses: number | null
+}
+
 /** A bridge over the fake core and a board that keeps what it was told, with one session running. */
 export const setUpWith = (more: Partial<BridgeOptions>) =>
 	Effect.gen(function* () {
@@ -57,7 +62,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		/** What was said of the terminals besides an agent's: its id, where it is, how it stands. */
 		const extras: Array<string> = []
 		/** The status Kira refuses what a terminal showed with, if it does. */
-		const kira: { refuses: number | null } = { refuses: null }
+		const kira: FakeKira = { refuses: null }
 		const change = (id: string, to: Partial<MachineSession>) => {
 			const at = sessions.findIndex((each) => each.id === id)
 			const session = sessions[at]

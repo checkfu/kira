@@ -117,6 +117,27 @@ const prefix = (id: string, ...targets: ReadonlyArray<string>) => ({
 /** What the session was asked to mount and to use, from the body the host was sent. */
 const asked = (made: ReadonlyArray<string>) => made[0] ?? ""
 
+/** What was sent, read whole; and the events among it, by what each does to a turn. */
+const jsonOf = Schema.decodeSync(Schema.fromJsonString(Schema.Json))
+const eventsOf = Schema.decodeSync(
+	Schema.fromJsonString(
+		Schema.Struct({
+			events: Schema.Array(Schema.Struct({ while_running: Schema.optionalKey(Schema.String) })),
+		}),
+	),
+)
+
+/** The tools and the resources a start asks for, as they were sent. */
+const Asked = Schema.Array(Schema.Record(Schema.String, Schema.Json))
+const startBody = Schema.decodeSync(
+	Schema.fromJsonString(
+		Schema.Struct({
+			agent: Schema.Struct({ overrides: Schema.Struct({ tools: Asked }) }),
+			resources: Schema.optionalKey(Asked),
+		}),
+	),
+)
+
 /** A not-found answer as the host sent it, around its message. */
 const recorded = (message: string) =>
 	`{"type":"error","error":{"type":"not_found_error","message":"${message}"},"request_id":"req_0000000000000000000000aa"}`
@@ -282,9 +303,7 @@ describe("a coding session started to plan first", () => {
 			Effect.gen(function* () {
 				const { made, layer } = host([])
 				yield* start(undefined, layer, { plan: true })
-				const body = JSON.parse(asked(made)) as {
-					agent: { overrides: { model: string; tools: Array<Record<string, unknown>> } }
-				}
+				const body = startBody(asked(made))
 				const [toolset, ...kiras] = body.agent.overrides.tools
 				// the host's own tools: off unless named, and only the four that read are named
 				assert.deepStrictEqual(toolset, {
@@ -651,7 +670,7 @@ describe("a host that does not answer", () => {
 					checkfu.message("sesn_1", "As before"),
 				])
 				assert.deepStrictEqual(
-					bodies.map((body) => JSON.parse(body).events[0].while_running ?? null),
+					bodies.map((body) => eventsOf(body).events[0]?.while_running ?? null),
 					["steer", "queue", null],
 				)
 				assert.deepStrictEqual(kinds, ["asked", "asked", "asked"])
@@ -1278,7 +1297,7 @@ describe("the plan tool of a coding session's agent", () => {
 				plan: { done: 1, all: 2 },
 			})
 			assert.deepStrictEqual(
-				sent.map(({ key, body }) => [key, JSON.parse(body)]),
+				sent.map(({ key, body }) => [key, jsonOf(body)]),
 				[
 					[
 						"kira-plan-u2",
@@ -1344,7 +1363,7 @@ describe("the plan tool of a coding session's agent", () => {
 				const checkfu = yield* client(events())
 				yield* checkfu.answerQuestion("sesn_1", "q1", "main")
 				assert.deepStrictEqual(
-					sent.map(({ key, body }) => [key, JSON.parse(body)]),
+					sent.map(({ key, body }) => [key, jsonOf(body)]),
 					[
 						[
 							"kira-ask-q1",
@@ -1412,7 +1431,7 @@ describe("the environment made for a project's cloud settings", () => {
 				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", config), "env_9")
 				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", withBrowser), "env_9")
 				assert.deepStrictEqual(
-					sent.map(({ path, body }) => [path, JSON.parse(body)]),
+					sent.map(({ path, body }) => [path, jsonOf(body)]),
 					[
 						["/v1/environments", { name: "kira-code-p1", config }],
 						["/v1/environments", { name: "kira-code-p1", config }],

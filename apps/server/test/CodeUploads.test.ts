@@ -5,11 +5,15 @@ import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
 import { DatabaseSync } from "node:sqlite"
 import { TestClock } from "effect/testing"
+import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
 import { startRun } from "../src/CodeRuns.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER } from "../src/UploadedFiles.ts"
@@ -35,6 +39,22 @@ const memory = (): Sql => {
 	}
 }
 
+/** The agent service with nothing behind it: a call a test doesn't stand in for fails the test. */
+const UNASKED = Effect.runSync(
+	makeCheckfu(
+		{ url: "http://host.test", key: Redacted.make("k") },
+		Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make((request) => Effect.die(`Nothing answers ${request.url} here`)),
+		),
+	),
+)
+
+/** When the stand-in storage is to wake, if it is. */
+interface Alarm {
+	at: number | null
+}
+
 const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -44,6 +64,7 @@ const setUp = () => {
 	const dropped: Array<string> = []
 	let made = 0
 	const checkfu = {
+		...UNASKED,
 		attach: (
 			run: string | null,
 			file: { readonly name: string; readonly type: string; readonly bytes: Uint8Array },
@@ -60,7 +81,7 @@ const setUp = () => {
 			}),
 		dropFile: (file: string) => Effect.sync(() => void dropped.push(file)),
 	}
-	const routes = makeCodeRoutes(board, checkfu as never)
+	const routes = makeCodeRoutes(board, checkfu)
 	const send = (who: string, name: string, bytes: Uint8Array, type = "text/plain", id = NEW) =>
 		Option.match(routes(`/api/code/sessions/${id}/uploads`, "POST"), {
 			onNone: () => Effect.succeed({ status: 0, body: "" }),
@@ -185,9 +206,10 @@ describe("files given to a session before it begins", () => {
 					person(ADA, 5),
 					"k1",
 				)
-				const asked: Array<ReadonlyArray<{ file: string; path: string }> | undefined> = []
+				const asked: Array<Parameters<typeof UNASKED.start>[0]["files"]> = []
 				const host = {
-					start: (options: { readonly files?: ReadonlyArray<{ file: string; path: string }> }) =>
+					...UNASKED,
+					start: (options: Parameters<typeof UNASKED.start>[0]) =>
 						Effect.sync(() => {
 							asked.push(options.files)
 							return "run_1"
@@ -197,7 +219,7 @@ describe("files given to a session before it begins", () => {
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
 				}
-				assert.isTrue(yield* startRun(board, host as never, session, person(ADA, 6)))
+				assert.isTrue(yield* startRun(board, host, session, person(ADA, 6)))
 				// Ben uploaded under the same id too; only the starting person's files go in
 				assert.deepStrictEqual(
 					asked[0]?.map((each) => each.path.split("/").at(-1)),
@@ -212,7 +234,7 @@ describe("files given to a session before it begins", () => {
 			const { board, dropped, checkfu, send } = setUp()
 			yield* send(ADA, "lost.txt", PNG)
 			const kept: Array<number> = []
-			const alarm: { at: number | null } = { at: null }
+			const alarm: Alarm = { at: null }
 			const storage: ClockStorage = {
 				getAlarm: () => Promise.resolve(alarm.at),
 				setAlarm: (at) => {
@@ -238,7 +260,7 @@ describe("files given to a session before it begins", () => {
 			const { scheduler } = makeWorkspaceClocks({
 				board,
 				storage,
-				checkfu: checkfu as never,
+				checkfu,
 				actKey: undefined,
 				tell: Effect.void,
 				settle: Effect.void,
