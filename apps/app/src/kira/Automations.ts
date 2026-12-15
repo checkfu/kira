@@ -473,7 +473,8 @@ const RunsData = pipe(
 )
 
 /** Everything automations need, read and changed. */
-export const AutomationsData = pipe(
+// two pipes joined: one pipe takes twenty, and past that every type in it is lost
+const SavedData = pipe(
 	refreshed(AutomationsOf),
 	and(refreshed(AutomationGlancesOf)),
 	and(refreshed(AutomationOf)),
@@ -485,10 +486,13 @@ export const AutomationsData = pipe(
 	and(held(TurnOffAutomation)),
 	and(held(MakeAutomationHook)),
 	and(held(PauseAutomations)),
-	and(refreshed(BuiltInRulesOf)),
+)
+const RulesAndRunsData = pipe(
+	refreshed(BuiltInRulesOf),
 	and(held(SetBuiltInRule)),
 	and(refreshed(StaleRulesOf)),
 	and(refreshed(StaleRuleCountOf)),
 	and(held(SetStaleRule)),
 	and(RunsData),
 )
+export const AutomationsData = pipe(SavedData, and(RulesAndRunsData))
