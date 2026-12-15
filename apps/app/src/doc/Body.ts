@@ -126,6 +126,7 @@ import {
 	drawn,
 	Held,
 	merged,
+	orderAgreed,
 	opsFor,
 	ownersOf,
 	redrawn,
@@ -1321,7 +1322,13 @@ export const DocBody = Html.component({
 				const read =
 					$.model.held === null && !unsent($.model.sync)
 						? drawn(now.items)
-						: redrawn($.model.blocks, $.model.owners, agreed, now)
+						: redrawn(
+								$.model.blocks,
+								$.model.owners,
+								agreed,
+								orderAgreed($.model.held, sent, answer.outcomes),
+								now,
+							)
 				// as this person left its toggles, when the items are first here to fold
 				const page =
 					$.model.held === null
