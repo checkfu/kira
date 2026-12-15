@@ -1,0 +1,108 @@
+import type { Html } from "effect/ui/html"
+import { RadioGroup as KitRadioGroup } from "effect/ui/kit"
+import * as stylex from "@stylexjs/stylex"
+import { formatNumber } from "./domain/Format.ts"
+import { touchArea } from "./touch.stylex.ts"
+import { type Style, sx } from "./Sx.ts"
+import { tint } from "./tints.stylex.ts"
+import { color, corner, font, motion, space, stroke, weight, state } from "./tokens.stylex.ts"
+
+// Pill Row: a row of separate round pills, one of which is picked, such as a list's views (All,
+// Active, Backlog) or Assigned, Created and Subscribed. Each pill is outlined on its own; the picked
+// one is filled. It is not a segmented control: the pills do not share a frame or a width, and
+// nothing slides between them. It is a radio group, like the segmented control: one Tab stop, the
+// arrow keys move and pick. The caller owns the value.
+//
+//   PillRow(h, { label: "Views", value: model.tab, options: [{ value: "all", label: "All issues" },
+//     { value: "active", label: "Active" }], onChange: (value) => Msg.ChoseTab({ value }) })
+
+export interface Pill {
+	readonly value: string
+	readonly label: string
+	/** How many it holds, after the label. None shows for 0. */
+	readonly count?: number
+	readonly disabled?: boolean
+	/** What pointing at it says, when its label alone would not. */
+	readonly title?: string
+}
+
+const styles = stylex.create({
+	root: { display: "inline-flex", alignItems: "center", gap: space.sm, minInlineSize: 0, maxInlineSize: "100%" },
+	pill: {
+		boxSizing: "border-box",
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: space.sm,
+		flexShrink: 0,
+		height: 28,
+		margin: 0,
+		paddingInline: space.lg,
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: { default: color.line, ":hover:not(:disabled)": color.lineStrong, ":is([data-checked])": color.lineStrong },
+		borderRadius: corner.pill,
+		backgroundColor: { default: "transparent", ":is([data-checked])": tint.fgSoft },
+		color: { default: color.muted, ":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg }, ":is([data-checked])": color.fg },
+		fontFamily: "inherit",
+		fontSize: font.sm,
+		fontWeight: weight.medium,
+		lineHeight: 1,
+		whiteSpace: "nowrap",
+		cursor: { default: "pointer", ":disabled": "not-allowed" },
+		opacity: { default: 1, ":disabled": state.disabled },
+		transitionProperty: "color, background-color, border-color",
+		transitionDuration: motion.fast,
+		transitionTimingFunction: motion.easeOut,
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: stroke.focusGap,
+		// on a touch screen a pill takes taps out past its border
+		position: { default: null, "@media (pointer: coarse)": "relative" },
+		"::after": { content: touchArea.content, position: "absolute", insetInline: 0, insetBlock: -4 },
+	},
+	text: { overflow: "hidden", textOverflow: "ellipsis" },
+	count: { flexShrink: 0, color: color.muted, fontVariantNumeric: "tabular-nums" },
+})
+
+export interface PillRowOptions<M> {
+	/** names the row among others in the same view; needed for more than one */
+	readonly key?: string
+	/** The picked pill's value, or null for none. The caller keeps it. */
+	readonly value: string | null
+	readonly options: ReadonlyArray<Pill>
+	/** what a pick asks for: the value to store and pass back as `value` */
+	readonly onChange: (value: string) => M
+	/** the accessible name of the row, such as "Views" */
+	readonly label: string
+	/** No pill can be picked. */
+	readonly disabled?: boolean
+	/** StyleX styles applied after the row's own. */
+	readonly style?: Style
+}
+
+export const PillRow = <M>(h: Html.H<M>, options: PillRowOptions<M>) =>
+	KitRadioGroup(h, {
+		...(options.key === undefined ? {} : { key: options.key }),
+		props: {
+			value: options.value,
+			items: options.options.map((pill) => ({ value: pill.value, disabled: pill.disabled === true })),
+			disabled: options.disabled === true,
+			readOnly: false,
+		},
+		onEmit: { Picked: ({ value }) => options.onChange(value) },
+		view: (radioGroup) =>
+			radioGroup
+				.root(h.div)
+				.attrs({ "aria-label": options.label, "aria-orientation": "horizontal", ...sx(styles.root, options.style) })
+				.children(
+					...options.options.map((pill) =>
+						radioGroup
+							.radio({ element: h.button, value: pill.value })
+							.attrs({ title: pill.title ?? pill.label, ...sx(styles.pill) })
+							.children(
+								h.span.attrs(sx(styles.text)).children(pill.label),
+								pill.count !== undefined && pill.count > 0 && h.span.attrs(sx(styles.count)).children(formatNumber(pill.count)),
+							),
+					),
+				),
+	})
