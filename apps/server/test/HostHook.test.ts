@@ -44,6 +44,7 @@ const setUp = (
 		run: string,
 		at: number,
 	) => Effect.Effect<"taken" | "ended" | "known" | "not ours" | "unread">,
+	turnEnded?: (run: string) => Effect.Effect<void>,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -67,7 +68,7 @@ const setUp = (
 	if (registered) {
 		board.hostHook.register("wh_1", SECRET, "https://kira.example/api/code/github", START)
 	}
-	const call = makeHostCall(board, host, adopt)
+	const call = makeHostCall(board, host, adopt, turnEnded)
 	const send = (payload: string, headers: Record<string, string>) =>
 		call.pipe(
 			Effect.provideService(
@@ -108,6 +109,24 @@ describe("a call from the agent service", () => {
 			// and the webhook is heard from now on
 			assert.strictEqual(board.hostHook.hearing(), "hearing")
 		}),
+	)
+
+	it.effect(
+		"tells that a session's turn ended when the host says it idled, and not for another event",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(START)
+				const ended: Array<string> = []
+				const { run, send } = setUp(true, undefined, (session) =>
+					Effect.sync(() => void ended.push(session)),
+				)
+				const started = body(run, "session.status_run_started")
+				yield* send(started, signedHeaders(started, "d1", START + 1000))
+				assert.deepStrictEqual(ended, [])
+				const idled = body(run)
+				yield* send(idled, signedHeaders(idled, "d2", START + 2000))
+				assert.deepStrictEqual(ended, [run])
+			}),
 	)
 
 	it.effect(
