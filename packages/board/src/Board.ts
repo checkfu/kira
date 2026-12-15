@@ -494,7 +494,9 @@ export const makeBoard = (
 		(design, bot, layers) => atWork.did(design, bot, layers, false),
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
-	const suggestions = makeSuggestions(sql, docs, records)
+	const suggestions = makeSuggestions(sql, docs, records, (id) =>
+		notices.suggestionStands(id, false),
+	)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeTerminals = makeCodeTerminals(sql, records, code)

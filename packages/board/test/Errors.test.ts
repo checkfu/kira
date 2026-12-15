@@ -347,6 +347,24 @@ describe("errors from the team's own Worker", () => {
 			assert.strictEqual(entry?.title, "TypeError in loadUser")
 		})
 
+		it("says no more that it came back once it is resolved again, ignored, or no longer theirs", () => {
+			for (const put of ["resolved", "ignored", "handed on"] as const) {
+				const { errors, notices } = board()
+				const id = idOf()
+				errors.seen([seen()])
+				errors.edit(id, "assignee", null, ADA, person(ADA, T0 + 1), "k-a")
+				errors.edit(id, "state", "open", "resolved", person(ADA, T0 + 2), "k-r")
+				errors.seen([seen({ at: T0 + 3 })])
+				assert.strictEqual(notices.inbox(ADA).entries.length, 1)
+				if (put === "handed on") {
+					errors.edit(id, "assignee", ADA, null, person(ADA, T0 + 4), "k-n")
+				} else {
+					errors.edit(id, "state", "open", put, person(ADA, T0 + 4), "k-n")
+				}
+				assert.deepStrictEqual(notices.inbox(ADA).entries, [], put)
+			}
+		})
+
 		it("an ignored group spikes and files nothing", () => {
 			const { errors } = board()
 			const id = idOf()
