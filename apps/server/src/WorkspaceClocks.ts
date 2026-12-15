@@ -62,6 +62,7 @@ export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
 			...(yield* makeCodeDeadlines(given.settle)),
 			...(yield* makeCodeStandings(given.settle)),
 			...(yield* makePullClock(given.settle)),
+			...(yield* makeBotBudgetClock(given.settle)),
 			...(yield* makeLimitClock(given.settle)),
 		]
 		return clocksOf({ ...given, board, checkfu, tell, made })
@@ -227,7 +228,6 @@ const clocksOf = ({
 			localClock,
 			...makeBotClocks(board, checkfu, settle),
 			...made,
-			...makeBotBudgetClock(board, checkfu, settle),
 		],
 		other,
 	)
