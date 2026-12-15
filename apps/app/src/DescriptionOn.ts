@@ -6,7 +6,8 @@ import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { descriptionChange, pictureMarkdown, withPictures } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
-import { EditIssue, EditProject, FilesOf, settledAs } from "./Kira.ts"
+import { EditIssue, EditProject, FilesOf, People, peopleOf, settledAs } from "./Kira.ts"
+import type { Person } from "./Issue.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
 import { leavePrompt, SAVED, saveAfterPause, savedFades } from "./SaveAfterPause.ts"
@@ -17,7 +18,8 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { insertMention, mentionMatches, mentionQuery } from "./ui/uicontext/components/Mention.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tidied, wrapped } from "./ui/uicontext/components/TextMarks.ts"
 
@@ -46,6 +48,28 @@ const styles = stylex.create({
 		pointerEvents: "none",
 	},
 	metChoices: { display: "flex", gap: 8 },
+	// the people an "@" offers, under the field
+	people: {
+		display: "flex",
+		flexDirection: "column",
+		marginBlockStart: 4,
+		padding: 4,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.overlay,
+		maxInlineSize: 320,
+	},
+	person: {
+		paddingInline: space.sm,
+		paddingBlock: space.xs,
+		borderRadius: 6,
+		fontSize: font.sm,
+		color: color.fg,
+		cursor: "pointer",
+	},
+	personActive: { backgroundColor: color.hover },
 })
 
 const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String })
@@ -86,8 +110,22 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	/** "Saved" has been said long enough */
 	SavedFaded: {},
 	Attached: { files: Schema.Array(Stored) },
+	/** Down or Up in the people an "@" offers: the one lit moves by this much */
+	MovedMention: { by: Schema.Int },
+	/** Enter, Tab or a press on one of them: its name goes in where the "@" was typed */
+	PickedMention: { index: Schema.Int },
+	/** Escape: the people are put away until more is typed */
+	DismissedMention: {},
 	Noop: {},
 })
+
+/** The people an "@" offers: offered, with one lit, until put away; more typing offers them again. */
+const Menu = Schema.Union([
+	Schema.TaggedStruct("Offered", { active: Schema.Int }),
+	Schema.TaggedStruct("Dismissed", {}),
+])
+type Menu = typeof Menu.Type
+const OFFERED: Menu = { _tag: "Offered", active: 0 }
 
 /** Whether the field is open for typing, and where its caret is, for a picture to go. */
 const Field = Schema.Union([
@@ -196,6 +234,21 @@ const write = (home: DescribedRecord, was: string, to: string) => {
 		: EditProject.make({ id: home.id, field: "description", was, to }).pipe(settled)
 }
 
+/** The members an "@name" before the caret matches, as the kit's mention helpers read them. */
+const peopleFor = (found: ReadonlyArray<Person>, draft: string, caret: number | null) => {
+	const query = mentionQuery(draft, caret)
+	return query === null
+		? []
+		: mentionMatches(
+				found.flatMap((person) =>
+					person.state === "active"
+						? [{ id: person.email, name: person.name, kind: "person" as const }]
+						: [],
+				),
+				query,
+			)
+}
+
 /**
  * A record's description and its files. The description is the text its writer typed and is
  * kept that way: it is edited as plain text, and drawn as markdown only while nobody is editing
@@ -227,16 +280,18 @@ export const DescriptionOn = Html.component({
 		leaving: Schema.NullOr(Router.Attempt).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
+		menu: Menu.pipe(Schema.withDecodingDefaultKey(Effect.succeed(OFFERED))),
 	}),
 	message: DescriptionMessage,
 	queries: {
+		people: { query: People, args: () => ({}) },
 		files: {
 			query: FilesOf,
 			args: ({ props }) => ({ homeType: homeTypeOf(props.home), home: props.home.id }),
 		},
 	},
 }).make({
-	init: () => ({ field: READING, save: CLEAN, leaving: null }),
+	init: () => ({ field: READING, save: CLEAN, leaving: null, menu: OFFERED }),
 	onPropsChange: (props, previous) =>
 		(props.starts ?? 0) !== (previous.starts ?? 0) ? DescriptionMessage.Started() : undefined,
 	subscriptions: ($) => {
@@ -302,6 +357,13 @@ export const DescriptionOn = Html.component({
 				}
 			}
 		}
+		/** The people the "@" just before the caret offers: none when no "@name" is being typed. */
+		const people = () =>
+			peopleFor(
+				peopleOf($.queries.people),
+				heldOf($.model.save) ?? $.props.text,
+				$.model.field._tag === "Editing" ? $.model.field.caret : null,
+			)
 		/** What the reader holds now is `typed`, over the description kept when they began. */
 		const typedTo = (typed: string, caret: number | null) => {
 			const save = $.model.save
@@ -354,7 +416,30 @@ export const DescriptionOn = Html.component({
 					}),
 				)
 			},
-			Typed: ({ text: typed, caret }) => typedTo(typed, caret),
+			Typed: ({ text: typed, caret }) => typedTo(typed, caret).evolve({ menu: OFFERED }),
+			MovedMention: ({ by }) => {
+				const offered = people()
+				return $.model.menu._tag === "Offered" && offered.length > 0
+					? $.evolve({
+							menu: {
+								_tag: "Offered",
+								active:
+									((($.model.menu.active + by) % offered.length) + offered.length) % offered.length,
+							},
+						})
+					: $.evolve({})
+			},
+			PickedMention: ({ index }) => {
+				const actor = people()[index]
+				const now = heldOf($.model.save) ?? $.props.text
+				const caret = $.model.field._tag === "Editing" ? $.model.field.caret : null
+				if (actor === undefined) {
+					return $.evolve({})
+				}
+				const next = insertMention(now, caret, actor)
+				return typedTo(next.text, next.caret).evolve({ menu: OFFERED })
+			},
+			DismissedMention: () => $.evolve({ menu: { _tag: "Dismissed" } }),
 			// the caret is kept for where a picture goes, and one only goes in while editing
 			MovedCaret: ({ caret }) =>
 				$.model.field._tag === "Editing"
@@ -428,6 +513,12 @@ export const DescriptionOn = Html.component({
 		// the field is open while typed in, while its words wait on the reader (another's met
 		// them, or the board refused them), and while there is nothing to read
 		const readOnly = h.props.readOnly === true
+		// the people an "@" before the caret offers, while the field is open and they are not put away
+		const listed =
+			!readOnly && model.field._tag === "Editing" && model.menu._tag === "Offered"
+				? peopleFor(peopleOf(h.queries.people), shown, model.field.caret)
+				: []
+		const lit = model.menu._tag === "Offered" ? model.menu.active : 0
 		const open =
 			!readOnly && (model.field._tag === "Editing" || met || save._tag === "Failed" || shown === "")
 		return h.div.attrs(sx(styles.parts)).children(
@@ -481,37 +572,75 @@ export const DescriptionOn = Html.component({
 										}),
 									)
 						: open
-							? h.textarea
-									.key("field")
-									.ref(FieldRef)
-									.attrs({
-										"aria-label": "Description",
-										placeholder: "Add description…",
-										...sx(record.field, styles.field, h.props.quiet === true && quiet.text),
-									})
-									.value(shown)
-									.on("focus", DescriptionMessage.Began())
-									.on("input", ({ value, selectionStart }) =>
-										DescriptionMessage.Typed({ text: value, caret: selectionStart }),
-									)
-									.on("selectionchange", ({ selectionStart }) =>
-										DescriptionMessage.MovedCaret({ caret: selectionStart }),
-									)
-									.on(
-										"keydown",
-										(key) => {
-											const mark = markKeys(key)
-											return mark === undefined || key.selectionStart === null
-												? undefined
-												: DescriptionMessage.PressedMark({
-														mark,
-														start: key.selectionStart,
-														end: key.selectionEnd ?? key.selectionStart,
-													})
-										},
-										{ preventDefault: true },
-									)
-									.on("blur", DescriptionMessage.Left())
+							? [
+									h.textarea
+										.key("field")
+										.ref(FieldRef)
+										.attrs({
+											"aria-label": "Description",
+											placeholder: "Add description…",
+											...sx(record.field, styles.field, h.props.quiet === true && quiet.text),
+										})
+										.value(shown)
+										.on("focus", DescriptionMessage.Began())
+										.on("input", ({ value, selectionStart }) =>
+											DescriptionMessage.Typed({ text: value, caret: selectionStart }),
+										)
+										.on("selectionchange", ({ selectionStart }) =>
+											DescriptionMessage.MovedCaret({ caret: selectionStart }),
+										)
+										.on(
+											"keydown",
+											(key) => {
+												const offer = listed
+												if (offer.length > 0) {
+													const active = model.menu._tag === "Offered" ? model.menu.active : 0
+													if (key.key === "ArrowDown") {
+														return DescriptionMessage.MovedMention({ by: 1 })
+													}
+													if (key.key === "ArrowUp") {
+														return DescriptionMessage.MovedMention({ by: -1 })
+													}
+													if ((key.key === "Enter" || key.key === "Tab") && !key.composing) {
+														return DescriptionMessage.PickedMention({ index: active })
+													}
+													if (key.key === "Escape") {
+														return DescriptionMessage.DismissedMention()
+													}
+												}
+												const mark = markKeys(key)
+												return mark === undefined || key.selectionStart === null
+													? undefined
+													: DescriptionMessage.PressedMark({
+															mark,
+															start: key.selectionStart,
+															end: key.selectionEnd ?? key.selectionStart,
+														})
+											},
+											{ preventDefault: true },
+										)
+										.on("blur", DescriptionMessage.Left()),
+									listed.length > 0 &&
+										h.div
+											.key("people")
+											.attrs({ role: "listbox", "aria-label": "People", ...sx(styles.people) })
+											.children(
+												listed.map((actor, at) =>
+													h.div
+														.key(actor.id)
+														.attrs({
+															role: "option",
+															"aria-selected": at === lit ? "true" : "false",
+															...sx(styles.person, at === lit && styles.personActive),
+														})
+														// the field keeps the caret: pressing a name does not take it away
+														.on("mousedown", DescriptionMessage.PickedMention({ index: at }), {
+															preventDefault: true,
+														})
+														.children(actor.name),
+												),
+											),
+								]
 							: h.div
 									.key("read")
 									.attrs({
