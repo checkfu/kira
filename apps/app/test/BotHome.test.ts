@@ -126,6 +126,8 @@ describe("one of your bots", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			// a bot with no conversation yet keeps these behind its fold
+			yield* page.click(more)
 			const run = HtmlLocator.role("button", { name: "Try it: What is due?" })
 			yield* page.expect(Locator.text("Ready")).toExist()
 			// SEEN: a switch's row said what it does only while it was off the usual. Each says it
@@ -447,12 +449,20 @@ describe("what is looked at now and then", () => {
 				.toBeAbsent()
 				.expect(Locator.text("What it remembers"))
 				.toBeAbsent()
+				// a bot with no conversation yet is a place to say something: its switches, tasks and
+				// watches wait until they are asked for
+				.expect(HtmlLocator.role("region", { name: "What it may do" }))
+				.toBeAbsent()
+				.expect(HtmlLocator.role("region", { name: "On its own" }))
+				.toBeAbsent()
 				.expect(HtmlLocator.role("button", { name: /^More about Max/u }))
 				.toHaveAttribute("aria-expanded", "false")
 				.click(more)
 				.expect(HtmlLocator.role("button", { name: /^More about Max/u }))
 				.toHaveAttribute("aria-expanded", "true")
 				.expect(Locator.text("What it remembers"))
+				.toExist()
+				.expect(HtmlLocator.role("region", { name: "What it may do" }))
 				.toExist()
 		})
 	})
@@ -1102,6 +1112,8 @@ describe("what a bot costs", () => {
 		const { board, layer } = limited(null, 0)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			// a bot with no conversation yet keeps these behind its fold
+			yield* page.click(more)
 			yield* page
 				.expect(Locator.inside(section, Locator.text("Nothing spent yet this month.")))
 				.toExist()
@@ -1142,6 +1154,8 @@ describe("what a bot costs", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			// a bot with no conversation yet keeps these behind its fold
+			yield* page.click(more)
 			yield* page.type(field, "$5")
 			yield* page.click(
 				Locator.inside(section, HtmlLocator.role("button", { name: "Save the limit" })),
@@ -1203,6 +1217,8 @@ describe("what a bot costs", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			// a bot with no conversation yet keeps these behind its fold
+			yield* page.click(more)
 			yield* page
 				.expect(
 					Locator.inside(
