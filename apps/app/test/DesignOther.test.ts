@@ -44,6 +44,14 @@ describe("the styles no control shows", () => {
 		assert.deepStrictEqual(names(made("frame", { position: "relative" })), ["position"])
 	})
 
+	it("leave out what keeps a layer to its frame, while the panel shows it", () => {
+		const middle = { position: "absolute", left: "50%", translate: "-50%", bottom: "4px" }
+		assert.deepStrictEqual(names(made("frame", middle)), [])
+		// a far edge its own size overrides, and a move of its own, are shown as they are
+		const both = { position: "absolute", left: "1px", right: "2px", width: "9px", translate: "3px" }
+		assert.deepStrictEqual(names(made("frame", both)), ["right", "translate"])
+	})
+
 	it("are told from a table that names only styles the board keeps", () => {
 		for (const prop of OWNERS.flatMap(({ props }) => props)) {
 			assert.isTrue(PROPERTIES.has(prop), prop)

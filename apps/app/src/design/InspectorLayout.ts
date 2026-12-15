@@ -178,7 +178,7 @@ export const FlexBlock = <M>(
 }
 
 const look = stylex.create({
-	block: { display: "flex", gap: 12, alignItems: "stretch" },
+	block: { display: "flex", gap: 12, alignItems: "flex-start" },
 	grid: {
 		display: "grid",
 		gridTemplateColumns: "repeat(3, 26px)",

@@ -24,6 +24,7 @@ import { computedOf } from "../src/design/Computed.ts"
 import {
 	earlierShown,
 	framedOnView,
+	openedOn,
 	holderFor,
 	homeFor,
 	TOOL_KEYS,
@@ -3727,6 +3728,13 @@ describe("a design file's page", () => {
 		// what fits already keeps the view: 100%, never zoomed up to fill the page
 		assert.deepStrictEqual(widthFitted(first, { x: 64, y: 56, width: 300 }, 1280), first)
 		assert.isAtMost(widthFitted(first, { x: -20, y: 56, width: 100 }, 1280).zoom, 1)
+	})
+
+	it("opens on all of a design, or on a phone on its first frame", () => {
+		const [all, first] = ["all", "first"]
+		assert.strictEqual(openedOn({ width: 1280, all, first }), "all")
+		assert.strictEqual(openedOn({ width: 390, all, first }), "first")
+		assert.strictEqual(openedOn({ width: 390, all }), "all")
 	})
 
 	it("frames a design once, when first measured, and never a view the person moved", () => {

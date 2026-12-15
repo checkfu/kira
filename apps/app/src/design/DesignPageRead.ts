@@ -477,6 +477,16 @@ interface Framed {
 	readonly framing: Framing
 }
 
+/** A stage narrower than this is a phone's. */
+const PHONE = 640
+
+/** What a design is brought in to when it opens: all of it, or on a phone the page's first frame. */
+export const openedOn = <B>(view: {
+	readonly width: number
+	readonly all: B | null
+	readonly first?: B | null | undefined
+}): B | null => (view.width < PHONE ? (view.first ?? view.all) : view.all)
+
 /**
  * The camera once the stage has measured what is drawn. Waiting, on a view not moved yet, the
  * design is brought in to the page; asked, it is brought in whatever the view; after that, the

@@ -196,6 +196,13 @@ export const spacedTo = (
 	const value = near ?? Math.max(0, Math.round(raw))
 	return {
 		value,
-		styles: Object.fromEntries(going.map((each) => [propOf(own, each), `${value}px`])),
+		styles: Object.fromEntries(
+			going.flatMap((each) =>
+				// the frame has one row or column, so one gap: the panel then says one number
+				(each === "gap" ? ["row-gap", "column-gap"] : [propOf(own, each)]).map(
+					(prop) => [prop, `${value}px`] as const,
+				),
+			),
+		),
 	}
 }

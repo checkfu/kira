@@ -89,6 +89,18 @@ describe("a layer pulled by a handle", () => {
 		})
 	})
 
+	it("gives a frame never moved both its left and its top once its resize moves it", () => {
+		const fresh = at({ width: "100px" })
+		assert.deepStrictEqual(styles(fresh, began(), { ...pull, edge: "left", dx: -30 }), {
+			width: "130px",
+			left: "-10px",
+			top: "10px",
+		})
+		assert.deepStrictEqual(styles(fresh, began(), { ...pull, edge: "right", dx: 30 }), {
+			width: "130px",
+		})
+	})
+
 	it("keeps to the edges it is placed by, whichever side is pulled", () => {
 		const end = at({ position: "absolute", right: "8px", width: "100px" })
 		assert.deepStrictEqual(styles(end, began(), { ...pull, edge: "right", dx: 30 }), {
