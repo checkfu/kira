@@ -33,7 +33,7 @@ export const SECTIONS: ReadonlyArray<{
 	{ id: "home", label: "Home", href: AppRoute.print(AppRoute.Issues()), icon: "home" },
 	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "bell" },
 	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
-	{ id: "designs", label: "Designs", href: designsHref(), icon: "pencil" },
+	{ id: "designs", label: "Designs", href: designsHref(), icon: "palette" },
 	{ id: "whiteboards", label: "Whiteboards", href: whiteboardsHref(), icon: "shapes" },
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },

@@ -70,7 +70,7 @@ const KINDS = {
 		heading: "Designs",
 		create: "New design",
 		failed: "the designs",
-		icon: "pencil",
+		icon: "palette",
 		href: designHref,
 		route: (id: string) => AppRoute.Design({ params: { id } }),
 	},
