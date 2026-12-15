@@ -1,9 +1,10 @@
-import { center } from "./Geometry.ts"
+import { center, containsBox } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
 
 // The way an elbow goes from one shape to another: square at every corner, leaving each shape
-// straight out of the side it is on, and round both of them. Only the two shapes it joins are in its
-// way, so a board full of shapes costs no more than these two.
+// straight out of the side it is on, and round both of them, and round any other shape that stands
+// in its way. Only the few shapes near the two it joins are looked at, so a board full of shapes
+// costs no more than these.
 
 export type Side = "e" | "s" | "w" | "n"
 const OUT: Readonly<Record<Side, Point>> = {
@@ -25,6 +26,11 @@ export interface ElbowEnd {
 
 /** How far an elbow keeps from the shapes it goes round, when there is the room. */
 const CLEAR = 40
+/** How far an elbow keeps from a shape it goes round, when it can: less where that is not room. */
+const AROUND = 16
+/** The most shapes in the way that one elbow goes round: the nearest. Each adds lines to look along. */
+const MOST_AROUND = 6
+
 /** What a corner costs against going further: the way with fewer corners wins unless it is far longer. */
 const CORNER = 200
 
@@ -90,9 +96,11 @@ const wayRound = (
 	arrives: Side,
 	rooms: readonly [Box, Box],
 	middle: Point,
+	blocks: ReadonlyArray<Box>,
 ): ReadonlyArray<Point> | null => {
-	const xs = inOrder([a.x, b.x, middle.x, ...rooms.flatMap((r) => [r.x, r.x + r.w])])
-	const ys = inOrder([a.y, b.y, middle.y, ...rooms.flatMap((r) => [r.y, r.y + r.h])])
+	const edged = [...rooms, ...blocks]
+	const xs = inOrder([a.x, b.x, middle.x, ...edged.flatMap((r) => [r.x, r.x + r.w])])
+	const ys = inOrder([a.y, b.y, middle.y, ...edged.flatMap((r) => [r.y, r.y + r.h])])
 	const at = (n: number): Point => ({ x: xs[n % xs.length]!, y: ys[Math.floor(n / xs.length)]! })
 	const find = (p: Point) =>
 		ys.indexOf(inOrder([p.y])[0]!) * xs.length + xs.indexOf(inOrder([p.x])[0]!)
@@ -143,7 +151,12 @@ const wayRound = (
 			}
 			const q = { x: xs[c]!, y: ys[r]! }
 			const half = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
-			if (!turns && (within(rooms[0], half) || within(rooms[1], half))) {
+			if (
+				!turns &&
+				(within(rooms[0], half) ||
+					within(rooms[1], half) ||
+					blocks.some((each) => within(each, half)))
+			) {
 				continue
 			}
 			// of two ways as good, the one that turns in the middle
@@ -181,8 +194,62 @@ const most = (a: Box, b: Box, side: Side) => {
 	return room > 0 ? room * 0.4 : Infinity
 }
 
-/** The whole way of an elbow, its two ends first and last. */
-export const elbowWay = (from: ElbowEnd, to: ElbowEnd): ReadonlyArray<Point> => {
+/**
+ * The shapes in the way of an elbow, each with the room it is given: those near the two it joins, the
+ * nearest first and not many. A shape that holds either end, or lies over one, is not in the way of
+ * going from it. Its room is kept where an end is not in it: then the shape alone.
+ */
+const inTheWay = (
+	from: Box,
+	to: Box,
+	around: ReadonlyArray<Box>,
+	ends: readonly [Point, Point],
+): ReadonlyArray<Box> => {
+	const left = Math.min(from.x, to.x) - CLEAR,
+		top = Math.min(from.y, to.y) - CLEAR
+	const right = Math.max(from.x + from.w, to.x + to.w) + CLEAR,
+		bottom = Math.max(from.y + from.h, to.y + to.h) + CLEAR
+	const middle = { x: (left + right) / 2, y: (top + bottom) / 2 }
+	return around
+		.filter(
+			(each) =>
+				each.w > 0 &&
+				each.h > 0 &&
+				each.x < right &&
+				each.x + each.w > left &&
+				each.y < bottom &&
+				each.y + each.h > top &&
+				!containsBox(each, from) &&
+				!containsBox(each, to) &&
+				// a shape over one of the two ends cannot be gone round
+				!ends.some((end) => within(each, end)),
+		)
+		.toSorted((p, q) => {
+			const [c, d] = [center(p), center(q)]
+			return Math.hypot(c.x - middle.x, c.y - middle.y) - Math.hypot(d.x - middle.x, d.y - middle.y)
+		})
+		.slice(0, MOST_AROUND)
+		.map((each) => {
+			const room = {
+				x: each.x - AROUND,
+				y: each.y - AROUND,
+				w: each.w + 2 * AROUND,
+				h: each.h + 2 * AROUND,
+			}
+			return ends.some((end) => within(room, end)) ? each : room
+		})
+}
+
+/**
+ * The whole way of an elbow, its two ends first and last. `around` is every other shape on the
+ * board: the way keeps clear of the ones in its way, and is the way between the two alone where none
+ * can be gone round.
+ */
+export const elbowWay = (
+	from: ElbowEnd,
+	to: ElbowEnd,
+	around: ReadonlyArray<Box> = [],
+): ReadonlyArray<Point> => {
 	const leaves = from.side ?? facingSide(from.body, to.body),
 		enters = to.side ?? facingSide(to.body, from.body)
 	const a = from.meet(leaves, most(from.body, to.body, leaves)),
@@ -195,7 +262,10 @@ export const elbowWay = (from: ElbowEnd, to: ElbowEnd): ReadonlyArray<Point> => 
 	// the middle of the room between them, where a way that turns once on each side turns
 	const middle = { x: (left.x + left.w + right.x) / 2, y: (above.y + above.h + below.y) / 2 }
 	const arrives = SIDES[(SIDES.indexOf(enters) + 2) % 4]!
-	const way = wayRound(start, end, leaves, arrives, rooms, middle)
+	const blocks = inTheWay(from.body, to.body, around, [start, end])
+	const way =
+		(blocks.length === 0 ? null : wayRound(start, end, leaves, arrives, rooms, middle, blocks)) ??
+		wayRound(start, end, leaves, arrives, rooms, middle, [])
 	// two shapes over one another have no way round both: straight out of one and into the other
 	return corners([
 		a,

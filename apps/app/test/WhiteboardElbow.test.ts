@@ -95,6 +95,85 @@ describe("an elbow between two shapes", () => {
 		assert.deepStrictEqual(bad, [])
 	})
 
+	// SEEN by a tester (KIR-416): a third box moved into the way was crossed straight through, and
+	// the route stayed through it after the second box moved
+	it("goes round a third shape that is in its way, and again when a shape moves", () => {
+		const a = box("a", 0, 0)
+		const b = box("b", 400, 0)
+		const arrow = elbow({ to: { x: 0, y: 0, shape: "b" } })
+		const third = box("c", 200, 0)
+		const through = way(a, b, arrow)
+		// nothing in the way: the two shapes alone, straight across
+		assert.isTrue(clean(through, [a, b]))
+		// a third box in the way: the same elbow goes round it, square, and clear of all three
+		const round = way(a, b, third, arrow)
+		assert.isTrue(clean(round, [a, b, third]), JSON.stringify(round))
+		assert.isAbove(round.length, through.length)
+		// the second box moved: the route is made again, and is clear of the third too
+		const moved = box("b", 400, 240)
+		const again = way(a, moved, third, arrow)
+		assert.isTrue(clean(again, [a, moved, third]), JSON.stringify(again))
+		// a box off to one side is no obstacle: the way is the one with nothing there
+		const aside = box("c", 200, 400)
+		assert.deepStrictEqual(way(a, b, aside, arrow), through)
+		// a frame that holds the shapes is not in the way of the elbow between them
+		const frame = box("f", -50, -50, { kind: "frame", w: 700, h: 300 })
+		assert.deepStrictEqual(way(a, b, frame, arrow), through)
+	})
+
+	it("stays square and quick on a crowded board", () => {
+		// a board of shapes on a grid, with an arrow between two of them: only the nearest are gone round
+		const crowd: Array<Shape> = []
+		for (let row = 0; row < 8; row++) {
+			for (let column = 0; column < 8; column++) {
+				crowd.push(box(`s${row}-${column}`, column * 210, row * 140))
+			}
+		}
+		const started = performance.now()
+		const joins: ReadonlyArray<readonly [string, string]> = [
+			["s0-0", "s0-7"],
+			["s0-0", "s7-7"],
+			["s3-1", "s4-6"],
+			["s7-0", "s0-3"],
+		]
+		for (const [from, to] of joins) {
+			const line = elbow({ from: { x: 0, y: 0, shape: from }, to: { x: 0, y: 0, shape: to } })
+			const points = way(...crowd, line)
+			assert.isAbove(points.length, 1, `${from} to ${to}`)
+			const square = points.slice(1).every((q, i) => {
+				const p = points[i] ?? q
+				return Math.abs(p.x - q.x) < 0.02 || Math.abs(p.y - q.y) < 0.02
+			})
+			assert.isTrue(square, `${from} to ${to}: ${JSON.stringify(points)}`)
+			if (
+				clean(
+					points,
+					crowd.filter((each) => each.id !== from && each.id !== to),
+				)
+			) {
+				clear += 1
+			}
+		}
+		assert.isBelow(performance.now() - started, 1500)
+	})
+
+	it("keeps a run its person moved where they put it, whatever is in the way", () => {
+		const a = box("a", 0, 0)
+		const b = box("b", 400, 0)
+		const third = box("c", 200, 0)
+		// the turns are the arrow's own: its points, relative to its place
+		const own = elbow({
+			x: 0,
+			y: 0,
+			points: [
+				[180, 40],
+				[180, 40],
+			],
+		})
+		const first = way(a, b, own)
+		assert.deepStrictEqual(way(a, b, third, own), first)
+	})
+
 	it("goes straight across, turns halfway, or goes round, with no more corners than it needs", () => {
 		const a = box("a", 0, 0)
 		const corners = (b: Shape, more: Partial<Shape> = {}) =>
