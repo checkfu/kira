@@ -13,7 +13,7 @@ import { ZoomControl } from "./Zoom.ts"
 import { canvasColor } from "./canvas.stylex.ts"
 import { defaultInk, defaultSticky, inkOn, parseHex, toCss } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, inkPath, intersects, type Point, round, union } from "./Geometry.ts"
-import { cornersOnScreen, handlePoints, marqueeCandidates } from "./Hit.ts"
+import { cornersOnScreen, handlePoints, turnPoint, marqueeCandidates } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
@@ -993,7 +993,7 @@ const handleStyles = stylex.create({
 	link: { cursor: "crosshair" },
 })
 
-/** The selection's box, its eight handles and the rotate zones beyond the corners. */
+/** The selection's box, its eight handles, the round handle above it that turns it, and the rotate zones beyond the corners. */
 const SelectionBox = (h: H, camera: Camera, b: Box, rotation: number, options: { readonly resizable: boolean; readonly rotatable: boolean; readonly link: boolean }) => {
 	const corners = cornersOnScreen(camera, b, rotation)
 	const c = toScreen(camera, center(b))
@@ -1011,6 +1011,14 @@ const SelectionBox = (h: H, camera: Camera, b: Box, rotation: number, options: {
 			const len = Math.hypot(dir.x, dir.y) || 1
 			return h.circle.key(`rot-${name}`).attrs({ cx: String(p.x + (dir.x / len) * 10), cy: String(p.y + (dir.y / len) * 10), r: "10", fill: "transparent", "data-handle": "rotate", ...sx(styles.handle, handleStyles.rotate) })
 		}),
+		options.rotatable && (() => {
+			const p = turnPoint(camera, b, rotation)
+			// the dot is small; what takes the press around it is wide enough for a finger to find
+			return h.g.key("turn").attrs({ "data-handle": "rotate", "data-turn": "", ...sx(styles.handle, handleStyles.rotate) }).children(
+				h.circle.attrs({ cx: String(round(p.x, 1)), cy: String(round(p.y, 1)), r: "11", fill: "transparent" }),
+				h.circle.attrs({ cx: String(round(p.x, 1)), cy: String(round(p.y, 1)), r: "4.5", fill: "white", stroke: "currentColor", "stroke-width": "1.5" }),
+			)
+		})(),
 		options.resizable && handles.filter((name) => name.length === 2).map((name) => {
 			const p = at[name]
 			return h.rect.key(`handle-${name}`).attrs({
