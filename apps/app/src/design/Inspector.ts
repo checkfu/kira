@@ -3,11 +3,10 @@ import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Canvas"
 import { wordsOf } from "@kira/board/Instances"
 import type { Html } from "effect/ui/html"
-import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
+import { ColorCells, PickerOn } from "./InspectorColor.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
-import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, InputGroup, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { Slider } from "../ui/uicontext/components/Slider.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
@@ -23,7 +22,7 @@ import { Fills } from "./InspectorFills.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
-import { labelOf, sizedAs, sizingOf, tokenIn } from "./Layers.ts"
+import { labelOf, sizedAs, sizingOf } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { gathered } from "./Units.ts"
 import { FONT_FILES, fontStack } from "./Fonts.ts"
@@ -632,55 +631,36 @@ export const Inspector = <M, R>(
 				})
 				.on("change", ({ value }) => to.styled([prop], tracksWritten(value))),
 		)
+	/** what every picker here offers */
+	const palette = { colors: options.colors, tokens: options.tokens }
 	// a color: its value as written, a swatch of it, and under them its picker when open
 	const tint = (label: string, props: ReadonlyArray<string>) => {
 		const prop = props[0] ?? label
 		const value = shared(layer, props)
-		// a value naming a token shows the token's color
-		const named = tokenIn(value)
-		const shown =
-			named === undefined
-				? value
-				: (options.tokens.find((each) => each.name === named)?.value ?? "")
 		const open = options.picking === prop && !locked
 		return h.div.attrs(sx(styles.field, styles.wide)).children(
 			// the caption names the field alone: a label around both would name the swatch
 			h.span.children(label),
 			h.div.attrs(sx(styles.tinted)).children(
-				h.button
-					.attrs({
-						type: "button",
-						"aria-label": `Pick ${label.toLowerCase()}`,
-						"aria-expanded": open ? "true" : "false",
-						disabled: locked ? "" : undefined,
-						...sx(styles.swatch, styles.shade(shown === "" ? "transparent" : shown)),
-					})
-					.on("click", to.picking(open ? null : prop)),
-				Input(h, { size: "sm", style: styles.control })
-					.key(`${layer.id}:${prop}:${value}`)
-					.attrs({
-						"aria-label": label,
-						value,
-						placeholder: drawnAs(props) || undefined,
-						disabled: locked ? "" : undefined,
-						spellcheck: "false",
-					})
-					.on("change", ({ value: typed }) => to.styled(props, typed.trim())),
+				...ColorCells(h, {
+					key: `${layer.id}:${prop}`,
+					label,
+					value,
+					hint: drawnAs(props),
+					open,
+					locked,
+					palette,
+					toggled: to.picking(open ? null : prop),
+					typed: (typed) => to.styled(props, typed),
+				}),
 			),
 			open &&
-				ColorPicker(h, {
+				PickerOn(h, {
 					key: `pick:${layer.id}:${prop}`,
-					props: {
-						value: /^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(shown) ? shown : "#FFFFFF",
-						token: named ?? null,
-						swatches: options.colors.map((each) => ({ color: each, name: each })),
-						tokens: options.tokens.map((each) => ({ color: each.value, name: each.name })),
-					},
-					onEmit: only({
-						RequestedColor: ({ color: picked, live }) =>
-							to.tinted(props, picked.toLowerCase(), live),
-						RequestedToken: ({ token }) => to.styled(props, `var(--${token})`),
-					}),
+					value,
+					palette,
+					tinted: (picked, live) => to.tinted(props, picked, live),
+					typed: (picked) => to.styled(props, picked),
 				}),
 		)
 	}
@@ -689,7 +669,6 @@ export const Inspector = <M, R>(
 		const value = lookOf(layer.content)?.[attr] ?? ""
 		const key = `drawing:${attr}`
 		const open = options.picking === key && !locked
-		const hex = /^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(value)
 		return h.div.attrs(sx(styles.field, styles.wide)).children(
 			h.span.children(label),
 			h.div.attrs(sx(styles.tinted)).children(
@@ -717,18 +696,15 @@ export const Inspector = <M, R>(
 					.on("change", ({ value: typed }) => to.wrote(withLook(layer.content, attr, typed))),
 			),
 			open &&
-				ColorPicker(h, {
+				PickerOn(h, {
 					key: `pick:${layer.id}:${key}`,
-					props: {
-						value: hex ? value : "#18181B",
-						token: null,
-						swatches: options.colors.map((each) => ({ color: each, name: each })),
-						tokens: [],
-					},
-					onEmit: only({
-						RequestedColor: ({ color: picked, live }) =>
-							live ? undefined : to.wrote(withLook(layer.content, attr, picked.toLowerCase())),
-					}),
+					value,
+					otherwise: "#18181B",
+					// a drawing stands on its own, outside the design whose tokens these are
+					palette: { colors: options.colors, tokens: [] },
+					tinted: (picked, live) =>
+						live ? undefined : to.wrote(withLook(layer.content, attr, picked)),
+					typed: (picked) => to.wrote(withLook(layer.content, attr, picked)),
 				}),
 		)
 	}
@@ -831,29 +807,15 @@ export const Inspector = <M, R>(
 									.children("×"),
 						),
 						open &&
-							ColorPicker(h, {
+							PickerOn(h, {
 								key: `pick:${layer.id}:${key}`,
-								props: {
-									value: /^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(shadow.color)
-										? shadow.color
-										: "#000000",
-									token: tokenIn(shadow.color) ?? null,
-									swatches: options.colors.map((each) => ({ color: each, name: each })),
-									tokens: options.tokens.map((each) => ({ color: each.value, name: each.name })),
-								},
-								onEmit: only({
-									RequestedColor: ({ color: picked, live }) =>
-										to.tinted(
-											props,
-											writeShadows(reshaped(read, index, { color: picked.toLowerCase() })),
-											live,
-										),
-									RequestedToken: ({ token }) =>
-										to.styled(
-											props,
-											writeShadows(reshaped(read, index, { color: `var(--${token})` })),
-										),
-								}),
+								value: shadow.color,
+								otherwise: "#000000",
+								palette,
+								tinted: (picked, live) =>
+									to.tinted(props, writeShadows(reshaped(read, index, { color: picked })), live),
+								typed: (picked) =>
+									to.styled(props, writeShadows(reshaped(read, index, { color: picked }))),
 							}),
 					)
 			}),
@@ -1315,7 +1277,7 @@ export const Inspector = <M, R>(
 				layer,
 				locked,
 				picking: options.picking,
-				palette: { colors: options.colors, tokens: options.tokens },
+				palette,
 				// a text is written in some color, whatever it keeps
 				hint: layer.kind === "text" ? drawnAs(["color"]) : "",
 				fields: [

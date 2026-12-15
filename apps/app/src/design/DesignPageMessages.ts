@@ -9,6 +9,7 @@ import { stageMessages } from "./Stage.ts"
 import { Brought } from "../kira/DesignPictures.ts"
 import { HeldFile } from "../kira/Messages.ts"
 import { PictureSpot } from "./Pictures.ts"
+import { ScreenColorPicked } from "./ScreenColor.ts"
 import { NameStep } from "./FileTitle.ts"
 
 // What a design's page hears: from its bars, its layer list, its canvas, its inspector and the
@@ -54,6 +55,9 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Aligned: { how: Schema.Literals([...ALIGNMENTS, ...SPREADS]) },
 	/** the pen taken up, or put away */
 	ToggledPen: {},
+	/** I: a color off the screen, for what is selected */
+	PressedEyedropper: {},
+	PickedScreenColor: { picked: ScreenColorPicked },
 	/** the pointer picked in the tools: the pen goes away */
 	PickedSelect: {},
 	/** a tool's letter, pressed with focus anywhere but in a field */

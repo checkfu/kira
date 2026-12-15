@@ -10,8 +10,9 @@ export type Look = (typeof LOOKS)[number]
 const ROOT = /^(\s*<svg\b)([^>]*?)(\/?>)/u
 const ATTRIBUTE = /\s([^\s"'=<>/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/gu
 
-/** What a look may be set to: a color, a number or a length, as svg reads them; nothing else. */
-const SAFE = /^[#a-zA-Z0-9(),.%\s-]*$/u
+/** What a look may be set to: a color, a number or a length, as svg reads them; nothing else. A
+ * slash only between spaces, before a color's alpha, so it never makes an address. */
+const SAFE = /^(?:[#a-zA-Z0-9(),.%\s-]|\s\/\s)*$/u
 
 const unquoted = (value: string | undefined) =>
 	value === undefined

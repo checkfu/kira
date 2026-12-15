@@ -1079,6 +1079,59 @@ describe("a design file's page", () => {
 		})
 	})
 
+	it("keeps a color in the notation it was written in, and writes it in another when asked", async () => {
+		const { board, layer } = seeded()
+		const background = () =>
+			read(board).find((each) => each.id === "card")?.styles["background-color"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Background"), "oklch(62% 0.19 250)")
+			yield* page.click(HtmlLocator.role("button", { name: "Pick background" }))
+			yield* page.expect(HtmlLocator.label("Chroma")).toHaveValue("0.19")
+			// a number of it, then a whole color typed over it
+			yield* page.type(HtmlLocator.label("Chroma"), "0.1")
+			yield* page.keydown(HtmlLocator.label("Chroma"), "Enter")
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("oklch(62% 0.1 250)")
+			yield* page.change(HtmlLocator.label("Color format"), "p3")
+			yield* page
+				.expect(HtmlLocator.role("radio", { name: "P3" }))
+				.toHaveAttribute("aria-checked", "true")
+			yield* page.type(HtmlLocator.label("Red"), "tomato")
+			yield* page.keydown(HtmlLocator.label("Red"), "Enter")
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#ff6347")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(background(), "#ff6347")
+	})
+
+	it("puts a color picked off the screen on what is selected, by I", async () => {
+		const { board, layer } = seeded()
+		const styleOf = (id: string, prop: string) =>
+			read(board).find((each) => each.id === id)?.styles[prop]
+		globalThis.EyeDropper = class {
+			open = () => Promise.resolve({ sRGBHex: "#AA3311" })
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.press("i")
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#aa3311")
+			globalThis.EyeDropper = undefined
+			yield* page.press("i")
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#aa3311")
+		}).pipe(
+			Effect.ensuring(
+				Effect.sync(() => {
+					globalThis.EyeDropper = undefined
+				}),
+			),
+			Effect.scoped,
+			Effect.provide(layer),
+			Effect.runPromise,
+		)
+		assert.strictEqual(styleOf("card", "background-color"), "#aa3311")
+	})
+
 	it("gives a frame a gradient, and changes a stop's color", async () => {
 		const { board, layer } = seeded()
 		const card = () => read(board).find((each) => each.id === "card")

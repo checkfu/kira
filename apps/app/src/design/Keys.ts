@@ -321,6 +321,10 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	{ keys: "p", label: "Draw a path with the pen" },
 	{ keys: "v", label: "Select: put the pen away" },
 	{
+		keys: "i",
+		label: "Pick a color off the screen for what is selected, or copy it with nothing selected",
+	},
+	{
 		keys: "enter",
 		label: "Select what is in the selected frame, or edit the selected text or drawing",
 		action: "goIn",

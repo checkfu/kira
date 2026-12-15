@@ -204,6 +204,7 @@ import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } fro
 import { pictured, readFills, writeFills } from "./Fills.ts"
 import { GradientHandles } from "./GradientHandles.ts"
 import { oriented } from "./Orient.ts"
+import { coloredBy, PickScreenColor } from "./ScreenColor.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import {
 	arranged,
@@ -579,6 +580,7 @@ const DesignPageMade = Html.component({
 				message: DesignPageMessage.PressedTool({ kind }),
 			})),
 			{ key: "p", message: DesignPageMessage.ToggledPen() },
+			{ key: "i", message: DesignPageMessage.PressedEyedropper() },
 			{ key: "v", message: DesignPageMessage.PickedSelect() },
 			// the page's own undo and redo, in place of the workspace's undo key: a field keeps them
 			// rows match in order and a row without shift takes it too: redo's goes first
@@ -2595,6 +2597,41 @@ const DesignPageMade = Html.component({
 				selected === undefined
 					? $.model
 					: $.evolve({ typing: { layer: selected.id, words: content } }),
+			PressedEyedropper: () =>
+				$.model.mode._tag === "Typing"
+					? $.model
+					: $.run(
+							PickScreenColor.make({}).pipe(
+								Command.map((picked) => DesignPageMessage.PickedScreenColor({ picked })),
+							),
+						),
+			PickedScreenColor: ({ picked }) => {
+				switch (picked._tag) {
+					case "PutAway":
+						return $.model
+					case "Unsupported":
+						return $.send(
+							ToastProvider,
+							showToast({
+								id: "eyedropper",
+								title: "This browser can't pick a color off the screen",
+								variant: "danger",
+							}),
+						)
+					case "Found": {
+						const { color } = picked
+						if (selected === undefined || readFile($.queries)?.archived === true) {
+							return $.run(CopyText.make({ text: color, title: `Copied ${color}` }))
+						}
+						const ids = new Set([selected.id, ...alsoOf($.model)])
+						return edit(
+							drawn(layers)
+								.filter((layer) => ids.has(layer.id))
+								.flatMap((layer) => coloredBy(layer, color)),
+						).evolve({ tint: null })
+					}
+				}
+			},
 			Wrote: ({ content }) =>
 				selected === undefined || content === selected.content
 					? $.evolve({ typing: null })
@@ -3773,6 +3810,7 @@ const DesignPageMade = Html.component({
 export const DesignPage = DesignPageMade.pipe(
 	Component.provide(CopyText.layer),
 	Component.provide(CopyHtml.layer),
+	Component.provide(PickScreenColor.layer),
 )
 
 export { anchors, centredOn, designTrail, nudged }
