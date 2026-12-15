@@ -44,6 +44,11 @@ export const ProjectBase = Html.component({
 	model: Schema.Struct({ writing: Writing, error: Schema.NullOr(Schema.String) }),
 	message: ProjectBaseMessage,
 	queries: { detail: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) } },
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({
+		...model,
+		writing: model.writing._tag === "Writing" ? { ...model.writing, saving: false } : model.writing,
+	}),
 }).make({
 	init: () => ({ writing: NOTHING, error: null }),
 	update: ($, message) => {
