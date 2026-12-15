@@ -1,3 +1,4 @@
+import { drawingSrc } from "@kira/board/CanvasHtml"
 import { actorOf } from "@kira/board/Bots"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
@@ -52,7 +53,7 @@ import { SPACING_PULLS } from "../src/design/SpacingHandles.ts"
 import { ListDrag } from "../src/design/ListDrag.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
-import { drawingSrc, Track, TypeWords } from "../src/design/Stage.ts"
+import { Track, TypeWords } from "../src/design/Stage.ts"
 import { FocusRow } from "../src/design/SidePanel.ts"
 import { DESIGN_KEYS } from "../src/design/Keys.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
@@ -736,6 +737,48 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, copying)), Effect.runPromise)
 		assert.strictEqual(asked.length, 2)
 		assert.match(asked[0]?.html ?? "", /Hello there/u)
+	})
+
+	// SEEN: a layer placed by its left and top was saved as an empty picture, and words that take
+	// their color and font from the frame they are in were saved in black Inter
+	it("draws a layer's picture from the whole frame it is in, which gives it its place and type", async () => {
+		const { layer } = seeded()
+		const saved: Array<ExportFile["pages"][number]> = []
+		const asked: Array<{ html: string; layer: string }> = []
+		const ways = Layer.merge(
+			CopyLayerPng.toLayer(
+				Effect.succeed(({ html, layer: id }) =>
+					Effect.sync(() => {
+						asked.push({ html, layer: id })
+						return "copied" as const
+					}),
+				),
+			),
+			ExportLayers.toLayer(
+				Effect.succeed(({ files }) =>
+					Effect.sync(() => {
+						saved.push(...files.flatMap((file) => file.pages))
+						return true
+					}),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 20, y: 20, width: 90, height: 21 },
+				lie: { width: 90, height: 21, turn: 0 },
+			})
+			yield* page.click(HtmlLocator.role("button", { name: "Copy as PNG" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Export" }))
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, ways)), Effect.runPromise)
+		for (const each of [...asked, ...saved]) {
+			assert.match(each.html, /^<div [^>]*data-name="Card"/u)
+			assert.include(each.html, `data-layer="${each.layer}" data-kind="text"`)
+		}
+		assert.strictEqual(asked.length + saved.length, 2)
 	})
 
 	it("offers the selected layer as code, and as an SVG only when it is a drawing", async () => {

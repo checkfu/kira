@@ -1,7 +1,8 @@
 import { assert, describe, it } from "vitest"
 import { apply, empty } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
-import { lookedAt } from "../src/Looks.ts"
+import { drawingSrc, layerHtml } from "../src/CanvasHtml.ts"
+import { framesOf, lookedAt } from "../src/Looks.ts"
 import { isRefused } from "../src/Refused.ts"
 
 const made = (ops: ReadonlyArray<Op>): Canvas =>
@@ -70,5 +71,30 @@ describe("a layer as it is looked at", () => {
 		const { html } = lookedAt(component, "top")
 		assert.include(html, 'hidden=""')
 		assert.include(html, 'data-component=""')
+	})
+	// SEEN: no icon was in any saved picture, nor in what an agent was shown: read as XML, as a
+	// picture's HTML is, an svg that doesn't say its namespace draws nothing
+	it("draws a drawing as an image of it, as the stage does", () => {
+		const svg = '<svg viewBox="0 0 24 24"><path d="M7 12l4 4"/></svg>'
+		const icon = apply(CANVAS, {
+			id: "7",
+			_tag: "AddLayer",
+			layer: "icon",
+			kind: "vector",
+			home: { parent: "card" },
+			place: "j",
+			content: svg,
+			styles: { width: "48px" },
+		}).canvas
+		for (const { html } of [lookedAt(icon, "words"), framesOf(icon, ["words"])]) {
+			assert.include(
+				html,
+				`<img data-layer="icon" data-kind="vector" style="width: 48px" src="${drawingSrc(svg)}">`,
+			)
+			assert.notInclude(html, "<svg")
+		}
+		// what is copied or read keeps its markup
+		const top = icon.layers.get("top")
+		assert.include(top === undefined ? "" : layerHtml(icon, top, { tokens: true }), svg)
 	})
 })

@@ -62,11 +62,32 @@ const wordsHtml = (rich: Rich): string =>
 		)
 		.join("")
 
+/** How a layer is written as HTML. */
+interface Writing {
+	/** the file's tokens are defined on it, so it reads the same outside the file */
+	readonly tokens?: boolean
+	/**
+	 * each drawing is an image of its markup, as the stage draws it: read as XML, as a picture's HTML
+	 * is, markup without its namespace draws nothing
+	 */
+	readonly pictures?: boolean
+}
+
+/** A drawing's markup as the address of a picture. A picture of svg needs its namespace said. */
+export const drawingSrc = (markup: string): string => {
+	const svg = markup.trimStart()
+	const named = /^<svg[^>]*\sxmlns=/u.test(svg)
+		? svg
+		: svg.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"')
+	return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(named)}`
+}
+
 const write = (
 	canvas: Canvas,
 	layer: Layer,
 	depth: number,
 	lines: Array<string>,
+	writing: Writing,
 	/** the file's tokens, as custom properties on the outermost element: what it names reads */
 	defined: ReadonlyMap<string, string> = new Map(),
 ): void => {
@@ -89,10 +110,11 @@ const write = (
 		(layer.hidden ? ' hidden=""' : "") +
 		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
 		">"
-	if (layer.kind === "image") {
+	if (layer.kind === "image" || (writing.pictures === true && layer.kind === "vector")) {
 		// its content is the address of the file it shows
 		const attrs = open.slice(4, -1)
-		const src = layer.content === "" ? "" : ` src="${escapeAttr(layer.content)}"`
+		const shown = layer.kind === "vector" ? drawingSrc(layer.content) : layer.content
+		const src = shown === "" ? "" : ` src="${escapeAttr(shown)}"`
 		lines.push(`${indent}<img${attrs}${src}>`)
 		return
 	}
@@ -109,7 +131,7 @@ const write = (
 	}
 	lines.push(`${indent}${open}`)
 	for (const each of inside) {
-		write(canvas, each, depth + 1, lines)
+		write(canvas, each, depth + 1, lines, writing)
 	}
 	lines.push(`${indent}</div>`)
 }
@@ -123,24 +145,18 @@ const definitions = (canvas: Canvas): ReadonlyMap<string, string> =>
  * what is written reads the same outside the file; without, as for a copy put back in the
  * file, a layer names them as it does on the canvas.
  */
-export const layerHtml = (
-	canvas: Canvas,
-	layer: Layer,
-	options: { readonly tokens?: boolean } = {},
-): string => written(drawnCanvas(canvas), layer, options)
+export const layerHtml = (canvas: Canvas, layer: Layer, options: Writing = {}): string =>
+	written(drawnCanvas(canvas), layer, options)
 
 /** One layer as HTML, from a canvas whose instances are drawn already. */
-const written = (
-	drawn: Canvas,
-	layer: Layer,
-	options: { readonly tokens?: boolean } = {},
-): string => {
+const written = (drawn: Canvas, layer: Layer, options: Writing = {}): string => {
 	const lines: Array<string> = []
 	write(
 		drawn,
 		drawn.layers.get(layer.id) ?? layer,
 		0,
 		lines,
+		options,
 		options.tokens === true ? definitions(drawn) : undefined,
 	)
 	return lines.join("\n")

@@ -1,3 +1,4 @@
+import { drawingSrc } from "@kira/board/CanvasHtml"
 import { drawnStyles } from "@kira/board/ColourText"
 import { piecesOf, Run } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
@@ -2068,15 +2069,6 @@ const caretAt = (
 
 /** The address of a stored file: the only thing an image fetches. */
 const STORED = /^\/api\/files\/[\w-]{1,80}$/u
-
-/** A drawing's markup as the address of a picture. A picture of svg needs its namespace said. */
-export const drawingSrc = (markup: string): string => {
-	const svg = markup.trimStart()
-	const named = /^<svg[^>]*\sxmlns=/u.test(svg)
-		? svg
-		: svg.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"')
-	return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(named)}`
-}
 
 const styles = stylex.create({
 	handles: { position: "absolute", pointerEvents: "none" },
