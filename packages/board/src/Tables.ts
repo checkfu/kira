@@ -2239,6 +2239,7 @@ CREATE TABLE code_start_files (
 	PRIMARY KEY (session, file)
 ) STRICT;
 CREATE INDEX code_start_files_age ON code_start_files (created_at);
+`,
 	// what a bot keeps from one conversation to the next (BotNotes.ts): notes by path, private to the
 	// bot and its person, with a line of history for each change (a note's changes are not lines in
 	// `changes`, which many readers see). A change with `was` null made the note, `now` null dropped
