@@ -597,26 +597,24 @@ const RUN_KEY = "kira-{{trigger.body.run}}-"
 
 /** The graph asking under another run's change keys: a retry's, so what that run did is done once. */
 export const keyedAs = (graph: Graph, run: string): Graph => {
-	const keyed = (node: Node): Node => {
-		const { headers, do: each } = node
+	const headed = (node: Node) => {
+		const { headers } = node
 		const key = isRecord(headers) ? headers["Idempotency-Key"] : undefined
-		return {
-			...node,
-			...(isRecord(headers) && typeof key === "string" && key.startsWith(RUN_KEY)
-				? {
-						headers: {
-							...headers,
-							"Idempotency-Key": `kira-${run}-${key.slice(RUN_KEY.length)}`,
-						},
-					}
-				: {}),
-			...(isRecord(each) ? { do: keyed(each) } : {}),
-		}
+		return isRecord(headers) && typeof key === "string" && key.startsWith(RUN_KEY)
+			? {
+					...node,
+					headers: { ...headers, "Idempotency-Key": `kira-${run}-${key.slice(RUN_KEY.length)}` },
+				}
+			: node
 	}
 	return {
 		...graph,
 		nodes: Object.fromEntries(
-			Object.entries(graph.nodes).map(([name, node]) => [name, keyed(node)]),
+			// a loop's own request, made for each item, is under its `do`
+			Object.entries(graph.nodes).map(([name, node]) => [
+				name,
+				isRecord(node["do"]) ? { ...node, do: headed(node["do"]) } : headed(node),
+			]),
 		),
 	}
 }

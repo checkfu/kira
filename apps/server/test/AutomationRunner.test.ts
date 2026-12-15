@@ -1462,9 +1462,9 @@ describe("running automations on Checkfu", () => {
 				fails(second)
 				yield* runner.pass
 				turnOn(2)
-				board.automations.retry(second, person(ADA, 40), "r3")
+				const third = board.automations.retry(second, person(ADA, 40), "r3")
 				yield* runner.pass
-				assert.deepStrictEqual(keys(), own)
+				assert.deepStrictEqual(keys(), [`kira-${third}-post-{{trigger.index}}`, own[1]])
 			}),
 	)
 
