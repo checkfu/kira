@@ -7,6 +7,7 @@ import { issueKey } from "./Issue.ts"
 import type { Person } from "./Issue.ts"
 import { prefixShown, valueOr } from "./kira/Selectors.ts"
 import type { IssuePages, Loaded } from "./kira/Selectors.ts"
+import { withIcon } from "./doc/Icon.ts"
 import { docHref, projectHref } from "./routes.ts"
 import { mentionMatches, namingAt, startsIn } from "./ui/uicontext/components/Mention.ts"
 import type { Naming } from "./ui/uicontext/components/Mention.ts"
@@ -103,7 +104,7 @@ export const thingsNamed = (
 			return {
 				id: doc.id,
 				group: "Docs",
-				label: title,
+				label: withIcon(doc.icon, title),
 				figure: { _tag: "Icon", name: "doc" },
 				text: linkTo(title, docHref(doc.id)),
 			}

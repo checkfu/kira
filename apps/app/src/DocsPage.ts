@@ -25,6 +25,7 @@ import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { NewEntry } from "./NewEntry.ts"
 import { entriesOf, factsOf } from "./doc/Entries.ts"
 import type { Entry } from "./doc/Entries.ts"
+import { EntryIcon } from "./doc/Icon.ts"
 import { ReadVisited, Visited, VISITS_SHOWN } from "./doc/Visits.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -125,8 +126,12 @@ const FIELDS: ReadonlyArray<Property> = [
 	{ key: "created", label: "Created", kind: "text", readOnly: "When it was made" },
 ]
 
+/** A row's mark before its name: which of the two it is, or a doc's own icon. */
+const markOf = (entry: Entry): string =>
+	entry._tag === "Table" ? "table" : (entry.doc.icon ?? "doc")
+
 /** Which of the two a row of Docs is, by its mark before the name. */
-const WHICH: Property = {
+const whichOf = (entries: ReadonlyArray<Entry>): Property => ({
 	key: "which",
 	label: "Kind",
 	kind: "select",
@@ -134,8 +139,15 @@ const WHICH: Property = {
 	options: [
 		{ value: "doc", label: "Doc", glyph: { _tag: "Text", text: "", icon: "doc" } },
 		{ value: "table", label: "Table", glyph: { _tag: "Text", text: "", icon: "table" } },
+		...[
+			...new Set(
+				entries.flatMap((entry) =>
+					entry._tag === "Doc" && entry.doc.icon !== null ? [entry.doc.icon] : [],
+				),
+			),
+		].map((icon) => ({ value: icon, label: "Doc", glyph: { _tag: "Text" as const, text: icon } })),
 	],
-}
+})
 
 const itemOf = (entry: Entry, href: string, now: number | null): Item => {
 	const { id, title, updatedAt, createdAt } = factsOf(entry)
@@ -144,7 +156,7 @@ const itemOf = (entry: Entry, href: string, now: number | null): Item => {
 		title,
 		href,
 		values: {
-			which: entry._tag === "Doc" ? "doc" : "table",
+			which: markOf(entry),
 			edited: ago(updatedAt, now),
 			created: ago(createdAt, now),
 		},
@@ -292,7 +304,7 @@ export const DocsPage = Html.component({
 											h.a
 												.attrs({ href: hrefOf(entry), ...sx(styles.visit) })
 												.children(
-													FrameIcon(h, entry._tag === "Doc" ? "doc" : "grid", 14),
+													EntryIcon(h, entry, 14),
 													h.span.attrs(sx(styles.visitTitle)).children(factsOf(entry).title),
 												),
 										),
@@ -310,7 +322,7 @@ export const DocsPage = Html.component({
 						loading:
 							AsyncResult.isInitial(h.queries.docs) ||
 							(both && AsyncResult.isInitial(h.queries.tables)),
-						fields: both ? [WHICH, ...FIELDS] : FIELDS,
+						fields: both ? [whichOf(shown), ...FIELDS] : FIELDS,
 						// on a phone one time is enough, and it says which: Created is left out there
 						columns: [
 							...(both ? [{ key: "which", at: "start" as const, iconOnly: true }] : []),
