@@ -1,3 +1,5 @@
+import { cantBeginWords } from "./BotBudgets.ts"
+import type { AtLimit } from "./BotBudgets.ts"
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import type { HostedBots } from "./HostedBots.ts"
@@ -279,7 +281,12 @@ export const botGroupType = (sql: Sql): RecordType => ({
 const chatIdOf = (id: string, position: number) =>
 	`chat_g${id.slice("group_".length).slice(-40)}${position.toString(36)}`
 
-export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) => {
+export const makeBotGroups = (
+	sql: Sql,
+	records: Records,
+	hosted: HostedBots,
+	atLimit: (bot: string, reader: string, now: number) => AtLimit | null,
+) => {
 	const membersOf = (id: string) =>
 		rows(
 			sql,
@@ -368,6 +375,11 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 		const target = hosted.get(bot)
 		if (target === undefined || target.state !== "ready" || target.paused) {
 			throw refusal("Unavailable", `${hostedName(bot)} isn't ready to answer just now.`)
+		}
+		// at its monthly limit it would take the words and never answer: nothing is kept
+		const limit = atLimit(bot, actor.by, actor.at)
+		if (limit !== null) {
+			throw refusal("Unavailable", cantBeginWords(limit))
 		}
 		let chat = member.chat
 		const existing = chat === null ? undefined : hosted.chat(chat)

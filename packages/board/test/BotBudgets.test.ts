@@ -196,7 +196,7 @@ describe("who writes to a bot at its monthly limit", () => {
 		return { ...made, say, bodies }
 	}
 	const REPLY =
-		"I reached my monthly limit of $5.00, so I can't answer yet. I'll read this once Ada raises the limit on my page. If a new month begins first, name me again."
+		"I've reached my monthly limit. I'll read this once it's raised. If a new month begins first, name me again."
 
 	it("is answered once in each thread, and the bot reads it all in one go when the limit is raised", () => {
 		const { b, limited, say, bodies } = withChannel()
@@ -219,6 +219,49 @@ describe("who writes to a bot at its monthly limit", () => {
 			b.botMentions.read(actorOf(ADA, MAX, "mcp", NINE + DAY)).mentions.map((each) => each.message),
 			["m1", "m2", "m3"],
 		)
+	})
+
+	it("is refused in a group's conversation, which keeps nothing and is written to again after the raise", () => {
+		const { b, limited } = setUp()
+		const group = "group_abcdefgh"
+		const sam = `agent_${"b".repeat(32)}`
+		b.hosted.make({ id: sam, name: "Sam", emoji: "orange-blob", instructions: "" }, ada(3), null)
+		b.hosted.made(sam, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "d2" }, 4)
+		b.botGroups.create({ id: group, title: "Planning", bots: [MAX, sam] }, ada(5), "g1")
+		limited(FIVE, FIVE, NINE)
+		assert.throws(
+			() => b.botGroups.say(group, "Plan the week", ada(NINE + 1)),
+			/reached its monthly limit of \$5\.00/,
+		)
+		assert.deepStrictEqual(b.botGroups.turns(group), [])
+		limited(2 * FIVE, FIVE, NINE + 2)
+		assert.strictEqual(b.botGroups.say(group, "Plan the week", ada(NINE + 3)).bot, MAX)
+	})
+
+	it("withdrawn, stays withdrawn when the limit is raised", () => {
+		const { b, limited, say } = withChannel()
+		const chat = "chat_00000001"
+		b.hosted.startChat({ id: chat, bot: MAX, text: "Hi" }, ada(4))
+		b.hosted.attach(chat, "sesn_1", 5)
+		b.hosted.stood(chat, "idle", 6)
+		limited(FIVE, FIVE, NINE)
+		// named, then the message retracted, or edited to name it no more
+		say("m1", `@${MAX} what's due?`, NINE + 1)
+		say("m2", `@${MAX} and this?`, NINE + 2)
+		b.messages.edit("m1", "archived", false, true, person(BOB, NINE + 3), "e1")
+		b.messages.edit("m2", "body", `@${MAX} and this?`, "never mind", person(BOB, NINE + 3), "e2")
+		// written in its conversation, one of them taken back
+		for (const id of ["w1", "w2"]) {
+			b.codeWaiting.add({ id, session: chat, text: id, held: "limit" }, ada(NINE + 4))
+		}
+		b.codeWaiting.remove("w1", ada(NINE + 5))
+		limited(2 * FIVE, FIVE, NINE + 6)
+		assert.deepStrictEqual(b.tasks.wakeNamed(NINE + DAY), [])
+		assert.strictEqual(b.codeWaiting.next(chat)?.id, "w2")
+		assert.strictEqual(b.codeWaiting.chatsToSend(9).length, 1)
+		// the conversation put away: what waits in it is not sent
+		b.editChat(chat, "archived", false, true, ada(NINE + 7), "e3")
+		assert.deepStrictEqual(b.codeWaiting.chatsToSend(9), [])
 	})
 
 	it("is told once in a channel it listens to, not in every thread there", () => {
