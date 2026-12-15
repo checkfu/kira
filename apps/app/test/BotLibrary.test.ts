@@ -31,7 +31,7 @@ const Stage = Html.component({
 })
 
 const NONE: BotLibrary = { files: [], skipped: [], unread: [], next: null }
-const answering = (read: (from: number) => Effect.Effect<BotLibrary, string>) =>
+const answering = (read: (from: number) => Effect.Effect<BotLibrary, CodeHostFailed>) =>
 	Layer.merge(
 		world().layer,
 		BotLibraryOf.toLayer(Effect.succeed(({ from }: { readonly from: number }) => read(from))),
