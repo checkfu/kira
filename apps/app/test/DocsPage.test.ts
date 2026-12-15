@@ -8,6 +8,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocsPage } from "../src/DocsPage.ts"
 import { makeTypedAhead, TypedAhead } from "../src/doc/TypedAhead.ts"
+import { ReadVisited, withVisit } from "../src/doc/Visits.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
@@ -242,6 +243,40 @@ describe("a docs list's row on a phone", () => {
 			}
 			assert.isTrue(carries(slotOf("Created")), "Created is left out on a phone")
 			assert.isFalse(carries(slotOf("Edited")), "Edited stays")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the docs opened last", () => {
+	const Docs = staged("Docs", "doc")
+	const recent = HtmlLocator.role("region", { name: "Recently visited" })
+
+	it("are kept the latest first, each once, and not without end", () => {
+		const opened = ["a", "b", "c", "a"].reduce(withVisit, [])
+		assert.deepStrictEqual(opened, ["a", "c", "b"])
+		const many = Array.from({ length: 50 }, (_, at) => `d${at}`).reduce(withVisit, opened)
+		assert.strictEqual(many.length, 20)
+		assert.strictEqual(many[0], "d49")
+	})
+
+	it("are over the list in that order, without one archived since; none before any was opened", async () => {
+		const { layer } = world((made) => {
+			for (const id of ["a", "b", "c"]) {
+				made.docs.create({ id, title: `Doc ${id}` }, person(BEA, 2), id)
+			}
+			made.docs.edit("c", "archived", false, true, person(BEA, 3), "gone")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Docs, {})
+			yield* TestHost.settle
+			yield* page.expect(recent).toBeAbsent()
+			// what its mount reads from this browser
+			yield* page.mounted(ReadVisited, ["b", "c", "gone", "a"])
+			const links = Locator.elements(page.root.get(recent)).filter((node) => node.tag === "a")
+			assert.deepStrictEqual(
+				links.map((link) => link.attrs?.["href"]),
+				["/doc/b", "/doc/a"],
+			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

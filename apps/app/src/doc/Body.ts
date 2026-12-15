@@ -99,6 +99,7 @@ import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { docsAbove } from "./Above.ts"
+import { visitNoted } from "./Visits.ts"
 import { addressToTellApart } from "../Mentions.ts"
 import { issuePath, namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
 import {
@@ -1661,6 +1662,7 @@ export const DocBody = Html.component({
 				.attrs(sx(styles.meta))
 				.onMount(ReadDetailsOpen().pipe(Mount.map((open) => DocBodyMessage.ReadDetails({ open }))))
 				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
+			visitNoted(h, props.id),
 			DocBacklinks(h, { key: `backlinks:${props.id}`, props: { id: props.id } }),
 			clashing &&
 				h.div
