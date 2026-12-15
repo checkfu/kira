@@ -288,7 +288,7 @@ export const BotGroupPage = Html.component({
 								h.p
 									.attrs(sx(styles.note))
 									.children(
-										"Each bot answers with its own memory, one at a time. None sees what you say to another, and none starts another unless you say so.",
+										"Each bot answers with its own memory, one at a time. With each message a bot is told what was said here since it last spoke. None starts another unless you say so.",
 									),
 							group.turns.map((turn) =>
 								wasSent(turn)

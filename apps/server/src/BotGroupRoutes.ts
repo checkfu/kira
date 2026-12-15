@@ -18,7 +18,10 @@ import { GroupApi } from "@kira/wire/GroupApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import { groupHeard } from "./GroupHeard.ts"
 import { answeringFault } from "./Recover.ts"
+import { toldWith, TOLD_MOST } from "./ToldWith.ts"
+import type { Told } from "./ToldWith.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
@@ -40,7 +43,7 @@ import { orNotOurs, partsOf } from "./RouteCalls.ts"
  * yes, does.
  */
 
-type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "message" | "latest">
+type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "message" | "latest" | "words">
 
 const GROUPS = "/api/bots/groups"
 /** What the parts of a group route's path must look like: one that does not is not this file's. */
@@ -112,7 +115,7 @@ export const makeBotGroupRoutes = (
 			: Effect.succeed(checkfu)
 
 	/** Does what a kept message asks of the host: a new chat is started by the server's tending; a chat that has begun is written to now. */
-	const deliver = (sent: GroupSend) =>
+	const deliver = (sent: GroupSend, notes: ReadonlyArray<Told>) =>
 		Effect.gen(function* () {
 			// one that waits is sent by the group's clock, once its bots are at rest
 			if (sent._tag !== "Send") {
@@ -131,6 +134,7 @@ export const makeBotGroupRoutes = (
 				undefined,
 				undefined,
 				sent.note === null ? undefined : { kira: sent.note },
+				notes,
 			)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
@@ -138,6 +142,16 @@ export const makeBotGroupRoutes = (
 				board.tasks.goesOn(sent.chat, at)
 			})
 			yield* told
+		})
+
+	/** What a bot is to be told of its group with the next message to it; nothing for none. */
+	const heardBy = (id: string, bot: string | null, person: string, at: number) =>
+		Effect.gen(function* () {
+			const listener =
+				bot === null ? undefined : yield* askBoard(() => board.botGroups.listener(id, bot))
+			return listener === undefined
+				? []
+				: yield* groupHeard(board, yield* host, listener, person, at)
 		})
 
 	const listRead = Effect.flatMap(actorOf, (actor) =>
@@ -172,8 +186,12 @@ export const makeBotGroupRoutes = (
 			const given = yield* body(Said)
 			// the host is needed to answer: said before anything is kept
 			yield* host
-			const sent = yield* askBoard(() => board.botGroups.say(id, given.text, actor, given.to))
-			yield* deliver(sent)
+			const bot = yield* askBoard(() => board.botGroups.addressee(id, given.text, actor, given.to))
+			const notes = yield* heardBy(id, bot, actor.by, actor.at)
+			const sent = yield* askBoard(() =>
+				board.botGroups.say(id, given.text, actor, given.to, toldWith(notes, TOLD_MOST)),
+			)
+			yield* deliver(sent, notes)
 			return shown(yield* askBoard(() => board.botGroups.view(id, actor)), 202)
 		})
 	const take = (id: string, seq: number): Answer =>
@@ -188,18 +206,22 @@ export const makeBotGroupRoutes = (
 					message: "That suggestion isn't waiting for a yes.",
 				})
 			}
-			// what the suggesting bot last answered, as the host has it: quoted, never kept
+			const notes = yield* heardBy(id, turn.to, actor.by, actor.at)
+			// what the suggesting bot last answered is among what its bot is told of the group; where
+			// that could not be read, it is asked for by itself and quoted
 			const fromChat = group.members.find((member) => member.bot === turn.from)?.chat ?? null
 			const run =
 				fromChat === null
 					? null
 					: ((yield* askBoard(() => board.hosted.chat(fromChat)))?.run ?? null)
 			const quoted =
-				run === null
+				run === null || (notes.length > 0 && notes.every((note) => note.unread.length === 0))
 					? ""
 					: ((yield* Effect.orElseSucceed(service.latest(run), () => undefined))?.said ?? "")
-			const sent = yield* askBoard(() => board.botGroups.take(id, seq, quoted, actor))
-			yield* deliver(sent)
+			const sent = yield* askBoard(() =>
+				board.botGroups.take(id, seq, quoted, actor, toldWith(notes, TOLD_MOST)),
+			)
+			yield* deliver(sent, notes)
 			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
 		})
 	const takeBack = (id: string, seq: number): Answer =>

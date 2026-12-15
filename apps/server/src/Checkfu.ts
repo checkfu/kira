@@ -56,6 +56,8 @@ import type { HostRelease } from "./HostCan.ts"
 import { MESSAGE_MOST, messagesOf, openingOf } from "./HostMessages.ts"
 import { accountOf, LOST, lostSpan } from "./LostTurns.ts"
 import type { LostEvent } from "./LostTurns.ts"
+import { TOLD, toldWith } from "./ToldWith.ts"
+import type { Told } from "./ToldWith.ts"
 import { faultOf } from "./HostWhy.ts"
 import type { HostNote } from "./HostWhy.ts"
 import { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "./HostWork.ts"
@@ -761,7 +763,7 @@ export const changeOf = (input: unknown): CodeChange | null =>
 
 /**
  * A message's words, and the note with it when Kira wrote it. What Kira tells the agent of turns it
- * lost is a block of its own too, and is in neither.
+ * lost, or beside the words (ToldWith.ts), is a block of its own too, and is in neither.
  */
 const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 	if (content === undefined || typeof content === "string") {
@@ -770,7 +772,13 @@ const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 	const { sent, words } = readSentWith(
 		content.flatMap((block) => (block.type === "text" ? [block.text ?? ""] : [])),
 	)
-	const own = words.filter((each) => !each.startsWith(LOST)).join("")
+	// the last block is always the person's, whatever it begins with
+	const own = words
+		.filter(
+			(each, index) =>
+				index === words.length - 1 || !(each.startsWith(LOST) || each.startsWith(TOLD)),
+		)
+		.join("")
 	// files sent before a message carried them are named under its words
 	const said = sent === null ? readPaths(own) : { text: own, files: sent.files ?? [] }
 	return {
@@ -791,6 +799,14 @@ const toldAgain = (content: (typeof StoredEvent.Type)["content"]) => {
 		),
 		kira,
 	}
+}
+
+/** Words said in a session: whose, when on the host's clock, and whether the bot lost the turn they began. */
+export interface SessionWords {
+	readonly by: "person" | "bot" | "kira"
+	readonly text: string
+	readonly at: number
+	readonly lost: boolean
 }
 
 /** An event as an account of lost turns reads it; `failed` is what a call that failed answered. */
@@ -1419,12 +1435,15 @@ const userMessage = (
 	account: string | null = null,
 	/** what is sent with it when it is not only a person's words: first, where `saidIn` looks */
 	sent: SentWith | null = null,
+	/** what Kira tells the agent beside the words (ToldWith.ts) */
+	told: string | null = null,
 ) => ({
 	type: "user.message",
 	...(whileRunning === undefined ? {} : { while_running: whileRunning }),
 	content: [
 		...(sent === null ? [] : [{ type: "text", text: sentWithBlock(sent) }]),
 		...(account === null ? [] : [{ type: "text", text: `${account}\n\n` }]),
+		...(told === null ? [] : [{ type: "text", text: `${told}\n\n` }]),
 		...(text === "" ? [] : [{ type: "text", text }]),
 		...pictures.map((picture) => ({
 			type: "image",
@@ -2346,6 +2365,45 @@ export const makeCheckfu = (
 			)
 
 		/**
+		 * The newest words said in a session, oldest first: its person's, its bot's, and those Kira wrote.
+		 * `lost` on a person's that the bot remembers nothing of, since its turn was dropped.
+		 */
+		const words = (session: string): Effect.Effect<ReadonlyArray<SessionWords>, CheckfuError> =>
+			Effect.map(
+				newestStored(session, [
+					"user.message",
+					"user.interrupt",
+					"agent.message",
+					"session.status_idle",
+				]),
+				(events) => {
+					const dropped = new Set(
+						lostSpan(events.map((event) => lostEventOf(event)))?.asked.map(({ seq }) => seq),
+					)
+					return events
+						.flatMap((event): ReadonlyArray<SessionWords> => {
+							const at = Date.parse(event.created_at ?? "")
+							if (
+								Number.isNaN(at) ||
+								(event.type !== "user.message" && event.type !== "agent.message")
+							) {
+								return []
+							}
+							const { text, kira } = saidIn(event.content)
+							return [
+								{
+									by: event.type === "agent.message" ? "bot" : kira === null ? "person" : "kira",
+									text,
+									at,
+									lost: dropped.has(event.seq),
+								},
+							]
+						})
+						.toReversed()
+				},
+			)
+
+		/**
 		 * What to tell a session's agent, beside a message of this length, of the turns it lost since
 		 * the last one that ended by itself; null when it lost none. When that can't be read the message goes without it:
 		 * a person's words are never held up for it.
@@ -2676,12 +2734,15 @@ export const makeCheckfu = (
 				readonly once?: string | undefined
 				readonly whileRunning?: WhileRunning | undefined
 				readonly sent?: SentWith | undefined
+				readonly notes?: ReadonlyArray<Told> | undefined
 			},
 		): Effect.Effect<"asked" | "without", CheckfuError> => {
 			const pieces = messagesOf(text, how.sent ?? null)
 			const [first] = pieces
-			const length =
+			const bare =
 				(first?.text.length ?? 0) + (how.sent === undefined ? 0 : sentWithBlock(how.sent).length)
+			const told = toldWith(how.notes ?? [], MESSAGE_MOST - bare - 2)
+			const length = bare + (told === null ? 0 : told.length + 2)
 			const mode = how.whileRunning ?? (pieces.length === 1 ? undefined : "steer")
 			const go = (asked?: WhileRunning) =>
 				lostIn(session, length).pipe(
@@ -2692,7 +2753,7 @@ export const makeCheckfu = (
 								...(how.before ?? []),
 								...pieces.map((piece, index) =>
 									index === 0
-										? userMessage(piece.text, how.pictures, asked, account, piece.sent)
+										? userMessage(piece.text, how.pictures, asked, account, piece.sent, told)
 										: userMessage(piece.text, [], asked, null, piece.sent),
 								),
 							],
@@ -3807,6 +3868,7 @@ export const makeCheckfu = (
 			environments,
 			vaults,
 			latest,
+			words,
 			answerPlans,
 			unanswered,
 			cloudEnvironment,
@@ -3833,8 +3895,10 @@ export const makeCheckfu = (
 				whileRunning?: WhileRunning,
 				/** what is sent with the words when they are not only a person's (SentWith.ts) */
 				sent?: SentWith,
+				/** what Kira tells the agent beside them (ToldWith.ts) */
+				notes?: ReadonlyArray<Told>,
 			): Effect.Effect<"asked" | "without", CheckfuError> =>
-				say(session, text, { pictures, once, whileRunning, sent }).pipe(
+				say(session, text, { pictures, once, whileRunning, sent, notes }).pipe(
 					Effect.withSpan("Checkfu.message", { attributes: { "checkfu.session": session } }),
 				),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),

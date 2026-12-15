@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { againAfter } from "./Backoff.ts"
 import type { Checkfu } from "./Checkfu.ts"
+import { groupHeard } from "./GroupHeard.ts"
+import { toldWith, TOLD_MOST } from "./ToldWith.ts"
 import { notTaken } from "./CodeWaitingSend.ts"
 import { faultOf } from "./HostWhy.ts"
 import type { Clock } from "./Scheduler.ts"
@@ -27,7 +29,7 @@ export const makeGroupClock = (started: Effect.Effect<void>) =>
 
 const groupClockOf = (
 	board: TheBoard,
-	checkfu: Pick<Checkfu, "message"> | undefined,
+	checkfu: Pick<Checkfu, "message" | "words"> | undefined,
 	started: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
@@ -39,20 +41,28 @@ const groupClockOf = (
 		return failed === undefined ? 0 : failed.at + againAfter(GROUP_AGAIN_AFTER, failed.count)
 	}
 	const send = (group: string, now: number) =>
-		Effect.suspend(() => {
-			const claimed = board.botGroups.claim(group, now)
+		Effect.gen(function* () {
+			const bot = board.botGroups.nextFor(group, now)
+			const listener = bot === null ? undefined : board.botGroups.listener(group, bot)
+			const person = board.botGroups.get(group)?.person
+			const notes =
+				listener === undefined || person === undefined
+					? []
+					: yield* groupHeard(board, checkfu, listener, person, now)
+			const claimed = board.botGroups.claim(group, now, toldWith(notes, TOLD_MOST))
 			if (claimed === undefined) {
-				return Effect.void
+				return
 			}
 			if (claimed._tag === "Start") {
 				failures.delete(group)
-				return started
+				return yield* started
 			}
 			const run = board.hosted.chat(claimed.chat)?.run ?? null
 			if (run === null) {
-				return Effect.void
+				return
 			}
-			return checkfu.message(run, claimed.text, [], claimed.once).pipe(
+			const { text, once } = claimed
+			yield* checkfu.message(run, text, [], once, undefined, undefined, notes).pipe(
 				Effect.flatMap(() =>
 					Effect.sync(() => {
 						failures.delete(group)
