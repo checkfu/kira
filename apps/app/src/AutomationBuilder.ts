@@ -15,6 +15,7 @@ import {
 import type { Form, FormEdit, FormKind, FormStep, Within } from "./AutomationForm.ts"
 import {
 	ADDABLE,
+	caretKey,
 	cronAt,
 	cronPicked,
 	KIND_WORDS,
@@ -38,7 +39,8 @@ import {
 } from "./AutomationActForm.ts"
 import { WAIT_UNIT_WORDS, WAIT_UNITS, waitParts } from "./AutomationWait.ts"
 import type { WaitUnit } from "./AutomationWait.ts"
-import { insertedAt, sampleFields } from "./AutomationSample.ts"
+import { PillField, saidBy } from "./AutomationPillField.ts"
+import { inserted, sampleFields } from "./AutomationSample.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
@@ -638,6 +640,27 @@ const fillRow = <M>(
 	)
 }
 
+/** A text field whose {{…}} are drawn as chips; what it keeps is the same text. */
+const pillText = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	field: {
+		readonly key: string
+		readonly id: string
+		readonly label: string
+		readonly value: string
+		readonly long: boolean
+		readonly described?: string | undefined
+		readonly set: (value: string, caret?: number) => M
+	},
+): View.Content<M> =>
+	PillField(h, {
+		...field,
+		said: saidBy(options_.form),
+		moved: (at) => options_.edit({ _tag: "MovedCaret", field: field.key, at }),
+		stepped: (run, at) => options_.edit({ _tag: "SteppedCaret", field: field.key, run, at }),
+	})
+
 /** A step's text, with what it can take from the run put at its end: what a step before gave, or a field of what started it. */
 const stepText = <M>(
 	h: Html.H<M>,
@@ -649,11 +672,21 @@ const stepText = <M>(
 	shape: "line" | "prose" | "code",
 	within?: Within,
 ): View.Content<M> => {
-	const set = (value: string) =>
-		options_.edit({ _tag: "SetStep", index: at, ...where(within), field, value })
+	const set = (value: string, caret?: number) =>
+		options_.edit({
+			_tag: "SetStep",
+			index: at,
+			...where(within),
+			field,
+			value,
+			...(caret === undefined ? {} : { caret }),
+		})
 	const text = step[field] ?? ""
-	const where_ = `${step.id}:${field}`
-	const put = (added: string) => set(insertedAt(text, caretIn(options_.form, where_), added))
+	const where_ = caretKey(step.id, field)
+	const put = (added: string) => {
+		const made = inserted(text, caretIn(options_.form, where_), added)
+		return set(made.value, made.caret)
+	}
 	const moved = ({ selectionStart }: { readonly selectionStart: number | null }) =>
 		options_.edit({ _tag: "MovedCaret", field: where_, at: selectionStart ?? text.length })
 	const id = `step-${step.id}-${field}`
@@ -664,21 +697,21 @@ const stepText = <M>(
 	const described = reads.length === 0 ? undefined : `${id}-reads`
 	return h.div.attrs(sx(kit.label)).children(
 		h.label.attrs({ for: id }).children(label),
-		shape === "line"
-			? Input(h)
+		shape === "code"
+			? Textarea(h, { style: styles.code })
 					.attrs({ id, spellcheck: "false", "aria-describedby": described })
 					.value(text)
 					.on("input", ({ value }) => set(value))
 					.on("selectionchange", moved)
-			: Textarea(h, { style: shape === "code" ? styles.code : styles.prose })
-					.attrs({
-						id,
-						spellcheck: shape === "prose" ? "true" : "false",
-						"aria-describedby": described,
-					})
-					.value(text)
-					.on("input", ({ value }) => set(value))
-					.on("selectionchange", moved),
+			: pillText(h, options_, {
+					key: where_,
+					id,
+					label,
+					value: text,
+					long: shape === "prose",
+					described,
+					set,
+				}),
 		described !== undefined &&
 			h.p
 				.attrs({ id: described, ...sx(styles.note) })
@@ -741,8 +774,15 @@ const actFields = <M>(
 	const command = step.command ?? ""
 	const fields = actFieldsOf(command)
 	const name = nameWords(step.id)
-	const set = (field: string, value: string) =>
-		options_.edit({ _tag: "SetActField", index: at, ...where(within), name: field, value })
+	const set = (field: string, value: string, caret?: number) =>
+		options_.edit({
+			_tag: "SetActField",
+			index: at,
+			...where(within),
+			name: field,
+			value,
+			...(caret === undefined ? {} : { caret }),
+		})
 	const listed_ = CATALOG.some((each) => each.command === command)
 	return [
 		h.label.attrs(sx(kit.label)).children(
@@ -836,18 +876,15 @@ const actFields = <M>(
 													held,
 												),
 											)
-									: kind._tag === "Long"
-										? Textarea(h, { style: styles.prose })
-												.attrs({ id })
-												.value(held)
-												.on("input", ({ value }) => set(field.name, value))
-												.on("selectionchange", ({ selectionStart }) =>
-													options_.edit({
-														_tag: "MovedCaret",
-														field: `${step.id}:${field.name}`,
-														at: selectionStart ?? held.length,
-													}),
-												)
+									: kind._tag === "Long" || kind._tag === "Text" || kind._tag === "List"
+										? pillText(h, options_, {
+												key: caretKey(step.id, field.name),
+												id,
+												label,
+												value: held,
+												long: kind._tag === "Long",
+												set: (value, caret) => set(field.name, value, caret),
+											})
 										: Input(h)
 												.attrs({
 													id,
@@ -882,12 +919,14 @@ const actFields = <M>(
 										),
 									),
 							kind._tag === "Text" || kind._tag === "Long" || kind._tag === "List"
-								? fillRow(h, options_, step, at, within, field.name, (text) =>
-										set(
-											field.name,
-											insertedAt(held, caretIn(options_.form, `${step.id}:${field.name}`), text),
-										),
-									)
+								? fillRow(h, options_, step, at, within, field.name, (text) => {
+										const made = inserted(
+											held,
+											caretIn(options_.form, caretKey(step.id, field.name)),
+											text,
+										)
+										return set(field.name, made.value, made.caret)
+									})
 								: false,
 						)
 				})),

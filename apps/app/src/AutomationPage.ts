@@ -78,6 +78,7 @@ import {
 } from "./AutomationWords.ts"
 import { RunFailure, runFailed } from "./RunSteps.ts"
 import { Builder, StepCard } from "./AutomationBuilder.ts"
+import { onlyMovesCaret, pillFocus } from "./AutomationPillField.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import { queueWords } from "./AutomationQueueForm.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
@@ -1353,28 +1354,24 @@ export const AutomationPage = Html.component({
 								HtmlCommand.Focus.make({ ref: StepCard.at($.model.step) }).pipe(Command.asNoop),
 							)
 						: $.evolve({ step }),
-				EditedForm: ({ edit }) =>
-					$.model.draft._tag === "Building" && edit._tag === "MovedCaret"
-						? // the caret moving is no change to the draft
-							$.evolve({
-								draft: {
-									_tag: "Building",
-									form: edited($.model.draft.form, edit),
-								},
-							})
-						: $.model.draft._tag === "Building"
-							? $.evolve({
-									draft: { _tag: "Building", form: edited($.model.draft.form, edit) },
-									step: stepAfter(
-										edit,
-										$.model.draft.form,
-										edited($.model.draft.form, edit),
-										$.model.step,
-									),
+				EditedForm: ({ edit }) => {
+					const now = $.model.draft
+					if (now._tag !== "Building") {
+						return $.model
+					}
+					const form = edited(now.form, edit)
+					// the caret moving is no change to the draft; one a key or a chip moved takes focus
+					return (
+						onlyMovesCaret(edit)
+							? $.evolve({ draft: { _tag: "Building", form } })
+							: $.evolve({
+									draft: { _tag: "Building", form },
+									step: stepAfter(edit, now.form, form, $.model.step),
 									changed: true,
 									asked: withoutFailure($.model.asked),
 								})
-							: $.model,
+					).run(...pillFocus(form, edit))
+				},
 				ClickedAsText: () => turn("Building"),
 				ClickedAsForm: () => turn("Writing"),
 				// a changed draft is let go by Discard, and Undo opens it again. SEEN: Cancel dropped every
