@@ -44,6 +44,11 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** whether this person's presses pick the deepest layer, as this browser keeps it */
 	ReadDeepPick: { on: Schema.Boolean },
 	ToggledDeepPick: {},
+	/** whether this person's digits zoom, as this browser keeps it */
+	ReadNumberZoom: { on: Schema.Boolean },
+	ToggledNumberZoom: {},
+	/** the hand picked as the tool, or put down when it was */
+	ToggledPan: {},
 	/** the list of the layers under the pointer opened or closed */
 	ChangedChoice: { menu: ContextMenuState },
 	ClickedZoom: { direction: Schema.Literals([1, -1]) },

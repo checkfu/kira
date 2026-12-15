@@ -366,6 +366,7 @@ describe("a design file's page", () => {
 			const tool = (name: string) => Locator.inside(tools, HtmlLocator.role("button", { name }))
 			for (const [name, keys, shown] of [
 				["Move", "V", "V"],
+				["Pan", "H", "H"],
 				["Add frame", "F A", "F or A"],
 				["Add rectangle", "R", "R"],
 				["Add ellipse", "O", "O"],
@@ -4473,6 +4474,53 @@ describe("a design file's page", () => {
 			yield* nudge("f")
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Badge by Cy" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("looks further with the arrows while nothing is picked, and zooms where it is clicked with Z", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const arrow = { key: "ArrowRight", code: "ArrowRight", mod: false, alt: false }
+			const looks = () =>
+				cameraOf(String(page.root.get(Locator.attr("data-plane", "")).attrs?.["style"]))
+			const was = looks()
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...arrow, shift: false })
+			const moved = looks()
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...arrow, shift: true })
+			const further = looks()
+			assert.isAbove(moved.x - was.x, 0)
+			assert.isAbove(further.x - moved.x, moved.x - was.x)
+			yield* page.mounted(Track, { _tag: "ZoomedAt", x: 100, y: 50, out: false })
+			const zoomed = looks()
+			assert.isAbove(zoomed.zoom, further.zoom)
+			// the point clicked stays under the pointer
+			assert.closeTo(100 / zoomed.zoom + zoomed.x, 100 / further.zoom + further.x, 1e-6)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps the hand until another tool is picked or Escape puts it down", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const hand = toolInBar("Pan")
+			yield* page.click(hand)
+			yield* page.expect(hand).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(canvas).toHaveAttribute("data-panning", "")
+			yield* page.click(toolInBar("Add frame"))
+			yield* page.expect(hand).toHaveAttribute("aria-pressed", "false")
+			yield* page.click(hand)
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				key: "Escape",
+				code: "Escape",
+				mod: false,
+				shift: false,
+				alt: false,
+			})
+			yield* page.expect(hand).toHaveAttribute("aria-pressed", "false")
+			yield* page.expect(toolInBar("Move")).toHaveAttribute("aria-pressed", "true")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

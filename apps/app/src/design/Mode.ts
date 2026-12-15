@@ -63,6 +63,8 @@ export const Mode = UiSchema.TaggedEnum({
 	 */
 	Ending: { layer: Schema.String },
 	Drawing: { pen: Pen },
+	/** the hand is picked: a drag on the canvas carries the view, until another tool is */
+	Panning: {},
 	/** a shape's tool is in hand: the next drag on the canvas draws it, the next click adds it */
 	Armed: { shape: Shape },
 	/** that drag, under way: the box it spans so far, in the stage's pixels */
@@ -119,8 +121,9 @@ export const wordsKept = (mode: Mode, layer: string, shows: string | undefined):
 export const armedOf = (mode: Mode): Shape | null =>
 	mode._tag === "Armed" || mode._tag === "Shaping" ? mode.shape : null
 
-/** The mode once a shape's tool is put down: Idle, unless it was not in hand. */
-export const disarmed = (mode: Mode): Mode => (armedOf(mode) === null ? mode : Mode.Idle())
+/** The mode once a shape's tool or the hand is put down: Idle, unless neither was in hand. */
+export const disarmed = (mode: Mode): Mode =>
+	armedOf(mode) === null && mode._tag !== "Panning" ? mode : Mode.Idle()
 
 /** The mode once the pen is put away: Idle, unless it was not the pen's. */
 export const penAway = (mode: Mode): Mode => (mode._tag === "Drawing" ? Mode.Idle() : mode)

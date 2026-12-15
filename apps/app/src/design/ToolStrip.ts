@@ -42,7 +42,7 @@ const styles = stylex.create({
 })
 
 /** What a press of the strip's tools is about: the tool in hand is one of these. */
-export type InHand = "move" | "pen" | Shape
+export type InHand = "move" | "pan" | "pen" | Shape
 
 export const ToolStrip = <M>(
 	h: Html.H<M>,
@@ -52,6 +52,7 @@ export const ToolStrip = <M>(
 		readonly picture: View.Input<M, never>
 		readonly to: {
 			readonly move: () => M
+			readonly pan: () => M
 			readonly pen: () => M
 			readonly shape: (shape: Shape) => M
 		}
@@ -74,6 +75,7 @@ export const ToolStrip = <M>(
 		})
 		.children(
 			tool("move", "Move", "select", ["v"], to.move()),
+			tool("pan", "Pan", "hand", ["h"], to.pan()),
 			h.span.key("adds").attrs({ "aria-hidden": "true", ...sx(styles.rule) }),
 			tool("frame", "Add frame", "frame", ["f", "a"], to.shape("frame")),
 			tool("box", "Add rectangle", "rect", ["r"], to.shape("box")),
