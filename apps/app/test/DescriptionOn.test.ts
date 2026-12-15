@@ -155,6 +155,31 @@ describe("a description", () => {
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 
+	// SEEN by the tester: the new issue dialog's @ found people only, where a doc's finds issues; an
+	// issue's own description is the same list, and takes an issue as its link
+	it("offers issues an @ names, by words and by key, and takes one as its link", async () => {
+		const { layer } = world((made) => {
+			made.issues.file({ id: "i1", title: "Fix login", description: "" }, person(BEA, 2), "i1")
+			made.issues.file({ id: "i2", title: "Merging two docs drops a line" }, person(BEA, 3), "i2")
+		})
+		// the search waits a moment after typing stops, on the test clock
+		const searched = Effect.andThen(TestClock.adjust("300 millis"), TestHost.settle)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.type(field, "See @merging")
+			yield* searched
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /KIR-2 Merging two docs drops a line/u }))
+				.toExist()
+			yield* page.type(field, "See @KIR-2")
+			yield* searched
+			yield* page.focus(field)
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("See [KIR-2](/issue/KIR-2) ")
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
 	it("writes what was typed when its field is left, once, and is read again", async () => {
 		const { board, layer } = made("Old words")
 		await Effect.gen(function* () {
