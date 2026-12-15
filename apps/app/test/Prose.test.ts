@@ -33,7 +33,7 @@ const drawn = <A, E>(
 	}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
 /** These words, as they are, anywhere in it. */
 const holding = (words: string) =>
-	new RegExp(words.replaceAll(/[$()*+./?[\\\]^{|}]/gu, "\\$&"), "u")
+	new RegExp(words.replaceAll(/[$()*+./?[\\\]^{|}]/gu, String.raw`\$&`), "u")
 const play = (text: string) => HtmlPlay.make(written(text), {})
 
 describe("what was written, drawn", () => {

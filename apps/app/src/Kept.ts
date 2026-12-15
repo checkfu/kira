@@ -23,16 +23,25 @@ interface KeptReads {
 
 type Opened = Pick<Storage, "getItem" | "setItem">
 
+/** The browser would not read or write: its storage is off, refused to this page, or full. */
+class NotKept extends Schema.TaggedError<NotKept>()("NotKept", { cause: Schema.Unknown }) {}
+
 /** Kept in what `open` gives, asked for at each use: a browser may refuse even to name it. */
 export const keptIn = (open: (where: KeptWhere) => Opened): KeptReads => ({
 	read: ({ key, where, as, otherwise }) =>
-		Effect.try(() => open(where).getItem(key)).pipe(
+		Effect.try({
+			try: () => open(where).getItem(key),
+			catch: (cause) => new NotKept({ cause }),
+		}).pipe(
 			Effect.map((text) => Option.getOrElse(Schema.decodeUnknownOption(as)(text), () => otherwise)),
 			Effect.orElseSucceed(() => otherwise),
 		),
 	keep: ({ key, where, as }, to) =>
-		Effect.try(() => {
-			open(where).setItem(key, Schema.encodeSync(as)(to))
+		Effect.try({
+			try: () => {
+				open(where).setItem(key, Schema.encodeSync(as)(to))
+			},
+			catch: (cause) => new NotKept({ cause }),
 		}).pipe(Effect.ignore),
 })
 
