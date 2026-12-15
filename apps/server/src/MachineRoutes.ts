@@ -1247,7 +1247,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const asked =
 					method === "GET" ? ("GET" as const) : method === "POST" ? ("POST" as const) : undefined
 				return Option.map(Option.fromUndefinedOr(asked), (found) =>
-					answering(`${method} ${path}`, found, "Kira couldn't do that."),
+					answering(`${method} ${path}`, arrange(arrangeOf, found), "Kira couldn't do that."),
 				)
 			}
 			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []
