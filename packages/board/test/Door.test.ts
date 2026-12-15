@@ -1320,6 +1320,45 @@ describe("the door", () => {
 		assert.include(board.docs.get(id)?.text, "Now [KIR-3](/issue/KIR-3).")
 	})
 
+	it("docs: a toggle and a column are kept by an agent that reads a doc and writes it back", () => {
+		const { act, get, board, call: bots } = door()
+		const call: DoorCall = { ...bots, actor: person(ADA, bots.actor.at, "mcp") }
+		const markdown =
+			"- More <!-- block: toggle -->\n\nShip it. <!-- block: indent=1 -->\n\nLeft. <!-- block: column=0 -->\n\nRight, <u>now</u>. <!-- block: column=1 later=2 -->\n"
+		const id = act({ command: "DocCreate", input: { title: "Plan", markdown } }, call).doc?.id ?? ""
+		const read = get({ doc: id }, call).doc
+		assert.strictEqual(read?.markdown, markdown)
+		const ids = read?.blocks?.map((block) => block.id)
+		// the whole text, with one line changed
+		const changed = markdown.replace("Ship it.", "Ship it now.")
+		act({ command: "DocWrite", input: { doc: id, base: read?.base, markdown: changed } }, call)
+		assert.strictEqual(board.docs.get(id)?.text, changed)
+		const next = get({ doc: id }, call).doc?.blocks
+		assert.deepStrictEqual(
+			next?.map((block) => block.id),
+			ids,
+		)
+		// one block, with the note it was read with
+		const left = next?.[2]
+		act(
+			{
+				command: "DocEditBlocks",
+				input: {
+					doc: id,
+					edits: [
+						{
+							replace: left?.id,
+							was: left?.markdown,
+							markdown: left?.markdown.replace("Left.", "On the left."),
+						},
+					],
+				},
+			},
+			call,
+		)
+		assert.strictEqual(board.docs.get(id)?.text, changed.replace("Left.", "On the left."))
+	})
+
 	it("docs: a writer edits a doc block by block, beside a person typing in another block", () => {
 		const { act, get, board, call: bots } = door()
 		// a person through the door: once a person types in it, a bot only suggests in a doc

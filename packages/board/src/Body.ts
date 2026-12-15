@@ -398,7 +398,7 @@ const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
 ]
 
 /** What the editor notes of a block that markdown can't say, after its words: no part of its kind. */
-const NOTE = /[ \t]*(?<!\\)<!-- block: [a-z0-9= ]+ -->/u
+const NOTE = /[ \t]*(?<!\\)<!-- block: [^<>|\n]+ -->/u
 
 /** The tags the editor writes around underlined and colored words: markdown has no mark for them. */
 const TAGS = /(?<!\\)<(?:\/(?:u|span|mark)|u|(?:span|mark) data-color="[a-z]+")>/gu
@@ -406,6 +406,29 @@ const TAGS = /(?<!\\)<(?:\/(?:u|span|mark)|u|(?:span|mark) data-color="[a-z]+")>
 /** A block's markdown as a person reads it: without the note or the tags. */
 export const withoutNote = (content: string): string =>
 	content.replace(NOTE, "").replaceAll(TAGS, "")
+
+/**
+ * A block's new words, with the note and the tags it had put back where they came escaped. A
+ * page from before they were written reads them as words, and its next edit of the block sends
+ * them escaped: taken as sent, the toggle would be a bullet, and its column gone. Only what the
+ * block had comes back, and only when the new words have none of it as it was: a page that
+ * knows them sends them so, or took them off.
+ */
+export const keepingNote = (was: string, content: string): string => {
+	const had = new Set([NOTE.exec(was)?.[0].trim() ?? "", ...(was.match(TAGS) ?? [])])
+	had.delete("")
+	if (NOTE.test(content) || content.search(TAGS) >= 0) {
+		return content
+	}
+	return [...had].reduce(
+		(words, mark) =>
+			words.replaceAll(
+				mark.replaceAll(/[<>]/gu, (sign) => `\\${sign}`),
+				() => mark,
+			),
+		content,
+	)
+}
 
 const kindOf = (chunk: string): Kind => {
 	const said = chunk.replace(NOTE, "")
