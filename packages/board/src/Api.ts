@@ -1857,6 +1857,16 @@ export class ErrorEdit extends Rpc.make("ErrorEdit", {
 	error: Refused,
 }) {}
 
+/**
+ * Says an issue is the one filed for an error group: Kira watches its fix, and resolves the group once
+ * it holds. A group keeps one open issue, so one that has it is refused.
+ */
+export class ErrorLink extends Rpc.make("ErrorLink", {
+	payload: { id: Id, issue: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** The workspace's dashboards, newest first; archived ones when asked for. */
 export class DashboardList extends Rpc.make("DashboardList", {
 	payload: { archived: Schema.optional(Schema.Boolean) },
@@ -2977,6 +2987,7 @@ export const WorkCalls = RpcGroup.make(
 	ErrorList,
 	ErrorGet,
 	ErrorEdit,
+	ErrorLink,
 	DeployList,
 	Contacts,
 	ContactMirror,

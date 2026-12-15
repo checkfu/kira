@@ -17,6 +17,10 @@ export type IssueId = string
 export const CodeSessionId = Id
 export type CodeSessionId = string
 
+const CLOSED: ReadonlySet<string> = new Set(["done", "canceled", "duplicate"])
+/** Whether an issue of this status is over: done, canceled, or another one's duplicate. */
+export const isClosed = (status: string): boolean => CLOSED.has(status)
+
 /** How people name an issue: the workspace's prefix and its number, such as KIR-12. */
 export const issueKey = (prefix: string, issue: { readonly number: number }) =>
 	`${prefix}-${issue.number}`
