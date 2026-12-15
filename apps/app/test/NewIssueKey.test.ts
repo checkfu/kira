@@ -288,7 +288,7 @@ describe("an @ in the new issue dialog's description", () => {
 			yield* page.press("c")
 			yield* page.type(HtmlLocator.label("Issue title"), "Fix the login")
 			const description = HtmlLocator.label("Description")
-			const people = HtmlLocator.role("listbox", { name: "People" })
+			const people = HtmlLocator.role("listbox", { name: "Mention" })
 			yield* page.type(description, "Over to @Ben")
 			yield* TestHost.settle
 			yield* page.expect(people).toExist()
@@ -357,6 +357,32 @@ describe("an @ in the new issue dialog's description finds issues", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.issues.byNumber(3)?.description, "See [KIR-2](/issue/KIR-2) ")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+	it("with # too, a doc or a project as well; Down moves and Enter takes the one lit", async () => {
+		const { layer } = world((made) => {
+			made.issues.file({ id: "i1", title: "Launch checklist" }, person(BEA, 3), "k1")
+			made.docs.create({ id: "doc_a", title: "Launch plan", text: "" }, person(BEA, 4), "k2")
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 5), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.press("c")
+			const description = HtmlLocator.label("Description")
+			yield* page.type(description, "See #laun")
+			yield* searched
+			yield* page.expect(HtmlLocator.role("option")).toHaveCount(3)
+			yield* page.focus(description)
+			yield* page.press("ArrowDown")
+			yield* page.press("Enter")
+			yield* page.expect(description).toHaveValue("See [Launch plan](/doc/doc_a) ")
+			// Escape puts the list away and leaves the dialog open
+			yield* page.type(description, "See @laun")
+			yield* searched
+			yield* page.focus(description)
+			yield* page.press("Escape")
+			yield* page.expect(HtmlLocator.role("option")).toBeAbsent()
+			yield* page.expect(description).toHaveValue("See @laun")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

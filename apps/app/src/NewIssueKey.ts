@@ -1,5 +1,5 @@
 import { Command, UiSchema } from "effect/ui"
-import { issueSearch, mentionedIssues } from "./MentionIssues.ts"
+import { docsNamed, issuesNamed } from "./Naming.ts"
 import { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -7,10 +7,10 @@ import { issueKey } from "./Issue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import {
 	ALL_LABELS,
+	Docs,
 	failureText,
 	FileIssue,
 	Issues,
-	loadedIssues,
 	GetMe,
 	LabelsOf,
 	liveProjectsOf,
@@ -46,6 +46,10 @@ import {
 	draftShown,
 	writing,
 	toDescription,
+	caretInDescription,
+	describedAs,
+	NamingAt,
+	namingIn,
 	NewIssueTitle,
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
@@ -69,7 +73,11 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	OpenedFiled: { key: Schema.String },
 	ChangedOpen: { open: Schema.Boolean },
 	TypedTitle: { title: Schema.String },
-	TypedDescription: { description: Schema.String },
+	TypedDescription: { description: Schema.String, caret: Schema.NullOr(Schema.Int) },
+	/** the caret moved in the new issue's description, or the list of what is named there did */
+	MovedNaming: { at: NamingAt },
+	/** one was taken from that list: its words are in the description, the caret after them */
+	TookName: { description: Schema.String, caret: Schema.Int },
 	EnteredTitle: {},
 	Focused: {},
 	OpenedPicker: { key: PickerKey },
@@ -120,12 +128,15 @@ export const NewIssueKey = Html.component({
 	message: NewIssueKeyMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
-		// the issues an "@" typed at the end of the description matches, by key or words
+		// what an "@" or "#" in a new issue's description names
 		mentioned: {
 			query: Issues,
-			args: ({ model }) =>
-				model.draft._tag === "Writing" ? issueSearch(model.draft.description, null) : undefined,
+			args: ({ model }) => issuesNamed(namingIn(model.draft)?.query ?? null),
 			debounce: "150 millis",
+		},
+		docs: {
+			query: Docs,
+			args: ({ model }) => docsNamed(namingIn(model.draft)?.query ?? null),
 		},
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
@@ -159,7 +170,13 @@ export const NewIssueKey = Html.component({
 			ChangedOpen: ({ open }) => (open ? opens() : $.evolve({ draft: closeDraft })),
 			Discarded: () => $.evolve({ draft: discardDraft }),
 			TypedTitle: ({ title }) => writes((d) => ({ ...d, title })),
-			TypedDescription: ({ description }) => writes((d) => ({ ...d, description })),
+			TypedDescription: ({ description, caret }) =>
+				writes((d) => describedAs(d, description, caret)),
+			MovedNaming: ({ at }) => writes((d) => ({ ...d, naming: at })),
+			TookName: ({ description, caret }) =>
+				writes((d) => describedAs(d, description, caret)).run(
+					caretInDescription(caret, () => NewIssueKeyMessage.Focused()),
+				),
 			EnteredTitle: () => $.run(toDescription(() => NewIssueKeyMessage.Focused())),
 			Focused: () => $.model,
 			OpenedPicker: ({ key }) =>
@@ -251,7 +268,10 @@ export const NewIssueKey = Html.component({
 					{
 						opened: (open) => NewIssueKeyMessage.ChangedOpen({ open }),
 						typedTitle: (title) => NewIssueKeyMessage.TypedTitle({ title }),
-						typedDescription: (description) => NewIssueKeyMessage.TypedDescription({ description }),
+						typedDescription: (description, caret) =>
+							NewIssueKeyMessage.TypedDescription({ description, caret }),
+						naming: (at) => NewIssueKeyMessage.MovedNaming({ at }),
+						named: (description, caret) => NewIssueKeyMessage.TookName({ description, caret }),
 						enteredTitle: NewIssueKeyMessage.EnteredTitle(),
 						openedPicker: (key) => NewIssueKeyMessage.OpenedPicker({ key }),
 						closedPicker: NewIssueKeyMessage.ClosedPicker(),
@@ -261,7 +281,6 @@ export const NewIssueKey = Html.component({
 						pickedThen: (then) => NewIssueKeyMessage.PickedThen({ then }),
 						discarded: NewIssueKeyMessage.Discarded(),
 					},
-					undefined,
-					mentionedIssues(prefixShown(h.queries.me), loadedIssues(h.queries.mentioned)),
+					h.queries,
 				),
 })

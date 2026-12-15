@@ -5,11 +5,39 @@ import type { Actor } from "./domain/Actor.ts"
 // "@query" being typed at the caret, offer matches, put a picked name in, and read back who a text
 // mentions and where, so a view can draw each mention as a chip.
 
-const MENTION_BEFORE_CARET = /(?:^|\s)@([\p{L}\p{N}_.-]*)$/u
+const NAMING_BEFORE_CARET = /(?:^|\s)([@#])([\p{L}\p{N}_.-]*)$/u
 
-/** The "@query" just before the caret (the end of the draft when there's no caret), or null. */
-export const mentionQuery = (draft: string, caret?: number | null): string | null =>
-	MENTION_BEFORE_CARET.exec(draft.slice(0, caret ?? draft.length))?.[1] ?? null
+/** A name being typed: the mark it began with, the letters after it, and where the mark stands. */
+export interface Naming {
+	readonly mark: "@" | "#"
+	readonly query: string
+	readonly from: number
+}
+
+/** The "@query" or "#query" just before the caret (the end of the draft when there's no caret), or null. */
+export const namingAt = (draft: string, caret?: number | null): Naming | null => {
+	const before = draft.slice(0, caret ?? draft.length)
+	const [, mark, query] = NAMING_BEFORE_CARET.exec(before) ?? []
+	return query === undefined || mark === undefined
+		? null
+		: { mark: mark === "#" ? "#" : "@", query, from: before.length - query.length - 1 }
+}
+
+/** The draft with what is being typed at the caret replaced by `text` and a space, and the caret after it. */
+export const insertNamed = (draft: string, caret: number | null | undefined, text: string) => {
+	const at = Math.min(caret ?? draft.length, draft.length)
+	const naming = namingAt(draft, at)
+	const before = `${draft.slice(0, naming?.from ?? at)}${text} `
+	const after = draft.slice(at)
+	return { text: before + (after.startsWith(" ") ? after.slice(1) : after), caret: before.length }
+}
+
+/** Whether a name, or a word of it, starts with the letters typed. */
+export const startsIn = (name: string, query: string) => {
+	const q = query.toLowerCase()
+	const said = name.toLowerCase()
+	return said.startsWith(q) || said.split(/[^\p{L}\p{N}_.-]+/u).some((part) => part.startsWith(q))
+}
 
 /** Up to `limit` actors whose name, or a word of it, starts with the query; agents and people alike. */
 export const mentionMatches = (actors: ReadonlyArray<Actor>, query: string, limit = 6) => {
@@ -70,12 +98,4 @@ export const mentionSegments = (text: string, actors: ReadonlyArray<Actor>): Rea
 export const mentionsIn = (body: string, actors: ReadonlyArray<Actor>): ReadonlyArray<Actor> => {
 	const named = new Set(mentionSegments(body, actors).flatMap((s) => (s._tag === "Mention" ? [s.actor.id] : [])))
 	return actors.filter((a) => named.has(a.id))
-}
-
-/** The draft with the "@query" before the caret replaced by the actor's name, and the caret after it. */
-export const insertMention = (draft: string, caret: number | null | undefined, actor: Actor) => {
-	const at = Math.min(caret ?? draft.length, draft.length)
-	const before = draft.slice(0, at).replace(/@([\p{L}\p{N}_.-]*)$/u, `@${actor.name} `)
-	const after = draft.slice(at)
-	return { text: before + (after.startsWith(" ") ? after.slice(1) : after), caret: before.length }
 }
