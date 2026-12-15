@@ -1,0 +1,60 @@
+import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import { SECTIONS } from "./Sections.ts"
+import type { Section } from "./Sections.ts"
+import { AppRoute } from "./routes.ts"
+
+// The commands Search offers on every page, as one table: the palette lists each row whose words
+// hold every word typed, above what the search found, and choosing one does what its row says.
+
+/** What a command does when it is chosen. */
+export type ShellDoes = { readonly _tag: "Go"; readonly href: string }
+
+export interface ShellCommand {
+	readonly id: string
+	readonly label: string
+	readonly icon: FrameIconName
+	readonly does: ShellDoes
+}
+
+/** The rail's sections Search goes to, each by the rail's own address, in the rail's order. */
+const GO_TO: ReadonlyArray<{ readonly section: Section; readonly label: string }> = [
+	{ section: "inbox", label: "Inbox" },
+	{ section: "docs", label: "Docs" },
+	{ section: "chat", label: "Chat" },
+	{ section: "code", label: "Code" },
+	{ section: "automations", label: "Automations" },
+	{ section: "bots", label: "Bots" },
+]
+
+const go = (id: string, label: string, icon: FrameIconName, href: string): ShellCommand => ({
+	id: `go:${id}`,
+	label: `Go to ${label}`,
+	icon,
+	does: { _tag: "Go", href },
+})
+
+/** Every command Search offers anywhere, in the order it lists them. */
+export const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
+	go("issues", "Issues", "issues", AppRoute.print(AppRoute.Issues())),
+	go("my-issues", "My issues", "person", AppRoute.print(AppRoute.MyIssues())),
+	...GO_TO.flatMap(({ section, label }) => {
+		const shown = SECTIONS.find((each) => each.id === section)
+		return shown === undefined || shown.icon === "home"
+			? []
+			: [go(section, label, shown.icon, shown.href)]
+	}),
+	go("settings", "Settings", "settings", AppRoute.print(AppRoute.Settings())),
+]
+
+/** The commands whose words hold every word typed; all of them for none. */
+export const commandsMatching = (query: string): ReadonlyArray<ShellCommand> => {
+	const words = query
+		.trim()
+		.toLowerCase()
+		.split(/\s+/u)
+		.filter((word) => word !== "")
+	return SHELL_COMMANDS.filter((command) => {
+		const label = command.label.toLowerCase()
+		return words.every((word) => label.includes(word))
+	})
+}

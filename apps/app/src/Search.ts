@@ -56,6 +56,8 @@ import type { PlaceRoute } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { commandsMatching } from "./PaletteCommands.ts"
+import type { ShellCommand } from "./PaletteCommands.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -66,6 +68,8 @@ export const SearchMessage = UiSchema.TaggedEnum({
 	Navigated: {},
 	/** one of the open issue's commands: a step to pick in, or a change to make */
 	Chose: { id: Schema.String },
+	/** one of the commands offered on every page (PaletteCommands) */
+	Ran: { id: Schema.String },
 	SteppedBack: {},
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
@@ -570,17 +574,32 @@ const commandsOf = (
 		},
 	})
 
-/** A row of the palette: one of the open issue's commands, or what the search found. */
-type Row = { readonly entry: PaletteEntry } | { readonly hit: Hit }
+/**
+ * A row of the palette: one of the open issue's commands, one offered on every page, or what the
+ * search found.
+ */
+type Row =
+	| { readonly entry: PaletteEntry }
+	| { readonly command: ShellCommand }
+	| { readonly hit: Hit }
 
-/** The palette's rows in the order shown: the open issue's commands, then each group's hits. */
+/**
+ * The palette's rows in the order shown: the open issue's commands, those of every page whose
+ * words match, then each group's hits.
+ */
 const rowsOf = (
 	commands: ReadonlyArray<PaletteEntry>,
+	shell: ReadonlyArray<ShellCommand>,
 	groups: ReadonlyArray<Group>,
 ): ReadonlyArray<Row> => [
 	...commands.map((entry) => ({ entry })),
+	...shell.map((command) => ({ command })),
 	...groups.flatMap((group) => group.hits.map((hit) => ({ hit }))),
 ]
+
+/** The commands of every page shown: in a step, none, its choices alone are picked there. */
+const shellShown = (step: PaletteStep, query: string): ReadonlyArray<ShellCommand> =>
+	step === "commands" ? commandsMatching(query) : []
 
 /** The active row's place among `count` rows: the last when the rows grew fewer. */
 const activeOf = (active: number, count: number) => Math.max(0, Math.min(active, count - 1))
@@ -731,6 +750,17 @@ const SearchShown = Html.component({
 					: $.evolve({ open: false, query: "", step: "commands", active: 0 })
 			).run(...runs.map(({ run }) => run))
 		}
+		/** a command of every page: the palette closes and it is done */
+		const runShell = (command: ShellCommand) => {
+			switch (command.does._tag) {
+				case "Go":
+					return $.evolve({ open: false, query: "", active: 0, leaving: "away" }).run(
+						FollowLink.make({ href: command.does.href }).pipe(
+							Command.as(SearchMessage.Navigated()),
+						),
+					)
+			}
+		}
 		return SearchMessage.match(message, {
 			ChangedOpen: ({ open }) => {
 				const next = $.evolve({ open, query: "", step: "commands", active: 0, leaving: "back" })
@@ -744,6 +774,10 @@ const SearchShown = Html.component({
 			Chose: ({ id }) => {
 				const entry = commands().find((e) => e.id === id)
 				return entry === undefined ? $.model : choose(entry)
+			},
+			Ran: ({ id }) => {
+				const command = shellShown($.model.step, $.model.query).find((each) => each.id === id)
+				return command === undefined ? $.model : runShell(command)
 			},
 			EditSettled: ({ reason }) =>
 				reason === null
@@ -761,6 +795,7 @@ const SearchShown = Html.component({
 				const prefix = prefixShown($.queries.me)
 				const rows = rowsOf(
 					shownEntries(commands(), $.model.query),
+					shellShown($.model.step, $.model.query),
 					$.model.step === "commands"
 						? groupsOf(
 								Option.getOrUndefined(AsyncResult.value($.queries.found)),
@@ -777,6 +812,9 @@ const SearchShown = Html.component({
 				if (row !== undefined && "entry" in row) {
 					return choose(row.entry)
 				}
+				if (row !== undefined && "command" in row) {
+					return runShell(row.command)
+				}
 				if ($.model.step !== "commands") {
 					return $.model
 				}
@@ -791,7 +829,9 @@ const SearchShown = Html.component({
 				const hits = rows.flatMap((each) => ("hit" in each ? [each.hit] : []))
 				const href =
 					key === undefined
-						? row?.hit.href
+						? row !== undefined && "hit" in row
+							? row.hit.href
+							: undefined
 						: (hits.find((hit) => hit.key === key)?.href ??
 							AppRoute.print(AppRoute.IssueByKey({ params: { key } })))
 				if (href === undefined) {
@@ -819,11 +859,15 @@ const SearchShown = Html.component({
 					saidWhereBy(h.queries),
 					namedOf(h.queries),
 				)
+		const shell = shellShown(model.step, model.query)
 		// every row by its place: the field names the active one, which Enter opens
-		const rows = rowsOf(commands, groups)
+		const rows = rowsOf(commands, shell, groups)
 		const active = activeOf(model.active, rows.length)
-		const placeOf = new Map<PaletteEntry | Hit, number>(
-			rows.map((row, index) => ["entry" in row ? row.entry : row.hit, index]),
+		const placeOf = new Map<PaletteEntry | ShellCommand | Hit, number>(
+			rows.map((row, index) => [
+				"entry" in row ? row.entry : "command" in row ? row.command : row.hit,
+				index,
+			]),
 		)
 		const listId = h.id("search-results")
 		const optionId = (index: number) => `${listId}-${index}`
@@ -892,6 +936,41 @@ const SearchShown = Html.component({
 								.attrs({ role: "presentation", ...sx(styles.results) })
 								.children(commands.map(commandView)),
 						)
+		// the commands of every page: an icon and its words, as the issue's commands are drawn
+		const shellView = (command: ShellCommand) => {
+			const index = placeOf.get(command) ?? 0
+			return h.li
+				.key(command.id)
+				.attrs({ role: "presentation" })
+				.children(
+					h.button
+						.attrs({
+							type: "button",
+							...option(index),
+							...sx(styles.result, styles.command, index === active && styles.active),
+						})
+						.on("pointermove", SearchMessage.Moved({ to: index }))
+						.on("click", SearchMessage.Ran({ id: command.id }))
+						.children(
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+								.children(FrameIcon(h, command.icon, 14)),
+							h.span.attrs(sx(styles.title)).children(command.label),
+						),
+				)
+		}
+		const shellPart =
+			shell.length === 0
+				? null
+				: h.section
+						.key("shell")
+						.attrs({ role: "group", "aria-label": "Commands" })
+						.children(
+							h.h3.attrs({ "aria-hidden": "true", ...sx(styles.group) }).children("Commands"),
+							h.ul
+								.attrs({ role: "presentation", ...sx(styles.results) })
+								.children(shell.map(shellView)),
+						)
 		// one shape for every kind: what it is, its title, then where it is, dim
 		const hitView = (hit: Hit) => {
 			const index = placeOf.get(hit) ?? 0
@@ -925,6 +1004,13 @@ const SearchShown = Html.component({
 						),
 				)
 		}
+		// nothing typed yet: what the board's search reads, under the commands, so it is never bare
+		const asks = h.p
+			.key("asks")
+			.attrs(sx(styles.note))
+			.children(
+				`Type words from a title, a doc or a message, or an issue's key like ${issueKey(prefixShown(h.queries.me), { number: 12 })}.`,
+			)
 		return Dialog(h, {
 			key: "search",
 			open: model.open,
@@ -1002,14 +1088,9 @@ const SearchShown = Html.component({
 									})
 									.onMount(ActiveInView({ active }))
 									.children(commandsPart)
-						: groups.length === 0 && commandsPart === null
-							? // nothing typed yet: what the board's search reads, so the field is never bare
-								model.query.trim() === ""
-								? h.p
-										.attrs(sx(styles.note))
-										.children(
-											`Type words from a title, a doc or a message, or an issue's key like ${issueKey(prefixShown(h.queries.me), { number: 12 })}.`,
-										)
+						: groups.length === 0 && commandsPart === null && shellPart === null
+							? model.query.trim() === ""
+								? asks
 								: h.p
 										.attrs(sx(styles.note))
 										.children(
@@ -1029,6 +1110,7 @@ const SearchShown = Html.component({
 									.onMount(ActiveInView({ active }))
 									.children(
 										commandsPart,
+										shellPart,
 										...groups.map((group) =>
 											h.section
 												.key(group.name)
@@ -1043,6 +1125,8 @@ const SearchShown = Html.component({
 												),
 										),
 									),
+					// the commands listed with nothing typed: what else it finds, under them
+					!stepping && model.query.trim() === "" && rows.length > 0 ? asks : null,
 				),
 		})
 	},
