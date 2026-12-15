@@ -59,6 +59,12 @@ const clean = (points: ReturnType<typeof way>, boxes: ReadonlyArray<Shape>) =>
 
 const holds = [undefined, [0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]] as const
 
+const path = (more: Partial<Shape>) =>
+	sceneToSvg([box("a", 0, 0), box("b", 300, 0), elbow({ roughness: 0, ...more })], {
+		sketch: false,
+		background: null,
+	})?.svg ?? ""
+
 describe("an elbow between two shapes", () => {
 	it("is square and clear of both wherever they lie, and whichever sides it is on", () => {
 		const a = box("a", 0, 0)
@@ -66,7 +72,9 @@ describe("an elbow between two shapes", () => {
 		for (let x = -400; x <= 400; x += 50) {
 			for (let y = -300; y <= 300; y += 50) {
 				// two boxes over one another have no way between them
-				if (Math.abs(x) < 130 && Math.abs(y) < 90) continue
+				if (Math.abs(x) < 130 && Math.abs(y) < 90) {
+					continue
+				}
 				const b = box("b", x, y)
 				for (const from of holds) {
 					for (const to of holds) {
@@ -77,7 +85,9 @@ describe("an elbow between two shapes", () => {
 							...(fixed !== undefined && { fixed, mode: "orbit" as const }),
 						})
 						const points = way(a, b, elbow({ from: hold("a", from), to: hold("b", to) }))
-						if (!clean(points, [a, b])) bad.push(`${x},${y} ${String(from)} ${String(to)}`)
+						if (!clean(points, [a, b])) {
+							bad.push(`${x},${y} ${String(from)} ${String(to)}`)
+						}
 					}
 				}
 			}
@@ -130,11 +140,6 @@ describe("an elbow between two shapes", () => {
 	})
 
 	it("is one run where it goes straight, with a head seen through too", () => {
-		const path = (more: Partial<Shape>) =>
-			sceneToSvg([box("a", 0, 0), box("b", 300, 0), elbow({ roughness: 0, ...more })], {
-				sketch: false,
-				background: null,
-			})?.svg ?? ""
 		assert.include(path({}), 'd="M126 40 L294 40"')
 		assert.match(path({ endHead: "triangle-outline" }), /d="M126 40 L2[78][\d.]+ 40"/u)
 	})

@@ -45,15 +45,16 @@ describe("the pace of an automation in the form", () => {
 	})
 })
 
+const kept = (outcome: "admitted" | "dropped" | "skipped", at: number, why: string | null) => ({
+	key: `k${at}`,
+	outcome,
+	why,
+	run: null,
+	at,
+})
+
 describe("the triggers that started no run", () => {
 	it("are one line for those in a row with one reason, and leave out those that did", () => {
-		const kept = (outcome: "admitted" | "dropped" | "skipped", at: number, why: string | null) => ({
-			key: `k${at}`,
-			outcome,
-			why,
-			run: null,
-			at,
-		})
 		assert.deepStrictEqual(
 			turnedAway([
 				kept("dropped", 9, "20 triggers wait already."),

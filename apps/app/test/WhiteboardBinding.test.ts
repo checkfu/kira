@@ -5,11 +5,11 @@ import {
 	holdAt,
 	sideMiddles,
 } from "../src/ui/uicontext/components/canvas/Binding.ts"
-import { runCommand } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import {
 	applyChanges,
 	connectorEnds,
 	indexScene,
+	runCommand,
 } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { keys, worked } from "./worked.ts"
@@ -113,6 +113,12 @@ describe("where an arrow's end is put on a shape", () => {
 	})
 })
 
+const to = (end: Shape["to"], rotation: number) =>
+	ends([
+		{ ...box, rotation },
+		{ ...box, id: "a", kind: "arrow", from: { x: 600, y: 200 }, to: end },
+	])[1]
+
 describe("an end on a shape that turns", () => {
 	const turned: Shape = { ...box, rotation: 45 }
 
@@ -129,11 +135,6 @@ describe("an end on a shape that turns", () => {
 	})
 
 	it("goes round with it, with a place and without", () => {
-		const to = (end: Shape["to"], rotation: number) =>
-			ends([
-				{ ...box, rotation },
-				{ ...box, id: "a", kind: "arrow", from: { x: 600, y: 200 }, to: end },
-			])[1]
 		const right = { x: 300, y: 200, shape: "b", fixed: [1, 0.5], mode: "orbit" } as const
 		assert.deepStrictEqual(to(right, 0), [306, 200])
 		assert.deepStrictEqual(to(right, 90), [200, 306])

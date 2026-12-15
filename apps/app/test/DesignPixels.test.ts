@@ -10,12 +10,12 @@ import { actionOf } from "../src/design/Keys.ts"
 import { halved, kept } from "../src/design/Pixels.ts"
 import { resized } from "../src/design/Resize.ts"
 import { Track } from "../src/design/Stage.ts"
-import type { Layer } from "../src/design/Stage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+import { layerOf } from "./layers.ts"
 
 const File = Html.component({
 	name: "File",
@@ -122,7 +122,7 @@ describe("whole pixels", () => {
 	it("are what a size is kept in, or hundredths of them", () => {
 		assert.strictEqual(kept(3.336, true), 3)
 		assert.strictEqual(kept(3.336, false), 3.34)
-		const card = { id: "card", styles: { width: "100px" } } as unknown as Layer
+		const card = layerOf("card", { styles: { width: "100px" } })
 		const began = {
 			layer: "card",
 			width: 100,

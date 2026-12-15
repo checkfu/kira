@@ -145,15 +145,15 @@ describe("add flex and remove flex", () => {
 	})
 })
 
+const added = (changes: Changes) =>
+	changes.flatMap((each) => (each._tag === "AddLayer" ? [each] : []))[0]
+
 describe("a frame put around layers", () => {
 	const frame = { ...layer("frame", "a"), parent: null }
 	const a = layer("a", "b", at(40, 60))
 	const b = layer("b", "d", at(40, 120))
 	const all = [frame, a, b]
 	const spots = [spot("a", 40, 60), spot("b", 40, 120)]
-	const added = (changes: Changes) =>
-		changes.flatMap((each) => (each._tag === "AddLayer" ? [each] : []))[0]
-
 	it("is as large as they are together, where they are, and leaves each in its place", () => {
 		const changes = wrapped(all, ["a", "b"], spots, { id: "new", flex: false })
 		assert.strictEqual(added(changes)?.name, "Frame")

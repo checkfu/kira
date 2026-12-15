@@ -103,6 +103,10 @@ describe("lines", () => {
 	})
 })
 
+// the row is there for a shape with words, and not for a bare one or a text of its own
+const row = (all: ReadonlyArray<Shape>, id: string) =>
+	styleRows("select", [find(all, id)], styleTargets(all, [id])).valign
+
 describe("words in a shape", () => {
 	it("wrap inside it, and it grows down to hold them", () => {
 		for (const kind of ["rect", "ellipse", "diamond"] as const) {
@@ -144,9 +148,6 @@ describe("words in a shape", () => {
 			)
 		assert.strictEqual(picked("top").above, LABEL_PADDING)
 		assert.strictEqual(picked("bottom").below, LABEL_PADDING)
-		// the row is there for a shape with words, and not for a bare one or a text of its own
-		const row = (all: ReadonlyArray<Shape>, id: string) =>
-			styleRows("select", [find(all, id)], styleTargets(all, [id])).valign
 		assert.strictEqual(row(shapes, "a"), true)
 		assert.strictEqual(row([holder("rect")], "a"), false)
 		assert.strictEqual(row([words("Note", { parent: null })], "t"), false)

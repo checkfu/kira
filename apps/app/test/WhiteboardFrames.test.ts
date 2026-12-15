@@ -373,15 +373,16 @@ const TheBoard = Html.component({
 		}),
 })
 
+// named with its key, as every tool is; that F picks it on the canvas is pinned with the
+// other letters in WhiteboardCanvas.test.ts
+// its line, as wide on screen at any zoom
+const styled = (style: RegExp) => Locator.and(Locator.attr("style", style))
+
 describe("the whiteboard's bar and board", () => {
 	it("offers the Frame tool, named with F, and shows a frame's title over it", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBoard, {})
-			// named with its key, as every tool is; that F picks it on the canvas is pinned with the
-			// other letters in WhiteboardCanvas.test.ts
-			// its line, as wide on screen at any zoom
-			const styled = (style: RegExp) => Locator.and(Locator.attr("style", style))
 			yield* page
 				.expect(Locator.attr("data-shape", "f").pipe(styled(/2px \/ var\(--canvas-zoom, 1\)/u)))
 				.toExist()

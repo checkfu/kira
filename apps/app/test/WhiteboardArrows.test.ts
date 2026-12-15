@@ -202,16 +202,16 @@ describe("a line put down point by point", () => {
 	})
 })
 
-describe("a line closed on its start", () => {
-	const ring = () => {
-		const made = worked([], "line", [], { fill: "#A5D8FF" })
-		made.click([100, 100])
-		made.click([300, 100])
-		made.click([300, 300])
-		made.click([112, 110])
-		return made
-	}
+const ring = () => {
+	const made = worked([], "line", [], { fill: "#A5D8FF" })
+	made.click([100, 100])
+	made.click([300, 100])
+	made.click([300, 300])
+	made.click([112, 110])
+	return made
+}
 
+describe("a line closed on its start", () => {
 	it("closes within 20px of it, and is filled with the background's color", () => {
 		const made = ring()
 		const line = made.first()

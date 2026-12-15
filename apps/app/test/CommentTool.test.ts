@@ -3,15 +3,16 @@ import { boxPlace, commentAt, commentingAt, placeLeft, spotAt } from "../src/des
 import { Mode } from "../src/design/Mode.ts"
 import type { Layer } from "../src/design/Stage.ts"
 import { threadsShown } from "../src/thread/Finding.ts"
+import { layerOf } from "./layers.ts"
 
-const layer = (id: string, kind: string, name: string) =>
-	({ id, kind, name, content: "", master: null }) as unknown as Layer
+const layer = (id: string, kind: Layer["kind"], name: string) => layerOf(id, { kind, name })
 const page = { id: "p", name: "Page 1" }
 const camera = { x: 100, y: 50, zoom: 2 }
 
+const on = (under: Layer | undefined) => commentAt({ x: 40, y: 20, layer: under }, page, camera)
+
 describe("the comment tool", () => {
 	it("is about the layer clicked, or about a point on a frame's empty part and on the page", () => {
-		const on = (under: Layer | undefined) => commentAt({ x: 40, y: 20, layer: under }, page, camera)
 		const title = on(layer("t", "text", "Title"))
 		assert.deepStrictEqual(title, { layer: "t", quote: "Title", page: "p", x: 120, y: 60 })
 		assert.deepStrictEqual(on(layer("f", "frame", "Card")), {
@@ -40,16 +41,18 @@ describe("the comment tool", () => {
 	})
 })
 
+type Said = Parameters<typeof threadsShown>[0][number]
+const said = (id: string, body: string, more: Partial<Said> = {}): Said => ({
+	id,
+	parent: null,
+	body,
+	archived: false,
+	resolved: false,
+	spot: null,
+	...more,
+})
+
 describe("the comments shown", () => {
-	const said = (id: string, body: string, more: object = {}) => ({
-		id,
-		parent: null as string | null,
-		body,
-		archived: false,
-		resolved: false,
-		spot: null as { quote: string } | null,
-		...more,
-	})
 	const all = [
 		said("a", "Too small", { spot: { quote: "Title" } }),
 		said("b", "Wrong blue", { resolved: true }),

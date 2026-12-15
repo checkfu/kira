@@ -67,10 +67,11 @@ const Stage = Html.component({
 		}),
 })
 
-describe("Export image", () => {
-	const toggle = (name: string) => HtmlLocator.role("switch", { name })
-	const button = (name: string) => HtmlLocator.role("button", { name })
+const toggle = (name: string) => HtmlLocator.role("switch", { name })
 
+const button = (name: string) => HtmlLocator.role("button", { name })
+
+describe("Export image", () => {
 	it("says the size, and hands over the drawing as the choices have it", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {

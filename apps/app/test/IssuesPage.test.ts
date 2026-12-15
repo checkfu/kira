@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { DateTime, Effect, Layer, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -514,26 +514,24 @@ const showToggled = <Model, Msg, Events, Props>(
 	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
 	name: string,
 ) =>
-	Effect.gen(function* () {
-		yield* page.click(
-			Locator.inside(
-				HtmlLocator.role("group", { name: "Show" }),
-				HtmlLocator.role("button", { name }),
-			),
-		)
-	})
+	page.click(
+		Locator.inside(
+			HtmlLocator.role("group", { name: "Show" }),
+			HtmlLocator.role("button", { name }),
+		),
+	)
+
+const levels = (level: string) =>
+	Locator.make(`the groups of level ${level}`, (root) =>
+		Locator.elements(root).filter(
+			(node) =>
+				node.attrs?.["role"] === "row" &&
+				node.attrs["aria-level"] === level &&
+				node.attrs["aria-expanded"] !== undefined,
+		),
+	)
 
 describe("what Display shows beside grouping", () => {
-	const levels = (level: string) =>
-		Locator.make(`the groups of level ${level}`, (root) =>
-			Locator.elements(root).filter(
-				(node) =>
-					node.attrs?.["role"] === "row" &&
-					node.attrs["aria-level"] === level &&
-					node.attrs["aria-expanded"] !== undefined,
-			),
-		)
-
 	it("groups within each group by a second field", async () => {
 		const { layer } = world((board) => {
 			board.issues.file(
@@ -629,6 +627,13 @@ describe("the issue list grouped by labels", () => {
 	})
 })
 
+const dated = () =>
+	world((board) => {
+		board.issues.file({ id: "a", title: "Later one", due: 20_261_230 }, person(BEA, 2), "k1")
+		board.issues.file({ id: "b", title: "Sooner one", due: 20_261_220 }, person(BEA, 2), "k2")
+		board.issues.file({ id: "c", title: "Undated one" }, person(BEA, 2), "k3")
+	})
+
 describe("the issue list grouped by due day and by month filed", () => {
 	const groups = Locator.make("the groups, in order", (root) =>
 		Locator.elements(root).filter(
@@ -638,15 +643,8 @@ describe("the issue list grouped by due day and by month filed", () => {
 				node.attrs["aria-expanded"] !== undefined,
 		),
 	)
-	const filed = () =>
-		world((board) => {
-			board.issues.file({ id: "a", title: "Later one", due: 20_261_230 }, person(BEA, 2), "k1")
-			board.issues.file({ id: "b", title: "Sooner one", due: 20_261_220 }, person(BEA, 2), "k2")
-			board.issues.file({ id: "c", title: "Undated one" }, person(BEA, 2), "k3")
-		})
-
 	it("heads a group per due day, the soonest first, with No due date last", async () => {
-		const { layer } = filed()
+		const { layer } = dated()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(Locator.text("Undated one")).toExist()
@@ -663,13 +661,17 @@ describe("the issue list grouped by due day and by month filed", () => {
 	})
 
 	it("heads a group per month filed, named in words", async () => {
-		const { layer } = filed()
+		const { layer } = dated()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(Locator.text("Undated one")).toExist()
 			yield* groupedBy(page, "Created")
 			yield* TestHost.settle
-			const month = new Date(2).toLocaleDateString("en-US", { month: "long", year: "numeric" })
+			const month = DateTime.formatLocal(DateTime.makeUnsafe(2), {
+				locale: "en-US",
+				month: "long",
+				year: "numeric",
+			})
 			const heads = page.root.all(groups).map((node) => Locator.textOf(node))
 			assert.lengthOf(heads, 1)
 			assert.include(heads[0] ?? "", month)

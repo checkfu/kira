@@ -117,6 +117,18 @@ const asking = (command: string, shown: string): Approval => ({
 	result: null,
 })
 
+const batch = (...titles: ReadonlyArray<string>) =>
+	saidOf(
+		asking(
+			MANY_HELD,
+			titles
+				.map((title) =>
+					shownOf("IssueFile", { description: "One.\n\nTwo.", title, project: "Launch" }),
+				)
+				.join("\n\n"),
+		),
+	).title
+
 describe("a card waiting for a yes", () => {
 	it("says what a held new issue is, first, with its project and priority", async () => {
 		const { layer } = held()
@@ -181,17 +193,6 @@ describe("a card waiting for a yes", () => {
 	})
 
 	it("names the first thing of a held batch, so two batches never read alike", () => {
-		const batch = (...titles: ReadonlyArray<string>) =>
-			saidOf(
-				asking(
-					MANY_HELD,
-					titles
-						.map((title) =>
-							shownOf("IssueFile", { description: "One.\n\nTwo.", title, project: "Launch" }),
-						)
-						.join("\n\n"),
-				),
-			).title
 		assert.strictEqual(
 			batch("Whiteboard keys", "Zoom", "Undo"),
 			"File 3 issues: Whiteboard keys, …",

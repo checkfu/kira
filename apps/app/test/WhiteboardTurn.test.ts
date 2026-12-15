@@ -4,7 +4,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { handleAt, TURN_PX, turnPoint } from "../src/ui/uicontext/components/canvas/Hit.ts"
-import { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import {
 	CanvasViewportMessage,
 	reduce,

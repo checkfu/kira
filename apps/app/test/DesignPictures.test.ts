@@ -1,9 +1,10 @@
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
+import type { Play } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { actionOf, DESIGN_PARTS } from "../src/design/Keys.ts"
 import { DesignPage } from "../src/design/DesignPage.ts"
@@ -119,14 +120,14 @@ const onPage = (
 	{ layer }: Seeded,
 	work: (
 		page: Effect.Success<ReturnType<typeof start>>,
-	) => Effect.Effect<void, unknown, TestHost.TestHost>,
+	) => Effect.Effect<void, Play.StepError, TestHost.TestHost>,
 ) =>
 	Effect.gen(function* () {
 		const page = yield* start()
 		yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
 		yield* work(page)
 		yield* TestHost.settle
-	}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, keeps, attaches)), Effect.runPromise)
+	}).pipe(Effect.scoped, Effect.provide([layer, keeps, attaches]), Effect.runPromise)
 const start = () => HtmlPlay.make(File, {})
 
 describe("pictures put on a design", () => {
@@ -298,9 +299,10 @@ describe("pictures put on a design", () => {
 	})
 })
 
+const file = (name: string, type: string) => new globalThis.File(["x"], name, { type })
+
 describe("which pictures a design takes", () => {
 	it("takes every kind it can show, and drawings", () => {
-		const file = (name: string, type: string) => new globalThis.File(["x"], name, { type })
 		const kinds = ["png", "jpeg", "webp", "avif", "gif", "svg+xml"]
 		assert.strictEqual(
 			heldPictures([
@@ -326,11 +328,11 @@ describe("which pictures a design takes", () => {
 	})
 })
 
+const stored = (width: number, height: number) =>
+	Brought.Stored({ uri: "u", name: "a.png", file: "x", size: { width, height } })
+
 describe("the layers pictures become", () => {
 	const on = { page: "p", minted: "m", last: "", around: { display: "flex" }, room: 16 }
-	const stored = (width: number, height: number) =>
-		Brought.Stored({ uri: "u", name: "a.png", file: "x", size: { width, height } })
-
 	it("stands several on the page side by side, each about its middle and no wider than it starts", () => {
 		const { changes, picked } = pictureLayers(
 			[stored(1600, 800), stored(100, 100)],
