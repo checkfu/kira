@@ -5,6 +5,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
 import {
 	agentConnections,
 	digestOfConnections,
@@ -14,6 +15,21 @@ import {
 	toolsetsOf,
 } from "../src/AgentConnections.ts"
 import { BOT_DOOR_PATH, makeCheckfu } from "../src/Checkfu.ts"
+
+/** The servers and tools an agent was sent with, and what a session was started with. */
+const AgentSent = Schema.Struct({
+	mcp_servers: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String })),
+	tools: Schema.Array(Schema.Record(Schema.String, Schema.Json)),
+})
+const agentOf = Schema.decodeEffect(Schema.fromJsonString(AgentSent))
+const sessionOf = Schema.decodeEffect(
+	Schema.fromJsonString(
+		Schema.Struct({
+			vault_ids: Schema.Array(Schema.String),
+			agent: Schema.Struct({ id: Schema.String, ...AgentSent.fields }),
+		}),
+	),
+)
 
 // What a bot's connections are to its agent: only a working one with a key, only what a person
 // confirmed, a tool that sends asking first, and none of them in a teammate's session.
@@ -131,29 +147,24 @@ describe("what the host is sent of a bot's connections", () => {
 			const held = agentConnections([connection()], new Set([connection().id]))
 			const bot = { kiraId: "agent_x", name: "Max", instructions: "", model: null, person: "Ada" }
 			yield* checkfu.updateBot("agent_host_1", bot, { door: DOOR, connections: held })
-			const body = JSON.parse(
+			const body = yield* agentOf(
 				sent.find((each) => each.line === "POST /v1/agents/agent_host_1")?.body ?? "{}",
 			)
 			assert.deepStrictEqual(
-				body.mcp_servers.map((each: { name: string; url: string }) => [each.name, each.url]),
+				body.mcp_servers.map((each) => [each.name, each.url]),
 				[
 					["kira", `${DOOR}${BOT_DOOR_PATH}`],
 					[serverNameOf(connection()), SERVER],
 				],
 			)
-			assert.isTrue(
-				body.tools.some(
-					(tool: { mcp_server_name?: string }) =>
-						tool.mcp_server_name === serverNameOf(connection()),
-				),
-			)
+			assert.isTrue(body.tools.some((tool) => tool.mcp_server_name === serverNameOf(connection())))
 			// none left: the agent holds the door alone, so what was taken away is gone from it too
 			yield* checkfu.updateBot("agent_host_1", bot, { door: DOOR, connections: [] })
-			const again = JSON.parse(
+			const again = yield* agentOf(
 				sent.filter((each) => each.line === "POST /v1/agents/agent_host_1").at(-1)?.body ?? "{}",
 			)
 			assert.deepStrictEqual(
-				again.mcp_servers.map((each: { name: string }) => each.name),
+				again.mcp_servers.map((each) => each.name),
 				["kira"],
 			)
 		}),
@@ -175,11 +186,13 @@ describe("what the host is sent of a bot's connections", () => {
 				text: "Hello",
 				teammate: { door: DOOR },
 			})
-			const body = JSON.parse(sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}")
+			const body = yield* sessionOf(
+				sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}",
+			)
 			assert.deepStrictEqual(body.vault_ids, ["vlt_ben"])
 			assert.strictEqual(body.agent.id, "agent_host_1")
 			assert.deepStrictEqual(
-				body.agent.mcp_servers.map((each: { name: string; url: string }) => [each.name, each.url]),
+				body.agent.mcp_servers.map((each) => [each.name, each.url]),
 				[["kira", `${DOOR}${BOT_DOOR_PATH}`]],
 			)
 			// and none of the tools of a connection: only the door's, the browser's and the host's own

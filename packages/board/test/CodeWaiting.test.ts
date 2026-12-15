@@ -23,7 +23,7 @@ const board = (sql = memory()) => {
 	return made
 }
 
-const refusedAs = (work: () => unknown) => {
+const refusedAs = (work: () => void) => {
 	try {
 		work()
 		return "done"

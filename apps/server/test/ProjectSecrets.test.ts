@@ -17,6 +17,13 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeProjectSecretRoutes } from "../src/ProjectSecretRoutes.ts"
 
+/** The secrets a project's page lists, by where each may go. */
+const SecretsListed = Schema.fromJsonString(
+	Schema.Struct({
+		secrets: Schema.Array(Schema.Struct({ hosts: Schema.Array(Schema.String) })),
+	}),
+)
+
 // A project's repository access and secrets: typed on Kira's page, sent to the agent service into the
 // project's own vault, and kept nowhere in Kira.
 
@@ -351,8 +358,9 @@ describe("a project's secrets", () => {
 					value: NEXT,
 					hosts: ["registry.npmjs.org", "npm.pkg.example.com"],
 				})
+				const { secrets } = yield* Schema.decodeEffect(SecretsListed)(moved.said)
 				assert.deepStrictEqual(
-					JSON.parse(moved.said).secrets.map((each: { hosts: Array<string> }) => each.hosts),
+					secrets.map((each) => each.hosts),
 					[["registry.npmjs.org", "npm.pkg.example.com"]],
 				)
 				assert.strictEqual(

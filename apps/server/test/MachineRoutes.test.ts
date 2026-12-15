@@ -4,6 +4,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
+import { MachineSession } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -22,6 +23,14 @@ import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
 import type { LandAnswer } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import { makeMachineRoutes, PATCH_OFFLINE, PATCH_UNANSWERED } from "../src/MachineRoutes.ts"
+
+/** What a page or a machine sends, as JSON. */
+type Said = Readonly<Record<string, Schema.Json>>
+
+/** The sessions a machine is told of, whole. */
+const startsOf = Schema.decodeSync(
+	Schema.fromJsonString(Schema.Struct({ sessions: Schema.Array(MachineSession) })),
+)
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -348,9 +357,7 @@ describe("a connector built before the calls were declared", () => {
 					"k2",
 				)
 				const first = yield* Effect.map(send("GET", "/machine/sessions"), (answer) =>
-					(JSON.parse(answer.text).sessions as ReadonlyArray<Record<string, unknown>>).map(
-						(each) => each["start"],
-					),
+					startsOf(answer.text).sessions.map((each) => each.start),
 				)
 				assert.deepStrictEqual(first, [
 					{
@@ -362,9 +369,7 @@ describe("a connector built before the calls were declared", () => {
 				// once its terminal has started there is nothing more to start from
 				yield* send("POST", "/machine/placed", { session: "s1", terminal: "t1" })
 				const after = yield* Effect.map(send("GET", "/machine/sessions"), (answer) =>
-					(JSON.parse(answer.text).sessions as ReadonlyArray<Record<string, unknown>>).map(
-						(each) => each["start"],
-					),
+					startsOf(answer.text).sessions.map((each) => each.start),
 				)
 				assert.deepStrictEqual(after, [undefined, undefined])
 			}),
@@ -1015,7 +1020,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			board.code.placed("s1", "t1", person(ADA, 4), "k2")
 			board.code.told("s1", "working", person(ADA, 5), 5)
 		}
-		const route = (action: string, as: string, id = "s1", body?: object) => {
+		const route = (action: string, as: string, id = "s1", body?: Said) => {
 			const path = `/api/code/sessions/${id}/${action}`
 			return Option.getOrThrow(gate.act(path, "POST")).pipe(
 				Effect.provideService(
@@ -1133,7 +1138,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 	it.effect("is spoken to by its owner alone, once it has a terminal and until it ends", () =>
 		Effect.gen(function* () {
 			const { board, heard, placed, route } = working()
-			const say = (as: string, body?: object) => route("messages", as, "s1", body)
+			const say = (as: string, body?: Said) => route("messages", as, "s1", body)
 			const early = yield* say(ADA, { text: "fix it" })
 			assert.deepStrictEqual([early.status, early.said.includes("not open yet")], [409, true])
 			placed()
@@ -1177,7 +1182,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 					[{ _tag: "Answered", outcome: "busy" }],
 				)
 				placed()
-				const queue = (as: string, text: string, more?: object) =>
+				const queue = (as: string, text: string, more?: Said) =>
 					route("messages", as, "s1", { text, mode: "queue", ...more })
 				assert.strictEqual((yield* queue(BEN, "later")).status, 403)
 				const pictures = [{ mediaType: "image/jpeg", data: "aGk=" }]
@@ -1375,7 +1380,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 					{ _tag: "Answered", outcome: "busy" },
 				])
 				placed()
-				const say = (body: object) => route("messages", ADA, "s1", body)
+				const say = (body: Said) => route("messages", ADA, "s1", body)
 				assert.include((yield* say({ text: "busy" })).said, '"outcome":"queued"')
 				assert.strictEqual(heard.at(-1), `say ${MINI} s1 busy rest`)
 				line.up = false
@@ -1423,7 +1428,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 	it.effect("opens and closes its other terminals for its owner alone, and tells the machine", () =>
 		Effect.gen(function* () {
 			const { board, gate, heard, placed, route } = working()
-			const open = (as: string, body?: object) => route("terminals", as, "s1", body)
+			const open = (as: string, body?: Said) => route("terminals", as, "s1", body)
 			const close = (as: string, method = "DELETE") =>
 				Option.getOrThrow(gate.act("/api/code/sessions/s1/terminals/x1", method)).pipe(
 					Effect.provideService(
@@ -1442,7 +1447,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			assert.strictEqual((yield* open(ADA, { id: "x1", tool: null })).status, 204)
 			assert.deepStrictEqual(heard, [`poke ${MINI}`])
 			// the machine reads what is wanted, and says where it is
-			const told = (body: object) =>
+			const told = (body: Said) =>
 				gate.calls.pipe(
 					Effect.flatMap((calls) =>
 						calls.pipe(
@@ -1508,7 +1513,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 					person(ADA, 6),
 					"c1",
 				)
-				const send = (as: string, more: object = {}) =>
+				const send = (as: string, more: Said = {}) =>
 					route("comments", as, "s1", { ids: ["comment_1"], ...more })
 				const state = () => board.codeComments.of("s1", person(ADA, 9)).comments.at(0)?.state._tag
 				assert.strictEqual((yield* send(BEN)).status, 403)
@@ -1554,7 +1559,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				person(ADA, 6),
 				"c1",
 			)
-			const send = (as: string, more: object = {}) =>
+			const send = (as: string, more: Said = {}) =>
 				route("comments", as, "s1", { ids: ["comment_1"], ...more })
 			const state = () => board.codeComments.of("s1", person(ADA, 9)).comments.at(0)?.state._tag
 			assert.strictEqual((yield* send(ADA)).status, 409)

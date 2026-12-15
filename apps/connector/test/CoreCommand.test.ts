@@ -1,10 +1,13 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
+import { vi } from "vitest"
 import * as Effect from "effect/Effect"
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { connectCore } from "../src/Core.ts"
+
+const PATH = process.env["PATH"] ?? ""
 
 describe("how herdr-core is reached", () => {
 	it.live("is by its own name, which nothing else on a machine is called", () =>
@@ -14,11 +17,10 @@ describe("how herdr-core is reached", () => {
 			const program = join(folder, "herdr-core")
 			writeFileSync(program, `#!/bin/sh\nprintf '%s' "$*" > "${folder}/called"\n`)
 			chmodSync(program, 0o755)
-			const path = process.env["PATH"] ?? ""
-			process.env["PATH"] = `${folder}${delimiter}${path}`
+			vi.stubEnv("PATH", `${folder}${delimiter}${PATH}`)
 			yield* Effect.addFinalizer(() =>
 				Effect.sync(() => {
-					process.env["PATH"] = path
+					vi.unstubAllEnvs()
 					rmSync(folder, { recursive: true, force: true })
 				}),
 			)

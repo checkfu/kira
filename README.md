@@ -62,7 +62,7 @@ The first call opens your browser to sign in and pick permissions. Actions are l
 
 ### Agent service (hosted sessions and bots)
 
-Hosted coding sessions and built-in bots run on [Checkfu](https://github.com/checkfu/checkfu) (`0.0.5+`, or commit [fc9c5a06](https://github.com/checkfu/checkfu/commit/fc9c5a06af73985bdbedd2e6a3568fb7fb95ada1)+ for multi-step agent automations):
+Hosted coding sessions and built-in bots run on [Checkfu](https://github.com/checkfu/checkfu) `0.0.6` or later. On `0.0.5` sessions and bots run, but a hosted session's Files panel, Changes and reviews need `0.0.6` (Kira says so where they would be), and so do automations whose agent steps run longer than about 30 seconds.
 
 1. Deploy Checkfu with `npx checkfu@latest deploy`.
 2. Copy `url` and `api_key` from `~/.config/checkfu/config.json` to `CHECKFU_URL` and `CHECKFU_API_KEY`, then redeploy.

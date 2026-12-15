@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { vi } from "vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
 import {
@@ -64,7 +65,7 @@ const filesIn = (root: string, under = ""): ReadonlyArray<readonly [string, stri
 const ended = (work: (cwd: string, repo: string) => void, run: Git = git) =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-archiving-")))
-		process.env["KIRA_CONFIG_DIR"] = join(root, "config")
+		vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
 		const repo = join(root, "repo")
 		mkdirSync(repo)
 		sh(repo, "init", "-q", "-b", "main")
