@@ -5,10 +5,12 @@ import { FileHome } from "@kira/board/Files"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Queue, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, UiRpc } from "effect/ui"
+import { sendBytes } from "./SendBytes.ts"
+import type { Sent } from "./SendBytes.ts"
 import { KiraClient, withClient, Failure, together, held, problemOf, refreshed } from "./Client.ts"
 
 /** The channels, by name, each with how much is new to the reader. */
@@ -210,34 +212,36 @@ export const uploadRefused = (message: string) => new Refused({ tag: "BadInput",
 
 /**
  * Sends bytes up under a new id and answers the id: they wait an hour for
- * whoever sent them to attach them, or to post a message naming them.
+ * whoever sent them to attach them, or to post a message naming them. `sent`
+ * hears how far they have got, where the browser can say.
  */
 export const makeUpload = Effect.gen(function* () {
 	const random = yield* SecureRandom.SecureRandom
 	const http = yield* HttpClient.HttpClient
-	return (name: string, type: string, bytes: ArrayBuffer) =>
+	return (name: string, type: string, bytes: ArrayBuffer, sent?: Sent) =>
 		Effect.gen(function* () {
 			const id = `file_${(yield* random.uuidV4()).replaceAll("-", "")}`
-			const digest = yield* digestOf(bytes)
-			const answer = yield* http
-				.execute(
-					HttpClientRequest.put(`/api/files/${id}`).pipe(
-						HttpClientRequest.setUrlParams({
-							name,
-							kind: type === "" ? "application/octet-stream" : type,
-							digest,
-						}),
-						HttpClientRequest.bodyUint8Array(new Uint8Array(bytes)),
-					),
-				)
-				.pipe(
-					Effect.mapError(() =>
-						uploadRefused(`${name} couldn't be sent. Check your connection and try again.`),
-					),
-				)
+			const path = `/api/files/${id}`
+			const said = {
+				name,
+				kind: type === "" ? "application/octet-stream" : type,
+				digest: yield* digestOf(bytes),
+			}
+			const sending =
+				sent === undefined || typeof XMLHttpRequest === "undefined"
+					? http.execute(
+							HttpClientRequest.put(path).pipe(
+								HttpClientRequest.setUrlParams(said),
+								HttpClientRequest.bodyUint8Array(new Uint8Array(bytes)),
+							),
+						)
+					: sendBytes(`${path}?${new URLSearchParams(said).toString()}`, bytes, sent)
+			const answer = yield* Effect.mapError(sending, () =>
+				uploadRefused(`${name} couldn't be sent. Check your connection and try again.`),
+			)
 			if (answer.status >= 400) {
-				const said = yield* problemOf(answer)
-				return yield* uploadRefused(`${name}: ${said ?? "it couldn't be uploaded."}`)
+				const refused = yield* problemOf(answer)
+				return yield* uploadRefused(`${name}: ${refused ?? "it couldn't be uploaded."}`)
 			}
 			return id
 		})
@@ -290,6 +294,51 @@ export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFile
 						const key = yield* random.uuidV4()
 						yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))
 						return { id, name: file.name, type: file.type }
+					}),
+				)
+		}),
+	)
+}
+
+/** A file on its way to a record: how much of it has gone up, then the id it is stored under. */
+export const Storing = Schema.Union([
+	Schema.TaggedStruct("Sending", { loaded: Schema.Finite }),
+	Schema.TaggedStruct("Stored", { id: Schema.String }),
+])
+
+/**
+ * Uploads one file and attaches it, saying how far it has got. `block` is whose it is on the page:
+ * `Command.interrupt` with it stops that file and no other.
+ */
+export class StoreFile extends Command.Service<StoreFile>()("kira/StoreFile", {
+	args: { block: Schema.String, homeType: FileHome, home: Schema.String, file: HeldFile },
+	stream: true,
+	group: ["block"],
+	success: Storing,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [FilesOf.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const random = yield* SecureRandom.SecureRandom
+			const client = yield* KiraClient
+			const http = yield* HttpClient.HttpClient
+			const upload = yield* makeUpload
+			return ({ homeType, home, file }) =>
+				Stream.callback<typeof Storing.Type, typeof Failure.Type>((queue) =>
+					Effect.gen(function* () {
+						// the browser holds the file at its uri until it goes up
+						const bytes = yield* http.get(file.uri).pipe(
+							Effect.flatMap((answer) => answer.arrayBuffer),
+							Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
+						)
+						const id = yield* upload(file.name, file.type, bytes, (loaded) => {
+							Queue.offerUnsafe(queue, { _tag: "Sending", loaded })
+						})
+						const key = yield* random.uuidV4()
+						yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))
+						yield* Queue.offer(queue, { _tag: "Stored", id })
+						yield* Queue.end(queue)
 					}),
 				)
 		}),
@@ -382,6 +431,7 @@ export const MessagesData = together(
 	held(SetEmoji),
 	held(EditMessage),
 	held(AttachFiles),
+	held(StoreFile),
 	held(ArchiveFile),
 	held(AttachLink),
 	held(DetachLink),

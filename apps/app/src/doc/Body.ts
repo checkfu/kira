@@ -13,7 +13,6 @@ import {
 	savedFades,
 } from "../SaveAfterPause.ts"
 import {
-	AttachFiles,
 	CreateDoc,
 	CreateTable,
 	MoveDoc,
@@ -42,6 +41,7 @@ import {
 	UNTITLED,
 	UNTITLED_TABLE,
 	ReadWebPage,
+	StoreFile,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
 import { CopyLink } from "../CopyLink.ts"
@@ -114,6 +114,7 @@ import { DocBacklinks } from "../MentionedIn.ts"
 import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
 import { OpenPdf, showsPdfs } from "./PdfView.ts"
+import { going, stopped, Upload, uploadAt } from "./Uploads.ts"
 import { fileLine, fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { docsAbove } from "./Above.ts"
 import { visitNoted } from "./Visits.ts"
@@ -397,9 +398,16 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	AddedFile: {
 		block: Schema.String,
 		name: Schema.String,
+		size: Schema.Finite,
 		type: Schema.String,
 		preview: Schema.String,
 	},
+	/** how much of a file has gone up */
+	SentFile: { block: Schema.String, loaded: Schema.Finite },
+	/** Cancel on a file's card: it stops, and waits there if an undo brings its card back */
+	CanceledFile: { block: Schema.String },
+	/** Retry on a file that stopped */
+	RetriedFile: { block: Schema.String },
 	/** who has this doc open now, this person among them */
 	Here: { people: Schema.Array(Schema.String) },
 	/** this person's caret or selection moved, or left the text */
@@ -426,13 +434,10 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 		href: Schema.String,
 		title: Schema.NullOr(Schema.String),
 	},
-	/** the picture or file was stored with the doc's files, or could not be, with why */
-	StoredFile: {
-		block: Schema.String,
-		name: Schema.String,
-		file: Schema.NullOr(Schema.String),
-		reason: Schema.NullOr(Schema.String),
-	},
+	/** the picture or file was stored with the doc's files */
+	StoredFile: { block: Schema.String, file: Schema.String },
+	/** or it could not be, with why */
+	StoppedFile: { block: Schema.String, reason: Schema.String },
 })
 
 /** The doc's More menu: what each item says, and what picking it does. */
@@ -669,6 +674,8 @@ export const DocBody = Html.component({
 		commentAsks: Schema.Int,
 		/** the pictures this page stored: drawn at once, before the doc's files are read again */
 		stored: Schema.Array(Schema.String),
+		/** the files on their way up, and those that stopped: each one's card says which */
+		uploads: Schema.Array(Upload).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** the issue card whose statuses are offered: its block */
 		card: Schema.NullOr(Schema.String),
 		/** who has this doc open now, as the workspace last said */
@@ -753,6 +760,7 @@ export const DocBody = Html.component({
 			blocks: readMentions(fromMarkdown($.props.text)),
 			mentionQuery: "",
 			pasted: null,
+			uploads: [],
 			held: null,
 			owners: {},
 			agreed: {},
@@ -971,6 +979,23 @@ export const DocBody = Html.component({
 						),
 					}
 		}
+		/** Sends a file up, saying how far it has got as it goes. */
+		const sent = ({ block, name, type, preview }: Upload) =>
+			StoreFile.make({
+				block,
+				homeType: "doc",
+				home: $.props.id,
+				file: { name, type, uri: preview },
+			}).pipe(
+				Command.match({
+					onSuccess: (step) =>
+						step._tag === "Sending"
+							? DocBodyMessage.SentFile({ block, loaded: step.loaded })
+							: DocBodyMessage.StoredFile({ block, file: step.id }),
+					onFailure: (failure) =>
+						DocBodyMessage.StoppedFile({ block, reason: failureText(failure) }),
+				}),
+			)
 		const named = (title: string, stay: boolean) => {
 			const send = titleSave(title, stay)
 			return send === null
@@ -1086,50 +1111,57 @@ export const DocBody = Html.component({
 							}).pipe(settled),
 						)
 			},
-			AddedFile: ({ block, name, type, preview }) =>
-				$.evolve({ error: null }).run(
-					AttachFiles.make({
-						homeType: "doc",
-						home: $.props.id,
-						files: [{ name, type, uri: preview }],
-					}).pipe(
-						Command.match({
-							onSuccess: (stored) =>
-								DocBodyMessage.StoredFile({
-									block,
-									name,
-									file: stored[0]?.id ?? null,
-									reason: null,
-								}),
-							onFailure: (failure) =>
-								DocBodyMessage.StoredFile({
-									block,
-									name,
-									file: null,
-									reason: failureText(failure),
-								}),
-						}),
-					),
+			AddedFile: ({ block, name, size, type, preview }) => {
+				const upload = { block, name, size, type, preview, at: going(0) }
+				return $.evolve({
+					error: null,
+					uploads: (uploads) => [...uploads.filter((each) => each.block !== block), upload],
+				}).run(sent(upload))
+			},
+			SentFile: ({ block, loaded }) =>
+				$.evolve({ uploads: (uploads) => uploadAt(uploads, block, going(loaded)) }),
+			CanceledFile: ({ block }) =>
+				$.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped("Canceled")) }).run(
+					Command.interrupt(StoreFile, { block }),
 				),
-			StoredFile: ({ block, name, file, reason }) =>
-				file === null
+			RetriedFile: ({ block }) => {
+				const upload = $.model.uploads.find((each) => each.block === block)
+				return upload === undefined
+					? $.model
+					: $.evolve({ uploads: (uploads) => uploadAt(uploads, block, going(0)) }).run(sent(upload))
+			},
+			// a file's card says why it stopped, and offers it again; a picture has no card to say it on
+			StoppedFile: ({ block, reason }) =>
+				$.model.blocks.some((each) => each.id === block && each.type === "image")
 					? $.evolve({
 							blocks: (blocks) => blocks.filter((each) => each.id !== block),
-							error: reason ?? `${name} couldn't be stored.`,
+							uploads: (uploads) => uploads.filter((each) => each.block !== block),
+							error: reason,
 						})
-					: // the block names the stored file now: that is text to save. A picture is drawn in the
-						// text; any other file is a link, drawn as its card
-						$.evolve({
+					: $.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped(reason)) }),
+			// the block names the stored file now: that is text to save. A picture is drawn in the
+			// text; any other file is a link, drawn as its card
+			StoredFile: ({ block, file }) => {
+				const upload = $.model.uploads.find((each) => each.block === block)
+				if (upload === undefined) {
+					return $.model
+				}
+				// its block was deleted meanwhile: one an undo brings back says so, and offers it again
+				return !$.model.blocks.some((each) => each.id === block)
+					? $.evolve({ uploads: (uploads) => uploadAt(uploads, block, stopped("Canceled")) })
+					: $.evolve({
 							blocks: (blocks) =>
 								blocks.some((each) => each.id === block && each.type === "image")
 									? storedImage(blocks, block, fileSrc(file))
-									: fileLine(blocks, block, { id: file, name }),
+									: fileLine(blocks, block, { id: file, name: upload.name }),
+							uploads: (uploads) => uploads.filter((each) => each.block !== block),
 							stored: (stored) => [...stored, file],
 							sync: (sync) => moved(sync, { _tag: "Typed" }),
 							wait: SAVE_AFTER,
 							stopped: false,
 							tick: (tick) => tick + 1,
-						}),
+						})
+			},
 			SaveDue: () => save(),
 			// opened with Enter from the docs list: the caret goes to the title, as on a new doc
 			Opened: ({ byKey, typed }) =>
@@ -1966,6 +1998,11 @@ export const DocBody = Html.component({
 					commands: INSIDE_COMMANDS,
 					linkChoices: linkChoices(model.pasted),
 					files: true,
+					uploads: model.uploads.map(({ block, size, at }) =>
+						at._tag === "Sending"
+							? { block, size, loaded: at.loaded }
+							: { block, size, loaded: 0, failed: at.reason },
+					),
 					placed: model.placed,
 					// a block is found again by its item: the board keeps that, not the id it was typed under
 					blockLink: `${props.site}${docHref(props.id)}`,
@@ -2037,8 +2074,10 @@ export const DocBody = Html.component({
 									: { id: change.id, number, status: change.status },
 						})
 					},
-					RequestedUpload: ({ block, name, type, preview }) =>
-						DocBodyMessage.AddedFile({ block, name, type, preview }),
+					RequestedUpload: ({ block, name, size, type, preview }) =>
+						DocBodyMessage.AddedFile({ block, name, size, type, preview }),
+					RequestedCancelUpload: ({ block }) => DocBodyMessage.CanceledFile({ block }),
+					RequestedRetryUpload: ({ block }) => DocBodyMessage.RetriedFile({ block }),
 					Blurred: () => DocBodyMessage.LeftEditor(),
 					RequestedAction: ({ action, range }) =>
 						action === "comment" ? DocBodyMessage.ChoseWords({ range }) : undefined,

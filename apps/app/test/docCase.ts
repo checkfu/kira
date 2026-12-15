@@ -80,6 +80,7 @@ export const typing = (
 				placing: false,
 				mentionQuery: "",
 				pasted: null,
+				uploads: [],
 				leave: "alone" as const,
 				held: typed.unread === true ? null : held,
 				owners: page.owners,
