@@ -478,23 +478,10 @@ export const projectUnder = (sql: Sql, parent: string) => topOf(sql, parent)?.pr
 export const DUPLICATE_NEEDS_ORIGINAL =
 	"A duplicate needs the issue it duplicates, and this has none: mark it a duplicate of an issue instead."
 
-/**
- * Where a person trusts an agent, and what that decides: one rule for status, filing and setting
- * alike. What an untrusted agent files waits in triage (`Issues.file`), and it sets no issue's
- * status, or the next call would undo the hold.
- */
-export const TRUST_AT = "Bots → Connected apps"
-export const UNTRUSTED_STATUS = `Your person doesn't trust this agent, so it sets no issue's status: what it files waits in triage for a person to sort. They can trust it in ${TRUST_AT}.`
-
 export const issueType = (sql: Sql): RecordType => ({
 	name: "issue",
 	table: "issues",
 	fields: { ...IssueFields, labels: LabelIds },
-	mayChange: (_, actor, field) => {
-		if (field === "status" && actor.untrusted === true) {
-			throw refusal("NotYours", UNTRUSTED_STATUS)
-		}
-	},
 	check: (field, value) => {
 		// a duplicate always names its original: the status comes with marking one, never alone
 		if (field === "status" && value === "duplicate") {
@@ -747,16 +734,13 @@ export const makeIssues = (sql: Sql, records: Records) => {
 
 	return {
 		/**
-		 * Files an issue with the next number. One filed by a bot its person
-		 * doesn't trust starts in triage whatever status it asked for, so a person
-		 * sorts it before it counts as work. A trusted bot that has read outside
-		 * text writes outside but files as usual. Imports don't file.
+		 * Files an issue with the next number, in the status asked for: everyone here, a
+		 * person or their agent, may file and change anything. Imports don't file.
 		 */
 		file: (issue: NewIssue, actor: Actor, key: string): Issue =>
 			existing(
 				records.once(key, () => {
-					const filed = actor.untrusted === true ? { ...issue, status: "triage" as const } : issue
-					const fields = insert(filed, nextNumber(), actor.at)
+					const fields = insert(issue, nextNumber(), actor.at)
 					records.created("issue", issue.id, fields, actor, key)
 					return issue.id
 				}),
