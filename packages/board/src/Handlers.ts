@@ -1,3 +1,4 @@
+import { MEMORY_NOTE } from "./BotNotes.ts"
 import type { Connection } from "./Connections.ts"
 import { cellsOf } from "./DataTables.ts"
 import { admitRpc } from "./Gate.ts"
@@ -333,6 +334,31 @@ export const handlers = (
 			}),
 		BotTaskRuns: ({ id }, { headers }) =>
 			read("BotTaskRuns", headers, (actor) => board.tasks.history(id, actor)),
+		BotNotes: ({ bot }, { headers }) =>
+			read("BotNotes", headers, (actor) => {
+				const person = actor.for ?? actor.by
+				const notes = board.botNotes.list(bot, person)
+				// its old memory doc held words that are in no note: too long to be one, or not moved yet
+				const unmoved =
+					board.docs.memoryText(bot).trim() !== "" &&
+					!notes.some((each) => each.path === MEMORY_NOTE) &&
+					board.botNotes.history(bot, MEMORY_NOTE, actor).length === 0
+				return { notes, unmoved }
+			}),
+		BotNoteGet: ({ bot, path }, { headers }) =>
+			read(
+				"BotNoteGet",
+				headers,
+				(actor) => board.botNotes.get(bot, actor.for ?? actor.by, path) ?? null,
+			),
+		BotNoteHistory: ({ bot, path }, { headers }) =>
+			read("BotNoteHistory", headers, (actor) => board.botNotes.history(bot, path, actor)),
+		BotNoteSave: ({ bot, path, text, base }, { headers }) =>
+			change("BotNoteSave", headers, (actor) => board.botNotes.save(bot, path, text, base, actor)),
+		BotNoteDrop: ({ bot, path }, { headers }) =>
+			change("BotNoteDrop", headers, (actor) => board.botNotes.drop(bot, path, actor)),
+		BotNoteUndo: ({ bot, seq }, { headers }) =>
+			change("BotNoteUndo", headers, (actor) => board.botNotes.undo(bot, seq, actor)),
 		BotTemplates: (_, { headers }) =>
 			read("BotTemplates", headers, (actor) => {
 				const names = new Map(board.people.list().map((each) => [each.email, each.name]))

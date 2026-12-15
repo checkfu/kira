@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { person } from "@kira/board/Values"
 import { describe, it } from "vitest"
 import { CHOICE_HINTS } from "../src/bots/parts.ts"
@@ -79,19 +79,33 @@ describe("connected bots", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("links to a bot's memory once it has one: the doc it keeps from one session to the next", async () => {
+	it("opens a bot's notes under it once it has a memory: what it keeps from one session to the next", async () => {
 		const { layer } = world((board) => {
 			board.bots.connect(CLAUDE, "Claude", person(BEA, 2))
 			board.bots.connect(CODEX, "Codex", person(BEA, 3))
-			// Claude has asked for its memory; Codex never has
+			// Claude has asked for its memory and kept a note; Codex never has
 			board.docs.remember(CLAUDE, "Claude", 4)
+			board.botNotes.remember("people/bea.md", "# Bea\nShort PRs.", {
+				by: CLAUDE,
+				kind: "agent",
+				for: BEA,
+				door: "mcp",
+				at: 5,
+			})
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBots, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Codex's memory" })).toBeAbsent()
 			yield* page
-				.expect(HtmlLocator.role("link", { name: "Claude's memory" }))
-				.toHaveAttribute("href", `/doc/memory_${"c".repeat(32)}`)
-			yield* page.expect(HtmlLocator.role("link", { name: "Codex's memory" })).toBeAbsent()
+				.expect(Locator.text("Only you and Claude read these notes", { exact: false }))
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Claude's memory" }))
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("Only you and Claude read these notes", { exact: false }))
+				.toExist()
+			yield* page.expect(Locator.text("people/bea.md")).toExist()
+			yield* page.expect(Locator.text("Bea")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

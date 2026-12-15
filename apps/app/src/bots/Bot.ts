@@ -15,7 +15,6 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	BotChats,
-	Bots,
 	EditHostedBot,
 	GetMe,
 	HostedBots,
@@ -43,7 +42,7 @@ import {
 	unsavedKey,
 	unsavedOf,
 } from "../UnsavedText.ts"
-import { AppRoute, botChatHref, botsYoursHref, docHref } from "../routes.ts"
+import { AppRoute, botChatHref, botsYoursHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
@@ -61,6 +60,7 @@ import { BotFace } from "./Face.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
+import { Memory } from "./Memory.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
@@ -318,8 +318,6 @@ const BotHomeShown = Html.component({
 		// who is writing: a new chat's half-written first message is kept for them alone
 		me: { query: GetMe, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
-		// the caller's connected bots, this one among them: where its memory doc is, once it has one
-		connected: { query: Bots, args: () => ({}) },
 		// whether the agents' host answers: a page that says nothing looks ready when it is not
 		models: { query: CodeModels, args: () => ({}) },
 	},
@@ -573,10 +571,6 @@ const BotHomeShown = Html.component({
 			disabled: model.picking !== null,
 			onPick: (value) => BotMessage.PickedModel({ value }),
 		})
-		const memory =
-			Option.getOrElse(AsyncResult.value(h.queries.connected), () => []).find(
-				(each) => each.id === h.props.id,
-			)?.memory ?? null
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },
@@ -899,22 +893,12 @@ const BotHomeShown = Html.component({
 						),
 					),
 				!teammate &&
-					h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
-						h.p
-							.attrs(sx(part.hint))
-							.children(
-								memory === null
-									? `Nothing yet. ${bot.name} keeps notes of its own from one chat to the next: tell it what to remember, or what to forget.`
-									: `${bot.name} keeps notes of its own from one chat to the next. To change them, tell it what to remember or forget.`,
-							),
-						memory !== null &&
-							h.div.attrs(sx(styles.actions)).children(
-								ButtonLink(h, docHref(memory), { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-label": `Read ${bot.name}'s memory` })
-									.children("Read its memory"),
-							),
-					),
+					h.section
+						.attrs({ "aria-label": "Memory", ...sx(styles.section) })
+						.children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
+							Memory(h, { key: `memory:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+						),
 				ConfirmDialog(h, {
 					key: "remove-bot",
 					open: model.mode._tag === "ConfirmingRemove",

@@ -1,4 +1,5 @@
 import { Effect, Result, Schema, SchemaAST } from "effect"
+import { NOTES_MOST, NOTE_TEXT_MOST, NotePath } from "./BotNotes.ts"
 import { DesignAnswer } from "./DesignReads.ts"
 import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
 import type { Unread } from "./FromWeb.ts"
@@ -766,6 +767,9 @@ export type DoorRefused = typeof DoorRefused.Type
  */
 export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"SecretAsk",
+	"Remember",
+	"Forget",
+	"Recall",
 	"TaskAdd",
 	"TaskChange",
 	"TaskRemove",
@@ -1467,6 +1471,29 @@ export const Acts = {
 			text: CodePrompt.annotate({ description: "What to say to its agent" }),
 		}),
 	},
+	Remember: {
+		does: `Keep a note for the person you act for, to read at the start of your next conversation: what they like, what they told you, how a job is done. whoami lists your notes (notes) and gives memory.md whole (memory); Recall reads another. A note is private to you and them: nobody else reads it, not their other bots, and not a teammate you talk to for a shared bot, for whom you keep and read none. The same path again replaces the note's text; at most ${NOTES_MOST.toLocaleString("en")} notes, ${NOTE_TEXT_MOST.toLocaleString("en")} characters each. Refused, and nothing kept, on a day you read words from outside the team: say so, don't tell them it was kept. Your person can read, correct and undo each note.`,
+		input: Schema.Struct({
+			path: NotePath.annotate({
+				description: 'Where it goes, such as "people/ada.md" or "how-we-deploy.md"',
+			}),
+			text: Schema.String.annotate({
+				description: "The note, in markdown: its first line says what it is",
+			}),
+		}),
+	},
+	Forget: {
+		does: "Drop one of your notes (from whoami). Your person sees that you did, and can undo it.",
+		input: Schema.Struct({
+			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
+		}),
+	},
+	Recall: {
+		does: "Read one of your notes whole (its path is in whoami's notes).",
+		input: Schema.Struct({
+			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
+		}),
+	},
 	TaskAdd: {
 		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round a new chat with you starts with the prompt, as if they had said it, and they hear what you answered in their inbox. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 15 minutes; times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. whoami lists your tasks.",
 		input: Schema.Struct({
@@ -1682,6 +1709,9 @@ export const COMMANDS = [
 	"WatchAdd",
 	"WatchRemove",
 	"SecretAsk",
+	"Remember",
+	"Forget",
+	"Recall",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */

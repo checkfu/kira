@@ -1,6 +1,5 @@
 import { BotId } from "@kira/board/Bots"
 import type { BotListed as Bot } from "@kira/board/Api"
-import { docHref } from "./routes.ts"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -17,12 +16,13 @@ import {
 	nameOf,
 	settledAs,
 } from "./Kira.ts"
-import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
+import { Memory } from "./bots/Memory.ts"
 import { CHOICE_HINTS, sinceText } from "./bots/parts.ts"
 import { part as settings } from "./settings/parts.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -36,6 +36,8 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const ConnectedBotsMessage = UiSchema.TaggedEnum({
 	ClickedDisconnect: { agentId: Schema.String },
+	/** Memory: its notes are shown under it, or put away again */
+	ClickedMemory: { agentId: Schema.String },
 	CanceledDisconnect: {},
 	ConfirmedDisconnect: {},
 	ClickedChoice: {
@@ -103,6 +105,8 @@ export const ConnectedBots = Html.component({
 	model: Schema.Struct({
 		/** the bot Disconnect was pressed for, until it is confirmed */
 		disconnecting: Schema.NullOr(Schema.String),
+		/** the bot whose notes are shown */
+		remembering: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: ConnectedBotsMessage,
@@ -113,11 +117,13 @@ export const ConnectedBots = Html.component({
 		hosted: { query: HostedBots, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ disconnecting: null, error: null }),
+	init: () => ({ disconnecting: null, remembering: null, error: null }),
 	update: ($, message) => {
 		const settled = settledAs((reason) => ConnectedBotsMessage.Settled({ reason }))
 		return ConnectedBotsMessage.match(message, {
 			ClickedDisconnect: ({ agentId }) => $.evolve({ disconnecting: agentId, error: null }),
+			ClickedMemory: ({ agentId }) =>
+				$.evolve({ remembering: $.model.remembering === agentId ? null : agentId }),
 			CanceledDisconnect: () => $.evolve({ disconnecting: null }),
 			ConfirmedDisconnect: () =>
 				$.model.disconnecting === null
@@ -211,15 +217,24 @@ export const ConnectedBots = Html.component({
 													.join(" · "),
 											),
 										),
-										// what it keeps from one session to the next: its own doc, under it
+										// what it keeps from one session to the next: its notes, under it
 										bot.memory !== null &&
-											ButtonLink(h, docHref(bot.memory), { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-label": `${bot.client}'s memory` })
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({
+													"aria-label": `${bot.client}'s memory`,
+													"aria-expanded": model.remembering === bot.id ? "true" : "false",
+												})
+												.on("click", ConnectedBotsMessage.ClickedMemory({ agentId: bot.id }))
 												.children("Memory"),
 										Button(h, { size: "sm", emphasis: "outline" })
 											.on("click", ConnectedBotsMessage.ClickedDisconnect({ agentId: bot.id }))
 											.children("Disconnect"),
 									),
+									model.remembering === bot.id &&
+										Memory(h, {
+											key: `memory:${bot.id}`,
+											props: { bot: bot.id, name: bot.client },
+										}),
 									h.div.attrs(sx(styles.switches)).children(
 										choice(bot, "paused", "Pause", CHOICE_HINTS.pausedConnected),
 										choice(bot, "mayWrite", "Let it change things", CHOICE_HINTS.mayWrite),

@@ -23,6 +23,10 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"TaskAdd",
 	// a secret is asked of a person in their chat, not by a run
 	"SecretAsk",
+	// a bot's notes are its own, kept in its conversations
+	"Remember",
+	"Forget",
+	"Recall",
 	// a run may not switch automations off or archive them: that is a person's call, as only a
 	// person turns one on
 	"AutomationTurnOff",

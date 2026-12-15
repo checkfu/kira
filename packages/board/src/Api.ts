@@ -15,6 +15,7 @@ import { OutwardPolicy } from "./Outward.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
+import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { DelegationState } from "./BotDelegations.ts"
@@ -421,6 +422,51 @@ export class BotWatchPause extends Rpc.make("BotWatchPause", {
 /** Takes a watch away; the chats it started stay. */
 export class BotWatchRemove extends Rpc.make("BotWatchRemove", {
 	payload: { id: WatchId },
+	error: Refused,
+}) {}
+
+/** What a bot of the caller's keeps: its notes by path, and whether its old memory could not be moved. */
+export const BotNotesListed = Schema.Struct({
+	notes: Schema.Array(NoteLine),
+	/** the old memory doc holds words that were not moved into a note (they are too long to be one) */
+	unmoved: Schema.Boolean,
+})
+export class BotNotes extends Rpc.make("BotNotes", {
+	payload: { bot: BotId },
+	success: BotNotesListed,
+	error: Refused,
+}) {}
+
+/** One note, whole: its bot's person reads it, nobody else. */
+export class BotNoteGet extends Rpc.make("BotNoteGet", {
+	payload: { bot: BotId, path: Schema.String },
+	success: Schema.NullOr(Note),
+	error: Refused,
+}) {}
+
+/** Saves a note as its person edited it: `base` is what they read, "" for a new note. */
+export class BotNoteSave extends Rpc.make("BotNoteSave", {
+	payload: { bot: BotId, path: NotePath, text: Schema.String, base: Schema.String },
+	success: Note,
+	error: Refused,
+}) {}
+
+/** Drops a note. Its text stays in its history, to undo. */
+export class BotNoteDrop extends Rpc.make("BotNoteDrop", {
+	payload: { bot: BotId, path: Schema.String },
+	error: Refused,
+}) {}
+
+/** The latest changes of one note, or of all a bot's, newest first. */
+export class BotNoteHistory extends Rpc.make("BotNoteHistory", {
+	payload: { bot: BotId, path: Schema.NullOr(Schema.String) },
+	success: Schema.Array(NoteChange),
+	error: Refused,
+}) {}
+
+/** Undoes the newest change of a note. */
+export class BotNoteUndo extends Rpc.make("BotNoteUndo", {
+	payload: { bot: BotId, seq: Schema.Int },
 	error: Refused,
 }) {}
 
@@ -2412,6 +2458,12 @@ export const Api = RpcGroup.make(
 	BotTaskEdit,
 	BotTaskRun,
 	BotTaskRuns,
+	BotNotes,
+	BotNoteGet,
+	BotNoteSave,
+	BotNoteDrop,
+	BotNoteHistory,
+	BotNoteUndo,
 	BotTaskRemove,
 	BotTemplates,
 	BotWatches,

@@ -5,6 +5,7 @@ import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
+import { makeBotNotes } from "./BotNotes.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
 import { toolProblem } from "./AutomationTools.ts"
@@ -221,6 +222,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const notices = makeNotices(sql)
 	const tasks = makeBotTasks(sql, hosted, notices, () => records.beat(), taskHappened)
 	const watches = makeBotWatches(sql, hosted, () => records.beat())
+	// what a bot keeps between conversations: its person's alone
+	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner)
 	const delegations = makeBotDelegations(
 		sql,
 		hosted,
@@ -1122,6 +1125,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		tasks,
 		delegations,
 		watches,
+		botNotes,
 
 		/**
 		 * Joins as the workspace's first person and picks its issue prefix, as one

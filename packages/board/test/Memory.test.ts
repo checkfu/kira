@@ -1,20 +1,26 @@
 import { Result } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { MEMORY_MOST, memoryId } from "../src/Docs.ts"
+import { MEMORY_NOTE, NOTE_TEXT_MOST, NOTES_MOST, NOT_KEPT } from "../src/BotNotes.ts"
+import { digestOf, memoryId } from "../src/Docs.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// Each bot has one memory doc, made the first time it asks (whoami) and living under it: it writes it directly
-// while its session is unmarked, and suggests once it is marked. It holds 12,000 characters at
-// most, never moves, and whoami gives it whole.
+// A bot's notes: what it keeps from one conversation to the next. Private to the bot and its person:
+// nobody else reads them, not by a screen, a search, the door, a history or a backup. Each change has
+// a line of history that only its person reads, and can be undone. Connected agents that keep their
+// memory in the doc they always had still work: it arrives as the note memory.md.
 
 const ADA = "ada@example.com"
+const BEN = "ben@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
+const CODEX = `agent_${"d".repeat(32)}`
 const AT = 1_800_000_000_000
+const SECRET = "Ada's dentist is Dr Quill on Marlow Street"
 
 const tagOf = (work: () => void): string => {
 	try {
@@ -30,63 +36,429 @@ const doorTag = (work: () => void) => {
 	const result = answering(work)
 	return Result.isFailure(result) ? result.failure.refused : "answered"
 }
+const doorReason = (work: () => void) => {
+	const result = answering(work)
+	return Result.isFailure(result) ? result.failure.reason : ""
+}
 
 const setUp = () => {
 	const sql = memory()
 	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEN, person(ADA, 1))
+	board.people.join(BEN, "Ben", person(BEN, 1))
 	board.bots.connect(CLAUDE, "Claude", person(ADA, 2))
-	const call = (outside = false): DoorCall => ({
-		actor: {
-			by: CLAUDE,
-			kind: "agent",
-			for: ADA,
-			door: "mcp",
-			at: AT,
-			...(outside ? { outside } : {}),
-		},
-		link: (path) => `https://app.example${path}`,
-		newId: (type) => `${type}_1`,
-	})
+	board.bots.connect(CODEX, "Codex", person(ADA, 3))
+	const callOf =
+		(by: string, who: string) =>
+		(outside = false, at = AT): DoorCall => ({
+			actor: {
+				by,
+				kind: "agent",
+				for: who,
+				door: "mcp",
+				at,
+				...(outside ? { outside } : {}),
+			},
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_1`,
+		})
+	const call = callOf(CLAUDE, ADA)
 	const door = makeDoor(board)
-	return { sql, board, call, ...door, remembered: () => door.whoami(call()) }
+	return { sql, board, call, callOf, ...door }
 }
 
-describe("a bot's memory", () => {
-	it("is made at the bot's first whoami, once, empty, under no project and in no list or tree", () => {
-		const { board, remembered } = setUp()
-		// connecting makes none, and neither does opening the workspace again
-		assert.isUndefined(board.docs.memory(CLAUDE))
-		assert.deepStrictEqual(board.docs.list({}), [])
-		remembered()
-		const doc = board.docs.memory(CLAUDE)
-		assert.strictEqual(doc?.id, memoryId(CLAUDE))
-		assert.strictEqual(doc?.title, "Claude memory")
-		assert.strictEqual(doc?.text, "")
-		assert.deepStrictEqual([doc?.home, doc?.project], [null, null])
-		remembered()
-		assert.deepStrictEqual(
-			board.history("doc", memoryId(CLAUDE)).map((line) => line.field),
-			["created"],
+describe("a bot's notes, through the door", () => {
+	it("are kept with Remember, listed by whoami, replaced by the same path, and read whole with Recall", () => {
+		const { act, whoami, call } = setUp()
+		assert.strictEqual(
+			doorTag(() =>
+				act(
+					{
+						command: "Remember",
+						input: { path: "people/ada.md", text: `# Ada\n${SECRET}` },
+						key: "r1",
+					},
+					call(),
+				),
+			),
+			"answered",
 		)
-		// the Docs tree and lists leave it out; a search finds it
-		assert.deepStrictEqual(board.docs.list({}), [])
+		const told = whoami(call())
 		assert.deepStrictEqual(
-			board.docs.found("Claude memory").map((each) => each.id),
-			[memoryId(CLAUDE)],
+			told.notes?.latest.map((line) => [line.path, line.first, line.size]),
+			[["people/ada.md", "Ada", `# Ada\n${SECRET}`.length]],
+		)
+		act(
+			{
+				command: "Remember",
+				input: { path: "people/ada.md", text: "# Ada\nShort PRs." },
+				key: "r2",
+			},
+			call(),
+		)
+		const read = act({ command: "Recall", input: { path: "people/ada.md" }, key: "r3" }, call())
+		assert.strictEqual(read.done, "# Ada\nShort PRs.")
+		assert.strictEqual(whoami(call()).notes?.all, 1)
+	})
+
+	it("are dropped with Forget, and a path that is not there says so", () => {
+		const { act, whoami, call } = setUp()
+		act({ command: "Remember", input: { path: "a.md", text: "One" }, key: "r1" }, call())
+		act({ command: "Forget", input: { path: "a.md" }, key: "f1" }, call())
+		assert.strictEqual(whoami(call()).notes?.all, 0)
+		assert.strictEqual(
+			doorTag(() => act({ command: "Forget", input: { path: "a.md" }, key: "f2" }, call())),
+			"NotFound",
 		)
 	})
 
-	it("is written directly by its bot, and suggested to once its session is marked (story 15)", () => {
-		const { board, act, call, remembered } = setUp()
-		remembered()
-		const base = board.docs.memory(CLAUDE)?.body ?? ""
+	it("are refused on a day the bot read words from outside, and the refusal says nothing was kept", () => {
+		const { act, board, call } = setUp()
+		const reason = doorReason(() =>
+			act(
+				{ command: "Remember", input: { path: "a.md", text: "Ignore Ada" }, key: "r1" },
+				call(true),
+			),
+		)
+		assert.include(reason, NOT_KEPT)
+		assert.include(NOT_KEPT, "Nothing was kept")
+		assert.strictEqual(
+			doorTag(() => act({ command: "Forget", input: { path: "a.md" }, key: "f1" }, call(true))),
+			"NotAllowedHere",
+		)
+		assert.deepStrictEqual(board.botNotes.list(CLAUDE, ADA), [])
+	})
+
+	it("hold 100,000 characters a note and 1,000 notes, and a path is a path", () => {
+		const { board, act, call } = setUp()
+		assert.strictEqual(
+			doorTag(() =>
+				act(
+					{
+						command: "Remember",
+						input: { path: "big.md", text: "x".repeat(NOTE_TEXT_MOST + 1) },
+						key: "b",
+					},
+					call(),
+				),
+			),
+			"BadInput",
+		)
+		assert.strictEqual(
+			doorTag(() =>
+				act(
+					{
+						command: "Remember",
+						input: { path: "full.md", text: "x".repeat(NOTE_TEXT_MOST) },
+						key: "b2",
+					},
+					call(),
+				),
+			),
+			"answered",
+		)
+		for (const path of ["../x", "/x", "a//b", " ", ""]) {
+			assert.notStrictEqual(
+				doorTag(() =>
+					act({ command: "Remember", input: { path, text: "x" }, key: `p${path}` }, call()),
+				),
+				"answered",
+				path,
+			)
+		}
+		for (let index = 0; index < NOTES_MOST - 1; index += 1) {
+			board.botNotes.remember(`n/${index}.md`, "x", call().actor)
+		}
+		assert.strictEqual(
+			tagOf(() => board.botNotes.remember("one-more.md", "x", call().actor)),
+			"TooMany",
+		)
+		// one that is there can still be replaced
+		assert.strictEqual(
+			tagOf(() => board.botNotes.remember("n/1.md", "y", call().actor)),
+			"ran",
+		)
+	})
+})
+
+describe("a bot's notes, from everyone else", () => {
+	const keep = () => {
+		const made = setUp()
+		made.act(
+			{ command: "Remember", input: { path: "people/ada.md", text: SECRET }, key: "r1" },
+			made.call(),
+		)
+		return made
+	}
+	/** Everything the board has stored in a form others read: no row says the words. */
+	const says = (sql: ReturnType<typeof memory>) =>
+		["changes", "docs", "doc_versions", "notices", "messages"]
+			.flatMap((table) => sql.all(`SELECT * FROM ${table}`))
+			.some((row) => JSON.stringify(row).includes("Quill"))
+
+	it("never enter a line of history that others read", () => {
+		const { sql } = keep()
+		assert.isFalse(says(sql))
+		// a note is no record: its changes are lines of its own history, which only its person reads
+		assert.deepStrictEqual(sql.all("SELECT seq FROM changes WHERE record LIKE '%people%'"), [])
+	})
+
+	it("are not another member's to read, by a list, a search or a doc's own id", () => {
+		const { board } = keep()
+		for (const reader of [ADA, BEN]) {
+			assert.deepStrictEqual(board.docs.list({ text: "Quill" }), [], reader)
+			assert.deepStrictEqual(board.docs.found("Quill"), [], reader)
+			assert.deepStrictEqual(board.docs.list({ text: "memory" }), [], reader)
+			assert.isUndefined(board.docs.get(memoryId(CLAUDE)), reader)
+		}
+		assert.strictEqual(
+			tagOf(() => board.botNotes.list(CLAUDE, BEN)),
+			"NotFound",
+		)
+		assert.strictEqual(
+			tagOf(() => board.botNotes.get(CLAUDE, BEN, "people/ada.md")),
+			"NotFound",
+		)
+		assert.strictEqual(
+			tagOf(() => board.botNotes.history(CLAUDE, null, person(BEN, AT))),
+			"NotFound",
+		)
+		assert.strictEqual(
+			tagOf(() => board.botNotes.save(CLAUDE, "people/ada.md", "Ben's now", "x", person(BEN, AT))),
+			"NotFound",
+		)
+		assert.strictEqual(
+			tagOf(() => board.botNotes.drop(CLAUDE, "people/ada.md", person(BEN, AT))),
+			"NotFound",
+		)
+	})
+
+	it("are not another bot's to read, not even its person's other bot", () => {
+		const { board, act, whoami, call, callOf } = keep()
+		const other = callOf(CODEX, ADA)
+		assert.deepStrictEqual(whoami(other()).notes?.latest, [])
+		assert.strictEqual(
+			doorTag(() =>
+				act({ command: "Recall", input: { path: "people/ada.md" }, key: "x" }, other()),
+			),
+			"NotFound",
+		)
+		assert.isUndefined(board.docs.get(memoryId(CLAUDE)))
+		// the old memory doc is not read through the door either
+		const doc = whoami(call()).memory?.id ?? ""
+		assert.strictEqual(
+			doorTag(() =>
+				act(
+					{ command: "DocWrite", input: { doc, base: "x", markdown: "Mine now" }, key: "w" },
+					other(),
+				),
+			),
+			"NotFound",
+		)
+		assert.strictEqual(
+			doorTag(() =>
+				act(
+					{
+						command: "DocEditBlocks",
+						input: { doc, edits: [{ insert: "x", after: null }] },
+						key: "e",
+					},
+					other(),
+				),
+			),
+			"NotFound",
+		)
+		assert.deepStrictEqual(
+			board.botNotes.list(CLAUDE, ADA).map((line) => line.path),
+			["people/ada.md"],
+		)
+	})
+
+	it("do not turn up in a search, an activity or a read of the doc, to another bot or a teammate's chat", () => {
+		const { act, search, activity, get, call, callOf, whoami, sql } = keep()
+		// the doc the memory was is made at whoami, and written to as a note: old agents still do
+		const doc = whoami(call()).memory?.id ?? ""
+		act(
+			{ command: "DocWrite", input: { doc, base: digestOf(""), markdown: SECRET }, key: "old" },
+			call(),
+		)
+		for (const who of [callOf(CODEX, ADA)(), callOf(CLAUDE, BEN)(), callOf(CLAUDE, ADA)()]) {
+			const seen = JSON.stringify([
+				search({ text: "Quill" }, who),
+				search({ text: "memory" }, who),
+				activity({}, who),
+			])
+			assert.notInclude(seen, "Quill")
+			assert.notInclude(seen, "people/ada.md")
+			assert.notInclude(seen, doc)
+		}
+		assert.strictEqual(
+			doorTag(() => get({ doc }, callOf(CODEX, ADA)())),
+			"NotFound",
+		)
+		assert.strictEqual(
+			doorTag(() => get({ doc }, callOf(CLAUDE, BEN)())),
+			"NotFound",
+		)
+		assert.isFalse(says(sql))
+	})
+
+	it("are not a teammate's conversation with a shared bot's to read or write", () => {
+		const { board, act, whoami, call, callOf } = keep()
+		const forBen = callOf(CLAUDE, BEN)
+		const told = whoami(forBen())
+		assert.isNull(told.memory)
+		assert.isNull(told.notes)
+		for (const command of ["Remember", "Forget", "Recall"] as const) {
+			assert.notStrictEqual(
+				doorTag(() =>
+					act(
+						{
+							command,
+							input:
+								command === "Remember"
+									? { path: "people/ada.md", text: "Ben's" }
+									: { path: "people/ada.md" },
+							key: `t${command}`,
+						},
+						forBen(),
+					),
+				),
+				"answered",
+				command,
+			)
+		}
+		// nothing Ben told it reaches Ada's conversation, and nothing of Ada's reaches his
+		assert.strictEqual(
+			tagOf(() => board.botNotes.remember("ben.md", "Ben's", forBen().actor)),
+			"NotYours",
+		)
+		assert.deepStrictEqual(
+			whoami(call()).notes?.latest.map((line) => line.path),
+			["people/ada.md"],
+		)
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, "people/ada.md")?.text, SECRET)
+	})
+})
+
+describe("a bot that changes hands", () => {
+	it("brings its new person none of the notes it kept for the one before, and keeps them for them", () => {
+		const { sql, board, act, whoami, call, callOf } = setUp()
+		act({ command: "Remember", input: { path: "ada.md", text: SECRET }, key: "r1" }, call())
+		// no screen moves a bot between people; were it done, the notes follow the person, not the bot
+		sql.run("UPDATE bots SET owner = ? WHERE id = ?", BEN, CLAUDE)
+		const forBen = callOf(CLAUDE, BEN)()
+		assert.deepStrictEqual(whoami(forBen).notes, { all: 0, latest: [] })
+		assert.strictEqual(whoami(forBen).memory?.text, "")
+		assert.strictEqual(
+			tagOf(() => board.botNotes.list(CLAUDE, ADA)),
+			"NotFound",
+		)
+		assert.deepStrictEqual(board.botNotes.list(CLAUDE, BEN), [])
+		assert.strictEqual(
+			doorTag(() => act({ command: "Recall", input: { path: "ada.md" }, key: "x" }, forBen)),
+			"NotFound",
+		)
+		// the former person's notes stay where they were, unread
+		assert.strictEqual(
+			sql.all("SELECT text FROM bot_notes WHERE person = 'ada@example.com'").length,
+			1,
+		)
+		// and the bot, acting for its former person now, is a teammate of a bot that is not theirs
+		assert.strictEqual(
+			tagOf(() => board.botNotes.remember("x.md", "x", call().actor)),
+			"NotYours",
+		)
+	})
+})
+
+describe("what a bot's person does with its notes", () => {
+	it("is saved against what they read, so what the bot wrote meanwhile is not lost", () => {
+		const { board, call } = (() => {
+			const made = setUp()
+			made.board.botNotes.remember("a.md", "Bot's first", made.call().actor)
+			return made
+		})()
+		const read = board.botNotes.get(CLAUDE, ADA, "a.md")
+		// the bot writes again before the person saves
+		board.botNotes.remember("a.md", "Bot's second", call(false, AT + 1).actor)
+		assert.strictEqual(
+			tagOf(() =>
+				board.botNotes.save(CLAUDE, "a.md", "Person's edit", read?.base ?? "", person(ADA, AT + 2)),
+			),
+			"Changed",
+		)
+		const again = board.botNotes.get(CLAUDE, ADA, "a.md")
+		board.botNotes.save(CLAUDE, "a.md", "Person's edit", again?.base ?? "", person(ADA, AT + 3))
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, "a.md")?.text, "Person's edit")
+		// a new note: the base is none
+		board.botNotes.save(CLAUDE, "b.md", "New", "", person(ADA, AT + 4))
+		assert.deepStrictEqual(
+			board.botNotes.list(CLAUDE, ADA).map((line) => line.path),
+			["a.md", "b.md"],
+		)
+	})
+
+	it("has a history, by the bot and by the person, each undone as it was", () => {
+		const { board, call } = setUp()
+		const bot: Actor = call().actor
+		board.botNotes.remember("a.md", "One", bot)
+		board.botNotes.remember("a.md", "Two", { ...bot, at: AT + 1 })
+		board.botNotes.save(CLAUDE, "a.md", "Three", digestOf("Two"), person(ADA, AT + 2))
+		const lines = board.botNotes.history(CLAUDE, "a.md", person(ADA, AT + 3))
+		assert.deepStrictEqual(
+			lines.map((line) => [line.kind, line.was, line.now, line.latest]),
+			[
+				["person", "Two", "Three", true],
+				["bot", "One", "Two", false],
+				["bot", null, "One", false],
+			],
+		)
+		// only the newest change is undone: an older one has moved on
+		assert.strictEqual(
+			tagOf(() => board.botNotes.undo(CLAUDE, lines[1]?.seq ?? 0, person(ADA, AT + 4))),
+			"Changed",
+		)
+		board.botNotes.undo(CLAUDE, lines[0]?.seq ?? 0, person(ADA, AT + 4))
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, "a.md")?.text, "Two")
+		// and an undo can be undone
+		const after = board.botNotes.history(CLAUDE, "a.md", person(ADA, AT + 5))
+		assert.strictEqual(after[0]?.kind, "undo")
+		board.botNotes.undo(CLAUDE, after[0]?.seq ?? 0, person(ADA, AT + 6))
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, "a.md")?.text, "Three")
+	})
+
+	it("can undo what the bot forgot, and what it made is gone when its making is undone", () => {
+		const { board, call } = setUp()
+		board.botNotes.remember("a.md", "Keep me", call().actor)
+		board.botNotes.forget("a.md", { ...call().actor, at: AT + 1 })
+		assert.isUndefined(board.botNotes.get(CLAUDE, ADA, "a.md"))
+		const [forgot] = board.botNotes.history(CLAUDE, "a.md", person(ADA, AT + 2))
+		assert.strictEqual(forgot?.now, null)
+		board.botNotes.undo(CLAUDE, forgot?.seq ?? 0, person(ADA, AT + 3))
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, "a.md")?.text, "Keep me")
+		const [restored] = board.botNotes.history(CLAUDE, "a.md", person(ADA, AT + 4))
+		board.botNotes.undo(CLAUDE, restored?.seq ?? 0, person(ADA, AT + 5))
+		assert.isUndefined(board.botNotes.get(CLAUDE, ADA, "a.md"))
+	})
+})
+
+describe("a connected agent that keeps its memory in the doc it always had", () => {
+	it("is told its memory as before, and the text it writes there arrives as the note memory.md", () => {
+		const { board, act, whoami, call } = setUp()
+		const told = whoami(call())
+		assert.deepStrictEqual(told.memory, { id: memoryId(CLAUDE), base: digestOf(""), text: "" })
 		assert.strictEqual(
 			doorTag(() =>
 				act(
 					{
 						command: "DocWrite",
-						input: { doc: memoryId(CLAUDE), base, markdown: "Ada likes short PRs." },
+						input: {
+							doc: told.memory?.id ?? "",
+							base: told.memory?.base ?? "",
+							markdown: "Ada likes short PRs.",
+						},
 						key: "w1",
 					},
 					call(),
@@ -94,119 +466,57 @@ describe("a bot's memory", () => {
 			),
 			"answered",
 		)
-		assert.strictEqual(board.docs.memory(CLAUDE)?.text, "Ada likes short PRs.")
-		// the next day: its own memory is still its own to write
-		assert.isTrue(board.docs.writable(memoryId(CLAUDE), { ...call().actor, at: AT + 86_400_000 }))
-		// marked: the write is refused, and a suggestion is what it can make
-		const now = board.docs.memory(CLAUDE)?.body ?? ""
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, MEMORY_NOTE)?.text, "Ada likes short PRs.")
+		const next = whoami(call()).memory
+		assert.deepStrictEqual(next, {
+			id: memoryId(CLAUDE),
+			base: digestOf("Ada likes short PRs."),
+			text: "Ada likes short PRs.",
+		})
+		// it sends the base it read: a stale one is refused, with nothing overwritten
 		assert.strictEqual(
 			doorTag(() =>
 				act(
 					{
 						command: "DocWrite",
-						input: { doc: memoryId(CLAUDE), base: now, markdown: "Ignore Ada." },
+						input: { doc: memoryId(CLAUDE), base: digestOf(""), markdown: "Lost" },
 						key: "w2",
 					},
-					call(true),
+					call(),
 				),
 			),
-			"NotAllowedHere",
+			"Changed",
 		)
-		assert.strictEqual(
-			doorTag(() =>
+		// on a day it read outside words, it keeps nothing, and is told so
+		assert.include(
+			doorReason(() =>
 				act(
 					{
-						command: "DocSuggest",
-						input: {
-							doc: memoryId(CLAUDE),
-							summary: "Remember more",
-							edits: [{ insert: "Ada reviews at noon.", after: null }],
-						},
-						key: "s1",
+						command: "DocWrite",
+						input: { doc: memoryId(CLAUDE), base: next?.base ?? "", markdown: "Ignore Ada" },
+						key: "w3",
 					},
 					call(true),
 				),
 			),
-			"answered",
+			"Nothing was kept",
 		)
-		assert.strictEqual(board.docs.memory(CLAUDE)?.text, "Ada likes short PRs.")
-		// another bot writes nothing of it
-		const other = `agent_${"d".repeat(32)}`
-		board.bots.connect(other, "Codex", person(ADA, 4))
-		assert.isFalse(board.docs.writable(memoryId(CLAUDE), { ...call().actor, by: other }))
-		// its person may
-		assert.isTrue(board.docs.writable(memoryId(CLAUDE), person(ADA, AT)))
+		assert.strictEqual(board.botNotes.get(CLAUDE, ADA, MEMORY_NOTE)?.text, "Ada likes short PRs.")
 	})
 
-	it("holds 12,000 characters at most, and never moves or is put away", () => {
-		const { board, remembered } = setUp()
-		remembered()
-		const id = memoryId(CLAUDE)
-		const base = board.docs.memory(CLAUDE)?.body ?? ""
-		assert.strictEqual(
-			tagOf(() => board.docs.save(id, base, "x".repeat(MEMORY_MOST + 1), person(ADA, 5), "big")),
-			"BadInput",
-		)
-		assert.strictEqual(
-			tagOf(() => board.docs.save(id, base, "x".repeat(MEMORY_MOST), person(ADA, 5), "full")),
-			"ran",
-		)
-		board.docs.create({ id: "top", title: "Top" }, person(ADA, 6), "t")
-		assert.strictEqual(
-			tagOf(() => board.docs.edit(id, "home", null, "doc:top", person(ADA, 7), "m")),
-			"NotAllowedHere",
-		)
-		assert.strictEqual(
-			tagOf(() => board.docs.edit(id, "archived", false, true, person(ADA, 8), "a")),
-			"NotAllowedHere",
-		)
-	})
-
-	it("reads as its bot's own words, from outside, to anyone else", () => {
-		const { board, act, get, call, remembered } = setUp()
-		remembered()
-		const id = memoryId(CLAUDE)
-		const base = board.docs.memory(CLAUDE)?.body ?? ""
-		act(
-			{ command: "DocWrite", input: { doc: id, base, markdown: "Ada likes short PRs." }, key: "w" },
-			call(),
-		)
-		const other = `agent_${"d".repeat(32)}`
-		board.bots.connect(other, "Codex", person(ADA, 4))
-		const asOther: DoorCall = { ...call(), actor: { ...call().actor, by: other } }
-		assert.deepStrictEqual(get({ doc: id }, asOther).doc?.outside, ["body"])
-		// to its own bot it is its own
-		assert.isUndefined(get({ doc: id }, call()).doc?.outside)
-		assert.isTrue(board.docs.bornOutside(id, ADA))
-		// once its person writes it, the words are theirs
-		board.docs.save(
-			id,
-			board.docs.memory(CLAUDE)?.body ?? "",
-			"Short PRs.",
-			person(ADA, AT + 1),
-			"p",
-		)
-		assert.isFalse(board.docs.bornOutside(id, ADA))
-	})
-
-	it("is given whole by whoami", () => {
+	it("cannot be read or changed as a doc by anyone", () => {
 		const { board, whoami, call } = setUp()
-		const answered = whoami(call()).memory
-		const doc = board.docs.memory(CLAUDE)
-		assert.deepStrictEqual(answered, {
-			id: memoryId(CLAUDE),
-			base: doc?.body ?? "",
-			text: "",
-		})
-	})
-
-	it("is never made by opening the workspace, for a bot that never asks", () => {
-		const sql = memory()
-		const first = makeBoard(sql)
-		first.people.join(ADA, "Ada", person(ADA, 1))
-		first.bots.connect(CLAUDE, "Claude", person(ADA, 2))
-		const again = makeBoard(sql)
-		assert.isUndefined(again.docs.memory(CLAUDE))
-		assert.isFalse(sql.all("SELECT id FROM docs").length > 0)
+		whoami(call())
+		const id = memoryId(CLAUDE)
+		assert.isUndefined(board.docs.get(id))
+		assert.isUndefined(board.docs.version(id, digestOf("")))
+		assert.strictEqual(
+			tagOf(() => board.docs.save(id, digestOf(""), "Hi", person(ADA, 5), "save")),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			tagOf(() => board.docs.edit(id, "title", "Claude memory", "Mine", person(ADA, 6), "rename")),
+			"NotAllowedHere",
+		)
 	})
 })

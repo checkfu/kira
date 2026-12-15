@@ -59,7 +59,6 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import { changedFiles } from "@kira/board/CodeFeed"
-import { MEMORY_MOST } from "@kira/board/Docs"
 import { cloneRoot } from "@kira/board/Projects"
 import * as Schema from "effect/Schema"
 
@@ -91,7 +90,25 @@ const Whoami = Tool.make("whoami", {
 		memory: Schema.NullOr(
 			Schema.Struct({ id: Schema.String, base: Schema.String, text: Schema.String }),
 		).annotate({
-			description: `This agent's own memory doc, whole: what it keeps from one session to the next, ${MEMORY_MOST.toLocaleString("en")} characters at most. Read it first; write what is worth keeping with DocWrite on its id, sending base as what you read.`,
+			description:
+				"This agent's own memory, whole: its note memory.md, in the shape of the doc it used to be. Read it first. Write what is worth keeping with Remember (a note of any path, which is private to you and your person), or, as before, with DocWrite on this id sending base as what you read: that keeps memory.md.",
+		}),
+		notes: Schema.NullOr(
+			Schema.Struct({
+				all: Schema.Int,
+				latest: Schema.Array(
+					Schema.Struct({
+						path: Schema.String,
+						first: Schema.String,
+						size: Schema.Int,
+						at: Schema.Int,
+						by: Schema.String,
+					}),
+				),
+			}),
+		).annotate({
+			description:
+				"This agent's notes, newest first (the latest 100 of all): path, first line and size. Recall reads one whole. Private to this agent and its person; null in a teammate's chat of a shared bot, which has none.",
 		}),
 		bots: Schema.optional(
 			Schema.Array(
