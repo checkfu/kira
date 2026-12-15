@@ -141,18 +141,43 @@ describe("deadlines on the host", () => {
 	)
 
 	it.effect(
-		"end one idle past an hour as finished, and keep one the host already closed as finished",
+		"keep one idle asleep past its hour, with nothing thrown away, and end it as finished after 14 days",
 		() =>
 			Effect.gen(function* () {
 				const idle = setUp(() =>
 					Effect.succeed({ turn: "ready", said: "Done", asks: false, at: START }),
 				)
 				yield* idle.clock.tend(START + HOUR + 1)
+				// asleep: the host is not asked to end it, so its files stay
+				assert.deepStrictEqual([idle.ended, idle.session()?.endedWhy], [[], null])
+				yield* idle.clock.tend(START + DEADLINES.idle.after - 1)
+				assert.deepStrictEqual(idle.ended, [])
+				yield* idle.clock.tend(START + DEADLINES.idle.after)
 				assert.deepStrictEqual([idle.ended, idle.session()?.endedWhy], [["cf_1"], "finished"])
 				const closed = setUp(() => Effect.succeed({ turn: "ended", said: null, asks: false }))
 				yield* closed.clock.tend(START + HOUR + 1)
 				// nothing to end on the host: it is closed there already
 				assert.deepStrictEqual([closed.ended, closed.session()?.endedWhy], [[], "finished"])
+			}),
+	)
+
+	it.effect(
+		"does not end a sleeping run a message woke between the board's reading and the host: it looks again first",
+		() =>
+			Effect.gen(function* () {
+				const due = START + DEADLINES.idle.after
+				let asked = 0
+				// the first look says idle since the start; by the second, a message has woken it
+				const woken = setUp(() => {
+					asked += 1
+					return Effect.succeed(
+						asked === 1
+							? { turn: "ready", said: "Done", asks: false, at: START }
+							: { turn: "working", said: null, asks: false, at: due - 5 },
+					)
+				})
+				yield* woken.clock.tend(due)
+				assert.deepStrictEqual([woken.ended, woken.session()?.endedWhy], [[], null])
 			}),
 	)
 
@@ -178,7 +203,7 @@ describe("deadlines on the host", () => {
 	// SEEN on a dev stage: a session whose agent asked for a yes that never came was stopped, sat
 	// idle its hour, and was kept as finished, so its row said "Finished" though it finished nothing
 	it.effect(
-		"end one idle past an hour since its yes went unanswered as unanswered, and one idle after finishing as finished",
+		"end one idle for 14 days since its yes went unanswered as unanswered, and one idle after finishing as finished",
 		() =>
 			Effect.gen(function* () {
 				const lately = START + HOUR - ASK_WAITS
@@ -194,7 +219,7 @@ describe("deadlines on the host", () => {
 				yield* asked.clock.tend(START + HOUR + 1)
 				assert.deepStrictEqual([asked.stopped, asked.session()?.life._tag], [["cf_1"], "Idle"])
 				stopped = true
-				yield* asked.clock.tend(START + 2 * HOUR + 2)
+				yield* asked.clock.tend(START + HOUR + 1 + DEADLINES.idle.after)
 				assert.deepStrictEqual([asked.ended, asked.session()?.endedWhy], [["cf_1"], "unanswered"])
 				// stopped on the yes, but the host's latest does not say it rested there since: as today
 				let ranOn = false
@@ -213,7 +238,7 @@ describe("deadlines on the host", () => {
 				)
 				yield* unsure.clock.tend(START + HOUR + 1)
 				ranOn = true
-				yield* unsure.clock.tend(START + 2 * HOUR + 2)
+				yield* unsure.clock.tend(START + HOUR + 1 + DEADLINES.idle.after)
 				assert.strictEqual(unsure.session()?.endedWhy, "finished")
 				const done = setUp(() =>
 					Effect.succeed({
@@ -224,7 +249,7 @@ describe("deadlines on the host", () => {
 						at: START,
 					}),
 				)
-				yield* done.clock.tend(START + HOUR + 1)
+				yield* done.clock.tend(START + DEADLINES.idle.after)
 				assert.deepStrictEqual([done.ended, done.session()?.endedWhy], [["cf_1"], "finished"])
 				// at work past its hour it ran out of time, whatever came before
 				const working = setUp(() =>

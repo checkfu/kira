@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { deadlineOf, runIn } from "@kira/board/CodeSessions"
-import type { CodeSession } from "@kira/board/CodeSessions"
+import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu } from "./Checkfu.ts"
@@ -18,7 +18,9 @@ export const DEADLINES_A_RING = 20
  * it truly stands, as a run nobody watches may have moved since. One that ended there is kept as
  * ended; one that moved lately counts from then; one past its deadline is ended on the host and
  * kept as ended, for running out of time, or as finished when it sat idle (as unanswered when it
- * sat idle because it was stopped waiting on its person's yes). `told` runs after
+ * sat idle because it was stopped waiting on its person's yes). An idle run is kept 14 days, asleep
+ * after the first hour (nothing is ended or thrown away then), and is looked at once more just
+ * before it is ended, in case a message woke it meanwhile. `told` runs after
  * any of them changed, so open pages read their lists again.
  */
 export const makeCodeDeadlines = (
@@ -44,33 +46,51 @@ export const makeCodeDeadlines = (
 					// it moved since the board last heard: its deadline counts from then
 					return Effect.succeed(true)
 				}
-				return checkfu.end(run).pipe(
-					Effect.catchIf(
-						(error) => isGone(error) || (error instanceof CheckfuError && error.status === 409),
-						() => Effect.void,
-					),
-					Effect.andThen(
-						Effect.sync(() => {
-							// one that sat idle since it was stopped waiting on its person's yes did not finish:
-							// it ended waiting for that yes
-							board.code.finished(
-								session.id,
-								now,
-								why === "finished" && looked.unanswered ? "unanswered" : why,
-							)
-							return true
-						}),
-					),
-					// the host could not be asked to end it: tried again when the clock next rings, for as
-					// long as it takes (a run past its deadline goes on costing until the host ends it),
-					// and said each time, so a run that will not end can be seen
-					recovering(
-						`code deadlines: ${session.id} is past its deadline and the host would not end it`,
-						false,
-						"Warn",
+				// Ending throws its machine's files away, and a message may have woken it since it was
+				// looked at: it is looked at once more, and ended only if it still stands past its deadline
+				return look(board, checkfu, session, run, now).pipe(
+					Effect.flatMap((again) =>
+						again._tag === "Down"
+							? Effect.succeed(false)
+							: again._tag !== "Stands" || deadlineOf(again.standing, again.since).due > now
+								? Effect.succeed(true)
+								: end(session, run, now, why, again.unanswered),
 					),
 				)
 			}),
+		)
+	const end = (
+		session: CodeSession,
+		run: string,
+		now: number,
+		why: EndedWhy,
+		unanswered: boolean,
+	): Effect.Effect<boolean> =>
+		checkfu.end(run).pipe(
+			Effect.catchIf(
+				(error) => isGone(error) || (error instanceof CheckfuError && error.status === 409),
+				() => Effect.void,
+			),
+			Effect.andThen(
+				Effect.sync(() => {
+					// one that sat idle since it was stopped waiting on its person's yes did not finish:
+					// it ended waiting for that yes
+					board.code.finished(
+						session.id,
+						now,
+						why === "finished" && unanswered ? "unanswered" : why,
+					)
+					return true
+				}),
+			),
+			// the host could not be asked to end it: tried again when the clock next rings, for as
+			// long as it takes (a run past its deadline goes on costing until the host ends it),
+			// and said each time, so a run that will not end can be seen
+			recovering(
+				`code deadlines: ${session.id} is past its deadline and the host would not end it`,
+				false,
+				"Warn",
+			),
 		)
 	const deadlines: Clock = {
 		name: "code deadlines",

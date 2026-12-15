@@ -614,18 +614,31 @@ export type Unsaid = typeof Unsaid.Type
 export const SAY_WAITS = 60 * 60 * 1000
 
 const HOUR = 60 * 60 * 1000
+const DAY = 24 * HOUR
+
+/**
+ * How long a run on the host sits idle before it is said to be asleep. Nothing is written when it
+ * does: asleep is idle for this long, and the host keeps its machine and files all the while. It
+ * stops taking one of its person's slots, and a message wakes it.
+ */
+export const ASLEEP_AFTER = HOUR
+
+/** Whether a run that has stood this way since `since` is asleep at `now`: idle for ASLEEP_AFTER. */
+export const isAsleep = (standing: CodeStanding | null, since: number, now: number): boolean =>
+	standing === "idle" && now - since >= ASLEEP_AFTER
 
 /**
  * How long a run on the host may stand one way before it is ended (ActiveHasADeadline): an hour
- * at work, a day waiting on its person, an hour idle. At work or waiting it ran out of time;
- * idle, it had finished. A run not seen to stand any way yet counts as at work.
+ * at work, a day waiting on its person, 14 days idle (asleep after the first hour, and woken by a
+ * message). At work or waiting it ran out of time; idle, it had finished. A run not seen to stand
+ * any way yet counts as at work.
  */
 export const DEADLINES: Readonly<
 	Record<CodeStanding, { readonly after: number; readonly why: EndedWhy }>
 > = {
 	working: { after: HOUR, why: "timed_out" },
 	waiting: { after: 24 * HOUR, why: "timed_out" },
-	idle: { after: HOUR, why: "finished" },
+	idle: { after: 14 * DAY, why: "finished" },
 }
 
 /**
@@ -651,7 +664,7 @@ const WAITS_TO_START =
 /** A run on the host that has not ended, whose deadline the clock checks with the host. */
 const RUNS_ON_THE_HOST = `bot IS NULL AND machine IS NULL AND checkfu IS NOT NULL AND state IS NOT 'ended'`
 /** When such a run is due, in SQL: since its row last moved, by how it stands. */
-const DUE_SQL = `updated_at + CASE state WHEN 'waiting' THEN ${DEADLINES.waiting.after} ELSE ${HOUR} END`
+const DUE_SQL = `updated_at + CASE state WHEN 'waiting' THEN ${DEADLINES.waiting.after} WHEN 'idle' THEN ${DEADLINES.idle.after} ELSE ${HOUR} END`
 
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
@@ -826,7 +839,7 @@ export const makeCodeSessions = (
 	 * has HOSTED_SLOTS runs going at most, and theirs past that are queued until one ends.
 	 * Tending starts the ready ones; screens say which are queued. One walk, so both agree.
 	 */
-	const allot = () => {
+	const allot = (now?: number) => {
 		const free = new Map<string, number>()
 		const ready: Array<typeof Row.Type> = []
 		const queued = new Set<string>()
@@ -837,7 +850,7 @@ export const makeCodeSessions = (
 			ORDER BY created_at, id LIMIT ?`,
 			WAITING_LOOKED_AT,
 		)) {
-			const left = free.get(row.owner) ?? HOSTED_SLOTS - slotsTaken(row.owner)
+			const left = free.get(row.owner) ?? HOSTED_SLOTS - slotsTaken(row.owner, now)
 			free.set(row.owner, left - 1)
 			if (left > 0) {
 				ready.push(row)
@@ -848,13 +861,19 @@ export const makeCodeSessions = (
 		return { ready, queued }
 	}
 
-	/** How many of a person's runs are going on the host: ended or not yet started ones are not. */
-	const slotsTaken = (owner: string): number =>
+	/**
+	 * How many of a person's runs are going on the host: ended or not yet started ones are not,
+	 * and, given the time, nor is one asleep (idle for ASLEEP_AFTER). Without it none sleeps.
+	 */
+	const slotsTaken = (owner: string, now?: number): number =>
 		rows(
 			sql,
 			Schema.Struct({ taken: Schema.Int }),
-			`SELECT COUNT(*) AS taken FROM code_sessions WHERE owner = ? AND ${RUNS_ON_THE_HOST}`,
+			`SELECT COUNT(*) AS taken FROM code_sessions WHERE owner = ? AND ${RUNS_ON_THE_HOST}
+			AND (state IS NOT 'idle' OR updated_at > ?)`,
 			owner,
+			// no time given: nothing is old enough to be asleep
+			now === undefined ? -1 : now - ASLEEP_AFTER,
 		)[0]?.taken ?? 0
 	/**
 	 * The session holding a seat now: not archived, not ended, not refused its start. A seat holds
@@ -1177,8 +1196,8 @@ export const makeCodeSessions = (
 		 * failed start, the oldest first. Whoever holds the board asks the host
 		 * for each one's run; one whose start failed waits for `retry` instead.
 		 */
-		unstarted: (take: number): ReadonlyArray<CodeSession> =>
-			allot().ready.slice(0, take).flatMap(sessionOf),
+		unstarted: (take: number, now?: number): ReadonlyArray<CodeSession> =>
+			allot(now).ready.slice(0, take).flatMap(sessionOf),
 
 		/**
 		 * The sessions whose run is going on the host, the longest unmoved first: what whoever
@@ -1194,10 +1213,10 @@ export const makeCodeSessions = (
 			).flatMap(sessionOf),
 
 		/** Whether a session waits to start because its person already has all their runs going. */
-		waitsForSlot: (id: string): boolean => allot().queued.has(id),
+		waitsForSlot: (id: string, now?: number): boolean => allot(now).queued.has(id),
 
 		/** How many of a person's runs are going on the host now: of HOSTED_SLOTS. */
-		slotsTaken: (owner: string): number => slotsTaken(owner),
+		slotsTaken: (owner: string, now?: number): number => slotsTaken(owner, now),
 
 		/**
 		 * Something said to a hosted session's agent after it started, by its
@@ -1734,6 +1753,8 @@ export const makeCodeSessions = (
 			owner: string | null,
 			filter: CodeSessionFilter,
 			page: { readonly after?: string; readonly take: number },
+			/** the time, to tell which runs are asleep: those do not hold a slot */
+			now?: number,
 		): Page<CodeSessionListed> => {
 			// a chat with a bot is a session too, shown with its bot rather than among Code's
 			const where: Array<string> = ["bot IS NULL"]
@@ -1770,7 +1791,7 @@ export const makeCodeSessions = (
 			)
 			const held = listed.slice(0, page.take)
 			const last = held.at(-1)
-			const { queued } = allot()
+			const { queued } = allot(now)
 			const sessions: ReadonlyArray<Omit<CodeSessionListed, "waitsForSlot">> =
 				held.flatMap(sessionOf)
 			return {

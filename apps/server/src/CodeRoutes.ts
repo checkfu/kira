@@ -77,6 +77,10 @@ const SESSION_ROUTE =
 export const WAITS_ON_A_YES =
 	"It waits on a yes first: allow or deny what it asks, then send your message."
 
+/** What Kira says to someone who writes to a session the host no longer has. */
+export const GONE_FROM_THE_HOST =
+	"The agent service no longer has this session, so your message did not go. Carry on in a new session."
+
 /** Browsing a hosted session's saved files: a folder, one file, or a search. */
 const FILES_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/files(?:\/(content|search))?$/u
@@ -247,15 +251,25 @@ export const makeCodeRoutes = (
 				return yield* refused
 			}
 			// SEEN: while its turn waits on a yes the host takes no message, and says so in a 409
-			yield* checkfu
-				.message(run, body.text, pictures)
-				.pipe(
-					Effect.mapError((failed) =>
-						hostSaid(failed)._tag === "AwaitsAction"
+			yield* checkfu.message(run, body.text, pictures).pipe(
+				Effect.catchIf(isGone, () =>
+					// a sleeping session is written to after the host let it go: it ended there, so it is kept
+					// as ended, and its page offers a new session to carry on in
+					Effect.gen(function* () {
+						const at = yield* Clock.currentTimeMillis
+						yield* askBoard(() => board.code.finished(id, at, "failed"))
+						yield* told
+						return yield* new Answered({ status: 410, message: GONE_FROM_THE_HOST })
+					}),
+				),
+				Effect.mapError((failed) =>
+					failed instanceof Answered
+						? failed
+						: hostSaid(failed)._tag === "AwaitsAction"
 							? new Answered({ status: 409, message: WAITS_ON_A_YES })
 							: failed,
-					),
-				)
+				),
+			)
 			return HttpServerResponse.empty({ status: 204 })
 		})
 	/**

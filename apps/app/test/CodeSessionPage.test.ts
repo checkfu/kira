@@ -339,6 +339,23 @@ describe("A hosted session's page", () => {
 		)
 	})
 
+	it("says in the header that a session at rest for an hour is asleep, and working once its feed says so", () => {
+		const idle = of({ _tag: "Idle", run: "r1" })
+		assert.deepStrictEqual(
+			[
+				stateWord(idle, false, false, false, true),
+				stateWord(idle, true, false, false, true),
+				// a message woke it: its feed says its agent is at work
+				stateWord(idle, false, true, false, true),
+				// not an hour yet
+				stateWord(idle, false, false, false, false),
+				// before its turns are read, the server's word is that it rests, and for how long
+				stateWord(idle, false, false, true, true),
+			],
+			["asleep", "asleep", "working", "ready for you", "asleep"],
+		)
+	})
+
 	it("says how it stands in the list's own words, with what the page knows of its feed", () => {
 		const idle = of({ _tag: "Idle", run: "r1" })
 		const waiting = of({ _tag: "Waiting", run: "r1" })

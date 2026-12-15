@@ -70,26 +70,28 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 		follow,
 		// as the host does: no message while the turn waits on a yes
 		message: (run, text, pictures = []) =>
-			waiting.length > 0
-				? Effect.fail(
-						new CheckfuError({
-							status: 409,
-							// the host's envelope, as its API schema gives every error
-							message: JSON.stringify({
-								type: "error",
-								error: {
-									type: "conflict_error",
-									message: "The session is awaiting an action.",
-									code: "session_awaiting_action",
-								},
-								request_id: "req_1",
+			run === "cf_gone"
+				? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
+				: waiting.length > 0
+					? Effect.fail(
+							new CheckfuError({
+								status: 409,
+								// the host's envelope, as its API schema gives every error
+								message: JSON.stringify({
+									type: "error",
+									error: {
+										type: "conflict_error",
+										message: "The session is awaiting an action.",
+										code: "session_awaiting_action",
+									},
+									request_id: "req_1",
+								}),
 							}),
+						)
+					: Effect.sync(() => {
+							sent.push(`${run}: ${text}`)
+							pictured.push(pictures)
 						}),
-					)
-				: Effect.sync(() => {
-						sent.push(`${run}: ${text}`)
-						pictured.push(pictures)
-					}),
 		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
 		end: (run) =>
 			run === "cf_gone"
@@ -397,6 +399,22 @@ describe("Code's routes", () => {
 					before,
 				)
 				assert.strictEqual(waiting.length, 1)
+			}),
+	)
+
+	it.effect(
+		"say a message could not go to a session the host no longer has, and keep that it ended",
+		() =>
+			Effect.gen(function* () {
+				const { board, ask } = setUp()
+				board.code.attach(SESSION, "cf_gone", person(ADA, 3), "k2")
+				const messages = `/api/code/sessions/${SESSION}/messages`
+				assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "wake up" }), 410)
+				// ended, so its page offers a new session to carry on in rather than staying on Working
+				assert.deepStrictEqual(
+					[board.code.get(SESSION)?.life._tag, board.code.get(SESSION)?.endedWhy],
+					["Ended", "failed"],
+				)
 			}),
 	)
 
