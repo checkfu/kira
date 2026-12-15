@@ -272,6 +272,66 @@ describe("Code's sidebar", () => {
 	})
 })
 
+describe("Code's sidebar pins", () => {
+	const ADA = "ada@example.com"
+	const sessions = (board: Parameters<Parameters<typeof world>[0]>[0]) => {
+		board.people.invite(ADA, person(BEA, 1))
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		for (const [id, title, who] of [
+			["h1", "First one", BEA],
+			["h2", "Second one", BEA],
+			["h3", "Ada's one", ADA],
+		] as const) {
+			board.code.host({ id, title, project: null, prompt: title }, person(who, 2), `k${id}`, null)
+			board.code.attach(id, `run_${id}`, person(who, 2), `a${id}`)
+			board.code.stood(id, "working", 3)
+		}
+	}
+	const inGroup = (group: string, title: string) =>
+		Locator.inside(HtmlLocator.role("list", { name: group }), Locator.text(title))
+
+	it("pins a session of yours from its row and lets it go again, as a change that is recorded", async () => {
+		const { board, layer } = world(sessions, ["sonnet"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page.expect(HtmlLocator.role("list", { name: "Pinned" })).toBeAbsent()
+			// someone else's is not yours to pin
+			yield* page.expect(HtmlLocator.role("button", { name: "Pin Ada's one" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Pin Second one" }))
+			yield* TestHost.settle
+			assert.isTrue(board.code.get("h2")?.pinned)
+			// it moves to the top, out of the group it was in
+			yield* page.expect(inGroup("Pinned", "Second one")).toExist()
+			yield* page.expect(inGroup("No project", "Second one")).toBeAbsent()
+			yield* page.expect(inGroup("No project", "First one")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Unpin Second one" }))
+			yield* TestHost.settle
+			assert.isFalse(board.code.get("h2")?.pinned)
+			yield* page.expect(HtmlLocator.role("list", { name: "Pinned" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("keeps a pinned session on top under Status too, whatever its status", async () => {
+		const { board, layer } = world(
+			(board) => {
+				sessions(board)
+				board.code.edit("h1", "pinned", false, true, person(BEA, 4), "p1")
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page.expect(inGroup("Pinned", "First one")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Status" }))
+			yield* page.expect(inGroup("Pinned", "First one")).toExist()
+			yield* page.expect(inGroup("Working", "Second one")).toExist()
+			yield* page.expect(inGroup("Working", "First one")).toBeAbsent()
+			assert.isTrue(board.code.get("h1")?.pinned)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+})
+
 describe("Code's sidebar grouped by status", () => {
 	const ADA = "ada@example.com"
 	it("lists what needs you first, then what works, what is ready to look over, what sleeps, the team's, and what is done", async () => {

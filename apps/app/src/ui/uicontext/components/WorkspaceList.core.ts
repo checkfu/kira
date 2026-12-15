@@ -23,6 +23,8 @@ export const WorkspaceRow = /* @__PURE__ */ Schema.Struct({
 	activity: Schema.optional(Schema.String),
 	/** the agent did something the person hasn't read yet */
 	unread: Schema.optional(Schema.Boolean),
+	/** the person keeps it at the top of their list: a row says it only where it can be pinned: its own (the "pin" action offers to pin or let it go) */
+	pinned: Schema.optional(Schema.Boolean),
 	/** whose workspace it is, when it isn't yours: "Mei Tan" */
 	owner: Schema.optional(Schema.String),
 	additions: Schema.optional(Schema.Number),
@@ -110,7 +112,7 @@ export const defaultWorkspaceDisplay: WorkspaceDisplay = { grouping: "repository
 export const ARCHIVE_AFTER = [1, 24, 72, 168] as const
 
 /** What a row offers beside opening: marking it done, archiving it, picking it with others. */
-export const WorkspaceAction = /* @__PURE__ */ Schema.Literals(["done", "archive", "select"])
+export const WorkspaceAction = /* @__PURE__ */ Schema.Literals(["done", "archive", "select", "pin"])
 export type WorkspaceAction = typeof WorkspaceAction.Type
 
 export const WorkspaceListProps = /* @__PURE__ */ Schema.Struct({
@@ -138,6 +140,8 @@ export const WorkspaceListEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedArchive: { workspace: Schema.String },
 	/** the person is finished with it */
 	RequestedDone: { workspace: Schema.String },
+	/** the person keeps it at the top (`pinned`), or lets it go back to its place */
+	RequestedPin: { workspace: Schema.String, pinned: Schema.Boolean },
 	/** start a workspace in a repository */
 	RequestedNew: { group: Schema.String },
 	RequestedToggleGroup: { group: Schema.String, collapsed: Schema.Boolean },

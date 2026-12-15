@@ -57,6 +57,8 @@ const OTHERS = ":others"
 const TEAM = ":team"
 /** The group of your sessions that are over. */
 const ENDED = ":ended"
+/** The group of the sessions you keep at the top. */
+const PINNED = ":pinned"
 /** The group of your sessions that ended and you haven't looked over yet. */
 const UNSEEN = ":unseen"
 
@@ -81,6 +83,7 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	RequestedOpen: { href: Schema.String },
 	RequestedNew: { group: Schema.String },
 	RequestedArchive: { id: Schema.String },
+	RequestedPin: { id: Schema.String, pinned: Schema.Boolean },
 	ConfirmedArchive: {},
 	CanceledArchive: {},
 	Archived: { reason: Schema.NullOr(Schema.String) },
@@ -184,6 +187,15 @@ export const CodeSidebar = Html.component({
 					? $.evolve({ error: null, archiving: id })
 					: archive(id)
 			},
+			RequestedPin: ({ id, pinned }) =>
+				$.evolve({ error: null }).run(
+					EditCode.make({ id, field: "pinned", was: !pinned, to: pinned }).pipe(
+						Command.match({
+							onSuccess: () => CodeSidebarMessage.Archived({ reason: null }),
+							onFailure: (failure) => CodeSidebarMessage.Archived({ reason: failureText(failure) }),
+						}),
+					),
+				),
 			ConfirmedArchive: () => ($.model.archiving === null ? $.model : archive($.model.archiving)),
 			CanceledArchive: () => $.evolve({ archiving: null }),
 			Archived: ({ reason }) => $.evolve({ error: reason }),
@@ -307,6 +319,27 @@ export const CodeSidebar = Html.component({
 				},
 			]
 		})
+		// the ones you keep at the top, in both ways of grouping, out of the group each was in
+		const pinnedIds = new Set(everyones.filter((s) => mine(s) && s.pinned).map((s) => s.id))
+		const arranged = (listed: ReadonlyArray<WorkspaceGroup>): ReadonlyArray<WorkspaceGroup> => {
+			if (pinnedIds.size === 0) {
+				return listed
+			}
+			const pinned = [...listed.flatMap((g) => g.workspaces)].filter((w) => pinnedIds.has(w.id))
+			const rest = listed
+				.map((g) => ({ ...g, workspaces: g.workspaces.filter((w) => !pinnedIds.has(w.id)) }))
+				.filter((g) => g.workspaces.length > 0)
+			return [
+				{
+					id: PINNED,
+					name: "Pinned",
+					workspaces: pinned,
+					collapsed: model.collapsed.includes(PINNED),
+					readOnly: true,
+				},
+				...rest,
+			]
+		}
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Code"),
 			sidebarLink(h, {
@@ -342,8 +375,8 @@ export const CodeSidebar = Html.component({
 				key: "sessions",
 				props: {
 					label: "Sessions",
-					groups: model.display.grouping === "status" ? byStatus : groups,
-					can: ["archive"],
+					groups: arranged(model.display.grouping === "status" ? byStatus : groups),
+					can: ["pin", "archive"],
 					display: model.display,
 					agentId: "code-sessions",
 					...(h.props.current === null ? {} : { current: h.props.current }),
@@ -353,6 +386,8 @@ export const CodeSidebar = Html.component({
 					RequestedNew: ({ group }) => CodeSidebarMessage.RequestedNew({ group }),
 					RequestedArchive: ({ workspace }) =>
 						CodeSidebarMessage.RequestedArchive({ id: workspace }),
+					RequestedPin: ({ workspace, pinned }) =>
+						CodeSidebarMessage.RequestedPin({ id: workspace, pinned }),
 					RequestedToggleGroup: ({ group, collapsed }) =>
 						CodeSidebarMessage.ToggledGroup({ group, collapsed }),
 				}),
