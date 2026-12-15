@@ -15,6 +15,7 @@ import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { ThreadsPage } from "../src/ThreadsPage.ts"
+import { ObserveViewport } from "../src/ui/uicontext/components/ConversationViewport.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -487,10 +488,18 @@ describe("what is new in a conversation", () => {
 			// over Sam's first new message: not over Bea's own, which came after her mark
 			const said = HtmlLocator.role("region", { name: "Messages in the channel" })
 			yield* page.expect(said).toHaveText(/On my way.*New.*Table by the window.*Bring the plan/su)
-			// the page marks it seen; the line stays where it was while Bea is here
+			// SEEN: 43 messages that came in below the view were marked seen, so the next visit began
+			// after them. Nothing is marked while the newest is not in view
+			const unread = () => board.channels.list(BEA).find((each) => each.id === OURS)?.unread
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: false })
+			yield* TestClock.adjust("8 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(unread(), 2)
+			// once it is, the page marks it seen; the line stays where it was while Bea is here
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: true })
 			yield* TestClock.adjust("4 seconds")
 			yield* TestHost.settle
-			assert.strictEqual(board.channels.list(BEA).find((each) => each.id === OURS)?.unread, 0)
+			assert.strictEqual(unread(), 0)
 			yield* page.expect(line).toHaveCount(1)
 		}).pipe(
 			Effect.scoped,

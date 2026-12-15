@@ -117,6 +117,8 @@ export const ConversationViewportEvents = UiSchema.TaggedEnum({
 	ReachedEnd: {},
 	/** "Jump to latest" in an `unfinished` view: show the newest messages, and the view goes to them */
 	AskedLatest: {},
+	/** whether the reader is at the last row: said once as the view opens, then as it changes */
+	Following: { following: Schema.Boolean },
 })
 
 const bottomTolerance = 2
@@ -385,6 +387,7 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 
 	const dispose = watchScrollport(viewport, moved, moved)
 	sync()
+	options.report(Message.FollowingChanged({ following }))
 
 	return {
 		jump: (focus: boolean) => {
@@ -557,6 +560,8 @@ export const ConversationViewport = Html.component({
 		openAt: Schema.optional(Schema.String),
 		/** the messages after the last one here are not loaded: there is nothing to follow yet */
 		unfinished: Schema.optional(Schema.Boolean),
+		/** no message is here yet, only what stands in for them: there is no latest to jump to */
+		loading: Schema.optional(Schema.Boolean),
 		/** a chat's: it fills its parent, and a few messages rest at the bottom, by the composer */
 		bottom: Schema.optional(Schema.Boolean),
 	}),
@@ -578,7 +583,8 @@ export const ConversationViewport = Html.component({
 		unreadAbove: false,
 	}),
 	update: {
-		FollowingChanged: ($, { following }) => $.evolve({ following }),
+		FollowingChanged: ($, { following }) =>
+			$.evolve({ following }).emit(ConversationViewportEvents.Following({ following })),
 		UnreadAboveChanged: ($, { above }) => $.evolve({ unreadAbove: above }),
 		ReachedTop: ($) => $.emit(ConversationViewportEvents.ReachedStart()),
 		ReachedBottom: ($) => $.emit(ConversationViewportEvents.ReachedEnd()),
@@ -631,7 +637,8 @@ export const ConversationViewport = Html.component({
 							.on("click", Message.ClickedJumpToUnread())
 							.children(ArrowIcon(h, true), unreadLabel ?? "Jump to unread"),
 					),
-			(!model.following || h.props.unfinished === true) &&
+			h.props.loading !== true &&
+				(!model.following || h.props.unfinished === true) &&
 				h.div
 					.key("actions")
 					.attrs(sx(styles.actions))
