@@ -1,0 +1,96 @@
+import type { BotLibrary } from "@kira/board/BotLibrary"
+import type { BotChat } from "@kira/board/HostedBots"
+import * as Effect from "effect/Effect"
+import { hostWords } from "./Checkfu.ts"
+import type { CheckfuError, makeCheckfu, SavedOutputs } from "./Checkfu.ts"
+
+// The files a bot saved for its person over their conversations with it, read from the agents'
+// host when asked and kept nowhere. Whose conversations is the caller's to say.
+
+type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "outputHistory">
+
+/** How many conversations one answer reads. */
+export const LIBRARY_CHATS = 10
+/** How many pages of one conversation's history are read: ten runs a page. */
+export const LIBRARY_PAGES = 20
+
+/** What a conversation's runs saved, newest first, and whether there is more than was read. */
+export const outputsKept = (
+	checkfu: Checkfu,
+	run: string,
+): Effect.Effect<
+	{ readonly saves: ReadonlyArray<SavedOutputs>; readonly more: boolean },
+	CheckfuError
+> =>
+	Effect.gen(function* () {
+		const saves: Array<SavedOutputs> = []
+		let page: string | null = null
+		for (let read = 0; read < LIBRARY_PAGES; read++) {
+			const got: {
+				readonly data: ReadonlyArray<SavedOutputs>
+				readonly next_page: string | null
+			} = yield* checkfu.outputHistory(run, page)
+			saves.push(...got.data)
+			page = got.next_page
+			if (page === null) {
+				break
+			}
+		}
+		return { saves, more: page !== null }
+	})
+
+/** One of each `key`, the last of them: of saves newest first, the one that came first. */
+const firstSaved = <A>(all: ReadonlyArray<A>, key: (one: A) => string): ReadonlyArray<A> => [
+	...new Map(all.map((one) => [key(one), one])).values(),
+]
+
+const libraryOf = (checkfu: Checkfu, chat: BotChat) => {
+	const from = { chat: chat.id, title: chat.title }
+	if (chat.run === null) {
+		return Effect.succeed({ files: [], skipped: [], unread: [] })
+	}
+	return outputsKept(checkfu, chat.run).pipe(
+		Effect.map(({ saves, more }) => ({
+			files: firstSaved(
+				saves.flatMap((save) =>
+					save.files.map((file) => ({ ...from, ...file, turn: save.turn, at: save.at })),
+				),
+				(file) => `${file.name}\n${file.hash}`,
+			).map(({ hash: _, ...file }) => file),
+			skipped: firstSaved(
+				saves.flatMap((save) => [
+					...(save.reason === null
+						? []
+						: [{ ...from, path: null, reason: save.reason, turn: save.turn }]),
+					...save.skipped.map((one) => ({ ...from, ...one, turn: save.turn })),
+				]),
+				(one) => (one.path === null ? `run ${one.turn}` : `${one.path}\n${one.reason}`),
+			),
+			unread: more
+				? [{ ...from, why: "It is long, so the files of its first runs are not listed." }]
+				: [],
+		})),
+		// one conversation that can't be read leaves the others' files listed, and is said by name
+		Effect.catch((failed) =>
+			Effect.succeed({ files: [], skipped: [], unread: [{ ...from, why: hostWords(failed) }] }),
+		),
+	)
+}
+
+/** The library of these conversations, newest first, `LIBRARY_CHATS` of them from `start`. */
+export const libraryFrom = (
+	checkfu: Checkfu,
+	chats: ReadonlyArray<BotChat>,
+	start: number,
+): Effect.Effect<BotLibrary> =>
+	Effect.map(
+		Effect.forEach(chats.slice(start, start + LIBRARY_CHATS), (chat) => libraryOf(checkfu, chat), {
+			concurrency: 4,
+		}),
+		(read) => ({
+			files: read.flatMap((one) => one.files).toSorted((a, b) => b.at - a.at),
+			skipped: read.flatMap((one) => one.skipped),
+			unread: read.flatMap((one) => one.unread),
+			next: start + LIBRARY_CHATS < chats.length ? start + LIBRARY_CHATS : null,
+		}),
+	)

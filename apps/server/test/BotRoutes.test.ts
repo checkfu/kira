@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { BotLibrary } from "@kira/board/BotLibrary"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -6,13 +7,14 @@ import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, makeBotRoutes } from "../src/BotRoutes.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
-import type { Picture } from "../src/Checkfu.ts"
+import type { Picture, SavedOutputs } from "../src/Checkfu.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -57,6 +59,11 @@ const setUp = () => {
 		readonly allow: boolean
 		readonly why: string | null
 	}> = []
+	/** what each run's turns saved, by the run and the page asked for: one not here can't be read */
+	const history = new Map<
+		string,
+		{ readonly data: ReadonlyArray<SavedOutputs>; readonly next_page: string | null }
+	>([["sesn_1", { data: [], next_page: null }]])
 	/** what the host was asked of its saved files: the run, and what of it */
 	const savedAsked: Array<string> = []
 	const routes = makeBotRoutes(board, {
@@ -90,6 +97,13 @@ const setUp = () => {
 			}),
 		used: () => Effect.succeed(0),
 		outputs: () => Effect.succeed(left),
+		outputHistory: (run, page) =>
+			Effect.suspend(() => {
+				const saves = history.get(`${run}${page === null ? "" : `@${page}`}`)
+				return saves === undefined
+					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+					: Effect.succeed(saves)
+			}),
 		fileBytes: (file) => Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
 		attach: (run, file, folder) =>
 			Effect.sync(() => {
@@ -189,7 +203,7 @@ const setUp = () => {
 						})),
 				),
 		})
-	return { board, sent, attached, routes, ask, answer, confirmed, held, read, savedAsked }
+	return { board, sent, attached, routes, ask, answer, confirmed, held, read, savedAsked, history }
 }
 
 describe("what a chat's computer saved", () => {
@@ -247,6 +261,117 @@ describe("what a chat's computer saved", () => {
 			assert.deepStrictEqual(savedAsked, [])
 			assert.strictEqual((yield* read(BEN, saved(THEIRS))).status, 200)
 			assert.deepStrictEqual(savedAsked, ["sesn_2 folder /"])
+		}),
+	)
+})
+
+describe("a bot's library", () => {
+	const library = (chat: string) => `/api/bots/chats/${chat}/library`
+	const file = (id: string, name: string, hash = id) => ({ id, name, size: 3, hash })
+	const save = (turn: number, at: number, files: SavedOutputs["files"]): SavedOutputs => ({
+		turn,
+		at,
+		reason: null,
+		files,
+		skipped: [],
+	})
+
+	it.effect(
+		"lists each file once over its person's chats with it, newest first, and says what is missing",
+		() =>
+			Effect.gen(function* () {
+				const { board, read, history } = setUp()
+				for (const [id, run] of [
+					["chat_00000002", "sesn_2"],
+					["chat_00000003", "sesn_down"],
+				] as const) {
+					board.hosted.startChat({ id, bot: MAX, text: `About ${run}` }, person(ADA, 10))
+					board.hosted.attach(id, run, 11)
+				}
+				history.set("sesn_1", {
+					data: [
+						save(3, 300, [file("file_c", "report.csv"), file("file_b2", "notes.txt", "same")]),
+					],
+					next_page: "3",
+				})
+				history.set("sesn_1@3", {
+					data: [
+						{ ...save(2, 200, []), reason: "The sandbox had stopped." },
+						{
+							...save(1, 100, [file("file_b1", "notes.txt", "same")]),
+							skipped: [{ path: "film.mov", reason: "Too large." }],
+						},
+					],
+					next_page: null,
+				})
+				history.set("sesn_2", {
+					data: [save(1, 250, [file("file_d", "plan.md")])],
+					next_page: null,
+				})
+				const { status, body } = yield* read(ADA, library(CHAT))
+				assert.strictEqual(status, 200)
+				const got = Schema.decodeUnknownSync(BotLibrary)(body)
+				assert.deepStrictEqual(
+					got.files.map((one) => [one.name, one.id, one.chat, one.turn]),
+					[
+						["report.csv", "file_c", CHAT, 3],
+						["plan.md", "file_d", "chat_00000002", 1],
+						// saved again unchanged: once, from the run that first saved it
+						["notes.txt", "file_b1", CHAT, 1],
+					],
+				)
+				assert.deepStrictEqual(
+					got.skipped.map((one) => [one.path, one.reason, one.turn]),
+					[
+						[null, "The sandbox had stopped.", 2],
+						["film.mov", "Too large.", 1],
+					],
+				)
+				assert.deepStrictEqual(
+					got.unread.map((one) => [one.chat, one.why]),
+					[["chat_00000003", "starting up"]],
+				)
+				assert.strictEqual(got.next, null)
+			}),
+	)
+
+	it.effect("is its person's alone, and so is each file, though an earlier run saved it", () =>
+		Effect.gen(function* () {
+			const { board, read, history, routes } = setUp()
+			board.hosted.edit(MAX, { shared: true }, person(ADA, 6))
+			const THEIRS = "chat_00000002"
+			board.hosted.startChat({ id: THEIRS, bot: MAX, text: "Hi" }, person(BEN, 7))
+			board.hosted.attach(THEIRS, "sesn_2", 8)
+			history.set("sesn_1", {
+				data: [save(1, 100, [file("file_old", "old.txt")])],
+				next_page: null,
+			})
+			history.set("sesn_2", { data: [], next_page: null })
+			assert.strictEqual((yield* read(BEN, library(CHAT))).status, 404)
+			assert.deepStrictEqual(
+				Schema.decodeUnknownSync(BotLibrary)((yield* read(BEN, library(THEIRS))).body).files,
+				[],
+			)
+			const status = (who: string, path: string) =>
+				Option.match(routes(path, "GET"), {
+					onNone: () => Effect.succeed(0),
+					onSome: (answered) =>
+						Effect.map(
+							Effect.provideService(
+								answered,
+								HttpServerRequest.HttpServerRequest,
+								HttpServerRequest.fromWeb(
+									new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
+								),
+							),
+							(response) => response.status,
+						),
+				})
+			const at = (chat: string) => `/api/bots/chats/${chat}/files/file_old`
+			assert.strictEqual(yield* status(ADA, at(CHAT)), 200)
+			assert.strictEqual(yield* status(BEN, at(CHAT)), 404)
+			// another chat's file is not reached through one's own
+			assert.strictEqual(yield* status(BEN, at(THEIRS)), 404)
 		}),
 	)
 })

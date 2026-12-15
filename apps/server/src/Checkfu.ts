@@ -869,6 +869,40 @@ const Outputs = Schema.Struct({
 	),
 })
 
+/** What one of a session's runs saved for its person: the files, and what it could not save. */
+export interface SavedOutputs {
+	readonly turn: number
+	readonly at: number
+	/** why nothing of this run was saved; null when it was */
+	readonly reason: string | null
+	readonly files: ReadonlyArray<{
+		readonly id: string
+		readonly name: string
+		readonly size: number
+		/** of its bytes: one saved again unchanged has the same */
+		readonly hash: string
+	}>
+	readonly skipped: ReadonlyArray<{ readonly path: string; readonly reason: string }>
+}
+
+const OutputCapture = Schema.Struct({
+	turn: Schema.Int,
+	reason: Schema.NullOr(Schema.String),
+	files: Schema.Array(
+		Schema.Struct({
+			id: Schema.String,
+			filename: Schema.String,
+			size: Schema.Int,
+			sha256: Schema.String,
+		}),
+	),
+	skipped: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
+	recorded_at: Schema.String,
+})
+
+/** The most runs the host answers of a session's outputs in one page. */
+const OUTPUTS_A_PAGE = "10"
+
 /** Where a session's agent finds the files its person attached, read only. */
 export const UPLOADS = "/mnt/session/uploads"
 
@@ -2448,6 +2482,31 @@ export const makeCheckfu = (
 					Effect.map(({ files }) =>
 						files.map((file) => ({ id: file.id, name: file.filename, size: file.size_bytes })),
 					),
+				),
+			/** What a session's runs saved for its person, newest first, a page at a time. */
+			outputHistory: (session: string, page: string | null) =>
+				json(
+					Page(OutputCapture),
+					HttpClientRequest.get(`/v1/sessions/${session}/outputs/history`).pipe(
+						HttpClientRequest.setUrlParams({ order: "desc", limit: OUTPUTS_A_PAGE }),
+						page === null ? (request) => request : HttpClientRequest.setUrlParam("page", page),
+					),
+				).pipe(
+					Effect.map(({ data, next_page }) => ({
+						data: data.map((one): SavedOutputs => ({
+							turn: one.turn,
+							at: Date.parse(one.recorded_at),
+							reason: one.reason,
+							files: one.files.map((file) => ({
+								id: file.id,
+								name: file.filename,
+								size: file.size,
+								hash: file.sha256,
+							})),
+							skipped: one.skipped,
+						})),
+						next_page,
+					})),
 				),
 			/** A file's bytes, as the host streams them. */
 			fileBytes: (file: string) =>
