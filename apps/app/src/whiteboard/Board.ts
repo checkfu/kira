@@ -3,6 +3,7 @@ import { Command, Mount, Subscription } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { color, density, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import {
 	ContextMenu,
@@ -84,6 +85,7 @@ import {
 } from "./BoardPictures.ts"
 import { OpenFile, SaveBoard } from "./BoardFiles.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
+import { modeKeyOf } from "./ModeKey.ts"
 import { isPictureKey } from "./PictureKey.ts"
 import { FindBar, FindField } from "./FindBar.ts"
 import { Finding, foundAt, matchesOf, NOTHING_SOUGHT, steppedTo } from "./Finding.ts"
@@ -226,6 +228,14 @@ const styles = stylex.create({
 	},
 	mainMenu: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12 },
 	help: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
+	modes: {
+		position: "absolute",
+		// a phone's tools are at the foot
+		insetBlockEnd: { default: 12, [NARROW]: 80 },
+		insetInlineEnd: 12,
+		display: "flex",
+		gap: space.sm,
+	},
 })
 
 /** What an archived board still does by key: it is saved as a picture, and words are found on it. */
@@ -327,6 +337,10 @@ export const Board = Html.component({
 		linking: Schema.Boolean,
 		/** what was last looked for on the board, and whether the find field is open */
 		finding: Finding,
+		/** only the board, its tools and its menu are shown */
+		zen: Schema.Boolean,
+		/** this person looks around and changes nothing, until they say otherwise */
+		viewing: Schema.Boolean,
 		/** the zoom last asked for in the main menu, and how many times one was: the canvas acts on each once */
 		zoomTo: Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Int })),
 		/** the canvas's menu: for what is picked, or for the board when nothing is */
@@ -353,6 +367,8 @@ export const Board = Html.component({
 		editLine: null,
 		zoomTo: null,
 		finding: NOTHING_SOUGHT,
+		zen: false,
+		viewing: false,
 		exporting: false,
 		linking: false,
 		choices: FIRST,
@@ -369,11 +385,16 @@ export const Board = Html.component({
 		// or on a locked board, this listens to nothing and the key is search's
 		$.model.canvas.selection.length === 1 &&
 			!$.props.locked &&
+			!$.model.viewing &&
 			HtmlSubscription.onDocument("keydown", LINK_KEY, { preventDefault: true, capture: true }),
 		HtmlSubscription.onDocument(
 			"keydown",
 			(payload) => {
-				if ($.props.locked) {
+				const mode = modeKeyOf(payload)
+				if (mode !== undefined) {
+					return BoardMessage.ToggledMode({ mode })
+				}
+				if ($.props.locked || $.model.viewing) {
 					return ARCHIVED_KEYS(payload)
 				}
 				if (isPictureKey(payload)) {
@@ -401,6 +422,8 @@ export const Board = Html.component({
 						: undefined,
 	update: ($, message) => {
 		const m = $.model
+		// an archived board, and one in view mode, is looked at and not changed
+		const still = $.props.locked || m.viewing
 		// a step taken: kept here, and said as what changed
 		const stepped = (canvas: CanvasState, more: Partial<typeof m> = {}) => {
 			const changes = changesBetween(settled(m.canvas.shapes), settled(canvas.shapes))
@@ -417,7 +440,7 @@ export const Board = Html.component({
 		// the link on the one shape picked, one undo step; the field closes
 		const linked = (address: string) => {
 			const [id] = m.canvas.selection
-			return $.props.locked || id === undefined || m.canvas.selection.length !== 1
+			return still || id === undefined || m.canvas.selection.length !== 1
 				? $.evolve({ linking: false })
 				: stepped(changeCanvas(m.canvas, [patch([{ id, patch: { link: address } }])]), {
 						linking: false,
@@ -461,7 +484,7 @@ export const Board = Html.component({
 			},
 			// the link field: for the one shape picked, unless the board is locked
 			OpenedLink: () =>
-				$.props.locked || m.canvas.selection.length !== 1 ? m : $.evolve({ linking: true }),
+				still || m.canvas.selection.length !== 1 ? m : $.evolve({ linking: true }),
 			ClosedLink: () => $.evolve({ linking: false }),
 			SavedLink: ({ address }) => linked(address),
 			// no link is an empty one: a patch sets what it names
@@ -558,7 +581,7 @@ export const Board = Html.component({
 					case "ShowedView":
 						return $.set(m).emit(BoardEvents.Showed({ view: event.view, by: event.by }))
 					case "RequestedUpload":
-						return $.props.locked
+						return still
 							? m
 							: $.set(m).run(
 									storePicture($.props.id, {
@@ -571,7 +594,7 @@ export const Board = Html.component({
 					case "RequestedCopy":
 						return out($.evolve({ clipboard: copyShapes(m.canvas.shapes, event.ids) }), event.ids)
 					case "RequestedCut":
-						return $.props.locked
+						return still
 							? m
 							: out(
 									stepped(
@@ -581,7 +604,7 @@ export const Board = Html.component({
 									event.ids,
 								)
 					case "RequestedPaste": {
-						if ($.props.locked) {
+						if (still) {
 							return m
 						}
 						// the clipboard holding this board's own copy is that copy; another board's is its shapes
@@ -603,7 +626,7 @@ export const Board = Html.component({
 					case "RequestedFile":
 						return $.set(m).run(OpenFile.make({ uri: event.uri, at: { x: event.x, y: event.y } }))
 					case "RequestedChange": {
-						if ($.props.locked) {
+						if (still) {
 							return m
 						}
 						const canvas = answerCanvas(m.canvas, event, prefix)
@@ -616,14 +639,14 @@ export const Board = Html.component({
 						)
 					}
 					case "RequestedCommand":
-						return $.props.locked
+						return still
 							? m
 							: event.command === "duplicate"
 								? stepped(aside(m.canvas, answerCanvas(m.canvas, event, prefix)))
 								: stepped(answerCanvas(m.canvas, event, prefix))
 					case "RequestedUndo":
 					case "RequestedRedo":
-						return $.props.locked ? m : stepped(answerCanvas(m.canvas, event, prefix))
+						return still ? m : stepped(answerCanvas(m.canvas, event, prefix))
 					// RequestedMenu among them: the menu opens from the area around the canvas, at the
 					// pointer (ChangedMenu), for the pick the canvas asked for just before
 					default:
@@ -632,7 +655,7 @@ export const Board = Html.component({
 			},
 			// with another tool picked a press is for drawing: a finger held still must not open it
 			ChangedMenu: ({ menu }) => (menu.open && m.canvas.tool !== "select" ? m : $.evolve({ menu })),
-			ClickedPaste: () => ($.props.locked ? m : $.set(m).run(ReadClipboard.make({}))),
+			ClickedPaste: () => (still ? m : $.set(m).run(ReadClipboard.make({}))),
 			ReadClipboard: ({ what }) =>
 				$.evolve({ paste: { ask: (m.paste?.ask ?? 0) + 1, menu: true, what } }),
 			// the image tool first asks which picture
@@ -688,6 +711,12 @@ export const Board = Html.component({
 					: m,
 			ReadChoices: ({ choices }) => $.evolve({ choices }),
 			Chose: ({ more }) => chose(more),
+			ToggledMode: ({ mode }) =>
+				mode === "zen"
+					? $.evolve({ zen: !m.zen })
+					: $.props.locked
+						? m
+						: $.evolve({ viewing: !m.viewing, linking: false }),
 			ClickedZoom: ({ value }) => $.evolve({ zoomTo: { value, ask: (m.zoomTo?.ask ?? 0) + 1 } }),
 			ClickedHelp: () => $.set(m).run(AskKeys.make({}).pipe(Command.asNoop)),
 			PressedPaletteKey: ({ opens }) =>
@@ -696,7 +725,7 @@ export const Board = Html.component({
 			FontsArrived: () => $.evolve({ canvas: { ...m.canvas, shapes: settle(m.canvas.shapes) } }),
 			PickedStyle: ({ pick, group }) => {
 				const result = applyPick(m.style, m.canvas.shapes, m.canvas.selection, pick)
-				return result.changes.length === 0 || $.props.locked
+				return result.changes.length === 0 || still
 					? $.evolve({ style: result.style })
 					: stepped(changeCanvas(m.canvas, result.changes, group === undefined ? {} : { group }), {
 							style: result.style,
@@ -709,7 +738,7 @@ export const Board = Html.component({
 			},
 			// every pick of the look, as the panel puts one on, in one step
 			PressedPasteLook: () => {
-				if (m.look === undefined || m.canvas.selection.length === 0 || $.props.locked) {
+				if (m.look === undefined || m.canvas.selection.length === 0 || still) {
 					return m
 				}
 				const put = withLook(m.style, m.canvas.shapes, m.canvas.selection, m.look)
@@ -719,13 +748,13 @@ export const Board = Html.component({
 			},
 			ClickedEditLine: () => {
 				const line = lineToEdit(m.canvas.shapes, m.canvas.selection)
-				return line === undefined || $.props.locked
+				return line === undefined || still
 					? m
 					: $.evolve({ editLine: { id: line, ask: (m.editLine?.ask ?? 0) + 1 } })
 			},
 			PickedArrange: ({ action }) => {
 				const ids = m.canvas.selection
-				if (ids.length === 0 || $.props.locked) {
+				if (ids.length === 0 || still) {
 					return m
 				}
 				const command = COMMANDS[action]
@@ -749,7 +778,7 @@ export const Board = Html.component({
 			// for all of them, and picks them so the person sees which they were
 			ClickedUnlockAll: () => {
 				const locked = lockedIds(m.canvas.shapes)
-				return locked.length === 0 || $.props.locked
+				return locked.length === 0 || still
 					? m
 					: stepped(
 							changeCanvas(
@@ -763,7 +792,7 @@ export const Board = Html.component({
 			// all, and picks them so the person sees which they were
 			ClickedShowHidden: () => {
 				const hidden = hiddenIds(m.canvas.shapes)
-				return hidden.length === 0 || $.props.locked
+				return hidden.length === 0 || still
 					? m
 					: stepped(
 							changeCanvas(
@@ -777,8 +806,10 @@ export const Board = Html.component({
 		})
 	},
 	view: (h, m) => {
-		const { locked } = h.props
-		const tool = Schema.is(CanvasTool)(m.canvas.tool) ? m.canvas.tool : "select"
+		const locked = h.props.locked || m.viewing
+		const picked = Schema.is(CanvasTool)(m.canvas.tool) ? m.canvas.tool : "select"
+		// in view mode a drag moves around the board; the laser still points things out
+		const tool = m.viewing && picked !== "laser" ? "hand" : picked
 		const index = indexScene(m.canvas.shapes)
 		const selected = m.canvas.selection.flatMap((id) => {
 			const shape = index.byId.get(id)
@@ -858,11 +889,11 @@ export const Board = Html.component({
 										sketch: true,
 										background: m.choices.grid ? "dots" : "plain",
 										marquee: m.choices.marquee,
-										hints: m.choices.hints,
+										hints: m.choices.hints && !m.zen,
 										...(m.paste !== undefined && { paste: m.paste }),
 										// on a phone the zoom sits in the row the undo pair is in, just above the tools
 										narrowZoom: { above: 80 },
-										zoomSide: "start",
+										zoomSide: m.zen ? "none" : "start",
 										zoomTo: m.zoomTo,
 										...(m.finding.open && {
 											show: found === undefined ? null : `${found}:${m.finding.ask}`,
@@ -884,7 +915,11 @@ export const Board = Html.component({
 								}),
 							),
 				}),
-				!locked && m.canvas.shapes.length === 0 && tool === "select" && Welcome(h, { phone }),
+				!locked &&
+					!m.zen &&
+					m.canvas.shapes.length === 0 &&
+					tool === "select" &&
+					Welcome(h, { phone }),
 				h.div
 					.key("main-menu")
 					.attrs(sx(chrome.island, styles.mainMenu))
@@ -893,6 +928,8 @@ export const Board = Html.component({
 							choices: m.choices,
 							toolLocked: m.toolLocked,
 							locked,
+							viewing: h.props.locked ? null : m.viewing,
+							zen: m.zen,
 							empty: m.canvas.shapes.length === 0,
 							picked: !locked && m.canvas.selection.length > 0,
 							phone,
@@ -929,8 +966,27 @@ export const Board = Html.component({
 										scale: event.scale,
 									}),
 					}),
+				// each mode's way out, where the help button was
+				(m.zen || m.viewing) &&
+					h.div
+						.key("modes")
+						.attrs(sx(styles.modes))
+						.children(
+							m.zen &&
+								Button(h, { size: "sm" })
+									.key("zen")
+									.on("click", BoardMessage.ToggledMode({ mode: "zen" }))
+									.children("Exit zen mode"),
+							m.viewing &&
+								Button(h, { size: "sm" })
+									.key("view")
+									.on("click", BoardMessage.ToggledMode({ mode: "view" }))
+									.children("Exit view mode"),
+						),
 				// a phone has no keys to show
 				!phone &&
+					!m.zen &&
+					!m.viewing &&
 					h.div
 						.key("help")
 						.attrs(sx(chrome.island, styles.help))
@@ -962,6 +1018,7 @@ export const Board = Html.component({
 						style: styles.tools,
 					}),
 				!locked &&
+					!m.zen &&
 					(rows.any || styled) &&
 					// a wide screen keeps the look beside the board, for what is picked or what the tool
 					// will draw; a phone's never covers the board: it is a sheet its person opens
@@ -990,6 +1047,7 @@ export const Board = Html.component({
 						}),
 					),
 				!locked &&
+					!m.zen &&
 					h.div
 						.attrs({
 							role: "group",

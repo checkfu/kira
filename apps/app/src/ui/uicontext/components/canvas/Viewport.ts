@@ -1801,7 +1801,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			away && h.div.key("back").attrs({ "data-canvas-ui": "", ...sx(styles.back) }).children(
 				h.button.attrs({ type: "button", ...sx(styles.reviewButton) }).on("click", CanvasViewportMessage.PickedZoom({ value: "fit" })).children(t(h, "viewport.back")),
 			),
-			h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome, props.zoomSide === "start" && styles.chromeStart, props.narrowZoom !== undefined && (props.zoomSide === "start" ? styles.chromeLowStart : styles.chromeLow), props.narrowZoom !== undefined && dyn.low(props.narrowZoom.above)) }).children(
+			props.zoomSide !== "none" && h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome, props.zoomSide === "start" && styles.chromeStart, props.narrowZoom !== undefined && (props.zoomSide === "start" ? styles.chromeLowStart : styles.chromeLow), props.narrowZoom !== undefined && dyn.low(props.narrowZoom.above)) }).children(
 				mini !== null && h.svg.key("minimap").attrs({ role: "img", "aria-label": t(h, "viewport.minimap"), "data-minimap": "", viewBox: `0 0 176 120`, ...sx(styles.minimap) })
 					.children(
 						top.filter((s) => s.hidden !== true).map((s) => {
