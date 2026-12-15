@@ -67,6 +67,7 @@ import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { codeOf, CODE_COPIED } from "./CopyAs.ts"
 import type { Code } from "./CopyAs.ts"
+import { keptSize, looseSize } from "./FixedSize.ts"
 import { ExportRef, ExportSection } from "./ExportSection.ts"
 import {
 	asRead,
@@ -3971,7 +3972,12 @@ const DesignPageMade = Html.component({
 						const layer = layers.find((each) => each.id === id)
 						return layer === undefined || value === "" || (axis !== "width" && axis !== "height")
 							? []
-							: unfilled(layer, parentOf(layer), axis).flatMap(([prop, to]) =>
+							: [
+									...unfilled(layer, parentOf(layer), axis),
+									...(withUnit(axis, value).endsWith("px")
+										? keptSize(layer, parentOf(layer), axis)
+										: looseSize(layer, parentOf(layer), axis)),
+								].flatMap(([prop, to]) =>
 									(layer.styles[prop] ?? "") === to
 										? []
 										: [
