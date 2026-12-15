@@ -14,6 +14,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
+import { libraryFrom, outputsKept } from "./BotLibrary.ts"
 import { usedBy } from "./BotUse.ts"
 import { feedBody, hostWords } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
@@ -33,6 +34,8 @@ import { savedFiles } from "./SavedFiles.ts"
  *   POST /api/bots/chats/:id/files       a file's bytes, its name in x-file-name: the bot may read it
  *   GET  /api/bots/chats/:id/files       the files the bot left for its person
  *   GET  /api/bots/chats/:id/files/:file one of them, to download
+ *   GET  /api/bots/chats/:id/library     every file the bot saved for its person, in this conversation
+ *                                        and their others with it, ten conversations from ?from=
  *   GET  /api/bots/chats/:id/saved       a folder of what its computer last saved: ?path= &page=
  *   GET  /api/bots/chats/:id/saved/content   one of those files, to read: ?path=
  *   GET  /api/bots/chats/:id/saved/search    the lines of them that hold some text: ?query=
@@ -56,6 +59,7 @@ type Checkfu = Pick<
 	| "liveView"
 	| "attach"
 	| "outputs"
+	| "outputHistory"
 	| "fileBytes"
 	| "used"
 	| "asks"
@@ -74,7 +78,7 @@ const MessageRequest = Schema.Struct({
 const WAITING_ROUTE =
 	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/waiting(?:\/([0-9a-z_]{1,200})(\/send)?)?$/u
 const CHAT_ROUTE =
-	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files|asks)$/u
+	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files|library|asks)$/u
 
 const SAVED_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/saved(?:\/(content|search))?$/u
 
@@ -361,6 +365,26 @@ export const makeBotRoutes = (
 		})
 
 	/**
+	 * Every file the chat's bot saved for this person, over their conversations with it. Theirs
+	 * alone: a teammate with the same shared bot has a library of their own.
+	 */
+	const library = (id: string): Answer =>
+		Effect.gen(function* () {
+			const chat = yield* chatOf(id)
+			const request = yield* HttpServerRequest
+			const from = Number(new URL(request.url, "http://kira").searchParams.get("from") ?? "0")
+			if (!Number.isSafeInteger(from) || from < 0) {
+				return yield* new Answered({ status: 400, message: "Say where to start: ?from=10" })
+			}
+			const others = board.hosted.chats(chat.bot, chat.person)
+			// one put away is not among them, and is read from its own page all the same
+			const chats = others.some((each) => each.id === chat.id) ? others : [chat, ...others]
+			return HttpServerResponse.jsonUnsafe(yield* libraryFrom(checkfu, chats, from), {
+				headers: { "cache-control": "private, no-store" },
+			})
+		})
+
+	/**
 	 * One of those files, to download. Only a file the chat's bot left there, so an id is no key to
 	 * anything else on the host. Always saved, never shown: what a bot wrote is not run as a page
 	 * of Kira's.
@@ -368,7 +392,12 @@ export const makeBotRoutes = (
 	const download = (id: string, file: string): Answer =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(chatOf(id), runOf)
-			const found = (yield* checkfu.outputs(run)).find((each) => each.id === file)
+			// the last run's, or one an earlier run saved, which the Library lists
+			const found =
+				(yield* checkfu.outputs(run)).find((each) => each.id === file) ??
+				(yield* outputsKept(checkfu, run)).saves
+					.flatMap((save) => save.files)
+					.find((each) => each.id === file)
 			if (found === undefined) {
 				return yield* new Answered({ status: 404, message: "No such file" })
 			}
@@ -505,6 +534,9 @@ export const makeBotRoutes = (
 		}
 		if (action === "files" && method === "GET") {
 			return made(id)
+		}
+		if (action === "library" && method === "GET") {
+			return library(id)
 		}
 		if (action === "asks" && method === "GET") {
 			return asks(id)

@@ -2,6 +2,7 @@ import { SecureRandom } from "effect/crypto"
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BotChatFiles, HoldForNewChat, SendToBot } from "./bots/Chat.ts"
+import { BotLibraryOf } from "./bots/Library.ts"
 import { HoldForNewSession } from "./CodeStartFiles.ts"
 import { BotAsksOf } from "./bots/Asks.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
@@ -62,6 +63,8 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		KeepConnectionKey.layer,
 		RemoveConnectionKey.layer,
 		BotChatFiles.layer.pipe(Layer.provide(kira)),
+		// every file a bot saved for its person, over their conversations with it
+		BotLibraryOf.layer,
 		HoldForNewChat.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 		HoldForNewSession.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 	).pipe(Layer.provideMerge(FetchHttpClient.layer))

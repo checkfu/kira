@@ -57,6 +57,7 @@ import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { spoken } from "./CallWords.ts"
 import { askedOf, doorAnswers, madeBy, MadeCards } from "./Made.ts"
 import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord } from "./Chat.ts"
+import { LibraryPanel } from "./Library.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
 import { FilesPanel } from "../CodeFiles.ts"
 import { shellOf, ShellPanel } from "../CodeShell.ts"
@@ -75,7 +76,7 @@ const NARROW_SHELL = "@container shell (max-width: 639px)"
 const TurnAt = Html.ref("BotChat.turn", "article")
 
 /** What is open beside the conversation: one at a time. */
-const Beside = Schema.Literals(["none", "files", "commands"])
+const Beside = Schema.Literals(["none", "files", "library", "commands"])
 
 const styles = stylex.create({
 	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
@@ -755,6 +756,7 @@ export const BotChatPage = Html.component({
 							.attrs(sx(styles.besideButtons))
 							.children(
 								besideButton(h, "files", model.beside),
+								besideButton(h, "library", model.beside),
 								besideButton(h, "commands", model.beside),
 							),
 					),
@@ -823,6 +825,11 @@ export const BotChatPage = Html.component({
 					}),
 				),
 				h.div.attrs(sx(styles.dock)).children(
+					// what it made is never shown as nothing when it only can't be read
+					readFailed(h.queries.files) &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.note) })
+							.children(`Couldn't read the files ${name} made just now.`),
 					made.length > 0 &&
 						h.ul.attrs({ "aria-label": `Files ${name} made`, ...sx(styles.files) }).children(
 							made.map((file) =>
@@ -942,14 +949,24 @@ export const BotChatPage = Html.component({
 									key: `files:${chat.id}`,
 									props: { kind: "bot", session: chat.id },
 								})
-							: // until its feed has told of anything, what it ran is not known: not "none ran"
-								chat.run !== null && model.events.length === 0 && model.lost === null
-								? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Reading what it ran…")
-								: ShellPanel(h, {
-										key: `commands:${chat.id}`,
-										props: { entries: shellOf(turns), bot: true, unread: model.lost !== null },
-										onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
-									}),
+							: model.beside === "library"
+								? LibraryPanel(h, {
+										key: `library:${chat.id}`,
+										props: {
+											chat: chat.id,
+											turns: turns.filter((turn) => turn.endedAt !== null).length,
+										},
+									})
+								: // until its feed has told of anything, what it ran is not known: not "none ran"
+									chat.run !== null && model.events.length === 0 && model.lost === null
+									? h.p
+											.attrs({ role: "status", ...sx(styles.note) })
+											.children("Reading what it ran…")
+									: ShellPanel(h, {
+											key: `commands:${chat.id}`,
+											props: { entries: shellOf(turns), bot: true, unread: model.lost !== null },
+											onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
+										}),
 					),
 				// mounted only while asked, so a page at rest holds no dialog
 				model.archiving._tag !== "Idle" &&
@@ -969,7 +986,7 @@ export const BotChatPage = Html.component({
 	.pipe(Component.provide(ChatFeed.layer))
 
 /** What can be read beside the conversation, by name. */
-const BESIDE = { files: "Files", commands: "Commands" } as const
+const BESIDE = { files: "Files", library: "Library", commands: "Commands" } as const
 
 /** Opens one of them, or closes it when it is open. */
 const besideButton = (

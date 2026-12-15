@@ -1,0 +1,40 @@
+import * as Schema from "effect/Schema"
+
+// Every file a bot saved for its person as an output, over their conversations with it: what the
+// server answers, and what the page's Library lists.
+
+/** The conversation something is from, as a row names and links it. */
+const From = {
+	chat: Schema.String,
+	/** the conversation's title */
+	title: Schema.String,
+}
+
+export const BotLibrary = Schema.Struct({
+	/** newest first; one saved again unchanged is listed once, from when it was first saved */
+	files: Schema.Array(
+		Schema.Struct({
+			...From,
+			id: Schema.String,
+			name: Schema.String,
+			size: Schema.Int,
+			/** which of the conversation's runs it was saved by: 1 is the first */
+			turn: Schema.Int,
+			at: Schema.Finite,
+		}),
+	),
+	/** what the agent service did not save, and why: a whole run's has no path */
+	skipped: Schema.Array(
+		Schema.Struct({
+			...From,
+			path: Schema.NullOr(Schema.String),
+			reason: Schema.String,
+			turn: Schema.Int,
+		}),
+	),
+	/** the conversations whose files could not be read, or not all of them: never shown as none */
+	unread: Schema.Array(Schema.Struct({ ...From, why: Schema.String })),
+	/** where the next conversations start; null when these are the last */
+	next: Schema.NullOr(Schema.Int),
+})
+export type BotLibrary = typeof BotLibrary.Type
