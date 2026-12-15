@@ -1022,3 +1022,59 @@ describe("the plan tool of a coding session's agent", () => {
 		}),
 	)
 })
+
+describe("the environment made for a project's cloud settings", () => {
+	it.effect(
+		"is a new one named for the project, with the settings as its config, once for the same settings",
+		() =>
+			Effect.gen(function* () {
+				const sent: Array<{ readonly path: string; readonly key: string; readonly body: string }> =
+					[]
+				const checkfu = yield* client(
+					slow((path, request) =>
+						Effect.sync(() => {
+							sent.push({
+								path,
+								key: request.headers["idempotency-key"] ?? "",
+								body:
+									request.body._tag === "Uint8Array"
+										? new TextDecoder().decode(request.body.body)
+										: "",
+							})
+							return Response.json({ id: "env_9" })
+						}),
+					),
+				)
+				const config = {
+					type: "cloud",
+					packages: { apt: ["jq"] },
+					machine: { instance_type: "standard-1" },
+				}
+				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", config), "env_9")
+				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", config), "env_9")
+				assert.strictEqual(
+					yield* checkfu.cloudEnvironment("p1", {
+						...config,
+						type: "cloud",
+						browser: { type: "cloud" },
+					}),
+					"env_9",
+				)
+				assert.deepStrictEqual(
+					sent.map(({ path, body }) => [path, JSON.parse(body)]),
+					[
+						["/v1/environments", { name: "kira-code-p1", config }],
+						["/v1/environments", { name: "kira-code-p1", config }],
+						[
+							"/v1/environments",
+							{ name: "kira-code-p1", config: { ...config, browser: { type: "cloud" } } },
+						],
+					],
+				)
+				// the same settings carry the same key (the host answers one environment), others another
+				assert.strictEqual(sent[0]?.key, sent[1]?.key)
+				assert.notStrictEqual(sent[0]?.key, sent[2]?.key)
+				assert.isAtMost(sent[0]?.key.length ?? 999, 128)
+			}),
+	)
+})

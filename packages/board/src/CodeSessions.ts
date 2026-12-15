@@ -150,7 +150,7 @@ export const startFailedWords = (
 			return "The agent service wouldn't start this run. The model may not be available to your keys."
 		}
 		case "settings": {
-			return "The project's environment or secrets aren't on the agent service any more. Check the project's settings, then try again."
+			return "The project's environment or secrets aren't on the agent service any more, or its cloud environment can't be read. Check the project's settings, then try again."
 		}
 		case "unreachable": {
 			return "The agent service could not be reached. Try again in a moment."

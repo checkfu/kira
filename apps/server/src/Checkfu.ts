@@ -1063,6 +1063,29 @@ export const makeCheckfu = (
 		})
 
 		/**
+		 * Makes the host's environment for a project's cloud settings: always a new one, named for the
+		 * project, so a session already running keeps the one it began with and a session started after
+		 * gets this. (An environment updated in place keeps what the new one leaves out, and cannot
+		 * return to the host's own network policy.) Made again with the same settings, the host answers
+		 * with the same environment. The script and packages are sent to the host and kept nowhere here.
+		 */
+		const cloudEnvironment = (project: string, config: object) =>
+			Effect.gen(function* () {
+				const digest = yield* digestOf(JSON.stringify(config))
+				const made = yield* json(
+					Created,
+					HttpClientRequest.post("/v1/environments").pipe(
+						HttpClientRequest.setHeader(
+							"idempotency-key",
+							`kira-cloud-${project}-${digest.slice(0, 32)}`,
+						),
+						HttpClientRequest.bodyJsonUnsafe({ name: `${ENVIRONMENT}-${project}`, config }),
+					),
+				)
+				return made.id
+			})
+
+		/**
 		 * The credential the host keeps for a repository, with its vault: the
 		 * first that is scoped to the repository's address. None for a public
 		 * repository, or one nobody saved a credential for. Read at each start,
@@ -2132,6 +2155,7 @@ export const makeCheckfu = (
 			vaults,
 			latest,
 			answerPlans,
+			cloudEnvironment,
 			capRead,
 			carryOn,
 			used,

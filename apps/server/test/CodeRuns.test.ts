@@ -1,10 +1,12 @@
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { runIn } from "@kira/board/CodeSessions"
+import { CloudText, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
 import { CantAsk, CheckfuError } from "../src/Checkfu.ts"
 import { attemptOf, BRIEF_END, briefOf, startFailureOf, startRun } from "../src/CodeRuns.ts"
@@ -62,8 +64,8 @@ const checkfuAnswering = (
 	}
 }
 
-const started = () => {
-	const board = makeBoard(memory())
+const started = (sql: Sql = memory()) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", ada)
 	board.projects.create({ id: "p", title: "Launch", description: "Ship it." }, ada, "k1")
 	board.issues.file({ id: "t", title: "Write the page", project: "p" }, ada, "k2")
@@ -327,6 +329,62 @@ describe("starting a run", () => {
 				// a project with neither asks the host for neither, and says nothing of `gh`
 				board.projects.edit("p", "vaults", "vault_gh vault_npm", null, ada, "k7")
 				assert.notInclude(briefOf(board, "p", "s1"), "gh")
+			}),
+	)
+
+	it.effect("runs in the environment made from its project's cloud settings", () =>
+		Effect.gen(function* () {
+			const { board, session } = started()
+			const stored = Schema.encodeSync(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
+			board.projects.edit("p", "cloud", null, stored, ada, "c1")
+			const made = checkfuAnswering(["cf_0"], { environments: ["env_cloud"], vaults: [] })
+			yield* startRun(board, made.checkfu, session, ada)
+			assert.strictEqual(made.asked[0]?.environment, "env_cloud")
+		}),
+	)
+
+	it.effect(
+		"never starts in another environment when the host lost the one made for its cloud settings",
+		() =>
+			Effect.gen(function* () {
+				const { board, session } = started()
+				const stored = Schema.encodeSync(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
+				board.projects.edit("p", "cloud", null, stored, ada, "c1")
+				const gone = checkfuAnswering(["cf_0"], { environments: [], vaults: [] })
+				yield* startRun(board, gone.checkfu, session, ada)
+				assert.deepStrictEqual(gone.asked, [])
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "settings" })
+			}),
+	)
+
+	it.effect(
+		"uses the project's own environment id before the one made from its cloud settings",
+		() =>
+			Effect.gen(function* () {
+				const { board, session } = started()
+				const stored = Schema.encodeSync(CloudText)({ cloud: NO_CLOUD, env: "env_cloud" })
+				board.projects.edit("p", "cloud", null, stored, ada, "c1")
+				board.projects.edit("p", "environment", null, "env_own", ada, "c2")
+				const named = checkfuAnswering(["cf_0"], {
+					environments: ["env_own", "env_cloud"],
+					vaults: [],
+				})
+				yield* startRun(board, named.checkfu, session, ada)
+				assert.strictEqual(named.asked[0]?.environment, "env_own")
+			}),
+	)
+
+	it.effect(
+		"does not start on a cloud setting it cannot read: it says the settings need a look",
+		() =>
+			Effect.gen(function* () {
+				const sql = memory()
+				const { board, session } = started(sql)
+				sql.run("UPDATE projects SET cloud = '{\"v\":2}' WHERE id = 'p'")
+				const unread = checkfuAnswering(["cf_0"], { environments: ["env_cloud"], vaults: [] })
+				yield* startRun(board, unread.checkfu, session, ada)
+				assert.deepStrictEqual(unread.asked, [])
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "settings" })
 			}),
 	)
 
