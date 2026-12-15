@@ -5,10 +5,14 @@ import type { Form, FormBranch, FormEdit, FormStep, Within } from "./AutomationF
 import { nameWords } from "./AutomationForm.ts"
 import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
 import { branchesHeld } from "./AutomationFormPaths.ts"
+import { saidBy } from "./AutomationPillField.ts"
+import { spokenOf } from "./AutomationPills.ts"
+import type { Said } from "./AutomationPills.ts"
+import { testWords } from "@kira/board/RuleTests"
 import { AT_ONCE, FAILED, FOR_EACH, OTHERWISE } from "./AutomationTree.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { RuleTestFields } from "./RuleTestFields.ts"
-import { BLANK_RULE } from "./RuleTestForm.ts"
+import { BLANK_RULE, unwrittenTest } from "./RuleTestForm.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -63,14 +67,23 @@ const typed = (step: FormStep, at: number, held: ReadonlyArray<FormBranch>): boo
 	step.kind === "decide" || step.kind === "filter" || (step.kind === "if" && at < held.length - 1)
 
 /** What a path reads as, as the words over it. */
-const wordsOf = (step: FormStep, branch: FormBranch, at: number, held: ReadonlyArray<FormBranch>) =>
-	branch.label !== "" || !typed(step, at, held)
-		? branch.label
-		: step.kind === "if"
-			? `Rule ${at + 1}`
-			: step.kind === "filter"
-				? "Goes on when…"
-				: `Answer ${at + 1}`
+const wordsOf = (
+	step: FormStep,
+	branch: FormBranch,
+	at: number,
+	held: ReadonlyArray<FormBranch>,
+	said: Said,
+) =>
+	// a comparison is said by what it picks, once it is whole: never {{…}}, nor half a sentence
+	branch.test !== undefined && unwrittenTest(branch.test) === null
+		? spokenOf(testWords(branch.test), said)
+		: (branch.test === undefined && branch.label !== "") || !typed(step, at, held)
+			? branch.label
+			: step.kind === "if"
+				? `Rule ${at + 1}`
+				: step.kind === "filter"
+					? "Goes on when…"
+					: `Answer ${at + 1}`
 
 /** Whether a path may be taken away, in the form's own terms: an if keeps its otherwise. */
 const removable = (step: FormStep, at: number, held: ReadonlyArray<FormBranch>): boolean => {
@@ -128,6 +141,7 @@ export const BranchColumns = <M>(
 	const { step } = options_
 	const held = branchesHeld(options_.form, step.id)
 	const name = nameWords(step.id)
+	const said = saidBy(options_.form)
 	const add = addWords(step, held)
 	return [
 		held.length > 0 &&
@@ -136,7 +150,7 @@ export const BranchColumns = <M>(
 					h.li
 						.key(`path-${step.id}-${at}`)
 						.attrs({
-							"aria-label": `${name}: ${wordsOf(step, branch, at, held)}`,
+							"aria-label": `${name}: ${wordsOf(step, branch, at, held, said)}`,
 							...sx(styles.path),
 						})
 						.children(
@@ -160,12 +174,14 @@ export const BranchColumns = <M>(
 									: h.p
 											.attrs(sx(styles.fixed))
 											.children(
-												FIXED.has(branch.label) ? branch.label : wordsOf(step, branch, at, held),
+												FIXED.has(branch.label)
+													? branch.label
+													: wordsOf(step, branch, at, held, said),
 											),
 								removable(step, at, held) &&
 									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 										.attrs({
-											"aria-label": `Remove ${wordsOf(step, branch, at, held)} from ${name}`,
+											"aria-label": `Remove ${wordsOf(step, branch, at, held, said)} from ${name}`,
 											title: "Remove this path",
 										})
 										.on(
@@ -193,6 +209,7 @@ export const BranchColumns = <M>(
 												test: branch.test,
 												of: `${name}, path ${at + 1}`,
 												fills: options_.fills,
+												said,
 												changed: (test) =>
 													options_.edit({
 														_tag: "SetBranchTest",
@@ -220,7 +237,7 @@ export const BranchColumns = <M>(
 									"Then",
 									Select(h, { size: "sm", style: styles.words })
 										.attrs({
-											"aria-label": `What happens after ${wordsOf(step, branch, at, held)} in ${name}`,
+											"aria-label": `What happens after ${wordsOf(step, branch, at, held, said)} in ${name}`,
 										})
 										.on("change", ({ value }) =>
 											options_.edit({
