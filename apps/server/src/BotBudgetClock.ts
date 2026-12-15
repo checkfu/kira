@@ -3,6 +3,7 @@ import { monthOf } from "@kira/board/BotBudgets"
 import type { KeptBudget, UntoldBudget } from "@kira/board/BotBudgets"
 import * as Effect from "effect/Effect"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
+import { againAfter, TOLD_AFTER } from "./Backoff.ts"
 import { isGone } from "./CodeRuns.ts"
 import { faultOf } from "./HostWhy.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
@@ -10,13 +11,10 @@ import type { Clock } from "./Scheduler.ts"
 
 /** How many budgets one ring tells, drops and reads, of each. */
 export const BUDGETS_A_RING = 10
-/** How long until a budget the host did not take, drop or read is asked about again. */
+/** How long until a budget the host did not take, drop or read is asked about again: after the first failure; each next waits twice as long, to an hour. */
 export const BUDGET_AGAIN_AFTER = 60_000
 /** How long until a conversation with something to send, whose bot was not at rest, is asked about again. */
 export const SEND_AGAIN_AFTER = 5000
-
-const failed = (what: string, bot: string, error: CheckfuError) =>
-	Effect.logWarning(`bots: a monthly limit could not be ${what}`, { bot, ...faultOf(error) })
 
 /** The host has the budget no more, or archived it, which nothing puts right: it is made again. */
 const isOver = (error: CheckfuError) => isGone(error) || error.status === 409
@@ -45,16 +43,43 @@ export const makeBotBudgetClock = (
 		return []
 	}
 	const tried = new Map<string, number>()
+	/** how many times in a row a bot's limit could not be told, taken away or read */
+	const failures = new Map<string, number>()
 	const dueAt = (agent: string): number => {
 		const last = tried.get(agent)
-		return last === undefined ? 0 : last + BUDGET_AGAIN_AFTER
+		return last === undefined ? 0 : last + againAfter(BUDGET_AGAIN_AFTER, failures.get(agent) ?? 1)
+	}
+	/** Another failure: logged, counted, and said in words to the bot's person at the fifth. */
+	const failed = (what: string, agent: string, bot: string, error: CheckfuError, now: number) =>
+		Effect.andThen(
+			Effect.logWarning(`bots: a monthly limit could not be ${what}`, { bot, ...faultOf(error) }),
+			Effect.sync(() => {
+				const count = (failures.get(agent) ?? 0) + 1
+				failures.set(agent, count)
+				const found = board.hosted.get(bot)
+				if (count === TOLD_AFTER && found !== undefined) {
+					board.notices.fromBotLimit(
+						{
+							person: found.owner,
+							bot,
+							said: `Kira could not ${what} ${found.name}'s monthly limit on the agent service after ${TOLD_AFTER} tries, so the service may not hold it to one. It tries again every hour; changing the limit starts it afresh.`,
+							key: `limit_unsent:${agent}:${now}`,
+						},
+						now,
+					)
+				}
+			}),
+		)
+	const settled = (agent: string) => {
+		tried.delete(agent)
+		failures.delete(agent)
 	}
 	const tell = (each: UntoldBudget, now: number) => {
 		tried.set(each.agent, now)
 		return checkfu.setBudget(each).pipe(
 			Effect.flatMap((said) =>
 				Effect.sync(() => {
-					tried.delete(each.agent)
+					settled(each.agent)
 					board.botBudgets.kept(each, said, now)
 				}),
 			),
@@ -62,35 +87,45 @@ export const makeBotBudgetClock = (
 				each.budget !== null && isOver(error)
 					? // the host has the budget no more: it is made again, at the next ring
 						Effect.sync(() => {
-							tried.delete(each.agent)
+							settled(each.agent)
 							board.botBudgets.dropped(each, now)
 						})
-					: failed("told", each.bot, error),
+					: failed("told", each.agent, each.bot, error, now),
 			),
 		)
 	}
 	const drop = ({ agent, bot, budget }: KeptBudget, now: number) => {
 		tried.set(agent, now)
 		const gone = Effect.sync(() => {
-			tried.delete(agent)
+			settled(agent)
 			board.botBudgets.dropped({ agent, bot }, now)
 		})
 		return checkfu.dropBudget(budget).pipe(
 			Effect.andThen(gone),
-			Effect.catch((error) => (isOver(error) ? gone : failed("taken away", bot, error))),
+			Effect.catch((error) =>
+				isOver(error) ? gone : failed("taken away", agent, bot, error, now),
+			),
 		)
 	}
 	const read = (each: KeptBudget, now: number) =>
 		checkfu.readBudget(each.budget).pipe(
-			Effect.map((said) =>
-				said.over ? board.botBudgets.dropped(each, now) : board.botBudgets.kept(each, said, now),
-			),
+			Effect.map((said) => {
+				failures.delete(each.agent)
+				return said.over
+					? board.botBudgets.dropped(each, now)
+					: board.botBudgets.kept(each, said, now)
+			}),
 			Effect.catch((error) =>
 				isGone(error)
 					? Effect.sync(() => board.botBudgets.dropped(each, now))
 					: Effect.andThen(
-							Effect.sync(() => board.botBudgets.lookAgain(each.agent, now + BUDGET_AGAIN_AFTER)),
-							failed("read", each.bot, error),
+							Effect.sync(() =>
+								board.botBudgets.lookAgain(
+									each.agent,
+									now + againAfter(BUDGET_AGAIN_AFTER, (failures.get(each.agent) ?? 0) + 1),
+								),
+							),
+							failed("read", each.agent, each.bot, error, now),
 						),
 			),
 		)

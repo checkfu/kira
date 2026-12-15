@@ -92,6 +92,31 @@ describe("a hosted session's spending limit", () => {
 	)
 
 	it.effect(
+		"that the service keeps refusing is told less and less, and its person is told in words at the fifth",
+		() =>
+			Effect.gen(function* () {
+				const { board, host, ends, raise, limits } = yield* setUp
+				yield* ends("budget_reached", START + 1000)
+				raise(FIVE, 2 * FIVE, START + 100_000)
+				host.goes("down")
+				let at = START + 100_001
+				const gaps: Array<number> = []
+				for (let tried = 1; tried <= 7; tried += 1) {
+					yield* limits.tend(at)
+					const due = (yield* limits.nextDue(at + 1)) ?? at
+					gaps.push((due - at) / 60_000)
+					assert.strictEqual(
+						JSON.stringify(board.notices.inbox(ADA)).includes("5 tries"),
+						tried >= 5,
+					)
+					at = due
+				}
+				assert.deepStrictEqual(gaps, [1, 2, 4, 8, 16, 32, 60])
+				assert.strictEqual(board.code.get(ID)?.limitStop, "reached")
+			}),
+	)
+
+	it.effect(
 		"the service could not be told is told again a minute on, and nothing goes before",
 		() =>
 			Effect.gen(function* () {
