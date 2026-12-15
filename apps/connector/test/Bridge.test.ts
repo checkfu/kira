@@ -17,11 +17,12 @@ import {
 } from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { makeBridge, SESSION_LABEL } from "../src/Bridge.ts"
 import type { MachineSession } from "../src/Bridge.ts"
+import { makeCheckpoints } from "../src/Checkpoints.ts"
 import { connectCore } from "../src/Core.ts"
-import { makePlaces } from "../src/Places.ts"
+import { git, makePlaces } from "../src/Places.ts"
 import type { Places } from "../src/Places.ts"
 import type { FilePatch, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
 import { installed, ownCore } from "./ownCore.ts"
@@ -779,6 +780,66 @@ describe.skipIf(!installed)("the bridge", () => {
 				expect(shown.get(id)).toContain("stand-in done")
 				expect(housed.get(id)).toMatchObject(place ?? {})
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"keeps a session's files as each turn of its agent began",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = repository()
+				const id = fresh()
+				const script = join(dirname(repo), "turns.sh")
+				// says it works on each line it is told, takes a while, then writes it down and says it is done
+				writeFileSync(
+					script,
+					[
+						String.raw`printf '\033]7501;state=idle\033\\'`,
+						"while IFS= read -r line; do",
+						String.raw`  printf '\033]7501;state=working\033\\'; sleep 6`,
+						String.raw`  printf '%s\n' "$line" >> said.txt; printf '\033]7501;state=done\033\\'`,
+						"done",
+					].join("\n"),
+				)
+				const { core, bridge, sessions, housed } = yield* setUp(
+					[id],
+					["sh", script],
+					repo,
+					undefined,
+					places,
+				)
+				yield* bridge.reconcile
+				const place = housed.get(id)
+				const path = place?._tag === "Worktree" ? place.path : ""
+				const terminal = sessions[0]?.terminal ?? ""
+				const checkpoints = makeCheckpoints(git)
+				const before = (number: number) =>
+					checkpoints.list({ top: repo, path }, id).pipe(
+						Effect.repeat({
+							until: (all) => all.some((each) => each.number === number),
+							schedule: Schedule.spaced("200 millis"),
+						}),
+						Effect.timeout("20 seconds"),
+						Effect.andThen(git(repo, ["show", `refs/kira/turns/${id}/0000000${number}:said.txt`])),
+						Effect.map(({ out }) => out),
+					)
+				const heard = (words: string) =>
+					Effect.sync(
+						() =>
+							existsSync(join(path, "said.txt")) &&
+							readFileSync(join(path, "said.txt"), "utf8").includes(words),
+					).pipe(
+						Effect.repeat({ until: (is) => is, schedule: Schedule.spaced("200 millis") }),
+						Effect.timeout("20 seconds"),
+					)
+				yield* core.send(terminal, "one", { onlyIdle: false })
+				expect(yield* before(1)).toBe("")
+				yield* heard("one")
+				yield* Effect.sleep("2 seconds")
+				yield* core.send(terminal, "two", { onlyIdle: false })
+				expect(yield* before(2)).toBe("one\n")
+				yield* heard("two")
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		90_000,
 	)
 
 	it.live("lets a view that steers type, and a view that only watches see", () =>
