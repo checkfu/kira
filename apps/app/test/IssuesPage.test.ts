@@ -576,6 +576,13 @@ describe("a project's issue list", () => {
 	})
 })
 
+/** A button in the filter bar. */
+const inBar = (name: string) =>
+	Locator.inside(
+		HtmlLocator.role("group", { name: "Filters" }),
+		HtmlLocator.role("button", { name }),
+	)
+
 describe("the filter bar's Save and Clear", () => {
 	it("saves the filtered list as the views menu would, and clears what is chosen", async () => {
 		const { layer, board } = world((b) => {
@@ -586,11 +593,6 @@ describe("the filter bar's Save and Clear", () => {
 			)
 			b.issues.file({ id: "issue_b", title: "Done and gone", status: "done" }, person(BEA, 2), "k2")
 		})
-		const inBar = (name: string) =>
-			Locator.inside(
-				HtmlLocator.role("group", { name: "Filters" }),
-				HtmlLocator.role("button", { name }),
-			)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TodoIssues, {})
 			yield* page.click(inBar("Save"))
