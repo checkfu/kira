@@ -209,7 +209,19 @@ const RepoField = Html.ref("ProjectPage.repo", "input")
 /** A repository's address as its row shows it: without the scheme every one of them has. */
 export const repoWords = (repo: string) => repo.replace(/^https?:\/\//u, "")
 
+// a page too narrow for a column of properties, as the record layout has it
+const NARROW_PAGE = "@container page (max-width: 759px)"
+
 const styles = stylex.create({
+	// on a narrow page the properties are chips on wrapping lines: this one's line is set off from
+	// the one above it as those are from each other
+	repo: {
+		display: "grid",
+		// a long address ends in an ellipsis, not past the page
+		gridTemplateColumns: "minmax(0, 1fr)",
+		justifyItems: { default: "stretch", [NARROW_PAGE]: "start" },
+		marginBlockStart: { default: 0, [NARROW_PAGE]: 6 },
+	},
 	repoWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	// its mark beside its name, level with the name's first line however many it takes
 	named: { display: "flex", alignItems: "flex-start", gap: 10 },
@@ -1029,45 +1041,49 @@ const projectView = (
 			}),
 			// where its code is kept: coding sessions of the project work on it. A row like the
 			// others; pressed, its address is edited in its place
-			model.repoRow === "editing" || model.typing.repo !== undefined
-				? Input(h, { size: "sm" })
-						.ref(RepoField)
-						.attrs({
-							type: "url",
-							inputmode: "url",
-							autocomplete: "off",
-							spellcheck: "false",
-							"aria-label": "Repository",
-							placeholder: "https://github.com/owner/name",
-							...(project.archived ? { disabled: "" } : {}),
-						})
-						.value(model.typing.repo?.words ?? project.repo ?? "")
-						.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
-						.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value }))
-						.on("blur", ProjectPageMessage.LeftRepo())
-						.on("keydown", ({ key }) =>
-							key === "Escape" ? ProjectPageMessage.CanceledRepo() : undefined,
-						)
-				: h.button
-						.attrs({
-							type: "button",
-							// the words shown say an empty one already: "Repository", not "Repository: Repository"
-							"aria-label":
-								project.repo === null ? "Repository" : `Repository: ${repoWords(project.repo)}`,
-							title: project.repo ?? "Where this project's code is kept",
-							...(project.archived ? { disabled: "" } : {}),
-							...pickerTrigger("rows"),
-						})
-						.on("click", ProjectPageMessage.ClickedRepo())
-						.children(
-							h.span.attrs(pickerIcon(project.repo === null)).children(FrameIcon(h, "branch", 14)),
-							h.span
-								.attrs(sx(styles.repoWords))
-								.children(
-									project.repo === null
-										? h.span.attrs(pickerEmpty(true)).children("Repository")
-										: repoWords(project.repo),
-								),
-						),
+			h.div.attrs(sx(styles.repo)).children(
+				model.repoRow === "editing" || model.typing.repo !== undefined
+					? Input(h, { size: "sm" })
+							.ref(RepoField)
+							.attrs({
+								type: "url",
+								inputmode: "url",
+								autocomplete: "off",
+								spellcheck: "false",
+								"aria-label": "Repository",
+								placeholder: "https://github.com/owner/name",
+								...(project.archived ? { disabled: "" } : {}),
+							})
+							.value(model.typing.repo?.words ?? project.repo ?? "")
+							.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
+							.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value }))
+							.on("blur", ProjectPageMessage.LeftRepo())
+							.on("keydown", ({ key }) =>
+								key === "Escape" ? ProjectPageMessage.CanceledRepo() : undefined,
+							)
+					: h.button
+							.attrs({
+								type: "button",
+								// the words shown say an empty one already: "Repository", not "Repository: Repository"
+								"aria-label":
+									project.repo === null ? "Repository" : `Repository: ${repoWords(project.repo)}`,
+								title: project.repo ?? "Where this project's code is kept",
+								...(project.archived ? { disabled: "" } : {}),
+								...pickerTrigger("rows"),
+							})
+							.on("click", ProjectPageMessage.ClickedRepo())
+							.children(
+								h.span
+									.attrs(pickerIcon(project.repo === null))
+									.children(FrameIcon(h, "branch", 14)),
+								h.span
+									.attrs(sx(styles.repoWords))
+									.children(
+										project.repo === null
+											? h.span.attrs(pickerEmpty(true)).children("Repository")
+											: repoWords(project.repo),
+									),
+							),
+			),
 		],
 	})
