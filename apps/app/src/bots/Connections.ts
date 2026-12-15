@@ -478,7 +478,9 @@ export const Connections = Html.component({
 								),
 								h.p
 									.attrs(sx(styles.warn))
-									.children("A run already under way keeps the tools and rules it started with."),
+									.children(
+										"A change to a tool, or a new one, holds from the bot's next turn, in its conversations too: a turn already running finishes under the rules it started with.",
+									),
 							),
 					connection.tools.length === 0
 						? h.div.attrs({ hidden: "" })

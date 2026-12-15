@@ -76,6 +76,7 @@ import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
+import { withSessionTools } from "./SessionTools.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
@@ -137,7 +138,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 		]),
 		([state, bucket, trackerUrl, machines, host, secret]) =>
 			Effect.gen(function* () {
-				const checkfu = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
+				const hostChecked = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
 				const say = Effect.runForkWith(yield* Effect.context<never>())
 				// what reads a file's bytes for the door runs where the bucket is
@@ -169,8 +170,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					(line) => {
 						say(Effect.logError(line))
 					},
-					{ agentService: checkfu !== undefined, bytes },
+					{ agentService: hostChecked !== undefined, bytes },
 				)
+				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
+				const checkfu = hostChecked === undefined ? undefined : withSessionTools(board, hostChecked)
 				const fileGate = makeFileGate(board, (keys) => Effect.asVoid(bucket.delete(keys)))
 				// the server's Worker carries files' bytes itself; a Worker from before it did still asks here
 				const files = makeFileRoutes(fileGate, {
