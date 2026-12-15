@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { takesValue } from "@kira/board/Conditions"
+import { takesValue, WAS } from "@kira/board/Conditions"
 import {
 	fieldAsked,
 	FIELDS,
@@ -194,22 +194,43 @@ export interface ConditionGroup {
 	readonly group?: "any"
 }
 
+/**
+ * What a condition may ask about a change besides the record as it stands: what its field was
+ * before, and who changed it. A start that is no change of a record (a date, a rule's own
+ * conditions) has neither, and a group of "any of these" never asks what was before.
+ */
+const askedOfChange = (
+	trigger: Partial<Pick<FormTrigger, "kind" | "when" | "whenField">>,
+	any: boolean,
+): ReadonlyArray<string> =>
+	trigger.kind !== "event"
+		? []
+		: [
+				...(!any && trigger.when === "changed" && (trigger.whenField ?? "") !== ""
+					? [`${WAS}${trigger.whenField}`]
+					: []),
+				"by",
+				"by_kind",
+			]
+
 /** A list of what a start asks, each line taken out by its own button. */
 export const ConditionsPart = <M>(
 	h: Html.H<M>,
-	trigger: Pick<FormTrigger, "on" | "conditions">,
+	trigger: Pick<FormTrigger, "on" | "conditions"> &
+		Partial<Pick<FormTrigger, "kind" | "when" | "whenField">>,
 	conditions: ReadonlyArray<FormCondition>,
 	group: ConditionGroup,
 	names: Names,
 	edit: (edit: FormEdit) => M,
 ): View.Content<M> => {
 	const columns = columnsIn(trigger, names)
-	const offered = [...columns, ...FIELDS[trigger.on]].flatMap((each) =>
-		each.offered ? [each.field] : [],
-	)
 	const kindOf = (field: string) =>
 		columns.find((each) => each.field === field.replace(/^was\./u, ""))?.kind
 	const any = group.group === "any"
+	const offered = [
+		...[...columns, ...FIELDS[trigger.on]].flatMap((each) => (each.offered ? [each.field] : [])),
+		...askedOfChange(trigger, any),
+	]
 	const called = any ? "any-of condition" : "condition"
 	return h.ul
 		.attrs({ "aria-label": any ? "Any of these" : "Only if", ...sx(styles.conditions) })
@@ -246,7 +267,14 @@ export const ConditionsPart = <M>(
 											] as const,
 										]),
 								...offered.map(
-									(field) => [field, subjectWords(trigger.on, field, columns)] as const,
+									(field) =>
+										[
+											field,
+											// beside "the one who changed it", which picks who: a person, a bot or Kira
+											field === "by_kind"
+												? "what changed it"
+												: subjectWords(trigger.on, field, columns),
+										] as const,
 								),
 							],
 							condition.field,

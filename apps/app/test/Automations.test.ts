@@ -2149,6 +2149,49 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-325: a status that went from In Progress to Done, by a person, priority High or more
+	it("asks in the builder what it was before, and whether a person changed it", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Done by a person" }, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* page.change(HtmlLocator.label("Which event"), "issue.status")
+			const ask = function* (at: number, field: string, value: string) {
+				yield* page.click(
+					HtmlLocator.role("button", { name: at === 1 ? "Only if…" : "And only if…" }),
+				)
+				yield* page.change(HtmlLocator.label(`Field for condition ${at}`), field)
+				yield* page.change(HtmlLocator.label(`Value for condition ${at}`), value)
+			}
+			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
+			yield* page
+				.expect(HtmlLocator.role("option", { name: "its status before the change" }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Remove condition 1" }))
+			yield* ask(1, "was.status", "in_progress")
+			yield* ask(2, "status", "done")
+			yield* ask(3, "by_kind", "person")
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "Say it is done."),
+			)
+			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			const trigger = board.automations.versions("a1")[0]?.definition.trigger
+			assert.deepStrictEqual(trigger?.kind === "event" ? trigger.conditions : null, [
+				{ field: "was.status", is: "in_progress" },
+				{ field: "status", is: "done" },
+				{ field: "by_kind", is: "person" },
+			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// KIR-325: "Any of these": one of a group must hold besides every other condition
 	it("writes an any-of group in the builder, apart from the conditions that all hold", async () => {
 		const { board, layer } = world((made) => {

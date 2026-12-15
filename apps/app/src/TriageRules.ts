@@ -422,8 +422,14 @@ export const TriageRules = Html.component({
 							.attrs(sx(styles.heading))
 							.children(trigger.conditions.length === 0 ? "For every new issue" : "If"),
 						trigger.conditions.length > 0 &&
-							ConditionsPart(h, trigger, trigger.conditions, {}, names, (edit) =>
-								Message.Edited({ edit }),
+							// a rule asks what a new issue is, not who changed it
+							ConditionsPart(
+								h,
+								{ on: trigger.on, conditions: trigger.conditions },
+								trigger.conditions,
+								{},
+								names,
+								(edit) => Message.Edited({ edit }),
 							),
 						h.div.children(
 							Button(h, { size: "sm", emphasis: "ghost", type: "button" })
