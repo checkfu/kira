@@ -9,7 +9,6 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import type { Arranged } from "@kira/board/MachineArranging"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
-import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { EFFORT_NOTE, LIMIT_LABEL, LIMIT_NOTE, limitFrom, limitText } from "./SpendWords.ts"
@@ -116,6 +115,27 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
+	// the line to know is the handle of the rest, so nothing moves from under the pointer as it opens
+	sentSummary: {
+		cursor: "pointer",
+		listStyleType: "none",
+		"::-webkit-details-marker": { display: "none" },
+	},
+	sentMore: {
+		whiteSpace: "nowrap",
+		textDecorationLine: "underline",
+		textUnderlineOffset: 2,
+		color: { default: "inherit", ":hover": color.fg },
+	},
+	sent: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		margin: 0,
+		marginBlockStart: space.sm,
+		paddingInlineStart: space.lg,
+		listStyleType: "disc",
+	},
 	from: { marginBlockEnd: space.sm, paddingInline: space.sm },
 	startFrom: {
 		inlineSize: "11rem",
@@ -124,7 +144,7 @@ const styles = stylex.create({
 		paddingInline: space.sm,
 		fontSize: font.sm,
 		color: "inherit",
-		background: "transparent",
+		backgroundColor: "transparent",
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.line,
@@ -135,11 +155,11 @@ const styles = stylex.create({
 		display: "inline-flex",
 		alignItems: "center",
 		gap: space.xs,
-		paddingInline: space.sm,
 		fontSize: font.sm,
 		whiteSpace: "nowrap",
 	},
-	amount: { inlineSize: "5rem" },
+	// as wide as "No limit": on a phone it shares its line with how the session works
+	amount: { inlineSize: "4rem" },
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
@@ -179,6 +199,14 @@ const pickers = <M>(
 		/** where it starts from, as typed; null when its project has no repository to start from */
 		readonly startFrom: string | null
 		readonly typedStartFrom: (text: string) => M
+		/** how a session on the host works; null on a machine, where its own tool asks in its terminal */
+		readonly how: {
+			/** null for one that carries another on: it goes on from there, with no way to pick */
+			readonly way: Way | null
+			readonly asks: boolean
+		} | null
+		readonly pickedWay: (way: Way) => M
+		readonly toggledAsks: (asks: boolean) => M
 	},
 ) =>
 	h.span.attrs(sx(styles.tools)).children(
@@ -293,6 +321,53 @@ const pickers = <M>(
 					},
 					onChange: (choice) => options.picked(choice),
 				}),
+		options.how !== null &&
+			Menu(h, {
+				key: "how",
+				props: {
+					names: HOW_LABEL,
+					label: howWords(options.how.way ?? "work", options.how.asks),
+					hint:
+						options.how.way === null
+							? options.how.asks
+								? ASKS.means
+								: ASKS.not
+							: howMeans(options.how.way, options.how.asks),
+					title: HOW_LABEL,
+					emphasis: "ghost",
+					size: "sm",
+					entries: [
+						...(options.how.way === null
+							? []
+							: [
+									{
+										_tag: "Radio" as const,
+										group: "way",
+										label: HOW_LABEL,
+										value: options.how.way,
+										options: Way.literals.map((way) => ({
+											value: way,
+											label: WAYS[way].label,
+											description: WAYS[way].means,
+										})),
+									},
+									{ _tag: "Separator" as const },
+								]),
+						{
+							_tag: "Checkbox",
+							value: "asks",
+							label: ASKS.label,
+							description: ASKS.means,
+							checked: options.how.asks,
+						},
+					],
+				},
+				onEmit: only({
+					RequestedPickRadio: ({ value }) =>
+						Schema.is(Way)(value) ? options.pickedWay(value) : undefined,
+					RequestedToggle: ({ checked }) => options.toggledAsks(checked),
+				}),
+			}),
 		options.machine === null &&
 			h.label.attrs(sx(styles.spend)).children(
 				"Spend at most $",
@@ -371,15 +446,49 @@ const pullTyped = (typed: string) =>
 /** The label of the field that says where a session starts from. */
 export const START_FROM_LABEL = "Start from a branch or a pull request"
 
-/** The switch that has the agent plan first, as the start field offers it. */
-export const PLAN_LABEL =
-	"Plan first: it proposes a plan and waits for a yes before changing anything"
+/** What a session does with what is asked: the work, a plan first, or an answer and no work. One of them. */
+const Way = Schema.Literals(["work", "plan", "answer"])
+type Way = typeof Way.Type
 
-/** The switch that makes a session a question about the code, as the start field offers it. */
-export const ASK_ONLY_LABEL = "Ask about the code: it reads and answers, and no work starts"
+/** Each way, as the start field offers it: a few words, and all of what it means. */
+export const WAYS: Readonly<Record<Way, { readonly label: string; readonly means: string }>> = {
+	work: { label: "Do the work", means: "It starts on what you ask at once." },
+	plan: {
+		label: "Plan first",
+		means: "It proposes a plan and waits for a yes before changing anything.",
+	},
+	answer: { label: "Only answer", means: "It reads the code and answers, and no work starts." },
+}
 
-/** The choice, as the start field offers it. */
-export const ASKS_LABEL = "Ask before it runs commands or changes files"
+/** Whether it stops to ask, as the start field offers it. */
+export const ASKS = {
+	label: "Ask first",
+	means: "It asks before it runs commands or changes files.",
+	not: "It runs commands and changes files without asking.",
+} as const
+
+/** What the control that holds these is called aloud, before what stands. */
+export const HOW_LABEL = "How it works"
+
+/** What stands, on the control: never silent about a session that will not ask. */
+const howWords = (way: Way, asks: boolean): string => {
+	switch (way) {
+		case "work":
+			return asks ? "Asks first" : "Doesn't ask"
+		case "plan":
+			return asks ? "Plans first, asks" : "Plans first, doesn't ask"
+		case "answer":
+			// it has nothing to run or change files with: there is nothing to ask about
+			return "Only answers"
+	}
+}
+
+/** The same in full, for a pointer at rest on the control and for a screen reader. */
+const howMeans = (way: Way, asks: boolean): string =>
+	way === "answer" ? WAYS.answer.means : `${WAYS[way].means} ${asks ? ASKS.means : ASKS.not}`
+
+/** The one thing to know before sending to the host; the rest is behind "What's sent". */
+export const READ_BY_ALL = "Everyone in this workspace can read what you ask and what it does."
 
 /** Whether a session asks first, by the choice: on until its person turns it off. */
 const asksOf = (choice: AsksChoice) => choice._tag === "NeverChosen" || choice.on
@@ -410,10 +519,7 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	TypedSpend: { text: Schema.String },
 	PickedMachine: { machine: Schema.String },
 	ToggledAsks: { asks: Schema.Boolean },
-	/** the Plan first switch: this session reads and proposes a plan before it changes anything */
-	ToggledPlan: { plan: Schema.Boolean },
-	/** the Ask switch: this session only reads and answers, and starts no work */
-	ToggledAsk: { ask: Schema.Boolean },
+	PickedWay: { way: Way },
 	ReadAsks: { choice: AsksChoice },
 	Sent: { text: Schema.String, request: Schema.String, files: Schema.Array(Schema.String) },
 	/** the files picked in the composer, by its ids for them, and what they are */
@@ -526,10 +632,8 @@ export const StartSession = Html.component({
 		effort: Schema.NullOr(Effort).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the most it may spend, once typed; null is as its project has it, and nothing typed is no limit */
 		spend: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-		/** whether this session plans first: asked for each time, never kept */
-		plan: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** whether this session only asks: never with plan first, asked for each time, never kept */
-		ask: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** what it does with what is asked: picked each time, never kept */
+		way: Way.pipe(Schema.withDecodingDefaultKey(Effect.succeed("work" as const))),
 		outcome: Schema.NullOr(Outcome),
 		/** what is in the box: written after Send, it goes with the page to the new session */
 		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
@@ -573,8 +677,7 @@ export const StartSession = Html.component({
 			asks: { _tag: "NeverChosen" as const },
 			effort: null,
 			spend: null,
-			plan: false,
-			ask: false,
+			way: "work" as const,
 			outcome: null,
 			typed: "",
 			held: [],
@@ -605,8 +708,8 @@ export const StartSession = Html.component({
 					issue: issue?.id ?? null,
 					...(asksOf($.model.asks) ? { asks: "commands_and_files" as const } : {}),
 					// a session that carries another on goes on from where it was: no plan to ask for first
-					...($.model.plan && after === null ? { planFirst: true } : {}),
-					...($.model.ask && after === null ? { askOnly: true } : {}),
+					...($.model.way === "plan" && after === null ? { planFirst: true } : {}),
+					...($.model.way === "answer" && after === null ? { askOnly: true } : {}),
 					...($.model.effort === null
 						? {}
 						: { effort: $.model.effort === "default" ? null : $.model.effort }),
@@ -669,9 +772,7 @@ export const StartSession = Html.component({
 						KeepAsks.make({ on: asks }).pipe(Command.asNoop),
 					),
 				ReadAsks: ({ choice }) => $.evolve({ asks: choice }),
-				// Plan first and Ask are not both: the one chosen puts the other down
-				ToggledPlan: ({ plan }) => $.evolve({ plan, ...(plan ? { ask: false } : {}) }),
-				ToggledAsk: ({ ask }) => $.evolve({ ask, ...(ask ? { plan: false } : {}) }),
+				PickedWay: ({ way }) => $.evolve({ way }),
 				Sent: ({ text, request, files }) => {
 					// where it starts from is asked of a project that has a repository, and only then
 					const place = startsFrom($.props.project, $.queries.projects, $.model.startFrom)
@@ -953,6 +1054,12 @@ export const StartSession = Html.component({
 										? model.startFrom
 										: null,
 								typedStartFrom: (text) => StartSessionMessage.TypedStartFrom({ text }),
+								// on a machine its own tool asks, in its terminal: the choice is the host's alone
+								how: onHost
+									? { way: after === null ? model.way : null, asks: asksOf(model.asks) }
+									: null,
+								pickedWay: (way) => StartSessionMessage.PickedWay({ way }),
+								toggledAsks: (asks) => StartSessionMessage.ToggledAsks({ asks }),
 							}),
 						},
 					}),
@@ -966,35 +1073,6 @@ export const StartSession = Html.component({
 									.filter((part) => part !== "")
 									.join(" "),
 							),
-					// on a machine its own tool asks, in its terminal: the choice is the host's alone
-					onHost &&
-						Switch(h, {
-							key: "asks",
-							size: "sm",
-							checked: asksOf(model.asks),
-							label: ASKS_LABEL,
-							onToggle: (asks) => StartSessionMessage.ToggledAsks({ asks }),
-						}),
-					// a question about the code: it reads and answers, and no work starts
-					onHost &&
-						after === null &&
-						Switch(h, {
-							key: "ask",
-							size: "sm",
-							checked: model.ask,
-							label: ASK_ONLY_LABEL,
-							onToggle: (ask) => StartSessionMessage.ToggledAsk({ ask }),
-						}),
-					// a session that reads and proposes a plan first, and changes nothing until it is approved
-					onHost &&
-						after === null &&
-						Switch(h, {
-							key: "plan",
-							size: "sm",
-							checked: model.plan,
-							label: PLAN_LABEL,
-							onToggle: (plan) => StartSessionMessage.ToggledPlan({ plan }),
-						}),
 					// a pull request from a fork is someone else's code: said before the session starts
 					pullTyped(model.startFrom) &&
 						h.p
@@ -1005,22 +1083,34 @@ export const StartSession = Html.component({
 							})
 							.children(FORK_WORDS),
 					// said before the first word is typed: a session is the team's to read
-					h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
+					h.div.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
 						onHost
-							? [
-									`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST} ${SPENDS}`,
-									// a project with a repository or vaults: starting lets the session push there, with their secrets
-									...liveProjectsOf(h.queries.projects).flatMap((project) =>
-										project.id === h.props.project
-											? [
-													...(project.repo === null ? [] : [pushesTo(project.repo)]),
-													...(project.vaults === null
-														? []
-														: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
-												]
-											: [],
+							? h.details.children(
+									h.summary
+										.attrs(sx(styles.sentSummary))
+										.children(
+											`${READ_BY_ALL} `,
+											h.span.attrs(sx(styles.sentMore)).children("What's sent"),
+										),
+									h.ul.attrs(sx(styles.sent)).children(
+										...[
+											"Only you can message it.",
+											SENT_TO_HOST,
+											// a project with a repository or vaults: starting lets the session push there, with their secrets
+											...liveProjectsOf(h.queries.projects).flatMap((project) =>
+												project.id === h.props.project
+													? [
+															...(project.repo === null ? [] : [pushesTo(project.repo)]),
+															...(project.vaults === null
+																? []
+																: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+														]
+													: [],
+											),
+											SPENDS,
+										].map((line) => h.li.children(line)),
 									),
-								].join(" ")
+								)
 							: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
 					),
 				)
