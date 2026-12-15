@@ -162,13 +162,14 @@ const behind = (id: string, value: string) => ({
 })
 
 /** Sets or deletes a token, strictly when `before` is given. */
-const token = (id: string, name: string, value: string | null, before?: string | null): Op => ({
-	id,
-	_tag: "SetToken",
-	token: name,
-	value,
-	...(before === undefined ? {} : { strict: true, before }),
-})
+const token = (id: string, name: string, value: string | null, before?: string | null) =>
+	({
+		id,
+		_tag: "SetToken",
+		token: name,
+		value,
+		...(before === undefined ? {} : { strict: true, before }),
+	}) satisfies Op
 
 /** Sets a yes-or-no slot of the title layer. */
 const setFlag = (slot: "hidden" | "locked", value: string, id: string): Op => ({

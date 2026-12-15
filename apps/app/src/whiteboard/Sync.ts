@@ -161,6 +161,9 @@ export const changesBetween = (
 	]
 }
 
+// Array.isArray does not narrow a read-only list
+const isList = (value: Json): value is ReadonlyArray<Json> => Array.isArray(value)
+
 /** What an object holds as JSON carries it: a field holding undefined is not there. */
 export const fieldsCarried = (value: {
 	readonly [key: string]: Json | undefined
@@ -175,7 +178,7 @@ export const fieldsCarried = (value: {
 export const carried = (value: Json | undefined): Schema.Json =>
 	value === undefined
 		? null
-		: Array.isArray(value)
+		: isList(value)
 			? value.map(carried)
 			: typeof value === "object" && value !== null
 				? fieldsCarried(value)

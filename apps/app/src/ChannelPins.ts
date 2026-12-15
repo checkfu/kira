@@ -123,23 +123,26 @@ export const ChannelPins = Html.component({
 										.children("Nothing is pinned here. Pin a message from its More menu.")
 								: h.ul.attrs({ "aria-label": "Pinned", ...sx(styles.list) }).children(
 										pins.map((pin) =>
-											h.li.key(pin.id).attrs(sx(styles.row)).children(
-												h.a
-													.attrs({
-														href: channelAtHref(h.props.channel, pin.message),
-														...sx(styles.hit),
-													})
-													.children(
-														h.span
-															.attrs(sx(styles.who))
-															.children(`${nameOf(people, pin.author)} · ${ago(pin.said, now)}`),
-														h.span.attrs(sx(styles.said)).children(hitWords(pin.body)),
-													),
-												Button(h, { size: "sm", emphasis: "ghost" })
-													.attrs({ "aria-label": `Unpin ${hitWords(pin.body).slice(0, 40)}` })
-													.on("click", ChannelPinsMessage.Unpinned({ message: pin.message }))
-													.children("Unpin"),
-											),
+											h.li
+												.key(pin.id)
+												.attrs(sx(styles.row))
+												.children(
+													h.a
+														.attrs({
+															href: channelAtHref(h.props.channel, pin.message),
+															...sx(styles.hit),
+														})
+														.children(
+															h.span
+																.attrs(sx(styles.who))
+																.children(`${nameOf(people, pin.author)} · ${ago(pin.said, now)}`),
+															h.span.attrs(sx(styles.said)).children(hitWords(pin.body)),
+														),
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.attrs({ "aria-label": `Unpin ${hitWords(pin.body).slice(0, 40)}` })
+														.on("click", ChannelPinsMessage.Unpinned({ message: pin.message }))
+														.children("Unpin"),
+												),
 										),
 									),
 					),

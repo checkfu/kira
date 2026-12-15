@@ -2446,7 +2446,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						: layer.styles
 	}
 	/** A text's words, each part drawn differently in a span of its own. */
-	const wordsDrawn = (rich: Rich): ReadonlyArray<View.Content<M, never>> =>
+	const wordsDrawn = (rich: Rich): View.Children<M, never> =>
 		piecesOf(rich).map(({ text, styles: own }) =>
 			own.size === 0
 				? text

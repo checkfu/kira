@@ -258,6 +258,7 @@ type Made = {
 const ROWS = {
 	IssueFile: { input: () => ({ title: "Ben's issue" }), expect: "answered" },
 	IssueRename: { input: () => ({ issue: "KIR-1", title: "Renamed" }), expect: "answered" },
+	IssueSetEstimate: { input: () => ({ issue: "KIR-1", estimate: 3 }), expect: "answered" },
 	IssueMove: { input: () => ({ issue: "KIR-1" }), expect: "answered" },
 	IssueDescribe: { input: () => ({ issue: "KIR-1", description: "More" }), expect: "answered" },
 	IssueSetStatus: { input: () => ({ issue: "KIR-1", status: "in_progress" }), expect: "answered" },

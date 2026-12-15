@@ -47,7 +47,7 @@ export const PanelsAway = <M, R = never>(
 	h: Html.H<M>,
 	options: {
 		readonly panels: Panels
-		readonly name: View.Content<M, R>
+		readonly name: View.Input<M, R>
 		readonly shown: M
 	},
 ): ReadonlyArray<View.Content<M, R>> =>
