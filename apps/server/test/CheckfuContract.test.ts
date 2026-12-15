@@ -292,6 +292,7 @@ const calls = (
 	rerun: [host.rerun("arun_1", "run_2", "fetch"), host.rerun("arun_1", "run_3", undefined)],
 	signal: [host.signal("arun_1", { node: "wait", visit: 1 })],
 	automationRun: [host.automationRun("arun_1")],
+	archiveAgent: [host.archiveAgent("agent_host_1")],
 	agentVersion: [host.agentVersion("agent_host_1")],
 	credentials: [host.credentials("vlt_1")],
 	testTools: [host.testTools(everyStep())],
@@ -299,6 +300,8 @@ const calls = (
 	resolveApproval: [host.resolveApproval("arun_1", { node: "ask", visit: 1 }, "approved")],
 	start: [
 		host.start(started),
+		// past what one message holds: several, each of which fits
+		host.start({ ...started, about: "The project.", text: "A line of it.\n\n".repeat(4000) }),
 		host.start({
 			...started,
 			asks: "never",
@@ -307,6 +310,8 @@ const calls = (
 			vaults: ["vlt_2"],
 			files: [{ file: "file_1", path: "a/notes.txt" }],
 			plan: true,
+			spendLimit: 5_000_000,
+			effort: "high",
 		}),
 		host.start({ ...started, asks: "commands_and_files", browser: true }),
 		host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
@@ -352,6 +357,7 @@ const calls = (
 		),
 	],
 	capRead: [host.capRead(SESSION)],
+	limitSpend: [host.limitSpend(SESSION, 5_000_000), host.limitSpend(SESSION, null)],
 	carryOn: [host.carryOn(SESSION, 2)],
 	used: [host.used(SESSION)],
 	sessionSpend: [host.sessionSpend(SESSION)],
@@ -492,6 +498,16 @@ describe("what Kira sends the agent service", () => {
 				[...new Set(bare.map(({ method, path }) => `${method} ${path}`))],
 				[...UNKEYED],
 			)
+		}),
+	)
+
+	it.effect("covers every method the client has", () =>
+		Effect.gen(function* () {
+			const host = yield* makeCheckfu(
+				{ url: "https://host.test", key: Redacted.make("k") },
+				capturing([], NEW),
+			)
+			assert.deepStrictEqual(Object.keys(calls(host)).toSorted(), Object.keys(host).toSorted())
 		}),
 	)
 
