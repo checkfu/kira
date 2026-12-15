@@ -40,6 +40,7 @@ export const styles = stylex.create({
 	// a row of small buttons, each a picture of what it does
 	icons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 },
 	quad: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 },
+	triple: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 },
 	pair: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 4 },
 	field: {
 		display: "flex",

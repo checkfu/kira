@@ -859,7 +859,8 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Min width"), "120px")
 			yield* page.change(HtmlLocator.label("Max height"), "400px")
 			yield* page.click(HtmlLocator.role("button", { name: "Add filter" }))
-			yield* page.change(HtmlLocator.label("Backdrop"), "blur(8px)")
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Backdrop blur" }))
+			yield* page.change(HtmlLocator.label("Backdrop 1 amount"), "8")
 			yield* page.expect(HtmlLocator.label("Rotation")).toHaveValue("12deg")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const card = read(board).find((each) => each.id === "card")?.styles ?? {}
@@ -1355,6 +1356,48 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Color")).toHaveValue("red")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(title(), { color: "red", "font-size": "20px" })
+	})
+
+	it("lists a layer's filters, hides a shadow, blends it, and shadows a text's letters", async () => {
+		const { board, layer } = seeded()
+		const stylesOf = (id: string) => read(board).find((each) => each.id === id)?.styles ?? {}
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "SetStyle",
+					layer: "card",
+					prop: "filter",
+					value: "blur(4px) saturate(120%)",
+				},
+			],
+			person(BEA, 9),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			// what an agent wrote, a row for each
+			yield* page.expect(HtmlLocator.label("Filter 1 blur")).toExist()
+			yield* page.expect(HtmlLocator.label("Filter 1 amount")).toHaveValue("4")
+			yield* page.expect(HtmlLocator.label("Filter 2 amount")).toHaveValue("120")
+			yield* page.click(HtmlLocator.role("button", { name: "Hide filter 1" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Hide shadow 1" }))
+			yield* page.expect(HtmlLocator.label("Shadow 1 color")).toHaveValue("#00000026")
+			yield* page.change(HtmlLocator.label("Blend"), "color-burn")
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Add inner shadow" })).toHaveCount(0)
+			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
+			yield* page.expect(HtmlLocator.label("Shadow 1 spread")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(stylesOf("card"), {
+			filter: "blur(calc(0 * 4px)) saturate(120%)",
+			"box-shadow": "0 4px 12px 0 color-mix(in srgb, #00000026 0%, transparent)",
+			"mix-blend-mode": "color-burn",
+		})
+		assert.strictEqual(stylesOf("title")["text-shadow"], "0 4px 12px #00000026")
 	})
 
 	it("gives a frame shadows, changes one, and takes one away", async () => {
