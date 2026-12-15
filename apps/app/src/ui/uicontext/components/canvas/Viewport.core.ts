@@ -12,7 +12,7 @@ import type { Side } from "./Elbow.ts"
 import { isStep, KEY_SIDES, opposite, SIDE_MIDDLE, stepsBeside, stepToward } from "./Flowchart.ts"
 import { bindDistance, Hold, holdAt, holdOf } from "./Binding.ts"
 import { withLinesFramed } from "./FrameLines.ts"
-import { aimedAt, ATTACH_PX, attachNear, isBoard, marqueeCandidates, MarqueeTakes, onFrame, pickTarget, shapesIn } from "./Hit.ts"
+import { aimedAt, ATTACH_PX, attachNear, isBoard, marqueeCandidates, MarqueeTakes, onFrame, pickTarget, shapeAt, shapesIn } from "./Hit.ts"
 import {
 	type AlignEdge, alignChanges, ancestorsOf, applyChanges, ArrowHead, boundsOf, CanvasWire, type CanvasChange, CanvasChange as CanvasChangeSchema, CanvasCommand, create, Dash, descendantsOf, distributeChanges, FillStyle,
 	connectorEnds, connectorVia, HandleName, indexScene, isConnector, isContainer, isHidden, isInside, isLocked, moveChanges, namedByText, nextName, patch, textName, PathNode, reparent,
@@ -731,6 +731,17 @@ const isHandle = /* @__PURE__ */ Schema.is(HandleName)
 
 /** How much is left to see of a shape the eraser has crossed, until it is let go. */
 const ERASED = 0.2
+
+/** How far apart a quick stroke is looked at, in screen pixels: no more than a line is found from. */
+const STROKE_STEP = 4
+/** What the pointer went over on its way from `a` to `b`, short of `b`: a quick one is seen at places far apart. */
+const crossed = (index: SceneIndex, a: Point, b: Point, zoom: number): ReadonlyArray<string | null> => {
+	const steps = Math.min(200, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) * zoom) / STROKE_STEP))
+	return Array.from({ length: Math.max(0, steps - 1) }, (_, i) => {
+		const t = (i + 1) / steps
+		return shapeAt(index, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, { zoom, outline: true })
+	})
+}
 
 /** The eraser takes what's on a frame, never the frame under it: but a frame with nothing on it goes like any shape. */
 const erasable = (index: SceneIndex, s: Shape) => !isBoard(s) || (index.children.get(s.id) ?? []).length === 0
@@ -1502,11 +1513,15 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return { model: { ...base, gesture: { ...g, nodes: [...g.nodes.slice(0, -1), smoothNode(last, { x: round(p.x), y: round(p.y) })] } }, events: presence }
 				}
 				case "Erasing": {
-					const hit = pickTarget(index, aimed(message.target, p), null, true)
-					const root = hit === null ? null : topmost(index, [hit])[0] ?? hit
 					// the eraser takes what's on a section, never the section itself; with Alt held it gives back what it took
-					const top = root === null ? null : [index.byId.get(root)!, ...ancestorsOf(index, root)].reverse().find((s) => erasable(index, s))?.id ?? null
-					return { model: { ...base, gesture: top === null || g.ids.includes(top) !== message.alt ? g : { ...g, ids: message.alt ? g.ids.filter((id) => id !== top) : [...g.ids, top] } }, events: presence }
+					const taken = [...crossed(index, m.pointer ?? p, p, m.camera.zoom), aimed(message.target, p)].flatMap((under) => {
+						const hit = pickTarget(index, under, null, true)
+						const root = hit === null ? null : topmost(index, [hit])[0] ?? hit
+						const top = root === null ? undefined : [index.byId.get(root)!, ...ancestorsOf(index, root)].reverse().find((s) => erasable(index, s))
+						return top === undefined ? [] : [top.id]
+					})
+					const ids = message.alt ? g.ids.filter((id) => !taken.includes(id)) : [...new Set([...g.ids, ...taken])]
+					return { model: { ...base, gesture: ids.length === g.ids.length ? g : { ...g, ids } }, events: presence }
 				}
 				case "Ending": {
 					const onto = landing(message, p, index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null)
