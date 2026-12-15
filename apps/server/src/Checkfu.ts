@@ -359,6 +359,14 @@ const CatalogEntryRead = Schema.Struct({
 	domain: Schema.NullOr(Schema.String),
 	kinds: Schema.Array(Schema.String),
 	categories: Schema.Array(Schema.String),
+	/** the secret tokens it takes, which of them the service can check and keep itself */
+	api: Schema.optional(
+		Schema.Struct({
+			credentials: Schema.Array(
+				Schema.Struct({ id: Schema.String, label: Schema.String, checkable: Schema.Boolean }),
+			),
+		}),
+	),
 	mcp: Schema.optional(
 		Schema.Struct({
 			url: Schema.String,
@@ -1337,14 +1345,19 @@ export const makeCheckfu = (
 
 		/**
 		 * One page of the service's own catalogue of apps a server can be connected to, filtered by
-		 * text; the service puts curated entries first. Only servers (`kind=mcp`) are asked for.
+		 * text; the service puts curated entries first. Servers (`kind=mcp`) are asked for unless a chat app (`kind=channel`) is.
 		 */
-		const catalogEntries = (options: { readonly query?: string; readonly page?: string }) =>
+		const catalogEntries = (options: {
+			readonly query?: string
+			readonly page?: string
+			/** servers (the default), or the chat apps a channel can be bound to */
+			readonly kind?: "mcp" | "channel"
+		}) =>
 			json(
 				Page(CatalogSummary),
 				HttpClientRequest.get("/v1/catalog_entries").pipe(
 					HttpClientRequest.setUrlParams({
-						kind: "mcp",
+						kind: options.kind ?? "mcp",
 						limit: "30",
 						...(options.query === undefined || options.query === ""
 							? {}
@@ -2754,6 +2767,28 @@ export const makeCheckfu = (
 				),
 			)
 
+		/**
+		 * Gives a vault the token of a catalogue app (a chat app's bot token), which the service checks and
+		 * binds to that app's own addresses. The token is in this one request and nowhere else; what the
+		 * service answers of a refusal is not repeated. Answers the credential.
+		 */
+		const addCatalogCredential = (
+			vault: string,
+			app: { readonly service: string; readonly credential: string; readonly by: string },
+			token: Redacted.Redacted,
+		) =>
+			json(
+				Created,
+				HttpClientRequest.post(`/v1/vaults/${vault}/catalog_credentials`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						service: app.service,
+						credential: app.credential,
+						token: Redacted.value(token),
+						metadata: { kira_key: "chat_app", kira_set_by: app.by.slice(0, 100) },
+					}),
+				),
+			).pipe(Effect.map(({ id }) => id))
+
 		/** Takes a key away: archived on the host, which then holds nothing of it. One already gone is done. */
 		const removeKey = (vault: string, credential: string) =>
 			send(HttpClientRequest.post(`/v1/vaults/${vault}/credentials/${credential}/archive`)).pipe(
@@ -3117,6 +3152,7 @@ export const makeCheckfu = (
 			addKey,
 			removeKey,
 			bindChannel,
+			addCatalogCredential,
 			revokeChannel,
 			channelConversations,
 			updateBot,

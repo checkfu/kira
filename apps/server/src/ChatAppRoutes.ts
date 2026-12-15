@@ -18,8 +18,9 @@ import { answeringFault } from "./Recover.ts"
  * Where a member links their private conversation in their team's chat app to a bot, the one time
  * Kira sees the app's token and signing secret:
  *
+ *   GET    /api/chat-apps                             the chat apps the agent service can bind
  *   GET    /api/bots/:bot/chat-app                    their link, if they have one
- *   POST   /api/bots/:bot/chat-app { application, team, space, token, signing }   links it
+ *   POST   /api/bots/:bot/chat-app { app, application, team, space, token, signing }   links it
  *   DELETE /api/bots/:bot/chat-app                    takes it away
  *
  * One channel on the agent service for each linked member, bound to their one private conversation: what
@@ -29,17 +30,21 @@ import { answeringFault } from "./Recover.ts"
  * said of a request that carried them. A group conversation in the app is not linked.
  */
 
-/** What kind of app the agent service is asked for, and where its token is sent. */
-export const CHAT_APP_TYPE = "slack"
-export const CHAT_APP_API = "https://slack.com/api/"
-
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"addKey" | "removeKey" | "bindChannel" | "revokeChannel" | "channelConversations"
+	| "addCatalogCredential"
+	| "removeKey"
+	| "bindChannel"
+	| "revokeChannel"
+	| "channelConversations"
+	| "catalogEntries"
+	| "catalogEntry"
 >
 
 const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/u))
 const Given = Schema.Struct({
+	/** which chat app, as the agent service's catalogue names it */
+	app: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,79}$/u)),
 	application: Id,
 	team: Id,
 	/** their own private conversation with the app's bot */
@@ -149,27 +154,33 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 					message: "You have a chat app linked to this bot: take it away first.",
 				})
 			}
+			// the app is one the agent service lists as a chat app, and takes a token it can keep itself
+			const entry = yield* Effect.mapError(service.catalogEntry(body.app), unkept)
+			const credential = entry.kinds.includes("channel")
+				? entry.api?.credentials.find((each) => each.checkable)
+				: undefined
+			if (credential === undefined) {
+				return yield* new Answered({
+					status: 409,
+					message: "The agent service can't link that app from here.",
+				})
+			}
 			const name = board.people.list().find((each) => each.email === emailOf(actor.by))?.name
-			// the app's token goes into the member's own vault, bound to the app's API alone
-			const credential = yield* Effect.mapError(
-				service.addKey(
+			// the app's token goes into the member's own vault, the service binding it to that app's addresses
+			const kept = yield* Effect.mapError(
+				service.addCatalogCredential(
 					found.vault,
-					{
-						server: CHAT_APP_API,
-						header: "Authorization",
-						before: "Bearer ",
-						by: name ?? "A member",
-					},
+					{ service: body.app, credential: credential.id, by: name ?? "A member" },
 					Redacted.make(body.token),
 				),
 				unkept,
 			)
 			const bound = yield* Effect.mapError(
 				service.bindChannel({
-					type: CHAT_APP_TYPE,
+					type: body.app,
 					agent: found.agent,
 					vault: found.vault,
-					credential,
+					credential: kept,
 					space: body.space,
 					application: body.application,
 					team: body.team,
@@ -178,7 +189,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				unkept,
 			).pipe(
 				// nothing is left holding a token that links nothing
-				Effect.tapError(() => Effect.ignore(service.removeKey(found.vault, credential))),
+				Effect.tapError(() => Effect.ignore(service.removeKey(found.vault, kept))),
 			)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() =>
@@ -187,7 +198,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 						id: bound.id,
 						bot,
 						person: actor.by,
-						type: CHAT_APP_TYPE,
+						type: body.app,
 						space: body.space,
 						path: bound.path,
 						application: body.application,
@@ -211,8 +222,19 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			return shown(linkOf(bot, actor.by))
 		})
 
+	/** The chat apps the agent service can bind, as its catalogue lists them: by id and name. */
+	const apps: Answer = Effect.gen(function* () {
+		yield* actorOf
+		const service = yield* host
+		const page = yield* Effect.mapError(service.catalogEntries({ kind: "channel" }), unkept)
+		return shown({ apps: page.data.map((each) => ({ id: each.id, name: each.name })) })
+	})
+
 	const SHAPE = /^\/api\/bots\/(agent_[0-9a-z]{8,64})\/chat-app$/u
 	const route = (path: string, method: string): Answer | undefined => {
+		if (path === "/api/chat-apps") {
+			return method === "GET" ? apps : undefined
+		}
 		const bot = SHAPE.exec(path)?.[1]
 		if (bot === undefined) {
 			return undefined
