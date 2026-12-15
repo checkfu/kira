@@ -676,9 +676,10 @@ export const doorHandlers = (
 	/** A whiteboard as a picture a page drew: the shapes named, or all of them. */
 	const lookOver = (whiteboard: string, asked: PictureAsked) =>
 		Effect.gen(function* () {
-			const shapes = yield* Effect.fromResult(
+			const read = yield* Effect.fromResult(
 				answering(() => {
-					const kept = board.whiteboards.read(whiteboard).shapes
+					const read = board.whiteboards.read(whiteboard)
+					const kept = read.shapes
 					const missing = asked.shapes?.find((id) => !kept.some((shape) => shape["id"] === id))
 					if (missing !== undefined) {
 						throw refusal("NotFound", `There is no shape ${missing} on this whiteboard.`)
@@ -686,13 +687,14 @@ export const doorHandlers = (
 					if (kept.length === 0) {
 						throw refusal("NotFound", "This whiteboard is empty: there is nothing to see.")
 					}
-					return kept
+					return read
 				}),
 			)
 			return yield* worded(
 				eyes.look(whiteboard, {
 					_tag: "Board",
-					shapes,
+					shapes: read.shapes,
+					...(read.background !== undefined && { background: read.background }),
 					ids: asked.shapes ?? [],
 					scale: asked.scale ?? 1,
 				}),

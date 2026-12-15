@@ -514,6 +514,7 @@ export const WhiteboardPage = Html.component({
 							label: file?.title ?? "Whiteboard",
 							shapes,
 							mark: board.mark,
+							background: board.background,
 							// a read from before this person's last step is not the board's scene yet
 							sending: holdsBack(saving, board.mark),
 							refused: refusedOf(h.reads.saves, h.props.id),

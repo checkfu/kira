@@ -1,6 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { Id } from "@kira/board/Values"
-import { Shape, WhiteboardChange } from "@kira/board/Whiteboards"
+import { Shape, WhiteboardChange, WhiteboardRead } from "@kira/board/Whiteboards"
 import { Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import { withClient, Failure, together, held, refreshed } from "./Client.ts"
@@ -12,7 +12,12 @@ import { withClient, Failure, together, held, refreshed } from "./Client.ts"
 const HELD_BOARDS = 10
 
 /** A whiteboard as a screen holds it: its shapes in paint order, and the count of its steps. */
-const WhiteboardHeld = Schema.Struct({ shapes: Schema.Array(Shape), mark: Schema.Int })
+const WhiteboardHeld = Schema.Struct({
+	shapes: Schema.Array(Shape),
+	mark: Schema.Int,
+	/** what it is drawn on, by name; left out for the plain sheet */
+	background: WhiteboardRead.fields.background,
+})
 
 /**
  * A whiteboard: its shapes in paint order, and the count of its steps. Read again on every
@@ -37,7 +42,11 @@ export class Whiteboard extends Query.Service<Whiteboard>()("kira/Whiteboard", {
 					Effect.map((read) =>
 						read.same === true && before !== undefined
 							? before
-							: { shapes: read.shapes, mark: read.mark },
+							: {
+									shapes: read.shapes,
+									mark: read.mark,
+									...(read.background !== undefined && { background: read.background }),
+								},
 					),
 					Effect.tap((board) =>
 						Effect.sync(() => {

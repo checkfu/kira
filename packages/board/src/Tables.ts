@@ -1911,4 +1911,9 @@ ALTER TABLE design_fonts ADD COLUMN faces TEXT;
 	`
 ALTER TABLE design_pages ADD COLUMN background TEXT;
 `,
+	// what a whiteboard is drawn on, by name (Whiteboards.ts Background). Null for the plain sheet,
+	// and for every doc that is not a whiteboard.
+	`
+ALTER TABLE docs ADD COLUMN background TEXT;
+`,
 ]

@@ -4,6 +4,8 @@ import { BoardMessage } from "./BoardMessages.ts"
 import type { Choices } from "./Choices.ts"
 import { entriesOf, messageOf } from "./MenuParts.ts"
 import type { Message, Part } from "./MenuParts.ts"
+import { SHEETS } from "./Sheets.ts"
+import type { SheetName } from "./Sheets.ts"
 
 // The board's main menu, at its top left: what is done with the whole board, and how its person
 // likes every board. The right-click menu (BoardMenu.ts) is for what is picked.
@@ -20,6 +22,8 @@ export interface OnMainMenu {
 	readonly zen: boolean
 	/** nothing is on the board */
 	readonly empty: boolean
+	/** what the board is drawn on, by name */
+	readonly background: SheetName
 	/** something is picked, to bring into view */
 	readonly picked: boolean
 	/** a phone's board: it has no keys to show, and no line of hints */
@@ -53,6 +57,23 @@ export const mainParts = (on: OnMainMenu): ReadonlyArray<Part> => [
 		? []
 		: [{ label: "Keyboard shortcuts", shortcut: "?", sends: BoardMessage.ClickedHelp() }]),
 	"line",
+	...(on.locked
+		? []
+		: [
+				{
+					label: "Canvas background",
+					parts: [
+						{
+							label: "Canvas background",
+							oneOf: SHEETS.map(({ name, label }) => ({
+								label,
+								checked: name === on.background,
+								sends: BoardMessage.PickedBackground({ background: name }),
+							})),
+						},
+					],
+				},
+			]),
 	{
 		label: "Preferences",
 		parts: [
