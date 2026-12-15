@@ -10,6 +10,7 @@ export default defineConfig({
 	},
 	test: {
 		include: ["test/**/*.test.ts"],
+		globalSetup: "../../packages/board/test/nodeVersion.ts",
 		// the sign-in library is inlined so its import of the runtime's module meets the alias
 		server: { deps: { inline: ["@cloudflare/workers-oauth-provider"] } },
 	},
