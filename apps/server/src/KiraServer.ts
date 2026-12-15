@@ -8,7 +8,6 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import {
 	LINE_HEADER,
@@ -163,5 +162,5 @@ export default KiraServer.make(
 			}),
 		}
 		// spans go to Cloudflare's trace, and what is logged is JSON: here, and in the objects it holds
-	}).pipe(Effect.provide(Layer.mergeAll(Cloudflare.Telemetry(), Telemetry.layer(jsonLogs)))),
+	}).pipe(Effect.provide([Cloudflare.Telemetry(), Telemetry.layer(jsonLogs)])),
 )

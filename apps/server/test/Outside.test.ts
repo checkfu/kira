@@ -40,22 +40,23 @@ const tracker = () =>
 	trackerApi(new URL("https://tracker.example.com/graphql"))("fake-key")?.people ??
 	Effect.die("no source")
 
+/** Asks inside a span of ours: one request, with no word of that span, that follows no redirect. */
+const sentBare = <A, E>(ask: Effect.Effect<A, E>, answer: () => Promise<Response>) =>
+	Effect.gen(function* () {
+		const sent = host(answer)
+		yield* Effect.withSpan(ask, "a call")
+		assert.strictEqual(sent.length, 1)
+		assert.strictEqual(sent[0]?.redirect, "manual")
+		assert.notInclude(sent[0]?.headers ?? [], "traceparent")
+		assert.notInclude(sent[0]?.headers ?? [], "b3")
+	})
+
 describe("a request to a host that is not ours", () => {
 	it.effect("carries none of our trace, and follows no redirect", () =>
 		Effect.gen(function* () {
-			const asks = [
-				{ ask: bytesAt("https://pics.example.com/cat.png"), answer: found },
-				{ ask: github(), answer: found },
-				{ ask: tracker(), answer: nobody },
-			]
-			for (const { ask, answer } of asks) {
-				const sent = host(answer)
-				yield* Effect.withSpan(Effect.asVoid(ask), "a call")
-				assert.strictEqual(sent.length, 1)
-				assert.strictEqual(sent[0]?.redirect, "manual")
-				assert.notInclude(sent[0]?.headers ?? [], "traceparent")
-				assert.notInclude(sent[0]?.headers ?? [], "b3")
-			}
+			yield* sentBare(bytesAt("https://pics.example.com/cat.png"), found)
+			yield* sentBare(github(), found)
+			yield* sentBare(tracker(), nobody)
 		}),
 	)
 
