@@ -1,6 +1,7 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
 import { ReviewOffer } from "@kira/board/CodeReviews"
 import { FilesBackOffer } from "@kira/board/FilesBack"
+import { SentFiles } from "@kira/board/SentWith"
 import { FileRead, FilesFound, FolderRead, SessionWork } from "@kira/board/MachineWords"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
@@ -69,7 +70,7 @@ export const CodeRefused = [
 export type CodeRefused = InstanceType<(typeof CodeRefused)[number]>
 
 /** A list as an answer carries it: a Kira built before the list says nothing, and none is listed. */
-const listOf = <S extends Schema.Top>(item: S) =>
+export const listOf = <S extends Schema.Top>(item: S) =>
 	Schema.Array(item).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
 
 /** The models the agent service can run: sent as `{ models }`, as they have always been, and read as the list. */
@@ -143,6 +144,33 @@ export const ForkOfferedAnswer = Schema.Struct({
 	),
 )
 
+/** One message waiting, as the server lists it. */
+export const WaitingOne = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String,
+	at: Schema.Int,
+	state: Schema.Literals(["Waiting", "Offline", "Sending"]),
+	sendingAt: Schema.NullOr(Schema.Int),
+	/** why none of them can go now, the same on each: its machine needs something done first */
+	note: Schema.optionalKey(Schema.String),
+	/** why this one is its person's to send, where that is not its machine */
+	why: Schema.optionalKey(Schema.String),
+	/** the files its person sent with it */
+	files: Schema.optionalKey(SentFiles),
+})
+export type WaitingOne = typeof WaitingOne.Type
+
+/** What waits for an agent, sent as `{ waiting }` and read as the list. */
+export const WaitingListed = Schema.Struct({ waiting: listOf(WaitingOne) }).pipe(
+	Schema.decodeTo(
+		Schema.Array(WaitingOne),
+		SchemaTransformation.transform({
+			decode: ({ waiting }) => waiting,
+			encode: (waiting: ReadonlyArray<WaitingOne>) => ({ waiting }),
+		}),
+	),
+)
+
 /** What a session's id looks like: one that does not is not Code's path. */
 export const CodeSessionId = Schema.String.check(Schema.isPattern(/^code_[0-9a-z_]{1,190}$/u))
 
@@ -176,6 +204,12 @@ const CodeSessionGroup = HttpApiGroup.make("session").add(
 	HttpApiEndpoint.get("work", "/api/code/sessions/:id/work", {
 		params: { id: CodeSessionId },
 		success: SessionWork,
+		error: CodeRefused,
+	}),
+	/** What was written while its agent worked and has not been read yet. */
+	HttpApiEndpoint.get("waiting", "/api/code/sessions/:id/waiting", {
+		params: { id: CodeSessionId },
+		success: WaitingListed,
 		error: CodeRefused,
 	}),
 	/** What a session's turn waits on a yes for. */

@@ -466,6 +466,9 @@ export const makeCodeRoutes = (
 	const sessionGroup = HttpApiBuilder.group(CodeApi, "session", (handlers) =>
 		handlers
 			.handle("work", ({ params }) => Effect.andThen(unkeptAnswer, declared(workRead(params.id))))
+			.handle("waiting", ({ params }) =>
+				Effect.andThen(unkeptAnswer, declared(waitingRead(params.id))),
+			)
 			.handle("asks", ({ params }) => declared(asksRead(params.id)))
 			.handle("forkOffered", ({ params }) => declared(forkOffered(params.id)))
 			.handle("filesBack", ({ params, query }) =>
@@ -737,25 +740,20 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 	/** What waits for a session's agent: its owner's to read, oldest first. */
-	const waitingList = (id: string): Answer =>
+	const waitingRead = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* caller
 			const waiting = yield* askBoard(() => board.codeWaiting.list(id, actor))
 			const stop = board.spendLimits.stopOf(id)
 			const held = stop === null ? undefined : HELD_AT_LIMIT[stop]
-			return HttpServerResponse.jsonUnsafe(
-				{
-					waiting: waiting.map(({ id: waited, text, at, state, sendingAt }) => ({
-						id: waited,
-						text,
-						at,
-						state,
-						sendingAt,
-						...(held === undefined ? {} : { note: held }),
-					})),
-				},
-				{ headers: { "cache-control": "private, no-store" } },
-			)
+			return waiting.map(({ id: waited, text, at, state, sendingAt }) => ({
+				id: waited,
+				text,
+				at,
+				state,
+				sendingAt,
+				...(held === undefined ? {} : { note: held }),
+			}))
 		})
 	/** Its owner takes one back. Once it has gone, it is not there to take. */
 	const waitingRemove = (id: string, waited: string): Answer =>
@@ -1176,7 +1174,6 @@ export const makeCodeRoutes = (
 		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
 		HttpRouter.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),
 		HttpRouter.add("POST", `${SESSION}/end`, ofSession(end)),
-		HttpRouter.add("GET", `${SESSION}/waiting`, ofSession(waitingList)),
 		HttpRouter.add("DELETE", `${SESSION}/waiting/:waited`, ofWaiting(waitingRemove)),
 		HttpRouter.add("POST", `${SESSION}/waiting/:waited/send`, ofWaiting(waitingSend)),
 		HttpRouter.add("PUT", "/api/code/projects/:project/cloud", ofProject(cloud)),
