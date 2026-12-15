@@ -7,8 +7,10 @@ import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import {
+	AddField,
 	AddRow,
 	Docs,
+	EditField,
 	Everything,
 	failureText,
 	GetMe,
@@ -43,6 +45,20 @@ import {
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
+import {
+	AddedKind,
+	AddingField,
+	COLUMN_ACTIONS,
+	columnForm,
+	FORM_DROPPED,
+	formChanged,
+	formDroppedToast,
+	formUndoEvent,
+	newFieldOf,
+	OpenForm,
+	readForm,
+	RenamingField,
+} from "./table/ColumnForm.ts"
 import { arranged, shownView } from "./table/Columns.ts"
 import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
 import { viewName, viewRoute } from "./table/ViewAddress.ts"
@@ -51,11 +67,12 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
+import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { showToast } from "./ui/uicontext/components/Toast.ts"
+import { closeToast, onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A table in a doc, drawn over its block: one of its views as it is now, in the grid the table's own
@@ -146,6 +163,20 @@ const DocTableMessage = UiSchema.TaggedEnum({
 	EnteredName: { first: Schema.NullOr(Schema.String) },
 	EscapedName: {},
 	Renamed: { reason: Schema.NullOr(Schema.String) },
+	/** "+" after the last column */
+	AskedColumn: {},
+	/** an item of a column's menu */
+	ColumnAction: { key: Schema.String, action: Schema.String },
+	TypedColumn: { name: Schema.String },
+	PickedKind: { kind: Schema.String },
+	/** Enter on the form's kind: it sends nothing */
+	PressedEnterOnKind: {},
+	TypedChoices: { choices: Schema.String },
+	SubmittedColumn: {},
+	ClosedColumn: {},
+	/** Undo on the toast of a column form let go: it opens again as it was */
+	ReopenedColumn: { form: OpenForm },
+	ColumnDone: { reason: Schema.NullOr(Schema.String) },
 	Undone: { reason: Schema.NullOr(Schema.String), left: Schema.optional(Schema.Int) },
 })
 
@@ -174,6 +205,17 @@ const Naming = Schema.Union([
 	Schema.TaggedStruct("Sent", { words: Schema.String }),
 ])
 const AS_READ = { _tag: "AsRead" } as const
+
+const ColumnName = Html.ref("DocTable.columnName", "input")
+
+/** The column form: shut, open, or sent and not answered yet. A sent one sends nothing more. */
+const ColumnFormState = Schema.Union([
+	Schema.TaggedStruct("Shut", {}),
+	AddingField,
+	RenamingField,
+	Schema.TaggedStruct("Sending", { sent: OpenForm }),
+])
+const SHUT = { _tag: "Shut" } as const
 
 /** Whether a view's first rows can only be known from all of them. */
 const answersForAll = (view: TableView) =>
@@ -206,6 +248,7 @@ export const DocTable = Html.component({
 		/** how many times Enter in the name went on to that row */
 		focusAsks: Schema.Int,
 		name: Naming,
+		column: ColumnFormState,
 		outcomes: Schema.Array(Outcome),
 		/** what is typed in a link cell's menu; null until one is opened */
 		linking: Schema.NullOr(Schema.String),
@@ -245,6 +288,7 @@ export const DocTable = Html.component({
 		focus: null,
 		focusAsks: 0,
 		name: AS_READ,
+		column: SHUT,
 		outcomes: [],
 		linking: null,
 		error: null,
@@ -272,6 +316,11 @@ export const DocTable = Html.component({
 						),
 					)
 		}
+		const columnDone = Command.match({
+			onSuccess: () => DocTableMessage.ColumnDone({ reason: null }),
+			onFailure: (failure: Parameters<typeof failureText>[0]) =>
+				DocTableMessage.ColumnDone({ reason: failureText(failure) }),
+		})
 		return DocTableMessage.match(message, {
 			AskedMore: () => $.set($.model).loadMore("rows"),
 			AskedMoreShown: () => {
@@ -407,6 +456,94 @@ export const DocTable = Html.component({
 					name: (naming) => (naming._tag === "Typing" ? naming : AS_READ),
 					error: reason,
 				}),
+			AskedColumn: () =>
+				$.evolve({
+					column: { _tag: "Adding", name: "", kind: "text", choices: "" },
+					error: null,
+				})
+					// a form let go before is not offered back once a new one is open
+					.send(ToastProvider, closeToast(FORM_DROPPED))
+					.run(HtmlCommand.focus(ColumnName, () => Component.noop)),
+			ColumnAction: ({ key, action }) => {
+				const fields = table?.fields ?? []
+				const field = key === TITLE ? titleFieldOf(fields) : fields.find((each) => each.id === key)
+				if (field === undefined) {
+					return $.model
+				}
+				return action === "rename"
+					? $.evolve({
+							column: { _tag: "Renaming", field: field.id, name: field.name },
+							error: null,
+						})
+							.send(ToastProvider, closeToast(FORM_DROPPED))
+							.run(
+								HtmlCommand.focus(ColumnName, () => Component.noop),
+								HtmlCommand.select(ColumnName, () => Component.noop),
+							)
+					: $.evolve({ error: null }).run(
+							EditField.make({
+								table: $.props.table,
+								field: field.id,
+								change: { retired: true },
+							}).pipe(columnDone),
+						)
+			},
+			TypedColumn: ({ name }) => {
+				const form = $.model.column
+				return form._tag === "Adding" || form._tag === "Renaming"
+					? $.evolve({ column: { ...form, name } })
+					: $.model
+			},
+			PickedKind: ({ kind }) => {
+				const form = $.model.column
+				return form._tag === "Adding" && Schema.is(AddedKind)(kind)
+					? $.evolve({ column: { ...form, kind } })
+					: $.model
+			},
+			PressedEnterOnKind: () => $.model,
+			TypedChoices: ({ choices }) => {
+				const form = $.model.column
+				return form._tag === "Adding" ? $.evolve({ column: { ...form, choices } }) : $.model
+			},
+			SubmittedColumn: () => {
+				const form = $.model.column
+				if (form._tag === "Shut" || form._tag === "Sending" || form.name.trim() === "") {
+					return $.model
+				}
+				const sending = $.evolve({ column: { _tag: "Sending", sent: form } })
+				return form._tag === "Renaming"
+					? sending.run(
+							EditField.make({
+								table: $.props.table,
+								field: form.field,
+								change: { name: form.name.trim() },
+							}).pipe(columnDone),
+						)
+					: sending.run(
+							AddField.make({ table: $.props.table, field: newFieldOf(form) }).pipe(columnDone),
+						)
+			},
+			ClosedColumn: () => {
+				const form = $.model.column
+				const shut = $.evolve({ column: SHUT })
+				return form._tag === "Shut" ||
+					form._tag === "Sending" ||
+					!formChanged(form, table?.fields ?? [])
+					? shut
+					: shut.send(ToastProvider, showToast(formDroppedToast($.props.table, form)))
+			},
+			ReopenedColumn: ({ form }) =>
+				$.evolve({ column: form, error: null })
+					.send(ToastProvider, closeToast(FORM_DROPPED))
+					.run(HtmlCommand.focus(ColumnName, () => Component.noop)),
+			// a column refused is still in the form, with why
+			ColumnDone: ({ reason }) => {
+				const form = $.model.column
+				return $.evolve({
+					error: reason,
+					...(form._tag === "Sending" ? { column: reason === null ? SHUT : form.sent } : {}),
+				})
+			},
 			Undone: ({ reason, left }) =>
 				$.evolve({}).send(ToastProvider, showToast(undoToast(reason, left))),
 		})
@@ -429,6 +566,12 @@ export const DocTable = Html.component({
 				Subscription.make("unnamed", "", () => Stream.succeed(DocTableMessage.ReadUnnamed())),
 			// a tab closed over a name still being typed leaves it to the board
 			$.model.name._tag === "Typing" && whenHidden(DocTableMessage.LeftName()),
+			onToastAction(formUndoEvent($.props.table), ([written]) =>
+				Option.match(readForm(written), {
+					onNone: () => undefined,
+					onSome: (form) => DocTableMessage.ReopenedColumn({ form }),
+				}),
+			),
 		]
 	},
 	view: (h, model) => {
@@ -551,9 +694,13 @@ export const DocTable = Html.component({
 				? null
 				: readingWords(reading, view.filters.length === 0 ? null : left.length)
 		const more = (view.filters.length === 0 ? table.rows : left.length) - shown.length
+		const form = model.column._tag === "Sending" ? model.column.sent : model.column
 		return block.children(
 			head(shown[0]?.id ?? null),
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			// while the column form is open a refusal is said in the form, which covers this line
+			model.error !== null &&
+				form._tag === "Shut" &&
+				InlineNotice(h, { tone: "danger", text: model.error }),
 			DataGrid(h, {
 				key: "grid",
 				props: {
@@ -576,6 +723,7 @@ export const DocTable = Html.component({
 					title: { label: title?.name ?? "Row", editable: title !== undefined },
 					selectable: false,
 					create: "New",
+					...(writable ? { addColumn: "Add a column", columnActions: COLUMN_ACTIONS } : {}),
 					openable: true,
 					...(model.focus === null ? {} : { focusRecord: model.focus }),
 					focusAsks: model.focusAsks,
@@ -596,6 +744,8 @@ export const DocTable = Html.component({
 						DocTableMessage.Edited({ request, item, key, value, before }),
 					RequestedCreate: ({ title: typed }) =>
 						DocTableMessage.AskedRow(typed === undefined ? {} : { title: typed }),
+					RequestedAddColumn: () => DocTableMessage.AskedColumn(),
+					RequestedColumnAction: ({ key, action }) => DocTableMessage.ColumnAction({ key, action }),
 					RequestedOptions: ({ query }) => DocTableMessage.AskedLinks({ query }),
 					RequestedOpen: ({ item }) => DocTableMessage.OpenedRow({ item }),
 				}),
@@ -612,6 +762,17 @@ export const DocTable = Html.component({
 							.attrs({ role: "status", ...sx(styles.note) })
 							.children(unread ?? `${more.toLocaleString("en")} more`),
 					),
+			columnForm(h, {
+				form,
+				error: model.error,
+				name: ColumnName,
+				closed: DocTableMessage.ClosedColumn(),
+				submitted: DocTableMessage.SubmittedColumn(),
+				typedName: (name) => DocTableMessage.TypedColumn({ name }),
+				pickedKind: (kind) => DocTableMessage.PickedKind({ kind }),
+				pressedEnterOnKind: DocTableMessage.PressedEnterOnKind(),
+				typedChoices: (choices) => DocTableMessage.TypedChoices({ choices }),
+			}),
 		)
 	},
 })

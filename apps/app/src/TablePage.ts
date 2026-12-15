@@ -5,7 +5,7 @@ import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
-import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -13,7 +13,7 @@ import { withColors } from "@kira/board/DataTables"
 import { LabelColor } from "@kira/board/Labels"
 import { choiceColorList, choiceOptions } from "./table/Choices.ts"
 import { linkSaid, passesFilters, rowOrder } from "@kira/board/RowsAsked"
-import type { Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
+import type { DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import { FilterOp, ViewFilter } from "@kira/board/TableFilters"
 import { ViewChange } from "@kira/board/TableViews"
 import {
@@ -78,7 +78,7 @@ import { CopyLink } from "./CopyLink.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { leftOutNote, pastedRows } from "./PastedRows.ts"
-import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -125,37 +125,26 @@ import {
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
+import {
+	AddedKind,
+	AddingField,
+	COLUMN_ACTIONS,
+	columnForm,
+	FORM_DROPPED,
+	formChanged,
+	formDroppedToast,
+	formUndoEvent,
+	newFieldOf,
+	OpenForm,
+	readForm,
+	RenamingField,
+} from "./table/ColumnForm.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
 // the frozen title column. A cell is written in place, as one write of that cell as the writer saw
 // it, so two people writing different cells of a row never refuse each other. Fields are added,
 // renamed and retired from the column headers; retired ones wait under the grid to be restored.
-
-/** The kinds a field can be added as here. */
-const KINDS = [
-	{ kind: "text", label: "Text" },
-	{ kind: "number", label: "Number" },
-	{ kind: "date", label: "Date" },
-	{ kind: "choice", label: "Choice" },
-	{ kind: "status", label: "Status" },
-	{ kind: "person", label: "Person" },
-	{ kind: "checkbox", label: "Checkbox" },
-	{ kind: "multi", label: "Multi-select" },
-	{ kind: "url", label: "URL" },
-	{ kind: "email", label: "Email" },
-	{ kind: "phone", label: "Phone" },
-	{ kind: "link", label: "Link" },
-] as const
-const AddedKind = Schema.Literals(KINDS.map((each) => each.kind))
-type AddedKind = typeof AddedKind.Type
-
-/** A new status field's choices, one in each group but dropped. */
-const STATUS_CHOICES: ReadonlyArray<Choice> = [
-	{ name: "Not started", group: "todo" },
-	{ name: "In progress", group: "doing" },
-	{ name: "Done", group: "done" },
-]
 
 /**
  * The table's name with words typed in it that the board does not hold.
@@ -256,11 +245,6 @@ const boardColumns = (
 
 /** A column menu's way to the colours of its choices. */
 const CHOICE_COLORS = { id: "choice-colors", label: "Choice colours" }
-
-const COLUMN_ACTIONS = [
-	{ id: "rename", label: "Rename column" },
-	{ id: "retire", label: "Retire column" },
-]
 
 /** A column menu's sorts, by the action's id: each orders the rows of the view, for everyone. */
 const SORT_ASCENDING = { id: "sort-ascending", label: "Sort ascending" }
@@ -364,9 +348,6 @@ const rowText = (
 		.join("\n")
 		.toLowerCase()
 
-/** The longest name a field may have, as the board holds it. */
-const FIELD_NAME_MAX = 100
-
 /**
  * The field form: shut, adding a field (its name, its kind, and a choice field's choices,
  * separated by commas), renaming one, or either sent to the board and not answered yet. A rename
@@ -374,12 +355,6 @@ const FIELD_NAME_MAX = 100
  * nothing: what it sent is on its way. Or the colours of a column's choices: each is sent as it is
  * picked, with the ones picked before it, so two picked quickly both stand.
  */
-const AddingField = Schema.TaggedStruct("Adding", {
-	name: Schema.String,
-	kind: AddedKind,
-	choices: Schema.String,
-})
-const RenamingField = Schema.TaggedStruct("Renaming", { field: Schema.String, name: Schema.String })
 const FieldForm = Schema.Union([
 	Schema.TaggedStruct("Shut", {}),
 	AddingField,
@@ -428,31 +403,6 @@ export const pasteAtRest = (paste: Paste): Paste => {
 }
 
 const SHUT = { _tag: "Shut" } as const
-
-/** An open field form, as a dropped one's Undo carries it back: one string in the toast's detail. */
-const OpenForm = Schema.Union([AddingField, RenamingField])
-const writeForm = Schema.encodeSync(Schema.fromJsonString(OpenForm))
-const readForm = Schema.decodeUnknownOption(Schema.fromJsonString(OpenForm))
-
-/** Whether letting the form go would lose something: a name, a kind or choices, or a new name. */
-const formChanged = (form: FieldForm, fields: ReadonlyArray<{ id: string; name: string }>) =>
-	form._tag === "Adding"
-		? form.name.trim() !== "" || form.kind !== "text" || form.choices.trim() !== ""
-		: form._tag === "Renaming" &&
-			form.name !== (fields.find((each) => each.id === form.field)?.name ?? form.name)
-
-/** What a press of Undo on the toast of a dropped field form sends, by table. */
-const formUndoEvent = (table: string) => `table-field-form-dropped:${table}`
-
-/** The toast of a dropped field form, by its id: the form opened again takes it away. */
-const FORM_DROPPED = "field-form:dropped"
-
-/** The toast once a field form with something in it is let go, with Undo to open it again. */
-const formDroppedToast = (table: string, form: typeof OpenForm.Type) => ({
-	id: FORM_DROPPED,
-	title: form._tag === "Adding" ? "Dropped the new column." : "Dropped the column's new name.",
-	action: { label: "Undo", event: formUndoEvent(table), detail: [writeForm(form)] },
-})
 
 /** The rows as written in the paste dialog, or null when it is shut. */
 const pasteText = (paste: Paste): string | null => {
@@ -666,7 +616,6 @@ const styles = stylex.create({
 	foot: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: space.sm },
 	retired: { color: color.muted, fontSize: font.sm },
 	form: { display: "flex", flexDirection: "column", gap: space.md },
-	label: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.sm },
 })
 
 /**
@@ -692,16 +641,6 @@ const asMade = (
 	model.leave === "alone" &&
 	rows === 0 &&
 	table.fields.length <= 1
-
-const choicesOf = (text: string): ReadonlyArray<Choice> => [
-	...new Map(
-		text
-			.split(",")
-			.map((name) => name.trim())
-			.filter((name) => name !== "")
-			.map((name) => [name.toLowerCase(), { name }]),
-	).values(),
-]
 
 /** Find, beside Filter: once pressed, a field whose words keep the rows with them in any cell. */
 const findBar = (h: Html.H<typeof TablePageMessage.Type>, filter: RowFilter) => {
@@ -1172,16 +1111,10 @@ export const TablePage = Html.component({
 						),
 					)
 				}
-				const choices =
-					form.kind === "status"
-						? STATUS_CHOICES
-						: form.kind === "choice" || form.kind === "multi"
-							? choicesOf(form.choices)
-							: []
 				return sending.run(
 					AddField.make({
 						table: $.props.id,
-						field: { name, kind: form.kind, ...(choices.length === 0 ? {} : { choices }) },
+						field: newFieldOf(form),
 					}).pipe(fieldDone),
 				)
 			},
@@ -1977,91 +1910,16 @@ export const TablePage = Html.component({
 				),
 				footer: [Button(h, { tone: "primary", type: "submit" }).children("Done")],
 			}),
-			Dialog(h, {
-				key: "field",
-				open: form._tag !== "Shut",
-				onOpenChange: () => TablePageMessage.ClosedField(),
-				title: form._tag === "Adding" ? "Add a column" : "Rename column",
-				size: "sm",
-				onSubmit: TablePageMessage.SubmittedField(),
-				children: DialogBody(
-					h,
-					h.div.attrs(sx(styles.form)).children(
-						h.label.attrs(sx(styles.label)).children(
-							"Name",
-							Input(h)
-								.attrs({
-									name: "field-name",
-									"aria-label": "Column name",
-									autocomplete: "off",
-									required: "",
-									// the longest name a field may have: the board refuses a longer one
-									maxlength: String(FIELD_NAME_MAX),
-								})
-								.ref(ColumnName)
-								// the field's own value, not its attribute: a browser stops reading the
-								// attribute once the field has been typed in, and the form opened again
-								// would show what was typed the last time
-								.value(form._tag === "Shut" ? "" : form.name)
-								.on("input", ({ value }) => TablePageMessage.TypedName({ value })),
-						),
-						form._tag === "Adding" &&
-							h.label.attrs(sx(styles.label)).children(
-								"Type",
-								Select(h)
-									.attrs({ name: "field-kind", "aria-label": "Type" })
-									// the select's own value: a form opened again by Undo shows the kind it had
-									.value(form.kind)
-									.on("change", ({ value }) => TablePageMessage.PickedKind({ value }))
-									// a browser may send the form on Enter in a select: here it sends nothing
-									.on(
-										"keydown",
-										HtmlKeyboard.shortcuts([
-											{
-												key: "Enter",
-												whileTyping: true,
-												message: TablePageMessage.PressedEnterOnType(),
-											},
-										]),
-										{ preventDefault: true },
-									)
-									.children(
-										KINDS.map((each) =>
-											h.option
-												.key(each.kind)
-												.attrs({
-													value: each.kind,
-													selected: form.kind === each.kind ? "" : undefined,
-												})
-												.children(each.label),
-										),
-									),
-							),
-						form._tag === "Adding" &&
-							(form.kind === "choice" || form.kind === "multi") &&
-							h.label.attrs(sx(styles.label)).children(
-								"Choices, separated by commas",
-								Input(h)
-									.attrs({
-										name: "field-choices",
-										"aria-label": "Choices",
-										autocomplete: "off",
-									})
-									.value(form.choices)
-									.on("input", ({ value }) => TablePageMessage.TypedChoices({ value })),
-							),
-						// a refusal of this form is said in it: the page's own line is behind the dialog
-						model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-					),
-				),
-				footer: [
-					Button(h, { emphasis: "ghost" })
-						.on("click", TablePageMessage.ClosedField())
-						.children("Cancel"),
-					Button(h, { tone: "primary", type: "submit" }).children(
-						form._tag === "Adding" ? "Add column" : "Rename",
-					),
-				],
+			columnForm(h, {
+				form,
+				error: model.error,
+				name: ColumnName,
+				closed: TablePageMessage.ClosedField(),
+				submitted: TablePageMessage.SubmittedField(),
+				typedName: (value) => TablePageMessage.TypedName({ value }),
+				pickedKind: (value) => TablePageMessage.PickedKind({ value }),
+				pressedEnterOnKind: TablePageMessage.PressedEnterOnType(),
+				typedChoices: (value) => TablePageMessage.TypedChoices({ value }),
 			}),
 		)
 	}),
