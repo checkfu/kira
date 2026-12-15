@@ -7,21 +7,27 @@ import { changedNamed } from "./CodeNames.ts"
 import { promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { SayOnMachine } from "./CodeRun.ts"
 import { keptAs } from "./Drafts.ts"
-import { KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
+import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { GetMe, ProjectGet } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { Given } from "./WaitingMessages.ts"
-import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // What its owner says to the agent of a session on their machine, from under its terminal: the
 // words are typed in there as they would type them. Typing in the terminal itself stays as it is.
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minWidth: 0 },
-	swap: { alignSelf: "flex-start" },
+	enterLine: { display: "flex", alignItems: "center", gap: space.sm, paddingInline: space.sm },
+	// a screen with no such keys has a button for each in the box
+	keys: {
+		display: { default: "inline", "@media (pointer: coarse)": "none" },
+		color: color.muted,
+		fontSize: font.sm,
+	},
 })
 
 /** A picture picked in the composer, by its id there. */
@@ -138,8 +144,8 @@ export const MachineComposer = Html.component({
 							? "Answer in the terminal first…"
 							: works
 								? model.enter === "steer"
-									? "Tell it something now… (Cmd or Ctrl+Enter to queue)"
-									: "Queue another message… (Cmd or Ctrl+Enter to steer)"
+									? "Tell it something now…"
+									: "Queue another message…"
 								: "Tell the agent what to do next…",
 					busy: works,
 					running: works,
@@ -171,10 +177,16 @@ export const MachineComposer = Html.component({
 									: undefined,
 			}),
 			works &&
-				Button(h, { size: "sm", emphasis: "ghost", style: styles.swap })
-					.key("swap-enter")
-					.on("click", MachineComposerMessage.SwappedEnter())
-					.children(model.enter === "steer" ? "Enter queues instead" : "Enter steers instead"),
+				h.div
+					.key("enter-line")
+					.attrs(sx(styles.enterLine))
+					.children(
+						h.span.attrs(sx(styles.keys)).children(enterWords(model.enter).other),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.key("swap-enter")
+							.on("click", MachineComposerMessage.SwappedEnter())
+							.children(enterWords(model.enter).swap),
+					),
 		)
 	},
 })

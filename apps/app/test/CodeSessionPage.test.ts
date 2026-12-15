@@ -770,7 +770,12 @@ describe("A hosted session's page", () => {
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 				yield* says === null
 					? page.expect(Locator.text("Cost ", { exact: false })).toBeAbsent()
-					: page.expect(Locator.text(says, { exact: false })).toExist()
+					: says === "Cost not known"
+						? // no amount to read: its chip's name says so, and the chip only what it is for
+							page
+								.expect(HtmlLocator.role("button", { name: "Cost not known · Set a limit" }))
+								.toHaveText("Set a limit")
+						: page.expect(Locator.text(says, { exact: false })).toExist()
 			}).pipe(
 				Effect.scoped,
 				Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
@@ -826,7 +831,7 @@ describe("A hosted session's page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
 				.expect(header)
-				.toHaveText(/^Fix it\s*End session\s*Bea, [^]*Sonnet[^]*Asks before commands and edits/u)
+				.toHaveText(/^Fix it\s*End session\s*Bea, [^]*Sonnet[^]*Asks first/u)
 			yield* page
 				.expect(Locator.inside(header, HtmlLocator.role("button", { name: "End session" })))
 				.toExist()
@@ -1730,10 +1735,12 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("rm -rf build")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
-			// one truth: the turn stopped to ask, the header says it needs its person, and the box
+			// one truth: the turn waits, the header says it needs its person, and the box
 			// under the card sends them to the card
-			yield* page.expect(Locator.text("It stopped to ask for approval")).toExist()
-			yield* page.expect(Locator.text("to use bash")).toExist()
+			// said once in the conversation, over the card: not again as a sentence of the agent's
+			yield* page.expect(Locator.text("Waiting for your approval")).toExist()
+			yield* page.expect(Locator.text("It stopped to ask for approval")).toBeAbsent()
+			yield* page.expect(Locator.text("Asked by", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("nobody here can give")).toBeAbsent()
 			yield* page.expect(Locator.text(", needs you")).toExist()
 			yield* page.expect(Locator.text(", ready for you")).toBeAbsent()
@@ -2246,6 +2253,21 @@ describe("a turn's calls", () => {
 				["unanswered", "2026-12-13T10:00:05.000Z", 0],
 			)
 		}
+	})
+
+	// SEEN: a session ended while its agent ran a command said "stopped" in its header, and
+	// "Working · 14m 45s" under its turn, counting: the host never said how that turn ended
+	it("says a turn its session ended in the middle of was stopped, when the host never did", () => {
+		const cut = [
+			timed(1, 0, "user.message", "Clean the build"),
+			timed(2, 0, "session.status_running"),
+			timed(3, 4, "agent.tool_use", "rm -rf build", "bash"),
+		]
+		const [turn] = turnsOf(cut, null, undefined, "its person", true)
+		assert.deepStrictEqual([turn?.state, turn?.endedAt], ["stopped", "2026-12-13T10:00:04.000Z"])
+		const [tools] = turn?.items ?? []
+		assert.strictEqual(tools?._tag === "Tools" ? tools.calls[0]?.status : null, "stopped")
+		assert.strictEqual(turnsOf(cut, null, undefined, "its person")[0]?.state, "running")
 	})
 
 	it("says a turn failed, with what the host said went wrong, when the host gave up on it", () => {
@@ -3102,9 +3124,8 @@ describe("a message sent while the agent works", () => {
 		const { posted, layer: sends } = sendsOf()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page
-				.expect(HtmlLocator.placeholder("Tell it something now… (Cmd or Ctrl+Enter to queue)"))
-				.toExist()
+			yield* page.expect(HtmlLocator.placeholder("Tell it something now…")).toExist()
+			yield* page.expect(Locator.text("Cmd or Ctrl+Enter queues it")).toExist()
 			yield* page.type(field, "Use the other helper")
 			yield* page.keydown(field, "Enter")
 			yield* page.type(field, "Then update the docs")
@@ -3144,6 +3165,25 @@ describe("a message sent while the agent works", () => {
 		])
 	})
 
+	// SEEN: a turn seven minutes into one long command read "Working · 7s" after a reload: it was
+	// timed to the last thing the agent did, and counted on from there
+	it("times a turn at work to now, not to the last thing it did", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		await Effect.gen(function* () {
+			yield* TestClock.setTime(Date.parse("2026-01-01T00:07:00Z"))
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Working · 7m", { exact: false })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				serverOf(Layer.succeed(HttpClient.HttpClient, working())),
+				TestClock.layer(),
+			]),
+			Effect.runPromise,
+		)
+	})
+
 	it("swaps the two for a person who chose it, and keeps the choice", async () => {
 		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
 		const client = working()
@@ -3160,9 +3200,7 @@ describe("a message sent while the agent works", () => {
 		try {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Page, {})
-				yield* page
-					.expect(HtmlLocator.placeholder("Queue another message… (Cmd or Ctrl+Enter to steer)"))
-					.toExist()
+				yield* page.expect(HtmlLocator.placeholder("Queue another message…")).toExist()
 				yield* page.type(field, "When you are done, add a test")
 				yield* page.keydown(field, "Enter")
 				yield* page.type(field, "Stop, do this instead")
@@ -3456,7 +3494,7 @@ describe("How a hosted session's work lands", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
 				.expect(lands)
-				.toHaveText(/Its work is on its branch kira\/code_one\. No pull request is open for it\./u)
+				.toHaveText(/Its work is on its own branch\. No pull request is open for it\./u)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Open it yourself on acme/web" }))
 				.toHaveAttribute("href", "https://github.com/acme/web/compare/kira/code_one?expand=1")
@@ -3483,7 +3521,7 @@ describe("How a hosted session's work lands", () => {
 			[
 				BEA,
 				null,
-				/its agent cannot open a pull request: this project gives its sessions no access to its repository/u,
+				/its agent can't open a pull request: this project gives its sessions no access to its repository/u,
 			],
 			[ADA, "vault_1", /No pull request is open for it\./u],
 		] as const) {

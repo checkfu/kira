@@ -1256,6 +1256,8 @@ export interface Turn {
 	readonly waited: number
 	/** it ended at the service's limit, which is no failure while Kira carries it on: what is said of it */
 	readonly capped?: string
+	/** what it last rested on a yes for, by the tool it stopped to ask about, when the host named one */
+	readonly restsOn?: string
 }
 
 /**
@@ -1556,6 +1558,8 @@ export const turnsOf = (
 	root?: string,
 	/** who gives a yes a turn stops to ask for */
 	yes: YesFrom = "nobody",
+	/** its session is over: nothing is at work in it, whatever the host last said */
+	over = false,
 ): ReadonlyArray<Turn> => {
 	const turns: Array<{
 		id: string
@@ -1575,6 +1579,7 @@ export const turnsOf = (
 		tokens: number
 		waited: number
 		capped?: string
+		restsOn?: string
 	}> = []
 	/** the error that ended each turn at the service's limit, by the turn's id */
 	const caps = new Map<string, CodeEvent>()
@@ -1644,11 +1649,12 @@ export const turnsOf = (
 					saidAsked.add(event.id)
 					turn.state = yes === "nobody" ? "stopped" : "asked"
 					turn.endedAt = event.at
-					turn.items.push({
-						_tag: "Text",
-						id: event.id,
-						body: askedWords(called.get(turn.id), yes),
-					})
+					const tool = called.get(turn.id)
+					if (tool !== undefined) {
+						turn.restsOn = tool
+					}
+					// last in its turn while it rests: CodeSessionPage says it in its own words then
+					turn.items.push({ _tag: "Text", id: event.id, body: askedWords(tool, yes) })
 					break
 				}
 				turn.endSeq = event.seq
@@ -1727,6 +1733,11 @@ export const turnsOf = (
 				break
 			}
 		}
+	}
+	const cutOff = over ? turns.at(-1) : undefined
+	if (cutOff?.state === "running") {
+		cutOff.state = "stopped"
+		cutOff.endedAt = cutOff.lastAt
 	}
 	const most = yes === "its person" ? CODE_CARRY_ON_MOST : BOT_CARRY_ON_MOST
 	/** how many turns in a row Kira has carried on, up to the one looked at */

@@ -48,7 +48,8 @@ const styles = stylex.create({
 	askedBy: { margin: 0, color: color.muted, fontSize: font.sm },
 	choices: { display: "flex", flexWrap: "wrap", gap: 6 },
 	answerRow: { display: "flex", gap: 8, alignItems: "center" },
-	list: { display: "flex", flexDirection: "column", gap: 8 },
+	// set off from the box it stands over
+	list: { display: "flex", flexDirection: "column", gap: 8, marginBlockEnd: 8 },
 	ask: { display: "flex", flexDirection: "column", gap: 6 },
 	late: { margin: 0, color: color.muted, fontSize: font.sm },
 })
@@ -470,6 +471,8 @@ export const HostAsks = Html.component({
 									whoMayAnswer: `Only ${person}: it's their session`,
 									state: { _tag: "Pending" },
 									listed: true,
+									// the title names who asks
+									askedAbove: true,
 									outcome: model.outcome,
 								},
 								onEmit: only({

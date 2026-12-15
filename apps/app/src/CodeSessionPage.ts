@@ -5,7 +5,7 @@ import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
-import { KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
+import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
@@ -432,14 +432,20 @@ export const FEED_GONE =
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
-/** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
 /** A turn of the conversation: the Shell panel brings it into view. */
 const TurnAt = Html.ref("CodeSession.turn", "article")
 
+/** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
 
+/**
+ * Too narrow for the header's title and all a session in a project has to say in one row. SEEN at
+ * 1440: "Build …" and "acme/ma…". The facts take a line of their own.
+ */
+const STACKED_HEADER = "@container shell (max-width: 1599px)"
+
 /** The chip of a session that stops to ask its person, and what it says in full. */
-export const ASKS_CHIP = "Asks before commands and edits"
+export const ASKS_CHIP = "Asks first"
 const ASKS_TITLE =
 	"It stops to ask its person before each command it runs and each file it writes, edits or deletes."
 
@@ -449,9 +455,11 @@ const styles = stylex.create({
 		display: "flex",
 		flexWrap: "wrap",
 		alignItems: "center",
-		justifyContent: "space-between",
 		gap: space.sm,
+		paddingInline: space.sm,
 	},
+	// a screen with no such keys has a button for each in the box
+	keys: { display: { default: "inline", "@media (pointer: coarse)": "none" } },
 	enterNote: { margin: 0, color: color.muted, fontSize: font.sm },
 	// where a session that could not be read says so
 	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
@@ -497,13 +505,13 @@ const styles = stylex.create({
 		gridColumn: "1 / -1",
 		display: "flex",
 		alignItems: "center",
-		// on a phone, two lines: the title with End session at its end, then the facts under it
-		flexWrap: { default: "nowrap", [NARROW_SHELL]: "wrap" },
+		// short of room, two lines: the title with End session at its end, then the facts under it
+		flexWrap: { default: "nowrap", [STACKED_HEADER]: "wrap" },
 		columnGap: space.md,
-		rowGap: space.xs,
-		height: { default: 44, [NARROW_SHELL]: "auto" },
+		height: { default: 44, [STACKED_HEADER]: "auto" },
 		minHeight: 44,
-		paddingBlock: { default: 0, [NARROW_SHELL]: space.sm },
+		paddingBlockEnd: { default: 0, [STACKED_HEADER]: space.sm },
+		rowGap: 0,
 		paddingInline: { default: space.xl, [NARROW_SHELL]: space.lg },
 		borderBlockEndWidth: 1,
 		borderBlockEndStyle: "solid",
@@ -520,19 +528,21 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 		minWidth: 0,
 		// on a phone it takes its line's room, up to End session
-		flexGrow: { default: 0, [NARROW_SHELL]: 1 },
+		flexGrow: { default: 0, [STACKED_HEADER]: 1 },
 	},
 	// the title's line and the facts' line: one row with the header on a wide screen, their own
 	// lines on a phone, where the facts wrap from the left edge in the order they are written
 	titleLine: {
-		display: { default: "contents", [NARROW_SHELL]: "flex" },
+		display: { default: "contents", [STACKED_HEADER]: "flex" },
+		// in line with the sidebar's heading, as every page's title is
+		minHeight: { default: null, [STACKED_HEADER]: 43 },
 		alignItems: "center",
 		columnGap: space.md,
 		flexBasis: "100%",
 		minWidth: 0,
 	},
 	factsLine: {
-		display: { default: "contents", [NARROW_SHELL]: "flex" },
+		display: { default: "contents", [STACKED_HEADER]: "flex" },
 		flexWrap: "wrap",
 		alignItems: "center",
 		columnGap: space.sm,
@@ -542,7 +552,11 @@ const styles = stylex.create({
 	},
 	// on a wide screen what stands after the facts pushes them to the end; on a phone they start
 	// at the left edge
-	push: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
+	push: { flexGrow: 1, display: { default: "block", [STACKED_HEADER]: "none" } },
+	// on a phone the panels' buttons start a line of their own under the facts
+	panels: { display: { default: "none", [NARROW_SHELL]: "block" }, flexBasis: "100%" },
+	// a phone has no room for it here, and each turn's footer names it
+	model: { display: { default: "inline-flex", [NARROW_SHELL]: "none" } },
 	// the cost, where pressing it sets a limit: the same chip, as a button
 	spend: {
 		fontFamily: "inherit",
@@ -559,11 +573,15 @@ const styles = stylex.create({
 		},
 	},
 	// End session: last on a wide screen, as ever; on a phone, at the end of the title's line
-	end: { flexShrink: 0, order: { default: 1, [NARROW_SHELL]: 0 } },
+	end: { flexShrink: 0, order: { default: 1, [STACKED_HEADER]: 0 } },
 	// the one chip that may be long (a repository and a branch): it gives way before the title does
-	where: { flexShrink: 1, minWidth: 0, maxWidth: { default: 280, [NARROW_SHELL]: "100%" } },
+	where: { flexShrink: 1, minWidth: 0, maxWidth: { default: 240, [NARROW_SHELL]: "100%" } },
 	// another session's title, on a chip: it is cut well before this one's own is
-	otherSession: { flexShrink: 4, minWidth: 0, maxWidth: { default: 280, [NARROW_SHELL]: "100%" } },
+	otherSession: {
+		flexShrink: 4,
+		minWidth: 0,
+		maxWidth: { default: 240, [NARROW_SHELL]: "100%" },
+	},
 	whereWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	// the middle and the dock keep their rows by name: left to find a free cell, they would be
 	// pushed below the changes on a phone, where the changes lie over them in the one column
@@ -624,6 +642,7 @@ const styles = stylex.create({
 		columnGap: space.md,
 		rowGap: space.sm,
 		margin: 0,
+		marginBlockEnd: space.sm,
 		paddingBlock: space.md,
 		paddingInline: space.lg,
 		borderRadius: 8,
@@ -1359,14 +1378,16 @@ export const CodeSessionPage = Html.component({
 			card?.project === null || card === undefined
 				? undefined
 				: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
+		// with no repository its files are in the workspace itself: a path is said from its top
 		const root =
-			project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo)
+			project?.repo === null || project === undefined ? "/workspace" : cloneRoot(project.repo)
+		const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
 		// on its page a turn's yes is its person's to give: the card under the conversation
 		const told = heardIn(h.queries.feed)
 		const { events } = told
 		const turns = keptTurns(
 			events,
-			turnsOf(events, told.preview, root, "its person").map((turn, index) =>
+			turnsOf(events, told.preview, root, "its person", ended).map((turn, index) =>
 				// the first turn is what it was asked, as the session keeps it: never found by cutting
 				// the message the host was sent, which begins with the project's brief and may hold a
 				// rule of the person's own. Without what Kira told it of an
@@ -1428,7 +1449,6 @@ export const CodeSessionPage = Html.component({
 		// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
 		// as every screen names a person: SEEN, "ben" here beside "Ben" on its ask
 		const person = card === undefined ? "" : nameOf(peopleOf(h.queries.people), card.owner)
-		const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
 		// why it ended: as the server kept it, and for one kept as finished before it kept a
 		// yes that never came, as its turns tell it
 		const endedWhy = card === undefined ? null : endedAs(card.endedWhy, turns.at(-1))
@@ -1757,7 +1777,7 @@ export const CodeSessionPage = Html.component({
 								.attrs(sx(...factLook()))
 								.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
 						label !== "" &&
-							h.span.attrs(sx(...factLook())).children(FrameIcon(h, "bot", 12), label),
+							h.span.attrs(sx(...factLook(styles.model))).children(FrameIcon(h, "bot", 12), label),
 						// a question about the code: it reads and answers, and starts no work
 						card !== undefined &&
 							card.mode === "only_asks" &&
@@ -1773,13 +1793,18 @@ export const CodeSessionPage = Html.component({
 									.attrs({
 										type: "button",
 										title: `${cost === null ? "" : `${costWhy(cost) ?? "What its model requests cost so far"}. `}Set what it may spend`,
+										"aria-label":
+											limit === null && cost?._tag === "NotKnown"
+												? `${spend} · Set a limit`
+												: undefined,
 										"aria-expanded": model.limiting || card.limitStop !== null ? "true" : "false",
 										...sx(...factLook(styles.spend)),
 									})
 									.on("click", CodeSessionMessage.ToggledLimit({ open: !model.limiting }))
 									.children(
-										spend === ""
-											? "Set a spending limit"
+										// that nothing prices it is in its name and on hover: no amount, so no words of one
+										spend === "" || (limit === null && cost?._tag === "NotKnown")
+											? "Set a limit"
 											: limit === null
 												? `${spend} · Set a limit`
 												: spend,
@@ -1810,6 +1835,7 @@ export const CodeSessionPage = Html.component({
 						card !== undefined &&
 							card.machine !== null &&
 							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
+						card !== undefined && h.span.attrs(sx(styles.panels)),
 						browserInUse &&
 							(mineToAnswer
 								? Button(h, { size: "sm", emphasis: "ghost" })
@@ -2011,10 +2037,10 @@ export const CodeSessionPage = Html.component({
 												bot === undefined ? undefined : (botNames.get(bot) ?? "A bot"),
 												// asking, it waits on its person: not stopped, nor over
 												asking && index === turns.length - 1
-													? card.owner === me?.email
-														? "Waiting for your approval"
-														: `Waiting for ${person}'s approval`
+													? restingWords(turn.restsOn, card.owner === me?.email ? null : person)
 													: undefined,
+												// a turn at work is timed to now: one long command says nothing for minutes
+												turn.state === "running" ? now : null,
 												turn.id === noBranchAfter && turn.state !== "running" ? landing : undefined,
 												forkable,
 												// the release whose forks remember is the one that puts files back
@@ -2395,8 +2421,8 @@ export const CodeSessionPage = Html.component({
 											? "Answer what it asks first…"
 											: working
 												? model.enter === "steer"
-													? "Tell it something now… (Cmd or Ctrl+Enter to queue)"
-													: "Queue another message… (Cmd or Ctrl+Enter to steer)"
+													? "Tell it something now…"
+													: "Queue another message…"
 												: "Tell the agent what to do next…",
 								busy: working,
 								running: working,
@@ -2468,7 +2494,7 @@ export const CodeSessionPage = Html.component({
 						card !== undefined &&
 						!onMachine &&
 						card.owner === me?.email &&
-						(model.note !== null || working) &&
+						(model.note !== null || (working && !starting)) &&
 						h.div
 							.key("enter-line")
 							.attrs(sx(styles.enterLine))
@@ -2479,12 +2505,18 @@ export const CodeSessionPage = Html.component({
 										.attrs({ role: "status", ...sx(styles.enterNote) })
 										.children(model.note),
 								working &&
+									!starting &&
+									model.note === null &&
+									h.span
+										.key("keys")
+										.attrs(sx(styles.enterNote, styles.keys))
+										.children(enterWords(model.enter).other),
+								working &&
+									!starting &&
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.key("swap-enter")
 										.on("click", CodeSessionMessage.SwappedEnter())
-										.children(
-											model.enter === "steer" ? "Enter queues instead" : "Enter steers instead",
-										),
+										.children(enterWords(model.enter).swap),
 							),
 				),
 			)
@@ -2526,6 +2558,18 @@ const putBackWords = (line: FilesBackLine, turns: ReadonlyArray<Turn>, now: numb
 	return `Put the files back to before ${turn}, ${ago(line.at, now)}.`
 }
 
+/** What a turn rests on, in its footer's place: its person's yes or answer. `theirs` names them when it is not you. */
+const restingWords = (tool: string | undefined, theirs: string | null): string => {
+	switch (tool) {
+		case ASK_TOOL:
+			return theirs === null ? "It has a question for you" : `It has a question for ${theirs}`
+		case PROPOSE_PLAN_TOOL:
+			return theirs === null ? "It proposes a plan" : `It proposes a plan to ${theirs}`
+		default:
+			return theirs === null ? "Waiting for your approval" : `Waiting for ${theirs}'s approval`
+	}
+}
+
 /** A session's turns, each the same object until something in it changes. */
 const keptTurns = turnKeeper<Turn>()
 
@@ -2542,6 +2586,7 @@ const turnShown = <R = never>(
 	prefix: string,
 	bot: string | undefined,
 	waits: string | undefined,
+	now: number | null,
 	lands: Landing | undefined,
 	/** whether its person may make a session from it, and put its files back to before it */
 	forkable: boolean,
@@ -2558,6 +2603,7 @@ const turnShown = <R = never>(
 		prefix,
 		bot,
 		waits,
+		now,
 		lands,
 		forkable && turn.endSeq !== null
 			? CodeSessionMessage.OpenedFork({ at: turn.endSeq })
@@ -2580,6 +2626,8 @@ const turnView = <M, R = never>(
 	bot?: string,
 	/** what it says in its footer's place while it rests on a yes not given yet: whose it is */
 	waits?: string,
+	/** the time now, for a turn at work */
+	now: number | null = null,
 	/** how its session's work lands, said under it: once, under the turn it is first so of */
 	lands?: Landing,
 	/** pressing Fork under it, where its person may make a session from it */
@@ -2592,7 +2640,10 @@ const turnView = <M, R = never>(
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const opening = openedBy(turn)
 	// how long it worked: the time it rested on its person's yes is theirs, not its
-	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt) - turn.waited
+	const until = Math.max(Date.parse(turn.endedAt ?? turn.lastAt), now ?? 0)
+	const elapsed = until - Date.parse(turn.startedAt) - turn.waited
+	// while it rests, what it asks is said once, in its footer's place: not as its last words too
+	const items = waits === undefined ? turn.items : turn.items.slice(0, -1)
 	return h.article
 		.key(turn.id)
 		.ref(TurnAt.at(turn.id))
@@ -2605,7 +2656,7 @@ const turnView = <M, R = never>(
 			turn.files !== undefined &&
 				SentFilesView(h, turn.files, (path) => sentFileHref("code", session, path)),
 			turn.about !== undefined && KiraLine(h, { line: ABOUT_LINE, words: turn.about }),
-			turn.items.map((item) =>
+			items.map((item) =>
 				item._tag === "Text"
 					? h.div
 							.key(item.id)
