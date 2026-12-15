@@ -2,10 +2,7 @@
 	"task": "run-step-waits",
 	"rule": "principles",
 	"arm": "with",
-	"files": [
-		"apps/app/src/RunSteps.ts",
-		"apps/app/test/RunSteps.test.ts"
-	],
+	"files": ["apps/app/src/RunSteps.ts", "apps/app/test/RunSteps.test.ts"],
 	"format": true,
 	"lint": true,
 	"types": true,
