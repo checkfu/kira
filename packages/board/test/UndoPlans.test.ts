@@ -24,11 +24,11 @@ const watched = () => {
 		atomically: (work) => sql.atomically(work),
 	}
 	const plans = () =>
-		asked
-			.values()
-			.filter((query) => query.includes("u.undoes = c.seq"))
-			.map((query) => JSON.stringify(sql.all(`EXPLAIN QUERY PLAN ${query}`)))
-			.toArray()
+		[...asked].flatMap((query) =>
+			query.includes("u.undoes = c.seq")
+				? [JSON.stringify(sql.all(`EXPLAIN QUERY PLAN ${query}`))]
+				: [],
+		)
 	return { spy, plans }
 }
 
