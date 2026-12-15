@@ -82,6 +82,14 @@ describe("the calendar layout", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says on a phone that the week goes on sideways, in words: the grid is wider than the screen", async () => {
+		const { layer } = world(() => undefined)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCalendar, {})
+			yield* page.expect(Locator.text("Swipe sideways for the rest of the week.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("moves a month on and back, and Today comes home", async () => {
 		const { layer } = world((board) => {
 			board.issues.file({ id: "a", title: "This month's", due: due(10) }, person(BEA, 2), "k1")
