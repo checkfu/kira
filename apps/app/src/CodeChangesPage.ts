@@ -34,6 +34,7 @@ import {
 	unseenWords,
 	unsent,
 } from "./CodeComments.ts"
+import { refusalWords } from "./CodeClient.ts"
 import { HostReview, HostWork, SendComments, SessionPatch } from "./CodeRun.ts"
 import { CodeTurns, TurnWork } from "./CodeTurns.ts"
 import type { TurnWorked } from "./CodeTurns.ts"
@@ -944,7 +945,7 @@ export const CodeChangesPage = Html.component({
 				readFailed(h.queries.work) &&
 				h.p
 					.attrs({ role: "alert", ...sx(styles.note) })
-					.children(Option.getOrNull(AsyncResult.error(h.queries.work))),
+					.children(Option.getOrNull(Option.map(AsyncResult.error(h.queries.work), refusalWords))),
 			failed
 				? NotLoaded(h, { key: "not-loaded", props: { what: "its changes", page: true } })
 				: shown === undefined

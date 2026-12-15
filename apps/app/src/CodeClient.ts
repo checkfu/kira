@@ -1,6 +1,8 @@
 import { CodeApi } from "@kira/wire/CodeApi"
+import type { CodeRefused } from "@kira/wire/CodeApi"
 import { Context, Layer } from "effect"
 import { HttpApiClient } from "effect/http-api"
+import type { HttpApiClientError } from "effect/http-api"
 
 /**
  * The app's client for what Kira's server declares about Code (`CodeApi`): the queries and Commands
@@ -11,3 +13,14 @@ export class CodeClient extends Context.Service<CodeClient, HttpApiClient.ForApi
 ) {
 	static readonly layer = Layer.effect(CodeClient, HttpApiClient.make(CodeApi))
 }
+
+/**
+ * What a failed call to a declared endpoint says, for the page that shows it: the server's own
+ * words when it refused, and that it could not be reached when it was not heard.
+ */
+export const refusalWords = (error: CodeRefused | HttpApiClientError.HttpApiClientError): string =>
+	refused(error) ? error.error : "Couldn't reach the server."
+
+const refused = (
+	error: CodeRefused | HttpApiClientError.HttpApiClientError,
+): error is CodeRefused => error._tag !== "HttpApiClientError"
