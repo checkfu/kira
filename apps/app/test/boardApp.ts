@@ -228,12 +228,24 @@ export const appLayer = (
 /** The whole app at the route its layer opens, settled. */
 export const opened = Effect.tap(wholeApp, () => TestHost.settle)
 
+/** How many entries before a failure its timeline tells: what led to it, without the whole mount. */
+const BEFORE_A_FAILURE = 60
+
 /**
  * What failed while the app ran, as its log says: a component, or a layer one was given. A
- * failure a parent handled does not fail `settle`, so it is read here.
+ * failure a parent handled does not fail `settle`, so it is read here. Empty when nothing failed;
+ * otherwise each failure, then what led to the first, in order.
  */
-export const failuresIn = (log: ReadonlyArray<MessageLog.Entry>) =>
-	TestHost.formatLog(log.filter((entry) => entry._tag === "Failed" || entry._tag === "LayerFailed"))
+export const failuresIn = (log: ReadonlyArray<MessageLog.Entry>) => {
+	const isFailure = (entry: MessageLog.Entry) =>
+		entry._tag === "Failed" || entry._tag === "LayerFailed"
+	const first = log.findIndex(isFailure)
+	if (first === -1) {
+		return ""
+	}
+	const led = log.slice(Math.max(0, first - BEFORE_A_FAILURE), first + 1)
+	return `${TestHost.formatLog(log.filter(isFailure))}\n\nWhat led to the first:\n${TestHost.formatTimeline(led)}`
+}
 
 export const main = HtmlLocator.role("main")
 
