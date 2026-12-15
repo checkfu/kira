@@ -830,6 +830,7 @@ describe("a new automation", () => {
 	it("builds a step that does something in Kira by picking its app and action, and filling its fields", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "chn_bugs", title: "bugs" }, person(BEA, 3), "c-bugs")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
@@ -838,7 +839,7 @@ describe("a new automation", () => {
 			yield* inStep(
 				page,
 				"Post a message",
-				page.type(HtmlLocator.label("Channel (optional)"), "bugs"),
+				page.change(HtmlLocator.label("Channel (optional)"), "bugs"),
 			)
 			yield* inStep(
 				page,
