@@ -24,6 +24,7 @@ import {
 	RemoveConnectionKey,
 } from "../src/bots/ConnectionKey.ts"
 import { BotAsksOf } from "../src/bots/Asks.ts"
+import { AnswerSetup, CodeSetupOf } from "../src/SessionSetup.ts"
 import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
@@ -254,6 +255,13 @@ export const world = (
 		Layer.provideMerge(CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([])))),
 		Layer.provideMerge(TakeBackWaiting.toLayer(Effect.succeed(() => Effect.void))),
 		Layer.provideMerge(SendWaitingNow.toLayer(Effect.succeed(() => Effect.void))),
+		// what makes a session's worktree ready: nothing said, unless a test says
+		Layer.provideMerge(
+			CodeSetupOf.toLayer(
+				Effect.succeed(() => Effect.succeed({ state: null, asked: null, yours: false })),
+			),
+		),
+		Layer.provideMerge(AnswerSetup.toLayer(Effect.succeed(() => Effect.void))),
 		// sending to a session, ending it, starting it again, as the app wires them
 		Layer.provideMerge(CodeCommands.pipe(Layer.provide(client))),
 		// what a bot's run waits on a yes for: nothing, unless a test says
