@@ -1411,14 +1411,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Option.fromUndefinedOr(
 						isOnMachine(carryId) && change !== undefined ? carry(carryId, change) : undefined,
 					),
-					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "Kira couldn't do that."),
 				)
 			}
 			const [, runOf, run] = RUN_ROUTE.exec(path) ?? []
 			if (runOf !== undefined) {
 				return Option.map(
 					Option.fromUndefinedOr(isOnMachine(runOf) ? runAsked(runOf, run, method) : undefined),
-					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "Kira couldn't do that."),
 				)
 			}
 			const turn = turns(path, method)

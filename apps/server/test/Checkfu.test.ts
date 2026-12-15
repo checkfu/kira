@@ -723,6 +723,9 @@ const waitedOut = <A, E>(work: Effect.Effect<A, E>) =>
 		return yield* Fiber.join(working)
 	})
 
+/** A call that is to succeed, whatever it answers. */
+const whole = <A, E>(call: Effect.Effect<A, E>) => Effect.orDie(Effect.asVoid(call))
+
 const Token = Schema.Struct({ token: Schema.String })
 const Authed = Schema.Struct({ auth: Token })
 /** The key a request makes or updates a credential with; empty when it carries none. */
@@ -823,30 +826,44 @@ describe("a host that does not answer", () => {
 			const value = Redacted.make("v")
 			const bot = { kiraId: "b1", name: "Max", instructions: "", model: "a/m", person: "Ada" }
 			const makes = [
-				checkfu.start({ kiraId: "s1", attempt: "s1", model: "a/m", title: "Go", text: "Go" }),
-				checkfu.makeBot(bot, "https://kira.test", "kbt_1"),
-				checkfu.startChat({
-					kiraId: "c1",
-					attempt: "c1",
-					agent: "agent_1",
-					vault: "vlt_1",
-					title: "Hi",
-					text: "Hi",
-				}),
-				checkfu.makeSecret(
-					{ name: "Desk", site: "https://desk.test", header: "X-Key", before: "" },
-					value,
+				whole(
+					checkfu.start({ kiraId: "s1", attempt: "s1", model: "a/m", title: "Go", text: "Go" }),
 				),
-				checkfu.addKey(
-					"vlt_1",
-					{ server: "https://app.test", header: "X-Key", before: "", by: "Ada" },
-					value,
+				whole(checkfu.makeBot(bot, "https://kira.test", "kbt_1")),
+				whole(
+					checkfu.startChat({
+						kiraId: "c1",
+						attempt: "c1",
+						agent: "agent_1",
+						vault: "vlt_1",
+						title: "Hi",
+						text: "Hi",
+					}),
 				),
-				checkfu.addRepoAccess("vlt_1", { repo: REPO, project: "p1", by: "Ada" }, value),
-				checkfu.attach(null, { name: "a.txt", type: "text/plain", bytes: new Uint8Array(1) }, "f"),
-				checkfu.addWebhook("https://kira.test/hook", []),
+				whole(
+					checkfu.makeSecret(
+						{ name: "Desk", site: "https://desk.test", header: "X-Key", before: "" },
+						value,
+					),
+				),
+				whole(
+					checkfu.addKey(
+						"vlt_1",
+						{ server: "https://app.test", header: "X-Key", before: "", by: "Ada" },
+						value,
+					),
+				),
+				whole(checkfu.addRepoAccess("vlt_1", { repo: REPO, project: "p1", by: "Ada" }, value)),
+				whole(
+					checkfu.attach(
+						null,
+						{ name: "a.txt", type: "text/plain", bytes: new Uint8Array(1) },
+						"f",
+					),
+				),
+				whole(checkfu.addWebhook("https://kira.test/hook", [])),
 			]
-			yield* waitedOut(Effect.forEach(makes, (each) => Effect.asVoid(each), { discard: true }))
+			yield* waitedOut(Effect.all(makes, { discard: true }))
 			const tries = made.filter((_, index) => index % 2 === 0)
 			const again = made.filter((_, index) => index % 2 === 1)
 			assert.deepStrictEqual(again, tries)
