@@ -236,6 +236,7 @@ import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { fontChanges, fontKindOf, fontsOf, fontStack } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
+import { PanelTop } from "./PanelTop.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
@@ -4395,6 +4396,55 @@ const DesignPageMade = Html.component({
 						naming: model.naming ?? NAME_SHOWN,
 						wrap: (step) => DesignPageMessage.Naming({ step }),
 					})
+		// who else is here: the bots at work, then the people, each pressed to follow. The header
+		// shows them on a phone only while the right panel that holds them is there
+		const faces = (label: string, phone: boolean) =>
+			h.div
+				.attrs({
+					role: "group",
+					"aria-label": label,
+					...sx(phone ? styles.hereOnPhone : styles.here),
+				})
+				.children(
+					// a bot is here while it works: its face beside the people's
+					working.map((each) =>
+						h.span
+							.key(`bot:${each.bot}`)
+							.attrs({
+								role: "img",
+								"aria-label": `${each.name}, working`,
+								title: `${each.name}, working`,
+							})
+							.children(
+								BotFace(h, {
+									bot: facing(each),
+									size: "sm",
+									state: model.calm === true ? "idle" : "working",
+								}),
+							),
+					),
+					others.map((who) =>
+						h.button
+							.key(who.id)
+							.attrs({
+								type: "button",
+								"aria-pressed": leader === who.id ? "true" : "false",
+								"aria-label": `Follow ${who.name}`,
+								title:
+									leader === who.id
+										? `Following ${who.name}: move the view or press Escape to stop`
+										: `${who.name}: press to see what they see`,
+								...sx(styles.person),
+							})
+							.style(leader === who.id ? { boxShadow: `0 0 0 2px ${personColor(who.id)}` } : {})
+							.on("click", DesignPageMessage.PressedPerson({ person: who.id }))
+							.children(Avatar(h, who, 20)),
+					),
+				)
+		// the zoom is in the right panel's top row while the panel shows: the inspector, with no
+		// frame tool in hand; the corner has it where the panel is put away, or holds comments
+		const zoomInPanel =
+			panels === "shown" && model.side._tag !== "Comments" && armedOf(model.mode) !== "frame"
 		return Page(
 			h,
 			{
@@ -4408,43 +4458,7 @@ const DesignPageMade = Html.component({
 				}),
 				current: title,
 				actions: [
-					(others.length > 0 || working.length > 0) &&
-						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
-							// a bot is here while it works: its face beside the people's
-							working.map((each) =>
-								h.span
-									.key(`bot:${each.bot}`)
-									.attrs({
-										role: "img",
-										"aria-label": `${each.name}, working`,
-										title: `${each.name}, working`,
-									})
-									.children(
-										BotFace(h, {
-											bot: facing(each),
-											size: "sm",
-											state: model.calm === true ? "idle" : "working",
-										}),
-									),
-							),
-							others.map((who) =>
-								h.button
-									.key(who.id)
-									.attrs({
-										type: "button",
-										"aria-pressed": leader === who.id ? "true" : "false",
-										"aria-label": `Follow ${who.name}`,
-										title:
-											leader === who.id
-												? `Following ${who.name}: move the view or press Escape to stop`
-												: `${who.name}: press to see what they see`,
-										...sx(styles.person),
-									})
-									.style(leader === who.id ? { boxShadow: `0 0 0 2px ${personColor(who.id)}` } : {})
-									.on("click", DesignPageMessage.PressedPerson({ person: who.id }))
-									.children(Avatar(h, who, 20)),
-							),
-						),
+					(others.length > 0 || working.length > 0) && faces("Also here", zoomInPanel),
 					file !== undefined &&
 						!locked &&
 						FileMenu(h, {
@@ -4873,7 +4887,7 @@ const DesignPageMade = Html.component({
 															),
 												),
 											// the canvas kit's zoom: fit, the selection and 100% are in its level's menu
-											h.div.attrs(sx(styles.zoom)).children(
+											h.div.attrs(sx(styles.zoom, zoomInPanel && styles.zoomOnPhone)).children(
 												ZoomControl(h, {
 													zoom: model.camera.zoom,
 													selection: selected !== undefined,
@@ -4961,6 +4975,31 @@ const DesignPageMade = Html.component({
 							: panels !== "shown"
 								? false
 								: Inspector(h, {
+										top: PanelTop(h, {
+											here:
+												(others.length > 0 || working.length > 0) && faces("People here", false),
+											zoom: model.camera.zoom,
+											selection: selected !== undefined,
+											actualSizeKey: keysOf("zoomReset"),
+											toggles: [
+												{
+													value: DEEP_PICK,
+													label: "Click picks the deepest layer",
+													checked: model.deep === true,
+												},
+												{
+													value: PIXEL_GRID,
+													label: "Pixel grid, from 600%",
+													checked: model.pixelsOff?.includes("grid") !== true,
+												},
+												{
+													value: PIXEL_SNAP,
+													label: "Snap to whole pixels",
+													checked: model.pixelsOff?.includes("snap") !== true,
+												},
+											],
+											picked: (value) => exportOf(value) ?? DesignPageMessage.PickedZoom({ value }),
+										}),
 										instead:
 											armedOf(model.mode) === "frame" &&
 											FramePresets(h, {
