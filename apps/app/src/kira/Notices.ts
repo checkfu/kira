@@ -93,26 +93,32 @@ export class AskNotifyPermission extends Command.Service<AskNotifyPermission>()(
 	)
 }
 
-/** Shows a notice from the browser, if it allows them; pressing it brings Kira forward on `href`. */
+/**
+ * Shows a notice from the browser, if it allows them. Pressing it brings Kira forward, and the
+ * answer says so: whoever showed it opens what it is about, in the app as it stands.
+ */
 export class ShowBrowserNotice extends Command.Service<ShowBrowserNotice>()(
 	"kira/ShowBrowserNotice",
 	{
-		args: { title: Schema.String, body: Schema.String, href: Schema.String, tag: Schema.String },
-		success: Schema.Void,
+		args: { title: Schema.String, body: Schema.String, tag: Schema.String },
+		/** whether it was pressed; false once it is closed, or where none may be shown */
+		success: Schema.Boolean,
 	},
 ) {
 	static readonly layer = this.toLayer(
-		Effect.succeed(({ title, body, href, tag }) =>
-			Effect.sync(() => {
+		Effect.succeed(({ title, body, tag }) =>
+			Effect.callback<boolean>((resume) => {
 				if (notifyPermission() !== "granted") {
+					resume(Effect.succeed(false))
 					return
 				}
 				const shown = new Notification(title, { body, tag })
 				shown.addEventListener("click", () => {
 					window.focus()
-					location.assign(href)
+					resume(Effect.succeed(true))
 					shown.close()
 				})
+				shown.addEventListener("close", () => resume(Effect.succeed(false)))
 			}),
 		),
 	)

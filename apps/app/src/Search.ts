@@ -1089,7 +1089,7 @@ const SearchShown = Html.component({
 							? row.hit.href
 							: undefined
 						: (hits.find((hit) => hit.key === key)?.href ??
-							AppRoute.print(AppRoute.IssueByKey({ params: { key } })))
+							AppRoute.IssueByKey.href({ params: { key } }))
 				if (href === undefined) {
 					return $.model
 				}

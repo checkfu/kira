@@ -660,7 +660,7 @@ export const ProjectPage = Html.component({
 						}
 					: {}),
 				trail: [
-					{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
+					{ label: "Projects", href: AppRoute.Projects.href() },
 					{
 						label: Option.match(project, {
 							onNone: () => "Project",

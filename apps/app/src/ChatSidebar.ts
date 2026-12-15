@@ -382,9 +382,7 @@ const directGroup = <M>(
 										"You're the only person here so far. ",
 										h.a
 											.attrs({
-												href: AppRoute.print(
-													AppRoute.SettingsSection({ params: { section: "members" } }),
-												),
+												href: AppRoute.SettingsSection.href({ params: { section: "members" } }),
 											})
 											.children("Invite someone"),
 										" to write to them.",
@@ -798,7 +796,7 @@ export const ChatSidebar = Html.component({
 						),
 						projects.length > talked.length &&
 							sidebarLink(h, {
-								href: AppRoute.print(AppRoute.Projects()),
+								href: AppRoute.Projects.href(),
 								current: false,
 								icon: "more",
 								label: "More projects",

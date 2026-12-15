@@ -409,6 +409,8 @@ export const app = createApp({
 		font: { sm: "12px", base: "13px", lg: "15px", xl: "18px" },
 	}),
 	page: (h, { route }) => {
+		// the shell is the one place that knows where the app is served
+		const site = location.origin
 		switch (route._tag) {
 			case "Issues":
 				return IssuesPage(h, {
@@ -422,7 +424,7 @@ export const app = createApp({
 				})
 			case "View":
 				return SavedViewPage(h, {
-					key: `view:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id, layout: route.search.layout ?? null },
 				})
 			case "MyIssues":
@@ -440,14 +442,13 @@ export const app = createApp({
 				return InboxPage(h, {
 					fallback: arriving(h),
 					key: "inbox",
-					// the shell is the one place that knows the browser's address
-					props: { shows: "all", open: { _tag: "None" }, site: location.origin },
+					props: { shows: "all", open: { _tag: "None" }, site },
 				})
 			case "InboxFilter":
 				return InboxPage(h, {
 					fallback: arriving(h),
 					key: "inbox",
-					props: { shows: route.params.filter, open: { _tag: "None" }, site: location.origin },
+					props: { shows: route.params.filter, open: { _tag: "None" }, site },
 				})
 			case "InboxNotice":
 				return InboxPage(h, {
@@ -456,7 +457,7 @@ export const app = createApp({
 					props: {
 						shows: route.params.filter,
 						open: { _tag: "Notice", id: route.params.notice },
-						site: location.origin,
+						site,
 					},
 				})
 			case "InboxApproval":
@@ -466,7 +467,7 @@ export const app = createApp({
 					props: {
 						shows: route.params.filter,
 						open: { _tag: "Approval", id: route.params.approval },
-						site: location.origin,
+						site,
 					},
 				})
 			case "Triage":
@@ -486,12 +487,12 @@ export const app = createApp({
 			case "ProjectDocs":
 				return ProjectDocs(h, {
 					fallback: arriving(h),
-					key: `project-docs:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "ProjectIssues":
 				return IssuesPage(h, {
-					key: `project-issues:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: {
 						project: route.params.id,
 						list: "all",
@@ -511,7 +512,7 @@ export const app = createApp({
 			case "Design":
 				return DesignPage(h, {
 					fallback: arriving(h),
-					key: `design:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "Whiteboards":
@@ -523,19 +524,19 @@ export const app = createApp({
 			case "Whiteboard":
 				return WhiteboardPage(h, {
 					fallback: arriving(h),
-					key: `whiteboard:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id, shape: route.search.shape ?? null },
 				})
 			case "Row":
 				return RowPage(h, {
 					fallback: arriving(h),
-					key: `row:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "Table":
 				return TablePage(h, {
 					fallback: arriving(h),
-					key: `table:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: {
 						id: route.params.id,
 						layout: route.search.layout ?? null,
@@ -545,9 +546,8 @@ export const app = createApp({
 			case "Doc":
 				return DocPage(h, {
 					fallback: arriving(h),
-					key: `doc:${route.params.id}`,
-					// the shell is the one place that knows the browser's address
-					props: { id: route.params.id, site: location.origin },
+					key: AppRoute.printPath(route),
+					props: { id: route.params.id, site },
 				})
 			case "Code":
 				return CodeHome(h, {
@@ -558,25 +558,25 @@ export const app = createApp({
 			case "CodeFromMessage":
 				return CodeFromMessage(h, {
 					fallback: arriving(h),
-					key: `code:from:${route.params.message}`,
+					key: AppRoute.printPath(route),
 					props: { message: route.params.message },
 				})
 			case "CodeFromIssue":
 				return CodeFromIssue(h, {
 					fallback: arriving(h),
-					key: `code:issue:${route.params.key}`,
+					key: AppRoute.printPath(route),
 					props: { key: route.params.key },
 				})
 			case "CodeAfter":
 				return CodeAfter(h, {
 					fallback: arriving(h),
-					key: `code:after:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "CodeInProject":
 				return CodeHome(h, {
 					fallback: arriving(h),
-					key: `code:${route.params.project}`,
+					key: AppRoute.printPath(route),
 					props: { project: route.params.project, from: null },
 				})
 			case "Chat":
@@ -586,7 +586,7 @@ export const app = createApp({
 			case "Channel":
 				return ChatPage(h, {
 					fallback: arriving(h),
-					key: `chat:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id, thread: route.search.thread ?? null },
 				})
 			case "Automations":
@@ -616,13 +616,13 @@ export const app = createApp({
 			case "AutomationCopy":
 				return AutomationCopyPage(h, {
 					fallback: arriving(h),
-					key: `automation-copy:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "Automation":
 				return AutomationPage(h, {
 					fallback: arriving(h),
-					key: `automation:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: {
 						id: route.params.id,
 						drafting: route.search.drafting ?? null,
@@ -631,13 +631,13 @@ export const app = createApp({
 			case "AutomationRun":
 				return AutomationRunPage(h, {
 					fallback: arriving(h),
-					key: `automation-run:${route.params.id}:${route.params.number}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id, number: route.params.number },
 				})
 			case "AutomationVersion":
 				return AutomationVersionPage(h, {
 					fallback: arriving(h),
-					key: `automation-version:${route.params.id}:${route.params.number}`,
+					key: AppRoute.printPath(route),
 					props: {
 						id: route.params.id,
 						number: route.params.number,
@@ -649,7 +649,7 @@ export const app = createApp({
 			case "Dashboard":
 				return DashboardPage(h, {
 					fallback: arriving(h),
-					key: `dashboard:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "Deploys":
@@ -659,7 +659,7 @@ export const app = createApp({
 			case "Error":
 				return ErrorPage(h, {
 					fallback: arriving(h),
-					key: `error:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "CodeMachines":
@@ -669,13 +669,13 @@ export const app = createApp({
 			case "CodeChanges":
 				return CodeChangesPage(h, {
 					fallback: arriving(h),
-					key: `code-changes:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "CodeSession":
 				return CodeSessionPage(h, {
 					fallback: arriving(h),
-					key: `code:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "Bots":
@@ -697,7 +697,7 @@ export const app = createApp({
 			case "HostedBot":
 				return BotHome(h, {
 					fallback: arriving(h),
-					key: `hosted-bot:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "BotsGroups":
@@ -705,19 +705,19 @@ export const app = createApp({
 			case "BotGroup":
 				return BotGroupPage(h, {
 					fallback: arriving(h),
-					key: `bot-group:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "HostedBotActivity":
 				return BotActivity(h, {
 					fallback: arriving(h),
-					key: `bot-activity:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "BotChat":
 				return BotChatPage(h, {
 					fallback: arriving(h),
-					key: `bot-chat:${route.params.id}`,
+					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
 			case "BotsRefused":
@@ -896,7 +896,7 @@ export const app = createApp({
 						sidebarHeading(h, label),
 						// one entry: Assigned first; the whole list is its last pill, so it is lit on both pages
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.MyIssues()),
+							href: AppRoute.MyIssues.href(),
 							current: route._tag === "MyIssues" || route._tag === "Issues",
 							icon: "issues",
 							label: "Issues",
@@ -904,7 +904,7 @@ export const app = createApp({
 						sidebarLink(
 							h,
 							{
-								href: AppRoute.print(AppRoute.Triage()),
+								href: AppRoute.Triage.href(),
 								current: route._tag === "Triage",
 								icon: "funnel",
 								label: "Triage",
@@ -912,13 +912,13 @@ export const app = createApp({
 							TriageCount(h, { key: "triage-count" }),
 						),
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.Projects()),
+							href: AppRoute.Projects.href(),
 							current: route._tag === "Projects" || projectTabOf(route) !== null,
 							icon: "cube",
 							label: "Projects",
 						}),
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.Dashboards()),
+							href: AppRoute.Dashboards.href(),
 							current: route._tag === "Dashboards" || route._tag === "Dashboard",
 							icon: "chart",
 							label: "Views",
@@ -929,7 +929,7 @@ export const app = createApp({
 						}),
 						StarredLinks(h, {
 							key: "starred",
-							props: { current: location.pathname, visiting: projectTabOf(route) },
+							props: { current: AppRoute.printPath(route), visiting: projectTabOf(route) },
 						}),
 					]
 			}

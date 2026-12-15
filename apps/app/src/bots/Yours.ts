@@ -422,7 +422,7 @@ const YoursShown = Html.component({
 									Button(h, { size: "sm", tone: "primary" })
 										.on("click", YoursMessage.ChangedOpen({ open: true }))
 										.children("New bot"),
-								ButtonLink(h, AppRoute.print(AppRoute.BotsConnected()), {
+								ButtonLink(h, AppRoute.BotsConnected.href(), {
 									size: "sm",
 									emphasis: "ghost",
 								}).children("Connected apps"),
