@@ -2266,7 +2266,11 @@ describe("a run's at-once branches, as the host is asked of them", () => {
 							)
 							const answer = request.url.endsWith("/v1/sessions")
 								? page([
-										{ id: "s1", automation_run: { run_id: "r1", branch_id: "b1" } },
+										{
+											id: "s1",
+											model_spend_limit_micro_usd: 5,
+											automation_run: { run_id: "r1", branch_id: "b1" },
+										},
 										{ id: "s2", automation_run: { run_id: "r1" } },
 										{ id: "s3", automation_run: { run_id: "r0" } },
 										{ id: "s4" },
@@ -2305,8 +2309,8 @@ describe("a run's at-once branches, as the host is asked of them", () => {
 						created_at: "2026-12-15T01:00:00.000Z",
 					}),
 					[
-						{ id: "s1", branch: "b1" },
-						{ id: "s2", branch: null },
+						{ id: "s1", branch: "b1", limit: 5 },
+						{ id: "s2", branch: null, limit: null },
 					],
 				)
 			}),

@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect"
 import type { WholeRun } from "./AutomationBranches.ts"
-import type { Checkfu, CheckfuRun } from "./Checkfu.ts"
+import type { Checkfu, CheckfuRun, OfRun } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 
 // What a run of an automation spent. The agent service prices each model request as it is made,
@@ -15,6 +15,11 @@ export interface Spend {
 	readonly micros: number
 }
 export const NOTHING: Spend = { tokens: 0, micros: 0 }
+
+/** What a session spent, and whether the service had a price for every request it made. */
+export interface SessionSpend extends Spend {
+	readonly priced: boolean
+}
 
 /** The rate where the service gives no price: dollars a million tokens, which is millionths a token. */
 export const UNPRICED = { input: 3, output: 15 } as const
@@ -51,7 +56,7 @@ const ofSession = (
 	session: string,
 	about: { readonly run: string; readonly step?: string },
 	most: Most,
-): Effect.Effect<Spend> =>
+): Effect.Effect<Spend & { readonly priced: boolean | null }> =>
 	checkfu.sessionSpend(session).pipe(
 		Effect.catch((error) =>
 			Effect.as(
@@ -59,7 +64,7 @@ const ofSession = (
 					...about,
 					...faultOf(error),
 				}),
-				NOTHING,
+				{ ...NOTHING, priced: null },
 			),
 		),
 		Effect.map((spend) => ({ ...spend, micros: most(session, spend.micros) })),
@@ -92,22 +97,70 @@ export const spendsOf = (
 		{ concurrency: 4 },
 	)
 
+/** A cent in millionths of a dollar. */
+const CENT = 10_000
+
 /** A run's whole spend in cents, as its budget is: any part of a cent counts as one. */
 export const centsOf = (spends: ReadonlyArray<Spend>): number =>
-	Math.ceil(sum(spends).micros / 10_000)
+	Math.ceil(sum(spends).micros / CENT)
 
-/** What a whole run spent so far, in cents: its steps', its branches' and that of steps at work. */
+/** A session still at work, and what it spent so far. */
+export interface Worked extends OfRun {
+	readonly micros: number
+	/** every request so far had a price; null when that could not be read just now */
+	readonly priced: boolean | null
+}
+
+/** What a whole run spent so far: its steps, its branches' and those still at work. */
+export interface RunSpend {
+	readonly micros: number
+	/** the same in cents, as its budget is */
+	readonly cents: number
+	readonly working: ReadonlyArray<Worked>
+}
+
+/** Reads what a whole run spent so far. `most` is as for `spendsOf`. */
 export const spentBy = (
 	checkfu: Pick<Checkfu, "sessionSpend">,
 	run: WholeRun,
 	most: Most,
-): Effect.Effect<number> =>
-	Effect.map(
-		Effect.all([
-			spendsOf(checkfu, run, most),
-			Effect.forEach(run.working, (session) => ofSession(checkfu, session, { run: run.id }, most), {
-				concurrency: 4,
-			}),
-		]),
-		([steps, working]) => centsOf([...steps, ...working]),
-	)
+): Effect.Effect<RunSpend> =>
+	Effect.gen(function* () {
+		const steps = yield* spendsOf(checkfu, run, most)
+		const working = yield* Effect.forEach(
+			run.working,
+			(session) =>
+				Effect.map(ofSession(checkfu, session.id, { run: run.id }, most), (spend) => ({
+					...session,
+					...spend,
+				})),
+			{ concurrency: 4 },
+		)
+		const all = [...steps, ...working]
+		return { micros: sum(all).micros, cents: centsOf(all), working }
+	})
+
+/**
+ * The limit each session at work is to be told, where it is not the one it has: what the run's
+ * budget leaves once all else the run spent is taken off. The host then stops the session itself,
+ * between one request and the next.
+ *
+ * A limited session is refused every request once one had no price, and a request whose provider
+ * failed has none. So a limit is told only where it is near enough to matter, from half the budget
+ * on, and only to a session whose requests all had a price; one that met a request without loses
+ * it. Kira counts that one's spend at the stated rate, as it does every session's.
+ */
+export const limitsFor = (
+	spend: RunSpend,
+	budget: number,
+): ReadonlyArray<{ readonly session: string; readonly limit: number | null }> => {
+	const most = budget * CENT
+	return spend.working.flatMap(({ id, micros, priced, limit: told }) => {
+		if (priced === null) {
+			return []
+		}
+		const near = spend.micros >= most / 2
+		const limit = priced && near ? Math.max(0, Math.floor(most - (spend.micros - micros))) : null
+		return limit === told ? [] : [{ session: id, limit }]
+	})
+}

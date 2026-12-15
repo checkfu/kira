@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
-import { NOTHING, spentBy } from "./AutomationSpend.ts"
+import { limitsFor, NOTHING, spentBy } from "./AutomationSpend.ts"
 import { receiptsIn } from "./RunReceipts.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import { forgets, hostSaid, hostWords } from "./Checkfu.ts"
@@ -63,10 +63,24 @@ export const filteredWhy = (run: CheckfuRun): string | undefined => {
 	return step === undefined ? undefined : `${FILTERED}${step.node.slice(0, -FILTERED_NODE.length)}`
 }
 
+/**
+ * What is said of a step the host stopped for a limit on spending that is not its run's budget,
+ * where its own words say only that the agent did not finish.
+ */
+const LIMIT_WORDS: Readonly<Record<string, string>> = {
+	budget_reached: "The agent service stopped it at a spending limit of its own.",
+	budget_unavailable:
+		"The agent service stopped it: a request had no price, so its spending limit can't be checked.",
+}
+
+/** Whether the host stopped a run at a limit on spending: the step it failed at says so. */
+const stoppedAtLimit = (run: CheckfuRun): boolean =>
+	run.steps.findLast((step) => step.error !== undefined)?.error?.type === "budget_reached"
+
 /** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
 export const whyOf = (run: CheckfuRun): string | undefined => {
 	const step = run.steps.findLast((each) => each.error !== undefined)
-	const said = run.error?.message ?? step?.error?.message
+	const said = LIMIT_WORDS[step?.error?.type ?? ""] ?? run.error?.message ?? step?.error?.message
 	// the step is named when the host's words don't: which one failed is the first thing to know
 	const named = step?.node.replace(/__ask$/u, "")
 	return said === undefined || named === undefined || said.includes(named)
@@ -114,6 +128,7 @@ type Calls = Pick<
 	| "cancelRun"
 	| "resolveApproval"
 	| "sessionSpend"
+	| "limitSpend"
 	| "actAnswers"
 >
 
@@ -399,7 +414,7 @@ export const makeAutomationRunner = (
 			Effect.map(
 				receiptsIn(checkfu, [
 					...over.steps.flatMap((step) => (step.session_id === undefined ? [] : [step.session_id])),
-					...over.working,
+					...over.working.map(({ id }) => id),
 				]),
 				(receipts) => board.automations.claimed(run, receipts),
 			)
@@ -628,10 +643,14 @@ export const makeAutomationRunner = (
 				continue
 			}
 			const whole = yield* wholeRun(checkfu, read.success)
-			const spent = yield* spentBy(checkfu, whole, (session, micros) =>
+			const spend = yield* spentBy(checkfu, whole, (session, micros) =>
 				board.runSpends.most(going.run, session, micros),
 			)
-			const how = endedHowOf(read.success.status)
+			const spent = spend.cents
+			const ended = endedHowOf(read.success.status)
+			// the host stops a session at what its run's budget leaves it, and the run then fails there
+			const how =
+				ended === "failed" && spent >= going.budget && stoppedAtLimit(whole) ? "over_budget" : ended
 			if (how !== undefined) {
 				yield* claim(going.run, whole)
 				board.automations.ended(
@@ -642,13 +661,28 @@ export const makeAutomationRunner = (
 					undefined,
 					dryResult(whole),
 					// a filter in a branch ends that branch, not the run
-					how === "done" ? filteredWhy(read.success) : whyOf(whole),
+					how === "done"
+						? filteredWhy(read.success)
+						: how === "over_budget"
+							? undefined
+							: whyOf(whole),
 				)
 			} else if (spent > going.budget) {
 				if (yield* cancel(going)) {
 					board.automations.ended(going.run, "over_budget", spent, yield* Clock.currentTimeMillis)
 				}
 			} else {
+				// the host holds each session at work to what is left, so none spends past it between looks
+				for (const { session, limit } of limitsFor(spend, going.budget)) {
+					yield* checkfu.limitSpend(session, limit).pipe(
+						Effect.catch((error) =>
+							Effect.logWarning("automations: a step could not be held to its run's budget", {
+								run: going.run,
+								...faultOf(error),
+							}),
+						),
+					)
+				}
 				const waits = waitsOf(read.success)
 				let over = false
 				for (const wait of waits) {
