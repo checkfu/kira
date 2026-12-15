@@ -1,7 +1,7 @@
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { LIST_ROW } from "./Density.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema, Stream } from "effect"
@@ -75,6 +75,7 @@ import {
 import { CopyText } from "./Clipboard.ts"
 import { searchOf } from "./ListAddress.ts"
 import { DisplayPanel, DisplayPanelEvents, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
+import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import { groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import { AppRoute, projectHref } from "./routes.ts"
@@ -167,6 +168,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseOrdering: { value: Schema.String },
 	/** a property pressed off or on in Display: the rows show it or leave it out */
 	ToggledProperty: { key: Schema.String },
+	/** what this browser kept of the Display choices, read as the page opens */
+	ReadDisplay: { kept: Schema.NullOr(DisplayKept) },
 	Went: {},
 	/** the window turned as narrow as the frame's phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
@@ -492,17 +495,36 @@ const IssuesPageShown = Html.component({
 			).pipe(Command.as(IssuesPageMessage.Went()))
 		}
 		const readdress = (layout: "list" | "board", chosen: Chosen) => $.run(addressed(layout, chosen))
+		// a Display choice, kept by this browser for every list
+		const kept = (change: Partial<DisplayKept>) => {
+			const next = {
+				hidden: $.model.hidden,
+				grouping: $.model.grouping,
+				ordering: $.model.ordering,
+				...change,
+			}
+			const evolved = $.evolve(change)
+			return $.props.view === undefined
+				? evolved.run(KeepDisplay.make({ kept: next }).pipe(Command.asNoop))
+				: evolved
+		}
 		return IssuesPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
 			// the layout lives in the address: choosing one replaces it, and the page follows
 			ChoseLayout: ({ layout }) => readdress(layout, $.model.chosen),
-			ChoseGrouping: ({ value }) => $.evolve({ grouping: groupingOf(value) ?? null }),
-			ChoseOrdering: ({ value }) => $.evolve({ ordering: orderingOf(value) ?? null }),
+			// a saved view has its own display: what a person picks on it is not kept for the lists
+			ChoseGrouping: ({ value }) => kept({ grouping: groupingOf(value) ?? null }),
+			ChoseOrdering: ({ value }) => kept({ ordering: orderingOf(value) ?? null }),
 			ToggledProperty: ({ key }) =>
-				$.evolve({
-					hidden: (hidden) =>
-						hidden.includes(key) ? hidden.filter((each) => each !== key) : [...hidden, key],
+				kept({
+					hidden: $.model.hidden.includes(key)
+						? $.model.hidden.filter((each) => each !== key)
+						: [...$.model.hidden, key],
 				}),
+			ReadDisplay: ({ kept }) =>
+				kept === null || $.props.view !== undefined
+					? $.model
+					: $.evolve({ hidden: kept.hidden, grouping: kept.grouping, ordering: kept.ordering }),
 			Went: () => $.model,
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			FreshFaded: () => $.evolve({ fresh: [] }),
@@ -781,64 +803,69 @@ const IssuesPageShown = Html.component({
 			// one row under the title: the views at the start; the filter and the layout at the end. On a
 			// narrow frame the tabs alone at the start, then Filter and Display as icons: Display holds
 			// the saved views and the layout, so nothing takes a row of its own
-			h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
-				h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
-				h.props.list !== "triage" &&
-					h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
-						// one Tab stop: the arrow keys move between the views and pick one
-						PillRow(h, {
-							key: "views",
-							label: "Views",
-							value: model.tab,
-							options: TABS.map(({ tab, label }) => ({ value: tab, label })),
-							onChange: (value) =>
-								IssuesPageMessage.ChoseTab({
-									tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
-								}),
-						}),
-						!model.narrow && savedViews(),
-					),
-				h.div.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow)).children(
-					FilterBar(h, {
-						...filterData,
-						menu: model.filterMenu,
-						messages: {
-							opened: IssuesPageMessage.OpenedFilter(),
-							closed: IssuesPageMessage.ClosedFilter(),
-							typed: (query) => IssuesPageMessage.TypedFilter({ query }),
-							picked: (value) => IssuesPageMessage.PickedFilter({ value }),
-							removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
-						},
-					}),
-					// narrow, the saved views' menu is its icon alone, here
-					h.props.list !== "triage" && model.narrow && savedViews(),
-					// Display: the layout first, then grouping (a board's columns are its groups), the
-					// order and the properties each row shows
+			h.div
+				.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow))
+				.onMount(
+					ReadDisplay().pipe(Mount.map((read) => IssuesPageMessage.ReadDisplay({ kept: read }))),
+				)
+				.children(
+					h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
 					h.props.list !== "triage" &&
-						DisplayPanel(h, {
-							key: "display",
-							props: {
-								layout: h.props.layout,
-								grouping: model.grouping,
-								ordering: model.ordering,
-								groups: !onBoard(h.props.list, h.props.layout),
-								properties: ISSUE_PROPERTIES,
-								hidden: model.hidden,
-							},
-							onEmit: only({
-								ChoseDisplay: ({ choice, value }) =>
-									choice === "layout"
-										? IssuesPageMessage.ChoseLayout({
-												layout: value === "board" ? "board" : "list",
-											})
-										: choice === "grouping"
-											? IssuesPageMessage.ChoseGrouping({ value })
-											: IssuesPageMessage.ChoseOrdering({ value }),
-								ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
+						h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
+							// one Tab stop: the arrow keys move between the views and pick one
+							PillRow(h, {
+								key: "views",
+								label: "Views",
+								value: model.tab,
+								options: TABS.map(({ tab, label }) => ({ value: tab, label })),
+								onChange: (value) =>
+									IssuesPageMessage.ChoseTab({
+										tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
+									}),
 							}),
+							!model.narrow && savedViews(),
+						),
+					h.div.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow)).children(
+						FilterBar(h, {
+							...filterData,
+							menu: model.filterMenu,
+							messages: {
+								opened: IssuesPageMessage.OpenedFilter(),
+								closed: IssuesPageMessage.ClosedFilter(),
+								typed: (query) => IssuesPageMessage.TypedFilter({ query }),
+								picked: (value) => IssuesPageMessage.PickedFilter({ value }),
+								removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
+							},
 						}),
+						// narrow, the saved views' menu is its icon alone, here
+						h.props.list !== "triage" && model.narrow && savedViews(),
+						// Display: the layout first, then grouping (a board's columns are its groups), the
+						// order and the properties each row shows
+						h.props.list !== "triage" &&
+							DisplayPanel(h, {
+								key: "display",
+								props: {
+									layout: h.props.layout,
+									grouping: model.grouping,
+									ordering: model.ordering,
+									groups: !onBoard(h.props.list, h.props.layout),
+									properties: ISSUE_PROPERTIES,
+									hidden: model.hidden,
+								},
+								onEmit: only({
+									ChoseDisplay: ({ choice, value }) =>
+										choice === "layout"
+											? IssuesPageMessage.ChoseLayout({
+													layout: value === "board" ? "board" : "list",
+												})
+											: choice === "grouping"
+												? IssuesPageMessage.ChoseGrouping({ value })
+												: IssuesPageMessage.ChoseOrdering({ value }),
+									ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
+								}),
+							}),
+					),
 				),
-			),
 			// what is chosen, in a row of its own under the toolbar
 			FilterChips(h, {
 				...filterData,

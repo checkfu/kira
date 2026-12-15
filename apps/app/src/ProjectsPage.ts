@@ -1,5 +1,5 @@
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
-import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
+import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { LIST_ROW } from "./Density.ts"
 import { dayLabel } from "./Dates.ts"
 import { REFUSALS } from "@kira/board/Refused"
@@ -333,10 +333,9 @@ export const ProjectsPage = Html.component({
 			},
 			h.div.attrs(sx(listToolbar.bar)).children(
 				h.div.attrs(sx(listToolbar.start)).children(
-					SegmentedControl(h, {
+					PillRow(h, {
 						key: "views",
 						label: "Views",
-						size: "sm",
 						value: model.tab,
 						options: TABS.map(({ tab, label }) => ({ value: tab, label })),
 						onChange: (value) =>
