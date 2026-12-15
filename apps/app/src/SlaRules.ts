@@ -276,8 +276,13 @@ export const SlaRules = Html.component({
 				),
 				form.conditions.length > 0 && [
 					h.span.attrs(sx(part.hint)).children("Only if:"),
-					ConditionsPart(h, { on: "issue" }, form.conditions, {}, names, (edit) =>
-						SlaMessage.EditedConditions({ edit }),
+					ConditionsPart(
+						h,
+						{ on: "issue", conditions: form.conditions },
+						form.conditions,
+						{},
+						names,
+						(edit) => SlaMessage.EditedConditions({ edit }),
 					),
 				],
 				h.div.attrs(sx(styles.line)).children(

@@ -197,7 +197,7 @@ export interface ConditionGroup {
 /** A list of what a start asks, each line taken out by its own button. */
 export const ConditionsPart = <M>(
 	h: Html.H<M>,
-	trigger: Pick<FormTrigger, "on">,
+	trigger: Pick<FormTrigger, "on" | "conditions">,
 	conditions: ReadonlyArray<FormCondition>,
 	group: ConditionGroup,
 	names: Names,

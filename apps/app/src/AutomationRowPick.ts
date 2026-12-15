@@ -18,12 +18,14 @@ const ofColumn = (condition: FormCondition): boolean =>
 	columnIn(condition.field.replace(/^was\./u, "")) !== undefined
 
 /** The table a row's start is in, "" for any; null for a start that is not on a row. */
-export const tablePicked = (trigger: FormTrigger): string | null =>
+export const tablePicked = (trigger: Pick<FormTrigger, "on" | "conditions">): string | null =>
 	trigger.on === "row" ? String(trigger.conditions.find(isTable)?.value ?? "") : null
 
 /** The columns of the table picked, in words; none until one is. */
-export const columnsIn = (trigger: FormTrigger, names: Names): ReadonlyArray<ColumnWords> =>
-	columnsFor(names, tablePicked(trigger) ?? "")
+export const columnsIn = (
+	trigger: Pick<FormTrigger, "on" | "conditions">,
+	names: Names,
+): ReadonlyArray<ColumnWords> => columnsFor(names, tablePicked(trigger) ?? "")
 
 /** The trigger with another table picked: what it asked of the last one's columns goes with it. */
 export const pickTable = (trigger: FormTrigger, id: string): FormTrigger => {
