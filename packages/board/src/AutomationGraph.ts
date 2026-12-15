@@ -481,7 +481,6 @@ const actRequestOf = (
 					: `kira-{{trigger.body.run}}-${id}`,
 			},
 			body: bodyOf(ACT_BOUNDARY_AT, templated),
-			...retryOf(step.retries),
 		},
 	}
 }
@@ -511,7 +510,7 @@ const webOf = (step: Web, key?: string): Node => {
 		url: step.url,
 		...(Object.keys(headers).length === 0 ? {} : { headers }),
 		...(step.body === undefined ? {} : { body: step.body }),
-		...retryOf(step.retries),
+		...(step.method === "GET" ? retryOf(step.retries) : {}),
 	}
 }
 

@@ -672,6 +672,20 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 				why: "Its host is left to be filled in at run time, or isn't https: name it.",
 			})
 		}
+		// the agent service tries a request again only when it is a GET or HEAD (or a tool declared
+		// safe to repeat): it refuses a graph that asks it of any other, so it is said here, not there
+		if (
+			(step.kind === "act" || (step.kind === "web" && step.method !== "GET")) &&
+			step.retries !== undefined
+		) {
+			problems.push({
+				step: name,
+				why:
+					step.kind === "act"
+						? "An action can't be tried again yet: the agent service retries only GET requests. Take the retries off, or take the failure down its failed path."
+						: `A ${step.method} request can't be tried again: the agent service retries only GET requests. Take the retries off.`,
+			})
+		}
 		if (step.kind === "act") {
 			const why = checking.actProblem?.(step.command, step.input) ?? null
 			if (why !== null) {
