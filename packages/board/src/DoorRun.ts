@@ -10,11 +10,14 @@ import { changeOps } from "./DesignWrites.ts"
 import { leftOut, quoted } from "./FromWeb.ts"
 import { CANVAS_OPS, stemOf, TextStyleValue } from "./Designs.ts"
 import {
+	type DoorShapeEdit,
 	holdsLabel,
 	inkOf,
 	isDoorKind,
 	labelFor,
+	labelHand,
 	labelId,
+	labelSize,
 	patchFromDoor,
 	shapesFromDoor,
 } from "./WhiteboardDoor.ts"
@@ -158,28 +161,30 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		whiteboard: string,
 		shape: Shape,
 		patch: Shape,
+		set: DoorShapeEdit,
 	): ReadonlyArray<WhiteboardChange> => {
 		const { text, ...own } = patch
 		const id = String(shape["id"])
 		const changes: Array<WhiteboardChange> =
 			Object.keys(own).length === 0 ? [] : [{ _tag: "Patch", patches: [{ id, patch: own }] }]
 		const reshaped = ["x", "y", "w", "h"].some((field) => field in own)
-		if (text === undefined && !reshaped) {
+		const label = labelOf(whiteboard, id)
+		const { hand, font } = labelHand(String(shape["kind"]), label, set)
+		if (text === undefined && !reshaped && hand === undefined) {
 			return changes
 		}
-		const label = labelOf(whiteboard, id)
 		const now = { ...shape, ...own }
 		const ink = inkOf(now)
 		if (label === undefined) {
 			return typeof text === "string" && text !== ""
-				? [...changes, { _tag: "Create", shapes: [labelFor(now, text, labelId(id), ink)] }]
+				? [...changes, { _tag: "Create", shapes: [labelFor(now, text, labelId(id), ink, hand)] }]
 				: changes
 		}
 		const labelled = String(label["id"])
 		if (text === "") {
 			return [...changes, { _tag: "Remove", ids: [labelled] }]
 		}
-		// its place and words; its look stays as it is
+		// its place and words; its look stays as it is, but for what the change names
 		const {
 			id: _id,
 			kind: _kind,
@@ -188,8 +193,15 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			fills: _fills,
 			font: _font,
 			...box
-		} = labelFor(now, typeof text === "string" ? text : String(label["text"] ?? ""), labelled)
-		return [...changes, { _tag: "Patch", patches: [{ id: labelled, patch: box }] }]
+		} = labelFor(
+			now,
+			typeof text === "string" ? text : String(label["text"] ?? ""),
+			labelled,
+			ink,
+			{ size: labelSize({ ...label, font }) },
+		)
+		const written = hand === undefined ? box : { ...box, font }
+		return [...changes, { _tag: "Patch", patches: [{ id: labelled, patch: written }] }]
 	}
 	/** Changes one field of an issue the agent names by key. `was` left out is the field as it is now. */
 	const editIssue = (
@@ -943,14 +955,14 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						`The shape ${given.shape} is a ${String(kind)}: that kind is a person's to change on the whiteboard itself.`,
 					)
 				}
-				const patch = patchFromDoor(given.shape, kind, given.set)
-				if (Object.keys(patch).length === 0) {
+				const patch = patchFromDoor(given.shape, kind, given.set, shape)
+				if (Object.values(given.set).every((value) => value === undefined)) {
 					throw refusal("BadInput", "Name at least one field to set.")
 				}
 				board.whiteboards.change(
 					whiteboard.id,
 					holdsLabel(kind)
-						? labelChanges(whiteboard.id, shape, patch)
+						? labelChanges(whiteboard.id, shape, patch, given.set)
 						: [{ _tag: "Patch", patches: [{ id: given.shape, patch }] }],
 					call.actor,
 					key,

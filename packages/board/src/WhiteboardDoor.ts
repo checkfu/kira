@@ -1,17 +1,36 @@
 import { Option, Schema } from "effect"
 import { refusal } from "./Refused.ts"
+import {
+	handAt,
+	type Hand,
+	handOf,
+	look,
+	lookFromDoor,
+	ROUND,
+	sizeOf,
+} from "./WhiteboardDoorStyle.ts"
 import type { Shape } from "./Whiteboards.ts"
 
 /**
  * What an agent draws on a whiteboard at the door: a few plain shapes, described here, and
- * written in the fields the whiteboard's screen draws from. Everything else on a whiteboard
- * (pen ink, pictures, frames and groups) is a person's to draw; the door reads those as they
+ * written in the fields the whiteboard's screen draws from; how they look is
+ * WhiteboardDoorStyle.ts. Everything else on a whiteboard (pen ink, pictures and groups) is a
+ * person's to draw; the door reads those as they
  * are kept, and moves or takes them off (an undo brings them back) without changing what they
  * are.
  */
 
 /** The kinds an agent draws. */
-export const DOOR_KINDS = ["rect", "ellipse", "diamond", "text", "sticky", "line", "arrow"] as const
+export const DOOR_KINDS = [
+	"rect",
+	"ellipse",
+	"diamond",
+	"text",
+	"sticky",
+	"line",
+	"arrow",
+	"frame",
+] as const
 export const DoorKind = Schema.Literals(DOOR_KINDS)
 export type DoorKind = typeof DoorKind.Type
 
@@ -89,6 +108,7 @@ const settable = {
 	),
 	fill: Schema.optional(Color),
 	stroke: Schema.optional(Color),
+	...look,
 	from: Schema.optional(End.annotate({ description: "Where a line or an arrow starts" })),
 	to: Schema.optional(End.annotate({ description: "Where a line or an arrow ends" })),
 	points: Schema.optional(
@@ -129,6 +149,7 @@ const NAMES = new Map<string, string>([
 	["sticky", "Sticky"],
 	["line", "Line"],
 	["arrow", "Arrow"],
+	["frame", "Frame"],
 ])
 
 /** Whether a kept shape is of a kind an agent may change. */
@@ -194,17 +215,16 @@ const sized = (kind: string, set: DoorShapeEdit): DoorShapeEdit => {
 		return { ...set, w: set.w ?? click.w, h: set.h ?? click.h }
 	}
 	const lines = (set.text ?? "").split("\n")
+	const size = set.fontSize ?? (kind === "sticky" ? STICKY_FONT : TEXT_FONT).size
 	if (kind === "sticky") {
 		const w = set.w ?? click.w
-		const perLine = Math.max(1, Math.floor((w - 32) / (STICKY_FONT.size * 0.52)))
+		const perLine = Math.max(1, Math.floor((w - 32) / (size * 0.52)))
 		const rows = lines.reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0)
-		const h = Math.max(w, Math.ceil(rows * STICKY_FONT.size * STICKY_FONT.lineHeight + 40))
+		const h = Math.max(w, Math.ceil(rows * size * STICKY_FONT.lineHeight + 40))
 		return { ...set, w, h: set.h ?? h }
 	}
-	const w = Math.ceil(
-		Math.max(click.w, ...lines.map((line) => line.length * TEXT_FONT.size * 0.56 + 4)),
-	)
-	const h = Math.ceil(Math.max(click.h, lines.length * TEXT_FONT.size * TEXT_FONT.lineHeight))
+	const w = Math.ceil(Math.max(click.w, ...lines.map((line) => line.length * size * 0.56 + 4)))
+	const h = Math.ceil(Math.max(click.h, lines.length * size * TEXT_FONT.lineHeight))
 	return { ...set, w: set.w ?? w, h: set.h ?? h }
 }
 
@@ -212,8 +232,22 @@ const sized = (kind: string, set: DoorShapeEdit): DoorShapeEdit => {
  * The fields a set of an agent's values writes on a shape of this kind, as the screen keeps
  * them. A line or an arrow is placed by its ends and its box follows; any other by its box.
  */
-const written = (id: string, kind: string, given: DoorShapeEdit, whole: boolean): Shape => {
+const written = (
+	id: string,
+	kind: string,
+	given: DoorShapeEdit,
+	whole: boolean,
+	kept: Shape,
+): Shape => {
 	const connector = CONNECTORS.has(kind)
+	if (kind === "frame" && (given.text ?? given.fill ?? given.stroke) !== undefined) {
+		throw refusal(
+			"BadInput",
+			"A frame is an outline with its name over it: it has no text, fill or stroke.",
+		)
+	}
+	const drawn = lookFromDoor(kind, given)
+	const hand = holdsLabel(kind) ? undefined : handOf(given)
 	if (connector) {
 		if (
 			given.x !== undefined ||
@@ -261,7 +295,22 @@ const written = (id: string, kind: string, given: DoorShapeEdit, whole: boolean)
 		...(set.from === undefined || set.to === undefined || ends === undefined
 			? {}
 			: { from: endOf(set.from), to: endOf(set.to), ...ends }),
+		...drawn,
+		...(hand === undefined ? {} : { font: { ...fontOf(kind, kept), ...hand } }),
+		// larger words need a taller text, as the style panel grows one
+		...(whole || kind !== "text" || hand?.size === undefined || set.h !== undefined
+			? {}
+			: { h: Math.max(num(kept["h"]), Math.ceil(hand.size * TEXT_FONT.lineHeight)) }),
 	}
+}
+
+const num = (value: unknown) => (typeof value === "number" ? value : 0)
+
+/** A kept shape's font, or the one its kind is written in. */
+const fontOf = (kind: string, kept: Shape): object => {
+	const font = kept["font"]
+	const own = kind === "sticky" ? STICKY_FONT : TEXT_FONT
+	return typeof font === "object" && font !== null ? font : handAt(own.size, own.lineHeight)
 }
 
 /** The ink a shape is drawn in when none is given. */
@@ -269,19 +318,6 @@ const INK = "#1E1E1E"
 
 /** A sticky note's paper when none is given. */
 const PAPER = "#FFEC99"
-
-/** The hand the whiteboard writes in. */
-const HAND =
-	'"Comic Neue", "Chalkboard SE", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive'
-
-const font = (size: number, lineHeight: number) => ({
-	family: HAND,
-	size,
-	weight: 400,
-	lineHeight,
-	letterSpacing: 0,
-	align: "left",
-})
 
 /**
  * What a new shape of a kind has before the agent's own values: what the screen gives one it
@@ -291,37 +327,46 @@ const startsWith = (id: string, kind: DoorKind): Shape => {
 	switch (kind) {
 		case "rect":
 		case "diamond":
-			return { fills: [], strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid", radius: 32 }
+			return {
+				fills: [],
+				strokes: paint(id, "s", INK),
+				strokeWidth: 2,
+				dash: "solid",
+				radius: ROUND,
+			}
 		case "ellipse":
 			return { fills: [], strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid" }
 		case "text":
 			return {
 				text: "",
 				fills: paint(id, "f", INK),
-				font: font(TEXT_FONT.size, TEXT_FONT.lineHeight),
+				font: handAt(TEXT_FONT.size, TEXT_FONT.lineHeight),
 			}
 		case "sticky":
 			return {
 				text: "",
 				fills: paint(id, "f", PAPER),
-				font: font(STICKY_FONT.size, STICKY_FONT.lineHeight),
+				font: handAt(STICKY_FONT.size, STICKY_FONT.lineHeight),
 			}
 		case "line":
 		case "arrow":
 			return { strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid" }
+		case "frame":
+			return {}
 	}
 }
 
 /** A shape an agent drew, as the whiteboard keeps it. */
 export const shapeFromDoor = (id: string, drawn: DoorShape): Shape => {
 	const { id: _, kind, into, ...set } = drawn
+	const start = startsWith(id, kind)
 	return {
 		id,
 		kind,
 		parent: into ?? null,
 		name: NAMES.get(kind) ?? kind,
-		...startsWith(id, kind),
-		...written(id, kind, set, true),
+		...start,
+		...written(id, kind, set, true, start),
 	}
 }
 
@@ -342,14 +387,18 @@ export const inkOf = (shape: Shape): string | undefined =>
 /** The id a drawn shape's label goes by. */
 export const labelId = (id: string) => `${id}-label`
 
-const num = (value: unknown) => (typeof value === "number" ? value : 0)
-
 /**
  * The label inside an outlined shape, as the whiteboard makes one when a person types into a
  * shape: a text inside it, centred, in the whiteboard's hand, in the shape's ink.
  */
-export const labelFor = (shape: Shape, text: string, id: string, ink: string = INK): Shape => {
-	const line = Math.ceil(TEXT_FONT.size * TEXT_FONT.lineHeight)
+export const labelFor = (
+	shape: Shape,
+	text: string,
+	id: string,
+	ink: string = INK,
+	hand: Hand = {},
+): Shape => {
+	const line = Math.ceil((hand.size ?? TEXT_FONT.size) * TEXT_FONT.lineHeight)
 	const h = line * Math.max(1, text.split("\n").length)
 	return {
 		id,
@@ -362,7 +411,7 @@ export const labelFor = (shape: Shape, text: string, id: string, ink: string = I
 		h,
 		text,
 		fills: paint(id, "f", ink),
-		font: { ...font(TEXT_FONT.size, TEXT_FONT.lineHeight), align: "center" },
+		font: { ...handAt(TEXT_FONT.size, TEXT_FONT.lineHeight), align: "center", ...hand },
 	}
 }
 
@@ -372,14 +421,44 @@ export const labelFor = (shape: Shape, text: string, id: string, ink: string = I
  */
 export const shapesFromDoor = (id: string, drawn: DoorShape): ReadonlyArray<Shape> => {
 	const { text: _, ...shape } = shapeFromDoor(id, drawn)
-	return !holdsLabel(drawn.kind) || drawn.text === undefined || drawn.text === ""
-		? [shapeFromDoor(id, drawn)]
-		: [shape, labelFor(shape, drawn.text, labelId(id), drawn.stroke)]
+	const hand = handOf(drawn)
+	if (!holdsLabel(drawn.kind) || drawn.text === undefined || drawn.text === "") {
+		if (holdsLabel(drawn.kind) && hand !== undefined) {
+			throw wordless(drawn.kind)
+		}
+		return [shapeFromDoor(id, drawn)]
+	}
+	return [shape, labelFor(shape, drawn.text, labelId(id), drawn.stroke, hand)]
 }
 
+const wordless = (kind: string) =>
+	refusal(
+		"BadInput",
+		`font, fontSize and align are of a ${kind}'s words, and it has none: give text too.`,
+	)
+
+/**
+ * How the label inside an outlined shape is written after an agent's change: what it has, with
+ * what the change names. Refused when the shape has no words to write.
+ */
+export const labelHand = (
+	kind: string,
+	label: Shape | undefined,
+	set: DoorShapeEdit,
+): { readonly hand: Hand | undefined; readonly font: object } => {
+	const hand = handOf(set)
+	if (hand !== undefined && label === undefined && (set.text ?? "") === "") {
+		throw wordless(kind)
+	}
+	return { hand, font: { ...fontOf("text", label ?? {}), ...hand } }
+}
+
+/** How large a label's words are. */
+export const labelSize = (label: Shape): number => sizeOf(label, TEXT_FONT).size
+
 /** What an agent's change of a shape of this kind sets on it. */
-export const patchFromDoor = (id: string, kind: string, set: DoorShapeEdit): Shape =>
-	written(id, kind, set, false)
+export const patchFromDoor = (id: string, kind: string, set: DoorShapeEdit, now: Shape): Shape =>
+	written(id, kind, set, false, now)
 
 /**
  * Shapes as an agent draws them: a rect, ellipse or diamond holding one text reads as that shape
