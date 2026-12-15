@@ -9,7 +9,8 @@ import {
 } from "./CodeComments.ts"
 import { CarryShown } from "./CarryWords.ts"
 import { SessionTerminal } from "./CodeTerminals.ts"
-import { Cost } from "./Costs.ts"
+import { BudgetStanding } from "./BotBudgets.ts"
+import { Cost, TaskSpent, TurnSpent } from "./Costs.ts"
 import { MilestoneField, MilestoneListed, Milestone, NewMilestone } from "./Milestones.ts"
 import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
@@ -421,6 +422,28 @@ export class BotChatsMine extends Rpc.make("BotChatsMine", {
 export class BotChatGet extends Rpc.make("BotChatGet", {
 	payload: { id: ChatId },
 	success: BotChat,
+	error: Refused,
+}) {}
+
+/** What each turn of one of the caller's chats cost, in order: those whose cost was read. */
+export class BotChatCosts extends Rpc.make("BotChatCosts", {
+	payload: { id: ChatId },
+	success: Schema.Array(TurnSpent),
+	error: Refused,
+}) {}
+
+/**
+ * What a bot costs, to everyone who can open it: the money is the workspace's. `tasks` are its
+ * person's, so a teammate is given none.
+ */
+export class BotSpend extends Rpc.make("BotSpend", {
+	payload: { bot: BotId },
+	success: Schema.Struct({
+		/** what its conversations cost this calendar month (UTC), with everyone; null when none was read */
+		month: Schema.NullOr(Cost),
+		standing: BudgetStanding,
+		tasks: Schema.Array(TaskSpent),
+	}),
 	error: Refused,
 }) {}
 
@@ -2656,6 +2679,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatsMine,
 	BotChatGet,
 	BotChatMade,
+	BotChatCosts,
+	BotSpend,
 	BotChatHandoffs,
 	BotChatStart,
 	BotChatEdit,

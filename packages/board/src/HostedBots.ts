@@ -7,6 +7,7 @@ import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { SpendLimit } from "./SpendLimits.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
@@ -60,6 +61,8 @@ export const HostedBotChanges = Schema.Struct({
 	publish: Schema.optional(Schema.Boolean),
 	/** A shared bot's draft is let go of. */
 	discard: Schema.optional(Schema.Boolean),
+	/** The most it may spend in a month, in millionths of a dollar; null for no limit. */
+	limit: Schema.optional(Schema.NullOr(SpendLimit)),
 })
 export type HostedBotChanges = typeof HostedBotChanges.Type
 
@@ -384,6 +387,7 @@ const BotRow = Schema.Struct({
 	shared: Flag,
 	purpose: Schema.String,
 	draft: Schema.NullOr(Schema.String),
+	limit: Schema.NullOr(Schema.Int),
 	remadeAt: Schema.NullOr(Schema.Int),
 	stay: BotStay,
 	endedAt: Schema.NullOr(Schema.Int),
@@ -395,7 +399,7 @@ const BotRow = Schema.Struct({
 const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS NOT NULL THEN 'retired' ELSE 'gone' END`
 const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.purpose, h.draft, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt
+	h.purpose, h.draft, h.spend_limit AS "limit", h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -532,8 +536,12 @@ export const hostedBotType = (
 	name: "hosted_bot",
 	table: "hosted_bots",
 	key: "bot",
-	// when its person retired it: setting it retires the bot, clearing it brings the bot back
-	fields: { instructions: Instructions, retired_at: Schema.NullOr(Schema.Int) },
+	fields: {
+		instructions: Instructions,
+		// when its person retired it: setting it retires the bot, clearing it brings the bot back
+		retired_at: Schema.NullOr(Schema.Int),
+		spend_limit: Schema.NullOr(SpendLimit),
+	},
 	mayChange: (record, actor, field) => {
 		const [owned] = rows(
 			sql,
@@ -551,6 +559,10 @@ export const hostedBotType = (
 		if (owned?.stay === "gone") {
 			throw refusal("NotFound", "The bot was deleted for good")
 		}
+		// what it may spend is not for the bot itself to raise
+		if (field === "spend_limit") {
+			personOnly("ChangeBot", actor)
+		}
 		if (field === "retired_at") {
 			personOnly("DisconnectBot", actor)
 		} else if (owned?.stay === "retired") {
@@ -567,15 +579,19 @@ export const hostedBotType = (
 			}
 			return
 		}
-		sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
+		// the agent itself is told its instructions; its limit is its budget's to hold (BotBudgets.ts)
+		if (field === "instructions") {
+			sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
+		}
 	},
 })
 
-/** Writes one change of a bot's instructions as a line of history, which changes them. */
-export type InstructionsChanged = (
+/** Writes one change of what a bot is told, or may spend, as a line of history, which changes it. */
+export type HostedBotChanged = (
 	id: string,
-	was: string,
-	to: string,
+	field: "instructions" | "spend_limit",
+	was: string | number | null,
+	to: string | number | null,
 	actor: Actor,
 	key: string,
 ) => void
@@ -588,8 +604,8 @@ export const makeHostedBots = (
 	beat: () => void = () => undefined,
 	/** Tells automations that a time a task ran couldn't start. */
 	happened: TaskHappened = () => undefined,
-	/** Changes a bot's instructions with a line of history; the board gives it the records. */
-	instructionsChanged: InstructionsChanged = () => undefined,
+	/** Changes a bot's instructions or limit with a line of history; the board gives it the records. */
+	changed: HostedBotChanged = () => undefined,
 ) => {
 	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
 	const live = (id: string) => {
@@ -757,8 +773,9 @@ export const makeHostedBots = (
 							id,
 						)
 					} else if (words !== before.instructions) {
-						instructionsChanged(
+						changed(
 							id,
+							"instructions",
 							before.instructions,
 							words,
 							actor,
@@ -768,8 +785,9 @@ export const makeHostedBots = (
 				}
 				if (edit.publish === true && before.draft !== null) {
 					if (before.draft !== before.instructions) {
-						instructionsChanged(
+						changed(
 							id,
+							"instructions",
 							before.instructions,
 							before.draft,
 							actor,
@@ -780,6 +798,16 @@ export const makeHostedBots = (
 				}
 				if (edit.discard === true) {
 					sql.run("UPDATE hosted_bots SET draft = NULL WHERE bot = ?", id)
+				}
+				if (edit.limit !== undefined && edit.limit !== before.limit) {
+					changed(
+						id,
+						"spend_limit",
+						before.limit,
+						edit.limit,
+						actor,
+						`${actor.by}:bot-limit:${actor.at}:${id}`,
+					)
 				}
 				if (edit.purpose !== undefined) {
 					sql.run("UPDATE hosted_bots SET purpose = ? WHERE bot = ?", edit.purpose.trim(), id)
@@ -816,7 +844,7 @@ export const makeHostedBots = (
 					)
 				}
 				if (text.trim() !== found.instructions) {
-					instructionsChanged(id, found.instructions, text.trim(), actor, key)
+					changed(id, "instructions", found.instructions, text.trim(), actor, key)
 				}
 				return get(id) ?? shownBot(found)
 			}),

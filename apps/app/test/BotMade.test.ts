@@ -220,6 +220,7 @@ describe("what a bot makes in Kira, in its chat", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])

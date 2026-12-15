@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { AT_LIMIT } from "./BotBudgets.ts"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
@@ -8,6 +9,7 @@ import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import type { Notices } from "./Notices.ts"
 import { emailOf, personOnly } from "./People.ts"
+import type { LimitStop } from "./SpendLimits.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -150,6 +152,8 @@ export type Heard =
 	| { readonly _tag: "Capped" }
 	/** it waited for a yes that nobody gave, and was refused for want of one: what it was to do, and how many */
 	| { readonly _tag: "Unanswered"; readonly what: string | null; readonly count: number }
+	/** the service stopped it for a spending limit */
+	| { readonly _tag: "Limited"; readonly stop: LimitStop }
 
 /** How long a run nobody watches waits for its person's yes before it is refused for want of one. */
 export const ASK_WAIT = 30 * 60_000
@@ -168,6 +172,13 @@ const stopped = (heard: Heard): boolean => heard._tag !== "Said" && heard._tag !
 /** What its person reads of a bot that kept hitting the service's cap. */
 export const cappedWords =
 	"It reached the service's limit again and again and was carried on until Kira stopped: it needs you. Open the chat to see where it got to and tell it how to go on."
+
+/** What its person reads of a run the service stopped for a spending limit. */
+const LIMITED_WORDS: Readonly<Record<LimitStop, string>> = {
+	reached: "Stopped: it reached its spending limit. Raise the limit, then ask it to go on.",
+	unpriced:
+		"Stopped: a request had no price, so its spending limit can't be checked. Remove the limit on its page, or give it another model.",
+}
 
 /** What its person reads of a bot that stopped to ask for a yes. */
 const askedWords = (what: string | null) =>
@@ -350,10 +361,10 @@ export const shortOf = (text: string) => {
 const QUOTED = 40
 
 /** What its person is told when a task set for one time was missed: there is no next time. */
-const missedOnceWords = (task: { readonly prompt: string }): string => {
+const missedOnceWords = (task: { readonly prompt: string }, why: string): string => {
 	const words = task.prompt.trim().replaceAll(/\s+/gu, " ")
 	const quoted = words.length > QUOTED ? `${words.slice(0, QUOTED).trimEnd()}…` : words
-	return `Did not run its task "${quoted}": its time came while Kira was away. Set it for another time.`
+	return `Did not run its task "${quoted}": ${why}. Set it for another time.`
 }
 
 /** What its person is told when a task is paused because its runs failed in a row. */
@@ -408,6 +419,8 @@ export const makeBotTasks = (
 	beat: () => void = () => undefined,
 	/** Tells automations how a time one of its tasks ran went. */
 	happened: TaskHappened = () => undefined,
+	/** Whether the agent service starts no turn of a bot's now, for its monthly limit. */
+	atLimit: (bot: string, now: number) => boolean = () => false,
 ) => {
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
 	/**
@@ -482,7 +495,8 @@ export const makeBotTasks = (
 			now - MENTION_KEPT_MS,
 		).flatMap(({ bot, latest }) => {
 			const found = hosted.get(bot)
-			if (found === undefined || found.state !== "ready" || found.paused) {
+			// one stopped at its monthly limit waits too: what names it is read once it goes on
+			if (found === undefined || found.state !== "ready" || found.paused || atLimit(bot, now)) {
 				return []
 			}
 			const [woken] = rows(
@@ -668,6 +682,9 @@ export const makeBotTasks = (
 				if (bot.paused) {
 					throw refusal("BadInput", `${bot.name} is paused: resume it to run its tasks.`)
 				}
+				if (atLimit(found.bot, actor.at)) {
+					throw refusal("BadInput", `${bot.name} can't run it: ${AT_LIMIT}. Raise the limit first.`)
+				}
 				const chat = taskChatId(found.id, actor.at)
 				const before = rows(
 					sql,
@@ -824,7 +841,9 @@ export const makeBotTasks = (
 					const runs = bot !== undefined && bot.state === "ready" && !bot.paused
 					// a time that came while Kira was away is skipped, and says so, unless the task is to be
 					// caught up: then it runs once now
-					if (now - slot > MISSED_AFTER && each.catchUp !== 1) {
+					const missed = now - slot > MISSED_AFTER && each.catchUp !== 1
+					// nor does one run whose bot is stopped at its monthly limit: the host would end it at once
+					if (missed || (runs && atLimit(each.bot, now))) {
 						conversationRuns.skipped(
 							{
 								id: `${runIdOf("task", each.id, slot)}-missed`,
@@ -835,7 +854,7 @@ export const makeBotTasks = (
 								slot,
 								title: titleOf(each.prompt),
 							},
-							"missed while Kira was away",
+							missed ? "missed while Kira was away" : AT_LIMIT,
 							now,
 						)
 						// one set for a time has no next time: its person is told it did not run
@@ -845,7 +864,10 @@ export const makeBotTasks = (
 									person: each.person,
 									bot: each.bot,
 									task: each.id,
-									said: missedOnceWords(each),
+									said: missedOnceWords(
+										each,
+										missed ? "its time came while Kira was away" : AT_LIMIT,
+									),
 									key: `bot_task:${each.id}:missed:${slot}`,
 								},
 								now,
@@ -1113,7 +1135,9 @@ export const makeBotTasks = (
 								? cappedWords
 								: heard._tag === "Unanswered"
 									? unansweredWords(heard.what, heard.count)
-									: ""
+									: heard._tag === "Limited"
+										? LIMITED_WORDS[heard.stop]
+										: ""
 				const said =
 					text === ""
 						? "It finished without saying anything."
@@ -1123,7 +1147,12 @@ export const makeBotTasks = (
 				// a person who muted it hears no answer of it, and still hears that it needs them
 				const hears = (person: string) =>
 					stopped(heard) || !hosted.muted(person).includes(found.bot)
-				if (hears(found.person)) {
+				// of its monthly limit they are told once, by the bot and not by each run it stopped
+				const toldOnce =
+					heard._tag === "Limited" &&
+					heard.stop === "reached" &&
+					any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ? AND spend_limit IS NOT NULL", found.bot)
+				if (hears(found.person) && !toldOnce) {
 					notices.fromBot(
 						{
 							person: found.person,
@@ -1167,7 +1196,8 @@ export const makeBotTasks = (
 					}
 				}
 			})
-			for (const id of counting) {
+			// a run its limit stopped is no failure of the task's: it is not paused for it
+			for (const id of heard._tag === "Limited" ? [] : counting) {
 				sql.atomically(() => counted(id, stopped(heard), at))
 			}
 			beat()

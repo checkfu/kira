@@ -13,12 +13,15 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Made } from "@kira/board/ChatMade"
+import type { Cost } from "@kira/board/Costs"
+import { costOfTurn, costWords } from "../CostWords.ts"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
 import { footerState, heardIn, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
 import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
 import type { Turn } from "../CodeRun.ts"
 import {
+	BotChatCosts,
 	BotChatGet,
 	EditBotChat,
 	GetMe,
@@ -458,6 +461,7 @@ export const BotChatPage = Html.component({
 	message: ChatMessage,
 	queries: {
 		chat: { query: BotChatGet, args: ({ props }) => ({ id: props.id }) },
+		costs: { query: BotChatCosts, args: ({ props }) => ({ id: props.id }) },
 		// what was said in it, followed as it goes. A chat whose run hasn't started has nothing to
 		// follow: it is read again until it has
 		feed: {
@@ -694,6 +698,7 @@ export const BotChatPage = Html.component({
 					].filter((note) => note !== null)
 				: []
 		const name = bot?.name ?? ended?.name ?? "Your bot"
+		const costs = Option.getOrElse(AsyncResult.value(h.queries.costs), () => [])
 		const turns = withAnswers(
 			turnsOf(events, preview),
 			events,
@@ -900,6 +905,7 @@ export const BotChatPage = Html.component({
 										tools,
 										faced,
 										madeOf,
+										costOfTurn(costs, turn, turns[index + 1]),
 									),
 								),
 								lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),
@@ -1132,6 +1138,7 @@ const turnView = <M>(
 	tools: ReadonlyMap<string, string | null>,
 	bot: Faced | undefined,
 	madeOf: (calls: ReadonlyArray<{ readonly id: string }>) => ReadonlyArray<Made>,
+	cost: Cost | null,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -1197,6 +1204,9 @@ const turnView = <M>(
 					// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
 					state: footerState(turn.state),
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
+					...(cost === null
+						? {}
+						: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
 				}),
 		)

@@ -57,8 +57,8 @@ describe("what a session's turns cost", () => {
 		assert.deepStrictEqual(made.costs.of("code_1"), { _tag: "Known", micros: 200 })
 		assert.strictEqual(made.costs.lastTurn("code_1"), 2)
 		assert.deepStrictEqual(made.costs.turns("code_1"), [
-			{ turn: 1, cost: { _tag: "Known", micros: 150 } },
-			{ turn: 2, cost: { _tag: "Known", micros: 50 } },
+			{ turn: 1, at: 11, cost: { _tag: "Known", micros: 150 } },
+			{ turn: 2, at: 20, cost: { _tag: "Known", micros: 50 } },
 		])
 		// another session's is its own
 		assert.deepStrictEqual(made.costs.of("code_2"), { _tag: "NotKnown" })
@@ -75,7 +75,7 @@ describe("what a session's turns cost", () => {
 		assert.isFalse(made.costs.keep("code_1", [{ ...row, at: 12 }]))
 		assert.isFalse(made.costs.keep("code_1", [{ ...row, micros: 40, unpriced: 0, at: 13 }]))
 		assert.deepStrictEqual(made.costs.turns("code_1"), [
-			{ turn: 1, cost: { _tag: "AtLeast", micros: 90 } },
+			{ turn: 1, at: 11, cost: { _tag: "AtLeast", micros: 90 } },
 		])
 	})
 

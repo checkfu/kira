@@ -2,6 +2,7 @@ import type { configOf } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
+import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
 import { CAP_ERRORS, CARRY_ON, isCarryOn } from "@kira/board/CarryOn"
 import { digestOf } from "@kira/board/HookSecret"
@@ -1115,6 +1116,42 @@ const SessionSpent = Schema.Struct({
 const RequestSpent = Schema.Struct({
 	usage: Schema.NullOr(Counted),
 	cost: Schema.Struct({ micro_usd: Schema.NullOr(Schema.Finite) }),
+})
+
+/** What Kira's budgets count: every dollar a request is billed for, in millionths. */
+const SPEND_METRIC = "total_spend_micro_usd"
+/** A budget on the host, as much of it as Kira reads. */
+const Budget = Schema.Struct({
+	id: Schema.String,
+	scope_kind: Schema.String,
+	scope_resource_id: Schema.NullOr(Schema.String),
+	metric: Schema.String,
+	window_kind: Schema.String,
+	hard_limit: Schema.Int,
+	status: Schema.String,
+	spent_units: Schema.Int,
+})
+
+/** An agent's monthly budget as Kira asks for it, in millionths of a dollar; `budget` is its name on the host once made. */
+export interface AgentBudget {
+	readonly agent: string
+	readonly name: string
+	readonly limit: number
+	readonly budget: string | null
+}
+
+/** How a budget stands on the host: its limit, what is spent of it this month, and whether it still holds. */
+export interface BudgetRead {
+	readonly budget: string
+	readonly limit: number
+	readonly spent: number
+	readonly over: boolean
+}
+const budgetRead = (budget: typeof Budget.Type): BudgetRead => ({
+	budget: budget.id,
+	limit: budget.hard_limit,
+	spent: budget.spent_units,
+	over: budget.status === "archived",
 })
 
 /** A model request's receipt: its turn, when it was sent and settled (null while it still goes), and its price if it has one. */
@@ -3382,6 +3419,56 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({ model_spend_limit_micro_usd: limit }),
 					),
 				).pipe(Effect.asVoid),
+			/**
+			 * Holds an agent to the most it may spend in a calendar month, over all its sessions: the host
+			 * refuses its next request once it has. `budget` is the one it has, if Kira knows of one. Else
+			 * one the host lists for it is taken up, for a make whose answer was lost. Answers how it stands.
+			 */
+			setBudget: ({
+				agent,
+				name,
+				limit,
+				budget,
+			}: AgentBudget): Effect.Effect<BudgetRead, CheckfuError> =>
+				Effect.gen(function* () {
+					const amounts = { hard_limit: limit, soft_limit: nearAt(limit), action: "block" }
+					const known =
+						budget ??
+						(yield* all("/v1/budgets", Budget)).find(
+							(each) =>
+								each.scope_kind === "agent" &&
+								each.scope_resource_id === agent &&
+								each.window_kind === "monthly" &&
+								each.metric === SPEND_METRIC,
+						)?.id
+					return budgetRead(
+						yield* json(
+							Budget,
+							HttpClientRequest.post(
+								known === undefined ? "/v1/budgets" : `/v1/budgets/${known}`,
+							).pipe(
+								HttpClientRequest.bodyJsonUnsafe(
+									known === undefined
+										? {
+												name: `${name} in Kira`,
+												scope_kind: "agent",
+												scope_resource_id: agent,
+												metric: SPEND_METRIC,
+												window_kind: "monthly",
+												...amounts,
+											}
+										: amounts,
+								),
+							),
+						),
+					)
+				}),
+			/** How an agent's budget stands now. */
+			readBudget: (budget: string): Effect.Effect<BudgetRead, CheckfuError> =>
+				Effect.map(json(Budget, HttpClientRequest.get(`/v1/budgets/${budget}`)), budgetRead),
+			/** Lets an agent spend what it will again. */
+			dropBudget: (budget: string) =>
+				send(HttpClientRequest.post(`/v1/budgets/${budget}/archive`)).pipe(Effect.asVoid),
 			/**
 			 * Sets the reading tools alone again (`readOnlyTools`): a plan turned down after the session
 			 * was given its tools back, as an approval whose answer did not go leaves it.

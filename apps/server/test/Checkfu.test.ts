@@ -800,6 +800,18 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 	)
 })
 
+/** A budget as the host gives it: this one's name, and the agent it holds. */
+const budgetOf = (id: string, agent: string) => ({
+	id,
+	scope_kind: "agent",
+	scope_resource_id: agent,
+	metric: "total_spend_micro_usd",
+	window_kind: "monthly",
+	hard_limit: 5_000_000,
+	status: "active",
+	spent_units: 12,
+})
+
 describe("what a session may spend and how hard it thinks", () => {
 	it.effect("goes with its start: the limit on the session, the effort over its agent's", () =>
 		Effect.gen(function* () {
@@ -812,6 +824,56 @@ describe("what a session may spend and how hard it thinks", () => {
 			yield* start(undefined, plain.layer)
 			assert.notInclude(asked(plain.made), "model_spend_limit_micro_usd")
 			assert.notInclude(asked(plain.made), '"effort"')
+		}),
+	)
+
+	it.effect("an agent's is a monthly budget that blocks, changed by its name, and made once", () =>
+		Effect.gen(function* () {
+			const sent: Array<readonly [string, string, unknown]> = []
+			const listed: Array<unknown> = []
+			const checkfu = yield* client(
+				slow((path, request) =>
+					Effect.sync(() => {
+						const body =
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+						sent.push([request.method, path, body === "" ? null : JSON.parse(body)])
+						const budget = budgetOf("bdg_1", "agent_1")
+						return Response.json(
+							request.method === "GET" && path === "/v1/budgets"
+								? { data: listed, next_page: null }
+								: budget,
+						)
+					}),
+				),
+			)
+			const asks = { agent: "agent_1", name: "Max", limit: 5_000_000, budget: null }
+			const read = { budget: "bdg_1", limit: 5_000_000, spent: 12, over: false }
+			assert.deepStrictEqual(yield* checkfu.setBudget(asks), read)
+			const amounts = { hard_limit: 5_000_000, soft_limit: 4_000_000, action: "block" }
+			assert.deepStrictEqual(sent, [
+				["GET", "/v1/budgets", null],
+				[
+					"POST",
+					"/v1/budgets",
+					{
+						name: "Max in Kira",
+						scope_kind: "agent",
+						scope_resource_id: "agent_1",
+						metric: "total_spend_micro_usd",
+						window_kind: "monthly",
+						...amounts,
+					},
+				],
+			])
+			// one it was given whose answer was lost is taken up: there are never two
+			listed.push(budgetOf("bdg_8", "agent_2"), budgetOf("bdg_9", "agent_1"))
+			yield* checkfu.setBudget(asks)
+			assert.deepStrictEqual(sent.at(-1), ["POST", "/v1/budgets/bdg_9", amounts])
+			yield* checkfu.setBudget({ ...asks, budget: "bdg_1" })
+			assert.deepStrictEqual(sent.at(-1), ["POST", "/v1/budgets/bdg_1", amounts])
+			assert.deepStrictEqual(yield* checkfu.readBudget("bdg_1"), read)
+			yield* checkfu.dropBudget("bdg_1")
+			assert.deepStrictEqual(sent.at(-1), ["POST", "/v1/budgets/bdg_1/archive", null])
 		}),
 	)
 

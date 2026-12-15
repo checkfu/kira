@@ -69,6 +69,7 @@ describe('a chat\'s "ready for you"', () => {
 					const hears = hearing()
 					// a chat just begun: the board says its bot is at work, and its feed has said nothing yet
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
@@ -109,6 +110,7 @@ describe('a chat\'s "ready for you"', () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
@@ -126,6 +128,7 @@ describe('a chat\'s "ready for you"', () => {
 					// the server has the bot at work at once; its feed tells of the new turn a little later
 					board.hosted.stood(CHAT, "working", 10)
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 11)))
+						.loaded("costs", [])
 						.expect(ready)
 						.toBeAbsent()
 						.expect(working)
@@ -164,6 +167,7 @@ describe("Stop and send", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
@@ -200,6 +204,7 @@ describe("a turn Kira carried on at the service's cap", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
@@ -235,6 +240,7 @@ describe("a message sent while the bot works", () => {
 					Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 						const hears = hearing()
 						s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+							.loaded("costs", [])
 							.loaded("bots", board.hosted.of(BEA))
 							.loaded("shared", [])
 							.loaded("approvals", [])

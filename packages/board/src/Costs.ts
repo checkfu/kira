@@ -44,6 +44,14 @@ export interface TurnCost extends Priced {
 	readonly at: number
 }
 
+/** What a turn cost, and when. */
+export const TurnSpent = Schema.Struct({ turn: Schema.Int, at: Schema.Int, cost: Cost })
+export type TurnSpent = typeof TurnSpent.Type
+
+/** What a run of a task costs on average, over how many. */
+export const TaskSpent = Schema.Struct({ task: Schema.String, runs: Schema.Int, each: Cost })
+export type TaskSpent = typeof TaskSpent.Type
+
 const PricedRow = Schema.Struct({ micros: Schema.NullOr(Schema.Int), unpriced: Schema.Int })
 const TurnRow = Schema.Struct({ turn: Schema.Int, ...PricedRow.fields })
 
@@ -108,12 +116,52 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 			)[0] ?? { micros: null, unpriced: 0 },
 		),
 
-	/** What each of its turns cost, in order. */
-	turns: (session: string): ReadonlyArray<{ readonly turn: number; readonly cost: Cost }> =>
+	/** What each of its turns cost, in order, and when the last request of each settled. */
+	turns: (session: string): ReadonlyArray<TurnSpent> =>
 		rows(
 			sql,
-			TurnRow,
-			"SELECT turn, micros, unpriced FROM code_turn_costs WHERE session = ? ORDER BY turn",
+			Schema.Struct({ ...TurnRow.fields, at: Schema.Int }),
+			"SELECT turn, micros, unpriced, at FROM code_turn_costs WHERE session = ? ORDER BY turn",
 			session,
-		).map(({ turn, ...priced }) => ({ turn, cost: costOf(priced) })),
+		).map(({ turn, at, ...priced }) => ({ turn, at, cost: costOf(priced) })),
+
+	/**
+	 * What a bot's conversations cost from a moment on, whoever each is with; null when no turn's cost
+	 * was read since.
+	 */
+	ofBot: (bot: string, from: number): Cost | null => {
+		const [sum] = rows(
+			sql,
+			Schema.Struct({ ...PricedRow.fields, turns: Schema.Int }),
+			`SELECT SUM(t.micros) AS micros, COALESCE(SUM(t.unpriced), 0) AS unpriced, COUNT(*) AS turns
+			FROM code_turn_costs t JOIN code_sessions s ON s.id = t.session WHERE s.bot = ? AND t.at >= ?`,
+			bot,
+			from,
+		)
+		return sum === undefined || sum.turns === 0 ? null : costOf(sum)
+	},
+
+	/**
+	 * What a run of each of a bot's tasks came to, on average over the runs whose cost was read. A run
+	 * in a chat of its own cost what the chat did; one in the conversation, the turns from when it was
+	 * sent to when it was answered.
+	 */
+	ofTasks: (bot: string): ReadonlyArray<TaskSpent> =>
+		rows(
+			sql,
+			Schema.Struct({ task: Schema.String, ...PricedRow.fields, runs: Schema.Int }),
+			`SELECT task, SUM(micros) AS micros, SUM(unpriced) AS unpriced, COUNT(DISTINCT run) AS runs FROM (
+				SELECT s.task AS task, s.id AS run, t.micros, t.unpriced FROM code_sessions s
+					JOIN code_turn_costs t ON t.session = s.id WHERE s.bot = ?1 AND s.task IS NOT NULL
+				UNION ALL
+				SELECT r.source_id AS task, r.id AS run, t.micros, t.unpriced FROM bot_conversation_runs r
+					JOIN code_turn_costs t ON t.session = r.chat AND t.at BETWEEN r.sent_at AND r.ended_at
+					WHERE r.bot = ?1 AND r.source = 'task'
+			) WHERE task IN (SELECT id FROM bot_tasks WHERE bot = ?1) GROUP BY task ORDER BY task`,
+			bot,
+		).map(({ task, runs, micros, unpriced }) => ({
+			task,
+			runs,
+			each: costOf({ micros: micros === null ? null : Math.round(micros / runs), unpriced }),
+		})),
 })

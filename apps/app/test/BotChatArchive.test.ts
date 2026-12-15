@@ -48,6 +48,7 @@ const page = (archived: boolean, main = false) => {
 		// with no run yet there are no files to read
 		s
 			.loaded("chat", chat)
+			.loaded("costs", [])
 			.loaded("bots", bots)
 			.loaded("shared", [])
 			.loaded("approvals", [])

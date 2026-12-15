@@ -1,0 +1,139 @@
+import { makeBoard } from "@kira/board/Board"
+import { monthOf } from "@kira/board/BotBudgets"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { BUDGET_AGAIN_AFTER, makeBotBudgetClock } from "../src/BotBudgetClock.ts"
+import { CheckfuError } from "../src/Checkfu.ts"
+import type { AgentBudget } from "../src/Checkfu.ts"
+
+// A bot's monthly limit is carried to the agent service, read there once its turns end, and taken
+// away there: each tried again when the service could not be asked.
+
+const ADA = "ada@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const CHAT = "chat_00000001"
+const FIVE = 5_000_000
+const T = Date.UTC(2026, 11, 15, 8, 0)
+
+/** What the service says: how much is spent, and the status it refuses with, if it does. */
+interface Host {
+	spent: number
+	refuses: number | null
+}
+
+const setUp = Effect.gen(function* () {
+	const board = makeBoard(memory())
+	const ada = (at: number) => person(ADA, at)
+	board.people.join(ADA, "Ada", ada(1))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "orange-blob", instructions: "" }, ada(2), null)
+	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, ada(4))
+	const asked: Array<AgentBudget | string> = []
+	const host: Host = { spent: 0, refuses: null }
+	const answer = <A>(value: A) =>
+		Effect.suspend(() =>
+			host.refuses === null
+				? Effect.succeed(value)
+				: Effect.fail(new CheckfuError({ status: host.refuses, message: "no" })),
+		)
+	let limit = 0
+	const [clock] = makeBotBudgetClock(
+		board,
+		{
+			setBudget: ({ agent, name, limit: to, budget }) => {
+				asked.push({ agent, name, limit: to, budget })
+				limit = to
+				return answer({ budget: "bdg_1", limit: to, spent: host.spent, over: false })
+			},
+			readBudget: (budget) => {
+				asked.push(`read ${budget}`)
+				return answer({ budget, limit, spent: host.spent, over: false })
+			},
+			dropBudget: (budget) => {
+				asked.push(`drop ${budget}`)
+				return answer(undefined)
+			},
+		},
+		Effect.void,
+	)
+	if (clock === undefined) {
+		return yield* Effect.die("no clock")
+	}
+	const set = (to: number | null, at: number) => board.hosted.edit(MAX, { limit: to }, ada(at))
+	const stands = (at: number) => board.botBudgets.standing(MAX, at)._tag
+	return { board, clock, host, asked, set, stands }
+})
+
+describe("a bot's monthly limit on the agent service", () => {
+	it.effect("is told once, changed under its own name, and taken away", () =>
+		Effect.gen(function* () {
+			const { clock, asked, set, stands } = yield* setUp
+			assert.strictEqual(yield* clock.nextDue(T), null)
+			set(FIVE, T)
+			assert.strictEqual(yield* clock.nextDue(T), 0)
+			yield* clock.tend(T)
+			assert.deepStrictEqual([stands(T), yield* clock.nextDue(T)], ["Within", null])
+			set(2 * FIVE, T + 1)
+			yield* clock.tend(T + 1)
+			set(null, T + 2)
+			yield* clock.tend(T + 2)
+			const max = { agent: "agent_host_1", name: "Max" }
+			assert.deepStrictEqual(asked, [
+				{ ...max, limit: FIVE, budget: null },
+				{ ...max, limit: 2 * FIVE, budget: "bdg_1" },
+				"drop bdg_1",
+			])
+			assert.deepStrictEqual([stands(T), yield* clock.nextDue(T)], ["None", null])
+		}),
+	)
+
+	it.effect(
+		"that the service would not take is told again a minute on, and one it lost is made anew",
+		() =>
+			Effect.gen(function* () {
+				const { clock, asked, host, set, stands } = yield* setUp
+				set(FIVE, T)
+				host.refuses = 503
+				yield* clock.tend(T)
+				assert.deepStrictEqual(
+					[stands(T), yield* clock.nextDue(T)],
+					["Setting", T + BUDGET_AGAIN_AFTER],
+				)
+				yield* clock.tend(T + 1)
+				assert.strictEqual(asked.length, 1)
+				host.refuses = null
+				yield* clock.tend(T + BUDGET_AGAIN_AFTER)
+				assert.strictEqual(stands(T), "Within")
+				// archived there since: the change is refused, and the next ring makes another
+				host.refuses = 409
+				set(2 * FIVE, T + 100_000)
+				yield* clock.tend(T + 100_000)
+				host.refuses = null
+				yield* clock.tend(T + 100_001)
+				assert.deepInclude(asked.at(-1), { limit: 2 * FIVE, budget: null })
+				assert.strictEqual(stands(T + 100_001), "Within")
+			}),
+	)
+
+	it.effect(
+		"is read after a turn of the bot's, and while it is stopped the clock rings as the month turns",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, asked, host, set, stands } = yield* setUp
+				set(FIVE, T)
+				yield* clock.tend(T)
+				board.botBudgets.look(CHAT, T + 5000)
+				assert.strictEqual(yield* clock.nextDue(T), T + 5000)
+				host.spent = FIVE
+				yield* clock.tend(T + 5000)
+				assert.strictEqual(asked.at(-1), "read bdg_1")
+				assert.strictEqual(stands(T + 5000), "Reached")
+				const { to } = monthOf(T)
+				assert.strictEqual(yield* clock.nextDue(T + 5001), to)
+				assert.strictEqual(yield* clock.nextDue(to), null)
+				assert.strictEqual(stands(to), "Within")
+			}),
+	)
+})

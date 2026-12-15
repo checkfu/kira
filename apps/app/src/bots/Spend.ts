@@ -1,0 +1,183 @@
+import * as stylex from "@stylexjs/stylex"
+import { BudgetStanding } from "@kira/board/BotBudgets"
+import { Cost } from "@kira/board/Costs"
+import { SPEND_LIMIT_MOST } from "@kira/board/SpendLimits"
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { costWhy, costWords } from "../CostWords.ts"
+import { EditHostedBot, settledAs } from "../Kira.ts"
+import { limitFrom, limitText, limitWords } from "../SpendWords.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { part } from "./parts.ts"
+
+// What a bot costs, and the most it may spend in a month. Everyone who can open the bot reads both:
+// the money is the workspace's. Its person sets the limit, and raises it once the bot has stopped.
+
+/** "This month: $1.20, in its conversations and tasks with everyone." */
+export const monthWords = (month: Cost | null): string =>
+	month === null
+		? "Nothing spent yet this month."
+		: `This month: ${costWords(month)}, in its conversations and tasks with everyone.`
+
+/** How it stands to its limit, in a line; null where there is none. */
+export const standingWords = (standing: BudgetStanding): string | null => {
+	switch (standing._tag) {
+		case "None": {
+			return null
+		}
+		case "Setting": {
+			return standing.limit === null
+				? "The limit is removed. It can go on once the agent service has that."
+				: `The limit is now ${limitWords(standing.limit)} a month. It holds once the agent service has that.`
+		}
+		case "Within":
+		case "Near": {
+			return `${limitWords(standing.spent)} of its monthly limit of ${limitWords(standing.limit)} is spent.`
+		}
+		case "Reached": {
+			return `It stopped: it reached its monthly limit of ${limitWords(standing.limit)}. Nothing it did is lost.`
+		}
+	}
+}
+
+const LIMIT_MEANS =
+	"It stops when it gets there, and goes on once you raise the limit or a new month begins (on the 1st, UTC). Its automations count too, and what it spent before the limit was set does not. With a model from a custom provider, which has no price, each conversation stops after its first request."
+
+const SpendMessage = UiSchema.TaggedEnum({
+	Typed: { text: Schema.String },
+	Submitted: {},
+	ClickedRemove: {},
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	box: { display: "flex", flexDirection: "column", gap: 8 },
+	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
+	amount: { inlineSize: "9rem" },
+})
+
+/** The limit a bot has, whatever the service was told of it. */
+const limitOf = (standing: BudgetStanding): number | null =>
+	standing._tag === "None" ? null : standing.limit
+
+/** What the field begins with: the limit, or twice the one it reached. */
+const offered = (standing: BudgetStanding): string =>
+	standing._tag === "Reached"
+		? limitText(Math.min(standing.limit * 2, SPEND_LIMIT_MOST))
+		: limitText(limitOf(standing))
+
+export const Spend = Html.component({
+	name: "BotSpend",
+	props: Schema.Struct({
+		bot: Schema.String,
+		month: Schema.NullOr(Cost),
+		standing: BudgetStanding,
+		/** whether the viewer is its person, who alone sets the limit; and whose it is, for everyone else */
+		mine: Schema.Boolean,
+		person: Schema.String,
+	}),
+	/** what is in the field; null before anything is typed */
+	model: Schema.Struct({ typed: Schema.NullOr(Schema.String), asked: Asked }),
+	message: SpendMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
+}).make({
+	init: () => ({ typed: null, asked: IDLE }),
+	update: ($, message) => {
+		const { bot, standing } = $.props
+		const set = (limit: number | null) =>
+			$.evolve({ asked: BUSY }).run(
+				EditHostedBot.make({ id: bot, edit: { limit } }).pipe(
+					settledAs((reason) => SpendMessage.Settled({ reason })),
+				),
+			)
+		return SpendMessage.match(message, {
+			Typed: ({ text }) => $.evolve({ typed: text, asked: IDLE }),
+			Submitted: () => {
+				if (isBusy($.model.asked)) {
+					return $.model
+				}
+				const read = limitFrom($.model.typed ?? offered(standing))
+				switch (read._tag) {
+					case "Refused": {
+						return $.evolve({ asked: ended(read.why) })
+					}
+					case "None": {
+						return set(null)
+					}
+					case "Limit": {
+						// no more than it has spent, it would stop again before doing anything
+						return standing._tag === "Reached" && read.micros <= standing.spent
+							? $.evolve({
+									asked: ended(
+										`It has spent ${limitWords(standing.spent)} this month: the limit has to be more than that.`,
+									),
+								})
+							: set(read.micros)
+					}
+				}
+			},
+			ClickedRemove: () => (isBusy($.model.asked) ? $.model : set(null)),
+			Settled: ({ reason }) =>
+				reason === null
+					? $.evolve({ typed: null, asked: IDLE })
+					: $.evolve({ asked: ended(reason) }),
+		})
+	},
+	view: (h, model) => {
+		const { bot, month, standing, mine, person } = h.props
+		const failed = failureOf(model.asked)
+		const says = standingWords(standing)
+		const why = month === null ? null : costWhy(month)
+		const busy = isBusy(model.asked)
+		const reached = standing._tag === "Reached"
+		const whose = `Only ${person} can raise the limit.`
+		return h.div.attrs(sx(styles.box)).children(
+			h.p.attrs(sx(part.hint)).children(monthWords(month)),
+			why !== null && h.p.attrs(sx(part.hint)).children(why),
+			reached
+				? InlineNotice(h, { tone: "warning", text: mine ? (says ?? "") : `${says} ${whose}` })
+				: says !== null && h.p.attrs({ role: "status", ...sx(part.hint) }).children(says),
+			mine &&
+				h.form
+					.attrs({ "aria-label": "Monthly limit", ...sx(styles.box) })
+					.on("submit", SpendMessage.Submitted(), { preventDefault: true })
+					.children(
+						FormField(h, { id: `bot-limit-${bot}`, label: "Monthly limit, in dollars" }, (attrs) =>
+							Input(h, { size: "sm", style: styles.amount })
+								.attrs({
+									...attrs,
+									inputmode: "decimal",
+									autocomplete: "off",
+									placeholder: "No limit",
+								})
+								.value(model.typed ?? offered(standing))
+								.on("input", ({ value }) => SpendMessage.Typed({ text: value })),
+						),
+						h.p.attrs(sx(part.hint)).children(LIMIT_MEANS),
+						h.div.attrs(sx(styles.row)).children(
+							Button(h, { size: "sm", ...(reached ? { tone: "accent" as const } : {}) })
+								.attrs({
+									type: "submit",
+									disabled:
+										busy ||
+										(!reached && (model.typed === null || model.typed.trim() === offered(standing)))
+											? ""
+											: undefined,
+								})
+								.children(busy ? "Saving…" : reached ? "Raise the limit" : "Save the limit"),
+							limitOf(standing) !== null &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ type: "button", disabled: busy ? "" : undefined })
+									.on("click", SpendMessage.ClickedRemove())
+									.children("Remove the limit"),
+						),
+					),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+		)
+	},
+})

@@ -1,0 +1,200 @@
+import { assert, describe, it } from "vitest"
+import { actorOf } from "../src/Bots.ts"
+import { budgetStandingOf, monthOf, nearAt } from "../src/BotBudgets.ts"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// What a bot costs, and its monthly limit: its person's to set, everyone's to see, and held by the
+// agent service, whose last word on it is kept here.
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const TASK = `task_${"1".repeat(32)}`
+const AGENT = "agent_host_1"
+const FIVE = 5_000_000
+/** 2026-12-14, a Monday, 08:00 UTC. */
+const MONDAY_8 = Date.UTC(2026, 11, 14, 8, 0)
+const NINE = MONDAY_8 + 3_600_000
+const DAY = 86_400_000
+const ada = (at: number) => person(ADA, at)
+
+const setUp = () => {
+	const b = makeBoard(memory())
+	b.people.join(ADA, "Ada", ada(1))
+	b.people.invite(BOB, ada(1))
+	b.people.join(BOB, "Bob", person(BOB, 1))
+	b.hosted.make({ id: MAX, name: "Max", emoji: "orange-blob", instructions: "" }, ada(2), null)
+	b.hosted.made(MAX, { agent: AGENT, vault: "vlt_1", keyDigest: "d1" }, 3)
+	/** the limit set by Ada, and the service told it, with this much spent */
+	const limited = (limit: number, spent: number, at: number) => {
+		b.hosted.edit(MAX, { limit }, ada(at))
+		b.botBudgets.kept({ bot: MAX, agent: AGENT }, { budget: "bdg_1", limit, spent }, at)
+	}
+	/** what Ada's inbox says of it: how many times she was told, and the latest in words */
+	const told = () =>
+		b.notices.inbox(ADA).entries.map(({ count, excerpt, path }) => ({ count, excerpt, path }))
+	return { b, limited, told }
+}
+
+const tagOf = (work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+	return "none"
+}
+
+describe("how a bot stands to its monthly limit", () => {
+	it("is none, being set, within it, near it or at it", () => {
+		const told = (spent: number, limit = FIVE) => ({ limit, spent, readAt: NINE })
+		assert.deepStrictEqual(budgetStandingOf(null, undefined, NINE), { _tag: "None" })
+		assert.deepStrictEqual(budgetStandingOf(FIVE, undefined, NINE), {
+			_tag: "Setting",
+			limit: FIVE,
+		})
+		// changed, or taken away: the service's last one holds until it is told
+		assert.deepStrictEqual(budgetStandingOf(2 * FIVE, told(FIVE), NINE), {
+			_tag: "Setting",
+			limit: 2 * FIVE,
+		})
+		assert.deepStrictEqual(budgetStandingOf(null, told(1), NINE), { _tag: "Setting", limit: null })
+		const tags = [0, nearAt(FIVE) - 1, nearAt(FIVE), FIVE - 1, FIVE, FIVE + 1].map(
+			(spent) => budgetStandingOf(FIVE, told(spent), NINE)._tag,
+		)
+		assert.deepStrictEqual(tags, ["Within", "Within", "Near", "Near", "Reached", "Reached"])
+	})
+
+	it("begins again with the month, in UTC", () => {
+		const { from, to } = monthOf(NINE)
+		assert.deepStrictEqual([from, to], [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1)])
+		const told = { limit: FIVE, spent: FIVE, readAt: NINE }
+		assert.strictEqual(budgetStandingOf(FIVE, told, to - 1)._tag, "Reached")
+		assert.deepStrictEqual(budgetStandingOf(FIVE, told, to), {
+			_tag: "Within",
+			limit: FIVE,
+			spent: 0,
+		})
+	})
+})
+
+describe("a bot's monthly limit", () => {
+	it("is its person's alone to set, with history and Undo, and the service hears of each", () => {
+		const { b, limited } = setUp()
+		assert.deepStrictEqual(b.botBudgets.untold(9), [])
+		b.hosted.edit(MAX, { limit: FIVE }, ada(NINE))
+		const line = b.line(b.lastLine())
+		assert.deepInclude(line, { type: "hosted_bot", field: "spend_limit", was: null, now: FIVE })
+		// what the agent is told has not changed
+		assert.isFalse(b.hosted.get(MAX)?.behind)
+		assert.deepStrictEqual(b.botBudgets.untold(9), [
+			{ bot: MAX, name: "Max", agent: AGENT, limit: FIVE, budget: null },
+		])
+		limited(FIVE, 0, NINE + 1)
+		assert.deepStrictEqual([b.botBudgets.untold(9), b.botBudgets.unwanted(9)], [[], []])
+		b.undo(line?.seq ?? 0, ada(NINE + 2), "u1")
+		assert.deepStrictEqual(b.botBudgets.unwanted(9), [{ bot: MAX, agent: AGENT, budget: "bdg_1" }])
+		// not a teammate's, and not the bot's own to raise
+		assert.strictEqual(
+			tagOf(() => b.hosted.edit(MAX, { limit: FIVE }, person(BOB, NINE))),
+			"NotYours",
+		)
+		assert.strictEqual(
+			tagOf(() => b.undo(line?.seq ?? 0, actorOf(ADA, MAX, "mcp", NINE), "u2")),
+			"PeopleOnly",
+		)
+	})
+
+	it("tells its person once near it and once at it, and again for a limit raised since", () => {
+		const { b, limited, told } = setUp()
+		limited(FIVE, 1, NINE)
+		assert.deepStrictEqual(told(), [])
+		limited(FIVE, 4_100_000, NINE + 1)
+		limited(FIVE, 4_200_000, NINE + 2)
+		assert.deepStrictEqual(told(), [
+			{
+				count: 1,
+				excerpt: "It has spent $4.10 of its monthly limit of $5.00. It stops when it gets there.",
+				path: `/bots/yours/${MAX}`,
+			},
+		])
+		limited(FIVE, FIVE, NINE + 3)
+		limited(FIVE, FIVE, NINE + 4)
+		assert.deepStrictEqual(told(), [
+			{
+				count: 2,
+				excerpt:
+					"It stopped: it reached its monthly limit of $5.00. Nothing it did is lost. Raise the limit on its page, or it goes on next month.",
+				path: `/bots/yours/${MAX}`,
+			},
+		])
+		assert.isTrue(b.botBudgets.stopped(MAX, NINE + 4))
+		assert.isFalse(b.botBudgets.stopped(MAX, NINE + 31 * DAY))
+	})
+
+	it("is forgotten with the agent it was on: one made again there is told it anew", () => {
+		const { b, limited } = setUp()
+		limited(FIVE, FIVE, NINE)
+		b.hosted.hostLost(MAX, AGENT, NINE + 1)
+		b.hosted.made(MAX, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "d2" }, NINE + 2)
+		assert.deepStrictEqual(
+			[
+				b.botBudgets.unwanted(9).map((each) => each.agent),
+				b.botBudgets.untold(9).map((e) => e.agent),
+			],
+			[[AGENT], ["agent_host_2"]],
+		)
+		assert.isFalse(b.botBudgets.stopped(MAX, NINE + 3))
+	})
+
+	it("at its limit, its tasks are skipped and say why, and it runs again next month", () => {
+		const { b, limited } = setUp()
+		b.tasks.add(
+			{ id: TASK, bot: MAX, prompt: "What's due?", cron: "0 9 * * 1-5", timezone: "UTC" },
+			ada(MONDAY_8),
+		)
+		limited(FIVE, FIVE, MONDAY_8)
+		assert.deepStrictEqual(b.tasks.due(NINE), [])
+		const [run] = b.tasks.history(TASK, ada(NINE))
+		assert.deepInclude(run, { state: "skipped", why: "it reached its monthly limit" })
+		assert.strictEqual(
+			tagOf(() => b.tasks.runNow(TASK, ada(NINE + 1))),
+			"BadInput",
+		)
+		// the limit raised, and the service told: the next one runs
+		limited(2 * FIVE, FIVE, NINE + 2)
+		assert.strictEqual(b.tasks.due(NINE + DAY).length, 1)
+	})
+})
+
+describe("what a bot cost", () => {
+	it("is its conversations' with everyone this month, and a run of each task's on average", () => {
+		const { b } = setUp()
+		b.hosted.edit(MAX, { shared: true }, ada(4))
+		assert.strictEqual(b.costs.ofBot(MAX, monthOf(NINE).from), null)
+		b.tasks.add(
+			{ id: TASK, bot: MAX, prompt: "Due?", cron: "0 9 * * *", timezone: "UTC", runsIn: "chat" },
+			ada(MONDAY_8),
+		)
+		for (const [day, micros] of [100_000, 140_000].entries()) {
+			const [chat = ""] = b.tasks.due(NINE + day * DAY)
+			b.hosted.attach(chat, `s${day}`, NINE + day * DAY)
+			b.costs.keep(chat, [{ turn: 1, micros, unpriced: 0, at: NINE + day * DAY }])
+		}
+		b.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(BOB, NINE))
+		b.costs.keep("chat_00000001", [
+			{ turn: 1, micros: 5, unpriced: 0, at: monthOf(NINE).from - 1 },
+			{ turn: 2, micros: 60_000, unpriced: 1, at: NINE },
+		])
+		assert.deepStrictEqual(b.costs.ofBot(MAX, monthOf(NINE).from), {
+			_tag: "AtLeast",
+			micros: 300_000,
+		})
+		assert.deepStrictEqual(b.costs.ofTasks(MAX), [
+			{ task: TASK, runs: 2, each: { _tag: "Known", micros: 120_000 } },
+		])
+	})
+})

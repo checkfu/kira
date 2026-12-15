@@ -55,8 +55,8 @@ export interface TurnFooterOptions<M> {
 	readonly locale?: string
 	/** tokens the turn used, in and out together */
 	readonly tokens?: number | undefined
-	/** what the tokens cost, in dollars */
-	readonly cost?: number | undefined
+	/** what the tokens cost, in dollars; or in words, where it is not a plain sum ("at least $0.42") */
+	readonly cost?: number | string | undefined
 	/** the model that answered, by name */
 	readonly model?: string | undefined
 	readonly files?: ReadonlyArray<TurnFooterFile>
@@ -292,7 +292,8 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 				.children(
 					`${formatTokenCount(o.tokens)} ${pluralOf(o.tokens, locale) === "one" ? t(h, "turnFooter.token") : t(h, "turnFooter.tokens")}`,
 				),
-		o.cost !== undefined && h.span.children(formatCost(o.cost, locale)),
+		o.cost !== undefined &&
+			h.span.children(typeof o.cost === "string" ? o.cost : formatCost(o.cost, locale)),
 	].filter((f) => f !== false)
 	const chip = (file: TurnFooterFile) => {
 		const name = file.path.split("/").at(-1) ?? file.path
