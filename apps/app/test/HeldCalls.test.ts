@@ -226,8 +226,10 @@ describe("a held call, as its approval stands", () => {
 	})
 
 	it("is as the command ran once approved: done, or failed and why", () => {
+		const asked = startOf([approval("asked")])
+		assert.isDefined(asked)
 		assert.deepStrictEqual(startOf([approval("used", "Started KIR-3's session.")]), {
-			...startOf([approval("asked")]),
+			...asked,
 			status: "succeeded",
 			output: "Started KIR-3's session.",
 		})
