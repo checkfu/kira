@@ -31,6 +31,7 @@ import {
 	SetCells,
 	RereadRows,
 	StartRowsImport,
+	UndoRowsImport,
 	TableOf,
 	UNTITLED_TABLE,
 } from "./Kira.ts"
@@ -403,7 +404,7 @@ const Paste = Schema.Union([
 	Schema.TaggedStruct("Open", { text: Schema.String }),
 	Schema.TaggedStruct("Sending", { text: Schema.String }),
 	Schema.TaggedStruct("Refused", { text: Schema.String, reason: Schema.String }),
-	Schema.TaggedStruct("Sent", { note: Schema.String }),
+	Schema.TaggedStruct("Sent", { note: Schema.String, undo: Schema.optional(Schema.String) }),
 ])
 type Paste = typeof Paste.Type
 
@@ -550,7 +551,14 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	TypedPaste: { value: Schema.String },
 	ClosedPaste: {},
 	SubmittedPaste: {},
-	PasteStarted: { count: Schema.Int, error: Schema.NullOr(Schema.String), left: Schema.String },
+	PasteStarted: {
+		count: Schema.Int,
+		error: Schema.NullOr(Schema.String),
+		left: Schema.String,
+		import: Schema.NullOr(Schema.String),
+	},
+	ClickedUndoPaste: { import: Schema.String },
+	UndidPaste: { undone: Schema.Int, left: Schema.Int, reason: Schema.NullOr(Schema.String) },
 })
 
 const NARROW_PAGE = "@container page (max-width: 759px)"
@@ -1282,19 +1290,20 @@ export const TablePage = Html.component({
 					? $.model
 					: $.evolve({ paste: { _tag: "Sending", text: paste.text } }).run(
 							StartRowsImport.make({ table: $.props.id, rows }).pipe(
-								Command.map(({ error }) =>
-									TablePageMessage.PasteStarted({ count: rows.length, error, left }),
+								Command.map(({ error, id }) =>
+									TablePageMessage.PasteStarted({ count: rows.length, error, left, import: id }),
 								),
 							),
 						)
 			},
-			PasteStarted: ({ count, error, left }) =>
+			PasteStarted: ({ count, error, left, import: started }) =>
 				error === null
 					? // begun, wherever the dialog is by now: its person is told
 						$.evolve({
 							paste: {
 								_tag: "Sent",
 								note: `Bringing in ${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}: they show here a thousand at a time.${left === "" ? "" : ` ${left}`}`,
+								...(started === null ? {} : { undo: started }),
 							},
 						})
 					: // not begun: the rows are still written in the dialog, to send again, and why is
@@ -1302,6 +1311,33 @@ export const TablePage = Html.component({
 						$.model.paste._tag === "Sending"
 						? $.evolve({ paste: { _tag: "Refused", text: $.model.paste.text, reason: error } })
 						: $.evolve({ error }),
+			// the paste taken back: the rows it made that nobody has changed since, as one step
+			ClickedUndoPaste: ({ import: started }) =>
+				$.model.paste._tag === "Sent" && $.model.paste.undo === started
+					? $.evolve({ paste: { _tag: "Sent", note: "Taking the paste back…" } }).run(
+							UndoRowsImport.make({ table: $.props.id, id: started }).pipe(
+								Command.match({
+									onSuccess: ({ undone, left }) =>
+										TablePageMessage.UndidPaste({ undone, left, reason: null }),
+									onFailure: (failure) =>
+										TablePageMessage.UndidPaste({
+											undone: 0,
+											left: 0,
+											reason: failureText(failure),
+										}),
+								}),
+							),
+						)
+					: $.model,
+			UndidPaste: ({ undone, left, reason }) =>
+				reason !== null
+					? $.evolve({ paste: SHUT, error: reason })
+					: $.evolve({
+							paste: {
+								_tag: "Sent",
+								note: `Took back ${undone.toLocaleString("en")} ${undone === 1 ? "row" : "rows"}.${left === 0 ? "" : ` ${left.toLocaleString("en")} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`}`,
+							},
+						}),
 			TypedTitle: ({ title }) =>
 				table === undefined
 					? $.model
@@ -1681,7 +1717,18 @@ export const TablePage = Html.component({
 								slots: { actions: paste },
 							}),
 						),
-				model.paste._tag === "Sent" && InlineNotice(h, { tone: "info", text: model.paste.note }),
+				model.paste._tag === "Sent" &&
+					InlineNotice(h, {
+						tone: "info",
+						text: model.paste.note,
+						...(model.paste.undo === undefined
+							? {}
+							: {
+									action: Button(h, { size: "sm", variant: "ghost" })
+										.on("click", TablePageMessage.ClickedUndoPaste({ import: model.paste.undo }))
+										.children("Undo paste"),
+								}),
+					}),
 				(asBoard || loaded?.more._tag === "Available" || retired.length > 0) &&
 					h.div.attrs(sx(styles.foot)).children(
 						asBoard && paste,

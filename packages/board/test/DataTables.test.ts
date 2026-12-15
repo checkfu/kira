@@ -557,6 +557,27 @@ describe("rows brought in from an upload", () => {
 		)
 	})
 
+	it("are taken back by one undo, except a row changed since, which is left as it is and counted", () => {
+		const { tables, imports, undoGroups } = tasks()
+		imports.start("i1", "table-rows", person(ADA, 50), undefined, "t1")
+		tables.addBatch("i1", "t1", 0, [{ f_name: "One" }, { f_name: "Two" }], person(ADA, 51))
+		tables.setCells(
+			"i1-r1",
+			{ f_name: "One" },
+			{ f_name: "One, edited" },
+			person(ADA, 52),
+			"k-edit",
+		)
+		const run = undoGroups.run({ import: "i1" }, person(ADA, 60), "k-undo-all")
+		assert.strictEqual(run.undone, 1)
+		assert.strictEqual(run.left, 1)
+		assert.deepStrictEqual(
+			tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
+			["r1", "i1-r1"],
+		)
+		assert.strictEqual(tables.row("i1-r1")?.cells["f_name"], "One, edited")
+	})
+
 	it("go only into a table, named at the start", () => {
 		const { imports } = tasks()
 		refused("BadInput", () => imports.start("i2", "table-rows", person(ADA, 50)))
