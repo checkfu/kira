@@ -34,6 +34,8 @@ export const WaitingOne = Schema.Struct({
 	at: Schema.Int,
 	state: Schema.Literals(["Waiting", "Offline", "Sending"]),
 	sendingAt: Schema.NullOr(Schema.Int),
+	/** why none of them can go now, the same on each: its machine needs something done first */
+	note: Schema.optionalKey(Schema.String),
 })
 export type WaitingOne = typeof WaitingOne.Type
 
@@ -227,6 +229,7 @@ export const WaitingMessages = Html.component({
 		}
 		const now = nowOf(h)
 		const { machine } = h.props
+		const note = h.props.ended ? undefined : waiting.find((one) => one.note !== undefined)?.note
 		/** claimed and not heard of: it may have been sent, and only its person says to send it again */
 		const isUnsure = ({ state, sendingAt }: WaitingOne) =>
 			state === "Sending" && sendingAt !== null && now !== null && now - sendingAt >= UNSURE_AFTER
@@ -244,6 +247,7 @@ export const WaitingMessages = Html.component({
 									? "Waiting for the agent to finish:"
 									: `${waiting.length} waiting for the agent to finish:`,
 					),
+			note !== undefined && h.p.key("note").attrs(sx(styles.said)).children(note),
 			...waiting.map((one, at) => {
 				const unsure = isUnsure(one)
 				// one its person has to act on holds up those behind it

@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
-import { readFromMachine } from "@kira/wire/Machine"
+import { CHECKS_PROGRAM, readFromMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
@@ -74,6 +74,11 @@ describe("the size a terminal starts at", () => {
 							: Effect.void,
 				}),
 			)
+			// the first thing on its line, before Kira says anything: without it Kira hands it no words
+			assert.deepStrictEqual(readFromMachine(yield* Queue.take(answers)), {
+				_tag: "hello",
+				can: [CHECKS_PROGRAM],
+			})
 			yield* Queue.offer(toMachine, JSON.stringify(open))
 			assert.strictEqual(readFromMachine(yield* Queue.take(answers))?._tag, "sized")
 			yield* Queue.offer(

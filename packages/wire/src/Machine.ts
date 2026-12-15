@@ -96,8 +96,8 @@ export const ToMachine = Schema.Union([
 	/**
 	 * A session's owner says something to its agent: typed into its terminal now, or turned away. The
 	 * machine holds nothing. `steer` types it at work or at rest; `rest`, and none, only to an agent
-	 * at rest, and is answered `busy` otherwise. A machine built before this answers nothing; one
-	 * built before modes does not read them, and holds what it can't type yet (`queued`, `full`).
+	 * at rest, and is answered `busy` otherwise. Sent only to a machine that has said it can
+	 * `checks_program`.
 	 */
 	Schema.TaggedStruct("say", {
 		ask: Ask,
@@ -152,8 +152,19 @@ export const SayOutcome = Schema.Literals([
 ])
 export type SayOutcome = typeof SayOutcome.Type
 
+/**
+ * What a connector says it can do: before it types words, it checks that the program in the terminal
+ * is the session's agent, and not the shell that is brought back when the agent is lost.
+ */
+export const CHECKS_PROGRAM = "checks_program"
+
 /** A machine to Kira. */
 export const FromMachine = Schema.Union([
+	/**
+	 * The first thing on its line: what this connector can do. One built before this says nothing,
+	 * and is handed no words (see `say`). A word Kira does not know is let be.
+	 */
+	Schema.TaggedStruct("hello", { can: Schema.Array(Schema.String) }),
 	/** The terminal's own size, so a page that only watches can draw it as it is. */
 	Schema.TaggedStruct("sized", { view: View, cols: Cells, rows: Cells }),
 	/** The view is over: the terminal ended, or the machine would not show it. */

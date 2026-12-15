@@ -106,6 +106,9 @@ describe("the machine's client for Kira", () => {
 					state: null,
 					prompt: "Fix it",
 					project: { id: "p1", title: "Billing" },
+					ending: false,
+					terminals: [],
+					setup: { plan: { script: null, copy: null }, state: null, answer: null },
 				},
 			])
 			yield* kira.placed("s1", "t7")
@@ -124,6 +127,27 @@ describe("the machine's client for Kira", () => {
 				"POST /machine/told",
 				"GET /machine/projects?name=billing",
 			])
+		}),
+	)
+
+	it.effect("reads a session that says more than this connector knows", () =>
+		Effect.gen(function* () {
+			const session = {
+				id: "s1",
+				title: "Fix login",
+				harness: "codex",
+				terminal: null,
+				state: null,
+				prompt: null,
+				project: null,
+			}
+			const newer = Layer.provide(
+				FetchHttpClient.layer,
+				Layer.succeed(FetchHttpClient.Fetch, () =>
+					Promise.resolve(Response.json({ sessions: [{ ...session, later: { of: "a kind" } }] })),
+				),
+			)
+			assert.deepStrictEqual(yield* kiraOf(KEPT, newer).sessions, [session])
 		}),
 	)
 

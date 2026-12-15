@@ -180,6 +180,8 @@ export interface MachineHand {
 	readonly say: (machine: string, session: string, said: Said) => Effect.Effect<SayAsked>
 	/** Whether its line is up. */
 	readonly online: (machine: string) => Effect.Effect<boolean>
+	/** Whether its line is up and its connector is too old to be handed words. */
+	readonly outdated: (machine: string) => Effect.Effect<boolean>
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
@@ -220,11 +222,17 @@ const FILE_KINDS = {
 	"image/webp": "webp",
 } as const
 
+/** What is said when a machine's connector doesn't check which program it types to. */
+const UPDATE_TO_SEND = "Update the connector on this machine to send messages from here."
+
 /** Why a message did not reach an agent, in words; null when it did, or is held for it. */
 export const sayRefused = (asked: SayAsked): string | null => {
 	switch (asked._tag) {
 		case "Offline": {
 			return "Its machine is not connected right now, so this was not sent."
+		}
+		case "Outdated": {
+			return UPDATE_TO_SEND
 		}
 		case "Unanswered": {
 			return "Its machine did not answer. If this is not in its terminal, update the connector on that machine."
@@ -261,7 +269,9 @@ export const sayRefused = (asked: SayAsked): string | null => {
  * unknown, and so does one that could not say whether its words went in.
  */
 const turnedAway = (asked: SayAsked): boolean =>
-	asked._tag === "Offline" || (asked._tag === "Answered" && asked.outcome !== "failed")
+	asked._tag === "Offline" ||
+	asked._tag === "Outdated" ||
+	(asked._tag === "Answered" && asked.outcome !== "failed")
 
 /** Why a stop did not stop it, in words; null when it did. */
 export const stopRefused = (asked: StopAsked): string | null => {
@@ -324,6 +334,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		stop: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
 		online: () => Effect.succeed(false),
+		outdated: () => Effect.succeed(false),
 		poke: () => Effect.void,
 	},
 	/** runs work behind an answer: typing a message in may take a minute */
@@ -785,6 +796,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const { machine, over } = yield* askBoard(() => board.code.steered(id, actor))
 			if (change._tag === "List") {
 				const listed = yield* askBoard(() => board.codeWaiting.list(id, actor))
+				const outdated = listed.length > 0 && (yield* hand.outdated(machine))
 				return HttpServerResponse.jsonUnsafe(
 					{
 						waiting: listed.map(({ id: message, text, at: written, state, sendingAt }) => ({
@@ -793,6 +805,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							at: written,
 							state,
 							sendingAt,
+							...(outdated ? { note: UPDATE_TO_SEND } : {}),
 						})),
 					},
 					{ headers: { "cache-control": "private, no-store" } },

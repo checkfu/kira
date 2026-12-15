@@ -8,7 +8,7 @@ import type {
 	StandingDetail,
 	StartFailed,
 } from "@kira/wire/MachineApi"
-import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
+import { CHECKS_PROGRAM, packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine, SayOutcome, StopOutcome } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -629,6 +629,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				const fibers = yield* FiberMap.make<number>()
 				const views = new Map<number, View>()
 				const say = (words: FromMachine) => line.send(JSON.stringify(words))
+				// first: Kira hands words only to a connector that says it checks what it types to (Delivering.ts)
+				yield* say({ _tag: "hello", can: [CHECKS_PROGRAM] })
 				const show = (
 					view: number,
 					terminal: string,

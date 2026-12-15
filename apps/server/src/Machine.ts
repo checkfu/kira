@@ -20,7 +20,11 @@ export const PAGE_LINE = "page"
 
 /** What a socket is, kept with it so it is still known after the object has slept. */
 const Line = Schema.Union([
-	Schema.Struct({ role: Schema.Literal("machine") }),
+	Schema.Struct({
+		role: Schema.Literal("machine"),
+		/** what its connector has said it can do; none from one that has not, or was kept before this */
+		can: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	}),
 	Schema.Struct({
 		role: Schema.Literal("page"),
 		view: Schema.Finite,
@@ -110,9 +114,16 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					.filter((socket) => socket !== leaving && socket.readyState === OPEN)
 			const machine = (): MachineLine | undefined => {
 				const socket = live("machine").at(-1)
-				return socket === undefined
-					? undefined
-					: { send: send(socket), close: (reason) => shut(socket, DROPPED, reason.slice(0, 100)) }
+				if (socket === undefined) {
+					return undefined
+				}
+				const line = lineOf(socket)
+				return {
+					send: send(socket),
+					close: (reason) => shut(socket, DROPPED, reason.slice(0, 100)),
+					can: line?.role === "machine" ? line.can : [],
+					saidCan: (can) => socket.serializeAttachment({ role: "machine", can } satisfies Line),
+				}
 			}
 			const pageOf = (socket: Socket): PageLine | undefined => {
 				const line = lineOf(socket)
@@ -159,7 +170,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 							shut(older, 4001, "Replaced by a newer line")
 						}
 						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["machine"] })
-						socket.serializeAttachment({ role: "machine" } satisfies Line)
+						socket.serializeAttachment({ role: "machine", can: [] } satisfies Line)
 						relay.machineJoined()
 						return response
 					}
@@ -186,6 +197,8 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				}),
 				/** Whether the machine's line is up. */
 				online: () => Effect.sync(() => machine() !== undefined),
+				/** Whether its line is up and its connector is too old to be handed words. */
+				outdated: () => Effect.sync(() => relay.outdated()),
 				/** What let these lines open may no longer hold: close them all. */
 				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
 				/** The board has something new for the machine. */

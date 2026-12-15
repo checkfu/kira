@@ -150,7 +150,9 @@ export const saying = (bridge: Effect.Success<typeof setUp>["bridge"], words: To
 				incoming: Stream.fromQueue(toMachine),
 				send: (message) => {
 					const read = typeof message === "string" ? readFromMachine(message) : undefined
-					return read === undefined ? Effect.void : Effect.asVoid(Queue.offer(answers, read))
+					return read === undefined || read._tag === "hello"
+						? Effect.void
+						: Effect.asVoid(Queue.offer(answers, read))
 				},
 			}),
 		)
