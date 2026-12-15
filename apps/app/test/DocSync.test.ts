@@ -607,7 +607,7 @@ describe("typing while someone else saves the whole text", () => {
 			yield* TestHost.settle
 			yield* page.expect(Locator.text(DOC_CLASH)).toExist()
 			yield* page.expect(Locator.text("One, [by] another.")).toExist()
-			yield* page.expect(Locator.text("One, \\[by\\] **another**.")).toBeAbsent()
+			yield* page.expect(Locator.text(String.raw`One, \[by\] **another**.`)).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),

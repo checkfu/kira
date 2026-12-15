@@ -73,7 +73,9 @@ const face = (state: string) => Locator.attr("data-state", state)
 /** The submit row whose face, bot picker and Draft it button stand in that order, side by side. */
 const faceThenPickerThenDraft = Locator.make("face, picker, Draft it in one row", (root) =>
 	Locator.all(root, Locator.tag("div")).filter((div) => {
-		if (div.attrs?.["data-submit-row"] === undefined) return false
+		if (div.attrs?.["data-submit-row"] === undefined) {
+			return false
+		}
 		const parts = (div.children ?? [])
 			.map((child) => child.tag)
 			.filter((tag) => tag === "svg" || tag === "select" || tag === "button")

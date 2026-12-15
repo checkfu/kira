@@ -23,7 +23,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // An automation's draft as the path a run takes: what starts it at the top, a line down through each
 // step, a "+" on the line between two to add one there, and below it each run's bot and budget.

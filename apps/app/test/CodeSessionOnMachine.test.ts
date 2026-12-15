@@ -139,6 +139,12 @@ const back = HtmlLocator.role("button", { name: "Back to the files" })
 const opens = (path: string) => HtmlLocator.role("button", { name: `Read the change to ${path}` })
 const change = (path: string) => HtmlLocator.role("region", { name: `The change to ${path}` })
 
+/** Session code_one placed on t1 and running, waiting for its person. */
+const running = (board: Board) => {
+	board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+	board.code.told("code_one", "waiting", person(BEA, 4), 4)
+}
+
 describe("A session on a machine, on the session page", () => {
 	it("has the page's own header: its title, how it stands in the page's words, its tool and where it runs", async () => {
 		const { layer } = onStudio(BEA)
@@ -257,10 +263,6 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("says its machine is offline over a running session's terminal, and offers no typing until it is back", async () => {
-		const running = (board: Board) => {
-			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
-			board.code.told("code_one", "waiting", person(BEA, 4), 4)
-		}
 		const offline =
 			"Studio is offline. This session goes on when it is back: run the Kira connector there."
 		// SEEN on stage: an empty black terminal, and "Type in the terminal" under it, with nothing
