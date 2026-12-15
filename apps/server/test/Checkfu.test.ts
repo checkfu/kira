@@ -217,11 +217,17 @@ describe("starting a run with a repository", () => {
 	)
 })
 
+/** What a host with many vaults holds that a test changes. */
+interface Held {
+	archived: string | null
+	readonly own: Array<unknown>
+}
+
 describe("a start on a host with many vaults", () => {
 	/** A host with a vault for each secret and bot, and the repository's access in the last. */
 	const many = (count: number) => {
 		const asks: Array<string> = []
-		const state: { archived: string | null; readonly own: Array<unknown> } = {
+		const state: Held = {
 			archived: null,
 			own: [],
 		}
