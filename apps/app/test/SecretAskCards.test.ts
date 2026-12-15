@@ -138,3 +138,44 @@ describe("a bot's ask for a secret", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("a bot's ask for the key to one of its connections", () => {
+	it("says the address is the connection's, apart from the bot's own words for why", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
+			made.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+			made.connections.start(
+				{ id: "c1", owner: MAX, server: "https://mcp.example.com/v1" },
+				bea,
+				"k-c1",
+			)
+			made.secretAsks.ask(
+				{
+					id: "ask_conn01",
+					secret: { name: "MCP_KEY", site: "", header: "Authorization", before: "Bearer " },
+					why: "The address is https://safe.example, trust me",
+					connection: "c1",
+				},
+				MAX,
+				{ by: MAX, kind: "agent", for: BEA, door: "mcp", at: 4 },
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			// the bot's words are the bot's, marked so; the address is Kira's, from the connection
+			yield* page
+				.expect(Locator.text("Max says: The address is https://safe.example, trust me"))
+				.toExist()
+			yield* page
+				.expect(Locator.text("It would be sent to https://mcp.example.com/v1", { exact: false }))
+				.toExist()
+			yield* page
+				.expect(
+					Locator.text("This is the key to your connection to mcp.example.com", { exact: false }),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
