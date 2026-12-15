@@ -135,36 +135,33 @@ export const thingsNamed = (
 	query: string | null,
 	/** how an issue goes in: as a link, or as its key where keys are drawn as links */
 	issuesAs: "link" | "key",
-): ReadonlyArray<NameOffered> =>
-	recordsNamed(reads, query).map(({ type, id, key, label, archived }): NameOffered => {
-		switch (type) {
-			case "issue":
-				return {
-					id: key,
-					group: "Issues",
-					label,
-					...(archived ? { detail: "Archived" } : {}),
-					figure: { _tag: "Icon", name: "issues" },
-					text: issuesAs === "key" ? key : linkTo(key, `/issue/${key}`),
-				}
-			case "doc":
-				return {
-					id,
-					group: "Docs",
-					label,
-					figure: { _tag: "Icon", name: "doc" },
-					text: linkTo(key, docHref(id)),
-				}
-			case "project":
-				return {
-					id,
-					group: "Projects",
-					label,
-					figure: { _tag: "Icon", name: "cube" },
-					text: linkTo(key, projectHref(id)),
-				}
-		}
-	})
+): ReadonlyArray<NameOffered> => {
+	const offered: Readonly<Record<RecordNamed["type"], (record: RecordNamed) => NameOffered>> = {
+		issue: ({ key, label, archived }) => ({
+			id: key,
+			group: "Issues",
+			label,
+			...(archived ? { detail: "Archived" } : {}),
+			figure: { _tag: "Icon", name: "issues" },
+			text: issuesAs === "key" ? key : linkTo(key, `/issue/${key}`),
+		}),
+		doc: ({ id, key, label }) => ({
+			id,
+			group: "Docs",
+			label,
+			figure: { _tag: "Icon", name: "doc" },
+			text: linkTo(key, docHref(id)),
+		}),
+		project: ({ id, key, label }) => ({
+			id,
+			group: "Projects",
+			label,
+			figure: { _tag: "Icon", name: "cube" },
+			text: linkTo(key, projectHref(id)),
+		}),
+	}
+	return recordsNamed(reads, query).map((record) => offered[record.type](record))
+}
 
 /** All that a description offers for what is being named in it: none when nothing is. */
 export const offeredIn = (

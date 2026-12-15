@@ -111,18 +111,18 @@ describe("a checkbox column", () => {
 	})
 })
 
-describe("a column of several choices", () => {
-	const tagged = () => {
-		const made = launch()
-		made.board.tables.addField(
-			"t1",
-			{ id: "f_tags", name: "Tags", kind: "multi", choices: [{ name: "Web" }, { name: "Phone" }] },
-			bea(7),
-			"k-tags",
-		)
-		return made
-	}
+const tagged = () => {
+	const made = launch()
+	made.board.tables.addField(
+		"t1",
+		{ id: "f_tags", name: "Tags", kind: "multi", choices: [{ name: "Web" }, { name: "Phone" }] },
+		bea(7),
+		"k-tags",
+	)
+	return made
+}
 
+describe("a column of several choices", () => {
 	it("is added with its choices", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
@@ -169,13 +169,13 @@ describe("a column of several choices", () => {
 	})
 })
 
-describe("a column of web addresses", () => {
-	const sites = () => {
-		const made = launch()
-		made.board.tables.addField("t1", { id: "f_site", name: "Site", kind: "url" }, bea(7), "k-s")
-		return made
-	}
+const sites = () => {
+	const made = launch()
+	made.board.tables.addField("t1", { id: "f_site", name: "Site", kind: "url" }, bea(7), "k-s")
+	return made
+}
 
+describe("a column of web addresses", () => {
 	it("is typed as text, kept with https, and shown as a link that opens on its own", async () => {
 		const { board, layer } = sites()
 		await Effect.gen(function* () {
@@ -234,17 +234,17 @@ describe("a column of web addresses", () => {
 	})
 })
 
-describe("a link column", () => {
-	const linked = () => {
-		const made = launch()
-		const { board } = made
-		board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, bea(7), "k-d1")
-		board.docs.create({ id: "doc_b", title: "Budget", text: "Words.\n" }, bea(8), "k-d2")
-		board.tables.addField("t1", { id: "f_about", name: "About", kind: "link" }, bea(9), "k-f3")
-		board.tables.setCells("r1", {}, { f_about: { type: "doc", id: "doc_a" } }, bea(10), "k-c1")
-		return made
-	}
+const linked = () => {
+	const made = launch()
+	const { board } = made
+	board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, bea(7), "k-d1")
+	board.docs.create({ id: "doc_b", title: "Budget", text: "Words.\n" }, bea(8), "k-d2")
+	board.tables.addField("t1", { id: "f_about", name: "About", kind: "link" }, bea(9), "k-f3")
+	board.tables.setCells("r1", {}, { f_about: { type: "doc", id: "doc_a" } }, bea(10), "k-c1")
+	return made
+}
 
+describe("a link column", () => {
 	it("shows what it links by its title, as a link to its page", async () => {
 		const { layer } = linked()
 		await Effect.gen(function* () {
