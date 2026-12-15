@@ -40,7 +40,7 @@ describe("an issue filed for a bot", () => {
 		assert.lengthOf(board.issues.list({}, { take: 10 }).entries, 1)
 	})
 
-	it("starts no second session when it is sent again after the bot was taken off", () => {
+	it("starts no second session when it is sent again after the first one ended", () => {
 		const board = seeded()
 		const MAX = `agent_${"a".repeat(32)}`
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
@@ -59,7 +59,8 @@ describe("an issue filed for a bot", () => {
 		assert.lengthOf(sessions(), 1)
 		board.code.attach(first, "run_1", person(BEA, 5), "run")
 		board.code.finished(first, 5, "finished")
-		board.issues.edit("i1", "delegate", MAX, null, person(BEA, 6), "off")
+		// over with no pull request: the bot no longer has the issue
+		assert.strictEqual(board.issues.get("i1")?.delegate, null)
 		file(7)
 		assert.deepStrictEqual(sessions(), [first])
 	})
