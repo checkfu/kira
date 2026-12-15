@@ -4,7 +4,7 @@ import { batchKeys, importKeys } from "./Imports.ts"
 import { refusal } from "./Refused.ts"
 import { rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Change } from "./Values.ts"
+import { Change, ViaRun } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import type { Line } from "./Notices.ts"
 
@@ -97,8 +97,9 @@ const ChangeRow = Schema.Struct({
 	was: Schema.NullOr(JsonText),
 	now: Schema.NullOr(JsonText),
 	outside: Schema.fromJsonString(Schema.Boolean),
+	run: Schema.NullOr(Schema.fromJsonString(ViaRun)),
 })
-const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE outside WHEN 1 THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along FROM changes`
+const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE outside WHEN 1 THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along, (SELECT json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) FROM automation_runs AS made JOIN automations ON automations.id = made.automation WHERE made.id = via_run) AS run FROM changes`
 const Touched = Schema.Struct({ type: Schema.String, record: Schema.String })
 /** A field's latest line, as `amend` weighs it. */
 const Amendable = Schema.Struct({
@@ -110,6 +111,7 @@ const Amendable = Schema.Struct({
 	door: Schema.String,
 	at: Schema.Int,
 	outside: Schema.Int,
+	run: Schema.NullOr(Schema.String),
 	/** it is an undo, or something has undone it */
 	settled: Schema.Int,
 })
@@ -189,8 +191,8 @@ export const makeRecords = (
 		undoes: number | null,
 	) => {
 		sql.run(
-			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside, via_run)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			key,
 			type.name,
 			id,
@@ -204,6 +206,7 @@ export const makeRecords = (
 			actor.at,
 			undoes,
 			actor.outside === true ? 1 : 0,
+			actor.run ?? null,
 		)
 		tell({ key, type: type.name, record: id, field, was, now, actor })
 	}
@@ -295,7 +298,7 @@ export const makeRecords = (
 	 *
 	 * This is the only place a line of history is deleted. What it keeps:
 	 * - only the field's latest line is replaced, and only the same caller's:
-	 *   same actor, same person behind it, same door, same outside mark;
+	 *   same actor, same person behind it, same door, same outside mark, same automation run;
 	 * - never an undo, and never a line something has undone;
 	 * - the replaced line's key still answers when sent again (`ranBefore`),
 	 *   until the field's next line that is not an amend;
@@ -322,7 +325,7 @@ export const makeRecords = (
 		const [last] = rows(
 			sql,
 			Amendable,
-			`SELECT c.seq, c.key, c.was, c.by, c.on_behalf AS "for", c.door, c.at, c.outside,
+			`SELECT c.seq, c.key, c.was, c.by, c.on_behalf AS "for", c.door, c.at, c.outside, c.via_run AS run,
 				c.undoes IS NOT NULL OR EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS settled
 			FROM changes AS c WHERE c.type = ? AND c.record = ? AND c.field = ? ORDER BY c.seq DESC LIMIT 1`,
 			type.name,
@@ -355,6 +358,7 @@ export const makeRecords = (
 			last.for !== actor.for ||
 			last.door !== actor.door ||
 			last.outside !== (actor.outside === true ? 1 : 0) ||
+			last.run !== (actor.run ?? null) ||
 			actor.at < last.at ||
 			actor.at - last.at > window ||
 			(turn !== null && last.at < turn)
@@ -668,7 +672,7 @@ export const makeRecords = (
 		/**
 		 * The changes of a group that still stand, the newest first, a
 		 * thousand at most: what one caller made through one door in a
-		 * window, or what an earlier group undo put back (its key).
+		 * window, what an automation's run made, or what an earlier group undo put back (its key).
 		 */
 		standingIn: (
 			group:
@@ -679,44 +683,55 @@ export const makeRecords = (
 						readonly until: number
 				  }
 				| { readonly undo: string }
-				| { readonly import: string; readonly batch?: number | undefined },
+				| { readonly import: string; readonly batch?: number | undefined }
+				| { readonly run: string },
 		): ReadonlyArray<Change> =>
-			"import" in group
+			"run" in group
 				? rows(
 						sql,
 						ChangeRow,
-						// a key range, so the unique key index reads it
 						`SELECT ${CHANGE} AS c
-						 WHERE key >= ?1 AND key < ?2 AND undoes IS NULL AND field != 'purged'
+						 WHERE via_run = ? AND undoes IS NULL AND field != 'purged'
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 						 ORDER BY seq DESC LIMIT 1000`,
-						...(group.batch === undefined
-							? importKeys(group.import)
-							: batchKeys(group.import, group.batch)),
+						group.run,
 					)
-				: "undo" in group
+				: "import" in group
 					? rows(
 							sql,
 							ChangeRow,
+							// a key range, so the unique key index reads it
 							`SELECT ${CHANGE} AS c
+						 WHERE key >= ?1 AND key < ?2 AND undoes IS NULL AND field != 'purged'
+						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+						 ORDER BY seq DESC LIMIT 1000`,
+							...(group.batch === undefined
+								? importKeys(group.import)
+								: batchKeys(group.import, group.batch)),
+						)
+					: "undo" in group
+						? rows(
+								sql,
+								ChangeRow,
+								`SELECT ${CHANGE} AS c
 						 WHERE substr(key, 1, length(?1) + 1) = ?1 || ':' AND undoes IS NOT NULL
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 						 ORDER BY seq DESC LIMIT 1000`,
-							group.undo,
-						)
-					: rows(
-							sql,
-							ChangeRow,
-							`SELECT ${CHANGE} AS c
+								group.undo,
+							)
+						: rows(
+								sql,
+								ChangeRow,
+								`SELECT ${CHANGE} AS c
 						 WHERE at >= ?1 AND at < ?2 AND (?3 IS NULL OR by = ?3) AND (?4 IS NULL OR door = ?4)
 						   AND undoes IS NULL AND field != 'purged'
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 						 ORDER BY seq DESC LIMIT 1000`,
-							group.from,
-							group.until,
-							group.by ?? null,
-							group.door ?? null,
-						),
+								group.from,
+								group.until,
+								group.by ?? null,
+								group.door ?? null,
+							),
 
 		/**
 		 * Records a fact the server learned about a record, such as the run that

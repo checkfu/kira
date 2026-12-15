@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { runInNewContext } from "node:vm"
 import { assert, describe, it } from "vitest"
-import { graphOf, OUTPUT_MOST, SECRET_SHOWN, shownOutput } from "../src/AutomationGraph.ts"
+import { graphOf, IN_RUN, OUTPUT_MOST, SECRET_SHOWN, shownOutput } from "../src/AutomationGraph.ts"
 import type { Definition } from "../src/Automations.ts"
 
 const definition = (
@@ -66,7 +66,7 @@ describe("an automation as Checkfu's workflow", () => {
 					},
 					tell: {
 						type: "agent",
-						prompt: "Say what is down: {{nodes.fetch.output}}",
+						prompt: `Say what is down: {{nodes.fetch.output}}${IN_RUN}`,
 						then: { done: "pause", needs_action: null, error: null },
 					},
 					pause: { type: "wait", for: 60, then: { out: "ask" } },

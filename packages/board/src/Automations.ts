@@ -1,3 +1,4 @@
+import { stepBotsOf } from "./AutomationStepBots.ts"
 import { STEP_HELD } from "./Approvals.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import type { CannotRun } from "./Bots.ts"
@@ -1177,7 +1178,9 @@ const runsAs = (definition: string) =>
 			LEFT JOIN connection_tools AS tool ON tool.connection = link.id
 				AND tool.name = json_extract(call.value, '$.tool')
 			WHERE json_extract(call.value, '$.kind') = 'tool'), '')`
-const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(
+/** How Kira writes a workflow from a version. Moved when it writes one differently, so each that is on is sent again. */
+const WRITTEN = "'|run'"
+const SENT = `(automations.live_digest || ${WRITTEN} || '|' || automations.policies || ${runsAs(
 	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)",
 )})`
 
@@ -3733,6 +3736,30 @@ export const makeAutomations = (
 						input: at.input,
 						outside: known.outside,
 					}
+		},
+
+		/**
+		 * The run a bot says it acts in, when it is one of its own that is going: refused otherwise, so
+		 * a change is never said to be a run's that did not make it.
+		 */
+		actingIn: (run: string, actor: Actor): string => {
+			const known = runOf(run)
+			const ran = known === undefined ? undefined : version(known.automation, known.version)
+			if (
+				known === undefined ||
+				ran === undefined ||
+				(known.state !== "running" && known.state !== "waiting") ||
+				actor.for === null ||
+				emailOf(known.forPerson) !== emailOf(actor.for) ||
+				// its automation's bot, or another one of its steps is done by
+				![ran.definition.bot, ...stepBotsOf(ran.definition)].includes(actor.by)
+			) {
+				throw refusal(
+					"BadInput",
+					`${run} is not a run of an automation you are working in now: leave run out.`,
+				)
+			}
+			return run
 		},
 
 		/**

@@ -74,6 +74,8 @@ export const Actor = Schema.Struct({
 	 * agent's new issues wait in triage.
 	 */
 	untrusted: Schema.optionalKey(Schema.Boolean),
+	/** The automation run it acts in, by its id: what it changes is said to be that run's. */
+	run: Schema.optionalKey(Schema.String),
 })
 export type Actor = typeof Actor.Type
 
@@ -84,6 +86,15 @@ export const person = (email: string, at: number, door: Actor["door"] = "screen"
 	door,
 	at,
 })
+
+/** The automation run a change was made in, as a line names it: the automation's title, and the run's number. */
+export const ViaRun = Schema.Struct({
+	id: Schema.String,
+	number: Schema.Int,
+	automation: Schema.String,
+	title: Schema.String,
+})
+export type ViaRun = typeof ViaRun.Type
 
 /** One line of a record's history. `was` and `now` are null once the record is purged. */
 export const Change = Schema.Struct({
@@ -112,6 +123,8 @@ export const Change = Schema.Struct({
 	 * from before it was told.
 	 */
 	along: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The automation run it was made in; null for one no run made. Null from a board from before it was told. */
+	run: Schema.NullOr(ViaRun).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type Change = typeof Change.Type
 

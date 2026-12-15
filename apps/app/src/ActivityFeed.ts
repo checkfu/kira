@@ -1,5 +1,6 @@
 import { nameOf } from "./Kira.ts"
 import { dayLabel } from "./Dates.ts"
+import { automationRunHref } from "./routes.ts"
 import { saidText } from "./StreamLines.ts"
 import type { Said, StreamLine } from "./StreamLines.ts"
 import { an } from "@kira/board/Automations"
@@ -236,6 +237,7 @@ const sameRun = (last: ActivityLine, line: ActivityLine) =>
 	line.for === last.for &&
 	line.door === last.door &&
 	line.outside === last.outside &&
+	line.run?.id === last.run?.id &&
 	line.undoes === null &&
 	last.undoes === null &&
 	line.at - last.at <= DESCRIPTION_RUN
@@ -282,6 +284,14 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 			at: line.at,
 			by: byOf(line, options.actors),
 			...(line.for === null ? {} : { for: line.for }),
+			...(line.run === null
+				? {}
+				: {
+						run: {
+							words: `${line.run.title}, run ${line.run.number}`,
+							href: automationRunHref(line.run.automation, line.run.number),
+						},
+					}),
 			said: shown,
 			...(glyph === undefined ? {} : { glyph }),
 			...(line.outside === undefined ? {} : { outside: line.outside }),

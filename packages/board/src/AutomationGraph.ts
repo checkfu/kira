@@ -339,6 +339,12 @@ export const FILTERED_NODE = "__filtered"
 
 type Made = { readonly node: Node } | { readonly why: string }
 
+/**
+ * What a bot step is told after its own words: the run it works in, for it to name with what it
+ * changes. Its session calls Kira with its bot's one key, which says nothing of the run.
+ */
+export const IN_RUN = `\n\nYou are working in a run of an automation. With each act or act_many you send to Kira, send run: "{{trigger.body.run}}" beside it, so what you change is said to be this run's and can be undone with it.`
+
 const nodeOf = (
 	id: string,
 	step: Step,
@@ -357,7 +363,7 @@ const nodeOf = (
 								agent: { type: "agent", id: stepBotAt(step.bot), version: 1 },
 								vault_ids: [stepBotAt(step.bot)],
 							}),
-					prompt: step.prompt,
+					prompt: `${step.prompt}${IN_RUN}`,
 					then: { done: step.next, needs_action: null, error: null },
 				},
 			}

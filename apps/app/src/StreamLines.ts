@@ -33,6 +33,8 @@ export const StreamLine = Schema.Struct({
 	by: Schema.String,
 	/** the person a bot did it for, where it says: a shared bot acts for whoever chats with it */
 	for: Schema.optional(Schema.String),
+	/** the automation run it was done in: "Triage urgent bugs, run 12", and where that is */
+	run: Schema.optional(Schema.Struct({ words: Schema.String, href: Schema.String })),
 	said: Said,
 	glyph: Schema.optional(Glyph),
 	/** a bot that isn't trusted wrote it */
@@ -101,6 +103,10 @@ const styles = stylex.create({
 	// a value the line names: a status, a person, a label
 	fact: { color: color.fg },
 	via: { color: color.muted },
+	run: {
+		color: "inherit",
+		textDecoration: { default: "none", ":hover": "underline", ":focus-visible": "underline" },
+	},
 	actions: {
 		gap: 2,
 		marginInlineStart: "auto",
@@ -193,6 +199,13 @@ export const streamLine = <M>(
 			h.span.attrs(sx(styles.words)).children(
 				h.span.attrs(sx(styles.actor)).children(who),
 				via !== undefined && h.span.attrs(sx(styles.via)).children(` via ${via}`),
+				line.run !== undefined &&
+					h.span
+						.attrs(sx(styles.via))
+						.children(
+							", via automation ",
+							h.a.attrs({ href: line.run.href, ...sx(styles.run) }).children(line.run.words),
+						),
 				" ",
 				line.said.map((part, index) =>
 					typeof part === "string"

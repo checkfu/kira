@@ -345,6 +345,14 @@ const Describe = Tool.make("describe", {
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
+/** The automation run an agent works in, when its instructions name one. */
+const InRun = Schema.optional(
+	Schema.String.annotate({
+		description:
+			"Only when your instructions name the automation run you are working in: that run's id. What you change is then said to be that run's",
+	}),
+)
+
 const Act = Tool.make("act", {
 	description:
 		"Run one command (see describe). Answers with a summary of the issue or project as it is now: its fields, without the description, activity or a project's issues (get reads those). Act's own `key` is the retry key, not an issue's: the issue is named `issue` in the command's input. Send the same `key` again and the command runs once.",
@@ -354,6 +362,7 @@ const Act = Tool.make("act", {
 		key: Schema.optional(
 			Schema.String.annotate({ description: "Any string; a retry with the same key runs once" }),
 		),
+		run: InRun,
 	}),
 	success: Schema.Struct({
 		done: Schema.String,
@@ -386,7 +395,7 @@ const OneCommand = Schema.Struct({
 const ActMany = Tool.make("act_many", {
 	description:
 		"Run up to 100 commands (see describe) one after another. Each stands alone: a refused command answers why, the rest still run, and nothing is rolled back. Answers one short line per command, in the order sent, with its index: what it did and the issue's key or project's name, or why it was refused. Sending the list again is safe only for commands that carry a `key`: those run once; a command without one runs again.",
-	parameters: Schema.Struct({ commands: Schema.Array(OneCommand) }),
+	parameters: Schema.Struct({ commands: Schema.Array(OneCommand), run: InRun }),
 	// an output schema has an object root, so the lines are its one field; the text an agent
 	// reads is the list itself, as it has always been
 	success: Schema.Struct({ lines: Schema.Array(ActLine) }),
@@ -574,6 +583,15 @@ export const doorHandlers = (
 			),
 		)
 
+	/** The call as made in the automation run it names, when that is one its agent works in now. */
+	const within = (caller: DoorCall, run: string | undefined): DoorCall =>
+		run === undefined
+			? caller
+			: {
+					...caller,
+					actor: { ...caller.actor, run: board.automations.actingIn(run, caller.actor) },
+				}
+
 	/** An answer with the sentence that messages name the agent, when some do: said after the work, so a read of them counts. */
 	const told = <A extends object>(
 		caller: DoorCall,
@@ -624,10 +642,13 @@ export const doorHandlers = (
 	 */
 	const withBrought = <A>(
 		commands: ReadonlyArray<OneAct>,
+		/** the automation run the call names, when it names one */
+		run: string | undefined,
 		work: (ready: ReadonlyArray<OneAct>, caller: DoorCall) => A,
 	) =>
 		Effect.gen(function* () {
-			const caller = yield* call
+			const asking = yield* call
+			const caller = yield* Effect.fromResult(answering(() => within(asking, run)))
 			if (web === undefined) {
 				return yield* Effect.fromResult(answering(() => work(commands, caller)))
 			}
@@ -744,10 +765,10 @@ export const doorHandlers = (
 					? designGuideOf(door.describe())
 					: describeOf(door.describe(), given.command),
 			),
-		act: (given) =>
-			withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
-		act_many: ({ commands }) =>
-			withBrought(commands, (ready, caller) => ({
+		act: ({ run, ...given }) =>
+			withBrought([given], run, ([one], caller) => told(caller, door.act(one ?? given, caller))),
+		act_many: ({ commands, run }) =>
+			withBrought(commands, run, (ready, caller) => ({
 				lines: door.actMany({ commands: ready }, caller),
 			})),
 		approvals: () =>
