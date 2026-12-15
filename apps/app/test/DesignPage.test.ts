@@ -3247,6 +3247,39 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("unlocks every layer of the page by one key, and shows a hidden layer by the hide key", async () => {
+		const { board, layer } = seeded()
+		const key = { mod: true, shift: true, alt: false }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Lock Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Lock Hello there" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Unlock Card" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Unlock Hello there" })).toExist()
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				...key,
+				key: "Ò",
+				code: "KeyL",
+				alt: true,
+			})
+			yield* page.expect(HtmlLocator.role("button", { name: "Lock Card" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Lock Hello there" })).toExist()
+			// hidden, picked in the list, it is shown again by the same key that hid it
+			yield* page.click(HtmlLocator.role("button", { name: "Hide Hello there" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Show Hello there" })).toExist()
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "title", shift: false })
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				...key,
+				key: "H",
+				code: "KeyH",
+			})
+			yield* page.expect(HtmlLocator.role("button", { name: "Hide Hello there" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isFalse(read(board).some((each) => each.locked))
+	})
+
 	it("folds a frame's layers away in the list, and opens it for a layer picked or named", async () => {
 		const { layer } = seeded()
 		const collapse = HtmlLocator.role("button", { name: "Collapse Card" })
