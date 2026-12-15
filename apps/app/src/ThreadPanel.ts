@@ -13,8 +13,11 @@ import {
 	takenIn,
 } from "./thread/EditNaming.ts"
 
-import { HomeType, Spot } from "@kira/board/Messages"
+import { HomeType, PageFrom, Spot } from "@kira/board/Messages"
 import { ThreadMessage } from "./thread/Messages.ts"
+import type { Message } from "./thread/Messages.ts"
+import type { PageWay } from "@kira/board/Messages"
+import { asksFor, channelRead } from "./thread/ChannelRead.ts"
 import { CLOSED, pictureViewer, picturesOf, viewingField } from "./thread/PictureViewer.ts"
 import { SHOWINGS, Showing, threadsShown } from "./thread/Finding.ts"
 import { EditBox, messageView, namedIn } from "./thread/MessageView.ts"
@@ -24,7 +27,7 @@ import { Effect, Option, Queue, Schema, Stream } from "effect"
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
-import { AppRoute, atMessage, messageLinkPath } from "./routes.ts"
+import { AppRoute, atMessage, messageAnchor, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -47,6 +50,8 @@ import {
 	prefixShown,
 	RereadThread,
 	Thread,
+	ChannelPages,
+	ChannelThreadOf,
 	nameOf,
 	settledAs,
 	TeamCodeSessions,
@@ -58,7 +63,10 @@ import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { ago, dayHeading, sameDay } from "./Dates.ts"
-import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
+import {
+	ConversationViewport,
+	ConversationViewportEvents,
+} from "./ui/uicontext/components/ConversationViewport.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
@@ -171,6 +179,8 @@ const styles = stylex.create({
 		},
 	},
 	chatViewport: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+	// more of the channel on its way, or not read: said at the end it is missing from
+	left: { display: "flex", justifyContent: "center", minBlockSize: 28 },
 	chatList: { display: "flex", flexDirection: "column", gap: 12, paddingBlock: 12 },
 	// where a day begins in a channel
 	day: {
@@ -460,6 +470,41 @@ const openedBy = <M extends { readonly id: string; readonly parent: string | nul
 	return at === undefined || at.parent === null ? at : messages.find((m) => m.id === at.parent)
 }
 
+/** Whether a panel lists a channel's messages: not beside the inbox, where one thread alone shows. */
+const listsChannel = (props: {
+	readonly homeType: HomeType
+	readonly place?: "page" | "inbox" | undefined
+	readonly thread?: string | null | undefined
+}) => props.homeType === "channel" && !(props.place === "inbox" && props.thread !== undefined)
+
+/** In a channel, a message of the thread open beside it: the address's, or the one Reply was pressed on. */
+const openIn = (
+	props: { readonly homeType: HomeType; readonly thread?: string | null | undefined },
+	replyTo: string | null,
+): string | null =>
+	props.homeType !== "channel" ? null : props.thread === undefined ? replyTo : props.thread
+
+/** Every message a panel holds: a record's thread, or a channel's pages with its open thread. */
+const saidHere = (
+	homeType: HomeType,
+	listed: ReadonlyArray<Message>,
+	queries: {
+		readonly thread: AsyncResult.AsyncResult<ReadonlyArray<Message>, unknown>
+		readonly opened: AsyncResult.AsyncResult<ReadonlyArray<Message>, unknown>
+	},
+): ReadonlyArray<Message> => {
+	if (homeType !== "channel") {
+		return Option.getOrElse(AsyncResult.value(queries.thread), () => [])
+	}
+	const held = new Set(listed.map((m) => m.id))
+	const opened = Option.getOrElse(AsyncResult.value(queries.opened), () => [])
+	return [...listed, ...opened.filter((m) => !held.has(m.id))]
+}
+
+/** The unread pill's words; `more` where the channel goes on past the messages read. */
+const newMessages = (count: number, more: boolean) =>
+	`${count}${more ? "+" : ""} new ${count === 1 && !more ? "message" : "messages"}`
+
 /** What an archived thread's home is called: a direct conversation is not "a channel". */
 /**
  * A thread's box: the name it is heard by and the words it shows, one from the other, so the two
@@ -517,6 +562,8 @@ const ThreadPanelShown = Html.component({
 		 * message someone else wrote after it, the view opens there, and a pill leads back to it.
 		 */
 		since: Schema.optional(Schema.NullOr(Schema.Int)),
+		/** a channel's: where its pages start as it opens, its newest message when left out (`startOf`) */
+		start: Schema.optional(PageFrom),
 		/** in a doc: the words chosen in the text, which the next new comment will be about */
 		spot: Schema.optional(Schema.NullOr(Spot)),
 		/** in a doc: the comments whose quoted words are no longer in the text */
@@ -583,6 +630,10 @@ const ThreadPanelShown = Html.component({
 		naming: Schema.NullOr(Schema.Struct({ box: Schema.String, query: Schema.String })).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
+		/** in a channel: where its pages start, going out from there both ways */
+		from: PageFrom.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Newest" as const }))),
+		/** in a channel: the open thread its list was last brought to, so each is gone to once */
+		placed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the posted picture open in the viewer, if any */
 		viewing: viewingField,
 	}),
@@ -591,7 +642,41 @@ const ThreadPanelShown = Html.component({
 	queries: {
 		thread: {
 			query: Thread,
-			args: ({ props }) => ({ homeType: props.homeType, home: props.home }),
+			// a channel is read by its pages instead
+			args: ({ props }) =>
+				props.homeType === "channel" ? undefined : { homeType: props.homeType, home: props.home },
+		},
+		// a channel's messages out from where the visit starts, both ways. A new start shows none of
+		// the old one's: its two ways would not meet
+		older: {
+			query: ChannelPages,
+			args: ({ model, props }) =>
+				listsChannel(props)
+					? { id: props.home, from: model.from, way: "older" as const }
+					: undefined,
+			dropPrevious: true,
+		},
+		newer: {
+			query: ChannelPages,
+			args: ({ model, props }) =>
+				listsChannel(props) && model.from._tag !== "Newest"
+					? { id: props.home, from: model.from, way: "newer" as const }
+					: undefined,
+			dropPrevious: true,
+		},
+		// the thread open beside a channel: the message it begins with, and its replies
+		opened: {
+			query: ChannelThreadOf,
+			args: ({ model, props }) => {
+				const message = openIn(props, model.replyTo)
+				return message === null ? undefined : { id: props.home, message }
+			},
+			dropPrevious: true,
+			onChange: (result) =>
+				Option.match(AsyncResult.value(result), {
+					onNone: () => undefined,
+					onSome: (said) => ThreadMessage.ReadThread({ first: said[0]?.id ?? null }),
+				}),
 		},
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -615,7 +700,9 @@ const ThreadPanelShown = Html.component({
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
 	},
 }).make({
-	init: () => ({
+	init: ($) => ({
+		from: $.props.start ?? { _tag: "Newest" as const },
+		placed: $.props.thread ?? null,
 		replyTo: null,
 		editing: null,
 		send: IDLE,
@@ -658,7 +745,8 @@ const ThreadPanelShown = Html.component({
 				]
 	},
 	update: ($, message) => {
-		const messages = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
+		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
+		const messages = saidHere($.props.homeType, read.messages, $.queries)
 		const shown = (id: string) => messages.find((m) => m.id === id)
 		return ThreadMessage.match(message, {
 			Sent: ({ text: words, request, files, mode, top }) => {
@@ -715,6 +803,8 @@ const ThreadPanelShown = Html.component({
 				// the reply is in the thread: now its words go to the session too
 				const telling = tellingOf($.model.send)
 				const posted = $.evolve({
+					// what was just said is the newest: a channel read from its middle goes there
+					from: (from) => (read.newer === "End" ? from : { _tag: "Newest" }),
 					send: { _tag: "Accepted", request },
 					// in a channel the open thread stays open beside it; elsewhere the reply is done
 					replyTo: $.props.homeType === "channel" ? $.model.replyTo : null,
@@ -762,6 +852,18 @@ const ThreadPanelShown = Html.component({
 								AppRoute.Channel({ params: { id: $.props.home }, search: { thread: id } }),
 							).pipe(Command.asNoop),
 						),
+			// opened from outside the list (a link to an old message): the list is read around it. One
+			// opened from the list, or already gone to, leaves the list where the reader has it
+			ReadThread: ({ first }) => {
+				const thread = openIn($.props, $.model.replyTo)
+				return thread === $.model.placed
+					? $.model
+					: first === null || read.messages.some((m) => m.id === first)
+						? $.evolve({ placed: thread })
+						: $.evolve({ placed: thread, from: { _tag: "At", message: first } })
+			},
+			NearedEnd: ({ way }) => (asksFor(read[way]) ? $.set($.model).loadMore(way) : $.model),
+			AskedLatest: () => $.evolve({ from: { _tag: "Newest" } }),
 			// the emoji picker, a light popup, shuts on this same Escape: the thread stays
 			PressedLeaveThread: () =>
 				$.model.picking !== null
@@ -823,7 +925,9 @@ const ThreadPanelShown = Html.component({
 					: $.evolve({ refocused: (refocused) => refocused + 1 }),
 			PressedEditLast: ({ parent }) => {
 				const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email
-				const last = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
+				// what I last said may be past what a channel read from its middle holds
+				const held = parent === null && read.newer !== "End" ? [] : messages
+				const last = held
 					.filter((m) => m.parent === parent && m.by === me && m.author === me && !m.archived)
 					.at(-1)
 				return last === undefined
@@ -933,7 +1037,11 @@ const ThreadPanelShown = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const messages = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const read = channelRead(model.from, h.queries.older, h.queries.newer)
+		const chat = h.props.homeType === "channel"
+		const messages = saidHere(h.props.homeType, read.messages, h.queries)
+		// a channel's list is its pages alone: an open thread's message may be far from them
+		const listed = chat ? read.messages : messages
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const inDoc = h.props.homeType === "doc"
@@ -943,7 +1051,7 @@ const ThreadPanelShown = Html.component({
 		const order = h.props.order ?? []
 		// in a doc the threads read down the page as the text does; the rest keep their time
 		const placed = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
-		const top = threadsShown(messages, model.showing, h.props.finds === true ? model.sought : "")
+		const top = threadsShown(listed, model.showing, h.props.finds === true ? model.sought : "")
 			.map((m, at) => ({ m, at }))
 			.toSorted((a, b) => placed(a.m.id) - placed(b.m.id) || a.at - b.at)
 			.map(({ m }) => m)
@@ -985,7 +1093,8 @@ const ThreadPanelShown = Html.component({
 					)
 		const live = messages.filter((m) => !m.archived).length
 		const lines = h.props.lines ?? []
-		const chat = h.props.homeType === "channel"
+		// nobody has said anything here, as far back as it goes
+		const empty = read.settled && read.older === "End" && read.messages.length === 0
 		const heading =
 			// a channel's page names it already: the heading is for a thread under a record
 			!chat &&
@@ -1037,10 +1146,7 @@ const ThreadPanelShown = Html.component({
 					autoFocus:
 						h.props.archived || h.props.place === "inbox"
 							? false
-							: replying ||
-								  (where === "top" &&
-										AsyncResult.isSuccess(h.queries.thread) &&
-										messages.length === 0)
+							: replying || (where === "top" && empty)
 								? true
 								: where === "top" && replyingTo === undefined && model.editing === null
 									? "fine"
@@ -1223,13 +1329,12 @@ const ThreadPanelShown = Html.component({
 		// the composer stays docked under it; under a record the thread reads down the page
 		const repliesTo = (id: string) => messages.filter((m) => m.parent === id && !m.archived)
 		// a thread in a channel is one row under its first message: who answered, how many, when last
-		const threadRow = (first: (typeof messages)[number]) => {
-			const replies = repliesTo(first.id)
-			const last = replies.at(-1)
-			if (last === undefined) {
+		const threadRow = (first: Message) => {
+			const replies = first.replies ?? null
+			if (replies === null) {
 				return null
 			}
-			const count = `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`
+			const count = `${replies.count} ${replies.count === 1 ? "reply" : "replies"}`
 			const open = replyingTo?.id === first.id
 			return h.button
 				.key(`replies:${first.id}`)
@@ -1244,12 +1349,12 @@ const ThreadPanelShown = Html.component({
 					h.span
 						.attrs(sx(styles.repliers))
 						.children(
-							[...new Set(replies.map((reply) => reply.author))]
-								.slice(0, 3)
-								.map((author) => Avatar(h, { id: author, name: nameOf(actors, author) }, 16)),
+							replies.authors.map((author) =>
+								Avatar(h, { id: author, name: nameOf(actors, author) }, 16),
+							),
 						),
 					h.span.attrs(sx(styles.replyCount)).children(count),
-					h.span.attrs(sx(styles.replyAt)).children(`Last reply ${ago(last.createdAt, shown.now)}`),
+					h.span.attrs(sx(styles.replyAt)).children(`Last reply ${ago(replies.lastAt, shown.now)}`),
 				)
 		}
 		// what is new to the reader since they last looked: what others wrote after it
@@ -1274,7 +1379,7 @@ const ThreadPanelShown = Html.component({
 				!first.archived &&
 				before.outside !== true &&
 				first.outside !== true &&
-				repliesTo(before.id).length === 0
+				(before.replies ?? null) === null
 			return [
 				newDay &&
 					h.div
@@ -1315,6 +1420,39 @@ const ThreadPanelShown = Html.component({
 				threadRow(first),
 			]
 		})
+		// more of the channel on its way that way, or a page that could not be read, to ask for again
+		const leftToRead = (way: PageWay) => {
+			switch (read[way]) {
+				case "End":
+				case "Available": {
+					return null
+				}
+				case "Loading": {
+					return h.div
+						.key(`left:${way}`)
+						.attrs({ role: "status", ...sx(styles.left, styles.replyAt) })
+						.children(`Loading ${way} messages…`)
+				}
+				case "Failed": {
+					return h.div
+						.key(`left:${way}`)
+						.attrs(sx(styles.left))
+						.children(
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ThreadMessage.NearedEnd({ way }))
+								.children(`The ${way} messages didn't load. Try again`),
+						)
+				}
+			}
+		}
+		// the message the thread a link names begins with, once it is read: a link may name a reply
+		const openedFirst = Option.getOrUndefined(AsyncResult.value(h.queries.opened))?.[0]?.id
+		// the list opens there while that thread is the one open, and not at each opened after it
+		const openAt =
+			model.from._tag === "At" &&
+			(openIn(h.props, model.replyTo) === model.from.message || openedFirst === model.from.message)
+				? messageAnchor(openedFirst ?? model.from.message)
+				: undefined
 		const replyCount = replyingTo === undefined ? 0 : repliesTo(replyingTo.id).length
 		// the open thread with nothing beside it: drawn beside the inbox
 		const alone = h.props.place === "inbox" && h.props.thread !== undefined
@@ -1361,8 +1499,8 @@ const ThreadPanelShown = Html.component({
 					.attrs({ id: "thread", "aria-label": "Thread", ...sx(styles.thread, styles.chat) })
 					.children(
 						// a read that failed says so; one still on its way shows nothing yet
-						failedRead(h, "the thread", h.queries.thread),
-						AsyncResult.isSuccess(h.queries.thread) &&
+						failedRead(h, "the thread", h.queries.opened),
+						AsyncResult.isSuccess(h.queries.opened) &&
 							pane === false &&
 							h.p.attrs(sx(styles.nobody)).children("That message is no longer here."),
 						pane,
@@ -1385,30 +1523,38 @@ const ThreadPanelShown = Html.component({
 											props: {
 												label: "Messages in the channel",
 												bottom: true,
+												...(read.newer === "End" ? {} : { unfinished: true }),
+												...(openAt === undefined ? {} : { openAt }),
 												// each message the reader sends: the view follows it down; loading is not one
 												...(model.sends === 0 ? {} : { latest: String(model.sends) }),
 												...(firstNew === undefined
 													? {}
 													: {
 															unread: UNREAD_LINE,
-															unreadLabel: `${fresh.length} new ${fresh.length === 1 ? "message" : "messages"}`,
+															unreadLabel: newMessages(fresh.length, read.newer !== "End"),
 														}),
 											},
 											slots: {
 												content: h.div.attrs(sx(styles.chatList)).children(
 													// a read that failed says so, in the messages' own place
-													failedRead(h, "the messages", h.queries.thread),
+													failedRead(h, "the messages", h.queries.older, h.queries.newer),
+													leftToRead("older"),
 													// a channel nobody has written in says so, not nothing
-													AsyncResult.isSuccess(h.queries.thread) &&
-														messages.length === 0 &&
+													empty &&
 														(h.props.opening === undefined
 															? h.p
 																	.attrs(sx(styles.nobody))
 																	.children("Nobody has written here yet.")
 															: opening(h, h.props.opening)),
 													...said,
+													leftToRead("newer"),
 												),
 											},
+											onEmit: ConversationViewportEvents.match({
+												ReachedStart: () => ThreadMessage.NearedEnd({ way: "older" }),
+												ReachedEnd: () => ThreadMessage.NearedEnd({ way: "newer" }),
+												AskedLatest: () => ThreadMessage.AskedLatest(),
+											}),
 										}),
 									),
 								h.div

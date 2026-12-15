@@ -162,6 +162,8 @@ export {
 	ProjectThreads,
 	Thread,
 	RereadThread,
+	ChannelPages,
+	ChannelThreadOf,
 	PostMessage,
 	SetEmoji,
 	EditMessage,

@@ -1,15 +1,23 @@
-import { Api } from "@kira/board/Api"
+import { Api, ChannelPage } from "@kira/board/Api"
 import { Refused } from "@kira/board/Refused"
 import { AttachmentHome, NewAttachment } from "@kira/board/Attachments"
 import { FileHome } from "@kira/board/Files"
-import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
+import {
+	Edge,
+	HomeType,
+	Message,
+	MessageField,
+	NewMessage,
+	PageFrom,
+	PageWay,
+} from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { Effect, Queue, Schema, Stream } from "effect"
+import { Effect, Option, Queue, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
-import { UiRpc } from "effect/ui"
+import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { sendBytes } from "./SendBytes.ts"
 import type { Sent } from "./SendBytes.ts"
@@ -63,13 +71,61 @@ export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
 }) {}
 
 /**
+ * A channel's own messages, a page at a time, going out one way from where reading starts: older
+ * ones newest first, newer ones oldest first. Replies are left out, each message saying what its
+ * thread holds.
+ */
+export class ChannelPages extends Query.InfiniteService<ChannelPages>()("kira/ChannelPages", {
+	args: { id: Id, from: PageFrom, way: PageWay },
+	page: ChannelPage.successSchema,
+	items: (page) => page.messages,
+	key: (message) => message.id,
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	cursor: Edge,
+	next: (page) => Option.fromNullishOr(page.next),
+	staleTime: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => (args, cursor) =>
+				UiRpc.wrap(
+					client.ChannelPage({
+						...args,
+						...Option.match(cursor, { onNone: () => ({}), onSome: (after) => ({ after }) }),
+					}),
+				),
+		),
+	)
+}
+
+/** The thread one message of a channel is in: its first message, then every reply, oldest first. */
+export class ChannelThreadOf extends UiRpc.QueryService<ChannelThreadOf>()("kira/ChannelThread", {
+	group: Api,
+	client: KiraClient,
+	tag: "ChannelThread",
+	staleTime: "30 seconds",
+}) {}
+
+/** Every read that shows what is said in a home: what a change to a message there makes stale. */
+const saidIn = (homeType: HomeType, home: string) =>
+	homeType === "channel"
+		? [Thread.entry({ homeType, home }), ChannelPages, ChannelThreadOf]
+		: [Thread.entry({ homeType, home })]
+
+/**
  * Reads one home's thread again now: what the workspace's nudge asks of the pages on that home,
  * so a message someone else saved shows without waiting for the pulse's paced reading of all.
  */
 export class RereadThread extends AppCommand.Service<RereadThread>()("kira/RereadThread", {
 	args: { homeType: HomeType, home: Id },
 }) {
-	static readonly layer = this.toLayer(Effect.succeed((args) => Thread.invalidate(args)))
+	static readonly layer = this.toLayer(
+		Effect.succeed((args) =>
+			args.homeType === "channel"
+				? Effect.all([ChannelPages.invalidate(), ChannelThreadOf.invalidate()], { discard: true })
+				: Thread.invalidate(args),
+		),
+	)
 }
 
 /**
@@ -84,7 +140,7 @@ export class PostMessage extends AppCommand.Service<PostMessage>()("kira/PostMes
 	success: Message,
 	error: Failure,
 	invalidates: ({ message }) => [
-		Thread.entry({ homeType: message.homeType, home: message.home }),
+		...saidIn(message.homeType, message.home),
 		// a project's first message puts it in Chat's list, and any moves it up
 		...(message.homeType === "project" ? [ProjectThreads] : []),
 	],
@@ -119,7 +175,7 @@ export class SetEmoji extends UiRpc.CommandService<SetEmoji>()("kira/SetEmoji", 
 	tag: "EmojiSet",
 	args: { message: Id, homeType: HomeType, home: Id, emoji: Schema.String, on: Schema.Boolean },
 	request: ({ message, emoji, on }) => ({ payload: { message, emoji, on } }),
-	invalidates: ({ homeType, home }) => [Thread.entry({ homeType, home })],
+	invalidates: ({ homeType, home }) => saidIn(homeType, home),
 }) {}
 
 /** The messages pinned in a channel, the newest pin first. */
@@ -136,7 +192,7 @@ export class SetPin extends AppCommand.Service<SetPin>()("kira/SetPin", {
 	success: Schema.Void,
 	error: Failure,
 	invalidates: ({ channel }) => [
-		Thread.entry({ homeType: "channel", home: channel }),
+		...saidIn("channel", channel),
 		ChannelPinsOf.entry({ id: channel }),
 	],
 }) {
@@ -160,7 +216,7 @@ export class EditMessage extends AppCommand.Service<EditMessage>()("kira/EditMes
 	},
 	success: Message,
 	error: Failure,
-	invalidates: ({ homeType, home }) => [Thread.entry({ homeType, home })],
+	invalidates: ({ homeType, home }) => saidIn(homeType, home),
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -445,6 +501,8 @@ export const MessagesData = together(
 	refreshed(ThreadsMine),
 	refreshed(ProjectThreads),
 	refreshed(Thread),
+	refreshed(ChannelPages),
+	refreshed(ChannelThreadOf),
 	refreshed(GetMessage),
 	refreshed(FilesOf),
 	refreshed(ChannelFilesOf),
