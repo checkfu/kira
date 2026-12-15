@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { CatalogDetail } from "@kira/board/Catalog"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -11,6 +12,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
@@ -22,12 +24,12 @@ import { CATALOG_KEPT_FOR, detailOf, makeCatalogRoutes } from "../src/CatalogRou
 const ADA = "ada@example.com"
 
 /** What the list route answers, read as a list of rows. */
-const listOf = (
-	text: string,
-): {
-	readonly _tag: string
-	readonly rows: ReadonlyArray<{ readonly id: string; readonly how: string | null }>
-} => JSON.parse(text)
+const ListedRows = Schema.Struct({
+	_tag: Schema.String,
+	rows: Schema.Array(Schema.Struct({ id: Schema.String, how: Schema.NullOr(Schema.String) })),
+})
+const listOf = Schema.decodeUnknownSync(Schema.fromJsonString(ListedRows))
+const detailRead = Schema.decodeUnknownSync(Schema.fromJsonString(CatalogDetail))
 
 interface Entry {
 	readonly id: string
@@ -241,15 +243,15 @@ describe("one app", () => {
 	it.effect("gives its address, its settings, and the header its key goes in", () =>
 		Effect.gen(function* () {
 			const { call } = yield* setUp()
-			const keyed = JSON.parse((yield* call(ADA, "/api/catalog/keyed")).said)
+			const keyed = detailRead((yield* call(ADA, "/api/catalog/keyed")).said)
 			assert.strictEqual(keyed.how, "key")
 			assert.strictEqual(keyed.url, "https://keyed.example/mcp")
 			assert.strictEqual(keyed.header, "X-Keyed")
 			assert.strictEqual(keyed.permissions, "read only is enough")
-			const signs = JSON.parse((yield* call(ADA, "/api/catalog/signs")).said)
+			const signs = detailRead((yield* call(ADA, "/api/catalog/signs")).said)
 			assert.strictEqual(signs.url, "https://{region}.signs.example/mcp")
 			assert.deepStrictEqual(
-				signs.settings.map((setting: { id: string }) => setting.id),
+				signs.settings.map((setting) => setting.id),
 				["region"],
 			)
 		}),
