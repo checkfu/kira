@@ -57,6 +57,7 @@ import {
 	plainText,
 	offsetText,
 	ordered,
+	opensRule,
 	pressEnter,
 	Range,
 	replaceRange,
@@ -2450,7 +2451,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (shortcut !== null) {
 				// undo goes back to the text as typed
 				undo.push({ blocks: doc, selection })
-				lastKind = "shortcut"
+				const ruled = blockEdit !== null && opensRule(blockEdit.blocks, { anchor: blockEdit.caret, focus: blockEdit.caret })
+				lastKind = ruled ? "rule" : "shortcut"
 				doc = ensureLine(shortcut.blocks)
 				draw()
 				write({ anchor: shortcut.caret, focus: shortcut.caret })
@@ -2833,6 +2835,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		switch (type) {
 			case "insertParagraph":
 				cancel()
+				// the Enter after a rule's dashes ends the rule; the one after that is the line's
+				if (lastKind === "rule" && opensRule(doc, sel)) {
+					lastKind = "shortcut"
+					return
+				}
 				return apply(pressEnter(doc, sel), "split")
 			case "insertLineBreak":
 				cancel()
@@ -3160,9 +3167,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		return true
 	}
 
-	/** Puts the caret on an empty line after everything, adding one when the page ends in something else. */
-	const writeAtEnd = () => {
-		const edit = lineAtEnd(doc)
+	/** Puts the caret on the line an edit leads to, which is no edit when the line was there. */
+	const writeOn = (edit: Edit) => {
 		root.focus({ preventScroll: true })
 		if (edit.blocks === doc) {
 			write({ anchor: edit.caret, focus: edit.caret })
@@ -3170,6 +3176,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			reveal()
 		} else apply(edit, "structure")
 	}
+
+	/** Puts the caret on an empty line after everything, adding one when the page ends in something else. */
+	const writeAtEnd = () => writeOn(lineAtEnd(doc))
 
 	/**
 	 * ArrowDown on the last line of the last block, when that block is code, a list item, a heading or
@@ -3453,6 +3462,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (key === "Enter") {
 			const sel = selection ?? read()
 			const block = sel === null ? undefined : byId.get(sel.anchor.block)
+			// out of a code block, where Enter is a line of code
+			if (block?.type === "code") {
+				event.preventDefault()
+				return writeOn(lineAfter(doc, block.id))
+			}
 			if (block !== undefined && (block.type === "todo" || folds(block))) {
 				event.preventDefault()
 				const change = block.type === "todo" ? { checked: block.checked !== true } : { collapsed: block.collapsed !== true }
