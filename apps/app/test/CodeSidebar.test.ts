@@ -254,7 +254,12 @@ describe("Code's sidebar", () => {
 			yield* page
 				.expect(HtmlLocator.role("menuitemradio", { name: "Everyone’s sessions" }))
 				.toHaveAttribute("aria-checked", "true")
-			// this list groups by project: the menu offers no grouping
+			// grouped by project to begin with; by status is the other way, and there is no ungrouped one
+			yield* page
+				.expect(HtmlLocator.role("menuitemradio", { name: "Project" }))
+				.toHaveAttribute("aria-checked", "true")
+			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "Status" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "No grouping" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "Repository" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "My sessions" }))
 			// yours only: no Team, and Ended keeps yours
@@ -263,6 +268,89 @@ describe("Code's sidebar", () => {
 			yield* page.expect(Locator.text("Ada's over one")).toBeAbsent()
 			yield* page.expect(Locator.text("My over one")).toExist()
 			yield* page.expect(Locator.text("My live one")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+})
+
+describe("Code's sidebar grouped by status", () => {
+	const ADA = "ada@example.com"
+	it("lists what needs you first, then what works, what is ready to look over, what sleeps, the team's, and what is done", async () => {
+		const { layer } = world(
+			(board) => {
+				board.people.invite(ADA, person(BEA, 1))
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				const bea = person(BEA, 2)
+				const ada = person(ADA, 2)
+				for (const [id, title, who] of [
+					["n1", "Waiting one", bea],
+					["w1", "Working one", bea],
+					["r1", "Resting one", bea],
+					["d1", "Done one", bea],
+					["u1", "Unseen one", bea],
+					["t1", "Ada resting", ada],
+					["t2", "Ada working", ada],
+				] as const) {
+					board.code.host({ id, title, project: null, prompt: title }, who, `k${id}`, null)
+					board.code.attach(id, `run_${id}`, who, `a${id}`)
+				}
+				board.code.stood("n1", "waiting", 3)
+				board.code.stood("w1", "working", 3)
+				board.code.stood("r1", "idle", 3)
+				board.code.stood("t1", "idle", 3)
+				board.code.stood("t2", "working", 3)
+				board.code.finished("d1", 4, "finished")
+				board.code.finished("u1", 4, "finished")
+				board.code.edit("d1", "reviewed", false, true, bea, "rd1")
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Status" }))
+			const inGroup = (group: string, title: string) =>
+				Locator.inside(HtmlLocator.role("list", { name: group }), Locator.text(title))
+			yield* page.expect(inGroup("Needs you", "Waiting one")).toExist()
+			yield* page.expect(inGroup("Working", "Working one")).toExist()
+			// at work is at work, whoever's it is
+			yield* page.expect(inGroup("Working", "Ada working")).toExist()
+			yield* page.expect(inGroup("Ready for review", "Resting one")).toExist()
+			yield* page.expect(inGroup("Ready for review", "Unseen one")).toExist()
+			// someone else's that rests is nothing for the reader to do: under Team
+			yield* page.expect(inGroup("Team", "Ada resting")).toExist()
+			// what is done is folded away until opened
+			yield* page
+				.expect(HtmlLocator.role("button", { name: /Done/u }))
+				.toHaveAttribute("aria-expanded", "false")
+			yield* page.expect(Locator.text("Done one")).toBeAbsent()
+			// and no group by project is left
+			yield* page.expect(HtmlLocator.role("list", { name: "No project" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("says how many a folded group holds in its header", async () => {
+		const { layer } = world(
+			(board) => {
+				const bea = person(BEA, 2)
+				for (const id of ["d1", "d2", "d3"]) {
+					board.code.host(
+						{ id, title: `Done ${id}`, project: null, prompt: id },
+						bea,
+						`k${id}`,
+						null,
+					)
+					board.code.attach(id, `run_${id}`, bea, `a${id}`)
+					board.code.finished(id, 4, "finished")
+					board.code.edit(id, "reviewed", false, true, bea, `r${id}`)
+				}
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Status" }))
+			yield* page.expect(HtmlLocator.role("button", { name: /Done.*3/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })

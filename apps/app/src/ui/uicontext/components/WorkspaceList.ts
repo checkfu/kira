@@ -17,7 +17,7 @@ import { Spoken } from "./Spoken.ts"
 import { iconStroke } from "./IconStroke.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { workspaceListLabels } from "./locale/en/workspaceList.ts"
-import { actionsOf, type DisplaySection, displayEntries as entriesOf, displayPicked as pickedOf, foldWorking, statusTone, statusWords, type StatusTone, type WorkspaceAction, type WorkspaceDisplay, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus, type WorkspaceFact } from "./WorkspaceList.core.ts"
+import { actionsOf, type DisplaySection, type GroupingOffers, displayEntries as entriesOf, displayPicked as pickedOf, foldWorking, statusTone, statusWords, type StatusTone, type WorkspaceAction, type WorkspaceDisplay, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus, type WorkspaceFact } from "./WorkspaceList.core.ts"
 import { countLabel } from "./locale/labels.ts"
 
 const { t } = labels(workspaceListLabels)
@@ -436,6 +436,8 @@ export interface WorkspaceDisplayMenuOptions<M> {
 	readonly sections?: ReadonlyArray<DisplaySection>
 	/** "worded": a quiet "Display" row, for a list whose menu stands among its rows rather than on a heading's line */
 	readonly look?: "icon" | "worded"
+	/** the ways Grouping offers, when not all: and what grouping by repository is called there */
+	readonly grouping?: GroupingOffers
 }
 
 /** The Display menu for a Workspace List: grouping, order, folding working agents, archiving finished ones, the facts rows show. */
@@ -446,7 +448,7 @@ export const WorkspaceDisplayMenu = <M>(h: Html.H<M>, o: WorkspaceDisplayMenuOpt
 		props: {
 			label: t(h, "workspaceList.display"), emphasis: "ghost", size: "sm",
 			...(o.look === "worded" ? { quiet: true, align: "start" as const } : { iconOnly: true, icon: "sliders", align: "end" as const }),
-			entries: entriesOf(o.display, (key, vars) => t(h, key, vars), o.sections),
+			entries: entriesOf(o.display, (key, vars) => t(h, key, vars), o.sections, o.grouping),
 		},
 		onEmit: only({
 			RequestedPickRadio: ({ group, value }) => changed(pickedOf(o.display, { _tag: "RequestedPickRadio", group, value })),

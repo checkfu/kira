@@ -6,6 +6,7 @@ import {
 	endedAs,
 	endedSentence,
 	endedWord,
+	groupOf,
 	lifeWords,
 	mayMove,
 	pullsBySession,
@@ -17,7 +18,7 @@ import {
 	waitsOnReader,
 	wordsOf,
 } from "../src/CodeRows.ts"
-import type { Standing } from "../src/CodeRows.ts"
+import type { Standing, StatusGroup } from "../src/CodeRows.ts"
 import { statusTone } from "../src/ui/uicontext/components/WorkspaceList.ts"
 import type { StatusTone, WorkspaceStatus } from "../src/ui/uicontext/components/WorkspaceList.ts"
 
@@ -34,9 +35,9 @@ const MARKS: Readonly<Record<Standing, readonly [WorkspaceStatus, StatusTone, st
 	working: ["running", "plain", "Working"],
 	needs_you: ["waiting", "needs", "Needs you"],
 	waits_on_them: ["idle", "plain", "Waiting on its person"],
-	asks_permission: ["waiting", "needs", "Asks for permission"],
-	has_question: ["waiting", "needs", "Has a question"],
-	asks_sign_in: ["waiting", "needs", "Needs you to sign in"],
+	asks_permission: ["waiting", "needs", "Approve a command"],
+	has_question: ["waiting", "needs", "Answer its question"],
+	asks_sign_in: ["waiting", "needs", "Sign in for it"],
 	awaits_permission: ["idle", "plain", "Waiting for a permission"],
 	awaits_answer: ["idle", "plain", "Waiting for an answer"],
 	awaits_sign_in: ["idle", "plain", "Waiting for a sign-in"],
@@ -61,6 +62,47 @@ const MARKS: Readonly<Record<Standing, readonly [WorkspaceStatus, StatusTone, st
 	checks_passed: ["ready", "good", "Checks passed"],
 	checks_running: ["checks", "plain", "Checks running"],
 	checks_failed: ["failed", "bad", "Checks failed"],
+}
+
+/**
+ * The status group each standing is listed under when the list groups by status, and so what
+ * needs its reader. Keyed by the standing, so one added to the list does not compile here until
+ * it has its group.
+ */
+const GROUPS: Readonly<Record<Standing, StatusGroup>> = {
+	queued: "working",
+	starting: "working",
+	not_started: "needs",
+	working: "working",
+	needs_you: "needs",
+	waits_on_them: "team",
+	asks_permission: "needs",
+	has_question: "needs",
+	asks_sign_in: "needs",
+	awaits_permission: "team",
+	awaits_answer: "team",
+	awaits_sign_in: "team",
+	turn_done: "review",
+	turn_over: "team",
+	hit_error: "needs",
+	runs: "working",
+	ready_for_you: "review",
+	at_rest: "team",
+	asleep: "asleep",
+	asleep_theirs: "asleep",
+	terminal_open: "working",
+	finished: "done",
+	failed: "done",
+	timed_out: "done",
+	at_budget: "done",
+	refused: "done",
+	stopped: "done",
+	unanswered: "done",
+	ended: "done",
+	pull_request: "review",
+	checks_passed: "review",
+	checks_running: "working",
+	checks_failed: "needs",
 }
 
 /**
@@ -180,6 +222,22 @@ describe("how a session reads", () => {
 		}
 	})
 
+	// CODE-06: one place says what needs the reader, and the list, the home page and the sidebar read it
+	it("puts each standing in one status group, and what waits on the reader is exactly those groups", () => {
+		for (const standing of STANDINGS) {
+			assert.strictEqual(groupOf(standing), GROUPS[standing], standing)
+			const mine =
+				groupOf(standing) === "needs" || groupOf(standing) === "review" || standing === "asleep"
+			assert.strictEqual(waitsOnReader(standing), mine, standing)
+		}
+		// someone else's open pull request or failed checks are not the reader's to deal with
+		for (const standing of ["pull_request", "checks_passed", "checks_failed"] as const) {
+			assert.strictEqual(groupOf(standing, true), "team", standing)
+		}
+		// one still working is working whoever's it is
+		assert.strictEqual(groupOf("working", true), "working")
+	})
+
 	// CODE-03: idle for an hour, a hosted session is asleep, and a message wakes it. It sits in the list
 	// and its counts as an idle one does: nothing but the word changes
 	it("says a hosted session idle for an hour is asleep, as idle does for the list's groups and counts", () => {
@@ -251,9 +309,9 @@ describe("how a session reads", () => {
 				row("idle", "unknown", null),
 			],
 			[
-				["waiting", "Asks for permission: npm test"],
-				["waiting", "Has a question: Which one?"],
-				["waiting", "Needs you to sign in"],
+				["waiting", "Approve a command: npm test"],
+				["waiting", "Answer its question: Which one?"],
+				["waiting", "Sign in for it"],
 				["waiting", "Needs you: Go on?"],
 				["rested", "Finished its turn"],
 				["failed", "Hit an error"],
