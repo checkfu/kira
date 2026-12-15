@@ -2959,57 +2959,126 @@ export const makeAutomations = (
 					record,
 				)
 	}
-	/** A trigger for each of these automations that a happening is one for (see `happened`). */
-	const admitHappened = (
-		it: Happened,
-		listening: ReturnType<typeof listeningTo>,
-		at: number,
-	): ReadonlyArray<Admitted> => {
+	/**
+	 * Which of these triggers a change in history is one for, each with the record as it stands: a
+	 * project is matched against the record's project of record; field values against the record as
+	 * it now stands. Makes no run: `heard` admits them, and a bot's watch (BotWatches.ts) listens
+	 * with the same matching.
+	 */
+	const matchLine = (line: Line, listening: ReturnType<typeof listeningTo>, heardAs: EventOn) => {
+		const record = rowOf(heardAs, line.record)
+		const project = projectOf(line.type, line.record)
+		// a write of a row's cells is one line, and a change of each column it moved
+		const moved =
+			line.type === "row" && line.field === "cells"
+				? cellsMoved(line.was, line.now, tableOf(record?.["table_id"]).fields)
+				: {}
+		const changed = [line.field, ...Object.keys(moved)]
+		// an edit that puts a mention in says it as posting one does, of those it newly names
+		const named =
+			line.type === "message" && line.field === "body" && record !== undefined
+				? withNewMentions(record, earlierWords(line.record), membersNow())
+				: undefined
+		const matched = listening.flatMap(({ id, trigger }) => {
+			const asPosted = named !== undefined && waitsForMention(trigger)
+			const seen = asPosted ? named : record
+			if (trigger.project !== undefined && trigger.project !== project) {
+				return []
+			}
+			if (
+				!isOn(trigger.on, seen) ||
+				!(asPosted || changed.some((field) => startsOn(trigger.when, field)))
+			) {
+				return []
+			}
+			// the record as it is, with who made the change; and as it was, by rebuilding the one
+			// field the change line says it was
+			const facts = { ...seen, by: line.actor.by, by_kind: line.actor.kind }
+			const was = { ...facts, [line.field]: asKept(line.was), ...moved }
+			if (!holdsAll(trigger, facts, was)) {
+				return []
+			}
+			// a change of the field it waits on starts it only when that change makes it hold: a
+			// label taken off an issue that keeps the one asked for is no new reason to run. What
+			// held before is judged on the record, not on what it was before that.
+			const ofRecord = ofRecordOnly(trigger, aboutChange)
+			const waited = trigger.when?.kind === "changed" ? trigger.when.field : undefined
+			if (
+				waited !== undefined &&
+				changed.includes(waited) &&
+				allConditionsOf(ofRecord).some((condition) => condition.field === waited)
+			) {
+				if (holdsAll(ofRecord, was)) {
+					return []
+				}
+			}
+			return [{ id, trigger, seen }]
+		})
+		return matched
+	}
+	/**
+	 * Which of these triggers a happening is one for, with the record and whether its words came from
+	 * outside. Makes no run: `admitHappened` admits them, and a bot's watch listens with the same
+	 * matching.
+	 */
+	const matchHappened = (it: Happened, listening: ReturnType<typeof listeningTo>) => {
 		if (
 			listening.length === 0 ||
 			it.actor.by === AUTOMATIONS ||
 			!heardOf(it.on, it.record) ||
 			(it.within !== undefined && !heardOf(it.within.type, it.within.record))
 		) {
-			return []
+			return { matched: [], record: undefined, outside: false }
 		}
 		const record = rowOf(it.on, it.record)
 		const facts = { ...record, ...it.about, by: it.actor.by, by_kind: it.actor.kind }
 		const place = it.within ?? { type: it.on, record: it.record }
-		const chains = chainsBehind(it)
 		// the run is given the record's words: any written from outside mark it
 		const outside =
 			it.actor.outside === true ||
 			records.outsideAmong(EVENT_RECORDS[it.on].type, [it.record]).has(it.record) ||
 			(it.within !== undefined &&
 				records.outsideAmong(it.within.type, [it.within.record]).has(it.within.record))
-		return listening.flatMap(({ id, trigger }) =>
-			isOn(trigger.on, record) &&
-			(trigger.project === undefined || isIn(place.type, place.record, trigger.project)) &&
-			holdsAll(trigger, facts)
-				? [
-						admit(
-							id,
-							{
-								key: `happened:${it.on}:${it.record}:${it.event}:${it.key}`,
-								input: eventBody(
-									{
-										type: trigger.on,
-										field: it.event,
-										actor: it.actor,
-										...(it.about === undefined ? {} : { about: it.about }),
-										...(it.within === undefined ? {} : { within: it.within }),
-									},
-									record,
-								),
-								cause: { kind: "event", type: trigger.on, record: it.record, field: it.event },
-								outside,
-								before: chainTo(id, chains),
-							},
-							at,
-						),
-					]
-				: [],
+		return {
+			matched: listening.filter(
+				({ trigger }) =>
+					isOn(trigger.on, record) &&
+					(trigger.project === undefined || isIn(place.type, place.record, trigger.project)) &&
+					holdsAll(trigger, facts),
+			),
+			record,
+			outside,
+		}
+	}
+	/** A trigger for each of these automations that a happening is one for (see `happened`). */
+	const admitHappened = (
+		it: Happened,
+		listening: ReturnType<typeof listeningTo>,
+		at: number,
+	): ReadonlyArray<Admitted> => {
+		const { matched, record, outside } = matchHappened(it, listening)
+		const chains = chainsBehind(it)
+		return matched.map(({ id, trigger }) =>
+			admit(
+				id,
+				{
+					key: `happened:${it.on}:${it.record}:${it.event}:${it.key}`,
+					input: eventBody(
+						{
+							type: trigger.on,
+							field: it.event,
+							actor: it.actor,
+							...(it.about === undefined ? {} : { about: it.about }),
+							...(it.within === undefined ? {} : { within: it.within }),
+						},
+						record,
+					),
+					cause: { kind: "event", type: trigger.on, record: it.record, field: it.event },
+					outside,
+					before: chainTo(id, chains),
+				},
+				at,
+			),
 		)
 	}
 	/**
@@ -3479,6 +3548,67 @@ export const makeAutomations = (
 		},
 
 		/**
+		 * Which of these event triggers a change in history is one for, as the automations match them
+		 * (the same events, conditions, project and rules about direct conversations), making no run.
+		 * `words` is what the record says, as a run is given it; `outside`, whether any of it was
+		 * written from outside. A bot's watch listens with this (BotWatches.ts).
+		 */
+		matching: (
+			line: Line,
+			listening: ReturnType<typeof listeningTo>,
+		): ReadonlyArray<{
+			readonly id: string
+			readonly words: string
+			readonly outside: boolean
+		}> => {
+			const [heardAs] = heardOn(line.type)
+			if (
+				heardAs === undefined ||
+				line.actor.by === AUTOMATIONS ||
+				(line.type !== "code_session" && !heardOf(line.type, line.record))
+			) {
+				return []
+			}
+			const outside =
+				line.actor.outside === true ||
+				records.outsideAmong(line.type, [line.record]).has(line.record)
+			return matchLine(line, listening, heardAs).map(({ id, trigger, seen }) => ({
+				id,
+				outside,
+				words: eventBody(
+					{ type: trigger.on, field: line.field, was: line.was, actor: line.actor },
+					seen,
+				),
+			}))
+		},
+
+		/** The same for something that happened to a thing and is no line of its history. */
+		matchingHappened: (
+			it: Happened,
+			listening: ReturnType<typeof listeningTo>,
+		): ReadonlyArray<{
+			readonly id: string
+			readonly words: string
+			readonly outside: boolean
+		}> => {
+			const { matched, record, outside } = matchHappened(it, listening)
+			return matched.map(({ id, trigger }) => ({
+				id,
+				outside,
+				words: eventBody(
+					{
+						type: trigger.on,
+						field: it.event,
+						actor: it.actor,
+						...(it.about === undefined ? {} : { about: it.about }),
+						...(it.within === undefined ? {} : { within: it.within }),
+					},
+					record,
+				),
+			}))
+		},
+
+		/**
 		 * A change in Kira, as its line in history: each automation that is on and listens for it
 		 * gets a trigger, keyed by the change, so a line told twice starts one run. A project is
 		 * matched against the record's project of record; field values against the record as it
@@ -3513,55 +3643,8 @@ export const makeAutomations = (
 			if (listening.length === 0) {
 				return []
 			}
-			const record = rowOf(heardAs, line.record)
-			const project = projectOf(line.type, line.record)
 			const chains = runsOf(line.actor, line.actor.at, "in_flight")
-			// a write of a row's cells is one line, and a change of each column it moved
-			const moved =
-				line.type === "row" && line.field === "cells"
-					? cellsMoved(line.was, line.now, tableOf(record?.["table_id"]).fields)
-					: {}
-			const changed = [line.field, ...Object.keys(moved)]
-			// an edit that puts a mention in says it as posting one does, of those it newly names
-			const named =
-				line.type === "message" && line.field === "body" && record !== undefined
-					? withNewMentions(record, earlierWords(line.record), membersNow())
-					: undefined
-			const matched = listening.flatMap(({ id, trigger }) => {
-				const asPosted = named !== undefined && waitsForMention(trigger)
-				const seen = asPosted ? named : record
-				if (trigger.project !== undefined && trigger.project !== project) {
-					return []
-				}
-				if (
-					!isOn(trigger.on, seen) ||
-					!(asPosted || changed.some((field) => startsOn(trigger.when, field)))
-				) {
-					return []
-				}
-				// the record as it is, with who made the change; and as it was, by rebuilding the one
-				// field the change line says it was
-				const facts = { ...seen, by: line.actor.by, by_kind: line.actor.kind }
-				const was = { ...facts, [line.field]: asKept(line.was), ...moved }
-				if (!holdsAll(trigger, facts, was)) {
-					return []
-				}
-				// a change of the field it waits on starts it only when that change makes it hold: a
-				// label taken off an issue that keeps the one asked for is no new reason to run. What
-				// held before is judged on the record, not on what it was before that.
-				const ofRecord = ofRecordOnly(trigger, aboutChange)
-				const waited = trigger.when?.kind === "changed" ? trigger.when.field : undefined
-				if (
-					waited !== undefined &&
-					changed.includes(waited) &&
-					allConditionsOf(ofRecord).some((condition) => condition.field === waited)
-				) {
-					if (holdsAll(ofRecord, was)) {
-						return []
-					}
-				}
-				return [{ id, trigger, seen }]
-			})
+			const matched = matchLine(line, listening, heardAs)
 			// a new issue goes through Triage's rules in their order, and stops at the first that says so
 			const running =
 				line.type === "issue" && line.field === "created"
