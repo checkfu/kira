@@ -125,6 +125,8 @@ export interface FieldWords {
 	readonly field: string
 	readonly label: string
 	readonly holds: Holds
+	/** the label is a name a person gave it, such as a table's column: never put in lower case */
+	readonly own?: true
 	/** whether the builder offers it for a condition: one only Kira reads is named, never offered */
 	readonly offered: boolean
 }
@@ -324,11 +326,24 @@ export interface FieldAsked {
 	readonly before: boolean
 }
 
-export const fieldAsked = (on: EventOn, field: string): FieldAsked => {
+export const fieldAsked = (
+	on: EventOn,
+	field: string,
+	/** a table's columns, for what a row's cells are called (RowEvents.ts) */
+	columns: ReadonlyArray<FieldWords> = [],
+): FieldAsked => {
 	const before = field.startsWith(WAS)
 	const column = before ? field.slice(WAS.length) : field
-	const from = before ? FIELDS[on] : [...BY, ...FIELDS[on]]
-	return { words: from.find((each) => each.field === column) ?? unnamed(column), before }
+	const from = [...(before ? [] : BY), ...FIELDS[on], ...columns]
+	return {
+		words:
+			from.find((each) => each.field === column) ??
+			// a column of a table not read yet, or gone: never its id
+			(on === "row" && column.startsWith("cells.")
+				? kept(column, "Column", TEXT)
+				: unnamed(column)),
+		before,
+	}
 }
 
 /** The operators that make sense of what a field holds, in the order a person is offered them. */
@@ -448,17 +463,22 @@ export const fieldValueWords = (holds: Holds, value: ConditionValue, nameOf: Nam
 }
 
 /** A label inside a sentence: "its due date". */
-const inSentence = (label: string): string => `${label.charAt(0).toLowerCase()}${label.slice(1)}`
+const inSentence = ({ label, own }: FieldWords): string =>
+	own === true ? label : `${label.charAt(0).toLowerCase()}${label.slice(1)}`
 
 /** What a condition asks about, as its sentence starts: "its due date", "the one who changed it". */
-export const subjectWords = (on: EventOn, field: string): string => {
-	const { words, before } = fieldAsked(on, field)
+export const subjectWords = (
+	on: EventOn,
+	field: string,
+	columns: ReadonlyArray<FieldWords> = [],
+): string => {
+	const { words, before } = fieldAsked(on, field, columns)
 	const then = before ? " before the change" : ""
 	return BY.includes(words)
 		? "the one who changed it"
 		: words.holds._tag === "Flag"
-			? `whether it ${before ? "was" : "is"} ${inSentence(words.label)}${then}`
-			: `its ${inSentence(words.label)}${then}`
+			? `whether it ${before ? "was" : "is"} ${inSentence(words)}${then}`
+			: `its ${inSentence(words)}${then}`
 }
 
 /** Whether a yes or no is asked to be yes; undefined for a question of it that is neither. */
@@ -476,14 +496,19 @@ const isList = (
  * One condition as a person reads it, after "if": "its priority is Urgent", "it has the label Bug",
  * "it isn't archived", "its status before the change is Todo".
  */
-export const conditionWords = (on: EventOn, condition: Condition, nameOf: NameOf): string => {
-	const { words, before } = fieldAsked(on, condition.field)
+export const conditionWords = (
+	on: EventOn,
+	condition: Condition,
+	nameOf: NameOf,
+	columns: ReadonlyArray<FieldWords> = [],
+): string => {
+	const { words, before } = fieldAsked(on, condition.field, columns)
 	const { holds } = words
 	const then = before ? " before the change" : ""
 	const yes = holds._tag === "Flag" ? askedYes(condition) : undefined
 	if (yes !== undefined) {
 		const is = before ? (yes ? "was" : "wasn't") : yes ? "is" : "isn't"
-		return `it ${is} ${inSentence(words.label)}${then}`
+		return `it ${is} ${inSentence(words)}${then}`
 	}
 	if (holds._tag === "Labels") {
 		if ("has" in condition || "hasNot" in condition) {
@@ -519,12 +544,16 @@ export const conditionWords = (on: EventOn, condition: Condition, nameOf: NameOf
 		value === undefined
 			? ""
 			: ` ${isList(value) ? value.map((each) => said(each)).join(", ") : said(value)}`
-	return `${subjectWords(on, condition.field)} ${operatorWords(holds, operator)}${compared}`
+	return `${subjectWords(on, condition.field, columns)} ${operatorWords(holds, operator)}${compared}`
 }
 
 /** Fields that are several things: "its labels change". */
 const MANY: ReadonlySet<string> = new Set(["labels", "fields", "cells"])
 
 /** A change of a field, after its record: "due date changes", "labels change". */
-export const changeWords = (on: EventOn, field: string): string =>
-	`${inSentence(fieldAsked(on, field).words.label)} ${MANY.has(field) ? "change" : "changes"}`
+export const changeWords = (
+	on: EventOn,
+	field: string,
+	columns: ReadonlyArray<FieldWords> = [],
+): string =>
+	`${inSentence(fieldAsked(on, field, columns).words)} ${MANY.has(field) ? "change" : "changes"}`

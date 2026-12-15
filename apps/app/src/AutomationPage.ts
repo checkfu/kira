@@ -41,7 +41,9 @@ import type {
 } from "@kira/board/Automations"
 import { changeWords, conditionWords, fieldAsked, namedWords } from "@kira/board/FieldWords"
 import type { NameOf } from "@kira/board/FieldWords"
-import { nameIn, namesFrom } from "./AutomationNames.ts"
+import { nameIn, namesFrom, columnsFor } from "./AutomationNames.ts"
+import { columnIn } from "@kira/board/RowEvents"
+import type { ColumnWords } from "@kira/board/RowEvents"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
@@ -250,14 +252,18 @@ const indent = stylex.create({
 const DEPTH = [indent.d0, indent.d1, indent.d2, indent.d3, indent.d4]
 
 /** Which change of a record starts it: "When an issue is filed", "When an issue's labels change". */
-const whenWords = (on: EventOn, when: EventWhen | undefined): string => {
+const whenWords = (
+	on: EventOn,
+	when: EventWhen | undefined,
+	columns: ReadonlyArray<ColumnWords>,
+): string => {
 	const { noun, made } = EVENT_RECORDS[on]
 	switch (when?.kind ?? "any") {
 		case "created":
 			return `When ${an(noun)} is ${made}`
 		case "changed":
 			return when?.kind === "changed" && when.field !== undefined
-				? `When ${an(noun)}'s ${changeWords(on, when.field)}`
+				? `When ${an(noun)}'s ${changeWords(on, when.field, columns)}`
 				: `When ${an(noun)} changes`
 		case "any":
 			return `When ${an(noun)} is ${made} or changes`
@@ -272,12 +278,13 @@ const anyWords = (
 	on: EventOn,
 	group: ReadonlyArray<EventCondition> | undefined,
 	nameBy: NameOf,
+	columns: ReadonlyArray<ColumnWords>,
 	after: boolean,
 ): string => {
 	if (group === undefined || group.length === 0) {
 		return ""
 	}
-	const each = group.map((condition) => conditionWords(on, condition, nameBy))
+	const each = group.map((condition) => conditionWords(on, condition, nameBy, columns))
 	const said =
 		each.length === 1 ? (each[0] ?? "") : `${each.slice(0, -1).join(", ")} or ${each.at(-1)}`
 	return `${after ? ", and " : ", if "}${each.length === 1 ? "" : "one of: "}${said}`
@@ -287,7 +294,20 @@ const anyWords = (
  * How a trigger reads, after "Starts:": which change starts it and every condition it holds, so
  * a person reads what it waits for. What it names is said by its name.
  */
-export const triggerWords = (trigger: Trigger, nameBy: NameOf = () => undefined): string => {
+export const triggerWords = (
+	trigger: Trigger,
+	nameBy: NameOf = () => undefined,
+	/** a table's columns, for what a row's cells are called */
+	columnsBy: (table: string) => ReadonlyArray<ColumnWords> = () => [],
+): string => {
+	const columns =
+		trigger.kind === "event" || trigger.kind === "date"
+			? conditionsOf(trigger).flatMap((condition) =>
+					condition.field === "table_id" && "is" in condition
+						? columnsBy(String(condition.is))
+						: [],
+				)
+			: []
 	switch (trigger.kind) {
 		case "manual":
 			return "Run by hand"
@@ -300,26 +320,26 @@ export const triggerWords = (trigger: Trigger, nameBy: NameOf = () => undefined)
 			const byName =
 				named !== undefined &&
 				!(
-					named.event.field === true &&
 					trigger.when?.kind === "changed" &&
-					trigger.when.field !== undefined
+					trigger.when.field !== undefined &&
+					(named.event.field === true || columnIn(trigger.when.field) !== undefined)
 				)
 			const starts = byName
 				? `When ${named.event.words.charAt(0).toLowerCase()}${named.event.words.slice(1)}`
-				: whenWords(trigger.on, trigger.when)
+				: whenWords(trigger.on, trigger.when, columns)
 			const asked = conditions.filter((_, at) => named?.said.has(at) !== true)
 			return `${starts}${trigger.project === undefined ? "" : ` in ${namedWords("project", trigger.project, nameBy)}`}${
 				asked.length === 0
 					? ""
-					: `, if ${listed(asked.map((condition) => conditionWords(trigger.on, condition, nameBy)))}`
-			}${anyWords(trigger.on, trigger.any, nameBy, asked.length > 0)}`
+					: `, if ${listed(asked.map((condition) => conditionWords(trigger.on, condition, nameBy, columns)))}`
+			}${anyWords(trigger.on, trigger.any, nameBy, columns, asked.length > 0)}`
 		}
 		case "date":
 			return `${dateWords(trigger)}${trigger.project === undefined ? "" : `, in ${namedWords("project", trigger.project, nameBy)}`}${
 				conditionsOf(trigger).length === 0
 					? ""
-					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(trigger.on, condition, nameBy)))}`
-			}${anyWords(trigger.on, trigger.any, nameBy, conditionsOf(trigger).length > 0)}`
+					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(trigger.on, condition, nameBy, columns)))}`
+			}${anyWords(trigger.on, trigger.any, nameBy, columns, conditionsOf(trigger).length > 0)}`
 		case "webhook":
 			return "When its webhook is called"
 		case "email":
@@ -1631,6 +1651,7 @@ export const AutomationPage = Html.component({
 				tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
 			})
 			const nameBy = nameIn(names)
+			const columnsBy = (table: string) => columnsFor(names, table)
 			const now = nowOf(h)
 			const latest: AutomationVersion | undefined = versions.find(
 				(version) => version.number === automation.latest,
@@ -1803,7 +1824,7 @@ export const AutomationPage = Html.component({
 					: [
 							{
 								label: "Starts",
-								words: capitalized(triggerWords(latest.definition.trigger, nameBy)),
+								words: capitalized(triggerWords(latest.definition.trigger, nameBy, columnsBy)),
 								// what starts it, by its own mark. SEEN: a clock for a webhook too
 								icon: triggerIcon(latest.definition.trigger.kind),
 							},
@@ -2137,7 +2158,9 @@ export const AutomationPage = Html.component({
 																title: h.p
 																	.attrs(sx(flow.title))
 																	.children(
-																		capitalized(triggerWords(latest.definition.trigger, nameBy)),
+																		capitalized(
+																			triggerWords(latest.definition.trigger, nameBy, columnsBy),
+																		),
 																	),
 															}),
 														),

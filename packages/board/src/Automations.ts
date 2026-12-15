@@ -53,6 +53,8 @@ import { emailOf, personOnly } from "./People.ts"
 import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import { withMessageFacts } from "./ChatEvents.ts"
+import { fieldsOf } from "./DataTables.ts"
+import { cellFields, cellsMoved, cellsNamed, columnIn } from "./RowEvents.ts"
 import type { NewMessage } from "./Messages.ts"
 import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -514,7 +516,12 @@ export interface Checking {
 	 * What a record of this type keeps in this field, for an event trigger's values: nothing, a
 	 * list (one value is never equal to it), one value of words, or a number. Absent, not asked.
 	 */
-	readonly fieldOf?: (type: string, field: string) => "none" | "list" | "value" | "number"
+	readonly fieldOf?: (
+		type: string,
+		field: string,
+		/** the table a row's trigger names, whose columns its cells are */
+		table?: string,
+	) => "none" | "list" | "value" | "number"
 	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
 	readonly labelStands?: (id: string) => boolean
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
@@ -536,6 +543,14 @@ export const NO_APPS =
  * cannot act. None is a draft that can. Connections and the tools each allows are checked here
  * once the board holds them.
  */
+/** The one table a row's trigger is about: its cells are that table's columns. */
+const tableAsked = (trigger: Conditioned): string | undefined =>
+	conditionsOf(trigger).flatMap((condition) =>
+		condition.field === "table_id" && "is" in condition && typeof condition.is === "string"
+			? [condition.is]
+			: [],
+	)[0]
+
 /** Why an event trigger would never start: a field its record doesn't have, or a condition of the wrong kind for what is kept there. */
 const eventProblems = (
 	trigger: Pick<
@@ -554,6 +569,19 @@ const eventProblems = (
 	const { noun } = EVENT_RECORDS[on]
 	const problems: Array<Problem> = []
 	const never = (why: string) => problems.push({ step: null, why })
+	const table = on === "row" ? tableAsked(trigger) : undefined
+	const cells = [
+		...(trigger.when?.kind === "changed" ? [trigger.when.field ?? ""] : []),
+		...allConditionsOf(trigger).map(({ field }) =>
+			field.startsWith(WAS) ? field.slice(WAS.length) : field,
+		),
+	].filter((field) => columnIn(field) !== undefined)
+	if (on === "row" && cells.length > 0 && table === undefined) {
+		never(
+			`Its trigger asks about ${cells[0]}, a column, but not of which table: add a condition that table_id is the table's id.`,
+		)
+		return problems
+	}
 	if (trigger.when?.kind === "happens") {
 		if (!canHappen(on, trigger.when.event)) {
 			never(`It waits for ${an(noun)} to be "${trigger.when.event}", which never happens to one.`)
@@ -566,7 +594,7 @@ const eventProblems = (
 	if (trigger.when?.kind === "changed" && trigger.when.field !== undefined) {
 		const changing = trigger.when.field
 		// what is worked out from a record is no field of it, so nothing says when it changes
-		if (fieldOf(on, changing) === "none" || EVENT_FACTS[on]?.[changing] !== undefined) {
+		if (fieldOf(on, changing, table) === "none" || EVENT_FACTS[on]?.[changing] !== undefined) {
 			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(noun)} has.`)
 		}
 	}
@@ -580,7 +608,7 @@ const eventProblems = (
 			? "value"
 			: column !== field && EVENT_FACTS[on]?.[column] !== undefined
 				? "none"
-				: fieldOf(on, column)
+				: fieldOf(on, column, table)
 		if (byDate && aboutChange(field)) {
 			never(
 				`Its trigger asks about ${field}, but a date is not a change: nothing says what it was or who made it, so it never starts.`,
@@ -1696,8 +1724,32 @@ export const makeAutomations = (
 					]
 				: [],
 		)
-	/** Records with what is worked out from each beside its own fields: a message's mentions. */
+	/** A table as a row's trigger reads it: its name and its columns. */
+	const tableOf = (id: unknown) => {
+		const [found] = rows(
+			sql,
+			Schema.Struct({ title: Schema.String, fields: Schema.String }),
+			"SELECT title, fields FROM data_tables WHERE id = ?",
+			String(id ?? ""),
+		)
+		return { title: found?.title ?? null, fields: fieldsOf(found?.fields) }
+	}
+	/**
+	 * Records with what is worked out from each beside its own fields: a message's mentions, a row's
+	 * cells, each a field of its own.
+	 */
 	const withFacts = (on: EventOn, found: ReadonlyArray<EventRow>): ReadonlyArray<EventRow> => {
+		if (on === "row") {
+			const tables = new Map(
+				[...new Set(found.map((record) => record["table_id"]))].map(
+					(table) => [table, tableOf(table).fields] as const,
+				),
+			)
+			return found.map((record) => ({
+				...record,
+				...cellFields(record["cells"], tables.get(record["table_id"]) ?? []),
+			}))
+		}
 		if (on !== "message" || found.length === 0) {
 			return found
 		}
@@ -2087,7 +2139,16 @@ export const makeAutomations = (
 				any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
 			self: id,
 			// a list is kept as JSON, starting as an empty one
-			fieldOf: (type, field) => {
+			fieldOf: (type, field, table) => {
+				const cell = type === "row" ? columnIn(field) : undefined
+				if (cell !== undefined) {
+					const column = tableOf(table).fields.find(({ id: each }) => each === cell)
+					return column === undefined || column.retired
+						? "none"
+						: column.kind === "number" || column.kind === "date"
+							? "number"
+							: "value"
+				}
 				const column = rows(
 					sql,
 					Schema.Struct({ dflt: Schema.NullOr(Schema.String), type: Schema.String }),
@@ -2318,7 +2379,7 @@ export const makeAutomations = (
 	const besides = (
 		type: EventOn,
 		record: EventRow | undefined,
-	): Readonly<Record<string, number | string | boolean | null | ReadonlyArray<string>>> => {
+	): Readonly<Record<string, Schema.Json>> => {
 		const id = String(record?.["id"] ?? "")
 		const counted = (query: string) =>
 			rows(sql, Schema.Struct({ count: Schema.Int }), query, id)[0]?.count ?? 0
@@ -2346,6 +2407,13 @@ export const makeAutomations = (
 					id,
 				)
 				return { issue_key: fixes[0] ?? null, fixes }
+			}
+			case "row": {
+				const table = tableOf(record?.["table_id"])
+				return {
+					table: table.title,
+					cells: cellsNamed(record?.["cells"], table.fields, EVENT_TEXT_MOST),
+				}
 			}
 			case "message": {
 				const home = String(record?.["home"] ?? "")
@@ -2457,7 +2525,19 @@ export const makeAutomations = (
 		const before =
 			line.actor === undefined || line.field === "created" || line.was === undefined
 				? {}
-				: { was: { [line.field]: asKept(line.was) } }
+				: {
+						was: {
+							[line.field]:
+								line.type === "row" && line.field === "cells"
+									? cellsNamed(
+											line.was,
+											tableOf(record?.["table_id"]).fields,
+											EVENT_TEXT_MOST,
+											"moved",
+										)
+									: asKept(line.was),
+						},
+					}
 		const by =
 			line.actor === undefined
 				? {}
@@ -2520,10 +2600,14 @@ export const makeAutomations = (
 		)
 		// a date's try is given a record that has the date
 		const dateOf = trigger.kind === "date" ? trigger.field : null
+		// of the table it names, however many rows other tables were given since
+		const inTable = trigger.on === "row" ? tableAsked(trigger) : undefined
 		const found = rows(
 			sql,
 			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
-			`SELECT * FROM ${table} ORDER BY ${came ?? "created_at"} DESC, id LIMIT ${SAMPLES_READ}`,
+			`SELECT * FROM ${table} ${inTable === undefined ? "" : "WHERE table_id = ?"}
+			ORDER BY ${came ?? "created_at"} DESC, id LIMIT ${SAMPLES_READ}`,
+			...(inTable === undefined ? [] : [inTable]),
 		)
 		const record = withFacts(trigger.on, found).find(
 			(each) =>
@@ -2939,17 +3023,23 @@ export const makeAutomations = (
 			const record = rowOf(heardAs, line.record)
 			const project = projectOf(line.type, line.record)
 			const chains = runsOf(line.actor, line.actor.at, "in_flight")
+			// a write of a row's cells is one line, and a change of each column it moved
+			const moved =
+				line.type === "row" && line.field === "cells"
+					? cellsMoved(line.was, line.now, tableOf(record?.["table_id"]).fields)
+					: {}
+			const changed = [line.field, ...Object.keys(moved)]
 			return listening.flatMap(({ id, trigger }) => {
 				if (trigger.project !== undefined && trigger.project !== project) {
 					return []
 				}
-				if (!isOn(trigger.on, record) || !startsOn(trigger.when, line.field)) {
+				if (!isOn(trigger.on, record) || !changed.some((field) => startsOn(trigger.when, field))) {
 					return []
 				}
 				// the record as it is, with who made the change; and as it was, by rebuilding the one
 				// field the change line says it was
 				const facts = { ...record, by: line.actor.by, by_kind: line.actor.kind }
-				const was = { ...facts, [line.field]: asKept(line.was) }
+				const was = { ...facts, [line.field]: asKept(line.was), ...moved }
 				if (!holdsAll(trigger, facts, was)) {
 					return []
 				}
@@ -2957,10 +3047,11 @@ export const makeAutomations = (
 				// label taken off an issue that keeps the one asked for is no new reason to run. What
 				// held before is judged on the record, not on what it was before that.
 				const ofRecord = ofRecordOnly(trigger, aboutChange)
+				const waited = trigger.when?.kind === "changed" ? trigger.when.field : undefined
 				if (
-					trigger.when?.kind === "changed" &&
-					trigger.when.field === line.field &&
-					allConditionsOf(ofRecord).some((condition) => condition.field === line.field)
+					waited !== undefined &&
+					changed.includes(waited) &&
+					allConditionsOf(ofRecord).some((condition) => condition.field === waited)
 				) {
 					if (holdsAll(ofRecord, was)) {
 						return []

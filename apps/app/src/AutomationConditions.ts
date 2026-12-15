@@ -14,6 +14,7 @@ import type { Html } from "effect/ui/html"
 import { pickedIn } from "./AutomationConditionForm.ts"
 import type { FormCondition, FormEdit, FormTrigger } from "./AutomationForm.ts"
 import { nameIn } from "./AutomationNames.ts"
+import { columnsIn } from "./AutomationRowPick.ts"
 import type { Names } from "./AutomationNames.ts"
 import { dayFromIso, dayToIso } from "./Project.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -199,17 +200,29 @@ export const ConditionsPart = <M>(
 	names: Names,
 	edit: (edit: FormEdit) => M,
 ): View.Content<M> => {
-	const offered = FIELDS[trigger.on].flatMap((each) => (each.offered ? [each.field] : []))
+	const columns = columnsIn(trigger, names)
+	const offered = [...columns, ...FIELDS[trigger.on]].flatMap((each) =>
+		each.offered ? [each.field] : [],
+	)
+	const kindOf = (field: string) =>
+		columns.find((each) => each.field === field.replace(/^was\./u, ""))?.kind
 	const any = group.group === "any"
 	const called = any ? "any-of condition" : "condition"
 	return h.ul
 		.attrs({ "aria-label": any ? "Any of these" : "Only if", ...sx(styles.conditions) })
 		.children(
 			conditions.map((condition, at) => {
-				const { holds } = fieldAsked(trigger.on, condition.field).words
+				const { holds } = fieldAsked(trigger.on, condition.field, columns).words
 				const operators = operatorsFor(holds)
 				const set = (field: "field" | "op" | "value") => (value: string) =>
-					edit({ _tag: "SetCondition", ...group, index: at, field, value })
+					edit({
+						_tag: "SetCondition",
+						...group,
+						index: at,
+						field,
+						value,
+						column: kindOf(field === "field" ? value : condition.field),
+					})
 				return h.li
 					.key(String(at))
 					.attrs(sx(styles.condition))
@@ -225,10 +238,12 @@ export const ConditionsPart = <M>(
 												condition.field,
 												condition.field === ""
 													? "Pick a field"
-													: subjectWords(trigger.on, condition.field),
+													: subjectWords(trigger.on, condition.field, columns),
 											] as const,
 										]),
-								...offered.map((field) => [field, subjectWords(trigger.on, field)] as const),
+								...offered.map(
+									(field) => [field, subjectWords(trigger.on, field, columns)] as const,
+								),
 							],
 							condition.field,
 							set("field"),
