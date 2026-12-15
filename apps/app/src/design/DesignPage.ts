@@ -484,6 +484,7 @@ const NOT_DRAGGED = {
  * the layers it added are on their way, and the next add counts them and goes into them.
  */
 const READ_BACK = "5 seconds"
+const TOO_MANY = "That is too many layers to change at once."
 
 /** The keys held for a waiting text beside the letters: a line, a letter taken back, giving up. */
 const HELD_KEYS: ReadonlySet<string> = new Set(["Enter", "Backspace", "Escape"])
@@ -1379,8 +1380,8 @@ const DesignPageMade = Html.component({
 		/** The names given here a moment ago, so that a button pressed twice gives two. */
 		const given = () => ($.model.given ?? []).map((name) => ({ name }))
 		const taken = () => [...tokensOf(canvas), ...given()]
-		const naming = (changes: ReadonlyArray<Change>, sent = edit) =>
-			sent(changes).evolve({
+		const naming = (changes: ReadonlyArray<Change>) =>
+			edit(changes).evolve({
 				given: [
 					...($.model.given ?? []),
 					...changes.flatMap((change) =>
@@ -1962,7 +1963,7 @@ const DesignPageMade = Html.component({
 		/** One edit, unless it is more than a canvas takes at once: then it says so. */
 		const atOnce = (changes: ReadonlyArray<Change>) =>
 			changes.length > CANVAS_OPS
-				? said("That is too many layers to change at once.")
+				? said(TOO_MANY)
 				: changes.some((change) => change._tag === "AddLayer")
 					? adding(changes)
 					: edit(changes)
@@ -3635,17 +3636,15 @@ const DesignPageMade = Html.component({
 						return naming([{ _tag: "SetToken", token, value: color }, ...on])
 					}
 				}
-				return naming(
-					[
-						{ _tag: "SetToken", token, value: color },
-						...recolorChanges(
-							pickedWithin(layers, [selected.id, ...alsoOf($.model)]),
-							{ from, to: `var(--${token})` },
-							tokens,
-						),
-					],
-					atOnce,
-				)
+				const changes: ReadonlyArray<Change> = [
+					{ _tag: "SetToken", token, value: color },
+					...recolorChanges(
+						pickedWithin(layers, [selected.id, ...alsoOf($.model)]),
+						{ from, to: `var(--${token})` },
+						tokens,
+					),
+				]
+				return changes.length > CANVAS_OPS ? said(TOO_MANY) : naming(changes)
 			},
 			RenamedToken: ({ from, to: written }) => {
 				// as it may be copied from a style sheet

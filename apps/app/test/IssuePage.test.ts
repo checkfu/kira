@@ -35,6 +35,7 @@ const issue = {
 	original: null,
 	labels: [],
 	due: null as number | null,
+	estimate: null,
 	archived: false,
 	createdAt: 1,
 	updatedAt: 1,

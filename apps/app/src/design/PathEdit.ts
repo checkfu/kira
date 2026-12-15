@@ -338,8 +338,8 @@ type PointMessage =
 			readonly _tag: "PointDragged"
 			readonly dx: number
 			readonly dy: number
-			readonly shift: boolean
-			readonly alt: boolean
+			readonly shift?: boolean
+			readonly alt?: boolean
 	  }
 	| { readonly _tag: "PointReleased" }
 	| { readonly _tag: "PointAdded"; readonly x: number; readonly y: number }

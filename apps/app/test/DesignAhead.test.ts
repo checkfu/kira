@@ -9,6 +9,7 @@ import { ahead } from "../src/design/Ahead.ts"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -28,7 +29,8 @@ const File = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => DesignPage(h, { key: "page", props: { id: "f" } }),
+					view: () =>
+						Toaster(h, { children: [DesignPage(h, { key: "page", props: { id: "f" } })] }),
 				}),
 		}),
 })
@@ -63,14 +65,15 @@ const seeded = (designEdits: Effect.Effect<void> | null = null) =>
 		designEdits,
 	)
 
+const button = (name: string) => HtmlLocator.role("button", { name })
+
 describe("an edit of a design the board has not answered yet", () => {
 	it("is what the next one is worked out from", async () => {
-		const answer = Effect.runSync(Deferred.make<void>())
+		const answer = Deferred.makeUnsafe<void>()
 		let holding = false
 		const { board, layer } = seeded(
 			Effect.suspend(() => (holding ? Deferred.await(answer) : Effect.void)),
 		)
-		const button = (name: string) => HtmlLocator.role("button", { name })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(button("Card"))

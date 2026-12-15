@@ -13,7 +13,7 @@ const layer = (id: string, styles: Layer["styles"], parent: string | null): Laye
 	parent,
 	order: "a0",
 	styles,
-	content: null,
+	content: "",
 	asset: null,
 	href: null,
 	master: null,
