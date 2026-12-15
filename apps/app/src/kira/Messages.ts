@@ -158,6 +158,14 @@ export class FilesOf extends UiRpc.QueryService<FilesOf>()("kira/Files", {
 	staleTime: "1 minute",
 }) {}
 
+/** The files on the messages of a channel or direct conversation, newest first. */
+export class ChannelFilesOf extends UiRpc.QueryService<ChannelFilesOf>()("kira/ChannelFiles", {
+	group: Api,
+	client: KiraClient,
+	tag: "ChannelFiles",
+	staleTime: "10 seconds",
+}) {}
+
 /** SHA-256 of some bytes, in hex: what the board checks an upload against. */
 export const digestOf = (bytes: ArrayBuffer) =>
 	Effect.tryPromise({
@@ -337,6 +345,7 @@ export const MessagesData = together(
 	refreshed(Thread),
 	refreshed(GetMessage),
 	refreshed(FilesOf),
+	refreshed(ChannelFilesOf),
 	refreshed(AttachmentsOf),
 	held(RereadThread),
 	// the rest: commands

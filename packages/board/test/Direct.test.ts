@@ -155,6 +155,7 @@ const ROWS = {
 	Attachments: { ask: (api, as) => api.Attachments({ homeType: "issue", home: "dm1" }, as) },
 	Contacts: { none: "contacts" },
 	Files: { ask: (api, as) => api.Files({ homeType: "message", home: "said1" }, as), bobSees: true },
+	ChannelFiles: { ask: (api, as) => api.ChannelFiles({ id: "dm1" }, as), bobSees: true },
 	Updates: { none: "project updates" },
 	IssueFile: { none: "files an issue" },
 	IssueEdit: { none: "edits an issue" },

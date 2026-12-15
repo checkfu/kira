@@ -1052,6 +1052,11 @@ export const handlers = (
 			change("UpdatePost", headers, (actor) => board.updates.post(update, actor, key)),
 		UpdateEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("UpdateEdit", headers, (actor) => board.updates.edit(id, field, was, to, actor, key)),
+		ChannelFiles: ({ id }, { headers }) =>
+			read("ChannelFiles", headers, (actor) => {
+				inReach("channel", id, actor)
+				return board.files.inThread("channel", id).toReversed()
+			}),
 		Thread: ({ homeType, home }, { headers }) =>
 			read("Thread", headers, (actor) => {
 				inReach(homeType, home, actor)
