@@ -575,6 +575,65 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			? { ...actor, outside: true }
 			: actor
 	/**
+	 * The issue a session is started from, as it must stand: there, not put away, and the session's
+	 * project its own (the issue's, when the session names none).
+	 */
+	const standingIssue = (id: string, asked: string | null | undefined) => {
+		const issue = issues.get(id)
+		if (issue === undefined) {
+			throw refusal("NotFound", "No such issue.")
+		}
+		const issueKey = `${prefix()}-${issue.number}`
+		if (issue.archived) {
+			throw refusal("BadInput", `${issueKey} is archived. Restore it to start a session on it.`)
+		}
+		const project = asked ?? issue.project
+		if (issue.project !== null && project !== issue.project) {
+			throw refusal(
+				"BadInput",
+				`${issueKey} is in the project ${projects.get(issue.project)?.title ?? "another project"}: start its session there.`,
+			)
+		}
+		return { issue, project }
+	}
+	/**
+	 * Starts a session in a terminal on one of the person's machines. One started from an issue is
+	 * told the issue before what its person wrote (the same words a hosted one gets), and moves the
+	 * issue on as `host` does.
+	 */
+	const start = (
+		session: NewCodeSession,
+		actor: Actor,
+		key: string,
+		askedIn: string | null = null,
+	): CodeSession =>
+		sql.atomically(() => {
+			if (
+				session.issue === undefined ||
+				session.issue === null ||
+				code.get(session.id) !== undefined
+			) {
+				return code.start(session, asking(actor, askedIn), key, askedIn)
+			}
+			const { issue, project } = standingIssue(session.issue, session.project)
+			const brief = issueBrief(issue, nameOf(actor.for ?? actor.by))
+			const asked = (session.prompt ?? "").trim()
+			const made = code.start(
+				{
+					...session,
+					project,
+					prompt: asked === "" ? brief.text : `${brief.text}\n\n${asked}`,
+				},
+				brief.outside ? { ...actor, outside: true } : asking(actor, askedIn),
+				key,
+				askedIn,
+			)
+			if (NOT_STARTED.includes(issue.status)) {
+				issues.edit(issue.id, "status", issue.status, "in_progress", actor, `${key}:issue`)
+			}
+			return made
+		})
+	/**
 	 * Starts a session on the agents' host. One started from an issue works on a
 	 * standing issue, in its project; it is told the issue (outside, if any of
 	 * that is), and the issue moves on to in progress if it had not started: the
@@ -595,21 +654,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			) {
 				return code.host(session, asking(actor, askedIn), key, askedIn)
 			}
-			const issue = issues.get(session.issue)
-			if (issue === undefined) {
-				throw refusal("NotFound", "No such issue.")
-			}
-			const issueKey = `${prefix()}-${issue.number}`
-			if (issue.archived) {
-				throw refusal("BadInput", `${issueKey} is archived. Restore it to start a session on it.`)
-			}
-			const project = session.project ?? issue.project
-			if (issue.project !== null && project !== issue.project) {
-				throw refusal(
-					"BadInput",
-					`${issueKey} is in the project ${projects.get(issue.project)?.title ?? "another project"}: start its session there.`,
-				)
-			}
+			const { issue, project } = standingIssue(session.issue, session.project)
 			const brief = issueBrief(issue, nameOf(actor.for ?? actor.by))
 			const made = code.host(
 				{ ...session, project },
@@ -933,10 +978,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		code: {
 			...code,
 			host,
-			/** Starts one on a machine (see CodeSessions.ts). */
-			start: (
-				...[session, actor, key, askedIn = null]: Parameters<typeof code.start>
-			): CodeSession => code.start(session, asking(actor, askedIn), key, askedIn),
+			/** Starts one on a machine (see CodeSessions.ts), told its issue when it has one. */
+			start,
 			/** The host said a run is over (see CodeSessions.ts); then what that means for its issue. */
 			finished: (id: string, at: number, why: EndedWhy): CodeSession =>
 				sql.atomically(() => {

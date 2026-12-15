@@ -371,7 +371,7 @@ export const StartSession = Html.component({
 		project: Schema.NullOr(Schema.String),
 		/** The message it starts from, when it does: its words are what is asked first. */
 		from: Schema.NullOr(StartFrom),
-		/** The issue it works on, when it is started from one: it runs on the host, told the issue. */
+		/** The issue it works on, when it is started from one: it runs where it is picked, told the issue. */
 		issue: Schema.optional(Schema.NullOr(StartIssue)),
 		/** The session it carries on, when it does: it runs on the host, as that one did, told of it. */
 		after: Schema.optional(Schema.NullOr(StartAfter)),
@@ -431,19 +431,17 @@ export const StartSession = Html.component({
 					const models = modelsOf($.queries.models)
 					const issue = $.props.issue ?? null
 					const after = $.props.after ?? null
-					// a session from an issue runs on the host, which tells it the issue; one that
-					// carries a session on runs where that one did
-					if (issue !== null || after !== null || hosted($.model.where, models)) {
+					// one that carries a session on runs where that one did, on the host; a session from an
+					// issue runs where it is picked, and is told the issue either way
+					if (after !== null || hosted($.model.where, models)) {
 						const model = modelOf($.model.model, models)
 						return model === undefined
-							? issue === null && after === null
+							? after === null
 								? $.model
 								: $.evolve({
 										outcome: refused(
 											request,
-											issue === null
-												? "A session that carries one on runs on the agent service, and none is set up here."
-												: "A session from an issue runs on the agent service, and none is set up here.",
+											"A session that carries one on runs on the agent service, and none is set up here.",
 										),
 									})
 							: $.evolve({ outcome: pending(request) }).run(
@@ -471,6 +469,7 @@ export const StartSession = Html.component({
 							machine: machine.id,
 							harness: $.model.harness,
 							askedIn: $.props.from?.id ?? null,
+							...(issue === null ? {} : { issue: issue.id }),
 						}).pipe(answered),
 					)
 				},
@@ -499,7 +498,7 @@ export const StartSession = Html.component({
 			const models = modelsOf(h.queries.models)
 			const issue = h.props.issue ?? null
 			const after = h.props.after ?? null
-			const onHost = issue !== null || after !== null || hosted(model.where, models)
+			const onHost = after !== null || hosted(model.where, models)
 			const machine = onHost ? null : machineOf(mine, model.where)
 			// until your machines and the host's models are read there is nothing to offer or to ask for
 			if (!startDrawn(h.queries)) {
@@ -555,8 +554,8 @@ export const StartSession = Html.component({
 			const from = h.props.from
 			// one that must run on the host, where the host offers nothing to run it on: said before
 			// a word is typed, not after it is sent
-			if ((issue !== null || after !== null) && models.length === 0) {
-				const what = after === null ? "A session from an issue" : "A session that carries one on"
+			if (after !== null && models.length === 0) {
+				const what = "A session that carries one on"
 				return h.p
 					.attrs({ role: "status", ...sx(styles.note) })
 					.children(
