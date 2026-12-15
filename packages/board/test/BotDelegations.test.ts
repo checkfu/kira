@@ -48,7 +48,7 @@ describe("an issue given to a bot with no repository to work in", () => {
 		assert.strictEqual(made.hosted.chat(chat)?.person, ADA)
 		assert.match(chat, /^chat_[0-9a-z]+d[0-9a-z]+$/u)
 		// one chat for a delegation however often it is looked at
-		assert.deepStrictEqual(made.delegations.wake(T0 + 5_000), [])
+		assert.deepStrictEqual(made.delegations.wake(T0 + 5000), [])
 		// taken back before it was woken: none
 		const other = board()
 		give(other, MAX, ada(T0))

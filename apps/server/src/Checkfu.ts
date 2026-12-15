@@ -1033,6 +1033,12 @@ export const hostSettings = Effect.gen(function* () {
 export type HostSettings = { readonly url: string; readonly key: Redacted.Redacted }
 
 /** `client`: how the host is reached; the network's, unless a test stands in for the host. */
+/** The routes a host's release has, as last read, and when; null before the first, or when it failed. */
+interface RoutesRead {
+	known: ReadonlySet<string> | null
+	readAt: number | null
+}
+
 export const makeCheckfu = (
 	settings: HostSettings,
 	client: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
@@ -1120,7 +1126,7 @@ export const makeCheckfu = (
 		 * release), kept for a while: "get /v1/sessions/{session_id}/workspace/restore". Null while it
 		 * has not been read, or could not be.
 		 */
-		const routes: { known: ReadonlySet<string> | null; readAt: number | null } = {
+		const routes: RoutesRead = {
 			known: null,
 			readAt: null,
 		}

@@ -926,7 +926,7 @@ describe("code sessions", () => {
 		})
 
 		it("names to a machine the archived sessions whose worktrees it still has, once they are over", () => {
-			const { code, machines } = withMachines()
+			const { code } = withMachines()
 			const place = {
 				_tag: "Worktree",
 				path: "/w/m1",

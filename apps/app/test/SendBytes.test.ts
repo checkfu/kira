@@ -1,5 +1,5 @@
 import { Effect, Fiber } from "effect"
-import { afterEach, assert, describe, it } from "vitest"
+import { afterEach, assert, describe, it, vi } from "vitest"
 import { sendBytes } from "../src/kira/SendBytes.ts"
 
 // What a browser tells of a body on its way up, through the one request of its that says so.
@@ -26,13 +26,12 @@ class FakeRequest extends EventTarget {
 		this.aborted = true
 	}
 }
-const real = globalThis.XMLHttpRequest
 afterEach(() => {
-	globalThis.XMLHttpRequest = real
+	vi.unstubAllGlobals()
 })
 
 const started = () => {
-	globalThis.XMLHttpRequest = FakeRequest as unknown as typeof XMLHttpRequest
+	vi.stubGlobal("XMLHttpRequest", FakeRequest)
 	const heard: Array<number> = []
 	const bytes = new ArrayBuffer(8)
 	const fiber = Effect.runFork(sendBytes("/api/files/a", bytes, (loaded) => heard.push(loaded)))

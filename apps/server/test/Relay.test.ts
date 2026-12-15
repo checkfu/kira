@@ -298,7 +298,10 @@ describe("a changed file asked of a machine", () => {
 		relay.askSay("s1", { text: "sent", mode: "rest" }, hear)
 		relay.machineSaid(JSON.stringify({ _tag: "hello", can: ["something_else"] }))
 		relay.askSay("s1", { text: "still not", mode: "rest" }, hear)
-		assert.deepStrictEqual(heard, Array(4).fill({ _tag: "Outdated" }))
+		assert.deepStrictEqual(
+			heard,
+			Array.from({ length: 4 }, () => ({ _tag: "Outdated" })),
+		)
 		assert.deepStrictEqual(words(), [])
 		// the connector was updated
 		relay.machineSaid(JSON.stringify({ _tag: "hello", can: [CHECKS_PROGRAM] }))

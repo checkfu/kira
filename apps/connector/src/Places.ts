@@ -338,6 +338,24 @@ const sizeOf = (path: string): Effect.Effect<number | null> =>
 		return Effect.sync(() => void reading.kill())
 	})
 
+/** The sessions whose records say so. */
+const having = (is: (record: Kept) => boolean) =>
+	Effect.gen(function* () {
+		const names = Option.getOrElse(
+			yield* attempt(() => readdir(worktreesPath())),
+			(): Array<string> => [],
+		)
+		const found: Array<string> = []
+		for (const name of names) {
+			const session = name.slice(0, -".json".length)
+			const record = name.endsWith(".json") ? yield* read(session) : undefined
+			if (record !== undefined && is(record)) {
+				found.push(session)
+			}
+		}
+		return found
+	})
+
 export const makePlaces = (run: Git = git) => {
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -649,24 +667,6 @@ export const makePlaces = (run: Git = git) => {
 				}
 			}),
 		)
-
-	/** The sessions whose records say so. */
-	const having = (is: (record: Kept) => boolean) =>
-		Effect.gen(function* () {
-			const names = Option.getOrElse(
-				yield* attempt(() => readdir(worktreesPath())),
-				(): Array<string> => [],
-			)
-			const found: Array<string> = []
-			for (const name of names) {
-				const session = name.slice(0, -".json".length)
-				const record = name.endsWith(".json") ? yield* read(session) : undefined
-				if (record !== undefined && is(record)) {
-					found.push(session)
-				}
-			}
-			return found
-		})
 
 	return {
 		putAway: (session: string) => noting(session, putting(session)),

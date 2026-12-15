@@ -76,7 +76,10 @@ describe("a webhook at the door", () => {
 		assert.strictEqual(refusedAs({ ...watch, length: String(WATCH_DELIVERY_MOST) }), "Pass")
 		assert.strictEqual(refusedAs({ ...watch, length: String(WATCH_DELIVERY_MOST + 1) }), 413)
 		// an automation's own is as it was
-		assert.strictEqual(refusedAs({ ...automation, length: String(WATCH_DELIVERY_MOST + 1) }), "Pass")
+		assert.strictEqual(
+			refusedAs({ ...automation, length: String(WATCH_DELIVERY_MOST + 1) }),
+			"Pass",
+		)
 		// and it is still found by its address alone, wrong or missing secrets as before
 		assert.strictEqual(
 			refusedAs({ ...watch, path: "/api/hooks/automation/watch_abcdefgh12/short" }),
@@ -84,4 +87,3 @@ describe("a webhook at the door", () => {
 		)
 	})
 })
-

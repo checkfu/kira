@@ -45,7 +45,7 @@ const setUp = () => {
 	return { sql, seen }
 }
 
-const refused = (tag: RefusalTag, work: () => unknown) => {
+const refused = (tag: RefusalTag, work: () => void) => {
 	try {
 		work()
 	} catch (error) {
@@ -95,10 +95,12 @@ describe("where a new session starts from", () => {
 	it("takes a pull request nobody has said the fork of for a fork", () => {
 		const { sql, seen } = setUp()
 		seen()
-		assert.strictEqual(
-			(startFrom(sql, "p1", { kind: "pull", number: 7 }) as { fork: boolean } | undefined)?.fork,
-			true,
-		)
+		assert.deepStrictEqual(startFrom(sql, "p1", { kind: "pull", number: 7 }), {
+			kind: "pull",
+			number: 7,
+			branch: "fix/login",
+			fork: true,
+		})
 	})
 
 	it("refuses a pull request that is not open, not known, not this project's, or whose branch is no name", () => {
