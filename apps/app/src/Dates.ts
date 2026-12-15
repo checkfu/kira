@@ -80,15 +80,16 @@ export const sameDay = (a: number, b: number) =>
 	new Date(a).toDateString() === new Date(b).toDateString()
 
 /**
- * The day a moment fell on, here, in a line after other words: "today", "yesterday", else "Dec 12",
- * with the year when it isn't this one. Before the shell's first reading of the time, the date.
+ * When a moment was, here, in a line after other words: "today, 4:26 PM", "yesterday, 9:10 AM", else
+ * "Dec 12", with the year when it isn't this one. Before the shell's first reading of the time, the date.
  */
 export const dayWords = (at: number, now: number | null) => {
+	const time = new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" })
 	if (now !== null && sameDay(at, now)) {
-		return "today"
+		return `today, ${time}`
 	}
 	if (now !== null && sameDay(at, now - DAY)) {
-		return "yesterday"
+		return `yesterday, ${time}`
 	}
 	const date = new Date(at)
 	return date.toLocaleDateString(undefined, {

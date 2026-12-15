@@ -34,6 +34,11 @@ const session = (bot: string, client: string, day: string, last: number): Sessio
 
 const row = (words: RegExp) => HtmlLocator.role("link", { name: words })
 
+// a time as the app says one: "4:26 PM" here, as the reader's locale has it elsewhere
+const timeOf = (moment: number) =>
+	new Date(moment).toLocaleTimeString(undefined, { timeStyle: "short" })
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
+
 describe("a bot's session on Bots › Sessions", () => {
 	it("says its day where the reader is: today, yesterday, else the date; its address keeps the board's day", () => {
 		Effect.runSync(
@@ -57,6 +62,43 @@ describe("a bot's session on Bots › Sessions", () => {
 						.toHaveAttribute("href", botSessionHref(KAI, "2026-12-12"))
 						.expect(row(/2026-12-1/u))
 						.toHaveCount(0)
+				}),
+			),
+		)
+	})
+
+	// two of one bot's UTC days can both be today here: each says when it last changed
+	it("says the time of its last change when that was today or yesterday", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Sessions, {}), (s) => {
+					s.shared(NowKey, NOW)
+						.loaded("people", [])
+						.loaded("bots", [])
+						.loaded("hosted", [])
+						.loaded("shared", [])
+						.loaded("sessions", [
+							session(TRI, "Tri", "2026-12-15", at(14, 16) + 26 * 60_000),
+							session(TRI, "Tri", "2026-12-14", at(14, 9) + 10 * 60_000),
+							session(MAX, "Max", "2026-12-14", at(13, 21)),
+						])
+						.expect(
+							row(
+								new RegExp(
+									`Tri for bea · today, ${escaped(timeOf(at(14, 16) + 26 * 60_000))}`,
+									"u",
+								),
+							),
+						)
+						.toHaveAttribute("href", botSessionHref(TRI, "2026-12-15"))
+						.expect(
+							row(
+								new RegExp(`Tri for bea · today, ${escaped(timeOf(at(14, 9) + 10 * 60_000))}`, "u"),
+							),
+						)
+						.toHaveAttribute("href", botSessionHref(TRI, "2026-12-14"))
+						.expect(row(new RegExp(`Max for bea · yesterday, ${escaped(timeOf(at(13, 21)))}`, "u")))
+						.toHaveCount(1)
 				}),
 			),
 		)
