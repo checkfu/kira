@@ -326,12 +326,21 @@ export const makePullComments = (
 		}
 		board.beat()
 	}
-	/** Whether something a person wrote to a session waits to go, or is on its way: theirs goes first. */
+	/**
+	 * Whether something a person wrote to a session goes next, or is on its way: theirs goes first.
+	 * Messages go oldest first, so one behind a message only its person can send on isn't going: to
+	 * wait for it would hold these for ever.
+	 */
 	const personFirst = (session: string, now: number): boolean =>
 		any(
 			sql,
-			`SELECT 1 FROM code_waiting WHERE session = ?
-			AND ((held IS NULL AND sending_at IS NULL) OR sending_at > ?)`,
+			`SELECT 1 FROM (SELECT held, sending_at FROM code_waiting WHERE session = ? ORDER BY at, rowid LIMIT 1)
+			WHERE held IS NULL AND sending_at IS NULL`,
+			session,
+		) ||
+		any(
+			sql,
+			"SELECT 1 FROM code_waiting WHERE session = ? AND sending_at > ?",
 			session,
 			now - UNSURE_AFTER,
 		)

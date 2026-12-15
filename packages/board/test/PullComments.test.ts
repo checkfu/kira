@@ -1,3 +1,4 @@
+import { UNSURE_AFTER } from "../src/CodeWaiting.ts"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import {
@@ -294,6 +295,22 @@ describe("what Kira sends a session by itself", () => {
 		board.codeWaiting.claim("w1", NOON + SETTLE)
 		assert.isUndefined(pulls.claimDue(CHANGE, NOON + SETTLE + 1000))
 		assert.isDefined(pulls.claimDue(CHANGE, NOON + SETTLE + 2 * MINUTE))
+	})
+
+	it("does not wait on a person's message that only they can send on, nor on one behind it", () => {
+		const offline = setUp()
+		offline.heard()
+		const { board } = offline
+		board.codeWaiting.add({ id: "w1", session: "code_1", text: "mine", held: "offline" }, ada(NOON))
+		// it waits for the agent, but behind one that goes only when its person says so
+		board.codeWaiting.add({ id: "w2", session: "code_1", text: "and this" }, ada(NOON + 1))
+		assert.isDefined(offline.pulls.claimDue(CHANGE, NOON + SETTLE))
+		const unsure = setUp()
+		unsure.heard()
+		unsure.board.codeWaiting.add({ id: "w1", session: "code_1", text: "mine" }, ada(NOON))
+		unsure.board.codeWaiting.claim("w1", NOON + SETTLE - UNSURE_AFTER)
+		unsure.board.codeWaiting.add({ id: "w2", session: "code_1", text: "and this" }, ada(NOON + 1))
+		assert.isDefined(unsure.pulls.claimDue(CHANGE, NOON + SETTLE))
 	})
 
 	it("is nothing once the pull request is merged, its session is over, or the project stops it", () => {
