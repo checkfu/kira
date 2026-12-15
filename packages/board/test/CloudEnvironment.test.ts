@@ -1,0 +1,82 @@
+import { Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import { CloudEnvironment, CloudKept, configOf, NO_CLOUD } from "../src/CloudEnvironment.ts"
+
+// A project's cloud environment: what the form may hold, and what the agent service is sent for it.
+
+const valid = Schema.is(CloudEnvironment)
+
+describe("a project's cloud environment", () => {
+	it("holds packages by their registry names, and not options or archive files", () => {
+		assert.isTrue(
+			valid({ ...NO_CLOUD, apt: ["ripgrep"], npm: ["@scope/cli@1.2.3"], pip: ["httpie==3.2.4"] }),
+		)
+		assert.isFalse(valid({ ...NO_CLOUD, apt: ["--allow-unauthenticated"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, npm: ["left pad"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, pip: ["./local/pkg.whl"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, npm: ["tool.tgz"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, apt: Array.from({ length: 65 }, (_, n) => `p${n}`) }))
+	})
+
+	it("limits the script, the idle time and the hosts to what the service takes", () => {
+		assert.isTrue(valid({ ...NO_CLOUD, setup: "x".repeat(16_384) }))
+		assert.isFalse(valid({ ...NO_CLOUD, setup: "x".repeat(16_385) }))
+		assert.isTrue(valid({ ...NO_CLOUD, idleMinutes: 1 }))
+		assert.isTrue(valid({ ...NO_CLOUD, idleMinutes: 60 }))
+		assert.isFalse(valid({ ...NO_CLOUD, idleMinutes: 0 }))
+		assert.isFalse(valid({ ...NO_CLOUD, idleMinutes: 61 }))
+		assert.isFalse(valid({ ...NO_CLOUD, size: "standard-5" }))
+		assert.isTrue(
+			valid({
+				...NO_CLOUD,
+				network: { _tag: "Listed", hosts: ["api.example.com", "*.cdn.example.com"] },
+			}),
+		)
+		assert.isFalse(
+			valid({ ...NO_CLOUD, network: { _tag: "Listed", hosts: ["https://api.example.com/x"] } }),
+		)
+		assert.isFalse(valid({ ...NO_CLOUD, network: { _tag: "Listed", hosts: ["has space.com"] } }))
+	})
+
+	it("is kept as one JSON text and read back, none for none", () => {
+		const cloud = { ...NO_CLOUD, apt: ["jq"], size: "standard-3" as const, browser: true }
+		const text = Schema.encodeSync(CloudKept)(cloud)
+		assert.isString(text)
+		assert.deepStrictEqual(Schema.decodeSync(CloudKept)(text), cloud)
+		assert.isNull(Schema.decodeSync(CloudKept)(null))
+	})
+
+	it("is sent to the service as only what is set, its network narrower than the default, never wider", () => {
+		assert.deepStrictEqual(configOf(NO_CLOUD), {
+			type: "cloud",
+			machine: { instance_type: "standard-1", idle_timeout_seconds: 600 },
+		})
+		assert.deepStrictEqual(
+			configOf({
+				apt: ["jq"],
+				npm: [],
+				pip: ["httpie"],
+				setup: "echo ready",
+				size: "standard-2",
+				idleMinutes: 5,
+				network: { _tag: "Listed", hosts: ["api.example.com"] },
+				browser: true,
+			}),
+			{
+				type: "cloud",
+				networking: {
+					type: "limited",
+					allow_mcp_servers: false,
+					allow_package_managers: true,
+					allowed_hosts: ["api.example.com"],
+				},
+				packages: { apt: ["jq"], pip: ["httpie"] },
+				setup: { script: "echo ready" },
+				browser: { type: "cloud" },
+				machine: { instance_type: "standard-2", idle_timeout_seconds: 300 },
+			},
+		)
+		// a script of only spaces is none
+		assert.notProperty(configOf({ ...NO_CLOUD, setup: "  \n " }), "setup")
+	})
+})
