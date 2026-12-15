@@ -248,17 +248,15 @@ export const HandoffCard = Html.component({
 		if (hand._tag === "Agent") {
 			return $.model
 		}
+		const settled = Command.match({
+			onSuccess: () => CardMessage.Settled({ error: null }),
+			onFailure: (error: string) => CardMessage.Settled({ error }),
+		})
 		const answer = (allow: boolean, why: string | null) =>
 			$.evolve({ sending: true, error: null }).run(
-				($.props.kind === "code"
-					? AnswerCodeAsk.make({ id: $.props.id, ask: hand.ask, allow, why })
-					: AnswerBotAsk.make({ id: $.props.id, ask: hand.ask, allow, why })
-				).pipe(
-					Command.match({
-						onSuccess: () => CardMessage.Settled({ error: null }),
-						onFailure: (error: string) => CardMessage.Settled({ error }),
-					}),
-				),
+				$.props.kind === "code"
+					? AnswerCodeAsk.make({ id: $.props.id, ask: hand.ask, allow, why }).pipe(settled)
+					: AnswerBotAsk.make({ id: $.props.id, ask: hand.ask, allow, why }).pipe(settled),
 			)
 		return CardMessage.match(message, {
 			ClickedTake: () => $.set($.model).emit(HandoffEvents.Took({ ask: hand.ask })),

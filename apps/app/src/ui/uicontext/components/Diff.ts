@@ -1135,7 +1135,7 @@ export const Diff = Html.component({
 		const inPicked = (side: DiffSide, line: number | undefined) =>
 			picked !== null && line !== undefined && picked.side === side && line >= (picked.from ?? picked.line) && line <= picked.line
 		/** A line's row, which a drag over it takes the lines up to. */
-		const dragged = (row: Html.Element<typeof DiffMessage.Type>, before: number | undefined, after: number | undefined) => {
+		const dragged = (row: typeof h.tr, before: number | undefined, after: number | undefined) => {
 			const line = picking._tag !== "Dragging" ? undefined : picking.side === "before" ? before : after
 			return line === undefined ? row : row.on("pointerenter", DiffMessage.DraggedTo({ line }))
 		}

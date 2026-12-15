@@ -148,8 +148,19 @@ const styles = stylex.create({
 	said: { margin: 0, color: color.muted, fontSize: font.xs },
 })
 
+/** A message taken back: its words, for the box they were written in, by the message's id. */
+export const Given = Schema.Struct({ id: Schema.String, text: Schema.String })
+export type Given = typeof Given.Type
+
+/** What the page hears: put these words back in the box. */
+export const WaitingEvents = UiSchema.TaggedEnum({ TookBack: { given: Given } })
+
 const WaitingMessage = UiSchema.TaggedEnum({
-	ClickedTakeBack: { waiting: Schema.String },
+	ClickedTakeBack: { given: Given },
+	/** deleted, one that may have been sent: its words are not given back, to be sent twice */
+	ClickedDelete: { waiting: Schema.String },
+	/** it was taken back before the agent had it: its words go to the box */
+	TookBack: { given: Given },
 	ClickedSendNow: { waiting: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
@@ -179,6 +190,7 @@ export const WaitingMessages = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: WaitingMessage,
+	events: WaitingEvents,
 	reads: { now: nowSource },
 	queries: {
 		list: {
@@ -192,21 +204,33 @@ export const WaitingMessages = Html.component({
 	},
 }).make({
 	init: () => ({ error: null }),
-	update: ($, message) =>
-		WaitingMessage.match(message, {
-			ClickedTakeBack: ({ waiting }) =>
+	update: ($, message) => {
+		const takeBack = (waiting: string) =>
+			TakeBackWaiting.make({
+				id: $.props.id,
+				waiting,
+				...($.props.kind === undefined ? {} : { kind: $.props.kind }),
+			})
+		return WaitingMessage.match(message, {
+			ClickedTakeBack: ({ given }) =>
 				$.evolve({ error: null }).run(
-					TakeBackWaiting.make({
-						id: $.props.id,
-						waiting,
-						...($.props.kind === undefined ? {} : { kind: $.props.kind }),
-					}).pipe(
+					takeBack(given.id).pipe(
+						Command.match({
+							onSuccess: () => WaitingMessage.TookBack({ given }),
+							onFailure: (error: string) => WaitingMessage.Settled({ error }),
+						}),
+					),
+				),
+			ClickedDelete: ({ waiting }) =>
+				$.evolve({ error: null }).run(
+					takeBack(waiting).pipe(
 						Command.match({
 							onSuccess: () => WaitingMessage.Settled({ error: null }),
 							onFailure: (error: string) => WaitingMessage.Settled({ error }),
 						}),
 					),
 				),
+			TookBack: ({ given }) => $.emit(WaitingEvents.TookBack({ given })),
 			ClickedSendNow: ({ waiting }) =>
 				$.evolve({ error: null }).run(
 					SendWaitingNow.make({
@@ -221,7 +245,8 @@ export const WaitingMessages = Html.component({
 					),
 				),
 			Settled: ({ error }) => $.evolve({ error }),
-		}),
+		})
+	},
 	view: (h, model) => {
 		const waiting = AsyncResult.isSuccess(h.queries.list) ? h.queries.list.value : []
 		if (waiting.length === 0 && model.error === null) {
@@ -307,8 +332,15 @@ export const WaitingMessages = Html.component({
 									(one.state !== "Sending" || unsure) &&
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.key(`back:${one.id}`)
-											.attr("aria-label", `Take back: ${nameOf(one.text)}`)
-											.on("click", WaitingMessage.ClickedTakeBack({ waiting: one.id }))
+											.attr("aria-label", `${unsure ? "Delete" : "Take back"}: ${nameOf(one.text)}`)
+											.on(
+												"click",
+												unsure
+													? WaitingMessage.ClickedDelete({ waiting: one.id })
+													: WaitingMessage.ClickedTakeBack({
+															given: { id: one.id, text: one.text },
+														}),
+											)
 											.children(unsure ? "Delete" : "Take back"),
 								],
 					)

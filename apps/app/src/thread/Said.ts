@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { withCodeChips } from "../CodeChips.ts"
 import { linkTo, messageLink, withLinks } from "../KeyLinks.ts"
@@ -84,7 +85,7 @@ export const Said = <M>(
 	let piece = 0
 	let faces = 0
 	const words = (value: string) =>
-		value.split(MARK).flatMap((part, at) => {
+		value.split(MARK).flatMap((part, at): ReadonlyArray<View.Content<M, SaidReads>> => {
 			if (at % 2 === 1) {
 				const mention = mentions[Number(part)]
 				return mention === undefined

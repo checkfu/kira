@@ -1,0 +1,193 @@
+import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema, Stream } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { BotChatFiles, ChatFeed, SendToBot } from "../src/bots/Chat.ts"
+import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
+import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { WaitingLayers } from "../src/WaitingMessages.ts"
+import type { WaitingOne } from "../src/WaitingMessages.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+import type { Board } from "@kira/board/Board"
+
+// A message waiting for an agent, pressed on the page it is on: the real commands, over a server that
+// answers as Kira's does (a list, and 204 with nothing in it). A command replaced by a test's own
+// can't tell that the one the app has asks for what isn't there.
+
+const SESSION = "code_one"
+const MAX = `agent_${"d".repeat(32)}`
+const CHAT = `chat_${"1".repeat(32)}`
+const STUDIO = `machine_${"a".repeat(32)}`
+
+const one = (more: Partial<WaitingOne> = {}): WaitingOne => ({
+	id: "wait_1",
+	text: "then add a test",
+	at: 1,
+	state: "Waiting",
+	sendingAt: null,
+	...more,
+})
+/** Claimed long ago and never heard of: the clock of these tests stands at 0. */
+const unsure = one({ state: "Sending", sendingAt: -(UNSURE_AFTER + 1) })
+
+/** Kira's server, for what waits: what was asked of it, and the list as it then is. */
+const server = (waiting: ReadonlyArray<WaitingOne>) => {
+	const asked: Array<string> = []
+	let left = waiting
+	const client = HttpClient.make((request) =>
+		Effect.sync(() => {
+			const path = new URL(request.url, "http://kira").pathname
+			const answer = (response: Response) => HttpClientResponse.fromWeb(request, response)
+			if (request.method === "GET") {
+				return answer(
+					path.endsWith("/waiting")
+						? Response.json({ waiting: left })
+						: new Response("", { headers: { "content-type": "text/event-stream" } }),
+				)
+			}
+			asked.push(`${request.method} ${path}`)
+			left = left.filter((each) => !path.includes(`/waiting/${each.id}`))
+			return answer(new Response(null, { status: 204 }))
+		}),
+	).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+	return { asked, layer: Layer.succeed(HttpClient.HttpClient, client) }
+}
+
+const stage = (kind: "code" | "bot") =>
+	Html.component({ name: "Stage", model: Schema.Struct({}), message: StageMessage }).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						props: { now: 0 },
+						view: () =>
+							kind === "bot"
+								? BotChatPage(h, { key: "page", props: { id: CHAT } })
+								: CodeSessionPage(h, { key: "page", props: { id: SESSION } }),
+					}),
+			}),
+	})
+
+const who = person(BEA, 2)
+const hosted = (board: Board) => {
+	board.code.host(
+		{ id: SESSION, title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+		person(BEA, Date.now()),
+		"s1",
+	)
+	board.code.attach(SESSION, "run_1", who, "a1")
+}
+const onMachine = (board: Board) => {
+	board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+	board.code.start(
+		{ id: SESSION, title: "Fix the login bug", machine: STUDIO, harness: "codex" },
+		who,
+		"s1",
+	)
+	board.code.placed(SESSION, "t1", who, "p1")
+}
+const withBot = (board: Board) => {
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, who, null)
+	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+	board.hosted.attach(CHAT, "run_1", 6)
+}
+
+const PAGES = [
+	{
+		of: "a session on the host",
+		kind: "code",
+		more: hosted,
+		box: "Message the agent",
+		path: `/api/code/sessions/${SESSION}/waiting/wait_1`,
+	},
+	{
+		of: "a session on a machine",
+		kind: "code",
+		more: onMachine,
+		box: "Message the agent",
+		path: `/api/code/sessions/${SESSION}/waiting/wait_1`,
+	},
+	{
+		of: "a bot's chat",
+		kind: "bot",
+		more: withBot,
+		box: "Message Max",
+		path: `/api/bots/chats/${CHAT}/waiting/wait_1`,
+	},
+] as const
+
+describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => {
+	const field = HtmlLocator.role(kind === "bot" ? "textbox" : "combobox", { name: box })
+	const button = (name: string) => HtmlLocator.role("button", { name: `${name}: then add a test` })
+	const opened = (waiting: WaitingOne) => {
+		const { asked, layer } = server([waiting])
+		const board = world(more, ["sonnet"])
+		return {
+			asked,
+			layer: Layer.mergeAll(
+				// built here: the world has the same ones, over a client with no server behind it
+				Layer.fresh(WaitingLayers),
+				SendToBot.layer,
+				BrowserLink.layer,
+				AnswerBotAsk.layer,
+				BotChatFiles.layer,
+				Layer.succeed(ChatFeed, { follow: () => Stream.never }),
+			).pipe(
+				Layer.provide(SecureRandom.layerWebCrypto),
+				Layer.provideMerge(layer),
+				Layer.provideMerge(board.layer),
+			),
+		}
+	}
+
+	it("taken back, leaves the list, and its words are in the box before what was written", async () => {
+		const { asked, layer } = opened(one())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(kind), {})
+			yield* page.type(field, "and the docs")
+			yield* page.click(button("Take back"))
+			yield* TestHost.settle
+			yield* page.expect(button("Take back")).toBeAbsent()
+			yield* page.expect(field).toHaveValue("then add a test\n\nand the docs")
+			yield* page.expect(Locator.text("unexpected", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(asked, [`DELETE ${path}`])
+	})
+
+	it("deleted, as one that may have been sent, leaves the list and the box as it was", async () => {
+		const { asked, layer } = opened(unsure)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(kind), {})
+			yield* page.click(button("Delete"))
+			yield* TestHost.settle
+			yield* page.expect(button("Delete")).toBeAbsent()
+			yield* page.expect(field).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(asked, [`DELETE ${path}`])
+	})
+
+	it("sent again, goes to its own address and leaves the list", async () => {
+		const { asked, layer } = opened(unsure)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(kind), {})
+			yield* page.click(button("Send again"))
+			yield* TestHost.settle
+			yield* page.expect(button("Send again")).toBeAbsent()
+			yield* page.expect(Locator.text("unexpected", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(asked, [`POST ${path}/send`])
+	})
+})

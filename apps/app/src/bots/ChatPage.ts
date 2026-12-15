@@ -32,7 +32,7 @@ import {
 import { ApprovalCards } from "../ApprovalCards.ts"
 import { BotAsks } from "./Asks.ts"
 import { SecretAskCards } from "./SecretAsks.ts"
-import { WaitingMessages } from "../WaitingMessages.ts"
+import { Given, WaitingMessages } from "../WaitingMessages.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
@@ -333,6 +333,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 	RequestedStop: {},
 	/** the bot is told its person's answer to what it held: not the composer's message */
 	ToldAnswer: { text: Schema.String },
+	/** a waiting message was taken back: its words go back in the box */
+	TookBack: { given: Given },
 	Sent: { error: Schema.NullOr(Schema.String) },
 	/** a message's send ended, by the composer's name for it: it went, or not, with why */
 	SentTo: { request: Schema.String, error: Schema.NullOr(Schema.String) },
@@ -414,6 +416,8 @@ export const BotChatPage = Html.component({
 		 * a little later.
 		 */
 		sentAfter: Schema.NullOr(Schema.Int),
+		/** the words of the message last taken back, for the box to take in */
+		given: Schema.NullOr(Given).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -472,6 +476,7 @@ export const BotChatPage = Html.component({
 			send: NOT_SENT,
 			latest: "",
 			sentAfter: null,
+			given: null,
 			held: [],
 			watching: false,
 			holding: null,
@@ -561,6 +566,7 @@ export const BotChatPage = Html.component({
 				Attached: ({ ids, added }) =>
 					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 				// said for its person, beside whatever they are writing: the composer's own send is not touched
+				TookBack: ({ given }) => $.evolve({ given }),
 				ToldAnswer: ({ text }) =>
 					$.evolve({
 						error: null,
@@ -874,12 +880,14 @@ export const BotChatPage = Html.component({
 					WaitingMessages(h, {
 						key: `waiting:${chat.id}`,
 						props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
+						onEmit: ({ given }) => ChatMessage.TookBack({ given }),
 					}),
 					Composer(h, {
 						key: h.props.id,
 						props: {
 							label: `Message ${name}`,
 							agentId: `bot-chat-composer:${h.props.id}`,
+							given: model.given,
 							...keptAs(h.queries.me, `bot-chat:${h.props.id}`),
 							placeholder: starting
 								? `${name} is starting…`

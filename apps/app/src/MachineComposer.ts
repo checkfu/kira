@@ -13,6 +13,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { Given } from "./WaitingMessages.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // What its owner says to the agent of a session on their machine, from under its terminal: the
@@ -63,6 +64,8 @@ export const MachineComposer = Html.component({
 		changed: Schema.Array(WorkFile),
 		/** its project, whose saved prompts "/" offers; null for none */
 		project: Schema.NullOr(Schema.String),
+		/** the words of a message its owner took back, for the box to take in */
+		given: Schema.NullOr(Given),
 	}),
 	model: Schema.Struct({
 		sending: Schema.NullOr(Outcome),
@@ -119,6 +122,7 @@ export const MachineComposer = Html.component({
 				props: {
 					label: "Message the agent",
 					agentId: `code-composer:${session}`,
+					given: h.props.given,
 					...keptAs(h.queries.me, `code:${session}`),
 					placeholder: !up
 						? `${machine} is offline. Write a message to send when it is back…`

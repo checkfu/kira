@@ -2863,7 +2863,7 @@ describe("what waits for the agent, above the box", () => {
 			)
 			yield* TestHost.settle
 			yield* page.click(
-				HtmlLocator.role("button", { name: "Take back: when you are done, add a test" }),
+				HtmlLocator.role("button", { name: "Delete: when you are done, add a test" }),
 			)
 			yield* TestHost.settle
 		}).pipe(

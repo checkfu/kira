@@ -121,7 +121,7 @@ const MarkOwner = Html.component({
 })
 
 /** Marks the tab for everything inside it. It draws nothing of its own. */
-export const SessionsMark = <M, C extends View.Input<M, unknown>>(
+export const SessionsMark = <M, C extends View.Content<M, unknown>>(
 	h: Html.H<M>,
 	options: { readonly key?: string; readonly view: () => C },
 ) =>
