@@ -42,7 +42,7 @@ import type { Faced } from "./Face.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
-import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { spoken } from "./CallWords.ts"
 import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord, WatchBrowser } from "./Chat.ts"
@@ -75,7 +75,7 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		columnGap: space.md,
-		height: 44,
+		height: density.header,
 		paddingInline: space.xl,
 		borderBlockEndWidth: 1,
 		borderBlockEndStyle: "solid",

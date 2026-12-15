@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { text } from "../text.stylex.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // The design page's side: its headings, its lists, and the two-line rows that Versions and
 // what bots changed share, so the two read as one panel.
@@ -9,7 +8,7 @@ export const side = stylex.create({
 	heading: {
 		margin: 0,
 		paddingInline: 8,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.muted,
 	},
@@ -29,7 +28,7 @@ export const side = stylex.create({
 		gap: 8,
 		minHeight: 28,
 		paddingInline: 8,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	/** the row's two lines, each whole however narrow the side */

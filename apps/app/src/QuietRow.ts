@@ -2,8 +2,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
-import { text } from "./text.stylex.ts"
-import { color, density } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 
 // Under a record's description: what can be put on it. A part that holds nothing is one small
@@ -37,7 +36,7 @@ export const quiet = stylex.create({
 /** A part that holds a list of links: its heading, the list, and each row's title and how it stands. */
 export const quietList = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2 },
-	heading: { margin: 0, marginBlockEnd: 4, fontSize: text.base, fontWeight: 500, color: color.fg },
+	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.base, fontWeight: 500, color: color.fg },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -56,7 +55,7 @@ export const quietList = stylex.create({
 		paddingInline: 8,
 		borderRadius: 6,
 		color: color.fg,
-		fontSize: text.base,
+		fontSize: font.base,
 		textDecoration: "none",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },

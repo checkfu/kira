@@ -4,13 +4,12 @@ import { Menu as KitMenu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { sidebar, sidebarIcon } from "./Sidebar.ts"
-import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { itemsOf, menuPopupStyle, menuRows } from "./ui/uicontext/components/Menu.ts"
 import type { MenuEntry } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // New, in the list docs and tables share: one button whose menu offers a doc or a table. It says
 // which was chosen; the list or page it is on makes it and goes to it.
@@ -37,7 +36,7 @@ const styles = stylex.create({
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
 	header: {
 		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		gap: 6,
 	},

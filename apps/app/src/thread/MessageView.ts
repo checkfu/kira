@@ -20,7 +20,7 @@ import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { ReactionPicker, Reactions } from "../ui/uicontext/components/Reactions.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, corner, elevation, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, elevation, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ThreadMessage } from "./Messages.ts"
 import { fileHref, picturesOf } from "./PictureViewer.ts"
 import { Said } from "./Said.ts"
@@ -45,7 +45,7 @@ const styles = stylex.create({
 	reply: { marginInlineStart: 24 },
 	// a message that follows its author's last one sits close under it
 	follows: { marginBlockStart: -8 },
-	edited: { order: 1, fontSize: 12 },
+	edited: { order: 1, fontSize: font.meta },
 	// the time of a message that follows, in the avatar's column. A time ("11:18") is wider than
 	// the avatar: what does not fit spills toward the words, never out of the column's start, where
 	// the edge of the scrolling list cuts it off. The font's own figures, narrower than tabular
@@ -59,7 +59,7 @@ const styles = stylex.create({
 		display: "block",
 		textAlign: "end",
 		whiteSpace: "nowrap",
-		fontSize: 10,
+		fontSize: font.xxs,
 		color: color.muted,
 		opacity: {
 			default: 0,

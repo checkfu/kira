@@ -19,13 +19,12 @@ import { BesideProvider } from "./ui/uicontext/components/Beside.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { text } from "./text.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	frame: { height: "100%", minHeight: 0 },
 	body: { flexGrow: 1 },
-	gone: { padding: 24, color: color.muted, fontSize: text.base },
+	gone: { padding: 24, color: color.muted, fontSize: font.base },
 	link: { color: color.fg, textDecoration: { default: "underline", ":hover": "none" } },
 })
 

@@ -8,8 +8,7 @@ import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/Choic
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { QuietAction, quiet } from "./QuietRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { text } from "./text.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Project } from "./Project.ts"
 import { projectHref, issueHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
@@ -72,8 +71,8 @@ export const linkOf = (issue: string, link: LinkShown): NewLink =>
 			}
 
 const styles = stylex.create({
-	section: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
-	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	section: { display: "flex", flexDirection: "column", gap: 6, fontSize: font.base },
+	head: { margin: 0, fontSize: font.base, fontWeight: 500 },
 	group: { display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" },
 	way: { color: color.muted, minWidth: 80 },
 	row: { display: "inline-flex", alignItems: "center", gap: 2 },

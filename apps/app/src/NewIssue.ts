@@ -9,8 +9,7 @@ import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { text } from "./text.stylex.ts"
-import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { peopleFor } from "./MentionPeople.ts"
 import { insertMention } from "./ui/uicontext/components/Mention.ts"
@@ -379,7 +378,7 @@ const styles = stylex.create({
 		paddingInline: 18,
 	},
 	dialog: { alignSelf: "start", marginBlockStart: "14vh" },
-	error: { margin: 0, fontSize: text.base, color: color.danger },
+	error: { margin: 0, fontSize: font.base, color: color.danger },
 	footer: {
 		display: "flex",
 		flexWrap: "wrap",
@@ -408,7 +407,7 @@ const styles = stylex.create({
 		boxShadow: "none",
 		backgroundColor: "transparent",
 		color: color.fg,
-		fontSize: text.headline,
+		fontSize: font.xl,
 		fontWeight: 500,
 		padding: 0,
 	},
@@ -440,7 +439,7 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		color: color.fg,
 		font: "inherit",
-		fontSize: text.body,
+		fontSize: font.prose,
 		minHeight: 96,
 		resize: "none",
 		padding: 0,

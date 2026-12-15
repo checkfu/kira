@@ -28,13 +28,12 @@ import {
 	unsavedOf,
 } from "../UnsavedText.ts"
 import { botChatHref } from "../routes.ts"
-import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { notRead, part } from "./parts.ts"
 
 // What a bot does when someone says something: each time a person's message in a channel says
@@ -95,7 +94,7 @@ const styles = stylex.create({
 		flexBasis: 220,
 	},
 	prompt: {
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.fg,
 		overflow: "hidden",
 		textOverflow: "ellipsis",

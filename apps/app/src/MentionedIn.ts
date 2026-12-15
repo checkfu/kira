@@ -10,12 +10,11 @@ import { Channels, DocMentionsOf, Docs, GetMe, People, peopleOf, prefixShown } f
 import { saidIn } from "./Mentions.ts"
 import { quiet } from "./QuietRow.ts"
 import { docHref, issueHref, messageHref } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Style } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Where a page is mentioned: each place that names it, a link there. It asks on its own, so the
 // page does not wait for it, and it is not there at all while nothing names the page. An issue
@@ -25,7 +24,7 @@ const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2 },
 	// in a doc's side, under its other parts, lined up with them
 	side: { marginBlockStart: 16, paddingInline: 8 },
-	heading: { margin: 0, marginBlockEnd: 4, fontSize: text.base, fontWeight: 500, color: color.fg },
+	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.base, fontWeight: 500, color: color.fg },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -38,12 +37,12 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		height: 28,
+		height: density.navRow,
 		marginInline: -8,
 		paddingInline: 8,
 		borderRadius: 6,
 		color: color.fg,
-		fontSize: text.base,
+		fontSize: font.base,
 		textDecoration: "none",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },

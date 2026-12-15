@@ -7,8 +7,7 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Dialog } from "../ui/uicontext/components/Dialog.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { text } from "../text.stylex.ts"
+import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 /**
  * Which posted picture is being looked at: none, or one of a message's pictures by its place
@@ -50,7 +49,7 @@ const styles = stylex.create({
 		borderRadius: 6,
 	},
 	bar: { display: "flex", alignItems: "center", gap: space.sm },
-	count: { color: color.muted, fontSize: text.base, fontVariantNumeric: "tabular-nums" },
+	count: { color: color.muted, fontSize: font.base, fontVariantNumeric: "tabular-nums" },
 	end: { marginInlineStart: "auto" },
 })
 

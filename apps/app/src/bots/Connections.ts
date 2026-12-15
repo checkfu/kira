@@ -21,7 +21,6 @@ import {
 	StartConnection,
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
-import { text } from "../text.stylex.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -29,7 +28,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { peopleOf } from "../kira/Selectors.ts"
 import { loading, part } from "./parts.ts"
 import { StandingList } from "./StandingList.ts"
@@ -73,8 +72,8 @@ const styles = stylex.create({
 		borderRadius: 8,
 		backgroundColor: color.panel,
 	},
-	title: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
-	warn: { margin: 0, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	title: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
+	warn: { margin: 0, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 	card: {
 		display: "flex",
 		flexDirection: "column",
@@ -87,8 +86,8 @@ const styles = stylex.create({
 		borderRadius: 8,
 	},
 	head: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
-	server: { fontSize: text.base, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
-	state: { fontSize: text.base, color: color.muted, flexShrink: 0 },
+	server: { fontSize: font.base, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
+	state: { fontSize: font.base, color: color.muted, flexShrink: 0 },
 	tools: {
 		display: "flex",
 		flexDirection: "column",
@@ -99,9 +98,9 @@ const styles = stylex.create({
 	},
 	tool: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
 	toolText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
-	toolName: { fontSize: text.base, fontWeight: 500, color: color.fg },
+	toolName: { fontSize: font.base, fontWeight: 500, color: color.fg },
 	described: {
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",

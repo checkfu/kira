@@ -11,7 +11,14 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tint } from "./ui/uicontext/components/tints.stylex.ts"
-import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	font,
+	space,
+	weight,
+} from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A list's filter as it is drawn, whatever it filters: the round button and its menu (a field, then
 // that field's values), and the row of chips saying what is kept. The issues' list (FilterBar.ts)
@@ -48,7 +55,7 @@ const styles = stylex.create({
 	chip: {
 		display: "inline-flex",
 		alignItems: "stretch",
-		height: 28,
+		height: density.control,
 		maxWidth: "100%",
 		boxSizing: "border-box",
 		overflow: "hidden",

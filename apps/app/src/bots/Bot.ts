@@ -44,7 +44,6 @@ import {
 	unsavedOf,
 } from "../UnsavedText.ts"
 import { AppRoute, botChatHref, botsYoursHref, docHref } from "../routes.ts"
-import { text } from "../text.stylex.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
@@ -56,7 +55,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { part as settings, row } from "../settings/parts.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, density } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BotFace } from "./Face.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
@@ -136,17 +135,17 @@ const BotMessage = UiSchema.TaggedEnum({
 const styles = stylex.create({
 	head: { display: "flex", alignItems: "center", gap: 12, marginBlockEnd: 16 },
 	avatar: { flexShrink: 0 },
-	title: { margin: 0, fontSize: 18, fontWeight: 600, color: color.fg },
+	title: { margin: 0, fontSize: font.xl, fontWeight: 600, color: color.fg },
 	words: { display: "flex", flexDirection: "column", gap: 2, flexGrow: 1, minWidth: 0 },
 	grow: { flexGrow: 1 },
 	section: { marginBlockStart: 24 },
-	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: text.base, fontWeight: 600 },
+	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
 	told: {
 		margin: 0,
 		padding: 12,
 		borderRadius: 8,
 		backgroundColor: color.raised,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.fg,
 		whiteSpace: "pre-wrap",
 		lineHeight: 1.5,

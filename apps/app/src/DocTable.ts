@@ -4,10 +4,9 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { People, peopleOf, readFailed, refusedAs, RowsOf, TableOf } from "./Kira.ts"
-import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A table in a doc, drawn over its block: the table's first rows as they are now, under its live
 // fields. The doc keeps only the line that links the table, never a row; the heading and the last
@@ -35,16 +34,16 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 6,
-		height: 28,
+		height: density.navRow,
 		paddingInline: 12,
 		color: color.fg,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		textDecoration: { default: "none", ":hover": "underline" },
 	},
-	table: { borderCollapse: "collapse", width: "100%", fontSize: text.base },
+	table: { borderCollapse: "collapse", width: "100%", fontSize: font.base },
 	th: {
-		height: 28,
+		height: density.control,
 		paddingInline: 12,
 		textAlign: "start",
 		fontWeight: 500,
@@ -64,12 +63,12 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	number: { textAlign: "end", fontVariantNumeric: "tabular-nums" },
-	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: text.base },
+	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.base },
 	more: {
 		paddingInline: 12,
 		paddingBlock: 6,
 		color: color.muted,
-		fontSize: text.base,
+		fontSize: font.base,
 		textDecoration: { default: "none", ":hover": "underline" },
 	},
 })

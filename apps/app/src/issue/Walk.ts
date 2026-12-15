@@ -5,8 +5,7 @@ import type { Html } from "effect/ui/html"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { text } from "../text.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // Going from one issue to the next without going back to the list. A list (or board) that opens an
 // issue keeps the issues it showed, in the order it showed them; the issue's page reads them and
@@ -131,7 +130,7 @@ const styles = stylex.create({
 	},
 	place: {
 		marginInlineEnd: 6,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontVariantNumeric: "tabular-nums",
 		whiteSpace: "nowrap",
 		color: color.fg,

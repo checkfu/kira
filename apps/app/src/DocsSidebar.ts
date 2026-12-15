@@ -50,7 +50,6 @@ import { CopyText } from "./Clipboard.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { docBranch } from "./docBranch.stylex.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { OpenedByKey } from "./doc/OpenedByKey.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -168,10 +167,10 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		height: density.navRow,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.faint,
 	},
-	error: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.danger },
+	error: { margin: 0, paddingInline: 8, fontSize: font.base, color: color.danger },
 	// a doc's row, with the chevron over its icon when it has docs inside. The space between two
 	// rows is inside the rows, so a drag between them is always over one
 	branch: {

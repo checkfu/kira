@@ -57,7 +57,6 @@ import { NameFirst, record, recordActions, RecordLayout, recordToggle } from "..
 import { AUTOMATE, changeOf, openAutomate } from "../AutomateLink.ts"
 import { AskAutomationsOn, RUN_AUTOMATION } from "../AutomationsOnAsked.ts"
 import { AppRoute, docHref, docsHref, tableHref } from "../routes.ts"
-import { text } from "../text.stylex.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { BodyEdited } from "@kira/board/Docs"
 import {
@@ -132,7 +131,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // A doc's page: its title, then its text in the block editor. The text is saved whole, a
 // moment after the writer stops typing and when they leave the editor, against the digest
@@ -237,10 +236,10 @@ const styles = stylex.create({
 		borderBlockStartStyle: "solid",
 		borderBlockStartColor: color.line,
 	},
-	meta: { margin: 0, marginBlockStart: -8, fontSize: text.base, color: color.muted },
+	meta: { margin: 0, marginBlockStart: -8, fontSize: font.base, color: color.muted },
 	// who else is here: their avatars, before the page's actions
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
-	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
+	saved: { margin: 0, fontSize: font.base, color: color.muted, minHeight: "1.4em" },
 	// words two people changed: the notice, the other's words, and the choice
 	// it stays in view while the doc scrolls under it: whoever is typing far down the page (on a
 	// phone, anywhere below the title) is the one it speaks to, and nothing of theirs is saved
@@ -261,7 +260,7 @@ const styles = stylex.create({
 		borderInlineStartWidth: 2,
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",

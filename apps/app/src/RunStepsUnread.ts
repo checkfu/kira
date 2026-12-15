@@ -2,9 +2,8 @@ import type { Definition } from "@kira/board/Automations"
 import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import { stepCalled, stepsInOrder } from "./AutomationSteps.ts"
-import { text } from "./text.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A run's steps for someone other than the person it runs as: what each step took in and gave back
 // can be what that person's connections gave back, so only they read it (the board refuses the
@@ -20,8 +19,8 @@ const styles = stylex.create({
 		paddingBlock: 6,
 		minWidth: 0,
 	},
-	steps: { margin: 0, paddingInlineStart: 18, fontSize: text.base, color: color.fg },
-	muted: { margin: 0, fontSize: text.base, color: color.muted },
+	steps: { margin: 0, paddingInlineStart: 18, fontSize: font.base, color: color.fg },
+	muted: { margin: 0, fontSize: font.base, color: color.muted },
 })
 
 /** The words for whoever is not the person a run acts as. */
