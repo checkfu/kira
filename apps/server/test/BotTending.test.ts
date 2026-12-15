@@ -118,7 +118,7 @@ const setUp = (
 		> = []
 		const checkfu = {
 			// what a bot is told of its skills: BotSkills.test.ts
-			hasRoute: () => Effect.succeed(true),
+			lacksRoute: () => Effect.succeed(false),
 			putSkill: () => Effect.succeed({ artifact: "artifact_1", version: 1 }),
 			credentials: () => Effect.succeed(creds),
 			makeBot: (_bot: BotOnHost, _door: string, key: string) => {

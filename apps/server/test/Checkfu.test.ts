@@ -599,13 +599,17 @@ describe("what a host's release can do", () => {
 					),
 				)
 				assert.isFalse(yield* waitedOut(checkfu.hasRoute("POST", RESTORE)))
+				// one that could not be read is no proof that the release lacks the route: nothing is said against it
+				assert.isFalse(yield* checkfu.lacksRoute("POST", RESTORE))
 				// the read and its tries; not asked again at once, but after a little while
 				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
 				assert.strictEqual(asked.length, 4)
 				down = false
 				yield* TestClock.adjust("31 seconds")
 				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
+				assert.isTrue(yield* checkfu.lacksRoute("POST", RESTORE))
 				assert.isTrue(yield* checkfu.hasRoute("POST", "/v1/sessions/{session_id}"))
+				assert.isFalse(yield* checkfu.lacksRoute("POST", "/v1/sessions/{session_id}"))
 				assert.deepStrictEqual(asked.slice(4), ["/openapi.json", "/v1/auth/verify"])
 			}),
 	)

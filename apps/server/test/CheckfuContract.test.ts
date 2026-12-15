@@ -509,6 +509,7 @@ const calls = (host: Checkfu) =>
 			),
 		],
 		hasRoute: [host.hasRoute("POST", "/v1/sessions")],
+		lacksRoute: [host.lacksRoute("POST", "/v1/sessions")],
 		addWebhook: [host.addWebhook(`${DOOR}/api/host`, ["session.status_idled"])],
 		dropWebhook: [host.dropWebhook("wh_1")],
 		fork: (["works", "plans_first", "only_asks"] as const).map((mode) =>

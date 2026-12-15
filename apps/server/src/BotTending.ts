@@ -84,7 +84,7 @@ export const makeBotTending = (
 				| "makeBot"
 				| "updateBot"
 				| "putSkill"
-				| "hasRoute"
+				| "lacksRoute"
 				| "startChat"
 				| "makeTeammateKey"
 				| "dropVault"
@@ -110,7 +110,7 @@ const tending = (
 				| "makeBot"
 				| "updateBot"
 				| "putSkill"
-				| "hasRoute"
+				| "lacksRoute"
 				| "startChat"
 				| "makeTeammateKey"
 				| "dropVault"
@@ -159,7 +159,7 @@ const tending = (
 				const agent = work.agent
 				const has = board.skills.given(work.bot.skills)
 				// an agent service with no skills would leave them out and say nothing: its person is told
-				if (has.length > 0 && !(yield* checkfu.hasRoute("GET", SKILL_ROUTE))) {
+				if (has.length > 0 && (yield* checkfu.lacksRoute("GET", SKILL_ROUTE))) {
 					const at = yield* Clock.currentTimeMillis
 					board.hosted.failed(id, NO_SKILLS, at)
 					return
