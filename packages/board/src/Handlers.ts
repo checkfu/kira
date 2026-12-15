@@ -1243,7 +1243,7 @@ export const handlers = (
 			read("GoBackPlan", headers, (actor) => board.goBack.plan(type, id, seq, actor)),
 		Undo: ({ seq, key }, { headers }) =>
 			change("Undo", headers, (actor) => board.undo(seq, actor, key)),
-		UndoLast: ({ since, key }, { headers }) =>
-			change("UndoLast", headers, (actor) => board.undoLast(actor, since, key)),
+		UndoLast: ({ since, doc, key }, { headers }) =>
+			change("UndoLast", headers, (actor) => board.undoLast(actor, since, key, doc)),
 	})
 }

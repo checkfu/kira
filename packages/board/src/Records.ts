@@ -656,14 +656,20 @@ export const makeRecords = (
 		 * Putting the message back takes its files out of sight with it, and putting it back again
 		 * returns them; taken one file at a press, the first press left the message standing with a
 		 * file gone. Such a file's line is known by its key (`postedWith`).
+		 *
+		 * With `doc`, only a change to that record of docs counts, and not its making or its
+		 * archiving: undo inside a design never takes the design itself away.
 		 */
-		lastOwn: (by: string, since: number): Change | undefined =>
+		lastOwn: (by: string, since: number, doc?: string | undefined): Change | undefined =>
 			rows(
 				sql,
 				ChangeRow,
 				`SELECT ${CHANGE} AS c
 				 WHERE by = ? AND kind = 'person' AND door = 'screen' AND at >= ?
 				   AND undoes IS NULL AND field != 'purged'
+				   AND (? IS NULL OR (
+				     c.type = 'doc' AND c.record = ? AND c.field NOT IN ('created', 'archived')
+				   ))
 				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 				   AND NOT (
 				     c.type = 'file' AND c.field = 'created' AND instr(c.key, ?) > 0
@@ -676,6 +682,8 @@ export const makeRecords = (
 				 ORDER BY seq DESC LIMIT 1`,
 				by,
 				since,
+				doc ?? null,
+				doc ?? null,
 				postedWith,
 				postedWith,
 			)[0],

@@ -425,6 +425,33 @@ describe("a design file", () => {
 		assert.notStrictEqual(redone.line, undone.line)
 	})
 
+	it("undoes inside a design only what the person changed in it, step by step", () => {
+		const made = board()
+		const shown = () =>
+			made.designs
+				.edit("f", 0, [], ada(99))
+				.layers.filter((each) => !each.deleted)
+				.map((each) => each.id)
+				.toSorted()
+		made.designs.edit("f", 0, [frame], ada(20))
+		made.designs.edit("f", 0, [title], ada(21))
+		// then, in another tab, an issue and another design
+		made.issues.file({ id: "a", title: "A" }, ada(22), "file")
+		made.issues.edit("a", "status", made.issues.get("a")?.status ?? "", "done", ada(23), "status")
+		made.docs.create({ id: "g", kind: "design", title: "Other" }, ada(24), "other")
+		assert.strictEqual(made.undoLast(ada(30), 0, "u1", "f").record, "f")
+		assert.deepStrictEqual(shown(), ["card"])
+		made.undoLast(ada(31), 0, "u2", "f")
+		assert.deepStrictEqual(shown(), [])
+		// nothing of theirs is left in it: refused, and the design itself stays
+		assert.throws(() => made.undoLast(ada(32), 0, "u3", "f"), "Nothing of yours to undo here.")
+		assert.strictEqual(made.docs.get("f")?.archived, false)
+		assert.strictEqual(made.issues.get("a")?.status, "done")
+		assert.strictEqual(made.docs.get("g")?.archived, false)
+		// anywhere else the key still takes the latest change of all
+		assert.strictEqual(made.undoLast(ada(33), 0, "u4").record, "g")
+	})
+
 	it("redoes an undone add after someone else added beside it: both stand", () => {
 		const made = board()
 		const live = () =>
