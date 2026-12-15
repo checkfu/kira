@@ -86,6 +86,7 @@ import {
 	standing,
 	standingWords,
 	ringOf,
+	retrySendsAgain,
 } from "./AutomationWords.ts"
 import type { RunFailed } from "./RunSteps.ts"
 import { RunFailure, runFailed } from "./RunSteps.ts"
@@ -2652,6 +2653,12 @@ export const AutomationPage = Html.component({
 																				.attrs({
 																					disabled: busy ? "" : undefined,
 																					"aria-label": `Retry run ${run.number}`,
+																					title:
+																						retrySendsAgain(
+																							versions.find(
+																								(version) => version.number === run.version,
+																							)?.definition.steps,
+																						) ?? undefined,
 																				})
 																				.on(
 																					"click",

@@ -95,6 +95,13 @@ export const endedHowOf = ({
 }
 
 /**
+ * The step whose bot asked for something, which no step answers: undefined when none did. In an
+ * at-once branch the host takes that branch as done and goes on, so it can be any step of the run.
+ */
+const needyOf = (steps: CheckfuRun["steps"]) =>
+	steps.findLast((step) => step.exit === "needs_action")
+
+/**
  * What a run a filter stopped says of itself: the reason kept with it, this and the filter's name.
  * Such a run is done, not failed: the host ended it at the filter's own end.
  */
@@ -133,9 +140,10 @@ const itemOf = (run: CheckfuRun): string | undefined => {
 /** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
 export const whyOf = (run: CheckfuRun): string | undefined => {
 	const step = run.steps.findLast((each) => each.error !== undefined)
-	const last = run.steps.at(-1)
-	if (step === undefined && run.error?.message === undefined && last?.exit === "needs_action") {
-		return `${stepOfNode(last.node)}: ${NEEDS}`
+	const needy = needyOf(run.steps)
+	// an error a step before it went on from is not why the run failed
+	if (needy !== undefined && run.error?.message === undefined) {
+		return `${stepOfNode(needy.node)}: ${NEEDS}`
 	}
 	const said =
 		LIMIT_WORDS.get(step?.error?.type ?? "") ?? run.error?.message ?? step?.error?.message
@@ -759,8 +767,9 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 				continue
 			}
 			// what a try would have sent is kept once it is over, so then its long answers are read too
-			const ended = endedHowOf(read.success)
-			const whole = yield* wholeRun(checkfu, read.success, { outputs: ended !== undefined })
+			const said = endedHowOf(read.success)
+			const whole = yield* wholeRun(checkfu, read.success, { outputs: said !== undefined })
+			const ended = said === "done" && needyOf(whole.steps) !== undefined ? "failed" : said
 			const spend = yield* spentBy(checkfu, whole, (session, micros) =>
 				board.runSpends.most(going.run, session, micros),
 			)
