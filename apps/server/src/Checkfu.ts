@@ -1,5 +1,6 @@
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import type { CodeAsks } from "@kira/board/CodeSessions"
+import { CAP_ERRORS, CARRY_ON, isCarryOn } from "@kira/board/CarryOn"
 import { digestOf } from "@kira/board/HookSecret"
 import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedBroke, CodeFeedItem } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
@@ -745,6 +746,18 @@ export interface HostTurn {
 	readonly unanswered?: boolean
 	/** when its run last started or stopped a turn, as the host said */
 	readonly at?: number
+	/** a ready turn's stop reason, as the host said it: "end_turn", "retries_exhausted", … */
+	readonly stopped?: string
+	/** the place of the event that ended the turn: one per turn, so it names it */
+	readonly endedAt?: number
+}
+
+/** How a turn that ended with the host's `retries_exhausted` ended: at its cap, or in error. */
+export interface CapRead {
+	/** the turn ended by the host's own limit of tool calls or time, which a person need not see */
+	readonly capped: boolean
+	/** how many turns in a row, newest first, Kira carried on without a person's message */
+	readonly carried: number
 }
 
 /** The files a session's agent saved for its person. */
@@ -1099,10 +1112,57 @@ export const makeCheckfu = (
 						// stopped while it rested on a yes: at rest again with nothing run since it asked
 						unanswered:
 							status?.type === "session.status_idle" && !restsOnAYes(status) && restsOnAYes(before),
+						...(status?.type === "session.status_idle" && status.stop_reason?.type !== undefined
+							? { stopped: status.stop_reason.type, endedAt: status.seq }
+							: {}),
 						...atOf(status?.created_at),
 					}
 				},
 			)
+
+		/**
+		 * Whether the turn that just ended did so at the host's cap (its error before the idle says a
+		 * limit of tool calls or time), and how many turns in a row Kira has carried on since a person
+		 * last spoke. Asked only of a turn that ended `retries_exhausted`.
+		 */
+		const capRead = (session: string): Effect.Effect<CapRead, CheckfuError> =>
+			Effect.gen(function* () {
+				const ended = yield* json(
+					Page(StoredEvent),
+					HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
+						HttpClientRequest.setUrlParam("order", "desc"),
+						HttpClientRequest.setUrlParam("limit", "6"),
+						HttpClientRequest.appendUrlParam("types[]", "session.error"),
+						HttpClientRequest.appendUrlParam("types[]", "session.status_idle"),
+					),
+				)
+				// the newest first: the idle that ended the turn, then the error just before it
+				const [idle, before] = ended.data
+				const capped =
+					idle?.type === "session.status_idle" &&
+					before?.type === "session.error" &&
+					CAP_ERRORS.has(before.error?.type ?? "")
+				if (!capped) {
+					return { capped: false, carried: 0 }
+				}
+				const said = yield* json(
+					Page(StoredEvent),
+					HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
+						HttpClientRequest.setUrlParam("order", "desc"),
+						HttpClientRequest.setUrlParam("limit", "50"),
+						HttpClientRequest.appendUrlParam("types[]", "user.message"),
+					),
+				)
+				const person = said.data.findIndex((event) => !isCarryOn(textOf(event.content)))
+				return { capped: true, carried: person === -1 ? said.data.length : person }
+			})
+
+		/**
+		 * Carries a session on after a capped turn: says so for its person, once per turn however
+		 * often it is sent under `turn`.
+		 */
+		const carryOn = (session: string, turn: number) =>
+			post(session, [userMessage(CARRY_ON)], `kira-carry-on-${session}-${turn}`)
 
 		/**
 		 * What a session has used of its model so far, in tokens of every kind, as the host counts
@@ -1859,6 +1919,8 @@ export const makeCheckfu = (
 			environments,
 			vaults,
 			latest,
+			capRead,
+			carryOn,
 			used,
 			sessionSpend,
 			actAnswers,

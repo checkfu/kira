@@ -1,3 +1,4 @@
+import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
@@ -412,6 +413,13 @@ const styles = stylex.create({
 	saidBy: { alignSelf: "flex-end", color: color.muted, fontSize: font.xs },
 	// in a turn footer's place, in its size: whose yes the turn rests on
 	waits: { margin: 0, color: color.muted, fontSize: font.xs },
+	// Kira carrying a turn on at the service's cap: a quiet line, never a person's bubble
+	carriedOn: {
+		alignSelf: "flex-start",
+		margin: 0,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	prompt: {
 		alignSelf: "flex-end",
 		maxInlineSize: "min(85%, 560px)",
@@ -1441,7 +1449,9 @@ const turnView = <M>(
 		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
 		.children(
 			bot !== undefined && h.span.attrs(sx(styles.saidBy)).children(`${bot} said`),
-			h.div.attrs(sx(styles.prompt)).children(turn.prompt),
+			isCarryOn(turn.prompt)
+				? h.div.attrs(sx(styles.carriedOn)).children(CARRIED_ON_WORDS)
+				: h.div.attrs(sx(styles.prompt)).children(turn.prompt),
 			turn.items.map((item) =>
 				item._tag === "Text"
 					? h.div
