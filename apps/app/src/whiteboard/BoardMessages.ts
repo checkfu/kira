@@ -106,6 +106,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	ToggledLook: {},
 	/** the board itself was touched */
 	TouchedBoard: {},
+	/** S or G: the stroke's colors, or the background's, open or close */
+	PressedPaletteKey: { opens: Schema.Literals(["stroke", "background"]) },
 	PickedStyle: { pick: LookPick, group: Schema.optional(Schema.String) },
 	/** Mod+Alt+C: the look of the picked shape is copied, to put on others */
 	PressedCopyLook: {},

@@ -417,13 +417,13 @@ export const canEdit = (props: CanvasViewportProps) => (props.can ?? ["edit", "c
 export const canComment = (props: CanvasViewportProps) => (props.can ?? ["edit", "comment"]).includes("comment")
 
 const sharedToolKeys: Record<string, CanvasTool> = {
-	v: "select", h: "hand", f: "frame", r: "rect", o: "ellipse", l: "line", "shift+l": "arrow", t: "text", s: "sticky",
+	v: "select", h: "hand", f: "frame", r: "rect", o: "ellipse", l: "line", "shift+l": "arrow", t: "text",
 	p: "pen", "shift+p": "highlighter", e: "eraser", c: "comment", k: "laser",
 }
-/** On a whiteboard the letters people know from drawing boards: A an arrow, D a diamond, N a note. */
+/** On a whiteboard the letters people know from drawing boards: A an arrow, D a diamond, N a note. S is for the stroke's colors. */
 export const toolKeys: Readonly<Record<string, CanvasTool>> = { ...sharedToolKeys, a: "arrow", d: "diamond", n: "sticky" }
 /** On a design canvas A is a frame, P the vector pen and Shift+P the pencil; a whiteboard has no vector pen. */
-const designToolKeys: Record<string, CanvasTool> = { ...sharedToolKeys, a: "frame", p: "path", "shift+p": "pen" }
+const designToolKeys: Record<string, CanvasTool> = { ...sharedToolKeys, s: "sticky", a: "frame", p: "path", "shift+p": "pen" }
 const keysFor = (props: CanvasViewportProps) => (props.sketch === undefined ? designToolKeys : toolKeys)
 const editTools: ReadonlySet<CanvasTool> = new Set(["frame", "rect", "ellipse", "diamond", "image", "line", "arrow", "text", "sticky", "pen", "highlighter", "eraser", "path"])
 /** What the picked shapes' keys ask the app to do. */
