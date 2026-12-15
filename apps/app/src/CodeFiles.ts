@@ -1,4 +1,10 @@
-import { FileRead, FilesFound, FolderRead, FILE_READ_MOST } from "@kira/board/MachineWords"
+import {
+	FileRead,
+	FilesFound,
+	FolderRead,
+	FILE_READ_MOST,
+	OLDER_HOST,
+} from "@kira/board/MachineWords"
 import type { FolderEntry } from "@kira/board/MachineWords"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Query, UiSchema } from "effect/ui"
@@ -468,6 +474,13 @@ export const FilesPanel = Html.component({
 		searched: Schema.NullOr(Schema.String),
 	}),
 	message: PanelMessage,
+	queries: {
+		// its top folder, which the first page reads too: whether this agent service has these reads
+		top: {
+			query: FolderOf,
+			args: ({ props }) => ({ kind: props.kind, id: props.session, path: "/", page: null }),
+		},
+	},
 }).make({
 	init: () => ({ path: "/", pages: [], file: null, query: "", searched: null }),
 	update: ($, message) =>
@@ -514,27 +527,29 @@ export const FilesPanel = Html.component({
 			})
 		return h.section.attrs({ "aria-label": "Files", ...sx(styles.panel) }).children(
 			h.p.attrs(sx(styles.note)).children(kind === "bot" ? BOT_FILES_NOTE : FILES_NOTE),
-			h.form
-				.attrs({ role: "search", "aria-label": "Search the files", ...sx(styles.search) })
-				.on("submit", PanelMessage.SubmittedSearch(), { preventDefault: true })
-				.children(
-					Input(h, { size: "sm", style: styles.grow })
-						.attrs({
-							type: "search",
-							"aria-label": "Search for text in the files",
-							placeholder: "Search the files",
-							autocomplete: "off",
-							spellcheck: "false",
-						})
-						.value(model.query)
-						.on("input", ({ value }) => PanelMessage.TypedQuery({ query: value })),
-					Button(h, { size: "sm" }).attrs({ type: "submit" }).children("Search"),
-					model.searched !== null &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ type: "button" })
-							.on("click", PanelMessage.ClearedSearch())
-							.children("Clear"),
-				),
+			// an older agent service can't search either: no box that could find nothing
+			Option.getOrNull(AsyncResult.error(h.queries.top)) !== OLDER_HOST &&
+				h.form
+					.attrs({ role: "search", "aria-label": "Search the files", ...sx(styles.search) })
+					.on("submit", PanelMessage.SubmittedSearch(), { preventDefault: true })
+					.children(
+						Input(h, { size: "sm", style: styles.grow })
+							.attrs({
+								type: "search",
+								"aria-label": "Search for text in the files",
+								placeholder: "Search the files",
+								autocomplete: "off",
+								spellcheck: "false",
+							})
+							.value(model.query)
+							.on("input", ({ value }) => PanelMessage.TypedQuery({ query: value })),
+						Button(h, { size: "sm" }).attrs({ type: "submit" }).children("Search"),
+						model.searched !== null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ type: "button" })
+								.on("click", PanelMessage.ClearedSearch())
+								.children("Clear"),
+					),
 			model.searched !== null
 				? SearchResults(h, {
 						key: `found:${model.searched}`,

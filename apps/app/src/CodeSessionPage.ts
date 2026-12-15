@@ -1357,7 +1357,13 @@ export const CodeSessionPage = Html.component({
 					? workTotal(work.work)
 					: sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
 			const changed = work._tag === "files" ? workCount(work.work) : changes.files.length
-			const changesOpen = model.panel === "changes" && (changed > 0 || work._tag === "unread")
+			// what the host can't say is said, with why: never shown as nothing changed
+			const hostUnread =
+				onMachine || hostWork !== undefined
+					? null
+					: Option.getOrNull(AsyncResult.error(h.queries.work))
+			const changesOffered = changed > 0 || work._tag === "unread" || hostUnread !== null
+			const changesOpen = model.panel === "changes" && changesOffered
 			// a session on the agents' host: the files its host saved of it, read beside the conversation
 			const filesOpen = model.panel === "files" && card !== undefined && !onMachine
 			const shellOpen = model.panel === "shell" && card !== undefined && !onMachine
@@ -1603,12 +1609,12 @@ export const CodeSessionPage = Html.component({
 									.attrs({ "aria-pressed": filesOpen ? "true" : "false" })
 									.on("click", CodeSessionMessage.ToggledFiles())
 									.children("Files"),
-							(changed > 0 || work._tag === "unread") &&
+							changesOffered &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
 									.on("click", CodeSessionMessage.ToggledChanges())
 									.children(
-										work._tag === "unread"
+										changed === 0
 											? "Changes"
 											: [
 													`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
@@ -1838,25 +1844,31 @@ export const CodeSessionPage = Html.component({
 						h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
 							changesHead(h, CodeSessionMessage.ToggledChanges()),
 							LandingLine(h, landing, "panel"),
-							h.p
-								.attrs(sx(styles.note))
-								.children(
-									"What its agent changed with its edit tool in this session. Changes made by its commands are not shown here.",
-									changes.cut ? " Some long text is cut short." : "",
-									changes.more ? " There are more changes than shown." : "",
-								),
+							hostUnread !== null &&
+								h.p
+									.attrs({ role: "alert", ...sx(styles.note) })
+									.children(`Couldn't read all it changed. ${hostUnread}`),
+							changes.files.length > 0 &&
+								h.p
+									.attrs(sx(styles.note))
+									.children(
+										"What its agent changed with its edit tool in this session. Changes made by its commands are not shown here.",
+										changes.cut ? " Some long text is cut short." : "",
+										changes.more ? " There are more changes than shown." : "",
+									),
 							pull !== undefined && PullRequestChecks(h, pull),
 							pull !== undefined && written(),
-							ChangedFiles(h, {
-								key: `changes:${h.props.id}`,
-								props: {
-									id: h.props.id,
-									agentId: `code-changes:${h.props.id}`,
-									label: "Changes in this session",
-									files: changes.files,
-									layout: "unified",
-								},
-							}),
+							changes.files.length > 0 &&
+								ChangedFiles(h, {
+									key: `changes:${h.props.id}`,
+									props: {
+										id: h.props.id,
+										agentId: `code-changes:${h.props.id}`,
+										label: "Changes in this session",
+										files: changes.files,
+										layout: "unified",
+									},
+								}),
 						),
 					h.div.attrs(sx(styles.dock)).children(
 						model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),

@@ -1,3 +1,4 @@
+import { OLDER_HOST } from "@kira/board/MachineWords"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -17,6 +18,7 @@ import {
 	CheckfuError,
 	covers,
 	hostSaid,
+	passedOn,
 	hostWords,
 	makeCheckfu,
 	PAGES_MOST,
@@ -847,6 +849,21 @@ describe("a host that does not answer", () => {
 		)
 	})
 
+	it("passes a call the host doesn't have on as that, apart from a true not found", () => {
+		const passed = (message: string) =>
+			passedOn(new CheckfuError({ status: 404, message: recorded(message) }))
+		assert.deepStrictEqual(passed("Route GET /v1/sessions/sesn_1/runs/run_1/diff not found."), {
+			status: 501,
+			body: { error: OLDER_HOST },
+		})
+		for (const message of ["Session sesn_1 not found.", "No saved file at /a.txt."]) {
+			assert.deepStrictEqual(passed(message), {
+				status: 502,
+				body: { error: `The agent service answered 404: ${message}` },
+			})
+		}
+	})
+
 	it("says a failed answer in the host's own message, never its envelope", () => {
 		assert.strictEqual(
 			hostWords(
@@ -878,7 +895,21 @@ describe("a host that does not answer", () => {
 			said(409, { type: "conflict_error", message: "Busy.", code: "session_awaiting_action" }),
 			{ _tag: "AwaitsAction" },
 		)
+		// only the host's own words for a call its release doesn't have say that
+		assert.deepStrictEqual(
+			said(404, { type: "not_found_error", message: "Route GET /v1/agents/agent_1 not found." }),
+			{ _tag: "NoRoute" },
+		)
 		for (const other of [
+			// near it, and not it: a proxy's loose words, another status, another type, more or less said
+			said(404, "Route GET /v1/agents/agent_1 not found."),
+			said(404, "<html>Not found</html>"),
+			said(404, ""),
+			said(502, { type: "not_found_error", message: "Route GET /v1/agents/agent_1 not found." }),
+			said(404, { type: "api_error", message: "Route GET /v1/agents/agent_1 not found." }),
+			said(404, { type: "not_found_error", message: "Route not found." }),
+			said(404, { type: "not_found_error", message: "The Route GET /v1/agents not found." }),
+			said(404, { type: "not_found_error", message: "Run run_1 of this session not found." }),
 			said(404, "Agent agent_1 not found."),
 			said(500, { type: "not_found_error", message: "Agent agent_1 not found." }),
 			said(409, { type: "conflict_error", message: "It says session_awaiting_action in words." }),

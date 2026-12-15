@@ -1,3 +1,4 @@
+import { OLDER_HOST } from "@kira/board/MachineWords"
 import { promptsText } from "@kira/board/SavedPrompts"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
@@ -2121,6 +2122,18 @@ describe("what its person is doing with a session", () => {
 	const again = HtmlLocator.role("button", { name: "Try again" })
 	// another try at a start says it is one, for as long as it takes
 	const startingNote = HtmlLocator.role("status", { name: "Trying again" })
+
+	it("offers Changes to say why they can't be read, though none is known", () => {
+		const changes = HtmlLocator.role("button", { name: "Changes", exact: true })
+		driven(running, (s) => {
+			s.expect(changes)
+				.toBeAbsent()
+				.loadFailed("work", OLDER_HOST)
+				.click(changes)
+				.expect(Locator.text(`Couldn't read all it changed. ${OLDER_HOST}`))
+				.toExist()
+		})
+	})
 
 	it("says why an end failed, under the conversation, until the next thing is asked", () => {
 		driven(running, (s) => {

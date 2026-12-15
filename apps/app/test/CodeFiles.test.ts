@@ -1,3 +1,4 @@
+import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -220,29 +221,43 @@ describe("a hosted session's files", () => {
 		assert.deepStrictEqual(asked, ["folder /", "search token", "file /src/app.ts"])
 	})
 
-	it("says why it can't show the files, and never that nothing is saved", async () => {
-		const why = "The agent service here can't show saved files yet."
-		const layer = Layer.mergeAll(
+	const failing = (why: string) =>
+		Layer.mergeAll(
 			world().layer,
 			FolderOf.toLayer(Effect.succeed(() => Effect.fail(why))),
 			FileOf.toLayer(Effect.succeed(() => Effect.fail(why))),
 			FoundIn.toLayer(Effect.succeed(() => Effect.fail(why))),
 		)
+	const search = HtmlLocator.label("Search for text in the files")
+	const none = Locator.text("Nothing is saved yet: its agent has not run a command.")
+
+	it("says why it can't show the files, and never that nothing is saved", async () => {
+		const why = "The agent service answered 503: starting up"
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* TestHost.settle
 			yield* page.expect(Locator.text(`Couldn't read this folder just now. ${why}`)).toExist()
-			yield* page
-				.expect(Locator.text("Nothing is saved yet: its agent has not run a command."))
-				.toBeAbsent()
-			yield* page.type(HtmlLocator.label("Search for text in the files"), "token")
+			yield* page.expect(none).toBeAbsent()
+			yield* page.type(search, "token")
 			yield* page.click(HtmlLocator.role("button", { name: "Search" }))
 			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text(`Couldn't read the files to search them just now. ${why}`))
 				.toExist()
 			yield* page.expect(Locator.text("No lines like that")).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(failing(why)), Effect.runPromise)
+	})
+
+	it("offers no search where the agent service is too old to have one, and says so once", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text(`Couldn't read this folder just now. ${OLDER_HOST}`))
+				.toExist()
+			yield* page.expect(none).toBeAbsent()
+			yield* page.expect(search).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(failing(OLDER_HOST)), Effect.runPromise)
 	})
 })
 

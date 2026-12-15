@@ -154,6 +154,14 @@ export const SessionWork = Schema.Struct({
 export type SessionWork = typeof SessionWork.Type
 
 /**
+ * What a person is told where the agents' host is an older release without the call Kira makes:
+ * said by the server for every such answer, so a page knows it by these words, and never shows
+ * what it could not ask for as empty.
+ */
+export const OLDER_HOST =
+	"The agent service here is an older release that can't do this. It works once the agent service is updated."
+
+/**
  * One folder of a hosted session's workspace as its host last saved it, a page at a time: what is
  * in it by name, and where the next page is (null at the end). Names that look like secrets are
  * left out before it reaches anyone, and `hidden` says how many.
