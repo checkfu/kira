@@ -105,7 +105,12 @@ export const SessionPlace = Schema.Union([
 		branch: PlaceBranch,
 		base: Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,64}$/u)),
 	}),
-	Schema.TaggedStruct("Cleared", { branch: PlaceBranch }),
+	/** Its folder is gone: it was left as it was found, or all in it was saved when it was archived. */
+	Schema.TaggedStruct("Cleared", {
+		branch: PlaceBranch,
+		/** its work is saved on its machine, and restoring the session brings it back */
+		saved: Schema.optionalKey(Schema.Literal(true)),
+	}),
 ])
 export type SessionPlace = typeof SessionPlace.Type
 

@@ -4,8 +4,29 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { execFile } from "node:child_process"
-import { lstat, mkdir, open, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import {
+	lstat,
+	mkdir,
+	open,
+	readFile,
+	readdir,
+	rename,
+	rm,
+	stat,
+	writeFile,
+} from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
+import {
+	bringBack,
+	isAllSaved,
+	moveBack,
+	moveOut,
+	remove,
+	save,
+	Saved,
+	savedRef,
+} from "./Archiving.ts"
+import type { Stays } from "./Archiving.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 
@@ -26,8 +47,10 @@ import { keptPath } from "./SignIn.ts"
  *
  * When a session ends, a worktree it left as it found it (nothing changed,
  * nothing untracked, no commit) is removed with its branch. Anything else is
- * kept where it is: this program never removes work, never touches the
- * branch the person has checked out, and never pushes by itself (see Landing.ts).
+ * kept where it is until the session is archived: then all of it is saved, its folder goes, and
+ * restoring the session brings it back (Archiving.ts). This program never removes work it has not
+ * saved, never touches the branch the person has checked out, and never pushes by
+ * itself (Landing.ts).
  */
 
 /**
@@ -39,10 +62,15 @@ export interface GitAnswer {
 	readonly out: string
 }
 export const SAID_TOO_MUCH = -2
-export type Git = (cwd: string, args: ReadonlyArray<string>) => Effect.Effect<GitAnswer>
+export type Git = (
+	cwd: string,
+	args: ReadonlyArray<string>,
+	/** set for it, beside what this program has */
+	env?: Readonly<Record<string, string>>,
+) => Effect.Effect<GitAnswer>
 
 /** git on this machine, as the person: never asking at a prompt, and given half a minute. */
-export const git: Git = (cwd, args) =>
+export const git: Git = (cwd, args, more) =>
 	Effect.callback<GitAnswer>((resume) => {
 		execFile(
 			"git",
@@ -50,7 +78,7 @@ export const git: Git = (cwd, args) =>
 			{
 				timeout: 30_000,
 				maxBuffer: 4 * 1024 * 1024,
-				env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+				env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...more },
 			},
 			(error, stdout) => {
 				const code =
@@ -72,11 +100,12 @@ export const git: Git = (cwd, args) =>
  * - `open`: its session may still be working in it.
  * - `kept`: its session ended and left work in it. It stays.
  * - `cleared`: its session ended having left nothing, and it was removed.
+ * - `saved`: its session was archived: all of it is saved, and its folder is removed, or about to be.
  *
  * `said` is the place Kira last took for the session, so one it has not heard is said again.
  */
-const Record = Schema.Struct({
-	state: Schema.Literals(["open", "kept", "cleared"]),
+const Kept = Schema.Struct({
+	state: Schema.Literals(["open", "kept", "cleared", "saved"]),
 	/** the repository's own working tree */
 	top: Schema.String,
 	path: Schema.String,
@@ -89,9 +118,13 @@ const Record = Schema.Struct({
 	worked: Schema.optional(Schema.NullOr(Schema.String)),
 	/** its work as it was left when its session ended has been read: it is not read again */
 	settled: Schema.optional(Schema.Literal("read")),
+	/** what was saved of it: of a `saved` one, and of a `kept` one while it is being put away */
+	saved: Schema.optional(Saved),
+	/** its folder has been removed since: one there now is being brought back */
+	gone: Schema.optional(Schema.Literal(true)),
 })
-type Record = typeof Record.Type
-const readRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Record))
+type Kept = typeof Kept.Type
+const readRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Kept))
 
 /** The branch a session works on: its own, named for it. */
 export const branchOf = (session: string) => `kira/${session}`
@@ -103,10 +136,12 @@ export const isNameable = (session: string) => NAMEABLE.test(session)
 /** Where this machine keeps the worktrees it makes: `worktrees`, beside the sign-in. */
 export const worktreesPath = () => join(dirname(keptPath()), "worktrees")
 
-const placeOf = (record: Record): SessionPlace =>
+const placeOf = (record: Kept): SessionPlace =>
 	record.state === "cleared"
 		? { _tag: "Cleared", branch: record.branch }
-		: { _tag: "Worktree", path: record.cwd, branch: record.branch, base: record.base }
+		: record.state === "saved"
+			? { _tag: "Cleared", branch: record.branch, saved: true }
+			: { _tag: "Worktree", path: record.cwd, branch: record.branch, base: record.base }
 
 /** The most files said of one session; the rest are counted. The board takes no more. */
 export const WORK_FILES_MOST = 200
@@ -210,17 +245,22 @@ const linesIn = async (path: string): Promise<number | null> => {
 const attempt = <A>(work: () => Promise<A>) =>
 	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
 
+/** Where the files git ignored are kept while its session is archived. */
+const asidePath = (session: string) => join(worktreesPath(), `${session}.saved`)
 const recordPath = (session: string) => join(worktreesPath(), `${session}.json`)
 const read = (session: string) =>
 	Effect.map(
 		attempt(() => readFile(recordPath(session), "utf8")),
 		(stored) => Option.getOrUndefined(Option.flatMap(stored, readRecord)),
 	)
-const write = (session: string, record: Record) =>
+const write = (session: string, record: Kept) =>
 	Effect.asVoid(
 		attempt(async () => {
 			await mkdir(worktreesPath(), { recursive: true, mode: 0o700 })
-			await writeFile(recordPath(session), `${JSON.stringify(record, null, "\t")}\n`)
+			// whole or not at all: what is saved of a worktree is found through it
+			const next = `${recordPath(session)}.next`
+			await writeFile(next, `${JSON.stringify(record, null, "\t")}\n`)
+			await rename(next, recordPath(session))
 		}),
 	)
 const forget = (session: string) =>
@@ -289,6 +329,10 @@ export const makePlaces = (run: Git = git) => {
 			if (record.state === "cleared") {
 				return { files: [], more: 0 }
 			}
+			// what it changed stays as it was last said
+			if (record.state === "saved") {
+				return undefined
+			}
 			const numstat = yield* run(record.path, ["diff", "--numstat", "-z", "-M", record.base])
 			const names = yield* run(record.path, ["diff", "--name-status", "-z", "-M", record.base])
 			const fresh = yield* run(record.path, ["ls-files", "--others", "--exclude-standard", "-z"])
@@ -347,7 +391,11 @@ export const makePlaces = (run: Git = git) => {
 			if (record === undefined) {
 				return failed("This machine keeps no worktree for that session.")
 			}
-			if (record.state === "cleared" || !(yield* isThere(record.path))) {
+			if (
+				record.state === "cleared" ||
+				record.state === "saved" ||
+				!(yield* isThere(record.path))
+			) {
 				return failed("Its worktree is no longer on this machine.")
 			}
 			if (
@@ -443,7 +491,140 @@ export const makePlaces = (run: Git = git) => {
 		})
 	}
 
+	/** Removes the folder of a worktree that is saved, and writes down that it is gone. */
+	const clear = (session: string, record: Kept): Effect.Effect<SessionPlace | Stays> =>
+		Effect.gen(function* () {
+			if (!(yield* remove(run, record))) {
+				return { _tag: "Stays", why: "its folder could not be removed" } as const
+			}
+			yield* write(session, { ...record, gone: true })
+			return placeOf(record)
+		})
+
+	/**
+	 * Puts a session's worktree away once its terminals are over and its session is archived: saves
+	 * all that is in it, then removes its folder (Archiving.ts). Cut off at any point it goes on from
+	 * there the next time: nothing is removed before the record says it is saved whole, and once it
+	 * says so nothing is read from the folder again. Answers nothing where there is nothing to do.
+	 */
+	const putAway = (session: string): Effect.Effect<SessionPlace | Stays | undefined> =>
+		Effect.gen(function* () {
+			const record = yield* read(session)
+			if (record === undefined) {
+				return undefined
+			}
+			if (record.state === "saved") {
+				return record.gone === true ? undefined : yield* clear(session, record)
+			}
+			if (record.state !== "kept" || !(yield* isThere(record.path))) {
+				return undefined
+			}
+			const done = yield* save(run, session, record)
+			if (done._tag === "Stays") {
+				return done
+			}
+			const before = record.saved?.ignored ?? []
+			const saved: Saved = {
+				...done.saved,
+				// some may be out already, from a time this was cut off
+				ignored: [...new Set([...before, ...done.saved.ignored])],
+			}
+			yield* write(session, { ...record, saved })
+			if (record.saved !== undefined) {
+				yield* run(record.top, ["update-ref", "-d", savedRef(session, record.saved.commit)])
+			}
+			const aside = asidePath(session)
+			const whole =
+				(yield* read(session))?.saved?.commit === saved.commit &&
+				(yield* moveOut(record, aside, saved)) &&
+				(yield* isAllSaved(run, record, saved))
+			const away: Kept = { ...record, state: "saved", saved }
+			if (whole) {
+				yield* write(session, away)
+			}
+			// its folder goes only once it is written down where its files are
+			if (!whole || (yield* read(session))?.state !== "saved") {
+				if (yield* moveBack(record, aside, saved)) {
+					yield* write(session, record)
+					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
+				}
+				return { _tag: "Stays", why: "something in it changed, or could not be saved" } as const
+			}
+			return yield* clear(session, away)
+		})
+
+	/**
+	 * Brings back the worktree of a session that was put away, as it was. Answers its place, and
+	 * whether all of it is back: what is not stays saved. Nothing for a session with none put away.
+	 */
+	const restore = (
+		session: string,
+	): Effect.Effect<
+		| { readonly _tag: "Back"; readonly place: SessionPlace; readonly whole: boolean }
+		| Stays
+		| undefined
+	> =>
+		Effect.gen(function* () {
+			const record = yield* read(session)
+			if (record?.saved === undefined) {
+				return undefined
+			}
+			const { saved, gone: _, ...rest } = record
+			const aside = asidePath(session)
+			if (record.state === "kept") {
+				// archived and restored before its folder went
+				const whole = yield* moveBack(record, aside, saved)
+				if (whole) {
+					yield* write(session, rest)
+					yield* run(record.top, ["update-ref", "-d", savedRef(session, saved.commit)])
+				}
+				return { _tag: "Back", place: placeOf(record), whole } as const
+			}
+			if (record.state !== "saved") {
+				return undefined
+			}
+			if (record.gone !== true) {
+				const cleared = yield* clear(session, record)
+				if (cleared._tag === "Stays") {
+					return cleared
+				}
+				if ((yield* read(session))?.gone !== true) {
+					return { _tag: "Stays", why: "what is kept of it could not be written" } as const
+				}
+			}
+			const back = yield* bringBack(run, session, record, aside, saved)
+			if (back._tag === "Stays") {
+				return back
+			}
+			const open: Kept = { ...rest, state: "kept", branch: back.branch }
+			yield* write(session, open)
+			return { _tag: "Back", place: placeOf(open), whole: back.whole } as const
+		})
+
+	/** The sessions whose records say so. */
+	const having = (is: (record: Kept) => boolean) =>
+		Effect.gen(function* () {
+			const names = Option.getOrElse(
+				yield* attempt(() => readdir(worktreesPath())),
+				(): Array<string> => [],
+			)
+			const found: Array<string> = []
+			for (const name of names) {
+				const session = name.slice(0, -".json".length)
+				const record = name.endsWith(".json") ? yield* read(session) : undefined
+				if (record !== undefined && is(record)) {
+					found.push(session)
+				}
+			}
+			return found
+		})
+
 	return {
+		putAway,
+		restore,
+		/** The sessions that are put away, or were about to be. */
+		away: having(({ saved }) => saved !== undefined),
+
 		/**
 		 * The place for a session about to start in `folder`, and the folder its terminal
 		 * starts in. A worktree made for it before (the start is being tried again) is used
@@ -483,7 +664,7 @@ export const makePlaces = (run: Git = git) => {
 				if (added.code !== 0) {
 					return inFolder
 				}
-				const record: Record = {
+				const record: Kept = {
 					state: "open",
 					top: line(top),
 					path,
@@ -532,23 +713,7 @@ export const makePlaces = (run: Git = git) => {
 			}),
 
 		/** The sessions whose worktrees may still be worked in. */
-		open: Effect.gen(function* () {
-			const names = Option.getOrElse(
-				yield* attempt(() => readdir(worktreesPath())),
-				(): Array<string> => [],
-			)
-			const open: Array<string> = []
-			for (const name of names) {
-				if (!name.endsWith(".json")) {
-					continue
-				}
-				const session = name.slice(0, -".json".length)
-				if ((yield* read(session))?.state === "open") {
-					open.push(session)
-				}
-			}
-			return open
-		}),
+		open: having(({ state }) => state === "open"),
 
 		/**
 		 * A session's terminal is over: its worktree is removed with its branch if it was left
