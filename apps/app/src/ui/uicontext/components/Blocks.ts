@@ -2032,6 +2032,45 @@ export const inlineShortcut = (
 
 const escapeMarkdown = (text: string) => text.replaceAll(/([\\`*_[\]~<>#|])/gu, String.raw`\$1`)
 
+/**
+ * A line's words as Markdown, where their start would read as another block's sign: `- `, `+ `,
+ * `1. ` or a rule of dashes typed as words (a shortcut undone, a list kept in one paragraph with
+ * Shift+Enter). The signs `escapeMarkdown` knows are escaped already. `after` is that the first
+ * line follows a sign of its block's own (a list item's), where none reads as another.
+ */
+const asWords = (written: string, after: boolean) =>
+	written
+		.split("\\\n")
+		.map((line, at) =>
+			after && at === 0
+				? line
+				: line
+						.replace(/^(\s*)([-+](?=\s|$)|-{3,}\s*$)/u, String.raw`$1\$2`)
+						.replace(/^(\s*\d+)([.)])(?=\s|$)/u, String.raw`$1\$2`),
+		)
+		.join("\\\n")
+
+/**
+ * A block's words without the spaces and line breaks after the last one: Markdown has no way to say
+ * them, and a line break with no words after it would read back as a backslash.
+ */
+const withoutTail = (content: ReadonlyArray<Inline>): ReadonlyArray<Inline> => {
+	const last = content.at(-1)
+	if (last === undefined || last.mention !== undefined) {
+		return content
+	}
+	// the spaces at the end of code are part of it
+	const text =
+		last.marks?.includes("code") === true
+			? last.text.replace(/\s*\n\s*$/u, "")
+			: last.text.trimEnd()
+	return text === ""
+		? withoutTail(content.slice(0, -1))
+		: text === last.text
+			? content
+			: [...content.slice(0, -1), { ...last, text }]
+}
+
 const codeFence = (text: string, minimum: number) =>
 	"`".repeat(
 		(text.match(/`+/gu) ?? []).reduce((length, run) => Math.max(length, run.length + 1), minimum),
@@ -2377,7 +2416,15 @@ const inlineMarkdown = (line: ReadonlyArray<Inline>): string => {
 		}
 		const marks = emphasisOf(inline)
 		if ((inline.marks ?? []).includes("code")) {
-			pieces.push({ body: inlineCode(inline.text), blank: false, marks })
+			// code in a line can't hold a line break: each of its lines is code of its own
+			inline.text.split("\n").forEach((line, at) => {
+				if (at > 0) {
+					pieces.push({ body: "\\\n", blank: true, marks })
+				}
+				if (line !== "") {
+					pieces.push({ body: inlineCode(line), blank: false, marks })
+				}
+			})
 		} else {
 			pieces.push(
 				...textPieces(inline.text, marks, (text) => escapeMarkdown(text).replaceAll("\n", "\\\n")),
@@ -2504,7 +2551,7 @@ export const toMarkdown = (
 	let previous: Block | undefined
 	for (const block of blocks) {
 		const pad = "  ".repeat(indentOf(block))
-		const text = inlineText(block.content)
+		const text = asWords(inlineText(withoutTail(block.content)), block.type !== "paragraph")
 		const tight = previous !== undefined && isListLike(previous.type) && isListLike(block.type)
 		if (previous !== undefined) {
 			lines.push(tight ? "\n" : "\n\n")
@@ -2603,7 +2650,7 @@ export const toMarkdown = (
 				)
 				break
 			default:
-				lines.push(pad === "" ? text : `${pad}${text}`)
+				lines.push(`${pad}${text}`)
 		}
 		if (options.lossless === true) {
 			lines.push(withNote(lines.pop() ?? "", block))
@@ -2831,7 +2878,7 @@ export const parseInline = (
 			i += tag.length
 			continue
 		}
-		const link = /^\[((?:\\.|[^\]\\])*)\]\(([^)\s]+)\)/u.exec(rest)
+		const link = /^\[((?:\\[\s\S]|[^\]\\])*)\]\(([^)\s]+)\)/u.exec(rest)
 		if (link !== null) {
 			flush()
 			const href = safeHref(link[2]!)

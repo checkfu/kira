@@ -386,10 +386,13 @@ export const toMarkdown = (body: Body): string => written(shown(body))
  */
 export const settled = (text: string): string => written(blocksOf(text))
 
+/** The line that begins code: three signs or more, with no more of them after (that is code in a line). */
+const FENCE = /^(?:`{3,}(?=[^`]*$)|~{3,})/u
+
 /** What a block's first characters say it is, tried in order; a block none names is a paragraph. */
 const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
 	["heading", (chunk) => /^#{1,6}(?:\s|$)/u.test(chunk)],
-	["code", (chunk) => chunk.startsWith("```") || chunk.startsWith("~~~")],
+	["code", (chunk) => FENCE.test(chunk.split("\n", 1)[0] ?? "")],
 	["quote", (chunk) => chunk.startsWith(">")],
 	["divider", (chunk) => /^(?:-{3,}|\*{3,}|_{3,})$/u.test(chunk)],
 	["listItem", (chunk) => LIST_LINE.test(chunk)],
@@ -441,6 +444,9 @@ interface Block {
 	readonly gap: string
 }
 
+/** The line that ends it: as many of the same sign or more, alone. */
+const FENCE_END = /^(`{3,}|~{3,})\s*$/u
+
 /**
  * A text's blocks, each with the kind its first line says and the blank lines before it. A
  * block ends at a blank line, at the fence that closes its code, where code begins, and where
@@ -470,13 +476,16 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
 	for (const line of text.replaceAll("\r\n", "\n").split("\n")) {
 		if (fence !== null) {
 			lines.push(line)
-			if (line.startsWith(fence)) {
+			// a fence closes on one of its own sign, at least as long, with nothing after it: code
+			// that shows a fence is written in a longer one
+			const closing = FENCE_END.exec(line)?.[1]
+			if (closing !== undefined && closing.startsWith(fence)) {
 				fence = null
 				close()
 			}
-		} else if (line.startsWith("```") || line.startsWith("~~~")) {
+		} else if (FENCE.test(line)) {
 			close()
-			fence = line.slice(0, 3)
+			fence = FENCE.exec(line)?.[0] ?? null
 			open(line)
 		} else if (line.trim() === "") {
 			close()
