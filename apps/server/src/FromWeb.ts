@@ -47,7 +47,7 @@ const WRONG_KIND: Readonly<Record<Wanted, NotBrought>> = {
 }
 
 /** A file's bytes from its address, redirects followed here so each is checked. */
-const bytesAt = (address: string) =>
+export const bytesAt = (address: string) =>
 	Effect.gen(function* () {
 		const http = yield* HttpClient.HttpClient
 		let url = webAddress(address)

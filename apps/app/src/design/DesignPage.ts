@@ -67,7 +67,7 @@ import {
 import type { ExportFile } from "../kira/DesignExport.ts"
 import { CopyText } from "../Clipboard.ts"
 import { CopyHtml } from "./CopyHtml.ts"
-import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { closeToast, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { Effect, Option, Random, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -197,7 +197,7 @@ import {
 	PictureSpot,
 	withKept,
 } from "./Pictures.ts"
-import { BringFonts } from "../kira/DesignFonts.ts"
+import { BringFonts, FontsFrom } from "../kira/DesignFonts.ts"
 import { BringPictures } from "../kira/DesignPictures.ts"
 import type { HeldFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
@@ -225,7 +225,7 @@ import { unread } from "./FileUnread.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
-import { fontChanges, fontKindOf, fontsOf } from "./Fonts.ts"
+import { fontChanges, fontKindOf, fontsOf, fontStack } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
@@ -405,6 +405,10 @@ const typingPaused = (layer: string, words: string) =>
  * is the board's from there. So too the layers on their way (`coming`): after a step, a refusal
  * or a reload, the next add goes by the canvas read.
  */
+/** The toast that says a font is on its way, and how long one may take before it is let go. */
+const FONTS_COMING = "fonts:coming"
+const FONTS_WAIT = 60_000
+
 const NOT_DRAGGED = {
 	resizing: null,
 	tint: null,
@@ -1793,6 +1797,10 @@ const DesignPageMade = Html.component({
 			}))
 		}
 		const carriedFonts = () => fontSources(fontsOf(canvas))
+		const bringingFonts = (from: FontsFrom, texts: ReadonlyArray<string>) =>
+			BringFonts.make({ id: $.props.id, from }).pipe(
+				Command.map((brought) => DesignPageMessage.BroughtFonts({ brought, texts })),
+			)
 		const htmlOf = (layer: string) => layerHtml(engineCanvas(canvas), layer, true)
 		const takenPicture = () => {
 			const [first] = drawnNow()
@@ -3707,18 +3715,40 @@ const DesignPageMade = Html.component({
 				})
 				return fonts.length < files.length
 					? $.evolve({ error: "A font is a .woff2, .woff, .ttf or .otf file." })
-					: $.evolve({ error: null }).run(
-							BringFonts.make({ id: $.props.id, files: fonts }).pipe(
-								Command.map((brought) => DesignPageMessage.BroughtFonts({ brought })),
-							),
-						)
+					: $.evolve({ error: null }).run(bringingFonts(FontsFrom.Files({ files: fonts }), []))
 			},
-			BroughtFonts: ({ brought }) => {
+			WantedFont: ({ from, texts }) =>
+				$.evolve({ error: null })
+					.run(bringingFonts(from, texts))
+					// it goes by Kira's server and back: said at once, and gone when the font is there
+					.send(
+						ToastProvider,
+						showToast({
+							id: FONTS_COMING,
+							title: from._tag === "Files" ? "Adding the fonts…" : `Adding ${from.family}…`,
+							timeout: FONTS_WAIT,
+						}),
+					),
+			BroughtFonts: ({ brought, texts }) => {
 				const missed = brought.flatMap((font) =>
 					font._tag === "Missed" ? [`${font.name}: ${font.reason}`] : [],
 				)
 				const changes = fontChanges(fontsOf(canvas), brought)
-				const put = changes.length === 0 ? $.evolve({ error: null }) : edit(changes)
+				const [family] = changes.flatMap((change) =>
+					change._tag === "SetFont" ? [change.family] : [],
+				)
+				const worn =
+					family === undefined
+						? []
+						: texts.map((layer) => ({
+								_tag: "SetStyle" as const,
+								layer,
+								prop: "font-family",
+								value: fontStack(family),
+							}))
+				const put = (
+					changes.length === 0 ? $.evolve({ error: null }) : edit([...changes, ...worn])
+				).send(ToastProvider, closeToast(FONTS_COMING))
 				// in a toast: the page's own line of what went wrong goes as the ones kept are carried
 				return missed.length === 0
 					? put
@@ -4689,6 +4719,11 @@ const DesignPageMade = Html.component({
 										wentToComponent: () => DesignPageMessage.WentToComponent(),
 										detached: () => DesignPageMessage.Detached(),
 										worded: (text, words) => DesignPageMessage.Worded({ text, words }),
+										fontWanted: (from) =>
+											DesignPageMessage.WantedFont({
+												from,
+												texts: textsPicked(model, layers).map((text) => text.id),
+											}),
 										fontsPicked: (files) => DesignPageMessage.PickedFonts({ files: [...files] }),
 										fillPicked: (picked) => DesignPageMessage.PickedFill(picked),
 										fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),

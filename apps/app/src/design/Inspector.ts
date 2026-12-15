@@ -28,7 +28,10 @@ import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS } from "./InspectorIcons.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
 import { Fills } from "./InspectorFills.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
 import { Other } from "./InspectorOther.ts"
+import { FontsFrom } from "../kira/DesignFonts.ts"
+import { FontField } from "./FontField.ts"
 import { featuresOpen, FontSettings } from "./InspectorFont.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
@@ -56,22 +59,6 @@ import type { Layer } from "./Stage.ts"
 // What the selected layer is and how it is styled, as fields. A field holds a CSS value as it
 // is written ("390px", "#ffffff", "1.4"): the board checks it, and one it refuses is said so.
 // A field over several properties (the four paddings) shows a value only when they agree.
-
-/**
- * The fonts a text layer may pick: stacks every browser can draw without fetching anything,
- * so what is drawn here is what an export shows. Inter is the app's own.
- */
-export const FONTS = [
-	"Inter, system-ui, sans-serif",
-	"system-ui, sans-serif",
-	"ui-sans-serif, Helvetica, Arial, sans-serif",
-	"ui-serif, Georgia, serif",
-	"ui-rounded, system-ui, sans-serif",
-	"ui-monospace, Menlo, monospace",
-	"Georgia, serif",
-	'"Times New Roman", serif',
-	'"Courier New", monospace',
-] as const
 
 /** The ways a layer may be sized along an axis, as the segments offer them. */
 const SIZINGS = ["fixed", "hug", "fill"] as const
@@ -279,6 +266,8 @@ export interface InspectorTo<M> {
 	readonly detached: () => M
 	/** the instance's own words for one of its component's texts; "" gives back the component's */
 	readonly worded: (text: string, words: string) => M
+	/** a font the design doesn't have was chosen for the picked texts */
+	readonly fontWanted: (from: FontsFrom) => M
 	/** font files were picked to carry in the design */
 	readonly fontsPicked: (
 		files: ReadonlyArray<{ readonly name: string; readonly type: string; readonly uri: string }>,
@@ -1334,10 +1323,23 @@ export const Inspector = <M, R>(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", to.textStyleMade())
 							.children("Make a text style"),
-					choice("Font", "font-family", [
-						...options.fonts.map((font) => fontStack(font.family)),
-						...FONTS,
-					]),
+					h.div.attrs(sx(styles.field, styles.wide)).children(
+						h.span.children("Font"),
+						FontField(h, {
+							key: `${layer.id}:font`,
+							props: {
+								value: shared(layer, ["font-family"]),
+								drawn: drawnAs(["font-family"]),
+								carried: options.fonts.map((each) => each.family),
+								locked,
+							},
+							onEmit: only({
+								Used: ({ stack }) => to.styled(["font-family"], stack),
+								WantedGoogle: ({ family }) => to.fontWanted(FontsFrom.Google({ family })),
+								WantedComputer: ({ family }) => to.fontWanted(FontsFrom.Computer({ family })),
+							}),
+						}),
+					),
 					field("Font size", ["font-size"]),
 					choice("Weight", "font-weight", weightsOf(font)),
 					choice("Slant", "font-style", ["normal", "italic"]),
