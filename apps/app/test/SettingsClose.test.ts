@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { AppRoute } from "../src/routes.ts"
-import { InView, Settings, SettingsMessage } from "../src/Settings.ts"
+import { InView, Settings } from "../src/Settings.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
 
@@ -14,7 +14,6 @@ import { sx } from "../src/ui/uicontext/components/Sx.ts"
 
 const close = HtmlLocator.role("button", { name: "Close settings" })
 const ME = { email: "bea@example.com", name: "Bea", prefix: "KIR" }
-const gone = Command.as(SettingsMessage.Noop())
 
 // On a phone the sections are one row that scrolls along the top, and the close button sits at
 // its end. StyleX writes one class per declaration, so the same declaration here is the same class.
@@ -45,7 +44,7 @@ describe("Settings' close button", () => {
 						.expectMount(InView({ section: "appearance" }))
 						.props({ at: "members" })
 						.click(close)
-						.expectExact(Router.Back.make({}).pipe(gone))
+						.expectExact(Router.Back.make({}).pipe(Command.asNoop))
 						.resolve(Router.Back, "navigated")
 						.expect(HtmlLocator.role("navigation", { name: "Settings" }))
 						.toBeAbsent()
@@ -62,7 +61,7 @@ describe("Settings' close button", () => {
 						.expectMount(DialogFrame({}))
 						.expectMount(InView({ section: "members" }))
 						.click(close)
-						.expectExact(Router.push(AppRoute, AppRoute.Issues()).pipe(gone))
+						.expectExact(Router.push(AppRoute, AppRoute.Issues()).pipe(Command.asNoop))
 						.resolve(Router.Push, "navigated")
 				}),
 			),

@@ -2,7 +2,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { Command, Router } from "effect/ui"
+import { Command, Component, Router } from "effect/ui"
 import {
 	notSent,
 	stillUploading,
@@ -370,11 +370,11 @@ const NAMES_ID = "new-issue-names"
  * title. One rule with an issue's own page: Enter goes on from the title to the description,
  * and Cmd/Ctrl+Enter files from either field (the dialog's own key).
  */
-export const toDescription = <M>(done: () => M) => HtmlCommand.focus(DescriptionField, done)
+export const toDescription = () => HtmlCommand.focus(DescriptionField, () => Component.noop)
 
 /** Puts the caret after the words just taken from the description's list. */
-export const caretInDescription = <M>(caret: number, done: () => M) =>
-	HtmlCommand.select(DescriptionField, done, { start: caret })
+export const caretInDescription = (caret: number) =>
+	HtmlCommand.select(DescriptionField, () => Component.noop, { start: caret })
 
 /**
  * The key that files from either field, shown on the button that does the same: Enter alone goes

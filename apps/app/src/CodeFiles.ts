@@ -344,14 +344,12 @@ export const FolderPage = Html.component({
 	},
 })
 
-const FileViewMessage = UiSchema.TaggedEnum({ Noop: {} })
-
 /** One file read from the last save: its text, or the words for why there is none. */
 export const FileView = Html.component({
 	name: "FileView",
 	props: Schema.Struct({ kind: SavedKind, session: Schema.String, path: Schema.String }),
 	model: Schema.Struct({}),
-	message: FileViewMessage,
+	message: Schema.Never,
 	queries: {
 		file: {
 			query: FileOf,

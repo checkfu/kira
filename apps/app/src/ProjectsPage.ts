@@ -106,8 +106,6 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	UpdatedTitle: { title: Schema.String },
 	UpdatedDescription: { description: Schema.String },
 	EnteredNewTitle: {},
-	/** the description has the caret */
-	Focused: {},
 	OpenedPicker: { key: ProjectPickerKey },
 	ClosedPicker: {},
 	Discarded: {},
@@ -350,8 +348,7 @@ export const ProjectsPage = Html.component({
 			},
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
 			UpdatedDescription: ({ description }) => draft((d) => ({ ...d, description })),
-			EnteredNewTitle: () => $.run(toProjectDescription(() => ProjectsPageMessage.Focused())),
-			Focused: () => $.model,
+			EnteredNewTitle: () => $.run(toProjectDescription()),
 			OpenedPicker: ({ key }) => draft((d) => ({ ...d, picker: openProjectPicker(key) })),
 			ClosedPicker: () => draft((d) => ({ ...d, picker: null })),
 			TypedQuery: ({ query }) =>

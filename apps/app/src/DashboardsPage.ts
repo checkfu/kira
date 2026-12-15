@@ -71,7 +71,6 @@ const DashboardsMessage = UiSchema.TaggedEnum({
 	ChosePill: { show: Schema.Literals(SHOWS) },
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
-	Went: {},
 })
 
 /** The dashboards, newest first. */
@@ -110,11 +109,8 @@ export const DashboardsPage = Html.component({
 				id === null
 					? $.evolve({ error: reason })
 					: $.run(
-							Router.push(AppRoute, AppRoute.Dashboard({ params: { id } })).pipe(
-								Command.as(DashboardsMessage.Went()),
-							),
+							Router.push(AppRoute, AppRoute.Dashboard({ params: { id } })).pipe(Command.asNoop),
 						),
-			Went: () => $.model,
 		}),
 	head: () => [Head.title("Views")],
 	view: (h, model) => {

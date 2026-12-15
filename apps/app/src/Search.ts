@@ -95,7 +95,6 @@ export const SearchMessage = UiSchema.TaggedEnum({
 	Submitted: {},
 	/** the row Enter opens, moved by the arrows, Home and End, or the pointer */
 	Moved: { to: Schema.Int },
-	Navigated: {},
 	/** one of the open issue's commands: a step to pick in, or a change to make */
 	Chose: { id: Schema.String },
 	/** one of the commands offered on every page (PaletteCommands) */
@@ -944,11 +943,7 @@ const SearchShown = Html.component({
 			})
 			switch (command.does._tag) {
 				case "Go":
-					return away.run(
-						FollowLink.make({ href: command.does.href }).pipe(
-							Command.as(SearchMessage.Navigated()),
-						),
-					)
+					return away.run(FollowLink.make({ href: command.does.href }).pipe(Command.asNoop))
 				case "NewDoc":
 					return away.run(
 						CreateDoc.make({ doc: { kind: "doc", title: UNTITLED } }).pipe(
@@ -1021,7 +1016,7 @@ const SearchShown = Html.component({
 								kind === "doc"
 									? AppRoute.Doc({ params: { id } })
 									: AppRoute.Channel({ params: { id } }),
-							).pipe(Command.as(SearchMessage.Navigated())),
+							).pipe(Command.asNoop),
 						),
 			Ran: ({ id }) => {
 				const command = shellShown(
@@ -1100,10 +1095,9 @@ const SearchShown = Html.component({
 				}
 				// followed as its link is, #message and all; the page it opens keeps the focus
 				return $.evolve({ open: false, query: "", active: 0, leaving: "away" }).run(
-					FollowLink.make({ href }).pipe(Command.as(SearchMessage.Navigated())),
+					FollowLink.make({ href }).pipe(Command.asNoop),
 				)
 			},
-			Navigated: () => $.model,
 		})
 	},
 	view: (h, model) => {

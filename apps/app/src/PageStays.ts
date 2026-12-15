@@ -6,7 +6,7 @@ import { reload } from "./kira/Client.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 
-const PageStoppedMessage = UiSchema.TaggedEnum({ ClickedReload: {}, Reloaded: {} })
+const PageStoppedMessage = UiSchema.TaggedEnum({ ClickedReload: {} })
 
 /** Loads the page again from the server. */
 export class ReloadPage extends Command.Service<ReloadPage>()("kira/ReloadPage", {
@@ -25,9 +25,7 @@ const PageStopped = Html.component({
 	init: () => ({}),
 	update: ($, message) =>
 		PageStoppedMessage.match(message, {
-			ClickedReload: () =>
-				$.set($.model).run(ReloadPage.make({}).pipe(Command.as(PageStoppedMessage.Reloaded()))),
-			Reloaded: () => $.model,
+			ClickedReload: () => $.set($.model).run(ReloadPage.make({}).pipe(Command.asNoop)),
 		}),
 	view: (h) =>
 		h.div.attrs({ role: "alert" }).children(

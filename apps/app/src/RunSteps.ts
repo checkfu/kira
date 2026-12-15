@@ -2,7 +2,7 @@ import type { Definition, TraceStep } from "@kira/board/Automations"
 import * as stylex from "@stylexjs/stylex"
 import { Cause, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Subscription, UiSchema } from "effect/ui"
+import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
 import { stepTitle } from "./AutomationSteps.ts"
@@ -341,7 +341,7 @@ export const stepRows = (
 		}
 	})
 
-const RunStepsMessage = UiSchema.TaggedEnum({ Ticked: { run: Schema.String }, Refreshed: {} })
+const RunStepsMessage = UiSchema.TaggedEnum({ Ticked: { run: Schema.String } })
 
 export const RunSteps = Html.component({
 	name: "RunSteps",
@@ -377,11 +377,7 @@ export const RunSteps = Html.component({
 			: [],
 	update: ($, message) =>
 		RunStepsMessage.match(message, {
-			Ticked: ({ run }) =>
-				$.set($.model).run(
-					RefreshRunSteps.make({ run }).pipe(Command.as(RunStepsMessage.Refreshed())),
-				),
-			Refreshed: () => $.model,
+			Ticked: ({ run }) => $.set($.model).run(RefreshRunSteps.make({ run })),
 		}),
 	view: (h) => {
 		const trace = h.queries.trace

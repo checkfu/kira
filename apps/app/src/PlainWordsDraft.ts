@@ -125,12 +125,10 @@ const PlainWordsMessage = UiSchema.TaggedEnum({
 	Picked: { bot: Schema.String },
 	Clicked: {},
 	Started: { chat: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
-	Named: {},
 	/** an automation not yet made, made by being asked for: its id, or why it wasn't */
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	/** made from the words and its chat started: the words kept for a new one are let go */
 	LetGoOf: { made: Schema.String, chat: Schema.String },
-	Went: {},
 	/** a move away while words are typed and not asked of a bot: asked about first */
 	Leaving: { attempt: Router.Attempt },
 	KeptEditing: {},
@@ -152,7 +150,7 @@ const openDrafting = (made: string, chat: string) =>
 	Router.push(
 		AppRoute,
 		AppRoute.Automation({ params: { id: made }, search: { drafting: chat } }),
-	).pipe(Command.as(PlainWordsMessage.Went()))
+	).pipe(Command.asNoop)
 
 const PlainWordsShown = Html.component({
 	name: "PlainWordsDraft",
@@ -307,7 +305,6 @@ const PlainWordsShown = Html.component({
 			},
 			Made: ({ id, error }) => (id === null ? $.evolve({ asked: ended(error) }) : draftNew(id)),
 			LetGoOf: ({ made, chat }) => $.run(openDrafting(made, chat)),
-			Went: () => $.model,
 			Started: ({ chat, error }) => {
 				const made = $.model.made
 				if (made !== null) {
@@ -344,13 +341,12 @@ const PlainWordsShown = Html.component({
 								to: naming,
 							}).pipe(
 								Command.match({
-									onSuccess: () => PlainWordsMessage.Named(),
-									onFailure: () => PlainWordsMessage.Named(),
+									onSuccess: () => Component.noop,
+									onFailure: () => Component.noop,
 								}),
 							),
 						)
 			},
-			Named: () => $.model,
 			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
 			KeptEditing: () => $.evolve({ leaving: STAYING }),
 			Left: () => {

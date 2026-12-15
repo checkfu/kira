@@ -57,7 +57,6 @@ const styles = stylex.create({
 const DocsOnMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
-	Navigated: {},
 })
 
 /** The docs that sit right on this issue or inside this doc, or at the top of this project. */
@@ -122,11 +121,8 @@ export const DocsOn = Html.component({
 				id === null
 					? $.evolve({ error: reason, making: "ready" })
 					: $.evolve({ making: "ready" }).run(
-							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
-								Command.as(DocsOnMessage.Navigated()),
-							),
+							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(Command.asNoop),
 						),
-			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
 		const docs = docsOn(

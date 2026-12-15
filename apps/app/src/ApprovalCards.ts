@@ -284,7 +284,6 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 	},
 	/** a group's requests are shown one by one under its card, or no longer */
 	ToggledEach: { group: Schema.String },
-	Refreshed: {},
 })
 
 export const ApprovalCardsEvents = UiSchema.TaggedEnum({
@@ -338,7 +337,7 @@ export const ApprovalCards = Html.component({
 }).make({
 	init: () => ({ outcome: null, forAll: { _tag: "None" as const }, settled: [], opened: [] }),
 	update: ($, message) => {
-		const refresh = RefreshAll.make({}).pipe(Command.as(ApprovalCardsMessage.Refreshed()))
+		const refresh = RefreshAll.make({}).pipe(Command.asNoop)
 		return ApprovalCardsMessage.match(message, {
 			Picked: ({ id, yes }) => {
 				const asked = Option.getOrElse(
@@ -435,7 +434,6 @@ export const ApprovalCards = Html.component({
 						? $.model.opened.filter((each) => each !== group)
 						: [...$.model.opened, group],
 				}),
-			Refreshed: () => $.model,
 		})
 	},
 	view: (h, model) => {

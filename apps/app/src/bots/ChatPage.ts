@@ -362,8 +362,6 @@ const ChatMessage = UiSchema.TaggedEnum({
 	/** the chat was put away, or was not and why */
 	Archived: { error: Schema.NullOr(Schema.String) },
 	ClickedRestore: {},
-	/** a command that leaves nothing to say is done: the page moved on, or the file was handed over */
-	Navigated: {},
 	/** Files or Commands pressed: it opens beside the conversation, or closes when it was open */
 	ToggledBeside: { panel: Beside },
 	/** Export pressed: the conversation as shown, as a file of this name */
@@ -635,7 +633,7 @@ export const BotChatPage = Html.component({
 						? $.evolve({ archiving: { _tag: "Idle" }, error })
 						: $.run(
 								Router.push(AppRoute, AppRoute.HostedBot({ params: { id: chat.bot } })).pipe(
-									Command.as(ChatMessage.Navigated()),
+									Command.asNoop,
 								),
 							),
 				ClickedRestore: () =>
@@ -644,7 +642,6 @@ export const BotChatPage = Html.component({
 							settledAs((reason) => ChatMessage.Settled({ reason })),
 						),
 					),
-				Navigated: () => $.model,
 				ToggledBeside: ({ panel }) =>
 					$.evolve({ beside: (open) => (open === panel ? "none" : panel) }),
 				ClickedExport: ({ title, bot }) =>
@@ -652,7 +649,7 @@ export const BotChatPage = Html.component({
 						ExportConversation.make({
 							name: exportName(title),
 							text: conversationText(title, bot, turnsOf($.model.events, null)),
-						}).pipe(Command.as(ChatMessage.Navigated())),
+						}).pipe(Command.asNoop),
 					),
 				// on a phone the panel lies over the conversation: it closes to show the turn
 				ShowedTurn: ({ turn }) =>

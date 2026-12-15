@@ -3,7 +3,7 @@ import { chatLifeOf } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import {
 	BotChatsMine,
@@ -67,7 +67,6 @@ export const BotsNeedYouMessage = UiSchema.TaggedEnum({
 	Waits: { chats: Schema.Array(Schema.String) },
 	/** the open chat has an answer its reader has not read, and it is showing */
 	Reading: { chat: Schema.String, at: Schema.Int },
-	Done: {},
 })
 
 const botsOf = (queries: {
@@ -131,7 +130,7 @@ export const BotsNeedYou = Html.component({
 							body: "It waits for your answer in its chat.",
 							href: botChatHref(chat),
 							tag: `kira-bot-${chat}`,
-						}).pipe(Command.as(BotsNeedYouMessage.Done())),
+						}).pipe(Command.asNoop),
 					),
 				)
 			},
@@ -140,12 +139,11 @@ export const BotsNeedYou = Html.component({
 					SeeBotChat.make({ id: chat, at }).pipe(
 						Command.match({
 							// one that could not be read stays unread: the sidebar still says it
-							onSuccess: () => BotsNeedYouMessage.Done(),
-							onFailure: () => BotsNeedYouMessage.Done(),
+							onSuccess: () => Component.noop,
+							onFailure: () => Component.noop,
 						}),
 					),
 				),
-			Done: () => $.model,
 		}),
 	subscriptions: ($) => {
 		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))

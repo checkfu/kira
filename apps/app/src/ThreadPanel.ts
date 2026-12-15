@@ -777,12 +777,7 @@ const ThreadPanelShown = Html.component({
 			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
 			PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
 			Nudged: () =>
-				$.set($.model).run(
-					RereadThread.make({ homeType: $.props.homeType, home: $.props.home }).pipe(
-						Command.as(ThreadMessage.Reread()),
-					),
-				),
-			Reread: () => $.model,
+				$.set($.model).run(RereadThread.make({ homeType: $.props.homeType, home: $.props.home })),
 			// where the address holds the open thread, opening and closing one is a move to another
 			ClickedReply: ({ id }) =>
 				$.props.thread === undefined
@@ -791,7 +786,7 @@ const ThreadPanelShown = Html.component({
 							Router.push(
 								AppRoute,
 								AppRoute.Channel({ params: { id: $.props.home }, search: { thread: id } }),
-							).pipe(Command.as(ThreadMessage.Reread())),
+							).pipe(Command.asNoop),
 						),
 			// the emoji picker, a light popup, shuts on this same Escape: the thread stays
 			PressedLeaveThread: () =>
@@ -801,7 +796,7 @@ const ThreadPanelShown = Html.component({
 							Router.push(
 								AppRoute,
 								AppRoute.Channel({ params: { id: $.props.home }, search: {} }),
-							).pipe(Command.as(ThreadMessage.Reread())),
+							).pipe(Command.asNoop),
 						),
 			CanceledReply: () =>
 				$.props.thread === undefined
@@ -810,13 +805,11 @@ const ThreadPanelShown = Html.component({
 							Router.push(
 								AppRoute,
 								AppRoute.Channel({ params: { id: $.props.home }, search: {} }),
-							).pipe(Command.as(ThreadMessage.Reread())),
+							).pipe(Command.asNoop),
 						),
 			PickedUnseen: ({ id }) =>
 				$.evolve({}).run(
-					MarkUnseen.make({ channel: $.props.home, message: id }).pipe(
-						Command.as(ThreadMessage.Reread()),
-					),
+					MarkUnseen.make({ channel: $.props.home, message: id }).pipe(Command.asNoop),
 				),
 			PickedPin: ({ id, on }) =>
 				$.evolve({ error: null }).run(
@@ -845,7 +838,7 @@ const ThreadPanelShown = Html.component({
 			PickedStartSession: ({ id }) =>
 				$.evolve({}).run(
 					Router.push(AppRoute, AppRoute.CodeFromMessage({ params: { message: id } })).pipe(
-						Command.as(ThreadMessage.Reread()),
+						Command.asNoop,
 					),
 				),
 			ClickedEdit: ({ id, body }) => $.evolve({ editing: editingOf(id, body), error: null }),
@@ -890,14 +883,13 @@ const ThreadPanelShown = Html.component({
 				}
 				const editing = takenIn($.model.editing, taken)
 				return $.evolve({ editing }).run(
-					HtmlCommand.select(EditBox, () => ThreadMessage.PlacedEditCaret(), {
+					HtmlCommand.select(EditBox, () => Component.noop, {
 						start: editing.caret ?? editing.body.length,
 					}),
 				)
 			},
 			DismissedEditNames: () =>
 				$.evolve({ editing: (editing) => (editing === null ? null : putAway(editing)) }),
-			PlacedEditCaret: () => $.model,
 			CanceledEdit: () => $.evolve({ editing: null }),
 			SavedEdit: ({ id, was }) => {
 				// names typed back as the emails they mention, as the composer sends them

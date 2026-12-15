@@ -1,4 +1,3 @@
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -18,7 +17,7 @@ const TRIAGE: Status = "triage"
 export const TriageCount = Html.component({
 	name: "TriageCount",
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: Schema.Never,
 	queries: {
 		counts: { query: IssueCounts, args: () => ({ filter: { statuses: [TRIAGE] } }) },
 	},

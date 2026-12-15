@@ -737,13 +737,11 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ClosedFromAnswer: {},
 	/** the session started from that answer: its page opens */
 	StartedFromAnswer: { id: Schema.String },
-	NavigatedFromAnswer: {},
 	/** Fork was pressed under a turn, by where in the session's events that turn ended */
 	OpenedFork: { at: Schema.Int },
 	ClosedFork: {},
 	/** the fork was made: its page opens */
 	Forked: { id: Schema.String },
-	OpenedForked: {},
 	/** its person took the browser over, answering the agent's request for it */
 	TookBrowser: { ask: Schema.String },
 	/** they gave it back, or said they could not: the agent has its answer */
@@ -1301,20 +1299,14 @@ export const CodeSessionPage = Html.component({
 				ClosedFromAnswer: () => $.evolve({ fromAnswer: null }),
 				StartedFromAnswer: ({ id }) =>
 					$.run(
-						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(
-							Command.as(CodeSessionMessage.NavigatedFromAnswer()),
-						),
+						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop),
 					),
-				NavigatedFromAnswer: () => $.model,
 				OpenedFork: ({ at }) => $.evolve({ forking: at }),
 				ClosedFork: () => $.evolve({ forking: null }),
 				Forked: ({ id }) =>
 					$.evolve({ forking: null }).run(
-						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(
-							Command.as(CodeSessionMessage.OpenedForked()),
-						),
+						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop),
 					),
-				OpenedForked: () => $.model,
 				// taking it over opens the browser large, beside the conversation
 				TookBrowser: ({ ask }) => $.evolve({ panel: "browser", holding: ask }),
 				GaveBrowserBack: () => $.evolve({ holding: null }),

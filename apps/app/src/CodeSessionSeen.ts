@@ -1,6 +1,6 @@
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { InboxOf, MarkNotice } from "./Kira.ts"
 
@@ -14,7 +14,6 @@ export const CodeSessionSeenMessage = UiSchema.TaggedEnum({
 	Shown: { visible: Schema.Boolean },
 	/** this session's notice is unread, with the page showing */
 	Told: { notice: Schema.Int },
-	Read: {},
 })
 
 /** The reader's unread notice of this session, if they have one: only its own person has any. */
@@ -54,12 +53,11 @@ export const CodeSessionSeen = Html.component({
 					MarkNotice.make({ id: notice, state: "read" }).pipe(
 						Command.match({
 							// one that could not be read stays unread: the inbox still says it
-							onSuccess: () => CodeSessionSeenMessage.Read(),
-							onFailure: () => CodeSessionSeenMessage.Read(),
+							onSuccess: () => Component.noop,
+							onFailure: () => Component.noop,
 						}),
 					),
 				),
-			Read: () => $.model,
 		}),
 	subscriptions: ($) => {
 		const unread = $.model.visible

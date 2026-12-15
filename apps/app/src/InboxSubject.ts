@@ -28,7 +28,7 @@ const styles = stylex.create({
 	link: { color: color.fg, textDecoration: { default: "underline", ":hover": "none" } },
 })
 
-const InboxSubjectMessage = UiSchema.TaggedEnum({ PressedClose: {}, Closed: {} })
+const InboxSubjectMessage = UiSchema.TaggedEnum({ PressedClose: {} })
 type InboxSubjectMessage = typeof InboxSubjectMessage.Type
 
 /** The notice a row opened, once the inbox is read and while it is in it. */
@@ -106,9 +106,8 @@ export const InboxSubject = Html.component({
 						$.props.shows === "all"
 							? AppRoute.Inbox()
 							: AppRoute.InboxFilter({ params: { filter: $.props.shows } }),
-					).pipe(Command.as(InboxSubjectMessage.Closed())),
+					).pipe(Command.asNoop),
 				),
-			Closed: () => $.model,
 		}),
 	subscriptions: () => [pageKeys([{ key: "Escape", message: InboxSubjectMessage.PressedClose() }])],
 	view: (h) => {

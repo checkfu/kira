@@ -1,4 +1,5 @@
 import { Html, HtmlCommand } from "effect/ui/html"
+import { Component } from "effect/ui"
 import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -138,7 +139,7 @@ const DescriptionField = Html.ref("NewProject.description", "textarea")
  * name. The rule a new issue and every record's page keep: Enter goes on from the name to the
  * description, and Cmd/Ctrl+Enter makes it from either field (the dialog's own key).
  */
-export const toProjectDescription = <M>(done: () => M) => HtmlCommand.focus(DescriptionField, done)
+export const toProjectDescription = () => HtmlCommand.focus(DescriptionField, () => Component.noop)
 
 /**
  * The key that makes it from either field, shown on the button that does the same: Enter alone goes

@@ -270,7 +270,6 @@ export const DocsSidebarMessage = UiSchema.TaggedEnum({
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
-	Navigated: {},
 	/** Enter on a doc in the list: it opens with the caret in its title */
 	EnteredDoc: { id: Schema.String },
 	MarkedDoc: { id: Schema.String },
@@ -444,18 +443,12 @@ const DocsSidebarShown = Html.component({
 				$.model.making === "making" ? $.model : creating({ kind: $.props.kind, title: UNTITLED }),
 			EnteredDoc: ({ id }) => $.run(MarkOpened.make({ id })),
 			MarkedDoc: ({ id }) =>
-				$.run(
-					Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
-						Command.as(DocsSidebarMessage.Navigated()),
-					),
-				),
+				$.run(Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(Command.asNoop)),
 			Created: ({ id, reason }) =>
 				id === null
 					? $.evolve({ error: reason, making: "ready" })
 					: $.evolve({ making: "ready" }).run(
-							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(
-								Command.as(DocsSidebarMessage.Navigated()),
-							),
+							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(Command.asNoop),
 						),
 			ClickedNewTable: () =>
 				$.model.making === "making"
@@ -473,12 +466,9 @@ const DocsSidebarShown = Html.component({
 				id === null
 					? $.evolve({ error: reason, making: "ready" })
 					: $.evolve({ making: "ready" }).run(
-							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(
-								Command.as(DocsSidebarMessage.Navigated()),
-							),
+							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(Command.asNoop),
 						),
 			MovedTo: ({ id }) => $.run(HtmlCommand.focus(Row.at(id), () => Component.noop)),
-			Navigated: () => $.model,
 			ToggledFold: ({ id, fold }) =>
 				$.evolve({
 					folded: ({ [id]: _, ...rest }) => (fold ? { ...rest, [id]: $.props.current } : rest),

@@ -97,7 +97,6 @@ const SavedViewsMessage = UiSchema.TaggedEnum({
 	Renamed: { reason: Schema.NullOr(Schema.String) },
 	Deleted: { reason: Schema.NullOr(Schema.String) },
 	Changed: { reason: Schema.NullOr(Schema.String) },
-	Went: {},
 })
 
 const SAVE = "save"
@@ -156,6 +155,8 @@ export const differences = (
 		: [{ field: "layout" as const, was: view.layout, now: now.layout }]),
 ]
 
+const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Command.asNoop)
+
 /** The list toolbar's Views menu, and the small dialog that names a view. */
 /**
  * The list's saved views, as one menu: "Views", or the view's name on a saved view's page. On a
@@ -196,8 +197,6 @@ export const SavedViews = Html.component({
 }).make({
 	init: () => ({ naming: null, asked: IDLE }),
 	update: ($, message) => {
-		const go = (href: typeof AppRoute.Type) =>
-			Router.push(AppRoute, href).pipe(Command.as(SavedViewsMessage.Went()))
 		const home = () =>
 			$.props.home === "all"
 				? AppRoute.Issues()
@@ -336,7 +335,6 @@ export const SavedViews = Html.component({
 			Deleted: ({ reason }) =>
 				reason === null ? $.evolve({ asked: IDLE }).run(go(home())) : failed(reason),
 			Changed: ({ reason }) => (reason === null ? $.evolve({ asked: IDLE }) : failed(reason)),
-			Went: () => $.model,
 		})
 	},
 	view: (h, model) => {
@@ -491,7 +489,7 @@ export const SavedViewLinks = Html.component({
 	name: "SavedViewLinks",
 	props: Schema.Struct({ current: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: Schema.Never,
 	queries: { views: { query: ViewsOf, args: () => ({}) } },
 }).make({
 	init: () => ({}),

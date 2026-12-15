@@ -75,7 +75,6 @@ const StarredLinksMessage = UiSchema.TaggedEnum({
 	/** a project's page was opened, at one of its tabs */
 	Visited: { project: Schema.String, tab: ProjectTab },
 	Folded: { shelf: Shelf },
-	Noop: {},
 })
 
 /**
@@ -119,7 +118,7 @@ export const StarredLinks = Html.component({
 				{ project, tab }: { readonly project: string; readonly tab: ProjectTab },
 			) =>
 				$.evolve({ shelf, tabs: { ...tabs, [project]: tab } }).run(
-					KeepTab.make({ project, tab }).pipe(Command.as(StarredLinksMessage.Noop())),
+					KeepTab.make({ project, tab }).pipe(Command.asNoop),
 				)
 			return StarredLinksMessage.match(message, {
 				ReadKept: ({ shelf, tabs }) => {
@@ -129,10 +128,7 @@ export const StarredLinks = Html.component({
 				},
 				Visited: ({ project, tab }) => onTab($.model, { project, tab }),
 				Folded: ({ shelf }) =>
-					$.evolve({ shelf }).run(
-						KeepFold.make({ shelf }).pipe(Command.as(StarredLinksMessage.Noop())),
-					),
-				Noop: () => $.model,
+					$.evolve({ shelf }).run(KeepFold.make({ shelf }).pipe(Command.asNoop)),
 			})
 		},
 		view: (h, model) => {

@@ -289,7 +289,6 @@ const InboxNoticesMessage = UiSchema.TaggedEnum({
 	Walked: { item: Schema.String, href: Schema.String },
 	/** walked to by j or k, a held command: it opens, and stays until it is answered */
 	WalkedToApproval: { href: Schema.String },
-	Followed: {},
 	/** a list picked in the filter menu: its own address opens */
 	PickedList: { list: Schema.Literals(["all", "mentions", "assigned", "approvals"]) },
 	Read: { items: Schema.Array(Schema.String), read: Schema.Boolean },
@@ -352,6 +351,8 @@ const doneToast = (item: string, title: string) =>
 		action: { label: "Undo", event: UNDO_DONE, detail: [item] },
 	}) as const
 
+const follow = (href: string) => FollowLink.make({ href }).pipe(Command.asNoop)
+
 /**
  * The signed-in person's inbox as a list: what needs them, newest first, under a heading with its
  * filter. On a wide frame it is the sidebar, beside the page that shows the open notice
@@ -413,14 +414,11 @@ export const InboxNotices = Html.component({
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
 			MarkNotice.make({ id: Number(item), state }).pipe(marked)
-		const follow = (href: string) =>
-			FollowLink.make({ href }).pipe(Command.as(InboxNoticesMessage.Followed()))
 		return InboxNoticesMessage.match(message, {
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),
 			Walked: ({ item, href }) => $.run(follow(href), mark(item, "read")),
 			WalkedToApproval: ({ href }) => $.run(follow(href)),
-			Followed: () => $.model,
 			PickedList: ({ list }) => $.run(follow(inboxHref(list))),
 			Read: ({ items, read }) => {
 				const [first, ...rest] = items.map((item) => mark(item, read ? "read" : "unread"))
