@@ -9,6 +9,14 @@ import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
+import {
+	RemoveRepoAccess,
+	RemoveSecret,
+	RepoAccessOf,
+	SecretsOf,
+	SetRepoAccess,
+	SetSecret,
+} from "./ProjectSecrets.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { SetupLayers } from "./SessionSetup.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
@@ -53,6 +61,13 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		BrowserLink.layer,
 		// a project's cloud environment, saved through the server
 		SaveCloud.layer,
+		// a project's repository access and secrets: each value goes to the agent service's vault, kept nowhere else
+		RepoAccessOf.layer,
+		SecretsOf.layer,
+		SetRepoAccess.layer,
+		RemoveRepoAccess.layer,
+		SetSecret.layer,
+		RemoveSecret.layer,
 		AnswerBotAsk.layer,
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
