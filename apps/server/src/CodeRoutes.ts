@@ -334,6 +334,15 @@ const answering = (answer: Answer) =>
 		),
 	)
 
+const ofSession = (answer: (id: string) => Answer) =>
+	partsOf(OfSession).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
+const ofWaiting = (answer: (id: string, waited: string) => Answer) =>
+	partsOf(OfWaiting).pipe(Effect.flatMap(({ id, waited }) => answering(answer(id, waited))))
+const ofProject = (answer: (project: string) => Answer) =>
+	partsOf(OfProject).pipe(Effect.flatMap(({ project }) => answering(answer(project))))
+const ofAsk = (answer: (id: string, ask: string) => Answer) =>
+	partsOf(OfAsk).pipe(Effect.flatMap(({ id, ask }) => answering(answer(id, ask))))
+
 export const makeCodeRoutes = (
 	board: Board,
 	checkfu: Checkfu,
@@ -1128,15 +1137,6 @@ export const makeCodeRoutes = (
 			yield* told
 			return HttpServerResponse.jsonUnsafe({ id: made.id })
 		})
-
-	const ofSession = (answer: (id: string) => Answer) =>
-		partsOf(OfSession).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
-	const ofWaiting = (answer: (id: string, waited: string) => Answer) =>
-		partsOf(OfWaiting).pipe(Effect.flatMap(({ id, waited }) => answering(answer(id, waited))))
-	const ofProject = (answer: (project: string) => Answer) =>
-		partsOf(OfProject).pipe(Effect.flatMap(({ project }) => answering(answer(project))))
-	const ofAsk = (answer: (id: string, ask: string) => Answer) =>
-		partsOf(OfAsk).pipe(Effect.flatMap(({ id, ask }) => answering(answer(id, ask))))
 
 	const SESSION = "/api/code/sessions/:id"
 	const routes = Layer.mergeAll(

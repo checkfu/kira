@@ -1,7 +1,8 @@
 import { CodeApi } from "@kira/wire/CodeApi"
 import type { CodeRefused } from "@kira/wire/CodeApi"
 import { Context, Layer } from "effect"
-import { HttpApiClient, HttpApiClientError } from "effect/http-api"
+import { HttpApiClient } from "effect/http-api"
+import type { HttpApiClientError } from "effect/http-api"
 
 /**
  * The app's client for what Kira's server declares about Code (`CodeApi`): the queries and Commands
