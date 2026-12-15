@@ -140,6 +140,8 @@ const BotMessage = UiSchema.TaggedEnum({
 	ClickedOffer: { offered: Schema.Boolean },
 	ClickedShare: { shared: Schema.Boolean },
 	ClickedRetire: {},
+	/** the line under which skills, sharing, memory and the chat app are folded */
+	ToggledMore: {},
 	CanceledRetire: {},
 	ConfirmedRetire: {},
 	/** it is retired, with how many of its turns could not be stopped; or it is not, and why */
@@ -175,7 +177,6 @@ const styles = stylex.create({
 	composer: { marginBlockStart: 8 },
 	// what is looked at now and then, folded: the page is short until it is asked for more
 	more: { marginBlockStart: 24 },
-	moreTitle: { fontSize: font.base, fontWeight: 600, cursor: "pointer" },
 	// the words, then the button, with room between: the button is as wide as its words
 	opening: {
 		marginBlockStart: 8,
@@ -330,6 +331,8 @@ const BotHomeShown = Html.component({
 		starter: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** how many of its turns could not be stopped when it was last retired here */
 		unstopped: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+		/** whether what is looked at now and then (skills, sharing, memory, chat app) is shown */
+		more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: BotMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -368,6 +371,7 @@ const BotHomeShown = Html.component({
 		typed: "",
 		starter: null,
 		unstopped: 0,
+		more: false,
 	}),
 	// a Save closes the edit as it is sent: from then on its words are not being changed
 	subscriptions: ($) => {
@@ -526,6 +530,7 @@ const BotHomeShown = Html.component({
 					),
 				),
 			// while a chat is being started the question waits: it is asked of a page at rest
+			ToggledMore: () => $.evolve({ more: !$.model.more }),
 			ClickedRetire: () =>
 				mode._tag === "Idle" || mode._tag === "Editing"
 					? $.evolve({ mode: { _tag: "ConfirmingRetire", draft: draftOf(mode) } })
@@ -861,67 +866,75 @@ const BotHomeShown = Html.component({
 							h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 							BotChoices(h, { key: `choices:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						),
-				h.section.attrs({ "aria-label": "Earlier conversations", ...sx(styles.section) }).children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("Earlier conversations"),
-					// what it has used in all of them, as its host counts it when a turn ends
-					usedIn(chats) > 0 &&
-						h.p
-							.attrs({ role: "note", "aria-label": `What ${bot.name} has used`, ...sx(part.hint) })
-							.children(usedWords(chats)),
-					// more than the sidebar lists: a field to find one by its title
-					earlier.length > SESSIONS_SHOWN &&
-						h.div.attrs(sx(styles.find)).children(
-							Input(h, { size: "sm" })
-								.attrs({
-									type: "search",
-									"aria-label": `Find a chat with ${bot.name}`,
-									placeholder: "Find a chat by its title…",
-									autocomplete: "off",
-								})
-								.value(model.find)
-								.on("input", ({ value }) => BotMessage.TypedFind({ value }))
-								.on("keydown", ({ key }) =>
-									key === "Escape" ? BotMessage.TypedFind({ value: "" }) : undefined,
+				// none yet, once the read says so: nothing to list, and the page is shorter by its heading
+				(earlier.length > 0 || notRead(h, h.queries.chats) !== null) &&
+					h.section
+						.attrs({ "aria-label": "Earlier conversations", ...sx(styles.section) })
+						.children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("Earlier conversations"),
+							// what it has used in all of them, as its host counts it when a turn ends
+							usedIn(chats) > 0 &&
+								h.p
+									.attrs({
+										role: "note",
+										"aria-label": `What ${bot.name} has used`,
+										...sx(part.hint),
+									})
+									.children(usedWords(chats)),
+							// more than the sidebar lists: a field to find one by its title
+							earlier.length > SESSIONS_SHOWN &&
+								h.div.attrs(sx(styles.find)).children(
+									Input(h, { size: "sm" })
+										.attrs({
+											type: "search",
+											"aria-label": `Find a chat with ${bot.name}`,
+											placeholder: "Find a chat by its title…",
+											autocomplete: "off",
+										})
+										.value(model.find)
+										.on("input", ({ value }) => BotMessage.TypedFind({ value }))
+										.on("keydown", ({ key }) =>
+											key === "Escape" ? BotMessage.TypedFind({ value: "" }) : undefined,
+										),
 								),
-						),
-					// "No chats yet" only once the read says so: while it is being read, that is not known
-					notRead(h, h.queries.chats) ??
-						(earlier.length === 0
-							? h.p.attrs(sx(part.hint)).children(`No earlier conversations with ${bot.name}.`)
-							: found.length === 0
-								? h.p
-										.attrs(sx(part.empty))
-										.children(
-											`None of ${bot.name}'s earlier conversations has "${model.find.trim()}" in its title.`,
-										)
-								: h.ul.attrs(sx(part.list)).children(
-										found.map((chat) =>
-											h.li.key(chat.id).children(
-												h.a
-													.attrs({
-														href: botChatHref(chat.id),
-														// what it used is said on the chat's own page; here, on hover
-														title:
-															chat.tokens > 0
-																? `${formatTokenCount(chat.tokens)} tokens`
-																: undefined,
-														...sx(part.row, chatRow.row),
-													})
-													.children(
-														h.span.attrs(sx(part.label, chatRow.title)).children(chat.title),
-														// how it stands and when it last moved: the newest is first
-														h.span
-															.attrs(sx(part.hint, chatRow.end))
+							// "No chats yet" only once the read says so: while it is being read, that is not known
+							notRead(h, h.queries.chats) ??
+								(earlier.length === 0
+									? h.p.attrs(sx(part.hint)).children(`No earlier conversations with ${bot.name}.`)
+									: found.length === 0
+										? h.p
+												.attrs(sx(part.empty))
+												.children(
+													`None of ${bot.name}'s earlier conversations has "${model.find.trim()}" in its title.`,
+												)
+										: h.ul.attrs(sx(part.list)).children(
+												found.map((chat) =>
+													h.li.key(chat.id).children(
+														h.a
+															.attrs({
+																href: botChatHref(chat.id),
+																// what it used is said on the chat's own page; here, on hover
+																title:
+																	chat.tokens > 0
+																		? `${formatTokenCount(chat.tokens)} tokens`
+																		: undefined,
+																...sx(part.row, chatRow.row),
+															})
 															.children(
-																[chatState(chat), ago(chat.updatedAt, nowOf(h))]
-																	.filter((each) => each !== null && each !== "")
-																	.join(" · "),
+																h.span.attrs(sx(part.label, chatRow.title)).children(chat.title),
+																// how it stands and when it last moved: the newest is first
+																h.span
+																	.attrs(sx(part.hint, chatRow.end))
+																	.children(
+																		[chatState(chat), ago(chat.updatedAt, nowOf(h))]
+																			.filter((each) => each !== null && each !== "")
+																			.join(" · "),
+																	),
 															),
 													),
-											),
-										),
-									)),
-				),
+												),
+											)),
+						),
 				!teammate &&
 					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
 						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
@@ -944,82 +957,90 @@ const BotHomeShown = Html.component({
 							Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						),
 				// what is looked at now and then, folded: a bot's page is short until it is asked for more
-				h.details.attrs({ "aria-label": `More about ${bot.name}`, ...sx(styles.more) }).children(
-					h.summary
-						.attrs(sx(styles.moreTitle))
-						.children(`More about ${bot.name}: skills, sharing, memory, chat app`),
-					!teammate &&
-						h.section.attrs({ "aria-label": "Skills", ...sx(styles.section) }).children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("Skills"),
-							BotSkills(h, {
-								key: `skills:${bot.id}`,
-								props: { bot: bot.id, name: bot.name, has: bot.skills },
+				h.div.attrs(sx(styles.more)).children(
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-expanded": model.more ? "true" : "false" })
+						.on("click", BotMessage.ToggledMore())
+						.children(
+							teammate
+								? `More about ${bot.name}: your chat app`
+								: `More about ${bot.name}: skills, sharing, memory, chat app`,
+						),
+					// each only once asked for: the page is short until then
+					model.more && [
+						!teammate &&
+							h.section.attrs({ "aria-label": "Skills", ...sx(styles.section) }).children(
+								h.h2.attrs(sx(styles.sectionTitle)).children("Skills"),
+								BotSkills(h, {
+									key: `skills:${bot.id}`,
+									props: { bot: bot.id, name: bot.name, has: bot.skills },
+								}),
+							),
+						!teammate &&
+							h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
+								h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
+								// a row as Settings draws one: what it is and means at the left, its switch at the end
+								h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
+									row(
+										h,
+										"Share with teammates",
+										h.span
+											.attrs(sx(settings.hint, settings.hintWrap))
+											.children(
+												`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
+											),
+										Switch(h, {
+											key: "shared",
+											checked: bot.shared,
+											ariaLabel: "Share with teammates",
+											onToggle: (shared) => BotMessage.ClickedShare({ shared }),
+										}),
+									),
+								),
+							),
+						!teammate &&
+							h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
+								h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
+								h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
+									row(
+										h,
+										"Offer as a template",
+										h.span
+											.attrs(sx(settings.hint, settings.hintWrap))
+											.children(
+												bot.offered
+													? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
+													: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
+											),
+										Switch(h, {
+											key: "offered",
+											checked: bot.offered,
+											ariaLabel: "Offer as a template",
+											onToggle: (offered) => BotMessage.ClickedOffer({ offered }),
+										}),
+									),
+								),
+							),
+						!teammate &&
+							h.section
+								.attrs({ "aria-label": "Memory", ...sx(styles.section) })
+								.children(
+									h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
+									Memory(h, { key: `memory:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+								),
+						// a member's own private conversation in the team's chat app: theirs, owner or teammate
+						h.section.attrs({ "aria-label": "Chat app", ...sx(styles.section) }).children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),
+							ChatApp(h, {
+								key: `chat-app:${bot.id}`,
+								props: {
+									where: `/api/bots/${encodeURIComponent(bot.id)}`,
+									name: bot.name,
+									kind: "bot",
+								},
 							}),
 						),
-					!teammate &&
-						h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
-							// a row as Settings draws one: what it is and means at the left, its switch at the end
-							h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
-								row(
-									h,
-									"Share with teammates",
-									h.span
-										.attrs(sx(settings.hint, settings.hintWrap))
-										.children(
-											`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
-										),
-									Switch(h, {
-										key: "shared",
-										checked: bot.shared,
-										ariaLabel: "Share with teammates",
-										onToggle: (shared) => BotMessage.ClickedShare({ shared }),
-									}),
-								),
-							),
-						),
-					!teammate &&
-						h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
-							h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
-								row(
-									h,
-									"Offer as a template",
-									h.span
-										.attrs(sx(settings.hint, settings.hintWrap))
-										.children(
-											bot.offered
-												? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
-												: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
-										),
-									Switch(h, {
-										key: "offered",
-										checked: bot.offered,
-										ariaLabel: "Offer as a template",
-										onToggle: (offered) => BotMessage.ClickedOffer({ offered }),
-									}),
-								),
-							),
-						),
-					!teammate &&
-						h.section
-							.attrs({ "aria-label": "Memory", ...sx(styles.section) })
-							.children(
-								h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
-								Memory(h, { key: `memory:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-							),
-					// a member's own private conversation in the team's chat app: theirs, owner or teammate
-					h.section.attrs({ "aria-label": "Chat app", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),
-						ChatApp(h, {
-							key: `chat-app:${bot.id}`,
-							props: {
-								where: `/api/bots/${encodeURIComponent(bot.id)}`,
-								name: bot.name,
-								kind: "bot",
-							},
-						}),
-					),
+					],
 				),
 				ConfirmDialog(h, {
 					key: "retire-bot",
