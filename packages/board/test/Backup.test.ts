@@ -57,7 +57,25 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		},
 	],
 	["standing_uses", { standing: "s1", at: 3, digest: "abc", summary: "query" }],
-	// a member's private conversation in a chat app, linked to a bot (BotChatChannels.ts)
+	// a member's private conversation in a chat app, linked to a project (ProjectChatApp.ts), and the sessions it started
+	[
+		"project_chat_channels",
+		{
+			id: "inc_000000000000000000000002",
+			project: "proj_1",
+			person: "ada@example.com",
+			type: "chatapp",
+			space: "D0ADA",
+			path: "/v1/incoming/inc_000000000000000000000002",
+			agent: "agent_host_1",
+			application: "A0APP",
+			team: "T0TEAM",
+			created_at: 1,
+			revoked_at: null,
+		},
+	],
+	["chat_app_sessions", { session: "sess_1", channel: "inc_000000000000000000000002", at: 1 }],
+	// and to a bot (BotChatChannels.ts)
 	[
 		"bot_chat_channels",
 		{
@@ -254,6 +272,9 @@ describe("a backup", () => {
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind",
 			bot_chat_channels:
 				"id, bot, person, type, space, path, application, team, created_at, revoked_at",
+			project_chat_channels:
+				"id, project, person, type, space, path, agent, application, team, created_at, revoked_at",
+			chat_app_sessions: "session, channel, at",
 			// a bot's notes: their words are its person's alone, and a backup of anyone else's leaves them out
 			bot_notes: "bot, person, path, text, by, created_at, updated_at",
 			bot_note_history: "seq, bot, person, path, was, now, by, kind, at, undoes",

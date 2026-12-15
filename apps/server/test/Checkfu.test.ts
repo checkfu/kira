@@ -429,6 +429,77 @@ describe("the agent service's webhook", () => {
 	)
 })
 
+describe("a chat app's channel on the agent service", () => {
+	it.effect(
+		"keeps a token as the catalogue's own credential, binds one conversation with the vaults given, and reads who made a session",
+		() =>
+			Effect.gen(function* () {
+				const seen: Array<string> = []
+				const checkfu = yield* client(
+					slow((path, request) =>
+						Effect.sync(() => {
+							const body =
+								request.body._tag === "Uint8Array"
+									? new TextDecoder().decode(request.body.body)
+									: ""
+							seen.push(`${request.method} ${path} ${body}`)
+							if (request.method === "DELETE") {
+								return new Response(null, { status: 404 })
+							}
+							if (path === "/v1/vaults/vlt_1/catalog_credentials") {
+								return Response.json({ id: "cred_1" }, { status: 201 })
+							}
+							if (path === "/v1/inbound_channels") {
+								return Response.json({ id: "inc_1", path: "/v1/incoming/inc_1" }, { status: 201 })
+							}
+							if (path === "/v1/inbound_channels/inc_1/conversations") {
+								return Response.json({
+									data: [
+										{
+											kind: "direct",
+											session_id: "sess_1",
+											last_activity_at: "2026-12-15T09:00:00Z",
+										},
+									],
+									next_page: null,
+								})
+							}
+							if (path === "/v1/environments") {
+								return Response.json(page([]))
+							}
+							return Response.json(
+								{ id: "sess_1", agent: { id: "agent_1" }, metadata: {}, title: null },
+								{ status: 200 },
+							)
+						}),
+					),
+				)
+				const token = Redacted.make("tok-never-in-a-log")
+				assert.strictEqual(
+					yield* checkfu.addCatalogCredential(
+						"vlt_1",
+						{ service: "chatapp", credential: "bot_token", by: "Ben", attempt: "k-1" },
+						token,
+					),
+					"cred_1",
+				)
+				const kept = JSON.parse(seen[0]?.split(" ").slice(2).join(" ") ?? "{}")
+				assert.deepStrictEqual(
+					[kept.service, kept.credential, kept.token],
+					["chatapp", "bot_token", "tok-never-in-a-log"],
+				)
+				assert.strictEqual((yield* checkfu.sessionOwner("sess_1")).agent.id, "agent_1")
+				assert.deepStrictEqual(
+					(yield* checkfu.channelConversations("inc_1")).map((each) => each.session_id),
+					["sess_1"],
+				)
+				// one already gone is done
+				yield* checkfu.revokeChannel("inc_1")
+				assert.include(seen.at(-1) ?? "", "DELETE /v1/inbound_channels/inc_1")
+			}),
+	)
+})
+
 describe("what a host's release can do", () => {
 	const RESTORE = "/v1/sessions/{session_id}/workspace/restore"
 	const document = {

@@ -64,6 +64,7 @@ const THING = {
 	path: "/v1/channels/thing_1",
 	kinds: ["mcp"],
 	categories: [],
+	agent: { id: "agent_1" },
 	paths: newest.paths,
 }
 
@@ -287,6 +288,50 @@ const calls = (host: Checkfu) =>
 			),
 		],
 		removeKey: [host.removeKey("vlt_1", "vcrd_1")],
+		addCatalogCredential: [
+			host.addCatalogCredential(
+				"vlt_1",
+				{
+					service: "chatapp",
+					credential: "bot_token",
+					by: "Ada",
+					attempt: "kira-chat-app-token-1",
+				},
+				value,
+			),
+		],
+		bindChannel: [
+			host.bindChannel({
+				type: "chatapp",
+				agent: "agent_host_1",
+				vault: "vlt_1",
+				credential: "vcrd_1",
+				space: "D0BEN",
+				application: "A0APP",
+				team: "T0TEAM",
+				signing: value,
+			}),
+		],
+		bindProjectChannel: [
+			host.bindProjectChannel({
+				type: "chatapp",
+				project: "proj_1",
+				repo: "https://github.com/acme/api",
+				environment: null,
+				vaults: ["vlt_2"],
+				model: "anthropic/claude-sonnet-5-5",
+				vault: "vlt_1",
+				credential: "vcrd_1",
+				space: "D0BEN",
+				application: "A0APP",
+				team: "T0TEAM",
+				signing: value,
+			}),
+		],
+		memberVault: [host.memberVault("proj_1", "m1")],
+		sessionOwner: [host.sessionOwner(SESSION)],
+		revokeChannel: [host.revokeChannel("inc_0123456789abcdef01234567")],
+		channelConversations: [host.channelConversations("inc_0123456789abcdef01234567")],
 		updateBot: [host.updateBot("agent_host_1", bot), host.updateBot("agent_host_1", bot, apps)],
 		startChat: [host.startChat(chatted), host.startChat({ ...chatted, teammate: { door: DOOR } })],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
@@ -422,27 +467,6 @@ const calls = (host: Checkfu) =>
 		hasRoute: [host.hasRoute("POST", "/v1/sessions")],
 		addWebhook: [host.addWebhook(`${DOOR}/api/host`, ["session.status_idled"])],
 		dropWebhook: [host.dropWebhook("wh_1")],
-		addCatalogCredential: [
-			host.addCatalogCredential(
-				"vlt_1",
-				{ service: "chat_app", credential: "bot_token", by: "Ada" },
-				value,
-			),
-		],
-		bindChannel: [
-			host.bindChannel({
-				type: "chat-app",
-				agent: "agent_host_1",
-				vault: "vlt_1",
-				credential: "vcrd_1",
-				space: "D0123",
-				application: "A0123",
-				team: "T0123",
-				signing: Redacted.make("s1gning-secret-of-the-app"),
-			}),
-		],
-		channelConversations: [host.channelConversations("chan_1")],
-		revokeChannel: [host.revokeChannel("chan_1")],
 		fork: (["works", "plans_first", "only_asks"] as const).map((mode) =>
 			host.fork({
 				kiraId: "code_2",
