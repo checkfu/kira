@@ -346,7 +346,7 @@ export const TriageRules = Html.component({
 				)
 		}
 
-		const rules = (): View.Children<Message> => {
+		const rules = (): View.Children<Message, never> => {
 			if (read === undefined) {
 				return AsyncResult.isFailure(h.queries.rules)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "Triage's rules" } })
@@ -394,7 +394,7 @@ export const TriageRules = Html.component({
 			]
 		}
 
-		const adding = (form: RuleForm): View.Children<Message> => {
+		const adding = (form: RuleForm): View.Children<Message, never> => {
 			const bots = Option.getOrUndefined(AsyncResult.value(h.queries.bots))
 			const hosted = Option.getOrUndefined(AsyncResult.value(h.queries.hosted))
 			if (
