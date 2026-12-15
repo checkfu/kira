@@ -1,3 +1,5 @@
+import { constraintOf } from "./Constraints.ts"
+import { isAbsolute } from "./Flow.ts"
 import { placeBetween } from "@kira/board/Body"
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
@@ -424,8 +426,12 @@ export const topOf = (layers: ReadonlyArray<Layer>, layer: Layer): Layer | undef
 	return undefined
 }
 
-/** How a layer is sized along one axis: as it is written, as it fits its content, or as its frame allows. */
-export type Sizing = "fixed" | "hug" | "fill"
+/**
+ * How a layer is sized along one axis: as it is written, as it fits its content, as its frame
+ * allows, or as a share of its frame.
+ */
+export const SIZINGS = ["fixed", "fit", "fill", "relative"] as const
+export type Sizing = (typeof SIZINGS)[number]
 
 /** The axis a frame lays its layers along: a row unless it says column. */
 const mainAxisOf = (parent: Layer | undefined): "width" | "height" =>
@@ -452,19 +458,56 @@ export const sizingOf = (
 	if (inFlex(parent) && !main && layer.styles["align-self"] === "stretch" && value === "") {
 		return "fill"
 	}
-	if (value === "100%") {
+	const kept = isAbsolute(layer.styles)
+		? constraintOf(layer.styles, axis === "width" ? "x" : "y")
+		: null
+	// reaching from edge to edge of its frame, whether or not its size is written too
+	if (value === "100%" || kept === "inset" || kept === "stretch") {
 		return "fill"
 	}
 	if (value === "fit-content" || value === "max-content") {
-		return "hug"
+		return "fit"
+	}
+	if (/^\d+(?:\.\d+)?%$/u.test(value)) {
+		return "relative"
 	}
 	return /^\d+(?:\.\d+)?px$/u.test(value) ? "fixed" : null
 }
 
+/** What filling its frame along an axis set on a layer, each to take off: "" clears it. */
+export const unfilled = (
+	layer: Layer,
+	parent: Layer | undefined,
+	axis: "width" | "height",
+): ReadonlyArray<readonly [string, string]> => {
+	if (isAbsolute(layer.styles)) {
+		const kept = constraintOf(layer.styles, axis === "width" ? "x" : "y")
+		// kept to both edges, it goes on from the near one
+		return kept === "inset" || kept === "stretch"
+			? [[axis === "width" ? "right" : "bottom", ""]]
+			: []
+	}
+	if (!inFlex(parent)) {
+		return []
+	}
+	return mainAxisOf(parent) === axis
+		? [
+				["flex-grow", ""],
+				["flex-basis", ""],
+			]
+		: [
+				[
+					"align-self",
+					layer.styles["align-self"] === "stretch" ? "" : (layer.styles["align-self"] ?? ""),
+				],
+			]
+}
+
 /**
  * The styles that size a layer along an axis as asked, each to set ("" clears it): fixed at
- * the size it is drawn now, hugging its content, or filling its frame. Along the frame's main
- * axis a filling layer grows into the space its siblings leave; across it, it stretches.
+ * the size it is drawn now, fitting its content, filling its frame, or the share of `room` it
+ * takes now. Along the frame's main axis a filling layer grows into the space its siblings
+ * leave; across it, it stretches.
  */
 export const sizedAs = (
 	layer: Layer,
@@ -472,23 +515,11 @@ export const sizedAs = (
 	axis: "width" | "height",
 	sizing: Sizing,
 	drawn: number | null,
+	room: number | null = null,
 ): ReadonlyArray<readonly [string, string]> => {
 	const main = mainAxisOf(parent) === axis
-	const flex = inFlex(parent)
-	// what filling set before is undone by the other two
-	const unfilled: ReadonlyArray<readonly [string, string]> = flex
-		? main
-			? [
-					["flex-grow", ""],
-					["flex-basis", ""],
-				]
-			: [
-					[
-						"align-self",
-						layer.styles["align-self"] === "stretch" ? "" : (layer.styles["align-self"] ?? ""),
-					],
-				]
-		: []
+	const flex = inFlex(parent) && !isAbsolute(layer.styles)
+	const off = unfilled(layer, parent, axis)
 	switch (sizing) {
 		case "fixed": {
 			const now = layer.styles[axis] ?? ""
@@ -497,13 +528,17 @@ export const sizedAs = (
 				: drawn === null
 					? ""
 					: `${Math.round(drawn)}px`
-			return px === "" ? [] : [[axis, px], ...unfilled]
+			return px === "" ? [] : [[axis, px], ...off]
 		}
-		case "hug":
-			return [[axis, "fit-content"], ...unfilled]
+		case "fit":
+			return [[axis, "fit-content"], ...off]
+		case "relative":
+			return drawn === null || room === null || room <= 0
+				? []
+				: [[axis, `${Math.round((drawn / room) * 10000) / 100}%`], ...off]
 		case "fill":
 			return !flex
-				? [[axis, "100%"]]
+				? [[axis, "100%"], ...off]
 				: main
 					? [
 							[axis, ""],

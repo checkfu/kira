@@ -219,7 +219,7 @@ import { layerOfMenuRow, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
 import { fontSources } from "@kira/board/FontFile"
-import type { Gesture } from "./Layers.ts"
+import type { Gesture, Sizing } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
@@ -303,6 +303,7 @@ import {
 	pageOf,
 	pickedHtml,
 	sizedAs,
+	unfilled,
 	writtenBy,
 	gesturedBy,
 	topOf,
@@ -1467,6 +1468,42 @@ const DesignPageMade = Html.component({
 			)
 		}
 		/** Every layer picked leaves its frame's flow; when all have, they join it again. */
+		/** Every picked layer sized another way along these axes: one edit. */
+		const sizedTo = (axes: ReadonlyArray<"width" | "height">, as: Sizing) => {
+			const { spots, lie, camera } = $.model
+			const changes = pickedLayers().flatMap((layer) => {
+				const parent = parentOf(layer)
+				const spot = spots.find((each) => each.layer === layer.id)
+				const room = isAbsolute(layer.styles) ? spot?.room : spot?.inner
+				return layer.locked
+					? []
+					: axes.flatMap((axis) =>
+							sizedAs(
+								layer,
+								parent,
+								axis,
+								as,
+								spot?.[axis] ??
+									(layer.id === selected?.id && lie !== null ? lie[axis] / camera.zoom : null),
+								room?.[axis] ?? null,
+							).flatMap(([prop, value]) =>
+								(layer.styles[prop] ?? "") === value
+									? []
+									: [
+											{
+												_tag: "SetStyle" as const,
+												layer: layer.id,
+												prop,
+												value: value === "" ? null : value,
+											},
+										],
+							),
+						)
+			})
+			return changes.length === 0 || readFile($.queries)?.archived === true
+				? $.evolve({})
+				: edit(changes)
+		}
 		const toggleAbsolute = () => {
 			const held = pickedLayers().filter((each) => each.parent !== null && !each.locked)
 			if (held.length === 0 || readFile($.queries)?.archived === true) {
@@ -2644,34 +2681,16 @@ const DesignPageMade = Html.component({
 					.evolve({ drag: released })
 					.run(...untold())
 			},
-			// as the inspector's Hug and Fill do, along the axes the handle pulls
+			// as the inspector's Fit and Fill do, along the axes the handle pulls
 			FittedHandle: ({ edge, fill }) => {
 				const sides = pullsOf(edge)
-				const changes = [selected?.id, ...alsoOf($.model)].flatMap((id) => {
-					const layer = layers.find((each) => each.id === id && !each.locked)
-					const parent = layers.find((each) => each.id === layer?.parent)
-					return layer === undefined
-						? []
-						: [
-								...(sides.x === 0 ? [] : ["width" as const]),
-								...(sides.y === 0 ? [] : ["height" as const]),
-							].flatMap((axis) =>
-								sizedAs(layer, parent, axis, fill ? "fill" : "hug", null).flatMap(([prop, value]) =>
-									(layer.styles[prop] ?? "") === value
-										? []
-										: [
-												{
-													_tag: "SetStyle" as const,
-													layer: layer.id,
-													prop,
-													value: value === "" ? null : value,
-												},
-											],
-								),
-							)
-				})
-				return changes.length === 0 ? $.model : edit(changes).evolve({ resizing: null })
+				const axes = [
+					...(sides.x === 0 ? [] : ["width" as const]),
+					...(sides.y === 0 ? [] : ["height" as const]),
+				]
+				return sizedTo(axes, fill ? "fill" : "fit").evolve({ resizing: null })
 			},
+			PickedSizing: ({ axis, as }) => sizedTo([axis], as),
 			PickedBorderSide: ({ side }) =>
 				selected === undefined ? $.model : $.evolve({ borderSide: { layer: selected.id, side } }),
 			ToggledEachSide: ({ label }) => {
@@ -3070,6 +3089,10 @@ const DesignPageMade = Html.component({
 									})),
 								)
 					}
+					case "sizeToFit":
+						return sizedTo(["width", "height"], "fit")
+					case "sizeToFill":
+						return sizedTo(["width", "height"], "fill")
 					case "toggleClip": {
 						const on = selected !== undefined && clips(selected.styles)
 						const changes = restyledAll((layer) =>
@@ -3641,6 +3664,25 @@ const DesignPageMade = Html.component({
 							}
 						}),
 					),
+					// a width or a height typed is the layer's own: it no longer fills its frame that way
+					...picked.flatMap((id) => {
+						const [axis] = props
+						const layer = layers.find((each) => each.id === id)
+						return layer === undefined || value === "" || (axis !== "width" && axis !== "height")
+							? []
+							: unfilled(layer, parentOf(layer), axis).flatMap(([prop, to]) =>
+									(layer.styles[prop] ?? "") === to
+										? []
+										: [
+												{
+													_tag: "SetStyle" as const,
+													layer: id,
+													prop,
+													value: to === "" ? null : to,
+												},
+											],
+								)
+					}),
 					// a width or a height typed past the layer's own least or most size takes it along,
 					// as one dragged does: see draggedSize
 					...picked.flatMap((id) => {
@@ -4142,17 +4184,6 @@ const DesignPageMade = Html.component({
 					? $.model
 					: edit(worded(selected, layer, words))
 			},
-			Restyled: ({ styles }) =>
-				selected === undefined || styles.length === 0
-					? $.model
-					: edit(
-							styles.map(([prop, value]) => ({
-								_tag: "SetStyle" as const,
-								layer: selected.id,
-								prop,
-								value: value === "" ? null : value,
-							})),
-						),
 			Dressed: ({ styles }) => {
 				const changes = restyledAll(() => styles)
 				return changes.length === 0 ? $.model : edit(changes).evolve({ tint: null, recolor: null })
@@ -5216,9 +5247,9 @@ const DesignPageMade = Html.component({
 											styled: (props, value) =>
 												DesignPageMessage.Styled({ props: [...props], value }),
 											absoluted: () => DesignPageMessage.ToggledAbsolute(),
+											sized: (axis, as) => DesignPageMessage.PickedSizing({ axis, as }),
 											constrained: (axis, as) => DesignPageMessage.PickedConstraint({ axis, as }),
 											laidOut: (as) => DesignPageMessage.PickedLayout({ as }),
-											restyled: (styles) => DesignPageMessage.Restyled({ styles: [...styles] }),
 											dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
 											recolored: (from, to, live) =>
 												DesignPageMessage.Recolored({ from, to, live }),
