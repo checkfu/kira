@@ -2102,4 +2102,16 @@ CREATE TABLE code_viewed (
 	PRIMARY KEY (session, person, path)
 ) STRICT, WITHOUT ROWID;
 `,
+	// runs still to stop on the host: over in Kira, where a person stopped each while it was being
+	// started, and the host failed to stop it. Each pass asks again; once it is stopped, or the host no
+	// longer has it, the row goes. Apart from the run's own row: the host's run may spend whether or
+	// not Kira still holds its automation.
+	`
+CREATE TABLE host_runs_to_stop (
+	checkfu_run TEXT PRIMARY KEY,
+	run TEXT NOT NULL,
+	since INTEGER NOT NULL
+) STRICT;
+CREATE INDEX host_runs_to_stop_run ON host_runs_to_stop (run);
+`,
 ]

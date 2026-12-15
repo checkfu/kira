@@ -290,7 +290,7 @@ export const AutomationRunPage = Html.component({
 				),
 			)
 		}
-		const { run, started } = read
+		const { run, started, stillOnHost } = read
 		const now = nowOf(h)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
@@ -388,6 +388,11 @@ export const AutomationRunPage = Html.component({
 					model.asked._tag === "Said" &&
 						run.state !== "ended" &&
 						InlineNotice(h, { tone: "info", text: model.asked.text }),
+					stillOnHost &&
+						InlineNotice(h, {
+							tone: "warning",
+							text: "It was stopped here, but the agent service has not stopped it yet, so it may still be spending. Kira keeps asking until it has.",
+						}),
 					// answered here, where the run is read, as in the Inbox
 					asks !== undefined &&
 						ApprovalCards(h, { key: `asks:${asks.id}`, props: { whenNone: null, only: asks.id } }),
