@@ -155,7 +155,7 @@ describe("a record links to its own page", () => {
 		assert.throws(() => board.stars.star("doc", "f1", person(BEA, 9)))
 		assert.throws(() => board.stars.star("doc", "w1", person(BEA, 9)))
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(StarredLinks, { current: null })
+			const page = yield* HtmlPlay.make(StarredLinks, { current: null, visiting: null })
 			const favorites = HtmlLocator.role("region", { name: "Favorites" })
 			yield* page
 				.expect(Locator.inside(favorites, HtmlLocator.role("link", { name: "Plan" })))
@@ -164,12 +164,7 @@ describe("a record links to its own page", () => {
 				.expect(Locator.inside(favorites, HtmlLocator.role("link", { name: /Fix login/u })))
 				.toHaveAttribute("href", "/issue/KIR-1/fix-login")
 			yield* page
-				.expect(
-					Locator.inside(
-						HtmlLocator.role("region", { name: "Projects" }),
-						HtmlLocator.role("link", { name: /Launch/u }),
-					),
-				)
+				.expect(Locator.inside(favorites, HtmlLocator.role("link", { name: /Launch/u })))
 				.toHaveAttribute("href", "/project/p")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

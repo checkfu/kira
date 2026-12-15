@@ -5,6 +5,7 @@ import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { projectDocsHref, projectHref, projectIssuesHref, projectUpdatesHref } from "./routes.ts"
+import type { ProjectTab } from "./routes.ts"
 
 // SEEN across the apps: a set of scopes is a row of separate round pills, as the issues list's views
 // are. These are links, not a radio group, so they take the pills' look rather than the control.
@@ -32,7 +33,7 @@ const styles = stylex.create({
 export const ProjectTabs = <M, R = never>(
 	h: Html.H<M>,
 	projectId: string,
-	current: "overview" | "issues" | "updates" | "docs",
+	current: ProjectTab,
 	issues: number,
 	end: View.Content<M, R> | null = null,
 ) =>

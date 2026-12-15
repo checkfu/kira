@@ -163,6 +163,8 @@ export interface ShelfRow<M, R = never> {
 	readonly current: boolean
 	/** what stands where a row has its icon */
 	readonly mark: View.Input<M, R>
+	/** what pointing at it says, when its title alone would not */
+	readonly hint?: string
 }
 
 /**
@@ -180,7 +182,7 @@ export const archivedShelf = <M, R = never>(
 ) => sidebarShelf(h, { ...given, name: "Archived" })
 
 /**
- * A named group of rows at a sidebar's foot that folds away: its name is the button that folds
+ * A named group of rows in a sidebar that folds away: its name is the button that folds
  * it, and there is nothing to show while it has no rows.
  */
 export const sidebarShelf = <M, R = never>(
@@ -212,7 +214,7 @@ export const sidebarShelf = <M, R = never>(
 							given.name,
 							h.span
 								.attrs(sx(shelfStyles.chevron, !open && shelfStyles.folded))
-								.children(FrameIcon(h, "chevronDown", 14)),
+								.children(FrameIcon(h, "triangleDown", 14, "currentColor")),
 						),
 				),
 				open &&
@@ -221,6 +223,7 @@ export const sidebarShelf = <M, R = never>(
 							.key(row.id)
 							.attrs({
 								href: row.href,
+								title: row.hint,
 								"aria-current": row.current ? "page" : undefined,
 								...sx(sidebar.link, row.current && sidebar.current),
 							})

@@ -212,6 +212,42 @@ export const projectUpdatesHref = (id: string, write = false) =>
 export const projectDocsHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectDocs({ params: { id } }))
 
+/** A project's pages, as its tabs name them. */
+export const ProjectTab = Schema.Literals(["overview", "issues", "updates", "docs"])
+export type ProjectTab = typeof ProjectTab.Type
+
+/** A project's page at one of its tabs. */
+export const projectTabHref = (id: string, tab: ProjectTab): string => {
+	switch (tab) {
+		case "overview":
+			return projectHref(id)
+		case "issues":
+			return projectIssuesHref(id)
+		case "updates":
+			return projectUpdatesHref(id)
+		case "docs":
+			return projectDocsHref(id)
+	}
+}
+
+/** The project a route is a page of, and which of its tabs; null for any other page. */
+export const projectTabOf = (
+	route: typeof AppRoute.Type,
+): { readonly project: string; readonly tab: ProjectTab } | null => {
+	switch (route._tag) {
+		case "Project":
+			return { project: route.params.id, tab: "overview" }
+		case "ProjectIssues":
+			return { project: route.params.id, tab: "issues" }
+		case "ProjectUpdates":
+			return { project: route.params.id, tab: "updates" }
+		case "ProjectDocs":
+			return { project: route.params.id, tab: "docs" }
+		default:
+			return null
+	}
+}
+
 export const docsHref = () => AppRoute.print(AppRoute.Docs())
 
 export const docHref = (id: string) => AppRoute.print(AppRoute.Doc({ params: { id } }))
