@@ -156,6 +156,27 @@ describe("the board's menu", () => {
 		assert.isUndefined(picked("Group"))
 	})
 
+	// SEEN in a browser: Flip, picked under Arrange, left the menu open over the board, and the next
+	// right click only closed it
+	it("closes when what is picked is under another item", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TwoBoxes, { locked: false })
+			yield* page.fire(board, "contextmenu", rightClick)
+			yield* TestHost.settle
+			yield* page.click(item(/^Select all/u))
+			yield* TestHost.settle
+			yield* page.fire(board, "contextmenu", rightClick)
+			yield* TestHost.settle
+			yield* page.fire(item(/^Arrange/u), "keydown", { key: "ArrowRight" })
+			yield* TestHost.settle
+			yield* page.click(item(/^Flip horizontal/u))
+			yield* TestHost.settle
+			yield* page.expect(undo.pipe(Locator.and(Locator.attr("disabled")))).toBeAbsent()
+			yield* page.expect(item(/^Duplicate/u)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("opens on a right click, for the board and then for what is picked, and does what it says", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {

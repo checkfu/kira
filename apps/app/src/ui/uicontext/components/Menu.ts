@@ -308,8 +308,8 @@ export interface MenuRowsOptions<M> {
 	readonly pick: (value: string, checked: boolean | undefined) => M | undefined
 	/** the submenu with this value asks to open */
 	readonly openSubmenu: (value: string) => M
-	/** and to close */
-	readonly closeSubmenu: (value: string) => M
+	/** and to close: alone, or with the whole menu, as a pick in it does */
+	readonly closeSubmenu: (value: string, closes: "submenu" | "menu") => M
 }
 
 /**
@@ -337,7 +337,7 @@ export const menuRows = <M>(h: Html.H<M>, menu: KitMenuParts<M>, entries: Readon
 			onEmit: {
 				...onEmit,
 				RequestedOpen: () => options.openSubmenu(entry.value),
-				RequestedClose: () => options.closeSubmenu(entry.value),
+				RequestedClose: ({ reason }) => options.closeSubmenu(entry.value, reason === "item-press" || reason === "outside-press" ? "menu" : "submenu"),
 			},
 			view: (submenu) =>
 				h.div.key(`submenu-${entry.value}`).children(
