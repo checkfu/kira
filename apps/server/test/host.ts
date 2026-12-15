@@ -46,6 +46,8 @@ export const scriptedHost = () => {
 	/** the calls of Kira's own tools that nothing has answered, and each answer given */
 	const calls = new Map<string, ReadonlyArray<typeof StoredEvent.Type>>()
 	const answers: Array<{ readonly run: string; readonly call: string; readonly text: string }> = []
+	/** each time it was told the most a run may spend */
+	const limits: Array<{ readonly run: string; readonly limit: number | null }> = []
 	let deaf = false
 	let down = false
 	let old = false
@@ -74,6 +76,17 @@ export const scriptedHost = () => {
 						return "asked" as const
 					})
 				: Effect.fail(gone(run)),
+		/** The most a run may spend from now on, or none. */
+		limitSpend: (run: string, limit: number | null) =>
+			Effect.suspend(() => {
+				if (down) {
+					return Effect.fail(new CheckfuError({ status: 503, message: "down" }))
+				}
+				return runs.has(run)
+					? Effect.sync(() => void limits.push({ run, limit }))
+					: Effect.fail(gone(run))
+			}),
+		limits,
 		latest: (run: string) =>
 			Effect.suspend(() => {
 				if (down) {
@@ -244,6 +257,8 @@ interface StartAsked {
 	readonly project?: string | undefined
 	readonly bare?: true | undefined
 	readonly review?: true | undefined
+	readonly spendLimit?: number | undefined
+	readonly effort?: string | undefined
 }
 
 /** All a start tells an agent, in the order it is told: what Kira says, what is asked, what is given. */

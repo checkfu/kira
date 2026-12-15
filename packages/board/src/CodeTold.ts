@@ -1,5 +1,6 @@
 import type { Happening } from "./AutomationEvents.ts"
 import type { CodeLife, EndedWhy } from "./CodeSessions.ts"
+import type { LimitStop } from "./SpendLimits.ts"
 
 // When a session's person is told of it. A session changes how it stands in four places (the
 // host said, a machine said, a start failed, a run ended); each hands the session as it was
@@ -13,6 +14,8 @@ import type { CodeLife, EndedWhy } from "./CodeSessions.ts"
  * - `started`: its run on the host is there; nothing has said yet how its agent stands.
  * - `opened`: its terminal on a machine is there; its machine has not said how its agent stands.
  * - `working`, `waiting`, `idle`: how its agent stands, on the host or on a machine.
+ * - `at_limit`, `no_price`: at rest on the host because it stopped it for its spending limit: it
+ *   reached it, or a request had no price and nobody can say whether it did.
  * - the words of `EndedWhy`: its run on the host is over, and why. One that ended waiting on a
  *   yes that never came (`unanswered`) is told as finished: it was over at rest, as one is.
  * - `closed`: its terminal on a machine is over. A machine does not say why; one its owner asked
@@ -26,6 +29,8 @@ export const STANDS = [
 	"working",
 	"waiting",
 	"idle",
+	"at_limit",
+	"no_price",
 	"finished",
 	"failed",
 	"stopped",
@@ -36,8 +41,12 @@ export const STANDS = [
 ] as const
 export type Stand = (typeof STANDS)[number]
 
-/** A session's life and why it ended, as the one word telling goes by. */
-export const standOf = (life: CodeLife, endedWhy: EndedWhy | null): Stand => {
+/** A session's life, why it ended and why its limit stopped it, as the one word telling goes by. */
+export const standOf = (
+	life: CodeLife,
+	endedWhy: EndedWhy | null,
+	limitStop: LimitStop | null = null,
+): Stand => {
 	switch (life._tag) {
 		case "Starting": {
 			return "starting"
@@ -55,7 +64,7 @@ export const standOf = (life: CodeLife, endedWhy: EndedWhy | null): Stand => {
 			return "waiting"
 		}
 		case "Idle": {
-			return "idle"
+			return limitStop === null ? "idle" : limitStop === "reached" ? "at_limit" : "no_price"
 		}
 		// one that ended before Kira kept why reads as finished: it is never told again. One that
 		// ended waiting on a yes is told as one that finished: it ended at rest, as such a one does
@@ -76,6 +85,7 @@ export const standOf = (life: CodeLife, endedWhy: EndedWhy | null): Stand => {
  *
  * - `ready`: its agent came to rest after working: there is something to read.
  * - `needs_you`: its agent waits on its person.
+ * - `at_limit`, `no_price`: it stopped for its spending limit, and carries on once that is put right.
  * - `finished`, `failed`, `timed_out`, `at_budget`, `refused`: it ended, and why.
  * - `closed`: its terminal on a machine closed while its agent was at work.
  * - `closed_waiting`: its terminal on a machine closed while its agent waited on its person.
@@ -84,6 +94,8 @@ export const standOf = (life: CodeLife, endedWhy: EndedWhy | null): Stand => {
 export const TOLDS = [
 	"ready",
 	"needs_you",
+	"at_limit",
+	"no_price",
 	"finished",
 	"failed",
 	"timed_out",
@@ -107,9 +119,17 @@ export type Heard = Told | typeof SETTLED | null
 /** Whose doing a change was: the host's or a machine's word, or the session's own person on its page. */
 export type Doer = "host" | "owner"
 
+/** Whether it rested because it was stopped for its spending limit. */
+const atLimit = (was: Stand): boolean => was === "at_limit" || was === "no_price"
+
 /** Whether its agent was going: on the host or a machine, however it stood. */
 const going = (was: Stand): boolean =>
-	was === "started" || was === "opened" || was === "working" || was === "waiting" || was === "idle"
+	was === "started" ||
+	was === "opened" ||
+	was === "working" ||
+	was === "waiting" ||
+	was === "idle" ||
+	atLimit(was)
 
 /** What each way of standing tells, given how the session stood before and whose doing it was. */
 type Rules = Readonly<Record<Stand, (was: Stand, by: Doer) => Heard>>
@@ -130,26 +150,32 @@ type Rules = Readonly<Record<Stand, (was: Stand, by: Doer) => Heard>>
  *   end when it ends while it waits; when the wait is over by their own hand (they answered,
  *   stopped it or ended it) or one at rest is ended by them, what they were told is settled.
  *   What says it came to rest claims nothing of now, so it stays true when that rest runs out.
+ * - One stopped for its spending limit is told that once, in the place of "ready", and it is
+ *   settled when it goes on or its limit no longer stops it.
  */
 const RULES: Rules = {
 	starting: () => null,
 	not_started: (was) => (was === "starting" ? "not_started" : null),
 	started: () => null,
 	opened: () => null,
-	working: (was) => (was === "waiting" ? SETTLED : null),
+	working: (was) => (was === "waiting" || atLimit(was) ? SETTLED : null),
 	waiting: (was) => (going(was) && was !== "waiting" ? "needs_you" : null),
+	at_limit: (was) => (going(was) && !atLimit(was) ? "at_limit" : null),
+	no_price: (was) => (going(was) && !atLimit(was) ? "no_price" : null),
 	idle: (was, by) =>
-		by === "host"
-			? was === "started" || was === "working"
-				? "ready"
-				: null
-			: was === "waiting"
-				? SETTLED
-				: null,
+		atLimit(was)
+			? SETTLED
+			: by === "host"
+				? was === "started" || was === "working"
+					? "ready"
+					: null
+				: was === "waiting"
+					? SETTLED
+					: null,
 	finished: (was) =>
 		was === "started" || was === "working" || was === "waiting" ? "finished" : null,
 	failed: (was) => (going(was) ? "failed" : null),
-	stopped: (was) => (was === "waiting" || was === "idle" ? SETTLED : null),
+	stopped: (was) => (was === "waiting" || was === "idle" || atLimit(was) ? SETTLED : null),
 	at_budget: (was) => (going(was) ? "at_budget" : null),
 	timed_out: (was) => (going(was) ? "timed_out" : null),
 	refused: (was) => (going(was) ? "refused" : null),
@@ -203,6 +229,9 @@ export type ToldWords = Readonly<Record<Told, string>>
 export const TOLD_WORDS: ToldWords = {
 	ready: "Ready for you: it came to rest, with something to read.",
 	needs_you: "Needs you: it waits on your answer.",
+	at_limit: "Stopped at its spending limit. Raise the limit to carry on.",
+	no_price:
+		"Stopped: a request had no price, so its spending limit can't be checked. Remove the limit to carry on.",
 	finished: "Finished.",
 	failed: "Failed: it stopped running on the agent service before it finished.",
 	timed_out: "Timed out.",

@@ -7,6 +7,7 @@ import { runIn, standingIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import type { PullNow } from "@kira/board/PullMerge"
 import type { Sql } from "@kira/board/Sql"
+import { HELD_AT_LIMIT } from "@kira/board/SpendLimits"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as DateTime from "effect/DateTime"
@@ -1074,6 +1075,33 @@ describe("Code's routes", () => {
 			)
 			assert.deepStrictEqual(sent, ["cf_1: What's wrong here?", "cf_1: ", "cf_1: and this"])
 			assert.deepStrictEqual(pictured, [[picture], [picture, picture], []])
+		}),
+	)
+
+	it.effect("keeps what is sent to a session stopped at its spending limit, and says why", () =>
+		Effect.gen(function* () {
+			const { board, ask, read, sent } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.edit(SESSION, "spend_limit", null, 5_000_000, person(ADA, 3), "k3")
+			board.code.stood(SESSION, "working", 4)
+			board.code.stood(SESSION, "idle", 5, "host", { stop: "reached", at: 5 })
+			// sent as any message is, not asked to wait: its agent would read none of it
+			assert.strictEqual(
+				yield* ask(ADA, "POST", `/api/code/sessions/${SESSION}/messages`, { text: "carry on" }),
+				202,
+			)
+			assert.deepStrictEqual(sent, [])
+			const { waiting } = yield* read(ADA, `/api/code/sessions/${SESSION}/waiting`)
+			assert.deepStrictEqual(
+				[waiting.length, waiting[0].text, waiting[0].note],
+				[1, "carry on", HELD_AT_LIMIT.reached],
+			)
+			// and nothing else is said to it either: its comments stay unsent
+			assert.strictEqual(
+				yield* ask(ADA, "POST", `/api/code/sessions/${SESSION}/waiting/${waiting[0].id}/send`),
+				409,
+			)
+			assert.deepStrictEqual(sent, [])
 		}),
 	)
 

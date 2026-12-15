@@ -2555,4 +2555,16 @@ CREATE TRIGGER automation_run_spends_with_run AFTER DELETE ON automation_runs BE
 	DELETE FROM automation_run_spends WHERE run = old.id;
 END;
 `,
+	// the most a session may spend, in millionths of a dollar (null: no limit), and how hard its agent
+	// thinks (SpendLimits.ts). spend_limit_sent is the limit the agent service was last told; limit_stop
+	// is why it stopped the session for its limit: null, 'reached' or 'unpriced'. A project's two are
+	// what its new sessions start with
+	`
+ALTER TABLE code_sessions ADD COLUMN spend_limit INTEGER;
+ALTER TABLE code_sessions ADD COLUMN spend_limit_sent INTEGER;
+ALTER TABLE code_sessions ADD COLUMN effort TEXT;
+ALTER TABLE code_sessions ADD COLUMN limit_stop TEXT;
+ALTER TABLE projects ADD COLUMN spend_limit INTEGER;
+ALTER TABLE projects ADD COLUMN effort TEXT;
+`,
 ]

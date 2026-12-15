@@ -37,6 +37,8 @@ export const APART = 5 * 60_000
 /** TELLS_A_DAY: how many messages Kira sends one session by itself in any 24 hours. */
 export const TELLS_A_DAY = 5
 /** How long Kira's own message waits behind one a person wrote. */
+/** How long until a message to a session stopped at its spending limit is tried again, in ms. */
+const AT_ITS_LIMIT = 15 * 60_000
 const AFTER_A_PERSON = 60_000
 const DAY = 24 * 60 * 60_000
 
@@ -530,6 +532,11 @@ export const makePullComments = (
 					return undefined
 				}
 				const session = to.session.id
+				// stopped at its spending limit its agent reads nothing: it waits for its person to put that right
+				if (to.session.limitStop !== null) {
+					setTell(id, now + AT_ITS_LIMIT)
+					return undefined
+				}
 				// while its turn waits on a yes the host takes no message
 				if (to.session.life._tag === "Waiting" || personFirst(session, now)) {
 					setTell(id, now + AFTER_A_PERSON)

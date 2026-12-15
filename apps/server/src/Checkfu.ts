@@ -2,6 +2,7 @@ import type { configOf } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
+import type { CodeEffort } from "@kira/board/SpendLimits"
 import { CAP_ERRORS, CARRY_ON, isCarryOn } from "@kira/board/CarryOn"
 import { digestOf } from "@kira/board/HookSecret"
 import {
@@ -1710,6 +1711,10 @@ export const makeCheckfu = (
 			readonly browser?: boolean | undefined
 			/** Ask: the reading tools alone for the whole session, and the repository mounted read-only. */
 			readonly askOnly?: boolean | undefined
+			/** The most its model requests may cost together, in millionths of a dollar; no limit when left out. */
+			readonly spendLimit?: number | undefined
+			/** How hard its model thinks; the host gives a model without that level its nearest. */
+			readonly effort?: CodeEffort | undefined
 		}) =>
 			Effect.gen(function* () {
 				const [agent, environment_id, access] = yield* Effect.all(
@@ -1739,6 +1744,7 @@ export const makeCheckfu = (
 								id: agent,
 								overrides: {
 									model: options.model,
+									...(options.effort === undefined ? {} : { effort: options.effort }),
 									...(options.review === true
 										? { tools: reviewTools }
 										: options.askOnly === true
@@ -1751,6 +1757,9 @@ export const makeCheckfu = (
 							environment_id,
 							title: options.title,
 							metadata: { kira_session: options.kiraId },
+							...(options.spendLimit === undefined
+								? {}
+								: { model_spend_limit_micro_usd: options.spendLimit }),
 							...(options.repo === undefined && (options.files ?? []).length === 0
 								? {}
 								: {
@@ -2988,6 +2997,16 @@ export const makeCheckfu = (
 				send(
 					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
 						HttpClientRequest.bodyJsonUnsafe({ tools: null }),
+					),
+				).pipe(Effect.asVoid),
+			/**
+			 * Sets the most a session may spend, in millionths of a dollar, or none. It holds for the
+			 * requests after it, also in a turn that runs; raised, it starts no turn by itself.
+			 */
+			limitSpend: (session: string, limit: number | null) =>
+				send(
+					HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({ model_spend_limit_micro_usd: limit }),
 					),
 				).pipe(Effect.asVoid),
 			/**

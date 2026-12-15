@@ -44,6 +44,7 @@ import {
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import { REVIEW_TOOL } from "@kira/board/CodeReviews"
 import type { ReviewOffer } from "@kira/board/CodeReviews"
+import { HELD_AT_LIMIT, LIMIT_STOPPED, limitStopOf } from "@kira/board/SpendLimits"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 
 /**
@@ -195,6 +196,15 @@ const runOf = (session: CodeSession) => {
 		: Effect.succeed(run)
 }
 
+/**
+ * Its run, to say something to its agent: not while the session is stopped at its spending limit,
+ * when the agent would read none of it.
+ */
+const heardRun = (session: CodeSession) =>
+	session.limitStop === null
+		? runOf(session)
+		: Effect.fail(new Answered({ status: 409, message: LIMIT_STOPPED[session.limitStop] }))
+
 /** The host's event that a run is over for good. */
 const TERMINATED = "session.status_terminated"
 /** How old an event may be and still say how a session stands now. */
@@ -242,7 +252,12 @@ export const keepingEnd =
 							!(Date.parse(item.event.at) >= at - FRESH)
 								? Effect.void
 								: Effect.andThen(
-										Effect.sync(() => stand(board, id, standing, at)),
+										Effect.sync(() =>
+											stand(board, id, standing, at, "host", {
+												stop: limitStopOf(item.event.text),
+												at: Date.parse(item.event.at),
+											}),
+										),
 										told,
 									).pipe(
 										Effect.andThen(standing === "working" ? Effect.void : stopped(id)),
@@ -505,12 +520,13 @@ export const makeCodeRoutes = (
 			}
 			// to wait for its turn: kept here while its agent works, and sent when it rests. Its turn
 			// at rest, it goes now; waiting on a yes, it is no answer to it, and nothing is kept.
-			if (body.mode === "queue") {
+			// Stopped at its spending limit, its agent reads nothing: it waits too, whatever it was sent as.
+			if (body.mode === "queue" || session.limitStop !== null) {
 				const tag = session.life._tag
 				if (tag === "Waiting") {
 					return yield* new Answered({ status: 409, message: WAITS_ON_A_YES })
 				}
-				if (tag === "Working" || tag === "Started") {
+				if (tag === "Working" || tag === "Started" || session.limitStop !== null) {
 					if (pictures.length > 0) {
 						return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT })
 					}
@@ -563,14 +579,14 @@ export const makeCodeRoutes = (
 	 */
 	const comments = (id: string): Answer =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(sessionOf(id), runOf)
+			const run = yield* Effect.flatMap(sessionOf(id), heardRun)
 			return yield* sendComments(board, id, saying(id, run))
 		}).pipe(Effect.ensuring(told))
 	/** Its owner sends what was written on its pull request to its agent: it waits its turn there. */
 	const reviews = (id: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* caller
-			const run = yield* Effect.flatMap(sessionOf(id), runOf)
+			const run = yield* Effect.flatMap(sessionOf(id), heardRun)
 			return yield* sendPullComments(board, id, actor, saying(id, run, "queue"))
 		}).pipe(Effect.ensuring(told))
 	const mergeLook = (id: string): Answer =>
@@ -581,7 +597,7 @@ export const makeCodeRoutes = (
 	const merge = (id: string): Answer =>
 		Effect.gen(function* () {
 			const { session, now, method } = yield* merging.asked(sessionOf(id))
-			const run = yield* runOf(session)
+			const run = yield* heardRun(session)
 			yield* say(id, run, askToMerge(now, method), [], undefined, "queue")
 			return HttpServerResponse.empty({ status: 204 })
 		})
@@ -590,6 +606,8 @@ export const makeCodeRoutes = (
 		Effect.gen(function* () {
 			const actor = yield* caller
 			const waiting = yield* askBoard(() => board.codeWaiting.list(id, actor))
+			const stop = board.spendLimits.stopOf(id)
+			const held = stop === null ? undefined : HELD_AT_LIMIT[stop]
 			return HttpServerResponse.jsonUnsafe(
 				{
 					waiting: waiting.map(({ id: waited, text, at, state, sendingAt }) => ({
@@ -598,6 +616,7 @@ export const makeCodeRoutes = (
 						at,
 						state,
 						sendingAt,
+						...(held === undefined ? {} : { note: held }),
 					})),
 				},
 				{ headers: { "cache-control": "private, no-store" } },
@@ -619,7 +638,7 @@ export const makeCodeRoutes = (
 	const waitingSend = (id: string, waited: string): Answer =>
 		Effect.gen(function* () {
 			const session = yield* sessionOf(id)
-			const run = yield* runOf(session)
+			const run = yield* heardRun(session)
 			const actor = yield* caller
 			yield* askBoard(() => {
 				if (board.codeWaiting.get(waited, actor).session !== id) {

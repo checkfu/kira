@@ -119,6 +119,8 @@ import { makeRecords, postedWith } from "./Records.ts"
 import type { Inside } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
+import { makeSpendLimits } from "./SpendLimits.ts"
+import type { LimitStop } from "./SpendLimits.ts"
 import { any, migrate, rows } from "./Sql.ts"
 import { makeTriageRules } from "./TriageRules.ts"
 import { makeRepeats } from "./Repeats.ts"
@@ -506,6 +508,7 @@ export const makeBoard = (
 	})
 	const costs = makeCosts(sql, () => records.beat())
 	const runSpends = makeRunSpends(sql)
+	const spendLimits = makeSpendLimits(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
 	/** The first channel of a workspace, made as it is claimed. */
@@ -989,8 +992,8 @@ export const makeBoard = (
 		if (was === undefined) {
 			return
 		}
-		const before = standOf(was.life, was.endedWhy)
-		const after = standOf(now.life, now.endedWhy)
+		const before = standOf(was.life, was.endedWhy, was.limitStop)
+		const after = standOf(now.life, now.endedWhy, now.limitStop)
 		for (const event of happensOf(before, after)) {
 			hear(() =>
 				happenedBoth({
@@ -1217,8 +1220,13 @@ export const makeBoard = (
 			 * came to rest or needs them. `by` is whose doing it was: one its person stopped on its
 			 * page rests by their own hand, and they are not told of it.
 			 */
-			stood: (id: string, standing: CodeStanding, at: number, by: Doer = "host"): CodeSession =>
-				telling(id, at, by, () => code.stood(id, standing, at)),
+			stood: (
+				id: string,
+				standing: CodeStanding,
+				at: number,
+				by: Doer = "host",
+				ended?: { readonly stop: LimitStop | null; readonly at: number },
+			): CodeSession => telling(id, at, by, () => code.stood(id, standing, at, ended)),
 			/** A machine's word on its session (see CodeSessions.ts), and its person told as above. */
 			told: (
 				id: string,
@@ -1277,6 +1285,19 @@ export const makeBoard = (
 		codeWaiting,
 		costs,
 		runSpends,
+		spendLimits: {
+			...spendLimits,
+			/** The service was told a limit (see SpendLimits.ts); what its person was told of the stop is settled. */
+			told: (session: string, limit: number | null, at: number): boolean =>
+				sql.atomically(() => {
+					const goesOn = spendLimits.told(session, limit, at)
+					const owner = goesOn ? code.get(session)?.owner : undefined
+					if (owner !== undefined) {
+						notices.codeLookedOver(owner, session)
+					}
+					return goesOn
+				}),
+		},
 		codeTerminals,
 		codeScriptRuns,
 		codeCarry,

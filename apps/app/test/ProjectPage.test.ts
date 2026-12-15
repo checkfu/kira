@@ -148,6 +148,35 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("gives each new session a spending limit and an effort, recorded like any change of it", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const limit = HtmlLocator.role("textbox", { name: "Spend at most, in dollars" })
+		const held = () => [board.projects.get("p1")?.spend_limit, board.projects.get("p1")?.effort]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Limit what each session may spend"))
+			yield* page.type(limit, "lots")
+			yield* page.click(button("Save"))
+			yield* page
+				.expect(Locator.text("A spending limit is an amount in dollars", { exact: false }))
+				.toExist()
+			yield* page.type(limit, "5")
+			yield* page.change(HtmlLocator.label("Effort"), "high")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("At most $5.00 each, high effort.")).toExist()
+			assert.deepStrictEqual(held(), [5_000_000, "high"])
+			yield* page.expect(Locator.text("set the spending limit to $5.00")).toExist()
+			yield* page.click(button("Edit what each session may spend"))
+			yield* page.type(limit, "")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("No limit, high effort.")).toExist()
+			assert.deepStrictEqual(held(), [null, "high"])
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("keeps what makes its new worktrees ready: a script, and files from inside the repository", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
