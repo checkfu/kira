@@ -4,12 +4,13 @@ import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import type { Shape } from "../src/Whiteboards.ts"
+import { person as personAt } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
 const OTHER = `agent_${"d".repeat(32)}`
-const person = (at: number) => ({ by: ADA, kind: "person" as const, at })
+const person = (at: number) => personAt(ADA, at)
 
 const door = () => {
 	const board = makeBoard(memory())
@@ -75,12 +76,8 @@ describe("the whiteboard library at the door", () => {
 		const of = (kind: string) => shapes.find((shape) => shape["kind"] === kind) ?? {}
 		assert.deepInclude(of("rect"), { parent: null, x: 0, y: 10, w: 80 })
 		assert.deepInclude(of("text"), { parent: of("rect")["id"], x: 8, y: 20, text: "Pay" })
-		assert.deepInclude(of("arrow"), {
-			x: 80,
-			y: 30,
-			from: { x: 80, y: 30, shape: of("rect")["id"] },
-			to: { x: 140, y: 60 },
-		})
+		assert.deepInclude(of("arrow"), { x: 80, y: 30, to: { x: 140, y: 60 } })
+		assert.deepStrictEqual(of("arrow")["from"], { x: 80, y: 30, shape: String(of("rect")["id"]) })
 		assert.include(
 			placed.done,
 			`Put Pay step on Flow: ${String(of("rect")["id"])}, ${String(of("arrow")["id"])}`,
