@@ -46,8 +46,12 @@ export const extraTools: ReadonlyArray<BoardTool> = [
 /** The tool a digit picks. */
 export const toolForDigit = (digit: string) => boardTools.find((t) => t.digit === digit)?.tool
 
-/** On a phone: the tools that stay in the bar. */
-const phoneTools: ReadonlySet<CanvasTool> = new Set(["select", "pen", "sticky", "rect", "arrow"])
+/** On a phone: the tools that stay in the bar, the last giving its place to one picked from More. */
+const phoneTools: ReadonlyArray<CanvasTool> = ["select", "pen", "sticky", "rect", "arrow"]
+
+/** A phone's bar with this tool in hand: always as many, so what follows them stays on the screen. */
+const phoneBar = (inHand: CanvasTool): ReadonlyArray<CanvasTool> =>
+	phoneTools.includes(inHand) ? phoneTools : [...phoneTools.slice(0, -1), inHand]
 
 const styles = stylex.create({
 	bar: { maxWidth: "100%", overflowX: "auto", scrollbarWidth: "none" },
@@ -141,9 +145,8 @@ export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
 		ToolButton(h, { key: t.tool, label: t.label, icon: t.icon, keys: name(t), on: options.tool === t.tool, ...badge(t), message: options.onToolChange(t.tool) })
 	const offered = (t: BoardTool) => !(options.without ?? []).includes(t.tool)
 	const all = [...boardTools, ...extraTools].filter(offered)
-	const shown = compact ? all.filter((t) => phoneTools.has(t.tool)) : null
-	const hidden = compact ? all.filter((t) => !phoneTools.has(t.tool)) : []
-	const hiddenOn = hidden.find((t) => t.tool === options.tool)
+	const inBar = phoneBar(options.tool)
+	const hidden = compact ? all.filter((t) => !inBar.includes(t.tool)) : []
 	return ToolIsland(h, { ...(options.style !== undefined && { style: options.style }) }, [
 		!compact && h.button.key("lock").attrs({
 			type: "button",
@@ -161,7 +164,7 @@ export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
 		}).on("click", options.pen.onToggle).children(Icon(h, "penMode")),
 		!compact && h.span.key("sep-lock").attrs({ "aria-hidden": "true", ...sx(chrome.sep) }),
 		compact
-			? [...shown!, ...(hiddenOn === undefined ? [] : [hiddenOn])].map(button)
+			? all.filter((t) => inBar.includes(t.tool)).map(button)
 			: boardTools.filter(offered).map(button),
 		!compact && h.span.key("sep-extra").attrs({ "aria-hidden": "true", ...sx(chrome.sep) }),
 		!compact && extraTools.filter(offered).map(button),
