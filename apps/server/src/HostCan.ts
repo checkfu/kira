@@ -109,6 +109,9 @@ export const RUN_DIFF = "/v1/sessions/{session_id}/runs/{run_id}/diff"
 /** The call a session's Files panel is read with. */
 const SAVED_FILES = "/v1/sessions/{session_id}/workspace/files"
 
+/** The call a session's files are put back to an earlier save with. */
+export const RESTORE = "/v1/sessions/{session_id}/workspace/restore"
+
 /** What people here go without on this release, each in a sentence for Settings. */
 export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => [
 	...(can.botTools && can.browsers ? [] : ["Bots can't search the web or use a browser."]),
@@ -119,4 +122,7 @@ export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => 
 		: ["A message sent while an agent works is read when its turn is over, not at once."]),
 	...(routes.has(`get ${RUN_DIFF}`) ? [] : ["A hosted session's changes can't be reviewed."]),
 	...(routes.has(`get ${SAVED_FILES}`) ? [] : ["A hosted session's files can't be opened."]),
+	...(routes.has(`post ${RESTORE}`)
+		? []
+		: ["A hosted session's files can't be put back to before a turn."]),
 ]

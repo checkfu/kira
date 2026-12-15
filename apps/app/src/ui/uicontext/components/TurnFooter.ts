@@ -76,6 +76,8 @@ export interface TurnFooterOptions<M> {
 	readonly branched?: M
 	/** what Branch is called, where the app has its own word for it; "Branch from here" when left out */
 	readonly branchLabel?: string
+	/** pressing Put back: the app puts the files back to before this turn. No such action when left out */
+	readonly reverted?: M
 }
 
 const styles = stylex.create({
@@ -223,7 +225,7 @@ const thumb = <M>(
 		)
 }
 
-const action = <M>(h: Html.H<M>, icon: "quote" | "branch", label: string, message: M) =>
+const action = <M>(h: Html.H<M>, icon: "quote" | "branch" | "undo", label: string, message: M) =>
 	h.button
 		.key(icon)
 		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.thumb) })
@@ -343,6 +345,9 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 		o.branched !== undefined &&
 			state !== "running" &&
 			action(h, "branch", o.branchLabel ?? t(h, "turnFooter.branch"), o.branched),
+		o.reverted !== undefined &&
+			state !== "running" &&
+			action(h, "undo", t(h, "turnFooter.revert"), o.reverted),
 		o.rated !== undefined &&
 			state !== "running" &&
 			h.span

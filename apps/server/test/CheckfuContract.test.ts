@@ -395,6 +395,8 @@ const calls = (host: Checkfu) =>
 			host.confirm(SESSION, "sevt_1", true, null),
 			host.confirm(SESSION, "sevt_1", false, "Not now"),
 		],
+		restoreFiles: [host.restoreFiles(SESSION, "wcmt_1")],
+		tellContext: [host.tellContext(SESSION, "Your files were put back.", "files-1")],
 		restoreTools: [host.restoreTools(SESSION)],
 		limitTools: [host.limitTools(SESSION)],
 		approvePlan: [host.approvePlan(SESSION, "sevt_1", "Go ahead")],
@@ -470,6 +472,7 @@ const USED = {
 const SINCE_0_0_6 = [
 	/^POST \/v1\/environments: .*\n.*"config"\]\["machine"\]$/u,
 	/^POST \/v1\/sessions\/[^/]+\/events: .*\n.*\["while_running"\]$/u,
+	/^POST \/v1\/sessions\/[^/]+\/workspace\/restore: no such route$/u,
 	/^GET \/v1\/sessions\/[^/]+\/(runs|runs\/[^/]+\/diff|workspace\/(files|files\/content|search)): no such route$/u,
 ]
 

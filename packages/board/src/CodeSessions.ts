@@ -10,6 +10,8 @@ import {
 	saidBeside,
 	StandingDetail,
 } from "./MachineWords.ts"
+import { FILES_BACK, writeFilesBack } from "./FilesBack.ts"
+import type { FilesBack } from "./FilesBack.ts"
 import type { WorkFile } from "./MachineWords.ts"
 import { Effect, Option, Schema, SchemaTransformation } from "effect"
 import { MachineId } from "./Machines.ts"
@@ -1721,6 +1723,22 @@ export const makeCodeSessions = (
 			),
 
 		sayable,
+
+		/**
+		 * Its files were put back to before a turn on the host, or that was undone: kept in its
+		 * history alone. Its person's own doing, never an agent's.
+		 */
+		filesPutBack: (session: string, done: FilesBack, actor: Actor, key: string): CodeSession =>
+			existing(
+				records.once(key, () => {
+					if (actor.kind !== "person") {
+						throw refusal("PeopleOnly", "Only its person puts a session's files back.")
+					}
+					ownedBy(existing(session).owner, actor)
+					records.noted("code_session", session, FILES_BACK, null, writeFilesBack(done), actor, key)
+					return session
+				}),
+			),
 
 		/** What waits to be sent to the host, the oldest first, with when it was said. */
 		unsaid: (take: number): ReadonlyArray<Unsaid> =>
