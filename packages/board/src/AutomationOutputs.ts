@@ -65,6 +65,16 @@ export const makeStepOutputs = (sql: Sql) => {
 				kept(output),
 				at,
 			),
+		/** What an open visit waits for: kept in its output until it is over. */
+		hold: (run: string, step: string, visit: number, output: unknown): void =>
+			sql.run(
+				`UPDATE automation_step_outputs SET output = ?
+				WHERE run = ? AND step = ? AND visit = ? AND finished_at IS NULL`,
+				kept(output),
+				run,
+				step,
+				visit,
+			),
 		/** A visit is over, with what it gave back; told twice, it ends once. */
 		finish: (
 			run: string,

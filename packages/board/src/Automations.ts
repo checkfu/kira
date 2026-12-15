@@ -3600,7 +3600,8 @@ export const makeAutomations = (
 			if (known === undefined || known.automation !== automation) {
 				return undefined
 			}
-			if (known.state !== "running" || known.dry) {
+			// a run Kira runs itself may be marked waiting for a person while it takes a step
+			if ((known.state !== "running" && known.state !== "waiting") || known.dry) {
 				return undefined
 			}
 			const found = version(known.automation, known.version)
