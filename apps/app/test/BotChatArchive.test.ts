@@ -43,7 +43,12 @@ const page = (archived: boolean) => {
 	const { chat, bots } = made(archived)
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		// with no run yet there are no files to read
-		s.loaded("chat", chat).loaded("bots", bots).loaded("shared", []).loaded("me", ME),
+		s
+			.loaded("chat", chat)
+			.loaded("bots", bots)
+			.loaded("shared", [])
+			.loaded("approvals", [])
+			.loaded("me", ME),
 	)
 }
 
