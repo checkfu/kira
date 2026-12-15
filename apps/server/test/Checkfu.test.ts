@@ -196,6 +196,29 @@ describe("starting a run with a repository", () => {
 	)
 })
 
+describe("a run that begins on a branch, or on someone else's code", () => {
+	it.effect(
+		"checks the branch out, and a run of a fork's code is given no access of the repository",
+		() =>
+			Effect.gen(function* () {
+				const named = host([prefix("cred_api", REPO)])
+				yield* start(REPO, named.layer, { branch: "release/2" })
+				assert.include(
+					asked(named.made),
+					`"resources":[{"type":"github_repository","url":"${REPO}","checkout":{"type":"branch","name":"release/2"}}]`,
+				)
+				assert.include(asked(named.made), '"machine_credentials"')
+				// bare: the repository's access is not read at all, whoever saved it, with or without a project
+				const foreign = host([prefix("cred_api", REPO)])
+				yield* start(REPO, foreign.layer, { bare: true })
+				assert.include(asked(foreign.made), `"url":"${REPO}"`)
+				assert.notInclude(asked(foreign.made), "machine_credentials")
+				assert.notInclude(asked(foreign.made), "vault_ids")
+				assert.notInclude(foreign.paths.join(" "), "/v1/vaults")
+			}),
+	)
+})
+
 describe("a repository's access a project's form made", () => {
 	const kept = (project: string) => ({
 		...prefix(`cred_${project}`, REPO),
