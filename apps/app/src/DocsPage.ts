@@ -292,7 +292,7 @@ export const DocsPage = Html.component({
 											h.a
 												.attrs({ href: hrefOf(entry), ...sx(styles.visit) })
 												.children(
-													FrameIcon(h, entry._tag === "Doc" ? "doc" : "table", 14),
+													FrameIcon(h, entry._tag === "Doc" ? "doc" : "grid", 14),
 													h.span.attrs(sx(styles.visitTitle)).children(factsOf(entry).title),
 												),
 										),

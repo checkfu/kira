@@ -23,7 +23,7 @@ export const wordsSaid = (mode: ModeType): string | null =>
 export const saidEnded = (mode: ModeType): ModeType => (mode._tag === "Saying" ? Mode.Idle() : mode)
 
 /** The words' field, for its caret. */
-export const WordsField = Html.ref<HTMLInputElement>("design-words")
+export const WordsField = Html.ref("design-words", "input")
 
 const fade = stylex.keyframes({ from: { opacity: 1 }, to: { opacity: 0 } })
 

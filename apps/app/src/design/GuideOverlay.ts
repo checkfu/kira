@@ -74,8 +74,8 @@ const drawn = <M>(h: Html.H<M>, guide: Guide, across: number, down: number, zoom
 						.key(`${guide.id}:grid`)
 						.attrs(sx(styles.squares))
 						.style({
-							"background-image": `linear-gradient(to right, ${line} 1px, transparent 1px), linear-gradient(to bottom, ${line} 1px, transparent 1px)`,
-							"background-size": `${cell}px ${cell}px`,
+							backgroundImage: `linear-gradient(to right, ${line} 1px, transparent 1px), linear-gradient(to bottom, ${line} 1px, transparent 1px)`,
+							backgroundSize: `${cell}px ${cell}px`,
 						}),
 				]
 	}
@@ -85,7 +85,7 @@ const drawn = <M>(h: Html.H<M>, guide: Guide, across: number, down: number, zoom
 			.key(`${guide.id}:${at}`)
 			.attrs(sx(styles.band))
 			.style({
-				"background-color": fill,
+				backgroundColor: fill,
 				...(along
 					? {
 							left: `${track.at * zoom}px`,

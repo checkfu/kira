@@ -1,11 +1,12 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { hitWords } from "./ChannelSearch.ts"
 import { ago } from "./Dates.ts"
 import { ChannelPinsOf, nameOf, People, SetPin } from "./Kira.ts"
+import { settledAs } from "./kira/Edits.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { channelAtHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -13,6 +14,7 @@ import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A channel's pinned messages, in one list from its header: what was kept in view, newest pin first,
@@ -58,8 +60,11 @@ const styles = stylex.create({
 const ChannelPinsMessage = UiSchema.TaggedEnum({
 	Toggled: { open: Schema.Boolean },
 	Unpinned: { message: Schema.String },
-	Settled: {},
+	/** the pin is off, or why it could not be taken off */
+	Settled: { reason: Schema.NullOr(Schema.String) },
 })
+
+const settled = settledAs((reason) => ChannelPinsMessage.Settled({ reason }))
 
 export const ChannelPins = Html.component({
 	name: "ChannelPins",
@@ -81,11 +86,15 @@ export const ChannelPins = Html.component({
 			Toggled: ({ open }) => $.evolve({ open }),
 			Unpinned: ({ message: pinned }) =>
 				$.evolve({}).run(
-					SetPin.make({ message: pinned, channel: $.props.channel, on: false }).pipe(
-						Command.as(ChannelPinsMessage.Settled()),
-					),
+					SetPin.make({ message: pinned, channel: $.props.channel, on: false }).pipe(settled),
 				),
-			Settled: () => $.model,
+			Settled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.evolve({}).send(
+							ToastProvider,
+							showToast({ id: "unpin", title: reason, variant: "danger" }),
+						),
 		}),
 	view: (h, model) => {
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
@@ -114,23 +123,26 @@ export const ChannelPins = Html.component({
 										.children("Nothing is pinned here. Pin a message from its More menu.")
 								: h.ul.attrs({ "aria-label": "Pinned", ...sx(styles.list) }).children(
 										pins.map((pin) =>
-											h.li.key(pin.id).attrs(sx(styles.row)).children(
-												h.a
-													.attrs({
-														href: channelAtHref(h.props.channel, pin.message),
-														...sx(styles.hit),
-													})
-													.children(
-														h.span
-															.attrs(sx(styles.who))
-															.children(`${nameOf(people, pin.author)} · ${ago(pin.said, now)}`),
-														h.span.attrs(sx(styles.said)).children(hitWords(pin.body)),
-													),
-												Button(h, { size: "sm", emphasis: "ghost" })
-													.attrs({ "aria-label": `Unpin ${hitWords(pin.body).slice(0, 40)}` })
-													.on("click", ChannelPinsMessage.Unpinned({ message: pin.message }))
-													.children("Unpin"),
-											),
+											h.li
+												.key(pin.id)
+												.attrs(sx(styles.row))
+												.children(
+													h.a
+														.attrs({
+															href: channelAtHref(h.props.channel, pin.message),
+															...sx(styles.hit),
+														})
+														.children(
+															h.span
+																.attrs(sx(styles.who))
+																.children(`${nameOf(people, pin.author)} · ${ago(pin.said, now)}`),
+															h.span.attrs(sx(styles.said)).children(hitWords(pin.body)),
+														),
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.attrs({ "aria-label": `Unpin ${hitWords(pin.body).slice(0, 40)}` })
+														.on("click", ChannelPinsMessage.Unpinned({ message: pin.message }))
+														.children("Unpin"),
+												),
 										),
 									),
 					),

@@ -2610,7 +2610,7 @@ const DesignPageMade = Html.component({
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
 			MeasuredGuided: ({ box }) => $.evolve({ guidedBox: box }),
 			ToggledGuides: () => $.evolve({ guidesHidden: $.model.guidesHidden !== true }),
-			Guided: ({ text }) =>
+			GuidesSet: ({ text }) =>
 				selected === undefined || selected.kind !== "frame" || selected.locked
 					? $.model
 					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "guides", value: text }]),
@@ -5510,7 +5510,7 @@ const DesignPageMade = Html.component({
 											constrained: (axis, as) => DesignPageMessage.PickedConstraint({ axis, as }),
 											laidOut: (as) => DesignPageMessage.PickedLayout({ as }),
 											dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
-											guided: (text) => DesignPageMessage.Guided({ text }),
+											guided: (text) => DesignPageMessage.GuidesSet({ text }),
 											recolored: (from, to, live) =>
 												DesignPageMessage.Recolored({ from, to, live }),
 											oriented: (how) => DesignPageMessage.Oriented({ how }),

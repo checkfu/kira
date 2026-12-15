@@ -456,7 +456,7 @@ export const SidePanel = <M, R = never>(
 		label: "Beside the canvas",
 		value: options.tab,
 		size: "sm",
-		full: true,
+		fullWidth: true,
 		options: [
 			{ value: "design", label: "Design", title: "Pages and layers (⌥1)" },
 			{ value: "theme", label: "Theme", title: "Tokens, text styles and fonts (⌥2)" },

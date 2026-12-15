@@ -8,6 +8,8 @@ import { Showing } from "./Finding.ts"
 export type Message = Stored & {
 	readonly outside?: boolean
 	readonly files?: ReadonlyArray<StoredFile>
+	/** It is pinned to its channel now. */
+	readonly pinned?: boolean
 	/** The Code sessions asked for in it. */
 	readonly sessions?: ReadonlyArray<string>
 	readonly emoji?: ReadonlyArray<{

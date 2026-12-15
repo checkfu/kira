@@ -187,10 +187,12 @@ export const shownAs = (layer: Layer, typed: Typed | null): Shown => {
 export const DrawText = Command.make(
 	"design/DrawText",
 	{
-		layer: Schema.String,
-		content: Schema.String,
-		runs: Schema.optional(Schema.Array(Run)),
-		part: Schema.NullOr(Schema.Struct({ from: Schema.Int, to: Schema.Int })),
+		args: {
+			layer: Schema.String,
+			content: Schema.String,
+			runs: Schema.optional(Schema.Array(Run)),
+			part: Schema.NullOr(Schema.Struct({ from: Schema.Int, to: Schema.Int })),
+		},
 	},
 	({ layer, content, runs, part }) =>
 		Effect.sync(() => {
