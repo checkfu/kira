@@ -588,7 +588,14 @@ export const IssuePage = Html.component({
 				{
 					contained: true,
 					...(Option.isSome(issue)
-						? { actions: recordActions(h, "Issue", issueActions(h, prefix, issue.value)) }
+						? (() => {
+								const [star, copy, more] = issueActions(h, prefix, issue.value)
+								// the star and the "…" beside the breadcrumb, the link at the end of the bar
+								return {
+									beside: recordActions(h, "Issue", [star, more]),
+									actions: recordActions(h, "Issue link", [copy]),
+								}
+							})()
 						: {}),
 					// the title stands in full right under the bar: on a narrow frame the trail leaves it out
 					titleBelow: true,

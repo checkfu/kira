@@ -22,7 +22,13 @@ export const ProjectActionsMessage = UiSchema.TaggedEnum({
 
 export const ProjectActions = Html.component({
 	name: "ProjectActions",
-	props: Schema.Struct({ id: Schema.String, title: Schema.String, archived: Schema.Boolean }),
+	props: Schema.Struct({
+		id: Schema.String,
+		title: Schema.String,
+		archived: Schema.Boolean,
+		/** the star and "…" beside the breadcrumb, or the record's link at the end of the bar */
+		part: Schema.Literals(["start", "end"]),
+	}),
 	model: Schema.Struct({}),
 	message: ProjectActionsMessage,
 })
@@ -61,10 +67,14 @@ export const ProjectActions = Html.component({
 							),
 			}),
 		view: (h) => {
-			const { id, archived } = h.props
+			const { id, archived, part } = h.props
+			if (part === "end") {
+				return recordActions(h, "Project link", [
+					recordButton(h, "link", "Copy project link", ProjectActionsMessage.ClickedCopy()),
+				])
+			}
 			return recordActions(h, "Project", [
 				StarButton(h, { key: `star:${id}`, props: { type: "project", id } }),
-				recordButton(h, "link", "Copy project link", ProjectActionsMessage.ClickedCopy()),
 				recordMore(h, {
 					key: `more:${id}`,
 					follow: { type: "project", id },

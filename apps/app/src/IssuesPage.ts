@@ -766,12 +766,28 @@ const IssuesPageShown = Html.component({
 								{ label: project?.title ?? "Project", href: projectHref(inProject) },
 								{ label: "Issues" },
 							],
+				// a project's tab keeps the project's own actions, as its other tabs do
+				beside:
+					project !== undefined &&
+					ProjectActions(h, {
+						key: `beside:${project.id}`,
+						props: {
+							id: project.id,
+							title: project.title,
+							archived: project.archived,
+							part: "start",
+						},
+					}),
 				actions: [
-					// a project's tab keeps the project's own actions, as its other tabs do
 					project !== undefined &&
 						ProjectActions(h, {
 							key: `actions:${project.id}`,
-							props: { id: project.id, title: project.title, archived: project.archived },
+							props: {
+								id: project.id,
+								title: project.title,
+								archived: project.archived,
+								part: "end",
+							},
 						}),
 					NewIssueDialog(
 						h,
