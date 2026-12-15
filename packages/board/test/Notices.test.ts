@@ -204,6 +204,20 @@ describe("notices", () => {
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.id, id)
 	})
 
+	it("counts what happened since its person last read it: what they read is not new", () => {
+		const made = board()
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+		say(made, "m1", "t", "@ben@example.com one", ada(1000))
+		say(made, "m2", "t", "@ben@example.com two", ada(2000))
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 2)
+		const id = inboxOf(made, BEN).entries[0]?.id ?? 0
+		made.notices.mark(id, "read", ben(3000))
+		made.issues.edit("t", "assignee", null, BEN, ada(4000), key())
+		const [notice] = inboxOf(made, BEN).entries
+		assert.strictEqual(notice?.state, "unread")
+		assert.strictEqual(notice?.count, 1)
+	})
+
 	it("a notice is its person's: someone else's is not found, and a bot may not mark one", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
