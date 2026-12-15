@@ -53,8 +53,8 @@ export const TabPoint = Schema.Struct({
 	...CanvasPoint.fields,
 })
 
-export const DesignPageMessage = UiSchema.TaggedEnum({
-	...stageMessages,
+/** The page's own messages. None has the name of one of the stage's: it would take its place. */
+export const pageMessages = {
 	PickedPage: { page: Schema.String },
 	PickedLayer: { layer: Schema.String, shift: Schema.Boolean },
 	/** whether this person's presses pick the deepest layer, as this browser keeps it */
@@ -340,4 +340,6 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 		/** the record the step put back: another than this design's, when ⌘Z reached past it */
 		record: Schema.optional(Schema.String),
 	},
-})
+}
+
+export const DesignPageMessage = UiSchema.TaggedEnum({ ...stageMessages, ...pageMessages })
