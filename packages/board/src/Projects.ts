@@ -150,6 +150,9 @@ export const ProjectFields = {
 	merge_method: Schema.NullOr(MergeMethod),
 	/** the branch its new sessions start from: none is the repository's default branch */
 	base_branch: Schema.NullOr(BaseBranch),
+	/** what a person's machine does as it puts an archived session's worktree away */
+	archive_script: Schema.NullOr(SetupScript),
+	delete_branch: Schema.Boolean,
 }
 
 export const ProjectField = Schema.Literals([
@@ -172,6 +175,8 @@ export const ProjectField = Schema.Literals([
 	"copy_files",
 	"merge_method",
 	"base_branch",
+	"archive_script",
+	"delete_branch",
 	"archived",
 ])
 
@@ -201,6 +206,9 @@ export const Project = Schema.Struct({
 	merge_method: Schema.optional(Schema.NullOr(MergeMethod)),
 	/** absent from a server from before it could be set: the repository's default branch */
 	base_branch: Schema.optional(Schema.NullOr(Schema.String)),
+	/** absent from a server from before they could be set: none, and the branch is kept */
+	archive_script: Schema.optional(Schema.NullOr(Schema.String)),
+	delete_branch: Schema.optional(Schema.Boolean),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -217,6 +225,8 @@ export const ProjectListed = Schema.Struct({
 			cloud: ___,
 			setup_script: ____,
 			copy_files: _____,
+			archive_script: ______,
+			delete_branch: _______,
 			...fields
 		}) => fields,
 	).fields,
@@ -253,7 +263,7 @@ export const NewProject = Schema.Struct({
 })
 export type NewProject = typeof NewProject.Type
 
-const Row = Schema.Struct({ ...Project.fields, archived: Flag })
+const Row = Schema.Struct({ ...Project.fields, delete_branch: Flag, archived: Flag })
 const ListedRow = Schema.Struct({ ...ProjectListed.fields, archived: Flag })
 
 /** The person who made a project: who made it, or the person an agent made it for. */
@@ -321,10 +331,12 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, merge_method, base_branch, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, merge_method, base_branch, archive_script, delete_branch, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
-		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
+		return row === undefined
+			? undefined
+			: { ...row, delete_branch: row.delete_branch === 1, archived: row.archived === 1 }
 	}
 	/**
 	 * Bots name projects, so no two live projects share a name: a second
