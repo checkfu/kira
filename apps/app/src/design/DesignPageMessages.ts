@@ -4,6 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { GestureSchema } from "./Drag.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
+import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import { stageMessages } from "./Stage.ts"
 import { Brought } from "../kira/DesignPictures.ts"
@@ -184,6 +185,7 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
 	/** a field over a box's sides splits into one for each side, or back */
 	ToggledEachSide: { label: Schema.String },
+	PickedBorderSide: { side: Schema.Literals(BORDER_SIDES) },
 	/** the side's list of versions opened or closed */
 	ToggledVersions: { open: Schema.Boolean },
 	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */
