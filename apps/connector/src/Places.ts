@@ -128,6 +128,10 @@ const Kept = Schema.Struct({
 	size: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** its folder has been removed since: one there now is being brought back */
 	gone: Schema.optional(Schema.Literal(true)),
+	/** the pull request it began from, when it did: only then may its work be pushed onto that one's branch */
+	pull: Schema.optional(
+		Schema.Struct({ number: Schema.Int, branch: Schema.String, fork: Schema.Boolean }),
+	),
 	/** why it did not begin where it was asked to, and what was asked for: said again with its place */
 	fellBack: Schema.optional(
 		Schema.Struct({ why: Schema.String, name: Schema.optional(Schema.String) }),
@@ -192,6 +196,8 @@ type Beginning = {
 	readonly note?: string
 	/** as a word the page says: why it did not begin where it was asked to, and what was asked for */
 	readonly fellBack?: { readonly why: string; readonly name?: string }
+	/** it began at this pull request's head, which the machine fetched itself */
+	readonly pull?: { readonly number: number; readonly branch: string; readonly fork: boolean }
 }
 
 type WorkFile = SessionWork["files"][number]
@@ -537,7 +543,10 @@ export const makePlaces = (run: Git = git) => {
 							`Not started from pull request #${base.number}: it could not be fetched from origin.`,
 							{ why: "pull_unreachable", name: String(base.number) },
 						)
-					: { from: found }
+					: {
+							from: found,
+							pull: { number: base.number, branch: base.branch, fork: base.fork },
+						}
 			}
 			const name = base !== null ? base.name : (start?.baseBranch ?? null)
 			if (name === null) {
@@ -767,6 +776,7 @@ export const makePlaces = (run: Git = git) => {
 					base: beginning.from,
 					said: null,
 					...(beginning.fellBack === undefined ? {} : { fellBack: beginning.fellBack }),
+					...(beginning.pull === undefined ? {} : { pull: beginning.pull }),
 				}
 				yield* write(session, record)
 				return {
@@ -805,7 +815,7 @@ export const makePlaces = (run: Git = git) => {
 					return undefined
 				}
 				const path = (yield* isThere(record.path)) ? record.path : record.top
-				return { path, branch: record.branch, base: record.base }
+				return { path, branch: record.branch, base: record.base, pull: record.pull }
 			}),
 
 		/** The sessions whose worktrees may still be worked in. */

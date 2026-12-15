@@ -27,6 +27,8 @@ const HEAD = "b".repeat(40)
 /** A session's worktree in a repository whose `origin` is a bare one, and a `gh` that answers as told. */
 const scratch = (
 	answers: Partial<Record<"auth" | "list" | "create" | "view" | "merge", Ran>> = {},
+	/** the session starts from pull request 7, whose branch is `fix/login` (or `main`), from a fork or not */
+	pull?: { readonly fork: boolean; readonly branch?: string },
 ) =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-landing-")))
@@ -43,7 +45,31 @@ const scratch = (
 		sh(repo, "remote", "add", "origin", remote)
 		sh(repo, "push", "-q", "-u", "origin", "main")
 		const places = makePlaces()
-		const { cwd } = yield* places.house("code_a", repo)
+		const named = pull?.branch ?? "fix/login"
+		if (pull !== undefined) {
+			// the host keeps the pull request's head under its own name, and the branch it is from
+			sh(repo, "checkout", "-q", "-b", "theirs")
+			writeFileSync(join(repo, "theirs.txt"), "theirs\n")
+			sh(repo, "add", ".")
+			sh(repo, "commit", "-q", "-m", "theirs")
+			const theirs = sh(repo, "rev-parse", "HEAD")
+			sh(repo, "push", "-q", "origin", `${theirs}:refs/pull/7/head`)
+			if (named !== "main") {
+				sh(repo, "push", "-q", "origin", `${theirs}:refs/heads/${named}`)
+			}
+			sh(repo, "checkout", "-q", "main")
+			sh(repo, "branch", "-q", "-D", "theirs")
+		}
+		const { cwd } = yield* places.house(
+			"code_a",
+			repo,
+			pull === undefined
+				? undefined
+				: {
+						base: { kind: "pull", number: 7, branch: named, fork: pull.fork },
+						baseBranch: null,
+					},
+		)
 		const asked: Array<ReadonlyArray<string>> = []
 		const landing = makeLanding(places, (program, at, args) =>
 			program === "git"
@@ -173,6 +199,110 @@ describe("pushing a session's branch and opening its pull request", () => {
 	})
 })
 
+describe("pushing a session's work to the pull request it started from", () => {
+	it.effect("pushes its commits onto that pull request's own branch, never a new one", () =>
+		Effect.gen(function* () {
+			const { asked, commit, cwd, landing, remote, there } = yield* scratch({}, { fork: false })
+			commit("b.txt", "Fix the login")
+			expect(yield* landing.pushTo("code_a", 7, "fix/login")).toEqual({ _tag: "Pushed", left: 0 })
+			expect(sh(remote, "rev-parse", "fix/login")).toBe(sh(cwd, "rev-parse", "HEAD"))
+			expect(there()).toBe("fix/login\nmain")
+			// no pull request is opened or listed: it is the one already there
+			expect(asked).toEqual([])
+		}),
+	)
+
+	it.effect("refuses a pull request from a fork, whatever Kira says, and pushes nothing", () =>
+		Effect.gen(function* () {
+			const { commit, landing, there } = yield* scratch({}, { fork: true })
+			commit("b.txt", "Fix the login")
+			expect(yield* landing.pushTo("code_a", 7, "fix/login")).toMatchObject({
+				_tag: "Refused",
+				why: "not_its_pull",
+			})
+			expect(there()).toBe("fix/login\nmain")
+		}),
+	)
+
+	it.effect(
+		"refuses a branch or a number that is not the one it started from, and a name git would read as an option",
+		() =>
+			Effect.gen(function* () {
+				const { commit, landing, there } = yield* scratch({}, { fork: false })
+				commit("b.txt", "Fix the login")
+				for (const [number, branch] of [
+					[7, "main"],
+					[7, "other"],
+					[8, "fix/login"],
+					[7, "--force"],
+					[7, "fix/login --force"],
+					[7, "fix/../main"],
+				] as const) {
+					expect(yield* landing.pushTo("code_a", number, branch)).toMatchObject({
+						_tag: "Refused",
+						why: "not_its_pull",
+					})
+				}
+				expect(there()).toBe("fix/login\nmain")
+			}),
+	)
+
+	it.effect("refuses a session that did not start from a pull request", () =>
+		Effect.gen(function* () {
+			const { commit, landing, there } = yield* scratch()
+			commit("b.txt", "Fix the login")
+			expect(yield* landing.pushTo("code_a", 7, "main")).toMatchObject({
+				_tag: "Refused",
+				why: "not_its_pull",
+			})
+			expect(there()).toBe("main")
+		}),
+	)
+
+	it.effect("never pushes the default branch, even when the pull request is from it", () =>
+		Effect.gen(function* () {
+			const { commit, landing, remote } = yield* scratch({}, { fork: false, branch: "main" })
+			commit("b.txt", "Fix the login")
+			const before = sh(remote, "rev-parse", "main")
+			expect(yield* landing.pushTo("code_a", 7, "main")).toMatchObject({
+				_tag: "Refused",
+				why: "default_branch",
+			})
+			expect(sh(remote, "rev-parse", "main")).toBe(before)
+		}),
+	)
+
+	it.effect("never forces: a pull request's branch that moved on is left as it is", () =>
+		Effect.gen(function* () {
+			const { commit, landing, repo, remote } = yield* scratch({}, { fork: false })
+			commit("b.txt", "Mine")
+			// someone else pushed to the branch since it started
+			sh(repo, "checkout", "-q", "-b", "moved", "origin/main")
+			writeFileSync(join(repo, "moved.txt"), "moved\n")
+			sh(repo, "add", ".")
+			sh(repo, "commit", "-q", "-m", "moved")
+			sh(repo, "push", "-q", "-f", "origin", "moved:fix/login")
+			const there = sh(remote, "rev-parse", "fix/login")
+			expect(yield* landing.pushTo("code_a", 7, "fix/login")).toMatchObject({
+				_tag: "Refused",
+				why: "push_failed",
+			})
+			expect(sh(remote, "rev-parse", "fix/login")).toBe(there)
+		}),
+	)
+
+	it.effect("pushes nothing with nothing committed on it", () =>
+		Effect.gen(function* () {
+			const { landing, there } = yield* scratch({}, { fork: false })
+			expect(yield* landing.pushTo("code_a", 7, "fix/login")).toMatchObject({
+				_tag: "Refused",
+				why: "nothing_committed",
+			})
+			expect(there()).toBe("fix/login\nmain")
+		}),
+	)
+})
+
 describe("merging a session's pull request", () => {
 	const PULL = { repo: "acme/web", number: 7, method: "squash", head: HEAD } as const
 
@@ -232,6 +362,11 @@ describe("the bridge, asked to land a session's work", () => {
 							asked.push(`push ${session} ${fixes}`)
 							return { _tag: "Opened", url: URL, left: 0 } as const
 						}),
+					pushTo: (session, number, branch) =>
+						Effect.sync(() => {
+							asked.push(`pushTo ${session} ${number} ${branch}`)
+							return { _tag: "Pushed", left: 2 } as const
+						}),
 					merge: (session, { number, head }) =>
 						Effect.sync(() => {
 							asked.push(`merge ${session} ${number} ${head}`)
@@ -242,12 +377,21 @@ describe("the bridge, asked to land a session's work", () => {
 			expect(
 				yield* saying(bridge, { _tag: "push", ask: 3, session: "s1", fixes: "KIR-12" }),
 			).toEqual({ _tag: "pushed", ask: 3, outcome: { _tag: "Opened", url: URL, left: 0 } })
+			expect(
+				yield* saying(bridge, {
+					_tag: "pushTo",
+					ask: 5,
+					session: "s1",
+					number: 7,
+					branch: "fix/login",
+				}),
+			).toEqual({ _tag: "pushedTo", ask: 5, outcome: { _tag: "Pushed", left: 2 } })
 			expect(yield* saying(bridge, { _tag: "merge", ask: 4, session: "s1", pull: PULL })).toEqual({
 				_tag: "merged",
 				ask: 4,
 				outcome: { _tag: "Refused", why: "merge_failed", said: "no" },
 			})
-			expect(asked).toEqual(["push s1 KIR-12", `merge s1 7 ${HEAD}`])
+			expect(asked).toEqual(["push s1 KIR-12", "pushTo s1 7 fix/login", `merge s1 7 ${HEAD}`])
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 })
