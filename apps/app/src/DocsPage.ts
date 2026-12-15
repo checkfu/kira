@@ -2,6 +2,7 @@ import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
+import type { DataTable } from "@kira/board/DataTables"
 import type { DocListed } from "@kira/board/Docs"
 import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
@@ -13,14 +14,18 @@ import {
 	Docs,
 	failureText,
 	NOT_LOADED,
+	TablesOf,
 	UNTITLED,
 	UNTITLED_TABLE,
 } from "./Kira.ts"
-import { NotLoaded } from "./NotLoaded.ts"
+import { failedRead, NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { AppRoute } from "./routes.ts"
+import { AppRoute, tableHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
+import { NewEntry } from "./NewEntry.ts"
+import { entriesOf, factsOf } from "./doc/Entries.ts"
+import type { Entry } from "./doc/Entries.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -53,12 +58,11 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 const KINDS = {
 	doc: {
 		heading: "Docs",
-		create: "New doc",
 		none: "No docs yet",
 		noun: { one: "doc", other: "docs" },
 		failed: "the docs",
 		noneHint:
-			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too. Start one with New doc or New table.",
+			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too, for rows of anything. Start either with New.",
 		art: "docs",
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
 	},
@@ -92,12 +96,31 @@ const FIELDS: ReadonlyArray<Property> = [
 	{ key: "created", label: "Created", kind: "text", readOnly: "When it was made" },
 ]
 
-const itemOf = (doc: DocListed, href: string, now: number | null): Item => ({
-	id: doc.id,
-	title: doc.title,
-	href,
-	values: { edited: ago(doc.updatedAt, now), created: ago(doc.createdAt, now) },
-})
+/** Which of the two a row of Docs is, by its mark before the name. */
+const WHICH: Property = {
+	key: "which",
+	label: "Kind",
+	kind: "select",
+	readOnly: "A doc or a table",
+	options: [
+		{ value: "doc", label: "Doc", glyph: { _tag: "Text", text: "", icon: "doc" } },
+		{ value: "table", label: "Table", glyph: { _tag: "Text", text: "", icon: "table" } },
+	],
+}
+
+const itemOf = (entry: Entry, href: string, now: number | null): Item => {
+	const { id, title, updatedAt, createdAt } = factsOf(entry)
+	return {
+		id,
+		title,
+		href,
+		values: {
+			which: entry._tag === "Doc" ? "doc" : "table",
+			edited: ago(updatedAt, now),
+			created: ago(createdAt, now),
+		},
+	}
+}
 
 /** The kinds this screen lists. */
 const Listed = Schema.Literals(["doc", "design", "whiteboard"])
@@ -110,7 +133,14 @@ export const DocsPage = Html.component({
 	// a doc on its way: a second press makes nothing
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making }),
 	message: DocsPageMessage,
-	queries: { docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) } },
+	queries: {
+		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
+		// tables are listed among the docs, those in a doc too
+		tables: {
+			query: TablesOf,
+			args: ({ props }) => (props.kind === "doc" ? { inDocs: true } : undefined),
+		},
+	},
 }).make({
 	init: () => ({ error: null, making: "ready" as const }),
 	update: ($, message) =>
@@ -164,27 +194,44 @@ export const DocsPage = Html.component({
 	view: (h, model) => {
 		const kind = KINDS[h.props.kind]
 		const now = nowOf(h)
+		const both = h.props.kind === "doc"
+		/** what could not be read, or null */
 		const failed = AsyncResult.isFailure(h.queries.docs)
+			? kind.failed
+			: both && AsyncResult.isFailure(h.queries.tables)
+				? "the tables"
+				: null
 		// archived ones are not in the sidebar: not here either
-		const shown = (Option.getOrUndefined(AsyncResult.value(h.queries.docs)) ?? [])
-			.filter((doc) => !doc.archived)
-			.toSorted((a, b) => b.updatedAt - a.updatedAt)
+		const shown = entriesOf(
+			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
+			Option.getOrElse(AsyncResult.value(h.queries.tables), (): ReadonlyArray<DataTable> => []),
+		)
+			.filter((entry) => !factsOf(entry).archived)
+			.toSorted((a, b) => factsOf(b).updatedAt - factsOf(a).updatedAt)
 		return Page(
 			h,
 			{
 				trail: [{ label: kind.heading }],
-				// SEEN after the list (#1589): New table was left only in the sidebar, which a phone puts away
-				actions: [
-					h.props.kind === "doc" &&
-						Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
-							.on("click", DocsPageMessage.ClickedNewTable())
-							.children(FrameIcon(h, "plus"), "New table"),
-					Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
-						.on("click", DocsPageMessage.ClickedNew())
-						.children(FrameIcon(h, "plus"), kind.create),
-				],
+				// the sidebar's New is here too: a phone puts the sidebar away
+				actions:
+					"create" in kind
+						? Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
+								.on("click", DocsPageMessage.ClickedNew())
+								.children(FrameIcon(h, "plus"), kind.create)
+						: NewEntry(h, {
+								key: "new",
+								props: { look: "header" },
+								onEmit: {
+									ChoseDoc: () => DocsPageMessage.ClickedNew(),
+									ChoseTable: () => DocsPageMessage.ClickedNewTable(),
+								},
+							}),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			// one of the two lists missing from what is shown
+			shown.length > 0 &&
+				(failedRead(h, kind.failed, h.queries.docs) ??
+					(both ? failedRead(h, "the tables", h.queries.tables) : null)),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
@@ -192,27 +239,40 @@ export const DocsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: kind.heading,
 						heads: "Name",
-						records: shown.map((doc) => itemOf(doc, AppRoute.print(kind.route(doc.id)), now)),
-						loading: AsyncResult.isInitial(h.queries.docs),
-						fields: FIELDS,
+						records: shown.map((entry) =>
+							itemOf(
+								entry,
+								entry._tag === "Doc"
+									? AppRoute.print(kind.route(entry.doc.id))
+									: tableHref(entry.table.id),
+								now,
+							),
+						),
+						loading:
+							AsyncResult.isInitial(h.queries.docs) ||
+							(both && AsyncResult.isInitial(h.queries.tables)),
+						fields: both ? [WHICH, ...FIELDS] : FIELDS,
 						// on a phone one time is enough, and it says which: Created is left out there
-						columns: [{ key: "edited" }, { key: "created", wide: true }],
+						columns: [
+							...(both ? [{ key: "which", at: "start" as const, iconOnly: true }] : []),
+							{ key: "edited" },
+							{ key: "created", wide: true },
+						],
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,
 						noun: kind.noun,
 						// the list's empty state draws the docs picture; designs and whiteboards have none in it
 						empty: {
-							...(failed
-								? { title: `Couldn't load ${kind.failed}`, hint: NOT_LOADED }
+							...(failed !== null
+								? { title: `Couldn't load ${failed}`, hint: NOT_LOADED }
 								: { title: kind.none, hint: kind.noneHint }),
 							...(kind.art === "docs" ? { art: "docs" as const } : {}),
 						},
 					},
 					slots: {
-						empty: failed
-							? NotLoaded(h, { key: "not-loaded", props: { what: kind.failed } })
-							: null,
+						empty:
+							failed !== null ? NotLoaded(h, { key: "not-loaded", props: { what: failed } }) : null,
 					},
 				}),
 			),

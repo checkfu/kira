@@ -78,18 +78,15 @@ const withProject = () =>
 	})
 
 describe("Docs' sidebar", () => {
-	// SEEN on a phone: New table from the menu left the menu open over the new table, as the page's
+	// SEEN on a phone: a table made from the drawer left the drawer open over it, as the page's
 	// name field only takes the caret once the table has read its rows. The drawer closes for a
-	// link, and for a button that says it opens a page of its own
-	it("marks the buttons that make a page, so the phone's menu closes as the page opens", async () => {
+	// link, and for a press in what says it opens a page of its own
+	it("marks New's menu as making a page, so the phone's drawer closes as the page opens", async () => {
 		const { layer } = nested()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Opening, {})
-			for (const name of ["New doc", "New table"]) {
-				yield* page
-					.expect(HtmlLocator.role("button", { name }))
-					.toHaveAttribute("data-opens-page", "")
-			}
+			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* page.expect(HtmlLocator.role("menu")).toHaveAttribute("data-opens-page", "")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 	it("folds a doc's docs away and back, and only a doc with docs inside offers it", async () => {
@@ -126,25 +123,27 @@ describe("Docs' sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("moves between the docs with the arrow keys, in the order they are drawn", async () => {
+	it("moves between the docs and tables with the arrow keys, in the order they are drawn", async () => {
 		const { layer } = withProject()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, { kind: "doc", current: null })
 			yield* TestHost.settle
 			yield* page.focus(link("Handbook"))
-			// into the doc inside it, out to the next doc, and on under the project's name
+			// into the doc inside it, out to the next doc, a table, and on under the project's name
 			yield* page.press("ArrowDown")
 			yield* page.expect(link("People")).toBeFocused()
 			yield* page.press("ArrowDown")
 			yield* page.expect(link("Notes")).toBeFocused()
 			yield* page.press("ArrowDown")
+			yield* page.expect(link("Budget")).toBeFocused()
+			yield* page.press("ArrowDown")
 			yield* page.expect(link("Plan")).toBeFocused()
-			// the last doc: the key is left to the page, and a table is not a doc
+			// the last row: the key is left to the page
 			yield* page.press("ArrowDown")
 			yield* page.expectIgnored()
 			yield* page.expect(link("Plan")).toBeFocused()
 			yield* page.press("ArrowUp")
-			yield* page.expect(link("Notes")).toBeFocused()
+			yield* page.expect(link("Budget")).toBeFocused()
 			yield* page.press("Home")
 			yield* page.expect(link("Handbook")).toBeFocused()
 			yield* page.press("ArrowUp")

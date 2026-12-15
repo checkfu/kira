@@ -419,6 +419,19 @@ describe("a table's rows", () => {
 		assert.deepStrictEqual(idsOf(tables.list("p1")), [])
 		assert.deepStrictEqual(idsOf(tables.list("p1", true)), ["t_old"])
 	})
+
+	it("are listed with those in a doc when asked, each naming its doc", () => {
+		const { tables, docs } = tasks()
+		docs.create({ id: "doc_plan", title: "Plan" }, person(ADA, 30), "k-doc")
+		tables.create({ id: "t_in", title: "In the doc", doc: "doc_plan" }, person(ADA, 31), "k-tin")
+		assert.deepStrictEqual(
+			tables.list(undefined, false, true).map((table) => [table.id, table.home]),
+			[
+				["t_in", "doc:doc_plan"],
+				["t1", null],
+			],
+		)
+	})
 })
 
 describe("a row's thread", () => {

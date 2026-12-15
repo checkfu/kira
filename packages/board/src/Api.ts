@@ -1637,7 +1637,12 @@ export class RowsOpen extends Rpc.make("RowsOpen", {
  * `archived`, which asks for them too, as a doc list's filter does; left out, the live ones alone.
  */
 export class TableList extends Rpc.make("TableList", {
-	payload: { project: Schema.optional(Id), archived: Schema.optional(Schema.Boolean) },
+	payload: {
+		project: Schema.optional(Id),
+		archived: Schema.optional(Schema.Boolean),
+		/** those in a doc too, each naming it as its home; a list that leaves it out has the top alone */
+		inDocs: Schema.optional(Schema.Boolean),
+	},
 	success: Schema.Array(DataTable),
 	error: Refused,
 }) {}
