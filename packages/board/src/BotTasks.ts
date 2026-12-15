@@ -89,6 +89,12 @@ export type Heard =
 	| { readonly _tag: "Said"; readonly text: string }
 	| { readonly _tag: "Silent" }
 	| { readonly _tag: "Asked"; readonly what: string | null }
+	/** its turns kept ending at the service's cap, and it was carried on as often as it is */
+	| { readonly _tag: "Capped" }
+
+/** What its person reads of a bot that kept hitting the service's cap. */
+export const cappedWords =
+	"It reached the service's limit again and again and was carried on until Kira stopped: it needs you. Open the chat to see where it got to and tell it how to go on."
 
 /** What its person reads of a bot that stopped to ask for a yes. */
 const askedWords = (what: string | null) =>
@@ -155,6 +161,8 @@ export interface UnheardChat {
 	readonly chat: string
 	readonly run: string
 	readonly startedAt: number
+	/** its bot is paused: nothing is carried on for it */
+	readonly paused: boolean
 }
 
 const TaskRow = Schema.Struct({
@@ -663,11 +671,17 @@ export const makeBotTasks = (
 		unheard: (take = 20): ReadonlyArray<UnheardChat> =>
 			rows(
 				sql,
-				Schema.Struct({ chat: Schema.String, run: Schema.String, startedAt: Schema.Int }),
-				`SELECT id AS chat, checkfu AS run, woken_at AS startedAt FROM code_sessions
-				WHERE woken_at IS NOT NULL AND checkfu IS NOT NULL ORDER BY woken_at LIMIT ?`,
+				Schema.Struct({
+					chat: Schema.String,
+					run: Schema.String,
+					startedAt: Schema.Int,
+					paused: Flag,
+				}),
+				`SELECT s.id AS chat, s.checkfu AS run, s.woken_at AS startedAt, b.paused AS paused
+				FROM code_sessions s JOIN bots b ON b.id = s.bot
+				WHERE s.woken_at IS NOT NULL AND s.checkfu IS NOT NULL ORDER BY s.woken_at LIMIT ?`,
 				take,
-			),
+			).map((row) => ({ ...row, paused: row.paused === 1 })),
 
 		/**
 		 * A chat Kira woke its bot in came to rest: its person hears of it, with how. Told once each
@@ -693,18 +707,18 @@ export const makeBotTasks = (
 				}
 				sql.run(
 					"UPDATE code_sessions SET told = ?, woken_at = NULL, standing = 'idle' WHERE id = ?",
-					heard._tag === "Asked" ? TOLD_STOPPED : TOLD_ANSWERED,
+					heard._tag === "Asked" || heard._tag === "Capped" ? TOLD_STOPPED : TOLD_ANSWERED,
 					chat,
 				)
 				if (found.task !== null) {
 					happened(
 						{ bot: found.bot, person: found.person, task: found.task, chat },
-						heard._tag === "Asked" ? "task_failed" : "task_finished",
+						heard._tag === "Asked" || heard._tag === "Capped" ? "task_failed" : "task_finished",
 						at,
 					)
 				}
 				// woken by a message that names it, it answered where it was named: nothing for the inbox
-				if (found.namedAt !== null && heard._tag !== "Asked") {
+				if (found.namedAt !== null && heard._tag !== "Asked" && heard._tag !== "Capped") {
 					return
 				}
 				const text =
@@ -712,7 +726,9 @@ export const makeBotTasks = (
 						? heard.text.trim()
 						: heard._tag === "Asked"
 							? askedWords(heard.what)
-							: ""
+							: heard._tag === "Capped"
+								? cappedWords
+								: ""
 				notices.fromBot(
 					{
 						person: found.person,

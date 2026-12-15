@@ -307,7 +307,7 @@ describe("a turn that ended at the host's cap", () => {
 		"is not carried on when it ended some other way: done, a yes, spend, a refusal, or errors",
 		() =>
 			Effect.gen(function* () {
-				const { clock, host, runs } = setUp()
+				const { clock, host, runs, lifeOf } = setUp()
 				const [run = ""] = runs
 				const stories = [
 					{ turn: "ready", said: "Done.", asks: false, stopped: "end_turn", endedAt: 3 },
@@ -327,6 +327,8 @@ describe("a turn that ended at the host's cap", () => {
 				host.capped(run, { capped: false, carried: 0 })
 				yield* clock.tend(at + 10 * MINUTE)
 				assert.deepStrictEqual(host.carriedOn, [])
+				// and it is not left at work: it rests, for its person to see
+				assert.strictEqual(lifeOf(), "Idle")
 			}),
 	)
 
