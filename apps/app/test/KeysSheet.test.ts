@@ -196,7 +196,7 @@ describe("?, on an open design", () => {
 			yield* TestHost.settle
 			for (const [name, words] of [
 				["Add", "Draw a path with the pen"],
-				["Add", "Select: put the pen away"],
+				["Add", "Move: put the tool in hand away"],
 				["Layers", "Duplicate the selected layer"],
 				["Layers", "Select every layer beside the selected one, or every frame"],
 				["Layers", "On a layer's row in Layers: rename it"],
@@ -218,6 +218,10 @@ describe("?, on an open design", () => {
 		const keys = DESIGN_PARTS.flatMap((part) => part.entries.flatMap((entry) => entry.keys))
 		assert.strictEqual(new Set(keys).size, keys.length)
 		assert.strictEqual(keys.length, DESIGN_KEYS.length)
+		// and what they do once in a part: the sheet cannot draw two rows that say the same
+		for (const { entries } of DESIGN_PARTS) {
+			assert.strictEqual(new Set(entries.map((entry) => entry.does)).size, entries.length)
+		}
 	})
 })
 
