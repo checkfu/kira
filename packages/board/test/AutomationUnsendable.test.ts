@@ -61,147 +61,146 @@ const drafted = (steps: Steps) => {
 type Cannot = readonly [steps: Steps, step: string | null, why: RegExp]
 
 /** Every kind of flow that can't be sent, with the step it is said of and words from what is said. */
-const cannot: Readonly<Record<string, readonly [steps: Steps, step: string | null, why: RegExp]>> =
-	{
-		"code that calls tools": [
-			{
-				a: {
-					kind: "code",
-					script: "return 1",
-					tools: [{ connection: "c1", tool: "search" }],
-					next: null,
-				},
+const cannot = {
+	"code that calls tools": [
+		{
+			a: {
+				kind: "code",
+				script: "return 1",
+				tools: [{ connection: "c1", tool: "search" }],
+				next: null,
 			},
-			"a",
-			/tools/u,
-		],
-		"a tool step with no app": [
-			{ a: { kind: "tool", connection: null, tool: null, input: {}, next: null } },
-			"a",
-			/connection/u,
-		],
-		"a loop of a step that isn't there": [{ a: loop() }, "a", /no such step|isn't a step/u],
-		"a loop of waits": [
-			{ a: loop(), b: { kind: "wait", seconds: 5, next: null } },
-			"a",
-			/loop runs/u,
-		],
-		"a loop of a decision": [{ a: loop(), b: decide({ yes: null, no: null }) }, "a", /loop runs/u],
-		"a loop of a yes": [
-			{ a: loop(), b: { kind: "approve", message: "Go?", yes: null, no: null } },
-			"a",
-			/loop runs/u,
-		],
-		"a loop of another automation": [
-			{ a: loop(), b: { kind: "sub", automation: "a2", next: null } },
-			"a",
-			/loop runs/u,
-		],
-		"a loop of bots over more than ten": [{ a: loop(undefined, 11), b: bot }, "a", /at most 10/u],
-		"a loop of bots over words": [{ a: loop("a, b"), b: bot }, "a", /one value/u],
-		"a loop of requests over words": [
-			{ a: loop("Of {{trigger.body.list}}"), b: web },
-			"a",
-			/one value/u,
-		],
-		"a loop's answer read in the loop": [
-			{ a: loop(), b: { ...bot, prompt: "{{nodes.a.output}}" } },
-			"b",
-			/has not run before it/u,
-		],
-		"an automation never turned on": [
-			{ a: { ...bot, next: "b" }, b: { kind: "sub", automation: "a2", next: null } },
-			"b",
-			/not been turned on yet/u,
-		],
-		"a decision with one answer": [{ a: decide({ yes: null }) }, "a", /two answers/u],
-		"a decision with an answer of no words": [
-			{ a: decide({ yes: null, "": null }) },
-			"a",
-			/no words/u,
-		],
-		"a decision that asks nothing": [
-			{ a: decide({ yes: null, no: null }, "") },
-			"a",
-			/asks nothing/u,
-		],
-		"a decision with too many answers": [
-			{ a: decide(Object.fromEntries(Array.from({ length: 33 }, (_, at) => [`a${at}`, null]))) },
-			"a",
-			/at most 32/u,
-		],
-		"a step nothing leads to": [{ a: bot, b: web }, "b", /Nothing leads/u],
-		"a path that goes back": [
-			{ a: { ...bot, next: "b" }, b: { ...web, next: "a" } },
-			"a",
-			/back to it/u,
-		],
-		"a step read that isn't there": [
-			{ a: { ...bot, prompt: "{{nodes.gone.output}}" } },
-			"a",
-			/no step/u,
-		],
-		"a step read before it ran on every path": [
-			{ a: asks(1), b: { ...bot, next: null, prompt: "{{nodes.c.output}}" }, c: web },
-			"b",
-			/has not run before it/u,
-		],
-		"a value that is nothing a run has": [
-			{ a: { ...bot, prompt: "Hello {{name}}" } },
-			"a",
-			/nothing a run has/u,
-		],
-		"a value left open": [
-			{ a: { ...bot, prompt: "Hello {{trigger.body" } },
-			"a",
-			/nothing a run has/u,
-		],
-		"more than a thing that is no number": [
-			{ a: asks("{{trigger.body.m}}"), b: bot },
-			"a",
-			/number/u,
-		],
-		"a signing header": [
-			{ a: { ...web, headers: { Authorization: "{{trigger.body.token}}" } } },
-			"a",
-			/header authorization/u,
-		],
-		"one header twice": [{ a: { ...web, headers: { "X-A": "1", "x-a": "2" } } }, "a", /twice/u],
-		"a GET with a body": [{ a: { ...web, body: "x" } }, "a", /no body/u],
-		"words that are too long": [
-			{ a: { ...bot, prompt: "x".repeat(4097) } },
-			"a",
-			/longer than 4096/u,
-		],
-		"code that is too long": [
-			{ a: { kind: "code", script: "x".repeat(16_385), tools: [], next: null } },
-			"a",
-			/longer than 16384/u,
-		],
-		"too many steps": [
-			Object.fromEntries(
-				Array.from({ length: 33 }, (_, at) => [
-					at === 0 ? "a" : `s${at}`,
-					{ ...bot, next: at === 32 ? null : `s${at + 1}` },
-				]),
-			),
-			null,
-			/at most 32/u,
-		],
-		"a step named where Kira puts a loop's": [
-			{ a: loop(undefined, 5, "a__more"), b: bot, a__more: web },
-			"a",
-			/Rename/u,
-		],
-		"a name with no room beside it": [
-			{
-				a: { ...bot, next: "n".repeat(38) },
-				["n".repeat(38)]: { ...web, url: "https://a.example.com/{{trigger.body.x}}" },
-			},
-			"n".repeat(38),
-			/too long/u,
-		],
-	} satisfies Readonly<Record<string, Cannot>>
+		},
+		"a",
+		/tools/u,
+	],
+	"a tool step with no app": [
+		{ a: { kind: "tool", connection: null, tool: null, input: {}, next: null } },
+		"a",
+		/connection/u,
+	],
+	"a loop of a step that isn't there": [{ a: loop() }, "a", /no such step|isn't a step/u],
+	"a loop of waits": [
+		{ a: loop(), b: { kind: "wait", seconds: 5, next: null } },
+		"a",
+		/loop runs/u,
+	],
+	"a loop of a decision": [{ a: loop(), b: decide({ yes: null, no: null }) }, "a", /loop runs/u],
+	"a loop of a yes": [
+		{ a: loop(), b: { kind: "approve", message: "Go?", yes: null, no: null } },
+		"a",
+		/loop runs/u,
+	],
+	"a loop of another automation": [
+		{ a: loop(), b: { kind: "sub", automation: "a2", next: null } },
+		"a",
+		/loop runs/u,
+	],
+	"a loop of bots over more than ten": [{ a: loop(undefined, 11), b: bot }, "a", /at most 10/u],
+	"a loop of bots over words": [{ a: loop("a, b"), b: bot }, "a", /one value/u],
+	"a loop of requests over words": [
+		{ a: loop("Of {{trigger.body.list}}"), b: web },
+		"a",
+		/one value/u,
+	],
+	"a loop's answer read in the loop": [
+		{ a: loop(), b: { ...bot, prompt: "{{nodes.a.output}}" } },
+		"b",
+		/has not run before it/u,
+	],
+	"an automation never turned on": [
+		{ a: { ...bot, next: "b" }, b: { kind: "sub", automation: "a2", next: null } },
+		"b",
+		/not been turned on yet/u,
+	],
+	"a decision with one answer": [{ a: decide({ yes: null }) }, "a", /two answers/u],
+	"a decision with an answer of no words": [
+		{ a: decide({ yes: null, "": null }) },
+		"a",
+		/no words/u,
+	],
+	"a decision that asks nothing": [
+		{ a: decide({ yes: null, no: null }, "") },
+		"a",
+		/asks nothing/u,
+	],
+	"a decision with too many answers": [
+		{ a: decide(Object.fromEntries(Array.from({ length: 33 }, (_, at) => [`a${at}`, null]))) },
+		"a",
+		/at most 32/u,
+	],
+	"a step nothing leads to": [{ a: bot, b: web }, "b", /Nothing leads/u],
+	"a path that goes back": [
+		{ a: { ...bot, next: "b" }, b: { ...web, next: "a" } },
+		"a",
+		/back to it/u,
+	],
+	"a step read that isn't there": [
+		{ a: { ...bot, prompt: "{{nodes.gone.output}}" } },
+		"a",
+		/no step/u,
+	],
+	"a step read before it ran on every path": [
+		{ a: asks(1), b: { ...bot, next: null, prompt: "{{nodes.c.output}}" }, c: web },
+		"b",
+		/has not run before it/u,
+	],
+	"a value that is nothing a run has": [
+		{ a: { ...bot, prompt: "Hello {{name}}" } },
+		"a",
+		/nothing a run has/u,
+	],
+	"a value left open": [
+		{ a: { ...bot, prompt: "Hello {{trigger.body" } },
+		"a",
+		/nothing a run has/u,
+	],
+	"more than a thing that is no number": [
+		{ a: asks("{{trigger.body.m}}"), b: bot },
+		"a",
+		/number/u,
+	],
+	"a signing header": [
+		{ a: { ...web, headers: { Authorization: "{{trigger.body.token}}" } } },
+		"a",
+		/header authorization/u,
+	],
+	"one header twice": [{ a: { ...web, headers: { "X-A": "1", "x-a": "2" } } }, "a", /twice/u],
+	"a GET with a body": [{ a: { ...web, body: "x" } }, "a", /no body/u],
+	"words that are too long": [
+		{ a: { ...bot, prompt: "x".repeat(4097) } },
+		"a",
+		/longer than 4096/u,
+	],
+	"code that is too long": [
+		{ a: { kind: "code", script: "x".repeat(16_385), tools: [], next: null } },
+		"a",
+		/longer than 16384/u,
+	],
+	"too many steps": [
+		Object.fromEntries(
+			Array.from({ length: 33 }, (_, at) => [
+				at === 0 ? "a" : `s${at}`,
+				{ ...bot, next: at === 32 ? null : `s${at + 1}` },
+			]),
+		),
+		null,
+		/at most 32/u,
+	],
+	"a step named where Kira puts a loop's": [
+		{ a: loop(undefined, 5, "a__more"), b: bot, a__more: web },
+		"a",
+		/Rename/u,
+	],
+	"a name with no room beside it": [
+		{
+			a: { ...bot, next: "n".repeat(38) },
+			["n".repeat(38)]: { ...web, url: "https://a.example.com/{{trigger.body.x}}" },
+		},
+		"n".repeat(38),
+		/too long/u,
+	],
+} satisfies Readonly<Record<string, Cannot>>
 
 describe("what would stop an automation being sent", () => {
 	it.each(Object.entries<Cannot>(cannot))(
