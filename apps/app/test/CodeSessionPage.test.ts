@@ -2052,6 +2052,24 @@ describe("a turn's calls", () => {
 			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
 			["**It stopped to ask for approval** (to use bash)."],
 		)
+		// a question or a plan is not a tool to allow. SEEN on live: "(to use ask)"
+		for (const [tool, says] of [
+			["ask", "**It has a question for you.**"],
+			["propose_plan", "**It proposes a plan.**"],
+		] as const) {
+			const [resting] = turnsOf(
+				asked.map((each) =>
+					each.seq === 3 ? event(3, "agent.custom_tool_use", "{}", tool, null) : each,
+				),
+				null,
+				undefined,
+				"its person",
+			)
+			assert.include(
+				resting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+				says,
+			)
+		}
 		// answered: it is at work again, and no longer says it stopped to ask. SEEN: a finished
 		// answer kept "It stopped to ask for a yes" between "Ran 1 command" and what it printed.
 		const [allowed] = turnsOf(
