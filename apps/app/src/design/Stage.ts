@@ -2257,7 +2257,7 @@ const styles = stylex.create({
 	picture: { maxWidth: "none" },
 	// with nothing in it, a frame that fits has the size it kept (FixedSize.ts): CSS reads that only
 	// for a box whose size is contained
-	frame: { contain: { default: null, ":empty": "size" } },
+	frame: { contain: { default: null, ":empty": "size" }, opacity: 0.9 },
 	picked: {
 		outlineStyle: "solid",
 		outlineColor: color.accent,
