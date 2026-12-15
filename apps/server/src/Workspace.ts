@@ -52,6 +52,7 @@ import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
+import { makeLocalRunner } from "./AutomationLocalRunner.ts"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
@@ -381,6 +382,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					nextDue: (now) => Effect.sync(() => runner.nextDue(now)),
 					tend: () => Effect.andThen(runner.pass, tell),
 				}
+				/** Runs of flows that need no agent service: Kira's own, with or without one. */
+				const local = makeLocalRunner(board, Date.now)
+				const localClock: Timed = {
+					name: "local automation runs",
+					nextDue: (now) => Effect.sync(() => local.nextDue(now)),
+					tend: () => Effect.andThen(local.pass, tell),
+				}
 				// the one alarm: whichever clock is due first sets it
 				const scheduler = makeScheduler(
 					{
@@ -395,6 +403,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						queuesClock,
 						staleClock,
 						runsClock,
+						localClock,
 						...makeBotClocks(board, checkfu, settle),
 						...makeCodeDeadlines(board, checkfu, settle),
 						...makeCodeStandings(board, checkfu, settle),

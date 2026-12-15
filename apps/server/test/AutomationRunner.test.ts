@@ -225,8 +225,12 @@ const parentOn = (board: ReturnType<typeof setUp>["board"]) => {
 		1,
 		{
 			...morning,
-			start: "child",
-			steps: { child: { kind: "sub", automation: "a2", next: null } },
+			// a step that needs the agent service, or Kira would run the flow itself
+			start: "say",
+			steps: {
+				say: { kind: "agent", prompt: "Say hi.", next: "child" },
+				child: { kind: "sub", automation: "a2", next: null },
+			},
 		},
 		person(ADA, 9),
 		"p2",
@@ -300,8 +304,10 @@ describe("running automations on Checkfu", () => {
 			const acting: Definition = {
 				...morning,
 				bot: MAX,
-				start: "go",
+				// a step that needs the agent service, or Kira would run the flow itself
+				start: "say",
 				steps: {
+					say: { kind: "agent", prompt: "Say hi.", next: "go" },
 					go: { kind: "act", command: "AutomationRun", input: { automation: "a1" }, next: null },
 				},
 			}

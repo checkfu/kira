@@ -821,10 +821,16 @@ export const handlers = (
 			Effect.flatMap(
 				read("AutomationRunTrace", headers, (actor) => board.automations.traced(id, actor)),
 				(traced) =>
-					Effect.map(stepsOf(traced.checkfuRun), (ran) => ({
-						steps: withWritten(traced.definition, ran, runInput(traced.run, traced.input)),
-						started: startedWith(traced.input),
-					})),
+					Effect.map(
+						// a run Kira ran itself has its steps in its own table, none on the agent service
+						traced.ran !== null || traced.checkfuRun === null
+							? Effect.succeed(traced.ran ?? [])
+							: stepsOf(traced.checkfuRun),
+						(ran) => ({
+							steps: withWritten(traced.definition, ran, runInput(traced.run, traced.input)),
+							started: startedWith(traced.input),
+						}),
+					),
 			),
 		AutomationRunStop: ({ run, key }, { headers }) =>
 			change("AutomationRunStop", headers, (actor) => {

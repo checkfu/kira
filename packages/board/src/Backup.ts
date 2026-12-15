@@ -66,6 +66,7 @@ export const TABLES = [
 	"automation_versions",
 	"automation_triggers",
 	"automation_runs",
+	"automation_step_outputs",
 	"automation_hooks",
 	"automation_notices",
 	"imports",

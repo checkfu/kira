@@ -1864,4 +1864,22 @@ ALTER TABLE issues ADD COLUMN due INTEGER;
 	`
 ALTER TABLE channels ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
 `,
+	// what each step of a run that Kira runs itself took in and gave back, one row for each visit
+	// of a step (a loop back visits again). A step that waits has a row with no `finished_at`;
+	// what it waits for is in `output`. Gone with its run.
+	`
+CREATE TABLE IF NOT EXISTS automation_step_outputs (
+	run TEXT NOT NULL,
+	step TEXT NOT NULL,
+	visit INTEGER NOT NULL,
+	output TEXT,
+	failed INTEGER NOT NULL DEFAULT 0,
+	started_at INTEGER NOT NULL,
+	finished_at INTEGER,
+	PRIMARY KEY (run, step, visit)
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS automation_step_outputs_with_run AFTER DELETE ON automation_runs BEGIN
+	DELETE FROM automation_step_outputs WHERE run = old.id;
+END;
+`,
 ]

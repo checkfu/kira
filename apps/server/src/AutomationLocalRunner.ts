@@ -1,0 +1,334 @@
+import { acted } from "@kira/board/ActRun"
+import { bodyOf } from "@kira/board/AutomationFill"
+import { turnOf } from "@kira/board/AutomationLocal"
+import type { Scope } from "@kira/board/AutomationLocal"
+import type { Definition } from "@kira/board/Automations"
+import type { Board } from "@kira/board/Board"
+import { makeDoor } from "@kira/board/Door"
+import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+
+// Runs of flows that need no agent service, driven here: the same door, gate and holds for every
+// action (ActRun.ts), the same chain for a sub step (Automations.child), the same yes for an
+// approval (Automations.yesFor), the same ending and counting (Automations.ended). What each step
+// took and gave is in automation_step_outputs, and a pass reads its way forward from those rows
+// alone, so a pass that stopped anywhere goes on from the same place.
+
+type Json = typeof Schema.Json.Type
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+/** How often a run waiting on a person's yes or another automation is looked at again. */
+export const LOCAL_LOOK_EVERY = 5_000
+/** The most steps one run visits: more is a flow going round in a circle. */
+export const LOCAL_VISITS_MOST = 200
+
+type Entry = ReturnType<Board["automations"]["work"]>["local"][number]
+
+/** What a visit gave back, read from its row. */
+const outputOf = (text: string | null): Json | undefined => {
+	if (text === null) {
+		return undefined
+	}
+	const read = readJson(text)
+	return read._tag === "Some" ? read.value : undefined
+}
+
+const isRecord = (value: Json | undefined): value is { readonly [key: string]: Json } =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** Where a finished visit goes next, or why the run fails there. */
+type Onward = { readonly to: string | null } | { readonly fails: string } | { readonly ends: true }
+
+const onwardOf = (
+	definition: Definition,
+	step: string,
+	row: { readonly failed: boolean; readonly output: string | null },
+	scope: Scope,
+): Onward => {
+	const turn = turnOf(definition, step, scope)
+	switch (turn._tag) {
+		case "Act":
+			return row.failed
+				? turn.failed === null
+					? { fails: `${step}: ${reasonOf(row.output)}` }
+					: { to: turn.failed }
+				: { to: turn.next }
+		case "Go":
+			return { to: turn.to }
+		case "Wait":
+			return { to: turn.to }
+		case "Sub":
+			return row.failed ? { fails: `${step}: ${reasonOf(row.output)}` } : { to: turn.to }
+		case "Ask": {
+			const answer = outputOf(row.output)
+			return isRecord(answer) && answer["answer"] === "approved"
+				? { to: turn.yes }
+				: { to: turn.no }
+		}
+		case "End":
+			return { ends: true }
+		case "Cannot":
+			return { fails: turn.why }
+	}
+}
+
+/** What a failed visit said, in words for the run's reason. */
+const reasonOf = (output: string | null): string => {
+	const read = outputOf(output)
+	if (isRecord(read)) {
+		const reason = read["reason"] ?? read["refused"] ?? read["why"]
+		if (typeof reason === "string") {
+			return reason
+		}
+	}
+	return "it failed."
+}
+
+/** What a try's actions said they would do: its result, as a try on the agent service gives one. */
+const wouldOf = (board: Board, run: string) =>
+	board.automations.outputs.list(run).flatMap((visit) => {
+		const read = outputOf(visit.output)
+		return isRecord(read) && read["dry"] === true && read["would_do"] !== undefined
+			? [{ step: visit.step, would: read["would_do"] }]
+			: []
+	})
+
+export const makeLocalRunner = (board: Board, now: () => number) => {
+	const door = makeDoor(board, true)
+	const outputs = board.automations.outputs
+
+	/** Moves one run on as far as it goes now: until it waits, or is over. */
+	const advance = (entry: Entry): void => {
+		const { run, definition } = entry
+		const at = now()
+		const work = board.automations.work()
+		// turned off, every automation paused, or a person stopped it: a stop is not an error
+		if (!entry.fresh && (!entry.on || work.paused || entry.stopBy !== null)) {
+			board.automations.ended(
+				run.id,
+				"stopped",
+				0,
+				at,
+				entry.stopBy ?? (entry.on ? (work.pausedBy ?? undefined) : undefined),
+			)
+			return
+		}
+		if (entry.fresh && !board.automations.startedHere(run.id, at)) {
+			return
+		}
+		const delivered = entry.input === null ? null : bodyOf(entry.input)
+		const scope: { trigger: Json | null; outputs: Map<string, Json> } = {
+			trigger: delivered,
+			outputs: new Map(),
+		}
+		const visits = new Map<string, number>()
+		let step: string | null = definition.start
+		let waitingOn: string | null = null
+		for (let guard = 0; step !== null; guard += 1) {
+			if (guard > LOCAL_VISITS_MOST) {
+				board.automations.ended(
+					run.id,
+					"failed",
+					0,
+					now(),
+					undefined,
+					undefined,
+					`It went through ${LOCAL_VISITS_MOST} steps: it may be going round in a circle.`,
+				)
+				return
+			}
+			const visit = (visits.get(step) ?? 0) + 1
+			visits.set(step, visit)
+			const here: string = step
+			const turn = turnOf(definition, here, scope)
+			const rowAt = () =>
+				outputs.list(run.id).find((each) => each.step === here && each.visit === visit)
+			let row = rowAt()
+			if (row === undefined) {
+				outputs.begin(run.id, here, visit, now())
+				row = rowAt()
+			}
+			if (row === undefined) {
+				return
+			}
+			if (row.finishedAt === null) {
+				// the step's turn: it ends here, or it waits and a later pass comes back to it
+				if (visitStep(entry, here, visit, turn, row.output) === "waits") {
+					waitingOn = here
+					break
+				}
+				row = rowAt()
+			}
+			const finished = row
+			if (finished?.finishedAt === null || finished === undefined) {
+				return
+			}
+			const out = outputOf(finished.output)
+			if (out !== undefined) {
+				scope.outputs.set(here, out)
+			}
+			const onward = onwardOf(definition, here, finished, scope)
+			if ("fails" in onward) {
+				board.automations.ended(run.id, "failed", 0, now(), undefined, undefined, onward.fails)
+				return
+			}
+			if ("ends" in onward) {
+				board.automations.ended(
+					run.id,
+					"done",
+					0,
+					now(),
+					undefined,
+					run.dry ? wouldOf(board, run.id) : undefined,
+				)
+				return
+			}
+			step = onward.to
+			if (step === null) {
+				board.automations.ended(
+					run.id,
+					"done",
+					0,
+					now(),
+					undefined,
+					run.dry ? wouldOf(board, run.id) : undefined,
+				)
+				return
+			}
+		}
+		board.automations.mirrored(run.id, { waitingOn, spent: 0 }, now())
+	}
+
+	/**
+	 * The step at `step` takes its turn: it finishes (its row is closed) or waits. A wait is told by
+	 * what the row holds; each pass looks at it again.
+	 */
+	const visitStep = (
+		entry: Entry,
+		step: string,
+		visit: number,
+		turn: ReturnType<typeof turnOf>,
+		held: string | null,
+	): "done" | "waits" => {
+		const { run } = entry
+		const at = now()
+		const finish = (output: unknown, failed = false) => {
+			outputs.finish(run.id, step, visit, now(), output, failed)
+			return "done" as const
+		}
+		switch (turn._tag) {
+			case "Go":
+				return finish({ to: turn.to })
+			case "End":
+				return finish(turn.result === null ? undefined : { result: turn.result })
+			case "Cannot":
+				return finish({ why: turn.why }, true)
+			case "Act": {
+				if (run.dry) {
+					// a try says what it would do, and does nothing
+					return finish({ dry: true, would_do: { command: turn.command, input: turn.input } })
+				}
+				const acting = board.automations.actingFor(run.id, run.automation, step)
+				if (acting === undefined) {
+					return finish({ refused: "NotAllowedHere", reason: "This run can't act now." }, true)
+				}
+				const seed = [...crypto.getRandomValues(new Uint8Array(10))]
+					.map((byte) => byte.toString(16).padStart(2, "0"))
+					.join("")
+				// the change key names the run, the step and the visit, so a pass that stopped after the
+				// door answered and before the row was closed does it once
+				const done = acted(
+					board,
+					door,
+					run.id,
+					acting,
+					turn.input,
+					`kira-${run.id}-${step}-${visit}`,
+					at,
+					seed,
+				)
+				switch (done._tag) {
+					case "Done":
+						return finish(done.answer)
+					case "Held":
+						return finish({ held: true, done: done.words })
+					case "Refused":
+						return finish({ refused: done.refused, reason: done.reason }, true)
+				}
+				return "done"
+			}
+			case "Wait": {
+				if (run.dry) {
+					return finish({ dry: true, waited: 0 })
+				}
+				const read = outputOf(held)
+				const known = isRecord(read) ? read["until"] : undefined
+				const until = typeof known === "number" ? known : at + turn.seconds * 1000
+				if (typeof known !== "number") {
+					outputs.hold(run.id, step, visit, { until })
+				}
+				return at >= until ? finish({ waited: turn.seconds }) : "waits"
+			}
+			case "Ask": {
+				if (run.dry) {
+					return finish({ dry: true, answer: "approved" })
+				}
+				const answer = board.automations.yesFor(
+					run.id,
+					{ node: step, visit, message: turn.message },
+					at,
+				)
+				if (answer === undefined) {
+					return "waits"
+				}
+				if (answer === "expired") {
+					return finish({ reason: "nobody answered in time." }, true)
+				}
+				board.automations.yesSent(run.id, { node: step, visit })
+				return finish({ answer })
+			}
+			case "Sub": {
+				const sub = board.automations.child(run.id, step, visit, at)
+				if (sub.outcome !== "admitted") {
+					return finish({ reason: `the automation it runs couldn't start: ${sub.why}` }, true)
+				}
+				const child = board.automations.run(sub.run)
+				if (child === undefined || child.state !== "ended") {
+					return "waits"
+				}
+				return child.endedHow === "done"
+					? finish({ run: sub.run })
+					: finish({ reason: "the automation it runs didn't finish." }, true)
+			}
+		}
+	}
+
+	/** When a pass is next due: now while a run can go on, else when the soonest wait ends or is looked at. */
+	const nextDue = (at: number): number | null => {
+		const local = board.automations.work().local
+		if (local.length === 0) {
+			return null
+		}
+		let soonest: number | null = null
+		for (const entry of local) {
+			const open = entry.fresh ? undefined : outputs.open(entry.run.id)
+			const held = open === undefined ? undefined : outputOf(open.output)
+			const due =
+				open === undefined
+					? at
+					: isRecord(held) && typeof held["until"] === "number"
+						? held["until"]
+						: at + LOCAL_LOOK_EVERY
+			soonest = soonest === null ? due : Math.min(soonest, due)
+		}
+		return soonest
+	}
+
+	const pass: Effect.Effect<void> = Effect.sync(() => {
+		for (const entry of board.automations.work().local) {
+			advance(entry)
+		}
+	})
+
+	return { nextDue, pass }
+}
