@@ -7,6 +7,7 @@ import {
 	Definition as DefinitionSchema,
 	EVENT_FIELDS,
 	EventValue,
+	LOOP_MOST,
 } from "@kira/board/Automations"
 import { Effect, Option, Schema } from "effect"
 import {
@@ -30,6 +31,18 @@ import {
 	formDate,
 	offsetOf,
 } from "./AutomationDateForm.ts"
+import { actProblem, actOf } from "@kira/board/AutomationActs"
+import {
+	FAILED,
+	FOR_EACH,
+	OTHERWISE,
+	flowOf,
+	payloadOf,
+	stepsOf,
+	type FlowBranch,
+	type FlowStep,
+	type Payload,
+} from "./AutomationTree.ts"
 
 // An automation's definition as a form a person fills in: what starts it, its steps one after the
 // other, its bot and what a run may spend. The form holds what the definition holds, as text where
@@ -37,7 +50,20 @@ import {
 // written as text instead, and says why.
 
 /** The kinds of step the form writes: each goes on to the one after it. */
-export const FORM_KINDS = ["agent", "tool", "web", "code", "wait", "end"] as const
+export const FORM_KINDS = [
+	"agent",
+	"tool",
+	"web",
+	"code",
+	"wait",
+	"end",
+	"act",
+	"if",
+	"decide",
+	"approve",
+	"loop",
+	"sub",
+] as const
 export type FormKind = (typeof FORM_KINDS)[number]
 
 /** The kinds a person adds here. A tool step needs a connected app, which Kira doesn't hold yet. */
@@ -51,6 +77,12 @@ export const KIND_WORDS = {
 	code: "Code",
 	wait: "Wait",
 	end: "End",
+	act: "Action in Kira",
+	if: "If",
+	decide: "Decide",
+	approve: "Approval",
+	loop: "Loop",
+	sub: "Run another automation",
 } as const satisfies Record<FormKind, string>
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
@@ -79,8 +111,37 @@ export const FormStep = Schema.Struct({
 	seconds: Schema.String,
 	/** end; empty is none */
 	result: Schema.String,
+	/** act: the door's command, and its input as JSON text in `input` */
+	command: Schema.optional(Schema.String),
+	/** decide: the question a model answers; approve: what the person is asked */
+	question: Schema.optional(Schema.String),
+	message: Schema.optional(Schema.String),
+	/** loop: the list it goes through, and the most items it takes, as typed */
+	items: Schema.optional(Schema.String),
+	max: Schema.optional(Schema.String),
+	/** sub: the automation it runs, by id */
+	automation: Schema.optional(Schema.String),
 })
 export type FormStep = typeof FormStep.Type
+
+/**
+ * A path a step may take: the steps one of its branches holds. A branch belongs to the step named
+ * `owner`; its place among that step's branches is its place here. An if's are its rules in order,
+ * then Otherwise; a decide's, its answers; an approval's, Yes then No; a loop's, For each; a step
+ * that can fail may hold If it fails. It either ends the run or goes on after its owner.
+ */
+export const FormBranch = Schema.Struct({
+	owner: Schema.String,
+	/** an if's rule or a decide's answer as typed; the rest are named by what they are */
+	label: Schema.String,
+	rejoins: Schema.Boolean,
+	steps: Schema.Array(FormStep),
+})
+export type FormBranch = typeof FormBranch.Type
+
+/** Which list of steps a change is to: the form's own path, or one of a step's branches. */
+export const Within = Schema.Struct({ owner: Schema.String, branch: Schema.Int })
+export type Within = typeof Within.Type
 
 const TRIGGER_KINDS = ["manual", "schedule", "event", "date", "webhook", "email"] as const
 const WHEN = ["any", "created", "changed", "happens"] as const
@@ -113,6 +174,8 @@ export type FormTrigger = typeof FormTrigger.Type
 export const Form = Schema.Struct({
 	trigger: FormTrigger,
 	steps: Schema.Array(FormStep),
+	/** the branches of every step, those of steps inside branches too; left out, none */
+	branches: Schema.optional(Schema.Array(FormBranch)),
 	bot: Schema.String,
 	/** dollars, as typed */
 	budget: Schema.String,
@@ -141,7 +204,35 @@ export const blankStep = (id: string, kind: FormKind): FormStep => ({
 	input: "{}",
 	seconds: "60",
 	result: "",
+	command: "",
+	question: "",
+	message: "",
+	items: "",
+	max: "10",
+	automation: "",
 })
+
+/** The paths a new step of a kind starts with: an if has a rule and its otherwise, a decide two answers. */
+export const blankBranches = (id: string, kind: FormKind): ReadonlyArray<FormBranch> => {
+	const branch = (label: string, rejoins = true): FormBranch => ({
+		owner: id,
+		label,
+		rejoins,
+		steps: [],
+	})
+	switch (kind) {
+		case "if":
+			return [branch(""), branch(OTHERWISE)]
+		case "decide":
+			return [branch("Yes"), branch("No")]
+		case "approve":
+			return [branch("Yes"), branch("No", false)]
+		case "loop":
+			return [branch(FOR_EACH, false)]
+		default:
+			return []
+	}
+}
 
 const BLANK_TRIGGER: FormTrigger = {
 	kind: "manual",
@@ -155,45 +246,89 @@ const BLANK_TRIGGER: FormTrigger = {
 	date: BLANK_DATE,
 }
 
-const formStep = (id: string, step: Step): Option.Option<FormStep> => {
+/** A step read from the tree as the form holds it; none for a kind the form doesn't show. */
+const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 	const blank = (kind: FormKind) => blankStep(id, kind)
-	switch (step.kind) {
+	switch (payload.kind) {
 		case "agent":
-			return Option.some({ ...blank("agent"), prompt: step.prompt })
+			return Option.some({ ...blank("agent"), prompt: payload.prompt })
 		case "tool":
-			return step.failed === undefined
-				? Option.some({
-						...blank("tool"),
-						connection: step.connection ?? "",
-						tool: step.tool ?? "",
-						input: JSON.stringify(step.input, null, 2),
-					})
-				: Option.none()
+			return Option.some({
+				...blank("tool"),
+				connection: payload.connection ?? "",
+				tool: payload.tool ?? "",
+				input: JSON.stringify(payload.input, null, 2),
+			})
 		case "web":
-			return step.failed === undefined
-				? Option.some({
-						...blank("web"),
-						method: step.method,
-						url: step.url,
-						headers: headerRows(step.headers),
-						body: step.body ?? "",
-					})
-				: Option.none()
+			return Option.some({
+				...blank("web"),
+				method: payload.method,
+				url: payload.url,
+				headers: headerRows(payload.headers),
+				body: payload.body ?? "",
+			})
 		case "code":
-			return step.failed === undefined
-				? Option.some({ ...blank("code"), script: step.script, tools: step.tools })
-				: Option.none()
+			return Option.some({ ...blank("code"), script: payload.script, tools: payload.tools })
+		case "act":
+			return Option.some({
+				...blank("act"),
+				command: payload.command,
+				input: JSON.stringify(payload.input, null, 2),
+			})
 		case "wait":
-			return Option.some({ ...blank("wait"), seconds: String(step.seconds) })
+			return Option.some({ ...blank("wait"), seconds: String(payload.seconds) })
 		case "end":
-			return Option.some({ ...blank("end"), result: step.result ?? "" })
+			return Option.some({ ...blank("end"), result: payload.result ?? "" })
+		case "if":
+			return Option.some(blank("if"))
+		case "decide":
+			return Option.some({ ...blank("decide"), question: payload.question })
+		case "approve":
+			return Option.some({ ...blank("approve"), message: payload.message })
+		case "loop":
+			return Option.some({
+				...blank("loop"),
+				items: payload.items,
+				max: String(payload.max),
+			})
+		case "sub":
+			return Option.some({ ...blank("sub"), automation: payload.automation })
 		default:
 			return Option.none()
 	}
 }
 
-const nextOf = (step: Step): string | null =>
-	"next" in step && typeof step.next === "string" ? step.next : null
+/**
+ * A list of steps from the tree, each with its branches taken into the form's list of them; none
+ * when a step is of a kind the form doesn't show.
+ */
+const formSteps = (
+	list: ReadonlyArray<FlowStep>,
+	into: Array<FormBranch>,
+): ReadonlyArray<FormStep> | null => {
+	const out: Array<FormStep> = []
+	for (const each of list) {
+		const shown = formStep(each.id, each.payload)
+		if (Option.isNone(shown)) {
+			return null
+		}
+		out.push(shown.value)
+		// each branch is listed before the ones inside its steps; one owner's keep their order
+		for (const branch of each.branches) {
+			const at = into.length
+			into.push({ owner: each.id, label: branch.label, rejoins: branch.rejoins, steps: [] })
+			const inside = formSteps(branch.steps, into)
+			if (inside === null) {
+				return null
+			}
+			const held = into[at]
+			if (held !== undefined) {
+				into[at] = { ...held, steps: inside }
+			}
+		}
+	}
+	return out
+}
 
 /**
  * A trigger's conditions as the builder holds them: the field, the operator, and what it is
@@ -252,7 +387,7 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 
 /**
  * A definition as the form, or why the form can't hold it: it then is written as text. The form
- * holds one path of steps, each going on to the next, every step on it.
+ * holds the steps as a tree: a path of steps, some of which branch into paths of their own.
  */
 export const formOf = (definition: Definition): { form: Form } | { why: string } => {
 	const trigger = formTrigger(definition.trigger)
@@ -261,31 +396,23 @@ export const formOf = (definition: Definition): { form: Form } | { why: string }
 			why: "It starts from a queue of records, which is written as text.",
 		}
 	}
-	const steps: Array<FormStep> = []
-	const seen = new Set<string>()
-	let at: string | null = definition.start
-	while (at !== null) {
-		const step: Step | undefined = definition.steps[at]
-		if (step === undefined || seen.has(at)) {
-			return { why: "Its steps go back to one before, which is written as text." }
-		}
-		const shown = formStep(at, step)
-		if (Option.isNone(shown)) {
-			return {
-				why: "It branches, or has a kind of step the builder doesn't show, so it is written as text.",
-			}
-		}
-		seen.add(at)
-		steps.push(shown.value)
-		at = nextOf(step)
+	const read = flowOf(definition)
+	if ("why" in read) {
+		return { why: read.why }
 	}
-	if (seen.size !== Object.keys(definition.steps).length) {
-		return { why: "Some of its steps aren't reached from its start, so it is written as text." }
+	const branches: Array<FormBranch> = []
+	const steps = formSteps(read.flow, branches)
+	if (steps === null) {
+		return {
+			why: "It has a kind of step the builder doesn't show, so it is written as text.",
+		}
 	}
 	return {
 		form: {
 			trigger,
 			steps,
+			// left out while there are none: a straight path is the form it always was
+			...(branches.length === 0 ? {} : { branches }),
 			bot: definition.bot,
 			budget: (definition.budget / 100).toFixed(2),
 			errorLimit: definition.errorLimit === undefined ? "" : String(definition.errorLimit),
@@ -430,10 +557,135 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 		}
 		case "end":
 			return { kind: "end", ...(step.result === "" ? {} : { result: step.result }) }
+		case "act": {
+			const read = readJson(step.input === "" ? "{}" : step.input)
+			if (Option.isNone(read)) {
+				return { step: step.id, why: "Its input isn't JSON." }
+			}
+			const command = (step.command ?? "").trim()
+			if (command === "" || actOf(command) === undefined) {
+				return { step: step.id, why: "Pick what it does in Kira." }
+			}
+			const problem = actProblem(command, read.value)
+			return problem === null
+				? { kind: "act", command, input: read.value, next }
+				: { step: step.id, why: problem }
+		}
+		case "if":
+			return { kind: "if", rules: [], otherwise: null }
+		case "decide": {
+			const question = (step.question ?? "").trim()
+			return question === ""
+				? { step: step.id, why: "Say what it decides." }
+				: { kind: "decide", question, paths: {} }
+		}
+		case "approve": {
+			const message = (step.message ?? "").trim()
+			return message === ""
+				? { step: step.id, why: "Say what the person is asked." }
+				: { kind: "approve", message, yes: null, no: null }
+		}
+		case "loop": {
+			const items = (step.items ?? "").trim()
+			const max = Number((step.max ?? "").trim())
+			if (items === "") {
+				return { step: step.id, why: "Say which list it goes through." }
+			}
+			return Number.isInteger(max) && max >= 1 && max <= LOOP_MOST
+				? { kind: "loop", items, max, each: "x", next }
+				: { step: step.id, why: `Say the most items it takes, a whole number up to ${LOOP_MOST}.` }
+		}
+		case "sub": {
+			const automation = (step.automation ?? "").trim()
+			return automation === ""
+				? { step: step.id, why: "Pick the automation it runs." }
+				: { kind: "sub", automation, next }
+		}
 	}
 }
 
 const isUnwritten = (written: Step | Unwritten): written is Unwritten => "why" in written
+
+/** The branches a step holds, in order. */
+export const branchesOf = (form: Form, id: string): ReadonlyArray<FormBranch> =>
+	(form.branches ?? []).filter((branch) => branch.owner === id)
+
+/**
+ * A list of the form's steps as the tree the definition is written from, or the first thing in it
+ * a definition can't take. A step's paths must be the ones its kind has: an if's rules and its
+ * otherwise, a decide's answers, an approval's two, a loop's one, the one a step may take on failure.
+ */
+const treeOf = (
+	form: Form,
+	list: ReadonlyArray<FormStep>,
+): ReadonlyArray<FlowStep> | Unwritten => {
+	const out: Array<FlowStep> = []
+	for (const step of list) {
+		const written = writeStep(step, null)
+		if (isUnwritten(written)) {
+			return written
+		}
+		if (written.kind === "parallel") {
+			return { step: step.id, why: "The builder can't write this kind of step." }
+		}
+		const payload = payloadOf(written)
+		const held = branchesOf(form, step.id)
+		const refused = branchProblem(step, held)
+		if (refused !== null) {
+			return { step: step.id, why: refused }
+		}
+		const branches: Array<FlowBranch> = []
+		for (const [at, branch] of held.entries()) {
+			const inside = treeOf(form, branch.steps)
+			if ("why" in inside) {
+				return inside
+			}
+			branches.push({
+				// an if's last path is its otherwise, whatever it was called
+				label: step.kind === "if" && at === held.length - 1 ? OTHERWISE : branch.label.trim(),
+				rejoins: branch.rejoins,
+				steps: inside,
+			})
+		}
+		out.push({ id: step.id, payload, branches })
+	}
+	return out
+}
+
+/** Why a step's paths aren't the ones its kind has, in words; none when they are. */
+const branchProblem = (step: FormStep, held: ReadonlyArray<FormBranch>): string | null => {
+	switch (step.kind) {
+		case "if":
+			return held.length < 2
+				? "An if needs a path for when it holds, and its otherwise."
+				: held.slice(0, -1).some((branch) => branch.label.trim() === "")
+					? "Say when each path of the if is taken."
+					: null
+		case "decide": {
+			const labels = held.map((branch) => branch.label.trim())
+			return labels.length < 2
+				? "A decision needs at least two answers."
+				: labels.some((label) => label === "")
+					? "Name each answer."
+					: new Set(labels).size !== labels.length
+						? "Two answers read the same."
+						: null
+		}
+		case "approve":
+			return held.length === 2 ? null : "An approval has a Yes path and a No path."
+		case "loop":
+			return held.length === 1 && (held[0]?.steps.length ?? 0) > 0
+				? null
+				: "A loop needs a step to do for each item."
+		case "tool":
+		case "web":
+		case "code":
+		case "act":
+			return held.length <= 1 ? null : "A step has one path for when it fails."
+		default:
+			return held.length === 0 ? null : "A step of this kind has no paths of its own."
+	}
+}
 
 const decodeDefinition = Schema.decodeUnknownOption(DefinitionSchema)
 
@@ -465,18 +717,18 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 	if (undated !== null) {
 		return { step: null, why: undated }
 	}
-	const steps: Record<string, Step> = {}
-	for (const [at, step] of form.steps.entries()) {
-		const written = writeStep(step, form.steps[at + 1]?.id ?? null)
-		if (isUnwritten(written)) {
-			return written
-		}
-		steps[step.id] = written
+	const tree = treeOf(form, form.steps)
+	if ("why" in tree) {
+		return tree
+	}
+	const written = stepsOf(tree)
+	if ("why" in written) {
+		return written
 	}
 	const definition = decodeDefinition({
 		trigger: writeTrigger(form.trigger),
-		start: form.steps[0]?.id ?? "",
-		steps,
+		start: written.start,
+		steps: written.steps,
 		bot: form.bot,
 		budget: Math.round(budget * 100),
 		...(errorLimit === undefined ? {} : { errorLimit }),

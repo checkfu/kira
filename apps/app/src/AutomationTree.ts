@@ -78,6 +78,47 @@ const exitsOf = (step: Step): ReadonlyArray<string> => {
 	}
 }
 
+/**
+ * What a step is and does, without where it goes on to. Every other field of a kind comes along, so
+ * one it gains later is kept without this having to know it.
+ */
+export const payloadOf = (step: Exclude<Step, { readonly kind: "parallel" }>): Payload => {
+	switch (step.kind) {
+		case "agent":
+		case "transform":
+		case "wait":
+		case "sub": {
+			const { next: _next, ...rest } = step
+			return rest
+		}
+		case "tool":
+		case "web":
+		case "code":
+		case "act": {
+			const { next: _next, failed: _failed, ...rest } = step
+			return rest
+		}
+		case "if": {
+			const { rules: _rules, otherwise: _otherwise, ...rest } = step
+			return rest
+		}
+		case "decide": {
+			const { paths: _paths, ...rest } = step
+			return rest
+		}
+		case "approve": {
+			const { yes: _yes, no: _no, ...rest } = step
+			return rest
+		}
+		case "loop": {
+			const { each: _each, next: _next, ...rest } = step
+			return rest
+		}
+		default:
+			return step
+	}
+}
+
 /** Where a branch goes first: its first step, else where it rejoins, else nowhere. */
 const entryOf = (branch: FlowBranch | undefined, cont: string | null): string | null =>
 	branch === undefined ? null : (branch.steps[0]?.id ?? (branch.rejoins ? cont : null))
@@ -88,9 +129,9 @@ export const flowOf = (
 ): { readonly flow: ReadonlyArray<FlowStep> } | { readonly why: string } => {
 	const steps = definition.steps
 	const used = new Set<string>()
-	const refusal: { why: string | null } = { why: null }
+	const refusals = new Array<string>()
 	const refuse = (why: string): null => {
-		refusal.why ??= why
+		refusals.push(why)
 		return null
 	}
 
@@ -206,38 +247,17 @@ export const flowOf = (
 		}
 		switch (step.kind) {
 			case "agent":
-				return only({ kind: "agent", prompt: step.prompt }, step.next)
 			case "transform":
-				return only({ kind: "transform", template: step.template }, step.next)
 			case "wait":
-				return only({ kind: "wait", seconds: step.seconds }, step.next)
 			case "sub":
-				return only({ kind: "sub", automation: step.automation }, step.next)
+				return only(payloadOf(step), step.next)
 			case "end":
-				return only(
-					step.result === undefined ? { kind: "end" } : { kind: "end", result: step.result },
-					null,
-				)
+				return only(step, null)
 			case "tool":
-				return failing(
-					{ kind: "tool", connection: step.connection, tool: step.tool, input: step.input },
-					step.next,
-					step.failed,
-				)
 			case "web":
-				return failing(
-					step.body === undefined
-						? { kind: "web", method: step.method, url: step.url }
-						: { kind: "web", method: step.method, url: step.url, body: step.body },
-					step.next,
-					step.failed,
-				)
 			case "code":
-				return failing(
-					{ kind: "code", script: step.script, tools: step.tools },
-					step.next,
-					step.failed,
-				)
+			case "act":
+				return failing(payloadOf(step), step.next, step.failed)
 			case "if": {
 				const fork = readFork(
 					[...step.rules.map((rule) => rule.when), OTHERWISE],
@@ -324,9 +344,9 @@ export const stepsOf = (
 		return { step: null, why: "Add a step: an automation does at least one thing." }
 	}
 	const out: Record<string, Step> = {}
-	const found: { problem: Unwritten | null } = { problem: null }
+	const problems = new Array<Unwritten>()
 	const refuse = (step: string, why: string) => {
-		found.problem ??= { step, why }
+		problems.push({ step, why })
 	}
 
 	const writeList = (list: ReadonlyArray<FlowStep>, after: string | null): void => {
@@ -369,7 +389,7 @@ export const stepsOf = (
 							when: branch.label,
 							next: entryOf(branch, cont),
 						})),
-						otherwise: entryOf(each.branches[each.branches.length - 1], cont),
+						otherwise: entryOf(each.branches.at(-1), cont),
 					}
 					break
 				case "decide": {
@@ -416,5 +436,5 @@ export const stepsOf = (
 		}
 	}
 	writeList(flow, null)
-	return found.problem ?? { start: first.id, steps: out }
+	return problems.at(0) ?? { start: first.id, steps: out }
 }
