@@ -9,7 +9,7 @@ import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.
 import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 import { CodeGet, CodeSessions } from "./Code.ts"
 import { Canvas, CanvasAgentEdits, CanvasVersions } from "./Designs.ts"
-import { DocEditsOf, DocGet } from "./Docs.ts"
+import { DocEditsOf, DocGet, Docs } from "./Docs.ts"
 import { ImportsOf } from "./Imports.ts"
 
 /** What going back to just after one of a record's changes would set, field by field. */
@@ -50,6 +50,7 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 		CodeGet,
 		SessionsOf,
 		SessionChangesOf,
+		Docs,
 		DocGet,
 		DocEditsOf,
 		Canvas,
@@ -201,6 +202,7 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 		ProjectGet,
 		CodeSessions,
 		CodeGet,
+		Docs,
 		DocGet,
 		DocEditsOf,
 		Canvas,
