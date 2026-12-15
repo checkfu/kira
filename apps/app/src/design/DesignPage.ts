@@ -65,7 +65,6 @@ import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { Effect, Option, Random, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
-	AddLayer,
 	AddPage,
 	Bots,
 	Canvas,
@@ -118,6 +117,19 @@ import {
 import type { Points } from "./Mode.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
+import {
+	ACCEPTED_PICTURES,
+	heldPictures,
+	leftBehind,
+	missedWords,
+	nameElsewhere,
+	pictureLayers,
+	picturesElsewhere,
+	PictureSpot,
+	withKept,
+} from "./Pictures.ts"
+import { BringPictures } from "../kira/DesignPictures.ts"
+import type { HeldFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
 import { SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
@@ -211,6 +223,9 @@ const AROUND_HALF = { x: 80, y: 80 }
 const AROUND_ROOM = 16
 const SHAPE_HALF = { x: 60, y: 60 }
 const SCREEN_HALF = { x: 195, y: 422 }
+
+/** The picture tool's file input, for ⇧⌘K to open. */
+const PictureInput = Html.ref("DesignPage.picture", "input")
 
 const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
 
@@ -521,17 +536,27 @@ const DesignPageMade = Html.component({
 							: DesignPageMessage.HeldKey({ key }),
 					{ capture: true, preventDefault: true },
 				)
-			: // with a text picked ⌘B is its weight, taken before the frame's sidebar hears it; with none
-				// picked nothing listens here, and the key is the sidebar's. One or the other of these two:
-				// a component has a single listener for keys going down before the page sees them
-				textsPicked($.model, readCanvas($.queries)?.layers ?? []).length > 0 &&
+			: // keys the frame around the page has too, taken before it hears them: ⇧⌘K, which Search
+				// would open on, and with a text picked ⌘B; with none picked ⌘B is the sidebar's. One or
+				// the other of these two: a component has a single listener for keys going down before
+				// the page sees them
 				HtmlSubscription.shortcuts(
-					["b", "B"].map((key) => ({
-						key,
-						mod: true,
-						shift: false,
-						message: DesignPageMessage.PressedBold(),
-					})),
+					[
+						...["k", "K"].map((key) => ({
+							key,
+							mod: true,
+							shift: true,
+							message: DesignPageMessage.PressedPlacePicture(),
+						})),
+						...(textsPicked($.model, readCanvas($.queries)?.layers ?? []).length > 0
+							? ["b", "B"].map((key) => ({
+									key,
+									mod: true,
+									shift: false,
+									message: DesignPageMessage.PressedBold(),
+								}))
+							: []),
+					],
 					{ capture: true },
 				),
 		$.model.mode._tag === "Typing" &&
@@ -658,13 +683,6 @@ const DesignPageMade = Html.component({
 			},
 			// what else the page holds once it is added: the tool put down
 			also: { readonly mode?: Mode; readonly marquee?: null } = {},
-			// what is added, in place of the tool's own start: a picture stored for it
-			own?: {
-				readonly kind: string
-				readonly name: string
-				readonly content: string
-				readonly styles: Readonly<Record<string, string>>
-			},
 		) => {
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -723,7 +741,7 @@ const DesignPageMade = Html.component({
 				}
 			}
 			if (frame === undefined && kind !== "frame") {
-				const start = own ?? STARTS[kind]
+				const start = STARTS[kind]
 				const around = `around-${minted}`
 				const fresh = `${around}-${start.kind}`
 				return adding([
@@ -803,7 +821,7 @@ const DesignPageMade = Html.component({
 					...fitted(put, dragged ? drawn : undefined),
 				})
 			}
-			const start = own ?? STARTS[kind]
+			const start = STARTS[kind]
 			const fresh = `added-${minted}-${start.kind}`
 			// SEEN by a new person: a shape dragged out over a frame joined the end of its stack, not
 			// where it was dragged. The person said where: it is placed there by its offsets, from
@@ -961,21 +979,33 @@ const DesignPageMade = Html.component({
 		}
 		// the frame a new layer goes in: the selected frame, or the one the selected layer is in
 		const frameOf = () => holderFor(layers, selected)
-		const added = (layer: Parameters<typeof AddLayer.make>[0]) =>
-			$.evolve({ error: null, steps: cleared }).run(
-				AddLayer.make(layer).pipe(
-					Command.match({
-						onSuccess: (done) =>
-							DesignPageMessage.Added(
-								done.outcome === "applied"
-									? { layer: done.layer, reason: null }
-									: { layer: null, reason: "The layer could not be added." },
+		/** Keeps pictures with the design, and puts those kept at the spot once they are. */
+		const bring = (pictures: ReadonlyArray<HeldFile>, spot: PictureSpot) =>
+			readFile($.queries)?.archived === true
+				? $.model
+				: pictures.length === 0
+					? $.evolve({ error: "Only a picture can be put on a canvas." })
+					: $.evolve({ error: null }).run(
+							BringPictures.make({ id: $.props.id, pictures }).pipe(
+								Command.map((brought) => DesignPageMessage.BroughtPictures({ brought, spot })),
 							),
-						onFailure: (failure) =>
-							DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
-					}),
-				),
-			)
+						)
+		/** Into the frame picked, as any layer goes; with none, in the middle of what the stage shows. */
+		const pictureSpot = (): PictureSpot => {
+			const frame = frameOf()
+			const { view, camera } = $.model
+			return frame === undefined
+				? PictureSpot.Free({
+						at:
+							view === null
+								? null
+								: {
+										x: camera.x + view.width / 2 / camera.zoom,
+										y: camera.y + view.height / 2 / camera.zoom,
+									},
+					})
+				: PictureSpot.Into({ frame })
+		}
 		// HTML drawn at the end of a frame or of the page shown; what it draws is then selected
 		const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
 			$.evolve({ error: null, steps: cleared }).run(pasting(home, html))
@@ -1286,14 +1316,36 @@ const DesignPageMade = Html.component({
 				if (readFile($.queries)?.archived === true || (frame === undefined && page === undefined)) {
 					return $.model
 				}
-				if (frame !== undefined) {
-					return paste({ parent: frame }, html)
-				}
 				// no frame to take it: the page takes frames, and for anything else its person is
 				// told what to do, here, in their words
-				return pageTakes(html)
-					? paste({ page: page?.id ?? "" }, html)
-					: $.evolve({ error: NO_FRAME })
+				if (frame === undefined && !pageTakes(html)) {
+					return $.evolve({ error: NO_FRAME })
+				}
+				const home = frame === undefined ? { page: page?.id ?? "" } : { parent: frame }
+				// its pictures on other sites are kept with the design first: a canvas shows only its own
+				const elsewhere = picturesElsewhere(html)
+				return elsewhere.length === 0
+					? paste(home, html)
+					: $.evolve({ error: null }).run(
+							BringPictures.make({
+								id: $.props.id,
+								pictures: elsewhere.map((uri) => ({ name: nameElsewhere(uri), type: "", uri })),
+							}).pipe(
+								Command.map((brought) =>
+									DesignPageMessage.BroughtForPaste({ html, home, brought }),
+								),
+							),
+						)
+			},
+			BroughtForPaste: ({ html, home, brought }) => {
+				const pasted = paste(home, withKept(html, brought))
+				const left = leftBehind(brought)
+				return left === undefined
+					? pasted
+					: pasted.send(
+							ToastProvider,
+							showToast({ id: "pictures:left", title: left, variant: "danger" }),
+						)
 			},
 			ClickedExport: ({ as, scale }) => {
 				const picture = pictured()
@@ -1445,46 +1497,60 @@ const DesignPageMade = Html.component({
 						).evolve({ selected: gone.includes(selected.parent ?? "") ? null : selected.parent })
 			},
 			ClickedDuplicate: duplicate,
-			PickedImage: ({ name, type, uri }) =>
-				type.startsWith("image/")
-					? $.evolve({ error: null }).run(
-							storedAs($.props.id, { name, type, uri }, (file, reason) =>
-								DesignPageMessage.StoredImage({ name, file, reason }),
-							),
-						)
-					: $.evolve({ error: "Only a picture can be put on a canvas." }),
-			StoredImage: ({ name, file, reason }) => {
-				if (file === null) {
-					return $.evolve({ error: reason ?? "The picture could not be stored." })
-				}
-				const frame = frameOf()
-				// SEEN in the bug bash: with nothing picked the picture tool was off, while every other
-				// tool works on empty canvas. There it is put in view in a frame of its own, as a shape is
-				if (frame === undefined) {
-					return addLayer(
-						"box",
-						undefined,
-						{},
-						{
-							kind: "image",
-							name: name.slice(0, 80),
-							content: `/api/files/${file}`,
-							// SEEN: "max-width: 100%" in a frame as wide as what it holds drew it 0 wide.
-							// It starts 320 wide, its height its own
-							styles: { width: "320px" },
-						},
-					)
-				}
-				const { inside } = arranged(layers, selected?.page ?? undefined)
-				return added({
-					id: $.props.id,
-					kind: "image",
-					home: { parent: frame },
-					place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
-					name: name.slice(0, 80),
-					content: `/api/files/${file}`,
-					styles: { "max-width": "100%" },
+			PickedPictures: ({ pictures }) => bring(pictures, pictureSpot()),
+			PressedPlacePicture: () =>
+				$.set($.model).run(HtmlCommand.showPicker(PictureInput, () => DesignPageMessage.Pointed())),
+			PastedPictures: ({ pictures }) => bring(pictures, pictureSpot()),
+			// the spot is worked out now, in the page's own pixels: the canvas may move meanwhile
+			DroppedPictures: ({ pictures, x, y, frame }) => {
+				const { camera } = $.model
+				return bring(
+					pictures,
+					frame === null
+						? PictureSpot.Free({
+								at: { x: camera.x + x / camera.zoom, y: camera.y + y / camera.zoom },
+							})
+						: PictureSpot.Within({
+								frame: frame.id,
+								x: (x - frame.x) / camera.zoom,
+								y: (y - frame.y) / camera.zoom,
+								room: frame.width / camera.zoom,
+							}),
+				)
+			},
+			BroughtPictures: ({ brought, spot }) => {
+				const missed = missedWords(brought)
+				const page = shownPage()
+				const planned = withComing(layers, $.model.coming ?? [])
+				const { tops, inside } = arranged(planned, page?.id)
+				const { changes, picked } = pictureLayers(brought, spot, {
+					page: page?.id ?? "",
+					minted,
+					last: (spot._tag === "Free" ? tops : inside(spot.frame)).at(-1)?.place ?? "",
+					around: AROUND,
+					room: AROUND_ROOM,
 				})
+				const [first, ...rest] = picked
+				if (first === undefined) {
+					return $.evolve({ error: missed ?? "The picture could not be added." })
+				}
+				// what is placed by offsets needs its frame to be their origin
+				const origin =
+					spot._tag === "Within"
+						? anchors([...planned, { id: first, parent: spot.frame, styles: {} }], [first])
+						: []
+				const put = adding([...changes, ...origin]).evolve({
+					selected: first,
+					also: { with: first, layers: rest },
+					made,
+				})
+				// in a toast: the page's own line of what went wrong goes as the ones kept are drawn
+				return missed === undefined
+					? put
+					: put.send(
+							ToastProvider,
+							showToast({ id: "pictures:missed", title: missed, variant: "danger" }),
+						)
 			},
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
 			PickedLayer: ({ layer, shift }) => pick(layer, shift),
@@ -2851,7 +2917,7 @@ const DesignPageMade = Html.component({
 				h.label
 					.key("image")
 					.attrs({
-						title: "Add a picture",
+						title: "Add a picture — ⇧⌘K",
 						...sx(chrome.icon, styles.picker),
 					})
 					.children(
@@ -2859,21 +2925,18 @@ const DesignPageMade = Html.component({
 							.key("image")
 							.attrs({
 								type: "file",
-								accept: "image/*",
+								accept: ACCEPTED_PICTURES,
+								multiple: true,
 								"aria-label": "Add a picture",
 								...sx(visuallyHidden),
 							})
 							.value("")
-							.on("change", ({ files }) => {
-								const [file] = files
-								return file === undefined
+							.ref(PictureInput)
+							.on("change", ({ files }) =>
+								files.length === 0
 									? undefined
-									: DesignPageMessage.PickedImage({
-											name: file.name,
-											type: file.type,
-											uri: URL.createObjectURL(file),
-										})
-							}),
+									: DesignPageMessage.PickedPictures({ pictures: heldPictures(files) }),
+							),
 						Icon(h, "image"),
 					),
 				// what is done to the selected layer: copied, put forward or back, saved as a picture

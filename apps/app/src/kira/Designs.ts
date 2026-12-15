@@ -15,6 +15,7 @@ import { HtmlFiles } from "effect/ui/html"
 import { heldWithin, pageOf, pictureOf, storedIn } from "../design/Export.ts"
 import { fontsIn } from "../design/Fonts.ts"
 import { copyExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
+import { BringPictures } from "./DesignPictures.ts"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 // A design file's canvas. The file itself is a doc of kind "design": it is listed, made,
@@ -501,6 +502,7 @@ export const DesignsData = pipe(
 	and(held(RestoreCanvas)),
 	and(held(SeeAgentEdits)),
 	and(held(PasteCanvas)),
+	and(held(BringPictures)),
 	and(held(ExportLayer)),
 	and(held(CopyLayerPng)),
 )

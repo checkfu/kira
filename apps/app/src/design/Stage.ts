@@ -22,6 +22,8 @@ import { distances } from "./Measure.ts"
 import { turnOf } from "./Turn.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { PointsShown } from "./PathEdit.ts"
+import { heldPictures, pastesPictures } from "./Pictures.ts"
+import { HeldFile } from "../kira/Messages.ts"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
 
@@ -191,6 +193,25 @@ export const stageMessages = {
 	/** HTML was pasted onto the canvas */
 	/** `near`: the top frame in view, where a paste with nothing selected goes */
 	Pasted: { html: Schema.String, near: Schema.NullOr(Schema.String) },
+	/** pictures were pasted onto the canvas: each as the browser holds it */
+	PastedPictures: { pictures: Schema.Array(HeldFile) },
+	/**
+	 * Files were let go on the canvas: the pictures among them, where, and the frame there with
+	 * where it starts and how wide it is, all in the stage's pixels.
+	 */
+	DroppedPictures: {
+		pictures: Schema.Array(HeldFile),
+		x: Schema.Finite,
+		y: Schema.Finite,
+		frame: Schema.NullOr(
+			Schema.Struct({
+				id: Schema.String,
+				x: Schema.Finite,
+				y: Schema.Finite,
+				width: Schema.Finite,
+			}),
+		),
+	},
 	/** a handle of the selected layer was dragged: how far, in the stage's pixels */
 	DraggedHandle: {
 		edge: Edge,
@@ -615,6 +636,12 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			}
 			const plain = held.getData("text/plain")
 			const rich = held.getData("text/html")
+			const pictures = pastesPictures({ plain, rich }) ? heldPictures(held.files) : []
+			if (pictures.length > 0) {
+				event.preventDefault()
+				offer(StageMessage.PastedPictures({ pictures }))
+				return
+			}
 			const html = plain.trimStart().startsWith("<")
 				? plain
 				: rich === ""
@@ -641,6 +668,43 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				)
 				offer(StageMessage.Pasted({ html, near }))
 			}
+		}
+		// Files carried over the canvas may be let go on it; without this the browser would leave the
+		// design to show the file
+		const onFilesOver = (event: DragEvent) => {
+			if (event.dataTransfer?.types.includes("Files") === true) {
+				event.preventDefault()
+				event.dataTransfer.dropEffect = "copy"
+			}
+		}
+		const onFilesDropped = (event: DragEvent) => {
+			const carried = event.dataTransfer
+			if (carried === null || !carried.types.includes("Files")) {
+				return
+			}
+			event.preventDefault()
+			const stage = node.getBoundingClientRect()
+			const frame = document
+				.elementFromPoint(event.clientX, event.clientY)
+				?.closest('[data-plane] [data-kind="frame"][data-layer]:not([data-locked])')
+			const id = frame?.getAttribute("data-layer") ?? null
+			const box = frame?.getBoundingClientRect()
+			offer(
+				StageMessage.DroppedPictures({
+					pictures: heldPictures(carried.files),
+					x: Math.round(event.clientX - stage.left),
+					y: Math.round(event.clientY - stage.top),
+					frame:
+						id === null || box === undefined
+							? null
+							: {
+									id,
+									x: Math.round(box.left - stage.left),
+									y: Math.round(box.top - stage.top),
+									width: Math.round(box.width),
+								},
+				}),
+			)
 		}
 		// A copy or a cut of the layers picked puts their HTML on the clipboard as text: what a
 		// paste here, or in any editor, takes. Words selected while typing are left to the browser.
@@ -1316,6 +1380,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				node.addEventListener("load", soon, true)
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("paste", onPaste)
+				node.addEventListener("dragover", onFilesOver)
+				node.addEventListener("drop", onFilesDropped)
 				node.addEventListener("copy", onCopy)
 				node.addEventListener("cut", onCopy)
 				node.addEventListener("keydown", onKey)
@@ -1342,6 +1408,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					node.removeEventListener("load", soon, true)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("paste", onPaste)
+					node.removeEventListener("dragover", onFilesOver)
+					node.removeEventListener("drop", onFilesDropped)
 					node.removeEventListener("copy", onCopy)
 					node.removeEventListener("cut", onCopy)
 					node.removeEventListener("keydown", onKey)

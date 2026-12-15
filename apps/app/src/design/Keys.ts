@@ -211,7 +211,8 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	{ keys: "mod+d", label: "Duplicate the selected layer" },
 	{ keys: "mod+c", label: "Copy the selected layers as HTML" },
 	{ keys: "mod+x", label: "Cut the selected layers" },
-	{ keys: "mod+v", label: "Paste HTML, a picture or words" },
+	{ keys: "mod+v", label: "Paste HTML, pictures or words" },
+	{ keys: "mod+shift+k", label: "Add pictures from your computer" },
 	// the page's own too, as the frame's sidebar has this key while no text is picked
 	{ keys: "mod+b", label: "Bold the selected text, or regular again" },
 	{
@@ -425,7 +426,7 @@ export const actionOf = (pressed: Pressed): DesignAction | undefined =>
  * The tools' keys (those that add a layer, the pen's and the pointer's), and those that move around
  * the canvas: the rest act on layers.
  */
-const ADDING: ReadonlySet<string> = new Set(["f", "t", "r", "o", "p", "v"])
+const ADDING: ReadonlySet<string> = new Set(["f", "t", "r", "o", "p", "v", "mod+shift+k"])
 const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | undefined>([
 	"zoomIn",
 	"zoomOut",

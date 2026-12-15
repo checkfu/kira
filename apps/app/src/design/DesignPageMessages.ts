@@ -1,11 +1,13 @@
-import { TextStyleValue } from "@kira/board/Designs"
+import { CanvasHome, TextStyleValue } from "@kira/board/Designs"
 import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { GestureSchema } from "./Drag.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import { stageMessages } from "./Stage.ts"
+import { Brought } from "../kira/DesignPictures.ts"
 import { HeldFile } from "../kira/Messages.ts"
+import { PictureSpot } from "./Pictures.ts"
 import { NameStep } from "./FileTitle.ts"
 
 // What a design's page hears: from its bars, its layer list, its canvas, its inspector and the
@@ -51,13 +53,14 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** a tool's letter, pressed with focus anywhere but in a field */
 	PressedTool: { kind: Kind },
 	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
-	/** a picture was chosen to put in the selected frame */
-	PickedImage: HeldFile.fields,
-	StoredImage: {
-		name: Schema.String,
-		file: Schema.NullOr(Schema.String),
-		reason: Schema.NullOr(Schema.String),
-	},
+	/** pictures were chosen to put in the selected frame */
+	PickedPictures: { pictures: Schema.Array(HeldFile) },
+	/** ⇧⌘K: choose pictures, as the picture tool does */
+	PressedPlacePicture: {},
+	/** pictures pasted, dropped or chosen were kept with the design, or not, to go to this spot */
+	BroughtPictures: { brought: Schema.Array(Brought), spot: PictureSpot },
+	/** the pictures a pasted page shows from elsewhere were kept, or not: now it can be pasted */
+	BroughtForPaste: { html: Schema.String, home: CanvasHome, brought: Schema.Array(Brought) },
 	Here: { people: Schema.Array(Schema.String) },
 	/** someone changed this design: the workspace says so, not what */
 	Nudged: {},
