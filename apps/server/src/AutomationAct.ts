@@ -8,17 +8,15 @@ import {
 	filledInput,
 	piecesOf,
 } from "@kira/board/AutomationActWire"
-import { actOf } from "@kira/board/AutomationActs"
+import { acted as actedIn } from "@kira/board/ActRun"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
 import { AUTOMATION_ACT_PATH } from "@kira/board/HookSecret"
-import { answering, makeDoor } from "@kira/board/Door"
-import type { DoorCall } from "@kira/board/Door"
+import { makeDoor } from "@kira/board/Door"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Result from "effect/Result"
 import type * as Schema from "effect/Schema"
 import { headerOf, notFound, readDelivery, signedBy } from "./SignedDoor.ts"
 
@@ -197,39 +195,19 @@ export const makeAutomationAct = (board: Board, actKey: string) => {
 					refused: "What the action fills in did not arrive as the version wrote it.",
 				})
 			}
-			const made = answering((): DoorCall => {
-				const seed = [...crypto.getRandomValues(new Uint8Array(10))]
-					.map((byte) => byte.toString(16).padStart(2, "0"))
-					.join("")
-				const admitted = board.bots.admit(acting.person, acting.bot, "mcp", at)
-				return {
-					// a run started from outside (a webhook, a form, a stranger's words) marks what it
-					// writes as from outside, as a bot that has read outside words does: only a mark,
-					// nothing is refused for it
-					actor: acting.outside ? { ...admitted, outside: true } : admitted,
-					inRun: run,
-					link: (where) => where,
-					newId: (type) => `${type}_${seed}`,
-				}
-			})
-			if (Result.isFailure(made)) {
-				return json(422, { refused: made.failure.refused, reason: made.failure.reason })
-			}
-			const command = actOf(acting.command)
-			if (command === undefined) {
-				return json(422, { refused: `${acting.command} is not something an automation can do.` })
-			}
-			const done = answering(() => door.act({ command, input, key }, made.success))
-			if (Result.isFailure(done)) {
+			const seed = [...crypto.getRandomValues(new Uint8Array(10))]
+				.map((byte) => byte.toString(16).padStart(2, "0"))
+				.join("")
+			const acted = actedIn(board, door, run, acting, input, key, at, seed)
+			switch (acted._tag) {
+				case "Done":
+					return json(200, JSON.parse(JSON.stringify(acted.answer)))
 				// held for a person's yes: it runs when they answer, so the step says it waits and the run
 				// goes on, rather than failing a step whose command may still be done
-				return done.failure.refused === "NeedsApproval"
-					? json(200, {
-							held: true,
-							done: `Waiting for a person's yes in their inbox, then it runs. ${done.failure.reason}`,
-						})
-					: json(422, { refused: done.failure.refused, reason: done.failure.reason })
+				case "Held":
+					return json(200, { held: true, done: acted.words })
+				case "Refused":
+					return json(422, { refused: acted.refused, reason: acted.reason })
 			}
-			return json(200, JSON.parse(JSON.stringify(done.success)))
 		})
 }
