@@ -129,7 +129,7 @@ import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
 import { issueType, makeIssues, namedIssue } from "./Issues.ts"
-import type { Issue } from "./Issues.ts"
+import type { Issue, IssueToFile } from "./Issues.ts"
 import { holdsEachWord, inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
@@ -1119,6 +1119,26 @@ export const makeBoard = (
 
 	const repeats = makeRepeats(sql, automations, issues.get, (id) => labels.get(id)?.name)
 
+	/** Changes one field of an issue (see Issues.ts); a delegation to a bot that lives in Kira starts its session. */
+	const editIssue = (
+		id: string,
+		field: Parameters<typeof issues.edit>[1],
+		was: Value,
+		to: Value,
+		actor: Actor,
+		key: string,
+	): Issue =>
+		sql.atomically(() => {
+			const before = issues.get(id)?.delegate
+			const edited = issues.edit(id, field, was, to, actor, key)
+			if (field === "delegate" && typeof to === "string" && before !== to) {
+				delegated(edited, to, actor, key)
+				// as it is now: the session may have moved it on
+				return issues.get(id) ?? edited
+			}
+			return edited
+		})
+
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
 		repeats,
@@ -1129,8 +1149,15 @@ export const makeBoard = (
 			 * filer uploaded and has not attached anywhere: a picture pasted into the new issue dialog
 			 * is uploaded before there is an issue to hold it. One that cannot be attached (not theirs,
 			 * more than an hour old, already on something) is left as it was; filing never fails for it.
+			 * Filed for a bot, it is given to it in the same step, as a change of its own: whoever files
+			 * it takes it on when it has no assignee, as with any issue handed to a bot.
 			 */
-			file: (...[issue, actor, key, copied]: Parameters<typeof issues.file>): Issue =>
+			file: (
+				issue: IssueToFile,
+				actor: Actor,
+				key: string,
+				copied: ReadonlyArray<string> = [],
+			): Issue =>
 				sql.atomically(() => {
 					const filed = issues.file(issue, actor, key, copied)
 					for (const match of new Set(
@@ -1146,27 +1173,12 @@ export const makeBoard = (
 							// not attachable: the picture stays as it was, and so does the issue
 						}
 					}
-					return filed
+					const { delegate = null } = issue
+					return delegate === null
+						? filed
+						: editIssue(filed.id, "delegate", null, delegate, actor, `${key}:delegate`)
 				}),
-			/** Changes one field (see Issues.ts); a delegation to a bot that lives in Kira starts its session. */
-			edit: (
-				id: string,
-				field: Parameters<typeof issues.edit>[1],
-				was: Value,
-				to: Value,
-				actor: Actor,
-				key: string,
-			): Issue =>
-				sql.atomically(() => {
-					const before = issues.get(id)?.delegate
-					const edited = issues.edit(id, field, was, to, actor, key)
-					if (field === "delegate" && typeof to === "string" && before !== to) {
-						delegated(edited, to, actor, key)
-						// as it is now: the session may have moved it on
-						return issues.get(id) ?? edited
-					}
-					return edited
-				}),
+			edit: editIssue,
 		},
 		projects,
 		docs,

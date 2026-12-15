@@ -8,7 +8,8 @@ import {
 	digitPick,
 } from "./ui/uicontext/components/ChoicePicker.ts"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
-import { newChoiceItem } from "./ui/uicontext/components/ChoicePicker.core.ts"
+import type { ChoicePickerItem } from "./ui/uicontext/components/ChoicePicker.core.ts"
+import { alsoItems, newChoiceItem } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import { Pill } from "./ui/uicontext/components/Property.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
@@ -62,6 +63,8 @@ export interface PickerRow<K extends string> {
 	readonly values?: ReadonlyArray<string>
 	/** the option the open menu marks as chosen, where that is not `value` (a priority of none) */
 	readonly current?: string | null
+	/** what the record holds in the field its menu offers beside its own (`Property.also`) */
+	readonly also?: string | null
 	/** the trigger's words while it has no value */
 	readonly empty: string
 	readonly unset: Unset
@@ -321,7 +324,7 @@ export const PropertyPickers = <K extends string, M>(
 		options.add === undefined ? [] : rows.filter((row) => row.addLabel !== undefined && !isSet(row))
 	const adding = options.add !== undefined && state?.key === options.add
 	const picking = state === null || adding ? undefined : rows.find((row) => row.key === state.key)
-	const items = adding
+	const items: ReadonlyArray<ChoicePickerItem> = adding
 		? unset
 				.map((row) => ({ value: row.key as string, label: row.addLabel ?? row.field.label }))
 				.filter(({ label }) => label.toLowerCase().includes(state.query.trim().toLowerCase()))
@@ -334,15 +337,18 @@ export const PropertyPickers = <K extends string, M>(
 						// makes it, which Enter presses when no choice is highlighted
 						...newChoiceItem(picking.field, state?.query ?? ""),
 					]
-				: choiceItems(
-						picking.field,
-						picking.current === undefined
-							? picking.value === ""
-								? null
-								: picking.value
-							: picking.current,
-						NONE,
-					)
+				: [
+						...choiceItems(
+							picking.field,
+							picking.current === undefined
+								? picking.value === ""
+									? null
+									: picking.value
+								: picking.current,
+							NONE,
+						),
+						...alsoItems(picking.field, () => picking.also ?? null),
+					]
 	const triggerId = h.id(place === undefined ? "picker" : `picker-${place}`)
 	const open = adding || picking !== undefined
 	// a menu with nothing to offer and nothing typed says why, where its row has words for that
@@ -537,9 +543,9 @@ export const PropertyPickers = <K extends string, M>(
 													? picking === undefined
 														? undefined
 														: noneMark(picking)
-													: option?.glyph,
+													: (option?.glyph ?? item.glyph),
 											// dim words that tell like-named choices apart, where the field gives them
-											hint: option?.hint,
+											hint: option?.hint ?? item.hint,
 										}
 									}),
 									none: NONE,

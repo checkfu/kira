@@ -10,14 +10,14 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { Label } from "./Kira.ts"
+import type { BotChoice, Label } from "./Kira.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
 import { archiveIssue, editIssue, restoreIssue, setIssueLabels } from "./kira/Edits.ts"
 import { issueHref } from "./routes.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
 import { issueKey, PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
-import { issueFields, personGlyph, issueKeyFor } from "./fields.ts"
+import { delegateField, issueFields, personGlyph, issueKeyFor } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
 
@@ -89,6 +89,7 @@ export const paletteEntries = (
 	me: Person | undefined,
 	projects: ReadonlyArray<Project>,
 	labels: ReadonlyArray<Label> = [],
+	bots: ReadonlyArray<BotChoice> = [],
 ): ReadonlyArray<PaletteEntry> => {
 	const one = selected.length === 1
 	const noun = one ? "issue" : `${selected.length} issues`
@@ -258,6 +259,14 @@ export const paletteEntries = (
 							]
 						: [],
 				),
+				// the bots that can be given work, after the people: one picked leaves the assignee be
+				...(delegateField(bots).options ?? []).map((bot) => ({
+					id: bot.value,
+					label: bot.label,
+					glyph: bot.glyph,
+					key: undefined,
+					does: { change: { delegate: bot.value } },
+				})),
 			]
 	}
 }

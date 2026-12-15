@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema, Stream } from "effect"
 import { FollowLink } from "./app/FollowLink.ts"
 import { ButtonLink } from "./Button.ts"
-import { ChoicePicker, choicePickerStyle, digitPick } from "./ChoicePicker.ts"
+import { ChoicePicker, choicePickerStyle, digitPick, menuPick } from "./ChoicePicker.ts"
 import { dragSort, dragSortAttrs } from "./DragSort.ts"
 import { Glyph } from "./domain/Glyph.ts"
 import { FieldShortcut } from "./domain/Record.ts"
@@ -412,7 +412,14 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 			if (property === undefined || cardOf(columns, item) === undefined) {
 				return $.evolve(closed)
 			}
-			const next = value === NONE ? null : choiceValue(property, value)
+			const picked = menuPick(value, NONE)
+			// a choice of the field offered beside this one sets that field, and leaves this one
+			if (picked._tag === "Also") {
+				return $.evolve({ ...closed, focus: onCard(item) })
+					.run(focusCard(item))
+					.emit(RecordBoardEvents.RequestedEdit({ item, key: picked.key, value: picked.value }))
+			}
+			const next = picked._tag === "None" ? null : choiceValue(property, picked.value)
 			if (field !== props.field) {
 				return $.evolve({ ...closed, focus: onCard(item) })
 					.run(focusCard(item))
@@ -514,7 +521,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 					property === undefined || card === undefined
 						? undefined
 						: digitPick(
-								pickerItems(property, card.values?.[property.key] ?? null, 1, ""),
+								pickerItems(property, (key) => card.values?.[key] ?? null, 1, ""),
 								NONE,
 								open.query,
 								query,
@@ -541,7 +548,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 		const items = open
 			? pickerItems(
 					pickerField,
-					pickerCard.values?.[pickerField.key] ?? null,
+					(key) => pickerCard.values?.[key] ?? null,
 					1,
 					t(h, "recordList.noLabel", { label: pickerField.label.toLowerCase() }),
 				)

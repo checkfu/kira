@@ -150,6 +150,21 @@ export const Property = /* @__PURE__ */ Schema.Struct({
 	 * default: a ring for a person, nothing otherwise. A property panel always shows the words.
 	 */
 	emptyAs: Schema.optional(Schema.Literals(["blank", "ring", "dash", "label"])),
+	/**
+	 * another field its menu offers too, under a heading, after its own choices: who does the work,
+	 * beside who it belongs to. A pick there sets that field and leaves this one; the choice that field
+	 * holds, picked again, clears it. Read by a list, a board and their menus (ChoicePicker.core.ts).
+	 */
+	also: Schema.optional(
+		Schema.Struct({
+			/** the other field's key, which its edits name: "delegate" */
+			key: Schema.String,
+			heading: Schema.String,
+			/** what the other field reads as with nothing in it: "No bot" */
+			empty: Schema.String,
+			options: Schema.Array(PropertyOption),
+		}),
+	),
 	/** an AI property: the app's model writes each cell from the record's other values (domain/AiProperty.ts) */
 	ai: Schema.optional(AiFill),
 })

@@ -2,6 +2,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
+import { BotId } from "@kira/board/Bots"
 import { Command, Component, Router } from "effect/ui"
 import {
 	notSent,
@@ -23,7 +24,7 @@ import { MentionMenu, namingField } from "./ui/uicontext/components/MentionMenu.
 import { menuMoved, NameMenu, namingWith, OFFERED_FIRST, offeredIn } from "./Naming.ts"
 import type { NamingReads } from "./Naming.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
-import type { Label } from "./Kira.ts"
+import type { BotChoice, Label } from "./Kira.ts"
 import { CreateLabel, failureText, SetIssueLabels, UploadPasted } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
@@ -55,6 +56,8 @@ const Form = {
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
+	/** the bot it is given to as it is filed; none in a draft from before */
+	delegate: Schema.NullOr(BotId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	project: Schema.NullOr(ProjectId),
 	/** the labels it is filed with, by id */
 	labels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -215,7 +218,8 @@ export const written = (draft: Writing | Kept): boolean =>
 	draft.description.trim() !== "" ||
 	draft.labels.length > 0 ||
 	draft.priority !== "none" ||
-	draft.assignee !== null
+	draft.assignee !== null ||
+	draft.delegate !== null
 
 /**
  * The draft as the dialog closes (Escape, a press outside, its trigger): what was written is kept
@@ -262,6 +266,7 @@ export const writing = (
 	status,
 	priority: "none",
 	assignee: null,
+	delegate: null,
 	project,
 	labels: [],
 	then,
@@ -310,8 +315,8 @@ export const openFiled = (key: string) =>
 
 /**
  * What follows a filed issue: the dialog closes, or with Create more on it's there again, empty,
- * for the next one, keeping what was picked for this one (its status, priority, assignee, project
- * and labels).
+ * for the next one, keeping what was picked for this one (its status, priority, assignee, bot,
+ * project and labels).
  */
 export const afterFiled = (draft: Draft): Draft =>
 	draft._tag === "Saving" && draft.then === "more"
@@ -319,6 +324,7 @@ export const afterFiled = (draft: Draft): Draft =>
 				...writing(draft.status, draft.project, "more"),
 				priority: draft.priority,
 				assignee: draft.assignee,
+				delegate: draft.delegate,
 				labels: draft.labels,
 			}
 		: closedDraft
@@ -356,6 +362,7 @@ export const newIssueOf = (draft: Writing) => ({
 	priority: draft.priority,
 	assignee: draft.assignee,
 	project: draft.project,
+	...(draft.delegate === null ? {} : { delegate: draft.delegate }),
 	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
 })
 
@@ -454,6 +461,7 @@ export const pick = (draft: Writing, value: string, labels: ReadonlyArray<Label>
 			status: change?.status ?? draft.status,
 			priority: change?.priority ?? draft.priority,
 			assignee: change?.assignee === undefined ? draft.assignee : change.assignee,
+			delegate: change?.delegate === undefined ? draft.delegate : change.delegate,
 			project: change?.project === undefined ? draft.project : change.project,
 			picker: closedPicker,
 		},
@@ -558,6 +566,8 @@ export const NewIssueDialog = <M>(
 	h: Html.H<M>,
 	draft: Draft,
 	people: ReadonlyArray<Person>,
+	/** the bots it can be given to as it is filed */
+	bots: ReadonlyArray<BotChoice>,
 	projects: ReadonlyArray<Project>,
 	/** the workspace's labels, to file it with */
 	labels: ReadonlyArray<Label>,
@@ -703,6 +713,7 @@ export const NewIssueDialog = <M>(
 						status: form.status,
 						priority: form.priority,
 						assignee: form.assignee,
+						delegation: { delegate: form.delegate, bots },
 						project: form.project,
 						labelling: {
 							held: form.labels,

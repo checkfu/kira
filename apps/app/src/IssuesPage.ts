@@ -1015,6 +1015,7 @@ const IssuesPageShown = Html.component({
 					me(),
 					liveProjectsOf($.queries.projects),
 					labelsOf($.queries.labels),
+					botsOf($.queries.bots, $.queries.hosted),
 				).find((e) => e.id === id)
 				if (entry === undefined) {
 					return $.model
@@ -1230,6 +1231,7 @@ const IssuesPageShown = Html.component({
 						h,
 						model.draft,
 						peopleOf(h.queries.people),
+						botsOf(h.queries.bots, h.queries.hosted),
 						projects,
 						AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 						{
@@ -1441,6 +1443,7 @@ const IssuesPageShown = Html.component({
 							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
 							projects,
 							labelsOf(h.queries.labels),
+							botsOf(h.queries.bots, h.queries.hosted),
 						),
 						{
 							closed: IssuesPageMessage.ClosedPalette(),
