@@ -45,6 +45,7 @@ import {
 	WAS,
 } from "./Conditions.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
+import { parallelProblems } from "./AutomationParallel.ts"
 import { RuleTest, testProblem } from "./RuleTests.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Issues.ts"
@@ -217,6 +218,7 @@ export const STEPS_RUN: ReadonlySet<StepKind> = new Set<StepKind>([
 	"wait",
 	"approve",
 	"sub",
+	"parallel",
 	"end",
 ])
 
@@ -663,6 +665,7 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			...eventProblems({ on, conditions, any }, checking, true),
 		)
 	}
+	problems.push(...parallelProblems(definition))
 	if (definition.bot === "") {
 		problems.push({ step: null, why: NO_BOT })
 	} else {

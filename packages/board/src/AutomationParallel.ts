@@ -1,0 +1,84 @@
+import type { Definition, Problem, Step } from "./Automations.ts"
+
+// A parallel step starts its branches at once and goes on when all are over. The agent service runs
+// each branch as a chain of steps of its own, from the branch's first step to an end of the chain, so
+// a chain may not meet the steps the run goes on through, nor another branch's: say so when saved.
+
+/** The most branches the agent service starts at once. */
+export const BRANCHES_MOST = 8
+
+/** Where a step goes next, each way, without the branches a parallel step starts. */
+const wayOn = (step: Step): ReadonlyArray<string | null> => {
+	switch (step.kind) {
+		case "if":
+			return [...step.rules.map((rule) => rule.next), step.otherwise]
+		case "decide":
+			return Object.values(step.paths)
+		case "approve":
+			return [step.yes, step.no]
+		case "loop":
+			return [step.each, step.next]
+		case "end":
+			return []
+		case "tool":
+		case "web":
+		case "code":
+		case "act":
+			return [step.next, step.failed ?? null]
+		default:
+			return [step.next]
+	}
+}
+
+/** The steps reached from some, following each way on and never a parallel step's branches. */
+const reachedFrom = (
+	steps: Definition["steps"],
+	from: ReadonlyArray<string | null>,
+): ReadonlySet<string> => {
+	const reached = new Set<string>()
+	const pending = [...from]
+	for (const name of pending) {
+		const step = name === null ? undefined : steps[name]
+		if (name === null || step === undefined || reached.has(name)) {
+			continue
+		}
+		reached.add(name)
+		pending.push(...wayOn(step))
+	}
+	return reached
+}
+
+/** Why a parallel step cannot be sent to the agent service: too few or too many branches, or branches that meet. */
+export const parallelProblems = (definition: Definition): ReadonlyArray<Problem> => {
+	const problems: Array<Problem> = []
+	const root = reachedFrom(definition.steps, [definition.start])
+	for (const [name, step] of Object.entries(definition.steps)) {
+		if (step.kind !== "parallel") {
+			continue
+		}
+		const why = (words: string) => problems.push({ step: name, why: words })
+		if (step.branches.length < 2) {
+			why("An at-once step starts at least two branches.")
+		}
+		if (step.branches.length > BRANCHES_MOST) {
+			why(`An at-once step starts at most ${BRANCHES_MOST} branches.`)
+		}
+		const chains = step.branches.map((branch) => reachedFrom(definition.steps, [branch]))
+		step.branches.forEach((branch, at) => {
+			if (definition.steps[branch] === undefined) {
+				why(`It starts ${branch} at once, and there is no such step.`)
+			}
+			const chain = chains[at] ?? new Set<string>()
+			const shared = [...chain].find(
+				(each) =>
+					root.has(each) || chains.some((other, otherAt) => otherAt !== at && other.has(each)),
+			)
+			if (shared !== undefined) {
+				why(
+					`The branch from ${branch} reaches ${shared}, which another path reaches too: each branch is a chain of its own.`,
+				)
+			}
+		})
+	}
+	return problems
+}

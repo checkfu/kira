@@ -295,8 +295,20 @@ const isList = (value: Json | undefined): value is ReadonlyArray<Json> => Array.
 const retarget = (node: Node, to: (target: Json) => Json) => {
 	const then = node["then"]
 	const cases = node["cases"]
+	const branches = node["branches"]
 	return {
 		...node,
+		// a branch begins where its step now is: at its gate, when it has one
+		...(isRecord(branches)
+			? {
+					branches: Object.fromEntries(
+						Object.entries(branches).map(([name, branch]) => [
+							name,
+							isRecord(branch) ? { ...branch, start: to(branch["start"] ?? null) } : branch,
+						]),
+					),
+				}
+			: {}),
 		...(isRecord(then)
 			? {
 					then: Object.fromEntries(
@@ -456,8 +468,18 @@ const nodeOf = (
 			return {
 				node: step.result === undefined ? { type: "end" } : { type: "end", result: step.result },
 			}
-		case "transform":
 		case "parallel":
+			// each branch a chain of its own from the step named, to its end; then on together
+			return {
+				node: {
+					type: "parallel",
+					branches: Object.fromEntries(
+						step.branches.map((branch) => [branch, { type: "inline", start: branch }]),
+					),
+					then: { out: step.next, error: null },
+				},
+			}
+		case "transform":
 			return { why: `The agent service cannot run a ${step.kind} step yet.` }
 	}
 	return { why: `${id} is a step of no known kind.` }
