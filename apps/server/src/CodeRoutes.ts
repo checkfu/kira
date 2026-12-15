@@ -1,8 +1,10 @@
 import type { Board } from "@kira/board/Board"
+import { COMMENTS_A_SESSION } from "@kira/board/CodeComments"
 import { runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
+import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -14,7 +16,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, feedBody, hostSaid } from "./Checkfu.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
-import type { makeCheckfu } from "./Checkfu.ts"
+import type { makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
 import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
@@ -37,6 +39,7 @@ import type {
  *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
+ *   POST /api/code/sessions/:id/comments   { ids }: sends those comments on its changes to its agent
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
@@ -73,7 +76,7 @@ const MessageRequest = Schema.Struct({
 	pictures: Schema.optional(MessagePictures),
 })
 const SESSION_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end|asks|work)$/u
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|interrupt|end|asks|work)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
 /** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
@@ -88,6 +91,19 @@ const FILES_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/files(?:\/(content|search))?$/u
 /** The most lines a search of a session's files answers with. */
 const SEARCH_LINES = 50
+/** The comments a person asks to send, as their page shows them. */
+const CommentsRequest = Schema.Struct({
+	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(COMMENTS_A_SESSION)),
+})
+
+/**
+ * The host answered that it did not take a message: nothing of it arrived. Any other failure (it did
+ * not answer in time, it fell over, it was already taking the same one) leaves that unknown.
+ */
+const notTaken = (failed: Answered | CheckfuError): boolean =>
+	failed instanceof Answered ||
+	(failed.status >= 400 && failed.status < 500 && ![408, 409].includes(failed.status))
+
 const WORK_FILE_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/work\/file$/u
 const ASK_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
@@ -251,6 +267,37 @@ export const makeCodeRoutes = (
 				},
 			)
 		})
+	/**
+	 * Says something to a session's agent, under a name of its own where it may be sent again: the
+	 * host takes one name once. SEEN: while its turn waits on a yes the host takes no message, and
+	 * says so in a 409.
+	 */
+	const say = (
+		id: string,
+		run: string,
+		text: string,
+		pictures: ReadonlyArray<Picture> = [],
+		once?: string,
+	) =>
+		checkfu.message(run, text, pictures, once).pipe(
+			Effect.catchIf(isGone, () =>
+				// a sleeping session is written to after the host let it go: it ended there, so it is kept
+				// as ended, and its page offers a new session to carry on in
+				Effect.gen(function* () {
+					const at = yield* Clock.currentTimeMillis
+					yield* askBoard(() => board.code.finished(id, at, "failed"))
+					yield* told
+					return yield* new Answered({ status: 410, message: GONE_FROM_THE_HOST })
+				}),
+			),
+			Effect.mapError((failed) =>
+				failed instanceof Answered
+					? failed
+					: hostSaid(failed)._tag === "AwaitsAction"
+						? new Answered({ status: 409, message: WAITS_ON_A_YES })
+						: failed,
+			),
+		)
 	const message = (id: string): Answer =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(sessionOf(id), runOf)
@@ -264,26 +311,44 @@ export const makeCodeRoutes = (
 			if (refused !== undefined) {
 				return yield* refused
 			}
-			// SEEN: while its turn waits on a yes the host takes no message, and says so in a 409
-			yield* checkfu.message(run, body.text, pictures).pipe(
-				Effect.catchIf(isGone, () =>
-					// a sleeping session is written to after the host let it go: it ended there, so it is kept
-					// as ended, and its page offers a new session to carry on in
-					Effect.gen(function* () {
-						const at = yield* Clock.currentTimeMillis
-						yield* askBoard(() => board.code.finished(id, at, "failed"))
-						yield* told
-						return yield* new Answered({ status: 410, message: GONE_FROM_THE_HOST })
-					}),
-				),
-				Effect.mapError((failed) =>
-					failed instanceof Answered
-						? failed
-						: hostSaid(failed)._tag === "AwaitsAction"
-							? new Answered({ status: 409, message: WAITS_ON_A_YES })
-							: failed,
-				),
+			yield* say(id, run, body.text, pictures)
+			return HttpServerResponse.empty({ status: 204 })
+		})
+	/**
+	 * Its owner sends comments on its changes to its agent, as one message (as several, where they
+	 * are longer than one may be). They are marked sent only once the host took them. A message whose
+	 * end is not known keeps its name, and is sent again under it first: the host takes it once.
+	 */
+	const comments = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* Effect.flatMap(sessionOf(id), runOf)
+			const request = yield* HttpServerRequest
+			const { ids } = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(CommentsRequest)),
+				() => new Answered({ status: 400, message: "Say which comments to send" }),
 			)
+			const claim = Effect.gen(function* () {
+				const name = `kira-comments-${(yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()}`
+				return yield* askBoard(() => board.codeComments.claim(id, ids, name))
+			}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+			let next = yield* claim
+			while (next !== undefined) {
+				const { batch, text } = next
+				yield* say(id, run, text, [], batch).pipe(
+					Effect.tapError((failed) =>
+						notTaken(failed)
+							? Effect.andThen(
+									askBoard(() => board.codeComments.refused(batch)),
+									told,
+								)
+							: told,
+					),
+				)
+				const at = yield* Clock.currentTimeMillis
+				yield* askBoard(() => board.codeComments.sent(batch, at))
+				next = yield* claim
+			}
+			yield* told
 			return HttpServerResponse.empty({ status: 204 })
 		})
 	/**
@@ -365,7 +430,7 @@ export const makeCodeRoutes = (
 	const diffsOf = (run: string, runs: ReadonlyArray<HostRun>) =>
 		Effect.forEach(
 			runs.filter((each) => !runGoing(each)),
-			(each) => checkfu.runDiff(run, each.id),
+			(each) => Effect.map(checkfu.runDiff(run, each.id), (diff) => ({ ...diff, run: each.id })),
 			{ concurrency: 4 },
 		)
 	/**
@@ -551,6 +616,9 @@ export const makeCodeRoutes = (
 		}
 		if (action === "messages" && method === "POST") {
 			return message(id)
+		}
+		if (action === "comments" && method === "POST") {
+			return comments(id)
 		}
 		if (action === "interrupt" && method === "POST") {
 			return interrupt(id)

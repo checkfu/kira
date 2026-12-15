@@ -2071,4 +2071,35 @@ ALTER TABLE data_tables ADD COLUMN views TEXT;
 	`
 ALTER TABLE projects ADD COLUMN session_hours INTEGER;
 `,
+	// what people say of the lines a session changed (CodeComments.ts), with the code as it was then
+	// (cut at 2,000 characters: `cut`). `batch` is the message it goes to the agent in, `sent_at` when
+	// the host took it. And which version of each file a person looked at: their own, with no history
+	`
+CREATE TABLE code_comments (
+	id TEXT PRIMARY KEY,
+	session TEXT NOT NULL,
+	path TEXT NOT NULL,
+	side TEXT NOT NULL,
+	from_line INTEGER NOT NULL,
+	to_line INTEGER NOT NULL,
+	quoted TEXT NOT NULL,
+	cut INTEGER NOT NULL DEFAULT 0,
+	text TEXT NOT NULL,
+	by TEXT NOT NULL,
+	batch TEXT,
+	sent_at INTEGER,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX code_comments_session ON code_comments (session, archived, created_at);
+CREATE TABLE code_viewed (
+	session TEXT NOT NULL,
+	person TEXT NOT NULL,
+	path TEXT NOT NULL,
+	mark TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, person, path)
+) STRICT, WITHOUT ROWID;
+`,
 ]

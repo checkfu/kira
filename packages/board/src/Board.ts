@@ -1,5 +1,6 @@
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
+import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
@@ -240,6 +241,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			issueType(sql),
 			projectType(sql),
 			codeSessionType(sql),
+			codeCommentType(sql),
 			messageType(sql),
 			suggestionType(sql),
 			updateType(sql),
@@ -313,6 +315,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const suggestions = makeSuggestions(sql, docs, records)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
+	const codeComments = makeCodeComments(sql, records, code.get)
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
 	/** The first channel of a workspace, made as it is claimed. */
@@ -1001,6 +1004,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		channels,
 		labels,
 		milestones,
+		codeComments,
 		pins,
 		/** The project an update from before was on (Updates.ts). */
 		projectOfUpdate: (id: string) => projectOfUpdate(sql, id),

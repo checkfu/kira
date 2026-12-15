@@ -1,5 +1,12 @@
 import { AUTOMATION_HOOK_MOST } from "./HookSecret.ts"
 import { Label, LabelField, NewLabel } from "./Labels.ts"
+import {
+	CodeComment,
+	CodeCommentField,
+	CodeNotes as NotesOnCode,
+	NewCodeComment,
+	ViewedMark,
+} from "./CodeComments.ts"
 import { MilestoneField, MilestoneListed, Milestone, NewMilestone } from "./Milestones.ts"
 import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
@@ -844,6 +851,38 @@ export class CodeReviews extends Rpc.make("CodeReviews", {
 		/** How many pull requests the code host has told of here, open or not: none until its hook is set up. */
 		seen: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
+	error: Refused,
+}) {}
+
+/** A session's changes as people left them: the comments on its lines, and the files the reader looked at. */
+export class CodeNotes extends Rpc.make("CodeNotes", {
+	payload: { session: Id },
+	success: NotesOnCode,
+	error: Refused,
+}) {}
+
+/** Writes a comment on lines of a file a hosted session changed. It waits here until it is sent. */
+export class CodeCommentAdd extends Rpc.make("CodeCommentAdd", {
+	payload: { comment: NewCodeComment, key: Key },
+	success: CodeComment,
+	error: Refused,
+}) {}
+
+/** Changes a comment's words, deletes it (archives it), or brings it back. */
+export class CodeCommentEdit extends Rpc.make("CodeCommentEdit", {
+	payload: { id: Id, field: CodeCommentField, was: Value, to: Value, key: Key },
+	success: CodeComment,
+	error: Refused,
+}) {}
+
+/** The caller looked at this version of a file; with no mark, they are to look at it again. */
+export class CodeViewed extends Rpc.make("CodeViewed", {
+	payload: {
+		session: Id,
+		path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+		mark: Schema.NullOr(ViewedMark),
+	},
+	success: Schema.Void,
 	error: Refused,
 }) {}
 
@@ -2389,6 +2428,10 @@ export const Api = RpcGroup.make(
 	Milestones,
 	MilestoneCreate,
 	MilestoneEdit,
+	CodeNotes,
+	CodeCommentAdd,
+	CodeCommentEdit,
+	CodeViewed,
 	Connections,
 	ConnectionGet,
 	ConnectionStart,
