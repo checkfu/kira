@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { CODE_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAITS, DEADLINES, HOSTED_SLOTS } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -265,6 +266,84 @@ describe("how a live session stands, with no page open", () => {
 		Effect.sync(() => {
 			const { board, telling } = setUp()
 			assert.deepStrictEqual(makeCodeStandings(board, undefined, telling), [])
+		}),
+	)
+})
+
+describe("a turn that ended at the host's cap", () => {
+	const CAPPED = {
+		turn: "ready",
+		said: null,
+		asks: false,
+		stopped: "retries_exhausted",
+		endedAt: 7,
+	} as const
+
+	it.effect(
+		"is carried on once, however often it is seen, and the session reads as working again",
+		() =>
+			Effect.gen(function* () {
+				const { clock, host, runs, lifeOf } = setUp()
+				const [run = ""] = runs
+				host.moves(run, { ...CAPPED, at: START + 40_000 })
+				host.capped(run, { capped: true, carried: 0 })
+				yield* clock.tend(START + MINUTE)
+				assert.deepStrictEqual(host.carriedOn, [{ run, turn: 7 }])
+				assert.strictEqual(lifeOf(), "Working")
+				// the host still says the same turn ended: seen again, still one message
+				yield* clock.tend(START + 3 * MINUTE)
+				assert.deepStrictEqual(host.carriedOn, [{ run, turn: 7 }])
+				// and the next capped turn is carried on by its own turn's key
+				host.moves(run, { ...CAPPED, endedAt: 19, at: START + 4 * MINUTE })
+				yield* clock.tend(START + 6 * MINUTE)
+				assert.deepStrictEqual(host.carriedOn, [
+					{ run, turn: 7 },
+					{ run, turn: 19 },
+				])
+			}),
+	)
+
+	it.effect(
+		"is not carried on when it ended some other way: done, a yes, spend, a refusal, or errors",
+		() =>
+			Effect.gen(function* () {
+				const { clock, host, runs } = setUp()
+				const [run = ""] = runs
+				const stories = [
+					{ turn: "ready", said: "Done.", asks: false, stopped: "end_turn", endedAt: 3 },
+					{ turn: "ready", said: null, asks: true, stopped: "requires_action", endedAt: 4 },
+					{ turn: "ready", said: null, asks: false, stopped: "budget_reached", endedAt: 5 },
+					{ turn: "ready", said: null, asks: false, stopped: "refusal", endedAt: 6 },
+				] as const
+				let at = START
+				for (const story of stories) {
+					host.moves(run, { ...story, at })
+					host.capped(run, { capped: true, carried: 0 })
+					at += 10 * MINUTE
+					yield* clock.tend(at)
+				}
+				// repeated model errors also say retries_exhausted: the host's own limits did not end it
+				host.moves(run, { ...CAPPED, at })
+				host.capped(run, { capped: false, carried: 0 })
+				yield* clock.tend(at + 10 * MINUTE)
+				assert.deepStrictEqual(host.carriedOn, [])
+			}),
+	)
+
+	it.effect("is carried on 20 times in a row at most, then needs its person", () =>
+		Effect.gen(function* () {
+			const { clock, host, runs, lifeOf } = setUp()
+			const [run = ""] = runs
+			host.moves(run, { ...CAPPED, at: START + 40_000 })
+			host.capped(run, { capped: true, carried: CODE_CARRY_ON_MOST - 1 })
+			yield* clock.tend(START + MINUTE)
+			assert.strictEqual(host.carriedOn.length, 1)
+			// the twentieth was carried on and ended at the cap again: it waits for them, and says nothing
+			host.moves(run, { ...CAPPED, endedAt: 30, at: START + 5 * MINUTE })
+			host.capped(run, { capped: true, carried: CODE_CARRY_ON_MOST })
+			yield* clock.tend(START + 8 * MINUTE)
+			assert.strictEqual(host.carriedOn.length, 1)
+			assert.strictEqual(lifeOf(), "Waiting")
 		}),
 	)
 })

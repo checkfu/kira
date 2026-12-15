@@ -1,3 +1,4 @@
+import { CODE_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAITS, branchOf, runIn } from "@kira/board/CodeSessions"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
@@ -63,7 +64,7 @@ export type Looked =
 /** What `look` asks of the host: how a run stands, and for one that rests on a yes, what for, and to stop. */
 export type LookedBy = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"latest" | "wanted" | "interrupt"
+	"latest" | "wanted" | "interrupt" | "capRead" | "carryOn"
 >
 
 /**
@@ -99,6 +100,24 @@ export const look = (
 				stand(board, session.id, standing, Math.max(since, session.updatedAt))
 				board.code.heard(session.id, since)
 				return { _tag: "Stands", standing, since, unanswered: turn.unanswered === true }
+			}
+			// a turn the host ended at its own cap is carried on, as its person would say "continue"
+			if (turn.turn === "ready" && turn.stopped === "retries_exhausted" && turn.endedAt !== undefined) {
+				const ended = turn.endedAt
+				return Effect.gen(function* () {
+					const read = yield* checkfu.capRead(run)
+					if (!read.capped) {
+						return stands(standingOf(turn))
+					}
+					// too many in a row: it needs its person, and rests so until they say something
+					if (read.carried >= CODE_CARRY_ON_MOST) {
+						return stands("waiting")
+					}
+					yield* checkfu.carryOn(run, ended)
+					stand(board, session.id, "working", Math.max(now, session.updatedAt))
+					board.code.heard(session.id, now)
+					return { _tag: "Stands", standing: "working", since: now, unanswered: false } satisfies Looked
+				})
 			}
 			if (turn.turn !== "ready" || !turn.asks) {
 				return Effect.succeed(stands(standingOf(turn)))

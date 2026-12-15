@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { CARRY_ON } from "@kira/board/CarryOn"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
@@ -178,6 +179,37 @@ describe("Stop and send", () => {
 							}).pipe(sent),
 						)
 						.resolve(SendToBot, undefined)
+				}),
+			),
+		)
+	})
+})
+
+describe("a turn Kira carried on at the service's cap", () => {
+	it("is a quiet line, not a person's bubble", () => {
+		const board = chatOf()
+		board.hosted.stood(CHAT, "working", 8)
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("approvals", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
+						.subscription(
+							FEED,
+							got(event(2, "session.status_idle", 2, { text: "retries_exhausted" })),
+						)
+						.loaded("files", [])
+						.subscription(FEED, got(event(3, "user.message", 3, { text: CARRY_ON })))
+						.loaded("files", [])
+						.expect(Locator.text("Carried on by itself"))
+						.toExist()
+						.expect(Locator.text(CARRY_ON))
+						.toBeAbsent()
 				}),
 			),
 		)
