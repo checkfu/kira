@@ -143,6 +143,8 @@ describe("New x in a list page's header", () => {
 		const dashboard = buttonKept("New dashboard")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDashboards, {})
+			// the page opens on its Views pill; New dashboard is the Dashboards pill's
+			yield* page.click(HtmlLocator.role("radio", { name: "Dashboards" }))
 			yield* page.expect(dashboard.locator).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(world().layer)), Effect.runPromise)
 		const issue = buttonKept("New issue")
