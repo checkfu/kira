@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import {
 	fromHtml,
 	fromMarkdown,
+	fromText,
 	indentOf,
 	plainText,
 	toHtml,
@@ -63,13 +64,14 @@ const line = (block: Block) =>
 		plainText(block.content),
 	].join(" ")
 
-/** What HTML is pasted as, and that saving and reading it again changes none of it. */
-const pasted = (html: string) => {
-	const blocks = fromHtml(parsed(html))
+/** The blocks, a line each, once it is sure that saving and reading them again changes none. */
+const kept = (blocks: ReadonlyArray<Block>) => {
 	const lines = blocks.map(line)
 	assert.deepStrictEqual(fromMarkdown(toMarkdown(blocks)).map(line), lines, "read again")
 	return lines
 }
+const pasted = (html: string) => kept(fromHtml(parsed(html)))
+const typed = (text: string) => kept(fromText(text))
 
 describe("a paste from a web page", () => {
 	it("keeps a quote a quote, though its words are in paragraphs", () => {
@@ -142,6 +144,98 @@ describe("a paste from a web page", () => {
 				[["Words", "https://example.com/a"]],
 				[["After", undefined]],
 			],
+		)
+	})
+})
+
+describe("a paste of plain text", () => {
+	it("begins a paragraph after a blank line, and leaves no empty ones", () => {
+		assert.deepStrictEqual(typed("Dear all,\n\nFirst line\nsecond line\r\n\r\n\r\nBye\n"), [
+			"paragraph Dear all,",
+			"paragraph First line\nsecond line",
+			"paragraph Bye",
+		])
+	})
+
+	it("takes lines with no blank one between them as a line each", () => {
+		assert.deepStrictEqual(typed("Milk\nEggs\nBread"), [
+			"paragraph Milk",
+			"paragraph Eggs",
+			"paragraph Bread",
+		])
+	})
+
+	it("leaves signs that only look like Markdown as they are", () => {
+		for (const text of [
+			"2 * 3 * 4 is 24",
+			"set snake_case_name and other_name",
+			"a | b",
+			String.raw`C:\temp and 5 > 3`,
+			"#channel and #12",
+			"-- \nBen",
+		]) {
+			assert.strictEqual(
+				fromText(text)
+					.map((block) => plainText(block.content))
+					.join("\n"),
+				text.replace(" \n", "\n"),
+			)
+			typed(text)
+		}
+	})
+})
+
+describe("a paste of Markdown", () => {
+	it("is read as Markdown whatever its first sign is", () => {
+		assert.deepStrictEqual(typed("| A | B |\n| --- | --- |\n| 1 | 2 |"), ["table "])
+		assert.deepStrictEqual(typed("One\n\n---\n\n#### Deep"), [
+			"paragraph One",
+			"divider ",
+			"heading3 Deep",
+		])
+		assert.deepStrictEqual(typed("Run `go test` *now*, ~~later~~"), [
+			"paragraph Run go test now, later",
+		])
+	})
+
+	it("nests a list one step at a time, however far each step is set in", () => {
+		for (const step of ["  ", "    ", "\t"]) {
+			assert.deepStrictEqual(typed(`- One\n${step}- Two\n${step}${step}- Three\n- Four`), [
+				"bulleted One",
+				"bulleted 1 Two",
+				"bulleted 2 Three",
+				"bulleted Four",
+			])
+		}
+		assert.deepStrictEqual(typed("1. One\n   - Two"), ["numbered One", "bulleted 1 Two"])
+	})
+
+	it("joins a list item's words broken over lines, and leaves code as it is", () => {
+		assert.deepStrictEqual(
+			typed("- A long item\n  that goes on\n- Next\n\n```\n- a\n    - b\n  c\n```"),
+			["bulleted A long item that goes on", "bulleted Next", "code - a\n    - b\n  c"],
+		)
+	})
+
+	it("keeps a line break asked for in an item, and a picture under one", () => {
+		// two spaces at the end of a line, or a doc's own sign for it
+		for (const end of ["  ", "\\"]) {
+			assert.deepStrictEqual(typed(`- One${end}\n  two\n- Three`), [
+				"bulleted One\ntwo",
+				"bulleted Three",
+			])
+		}
+		assert.deepStrictEqual(
+			fromText("- One\n  ![Plan](https://example.com/a.png)").map((block) => block.type),
+			["bulleted", "image"],
+		)
+	})
+
+	it("reads a doc's own text back as it was, notes and all", () => {
+		const own = "Plain words <!-- block: color=red -->\n\nMore words\n"
+		assert.deepStrictEqual(
+			fromText(own).map(({ id: _, ...block }) => block),
+			fromMarkdown(own).map(({ id: _, ...block }) => block),
 		)
 	})
 })
