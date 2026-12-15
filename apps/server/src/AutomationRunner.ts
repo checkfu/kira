@@ -12,6 +12,7 @@ import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import { centsOf, NOTHING, spendsOf } from "./AutomationSpend.ts"
+import { receiptsIn } from "./RunReceipts.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import { forgets, hostWords } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
@@ -90,6 +91,7 @@ type Calls = Pick<
 	| "cancelRun"
 	| "resolveApproval"
 	| "sessionSpend"
+	| "actAnswers"
 >
 
 /** What a dry run's stand-in for an outward step gives back. */
@@ -308,6 +310,18 @@ export const makeAutomationRunner = (
 			}
 		}
 		/**
+		 * A run that is over is given what its agent steps changed, before it is said to have ended.
+		 * A dry run changes nothing.
+		 */
+		const claim = (run: string, over: CheckfuRun) =>
+			Effect.map(
+				receiptsIn(
+					checkfu,
+					over.steps.flatMap((step) => (step.session_id === undefined ? [] : [step.session_id])),
+				),
+				(receipts) => board.automations.claimed(run, receipts),
+			)
+		/**
 		 * Asks the host to stop a run. True once it is stopped there, or the host no longer has it
 		 * (there is nothing left to stop). A hiccup is asked again at once, a few times: a run left
 		 * going on the host spends for no one. Otherwise false, and said: it is asked again next pass.
@@ -319,6 +333,17 @@ export const makeAutomationRunner = (
 					schedule: Schedule.exponential("200 millis"),
 					times: 3,
 				}),
+				// what it did before it was stopped is still its own
+				Effect.andThen(
+					checkfu.automationRun(going.checkfuRun).pipe(
+						Effect.flatMap((over) => claim(going.run, over)),
+						Effect.catch((error) =>
+							Effect.logWarning(
+								`automations: what ${going.run} changed could not be read: ${error.message}`,
+							),
+						),
+					),
+				),
 				Effect.as(true),
 				Effect.catch((error) =>
 					isGone(error)
@@ -415,6 +440,7 @@ export const makeAutomationRunner = (
 			const spent = centsOf(yield* spendsOf(checkfu, read.success))
 			const how = endedHowOf(read.success.status)
 			if (how !== undefined) {
+				yield* claim(going.run, read.success)
 				board.automations.ended(
 					going.run,
 					how,

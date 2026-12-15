@@ -495,6 +495,14 @@ export const makeRecords = (
 		/** The record a command with this key touched, if one ran. */
 		ran: ranBefore,
 
+		/** The place in history of its newest line, and of every one before it; 0 for none. */
+		lastLine: (): number =>
+			rows(
+				sql,
+				Schema.Struct({ seq: Schema.Int }),
+				"SELECT COALESCE(MAX(seq), 0) AS seq FROM changes",
+			)[0]?.seq ?? 0,
+
 		/**
 		 * Writes the first line of a record whose row the caller has just inserted. `copied` names
 		 * the fields whose words were copied from outside (see CopiedWords.ts); "created" among

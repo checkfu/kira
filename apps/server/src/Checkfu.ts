@@ -304,6 +304,8 @@ export const StoredEvent = Schema.Struct({
 	input: Schema.optional(Schema.Unknown),
 	tool_use_id: Schema.optional(Schema.String),
 	mcp_tool_use_id: Schema.optional(Schema.String),
+	/** on a call of a connected server's tool: which server */
+	mcp_server_name: Schema.optional(Schema.NullOr(Schema.String)),
 	is_error: Schema.optional(Schema.NullOr(Schema.Boolean)),
 	/** on a tool call: "ask" when it stopped for its person's yes before running */
 	evaluated_permission: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1117,6 +1119,38 @@ export const makeCheckfu = (
 			)
 
 		/**
+		 * What Kira's door answered each act of a session, in its own words: what the session
+		 * changed is read from them (RunReceipts.ts). A session it no longer has says nothing.
+		 */
+		const actAnswers = (session: string) =>
+			Effect.gen(function* () {
+				const path = `/v1/sessions/${session}/events`
+				const calls = yield* all(path, StoredEvent, { "types[]": "agent.mcp_tool_use" })
+				const acts = new Set(
+					calls.flatMap((event) =>
+						event.mcp_server_name === DOOR_SERVER &&
+						(event.name === "act" || event.name === "act_many")
+							? [event.id]
+							: [],
+					),
+				)
+				if (acts.size === 0) {
+					return []
+				}
+				const results = yield* all(path, StoredEvent, { "types[]": "agent.mcp_tool_result" })
+				return results.flatMap((event) =>
+					event.mcp_tool_use_id !== undefined && acts.has(event.mcp_tool_use_id)
+						? [textOf(event.content)]
+						: [],
+				)
+			}).pipe(
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.succeed([]),
+				),
+			)
+
+		/**
 		 * What a session spent on its model, as the host priced each request. Where it had no price
 		 * for some, its requests are read one by one and those counted at the stated rate. A session
 		 * it no longer has says nothing.
@@ -1827,6 +1861,7 @@ export const makeCheckfu = (
 			latest,
 			used,
 			sessionSpend,
+			actAnswers,
 			calls,
 			message: (
 				session: string,

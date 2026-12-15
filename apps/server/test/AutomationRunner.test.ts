@@ -213,12 +213,16 @@ const setUp = () => {
 				: Effect.succeed({ tokens: 1000, micros: cents * 10_000 })
 		})
 	let clock = 100
-	const host = { ...checkfu, sessionSpend }
+	/** What each session's acts were answered. */
+	const answers = new Map<string, ReadonlyArray<string>>()
+	const actAnswers = (session: string) => Effect.sync(() => answers.get(session) ?? [])
+	const host = { ...checkfu, sessionSpend, actAnswers }
 	const runner = makeAutomationRunner(board, host, () => (clock += 1))
 	return {
 		board,
 		host,
 		runner,
+		answers,
 		asked,
 		sent,
 		credentials,
@@ -322,6 +326,42 @@ describe("running automations on Checkfu", () => {
 				// a bot that connects from outside has no agent on the host: its steps run as Kira's own
 				assert.include(asked, "twin a1 new")
 			}),
+	)
+
+	// What an agent step changed is its run's once the run is over, however it ended.
+	it.effect("says what a run's sessions changed is the run's, done or stopped", () =>
+		Effect.gen(function* () {
+			const { board, runner, runs, answers } = setUp()
+			const bot = board.bots.admit(ADA, BOT, "mcp", 9)
+			const filedIn = (session: string, number: number) => {
+				const from = board.lastLine() + 1
+				board.issues.file({ id: `i${number}`, title: "Filed" }, bot, `f${number}`)
+				answers.set(session, [`{"receipt":"${from}-${board.lastLine()}","done":"Filed."}`])
+			}
+			const runsOf = (id: string) => [
+				...new Set(board.activity("issue", id).map((line) => line.run?.id ?? null)),
+			]
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			filedIn("s1", 1)
+			const steps = [{ node: "summarize", session_id: "s1" }]
+			runs.set("cr_a1.1", { id: "cr_a1.1", status: "succeeded", steps })
+			yield* runner.pass
+			assert.deepStrictEqual(runsOf("i1"), ["a1.1"])
+
+			board.automations.runNow("a1", person(ADA, 20), "k2")
+			yield* runner.pass
+			filedIn("s2", 2)
+			runs.set("cr_a1.2", {
+				id: "cr_a1.2",
+				status: "running",
+				steps: [{ node: "summarize", session_id: "s2" }],
+			})
+			board.automations.stop("a1.2", person(ADA, 21), "stop")
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.2")?.endedHow, "stopped")
+			assert.deepStrictEqual(runsOf("i2"), ["a1.2"])
+		}),
 	)
 
 	// An action step is a request to Kira's door, at the address the bot's own door has.
