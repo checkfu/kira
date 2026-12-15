@@ -156,7 +156,13 @@ const setUp = (
 				log: (line) => Effect.sync(() => void logged.push(line)),
 				...(folders === undefined
 					? {}
-					: { folderOf: (project: string) => Effect.succeed(folders[project]) }),
+					: {
+							arranging: {
+								folderOf: (project: string) => Effect.succeed(folders[project]),
+								modelOf: () => Effect.undefined,
+								arrange: () => Effect.succeed({ _tag: "Refused", why: "not_kept" } as const),
+							},
+						}),
 				...(places === undefined ? {} : { places }),
 				...(shownEvery === undefined ? {} : { shownEvery }),
 			},

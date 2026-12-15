@@ -16,7 +16,7 @@ export const OF_LABEL = "kira.of"
 
 export interface ExtrasOptions {
 	/** The program of a coding tool, when this machine starts it. */
-	readonly commandOf: (tool: string) => ReadonlyArray<string> | undefined
+	readonly commandOf: (tool: string) => Effect.Effect<ReadonlyArray<string> | undefined>
 	/** The person's own shell. */
 	readonly shell: ReadonlyArray<string>
 	/** How large one starts. */
@@ -53,7 +53,7 @@ export const makeExtras = (
 	/** Starts one where the session's agent works. */
 	const start = (session: MachineSession, extra: ExtraTerminal, cwd: string) =>
 		Effect.gen(function* () {
-			const argv = extra.tool === null ? shell : commandOf(extra.tool)
+			const argv = extra.tool === null ? shell : yield* commandOf(extra.tool)
 			if (argv === undefined) {
 				return yield* tell(session.id, extra.id, null, "failed")
 			}
