@@ -992,8 +992,10 @@ export const DocBody = Html.component({
 						...(sent === null ? {} : tookOf(sent, answer.outcomes)),
 					}),
 				)
+				// (an empty doc is typed in before its first read: those words are no item's yet, and
+				// stay, first, with whatever the board has)
 				const page =
-					$.model.held === null
+					$.model.held === null && !unsent($.model.sync)
 						? drawn(now.items)
 						: redrawn($.model.blocks, $.model.owners, agreed, now)
 				// a block the reader changed that someone else changed too: neither's words are
@@ -1451,8 +1453,9 @@ export const DocBody = Html.component({
 								detail: "Doc",
 							})),
 					],
-					// nothing is typed until the items are here: a block must belong to one
-					readOnly: props.archived || model.held === null,
+					// a doc with words is not typed in until its items are here: a block must belong to one.
+					// An empty one is, at once: a new doc's first words are no item's, and the read keeps them
+					readOnly: props.archived || (model.held === null && props.text.trim() !== ""),
 					emptyPlaceholder: "Write something, or press / for blocks",
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
