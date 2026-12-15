@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { LayerTold } from "@kira/board/Designs"
 import type { Gesture } from "./Layers.ts"
 
-// What this page is dragging on the canvas, as one state: nothing, or one of four drags, each
+// What this page is dragging on the canvas, as one state: nothing, or one of five drags, each
 // with what the others are told of it while it lasts. One pointer makes one drag: a drag that
 // starts while another is going takes its place, and nothing of the earlier one is kept.
 
@@ -27,11 +28,17 @@ export const Drag = UiSchema.TaggedEnum({
 	Tinting: { said: GestureSchema },
 	/** a layer carried, and the layers picked with it that go as far */
 	Moving: { said: GestureSchema, along: Schema.Array(GestureSchema) },
+	/** a layer carried with alt held: it stays, and these copies are drawn where they would be put */
+	Copying: { layers: Schema.Array(LayerTold) },
 })
 export type Drag = typeof Drag.Type
 
-/** What the others are told this page is dragging a layer to; null when nothing. */
-export const saidOf = (drag: Drag): Gesture | null => (drag._tag === "None" ? null : drag.said)
+/** What the others are told this page is dragging a layer to; null when nothing, or only a copy. */
+export const saidOf = (drag: Drag): Gesture | null =>
+	drag._tag === "None" || drag._tag === "Copying" ? null : drag.said
+
+/** The copies being carried, drawn beside the layers the canvas holds. */
+export const copiesIn = (drag: Drag) => (drag._tag === "Copying" ? drag.layers : [])
 
 /** Every layer this page draws moved for now: the one dragged, and those carried with it. */
 export const shownBy = (drag: Drag): ReadonlyArray<Gesture> =>
@@ -41,6 +48,7 @@ export const shownBy = (drag: Drag): ReadonlyArray<Gesture> =>
 		Sizing: ({ said }) => [said],
 		Tinting: ({ said }) => [said],
 		Moving: ({ said, along }) => [said, ...along],
+		Copying: () => [],
 	})
 
 /** Where a turn began: this turn's own start while it lasts, otherwise none. */

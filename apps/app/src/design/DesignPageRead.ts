@@ -155,6 +155,20 @@ export const frameName = (tops: ReadonlyArray<{ readonly name: string }>): strin
 
 const asRead = Schema.decodeUnknownOption(LayerTold)
 
+/** What these changes set a layer they add to, beside what it is added with. */
+const setOn = (changes: ReadonlyArray<Change>, layer: string) =>
+	Object.fromEntries(
+		changes.flatMap((change) =>
+			change._tag !== "SetLayer" || change.layer !== layer
+				? []
+				: change.slot === "hidden"
+					? [[change.slot, change.value !== ""]]
+					: change.slot === "master" || change.slot === "textStyle" || change.slot === "link"
+						? [[change.slot, change.value === "" ? null : change.value]]
+						: [],
+		),
+	)
+
 /** The layers these changes add, as the canvas will read once the board has taken them. */
 export const comingOf = (changes: ReadonlyArray<Change>): ReadonlyArray<Layer> =>
 	changes.flatMap((change) =>
@@ -172,6 +186,7 @@ export const comingOf = (changes: ReadonlyArray<Change>): ReadonlyArray<Layer> =
 						hidden: false,
 						locked: false,
 						styles: change.styles ?? {},
+						...setOn(changes, change.layer),
 					}),
 				)
 			: [],
@@ -561,12 +576,17 @@ export const nudged = (
 	layers: ReadonlyArray<{
 		readonly id: string
 		readonly locked: boolean
+		readonly parent: string | null
 		readonly styles: Readonly<Record<string, string>>
 	}>,
 	by: { readonly x: number; readonly y: number },
 ): ReadonlyArray<StyleChange> =>
 	layers.flatMap((layer) => {
-		const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
+		// a frame on the page itself is placed by its left and top alone
+		const placed =
+			layer.parent === null ||
+			layer.styles.position === "absolute" ||
+			layer.styles.position === "fixed"
 		if (!placed || layer.locked) {
 			return []
 		}

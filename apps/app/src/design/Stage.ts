@@ -155,6 +155,8 @@ export const stageMessages = {
 		dx: Schema.Finite,
 		dy: Schema.Finite,
 		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+		/** alt is held: it stays, and a copy of it is carried */
+		copy: Schema.optional(Schema.Boolean),
 	},
 	/**
 	 * A carry or a resize was given up: Escape was pressed, or the browser took the pointer away
@@ -187,8 +189,16 @@ export const stageMessages = {
 			Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
 		),
 	},
-	/** a dragged layer was let go: before or after the layer it is over, or inside that frame */
-	DroppedLayer: { layer: Schema.String, over: Schema.String, where: Where },
+	/**
+	 * a dragged layer was let go: before or after the layer it is over, or inside that frame; with
+	 * alt held it stays, and a copy of it goes there
+	 */
+	DroppedLayer: {
+		layer: Schema.String,
+		over: Schema.String,
+		where: Where,
+		copy: Schema.optional(Schema.Boolean),
+	},
 	/**
 	 * A layer laid out by its frame was carried and let go: over which layer and where, or over
 	 * none. Said beside DroppedLayer, for the page to say why nothing moved when nothing did.
@@ -296,7 +306,23 @@ const snapsIn = (stage: Element, layer: Element) => {
 const EDGES = Edge.literals
 
 /** Where a handle is pulled to, and the keys held. */
-type Pulled = Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "altKey">
+type Pulled = Pick<
+	PointerEvent,
+	"clientX" | "clientY" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey"
+>
+
+/** The keys that change how a drag goes while it lasts. */
+const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Alt", "Meta", "Control"])
+
+/** The same place, with the keys held now. */
+const withKeys = ({ clientX, clientY }: Pulled, keys: KeyboardEvent): Pulled => ({
+	clientX,
+	clientY,
+	shiftKey: keys.shiftKey,
+	altKey: keys.altKey,
+	metaKey: keys.metaKey,
+	ctrlKey: keys.ctrlKey,
+})
 
 /** The layers picked, as they are drawn: their sizes and turns, and their places where they have one. */
 const foundIn = (stage: Element, ids: ReadonlyArray<string>): ReadonlyArray<Found> =>
@@ -318,8 +344,8 @@ const foundIn = (stage: Element, ids: ReadonlyArray<string>): ReadonlyArray<Foun
 /**
  * A handle of the selected layer dragged: how far, once a frame, with the edges it moves snapped
  * to its frame's and the layers' beside it when they come within reach, the guides drawn where
- * they met. What it snaps to is read where it is drawn as the drag starts. With shift or alt, or
- * several layers sized together, it goes freely; either key pressed or let go meanwhile counts at once.
+ * they met. What it snaps to is read where it is drawn as the drag starts. With shift, alt or ⌘, or
+ * several layers sized together, it goes freely; a key pressed or let go meanwhile counts at once.
  */
 const DragHandle = Mount.makeStream(
 	"DesignStage.DragHandle",
@@ -351,7 +377,12 @@ const DragHandle = Mount.makeStream(
 						const dx = event.clientX - start.x
 						const dy = event.clientY - start.y
 						const snap =
-							start.snap === null || event.altKey || event.shiftKey || phase === "start"
+							start.snap === null ||
+							event.altKey ||
+							event.shiftKey ||
+							event.metaKey ||
+							event.ctrlKey ||
+							phase === "start"
 								? null
 								: edgesSnapped(
 										{
@@ -429,9 +460,8 @@ const DragHandle = Mount.makeStream(
 						}
 					}
 					const modified = (event: KeyboardEvent) => {
-						if (start !== null && at !== null && (event.key === "Shift" || event.key === "Alt")) {
-							const { clientX, clientY } = at
-							pull({ clientX, clientY, shiftKey: event.shiftKey, altKey: event.altKey })
+						if (start !== null && at !== null && MODIFIERS.has(event.key)) {
+							pull(withKeys(at, event))
 						}
 					}
 					const up = (event: PointerEvent) => {
@@ -1006,7 +1036,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 				}
 				const moved = (
-					event: PointerEvent,
+					event: Pulled,
 					phase: "start" | "move" | "end",
 					held: NonNullable<typeof press>,
 				) => {
@@ -1015,9 +1045,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 					const dx = event.clientX - held.x
 					const dy = event.clientY - held.y
-					// alt carries it freely, without snapping
+					carried = event
+					// ⌘ carries it freely, without snapping; alt carries a copy of it
 					const snap =
-						held.snap === null || event.altKey
+						held.snap === null || event.metaKey || event.ctrlKey
 							? null
 							: snapped(
 									{ ...held.snap.box, x: held.snap.box.x + dx, y: held.snap.box.y + dy },
@@ -1032,8 +1063,16 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							dx: dx + (snap?.dx ?? 0),
 							dy: dy + (snap?.dy ?? 0),
 							from: held.from,
+							copy: event.altKey,
 						}),
 					)
+				}
+				/** where a layer is carried to now, for a key pressed or let go with the pointer still */
+				let carried: Pulled | null = null
+				const onHeldKey = (event: KeyboardEvent) => {
+					if (press?.far === true && carried !== null && MODIFIERS.has(event.key)) {
+						moved(withKeys(carried, event), "move", press)
+					}
 				}
 				let marked = ""
 				let sweep: { x: number; y: number; far: boolean } | null = null
@@ -1210,6 +1249,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 					const was = press
 					press = null
+					carried = null
 					if (was !== null && !was.far) {
 						// pressed and let go in place: that layer alone, if it was one of several
 						offer(StageMessage.TappedLayer({ layer: was.layer }))
@@ -1220,21 +1260,31 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 					if (was.from !== null) {
 						moved(event, "end", was)
+						carried = null
 						return
 					}
 					marked = ""
 					offer(StageMessage.DraggedOver({ mark: null }))
 					const aimed = aim(event, was.layer)
-					offer(
-						StageMessage.LetGo({
-							layer: was.layer,
-							over: aimed?.over ?? null,
-							where: aimed?.where ?? "inside",
-						}),
-					)
-					if (aimed !== null && aimed.over !== was.layer) {
+					const copy = event.altKey
+					if (!copy) {
 						offer(
-							StageMessage.DroppedLayer({ layer: was.layer, over: aimed.over, where: aimed.where }),
+							StageMessage.LetGo({
+								layer: was.layer,
+								over: aimed?.over ?? null,
+								where: aimed?.where ?? "inside",
+							}),
+						)
+					}
+					// let go over itself, a layer stays and a copy of it goes after it
+					if (aimed !== null && (copy || aimed.over !== was.layer)) {
+						offer(
+							StageMessage.DroppedLayer({
+								layer: was.layer,
+								over: aimed.over,
+								where: aimed.where,
+								copy,
+							}),
 						)
 					}
 				}
@@ -1252,6 +1302,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					sweep = null
 					const was = press
 					press = null
+					carried = null
 					if (was?.far === true) {
 						marked = ""
 						offer(StageMessage.DraggedOver({ mark: null }))
@@ -1267,6 +1318,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 				}
 				window.addEventListener("pointermove", onDrag)
+				window.addEventListener("keydown", onHeldKey)
+				window.addEventListener("keyup", onHeldKey)
 				window.addEventListener("pointerup", onUp)
 				window.addEventListener("pointercancel", onTaken)
 				window.addEventListener("pointerup", onLift)
@@ -1443,6 +1496,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						?.closest("[data-plane] [data-kind][data-layer]")
 					if (
 						!event.altKey ||
+						// with the button down, alt carries a copy instead
+						event.buttons !== 0 ||
 						from === null ||
 						over === null ||
 						over === undefined ||
@@ -1536,6 +1591,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					sized.disconnect()
 					window.clearTimeout(saying)
 					window.removeEventListener("pointermove", onDrag)
+					window.removeEventListener("keydown", onHeldKey)
+					window.removeEventListener("keyup", onHeldKey)
 					window.removeEventListener("pointerup", onUp)
 					window.removeEventListener("pointercancel", onTaken)
 					window.removeEventListener("pointerup", onLift)
