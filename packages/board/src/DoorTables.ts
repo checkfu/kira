@@ -131,6 +131,33 @@ const choicesFor = ({ name, kind, choices }: ColumnAsked): ReadonlyArray<Choice>
 			}))
 }
 
+/** A column by its name, in any case, or by its id. No two live ones share a name. */
+const findColumn = (table: DataTable, name: string): TableField => {
+	const wanted = name.trim().toLowerCase()
+	const columns = live(table)
+	const found =
+		columns.find((field) => field.name.toLowerCase() === wanted) ??
+		columns.find((field) => field.id === name)
+	if (found === undefined) {
+		throw refusal(
+			"BadInput",
+			`${table.title} has no column "${name}". Its columns: ${named(columns.map((field) => field.name))}.`,
+		)
+	}
+	return found
+}
+
+/** What a row is called, for an answer: its first text cell. */
+const calledRow = (table: DataTable, row: DataRow): string => {
+	const name = live(table).find((field) => field.kind === "text")
+	const value = name === undefined ? undefined : row.cells[name.id]
+	return typeof value !== "string" || value.trim() === ""
+		? "a row"
+		: value.length > 80
+			? `${value.slice(0, 79)}…`
+			: value
+}
+
 export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 	const { findDoc, findIssue, findProject, keyOf, personNamed } = finders
 
@@ -154,22 +181,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		}
 		return { row, table: findTable(row.table) }
 	}
-	/** A column by its name, in any case, or by its id. No two live ones share a name. */
-	const findColumn = (table: DataTable, name: string): TableField => {
-		const wanted = name.trim().toLowerCase()
-		const columns = live(table)
-		const found =
-			columns.find((field) => field.name.toLowerCase() === wanted) ??
-			columns.find((field) => field.id === name)
-		if (found === undefined) {
-			throw refusal(
-				"BadInput",
-				`${table.title} has no column "${name}". Its columns: ${named(columns.map((field) => field.name))}.`,
-			)
-		}
-		return found
-	}
-
 	/** A value an agent gave for a column, as its cell keeps it; refused with what the column takes. */
 	const cellOf = (field: TableField, value: unknown, call: DoorCall): CellValue => {
 		const wrong = () => refusal("BadInput", `${field.name} takes ${takes(field)}.`)
@@ -482,17 +493,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 				key,
 			),
 		)
-
-	/** What a row is called, for an answer: its first text cell. */
-	const calledRow = (table: DataTable, row: DataRow): string => {
-		const name = live(table).find((field) => field.kind === "text")
-		const value = name === undefined ? undefined : row.cells[name.id]
-		return typeof value !== "string" || value.trim() === ""
-			? "a row"
-			: value.length > 80
-				? `${value.slice(0, 79)}…`
-				: value
-	}
 
 	type Given<C extends keyof typeof Acts> = (typeof Acts)[C]["input"]["Type"]
 	return {
