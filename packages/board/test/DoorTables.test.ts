@@ -132,7 +132,7 @@ describe("a connected agent and tables", () => {
 		const last = made.activity({ mine: true }, made.call()).lines.at(-1)
 		assert.strictEqual(last?.on, "Leads")
 		const undone = made.act("Undo", { change: last?.change })
-		assert.include(undone.done, "10 rows put back")
+		assert.include(undone.done, "on 10 rows")
 		assert.deepStrictEqual(namesOf(made.read(table)), ["Kept"])
 		assert.strictEqual(refusedBy(() => made.act("Undo", { change: added.change })).tag, "Changed")
 		made.act("Undo", { change: undone.change })
@@ -149,7 +149,21 @@ describe("a connected agent and tables", () => {
 		made.act("RowSet", { row: added.rows?.[1], set: { Amount: 99 } })
 		assert.include(
 			made.act("Undo", { change: added.change }).done,
-			"2 rows put back; 1 changed since was left",
+			"on 2 rows; 1 changed since was left",
+		)
+		assert.deepStrictEqual(namesOf(made.read(table)), ["Deal 1"])
+	})
+
+	it("takes back a row whose change was undone, and leaves one whose change was put back again", () => {
+		const made = door()
+		const table = leads(made)
+		const added = made.act("RowAdd", { table, rows: TEN.slice(0, 2) })
+		const sets = (added.rows ?? []).map((row) => made.act("RowSet", { row, set: { Amount: 99 } }))
+		const undos = sets.map(({ change }) => made.act("Undo", { change }))
+		made.act("Undo", { change: undos[1]?.change })
+		assert.include(
+			made.act("Undo", { change: added.change }).done,
+			"on 1 row; 1 changed since was left",
 		)
 		assert.deepStrictEqual(namesOf(made.read(table)), ["Deal 1"])
 	})
