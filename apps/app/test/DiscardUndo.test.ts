@@ -122,6 +122,8 @@ describe("a form's submit, as its words are typed, discarded and brought back", 
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
 			yield* page.click(button("Change"))
+			yield* page.click(button("Add a task"))
+			yield* page.click(button("Add a watch"))
 			const forms = [
 				{ field: HtmlLocator.role("textbox", { name: "Instructions" }), submit: "Save" },
 				{
@@ -204,6 +206,7 @@ describe("Discard, on a form whose words wait for its Save", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
 			for (const form of ["Set a task", "Set a watch"]) {
+				yield* page.click(button(form === "Set a task" ? "Add a task" : "Add a watch"))
 				const shown = HtmlLocator.role("form", { name: form })
 				const field = Locator.inside(shown, HtmlLocator.role("textbox", { name: "What to do" }))
 				yield* page.type(field, "Tell me what changed.")
