@@ -56,6 +56,7 @@ import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { channelMark, markedName } from "./ChannelMark.ts"
 import type { ChannelListed as Channel } from "@kira/board/Channels"
 import type { Person } from "./Issue.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
 	color,
@@ -329,8 +330,8 @@ const directActions = <M>(
 ]
 
 /**
- * How often an open channel says it has been seen, while something in it is new and its page is
- * showing. A tab behind another is not being read: what is said there meanwhile stays unread, so
+ * How often an open channel is looked at for what is new, while its page is showing: the replies in
+ * it are marked seen then, and its messages once its newest is in view (`SawNewest`). A tab behind another is not being read: what is said there meanwhile stays unread, so
  * its person gets the count, the mark in the sidebar and the notice, which is when they are wanted.
  */
 const SEEN_EVERY = "3 seconds"
@@ -401,6 +402,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	/** the tab came to the front, or went behind another */
 	Shown: { visible: Schema.Boolean },
 	Watched: {},
+	/** the channel's newest message is in view */
+	SawNewest: {},
 	/** Chat's own page opened on a wide window: `last` is the channel this browser was last in */
 	Arrived: { last: Schema.NullOr(Schema.String) },
 	ClickedArchive: { archived: Schema.Boolean },
@@ -683,18 +686,27 @@ export const ChatPage = Html.component({
 					if (channel === undefined) {
 						return $.model
 					}
+					// where they had looked is kept before any mark moves: once a visit
+					const kept = { ...$.model, since: watched($.model.since, channel).visit }
 					const replies = Option.getOrElse(AsyncResult.value($.queries.threads), () => [])
 						.filter((thread) => thread.channel === channel.id && thread.unread > 0)
 						.map((thread) => SeeReplies.make({ top: thread.top }).pipe(Command.asNoop))
-					// a mark the reader moved back (mark unread from a message) is kept while this stays open
-					const looked = watched($.model.since, channel)
-					const seen = looked.mark
-						? [SeeThread.make({ type: "channel", id: channel.id }).pipe(Command.asNoop), ...replies]
-						: replies
-					const [first, ...rest] = seen
-					// where they had looked, kept before the mark moves: once a visit
-					const kept = { ...$.model, since: looked.visit }
+					const [first, ...rest] = replies
 					return first === undefined ? kept : $.set(kept).run(first, ...rest)
+				},
+				// the channel is seen once its newest is, and not while its page is behind another
+				SawNewest: () => {
+					if (channel === undefined || !$.model.visible) {
+						return $.model
+					}
+					// a mark the reader moved back (mark unread from a message) is kept while this stays open
+					const { visit, mark } = watched($.model.since, channel)
+					const kept = { ...$.model, since: visit }
+					return mark
+						? $.set(kept).run(
+								SeeThread.make({ type: "channel", id: channel.id }).pipe(Command.asNoop),
+							)
+						: kept
 				},
 				Arrived: ({ last }) => {
 					const to = $.props.id === null ? opening(liveOf($.queries.channels), last) : null
@@ -1124,6 +1136,7 @@ export const ChatPage = Html.component({
 								// only where the address holds it: elsewhere the panel keeps it
 								...(h.props.thread === undefined ? {} : { thread: h.props.thread }),
 							},
+							onEmit: only({ SawNewest: () => ChatPageMessage.SawNewest() }),
 						}),
 					),
 				),
