@@ -153,9 +153,7 @@ describe("a project's cloud environment, in its page", () => {
 			yield* page.click(open)
 			yield* page.type(HtmlLocator.label("Apt packages"), "--allow-unauthenticated")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* page
-				.expect(Locator.text("is not a package name from its registry", { exact: false }))
-				.toExist()
+			yield* page.expect(Locator.text("is not a Debian package name", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [])
 	})
