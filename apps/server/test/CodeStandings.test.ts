@@ -78,6 +78,21 @@ describe("how a live session stands, with no page open", () => {
 	)
 
 	it.effect(
+		"answers a turn that rests on the plan tool at once, and the session goes on working: it is no yes to wait for",
+		() =>
+			Effect.gen(function* () {
+				const { clock, host, runs, lifeOf } = setUp()
+				const [run = ""] = runs
+				// the host stops a turn for any call nothing answers: here, two calls of the plan tool
+				host.planned(run, 2)
+				host.moves(run, { turn: "ready", said: null, asks: true, at: START + 40_000 })
+				yield* clock.tend(START + MINUTE)
+				assert.deepStrictEqual(host.answeredPlans, [{ run, calls: 2 }])
+				assert.deepStrictEqual([lifeOf(), host.interrupted], ["Working", []])
+			}),
+	)
+
+	it.effect(
 		"lets a turn that rests on a yes wait for its person, then stops it once its time is up, and it rests",
 		() =>
 			Effect.gen(function* () {

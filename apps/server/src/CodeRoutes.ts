@@ -19,6 +19,7 @@ import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictur
 import { answeringFault } from "./Recover.ts"
 import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import type { HostFile, HostRun } from "./HostWork.ts"
+import { PLAN_TOOL } from "@kira/board/CodeFeed"
 import { holdsSecret } from "@kira/board/MachineWords"
 import type {
 	FileRead,
@@ -62,6 +63,7 @@ type Checkfu = Pick<
 	| "runDiff"
 	| "workspaceFile"
 	| "workspaceFolder"
+	| "answerPlans"
 	| "workspaceSearch"
 >
 
@@ -229,7 +231,19 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.stream(
 				feedBody(
 					`code: the feed of ${id}`,
-					kept(id, checkfu.follow(run, Number.isSafeInteger(after) ? after : 0)),
+					kept(
+						id,
+						checkfu.follow(run, Number.isSafeInteger(after) ? after : 0).pipe(
+							// a call of the plan tool is answered as the feed sees it: the agent's turn goes on at once
+							Stream.tap((item) =>
+								item._tag === "Event" &&
+								item.event.type === "agent.custom_tool_use" &&
+								item.event.tool === PLAN_TOOL
+									? Effect.ignore(checkfu.answerPlans(run))
+									: Effect.void,
+							),
+						),
+					),
 				),
 				{
 					contentType: "text/event-stream",
