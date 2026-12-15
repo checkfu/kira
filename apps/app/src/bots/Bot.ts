@@ -18,6 +18,9 @@ import { AsyncResult } from "effect/reactivity"
 import {
 	BotChats,
 	BotSpend,
+	BotTasks,
+	BotWatches,
+	ConnectionsOf,
 	EditHostedBot,
 	GetMe,
 	HostedBots,
@@ -349,6 +352,10 @@ const BotHomeShown = Html.component({
 		// who is writing: a new chat's half-written first message is kept for them alone
 		me: { query: GetMe, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
+		// what is set on it, to know whether the page is a first one: these are read again by the sections below
+		tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.id }) },
+		watches: { query: BotWatches, args: ({ props }) => ({ bot: props.id }) },
+		connections: { query: ConnectionsOf, args: () => ({}) },
 		// asked of a bot that is here, the reader's own or shared with them
 		spend: {
 			query: BotSpend,
@@ -647,8 +654,25 @@ const BotHomeShown = Html.component({
 			spend === undefined ||
 			(spend.standing._tag === "None" &&
 				(spend.month === null || (spend.month._tag === "Known" && spend.month.micros === 0)))
+		// (and nothing set: a task, a watch, a connection, a pause or a switch off the usual is seen at once,
+		// and one not yet read is not taken for none)
+		const tasks = Option.getOrUndefined(AsyncResult.value(h.queries.tasks))
+		const watches = Option.getOrUndefined(AsyncResult.value(h.queries.watches))
+		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))
+		const nothingSet =
+			tasks !== undefined &&
+			tasks.length === 0 &&
+			watches !== undefined &&
+			watches.length === 0 &&
+			connections !== undefined &&
+			connections.every((each) => each.owner !== bot.id || each.state === "disconnected") &&
+			!bot.paused &&
+			bot.mayWrite
 		const beginning =
-			conversation === undefined && nothingSpent && notRead(h, h.queries.chats) === null
+			conversation === undefined &&
+			nothingSpent &&
+			nothingSet &&
+			notRead(h, h.queries.chats) === null
 		const mayDo =
 			!teammate &&
 			h.section

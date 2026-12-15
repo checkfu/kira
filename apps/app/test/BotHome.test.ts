@@ -126,8 +126,6 @@ describe("one of your bots", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			// a bot with no conversation yet keeps these behind its fold
-			yield* page.click(more)
 			const run = HtmlLocator.role("button", { name: "Try it: What is due?" })
 			yield* page.expect(Locator.text("Ready")).toExist()
 			// SEEN: a switch's row said what it does only while it was off the usual. Each says it
@@ -250,6 +248,9 @@ it("shows no list of chats for a bot with none, only once its chats have been re
 					.loaded("spend", NO_SPEND)
 					.loaded("people", [])
 					.loaded("models", ["anthropic/model-1"])
+					.loaded("tasks", [])
+					.loaded("watches", [])
+					.loaded("connections", [])
 					.expectMount(DialogFrame({}))
 					.expect(Locator.text("Reading…"))
 					.toExist()
@@ -276,6 +277,9 @@ const home = () => {
 			.loaded("spend", NO_SPEND)
 			.loaded("people", [])
 			.loaded("chats", [])
+			.loaded("tasks", [])
+			.loaded("watches", [])
+			.loaded("connections", [])
 			.loaded("models", ["anthropic/model-1"])
 			.expectMount(DialogFrame({})),
 	)
@@ -323,6 +327,9 @@ describe("finding one of a bot's chats", () => {
 						.loaded("spend", NO_SPEND)
 						.loaded("people", [])
 						.loaded("models", ["anthropic/model-1"])
+						.loaded("tasks", [])
+						.loaded("watches", [])
+						.loaded("connections", [])
 						// as few as the sidebar lists: nothing to find them with
 						.loaded("chats", chats.slice(0, 2))
 						.expectMount(DialogFrame({}))
@@ -442,6 +449,73 @@ describe("what a bot remembers", () => {
 	})
 })
 
+describe("a bot with no conversation yet, but something set", () => {
+	/** Max, made, with `set` done to it, and nothing said to it. */
+	const withSet = (set: (made: Parameters<Parameters<typeof world>[0]>[0]) => void) =>
+		world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			set(made)
+		})
+	const seen = (
+		name: string,
+		set: (made: Parameters<Parameters<typeof world>[0]>[0]) => void,
+		region: string,
+	) =>
+		it(`shows ${name} without a press on More`, async () => {
+			const { layer } = withSet(set)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheBot, {})
+				yield* page.expect(HtmlLocator.role("region", { name: region })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+
+	seen(
+		"a task",
+		(made) =>
+			made.tasks.add(
+				{
+					id: `task_${"1".repeat(32)}`,
+					bot: MAX,
+					prompt: "What is due?",
+					cron: "0 9 * * *",
+					timezone: "UTC",
+				},
+				person(BEA, 5),
+			),
+		"On its own",
+	)
+	seen(
+		"a watch",
+		(made) =>
+			made.watches.add(
+				{
+					id: `watch_${"1".repeat(32)}`,
+					bot: MAX,
+					prompt: "Look into it and tell me.",
+					phrase: "Outage",
+				},
+				person(BEA, 5),
+			),
+		"When someone says",
+	)
+	seen("a pause", (made) => made.bots.set(MAX, "paused", true, person(BEA, 5)), "What it may do")
+	seen(
+		"a connection",
+		(made) =>
+			made.connections.start(
+				{ id: "c1", owner: MAX, server: "https://tools.example.com/mcp" },
+				person(BEA, 5),
+				"k-c1",
+			),
+		"What it may do",
+	)
+})
+
 describe("what is looked at now and then", () => {
 	it("is folded under one line until asked for, so a new bot's page is short", () => {
 		scene((s) => {
@@ -550,6 +624,9 @@ describe("a bot's model", () => {
 	it("offers no picker while the host lists one model only", () => {
 		scene((s) => {
 			s.loaded("models", ["anthropic/model-1"])
+				.loaded("tasks", [])
+				.loaded("watches", [])
+				.loaded("connections", [])
 				.expect(HtmlLocator.role("region", { name: "Model" }))
 				.toBeAbsent()
 				.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
@@ -601,6 +678,9 @@ describe("a bot shared with teammates", () => {
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
 						.loaded("models", ["anthropic/model-1"])
+						.loaded("tasks", [])
+						.loaded("watches", [])
+						.loaded("connections", [])
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text(
@@ -653,6 +733,9 @@ describe("a shared bot that failed", () => {
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
 						.loaded("models", ["anthropic/model-1"])
+						.loaded("tasks", [])
+						.loaded("watches", [])
+						.loaded("connections", [])
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text("Max isn't working right now. Ada, its person, needs to look at it."),
@@ -697,6 +780,9 @@ describe("a bot its host forgot", () => {
 							.loaded("people", board.people.list())
 							.loaded("chats", [])
 							.loaded("models", ["anthropic/model-1"])
+							.loaded("tasks", [])
+							.loaded("watches", [])
+							.loaded("connections", [])
 							.expectMount(DialogFrame({}))
 							.expect(said)
 						if (told) {
