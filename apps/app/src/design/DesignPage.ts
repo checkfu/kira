@@ -1,3 +1,4 @@
+import { siteOrigin } from "../SiteOrigin.ts"
 import { reworded, Run, RUN_PROPS, sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { keptDrawn, placeKept } from "../Drawn.ts"
@@ -28,7 +29,6 @@ import {
 	readFile,
 	REFUSED,
 	SCREEN,
-	siteOrigin,
 	STARTS,
 	storedAs,
 	textStylesOf,

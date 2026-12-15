@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { Locator } from "effect/ui/testing"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { assert, describe, it } from "vitest"
+import { afterEach, assert, describe, it, vi } from "vitest"
 import { linkRuns } from "../src/KeyLinks.ts"
 import type { HomeType } from "@kira/board/Messages"
 import { LiveIssues } from "../src/LiveIssues.ts"
@@ -92,4 +92,44 @@ describe("a message's links", () => {
 			yield* page.expect(Locator.text("[the error](/error/e1)")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// SEEN: an address of our own, pasted from the browser, stayed a long address that opened a new
+	// tab; and every address was a link inside a link
+	it("an address of this app opens here, an issue's as its key; no link is inside another", async () => {
+		vi.stubGlobal("location", { origin: "https://kira.test", pathname: "/", search: "", hash: "" })
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			board.issues.file({ id: "i1", title: "First" }, bea, "i1")
+			board.messages.post(
+				{
+					id: "m1",
+					homeType: "channel",
+					home: "c1",
+					body: "https://kira.test/issue/KIR-1#message-9 and https://kira.test/doc/d1, [look at KIR-1](https://kira.test/issue/KIR-1), https://example.com/run and https://kira.test/api/files/f1",
+				},
+				bea,
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
+			const link = (name: string) => HtmlLocator.role("link", { name, exact: true })
+			yield* page.expect(link("KIR-1")).toHaveAttribute("href", "/issue/KIR-1#message-9")
+			yield* page.expect(link("https://kira.test/doc/d1")).toHaveAttribute("href", "/doc/d1")
+			yield* page.expect(link("look at KIR-1")).toHaveAttribute("href", "/issue/KIR-1")
+			yield* page
+				.expect(link("look at KIR-1").pipe(Locator.and(Locator.attr("target", "_blank"))))
+				.toBeAbsent()
+			yield* page.expect(link("https://example.com/run")).toHaveAttribute("target", "_blank")
+			yield* page
+				.expect(link("https://kira.test/api/files/f1"))
+				.toHaveAttribute("href", "https://kira.test/api/files/f1")
+			yield* page.expect(Locator.inside(Locator.tag("a"), Locator.tag("a"))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+afterEach(() => {
+	vi.unstubAllGlobals()
 })
