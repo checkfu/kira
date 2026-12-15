@@ -155,7 +155,7 @@ export type MachineRefused = InstanceType<(typeof MachineRefused)[number]>
 export class CallingMachine extends Context.Service<
 	CallingMachine,
 	{ readonly machine: string; readonly owner: string; readonly at: number }
->()("kira/CallingMachine") {}
+>()("@kira/wire/MachineApi/CallingMachine") {}
 
 /**
  * Admits the calling machine: it is still the one its sign-in was for, and

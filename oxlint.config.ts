@@ -89,6 +89,20 @@ export default defineConfig({
 			},
 		},
 		{
+			files: ["apps/server/src/**", "apps/door/src/**", "packages/wire/src/**"],
+			rules: {
+				"effecttsgo/crypto-random-uuid": "error",
+				"effecttsgo/deterministic-keys": "error",
+				"effecttsgo/effect-fn-opportunity": "error",
+				"effecttsgo/global-console": "error",
+				"effecttsgo/global-date": "error",
+				"effecttsgo/global-fetch": "error",
+				"effecttsgo/global-random": "error",
+				"effecttsgo/global-timers": "error",
+				"effecttsgo/process-env": "error",
+			},
+		},
+		{
 			// an app imports the core and the shared contract, never another app (Boundaries.test.ts)
 			files: ["apps/*/src/**"],
 			rules: {

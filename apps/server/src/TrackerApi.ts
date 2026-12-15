@@ -160,8 +160,8 @@ export const trackerApi =
 			HttpClient.mapRequest(HttpClientRequest.setHeader("authorization", key)),
 		)
 		/** One question to the API: its answer's `data`, not yet read. */
-		const ask = (query: string, variables: Record<string, string | null>) =>
-			Effect.gen(function* () {
+		const ask = Effect.fn("Tracker.ask")(
+			function* (query: string, variables: Record<string, string | null>) {
 				const http = yield* client
 				const request = HttpClientRequest.post(endpoint.href).pipe(
 					HttpClientRequest.bodyJsonUnsafe({ query, variables }),
@@ -175,16 +175,15 @@ export const trackerApi =
 				}
 				const body = yield* HttpClientResponse.schemaBodyJson(Answer)(response)
 				return body.data
-			}).pipe(
-				// what failed is said in fixed words: an error's own text could hold the request
-				Effect.mapError((error) =>
-					error instanceof SourceError
-						? error
-						: new SourceError({ why: "The source couldn't be read." }),
-				),
-				inTime("The source"),
-				Effect.withSpan("Tracker.ask"),
-			)
+			},
+			// what failed is said in fixed words: an error's own text could hold the request
+			Effect.mapError((error) =>
+				error instanceof SourceError
+					? error
+					: new SourceError({ why: "The source couldn't be read." }),
+			),
+			inTime("The source"),
+		)
 
 		/** Every page of a connection, for the small lists read before the person's say. */
 		const all = <A>(

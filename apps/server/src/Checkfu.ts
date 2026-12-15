@@ -1301,85 +1301,88 @@ export const makeCheckfu = (
 		// A session that asks runs on a second agent of its provider's, made only when one first
 		// chooses to: a workspace that never does makes nothing new on the host.
 		// One that has a browser is a third make, for the projects that turned it on.
-		const agentFor = (model: string, asks: AgentMake = "never", browser = false) =>
-			Effect.gen(function* () {
-				const provider = providerOf(model)
-				const key = [
-					provider,
-					...(asks === "never" ? [] : [asks]),
-					...(browser ? ["browser"] : []),
-				].join(":")
-				const known = agents.get(key)
-				if (known !== undefined) {
-					return known
-				}
-				const existing = (yield* all("/v1/agents", Agent)).find(
-					(agent) =>
-						!agent.archived_at &&
-						agent.metadata?.["kira"] === "code" &&
-						agent.metadata["kira_harness"] === HOSTED_HARNESS &&
-						agent.metadata["kira_provider"] === provider &&
-						(agent.metadata["kira_asks"] ?? "never") === asks &&
-						(agent.metadata["kira_browser"] === "1") === browser &&
-						// one made before the plan tool is not used again: its sessions could not keep a plan
-						agent.metadata["kira_plan"] === PLAN_VERSION,
+		const agentFor = Effect.fn("Checkfu.agentFor")(function* (
+			model: string,
+			asks: AgentMake = "never",
+			browser = false,
+		) {
+			const provider = providerOf(model)
+			const key = [
+				provider,
+				...(asks === "never" ? [] : [asks]),
+				...(browser ? ["browser"] : []),
+			].join(":")
+			const known = agents.get(key)
+			if (known !== undefined) {
+				return known
+			}
+			const existing = (yield* all("/v1/agents", Agent)).find(
+				(agent) =>
+					!agent.archived_at &&
+					agent.metadata?.["kira"] === "code" &&
+					agent.metadata["kira_harness"] === HOSTED_HARNESS &&
+					agent.metadata["kira_provider"] === provider &&
+					(agent.metadata["kira_asks"] ?? "never") === asks &&
+					(agent.metadata["kira_browser"] === "1") === browser &&
+					// one made before the plan tool is not used again: its sessions could not keep a plan
+					agent.metadata["kira_plan"] === PLAN_VERSION,
+			)
+			if (existing !== undefined) {
+				agents.set(key, existing.id)
+				return existing.id
+			}
+			// a saved key for the provider, or none: then the deployment's own key pays
+			const credential = (yield* all("/v1/provider_credentials", Credential)).find(
+				(c) => c.provider === provider && !c.revoked_at,
+			)
+			const make = (tools: ReadonlyArray<object> | undefined) =>
+				json(
+					Created,
+					HttpClientRequest.post("/v1/agents").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							name: `Kira Code (${[provider, ...(AGENT_NAMES[asks] === null ? [] : [AGENT_NAMES[asks]]), ...(browser ? ["browser"] : [])].join(", ")})`,
+							harness: HOSTED_HARNESS,
+							model:
+								credential === undefined
+									? { id: model }
+									: { id: model, provider_credential_id: credential.id },
+							system:
+								asks === "review"
+									? REVIEW_SYSTEM
+									: browser
+										? [SYSTEM, ...BROWSER_SYSTEM].join("\n")
+										: SYSTEM,
+							...(tools === undefined ? {} : { tools }),
+							metadata: {
+								kira: "code",
+								kira_harness: HOSTED_HARNESS,
+								kira_provider: provider,
+								kira_plan: PLAN_VERSION,
+								...(asks === "never" ? {} : { kira_asks: asks }),
+								...(browser ? { kira_browser: "1" } : {}),
+							},
+						}),
+					),
 				)
-				if (existing !== undefined) {
-					agents.set(key, existing.id)
-					return existing.id
-				}
-				// a saved key for the provider, or none: then the deployment's own key pays
-				const credential = (yield* all("/v1/provider_credentials", Credential)).find(
-					(c) => c.provider === provider && !c.revoked_at,
-				)
-				const make = (tools: ReadonlyArray<object> | undefined) =>
-					json(
-						Created,
-						HttpClientRequest.post("/v1/agents").pipe(
-							HttpClientRequest.bodyJsonUnsafe({
-								name: `Kira Code (${[provider, ...(AGENT_NAMES[asks] === null ? [] : [AGENT_NAMES[asks]]), ...(browser ? ["browser"] : [])].join(", ")})`,
-								harness: HOSTED_HARNESS,
-								model:
-									credential === undefined
-										? { id: model }
-										: { id: model, provider_credential_id: credential.id },
-								system:
-									asks === "review"
-										? REVIEW_SYSTEM
-										: browser
-											? [SYSTEM, ...BROWSER_SYSTEM].join("\n")
-											: SYSTEM,
-								...(tools === undefined ? {} : { tools }),
-								metadata: {
-									kira: "code",
-									kira_harness: HOSTED_HARNESS,
-									kira_provider: provider,
-									kira_plan: PLAN_VERSION,
-									...(asks === "never" ? {} : { kira_asks: asks }),
-									...(browser ? { kira_browser: "1" } : {}),
-								},
-							}),
-						),
-					)
-				// an older host that cannot read tools named so makes it as before, with its defaults;
-				// one asked to stop for a yes it can't give is refused in words instead
-				const created =
-					asks === "never"
-						? browser
-							? // one that cannot read a browser is not made without it: its project asked for one
-								yield* make([...codeTools, browserTool])
-							: yield* orWhenUnread(make(codeTools), () => make(undefined))
-						: // a host that can't make one that only reads makes none: never one that writes instead
-							asks === "review"
-							? yield* make(reviewTools)
-							: yield* make(browser ? [...askingCodeTools, browserTool] : askingCodeTools).pipe(
-									Effect.mapError((error) =>
-										error.status === 400 ? new CantAsk({ said: error.message }) : error,
-									),
-								)
-				agents.set(key, created.id)
-				return created.id
-			}).pipe(Effect.withSpan("Checkfu.agentFor"))
+			// an older host that cannot read tools named so makes it as before, with its defaults;
+			// one asked to stop for a yes it can't give is refused in words instead
+			const created =
+				asks === "never"
+					? browser
+						? // one that cannot read a browser is not made without it: its project asked for one
+							yield* make([...codeTools, browserTool])
+						: yield* orWhenUnread(make(codeTools), () => make(undefined))
+					: // a host that can't make one that only reads makes none: never one that writes instead
+						asks === "review"
+						? yield* make(reviewTools)
+						: yield* make(browser ? [...askingCodeTools, browserTool] : askingCodeTools).pipe(
+								Effect.mapError((error) =>
+									error.status === 400 ? new CantAsk({ said: error.message }) : error,
+								),
+							)
+			agents.set(key, created.id)
+			return created.id
+		})
 
 		/**
 		 * The host's environments and vaults, live ones, as a person picks them
