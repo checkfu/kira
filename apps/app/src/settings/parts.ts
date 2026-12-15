@@ -4,6 +4,9 @@ import * as stylex from "@stylexjs/stylex"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
+/** A phone's width: the dialog sits in the top layer, so this asks the viewport. */
+const NARROW = "@media (max-width: 639px)"
+
 // What every section of Settings is made of: a title with a line under it, cards of rows,
 // and the words in them.
 
@@ -63,6 +66,15 @@ export const part = stylex.create({
 		borderBlockStartColor: color.line,
 	},
 	rowText: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
+	// on a phone a row of a person gives its words a line's width and puts what it offers under them,
+	// so a whole address is read there
+	person: { flexWrap: { default: null, [NARROW]: "wrap" } },
+	personText: {
+		flexBasis: { default: null, [NARROW]: "70%" },
+		overflowWrap: { default: null, [NARROW]: "anywhere" },
+	},
+	personHint: { whiteSpace: { default: "nowrap", [NARROW]: "normal" } },
+	personEnd: { display: "flex", alignItems: "center", gap: 12, marginInlineStart: "auto" },
 	label: { fontSize: font.base, fontWeight: 500, color: color.fg },
 	hint: {
 		fontSize: font.base,
