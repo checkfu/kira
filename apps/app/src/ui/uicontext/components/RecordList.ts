@@ -699,13 +699,27 @@ const styles = stylex.create({
 	},
 	// on a phone the first line is the start cells, the title and the compact end cells (an avatar);
 	// the title's basis leaves them 32px each, and the other chips go to the second line
-	reserve0: { flexBasis: { default: 0, [NARROW]: "100%" } },
-	reserve1: { flexBasis: { default: 0, [NARROW]: "calc(100% - 32px)" } },
-	reserve2: { flexBasis: { default: 0, [NARROW]: "calc(100% - 64px)" } },
-	reserve3: { flexBasis: { default: 0, [NARROW]: "calc(100% - 96px)" } },
-	reserve4: { flexBasis: { default: 0, [NARROW]: "calc(100% - 128px)" } },
-	reserve5: { flexBasis: { default: 0, [NARROW]: "calc(100% - 160px)" } },
-	reserve6: { flexBasis: { default: 0, [NARROW]: "calc(100% - 192px)" } },
+	// on a phone the title has its box's first line to itself; the second line goes under it
+	titleTwoLines: { flexBasis: { default: 0, [NARROW]: "100%" } },
+	/**
+	 * The title and what follows it, in one box beside the marks that lead the row. On a wide row the
+	 * box isn't there (its cells are the row's own); on a phone it wraps, so the second line starts
+	 * under the title, not under the marks.
+	 */
+	rowBody: {
+		display: { default: "contents", [NARROW]: "flex" },
+		flexGrow: 1,
+		flexShrink: 1,
+		flexBasis: 0,
+		minWidth: 0,
+		alignItems: "center",
+		columnGap: 2,
+		rowGap: space.xxs,
+		flexWrap: { default: null, [NARROW]: "wrap" },
+	},
+	rowBodyOneLine: { flexWrap: "nowrap" },
+	// a row of two lines on a phone keeps its marks on the first, beside the title
+	rowTwoLines: { alignItems: { default: "center", [NARROW]: "flex-start" } },
 	// the second line is a quiet line of text close under the title: its chips keep their own
 	// height for a finger and overflow the line, so the two lines read as one row
 	lineTwo: { order: { default: 0, [NARROW]: 1 }, height: { default: null, [NARROW]: 20 }, alignItems: { default: null, [NARROW]: "center" } },
@@ -789,7 +803,8 @@ const styles = stylex.create({
 		lineHeight: { default: null, [NARROW]: 1.3 },
 	},
 	// the id as its own column (prefixAt): the same size as the title, never under it
-	prefixColumn: { order: 0, minWidth: 0, fontSize: font.meta, fontFamily: font.mono, paddingInline: 0, marginInlineStart: -1, marginInlineEnd: -3 },
+	// a line a cell high, so on a phone's two-line row it sits on the first line with the marks
+	prefixColumn: { order: 0, minWidth: 0, fontSize: font.meta, fontFamily: font.mono, paddingInline: 0, marginInlineStart: -1, marginInlineEnd: -3, lineHeight: { default: null, [NARROW]: "28px" } },
 	// the id and the title: side by side in a row, stacked on a phone
 	titleStack: {
 		display: { default: "contents", [NARROW]: "flex" },
@@ -967,9 +982,6 @@ const CellGlyph = <M>(h: Html.H<M>, path: string) =>
 		})
 		.children(h.path.attr("d", path))
 
-const reserves = [styles.reserve0, styles.reserve1, styles.reserve2, styles.reserve3, styles.reserve4, styles.reserve5, styles.reserve6]
-/** A record's key in its own column (KIR-12) is wider than a mark: it takes two marks' room on the title's line. */
-const PREFIX_ROOM = 2
 
 const MEASURED = new Set<PropertyKind>(["number", "rollup", "formula"])
 const measured = new WeakMap<ReadonlyArray<Item>, Map<string, number>>()
@@ -1970,15 +1982,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						// a note that is the point of the row leads the second line, before the pills
 						const phoneNote = props.noteOnPhone === true && item.note !== undefined
 						const lineTwo = pills || phoneNote
-						// the cells that share the title's line on a phone: the marks before it; the rest go under
-						const firstLine =
-							starts.filter((c) => c.column.wide !== true).length +
-							(props.prefixAt !== undefined && item.prefix !== undefined ? PREFIX_ROOM : 0)
 						const name = recordName(item)
 						const title = h.div
 							.key(TITLE)
 							.ref(cellRef(item.id, TITLE))
-							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, lineTwo ? reserves[Math.min(firstLine, reserves.length - 1)] : styles.titleOneLine) })
+							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, lineTwo ? styles.titleTwoLines : styles.titleOneLine) })
 							.on("focusin", RecordListMessage.FocusedCell({ item: item.id, key: TITLE }))
 							// Shift+click on a row extends the selection to it, as it does on its checkbox
 							.on("click", ({ shift }) => (shift && selectable ? RecordListMessage.ClickedSelect({ item: item.id, shift: true }) : RecordListMessage.ClickedCell({ item: item.id, key: TITLE })))
@@ -2068,6 +2076,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							styles.row,
 							styles.rowKeyed,
 							!lineTwo && styles.rowOneLine,
+							lineTwo && styles.rowTwoLines,
 							motionStyles.hoverFade,
 							isSelected && styles.rowSelected,
 							item.attention === true && !isSelected && styles.rowAttention,
@@ -2103,12 +2112,17 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									.attrs(sx(styles.prefix, styles.prefixColumn, prefixWidth(longestPrefix)))
 									.children(item.prefix ?? ""),
 							...starts.slice(at).map((c) => cellView(item, c.column, c.property, false)),
-							title,
-							// on a phone the quiet cells start their own line, however much room the first has left
-							lineTwo && h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
-							phoneNote && h.span.key("phone-note").attrs(sx(styles.notePhone)).children(item.note),
-							...ends.map((c) => cellView(item, c.column, c.property, true)),
-							lineTwo && h.span.key("line-end").attrs({ "aria-hidden": "true", ...sx(styles.lineSpacer) }),
+							h.div
+								.key("body")
+								.attrs({ "data-row-body": "", ...sx(styles.rowBody, !lineTwo && styles.rowBodyOneLine) })
+								.children(
+									title,
+									// on a phone the quiet cells start their own line, however much room the first has left
+									lineTwo && h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
+									phoneNote && h.span.key("phone-note").attrs(sx(styles.notePhone)).children(item.note),
+									...ends.map((c) => cellView(item, c.column, c.property, true)),
+									lineTwo && h.span.key("line-end").attrs({ "aria-hidden": "true", ...sx(styles.lineSpacer) }),
+								),
 						)
 					}
 
