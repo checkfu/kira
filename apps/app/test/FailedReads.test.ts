@@ -374,9 +374,9 @@ const code = (text: string) =>
 const saysEmpty = (text: string) =>
 	/\bEmptyState\(|\bempty:\s*(?:\{\s*title:|emptyWords\()/u.test(text)
 
-/** Whether the code asks about a failed read before it does. */
+/** Whether the code asks about a failed read before it does: `notRead` is the bots' pages' own way. */
 const asksFailed = (text: string) =>
-	/\b(?:failedRead|emptyWords|readFailed|nothingRead|NotLoaded|isFailure)\(/u.test(text)
+	/\b(?:failedRead|emptyWords|readFailed|nothingRead|notRead|NotLoaded|isFailure)\(/u.test(text)
 
 describe("a screen that says nothing is here", () => {
 	it("is found by the check, on the shapes it is written in", () => {
