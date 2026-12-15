@@ -31,6 +31,7 @@ import { channelTitle } from "./Chat.ts"
 import { ApprovalCards } from "./ApprovalCards.ts"
 import { atMessage, automationHref, codeSessionHref, inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
+import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Actor } from "./Issue.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Inbox } from "./ui/uicontext/components/Inbox.ts"
@@ -63,10 +64,24 @@ const styles = stylex.create({
 export const newCount = (notice: Pick<InboxNotice, "count" | "state">) =>
 	notice.state === "unread" && notice.count > 1 ? ` · ${notice.count} new` : ""
 
+/**
+ * Where a status change took an issue, by the status's own name: the board says the status it was
+ * given as the change's words. Undefined for any other notice, and from a board before it.
+ */
+const movedTo = (notice: Pick<InboxNotice, "subjectType" | "reason" | "latest" | "excerpt">) => {
+	const status = STATUSES.find((each) => each === notice.excerpt)
+	return notice.subjectType === "issue" &&
+		(notice.latest ?? notice.reason) === "status" &&
+		status !== undefined
+		? statusLabel[status]
+		: undefined
+}
+
 /** What happened, in the words a row says it: "Ada mentioned you". */
 export const whatHappened = (notice: InboxNotice, who: string) => {
 	const more = newCount(notice)
 	const via = notice.via === null ? "" : ` via ${notice.via}`
+	const to = movedTo(notice)
 	const said = {
 		mention: `${who}${via} mentioned you`,
 		// said in a direct conversation: to the people in it, so to you
@@ -80,7 +95,7 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		session: notice.excerpt ?? "It changed how it stands",
 		lead: `${who}${via} finished the last open issue`,
 		update: `${who}${via} posted an update`,
-		status: `${who}${via} changed its status`,
+		status: to === undefined ? `${who}${via} changed its status` : `${who}${via} moved it to ${to}`,
 		suggested: `${who}${via} suggested changes`,
 		unassigned:
 			notice.subjectType === "issue"
@@ -129,7 +144,10 @@ const rowOf = (
 			? { summary: `${notice.excerpt}${newCount(notice)}` }
 			: {
 					summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
-					...(notice.excerpt === null ? {} : { detail: saidIn(notice.excerpt, actors) }),
+					// a status's word is said in the summary, by its name
+					...(notice.excerpt === null || movedTo(notice) !== undefined
+						? {}
+						: { detail: saidIn(notice.excerpt, actors) }),
 				}),
 		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
 		// it opens beside the inbox, at the message behind it; the panel links to its own page. A kind
