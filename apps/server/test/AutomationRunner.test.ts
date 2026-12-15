@@ -12,7 +12,6 @@ import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import {
 	dryResult,
-	failedStep,
 	filteredWhy,
 	FOLLOW_EVERY,
 	FULL,
@@ -197,12 +196,6 @@ const setUp = () => {
 								runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
 								return `cr_${run}`
 							}),
-		rerun: (checkfuRun: string, run: string, start: string | undefined) =>
-			Effect.sync(() => {
-				asked.push(`rerun ${checkfuRun} ${run} from ${start ?? "start"}`)
-				runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
-				return `cr_${run}`
-			}),
 		signal: (checkfuRun: string, at: WaitAt) =>
 			Effect.sync(() => {
 				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}${inBranch(at)}`)
@@ -1347,8 +1340,64 @@ describe("running automations on Checkfu", () => {
 			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "failed")
 			const retry = board.automations.retry("a1.1", person(ADA, 20), "r1")
 			yield* runner.pass
-			assert.deepStrictEqual(asked.at(-1), `rerun cr_a1.1 ${retry} from summarize`)
+			assert.deepStrictEqual(
+				asked.slice(-2).map((each) => each.split(" ").slice(0, 3).join(" ")),
+				["twin a1 aut_1", `run aut_1 ${retry}`],
+			)
 			assert.strictEqual(board.automations.run(retry)?.state, "running")
+		}),
+	)
+
+	it.effect("sends a retry what the steps before had answered, and its copy as it was after", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, runs, sent, forgets } = setUp()
+			const two = {
+				...morning,
+				steps: {
+					summarize: { kind: "agent", prompt: "Summarize.", next: "tell" },
+					tell: { kind: "agent", prompt: "Tell {{nodes.summarize.output.text}}", next: null },
+				},
+			} satisfies Definition
+			const saved = board.automations.saveDraft("a1", 1, two, person(ADA, 6), "d2")
+			board.automations.turnOn("a1", 2, saved.digest, {}, person(ADA, 7), "on2")
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			const whole = sent.get("a1")
+			const failed = {
+				status: "failed",
+				steps: [
+					{ node: "summarize", exit: "done", output: { text: "Two closed." } },
+					{ node: "tell", exit: "error", error: { message: "the model was down" } },
+				],
+			}
+			runs.set("cr_a1.1", { id: "cr_a1.1", ...failed })
+			yield* runner.pass
+			const retry = board.automations.retry("a1.1", person(ADA, 20), "r1")
+			yield* runner.pass
+			assert.deepStrictEqual(sent.get("a1")?.nodes["summarize"], {
+				type: "code",
+				script: 'return {"text":"Two closed."};',
+				then: { out: "tell", error: null },
+			})
+			assert.deepStrictEqual(sent.get("a1")?.nodes["tell"], whole?.nodes["tell"])
+			assert.strictEqual(board.automations.run(retry)?.state, "running")
+			yield* runner.pass
+			assert.deepStrictEqual(sent.get("a1"), whole)
+			// the run it would go on from is gone there: it says so, and runs nothing from its start
+			runs.set(`cr_${retry}`, { id: `cr_${retry}`, ...failed })
+			yield* runner.pass
+			const second = board.automations.retry(retry, person(ADA, 30), "r2")
+			forgets(`cr_${retry}`)
+			yield* runner.pass
+			assert.deepStrictEqual(
+				[board.automations.run(second)?.endedHow, board.automations.run(second)?.why],
+				[
+					"failed",
+					"It can't go on from where it failed: The agent service no longer has that run. Run it again from the start.",
+				],
+			)
+			assert.isFalse(runs.has(`cr_${second}`))
 		}),
 	)
 
@@ -1833,17 +1882,6 @@ describe("running automations on Checkfu", () => {
 })
 
 describe("a host run's steps as a trace gives them", () => {
-	it("retries a loop's bot from its loop, which gives it its item, and any other step from itself", () => {
-		const failed = { type: "x", message: "No." }
-		const from = (steps: CheckfuRun["steps"]) => failedStep({ id: "cr_1", status: "failed", steps })
-		assert.strictEqual(from([{ node: "read" }, { node: "file", error: failed }]), "file")
-		assert.strictEqual(
-			from([{ node: "each__item" }, { node: "each__more" }, { node: "ask", error: failed }]),
-			"each__item",
-		)
-		assert.strictEqual(from([{ node: "read" }]), undefined)
-	})
-
 	it("says which item a loop's bot failed at, and none for a step in no loop", () => {
 		const failed = { type: "x", message: "No." }
 		const why = (steps: CheckfuRun["steps"]) => whyOf({ id: "cr_1", status: "failed", steps })

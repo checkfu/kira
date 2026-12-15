@@ -136,6 +136,23 @@ export const makeStepOutputs = (sql: Sql) => {
 				step,
 				visit,
 			),
+		/** A retry begins with every visit of the run it retries but the one that run failed at. */
+		carry: (from: string, run: string): void => {
+			const visits = read(from).filter((visit) => visit.finishedAt !== null)
+			for (const visit of visits.at(-1)?.failed === true ? visits.slice(0, -1) : visits) {
+				sql.run(
+					`INSERT OR IGNORE INTO automation_step_outputs (run, step, visit, output, failed, started_at, finished_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?)`,
+					run,
+					visit.step,
+					visit.visit,
+					visit.output,
+					visit.failed ? 1 : 0,
+					visit.startedAt,
+					visit.finishedAt,
+				)
+			}
+		},
 		/** A run's earliest visit with no end: the step it waits at, with what it waits for. */
 		open: (run: string): StepOutput | undefined =>
 			rows(

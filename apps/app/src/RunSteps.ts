@@ -182,6 +182,7 @@ const FailureWords = <M>(h: Html.H<M>, raw: ReadonlyArray<string>, words: string
  */
 const KIRA_SAYS = [
 	"It can't run: ",
+	"It can't go on from where it failed: ",
 	"The agent service refused it: ",
 	"The agent service would not start it: ",
 	"The agent service no longer has this run.",

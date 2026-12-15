@@ -2,7 +2,7 @@ import { acted } from "@kira/board/ActRun"
 import { bodyOf } from "@kira/board/AutomationFill"
 import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
 import type { Scope } from "@kira/board/AutomationLocal"
-import { FILTERED } from "@kira/board/Automations"
+import { FILTERED, RETRY } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
@@ -118,6 +118,10 @@ export const makeLocalRunner = (board: Board) => {
 		}
 		if (entry.fresh && !board.automations.startedHere(run.id, at)) {
 			return
+		}
+		if (entry.fresh && run.triggerKey.startsWith(RETRY)) {
+			// a retry goes on from the step that failed: what was done before it is not done again
+			outputs.carry(run.triggerKey.slice(RETRY.length), run.id)
 		}
 		const delivered = entry.input === null ? null : bodyOf(entry.input)
 		const given = new Map<string, Json>()

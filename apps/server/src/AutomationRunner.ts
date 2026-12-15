@@ -1,16 +1,18 @@
-import { atItem, ITEM, MORE } from "@kira/board/AutomationBotLoop"
+import { atItem, MORE } from "@kira/board/AutomationBotLoop"
 import { FILTERED_NODE, hiddenOutput } from "@kira/board/AutomationGraph"
 import { stepOfNode } from "@kira/board/AutomationGraphRules"
-import { waitingOnOf, waitsOf, wholeRun } from "./AutomationBranches.ts"
+import { stepsWhole, waitingOnOf, waitsOf, wholeRun } from "./AutomationBranches.ts"
 import type { Waiting, WholeRun } from "./AutomationBranches.ts"
 import { hasTools, withTools } from "./ToolCredentials.ts"
 import { withStepBots } from "./StepBots.ts"
 import { runInput } from "@kira/board/AutomationFill"
+import { resumed } from "@kira/board/AutomationResume"
 import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
 import { ranStep } from "@kira/board/AutomationTrace"
 import { isList, isRecord } from "@kira/board/JsonValues"
 import { FILTERED } from "@kira/board/Automations"
-import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
+import type { DryStep, EndedHow, Resumes, TraceStep } from "@kira/board/Automations"
+import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board as TheBoard } from "@kira/board/Board"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -122,6 +124,9 @@ export const whyOf = (run: CheckfuRun): string | undefined => {
 		: `${named}: ${said}`
 }
 
+/** How the reason a retry could not go on from the run it retries begins. */
+export const CANT_GO_ON = "It can't go on from where it failed: "
+
 /** A graph the host cannot run, in a sentence: what is wrong, step by step. */
 const problemsWords = (
 	problems: ReadonlyArray<{ readonly step: string | null; readonly why: string }>,
@@ -152,7 +157,6 @@ type Calls = Pick<
 	| "twin"
 	| "archiveAutomation"
 	| "runAutomation"
-	| "rerun"
 	| "signal"
 	| "automationRun"
 	| "runSessions"
@@ -210,18 +214,6 @@ export const traceOf = (run: CheckfuRun, spends: ReadonlyArray<Spend>): Readonly
 		})
 	})
 /**
- * The step a run failed at, where a retry starts: the last one that says what went wrong. A bot that
- * failed at a loop's item is given its item by the step before it, so its loop starts again.
- */
-export const failedStep = (run: CheckfuRun): string | undefined => {
-	const at = run.steps.findLastIndex((step) => step.error !== undefined)
-	const before = run.steps[at - 1]?.node
-	return before?.endsWith(MORE) === true
-		? `${before.slice(0, -MORE.length)}${ITEM}`
-		: run.steps[at]?.node
-}
-
-/**
  * Automations' runs on the agent service: sent, started and followed while any is going. It reads the
  * board and, where the workspace has one, the host from the services it is made in.
  */
@@ -277,6 +269,45 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 		return dues.length === 0 ? null : Math.min(...dues)
 	}
 
+	/**
+	 * What is sent for the run that starts next: the graph as it is, or, for a retry, with what the
+	 * run it goes on from had done kept. Undefined when it is not sent: a retry that can't go on has
+	 * ended, in words, and one whose run can't be read just now is asked again next pass.
+	 */
+	const goingOn = (host: Calls, graph: Graph, resumes: Resumes | null) =>
+		Effect.gen(function* () {
+			if (resumes === null) {
+				return graph
+			}
+			const read = yield* Effect.result(
+				Effect.flatMap(host.automationRun(resumes.from), (failed) => stepsWhole(host, failed)),
+			)
+			if (read._tag === "Failure" && !isGone(read.failure)) {
+				yield* Effect.logWarning("automations: the run a retry goes on from could not be read", {
+					run: resumes.run,
+					...faultOf(read.failure),
+				})
+				return undefined
+			}
+			const next =
+				read._tag === "Failure"
+					? { why: "The agent service no longer has that run." }
+					: resumed(graph, read.success)
+			if ("graph" in next) {
+				return next.graph
+			}
+			board.automations.ended(
+				resumes.run,
+				"failed",
+				0,
+				yield* Clock.currentTimeMillis,
+				undefined,
+				undefined,
+				`${CANT_GO_ON}${next.why} Run it again from the start.`,
+			)
+			return undefined
+		})
+
 	const pass: Effect.Effect<void> = Effect.gen(function* () {
 		if (checkfu === undefined) {
 			return
@@ -313,7 +344,11 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 			// an action step reaches Kira's door through the bot's own address, proved by a key and
 			// framed by a boundary made now: both are put in as it is sent
 			const door = board.hosted.doorOf(each.bot)
-			let graph = each.translated.graph
+			const next = yield* goingOn(checkfu, each.translated.graph, each.resumes)
+			if (next === undefined) {
+				continue
+			}
+			let graph = next
 			if (hasActs(graph.nodes)) {
 				if (actKey === undefined || door === null) {
 					board.automations.unsendable(
@@ -418,7 +453,11 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 				continue
 			}
 			const as = board.hosted.onHost(each.bot)
-			const stepped = yield* Effect.result(withStepBots(board, checkfu, each.translated.graph))
+			const next = yield* goingOn(checkfu, each.translated.graph, each.resumes)
+			if (next === undefined) {
+				continue
+			}
+			const stepped = yield* Effect.result(withStepBots(board, checkfu, next))
 			if (stepped._tag === "Failure") {
 				yield* Effect.logWarning("automations: a run's dry twin could not be sent", {
 					run: each.id,
@@ -530,21 +569,10 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 				stopAskedAt.delete(left.checkfuRun)
 			}
 		}
-		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
+		for (const { run, checkfuId, input: delivered } of board.automations.work().start) {
 			// SEEN: a run on a new bug read its title as {{trigger.body.title}}, and found nothing
 			const input = runInput(run, delivered)
-			// a retry continues the run it retries from the step that failed
-			const queued = yield* Effect.result(
-				retrying === null
-					? checkfu.runAutomation(checkfuId, run.id, input)
-					: Effect.flatMap(checkfu.automationRun(retrying), (failed) =>
-							// the copy it ran on was let go since, so there is nothing to go on from: it runs from
-							// its start, on the copy made in its place
-							failed.automation_id !== undefined && failed.automation_id !== checkfuId
-								? checkfu.runAutomation(checkfuId, run.id, input)
-								: checkfu.rerun(retrying, run.id, failedStep(failed)),
-						),
-			)
+			const queued = yield* Effect.result(checkfu.runAutomation(checkfuId, run.id, input))
 			if (queued._tag === "Success") {
 				if (!board.automations.started(run.id, queued.success, yield* Clock.currentTimeMillis)) {
 					// stopped while it was being started: the board has ended it, so no later pass
@@ -557,7 +585,6 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 					}
 				}
 			} else if (
-				retrying === null &&
 				forgets(queued.failure, [checkfuId]) &&
 				board.automations.hostLost(run.automation, checkfuId, yield* Clock.currentTimeMillis)
 			) {
