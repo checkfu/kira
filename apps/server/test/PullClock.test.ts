@@ -5,9 +5,11 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import type { SentWith } from "@kira/board/SentWith"
 import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import { DatabaseSync } from "node:sqlite"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { makePullClock } from "../src/PullClock.ts"
+import { Board, Host } from "../src/Services.ts"
 
 // What was written on a session's pull request, sent to its agent by the clock: queued behind the
 // turn it is in, once by name, and kept when the host did not take it.
@@ -76,17 +78,20 @@ const setUp = () => {
 		note: SentWith["kira"] | undefined
 	}> = []
 	const fails: Array<CheckfuError> = []
-	const [clock] = makePullClock(
-		board,
-		{
-			message: (run, text, _pictures, name, mode, sent) =>
-				Effect.suspend(() => {
-					asked.push({ run, text, name, mode, note: sent?.kira })
-					const failed = fails.shift()
-					return failed === undefined ? Effect.succeed("asked" as const) : Effect.fail(failed)
+	const [clock] = Effect.runSync(
+		makePullClock(Effect.void).pipe(
+			Effect.provide([
+				Layer.succeed(Board, board),
+				Layer.mock(Host)({
+					message: (run, text, _pictures, name, mode, sent) =>
+						Effect.suspend(() => {
+							asked.push({ run, text, name, mode, note: sent?.kira })
+							const failed = fails.shift()
+							return failed === undefined ? Effect.succeed("asked" as const) : Effect.fail(failed)
+						}),
 				}),
-		},
-		Effect.void,
+			]),
+		),
 	)
 	if (clock === undefined) {
 		throw new Error("no clock")
