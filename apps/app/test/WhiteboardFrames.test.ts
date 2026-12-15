@@ -385,5 +385,5 @@ describe("the whiteboard's bar and board", () => {
 				.expect(Locator.text("This week").pipe(Locator.and(Locator.attr("data-label", ""))))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	}, 90000)
+	}, 90_000)
 })
