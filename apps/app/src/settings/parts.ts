@@ -16,7 +16,7 @@ export const part = stylex.create({
 	formHint: {
 		margin: 0,
 		marginBlock: "-8px 16px",
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 		lineHeight: 1.5,
 	},
@@ -30,7 +30,7 @@ export const part = stylex.create({
 	lede: {
 		margin: 0,
 		marginBlockStart: 6,
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 		lineHeight: 1.5,
 	},
@@ -63,9 +63,9 @@ export const part = stylex.create({
 		borderBlockStartColor: color.line,
 	},
 	rowText: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
-	label: { fontSize: font.base, fontWeight: 500, color: color.fg },
+	label: { fontSize: font.sm, fontWeight: 500, color: color.fg },
 	hint: {
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
@@ -73,7 +73,7 @@ export const part = stylex.create({
 	},
 	// a hint that is a sentence, not a value: it wraps rather than cut off
 	hintWrap: { whiteSpace: "normal", lineHeight: 1.45 },
-	value: { fontSize: font.base, color: color.muted },
+	value: { fontSize: font.sm, color: color.muted },
 	named: { display: "flex", alignItems: "center", gap: 8 },
 	code: {
 		fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -83,12 +83,12 @@ export const part = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
-	empty: { margin: 0, padding: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
-	error: { margin: 0, marginBlockStart: 12, fontSize: font.base, color: color.danger },
+	empty: { margin: 0, padding: 16, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
+	error: { margin: 0, marginBlockStart: 12, fontSize: font.sm, color: color.danger },
 	inlineLink: { color: color.fg, textDecoration: "underline" },
 	// a line under a card that says what to do next, with the one control that does it
 	note: { display: "flex", alignItems: "center", gap: 12, marginBlockStart: 12 },
-	noteText: { margin: 0, flexGrow: 1, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
+	noteText: { margin: 0, flexGrow: 1, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 })
 
 /** A section's title and the line under it. */

@@ -126,7 +126,7 @@ export const panel = stylex.create({
 		borderRadius: 6,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		color: color.fg,
-		fontSize: font.base,
+		fontSize: font.sm,
 		textAlign: "start",
 		cursor: "pointer",
 	},
@@ -149,11 +149,11 @@ export const panel = stylex.create({
 	linked: { display: "inline-flex", flexShrink: 0, color: color.muted },
 	talked: {
 		color: color.muted,
-		fontSize: font.base,
+		fontSize: font.sm,
 		marginInlineStart: "auto",
 		paddingInlineEnd: 4,
 	},
-	rename: { flex: 1, minWidth: 0, height: 26, fontSize: font.base },
+	rename: { flex: 1, minWidth: 0, height: 26, fontSize: font.sm },
 	flag: {
 		display: "grid",
 		placeItems: "center",
@@ -195,7 +195,7 @@ export const panel = stylex.create({
 	treeRow: { paddingInlineStart: 20 },
 	flagOn: { opacity: 1, color: color.fg },
 	inner: { paddingInlineStart: 14 },
-	none: { margin: 0, paddingInline: 8, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
+	none: { margin: 0, paddingInline: 8, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 })
 
 /** A layer placed by itself in a frame that lays the others out: a cross through a box's corner. */

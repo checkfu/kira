@@ -24,7 +24,7 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 const styles = stylex.create({
 	frame: { height: "100%", minHeight: 0 },
 	body: { flexGrow: 1 },
-	gone: { padding: 24, color: color.muted, fontSize: font.base },
+	gone: { padding: 24, color: color.muted, fontSize: font.sm },
 	link: { color: color.fg, textDecoration: { default: "underline", ":hover": "none" } },
 })
 

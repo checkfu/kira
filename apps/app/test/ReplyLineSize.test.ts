@@ -11,8 +11,8 @@ describe("the line under a message that says how many replies it has", () => {
 	it("is set in the small secondary size, smaller than a message's words", () => {
 		const panel = readFileSync(new URL("../src/ThreadPanel.ts", import.meta.url), "utf8")
 		const row = /\tthreadRow: \{[\s\S]*?\n\t\},/u.exec(panel)?.[0] ?? ""
-		assert.match(row, /fontSize: text\.base,/u)
-		const sizes = readFileSync(new URL("../src/text.stylex.ts", import.meta.url), "utf8")
-		assert.isBelow(px(sizes, "base"), px(sizes, "body"))
+		assert.match(row, /fontSize: font\.sm,/u)
+		const sizes = readFileSync(new URL("../src/ui/uicontext/components/tokens.stylex.ts", import.meta.url), "utf8")
+		assert.isBelow(px(sizes, "sm"), px(sizes, "prose"))
 	})
 })

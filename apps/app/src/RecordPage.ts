@@ -173,7 +173,7 @@ export const record = stylex.create({
 		margin: 0,
 		marginBlockEnd: 8,
 		paddingInline: 8,
-		fontSize: font.base,
+		fontSize: font.sm,
 		fontWeight: 500,
 		color: color.muted,
 	},
@@ -191,8 +191,8 @@ export const record = stylex.create({
 	},
 	title: { fontSize: font.xxl, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
 	muted: { color: color.muted, padding: 48 },
-	error: { margin: 0, fontSize: font.base, color: color.danger },
-	archived: { margin: 0, fontSize: font.base, color: color.muted },
+	error: { margin: 0, fontSize: font.sm, color: color.danger },
+	archived: { margin: 0, fontSize: font.sm, color: color.muted },
 })
 
 /** A round button in a record's corner: copy its link, archive it. */

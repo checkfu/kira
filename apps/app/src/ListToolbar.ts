@@ -57,7 +57,7 @@ export const toolbarTrigger = (set: boolean) =>
 const newStyles = stylex.create({
 	button: {
 		color: { default: color.muted, ":hover": color.fg },
-		fontSize: font.base,
+		fontSize: font.sm,
 		fontWeight: 500,
 		gap: 6,
 	},

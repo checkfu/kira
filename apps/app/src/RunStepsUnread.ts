@@ -19,8 +19,8 @@ const styles = stylex.create({
 		paddingBlock: 6,
 		minWidth: 0,
 	},
-	steps: { margin: 0, paddingInlineStart: 18, fontSize: font.base, color: color.fg },
-	muted: { margin: 0, fontSize: font.base, color: color.muted },
+	steps: { margin: 0, paddingInlineStart: 18, fontSize: font.sm, color: color.fg },
+	muted: { margin: 0, fontSize: font.sm, color: color.muted },
 })
 
 /** The words for whoever is not the person a run acts as. */

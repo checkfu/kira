@@ -471,7 +471,7 @@ const styles = stylex.create({
 		borderRadius: 6,
 		color: color.fg,
 		textDecoration: "none",
-		fontSize: font.base,
+		fontSize: font.sm,
 		fontWeight: 500,
 		// the active row is lit, by the keys or the pointer: one row at a time
 		backgroundColor: "transparent",
@@ -523,10 +523,10 @@ const styles = stylex.create({
 		paddingBlockStart: 10,
 		paddingInline: 16,
 		color: color.muted,
-		fontSize: font.base,
+		fontSize: font.sm,
 		fontWeight: 500,
 	},
-	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.base },
+	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.sm },
 })
 
 /**

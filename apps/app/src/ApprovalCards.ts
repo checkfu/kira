@@ -32,7 +32,7 @@ const styles = stylex.create({
 		margin: 0,
 		paddingBlock: 24,
 		textAlign: "center",
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 	},
 	list: { display: "flex", flexDirection: "column", gap: 8, paddingBlockEnd: 8 },

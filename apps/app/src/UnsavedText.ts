@@ -119,7 +119,7 @@ export const UnsavedEvents = UiSchema.TaggedEnum({
 export const NOT_SAVED_YET = "Not saved yet"
 
 const styles = stylex.create({
-	notSaved: { color: color.muted, fontSize: font.base, whiteSpace: "nowrap" },
+	notSaved: { color: color.muted, fontSize: font.sm, whiteSpace: "nowrap" },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 })
 
