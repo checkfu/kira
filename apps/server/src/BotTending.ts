@@ -134,6 +134,7 @@ export const makeBotTending = (
 				board.hosted.failed(work.bot.id, why, at),
 			),
 			Effect.annotateLogs({ bot: work.bot.id }),
+			Effect.withSpan("BotTending.tendBot", { attributes: { "kira.bot": work.bot.id } }),
 		)
 
 	/**
@@ -167,6 +168,7 @@ export const makeBotTending = (
 				board.hosted.keyFailed(wanted.bot, wanted.person, why, at),
 			),
 			Effect.annotateLogs({ bot: wanted.bot }),
+			Effect.withSpan("BotTending.makeKey", { attributes: { "kira.bot": wanted.bot } }),
 		)
 
 	/** A vault whose key went with what it stood on: deleted on the host, then let go here. */
@@ -262,6 +264,7 @@ export const makeBotTending = (
 					false,
 				),
 			),
+			Effect.withSpan("BotTending.tendConnections", { attributes: { "kira.bot": work.bot.id } }),
 		)
 
 	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> =>
@@ -311,6 +314,9 @@ export const makeBotTending = (
 				board.hosted.failChat(waiting.chat.id, why, at),
 			),
 			Effect.annotateLogs({ conversation: waiting.chat.id }),
+			Effect.withSpan("BotTending.startChat", {
+				attributes: { "kira.conversation": waiting.chat.id },
+			}),
 		)
 
 	const tend: Effect.Effect<void> = Effect.sync(() => {

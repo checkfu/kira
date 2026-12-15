@@ -138,56 +138,55 @@ export interface LineEnded {
  * goes. Its token rides in the subprotocol list, the one place a WebSocket
  * can carry it from every runtime.
  */
-export const dial = (kept: Kept) =>
-	Effect.gen(function* () {
-		const incoming = yield* Queue.unbounded<string | Uint8Array, Cause.Done>()
-		const url = `${kept.door.replace(/^http/u, "ws")}/machine/socket`
-		const socket = yield* Effect.acquireRelease(
-			Effect.sync(() => {
-				const made = new WebSocket(url, [MACHINE_PROTOCOL, tokenProtocol(kept.access)])
-				made.binaryType = "arraybuffer"
-				return made
-			}),
-			(made) => Effect.sync(() => made.close(1000)),
-		)
-		const ended = yield* Effect.forkScoped(
-			Effect.callback<LineEnded>((resume) => {
-				socket.addEventListener("close", (event) =>
-					resume(Effect.succeed({ code: event.code, reason: event.reason })),
-				)
-			}),
-		)
-		socket.addEventListener("message", (event) => {
-			const data: unknown = event.data
-			if (typeof data === "string") {
-				Queue.offerUnsafe(incoming, data)
-			} else if (isBuffer(data)) {
-				Queue.offerUnsafe(incoming, new Uint8Array(data))
-			}
-		})
-		socket.addEventListener("close", () => Queue.endUnsafe(incoming))
-		yield* Effect.callback<void, KiraError>((resume) => {
-			socket.addEventListener("open", () => resume(Effect.void))
+export const dial = Effect.fn("Line.dial")(function* (kept: Kept) {
+	const incoming = yield* Queue.unbounded<string | Uint8Array, Cause.Done>()
+	const url = `${kept.door.replace(/^http/u, "ws")}/machine/socket`
+	const socket = yield* Effect.acquireRelease(
+		Effect.sync(() => {
+			const made = new WebSocket(url, [MACHINE_PROTOCOL, tokenProtocol(kept.access)])
+			made.binaryType = "arraybuffer"
+			return made
+		}),
+		(made) => Effect.sync(() => made.close(1000)),
+	)
+	const ended = yield* Effect.forkScoped(
+		Effect.callback<LineEnded>((resume) => {
 			socket.addEventListener("close", (event) =>
-				resume(
-					Effect.fail(
-						kiraError(
-							event.reason === ""
-								? "Kira did not take this machine's line. Is it still connected in Kira?"
-								: event.reason,
-						),
+				resume(Effect.succeed({ code: event.code, reason: event.reason })),
+			)
+		}),
+	)
+	socket.addEventListener("message", (event) => {
+		const data: unknown = event.data
+		if (typeof data === "string") {
+			Queue.offerUnsafe(incoming, data)
+		} else if (isBuffer(data)) {
+			Queue.offerUnsafe(incoming, new Uint8Array(data))
+		}
+	})
+	socket.addEventListener("close", () => Queue.endUnsafe(incoming))
+	yield* Effect.callback<void, KiraError>((resume) => {
+		socket.addEventListener("open", () => resume(Effect.void))
+		socket.addEventListener("close", (event) =>
+			resume(
+				Effect.fail(
+					kiraError(
+						event.reason === ""
+							? "Kira did not take this machine's line. Is it still connected in Kira?"
+							: event.reason,
 					),
 				),
-			)
-		})
-		const line: Line = {
-			incoming: Stream.fromQueue(incoming),
-			send: (message) =>
-				Effect.sync(() => {
-					if (socket.readyState === WebSocket.OPEN) {
-						socket.send(message)
-					}
-				}),
-		}
-		return { line, ended }
+			),
+		)
 	})
+	const line: Line = {
+		incoming: Stream.fromQueue(incoming),
+		send: (message) =>
+			Effect.sync(() => {
+				if (socket.readyState === WebSocket.OPEN) {
+					socket.send(message)
+				}
+			}),
+	}
+	return { line, ended }
+})

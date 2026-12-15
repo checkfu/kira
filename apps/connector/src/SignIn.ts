@@ -204,7 +204,7 @@ const keptFrom = (door: string, client: string, tokens: typeof Tokens.Type, at: 
 })
 
 /** Signs this machine in at the door, asking the person to say yes in a browser. */
-export const signIn = (
+export const signIn = Effect.fn("SignIn.signIn")(function* (
 	address: string,
 	options: {
 		readonly now: Effect.Effect<number>
@@ -212,83 +212,82 @@ export const signIn = (
 		/** What this machine is called in Kira. */
 		readonly name?: string
 	},
-) =>
-	Effect.gen(function* () {
-		const door = doorOf(address)
-		if (door === undefined) {
-			return yield* failed(
-				`"${address}" cannot be signed in to: it must be the https address Kira's settings show. Plain http is sent unhidden, so it is taken only for this machine itself (localhost).`,
-			)
-		}
-		const metadata = yield* ask(
-			Metadata,
-			"start a sign-in",
-			HttpClientRequest.get(`${door}/.well-known/oauth-authorization-server`),
+) {
+	const door = doorOf(address)
+	if (door === undefined) {
+		return yield* failed(
+			`"${address}" cannot be signed in to: it must be the https address Kira's settings show. Plain http is sent unhidden, so it is taken only for this machine itself (localhost).`,
 		)
-		// the sign-in's code and tokens go to the door and nowhere its answer points instead
-		if (
-			!onDoor(door, metadata.registration_endpoint) ||
-			!onDoor(door, metadata.authorization_endpoint) ||
-			!onDoor(door, metadata.token_endpoint)
-		) {
-			return yield* failed(NOT_KIRAS)
-		}
-		const { port, answer } = yield* listen
-		const redirect = `http://127.0.0.1:${port}/callback`
-		const registered = yield* ask(
-			Registered,
-			"register this machine",
-			HttpClientRequest.post(metadata.registration_endpoint).pipe(
-				HttpClientRequest.bodyJsonUnsafe({
-					client_name: options.name ?? hostname(),
-					redirect_uris: [redirect],
-					grant_types: ["authorization_code", "refresh_token"],
-					response_types: ["code"],
-					token_endpoint_auth_method: "none",
-				}),
-			),
-		)
-		const verifier = base64url(randomBytes(32))
-		const state = base64url(randomBytes(16))
-		const resource = `${door}/machine`
-		const to = new URL(metadata.authorization_endpoint)
-		to.search = new URLSearchParams({
-			response_type: "code",
-			client_id: registered.client_id,
-			redirect_uri: redirect,
-			scope: "machine offline_access",
-			state,
-			code_challenge: base64url(createHash("sha256").update(verifier).digest()),
-			code_challenge_method: "S256",
-			resource,
-		}).toString()
-		yield* options.say(`Open this in a browser and say yes:\n\n  ${to.toString()}\n`)
-		yield* options.say(
-			"If the browser is on another computer, it will end on a page it cannot open. Paste that page's address here.",
-		)
-		const answered = yield* Effect.timeoutOrElse(answer, {
-			duration: "10 minutes",
-			orElse: () => Effect.fail(failed("Nobody answered the sign-in. Start again.")),
-		})
-		if (answered.state !== state) {
-			return yield* failed("That answer was for another sign-in. Start again.")
-		}
-		const tokens = yield* ask(
-			Tokens,
-			"finish the sign-in",
-			form(metadata.token_endpoint, {
-				grant_type: "authorization_code",
-				code: answered.code,
-				redirect_uri: redirect,
-				client_id: registered.client_id,
-				code_verifier: verifier,
-				resource,
+	}
+	const metadata = yield* ask(
+		Metadata,
+		"start a sign-in",
+		HttpClientRequest.get(`${door}/.well-known/oauth-authorization-server`),
+	)
+	// the sign-in's code and tokens go to the door and nowhere its answer points instead
+	if (
+		!onDoor(door, metadata.registration_endpoint) ||
+		!onDoor(door, metadata.authorization_endpoint) ||
+		!onDoor(door, metadata.token_endpoint)
+	) {
+		return yield* failed(NOT_KIRAS)
+	}
+	const { port, answer } = yield* listen
+	const redirect = `http://127.0.0.1:${port}/callback`
+	const registered = yield* ask(
+		Registered,
+		"register this machine",
+		HttpClientRequest.post(metadata.registration_endpoint).pipe(
+			HttpClientRequest.bodyJsonUnsafe({
+				client_name: options.name ?? hostname(),
+				redirect_uris: [redirect],
+				grant_types: ["authorization_code", "refresh_token"],
+				response_types: ["code"],
+				token_endpoint_auth_method: "none",
 			}),
-		)
-		const kept = keptFrom(door, registered.client_id, tokens, yield* options.now)
-		yield* writeKept(kept)
-		return kept
-	}).pipe(Effect.scoped)
+		),
+	)
+	const verifier = base64url(randomBytes(32))
+	const state = base64url(randomBytes(16))
+	const resource = `${door}/machine`
+	const to = new URL(metadata.authorization_endpoint)
+	to.search = new URLSearchParams({
+		response_type: "code",
+		client_id: registered.client_id,
+		redirect_uri: redirect,
+		scope: "machine offline_access",
+		state,
+		code_challenge: base64url(createHash("sha256").update(verifier).digest()),
+		code_challenge_method: "S256",
+		resource,
+	}).toString()
+	yield* options.say(`Open this in a browser and say yes:\n\n  ${to.toString()}\n`)
+	yield* options.say(
+		"If the browser is on another computer, it will end on a page it cannot open. Paste that page's address here.",
+	)
+	const answered = yield* Effect.timeoutOrElse(answer, {
+		duration: "10 minutes",
+		orElse: () => Effect.fail(failed("Nobody answered the sign-in. Start again.")),
+	})
+	if (answered.state !== state) {
+		return yield* failed("That answer was for another sign-in. Start again.")
+	}
+	const tokens = yield* ask(
+		Tokens,
+		"finish the sign-in",
+		form(metadata.token_endpoint, {
+			grant_type: "authorization_code",
+			code: answered.code,
+			redirect_uri: redirect,
+			client_id: registered.client_id,
+			code_verifier: verifier,
+			resource,
+		}),
+	)
+	const kept = keptFrom(door, registered.client_id, tokens, yield* options.now)
+	yield* writeKept(kept)
+	return kept
+}, Effect.scoped)
 
 /** A token that works now: the kept one, or a new one traded for its refresh token. */
 export const fresh = (kept: Kept, now: Effect.Effect<number>) =>

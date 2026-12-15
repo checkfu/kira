@@ -1348,7 +1348,7 @@ export const makeCheckfu = (
 								)
 				agents.set(key, created.id)
 				return created.id
-			})
+			}).pipe(Effect.withSpan("Checkfu.agentFor"))
 
 		/**
 		 * The host's environments and vaults, live ones, as a person picks them
@@ -1658,7 +1658,7 @@ export const makeCheckfu = (
 					}),
 				)
 				return session.id
-			})
+			}).pipe(Effect.withSpan("Checkfu.start", { attributes: { "kira.session": options.kiraId } }))
 
 		/**
 		 * How a session's turn stands and what its agent said last, from its
@@ -2741,6 +2741,7 @@ export const makeCheckfu = (
 						(error) => whileRunning !== undefined && refusesWhileRunning(error),
 						() => Effect.as(post(session, [userMessage(text, pictures)], once), "without" as const),
 					),
+					Effect.withSpan("Checkfu.message", { attributes: { "checkfu.session": session } }),
 				),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			wanted,
