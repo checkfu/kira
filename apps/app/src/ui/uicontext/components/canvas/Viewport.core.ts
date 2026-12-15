@@ -1090,7 +1090,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		const narrow = props.sketch !== undefined && size.w < 560 && size.h > size.w && bounds.w / bounds.h > size.w / size.h
 		// …but not below half size: a wide board fitted whole on a phone is too small to read
 		if (target === "all" && narrow) return fitWidth(bounds, size, { maxZoom: 1, minZoom: 0.5 })
-		return fitBounds(bounds, size, { maxZoom: target === "all" ? 1 : 8, padding: Math.min(64, size.w / 8), insets })
+		// a design's layer is gone close to; a whiteboard's shape keeps what is round it in view
+		return fitBounds(bounds, size, { maxZoom: target === "all" || props.sketch !== undefined ? 1 : 8, padding: Math.min(64, size.w / 8), insets })
 	}
 	const fit = (target: string): Camera | null => {
 		const bounds = target === "all"
