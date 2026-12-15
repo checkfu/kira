@@ -863,6 +863,34 @@ describe("a new automation", () => {
 		})
 	})
 
+	it("offers a webhook's sample fields to a step, beside the whole delivery", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.change(HtmlLocator.label("What starts it"), "webhook")
+			yield* page.type(
+				HtmlLocator.label("A sample of what it receives (optional)"),
+				'{"customer":{"email":"a@b.test"}}',
+			)
+			yield* inStep(
+				page,
+				"Ask a bot",
+				Effect.gen(function* () {
+					yield* page.click(HtmlLocator.role("button", { name: "+ What started it" }))
+					yield* page
+						.expect(HtmlLocator.role("menuitem", { name: "Its customer › email" }))
+						.toExist()
+					yield* page.click(HtmlLocator.role("menuitem", { name: "Its customer › email" }))
+					yield* page
+						.expect(HtmlLocator.role("textbox", { name: "What its bot is asked" }))
+						.toHaveValue("Say what this automation does. {{trigger.body.customer.email}}")
+				}),
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("an if's rule is a comparison of values, placed in its path", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

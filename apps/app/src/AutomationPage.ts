@@ -1339,19 +1339,27 @@ export const AutomationPage = Html.component({
 							)
 						: $.evolve({ step }),
 				EditedForm: ({ edit }) =>
-					$.model.draft._tag === "Building"
-						? $.evolve({
-								draft: { _tag: "Building", form: edited($.model.draft.form, edit) },
-								step: stepAfter(
-									edit,
-									$.model.draft.form,
-									edited($.model.draft.form, edit),
-									$.model.step,
-								),
-								changed: true,
-								asked: withoutFailure($.model.asked),
+					$.model.draft._tag === "Building" && edit._tag === "MovedCaret"
+						? // the caret moving is no change to the draft
+							$.evolve({
+								draft: {
+									_tag: "Building",
+									form: edited($.model.draft.form, edit),
+								},
 							})
-						: $.model,
+						: $.model.draft._tag === "Building"
+							? $.evolve({
+									draft: { _tag: "Building", form: edited($.model.draft.form, edit) },
+									step: stepAfter(
+										edit,
+										$.model.draft.form,
+										edited($.model.draft.form, edit),
+										$.model.step,
+									),
+									changed: true,
+									asked: withoutFailure($.model.asked),
+								})
+							: $.model,
 				ClickedAsText: () => turn("Building"),
 				ClickedAsForm: () => turn("Writing"),
 				// a changed draft is let go by Discard, and Undo opens it again. SEEN: Cancel dropped every
