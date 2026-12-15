@@ -1,8 +1,8 @@
 import { piecesOf, Run } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { TEXT_MARKS } from "./TextMarks.ts"
-import { richIn, runAttrs } from "./TextDom.ts"
-import { hearTyping } from "./TextTyping.ts"
+import { runAttrs } from "./TextDom.ts"
+import { hearTyping, leaveText } from "./TextTyping.ts"
 import type { CanvasEdited } from "@kira/board/Designs"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Mount, UiSchema } from "effect/ui"
@@ -48,6 +48,8 @@ import { BotFace } from "../bots/Face.ts"
 import { facing } from "./AtWork.ts"
 import type { AtWork } from "./AtWork.ts"
 import { heldKeys } from "./HeldKeys.ts"
+import type { Shape } from "./Mode.ts"
+import { aheadOn, keepAhead, NOTHING_AHEAD } from "./WordsAhead.ts"
 import { WordsHeard } from "./CursorChat.ts"
 import { distances } from "./Measure.ts"
 import { boxAround, Edge, Found, pullsOf } from "./Resize.ts"
@@ -343,6 +345,8 @@ export const stageMessages = {
 	/** part of the words of a text typed in place was picked, in letters; none, only its caret moved */
 	PickedPart: { layer: Schema.String, from: Schema.Int, to: Schema.Int },
 	/** ⌘I or ⌘U in a text typed in place: on the words picked, or on all of them */
+	/** a key pressed while a text just added waits to open: see WordsAhead.ts */
+	HeldKey: { key: Schema.String },
 	MarkedPart: { layer: Schema.String, mark: Schema.Literals(TEXT_MARKS) },
 	...penMessages,
 	...pointMessages,
@@ -1072,6 +1076,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				}
 				// Held space, the hand or the middle button carries the view instead of a layer.
 				const held = heldKeys(node)
+				// words typed for a text before it opens: from the click that puts it down
+				const ahead = keepAhead(node, (key) => offer(StageMessage.HeldKey({ key })))
 				/** where the comment tool was pressed, until the press is over */
 				let commented: { x: number; y: number; layer: string | null } | null = null
 				let panning: { x: number; y: number } | null = null
@@ -1472,6 +1478,9 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const sweeping = sweep
 					sweep = null
 					if (sweeping !== null && node.hasAttribute("data-armed")) {
+						if (node.getAttribute("data-armed") === "text") {
+							ahead.putDown()
+						}
 						const stage = node.getBoundingClientRect()
 						showMark(null)
 						if (sweeping.far) {
@@ -1970,6 +1979,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					node.removeEventListener("cut", onCopy)
 					node.removeEventListener("keydown", onKey)
 					letGo()
+					ahead.stop()
 					node.removeEventListener("pointerdown", onDown)
 					node.removeEventListener("dblclick", onDouble)
 					node.removeEventListener("gesturestart", onGesture)
@@ -1993,21 +2003,16 @@ export const TypeWords = Mount.makeStream(
 	{
 		args: {
 			layer: Schema.String,
-			held: Schema.Boolean,
-			ended: Schema.Boolean,
 			at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 		},
 	},
-	(node: HTMLElement, { layer, held, ended, at }) =>
+	(node: HTMLElement, { layer, at }) =>
 		Stream.callback<StageMessage>((queue) => {
 			const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
 			return Effect.acquireRelease(
 				Effect.sync(() => {
-					// its words were ended before it was made: it says what it holds, and is not opened
-					if (ended) {
-						offer(StageMessage.ClosedText({ layer, ...richIn(node) }))
-						return () => {}
-					}
+					const waited = aheadOn(node)
+					const ahead = waited?.opened() ?? NOTHING_AHEAD
 					const stop = hearTyping(node, {
 						closed: (rich) => offer(StageMessage.ClosedText({ layer, ...rich })),
 						typed: (rich) => offer(StageMessage.TypedText({ layer, ...rich })),
@@ -2015,21 +2020,30 @@ export const TypeWords = Mount.makeStream(
 						marked: (mark) => offer(StageMessage.MarkedPart({ layer, mark })),
 					})
 					node.focus()
-					// words typed before it opened are kept, and go on after; double-clicked, the caret is
-					// where it was clicked; else, a text just made, its words are picked to be typed over.
+					// double-clicked, the caret is where it was clicked; else, a text just made, its words
+					// are picked to be typed over.
 					// SEEN in the bug bash: a text double-clicked to mend a word opened with all its words
 					// picked, and the first key typed took the place of every one
 					const selection = globalThis.getSelection()
 					const point = at === null ? null : caretAt(node, at)
-					if (held) {
-						selection?.selectAllChildren(node)
-						selection?.collapseToEnd()
-					} else if (point !== null) {
+					if (point !== null) {
 						selection?.collapse(point.node, point.offset)
 					} else {
 						selection?.selectAllChildren(node)
 					}
-					return stop
+					if (ahead.words !== "") {
+						// what was typed before it opened goes in as typed: the text says it, and it is kept
+						// as any words typed are. Nothing else draws it: drawn by the page too, a letter
+						// heard late put the text back to the words the page knew
+						document.execCommand("insertText", false, ahead.words)
+					}
+					if (ahead.ended) {
+						leaveText(node)
+					}
+					return () => {
+						waited?.closed()
+						stop()
+					}
 				}),
 				(stop) => Effect.sync(stop),
 			).pipe(Effect.andThen(Effect.never))
@@ -2373,10 +2387,6 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly guidesHidden?: boolean
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
-		/** what was typed for that text before it was made: it opens with these words, the caret after */
-		readonly held?: string
-		/** that text's words were ended before it was made: it takes them and is not opened */
-		readonly ended?: boolean
 		/** where that text was double-clicked, on the screen: its caret goes there */
 		readonly caretAt?: { readonly x: number; readonly y: number } | null
 		/**
@@ -2426,7 +2436,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		/** the box being drawn around frames to pick them; null when none is */
 		readonly marquee: Box | null
 		/** whether a shape's tool is in hand: a press then starts its box, and picks nothing */
-		readonly armed: boolean
+		readonly armed: Shape | null
 		/** where the layer being carried snapped, in the stage's pixels */
 		readonly guides: ReadonlyArray<Guide>
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
@@ -2493,18 +2503,11 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.onMount(
 								TypeWords({
 									layer: layer.id,
-									held: (options.held ?? "") !== "",
-									ended: options.ended === true,
 									at: options.caretAt ?? null,
 								}).pipe(Mount.map(options.to)),
 							)
 							.style(unclamped(styled(layer)))
-							.children(
-								...wordsDrawn(
-									options.shows ??
-										((options.held ?? "") === "" ? layer : { content: options.held ?? "" }),
-								),
-							)
+							.children(...wordsDrawn(options.shows ?? layer))
 					: element.style(styled(layer)).children(...wordsDrawn(layer))
 			case "image":
 				// only a stored file is fetched: any other address is the empty box
@@ -2545,7 +2548,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		h.div
 			.ref(CanvasRef)
 			.attrs({
-				"data-armed": options.armed ? "" : undefined,
+				"data-armed": options.armed ?? undefined,
+				"data-writing": options.typing === null ? undefined : "",
 				"data-deep": options.deep === true ? "" : undefined,
 				"data-commenting": options.commenting === true ? "" : undefined,
 				"data-panning": options.panning === true ? "" : undefined,

@@ -1,6 +1,7 @@
 import { reworded, Run, RUN_PROPS, sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { keptDrawn, placeKept } from "../Drawn.ts"
+import { aheadAfter } from "./WordsAhead.ts"
 import { AppCommand } from "../AppCommand.ts"
 import { divided, DrawText, marked, shownAs, typedIn, wordsTypedIn } from "./TextParts.ts"
 import type { TextMark } from "./TextMarks.ts"
@@ -468,9 +469,6 @@ const exportOf = (value: string) => {
 		: DesignPageMessage.ClickedExport({ as: save.as, scale: save.scale })
 }
 
-/** The most letters held for a text while it waits to be made. */
-const HELD_MOST = 300
-
 /**
  * How long typing in a text pauses before the words it holds are kept, as they are when it is
  * closed: a page left with the caret still in it (a link, Back, a reload) says nothing as it
@@ -511,9 +509,6 @@ const NOT_DRAGGED = {
  */
 const READ_BACK = "5 seconds"
 const TOO_MANY = "That is too many layers to change at once."
-
-/** The keys held for a waiting text beside the letters: a line, a letter taken back, giving up. */
-const HELD_KEYS: ReadonlySet<string> = new Set(["Enter", "Backspace", "Escape"])
 
 /** Whether a text was just added to be written in, and the board has not made it yet. */
 const waitingText = (mode: Mode, layers: ReadonlyArray<{ readonly id: string }>) =>
@@ -784,7 +779,7 @@ const DesignPageMade = Html.component({
 		said: Schema.Struct({ words: Schema.String, count: Schema.Int }),
 		/**
 		 * What was typed while a text just added waited for the board to make it: no key acts on
-		 * the canvas meanwhile, and the text opens with these words in it, up to HELD_MOST.
+		 * the canvas meanwhile, and the text takes the words itself as it opens. See WordsAhead.ts.
 		 */
 		held: Schema.String,
 	}),
@@ -854,87 +849,70 @@ const DesignPageMade = Html.component({
 			{ key: "z", mod: true, shift: true, message: DesignPageMessage.PressedRedo() },
 			{ key: "z", mod: true, message: DesignPageMessage.PressedUndo() },
 		]),
-		// a text just added and not yet made: what is typed is held for it, before any key's own
-		waitingText($.model.mode, readCanvas($.queries)?.layers ?? [])
-			? HtmlSubscription.onDocument(
-					"keydown",
-					({ key, meta, ctrl, alt, composing, editable }) =>
-						meta ||
-						ctrl ||
-						alt ||
-						composing ||
-						editable ||
-						(key.length !== 1 && !HELD_KEYS.has(key))
-							? undefined
-							: DesignPageMessage.HeldKey({ key }),
-					{ capture: true, preventDefault: true },
-				)
-			: // keys the frame around the page has too, taken before it hears them: ⇧⌘K, which Search
-				// would open on, and with a text picked ⌘B; with none picked ⌘B is the sidebar's. One or
-				// the other of these two: a component has a single listener for keys going down before
-				// the page sees them
-				HtmlSubscription.shortcuts(
+		// keys the frame around the page has too, taken before it hears them: ⇧⌘K, which Search
+		// would open on, and with a text picked ⌘B; with none picked ⌘B is the sidebar's
+		HtmlSubscription.shortcuts(
+			[
+				...["k", "K"].map((key) => ({
+					key,
+					mod: true,
+					shift: true,
+					message: DesignPageMessage.PressedPlacePicture(),
+				})),
+				// the frame's side panel is none of a design's: here its key is for these
+				{
+					key: ".",
+					mod: true,
+					shift: false,
+					whileTyping: true,
+					message: DesignPageMessage.AskedPanels({ panels: "hidden" }),
+				},
+				// Shift makes it | on most layouts
+				...["\\", "|"].map((key) => ({
+					key,
+					mod: true,
+					shift: true,
+					whileTyping: true,
+					message: DesignPageMessage.AskedPanels({ panels: "minimal" }),
+				})),
+				// the side's two tabs, from anywhere but the canvas, which hears them by where the
+				// keys are: Option makes other characters of 1 and 2 on a Mac
+				...(
 					[
-						...["k", "K"].map((key) => ({
+						["1", "design"],
+						["¡", "design"],
+						["2", "theme"],
+						["™", "theme"],
+					] as const
+				).map(([key, tab]) => ({
+					key,
+					alt: true,
+					shift: false,
+					message: DesignPageMessage.PickedSideTab({ tab }),
+				})),
+				// in place of the browser's own search, which would find the page's words
+				...($.model.sideTab === "theme"
+					? [
+							{
+								key: "f",
+								mod: true,
+								shift: false,
+								whileTyping: true,
+								message: DesignPageMessage.PressedFindTheme(),
+							},
+						]
+					: []),
+				...(textsPicked($.model, readCanvas($.queries)?.layers ?? []).length > 0
+					? ["b", "B"].map((key) => ({
 							key,
-							mod: true,
-							shift: true,
-							message: DesignPageMessage.PressedPlacePicture(),
-						})),
-						// the frame's side panel is none of a design's: here its key is for these
-						{
-							key: ".",
 							mod: true,
 							shift: false,
-							whileTyping: true,
-							message: DesignPageMessage.AskedPanels({ panels: "hidden" }),
-						},
-						// Shift makes it | on most layouts
-						...["\\", "|"].map((key) => ({
-							key,
-							mod: true,
-							shift: true,
-							whileTyping: true,
-							message: DesignPageMessage.AskedPanels({ panels: "minimal" }),
-						})),
-						// the side's two tabs, from anywhere but the canvas, which hears them by where the
-						// keys are: Option makes other characters of 1 and 2 on a Mac
-						...(
-							[
-								["1", "design"],
-								["¡", "design"],
-								["2", "theme"],
-								["™", "theme"],
-							] as const
-						).map(([key, tab]) => ({
-							key,
-							alt: true,
-							shift: false,
-							message: DesignPageMessage.PickedSideTab({ tab }),
-						})),
-						// in place of the browser's own search, which would find the page's words
-						...($.model.sideTab === "theme"
-							? [
-									{
-										key: "f",
-										mod: true,
-										shift: false,
-										whileTyping: true,
-										message: DesignPageMessage.PressedFindTheme(),
-									},
-								]
-							: []),
-						...(textsPicked($.model, readCanvas($.queries)?.layers ?? []).length > 0
-							? ["b", "B"].map((key) => ({
-									key,
-									mod: true,
-									shift: false,
-									message: DesignPageMessage.PressedBold(),
-								}))
-							: []),
-					],
-					{ capture: true },
-				),
+							message: DesignPageMessage.PressedBold(),
+						}))
+					: []),
+			],
+			{ capture: true },
+		),
 		$.model.mode._tag === "Typing" &&
 			$.model.mode.words !== undefined &&
 			typingPaused($.model.mode.layer, $.model.mode.words, $.model.mode.runs),
@@ -3101,7 +3079,9 @@ const DesignPageMade = Html.component({
 								mode: (mode) => typed(mode, layer),
 							})
 				}
-				const text = layers.find((each) => each.id === layer)
+				// one still on its way is changed as if read: SEEN, words typed and ended by Escape
+				// before the board answered the add were dropped
+				const text = withComing(layers, $.model.coming ?? []).find((each) => each.id === layer)
 				// its words all taken out: a text with none is a layer nobody can see or pick on the
 				// canvas, so it goes, as a delete takes it; undo brings it back with its words
 				if (content !== null && text !== undefined && content.trim() === "") {
@@ -3140,13 +3120,14 @@ const DesignPageMade = Html.component({
 				) {
 					return $.model
 				}
+				const planned = withComing(layers, $.model.coming ?? [])
 				// what the text is drawn with now: it goes on drawing that, as the board's words change
-				const ahead = drawn(layers.map(writtenBy($.model.written ?? null))).find(
+				const ahead = drawn(planned.map(writtenBy($.model.written ?? null))).find(
 					(each) => each.id === layer,
 				)
-				const kept = wordsKept(mode, layer, $.model.held === "" ? ahead : { content: $.model.held })
-				const text = layers.find((each) => each.id === keptPart(layer))
-				const instance = layers.find((each) => each.id === ownerOf(layer))
+				const kept = wordsKept(mode, layer, ahead)
+				const text = planned.find((each) => each.id === keptPart(layer))
+				const instance = planned.find((each) => each.id === ownerOf(layer))
 				if (
 					text === undefined ||
 					instance === undefined ||
@@ -4544,7 +4525,11 @@ const DesignPageMade = Html.component({
 			Edited: ({ reason, added: heard = [] }) =>
 				reason !== null && waitingText($.model.mode, layers)
 					? $.evolve({
-							error: $.model.held === "" ? reason : `${reason} What was typed for it was not kept.`,
+							error:
+								$.model.held === "" &&
+								($.model.mode._tag !== "Typing" || ($.model.mode.words ?? "") === "")
+									? reason
+									: `${reason} What was typed for it was not kept.`,
 							...NOT_DRAGGED,
 							mode: Mode.Idle(),
 							held: "",
@@ -4568,11 +4553,8 @@ const DesignPageMade = Html.component({
 						? $.evolve({ mode: Mode.Idle(), held: "" })
 						: $.evolve({ mode: Mode.Ending({ layer: $.model.mode.layer }) })
 				}
-				if (key === "Backspace") {
-					return $.evolve({ held: (held) => held.slice(0, -1) })
-				}
 				return $.evolve({
-					held: (held) => (held.length >= HELD_MOST ? held : held + (key === "Enter" ? "\n" : key)),
+					held: (held) => aheadAfter({ words: held, ended: false }, key)?.words ?? held,
 				})
 			},
 			PressedUndo: () => {
@@ -5246,12 +5228,10 @@ const DesignPageMade = Html.component({
 													commenting: model.mode._tag === "Commenting",
 													background: page?.background,
 													typing,
-													held: model.held,
 													shows:
 														model.mode._tag === "Typing" && model.mode.shows !== undefined
 															? { content: model.mode.shows, runs: model.mode.showsRuns }
 															: undefined,
-													ended: model.mode._tag === "Ending",
 													caretAt: model.mode._tag === "Typing" ? (model.mode.at ?? null) : null,
 													drop: model.drop,
 													// what a copy or a cut puts on the clipboard: every layer picked
@@ -5316,7 +5296,7 @@ const DesignPageMade = Html.component({
 													fonts: fontsOf(canvas),
 													pen: pen === null ? null : penShown(pen, model.camera),
 													marquee: model.marquee,
-													armed: armedOf(model.mode) !== null,
+													armed: armedOf(model.mode),
 													guides: model.guides,
 													measures: model.measures,
 													points: pointsShown(
