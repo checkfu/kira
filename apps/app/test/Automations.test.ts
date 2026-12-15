@@ -474,9 +474,7 @@ describe("a new automation", () => {
 			yield* page.type(HtmlLocator.label("Name"), "Bug reports")
 			yield* page.click(HtmlLocator.role("button", { name: "Issue from a webhook" }))
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Bug reports")
-			yield* page
-				.expect(Locator.text("Its address is made once it's turned on.", { exact: false }))
-				.toExist()
+			yield* page.expect(Locator.text(WEBHOOK_NOTE, { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -702,6 +700,21 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.automations.list()
 		assert.strictEqual(board.automations.version(made?.id ?? "", 1)?.definition.bot, MADE)
+	})
+
+	// SEEN: it said its address was made once it was turned on; nothing makes one but Make a new address
+	it("says where a webhook's address is made, once one is picked to start it", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.change(HtmlLocator.label("What starts it"), "webhook")
+			yield* page.expect(Locator.text(WEBHOOK_NOTE)).toExist()
+			yield* page
+				.expect(Locator.text("Its address is made once it's turned on.", { exact: false }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("picks a schedule by name, and offers no start that nothing delivers", async () => {
@@ -2417,6 +2430,8 @@ describe("an automation's page", () => {
 })
 
 const ask = HtmlLocator.role("dialog", { name: "Make a new address?" })
+/** What the builder says under a webhook start: its address is made by hand, on its page. */
+const WEBHOOK_NOTE = "Once it's turned on, make its address on its page: it is shown once."
 
 describe("an automation's words", () => {
 	it("says a schedule as a person would, and a cron it cannot say as it is", () => {
