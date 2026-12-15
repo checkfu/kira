@@ -15,6 +15,11 @@ const MAX = `agent_${"a".repeat(32)}`
 const SAM = `agent_${"b".repeat(32)}`
 const GROUP = "group_abcdefgh"
 
+/** What the host fails every message with, if it does. */
+interface FakeHost {
+	fails: number | null
+}
+
 /** Max and Sam have both spoken in the group; Max is at work, and Ada has written to Sam. */
 const setUp = () => {
 	const board = makeBoard(memory())
@@ -37,7 +42,7 @@ const setUp = () => {
 	board.hosted.stood(chats[0] ?? "", "working", 20)
 	board.botGroups.say(GROUP, "And you?", person(ADA, 21), SAM)
 	const sent: Array<{ readonly run: string; readonly text: string; readonly once?: string }> = []
-	const host: { fails: number | null } = { fails: null }
+	const host: FakeHost = { fails: null }
 	const [clock] = Effect.runSync(
 		makeGroupClock(Effect.void).pipe(
 			Effect.provide([

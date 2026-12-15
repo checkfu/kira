@@ -89,6 +89,9 @@ const said = (
 	standing: "idle" | "working",
 ) => {
 	const sent = board.botGroups.say(GROUP, text, person(BEA, at), bot)
+	if (sent._tag === "Waits") {
+		throw new Error("the group is busy")
+	}
 	if (sent._tag === "Start") {
 		board.hosted.attach(sent.chat, `run_${sent.chat}`, at)
 	}
@@ -270,6 +273,7 @@ describe("a group's page", () => {
 			said(board, MAX, "Plan the week", 10, "idle")
 			// its chat begun, and the host would not start its run
 			const sent = board.botGroups.say(GROUP, "What is the budget?", person(BEA, 20), SAM)
+			assert(sent._tag === "Start")
 			board.hosted.failChat(sent.chat, "The agent service refused to start it.", 30)
 		}, none())
 		await Effect.gen(function* () {
