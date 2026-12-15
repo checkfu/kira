@@ -132,6 +132,44 @@ describe("a bot's monthly limit on the agent service", () => {
 	)
 
 	it.effect(
+		"that the service keeps refusing is asked less and less, and its person is told in words at the fifth",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, asked, host, set } = yield* setUp
+				set(FIVE, T)
+				host.refuses = 400
+				let at = T
+				const gaps: Array<number> = []
+				for (let tried = 1; tried <= 7; tried += 1) {
+					yield* clock.tend(at)
+					const due = (yield* clock.nextDue(at)) ?? at
+					gaps.push((due - at) / 60_000)
+					// nothing is said before the fifth
+					assert.strictEqual(
+						JSON.stringify(board.notices.inbox(ADA)).includes("5 tries"),
+						tried >= 5,
+					)
+					at = due
+				}
+				// a minute, then twice that, to an hour
+				assert.deepStrictEqual(gaps, [1, 2, 4, 8, 16, 32, 60])
+				assert.strictEqual(asked.length, 7)
+				// said once, in words that open the bot
+				assert.strictEqual(
+					JSON.stringify(board.notices.inbox(ADA)).split("after 5 tries").length - 1,
+					1,
+				)
+				// taken at last, it is asked in a minute again from the start
+				host.refuses = null
+				yield* clock.tend(at)
+				set(2 * FIVE, at + 1)
+				host.refuses = 400
+				yield* clock.tend(at + 1)
+				assert.strictEqual(((yield* clock.nextDue(at + 1)) ?? 0) - (at + 1), BUDGET_AGAIN_AFTER)
+			}),
+	)
+
+	it.effect(
 		"is read after a turn of the bot's, and while it is stopped the clock rings as the month turns",
 		() =>
 			Effect.gen(function* () {
