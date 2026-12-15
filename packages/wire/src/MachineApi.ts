@@ -149,7 +149,15 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 	.add(
 		/** The live sessions on this machine: the terminals it is to start, and the ones it may show. */
 		HttpApiEndpoint.get("sessions", "/sessions", {
-			success: Schema.Struct({ sessions: Schema.Array(MachineSession) }),
+			success: Schema.Struct({
+				sessions: Schema.Array(MachineSession),
+				/**
+				 * The archived sessions that still have a worktree here, for the machine to put away. Named
+				 * one by one: that a session is not among the live ones is never read as archived. A Kira
+				 * built before this says nothing.
+				 */
+				archived: Schema.optionalKey(Schema.Array(Schema.String)),
+			}),
 		}),
 		/** The live projects with this name, any case: how a machine learns the id of one its person named. */
 		HttpApiEndpoint.get("projects", "/projects", {

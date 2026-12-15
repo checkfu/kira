@@ -193,6 +193,18 @@ describe("an archived session's worktree", () => {
 		sh(join(cwd, "inner"), "commit", "-q", "-m", "inner")
 		put(cwd, "inner/unsaved.txt", "only here too\n")
 	})
+	stays("another worktree in it", (cwd, repo) =>
+		sh(repo, "worktree", "add", "-q", "--detach", join(cwd, "local/other")),
+	)
+	stays("a filter that takes something out of its files", (cwd) => {
+		sh(cwd, "config", "filter.strip.clean", "sed s/secret//")
+		put(cwd, ".gitattributes", "*.note filter=strip\n")
+		put(cwd, "mine.note", "a secret\n")
+	})
+	stays("line endings git would change", (cwd) => {
+		sh(cwd, "config", "core.autocrlf", "input")
+		put(cwd, "dos.txt", "one\r\ntwo\r\n")
+	})
 	stays("a lock on it", (cwd, repo) => sh(repo, "worktree", "lock", cwd))
 
 	it.effect("stays when something is written in it while it is saved", () =>

@@ -70,6 +70,8 @@ const setUp = (
 			terminal: null,
 			...(folders === undefined ? {} : { project: { id: "p1", title: "Billing" } }),
 		}))
+		/** The archived sessions that still have a worktree here. */
+		const archived: Array<string> = []
 		/** What the bridge said it did. */
 		const logged: Array<string> = []
 		/** Why each session that could not start was said not to have. */
@@ -85,6 +87,7 @@ const setUp = (
 			core,
 			{
 				sessions: Effect.sync(() => [...sessions]),
+				archived: Effect.sync(() => [...archived]),
 				told: (id, state, why) =>
 					Effect.sync(() => {
 						if (why !== undefined) {
@@ -235,6 +238,7 @@ const setUp = (
 			core,
 			bridge,
 			sessions,
+			archived,
 			say,
 			keys,
 			until,
@@ -428,6 +432,50 @@ describe.skipIf(!installed)("the bridge", () => {
 				expect((yield* answered(8))?._tag).toBe("Failed")
 				yield* say({ _tag: "patch", ask: 9, session: "code_nobody", path: "a.txt" })
 				expect((yield* answered(9))?._tag).toBe("Failed")
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"puts an archived session's worktree away once its terminal is over, and brings it back",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = repository()
+				const id = fresh()
+				const { core, bridge, sessions, archived, housed } = yield* setUp(
+					[id],
+					["sh"],
+					repo,
+					undefined,
+					places,
+				)
+				yield* bridge.reconcile
+				const place = housed.get(id)
+				const worktree = place?._tag === "Worktree" ? place.path : ""
+				writeFileSync(join(worktree, "new.txt"), "only here\n")
+				const live = sessions.splice(0)
+				// not among the live ones is not the same as archived, and one still running is left alone
+				yield* bridge.reconcile
+				archived.push(id)
+				yield* bridge.reconcile
+				expect(existsSync(join(worktree, "new.txt"))).toBe(true)
+				for (const terminal of yield* core.list) {
+					if (terminal.labels?.[SESSION_LABEL] === id) {
+						yield* core.kill(terminal.address)
+					}
+				}
+				yield* bridge.reconcile.pipe(
+					Effect.repeat({
+						until: () => !existsSync(worktree),
+						schedule: Schedule.spaced("50 millis"),
+					}),
+					Effect.timeout("15 seconds"),
+				)
+				expect(housed.get(id)).toMatchObject({ _tag: "Cleared", saved: true })
+				archived.splice(0)
+				sessions.push(...live.map((each) => ({ ...each, terminal: "t0", state: "ended" as const })))
+				yield* bridge.reconcile
+				expect(readFileSync(join(worktree, "new.txt"), "utf8")).toBe("only here\n")
+				expect(housed.get(id)).toEqual(place)
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 

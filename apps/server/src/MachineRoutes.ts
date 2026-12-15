@@ -530,6 +530,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									},
 								],
 					),
+					archived: board.code.archivedOn(machine),
 				})).pipe(
 					// it reads its sessions every so often: one whose agent rests with something still to
 					// read is sent it, however the word that it rests was lost

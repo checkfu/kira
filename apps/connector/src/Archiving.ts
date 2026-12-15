@@ -28,7 +28,6 @@ export const REBUILT: ReadonlySet<string> = new Set([
 	"__pycache__",
 	".next",
 	".turbo",
-	"target",
 ])
 /** The most that ignored files may hold together; past it the worktree stays. */
 export const IGNORED_MOST = 500 * 1024 * 1024
@@ -109,7 +108,8 @@ const withIndex = <A, E, R>(use: (env: Record<string, string>) => Effect.Effect<
 const treeNow = (run: Git, path: string, from: string, env: Record<string, string>) =>
 	Effect.gen(function* () {
 		const begun = yield* run(path, ["read-tree", from], env)
-		const added = yield* run(path, ["-c", "core.safecrlf=false", "add", "-A", "."], env)
+		// fails where a file's line endings would not come back as they are
+		const added = yield* run(path, ["-c", "core.safecrlf=true", "add", "-A", "."], env)
 		const tree = yield* run(path, ["write-tree"], env)
 		return begun.code === 0 && added.code === 0 && tree.code === 0 ? line(tree) : undefined
 	})
@@ -175,6 +175,35 @@ export const save = (
 		const sparse = yield* run(path, ["config", "--bool", "core.sparseCheckout"])
 		if (line(sparse) === "true") {
 			return stays("only a part of its repository is checked out in it")
+		}
+		const trees = yield* run(path, ["worktree", "list", "--porcelain"])
+		const inside = trees.out.split("\n").some((each) => each.startsWith(`worktree ${path}/`))
+		if (trees.code !== 0 || inside) {
+			return stays("there is another worktree in it")
+		}
+		const filters = yield* run(path, [
+			"config",
+			"--name-only",
+			"--get-regexp",
+			"^filter[.].*[.]clean$",
+		])
+		for (const each of filters.out.split("\n")) {
+			const name = each.slice("filter.".length, -".clean".length)
+			// what a filter takes out of a file on its way into git would not come back; lfs keeps it all
+			if (each === "" || name === "lfs") {
+				continue
+			}
+			const through = yield* run(path, [
+				"ls-files",
+				"--cached",
+				"--others",
+				"--exclude-standard",
+				"--",
+				`:(attr:filter=${name})`,
+			])
+			if (through.code !== 0 || through.out !== "") {
+				return stays("git changes some of its files as it saves them")
+			}
 		}
 		const on = yield* run(path, ["symbolic-ref", "--short", "-q", "HEAD"])
 		// fails while files have conflicts
