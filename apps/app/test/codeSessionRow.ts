@@ -25,8 +25,6 @@ export const sessionRow = (over: Partial<CodeSessionListed> = {}): CodeSessionLi
 	reviewFound: null,
 	mode: "works",
 	reviewed: false,
-	reviews: null,
-	reviewFound: null,
 	waitsForSlot: false,
 	archived: false,
 	createdAt: 0,

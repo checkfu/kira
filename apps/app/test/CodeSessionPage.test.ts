@@ -2066,7 +2066,7 @@ describe("a turn's calls", () => {
 				"its person",
 			)
 			assert.include(
-				resting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+				(resting?.items ?? []).filter((item) => item._tag === "Text").map((item) => item.body),
 				says,
 			)
 		}
