@@ -13,7 +13,7 @@ import {
 	TablesOf,
 	SaveAutomationDraft,
 } from "./Kira.ts"
-import { Definition } from "@kira/board/Automations"
+import { Definition, Trigger } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -35,6 +35,7 @@ import {
 	turned,
 	Writing,
 } from "./AutomationForm.ts"
+import { triggerFrom } from "./AutomateLink.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
 import { actorsOf, peopleOf, projectsOf } from "./kira/Selectors.ts"
@@ -100,6 +101,34 @@ const copied = (definition: Definition): Draft => {
 		: { _tag: "Writing", text: JSON.stringify(definition, null, 2) }
 }
 
+/** The starter, begun with what starts it where the page was opened for that. */
+const starterOn = (bot: string, trigger: Trigger | undefined): Definition =>
+	trigger === undefined ? STARTER(bot) : { ...STARTER(bot), trigger }
+
+/**
+ * The project it is listed in: the one it was begun from, while its trigger still says so. One
+ * begun elsewhere is in no project until a person says, as ever.
+ */
+const projectOf = (begun: Trigger | undefined, now: Trigger): { readonly project?: string } =>
+	begun?.kind === "event" &&
+	now.kind === "event" &&
+	begun.project !== undefined &&
+	now.project === begun.project
+		? { project: begun.project }
+		: {}
+
+/** What the page begins with, from its address: a trigger that can't be read is left out. */
+export const newAutomationProps = (search: {
+	readonly from?: string | undefined
+	readonly trigger?: string | undefined
+}) => ({
+	...(search.from === undefined ? {} : { from: search.from }),
+	...Option.match(triggerFrom(search.trigger), {
+		onNone: () => ({}),
+		onSome: (trigger) => ({ trigger }),
+	}),
+})
+
 /** A recipe picked, by its id, with its blanks as far as they are filled. */
 const PickedRecipe = Schema.Struct({
 	id: Schema.String,
@@ -154,6 +183,8 @@ export const AutomationNewPage = Html.component({
 		copy: Schema.optional(Schema.Struct({ title: Schema.String, definition: Definition })),
 		/** A recipe picked before the page opened, by its id: it opens ready to fill in. */
 		from: Schema.optional(Schema.String),
+		/** What starts it, picked before the page opened: the starter begins with it. */
+		trigger: Schema.optional(Trigger),
 	}),
 	model: Schema.Struct({
 		title: Schema.String,
@@ -237,7 +268,7 @@ export const AutomationNewPage = Html.component({
 			if ($.model.draft._tag !== "Starter") {
 				return onBot($.model.draft, theirs(), Option.isSome(AsyncResult.value($.queries.bots)))
 			}
-			const shown = formOf(STARTER(firstBot()))
+			const shown = formOf(starterOn(firstBot(), $.props.trigger))
 			if (!("form" in shown)) {
 				throw new Error(shown.why)
 			}
@@ -361,6 +392,7 @@ export const AutomationNewPage = Html.component({
 						automation: {
 							title: $.model.title.trim() === "" ? UNTITLED : $.model.title.trim(),
 							definition,
+							...projectOf($.props.trigger, definition.trigger),
 						},
 					}).pipe(
 						Command.match({
@@ -419,7 +451,7 @@ export const AutomationNewPage = Html.component({
 			bots,
 			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
 		)
-		const starter = formOf(STARTER(firstRunsAs(choices)))
+		const starter = formOf(starterOn(firstRunsAs(choices), h.props.trigger))
 		// the form in the builder: the starter until the draft is first changed; none while it is text
 		const shown =
 			model.draft._tag === "Building"
