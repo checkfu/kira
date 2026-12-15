@@ -1,15 +1,19 @@
 import { assert, describe, it } from "@effect/vitest"
+import { TrackerDocument } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import { TestClock } from "effect/testing"
 import {
-	documentsOf,
 	idOf,
 	MOST_COLUMNS,
 	MOST_ROWS,
+	MOST_STEP,
 	rowsOf,
 	tableOf,
+	workspaceSource,
 } from "../src/WorkspaceExport.ts"
-import { MOST_ENTRY, readZip } from "../src/Zip.ts"
-import { zipOf } from "./zipOf.ts"
+import { inHand, listZip, MOST_ENTRY } from "../src/Zip.ts"
+import { everyPage, uploadOf, zipOf } from "./zipOf.ts"
 
 // A document workspace's export: the zip read by hand, and its pages as docs.
 
@@ -18,138 +22,187 @@ const ID = (n: number) => n.toString(16).padStart(32, "0")
 const file = (path: string, words: string) => ({ path, bytes: new TextEncoder().encode(words) })
 const words = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
+type Files = Parameters<typeof zipOf>[0]
+const zipped = (files: Files, stored = false) => Effect.promise(() => zipOf(files, stored))
+/** Every file of a zip, each with its words. */
+const everyFile = (zip: Uint8Array, budget?: { total: number; entries: number }) =>
+	Effect.flatMap(
+		listZip(inHand(zip), () => true, budget),
+		Effect.forEach((each) => Effect.map(each.bytes, (bytes) => [each.path, words(bytes)])),
+	)
+const readDocs = Schema.decodeUnknownEffect(Schema.Array(TrackerDocument))
+/** The docs an import brings in from a zip of these files. */
+const docsIn = (files: Files) =>
+	Effect.gen(function* () {
+		const { held } = uploadOf(yield* zipped(files))
+		return yield* readDocs((yield* everyPage(workspaceSource(held)("f1"), "documents")).flat())
+	})
+
 describe("reading a zip", () => {
 	it.effect("reads stored and deflated files, and a zip inside it as its own files", () =>
 		Effect.gen(function* () {
-			const inner = yield* Effect.promise(() => zipOf([file("part/b.md", "# B")]))
-			const outer = yield* Effect.promise(() =>
-				zipOf([file("a.md", "# A\n\nWords ".repeat(50)), { path: "Part-1.zip", bytes: inner }]),
-			)
-			const read = yield* readZip(outer)
-			assert.deepStrictEqual(
-				read.map((entry) => entry.path),
-				["a.md", "part/b.md"],
-			)
-			assert.strictEqual(words(read[1]?.bytes ?? new Uint8Array()), "# B")
-			const stored = yield* Effect.promise(() => zipOf([file("s.md", "plain")], true))
-			assert.strictEqual(words((yield* readZip(stored))[0]?.bytes ?? new Uint8Array()), "plain")
+			const part = (name: string) => zipped([file(`${name}/1.md`, name), file(`${name}/2.md`, "2")])
+			const long = "# A\n\nWords ".repeat(50)
+			const outer = yield* zipped([
+				file("a.md", long),
+				{ path: "Part-1.zip", bytes: yield* part("b") },
+				{ path: "Part-2.zip", bytes: yield* part("c") },
+				{ path: "__MACOSX/._Part-2.zip", bytes: new Uint8Array([1]) },
+			])
+			const all = [
+				["a.md", long],
+				["b/1.md", "b"],
+				["b/2.md", "2"],
+				["c/1.md", "c"],
+				["c/2.md", "2"],
+			]
+			assert.deepStrictEqual(yield* everyFile(outer), all)
+			// in any order: one part is let go for another, and opened again when it is asked for
+			const files = yield* listZip(inHand(outer), () => true)
+			const back = yield* Effect.forEach(files.toReversed(), (each) => each.bytes)
+			assert.deepStrictEqual(back.map(words), all.map(([, said]) => said).toReversed())
+			const stored = yield* zipped([file("s.md", "plain")], true)
+			assert.deepStrictEqual(yield* everyFile(stored), [["s.md", "plain"]])
+			assert.deepStrictEqual(yield* everyFile(yield* zipped([])), [])
 		}),
 	)
 
 	it.effect("leaves behind links, and names that reach outside the export", () =>
 		Effect.gen(function* () {
-			const zip = yield* Effect.promise(() =>
-				zipOf([
-					file("ok.md", "kept"),
-					{ ...file("link.md", "/etc/passwd"), mode: 0o12_0777 },
-					{ ...file("plain.md", "kept too"), mode: 0o10_0644 },
-					file("../up.md", "no"),
-					file("a/../../up.md", "no"),
-					file("/root.md", "no"),
-					file("C:/drive.md", "no"),
-					file(String.raw`C:\drive.md`, "no"),
-				]),
-			)
-			assert.deepStrictEqual(
-				(yield* readZip(zip)).map((entry) => entry.path),
-				["ok.md", "plain.md"],
-			)
+			const zip = yield* zipped([
+				file("ok.md", "kept"),
+				{ ...file("link.md", "/etc/passwd"), mode: 0o12_0777 },
+				{ ...file("plain.md", "kept too"), mode: 0o10_0644 },
+				file("../up.md", "no"),
+				file("a/../../up.md", "no"),
+				file("/root.md", "no"),
+				file("C:/drive.md", "no"),
+				file(String.raw`C:\drive.md`, "no"),
+			])
+			assert.deepStrictEqual(yield* everyFile(zip), [
+				["ok.md", "kept"],
+				["plain.md", "kept too"],
+			])
 		}),
 	)
 
-	it.effect("refuses a zip with more files than it may hold, in words", () =>
+	it.effect("refuses a zip with more files than it may hold, counting only those asked for", () =>
 		Effect.gen(function* () {
-			const zip = yield* Effect.promise(() =>
-				zipOf(Array.from({ length: 4 }, (_, index) => file(`f${index}.md`, "x"))),
-			)
-			const refused = yield* Effect.flip(readZip(zip, { total: 1000, entries: 3 }))
+			const zip = yield* zipped(Array.from({ length: 4 }, (_, index) => file(`f${index}.md`, "x")))
+			const refused = yield* Effect.flip(everyFile(zip, { total: 1000, entries: 3 }))
 			assert.strictEqual(refused.why, "That zip holds too many files.")
-			const over = yield* Effect.flip(readZip(zip, { total: 2, entries: 10 }))
-			assert.include(over.why, "too")
+			const over = yield* Effect.flip(everyFile(zip, { total: 2, entries: 10 }))
+			assert.strictEqual(over.why, "That zip unpacks to too much.")
+			const one = yield* listZip(inHand(zip), (path) => path === "f2.md", { total: 1, entries: 1 })
+			assert.strictEqual(one.length, 1)
 		}),
 	)
 
-	it.effect("refuses what isn't a zip, and a file that inflates past its bound", () =>
-		Effect.gen(function* () {
-			const notZip = yield* Effect.flip(
-				readZip(new TextEncoder().encode("hello, not a zip at all")),
-			)
-			assert.strictEqual(notZip.why, "That file isn't a zip.")
-			// a small file that says it is small, and inflates to more than any entry may
-			const bomb = yield* Effect.promise(() =>
-				zipOf([{ path: "big.md", bytes: new Uint8Array(MOST_ENTRY + 1) }]),
-			)
-			new DataView(bomb.buffer).setUint32(bomb.length - 22 - 46 - 6 + 24, 10, true)
-			const refused = yield* Effect.flip(readZip(bomb))
-			assert.include(refused.why, "too big")
-		}),
+	it.effect(
+		"refuses what isn't a zip, one cut short, and a file that inflates past its bound",
+		() =>
+			Effect.gen(function* () {
+				const notZip = yield* Effect.flip(
+					everyFile(new TextEncoder().encode("hello, not a zip at all")),
+				)
+				assert.strictEqual(notZip.why, "That file isn't a zip.")
+				const whole = yield* zipped([file("a.md", "words"), file("b.md", "words")])
+				const cut = yield* Effect.flip(everyFile(whole.slice(40)))
+				assert.strictEqual(cut.why, "That zip is damaged.")
+				// a small file that says it is small, and inflates to more than any entry may
+				const bomb = yield* zipped([{ path: "big.md", bytes: new Uint8Array(MOST_ENTRY + 1) }])
+				assert.include((yield* Effect.flip(everyFile(bomb))).why, "too big")
+				new DataView(bomb.buffer).setUint32(bomb.length - 22 - 46 - 6 + 24, 10, true)
+				assert.include((yield* Effect.flip(everyFile(bomb))).why, "too big")
+			}),
 	)
 })
 
 describe("an export's pages as docs", () => {
-	it("nests pages as their folders are, parents first, titles from their headings", () => {
-		const docs = documentsOf(
-			[
-				{
-					path: `Export/Home ${ID(1)}/Child ${ID(2)}.md`,
-					bytes: file("", "# Child page\n\nUnder home").bytes,
-				},
-				{ path: `Export/Home ${ID(1)}.md`, bytes: file("", "# Home\n\nTop words").bytes },
-				{ path: "Export/Loose notes.md", bytes: file("", "No heading here").bytes },
+	it.effect("nests pages as their folders are, parents first, titles from their headings", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const docs = yield* docsIn([
+				file(`Export/Home ${ID(1)}/Child ${ID(2)}.md`, "# Child page\n\nUnder home"),
+				file(`Export/Home ${ID(1)}.md`, "# Home\n\nTop words"),
+				file("Export/Loose notes.md", "No heading here"),
 				{ path: `Export/Home ${ID(1)}/picture.png`, bytes: new Uint8Array([1, 2]) },
-			],
-			100,
-		)
-		assert.deepStrictEqual(
-			docs.map((doc) => [doc.id, doc.title, doc.content, doc.parentId]),
-			[
-				[ID(1), "Home", "Top words", null],
-				[idOf("Export/Loose notes"), "Loose notes", "No heading here", null],
-				[ID(2), "Child page", "Under home", ID(1)],
-			],
-		)
-		assert.isTrue(docs.every((doc) => doc.creatorId === null && doc.createdAt === 100))
-	})
+			])
+			assert.deepStrictEqual(
+				docs.map((doc) => [doc.id, doc.title, doc.content, doc.parentId]),
+				[
+					[ID(1), "Home", "Top words", null],
+					[idOf("Export/Loose notes"), "Loose notes", "No heading here", null],
+					[ID(2), "Child page", "Under home", ID(1)],
+				],
+			)
+			assert.isTrue(docs.every((doc) => doc.creatorId === null && doc.createdAt === 100))
+		}),
+	)
 
-	it("makes a table of rows a doc with the rows as a table, its pages under it", () => {
-		const docs = documentsOf(
-			[
-				{ path: `Tasks ${ID(5)}.csv`, bytes: file("", "Name,Done\nOne,Yes\n").bytes },
-				{
-					path: `Tasks ${ID(5)}_all.csv`,
-					bytes: file("", 'Name,Done\nOne,Yes\n"Two, with comma",No\n').bytes,
-				},
-				{ path: `Tasks ${ID(5)}/One ${ID(6)}.md`, bytes: file("", "# One\n\nDone: Yes").bytes },
-			],
-			1,
-		)
-		assert.deepStrictEqual(
-			docs.map((doc) => [doc.title, doc.content, doc.parentId]),
-			[
-				["Tasks", "| Name | Done |\n| --- | --- |\n| One | Yes |\n| Two, with comma | No |", null],
-				["One", "Done: Yes", ID(5)],
-			],
-		)
-	})
+	it.effect("makes a table of rows a doc with the rows as a table, its pages under it", () =>
+		Effect.gen(function* () {
+			const docs = yield* docsIn([
+				file(`Tasks ${ID(5)}.csv`, "Name,Done\nOne,Yes\n"),
+				file(`Tasks ${ID(5)}_all.csv`, 'Name,Done\nOne,Yes\n"Two, with comma",No\n'),
+				file(`Tasks ${ID(5)}/One ${ID(6)}.md`, "# One\n\nDone: Yes"),
+			])
+			assert.deepStrictEqual(
+				docs.map((doc) => [doc.title, doc.content, doc.parentId]),
+				[
+					[
+						"Tasks",
+						"| Name | Done |\n| --- | --- |\n| One | Yes |\n| Two, with comma | No |",
+						null,
+					],
+					["One", "Done: Yes", ID(5)],
+				],
+			)
+		}),
+	)
 
-	it("puts a page deeper than five levels under its fifth-level ancestor, saying where it was", () => {
-		const path = (depth: number) =>
-			Array.from({ length: depth }, (_, index) => `P${index + 1} ${ID(index + 1)}`).join("/")
-		const docs = documentsOf(
-			[1, 2, 3, 4, 5, 6].map((depth) => ({
-				path: `${path(depth)}.md`,
-				bytes: file("", `# P${depth}\n\nWords`).bytes,
-			})),
-			1,
-		)
-		const sixth = docs.find((doc) => doc.title === "P6")
-		assert.strictEqual(sixth?.parentId, ID(4))
-		assert.strictEqual(
-			sixth?.content,
-			`Moved up from under [P5](/doc/workspace:${ID(5)}).\n\nWords`,
-		)
-		assert.strictEqual(docs.find((doc) => doc.title === "P5")?.parentId, ID(4))
-	})
+	it.effect(
+		"puts a page deeper than five levels under its fifth-level ancestor, saying where it was",
+		() =>
+			Effect.gen(function* () {
+				const path = (depth: number) =>
+					Array.from({ length: depth }, (_, index) => `P${index + 1} ${ID(index + 1)}`).join("/")
+				const docs = yield* docsIn(
+					[1, 2, 3, 4, 5, 6].map((depth) => file(`${path(depth)}.md`, `# P${depth}\n\nWords`)),
+				)
+				const sixth = docs.find((doc) => doc.title === "P6")
+				assert.strictEqual(sixth?.parentId, ID(4))
+				assert.strictEqual(
+					sixth?.content,
+					`Moved up from under [P5](/doc/workspace:${ID(5)}).\n\nWords`,
+				)
+				assert.strictEqual(docs.find((doc) => doc.title === "P5")?.parentId, ID(4))
+			}),
+	)
+
+	it.effect("holds one step's pages at a time, of an export near the most it may be", () =>
+		Effect.gen(function* () {
+			// 90 MB of pages of 1 MB each, and a picture too large to be read, which never is
+			const MB = 1024 * 1024
+			const page = new Uint8Array(MB).fill(97)
+			const zip = yield* zipped(
+				[
+					...Array.from({ length: 90 }, (_, index) => ({ path: `p${index}.md`, bytes: page })),
+					{ path: "film.png", bytes: new Uint8Array(MOST_ENTRY + 1) },
+				],
+				true,
+			)
+			const { held, read } = uploadOf(zip)
+			const source = workspaceSource(held)("f1")
+			const first = yield* source?.page("documents", null) ?? Effect.die("no source")
+			assert.strictEqual(first.items.length, MOST_STEP / MB)
+			const step = read.reduce((sum, length) => sum + length, 0)
+			assert.isBelow(step, MOST_STEP + MB, "a step reads its own pages and the directory")
+			const pages = yield* everyPage(source, "documents")
+			assert.strictEqual(pages.flat().length, 90)
+			assert.isAtMost(Math.max(...pages.map((each) => each.length)), MOST_STEP / MB)
+		}),
+	)
 
 	it("brings at most so many rows and fields of a table", () => {
 		const wide = Array.from({ length: MOST_COLUMNS + 5 }, (_, index) => `c${index}`).join(",")
