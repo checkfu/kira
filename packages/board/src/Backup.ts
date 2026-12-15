@@ -140,6 +140,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "files waiting for a chat to start: they are on the host, and in its session once it has",
 	},
 	{
+		table: "code_start_files",
+		why: "files given to a session before it began: they live on the agent service for a day at most, and a restored row would point at nothing",
+	},
+	{
 		table: "deliveries_seen",
 		why: "which deliveries were taken, so a replay does nothing: thirty days of bookkeeping",
 	},
