@@ -440,7 +440,7 @@ const revealLine = (line: string) =>
 				Array.from(document.querySelector<HTMLElement>('[aria-label="Doc text"]')?.children ?? []),
 				line,
 			)
-			if (found instanceof HTMLElement) {
+			if (found !== undefined) {
 				found.scrollIntoView({ block: "center", behavior: "smooth" })
 				found.animate(
 					[{ backgroundColor: "rgba(255, 200, 0, 0.35)" }, { backgroundColor: "transparent" }],
