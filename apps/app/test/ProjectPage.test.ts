@@ -160,7 +160,9 @@ describe("a project's page", () => {
 			yield* page.click(button("Limit what each session may spend"))
 			yield* page.type(limit, "lots")
 			yield* page.click(button("Save"))
-			yield* page.expect(Locator.text("A spending limit is an amount in dollars", { exact: false })).toExist()
+			yield* page
+				.expect(Locator.text("A spending limit is an amount in dollars", { exact: false }))
+				.toExist()
 			yield* page.type(limit, "5")
 			yield* page.change(HtmlLocator.label("Effort"), "high")
 			yield* page.click(button("Save"))
