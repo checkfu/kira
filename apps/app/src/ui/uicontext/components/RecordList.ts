@@ -694,7 +694,7 @@ const styles = stylex.create({
 	// a short name over a column of glyphs, centred on them; it may reach a little past the glyph's width
 	headOverGlyph: { justifyContent: "center", overflow: "visible" },
 	// a chip that shows its border always, as wide as its own words
-	chipOwn: { borderColor: color.lineStrong, color: color.fg },
+	chipOwn: { borderColor: color.lineStrong, color: color.muted, fontSize: font.xs },
 	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: 1, minWidth: 28 },
 	chipOpen: { borderColor: color.line, backgroundColor: color.panel },
 	chipLocked: { borderColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "transparent" } }, backgroundColor: "transparent" },
@@ -1993,7 +1993,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									...cellHintHost,
 									styles.cell,
 									trailing && styles.chip,
-									trailing && column.own === true && !isEmpty(value) && styles.chipOwn,
+									// a value that is already a chip (labels) keeps its own outline, not a second one around it
+									trailing && column.own === true && !isEmpty(value) && property.kind !== "multiSelect" && styles.chipOwn,
 									trailing && editing && styles.chipOpen,
 									trailing && locked !== undefined && styles.chipLocked,
 									!trailing && locked === undefined && styles.cellEditable,
