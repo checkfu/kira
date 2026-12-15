@@ -62,9 +62,10 @@ const TheAutomation = Html.component({
 		}),
 })
 
+const nameBy = (of: string, id: string) => (of === "table" && id === "t1" ? "Leads" : undefined)
+
 describe("a table and its column as what starts an automation", () => {
 	it("is said by the table's name and the column's, never an id", () => {
-		const nameBy = (of: string, id: string) => (of === "table" && id === "t1" ? "Leads" : undefined)
 		assert.strictEqual(
 			triggerWords(WON, nameBy, () => columnsInWords([STAGE])),
 			"When a row's Stage changes, if its table is Leads and its Stage is Won",

@@ -76,6 +76,13 @@ const textAt = (layer: string, place: string) => ({
 	content: layer,
 })
 
+const key = (type: string, code: string, metaKey = false) => ({
+	type,
+	code,
+	metaKey,
+	ctrlKey: false,
+})
+
 describe("a design's keys", () => {
 	it("lists each key once, in the frame's spelling", () => {
 		const keys = DESIGN_KEYS.map((each) => each.keys)
@@ -211,12 +218,6 @@ describe("a design's keys", () => {
 	})
 
 	it("Space or Z does something only while held, one at a time, and the undo key holds nothing", () => {
-		const key = (type: string, code: string, metaKey = false) => ({
-			type,
-			code,
-			metaKey,
-			ctrlKey: false,
-		})
 		assert.strictEqual(heldAfter(null, key("keydown", "Space")), "carry")
 		assert.strictEqual(heldAfter("carry", key("keydown", "KeyZ")), "zoom")
 		// Space let go while Z is held leaves Z's

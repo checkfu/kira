@@ -868,16 +868,17 @@ describe("a whiteboard's canvas, typed into at once", () => {
 	})
 })
 
+const press = (made: ReturnType<typeof board>, key: string, held: Partial<typeof keys> = {}) =>
+	made.send({ _tag: "PressedKey", key, repeat: false, ...keys, ...held })
+
+const left = (made: ReturnType<typeof board>, id: string) =>
+	made.shapes().find((each) => each.id === id)
+
 // KIR-364: the keys another drawing tool has, beside Kira's own: nothing is taken away. Kept as they
 // were because they mean other things here: Alt+H and Alt+V (align centres here, spread there), and
 // Tab (siblings here, a shape's type there).
 describe("a whiteboard's canvas, with the other tool's keys beside its own", () => {
 	const wide: Shape = { ...box, id: "b", name: "Wide", x: 300, y: 260, w: 60, h: 40 }
-	const press = (made: ReturnType<typeof board>, key: string, held: Partial<typeof keys> = {}) =>
-		made.send({ _tag: "PressedKey", key, repeat: false, ...keys, ...held })
-	const left = (made: ReturnType<typeof board>, id: string) =>
-		made.shapes().find((each) => each.id === id)
-
 	it("picks the pen with X", () => {
 		const made = board()
 		press(made, "x")

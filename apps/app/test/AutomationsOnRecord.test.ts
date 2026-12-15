@@ -150,14 +150,14 @@ describe("a record's automations", () => {
 
 	it("are picked in a new automation by what they run on", async () => {
 		const { board, layer } = ready()
-		const before = board.automations.list().map(({ id }) => id)
+		const before = new Set(board.automations.list().map(({ id }) => id))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
 			yield* page.change(HtmlLocator.label("What it is run on"), "doc")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const made = board.automations.list().find(({ id }) => !before.includes(id))
+		const made = board.automations.list().find(({ id }) => !before.has(id))
 		assert.deepStrictEqual(board.automations.version(made?.id ?? "", 1)?.definition.trigger, {
 			kind: "manual",
 			on: "doc",

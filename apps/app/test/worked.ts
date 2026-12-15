@@ -1,8 +1,5 @@
-import {
-	answerCanvas,
-	canvasState,
-	type CanvasState,
-} from "../src/ui/uicontext/components/canvas/Editor.ts"
+import { answerCanvas, canvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
+import type { CanvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import { indexScene, settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { previewOf, reduce } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"

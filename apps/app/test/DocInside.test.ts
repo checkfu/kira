@@ -241,6 +241,8 @@ const replay = (start: Seen, steps: ReadonlyArray<Step>): Seen => {
 const words = (page: ReadonlyArray<Block>) =>
 	page.map((block) => block.content.map((run) => run.text).join(""))
 
+const at = (block: string, offset: number) => ({ block, offset })
+
 describe("Cmd+Z after a table or a doc is picked from the / menu", () => {
 	const before = [line("one", "Before.")]
 	const slash = [line("one", "Before."), line("two", "/table")]
@@ -254,7 +256,6 @@ describe("Cmd+Z after a table or a doc is picked from the / menu", () => {
 		},
 		line("two"),
 	]
-	const at = (block: string, offset: number) => ({ block, offset })
 	/** typed "/table" on a new line, the pick took "/table" out, then the record's link came */
 	const picked = (arrival: Arrival): Array<Step> => [
 		{ _tag: "Typed", page: slash, caret: at("two", 6) },
@@ -351,6 +352,12 @@ describe("when a placed link is the whole change", () => {
 	})
 })
 
+const named = (label: string): Block => ({
+	id: "m",
+	type: "paragraph",
+	content: [{ text: label, mention: { kind: "person", id: "bea@example.com", label } }],
+})
+
 // The page hands the editor its text as it is drawn: a table's link is the table, a doc's its card,
 // a person their name. Undo is about the words, so none of that may read as someone else's change.
 describe("whose change an arrival is, in the text as it is drawn", () => {
@@ -385,11 +392,6 @@ describe("whose change an arrival is, in the text as it is drawn", () => {
 
 	it("is no change of words when a link turns into its table, or a record's name comes", () => {
 		assert.isTrue(sameWords([...before, link], [...before, drawn]))
-		const named = (label: string): Block => ({
-			id: "m",
-			type: "paragraph",
-			content: [{ text: label, mention: { kind: "person", id: "bea@example.com", label } }],
-		})
 		assert.isTrue(sameWords([named("bea@example.com")], [named("Bea")]))
 		// another table, or other words on the line, is a change
 		assert.isFalse(sameWords([link], [{ ...link, content: [{ text: "Plan", href: "/table/t1" }] }]))

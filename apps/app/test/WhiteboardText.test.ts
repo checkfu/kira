@@ -112,18 +112,19 @@ describe("a text sized", () => {
 	})
 })
 
+const rect = (id: string, x: number): Shape => ({
+	id,
+	kind: "rect",
+	name: "Box",
+	parent: null,
+	x,
+	y: 100,
+	w: 100,
+	h: 100,
+})
+
 describe("shapes sized together", () => {
 	it("keep their proportions with Shift, and only then when none is a text", () => {
-		const rect = (id: string, x: number): Shape => ({
-			id,
-			kind: "rect",
-			name: "Box",
-			parent: null,
-			x,
-			y: 100,
-			w: 100,
-			h: 100,
-		})
 		for (const [shift, h] of [
 			[true, 150],
 			[false, 100],

@@ -39,6 +39,14 @@ const changed = (layer: Layer, from: string, to: string) =>
 		"value" in change ? change.value : null,
 	)
 
+const open = (picking: string, recolor: { from: string; to: string } | null) =>
+	isOpen("#00ff00", {
+		picking: pickingOf(picking),
+		recolor,
+		used: usedColors([made("one", { styles: { color: "lime" } })], TOKENS),
+		tokens: TOKENS,
+	})
+
 describe("the colors of what is picked", () => {
 	it("are of the layers picked and all in them, but what is locked, deleted or beside them", () => {
 		const layers = [
@@ -113,13 +121,6 @@ describe("the colors of what is picked", () => {
 	})
 
 	it("keep a row open when its color has become another", () => {
-		const open = (picking: string, recolor: { from: string; to: string } | null) =>
-			isOpen("#00ff00", {
-				picking: pickingOf(picking),
-				recolor,
-				used: usedColors([made("one", { styles: { color: "lime" } })], TOKENS),
-				tokens: TOKENS,
-			})
 		assert.isTrue(open("#00ff00", null))
 		assert.isTrue(open("#ff0000", { from: "#ff0000", to: "lime" }))
 		assert.isFalse(open("#ff0000", null))

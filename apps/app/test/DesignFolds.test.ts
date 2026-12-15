@@ -1,10 +1,10 @@
 import { assert, describe, it } from "vitest"
 import { allFolded, foldable, foldToggled, openedTo } from "../src/design/Folds.ts"
 import { layoutOf } from "../src/design/LayoutIcon.ts"
-import type { Layer } from "../src/design/Stage.ts"
+import { layerOf } from "./layers.ts"
 
 const layer = (id: string, parent: string | null, deleted = false) =>
-	({ id, parent, deleted }) as unknown as Layer
+	layerOf(id, { parent, deleted })
 const layers = [
 	layer("screen", null),
 	layer("card", "screen"),

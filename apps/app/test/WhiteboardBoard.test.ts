@@ -179,8 +179,9 @@ describe("a link on a shape", () => {
 	})
 })
 
+const mark = (name: string) => HtmlLocator.role("link", { name: `Open the link on ${name}` })
+
 describe("setting a shape's link", () => {
-	const mark = (name: string) => HtmlLocator.role("link", { name: `Open the link on ${name}` })
 	const MOD_K = { code: "KeyK", meta: true } as const
 
 	it("is Mod+K on the one shape picked: a field takes a web address, saves it, and takes it off", async () => {
@@ -215,6 +216,15 @@ describe("setting a shape's link", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+const opened = <Model, Msg, Events, Props>(page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>) =>
+	Effect.gen(function* () {
+		yield* page.click(HtmlLocator.role("button", { name: "Board menu" }))
+		yield* page.fire(HtmlLocator.role("menuitem", { name: "Preferences" }), "keydown", {
+			key: "ArrowRight",
+		})
+		yield* TestHost.settle
+	})
 
 describe("a whiteboard's canvas", () => {
 	it("offers its tools, picks one, and shows the look of what it will draw", async () => {
@@ -354,16 +364,6 @@ describe("a whiteboard's canvas", () => {
 	// a board is a plain sheet by default; the grid is a choice its person makes once, for every board
 	it("is a plain sheet until its person asks for the grid, and keeps the grid for those who did", async () => {
 		const { layer } = world(() => {})
-		const opened = <Model, Msg, Events, Props>(
-			page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
-		) =>
-			Effect.gen(function* () {
-				yield* page.click(HtmlLocator.role("button", { name: "Board menu" }))
-				yield* page.fire(HtmlLocator.role("menuitem", { name: "Preferences" }), "keydown", {
-					key: "ArrowRight",
-				})
-				yield* TestHost.settle
-			})
 		const grid = HtmlLocator.role("menuitemcheckbox", { name: "Show grid" })
 		const shown = grid.pipe(Locator.and(Locator.attr("aria-checked", "true")))
 		// this browser's storage, as a page has it

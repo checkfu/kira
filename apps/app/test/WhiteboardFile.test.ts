@@ -191,16 +191,18 @@ const board: ReadonlyArray<Shape> = settle([
 	},
 ])
 
+const round = (n: number) => Math.round(n)
+
+const paints = (list: Shape["fills"]) =>
+	(list ?? []).map(({ color, opacity }) => [color, opacity ?? 1])
+
 /** A shape without its ids: what it is, what holds it, and where a line runs. */
 const plain = (shapes: ReadonlyArray<Shape>) => {
 	const index = indexScene(shapes)
 	const named = (id: string | null | undefined) => index.byId.get(id ?? "")?.name ?? null
-	const round = (n: number) => Math.round(n)
 	return shapes
 		.map((s) => {
 			const { id: _id, parent, fills, strokes, from, to, x, y, w, h, points, ...rest } = s
-			const paints = (list: Shape["fills"]) =>
-				(list ?? []).map(({ color, opacity }) => [color, opacity ?? 1])
 			const end = (at: Shape["from"]) => [named(at?.shape), at?.fixed ?? null, at?.mode ?? null]
 			return {
 				...rest,
@@ -226,8 +228,8 @@ const File = Schema.fromJsonString(
 				type: Schema.String,
 				groupIds: Schema.Array(Schema.String),
 				frameId: Schema.NullOr(Schema.String),
-				opacity: Schema.Number,
-				angle: Schema.Number,
+				opacity: Schema.Finite,
+				angle: Schema.Finite,
 				containerId: Schema.optional(Schema.NullOr(Schema.String)),
 				boundElements: Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String })),
 			}),
@@ -249,7 +251,7 @@ describe("a whiteboard as a file", () => {
 	})
 
 	it("says what is in what, and what is tied to what, as other whiteboards do", () => {
-		const { elements, files } = Schema.decodeUnknownSync(File)(
+		const { elements, files } = Schema.decodeSync(File)(
 			boardFile(board, new Map([["/files/1", PHOTO]])),
 		)
 		const of = (id: string) => elements.find((each) => each.id === id)
@@ -280,11 +282,24 @@ describe("a whiteboard as a file", () => {
 	})
 })
 
+const file = (elements: ReadonlyArray<object>) =>
+	JSON.stringify({ type: "elsewhere", version: 2, elements, files: {} })
+
+const of = (dataURL: string) =>
+	readBoard(
+		JSON.stringify({
+			type: "elsewhere",
+			version: 2,
+			elements: [
+				{ ...at, id: "c", type: "ellipse" },
+				{ ...at, id: "p", type: "image", fileId: "f", src: "https://example.com/a.png" },
+			],
+			files: { f: { dataURL } },
+		}),
+	)
+
 describe("a file from another whiteboard", () => {
 	const at = { x: 0, y: 0, width: 100, height: 100 }
-	const file = (elements: ReadonlyArray<object>) =>
-		JSON.stringify({ type: "elsewhere", version: 2, elements, files: {} })
-
 	it("comes with its groups and its ties", () => {
 		const read = readBoard(
 			file([
@@ -339,18 +354,6 @@ describe("a file from another whiteboard", () => {
 	})
 
 	it("takes a picture as data only, never from an address", () => {
-		const of = (dataURL: string) =>
-			readBoard(
-				JSON.stringify({
-					type: "elsewhere",
-					version: 2,
-					elements: [
-						{ ...at, id: "c", type: "ellipse" },
-						{ ...at, id: "p", type: "image", fileId: "f", src: "https://example.com/a.png" },
-					],
-					files: { f: { dataURL } },
-				}),
-			)
 		assert.strictEqual(of(PHOTO)?.shapes.length, 2)
 		assert.deepStrictEqual(
 			[of("https://example.com/b.png")?.shapes.length, of("https://example.com/b.png")?.left],

@@ -1,6 +1,7 @@
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import { assert, describe, it } from "vitest"
-import { followed, heard, NOWHERE, type Other, sayingOf } from "../src/whiteboard/Peers.ts"
+import { followed, heard, NOWHERE, sayingOf } from "../src/whiteboard/Peers.ts"
+import type { Other } from "../src/whiteboard/Peers.ts"
 
 // The others on a whiteboard: what they have picked, their laser's line, and seeing the board as
 // one of them does. Said between the pages and never kept.
@@ -8,17 +9,18 @@ import { followed, heard, NOWHERE, type Other, sayingOf } from "../src/whiteboar
 const ADA = "ada@example.com"
 const view = { x: 0, y: 0, w: 800, h: 600 }
 
+const say = (others: ReadonlyArray<Other>, x: number, laser: boolean) =>
+	heard(others, { from: ADA, tab: 1, at: sayingOf({ at: { x, y: 5 }, laser, view }, ["n1"]) })
+
 describe("what a page says of itself", () => {
 	it("fits one message however much is picked", () => {
 		const picked = Array.from({ length: 90 }, (_, at) => `s1234abcd-${at}`)
-		const said = sayingOf({ at: { x: -12345.5, y: 12345.5 }, laser: true, view }, picked)
+		const said = sayingOf({ at: { x: -12_345.5, y: 12_345.5 }, laser: true, view }, picked)
 		assert.isAtMost(JSON.stringify({ at: said }).length, SAID_LIMIT)
 		assert.isAbove(said.picked?.length ?? 0, 5)
 	})
 
 	it("is heard by the others, the line of a laser growing until it is let go", () => {
-		const say = (others: ReadonlyArray<Other>, x: number, laser: boolean) =>
-			heard(others, { from: ADA, tab: 1, at: sayingOf({ at: { x, y: 5 }, laser, view }, ["n1"]) })
 		const drawn = say(say([], 1, true), 2, true)
 		assert.deepEqual(drawn[0]?.laser, {
 			held: true,

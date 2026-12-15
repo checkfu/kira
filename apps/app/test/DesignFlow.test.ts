@@ -96,10 +96,10 @@ describe("the place in a flow nearest to a point", () => {
 	})
 })
 
-describe("leaving a flow and joining it", () => {
-	const styled = (changes: ReturnType<typeof outOfFlow>) =>
-		changes.flatMap((change) => (change._tag === "SetStyle" ? [[change.prop, change.value]] : []))
+const styled = (changes: ReturnType<typeof outOfFlow>) =>
+	changes.flatMap((change) => (change._tag === "SetStyle" ? [[change.prop, change.value]] : []))
 
+describe("leaving a flow and joining it", () => {
 	it("stays where it is, and as large as its frame made it", () => {
 		const given = spot("a", { wide: true, tall: true })
 		assert.deepStrictEqual(styled(outOfFlow([layer("a", "b")], [given])), [

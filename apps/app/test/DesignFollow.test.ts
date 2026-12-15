@@ -5,6 +5,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
+import type { Play } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { fitting, followedNow, ledTo, pointsHeard, viewSaid } from "../src/design/Follow.ts"
@@ -69,7 +70,7 @@ const together = (
 	work: (
 		page: Effect.Success<ReturnType<typeof start>>,
 		ada: (at: unknown) => Effect.Effect<unknown>,
-	) => Effect.Effect<void, unknown, TestHost.TestHost>,
+	) => Effect.Effect<void, Play.StepError, TestHost.TestHost>,
 ) =>
 	Effect.gen(function* () {
 		const page = yield* start()

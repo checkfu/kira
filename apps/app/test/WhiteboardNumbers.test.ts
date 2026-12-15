@@ -84,6 +84,25 @@ const drawn = (tool: "rect" | "diamond" | "ellipse") => {
 	return change?._tag === "Create" ? change.shapes[0] : undefined
 }
 
+const moved = (shift: boolean) => {
+	const props = {
+		label: "Board",
+		shapes: [shape()],
+		selection: ["a"],
+		tool: "select" as const,
+		sketch: true,
+	}
+	const event = reduce(props, rested, {
+		_tag: "PressedKey",
+		key: "ArrowRight",
+		repeat: false,
+		...keys,
+		shift,
+	}).events[0]
+	const change = event?._tag === "RequestedChange" ? event.changes[0] : undefined
+	return change?._tag === "Patch" ? change.patches[0]?.patch.x : undefined
+}
+
 describe("what a whiteboard draws with", () => {
 	it("draws a box with a 2 pixel line, round corners and a solid fill", () => {
 		const box = drawn("rect")
@@ -138,24 +157,6 @@ describe("what a whiteboard draws with", () => {
 	})
 
 	it("moves what is picked by 5 with Shift and an arrow, and by 1 without", () => {
-		const moved = (shift: boolean) => {
-			const props = {
-				label: "Board",
-				shapes: [shape()],
-				selection: ["a"],
-				tool: "select" as const,
-				sketch: true,
-			}
-			const event = reduce(props, rested, {
-				_tag: "PressedKey",
-				key: "ArrowRight",
-				repeat: false,
-				...keys,
-				shift,
-			}).events[0]
-			const change = event?._tag === "RequestedChange" ? event.changes[0] : undefined
-			return change?._tag === "Patch" ? change.patches[0]?.patch.x : undefined
-		}
 		assert.strictEqual(moved(true), 5)
 		assert.strictEqual(moved(false), 1)
 	})

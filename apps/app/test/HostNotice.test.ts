@@ -47,15 +47,15 @@ describe("the notice about the agent service", () => {
 	})
 })
 
-describe("which step needs the agent service", () => {
-	const flow = (steps: Definition["steps"]): Definition => ({
-		trigger: { kind: "manual" },
-		start: Object.keys(steps)[0] ?? "",
-		steps,
-		bot: "bot",
-		budget: 0,
-	})
+const flow = (steps: Definition["steps"]): Definition => ({
+	trigger: { kind: "manual" },
+	start: Object.keys(steps)[0] ?? "",
+	steps,
+	bot: "bot",
+	budget: 0,
+})
 
+describe("which step needs the agent service", () => {
 	it("is the first one Kira's own runner can't run, by its place", () => {
 		assert.isUndefined(
 			needsHostAt(
