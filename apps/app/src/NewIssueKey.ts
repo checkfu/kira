@@ -215,7 +215,9 @@ export const NewIssueKey = Html.component({
 	},
 	view: (h, model) =>
 		model.draft._tag !== "Writing" && model.draft._tag !== "Saving"
-			? h.div
+			? // nothing to show, and nothing that takes a place: on a phone the shell's bottom bar
+				// lays out every box it holds, and an empty one pushed its buttons aside
+				h.span.attrs({ hidden: "" })
 			: NewIssueDialog(
 					h,
 					model.draft,

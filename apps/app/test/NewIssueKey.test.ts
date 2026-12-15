@@ -31,7 +31,34 @@ const stage = (project: string | null) =>
 			}),
 	})
 
+/**
+ * A box on the page that holds nothing and is not hidden: on a phone the shell's bottom bar lays
+ * out every box it holds, so an empty one takes a place and pushes the bar's buttons aside.
+ */
+const emptyBox = Locator.make("an empty box that is not hidden", (root) =>
+	Locator.elements(root).filter(
+		(node) =>
+			node.attrs?.["hidden"] === undefined &&
+			(node.children ?? []).length === 0 &&
+			Locator.textOf(node) === "" &&
+			(node.tag === "div" || node.tag === "span"),
+	),
+)
+
 describe("C, from any page", () => {
+	// SEEN at 390 wide: the bottom bar's buttons sat off-centre on every page but Issues, leaving a
+	// gap at its end: C's closed dialog was an empty box in the bar, and took a place there
+	it("at rest draws nothing that takes a place beside the shell's buttons", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.expect(emptyBox).toHaveCount(0)
+			// and C still opens it
+			yield* page.press("c")
+			yield* page.expect(HtmlLocator.label("Issue title")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("opens a new issue, and what is written there is filed", async () => {
 		const { layer, board } = world()
 		await Effect.gen(function* () {
