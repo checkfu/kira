@@ -40,26 +40,27 @@ const tagOf = (work: () => void) => {
 const bodyLines = (made: ReturnType<typeof board>, id: string) =>
 	made.activity("doc", id).filter((line) => line.field === "body")
 
+const tree = () => {
+	const made = board()
+	const { docs } = made
+	docs.create(
+		{ id: "top", title: "Trip", text: "See [@Bags](/doc/bags) and [x](/doc/else)." },
+		ada(),
+		key(),
+	)
+	docs.create({ id: "bags", title: "Bags", text: `For @${BEN}.`, home: "doc:top" }, ada(), key())
+	docs.create(
+		{ id: "list", title: "List", text: "Back to [@Trip](/doc/top).", home: "doc:bags" },
+		ada(),
+		key(),
+	)
+	docs.create({ id: "old", title: "Old", home: "doc:top" }, ada(), key())
+	docs.create({ id: "under-old", title: "Under old", home: "doc:old" }, ada(), key())
+	docs.edit("old", "archived", false, true, ada(), key())
+	return made
+}
+
 describe("a copy of a doc with docs inside it", () => {
-	const tree = () => {
-		const made = board()
-		const { docs } = made
-		docs.create(
-			{ id: "top", title: "Trip", text: "See [@Bags](/doc/bags) and [x](/doc/else)." },
-			ada(),
-			key(),
-		)
-		docs.create({ id: "bags", title: "Bags", text: `For @${BEN}.`, home: "doc:top" }, ada(), key())
-		docs.create(
-			{ id: "list", title: "List", text: "Back to [@Trip](/doc/top).", home: "doc:bags" },
-			ada(),
-			key(),
-		)
-		docs.create({ id: "old", title: "Old", home: "doc:top" }, ada(), key())
-		docs.create({ id: "under-old", title: "Under old", home: "doc:old" }, ada(), key())
-		docs.edit("old", "archived", false, true, ada(), key())
-		return made
-	}
 	const copy = {
 		id: "new",
 		title: "Trip copy",
