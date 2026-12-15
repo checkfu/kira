@@ -581,10 +581,10 @@ describe("the agent a coding session runs as", () => {
 				},
 				{ type: "custom", name: "report_review" },
 			]
-			const { tools } = Schema.decodeUnknownSync(Schema.fromJsonString(Tools))(agents[0])
+			const { tools } = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Tools))(agents[0])
 			assert.deepStrictEqual(tools, exactly)
 			// the session is started with the list too, whatever its agent was changed to since
-			const session = Schema.decodeUnknownSync(
+			const session = yield* Schema.decodeEffect(
 				Schema.fromJsonString(Schema.Struct({ agent: Schema.Struct({ overrides: Tools }) })),
 			)(asked(made))
 			assert.deepStrictEqual(session.agent.overrides.tools, exactly)

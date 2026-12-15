@@ -393,12 +393,7 @@ export const makeCodeComments = (
 		 * agent, and counts them on the review. One on a file that holds a secret by its name, or past
 		 * what a session holds, is left out. How many were kept.
 		 */
-		found: (
-			review: string,
-			findings: ReadonlyArray<Found>,
-			call: string,
-			at: number,
-		): { readonly kept: number } => {
+		found: (review: string, findings: ReadonlyArray<Found>, call: string, at: number) => {
 			const session = sessionOf(review)?.reviews ?? null
 			if (session === null || sessionOf(session) === undefined) {
 				throw refusal("NotFound")
