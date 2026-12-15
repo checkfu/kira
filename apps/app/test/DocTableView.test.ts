@@ -27,19 +27,23 @@ const Doc = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
-		h.div.children(
-			DocTable(h, {
-				key: "table",
-				props: {
-					block: "b1",
-					label: "Tasks",
-					href: h.props.href,
-					table: listOf(h.props.href, "https://kira.test")?.table ?? "",
-					view: listOf(h.props.href, "https://kira.test")?.tableView ?? null,
-					readOnly: true,
-				},
-			}),
-		),
+		ToastProvider(h, {
+			props: {},
+			view: () =>
+				h.div.children(
+					DocTable(h, {
+						key: "table",
+						props: {
+							block: "b1",
+							label: "Tasks",
+							href: h.props.href,
+							table: listOf(h.props.href, "https://kira.test")?.table ?? "",
+							view: listOf(h.props.href, "https://kira.test")?.tableView ?? null,
+							readOnly: true,
+						},
+					}),
+				),
+		}),
 })
 
 const WholeDoc = Html.component({
@@ -104,7 +108,20 @@ const launch = (rows: number, more: Parameters<typeof world>[0] = () => {}) =>
 		more(board)
 	})
 
-const cells = HtmlLocator.role("cell", { name: /^Row /u })
+const TEXT = "Before.\n\n[Launch](/table/t1)\n"
+const inADoc = (rows: number) =>
+	launch(rows, (made) => {
+		made.docs.create({ id: "doc_a", title: "Plan", text: TEXT }, bea(rows + 50), "k-d1")
+	})
+/** The doc open, with its editor live. */
+const opened = Effect.gen(function* () {
+	const page = yield* HtmlPlay.make(WholeDoc, {})
+	yield* page.mounted(AttachEditor, { _tag: "Live" })
+	yield* TestHost.settle
+	return page
+})
+
+const cells = HtmlLocator.role("rowheader", { name: /^Row /u })
 const named = (root: TestHost.TestElement, locator: Locator.Locator) =>
 	Locator.all(root, locator).map((each) => HtmlLocator.nameOf(root, each))
 
@@ -116,6 +133,7 @@ describe("a table in a doc", () => {
 			yield* page.expect(HtmlLocator.role("region", { name: "Launch: Big ones" })).toExist()
 			assert.deepStrictEqual(named(page.root.container, cells), ["Row 3", "Row 2"])
 			assert.deepStrictEqual(named(page.root.container, HtmlLocator.role("columnheader")), [
+				"Row",
 				"Name",
 				"Size",
 			])
@@ -128,6 +146,8 @@ describe("a table in a doc", () => {
 			const page = yield* HtmlPlay.make(Doc, { href: "/table/t1" })
 			yield* TestHost.settle
 			assert.deepStrictEqual(named(page.root.container, cells), ["Row 1", "Row 2", "Row 3"])
+			// nobody writes this doc now: no row is offered
+			yield* page.expect(HtmlLocator.role("button", { name: "New" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -137,8 +157,8 @@ describe("a table in a doc", () => {
 			const page = yield* HtmlPlay.make(Doc, { href: "/table/t1?view=big" })
 			yield* TestHost.settle
 			yield* page.expect(cells).toHaveCount(10)
-			yield* page.expect(HtmlLocator.role("cell", { name: "Row 230" })).toExist()
-			yield* page.expect(HtmlLocator.role("link", { name: "219 more" })).toExist()
+			yield* page.expect(HtmlLocator.role("rowheader", { name: "Row 230" })).toExist()
+			yield* page.expect(Locator.text("219 more")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -185,5 +205,62 @@ describe("a table in a doc", () => {
 		// another table, or someone else's words with it, is not only a view picked
 		assert.strictEqual(arrival("Before.", "/table/t2?view=big"), "replace")
 		assert.strictEqual(arrival("Theirs.", "/table/t1?view=big"), "replace")
+	})
+})
+
+describe("writing in a table in a doc", () => {
+	const note = HtmlLocator.role("textbox", { name: /Note/u })
+
+	it("keeps what is typed in a cell, and leaves the doc's text alone", async () => {
+		const { board, layer } = inADoc(2)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Row 1/u }))
+			yield* page.press("ArrowRight")
+			yield* page.press("Enter")
+			yield* page.type(note, "Soon")
+			yield* page.submit(note)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_note"], "Soon")
+			// the table's own undo, in the table
+			yield* page.press("z", { ctrl: true })
+			yield* TestHost.settle
+			assert.isUndefined(board.tables.row("r1")?.cells["f_note"])
+			yield* TestHost.setVisible(false)
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("doc_a")?.text, TEXT)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("adds a row under the last, shown though the rows before it are not all", async () => {
+		const { board, layer } = inADoc(12)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.get("t1")?.rows, 13)
+			yield* page.expect(HtmlLocator.role("rowheader")).toHaveCount(11)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("shows more rows where it is", async () => {
+		const { layer } = inADoc(12)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.expect(HtmlLocator.role("rowheader")).toHaveCount(10)
+			yield* page.click(HtmlLocator.role("button", { name: "Load more" }))
+			yield* page.expect(HtmlLocator.role("rowheader")).toHaveCount(12)
+			yield* page.expect(HtmlLocator.role("button", { name: "Load more" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("opens the table's own page from its heading", async () => {
+		const { layer } = inADoc(1)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open Launch as page" }))
+				.toHaveAttribute("href", "/table/t1")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

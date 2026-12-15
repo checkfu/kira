@@ -1,44 +1,68 @@
-import { cellSaid, choicesIn } from "@kira/board/DataTables"
-import type { CellValue, DataRow, TableField } from "@kira/board/DataTables"
-import { linkSaid, passesFilters, rowOrder } from "@kira/board/RowsAsked"
+import { passesFilters, rowOrder } from "@kira/board/RowsAsked"
 import type { TableView } from "@kira/board/TableViews"
-import { Subscription, UiSchema } from "effect/ui"
-import { linkWord } from "./TableLinks.ts"
-import type { LinkWords } from "./TableLinks.ts"
-import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { Html, HtmlKeyboard } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import {
+	AddRow,
+	Docs,
+	Everything,
+	failureText,
 	GetMe,
+	Issues,
 	People,
 	peopleOf,
 	prefixShown,
+	Projects,
 	readFailed,
 	refusedAs,
+	RereadRows,
 	RowsOf,
+	SetCells,
 	TableOf,
+	undoLastIn,
+	undoToast,
 } from "./Kira.ts"
+import { isMember } from "./Members.ts"
+import { docsNamed, issuesNamed } from "./Naming.ts"
 import { AppRoute } from "./routes.ts"
+import { linkOptions } from "./TableLinks.ts"
+import {
+	cellOf,
+	DROPPED_TYPING,
+	itemOf,
+	notKept,
+	overtaken,
+	propertyOf,
+	settled,
+	TABLE_READ_ONLY,
+	titleFieldOf,
+	writeOf,
+} from "./table/Cells.ts"
+import { arranged, shownView } from "./table/Columns.ts"
+import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
+import { viewName, viewRoute } from "./table/ViewAddress.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
+import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { showToast } from "./ui/uicontext/components/Toast.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
-import { choicePills, holdsChoices } from "./table/Choices.ts"
-import { columnsShown, shownView } from "./table/Columns.ts"
-import { viewName, viewRoute } from "./table/ViewAddress.ts"
-import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
 
-// A table in a doc, drawn over its block: the first rows of one of its views as they are now, with
-// the view's filters, its order and the columns it shows. A board is drawn as its rows. The doc
-// keeps only the line that links the table, never a row; the heading and the last line open the
-// table's own page, where its rows are written.
+// A table in a doc, drawn over its block: one of its views as it is now, in the grid the table's own
+// page has, its cells written where they are. A board is drawn as its rows. The doc keeps only the
+// line that links the table, never a row: what is written here is the table's, and so is its undo.
 
-/** How many rows a doc shows: the rest are on the table's page. */
-export const TABLE_ROWS_SHOWN = 10
-/** How many fields a doc shows beside the title: a doc is narrower than a table's page. */
-const FIELDS_SHOWN = 4
+/** How many rows a doc shows at first, and how many more each Load more brings. */
+const TABLE_ROWS_SHOWN = 10
+const ROWS_MORE = 20
 
 const styles = stylex.create({
 	root: {
@@ -51,9 +75,11 @@ const styles = stylex.create({
 		borderRadius: 8,
 		pointerEvents: "auto",
 		backgroundColor: color.panel,
-		overflowX: "auto",
+		// the grid scrolls sideways inside the block: the doc never does
+		minWidth: 0,
+		overflow: "hidden",
 	},
-	head: { display: "flex", alignItems: "center", gap: 4 },
+	head: { display: "flex", alignItems: "center", gap: 4, paddingInlineEnd: 6 },
 	heading: {
 		display: "flex",
 		alignItems: "center",
@@ -63,59 +89,37 @@ const styles = stylex.create({
 		color: color.fg,
 		fontSize: font.base,
 		fontWeight: 500,
-		textDecoration: { default: "none", ":hover": "underline" },
+		minWidth: 0,
 	},
-	table: { borderCollapse: "collapse", width: "100%", fontSize: font.base },
-	th: {
-		height: density.control,
-		paddingInline: 12,
-		textAlign: "start",
-		fontWeight: 500,
-		color: color.muted,
-		whiteSpace: "nowrap",
-		borderBottomWidth: 1,
-		borderBottomStyle: "solid",
-		borderBottomColor: color.line,
-	},
-	td: {
-		height: 30,
-		paddingInline: 12,
-		color: color.fg,
-		maxWidth: 240,
-		overflow: "hidden",
-		textOverflow: "ellipsis",
-		whiteSpace: "nowrap",
-	},
-	number: { textAlign: "end", fontVariantNumeric: "tabular-nums" },
+	open: { marginInlineStart: "auto" },
 	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.base },
-	more: {
-		paddingInline: 12,
-		paddingBlock: 6,
-		color: color.muted,
-		fontSize: font.base,
-		textDecoration: { default: "none", ":hover": "underline" },
-	},
+	foot: { display: "flex", alignItems: "center", gap: 8, paddingInline: 6 },
 })
-
-/** A cell as words: a member by name, a link by what it names, nothing as nothing. */
-const words = (
-	value: CellValue | undefined,
-	field: TableField,
-	names: ReadonlyMap<string, string>,
-	links: LinkWords = linkWord,
-) =>
-	value === undefined || value === null
-		? ""
-		: typeof value === "object"
-			? links(value)
-			: field.kind === "person" && typeof value === "string"
-				? (names.get(value) ?? value)
-				: cellSaid(value, field.kind)
 
 const DocTableMessage = UiSchema.TaggedEnum({
 	/** the next page of rows, for a view that answers for the whole table */
 	AskedMore: {},
+	/** Load more: more of the rows, in place */
+	AskedMoreShown: {},
 	PickedView: { view: Schema.String },
+	/** a cell's editor asks for a change; `before` is what the person saw in it */
+	Edited: {
+		request: Schema.String,
+		item: Schema.String,
+		key: Schema.String,
+		value: Schema.Unknown,
+		before: Schema.optional(Schema.Unknown),
+	},
+	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** someone else's write to the cell landed first */
+	Overtaken: { request: Schema.String, yours: Schema.Unknown },
+	AskedRow: { title: Schema.optional(Schema.String) },
+	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	AskedLinks: { query: Schema.String },
+	OpenedRow: { item: Schema.String },
+	/** the undo key on the block's own buttons: the grid has its own, and the doc's is not for here */
+	PressedUndo: {},
+	Undone: { reason: Schema.NullOr(Schema.String), left: Schema.optional(Schema.Int) },
 })
 
 export const DocTableEvents = UiSchema.TaggedEnum({
@@ -123,8 +127,12 @@ export const DocTableEvents = UiSchema.TaggedEnum({
 	RequestedView: { href: Schema.String },
 })
 
+/** Why a table's cells take no typing while the doc it is in takes none. */
+const DOC_READ_ONLY = "This doc can't be written in now. Open the table as a page to write in it."
+
 /** Whether a view's first rows can only be known from all of them. */
-const answersForAll = (view: TableView) => view.filters.length > 0 || view.sort.length > 0
+const answersForAll = (view: TableView) =>
+	view.filters.length > 0 || view.sort.length > 0 || view.group !== null
 
 export const DocTable = Html.component({
 	name: "DocTable",
@@ -138,10 +146,21 @@ export const DocTable = Html.component({
 		table: Schema.String,
 		/** the view the line names; null for the table's first */
 		view: Schema.NullOr(Schema.String),
-		/** nobody writes the doc now: the view is said, not chosen */
+		/** nobody writes the doc now: the table is shown as it is, its view said and not chosen */
 		readOnly: Schema.Boolean,
 	}),
-	model: Schema.Struct({}),
+	model: Schema.Struct({
+		/** how many rows are shown */
+		take: Schema.Int,
+		/** rows made or written here: shown whatever the view keeps, so none leaves under the writer */
+		kept: Schema.Array(Schema.String),
+		/** the row just made, which takes the caret */
+		focus: Schema.NullOr(Schema.String),
+		outcomes: Schema.Array(Outcome),
+		/** what is typed in a link cell's menu; null until one is opened */
+		linking: Schema.NullOr(Schema.String),
+		error: Schema.NullOr(Schema.String),
+	}),
 	message: DocTableMessage,
 	events: DocTableEvents,
 	queries: {
@@ -149,21 +168,144 @@ export const DocTable = Html.component({
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.table }) },
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
+		// what a link cell may link to, read once one's menu is opened, as on the table's page
+		mentioned: {
+			query: Issues,
+			args: ({ model }) => issuesNamed(model.linking),
+			debounce: "150 millis",
+		},
+		docs: { query: Docs, args: ({ model }) => docsNamed(model.linking) },
+		projects: {
+			query: Projects,
+			args: ({ model }) => (model.linking === null ? undefined : {}),
+		},
+		found: {
+			query: Everything,
+			args: ({ model }) =>
+				model.linking === null || model.linking.trim() === ""
+					? undefined
+					: { text: model.linking.slice(0, 200), take: 5 },
+			debounce: "150 millis",
+		},
 	},
 }).make({
-	init: () => ({}),
-	update: ($, message) =>
-		DocTableMessage.match(message, {
+	init: () => ({
+		take: TABLE_ROWS_SHOWN,
+		kept: [],
+		focus: null,
+		outcomes: [],
+		linking: null,
+		error: null,
+	}),
+	update: ($, message) => {
+		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
+		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
+		const keeping = (id: string) => [...$.model.kept.filter((each) => each !== id), id]
+		return DocTableMessage.match(message, {
 			AskedMore: () => $.set($.model).loadMore("rows"),
-			PickedView: ({ view }) => {
-				const views = Option.getOrUndefined(AsyncResult.value($.queries.table))?.views ?? []
-				return $.emit(
+			AskedMoreShown: () => {
+				const take = $.model.take + ROWS_MORE
+				const next = $.evolve({ take })
+				const more = rows?.more._tag
+				return rows !== undefined &&
+					rows.items.length < take &&
+					(more === "Available" || more === "Failed")
+					? next.loadMore("rows")
+					: next
+			},
+			PickedView: ({ view }) =>
+				$.evolve({ kept: [] }).emit(
 					DocTableEvents.RequestedView({
-						href: AppRoute.print(viewRoute($.props.table, views, view)),
+						href: AppRoute.print(viewRoute($.props.table, table?.views ?? [], view)),
 					}),
+				),
+			Edited: ({ request, item, key, value, before }) => {
+				const write = writeOf({
+					table,
+					row: rows?.items.find((each) => each.id === item),
+					key,
+					value,
+					before,
+					prefix: prefixShown($.queries.me),
+				})
+				if (write._tag === "Refused") {
+					return $.evolve({
+						outcomes: settled($.model.outcomes, {
+							_tag: "Refused",
+							request,
+							reason: write.reason,
+						}),
+					})
+				}
+				const { was, now, yours } = write
+				return $.evolve({
+					outcomes: settled($.model.outcomes, { _tag: "Pending", request }),
+					kept: keeping(item),
+				}).run(
+					SetCells.make({ table: $.props.table, id: item, was, now }).pipe(
+						Command.match({
+							onSuccess: () => DocTableMessage.Settled({ request, reason: null }),
+							onFailure: (failure) =>
+								failure._tag === "Refused" && failure.tag === "Changed"
+									? DocTableMessage.Overtaken({ request, yours })
+									: DocTableMessage.Settled({
+											request,
+											reason: notKept(failureText(failure), cellOf(yours)),
+										}),
+						}),
+					),
 				)
 			},
-		}),
+			Overtaken: ({ request, yours }) =>
+				$.evolve({
+					outcomes: settled($.model.outcomes, {
+						_tag: "Refused",
+						request,
+						reason: overtaken(cellOf(yours)),
+					}),
+				}).run(RereadRows.make({ table: $.props.table })),
+			Settled: ({ request, reason }) =>
+				$.evolve({
+					outcomes: settled(
+						$.model.outcomes,
+						reason === null ? { _tag: "Accepted", request } : { _tag: "Refused", request, reason },
+					),
+				}),
+			AskedRow: ({ title }) => {
+				const field = titleFieldOf(table?.fields ?? [])
+				return $.evolve({ error: null }).run(
+					AddRow.make({
+						table: $.props.table,
+						cells:
+							field === undefined || title === undefined || title.trim() === ""
+								? {}
+								: { [field.id]: title },
+					}).pipe(
+						Command.match({
+							onSuccess: (id) => DocTableMessage.MadeRow({ id, reason: null }),
+							onFailure: (failure) =>
+								DocTableMessage.MadeRow({ id: null, reason: failureText(failure) }),
+						}),
+					),
+				)
+			},
+			MadeRow: ({ id, reason }) =>
+				$.evolve(id === null ? { error: reason } : { focus: id, kept: keeping(id) }),
+			AskedLinks: ({ query }) => $.evolve({ linking: query }),
+			OpenedRow: ({ item }) =>
+				$.run(Router.push(AppRoute, AppRoute.Row({ params: { id: item } })).pipe(Command.asNoop)),
+			PressedUndo: () =>
+				$.run(
+					undoLastIn({ type: "table", id: $.props.table }).pipe(
+						Command.map(({ reason, left }) =>
+							DocTableMessage.Undone({ reason, ...(left === undefined ? {} : { left }) }),
+						),
+					),
+				),
+			Undone: ({ reason, left }) =>
+				$.evolve({}).send(ToastProvider, showToast(undoToast(reason, left))),
+		})
+	},
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
 		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
@@ -177,138 +319,149 @@ export const DocTable = Html.component({
 				),
 		]
 	},
-	view: (h) => {
+	view: (h, model) => {
 		const table = Option.getOrUndefined(AsyncResult.value(h.queries.table))
 		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
-		const rows: ReadonlyArray<DataRow> = loaded?.items ?? []
-		const view = table === undefined ? undefined : shownView(table, h.props.view ?? undefined)
-		const all = table?.fields ?? []
-		const title = all.find((field) => !field.retired && field.kind === "text")
-		const fields = [
-			...(title === undefined ? [] : [title]),
-			...(view === undefined ? [] : columnsShown(view, all)).filter((field) => field !== title),
-		].slice(0, 1 + FIELDS_SHOWN)
-		const names = new Map(peopleOf(h.queries.people).map((person) => [person.email, person.name]))
-		const prefix = prefixShown(h.queries.me)
-		const passes = passesFilters(all, view?.filters ?? [])
-		const left = rows.filter((row) => passes(row.cells))
-		const called = { person: (email: string) => names.get(email) ?? email, prefix }
-		const inOrder =
-			view === undefined || view.sort.length === 0
-				? left
-				: left.toSorted(rowOrder(all, view.sort, called))
-		const shown = inOrder.slice(0, TABLE_ROWS_SHOWN)
-		// a view that answers for the whole table says how far it has read until it has read it all
-		const reading =
-			view !== undefined && loaded !== undefined && answersForAll(view)
-				? readingOf([rowsRead(loaded)])
-				: null
-		const unread =
-			reading === null || reading._tag === "Whole"
-				? null
-				: readingWords(
-						reading,
-						view === undefined || view.filters.length === 0 ? null : left.length,
-					)
-		const more =
-			(view === undefined || view.filters.length === 0
-				? (table?.rows ?? rows.length)
-				: left.length) - shown.length
 		const label = table?.title ?? h.props.label
+		const view = table === undefined ? undefined : shownView(table, h.props.view ?? undefined)
 		// a view other people named is said beside the table's name
 		const named =
 			h.props.view !== null && view !== undefined && view.name !== ""
 				? `${label}: ${view.name}`
 				: label
 		const chooses = !h.props.readOnly && (table?.views.length ?? 0) > 1
-		return h.section
-			.attrs({ "data-database-for": h.props.block, "aria-label": named, ...sx(styles.root) })
-			.children(
-				h.div.attrs(sx(styles.head)).children(
-					h.a
-						.attrs({ href: h.props.href, ...sx(styles.heading) })
-						.children(FrameIcon(h, "grid", 14), chooses ? label : named),
-					chooses &&
-						view !== undefined &&
-						Menu(h, {
-							key: "view",
-							props: {
-								label: viewName(view),
-								names: `View of ${label}`,
-								title: "View",
-								emphasis: "ghost",
-								quiet: true,
-								size: "sm",
-								closeOnPick: true,
-								entries: [
-									{
-										_tag: "Radio",
-										group: "view",
-										label: "View",
-										value: view.id,
-										options: (table?.views ?? []).map((each) => ({
-											value: each.id,
-											label: viewName(each),
-										})),
-									},
-								],
+		const head = h.div.attrs(sx(styles.head)).children(
+			h.span.attrs(sx(styles.heading)).children(FrameIcon(h, "grid", 14), chooses ? label : named),
+			chooses &&
+				view !== undefined &&
+				Menu(h, {
+					key: "view",
+					props: {
+						label: viewName(view),
+						names: `View of ${label}`,
+						title: "View",
+						emphasis: "ghost",
+						quiet: true,
+						size: "sm",
+						closeOnPick: true,
+						entries: [
+							{
+								_tag: "Radio",
+								group: "view",
+								label: "View",
+								value: view.id,
+								options: (table?.views ?? []).map((each) => ({
+									value: each.id,
+									label: viewName(each),
+								})),
 							},
-							onEmit: only({
-								RequestedPickRadio: ({ value }) => DocTableMessage.PickedView({ view: value }),
-							}),
-						}),
-				),
-				refusedAs(h.queries.table, "NotFound")
-					? h.p.attrs(sx(styles.note)).children("This table is gone.")
-					: readFailed(h.queries.table) || readFailed(h.queries.rows)
-						? h.p
-								.attrs({ role: "alert", ...sx(styles.note) })
-								.children("This table could not be read.")
-						: table === undefined || loaded === undefined
-							? null
-							: shown.length === 0
-								? h.p
-										.attrs(sx(styles.note))
-										.children(
-											view !== undefined && view.filters.length > 0 && rows.length > 0
-												? "No rows match this view."
-												: "No rows yet.",
-										)
-								: h.table.attrs(sx(styles.table)).children(
-										h.thead.children(
-											h.tr.children(
-												fields.map((field) =>
-													h.th
-														.key(field.id)
-														.attrs({
-															scope: "col",
-															...sx(styles.th, field.kind === "number" && styles.number),
-														})
-														.children(field.name),
-												),
-											),
-										),
-										h.tbody.children(
-											shown.map((row) =>
-												h.tr.key(row.id).children(
-													fields.map((field) =>
-														h.td
-															.key(field.id)
-															.attrs(sx(styles.td, field.kind === "number" && styles.number))
-															.children(
-																holdsChoices(field.kind)
-																	? choicePills(h, field.choices, choicesIn(row.cells[field.id]))
-																	: words(row.cells[field.id], field, names, (link) =>
-																			linkSaid(link, row.links, prefix),
-																		),
-															),
-													),
-												),
-											),
-										),
-									),
-				unread !== null && h.p.attrs({ role: "status", ...sx(styles.note) }).children(unread),
-				more > 0 && h.a.attrs({ href: h.props.href, ...sx(styles.more) }).children(`${more} more`),
+						],
+					},
+					onEmit: only({
+						RequestedPickRadio: ({ value }) => DocTableMessage.PickedView({ view: value }),
+					}),
+				}),
+			ButtonLink(h, h.props.href, { size: "sm", emphasis: "ghost", style: styles.open })
+				.attrs({ "aria-label": `Open ${label} as page` })
+				.children("Open as page"),
+		)
+		const block = h.section
+			.attrs({ "data-database-for": h.props.block, "aria-label": named, ...sx(styles.root) })
+			.on(
+				"keydown",
+				HtmlKeyboard.shortcuts([{ key: "z", mod: true, message: DocTableMessage.PressedUndo() }]),
+				{ preventDefault: true },
 			)
+		if (refusedAs(h.queries.table, "NotFound")) {
+			return block.children(head, h.p.attrs(sx(styles.note)).children("This table is gone."))
+		}
+		if (readFailed(h.queries.table) || readFailed(h.queries.rows)) {
+			return block.children(
+				head,
+				h.p.attrs({ role: "alert", ...sx(styles.note) }).children("This table could not be read."),
+			)
+		}
+		if (table === undefined || view === undefined || loaded === undefined) {
+			return block.children(head)
+		}
+		const title = titleFieldOf(table.fields)
+		const columns = table.fields.filter((field) => !field.retired && field !== title)
+		const people = peopleOf(h.queries.people)
+		const names = new Map(people.map((person) => [person.email, person.name]))
+		const prefix = prefixShown(h.queries.me)
+		const passes = passesFilters(table.fields, view.filters)
+		const left = loaded.items.filter((row) => model.kept.includes(row.id) || passes(row.cells))
+		const called = { person: (email: string) => names.get(email) ?? email, prefix }
+		const inOrder =
+			view.sort.length === 0 ? left : left.toSorted(rowOrder(table.fields, view.sort, called))
+		const shown = inOrder.filter((row, at) => at < model.take || model.kept.includes(row.id))
+		// a view that answers for the whole table says how far it has read until it has read it all
+		const reading = answersForAll(view) ? readingOf([rowsRead(loaded)]) : null
+		const unread =
+			reading === null || reading._tag === "Whole"
+				? null
+				: readingWords(reading, view.filters.length === 0 ? null : left.length)
+		const more = (view.filters.length === 0 ? table.rows : left.length) - shown.length
+		return block.children(
+			head,
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			DataGrid(h, {
+				key: "grid",
+				props: {
+					label: named,
+					records: shown.map((row) => itemOf(row, columns, title)),
+					sorted: true,
+					fields: columns.map((field) =>
+						propertyOf(field, people.filter(isMember), (each) =>
+							linkOptions(
+								each,
+								loaded.items,
+								h.queries,
+								Option.getOrUndefined(AsyncResult.value(h.queries.found))?.rows ?? [],
+								model.linking,
+								prefix,
+							),
+						),
+					),
+					view: arranged(view, title),
+					title: { label: title?.name ?? "Row", editable: title !== undefined },
+					selectable: false,
+					create: "New",
+					openable: true,
+					...(model.focus === null ? {} : { focusRecord: model.focus }),
+					empty:
+						view.filters.length > 0 && loaded.items.length > 0
+							? { title: "No rows match this view" }
+							: { title: "No rows yet" },
+					outcomes: model.outcomes,
+					...(table.archived
+						? { readOnly: TABLE_READ_ONLY }
+						: h.props.readOnly
+							? { readOnly: DOC_READ_ONLY }
+							: {}),
+					droppedNotice: DROPPED_TYPING,
+				},
+				onEmit: only({
+					RequestedEdit: ({ request, item, key, value, before }) =>
+						DocTableMessage.Edited({ request, item, key, value, before }),
+					RequestedCreate: ({ title: typed }) =>
+						DocTableMessage.AskedRow(typed === undefined ? {} : { title: typed }),
+					RequestedOptions: ({ query }) => DocTableMessage.AskedLinks({ query }),
+					RequestedOpen: ({ item }) => DocTableMessage.OpenedRow({ item }),
+				}),
+			}),
+			(more > 0 || unread !== null) &&
+				h.div
+					.attrs(sx(styles.foot))
+					.children(
+						more > 0 &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", DocTableMessage.AskedMoreShown())
+								.children("Load more"),
+						h.span
+							.attrs({ role: "status", ...sx(styles.note) })
+							.children(unread ?? `${more.toLocaleString("en")} more`),
+					),
+		)
 	},
 })
