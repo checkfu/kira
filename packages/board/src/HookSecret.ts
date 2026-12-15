@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { GITHUB_HOOK_PATH } from "./ScreensDoor.ts"
+import { ACT_BODY_MOST } from "./AutomationActWire.ts"
 
 /**
  * A webhook address's secret: 32 random bytes as hex, shown once, kept only as its SHA-256 digest.
@@ -61,12 +62,16 @@ export const hookAtDoor = (call: {
 	| { readonly _tag: "Refused"; readonly status: number; readonly words: string }
 	| { readonly _tag: "Pass" } => {
 	const github = call.path === GITHUB_HOOK_PATH
+	// an automation's act step, called by the agent service: its proof is in a header the workspace checks
+	const act =
+		call.path.startsWith(AUTOMATION_ACT_PATH) &&
+		/^[^/]{1,600}$/u.test(call.path.slice(AUTOMATION_ACT_PATH.length))
 	const automation =
 		call.path.startsWith(AUTOMATION_HOOK_PATH) &&
 		AUTOMATION_SHAPE.test(call.path.slice(AUTOMATION_HOOK_PATH.length))
-	if (!github && !automation) {
+	if (!github && !automation && !act) {
 		// an automation's prefix with anything else after it is no address at all
-		return call.path.startsWith(AUTOMATION_HOOK_PATH)
+		return call.path.startsWith(AUTOMATION_HOOK_PATH) || call.path.startsWith(AUTOMATION_ACT_PATH)
 			? { _tag: "Refused", status: 404, words: "Not Found" }
 			: { _tag: "NotAHook" }
 	}
@@ -78,7 +83,7 @@ export const hookAtDoor = (call: {
 	if (weighs === undefined) {
 		return { _tag: "Refused", status: 411, words: "A delivery says how much it weighs." }
 	}
-	if (weighs > (github ? GITHUB_HOOK_MOST : AUTOMATION_HOOK_MOST)) {
+	if (weighs > (github ? GITHUB_HOOK_MOST : act ? ACT_BODY_MOST : AUTOMATION_HOOK_MOST)) {
 		return { _tag: "Refused", status: 413, words: "That delivery is too large." }
 	}
 	if (github && !call.signed) {
@@ -86,6 +91,9 @@ export const hookAtDoor = (call: {
 	}
 	return { _tag: "Pass" }
 }
+
+/** Where an automation's act steps call the door: its id; the proof is a header. */
+export const AUTOMATION_ACT_PATH = "/api/automation/act/"
 
 /** Where an automation's webhook is delivered: its id, then its secret. */
 export const AUTOMATION_HOOK_PATH = "/api/hooks/automation/"
