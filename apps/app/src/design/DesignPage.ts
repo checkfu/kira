@@ -231,6 +231,17 @@ import type { Alignment, Spread } from "./Align.ts"
 import { ToolStrip } from "./ToolStrip.ts"
 import { CommentBox } from "./CommentBox.ts"
 import { boxPlace, commentAt, commentingAt, placeLeft, spotAt } from "./CommentTool.ts"
+import {
+	besideAll,
+	FramePresets,
+	heightProp,
+	KeepPreset,
+	plainFrame,
+	presetNamed,
+	readPreset,
+	sizeWords,
+} from "./FramePresets.ts"
+import type { FrameSize } from "./FramePresets.ts"
 import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
 import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
@@ -329,6 +340,9 @@ const ReadFolded = Command.make(
 		Effect.map(readFolds(design), (folded) => DesignPageMessage.ReadFolds({ folded })),
 )
 
+const ReadPreset = Command.make("DesignPage.ReadPreset", {}, () =>
+	Effect.map(readPreset, (name) => DesignPageMessage.ReadPreset({ name })),
+)
 const ReadDigits = Command.make("DesignPage.ReadNumberZoom", {}, () =>
 	Effect.map(readNumberZoom, (on) => DesignPageMessage.ReadNumberZoom({ on })),
 )
@@ -603,6 +617,8 @@ const DesignPageMade = Html.component({
 		pinsHidden: Schema.optional(Schema.Boolean),
 		/** a digit alone zooms and does not set opacity, as this person chose */
 		digits: Schema.optional(Schema.Boolean),
+		/** the size a click with the frame tool makes: the one last picked in this browser */
+		preset: Schema.optional(Schema.String),
 		/** how each layer is saved, for those changed from the first: kept while the page is open */
 		exports: Schema.optional(Schema.Record(Schema.String, Schema.Array(ExportSetting))),
 		/** the formats this browser writes beside those all do; none until it has said */
@@ -822,6 +838,7 @@ const DesignPageMade = Html.component({
 			PickMint.make(),
 			ReadDeep.make(),
 			ReadCalm.make(),
+			ReadPreset.make(),
 			ReadDigits.make(),
 			ReadFolded.make({ design: $.props.id }),
 			ReadFormats.make(),
@@ -870,6 +887,52 @@ const DesignPageMade = Html.component({
 			kind === "text" && leaving($.model.mode) !== "keep-path"
 				? { mode: Mode.Typing({ layer }) }
 				: {}
+		/** a new frame straight on the page shown, picked, and brought into view when it would not be */
+		const frameOnPage = (
+			size: FrameSize,
+			styles_: Readonly<Record<string, string>>,
+			put: { readonly left?: string; readonly top?: string },
+		) => {
+			const page = shownPage()
+			if (page === undefined) {
+				return $.evolve({})
+			}
+			const { tops } = arranged(withComing(layers, $.model.coming ?? []), page.id)
+			const fresh = `added-${minted}-frame`
+			// SEEN, KIR-248: a new frame is a phone's size, 844 tall, and the person clicked
+			// where they looked: its foot ran under the toolbar and off the stage. One that
+			// does not fit what the stage shows is brought in whole, as far as 100%
+			const fitted = () => {
+				const { view, camera } = $.model
+				const left = Number.parseFloat(put.left ?? "")
+				const top = Number.parseFloat(put.top ?? "")
+				if (view === null || Number.isNaN(left) || Number.isNaN(top)) {
+					return {}
+				}
+				const foot = (top + size.height - camera.y) * camera.zoom
+				const edge = (left + size.width - camera.x) * camera.zoom
+				return foot <= view.height - 72 && edge <= view.width && top >= camera.y && left >= camera.x
+					? {}
+					: {
+							camera: fitBounds(
+								{ x: left, y: top, w: size.width, h: size.height },
+								{ w: view.width, h: view.height },
+								{ padding: 72, maxZoom: 1 },
+							),
+						}
+			}
+			return adding([
+				{
+					_tag: "AddLayer",
+					layer: fresh,
+					kind: "frame",
+					home: { page: page.id },
+					place: placeBetween(tops.at(-1)?.place ?? "", null),
+					name: frameName(tops),
+					styles: { ...styles_, ...put },
+				},
+			]).evolve({ selected: fresh, made, ...fitted() })
+		}
 		const addLayer = (
 			kind: typeof Kind.Type,
 			drawn?: {
@@ -903,18 +966,13 @@ const DesignPageMade = Html.component({
 			const dragged = drawn !== undefined && drawn.box.width >= 4 && drawn.box.height >= 4
 			// a shape clicked is put around the click; a text's words start where it was clicked
 			const centred = !dragged && kind !== "text"
-			const size = (mine: Readonly<Record<string, string>>) =>
+			const size =
 				drawn === undefined || !dragged
 					? {}
 					: {
 							width: `${Math.round(drawn.box.width / zoom)}px`,
 							// a text's height is its words'
-							...(kind === "text"
-								? {}
-								: {
-										[mine["min-height"] === undefined ? "height" : "min-height"]:
-											`${Math.round(drawn.box.height / zoom)}px`,
-									}),
+							...(kind === "text" ? {} : { height: `${Math.round(drawn.box.height / zoom)}px` }),
 						}
 			const spot = (room: number, half: { x: number; y: number }) =>
 				drawn === undefined
@@ -949,7 +1007,8 @@ const DesignPageMade = Html.component({
 						kind: "frame",
 						home: { page: page.id },
 						place: placeBetween(tops.at(-1)?.place ?? "", null),
-						name: frameName(tops),
+						// named after what it was made for: a rectangle's is a Rectangle too
+						name: start.name === "" ? start.content : start.name,
 						styles: {
 							...AROUND,
 							...(spot(AROUND_ROOM, SHAPE_HALF) ?? inView(tops.length, AROUND_HALF) ?? {}),
@@ -963,61 +1022,28 @@ const DesignPageMade = Html.component({
 						place: placeBetween("", null),
 						...(start.name === "" ? {} : { name: start.name }),
 						content: start.content,
-						styles: { ...start.styles, ...size(start.styles) },
+						styles: { ...start.styles, ...size },
 					},
 				]).evolve({ selected: fresh, made, ...writing(start.kind, fresh), ...also })
 			}
 			if (frame === undefined) {
-				// only a frame sits straight on a page
-				const fresh = `added-${minted}-frame`
-				const put = spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF) ?? {}
-				// SEEN, KIR-248: a new frame is a phone's size, 844 tall, and the person clicked
-				// where they looked: its foot ran under the toolbar and off the stage. One that
-				// does not fit what the stage shows is brought in whole, as far as 100%
-				const fitted = (
-					at: { left?: string; top?: string },
-					boxed: { readonly box: Box } | undefined,
-				) => {
-					const { view } = $.model
-					const left = Number.parseFloat(at.left ?? "")
-					const top = Number.parseFloat(at.top ?? "")
-					if (view === null || Number.isNaN(left) || Number.isNaN(top)) {
-						return {}
-					}
-					const wide = boxed === undefined ? 390 : Math.round(boxed.box.width / zoom)
-					const high = boxed === undefined ? 844 : Math.round(boxed.box.height / zoom)
-					const camera = $.model.camera
-					const foot = (top + high - camera.y) * zoom
-					const edge = (left + wide - camera.x) * zoom
-					return foot <= view.height - 72 &&
-						edge <= view.width &&
-						top >= camera.y &&
-						left >= camera.x
-						? {}
-						: {
-								camera: fitBounds(
-									{ x: left, y: top, w: wide, h: high },
-									{ w: view.width, h: view.height },
-									{ padding: 72, maxZoom: 1 },
-								),
-							}
-				}
-				return adding([
-					{
-						_tag: "AddLayer",
-						layer: fresh,
-						kind: "frame",
-						home: { page: page.id },
-						place: placeBetween(tops.at(-1)?.place ?? "", null),
-						name: frameName(tops),
-						styles: { ...SCREEN, ...size(SCREEN), ...put },
-					},
-				]).evolve({
-					selected: fresh,
-					made,
-					...also,
-					...fitted(put, dragged ? drawn : undefined),
-				})
+				// only a frame sits straight on a page. Drawn, it is plain and as large as it was drawn,
+				// or as the preset last picked; added without a place, it stacks what is added to it
+				// the same way
+				const drew =
+					drawn === undefined
+						? null
+						: dragged
+							? {
+									width: Math.round(drawn.box.width / zoom),
+									height: Math.round(drawn.box.height / zoom),
+								}
+							: presetNamed($.model.preset)
+				return frameOnPage(
+					drew ?? { width: 2 * SCREEN_HALF.x, height: 2 * SCREEN_HALF.y },
+					drew === null ? SCREEN : plainFrame(drew),
+					spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF) ?? {},
+				).evolve(also)
 			}
 			const start = STARTS[kind]
 			const fresh = `added-${minted}-${start.kind}`
@@ -1047,7 +1073,7 @@ const DesignPageMade = Html.component({
 							: placeIn(inside(frame), slot),
 					...(start.name === "" ? {} : { name: start.name }),
 					content: start.content,
-					styles: { ...start.styles, ...size(start.styles), ...within },
+					styles: { ...start.styles, ...size, ...within },
 				},
 				...(home === undefined || slot !== null
 					? []
@@ -1404,10 +1430,8 @@ const DesignPageMade = Html.component({
 				if (page === undefined) {
 					return $.evolve({ mode: penAway })
 				}
-				const { tops } = arranged(withComing(layers, $.model.coming ?? []), page.id)
-				const name = frameName(tops)
 				// a change of the page's own, as any paste is: nothing is left to redo
-				return paste({ page: page.id }, framedDrawingOf(pen.points, closed, name)).evolve({
+				return paste({ page: page.id }, framedDrawingOf(pen.points, closed, "Path")).evolve({
 					mode: penAway,
 				})
 			}
@@ -1879,7 +1903,12 @@ const DesignPageMade = Html.component({
 					? $.model
 					: edit([
 							{ _tag: "SetStyle", layer: selected.id, prop: "width", value: width },
-							{ _tag: "SetStyle", layer: selected.id, prop: "min-height", value: height },
+							{
+								_tag: "SetStyle",
+								layer: selected.id,
+								prop: heightProp(selected.styles),
+								value: height,
+							},
 						]).evolve({ framing: "asked" }),
 			ClickedComments: () => $.evolve({ side: toggled }),
 			OpenedComment: ({ id }) => opened(id),
@@ -3050,6 +3079,25 @@ const DesignPageMade = Html.component({
 					: $.evolve({ page, selected: null, camera: FIRST_VIEW, error: null }),
 			ClickedAdd: ({ kind }) => take(kind),
 			HintSaid: () => $.evolve(hintRested($.model.stacking)),
+			ReadPreset: ({ name }) => $.evolve({ preset: name }),
+			// made beside what is there, and the tool is put down; a click makes this size from then on
+			PickedPreset: ({ name }) => {
+				const preset = presetNamed(name)
+				const { view, camera } = $.model
+				const free = besideAll(view?.all ?? null, camera)
+				const left =
+					free?.x ??
+					(view === null
+						? undefined
+						: Math.round(camera.x + view.width / camera.zoom / 2 - preset.width / 2))
+				const top = free?.y ?? (view === null ? undefined : Math.round(camera.y + 48 / camera.zoom))
+				return frameOnPage(preset, plainFrame(preset), {
+					...(left === undefined ? {} : { left: `${left}px` }),
+					...(top === undefined ? {} : { top: `${top}px` }),
+				})
+					.evolve({ preset: name, mode: Mode.Idle() })
+					.run(KeepPreset.make({ name }).pipe(Command.asNoop))
+			},
 			// the empty page's own offer: a frame at once, in the middle of what is shown
 			ClickedAddFirst: () => addLayer("frame", undefined, { mode: Mode.Idle() }),
 			Added: ({ layer, reason }) =>
@@ -4244,7 +4292,9 @@ const DesignPageMade = Html.component({
 													.children(
 														armedOf(model.mode) === "text"
 															? "Click where the text goes, or drag to set how wide it is."
-															: "Drag on the canvas to draw it, or click to add it at its starting size.",
+															: armedOf(model.mode) === "frame"
+																? `Drag on the canvas to draw it, or click to add it at ${sizeWords(presetNamed(model.preset))}.`
+																: "Drag on the canvas to draw it, or click to add it at its starting size.",
 													),
 											pen === null &&
 												armedOf(model.mode) === null &&
@@ -4372,6 +4422,12 @@ const DesignPageMade = Html.component({
 									}),
 								)
 							: Inspector(h, {
+									instead:
+										armedOf(model.mode) === "frame" &&
+										FramePresets(h, {
+											current: model.preset,
+											picked: (name) => DesignPageMessage.PickedPreset({ name }),
+										}),
 									picked: 1 + alsoOf(model).length,
 									...(model.eachSide !== undefined && { eachSide: model.eachSide }),
 									borderSide:

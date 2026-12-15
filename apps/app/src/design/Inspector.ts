@@ -23,6 +23,7 @@ import { leaveOnEscape } from "./LeaveField.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import type { Orientation } from "./Orient.ts"
+import { FRAME_PRESETS, heightProp, presetNamed, presetOf, sizeWords } from "./FramePresets.ts"
 import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS } from "./InspectorIcons.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
@@ -307,22 +308,11 @@ export interface InspectorTo<M> {
 	}) => M
 }
 
-/** The screens a frame on the page is commonly sized as. */
-export const SCREENS = [
-	{ name: "Phone", width: "390px", height: "844px" },
-	{ name: "Tablet", width: "834px", height: "1194px" },
-	{ name: "Laptop", width: "1280px", height: "832px" },
-	{ name: "Desktop", width: "1440px", height: "1024px" },
-] as const
-
-const screenOf = (layer: Layer) =>
-	SCREENS.find(
-		(each) => each.width === layer.styles["width"] && each.height === layer.styles["min-height"],
-	)
-
 export const Inspector = <M, R>(
 	h: Html.H<M>,
 	options: {
+		/** what is shown in its place: what the tool in hand offers */
+		readonly instead: View.Content<M, R> | false
 		readonly layer: Layer | undefined
 		readonly locked: boolean
 		/** the words being typed for a text, kept by the page until they are written */
@@ -371,6 +361,9 @@ export const Inspector = <M, R>(
 	},
 ) => {
 	const { layer, to, locked } = options
+	if (options.instead !== false) {
+		return options.instead
+	}
 	// the file's color tokens: made, changed and deleted here, with a layer selected or none, so a
 	// token can be made at the moment a layer wants one
 	const tokens = h.section.attrs({ "aria-label": "Color tokens", ...sx(styles.group) }).children(
@@ -1098,29 +1091,35 @@ export const Inspector = <M, R>(
 						h.span.children("Screen"),
 						Select(h, { size: "sm", style: styles.control })
 							.key(
-								`${layer.id}:screen:${layer.styles["width"] ?? ""}:${layer.styles["min-height"] ?? ""}`,
+								`${layer.id}:screen:${layer.styles["width"] ?? ""}:${layer.styles[heightProp(layer.styles)] ?? ""}`,
 							)
 							.attrs({ "aria-label": "Screen", disabled: locked ? "" : undefined })
 							.on("change", ({ value }) => {
-								const screen = SCREENS.find((each) => each.name === value)
-								return screen === undefined
-									? to.screened("", "")
-									: to.screened(screen.width, screen.height)
+								const { width, height } = presetNamed(value)
+								return value === "" ? to.screened("", "") : to.screened(`${width}px`, `${height}px`)
 							})
 							.children(
 								h.option
 									.key("custom")
-									.attrs({ value: "", selected: screenOf(layer) === undefined ? "" : undefined })
+									.attrs({
+										value: "",
+										selected: presetOf(layer.styles) === undefined ? "" : undefined,
+									})
 									.children("Custom"),
-								SCREENS.map((screen) =>
-									h.option
-										.key(screen.name)
-										.attrs({
-											value: screen.name,
-											selected: screenOf(layer)?.name === screen.name ? "" : undefined,
-										})
+								FRAME_PRESETS.map(({ group, presets }) =>
+									h.optgroup
+										.key(group)
+										.attrs({ label: group })
 										.children(
-											`${screen.name}  ${Number.parseInt(screen.width, 10)} × ${Number.parseInt(screen.height, 10)}`,
+											presets.map((each) =>
+												h.option
+													.key(each.name)
+													.attrs({
+														value: each.name,
+														selected: presetOf(layer.styles)?.name === each.name ? "" : undefined,
+													})
+													.children(`${each.name}  ${sizeWords(each)}`),
+											),
 										),
 								),
 							),

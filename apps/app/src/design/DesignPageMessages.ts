@@ -60,6 +60,9 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
 	ClickedAddFirst: {},
+	/** the frame size this browser last picked, and one picked from the list of them now */
+	ReadPreset: { name: Schema.String },
+	PickedPreset: { name: Schema.String },
 	/** the stacking hint has been on screen long enough */
 	HintSaid: {},
 	/** a drawing's stroke width set in the inspector */
