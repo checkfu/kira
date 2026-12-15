@@ -1197,10 +1197,11 @@ export const DocBody = Html.component({
 					emphasis: "ghost",
 				},
 			}),
-			!props.archived &&
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.on("click", DocBodyMessage.ClickedComment())
-					.children("Comments"),
+			// an archived doc keeps it, so the bar does not shift: its comments are read there, and the
+			// thread says why it takes no new one
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.on("click", DocBodyMessage.ClickedComment())
+				.children("Comments"),
 			// the rest waits behind one quiet button, last in the bar; an archived doc can only be
 			// downloaded, until it is restored
 			Menu(h, {
