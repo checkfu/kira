@@ -119,7 +119,7 @@ export const makeTurnReading = (run: Git, checkpoints: Checkpoints) => {
 				}
 				case "PutBack": {
 					const seen = yield* look(at, session, want.turn)
-					if (seen._tag === "Not") {
+					if (seen._tag !== "Look") {
 						return seen
 					}
 					const put = yield* checkpoints.putBack(at, session, want.turn, want.now)

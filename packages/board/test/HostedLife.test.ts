@@ -63,7 +63,7 @@ const MOVES = {
 	"hostLost: the host forgot its agent": ({ hosted }) => void hosted.hostLost(MAX, HOST.agent, 30),
 	"nudge: what its agent should hold moved": ({ hosted }) => hosted.nudge(MAX, 30),
 	"setInstructions: it writes its own": ({ hosted }) =>
-		void hosted.setInstructions(MAX, "Be kind.", actorOf(ADA, MAX, "mcp", 30)),
+		void hosted.setInstructions(MAX, "Be kind.", actorOf(ADA, MAX, "mcp", 30), "i1"),
 } satisfies { readonly [name: string]: (board: Board) => void }
 type Move = keyof typeof MOVES
 
