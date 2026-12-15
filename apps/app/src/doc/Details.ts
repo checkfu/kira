@@ -7,7 +7,6 @@ import { Html } from "effect/ui/html"
 import { projectField } from "../fields.ts"
 import type { Property } from "../ui/uicontext/components/domain/Record.ts"
 import { Docs, EditDoc, Projects, projectsOf, settledAs } from "../Kira.ts"
-import { DocMentionedIn } from "../MentionedIn.ts"
 import { NONE, PropertyPickers } from "../PropertyPickers.ts"
 import type { PickerRow } from "../PropertyPickers.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -243,8 +242,6 @@ export const Details = Html.component({
 						),
 						pickers([parent]),
 					],
-			// where the doc is linked from: not there while nothing links to it
-			DocMentionedIn(h, { key: `mentioned:${props.id}`, props: { id: props.id } }),
 		]
 		return h.div
 			.attrs(sx(styles.root))

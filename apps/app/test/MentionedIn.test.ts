@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { DocMentionedIn, MentionedIn } from "../src/MentionedIn.ts"
+import { DocBacklinks, MentionedIn } from "../src/MentionedIn.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -66,7 +66,7 @@ const docStage = (id: string) =>
 	}).make({
 		init: () => ({}),
 		update: ($) => $.model,
-		view: (h) => DocMentionedIn(h, { key: "mentioned", props: { id } }),
+		view: (h) => DocBacklinks(h, { key: "mentioned", props: { id } }),
 	})
 
 const linked = () =>
@@ -95,6 +95,9 @@ describe("where a doc is mentioned", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(docStage("plan"), {})
 			yield* TestHost.settle
+			// the count stands alone until it is pressed
+			yield* page.expect(section).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "3 backlinks" }))
 			yield* page.expect(HtmlLocator.role("heading", { name: "Mentioned in" })).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /Ship it/u }).pipe(Locator.inside(section)))
@@ -117,6 +120,7 @@ describe("where a doc is mentioned", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(docStage("alone"), {})
 			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button")).toBeAbsent()
 			yield* page.expect(section).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("heading", { name: "Mentioned in" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
