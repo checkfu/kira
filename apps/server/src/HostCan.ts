@@ -39,22 +39,27 @@ export interface HostRelease {
 
 /** The published document, as much of it as is read. */
 export const OpenApi = Schema.Struct({
-	paths: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
-	components: Schema.optional(Schema.Unknown),
+	paths: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Json)),
+	components: Schema.optionalKey(Schema.Json),
 })
 
+/** The document is read whole as it comes: here is only told which shape a part of it has. */
+const isList = (part: Schema.Json | undefined): part is Schema.JsonArray => Array.isArray(part)
+const isObject = (part: Schema.Json | undefined): part is Schema.JsonObject =>
+	typeof part === "object" && part !== null && !isList(part)
+
 /** Every name and value written in part of the document, following what it refers to elsewhere in it. */
-const wordsIn = (document: unknown, part: unknown): ReadonlySet<string> => {
+const wordsIn = (document: Schema.Json, part: Schema.Json | undefined): ReadonlySet<string> => {
 	const words = new Set<string>()
 	const followed = new Set<string>()
-	const left: Array<unknown> = [part]
+	const left: Array<Schema.Json | undefined> = [part]
 	while (left.length > 0) {
 		const next = left.pop()
 		if (typeof next === "string") {
 			words.add(next)
-		} else if (Array.isArray(next)) {
+		} else if (isList(next)) {
 			left.push(...next)
-		} else if (typeof next === "object" && next !== null) {
+		} else if (isObject(next)) {
 			for (const [name, value] of Object.entries(next)) {
 				if (name === "$ref" && typeof value === "string") {
 					if (!followed.has(value)) {
@@ -71,13 +76,15 @@ const wordsIn = (document: unknown, part: unknown): ReadonlySet<string> => {
 	return words
 }
 
-const isObject = Schema.is(Schema.Record(Schema.String, Schema.Unknown))
 /** What "#/components/schemas/Agent" names. */
-const partAt = (document: unknown, reference: string): unknown =>
+const partAt = (document: Schema.Json, reference: string): Schema.Json | undefined =>
 	reference
 		.split("/")
 		.slice(1)
-		.reduce<unknown>((part, name) => (isObject(part) ? part[name] : undefined), document)
+		.reduce<Schema.Json | undefined>(
+			(part, name) => (isObject(part) ? part[name] : undefined),
+			document,
+		)
 
 /** Reads a release's document down to what Kira keeps of it. */
 export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {

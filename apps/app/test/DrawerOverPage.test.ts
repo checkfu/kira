@@ -16,7 +16,11 @@ const shell = readFileSync(
 	new URL("../src/ui/uicontext/components/AppShell.ts", import.meta.url),
 	"utf8",
 )
-const mount = /const CloseOnLink = [\s\S]*?\n\)\n/u.exec(shell)?.[0] ?? ""
+// its words alone: how the lines are broken is the formatter's
+const mount = (/const CloseOnLink = [\s\S]*?\n\)\n/u.exec(shell)?.[0] ?? "").replaceAll(
+	/\s+/gu,
+	" ",
+)
 
 describe("a phone's drawer", () => {
 	it("closes when a field on the page takes focus, however the drawer lost it", () => {
