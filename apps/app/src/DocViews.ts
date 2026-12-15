@@ -10,7 +10,7 @@ import type { Block } from "./ui/uicontext/components/Blocks.ts"
 // filtered, or to a saved view, is drawn as that list as it is now, read as whoever is reading the
 // doc. The doc keeps the line, never a row; the filter is read from the address the way the list
 // page reads it, or for a saved view from the view itself, so changing the view changes the doc.
-// A line that is a link to a table is drawn as the table's first rows, read when drawn.
+// A line that is a link to a table is drawn as the first rows of the view it names, read when drawn.
 
 /** What a list's address asks for: which list, whose project, and what is chosen. */
 export interface ListAsked {
@@ -21,6 +21,8 @@ export interface ListAsked {
 	readonly saved: string | null
 	/** a table's id: then the line is drawn as the table's rows, not a list of issues */
 	readonly table: string | null
+	/** the table's view its address names; null for its first */
+	readonly tableView: string | null
 }
 
 /**
@@ -39,16 +41,44 @@ export const listOf = (href: string, origin: string): ListAsked | undefined => {
 		return undefined
 	}
 	if (route._tag === "View") {
-		return { list: "all", project: null, chosen: chosenOf({}), saved: route.params.id, table: null }
+		return {
+			list: "all",
+			project: null,
+			chosen: chosenOf({}),
+			saved: route.params.id,
+			table: null,
+			tableView: null,
+		}
 	}
 	if (route._tag === "Table") {
-		return { list: "all", project: null, chosen: chosenOf({}), saved: null, table: route.params.id }
+		return {
+			list: "all",
+			project: null,
+			chosen: chosenOf({}),
+			saved: null,
+			table: route.params.id,
+			tableView: route.search.view ?? null,
+		}
 	}
 	const asked: ListAsked | undefined =
 		route._tag === "Issues"
-			? { list: "all", project: null, chosen: chosenOf(route.search), saved: null, table: null }
+			? {
+					list: "all",
+					project: null,
+					chosen: chosenOf(route.search),
+					saved: null,
+					table: null,
+					tableView: null,
+				}
 			: route._tag === "MyIssues"
-				? { list: "mine", project: null, chosen: chosenOf(route.search), saved: null, table: null }
+				? {
+						list: "mine",
+						project: null,
+						chosen: chosenOf(route.search),
+						saved: null,
+						table: null,
+						tableView: null,
+					}
 				: route._tag === "ProjectIssues"
 					? {
 							list: "all",
@@ -56,6 +86,7 @@ export const listOf = (href: string, origin: string): ListAsked | undefined => {
 							chosen: chosenOf(route.search),
 							saved: null,
 							table: null,
+							tableView: null,
 						}
 					: undefined
 	return asked !== undefined && narrows(asked.chosen) ? asked : undefined

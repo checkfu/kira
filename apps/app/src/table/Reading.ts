@@ -15,6 +15,17 @@ export interface RowsRead {
 	readonly more: Query.More<unknown>["_tag"]
 }
 
+/** One list of rows as far as it has been read. */
+export const rowsRead = (list: {
+	readonly items: ReadonlyArray<unknown>
+	readonly pages: ReadonlyArray<{ readonly total: number | null }>
+	readonly more: { readonly _tag: RowsRead["more"] }
+}): RowsRead => ({
+	read: list.items.length,
+	total: list.pages[0]?.total ?? null,
+	more: list.more._tag,
+})
+
 /** How far the reading is: all of it, still going, or stopped short. */
 export type Reading =
 	| { readonly _tag: "Whole"; readonly total: number }
