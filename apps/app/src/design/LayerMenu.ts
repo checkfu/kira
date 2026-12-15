@@ -49,6 +49,7 @@ const PASTE: Item = {
 
 const ON_CANVAS: ReadonlyArray<Part> = [
 	PASTE,
+	keyed("Paste on top", "pasteOnTop"),
 	keyed("Select all", "selectAll"),
 	"line",
 	keyed("Zoom in", "zoomIn"),
@@ -85,6 +86,8 @@ const componentItems = (layer: Layer): ReadonlyArray<Item> => [
 const onLayer = (layer: Layer, { count, look, drawn }: OnLayers): ReadonlyArray<Part> => [
 	{ label: "Copy", shortcut: "mod+c", sends: DesignPageMessage.ClickedCopy() },
 	PASTE,
+	keyed("Paste on top", "pasteOnTop"),
+	keyed("Paste to replace", "pasteInstead", layer.locked && count === 1),
 	{ label: "Duplicate", shortcut: "mod+d", sends: DesignPageMessage.ClickedDuplicate() },
 	{ ...keyed("Delete", "delete", layer.locked && count === 1), danger: true },
 	"line",
@@ -114,8 +117,8 @@ const onLayer = (layer: Layer, { count, look, drawn }: OnLayers): ReadonlyArray<
 	"line",
 	...componentItems(layer),
 	"line",
-	{ label: "Bring to front", sends: DesignPageMessage.ClickedOrder({ direction: 1, end: true }) },
-	{ label: "Send to back", sends: DesignPageMessage.ClickedOrder({ direction: -1, end: true }) },
+	keyed("Bring to front", "toFront"),
+	keyed("Send to back", "toBack"),
 	keyed("Bring forward", "forward"),
 	keyed("Send backward", "back"),
 	"line",

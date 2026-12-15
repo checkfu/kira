@@ -975,6 +975,14 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					node.hasAttribute("data-selected")) ||
 				// an arrow moves the selected layer, or the view with none; never the page around it
 				(event.key.startsWith("Arrow") && !typing) ||
+				// the browser's own for these is back and forward, its plain paste, and loading again
+				(mod && !event.altKey && !typing && (event.key === "[" || event.key === "]")) ||
+				(mod &&
+					event.shiftKey &&
+					!event.altKey &&
+					!typing &&
+					(event.code === "KeyV" ||
+						(event.code === "KeyR" && node.hasAttribute("data-selected")))) ||
 				(mod && ["=", "+", "-", "0"].includes(event.key)) ||
 				(event.shiftKey && (event.code === "Digit1" || event.code === "Digit2")) ||
 				// the browser's own for some of these is its source or its console; in words being typed
