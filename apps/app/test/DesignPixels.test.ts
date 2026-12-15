@@ -61,6 +61,30 @@ const seeded = () =>
 const MOD = { mod: true, shift: false, alt: false }
 const QUOTE = { key: "'", code: "Quote" }
 
+describe("a carried frame", () => {
+	it("shows the lines it meets, and keeps its own layout guides as they are", async () => {
+		const { board, layer } = seeded()
+		const line = Locator.attr("x1")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.mounted(Track, {
+				_tag: "Guided",
+				lines: [{ x1: 40, y1: 0, x2: 40, y2: 90 }],
+			})
+			yield* TestHost.settle
+			yield* page.expect(line).toHaveAttribute("x1", "40")
+			yield* page.mounted(Track, { _tag: "Guided", lines: [] })
+			yield* page.expect(line).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = board.designs
+			.edit("f", 0, [], person(BEA, 9))
+			.layers.find((each) => each.id === "card")
+		assert.isNull(card?.guides ?? null)
+	})
+})
+
 describe("whole pixels", () => {
 	it("are what a carried layer lands on, until this person turns that off", async () => {
 		const { board, layer } = seeded()
