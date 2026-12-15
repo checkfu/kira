@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
 import {
 	ASKED_MOST,
+	ExtraState,
+	ExtraTerminal,
 	FilePatch,
 	holdsSecret,
 	MachineTool,
@@ -29,6 +31,8 @@ import {
 /** The board's words, for whoever speaks to Kira through this declaration. */
 export {
 	ASKED_MOST,
+	ExtraState,
+	ExtraTerminal,
 	FilePatch,
 	holdsSecret,
 	MachineTool,
@@ -62,6 +66,8 @@ export const MachineSession = Schema.Struct({
 	project: Schema.NullOr(MachineProject),
 	/** Its owner asked for it to end: the machine ends its terminal. A Kira built before this says nothing. */
 	ending: Schema.optionalKey(Schema.Boolean),
+	/** The terminals wanted besides its agent's. A Kira built before them says nothing, and none is closed. */
+	terminals: Schema.optionalKey(Schema.Array(ExtraTerminal)),
 })
 export type MachineSession = typeof MachineSession.Type
 
@@ -183,6 +189,21 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 		HttpApiEndpoint.post("shown", "/shown", {
 			payload: Schema.Struct({ session: Schema.String, text: Schema.String }),
 			success: Schema.Struct({ size: Schema.Int }),
+			error: MachineRefused,
+		}),
+		/**
+		 * Where a terminal a session has besides its agent's is, and how it stands: "ended" when it is
+		 * over, "failed" when it could not start. Said only of the ones Kira named with the session, so
+		 * a machine built before them says nothing.
+		 */
+		HttpApiEndpoint.post("extra", "/extra", {
+			payload: Schema.Struct({
+				session: Schema.String,
+				id: Schema.String,
+				terminal: Schema.NullOr(TerminalAddress),
+				state: ExtraState,
+			}),
+			success: Schema.Struct({}),
 			error: MachineRefused,
 		}),
 	)

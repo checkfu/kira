@@ -1,4 +1,5 @@
 import type {
+	ExtraTerminal,
 	FilePatch,
 	SessionPlace,
 	SessionState,
@@ -19,6 +20,8 @@ import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import { makeDelivering, makeTyped } from "./Delivering.ts"
 import type { TypedNames } from "./Delivering.ts"
+import { EXTRA_LABEL, makeExtras } from "./Extras.ts"
+import type { TellExtra } from "./Extras.ts"
 import { PicturesError } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
@@ -36,7 +39,7 @@ import { standingOf } from "./Standing.ts"
  * Two rules it keeps for itself, whatever Kira says:
  *
  * - It shows only terminals it started for a session. Each is marked with
- *   the session's id when it starts; a terminal without the mark is never
+ *   the session's id, or its own in Kira (see Extras.ts), when it starts; a terminal without the mark is never
  *   attached, so nothing else on the machine can be reached through Kira.
  * - A view opened without `steer` only watches: the core is told so, and
  *   keys for it are dropped here too.
@@ -59,6 +62,8 @@ export interface MachineSession {
 	readonly project?: { readonly id: string; readonly title: string } | null
 	/** Its owner asked in Kira for it to end: its terminal is ended here. */
 	readonly ending?: boolean
+	/** The terminals wanted besides its agent's. Left out by a Kira that knows of none. */
+	readonly terminals?: ReadonlyArray<ExtraTerminal> | undefined
 }
 
 /** What the bridge asks of Kira. */
@@ -80,6 +85,8 @@ export interface Kira {
 	readonly worked: (session: string, work: SessionWork) => Effect.Effect<void, KiraError>
 	/** The end of what a session's terminal showed, as text. A Kira built before it could be sent answers 404. */
 	readonly shown: (session: string, text: string) => Effect.Effect<void, KiraError>
+	/** Where a session's other terminal is and how it stands. Only of one Kira named. */
+	readonly extra: TellExtra
 }
 
 /** What the `folder` command asks of Kira: the live projects with a name, each by its id. */
@@ -170,6 +177,8 @@ export interface BridgeOptions {
 	readonly cwd: string
 	/** The program for a harness, when it is not the usual one. */
 	readonly commands?: Record<string, ReadonlyArray<string>>
+	/** The person's own shell. Left out, a plain one. */
+	readonly shell?: ReadonlyArray<string>
 	/** The folder this machine keeps for a project, if it keeps one. */
 	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
@@ -331,6 +340,13 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					}
 				}
 			})
+
+		const extras = makeExtras(core, kira.extra, {
+			commandOf: (tool) => commands.get(tool),
+			shell: options.shell ?? ["/bin/sh"],
+			size: () => pageSize,
+			log,
+		})
 
 		/** A session's terminal, while it lives. */
 		const terminalOf = (session: string) =>
@@ -508,6 +524,9 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							detailTold.set(session.id, said)
 						}
 					}
+					yield* extras(sessions, terminals, (id) =>
+						terminals.find((each) => each.labels?.[SESSION_LABEL] === id),
+					)
 					// what each one's terminal showed: read now and then while it goes, and once more
 					// as it was left when it ended. Then a terminal that is over is removed, so they do
 					// not pile up here; one that ended while this program was not running is too
@@ -583,7 +602,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				) =>
 					Effect.gen(function* () {
 						const found = (yield* core.list).find((each) => each.address === terminal)
-						if (found?.labels?.[SESSION_LABEL] === undefined) {
+						if (
+							found?.labels?.[SESSION_LABEL] === undefined &&
+							found?.labels?.[EXTRA_LABEL] === undefined
+						) {
 							return yield* say({
 								_tag: "closed",
 								view,

@@ -1,5 +1,6 @@
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
+import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
@@ -323,6 +324,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const suggestions = makeSuggestions(sql, docs, records)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
+	const codeTerminals = makeCodeTerminals(sql, records, code)
 	const codeComments = makeCodeComments(sql, records, code.get)
 	const codeWaiting = makeCodeWaiting(sql, code.get)
 	const messages = makeMessages(sql, records)
@@ -1005,7 +1007,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		labels,
 		milestones,
 		codeComments,
+<<<<<<< HEAD
 		codeWaiting,
+=======
+		codeTerminals,
+>>>>>>> 537b9c18 (A session on a machine can have terminals besides its agent's: the machine's side)
 		pins,
 		/** The project an update from before was on (Updates.ts). */
 		projectOfUpdate: (id: string) => projectOfUpdate(sql, id),

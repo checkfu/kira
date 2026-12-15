@@ -16,15 +16,17 @@ export const fakeCore = () => {
 	const state: {
 		stops: StopSeen
 		killFails: string | null
+		/** why a terminal cannot be started */
+		runFails: string | null
 		/** the kind of error a message is refused with */
 		sendFails: string | null
-		/** the kind of error a file is refused with */
 		/** how long the core holds a message back, as it does while its person types */
 		typing: Effect.Effect<void>
 		reads: Omit<Read, "text">
 	} = {
 		stops: "stopped",
 		killFails: null,
+		runFails: null,
 		sendFails: null,
 		typing: Effect.void,
 		reads: { complete: true, why: null },
@@ -49,7 +51,10 @@ export const fakeCore = () => {
 				.toArray(),
 		),
 		run: ({ argv, cwd, labels, size }) =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
+				if (state.runFails !== null) {
+					return Effect.fail(new CoreError({ kind: "spawn_failed", message: state.runFails }))
+				}
 				made += 1
 				const terminal: Terminal = {
 					address: `t${made}`,
@@ -62,7 +67,7 @@ export const fakeCore = () => {
 				terminals.set(terminal.address, terminal)
 				shows.set(terminal.address, `started ${argv.join(" ")}`)
 				asked.push(`run ${terminal.address}`)
-				return terminal
+				return Effect.succeed(terminal)
 			}),
 		read: (address) =>
 			Effect.map(found(address), () => {

@@ -96,6 +96,7 @@ const setUp = (
 							sessions[at] = { ...session, state }
 						}
 					}),
+				extra: () => Effect.void,
 				housed: (id, place) =>
 					Effect.suspend(() => {
 						asked.housed += 1

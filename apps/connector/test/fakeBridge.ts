@@ -49,6 +49,8 @@ export const setUp = Effect.gen(function* () {
 	/** What was said beside each of them. */
 	const details: Array<StandingDetail | undefined> = []
 	const shown: Array<string> = []
+	/** What was said of the terminals besides an agent's: its id, where it is, how it stands. */
+	const extras: Array<string> = []
 	/** The status Kira refuses what a terminal showed with, if it does. */
 	const kira: { refuses: number | null } = { refuses: null }
 	const change = (id: string, to: Partial<MachineSession>) => {
@@ -70,6 +72,15 @@ export const setUp = Effect.gen(function* () {
 					change(id, { state })
 				}),
 			housed: () => Effect.void,
+			extra: (session, id, terminal, state) =>
+				Effect.sync(() => {
+					extras.push(`${id} ${terminal} ${state}`)
+					change(session, {
+						terminals: sessions
+							.find((each) => each.id === session)
+							?.terminals?.map((each) => (each.id === id ? { ...each, terminal, state } : each)),
+					})
+				}),
 			worked: () => Effect.void,
 			shown: (_, text) =>
 				Effect.suspend(() => {
@@ -85,10 +96,16 @@ export const setUp = Effect.gen(function* () {
 					return Effect.void
 				}),
 		},
-		{ cwd: "/work", commands: { shell: ["sh"] }, shownEvery: 0, pictures: kept },
+		{
+			cwd: "/work",
+			commands: { shell: ["sh"] },
+			shell: ["myshell"],
+			shownEvery: 0,
+			pictures: kept,
+		},
 	)
 	yield* bridge.reconcile
-	return { ...fake, bridge, sessions, told, details, shown, change, kira, kept }
+	return { ...fake, bridge, sessions, told, details, extras, shown, change, kira, kept }
 })
 
 /** Says one thing to the bridge down its line, and waits for its answer. */

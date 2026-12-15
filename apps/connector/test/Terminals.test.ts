@@ -57,6 +57,7 @@ describe("the size a terminal starts at", () => {
 					placed: () => Effect.void,
 					told: () => Effect.void,
 					housed: () => Effect.void,
+					extra: () => Effect.void,
 					worked: () => Effect.void,
 					shown: () => Effect.void,
 				},
