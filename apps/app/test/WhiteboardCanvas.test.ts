@@ -76,6 +76,7 @@ const board = (
 			from: readonly [number, number],
 			to: readonly [number, number],
 			target: string | null = null,
+			held = keys,
 		) => [
 			...send({
 				_tag: "PressedPointer",
@@ -86,7 +87,7 @@ const board = (
 				target: at(target),
 				handle: null,
 				label: false,
-				...keys,
+				...held,
 			}),
 			...send({
 				_tag: "MovedPointer",
@@ -94,7 +95,7 @@ const board = (
 				y: (from[1] + to[1]) / 2,
 				target: at(target),
 				pressed: true,
-				...keys,
+				...held,
 			}),
 			...send({
 				_tag: "MovedPointer",
@@ -102,9 +103,9 @@ const board = (
 				y: to[1],
 				target: at(target),
 				pressed: true,
-				...keys,
+				...held,
 			}),
-			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: at(target), ...keys }),
+			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: at(target), ...held }),
 		],
 		/** a press on a handle of the selection, dragged */
 		pull: (handle: string, from: readonly [number, number], to: readonly [number, number]) => [
@@ -199,6 +200,35 @@ describe("a whiteboard's canvas, drawn on", () => {
 			assert.deepStrictEqual(made.state().selection, [made.shapes()[0]?.id ?? ""], tool)
 			assert.strictEqual(made.state().tool, "select", tool)
 		}
+	})
+
+	it("draws a shape from its middle with Alt held, a square or a circle with Shift too", () => {
+		const drawn = (tool: string, held: { readonly shift: boolean; readonly alt: boolean }) => {
+			const made = board()
+			made.tool(tool)
+			made.drag([200, 200], [260, 240], null, { ...keys, ...held })
+			return placed(made.shapes()[0])?.slice(1)
+		}
+		for (const tool of ["rect", "ellipse", "diamond", "frame"]) {
+			const alone = { shift: false, alt: true }
+			assert.deepStrictEqual(drawn(tool, alone), [140, 160, 120, 80], tool)
+			const both = { shift: true, alt: true }
+			assert.deepStrictEqual(drawn(tool, both), [140, 140, 120, 120], tool)
+		}
+		// an arrow starts where it was pressed, Alt or not
+		assert.deepStrictEqual(drawn("arrow", { shift: false, alt: true }), [200, 200, 60, 40])
+	})
+
+	it("goes back to corner to corner when Alt is let go before the pointer", () => {
+		const made = board()
+		made.tool("rect")
+		const at = { target: null, button: 0, clicks: 1, handle: null, label: false }
+		made.send({ _tag: "PressedPointer", x: 200, y: 200, ...at, ...keys, alt: true })
+		const to = { x: 260, y: 240, target: null, pressed: true }
+		made.send({ _tag: "MovedPointer", ...to, ...keys, alt: true })
+		made.send({ _tag: "MovedPointer", ...to, ...keys })
+		made.send({ _tag: "ReleasedPointer", x: 260, y: 240, target: null, ...keys })
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 200, 200, 60, 40])
 	})
 
 	it("draws a line with no heads, whatever the last arrow's were", () => {
