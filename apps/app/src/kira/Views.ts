@@ -75,36 +75,20 @@ export class RenameView extends Command.Service<RenameView>()("kira/RenameView",
 }
 
 /** Shares one of the signed-in person's views with the workspace, or takes it back. */
-export class ShareView extends Command.Service<ShareView>()("kira/ShareView", {
-	args: { id: Id, shared: Schema.Boolean },
-	success: Schema.Void,
-	error: Failure,
+export class ShareView extends UiRpc.CommandService<ShareView>()("kira/ShareView", {
+	group: Api,
+	client: KiraClient,
+	tag: "ViewShare",
 	invalidates: () => [ViewsOf],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id, shared }) =>
-					UiRpc.wrap(client.ViewShare({ id, shared })),
-		),
-	)
-}
+}) {}
 
 /** Deletes one of the signed-in person's views. */
-export class DeleteView extends Command.Service<DeleteView>()("kira/DeleteView", {
-	args: { id: Id },
-	success: Schema.Void,
-	error: Failure,
+export class DeleteView extends UiRpc.CommandService<DeleteView>()("kira/DeleteView", {
+	group: Api,
+	client: KiraClient,
+	tag: "ViewDelete",
 	invalidates: () => [ViewsOf],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id }) =>
-					UiRpc.wrap(client.ViewDelete({ id })),
-		),
-	)
-}
+}) {}
 
 /** This file's services, saved views. */
 export const ViewsData = together(

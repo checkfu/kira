@@ -113,20 +113,14 @@ export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessag
 }
 
 /** Puts the caller's emoji on a message, or takes it off. Not a change in history: the thread is read again. */
-export class SetEmoji extends Command.Service<SetEmoji>()("kira/SetEmoji", {
+export class SetEmoji extends UiRpc.CommandService<SetEmoji>()("kira/SetEmoji", {
+	group: Api,
+	client: KiraClient,
+	tag: "EmojiSet",
 	args: { message: Id, homeType: HomeType, home: Id, emoji: Schema.String, on: Schema.Boolean },
-	success: Schema.Void,
-	error: Failure,
+	request: ({ message, emoji, on }) => ({ message, emoji, on }),
 	invalidates: ({ homeType, home }) => [Thread.entry({ homeType, home })],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ message, emoji, on }) =>
-					UiRpc.wrap(client.EmojiSet({ message, emoji, on })),
-		),
-	)
-}
+}) {}
 
 /** The messages pinned in a channel, the newest pin first. */
 export class ChannelPinsOf extends UiRpc.QueryService<ChannelPinsOf>()("kira/ChannelPins", {

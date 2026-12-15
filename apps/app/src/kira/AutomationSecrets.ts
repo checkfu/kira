@@ -4,16 +4,7 @@ import { Effect, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, UiRpc } from "effect/ui"
 import { AutomationOf, AutomationsOf } from "./Automations.ts"
-import {
-	Failure,
-	held,
-	KiraClient,
-	problemOf,
-	refreshed,
-	Settled,
-	together,
-	withClient,
-} from "./Client.ts"
+import { held, KiraClient, problemOf, refreshed, Settled, together } from "./Client.ts"
 
 // The secrets a person's automations sign in with, as the screens read and change them. A value
 // goes one way: to the server, which hands it on to the agent service. Nothing here reads one.
@@ -66,20 +57,14 @@ export class GiveAsked extends Command.Service<GiveAsked>()("kira/GiveAsked", {
 }
 
 /** Says no to a bot's ask. */
-export class DeclineAsked extends Command.Service<DeclineAsked>()("kira/DeclineAsked", {
+export class DeclineAsked extends UiRpc.CommandService<DeclineAsked>()("kira/DeclineAsked", {
+	group: Api,
+	client: KiraClient,
+	tag: "SecretAskDecline",
 	args: { id: Schema.String, bot: Schema.String },
-	success: Schema.Void,
-	error: Failure,
+	request: ({ id }) => ({ id }),
 	invalidates: ({ bot }) => [SecretAsksOf.entry({ bot })],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id }) =>
-					Effect.asVoid(UiRpc.wrap(client.SecretAskDecline({ id }))),
-		),
-	)
-}
+}) {}
 
 /** Adds a secret, or gives one a new value. */
 export class KeepSecret extends Command.Service<KeepSecret>()("kira/KeepSecret", {
@@ -106,20 +91,12 @@ export class KeepSecret extends Command.Service<KeepSecret>()("kira/KeepSecret",
 }
 
 /** Takes a secret away. */
-export class RemoveSecret extends Command.Service<RemoveSecret>()("kira/RemoveSecret", {
-	args: { name: SecretName },
-	success: Schema.Struct({ name: SecretName }),
-	error: Failure,
+export class RemoveSecret extends UiRpc.CommandService<RemoveSecret>()("kira/RemoveSecret", {
+	group: Api,
+	client: KiraClient,
+	tag: "AutomationSecretRemove",
 	invalidates: () => [AutomationSecretsOf, AutomationsOf, AutomationOf],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ name }) =>
-					UiRpc.wrap(client.AutomationSecretRemove({ name })),
-		),
-	)
-}
+}) {}
 
 export const AutomationSecretsData = together(
 	refreshed(AutomationSecretsOf),

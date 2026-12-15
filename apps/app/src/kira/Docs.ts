@@ -305,20 +305,14 @@ export class AcceptHunk extends Command.Service<AcceptHunk>()("kira/AcceptHunk",
 }
 
 /** Turns one hunk of a suggestion down. */
-export class RejectHunk extends Command.Service<RejectHunk>()("kira/RejectHunk", {
+export class RejectHunk extends UiRpc.CommandService<RejectHunk>()("kira/RejectHunk", {
+	group: Api,
+	client: KiraClient,
+	tag: "HunkReject",
 	args: { doc: Id, suggestion: Schema.String, i: Schema.Int },
-	success: Suggestion,
-	error: Failure,
+	request: ({ suggestion, i }) => ({ suggestion, i }),
 	invalidates: ({ doc }) => [DocSuggestions.entry({ doc })],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ suggestion, i }) =>
-					UiRpc.wrap(client.HunkReject({ suggestion, i })),
-		),
-	)
-}
+}) {}
 
 /** This file's services, docs. */
 export const DocsData = together(

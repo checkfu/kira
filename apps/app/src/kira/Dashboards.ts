@@ -1,9 +1,8 @@
 import { Api } from "@kira/board/Api"
 import { Dashboard, DashboardField, NewDashboard } from "@kira/board/Dashboards"
-import { Answer, Question } from "@kira/board/Questions"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
@@ -63,19 +62,11 @@ export class EditDashboard extends Command.Service<EditDashboard>()("kira/EditDa
 }
 
 /** What a question answers now: a chart's rows, while it is made. */
-export class AskQuestion extends Command.Service<AskQuestion>()("kira/AskQuestion", {
-	args: { question: Question },
-	success: Schema.Array(Answer),
-	error: Failure,
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ question }) =>
-					UiRpc.wrap(client.QuestionAsk({ question })),
-		),
-	)
-}
+export class AskQuestion extends UiRpc.CommandService<AskQuestion>()("kira/AskQuestion", {
+	group: Api,
+	client: KiraClient,
+	tag: "QuestionAsk",
+}) {}
 
 /** What a question answers now, read as a screen shows it: how many records a queue matches. */
 export class QuestionAnswerOf extends UiRpc.QueryService<QuestionAnswerOf>()(
