@@ -92,9 +92,10 @@ export const AppRoute = Route.union(
 			search: { state: Schema.optional(Schema.Literals(["on", "archived", "built_in"])) },
 		}),
 		AutomationRuns: Route.make("/automations/runs"),
-		// `?from=<recipe>`: a recipe picked before the page opened, ready to fill in
+		// `?from=<recipe>`: a recipe picked before the page opened, ready to fill in; `?trigger=<json>`:
+		// what starts it, as "Automate…" on a record says it (AutomateLink.ts)
 		AutomationNew: Route.make("/automations/new", {
-			search: { from: Schema.optional(Schema.String) },
+			search: { from: Schema.optional(Schema.String), trigger: Schema.optional(Schema.String) },
 		}),
 		/** A new automation, begun as a copy of this one's newest draft. */
 		AutomationCopy: Route.make("/automations/copy/:id", { params: { id: Schema.String } }),

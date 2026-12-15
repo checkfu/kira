@@ -54,6 +54,7 @@ import { TypedAhead } from "./TypedAhead.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { NameFirst, record, recordActions, RecordLayout, recordToggle } from "../RecordPage.ts"
+import { AUTOMATE, changeOf, openAutomate } from "../AutomateLink.ts"
 import { AppRoute, docHref, docsHref, tableHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
@@ -309,6 +310,7 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** the board answered the page's archive or restore, and the page has read the doc again */
 	ArchiveAnswered: { reason: Schema.NullOr(Schema.String) },
 	ClickedNewInside: {},
+	ClickedAutomate: {},
 	/** a new doc with this one's title and text, beside it */
 	ClickedDuplicate: {},
 	/** "/" asked for a doc or a table inside this one, on the line `block` */
@@ -389,6 +391,7 @@ const MORE = {
 	download: { _tag: "Item" as const, value: "download", label: "Download as markdown" },
 	duplicate: { _tag: "Item" as const, value: "duplicate", label: "Duplicate" },
 	history: { _tag: "Item" as const, value: "history", label: "History" },
+	automate: { _tag: "Item" as const, ...AUTOMATE },
 	archive: { _tag: "Item" as const, value: "archive", label: "Archive doc" },
 }
 const moreMessage = (value: string) =>
@@ -400,9 +403,11 @@ const moreMessage = (value: string) =>
 				? DocBodyMessage.ClickedDuplicate()
 				: value === MORE.history.value
 					? DocBodyMessage.OpenedHistory()
-					: value === MORE.archive.value
-						? DocBodyMessage.ClickedArchive()
-						: undefined
+					: value === MORE.automate.value
+						? DocBodyMessage.ClickedAutomate()
+						: value === MORE.archive.value
+							? DocBodyMessage.ClickedArchive()
+							: undefined
 
 /**
  * What leaving the page may do to a doc still untouched. `alone`: nobody else has been on it since
@@ -1258,6 +1263,7 @@ export const DocBody = Html.component({
 			TitleRead: ({ title }) => $.evolve({ titleSent: (sent) => (sent === title ? null : sent) }),
 			// archived at once, and the reader stays: the page says so and offers Restore, as an issue's does
 			ClickedArchive: () => archive(true),
+			ClickedAutomate: () => $.run(openAutomate(changeOf("doc", $.props.id))),
 			ClickedNewInside: () =>
 				$.evolve({ error: null }).run(
 					CreateDoc.make({
@@ -1418,6 +1424,8 @@ export const DocBody = Html.component({
 								MORE.download,
 								MORE.duplicate,
 								MORE.history,
+								{ _tag: "Separator" as const },
+								MORE.automate,
 								{ _tag: "Separator" as const },
 								MORE.archive,
 							],

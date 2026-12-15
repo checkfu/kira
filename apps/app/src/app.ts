@@ -33,7 +33,7 @@ import { DeploysPage } from "./DeploysPage.ts"
 import { DashboardsPage } from "./DashboardsPage.ts"
 import { DashboardPage } from "./DashboardPage.ts"
 import { AutomationRunsPage } from "./AutomationRunsPage.ts"
-import { AutomationNewPage } from "./AutomationNewPage.ts"
+import { AutomationNewPage, newAutomationProps } from "./AutomationNewPage.ts"
 import { AutomationCopyPage } from "./AutomationCopyPage.ts"
 import { AutomationsSidebar } from "./AutomationsSidebar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
@@ -437,7 +437,7 @@ export const app = createApp({
 			case "AutomationNew":
 				return AutomationNewPage(h, {
 					key: "automation-new",
-					props: route.search.from === undefined ? {} : { from: route.search.from },
+					props: newAutomationProps(route.search),
 				})
 			case "AutomationCopy":
 				return AutomationCopyPage(h, {

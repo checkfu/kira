@@ -57,8 +57,9 @@ describe("a channel's header", () => {
 			yield* page.expect(inHeader("Details")).toExist()
 			yield* page.expect(Locator.inside(header, HtmlLocator.role("button"))).toHaveCount(2)
 			yield* page.click(inHeader("More"))
-			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(3)
+			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(4)
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Rename" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Automate…" })).toExist()
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Details" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Mute" }))
 			yield* TestHost.settle
