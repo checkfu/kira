@@ -1007,11 +1007,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		labels,
 		milestones,
 		codeComments,
-<<<<<<< HEAD
 		codeWaiting,
-=======
 		codeTerminals,
->>>>>>> 537b9c18 (A session on a machine can have terminals besides its agent's: the machine's side)
 		pins,
 		/** The project an update from before was on (Updates.ts). */
 		projectOfUpdate: (id: string) => projectOfUpdate(sql, id),
