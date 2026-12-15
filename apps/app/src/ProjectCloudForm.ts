@@ -26,6 +26,7 @@ export interface CloudDraft {
 	readonly idle: string
 	readonly network: "default" | "listed"
 	readonly hosts: string
+	/** kept as stored, not shown: the code agent has no browser to give it to yet */
 	readonly browser: boolean
 }
 
