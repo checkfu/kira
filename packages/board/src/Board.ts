@@ -1,4 +1,5 @@
 import { labelType, makeLabels } from "./Labels.ts"
+import { actProblem } from "./AutomationActs.ts"
 import { makeStanding, standingType } from "./Standing.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
@@ -261,6 +262,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		},
 		{
 			ownerOf: (id) => bots.get(id)?.owner,
+			actProblem,
 			nameOf: (email) => {
 				const name = people.list().find((each) => each.email === email)?.name ?? ""
 				return name === "" ? email : name

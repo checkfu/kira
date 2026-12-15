@@ -52,6 +52,8 @@ export const writtenOf = (step: Step): string | null => {
 			)
 		case "code":
 			return cut(step.script)
+		case "act":
+			return cut(`${step.command} ${JSON.stringify(step.input)}`)
 		case "if":
 			return cut(
 				[
