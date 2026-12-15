@@ -1,0 +1,169 @@
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import type { CodeEvent } from "@kira/board/CodeFeed"
+import { turnsOf } from "../src/CodeRun.ts"
+import { shellFiltered, shellOf, ShellPanel } from "../src/CodeShell.ts"
+import type { ShellEntry } from "../src/CodeShell.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { StageMessage, world } from "./world.ts"
+
+// Every command a hosted session's agent ran, folded out of its feed: the command, its output, how
+// long it took, whether it failed; filtered by text or to the failed ones; a press brings its turn up.
+
+const event = (seq: number, type: string, more: Partial<CodeEvent> = {}): CodeEvent => ({
+	seq,
+	id: `e${seq}`,
+	type,
+	at: `2026-01-01T00:00:${String(seq).padStart(2, "0")}Z`,
+	text: "",
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+	...more,
+})
+
+const call = (seq: number, id: string, command: string, tool = "bash") =>
+	event(seq, "agent.tool_use", { tool, toolId: id, kind: "execute", text: command })
+const result = (seq: number, id: string, text: string, isError = false) =>
+	event(seq, "agent.tool_result", { toolId: id, text, isError })
+
+const events: ReadonlyArray<CodeEvent> = [
+	event(1, "user.message", { text: "Fix the build" }),
+	call(2, "c1", "bun install"),
+	result(3, "c1", "installed 40 packages"),
+	call(4, "c2", "bun test"),
+	result(5, "c2", "1 test failed", true),
+	// not a command: reading a file
+	event(6, "agent.tool_use", { tool: "read", toolId: "c3", kind: "read", text: "src/a.ts" }),
+	result(7, "c3", "export const a = 1"),
+	event(8, "session.status_idle", { text: "end_turn" }),
+	event(9, "user.message", { text: "Again" }),
+	call(10, "c4", "bun test"),
+	result(11, "c4", "all passed"),
+	event(12, "session.status_idle", { text: "end_turn" }),
+]
+
+describe("the commands of a session, folded out of its turns", () => {
+	const entries = shellOf(turnsOf(events, null))
+
+	it("lists each command in order with its turn, output and outcome, and leaves out what is not a command", () => {
+		assert.deepStrictEqual(
+			entries.map(({ turn, command, failed, running, output }) => ({
+				turn,
+				command,
+				failed,
+				running,
+				output,
+			})),
+			[
+				{
+					turn: "e1",
+					command: "bun install",
+					failed: false,
+					running: false,
+					output: "installed 40 packages",
+				},
+				{ turn: "e1", command: "bun test", failed: true, running: false, output: "1 test failed" },
+				{ turn: "e9", command: "bun test", failed: false, running: false, output: "all passed" },
+			],
+		)
+	})
+
+	it("says a command still going is running, and has no output yet", () => {
+		const going = shellOf(turnsOf([...events.slice(0, 2), call(3, "c9", "sleep 60")], null))
+		assert.deepStrictEqual(
+			going.map(({ command, running, output }) => ({ command, running, output })),
+			[
+				{ command: "bun install", running: true, output: "" },
+				{ command: "sleep 60", running: true, output: "" },
+			],
+		)
+	})
+
+	it("filters by text in the command or its output, to the failed ones, or both", () => {
+		assert.deepStrictEqual(
+			shellFiltered(entries, "INSTALL", false).map((e) => e.output),
+			["installed 40 packages"],
+		)
+		assert.strictEqual(shellFiltered(entries, "passed", false).length, 1)
+		assert.deepStrictEqual(
+			shellFiltered(entries, "", true).map((e) => e.output),
+			["1 test failed"],
+		)
+		assert.strictEqual(shellFiltered(entries, "passed", true).length, 0)
+		assert.strictEqual(shellFiltered(entries, "  ", false).length, 3)
+	})
+})
+
+const Stage = (list: ReadonlyArray<ShellEntry>, jumped: Array<string>) =>
+	Html.component({
+		name: "ShellStage",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					ShellPanel(h, {
+						key: "shell",
+						props: { entries: list },
+						onEmit: ({ turn }) => {
+							jumped.push(turn)
+							return undefined
+						},
+					}),
+			}),
+	})
+
+describe("the Shell panel", () => {
+	const list = shellOf(turnsOf(events, null))
+	const layer = world().layer
+
+	it("lists the commands, folds their output until asked, filters, and brings a turn up", async () => {
+		const jumped: Array<string> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(list, jumped), {})
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "bun install" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "bun test, failed" })).toExist()
+			yield* page.expect(Locator.text("installed 40 packages")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "bun install" }))
+			yield* page.expect(Locator.text("installed 40 packages")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Failed only" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "bun install" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "bun test, failed" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Failed only" }))
+			yield* page.type(HtmlLocator.label("Filter the commands"), "nothing like this")
+			yield* page.expect(Locator.text("No commands like that")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(jumped, [])
+	})
+
+	it("tells the page which turn a command ran in", async () => {
+		const jumped: Array<string> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(list.slice(2), jumped), {})
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Show where it ran: bun test" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(jumped, ["e9"])
+	})
+
+	it("says there are no commands yet, and that this is a record", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage([], []), {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No commands yet")).toExist()
+			yield* page.expect(Locator.text("has no terminal to type in", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
