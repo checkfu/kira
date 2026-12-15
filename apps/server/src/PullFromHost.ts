@@ -30,7 +30,18 @@ const Runs = Schema.Struct({
 /** The older kind of check, all of a commit's together: "pending" with none at all, so counted. */
 const Statuses = Schema.Struct({ total_count: Schema.Int, state: Schema.String })
 
-const read = getWith(null)
+/** What failed, for someone who has no token to give here. */
+const read = (path: string) =>
+	Effect.mapError(
+		getWith(null)(path),
+		({ refused }) =>
+			new SourceError({
+				why:
+					refused === true
+						? "GitHub doesn't show Kira this pull request: its repository may be private."
+						: "GitHub couldn't be read just now.",
+			}),
+	)
 const asked = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	path: string,
 	shape: S,

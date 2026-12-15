@@ -111,7 +111,7 @@ export const ReviewBots = Schema.String.check(
 export const reviewBotsOf = (bots: string | null | undefined): ReadonlyArray<string> =>
 	bots === null || bots === undefined ? [] : bots.split(" ")
 
-/** The fields that say when Kira writes to a project's sessions by itself: people alone set them. */
+/** When Kira writes to a project's sessions by itself, and how their work is merged: people alone set these. */
 const PEOPLE_FIELDS: ReadonlySet<string> = new Set(["review_tells", "review_bots", "merge_method"])
 
 /** How many hours a coding session of a project may work before it is ended: one unless set. */

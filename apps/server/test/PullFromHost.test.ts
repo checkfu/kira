@@ -117,7 +117,7 @@ describe("a pull request read from the code host before it is merged", () => {
 		Effect.gen(function* () {
 			const why = Effect.map(Effect.flip(read), (failed) => failed.why)
 			github({ missing: "checks" })
-			assert.isString(yield* why)
+			assert.match(yield* why, /its repository may be private/u)
 			github({ missing: "status" })
 			assert.isString(yield* why)
 			github({ pull: { head: { sha: "not a commit" } } })

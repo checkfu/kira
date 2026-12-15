@@ -16,8 +16,8 @@ import { inTime, SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 
 // The one file that asks GitHub's public REST API for anything: `getWith`, which PullFromHost.ts
-// reads a pull request with too. Here, issues are read for an import. A public repository is read with no token. For a private one the person pastes a token
-// on the import screen; it goes only to api.github.com, over https, with redirects refused, and
+// reads a pull request with too. Here, issues are read for an import. A public repository is read
+// with no token. For a private one the person pastes a token on the import screen; it goes only to api.github.com, over https, with redirects refused, and
 // is kept only while the import runs, like any import's key.
 //
 // What comes in: each repository as a team (a private one only if ticked in), its issues with
