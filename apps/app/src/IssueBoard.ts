@@ -31,6 +31,8 @@ import {
 	Issues,
 	settledAs,
 } from "./Kira.ts"
+import { automateHref } from "./AutomateLink.ts"
+import { comesTo } from "./AutomateView.ts"
 import { issueHref } from "./routes.ts"
 import { KeepWalk, walkFrom } from "./issue/Walk.ts"
 import type { Label } from "./Kira.ts"
@@ -280,6 +282,11 @@ const IssueBoardShown = Html.component({
 								label: statusLabel[status],
 								...(glyph === undefined ? {} : { glyph }),
 								...(count === undefined ? {} : { count }),
+								link: {
+									label: `Automate issues that come to ${statusLabel[status]}`,
+									href: automateHref(comesTo(status, h.props.filter.project)),
+									glyph: { _tag: "Text" as const, text: "", icon: "pulse" as const },
+								},
 								// a card dropped elsewhere leaves at once: its status changed before the read
 								cards: loadedIssues(h.queries[status])
 									.filter((issue) => issue.status === status)

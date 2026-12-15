@@ -5,6 +5,8 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { automateHref } from "../src/AutomateLink.ts"
+import { comesTo } from "../src/AutomateView.ts"
 import { IssueBoard } from "../src/IssueBoard.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -84,6 +86,15 @@ describe("a board's card", () => {
 			for (const name of ["High", "No assignee"]) {
 				yield* page.expect(inCard(image(name))).toBeAbsent()
 			}
+		}).pipe(Effect.scoped, Effect.provide(labelled().layer), Effect.runPromise)
+	})
+
+	it("each column starts an automation for issues that come to it", async () => {
+		await Effect.gen(function* () {
+			const page = yield* drawn([])
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Automate issues that come to Done" }))
+				.toHaveAttribute("href", automateHref(comesTo("done", undefined)))
 		}).pipe(Effect.scoped, Effect.provide(labelled().layer), Effect.runPromise)
 	})
 })
