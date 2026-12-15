@@ -155,6 +155,8 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 			Schema.Array(Schema.Struct({ id: Schema.String, file: Schema.instanceOf(File) })),
 		),
 	},
+	/** the person picked another of `modes` */
+	PickedMode: { mode: Schema.String },
 	/** the person pressed Stop while the agent was running */
 	RequestedStop: {},
 	/** Up in an empty field: open the person's last message for editing */
@@ -588,6 +590,7 @@ type ComposerProps = {
 	readonly emoji?: boolean | undefined
 	readonly broadcast?: string | undefined
 	readonly modes?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
+	readonly mode?: string | undefined
 }
 
 /**
@@ -842,11 +845,14 @@ const ReleasePreview = Mount.makeStream(
 )
 
 const initializeSubmission = () => ({ nonce: makeRequestNonce(), sequence: 0, send: IDLE })
-/** The mode in force: the one picked, while it is still offered; else the first offered. Modes may come after the composer does. */
-const modeOf = (model: ComposerModel, props: ComposerProps): string | null =>
-	props.modes?.some((m) => m.id === model.mode) === true
-		? model.mode
-		: (props.modes?.[0]?.id ?? null)
+/**
+ * The mode in force: the app's, when it says which; else the one picked, while it is still offered;
+ * else the first offered. Modes may come after the composer does.
+ */
+const modeOf = (model: ComposerModel, props: ComposerProps): string | null => {
+	const mode = props.mode ?? model.mode
+	return props.modes?.some((m) => m.id === mode) === true ? mode : (props.modes?.[0]?.id ?? null)
+}
 
 /** A send's words as its line shows them, or its files' names when it was files alone. */
 const sentShown = (send: { readonly words: string; readonly files: ReadonlyArray<ComposerFile> }) =>
@@ -952,7 +958,11 @@ const insertCommand = (
 
 /** The name being typed at the caret: "@" where anyone or anything can be named, "#" where things can. */
 const namingIn = (model: ComposerModel, props: ComposerProps) => {
-	const naming = namingAt(model.draft, model.caret)
+	const naming = namingAt(
+		model.draft,
+		model.caret,
+		(props.mentionables ?? []).map((actor) => actor.name),
+	)
 	return naming === null ||
 		(naming.mark === "#" && (props.names === undefined || (props.channels ?? []).length > 0))
 		? null
@@ -1212,6 +1222,8 @@ const ComposerShown = Html.component({
 		modes: Schema.optional(
 			Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
 		),
+		/** the mode in force, when the app keeps it: it hears `PickedMode`, and says the new one here */
+		mode: Schema.optional(Schema.String),
 		/** what `modes` are, to a screen reader: "Who answers"; "Mode" when left out */
 		modesLabel: Schema.optional(Schema.String),
 		/** let the person attach files */
@@ -1417,7 +1429,7 @@ const ComposerShown = Html.component({
 			const query = newlyNamed($.model, $.props, { ...$.model, caret })
 			return query === undefined ? moved : moved.emit(ComposerEvents.Named({ query }))
 		},
-		ChangedMode: ($, { mode }) => $.evolve({ mode }),
+		ChangedMode: ($, { mode }) => $.evolve({ mode }).emit(ComposerEvents.PickedMode({ mode })),
 		// a file picked or pasted leaves the caret in the field, as a dropped one does: the field grows
 		// with its card, and the next keys are still the message's
 		PickedFiles: ($, { files }) => {

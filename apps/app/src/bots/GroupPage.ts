@@ -1,6 +1,6 @@
 import type { GroupTurn, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -23,7 +23,14 @@ import { BotFace } from "./Face.ts"
 import { AnswerPass, GroupOf, PutAwayGroup, SayToGroup } from "./GroupCalls.ts"
 import { GroupCards } from "./GroupCards.ts"
 import { GroupRound } from "./GroupRound.ts"
-import { shutWords, speakerOf, standingFace, standingWords, wasSent } from "./GroupRounds.ts"
+import {
+	sentTo,
+	shutWords,
+	speakerOf,
+	standingFace,
+	standingWords,
+	wasSent,
+} from "./GroupRounds.ts"
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { turnLook } from "./TurnView.ts"
 
@@ -104,6 +111,7 @@ const PageMessage = UiSchema.TaggedEnum({
 		to: Schema.NullOr(Schema.String),
 		request: Schema.String,
 	},
+	PickedBot: { bot: Schema.String },
 	SentTo: { request: Schema.String, error: Schema.NullOr(Schema.String) },
 	RequestedStop: { chat: Schema.String },
 	ClickedPass: { seq: Schema.Int, yes: Schema.Boolean },
@@ -123,6 +131,8 @@ export const BotGroupPage = Html.component({
 	model: Schema.Struct({
 		/** the message being sent from the composer, which keeps it until this says it went */
 		send: Send,
+		/** the bot picked or last written to from here; null: the last one the group was written to */
+		to: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** how many were sent from here: each brings the newest into view */
 		sends: Schema.Int,
 		/** a suggestion answered, the group put away, or a bot stopped: on its way, or why not */
@@ -135,7 +145,7 @@ export const BotGroupPage = Html.component({
 	},
 	restore: (model) => ({ ...model, send: NOT_SENT, asked: askedAtRest(model.asked) }),
 }).make({
-	init: () => ({ send: NOT_SENT, sends: 0, asked: IDLE }),
+	init: () => ({ send: NOT_SENT, to: null, sends: 0, asked: IDLE }),
 	head: ($) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Group"),
 	],
@@ -144,6 +154,7 @@ export const BotGroupPage = Html.component({
 			SentMessage: ({ text, to, request }) =>
 				$.evolve({
 					asked: IDLE,
+					to,
 					send: { _tag: "Pending", request },
 					sends: (sends) => sends + 1,
 				}).run(
@@ -154,6 +165,7 @@ export const BotGroupPage = Html.component({
 						}),
 					),
 				),
+			PickedBot: ({ bot }) => $.evolve({ to: bot }),
 			SentTo: ({ request, error }) => $.evolve({ send: sendEnded(request, error) }),
 			RequestedStop: ({ chat }) =>
 				$.evolve({ asked: BUSY }).run(SendToBot.make({ id: chat, text: null }).pipe(settled)),
@@ -193,6 +205,11 @@ export const BotGroupPage = Html.component({
 		const speaking = speakerOf(group)
 		const shut = shutWords(group)
 		const lead = group.members.find((member) => member.bot === group.lead)
+		// the next words go to the bot the last ones went to; the lead, before any
+		const to =
+			group.members.find(
+				(member) => member.bot === (model.to ?? group.turns.filter(wasSent).map(sentTo).at(-1)),
+			) ?? lead
 		// the lead first: it answers where nobody is chosen or named
 		const inOrder = [
 			...(lead === undefined ? [] : [lead]),
@@ -297,13 +314,14 @@ export const BotGroupPage = Html.component({
 							agentId: `bot-group-composer:${group.id}`,
 							...keptAs(h.queries.me, `bot-group:${group.id}`),
 							placeholder:
-								lead === undefined ? "Write to the group…" : `Write to ${lead.name}, or @ another…`,
+								to === undefined ? "Write to the group…" : `Write to ${to.name}, or @ another…`,
 							mentionables: group.members.map((member) => ({
 								id: member.bot,
 								name: member.name,
 								kind: "agent" as const,
 							})),
 							modes: inOrder.map((member) => ({ id: member.bot, label: `To ${member.name}` })),
+							...(to === undefined ? {} : { mode: to.bot }),
 							modesLabel: "Who answers",
 							// a bot resting on its person is stopped from its card, not here
 							running: speaking?.standing === "working",
@@ -318,13 +336,17 @@ export const BotGroupPage = Html.component({
 							event._tag === "Sent"
 								? PageMessage.SentMessage({
 										text: event.text,
-										// named in the words, they were chosen last; else who is picked
+										// the first one the words name; else who is picked
 										to: event.mentions?.[0]?.id ?? event.mode,
 										request: event.request ?? "",
 									})
-								: event._tag === "RequestedStop" && speaking !== undefined && speaking.chat !== null
-									? PageMessage.RequestedStop({ chat: speaking.chat })
-									: undefined,
+								: event._tag === "PickedMode"
+									? PageMessage.PickedBot({ bot: event.mode })
+									: event._tag === "RequestedStop" &&
+										  speaking !== undefined &&
+										  speaking.chat !== null
+										? PageMessage.RequestedStop({ chat: speaking.chat })
+										: undefined,
 					}),
 			),
 		)

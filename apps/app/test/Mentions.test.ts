@@ -6,6 +6,7 @@ import {
 	storedMentions,
 	typedMentions,
 } from "../src/Mentions.ts"
+import { insertNamed, mentionsIn, namingAt } from "../src/ui/uicontext/components/Mention.ts"
 
 const ADA = { email: "ada@example.com", name: "Ada" }
 const BOB = { email: "bob@example.com", name: "Bob" }
@@ -65,5 +66,42 @@ describe("mentions", () => {
 	it("leaves a bot that is no longer connected as the text it was stored as", () => {
 		const stored = `@${GONE} are you there?`
 		assert.deepStrictEqual(mentionRuns(stored, named), [{ _tag: "Text", text: stored }])
+	})
+})
+
+describe("a name being typed", () => {
+	const names = ["Ada", "Ada Lovelace", "Check build"]
+	const query = (draft: string) => namingAt(draft, null, names)?.query ?? null
+
+	it("goes on past the space inside a name, in any case", () => {
+		assert.strictEqual(query("@Check b"), "Check b")
+		assert.strictEqual(query("so @check "), "check ")
+		assert.strictEqual(query("@Ada Lo"), "Ada Lo")
+	})
+
+	it("ends at a space no name has, after a whole name, and on the next line", () => {
+		assert.strictEqual(query("@Check this"), null)
+		assert.strictEqual(query("@Ada "), null)
+		assert.strictEqual(query("@Check build "), null)
+		assert.strictEqual(query("@Check\nb"), null)
+		assert.strictEqual(query("a@Check b"), null)
+	})
+
+	it("is replaced whole by the name picked", () => {
+		assert.deepStrictEqual(insertNamed("so @Check b now", 11, "@Check build"), {
+			text: "so @Check build now",
+			caret: 16,
+		})
+	})
+
+	it("is read back in the order the words have them", () => {
+		const actors = [
+			{ id: "a", name: "Ada", kind: "person" as const },
+			{ id: "b", name: "Bob", kind: "person" as const },
+		]
+		assert.deepStrictEqual(
+			mentionsIn("@Bob what did @Ada say, @Bob?", actors).map((actor) => actor.id),
+			["b", "a"],
+		)
 	})
 })
