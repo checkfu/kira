@@ -26,7 +26,7 @@ const Valued = Schema.Union([
 	Schema.TaggedStruct("Style", {
 		layer: Which,
 		prop: Schema.Literals(["color", "font-size", "width"]),
-		value: Schema.Literals(["red", "10px", "20px", null]),
+		value: Schema.NullOr(Schema.Literals(["red", "10px", "20px"])),
 	}),
 ])
 /** Any change to a canvas's layers, its page, its shared values and its type. */
@@ -49,8 +49,8 @@ const Change = Schema.Union([
 		slot: Schema.Literals(["name", "background", "deleted"]),
 		value: Schema.Literals(["red", "1", ""]),
 	}),
-	Schema.TaggedStruct("Token", { value: Schema.Literals(["red", "10px", null]) }),
-	Schema.TaggedStruct("TextStyle", { size: Schema.Literals(["10px", "20px", null]) }),
+	Schema.TaggedStruct("Token", { value: Schema.NullOr(Schema.Literals(["red", "10px"])) }),
+	Schema.TaggedStruct("TextStyle", { size: Schema.NullOr(Schema.Literals(["10px", "20px"])) }),
 	Schema.TaggedStruct("UseTextStyle", { layer: Which, on: Schema.Boolean }),
 ])
 type Change = typeof Change.Type
