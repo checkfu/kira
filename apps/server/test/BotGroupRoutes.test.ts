@@ -45,7 +45,11 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 				return "without" as const
 			}),
 		latest: () =>
-			Effect.succeed({ said: "Draft: Monday is for planning.", turn: "ready" as const }),
+			Effect.succeed({
+				said: "Draft: Monday is for planning.",
+				turn: "ready" as const,
+				asks: false,
+			}),
 	}
 	const routes = makeBotGroupRoutes(
 		board,
@@ -89,6 +93,17 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 
 const say = (text: string) => ({ text })
 
+const readMade = Schema.decodeUnknownSync(
+	Schema.fromJsonString(
+		Schema.Struct({ members: Schema.Array(Schema.Struct({ name: Schema.String })) }),
+	),
+)
+const readListed = Schema.decodeUnknownSync(
+	Schema.fromJsonString(
+		Schema.Struct({ groups: Schema.Array(Schema.Struct({ id: Schema.String })) }),
+	),
+)
+
 describe("a group, over HTTP", () => {
 	it.effect("is made, listed and read by its person alone", () =>
 		Effect.gen(function* () {
@@ -97,12 +112,12 @@ describe("a group, over HTTP", () => {
 			const made = yield* make()
 			assert.strictEqual(made.status, 201)
 			assert.deepStrictEqual(
-				JSON.parse(made.said).members.map((member: { name: string }) => member.name),
+				readMade(made.said).members.map((member) => member.name),
 				["Max", "Sam"],
 			)
-			const listed = JSON.parse((yield* call(ADA, "GET", "/api/bots/groups")).said)
+			const listed = readListed((yield* call(ADA, "GET", "/api/bots/groups")).said)
 			assert.deepStrictEqual(
-				listed.groups.map((group: { id: string }) => group.id),
+				listed.groups.map((group) => group.id),
 				[GROUP],
 			)
 			// another member sees none of it
