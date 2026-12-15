@@ -538,11 +538,12 @@ const filedThree = () =>
 		board.issues.file({ id: "c", title: "Third filed" }, person(BEA, 4), "k3")
 	})
 
+/** The issues as the manual order has them. */
+const manualOrder = (board: ReturnType<typeof filedThree>["board"]) =>
+	board.issues.list({}, { order: "manual", take: 10 }).entries.map((each) => each.id)
+
 // The manual order: one order for everyone, a row moved to where it goes.
 describe("the issue list ordered by hand", () => {
-	const manual = (board: ReturnType<typeof filedThree>["board"]) =>
-		board.issues.list({}, { order: "manual", take: 10 }).entries.map((each) => each.id)
-
 	it("is offered by Display, and starts as the newest first", async () => {
 		const { board, layer } = filedThree()
 		await Effect.gen(function* () {
@@ -550,7 +551,7 @@ describe("the issue list ordered by hand", () => {
 			yield* page.expect(Locator.text("First filed")).toExist()
 			yield* choseDisplay(page, "Ordering", "Manual")
 			yield* TestHost.settle
-			assert.deepStrictEqual(manual(board), ["c", "b", "a"])
+			assert.deepStrictEqual(manualOrder(board), ["c", "b", "a"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -565,7 +566,7 @@ describe("the issue list ordered by hand", () => {
 			yield* page.press("j", { code: "KeyJ" })
 			yield* page.press("ArrowDown", { code: "ArrowDown", alt: true })
 			yield* TestHost.settle
-			assert.deepStrictEqual(manual(board), ["b", "c", "a"])
+			assert.deepStrictEqual(manualOrder(board), ["b", "c", "a"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

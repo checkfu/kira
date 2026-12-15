@@ -48,6 +48,8 @@ const theme = stylex.create({
 	// in from the token it is about, and as quiet as a caption
 	words: { marginInlineStart: 8, width: "auto", color: color.muted },
 	top: { display: "flex", alignItems: "center", gap: 4 },
+	// the search takes what its menu leaves
+	search: { flexBasis: 0, flexGrow: 1 },
 	named: { paddingInline: 8, display: "flex", flexDirection: "column", gap: 4 },
 	none: { margin: 0, paddingInline: 8, color: color.muted, lineHeight: 1.5 },
 })
@@ -355,7 +357,7 @@ export const Theme = <M>(
 			.key("theme-search")
 			.attrs(sx(theme.top))
 			.children(
-				Input(h, { size: "sm" })
+				Input(h, { size: "sm", style: theme.search })
 					.attrs({ type: "search", "aria-label": "Find in the theme", placeholder: "Find…" })
 					.ref(ThemeSearchRef)
 					.value(query)
