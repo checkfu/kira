@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { startRun } from "../src/CodeRuns.ts"
 import { LOOK_AT_WORK_EVERY } from "../src/CodeStandings.ts"
+import { TOLD_AFTER } from "../src/Backoff.ts"
 import { LIMIT_AGAIN_AFTER, makeLimitClock } from "../src/LimitClock.ts"
 import { Board, Host } from "../src/Services.ts"
 import { scriptedHost, standingsClocks } from "./host.ts"
@@ -106,7 +107,12 @@ describe("a hosted session's spending limit", () => {
 				let at = START + 100_001
 				const gaps: Array<number> = []
 				for (let tried = 1; tried <= 7; tried += 1) {
+					const pulse = board.pulse()
 					yield* limits.tend(at)
+					// the notice writes no change line: the pages are told by the pulse moving
+					if (tried === TOLD_AFTER) {
+						assert.isAbove(board.pulse(), pulse)
+					}
 					const due = (yield* limits.nextDue(at + 1)) ?? at
 					gaps.push((due - at) / 60_000)
 					assert.strictEqual(
