@@ -79,6 +79,12 @@ export const graphOf = (
 	if (problems.length > 0) {
 		return { problems }
 	}
+	// a filter's way out when its test fails: the run ends, and the host says it ended there
+	for (const [id, step] of Object.entries(definition.steps)) {
+		if (step.kind === "if" && step.filter === true && nodes[id] !== undefined) {
+			nodes[`${id}${FILTERED_NODE}`] = { type: "end", result: "Filtered out" }
+		}
+	}
 	// a dry run sends nothing: each outward step says what it would have sent, so nothing waits for a yes
 	if (how.dry === true) {
 		return {
@@ -308,6 +314,9 @@ const retarget = (node: Node, to: (target: Json) => Json) => {
 	} satisfies Node
 }
 
+/** The node a filter's failing test goes to: its step's name and this. A run through it was filtered out. */
+export const FILTERED_NODE = "__filtered"
+
 type Made = { readonly node: Node } | { readonly why: string }
 
 const nodeOf = (
@@ -364,7 +373,8 @@ const nodeOf = (
 								: serviceWhen(rule.test),
 						then: rule.next,
 					})),
-					else: step.otherwise,
+					// a filter ends the run, filtered out, where an if goes to its Otherwise
+					else: step.filter === true ? `${id}${FILTERED_NODE}` : step.otherwise,
 				},
 			}
 		case "decide":

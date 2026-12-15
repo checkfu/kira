@@ -3,6 +3,7 @@ import { assert, describe, it } from "vitest"
 import {
 	FILLED_WHEN_IT_RUNS,
 	filledIn,
+	filteredWords,
 	inWords,
 	stepCalled,
 	stepSentence,
@@ -161,6 +162,46 @@ describe("an automation's steps in order", () => {
 			}),
 			'When an issue\'s priority changes, if its title contains "login"',
 		)
+	})
+
+	// KIR-334: a filter's way out when its test fails is "Filtered out", and a run it stopped says where
+	it("says a filter's way out, and where a run it stopped was filtered out", () => {
+		const filtering: Definition = {
+			trigger: { kind: "manual" },
+			start: "only_big",
+			steps: {
+				only_big: {
+					kind: "if",
+					rules: [
+						{
+							when: "{{trigger.body.amount}} is more than 100",
+							next: "say",
+							test: { all: [{ value: "{{trigger.body.amount}}", op: "gt", to: 100 }] },
+						},
+					],
+					otherwise: null,
+					filter: true,
+				},
+				say: { kind: "agent", prompt: "Say it.", next: null },
+			},
+			bot: `agent_${"c".repeat(32)}`,
+			budget: 100,
+		}
+		const filter = stepsInOrder(filtering)[0]
+		assert.deepStrictEqual(
+			filter?.ways.map(({ via, to }) => [via, to]),
+			[
+				["If {{trigger.body.amount}} is more than 100", "say"],
+				["Filtered out", null],
+			],
+		)
+		assert.strictEqual(
+			filteredWords(filtering, "filtered:only_big"),
+			"Filtered out at step 1, Only big",
+		)
+		assert.isNull(filteredWords(filtering, null))
+		assert.isNull(filteredWords(filtering, "The agent service no longer has this run."))
+		assert.strictEqual(filteredWords(undefined, "filtered:only_big"), "Filtered out")
 	})
 
 	it("says what a step fills in at run time, each once", () => {

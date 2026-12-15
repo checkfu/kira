@@ -9,7 +9,12 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
-import { FOLLOW_EVERY, makeAutomationRunner, traceOf } from "../src/AutomationRunner.ts"
+import {
+	filteredWhy,
+	FOLLOW_EVERY,
+	makeAutomationRunner,
+	traceOf,
+} from "../src/AutomationRunner.ts"
 import { runInput } from "@kira/board/AutomationFill"
 import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
 import * as Schema from "effect/Schema"
@@ -944,5 +949,23 @@ describe("what a run is started with", () => {
 		assert.deepStrictEqual(runInput(run, "plain words").body, "plain words")
 		assert.deepStrictEqual(runInput(run, "[1,2]").body, [1, 2])
 		assert.notProperty(runInput(run, null), "body")
+	})
+})
+
+// KIR-334: a run the host ended at a filter's own end is done, and says which filter stopped it
+describe("a run a filter stopped", () => {
+	it("is told from the end node the host ran, by its filter's name", () => {
+		const stopped: CheckfuRun = {
+			id: "cr_1",
+			status: "succeeded",
+			steps: [{ node: "only_big" }, { node: "only_big__filtered" }],
+		}
+		assert.strictEqual(filteredWhy(stopped), "filtered:only_big")
+		const ran: CheckfuRun = {
+			id: "cr_2",
+			status: "succeeded",
+			steps: [{ node: "only_big" }, { node: "say" }],
+		}
+		assert.isUndefined(filteredWhy(ran))
 	})
 })
