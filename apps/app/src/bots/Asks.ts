@@ -5,7 +5,10 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import type { Connection } from "@kira/board/Connections"
+import { serverNameOf } from "@kira/board/Connections"
 import { AnswerBotAsk } from "../BrowserPane.ts"
+import { ConnectionsOf } from "../kira/Connections.ts"
 import { call } from "../CodeRun.ts"
 import { doingOf, readingOf } from "../HostAsks.ts"
 import { Approval } from "../ui/uicontext/components/Approval.ts"
@@ -19,7 +22,12 @@ import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 // in the bot's conversation, for its person to allow once, or deny with a reason the bot is told.
 // (Always allow is a rule of its own, and not here.)
 
-const HeldCall = Schema.Struct({ id: Schema.String, tool: Schema.String, input: Schema.String })
+const HeldCall = Schema.Struct({
+	id: Schema.String,
+	tool: Schema.String,
+	input: Schema.String,
+	server: Schema.optional(Schema.String),
+})
 
 const ASKS_AWAITED = "1 second"
 const ASKS_HELD = "5 seconds"
@@ -45,6 +53,33 @@ export class BotAsksOf extends Query.Service<BotAsksOf>()("kira/BotAsks", {
 					),
 		),
 	)
+}
+
+/** The words an app's name is said in: the host of its address. */
+export const appNameOf = (server: string): string =>
+	URL.canParse(server) ? new URL(server).hostname : server
+
+/**
+ * A held call as the card says it: what the bot wants to do, in Kira's words, and where it would
+ * go. A tool of a connection is said by the app's name (from its address, which Kira holds: the bot
+ * does not say it) and the tool's name; the address a call goes to is the connection's, apart from
+ * what the call carries, which is the bot's.
+ */
+export const askWords = (
+	ask: { readonly tool: string; readonly server?: string | undefined },
+	connections: ReadonlyArray<Pick<Connection, "id" | "server">>,
+): { readonly title: string; readonly goesTo: string | null } => {
+	const connection =
+		ask.server === undefined
+			? undefined
+			: connections.find((each) => serverNameOf(each) === ask.server)
+	if (connection !== undefined) {
+		return {
+			title: `It wants to use ${appNameOf(connection.server)}: ${ask.tool}`,
+			goesTo: connection.server,
+		}
+	}
+	return { title: `It wants to ${doingOf(ask.tool).wants}`, goesTo: null }
 }
 
 const styles = stylex.create({
@@ -73,7 +108,11 @@ export const BotAsks = Html.component({
 		outcome: Schema.NullOr(Outcome),
 	}),
 	message: BotAsksMessage,
-	queries: { asks: { query: BotAsksOf, args: ({ props }) => ({ id: props.id }) } },
+	queries: {
+		asks: { query: BotAsksOf, args: ({ props }) => ({ id: props.id }) },
+		// where each connected tool's call would go: the connection's own address
+		connections: { query: ConnectionsOf, args: () => ({}) },
+	},
 }).make({
 	init: () => ({ why: {}, outcome: null }),
 	update: ($, message) =>
@@ -105,6 +144,7 @@ export const BotAsks = Html.component({
 		}),
 	view: (h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.asks))
+		const connections = Option.getOrElse(AsyncResult.value(h.queries.connections), () => [])
 		// the take-over of its browser has a card of its own, beside the browser
 		const asks = (read?.asks ?? []).filter((ask) => ask.tool !== HANDOFF_TOOL)
 		const late =
@@ -129,9 +169,24 @@ export const BotAsks = Html.component({
 								key: `approval:${ask.id}`,
 								props: {
 									id: ask.id,
-									title: `It wants to ${doingOf(ask.tool).wants}`,
+									title: askWords(ask, connections).title,
 									fields: [
-										{ label: doingOf(ask.tool).label, value: readingOf(ask.input), kind: "code" },
+										// what Kira knows: where it goes; then what the bot would send, which is the bot's
+										...(askWords(ask, connections).goesTo === null
+											? []
+											: [
+													{
+														label: "Goes to",
+														value: askWords(ask, connections).goesTo ?? "",
+														kind: "text" as const,
+													},
+												]),
+										{
+											label:
+												ask.server === undefined ? doingOf(ask.tool).label : "The bot would send",
+											value: readingOf(ask.input),
+											kind: "code",
+										},
 									],
 									digest: ask.id,
 									actor: { id: h.props.bot, name: "The bot", kind: "agent" },
