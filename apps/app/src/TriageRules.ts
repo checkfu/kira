@@ -25,6 +25,7 @@ import {
 	peopleOf,
 	Projects,
 	projectsOf,
+	type RefreshAll,
 } from "./Kira.ts"
 import {
 	AddTriageRule,
@@ -346,11 +347,11 @@ export const TriageRules = Html.component({
 				)
 		}
 
-		const rules = (): View.Children<Message, never> => {
+		const rules = (): View.Children<Message, RefreshAll> => {
 			if (read === undefined) {
 				return AsyncResult.isFailure(h.queries.rules)
-					? NotLoaded(h, { key: "not-loaded", props: { what: "Triage's rules" } })
-					: h.p.attrs(sx(styles.note)).children("Loading…")
+					? [NotLoaded(h, { key: "not-loaded", props: { what: "Triage's rules" } })]
+					: [h.p.attrs(sx(styles.note)).children("Loading…")]
 			}
 			return [
 				h.section

@@ -3,6 +3,7 @@ import { Command, UiSchema } from "effect/ui"
 import { colorFromScreen } from "../ui/uicontext/components/canvas/Eyedropper.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { paintedOver, readFills, writeFills } from "./Fills.ts"
+import type { Change } from "./DesignPageRead.ts"
 import type { Layer } from "./Stage.ts"
 
 // The canvas's I: a color picked off the screen, put on what is selected.
@@ -37,7 +38,7 @@ export class PickScreenColor extends Command.Service<PickScreenColor>()(
  * The changes that give a layer this color: its fill on top, a text's words, or a drawing's inside
  * (its line, when it has no inside).
  */
-export const coloredBy = (layer: Layer, color: string) => {
+export const coloredBy = (layer: Layer, color: string): ReadonlyArray<Change> => {
 	if (layer.kind === "vector") {
 		const inner = lookOf(layer.content)?.fill ?? ""
 		const value = withLook(layer.content, inner === "none" ? "stroke" : "fill", color)
