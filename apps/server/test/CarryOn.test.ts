@@ -10,6 +10,7 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { codeEventOf, makeCheckfu } from "../src/Checkfu.ts"
 import { accountOf, LOST, lostSpan } from "../src/LostTurns.ts"
+import { TOLD } from "../src/ToldWith.ts"
 import type { LostEvent } from "../src/LostTurns.ts"
 
 // What the agent service says when a turn ends at its own limit, as it was read from a real
@@ -330,6 +331,44 @@ describe("the turns a session lost", () => {
 		assert.include(account, "or more before these")
 		assert.isNull(accountOf(span, did, 300))
 	})
+})
+
+describe("what Kira tells a bot of its group", () => {
+	it.effect("goes as a block before the person's words, which stay as they wrote them", () =>
+		Effect.gen(function* () {
+			const { layer, posts } = host([], [])
+			const checkfu = yield* client(layer)
+			const words = [{ by: "Max", to: null, text: "Monday.", outside: false }]
+			yield* checkfu.message("sesn_1", "Which day?", [], undefined, undefined, undefined, [
+				{ _tag: "GroupSaid", words, unread: [] },
+			])
+			const [{ content }] = readPost(posts[0]?.body ?? "").events
+			assert.deepStrictEqual(
+				[content.length, content[0]?.text.startsWith(TOLD), content[1]?.text],
+				[2, true, "Which day?"],
+			)
+			assert.include(content[0]?.text ?? "", "Max:\n> Monday.")
+			// and it is read back as what they said, with nothing of Kira's
+			const again = host(
+				[{ ...IDLE, stop_reason: { type: "end_turn" } }],
+				[
+					{ ...said(3, ""), content },
+					{ ...said(4, "Monday, he said."), type: "agent.message" },
+				],
+			)
+			assert.deepStrictEqual(
+				(yield* (yield* client(again.layer)).words("sesn_1")).map((each) => [
+					each.by,
+					each.text,
+					each.lost,
+				]),
+				[
+					["person", "Which day?", false],
+					["bot", "Monday, he said.", false],
+				],
+			)
+		}),
+	)
 })
 
 describe("the files a person sent with a message", () => {

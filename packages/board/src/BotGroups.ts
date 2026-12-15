@@ -554,6 +554,9 @@ export const makeBotGroups = (
 		speaking: speaking(group.id)?.bot ?? null,
 	})
 
+	/** The session a chat of a group runs in on the agent service, once it has begun. */
+	const runOf = (chat: string | null) => (chat === null ? null : (hosted.chat(chat)?.run ?? null))
+
 	/** A group a person may write to now, the bot their words go to, and the words. */
 	const addressed = (id: string, text: string, actor: Actor, to?: string) => {
 		const group = live(id, actor)
@@ -593,8 +596,6 @@ export const makeBotGroups = (
 			if (group === undefined || !group.members.some((member) => member.bot === bot)) {
 				return undefined
 			}
-			const runOf = (chat: string | null) =>
-				chat === null ? null : (hosted.chat(chat)?.run ?? null)
 			return {
 				bot,
 				run: runOf(group.members.find((member) => member.bot === bot)?.chat ?? null),

@@ -59,6 +59,21 @@ export const saidSince = (
 		.toSorted((one, two) => one.at - two.at)
 		.map(({ by, to, text, outside }) => ({ by, to, text, outside }))
 
+/** What was said in a session; null, and logged, when it can't be read in time. */
+const wordsIn = (checkfu: Pick<Checkfu, "words">, session: string) =>
+	checkfu.words(session).pipe(
+		Effect.timeout(READ_MOST),
+		Effect.catch((error) =>
+			Effect.as(
+				Effect.logWarning("groups: what was said could not be read", {
+					session,
+					...faultOf(error),
+				}),
+				null,
+			),
+		),
+	)
+
 /**
  * What to tell a bot of its group with the next message to it. Where some of it may have come from
  * outside, the bot has then been handed such words, and is marked so for the day, as when it reads
@@ -72,26 +87,13 @@ export const groupHeard = (
 	at: number,
 ): Effect.Effect<ReadonlyArray<Told>> =>
 	Effect.gen(function* () {
-		const read = (session: string) =>
-			checkfu.words(session).pipe(
-				Effect.timeout(READ_MOST),
-				Effect.catch((error) =>
-					Effect.as(
-						Effect.logWarning("groups: what was said could not be read", {
-							session,
-							...faultOf(error),
-						}),
-						null,
-					),
-				),
-			)
 		const [own, theirs] = yield* Effect.all(
 			[
-				run === null ? Effect.succeed([]) : read(run),
+				run === null ? Effect.succeed([]) : wordsIn(checkfu, run),
 				Effect.forEach(
 					others,
 					(other) =>
-						Effect.map(read(other.run), (words) => ({
+						Effect.map(wordsIn(checkfu, other.run), (words) => ({
 							name: other.name,
 							outside: board.bots.writesOutside(other.bot, person, at),
 							words,
