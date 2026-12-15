@@ -123,6 +123,17 @@ const momentOf = (format: Intl.DateTimeFormat, wall: number): number => {
 	return wall - offsetAt(format, first)
 }
 
+/** When a calendar day kept as a number (20261211) starts in a zone; undefined for no such zone. */
+export const dayStart = (zone: string, day: number): number | undefined => {
+	const format = formatterOf(zone)
+	return format === undefined
+		? undefined
+		: momentOf(
+				format,
+				Date.UTC(Math.floor(day / 10_000), (Math.floor(day / 100) % 100) - 1, day % 100),
+			)
+}
+
 /**
  * The first slot of the line after `after`, as a moment, in the zone; undefined when it names none
  * in the next year or so, or the zone isn't one.

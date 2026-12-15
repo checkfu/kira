@@ -111,6 +111,33 @@ const HELD: ReadonlyArray<readonly [string, Definition]> = [
 		},
 	],
 	[
+		"by a day, so long before it, in a zone",
+		{
+			trigger: {
+				kind: "date",
+				on: "issue",
+				field: "due",
+				offset: -3 * 24 * 60 + 9 * 60 + 30,
+				timezone: "Europe/Paris",
+				conditions: [{ field: "labels", has: "l_bug" }],
+			},
+			start: "a",
+			steps: { a: { kind: "agent", prompt: "x", next: null } },
+			bot: BOT,
+			budget: 1,
+		},
+	],
+	[
+		"so long after it last changed",
+		{
+			trigger: { kind: "date", on: "doc", field: "updated_at", offset: 36 * 60 },
+			start: "a",
+			steps: { a: { kind: "agent", prompt: "x", next: null } },
+			bot: BOT,
+			budget: 1,
+		},
+	],
+	[
 		"a webhook",
 		{
 			trigger: { kind: "webhook" },
