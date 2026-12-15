@@ -38,10 +38,13 @@ jobs:
             run: |
               failed=0
               bun x effect-tsgo tsc --noEmit || failed=1
-              for part in packages/board packages/wire apps/server apps/door apps/app apps/connector; do
+              for part in packages/board packages/wire apps/server apps/door apps/connector; do
                 bun x effect-tsgo tsc --noEmit -p "$part" || failed=1
               done
               exit "$failed"
+          - part: typecheck app
+            # on its own machine: after the others, the runner was stopped before it said anything
+            run: GOMEMLIMIT=12GiB GOGC=40 bun x effect-tsgo tsc --noEmit -p apps/app
           - part: test app
             run: bun run --cwd apps/app test
           - part: test the rest
