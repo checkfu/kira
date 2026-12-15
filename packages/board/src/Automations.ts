@@ -39,7 +39,7 @@ import {
 	holdsCondition,
 	listOf,
 	OPERATOR_WORDS,
-	OPERATORS_FOR,
+	fits,
 	operatorOf,
 	WAS,
 } from "./Conditions.ts"
@@ -562,11 +562,7 @@ const eventProblems = (
 			never(
 				`Its trigger asks whether ${field} has a value, but ${an(noun)} keeps one value there: ask whether it is the value.`,
 			)
-		} else if (
-			!OPERATORS_FOR[kept === "list" ? "list" : kept === "number" ? "number" : "text"].includes(
-				operator,
-			)
-		) {
+		} else if (!fits(kept === "list" ? "list" : kept === "number" ? "number" : "text", operator)) {
 			never(
 				kept === "list"
 					? `Its trigger asks whether ${field} ${words}, but ${an(noun)} keeps a list there, so it never starts: ask whether it has the value, or is empty.`

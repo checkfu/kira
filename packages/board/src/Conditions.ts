@@ -78,6 +78,10 @@ export const OPERATORS_FOR = {
 	list: ["has", "hasNot", "isEmpty", "isNotEmpty"],
 } as const satisfies Readonly<Record<ColumnType, ReadonlyArray<Operator>>>
 
+/** Whether an operator makes sense of a kind of column. */
+export const fits = (type: ColumnType, operator: Operator): boolean =>
+	OPERATORS_FOR[type].some((each) => each === operator)
+
 /** Each operator in plain words, as a select reads it. */
 export const OPERATOR_WORDS = {
 	is: "is",
