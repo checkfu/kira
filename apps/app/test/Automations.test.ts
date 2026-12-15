@@ -1974,7 +1974,7 @@ describe("an automation's page", () => {
 			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			yield* page.change(HtmlLocator.label("Field for condition 1"), "priority")
-			yield* page.type(HtmlLocator.label("Value for condition 1"), "urgent")
+			yield* page.change(HtmlLocator.label("Value for condition 1"), "urgent")
 			yield* page.click(HtmlLocator.role("button", { name: "Any of these…" }))
 			yield* page.change(HtmlLocator.label("Field for any-of condition 1"), "title")
 			yield* page.change(HtmlLocator.label("How any-of condition 1 compares"), "contains")
@@ -2728,7 +2728,7 @@ describe("an automation's words", () => {
 	it("says every condition a trigger holds, and what a step does and where", () => {
 		assert.strictEqual(
 			triggerWords({ kind: "event", on: "issue", fields: { priority: "urgent", done: false } }),
-			'When an issue is filed or changes, if its priority is "urgent" and its done is no',
+			"When an issue is filed or changes, if its priority is Urgent and its done is no",
 		)
 		assert.strictEqual(
 			triggerWords({ kind: "event", on: "doc", project: "p1", when: { kind: "created" } }),
@@ -2745,9 +2745,9 @@ describe("an automation's words", () => {
 						{ field: "labels", hasNot: "l_ui" },
 					],
 				},
-				(id) => (id === "l_bug" ? "Bug" : "Design"),
+				(_, id) => (id === "l_bug" ? "Bug" : "Design"),
 			),
-			"When an issue's labels change, if it has the label Bug and it hasn't the label Design",
+			"When an issue's labels change, if it has the label Bug and it doesn't have the label Design",
 		)
 		assert.strictEqual(
 			triggerWords({ kind: "event", on: "message", when: { kind: "changed" } }),
