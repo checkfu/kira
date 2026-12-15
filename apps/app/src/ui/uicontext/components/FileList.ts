@@ -82,7 +82,7 @@ const styles = stylex.create({
 	// "pre" keeps a space where the name is split, so "Pasted image.png" doesn't read "Pastedimage.png"
 	head: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "pre" },
 	tail: { flexShrink: 0, whiteSpace: "pre" },
-	meta: { color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	meta: { color: color.muted, fontSize: font.meta, fontVariantNumeric: "tabular-nums", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	download: {
 		display: "grid", placeItems: "center", flexShrink: 0,
 		width: { default: 32, "@media (pointer: coarse)": density.control }, height: { default: 32, "@media (pointer: coarse)": density.control },

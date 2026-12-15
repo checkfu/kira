@@ -199,7 +199,9 @@ const boardColumns = (
 			href: rowHref(row.id),
 			title:
 				title === undefined ? "Untitled" : String(shown(row.cells[title.id]) ?? "") || "Untitled",
-			...(typeof who === "string" && name !== undefined ? { person: { id: who, name } } : {}),
+			...(typeof who === "string" && name !== undefined
+				? { person: { _tag: "One" as const, id: who, name } }
+				: {}),
 		}
 	}
 	const known = new Set(status.choices.map((choice) => choice.name))

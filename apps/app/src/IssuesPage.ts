@@ -1052,6 +1052,7 @@ const IssuesPageShown = Html.component({
 								filter: boardFilter,
 								// each column in the order Display picked: a column is one status
 								order: readOf(null, model.ordering).order,
+								hidden: model.hidden,
 								statuses: BOARD_COLUMNS.filter(
 									(status) =>
 										(statusesOf(model.tab)?.includes(status) ?? true) &&

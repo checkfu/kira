@@ -9,17 +9,17 @@ import { dragSort, dragSortAttrs } from "./DragSort.ts"
 import { Glyph } from "./domain/Glyph.ts"
 import { FieldShortcut } from "./domain/Record.ts"
 import { only } from "./Emit.ts"
-import { Avatar, GlyphView } from "./Glyph.ts"
+import { Avatar, GlyphView, NoOne } from "./Glyph.ts"
 import { labels } from "./Locale.ts"
 import { recordListLabels } from "./locale/en/recordList.ts"
 import { motionStyles } from "./Motion.ts"
 import { focusOpened, pageKeys } from "./PageKeys.ts"
-import { choiceValue, editorOf, picksMany, Property, Value } from "./Property.ts"
+import { choiceValue, editorOf, picksMany, Pill, Property, PropertyOption, Value } from "./Property.ts"
 import { BOARD_MOVE_KEYS, BOARD_OPEN_KEY, boardBeside, boardMoveOf, boardShortcuts, boardStep } from "./RecordBoard.core.ts"
 import type { BoardDirection } from "./RecordBoard.core.ts"
 import { NONE, pickerItems } from "./RecordList.ts"
 import { sx } from "./Sx.ts"
-import { color, font, space, stroke, weight } from "./tokens.stylex.ts"
+import { color, corner, font, space, stroke, weight } from "./tokens.stylex.ts"
 
 // Records as cards in columns, one column per value of a field (a status, a stage). The owner sorts
 // each column and decides what a move does: dragging a card to another column asks for the field to
@@ -43,13 +43,20 @@ export const BoardCard = /* @__PURE__ */ Schema.Struct({
 	/** a short line above the title: a key, "KIR-12" */
 	overline: Schema.optional(Schema.String),
 	title: Schema.String,
-	/** marks before the overline: a priority */
-	marks: Schema.optional(Schema.Array(Glyph)),
-	/** a quiet line under the title: what the card belongs to, a project's name */
-	note: Schema.optional(Schema.String),
-	/** who the card is with, drawn at its corner */
-	person: Schema.optional(Schema.Struct({ id: Schema.String, name: Schema.String })),
-	/** a day the card is held to, quietly under its title ("Due Mar 31"); "danger" once it is past and still owed */
+	/** the mark before the title: its status */
+	mark: Schema.optional(Glyph),
+	/** a level, in a small square at the start of the chips: a priority */
+	level: Schema.optional(Glyph),
+	/** what the card carries, each the chip a list's row draws for it: its labels, its project */
+	chips: Schema.optional(Schema.Array(PropertyOption)),
+	/** who the card is with, drawn at its corner: the words for no one when it has nobody; left out, nothing is drawn */
+	person: Schema.optional(
+		Schema.Union([
+			Schema.TaggedStruct("One", { id: Schema.String, name: Schema.String }),
+			Schema.TaggedStruct("NoOne", { label: Schema.String }),
+		]),
+	),
+	/** a day the card is held to, quietly after its chips ("Due Mar 31"); "danger" once it is past and still owed */
 	day: Schema.optional(Schema.Struct({ label: Schema.String, tone: Schema.Literals(["quiet", "danger"]) })),
 	/** what the card's record holds, by field: a field's picker ticks its value */
 	values: Schema.optional(Schema.Record(Schema.String, Value)),
@@ -66,7 +73,6 @@ export const BoardColumn = /* @__PURE__ */ Schema.Struct({
 	cards: Schema.Array(BoardCard),
 	/** whether more cards can be asked for */
 	more: Schema.Boolean,
-	loading: Schema.optional(Schema.Boolean),
 })
 export type BoardColumn = typeof BoardColumn.Type
 
@@ -203,8 +209,37 @@ const styles = stylex.create({
 	// a card reads as a list's row does: its title leads, and what stands around it is smaller and dim
 	top: { display: "flex", alignItems: "center", gap: 6, fontSize: font.meta, color: color.muted },
 	spacer: { flexGrow: 1 },
-	title: { fontSize: font.sm, fontWeight: weight.medium, overflowWrap: "anywhere" },
-	note: { fontSize: font.meta, color: color.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	// the mark stands level with the title's first line, however many it takes
+	named: { display: "flex", alignItems: "flex-start", gap: 6 },
+	mark: { display: "inline-flex", alignItems: "center", flexShrink: 0, height: "1.5em", fontSize: font.sm },
+	title: {
+		minWidth: 0,
+		fontSize: font.sm,
+		fontWeight: weight.medium,
+		lineHeight: 1.5,
+		overflowWrap: "anywhere",
+		display: "-webkit-box",
+		WebkitBoxOrient: "vertical",
+		WebkitLineClamp: 2,
+		overflow: "hidden",
+	},
+	chips: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0, marginBlockStart: 4 },
+	/** a level's square: as tall as a chip */
+	level: {
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
+		boxSizing: "border-box",
+		width: 24,
+		height: 24,
+		flexShrink: 0,
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: color.lineStrong,
+		borderRadius: corner.control,
+		color: color.muted,
+	},
+	day: { fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
 	danger: { color: color.danger },
 	/** a column's status mark, in one box whatever it draws, so every column's name sits on one line */
 	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 },
@@ -219,7 +254,6 @@ const styles = stylex.create({
 		fontSize: font.meta,
 		cursor: "pointer",
 	},
-	empty: { margin: 0, fontSize: font.meta, color: color.muted, paddingInline: 6, paddingBlock: 8 },
 })
 
 export const RecordBoard = /* @__PURE__ */ Html.component({
@@ -413,18 +447,30 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 												.on("click", RecordBoardMessage.FollowedCard({ id: card.id }))
 												.on("keydown", cardKeys(card.id), { preventDefault: true })
 												.children(
+													(card.overline !== undefined || card.person !== undefined) &&
+														h.div
+															.attrs(sx(styles.top))
+															.children(
+																card.overline,
+																h.span.attrs(sx(styles.spacer)),
+																card.person?._tag === "One" && Avatar(h, card.person, 18),
+																card.person?._tag === "NoOne" && NoOne(h, card.person.label, 18),
+															),
 													h.div
-														.attrs(sx(styles.top))
+														.attrs(sx(styles.named))
 														.children(
-															...(card.marks ?? []).map((mark) => GlyphView(h, mark, 14)),
-															card.overline,
-															h.span.attrs(sx(styles.spacer)),
-															card.person !== undefined && Avatar(h, card.person, 18),
+															card.mark !== undefined && h.span.attrs(sx(styles.mark)).children(GlyphView(h, card.mark, 14)),
+															h.span.attrs(sx(styles.title)).children(card.title),
 														),
-													h.span.attrs(sx(styles.title)).children(card.title),
-													card.note !== undefined && h.span.attrs(sx(styles.note)).children(card.note),
-													card.day !== undefined &&
-														h.span.attrs(sx(styles.note, card.day.tone === "danger" && styles.danger)).children(card.day.label),
+													(card.level !== undefined || (card.chips ?? []).length > 0 || card.day !== undefined) &&
+														h.div
+															.attrs(sx(styles.chips))
+															.children(
+																card.level !== undefined && h.span.attrs(sx(styles.level)).children(GlyphView(h, card.level, 14)),
+																...(card.chips ?? []).map((chip) => Pill(h, chip)),
+																card.day !== undefined &&
+																	h.span.attrs(sx(styles.day, card.day.tone === "danger" && styles.danger)).children(card.day.label),
+															),
 												),
 											// the open picker hangs just under its card
 											open &&
@@ -433,9 +479,6 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 													.trigger({ element: h.button.key(`${card.id}:picker`).attr("id", triggerId) })
 													.attrs({ "aria-label": pickerField.label, tabindex: "-1", ...sx(styles.anchor) }),
 										]),
-										column.cards.length === 0 &&
-											column.loading !== true &&
-											h.p.attrs(sx(styles.empty)).children("Nothing here"),
 									),
 									column.more &&
 										h.button
