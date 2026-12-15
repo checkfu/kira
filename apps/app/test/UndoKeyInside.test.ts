@@ -28,7 +28,6 @@ const Page = Html.component({
 			view: () =>
 				// the app's toaster, so a toast's words are on the page
 				Toaster(h, {
-					key: "toaster",
 					children: [UndoKey(h, { key: "undo-key", props: { inside: h.props.inside } })],
 				}),
 		}),

@@ -9,6 +9,7 @@ import { NowProvider } from "../src/Now.ts"
 import { columnChanges } from "../src/table/Columns.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -27,7 +28,10 @@ const TheTable = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+					view: () =>
+						Toaster(h, {
+							children: [TablePage(h, { key: "page", props: { id: "t1", layout: null } })],
+						}),
 				}),
 		}),
 })

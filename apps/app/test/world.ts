@@ -17,6 +17,10 @@ import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
+import { BrowserLink } from "../src/BrowserPane.ts"
+import { CodeFilesReads } from "../src/CodeFiles.ts"
+import { HoldForNewSession } from "../src/CodeStartFiles.ts"
+import { SaveCloud } from "../src/ProjectCloud.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import {
 	ConnectionKeyOf,
@@ -38,6 +42,9 @@ export const UNREACHED = "unreached"
 
 /** The person every test world starts with: joined, and the one signed in. */
 export const BEA = "bea@example.com"
+
+/** The board a test fills before its page opens. */
+export type Seeded = Board
 
 /**
  * A whole Kira in memory for a screen under test: a real board on a real
@@ -275,13 +282,14 @@ export const world = (
 			ConnectionKeyOf.toLayer(Effect.succeed(() => Effect.fail("No host is set up."))),
 		),
 		Layer.provideMerge(KeepConnectionKey.layer),
-		// what waits for an agent: nothing, unless a test says (the commands fail if asked: no server here)
-		Layer.provideMerge(CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([])))),
-		Layer.provideMerge(TakeBackWaiting.layer),
-		Layer.provideMerge(SendWaitingNow.layer),
 		Layer.provideMerge(RemoveConnectionKey.layer),
 		// files sent ahead of a new chat: there is no server here, so it fails if asked
 		Layer.provideMerge(HoldForNewChat.layer),
+		// as the app's own services.ts gives them, asked of a server there is none of here: files sent
+		// ahead of a new session, a project's cloud environment, a session's files and its browser
+		Layer.provideMerge(
+			Layer.mergeAll(HoldForNewSession.layer, SaveCloud.layer, BrowserLink.layer, CodeFilesReads),
+		),
 		Layer.provide(SecureRandom.layerWebCrypto),
 		// what goes round the board (uploads, a terminal's line, telling a session) has no server
 		// here: it fails if asked

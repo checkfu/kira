@@ -13,6 +13,7 @@ import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+import type { Seeded } from "./world.ts"
 
 // Code's sidebar on a real board in memory. Nothing there runs on a clock of
 // its own: what the host says of a session reaches it on the workspace's pulse.
@@ -274,7 +275,7 @@ describe("Code's sidebar", () => {
 
 describe("Code's sidebar pins", () => {
 	const ADA = "ada@example.com"
-	const sessions = (board: Parameters<Parameters<typeof world>[0]>[0]) => {
+	const sessions = (board: Seeded) => {
 		board.people.invite(ADA, person(BEA, 1))
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		for (const [id, title, who] of [
@@ -447,6 +448,7 @@ describe("Code's sidebar's Operator group", () => {
 		const { operator: _, ...kept } = Schema.encodeSync(CodeSidebar.model)({
 			collapsed: ["Ended"],
 			error: null,
+			archiving: null,
 			display: { ...DISPLAY, whose: "everyone" },
 			operator: OPEN,
 		})
