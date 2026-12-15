@@ -2,7 +2,7 @@
  * What came of an archived session's worktree on its machine: why it stayed or did not come back
  * whole, and how its project's archive script went, in the words its machine's output and the session's page share.
  *
- * Imports nothing, like MachineWords.ts, so the connector takes the words without taking the board.
+ * Imports nothing, like MachineWords.ts: the connector takes the words through the wire, never the board.
  */
 const STAY_WORDS = {
 	unread: "git could not read it",

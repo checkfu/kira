@@ -1,4 +1,4 @@
-import type { ScriptEnd } from "@kira/board/StayWords"
+import type { ScriptEnd } from "@kira/wire/MachineApi"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
