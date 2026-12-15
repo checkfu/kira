@@ -24,7 +24,9 @@ const URL = "https://github.com/acme/web/pull/7"
 const HEAD = "b".repeat(40)
 
 /** A session's worktree in a repository whose `origin` is a bare one, and a `gh` that answers as told. */
-const scratch = (answers: Partial<Record<"auth" | "list" | "create" | "merge", Ran>> = {}) =>
+const scratch = (
+	answers: Partial<Record<"auth" | "list" | "create" | "view" | "merge", Ran>> = {},
+) =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-landing-")))
 		process.env["KIRA_CONFIG_DIR"] = join(root, "config")
@@ -55,7 +57,9 @@ const scratch = (answers: Partial<Record<"auth" | "list" | "create" | "merge", R
 								? (answers.list ?? { ...DONE, out: "[]\n" })
 								: of === "create"
 									? (answers.create ?? { ...DONE, out: `${URL}\n` })
-									: (answers.merge ?? DONE)
+									: of === "view"
+										? (answers.view ?? { ...DONE, out: "kira/code_a\n" })
+										: (answers.merge ?? DONE)
 					}),
 		)
 		const commit = (name: string, words: string) => {
@@ -174,6 +178,14 @@ describe("merging a session's pull request", () => {
 				"--match-head-commit",
 				HEAD,
 			])
+		}),
+	)
+
+	it.effect("merges no pull request that is not from the session's own branch", () =>
+		Effect.gen(function* () {
+			const { asked, landing } = yield* scratch({ view: { ...DONE, out: "release\n" } })
+			expect(yield* landing.merge("code_a", PULL)).toMatchObject({ why: "not_its_pull" })
+			expect(asked.some((args) => args[1] === "merge")).toBe(false)
 		}),
 	)
 

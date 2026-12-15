@@ -361,6 +361,9 @@ const notLanded = (why: NotLanded, said: string): string => {
 		case "pull_failed": {
 			return andSaid("Its branch was pushed, but gh didn't open the pull request.", said)
 		}
+		case "not_its_pull": {
+			return "That machine doesn't find this pull request to be from the session's branch, so it was not merged."
+		}
 		case "merge_failed": {
 			return andSaid("gh didn't merge it.", said)
 		}

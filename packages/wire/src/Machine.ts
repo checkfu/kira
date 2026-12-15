@@ -192,7 +192,8 @@ export const LANDS = "lands"
  * Why a session's work did not land: it has no worktree here with work in it; that repository has no
  * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;
  * nothing is committed on the branch; `gh` is not on the machine, or not signed in; or git, or `gh`
- * for the pull request (its branch was pushed) or the merge, said no.
+ * for the pull request (its branch was pushed) or the merge, said no. `not_its_pull`: the pull
+ * request to merge is not from the session's own branch, whatever Kira says.
  */
 export const NotLanded = Schema.Literals([
 	"no_worktree",
@@ -204,6 +205,7 @@ export const NotLanded = Schema.Literals([
 	"signed_out",
 	"push_failed",
 	"pull_failed",
+	"not_its_pull",
 	"merge_failed",
 ])
 export type NotLanded = typeof NotLanded.Type

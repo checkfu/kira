@@ -10,7 +10,7 @@ import type { Places } from "./Places.ts"
  *
  * What runs is the person's own `git` and `gh`, with the sign-ins they already have: Kira is given
  * none. Only the session's own branch is pushed, never with force, and never the repository's
- * default branch. A merge names the commit its owner was shown, and goes by the code host's rules
+ * default branch, and only a pull request from that branch is merged, whatever Kira says. A merge names the commit its owner was shown, and goes by the code host's rules
  * for the branch: no `--admin`, no `--auto`.
  */
 
@@ -204,6 +204,24 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run = runHere)
 				const not = yield* notReady(at.path)
 				if (not !== undefined) {
 					return not
+				}
+				// asked of the code host from here: Kira's word alone merges nothing else of the person's
+				const seen = yield* run("gh", at.path, [
+					"pr",
+					"view",
+					`${number}`,
+					"--repo",
+					repo,
+					"--json",
+					"headRefName",
+					"--jq",
+					".headRefName",
+				])
+				if (seen.code !== 0) {
+					return refused("merge_failed", saidBy(seen))
+				}
+				if (seen.out.trim() !== at.branch) {
+					return refused("not_its_pull")
 				}
 				const merged = yield* run("gh", at.path, [
 					"pr",
