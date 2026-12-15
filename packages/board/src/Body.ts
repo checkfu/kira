@@ -400,11 +400,14 @@ const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
 /** What the editor notes of a block that markdown can't say, after its words: no part of its kind. */
 const NOTE = /[ \t]*(?<!\\)<!-- block: [a-z0-9= ]+ -->/u
 
-/** A block's markdown as a person reads it: without the note. */
-export const withoutNote = (content: string): string => content.replace(NOTE, "")
+/** The tags the editor writes around underlined and colored words: markdown has no mark for them. */
+const TAGS = /(?<!\\)<(?:\/(?:u|span|mark)|u|(?:span|mark) data-color="[a-z]+")>/gu
+
+/** A block's markdown as a person reads it: without the note or the tags. */
+export const withoutNote = (content: string): string => content.replace(NOTE, "").replace(TAGS, "")
 
 const kindOf = (chunk: string): Kind => {
-	const said = withoutNote(chunk)
+	const said = chunk.replace(NOTE, "")
 	return SIGNS.find(([, says]) => says(said))?.[0] ?? "paragraph"
 }
 
