@@ -20,6 +20,7 @@ import {
 	RetryCode,
 	EndCode,
 	END_WORDS,
+	HostWork,
 	SendCode,
 	saidBy,
 	turnsOf,
@@ -62,7 +63,16 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf, firstChangedIn } from "./CodeChanges.ts"
-import { WorkChanges, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
+import {
+	hostedWorkNote,
+	WorkChanges,
+	WorkLines,
+	workCount,
+	workNote,
+	workShown,
+	workTotal,
+} from "./CodeWork.ts"
+import type { WorkShown } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
 import type { Landing, LandingAsk } from "./CodeLanding.ts"
@@ -530,6 +540,15 @@ const sent = Command.match({
 })
 
 /** One session: what you asked and what the agent did, live, and a composer to keep going. */
+/** How many times a session's feed has seen it rest: each is a turn ended, and its workspace saved. */
+const restsIn = (events: ReadonlyArray<CodeEvent>) => {
+	let rests = 0
+	for (const event of events) {
+		rests += event.type === "session.status_idle" ? 1 : 0
+	}
+	return rests
+}
+
 export const CodeSessionPage = Html.component({
 	name: "CodeSession",
 	// the pieces' words: Kira's, from the shell
@@ -566,6 +585,20 @@ export const CodeSessionPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		// what one on the agents' host changed in its workspace, by edit or command: read again each
+		// time its feed sees it rest, as the host saves its workspace when a turn ends
+		work: {
+			query: HostWork,
+			args: ({ props, model, queries }) =>
+				Option.isSome(
+					Option.filter(
+						AsyncResult.value(queries.detail),
+						({ session }) => session.machine === null,
+					),
+				)
+					? { id: props.id, rests: restsIn(model.events) }
+					: undefined,
+		},
 		// whether the machine one runs on is up: nothing is typed into a terminal whose machine is gone.
 		// Read only for one on a machine
 		machines: {
@@ -867,9 +900,16 @@ export const CodeSessionPage = Html.component({
 			// what its agent changed, folded from the feed: only once there is something
 			const changes = changesOf(model.events, root)
 			// on a machine there is no feed: its machine reads its worktree and says what changed
-			const work = onMachine
+			// on the host, what the host saved of its workspace once a turn of it ended; until then, or
+			// where the host can't say, what its feed shows its edit tool changed
+			const hostWork = onMachine
+				? undefined
+				: Option.getOrUndefined(AsyncResult.value(h.queries.work))
+			const work: WorkShown = onMachine
 				? workShown(card.place, detail?.work ?? null)
-				: ({ _tag: "none" } as const)
+				: hostWork !== undefined && workCount(hostWork) > 0
+					? { _tag: "files", work: hostWork }
+					: { _tag: "none" }
 			const total =
 				work._tag === "files"
 					? workTotal(work.work)
@@ -1158,7 +1198,13 @@ export const CodeSessionPage = Html.component({
 						LandingLine(h, landing, ask, "panel", { asked }),
 						h.p
 							.attrs(sx(styles.note))
-							.children(workNote(work, card !== undefined && card.owner === me?.email)),
+							.children(
+								onMachine
+									? workNote(work, card !== undefined && card.owner === me?.email)
+									: work._tag === "files" && hostedWorkNote(work.work),
+							),
+						// its pull request's checks, as on the host's panel from its feed
+						!onMachine && pull !== undefined && PullRequestChecks(h, pull),
 						work._tag === "files" &&
 							WorkChanges(h, {
 								key: `work:${h.props.id}`,
@@ -1166,6 +1212,7 @@ export const CodeSessionPage = Html.component({
 									session: h.props.id,
 									work: work.work,
 									mine: card !== undefined && card.owner === me?.email,
+									hosted: !onMachine,
 								},
 							}),
 					),

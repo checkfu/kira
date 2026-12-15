@@ -9,6 +9,8 @@ import {
 	AnswerCodeAsk,
 	CodeAsks,
 	EndCode,
+	HostWork,
+	ReadPatch,
 	RetryCode,
 	saidBy,
 	SendCode,
@@ -665,6 +667,7 @@ describe("A hosted session's page", () => {
 							.loaded("bots", [])
 							.loaded("named", [])
 							.loaded("people", [])
+							.keepPending("work")
 							.expectMount(DialogFrame({}))
 							.expect(mark)
 						void (shown ? page.toHaveText("from outside") : page.toBeAbsent())
@@ -708,6 +711,7 @@ describe("A hosted session's page", () => {
 						.loaded("bots", [])
 						.loaded("named", [])
 						.loaded("people", [])
+						.keepPending("work")
 						.expectMount(DialogFrame({}))
 						.click(HtmlLocator.role("button", { name: "End session" }))
 						.expect(dialog)
@@ -763,6 +767,7 @@ describe("A hosted session's page", () => {
 						.loaded("bots", [])
 						.loaded("named", [])
 						.loaded("people", people)
+						.keepPending("work")
 						.expectMount(DialogFrame({}))
 						.expect(HtmlLocator.role("banner"))
 						.toHaveText(/Ben, starting/u)
@@ -821,6 +826,7 @@ describe("A hosted session's page", () => {
 						.loaded("bots", [])
 						.loaded("named", [])
 						.loaded("people", [])
+						.keepPending("work")
 						.expectMount(DialogFrame({}))
 						.expect(chip)
 						.toHaveAttribute("href", "https://github.com/acme/web/pull/7")
@@ -952,6 +958,55 @@ describe("which turns a bot asked for", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("shows every file its workspace changed on the host, by a command too, and any member opens one", async () => {
+		const { layer } = hosted(ADA, false, "running")
+		// its agent used no edit tool: a command wrote the file, and the host saved it
+		const client = feeding([])
+		const saved = HostWork.toLayer(
+			Effect.succeed(() =>
+				Effect.succeed({
+					files: [
+						{ path: "/workspace/shop/build.sh", kind: "added", lines: { added: 1, removed: 0 } },
+					],
+					more: 0,
+				} as const),
+			),
+		)
+		const asked: Array<unknown> = []
+		const read = ReadPatch.toLayer(
+			Effect.succeed(
+				(args: { readonly id: string; readonly path: string; readonly hosted?: boolean }) =>
+					Effect.sync(() => {
+						asked.push(args)
+						return { _tag: "Shown", before: "", after: "make all\n" } as const
+					}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const button = HtmlLocator.role("button", { name: /Changes, 1 file/u })
+			yield* page.click(button)
+			const panel = HtmlLocator.role("complementary", { name: "Changes" })
+			yield* page
+				.expect(panel)
+				.toHaveText(
+					/Every file its agent changed in this session, with its edit tool or its commands/u,
+				)
+			yield* page.expect(Locator.inside(panel, Locator.text("not shown here"))).toBeAbsent()
+			// Ada's session, and Bea opens a file all the same: read from what the host saved
+			yield* page.click(Locator.inside(panel, Locator.text("/workspace/shop/build.sh")))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("make all")).toExist()
+			assert.deepStrictEqual(asked, [
+				{ id: "code_one", path: "/workspace/shop/build.sh", hosted: true },
+			])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client), saved, read]),
 			Effect.runPromise,
 		)
 	})
@@ -1726,6 +1781,7 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 			.loaded("bots", [])
 			.loaded("named", [])
 			.loaded("people", [])
+			.keepPending("work")
 			.expectMount(DialogFrame({})),
 	)
 }

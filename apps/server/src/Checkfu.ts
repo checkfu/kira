@@ -21,6 +21,7 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
+import { HostFile, HostRun, HostRunDiff } from "./HostWork.ts"
 
 /**
  * The few calls Code makes to Checkfu, the host that runs its agents: find or make an agent and an
@@ -1701,6 +1702,28 @@ export const makeCheckfu = (
 						},
 					],
 					`kira-ask-${ask}`,
+				),
+			/** A session's runs, one a turn, oldest first. */
+			runs: (session: string) => all(`/v1/sessions/${session}/runs`, HostRun, { order: "asc" }),
+			/** What one run changed in its session's workspace, as saved when it stopped. */
+			runDiff: (session: string, run: string) =>
+				json(HostRunDiff, HttpClientRequest.get(`/v1/sessions/${session}/runs/${run}/diff`)),
+			/**
+			 * One file of a session's workspace as last saved; null where there is none (removed). A
+			 * file past the host's size answers its 400, as a failure.
+			 */
+			workspaceFile: (session: string, path: string) =>
+				json(
+					HostFile,
+					HttpClientRequest.get(`/v1/sessions/${session}/workspace/files/content`).pipe(
+						HttpClientRequest.setUrlParam("path", path),
+					),
+				).pipe(
+					Effect.map(Option.some),
+					Effect.catchIf(
+						(error) => error.status === 404,
+						() => Effect.succeed(Option.none<HostFile>()),
+					),
 				),
 			/**
 			 * The files a session's agent left for its person, as last recorded: what it saved under

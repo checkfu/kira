@@ -17,6 +17,10 @@ import { stand, standingAfter } from "./CodeRuns.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
+import { fileChange, runGoing, TURN_GOING, workOf } from "./HostWork.ts"
+import type { HostFile, HostRun } from "./HostWork.ts"
+import { holdsSecret } from "@kira/board/MachineWords"
+import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 
 /**
  * What Code asks of a run on Checkfu, which is not the board's to answer:
@@ -30,6 +34,8 @@ import { answeringFault } from "./Recover.ts"
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
  *   POST /api/code/sessions/:id/asks/:ask  { allow, why? }: its owner's answer to one
+ *   GET  /api/code/sessions/:id/work       what its runs changed in its workspace → SessionWork
+ *   GET  /api/code/sessions/:id/work/file?path=…   one file's change over the session → FilePatch
  *
  * A session is its owner's alone: anyone else's is not found. Starting a
  * session and starting it again are commands on the board (see CodeRuns).
@@ -46,6 +52,9 @@ type Checkfu = Pick<
 	| "end"
 	| "asks"
 	| "confirm"
+	| "runs"
+	| "runDiff"
+	| "workspaceFile"
 >
 
 // pictures only once its agent is running: a session's first words go with its start, as text
@@ -54,18 +63,28 @@ const MessageRequest = Schema.Struct({
 	pictures: Schema.optional(MessagePictures),
 })
 const SESSION_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end|asks)$/u
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end|asks|work)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
 /** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
 	"It waits on a yes first: allow or deny what it asks, then send your message."
 
+const WORK_FILE_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/work\/file$/u
 const ASK_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
 	allow: Schema.Boolean,
 	/** for a no: what the agent is told, in its person's words */
 	why: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 })
+
+/** A file of a session's workspace as the host read it now: its text (null when gone), or too large to read. */
+type FileNow =
+	| { readonly _tag: "Read"; readonly file: HostFile | null }
+	| { readonly _tag: "Large" }
+
+/** An answer read from the host for one page: kept by no cache. */
+const unkept = (body: SessionWork | FilePatch) =>
+	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
 
 type Answer = Effect.Effect<
 	HttpServerResponse.HttpServerResponse,
@@ -289,6 +308,78 @@ export const makeCodeRoutes = (
 			})
 		})
 	/**
+	 * A session on the host, and its run there: any member may read what it changed, as they read
+	 * its feed. One on a machine says what it changed from its machine; one with no run yet, nothing.
+	 */
+	const hostRunOf = (id: string) =>
+		Effect.gen(function* () {
+			yield* caller
+			const session = board.code.get(id)
+			if (session === undefined) {
+				return yield* missing
+			}
+			if (session.machine !== null) {
+				return yield* new Answered({
+					status: 409,
+					message: "A session on a machine says what it changed from its machine.",
+				})
+			}
+			return runIn(session.life)
+		})
+	/** What each run of a session changed, oldest first: a run still going has saved nothing yet. */
+	const diffsOf = (run: string, runs: ReadonlyArray<HostRun>) =>
+		Effect.forEach(
+			runs.filter((each) => !runGoing(each)),
+			(each) => checkfu.runDiff(run, each.id),
+			{ concurrency: 4 },
+		)
+	/**
+	 * What a session's runs changed in its workspace, by its edit tool or its commands: each file
+	 * once, over the whole session, read from the host now and kept nowhere.
+	 */
+	const work = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* hostRunOf(id)
+			const diffs = run === null ? [] : yield* diffsOf(run, yield* checkfu.runs(run))
+			return unkept(workOf(diffs))
+		})
+	/** One file's change over the whole session: its text before the session, and now. */
+	const workFile = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* hostRunOf(id)
+			const request = yield* HttpServerRequest
+			const path = new URL(request.url, "http://kira").searchParams.get("path") ?? ""
+			const runs = run === null ? [] : yield* checkfu.runs(run)
+			// what a turn still going changes is saved only once it ends
+			if (runs.some(runGoing)) {
+				return unkept({ _tag: "Failed", why: TURN_GOING })
+			}
+			const diffs = run === null ? [] : yield* diffsOf(run, runs)
+			if (!diffs.some((diff) => diff.files.some((file) => file.path === path))) {
+				return yield* new Answered({
+					status: 404,
+					message: "Its session did not change that file.",
+				})
+			}
+			// a secret by its name is never read, and a removed file has no text now
+			const now: FileNow =
+				run === null || holdsSecret(path)
+					? { _tag: "Read", file: null }
+					: yield* checkfu.workspaceFile(run, path).pipe(
+							Effect.map((file): FileNow => ({ _tag: "Read", file: Option.getOrNull(file) })),
+							// past the size the host reads a file at: too large to show
+							Effect.catchIf(
+								(error) => error.status === 400,
+								(): Effect.Effect<FileNow> => Effect.succeed({ _tag: "Large" }),
+							),
+						)
+			return unkept(
+				now._tag === "Large"
+					? { _tag: "TooLarge" }
+					: fileChange(path, now.file, diffs.toReversed()),
+			)
+		})
+	/**
 	 * Its owner's answer to one thing its turn waits on: yes, and the tool runs; no, and the agent
 	 * is told, in their words when they gave any. Either way the turn goes on, and the board keeps
 	 * that it works again, as its owner's doing. One its turn no longer waits on is refused.
@@ -341,6 +432,13 @@ export const makeCodeRoutes = (
 		}
 		if (action === "asks" && method === "GET") {
 			return asks(id)
+		}
+		if (action === "work" && method === "GET") {
+			return work(id)
+		}
+		const [, worked] = WORK_FILE_ROUTE.exec(path) ?? []
+		if (worked !== undefined && method === "GET") {
+			return workFile(worked)
 		}
 		const [, asked = "", ask] = ASK_ROUTE.exec(path) ?? []
 		if (ask !== undefined && method === "POST") {

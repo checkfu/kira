@@ -15,6 +15,8 @@ import { DatabaseSync } from "node:sqlite"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { ASK_INPUT_SHOWN, askInput, CheckfuError, feedBody } from "../src/Checkfu.ts"
 import type { HostAsk, Picture } from "../src/Checkfu.ts"
+import { TURN_GOING } from "../src/HostWork.ts"
+import type { HostFile, HostRun, HostRunDiff } from "../src/HostWork.ts"
 import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
 import { keepingEnd, makeCodeRoutes, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 
@@ -52,6 +54,10 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 	const pictured: Array<ReadonlyArray<Picture>> = []
 	/** what the host says the run's turn waits on, as a test sets it */
 	const waiting: Array<HostAsk> = []
+	/** the run's turns on the host, what each changed, and its workspace's files now, as a test sets them */
+	const hostRuns: Array<HostRun> = []
+	const hostDiffs = new Map<string, HostRunDiff>()
+	const hostFiles = new Map<string, HostFile | "large">()
 	const routes = makeCodeRoutes(board, {
 		models: () => Effect.succeed(["m"]),
 		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
@@ -87,6 +93,17 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 					? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
 					: Effect.sync(() => void sent.push(`${run}: end`)),
 		asks: () => Effect.sync(() => [...waiting]),
+		runs: () => Effect.sync(() => [...hostRuns]),
+		runDiff: (_run, id) =>
+			Effect.succeed(
+				hostDiffs.get(id) ?? { files: [], file_count: 0, patch: "", patch_truncated: false },
+			),
+		workspaceFile: (_run, path) => {
+			const file = hostFiles.get(path)
+			return file === "large"
+				? Effect.fail(new CheckfuError({ status: 400, message: "too large" }))
+				: Effect.succeed(Option.fromUndefinedOr(file))
+		},
 		confirm: (run, ask, allow, why) =>
 			Effect.sync(() => {
 				sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
@@ -118,7 +135,7 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 		})
 	/** What a route answers a caller with, read as JSON. */
 	const read = (who: string, path: string) =>
-		Option.match(routes(path, "GET"), {
+		Option.match(routes(path.split("?")[0] ?? "", "GET"), {
 			onNone: () => Effect.die("no such route"),
 			onSome: (answer) =>
 				Effect.flatMap(
@@ -132,7 +149,7 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 					(response) => Effect.promise(() => HttpServerResponse.toWeb(response).json()),
 				),
 		})
-	return { board, sent, pictured, ask, read, waiting, routes }
+	return { board, sent, pictured, ask, read, waiting, routes, hostRuns, hostDiffs, hostFiles }
 }
 
 /** One thing the host says happened in a run, as the feed carries it. */
@@ -655,6 +672,58 @@ describe("what a session's turn waits on a yes for", () => {
 			const { ask, sent } = setUp()
 			assert.strictEqual(yield* ask(ADA, "POST", `${asks}/sevt_1`, { allow: true }), 409)
 			assert.deepStrictEqual(sent, [])
+		}),
+	)
+})
+
+describe("what a session on the host changed in its workspace", () => {
+	const work = `/api/code/sessions/${SESSION}/work`
+	const PATH = "/workspace/shop/build.sh"
+	// a command wrote it: the edit tool never touched it, and it is listed all the same
+	const made: HostRunDiff = {
+		files: [{ path: PATH, status: "added" }],
+		file_count: 1,
+		patch: ["--- /dev/null", `+++ b${PATH}`, "@@ -0,0 +1,1 @@", "+make all", ""].join("\n"),
+		patch_truncated: false,
+	}
+
+	it.effect("is read by any member: each file its runs changed, by edit or by command", () =>
+		Effect.gen(function* () {
+			const { board, read, hostRuns, hostDiffs, hostFiles } = setUp()
+			// still starting: nothing changed, and the host is not asked
+			assert.deepStrictEqual(yield* read(BEN, work), { files: [], more: 0 })
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			hostRuns.push({ id: "run_1", status: "completed" })
+			hostDiffs.set("run_1", made)
+			hostFiles.set(PATH, { encoding: "utf8", content: "make all\n" })
+			assert.deepStrictEqual(yield* read(BEN, work), {
+				files: [{ path: PATH, kind: "added", lines: { added: 1, removed: 0 } }],
+				more: 0,
+			})
+			assert.deepStrictEqual(yield* read(BEN, `${work}/file?path=${encodeURIComponent(PATH)}`), {
+				_tag: "Shown",
+				before: "",
+				after: "make all\n",
+			})
+		}),
+	)
+
+	it.effect("says a file waits for its turn to end, is too large, or was not changed", () =>
+		Effect.gen(function* () {
+			const { board, ask, read, hostRuns, hostDiffs, hostFiles } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			hostRuns.push({ id: "run_1", status: "completed" })
+			hostDiffs.set("run_1", made)
+			const file = `${work}/file?path=${encodeURIComponent(PATH)}`
+			hostFiles.set(PATH, "large")
+			assert.deepStrictEqual(yield* read(ADA, file), { _tag: "TooLarge" })
+			hostRuns.push({ id: "run_2", status: "running" })
+			assert.deepStrictEqual(yield* read(ADA, file), { _tag: "Failed", why: TURN_GOING })
+			hostRuns.pop()
+			assert.strictEqual(
+				yield* ask(ADA, "GET", `${work}/file?path=${encodeURIComponent("/workspace/shop/other")}`),
+				404,
+			)
 		}),
 	)
 })
