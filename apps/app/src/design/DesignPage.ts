@@ -123,6 +123,7 @@ import {
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
+import { beside, inView, nextFrame, others, within } from "./Walk.ts"
 import { KeepDeepPick, readDeepPick } from "./Reach.ts"
 import {
 	ACCEPTED_PICTURES,
@@ -470,6 +471,8 @@ const DesignPageMade = Html.component({
 		drag: Drag,
 		/** the layer pointed at, on the canvas or in the list */
 		hovered: Schema.optional(Schema.NullOr(Schema.String)),
+		/** the frame a key went to, to be brought into view once it is measured where it is drawn */
+		seeking: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the layers listed to pick one from, and the list's own state: see LayerChoice.ts */
 		choice: Schema.optional(
 			Schema.Struct({ menu: ContextMenuState, under: Schema.Array(Schema.String) }),
@@ -516,6 +519,7 @@ const DesignPageMade = Html.component({
 		marquee: null,
 		hovered: null,
 		choice: undefined,
+		seeking: null,
 		guides: [],
 		measures: [],
 		here: [],
@@ -986,6 +990,27 @@ const DesignPageMade = Html.component({
 				...hintRested($.model.stacking),
 			})
 		}
+		/** Several picked together, the first the one the inspector shows; none changes nothing. */
+		const pickAll = (found: ReadonlyArray<string>) => {
+			const [first] = found
+			return first === undefined
+				? $.model
+				: $.evolve({
+						selected: first,
+						also: { with: first, layers: found.filter((each) => each !== first) },
+						picking: null,
+						tint: null,
+						sizing: null,
+					})
+		}
+		/** A text opened to be written in, its caret where it was pressed; an archived one is picked. */
+		const openText = (layer: string, at?: { readonly x: number; readonly y: number }) =>
+			readFile($.queries)?.archived === true || !typable(layer)
+				? $.evolve({ selected: ownerOf(layer) })
+				: enter(Mode.Typing(at === undefined ? { layer } : { layer, at })).evolve({
+						selected: ownerOf(layer),
+					})
+		const showPage = (page: string) => $.evolve({ page, selected: null, camera: FIRST_VIEW })
 		const order = (direction: 1 | -1) => {
 			if (selected === undefined) {
 				return $.model
@@ -1580,7 +1605,7 @@ const DesignPageMade = Html.component({
 							showToast({ id: "pictures:missed", title: missed, variant: "danger" }),
 						)
 			},
-			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
+			PickedPage: ({ page }) => showPage(page),
 			PickedLayer: ({ layer, shift }) => pick(layer, shift),
 			// a press on a part drawn inside an instance picks the instance
 			// a press on one of the layers picked together keeps them all, to be carried together
@@ -1652,7 +1677,13 @@ const DesignPageMade = Html.component({
 							sizing: null,
 						})
 			},
-			Measured: ({ box, lie }) => $.evolve({ box, lie }),
+			Measured: ({ box, lie }) => {
+				const { view, camera } = $.model
+				const sought = box !== null && view !== null && $.model.seeking === $.model.selected
+				return sought && $.model.selected !== null
+					? $.evolve({ box, lie, seeking: null, camera: inView(camera, view, box) })
+					: $.evolve({ box, lie })
+			},
 			Computed: ({ values }) => $.evolve({ computed: { ...values } }),
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
@@ -1922,10 +1953,7 @@ const DesignPageMade = Html.component({
 				return editing === null || layer === undefined ? $.model : writePoints(editing, layer)
 			},
 			PointsDone: () => $.evolve({ mode: pointsClosed }).run(backToCanvas()),
-			OpenedText: ({ layer, at }) =>
-				readFile($.queries)?.archived === true || !typable(layer)
-					? $.evolve({ selected: ownerOf(layer) })
-					: enter(Mode.Typing({ layer, at })).evolve({ selected: ownerOf(layer) }),
+			OpenedText: ({ layer, at }) => openText(layer, at),
 			ClosedText: ({ layer, content }) => {
 				if (layer !== ownerOf(layer)) {
 					const instance = layers.find((each) => each.id === ownerOf(layer))
@@ -2034,7 +2062,8 @@ const DesignPageMade = Html.component({
 				if ($.model.mode._tag === "Editing" || $.model.mode._tag === "Typing") {
 					return $.model
 				}
-				switch (actionOf(pressed)) {
+				const action = actionOf(pressed)
+				switch (action) {
 					case "group":
 						return selected === undefined ? $.model : group()
 					case "ungroup": {
@@ -2109,16 +2138,7 @@ const DesignPageMade = Html.component({
 					// the selected one stays the one the inspector shows; the rest are picked beside it
 					case "selectAll": {
 						const all = allBeside(layers, selected, shownPage()?.id)
-						const first = selected?.id ?? all[0]
-						return first === undefined
-							? $.model
-							: $.evolve({
-									selected: first,
-									also: { with: first, layers: all.filter((each) => each !== first) },
-									picking: null,
-									tint: null,
-									sizing: null,
-								})
+						return pickAll(selected === undefined ? all : [selected.id, ...all])
 					}
 					// what is placed by offsets is moved a pixel, or ten with shift
 					case "nudgeLeft":
@@ -2126,7 +2146,6 @@ const DesignPageMade = Html.component({
 					case "nudgeUp":
 					case "nudgeDown": {
 						const step = pressed.shift ? 10 : 1
-						const action = actionOf(pressed)
 						const by =
 							action === "nudgeLeft"
 								? { x: -step, y: 0 }
@@ -2156,8 +2175,55 @@ const DesignPageMade = Html.component({
 						return fit(true)
 					case "fitSelected":
 						return fit(false)
-					case "editPoints":
-						return selected === undefined ? $.model : openPoints(selected.id)
+					case "selectOthers":
+						return pickAll(
+							others(
+								layers,
+								selected,
+								selected === undefined ? [] : [selected.id, ...alsoOf($.model)],
+								shownPage()?.id,
+							),
+						)
+					// a text is written in and a drawing's points moved; a frame, or several, is gone into
+					case "goIn": {
+						const picked = [$.model.selected, ...alsoOf($.model)].flatMap(
+							(id) => layers.find((each) => each.id === id) ?? [],
+						)
+						const [one] = picked
+						return one !== undefined && picked.length === 1 && one.kind !== "frame"
+							? one.kind === "text"
+								? openText(one.id)
+								: openPoints(one.id)
+							: pickAll(within(layers, picked))
+					}
+					case "goOut":
+						return pick(selected?.parent ?? null, false)
+					case "nextBeside":
+					case "previousBeside": {
+						const next =
+							selected === undefined
+								? undefined
+								: beside(layers, selected, action === "nextBeside" ? 1 : -1)
+						return next === undefined ? $.model : pick(next, false)
+					}
+					case "nextFrame":
+					case "previousFrame": {
+						const next = nextFrame(
+							layers,
+							selected,
+							shownPage()?.id,
+							action === "nextFrame" ? 1 : -1,
+						)
+						return next === undefined ? $.model : pick(next, false).evolve({ seeking: next })
+					}
+					// past the last page there is none: the canvas stays where it is
+					case "nextPage":
+					case "previousPage": {
+						const pages = [...(canvas?.pages ?? [])].sort(byPlace)
+						const at = pages.findIndex((each) => each.id === shownPage()?.id)
+						const next = pages[at + (action === "nextPage" ? 1 : -1)]
+						return at === -1 || next === undefined ? $.model : showPage(next.id)
+					}
 					// the tools' letters are the page's (PressedTool), answered wherever focus is
 					case "addFrame":
 					case "addText":

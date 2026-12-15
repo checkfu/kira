@@ -239,6 +239,10 @@ export const SidePanel = <M, R = never>(
 	const order = shownOrder(tops, inside)
 	// ↑ and ↓ go along the rows as they show; the canvas's keys act on the layer picked
 	const rowKey = (layer: Layer, pressed: Pressed) => {
+		// a row gone to with Tab is not picked yet: Enter picks it, as on any button
+		if (pressed.key === "Enter" && layer.id !== options.selected) {
+			return to.picked(layer.id, pressed.shift)
+		}
 		const way =
 			pressed.mod || pressed.alt
 				? 0
