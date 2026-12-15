@@ -64,14 +64,8 @@ describe("the page with no file open", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(List, {})
-			yield* page.expect(Locator.text("Pick a whiteboard")).toExist()
-			// the wide page's start; a phone's is in the list it draws, pinned below
-			yield* page.click(
-				Locator.inside(
-					Locator.testId("docs-pick"),
-					HtmlLocator.role("button", { name: "New whiteboard" }),
-				),
-			)
+			yield* page.expect(HtmlLocator.role("link", { name: /^Launch sketch/u })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "New whiteboard" }))
 			yield* TestHost.settle
 			assert.strictEqual(whiteboards(board), 2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -114,57 +108,28 @@ const seeded = () =>
 		)
 	})
 
-// SEEN at 390: Docs' own page said "Pick a doc. Docs are in the sidebar", and a phone's sidebar is
-// put away behind a button, so a person who tapped Docs saw no docs at all
-describe("Docs' own page on a phone", () => {
-	it("lists the docs themselves, the sidebar's tree; the words naming the sidebar are a wide page's", async () => {
+// SEEN in the bug bash: with some made, the page said "Pick a doc" beside the sidebar, unlike every
+// other app's own page; at 390 the sidebar is put away, and a person saw no docs at all
+describe("Docs' own page", () => {
+	it("lists every doc, newest edit first, each a link to it", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
-			const wide = Locator.testId("docs-pick")
-			yield* page.expect(Locator.inside(wide, Locator.text("Pick a doc"))).toExist()
-			const list = HtmlLocator.role("navigation", { name: "Docs" })
 			yield* page
-				.expect(Locator.inside(list, HtmlLocator.role("link", { name: /^Handbook/u })))
+				.expect(HtmlLocator.role("link", { name: /^Handbook/u }))
 				.toHaveAttribute("href", "/doc/top")
 			yield* page
-				.expect(Locator.inside(list, HtmlLocator.role("link", { name: /^People/u })))
+				.expect(HtmlLocator.role("link", { name: /^People/u }))
 				.toHaveAttribute("href", "/doc/mid")
-			// the page's title already says Docs: the list under it carries no second heading
-			yield* page.expect(HtmlLocator.role("heading", { name: "Docs" })).toHaveCount(1)
+			yield* page.expect(Locator.text("Pick a doc")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	// SEEN: with the sidebar hidden, the page said "Docs are in the sidebar. Open one there"
-	it("says how to pick one whether the sidebar is shown or hidden", async () => {
-		const { layer } = seeded()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Docs, {})
-			const wide = Locator.testId("docs-pick")
-			yield* page
-				.expect(
-					Locator.inside(
-						wide,
-						Locator.text(
-							"Pick one from the sidebar, or start a new one. ⌘B shows the sidebar when it is hidden.",
-						),
-					),
-				)
-				.toExist()
-			yield* page.expect(Locator.text("Docs are in the sidebar.")).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("starts a doc from the list it draws", async () => {
+	it("starts a doc from the header's right", async () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
-			yield* page.click(
-				Locator.inside(
-					HtmlLocator.role("navigation", { name: "Docs" }),
-					HtmlLocator.role("button", { name: "New doc" }),
-				),
-			)
+			yield* page.click(HtmlLocator.role("button", { name: "New doc" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -172,11 +137,8 @@ describe("Docs' own page on a phone", () => {
 
 	// SEEN: a double click on New doc made two docs, one an Untitled left behind in the list: the
 	// second press came while the first doc was on its way
-	it("makes one doc for a double click, from the page's start and from the list's", async () => {
-		for (const where of [
-			HtmlLocator.role("navigation", { name: "Docs" }),
-			Locator.testId("docs-pick"),
-		]) {
+	it("makes one doc for a double click", async () => {
+		{
 			const asked = { times: 0 }
 			const answer = Deferred.makeUnsafe<void>()
 			const hold = Effect.suspend(() => {
@@ -186,7 +148,7 @@ describe("Docs' own page on a phone", () => {
 			const { layer, board } = held(hold)
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Docs, {})
-				const start = Locator.inside(where, HtmlLocator.role("button", { name: "New doc" }))
+				const start = HtmlLocator.role("button", { name: "New doc" })
 				yield* page.click(start)
 				yield* TestHost.settle
 				yield* page.click(start)
@@ -199,13 +161,11 @@ describe("Docs' own page on a phone", () => {
 		}
 	})
 
-	it("with none yet says so plainly at every width, with New doc, and no list", async () => {
+	it("with none yet says so plainly, and New doc starts the first", async () => {
 		const { layer, board } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Docs, {})
 			yield* page.expect(Locator.text("No docs yet")).toExist()
-			yield* page.expect(Locator.testId("docs-pick")).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("navigation", { name: "Docs" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "New doc" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 1)

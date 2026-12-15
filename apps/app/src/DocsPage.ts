@@ -2,25 +2,34 @@ import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
+import type { DocListed } from "@kira/board/Docs"
 import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
-import { DocsSidebar } from "./DocsSidebar.ts"
-import { CreateDoc, Docs, failureText, UNTITLED } from "./Kira.ts"
-import { failedRead } from "./NotLoaded.ts"
+import { ago } from "./Dates.ts"
+import { LIST_ROW } from "./Density.ts"
+import { CreateDoc, Docs, failureText, NOT_LOADED, UNTITLED } from "./Kira.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute } from "./routes.ts"
-import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { text } from "./text.stylex.ts"
+import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
+import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-
-// the shell at a phone's width: the sidebar is behind a button, not beside the page
-const PHONE = "@container shell (max-width: 639px)"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
-	phoneOnly: { display: { default: "none", [PHONE]: "block" } },
-	wideOnly: { display: { default: "block", [PHONE]: "none" } },
+	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
+	create: {
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		gap: 6,
+	},
+	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
 const DocsPageMessage = UiSchema.TaggedEnum({
@@ -29,23 +38,16 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 	Went: {},
 })
 
-/**
- * What a wide page with some to pick says under its title: true whether the sidebar is shown or
- * hidden, since the page cannot tell which (the frame keeps that), with the key that shows it.
- */
-const PICK_HINT =
-	"Pick one from the sidebar, or start a new one. ⌘B shows the sidebar when it is hidden."
-
 /** What differs between docs and design files: the words, the picture, and where a new one opens. */
 const KINDS = {
 	doc: {
 		heading: "Docs",
 		create: "New doc",
 		none: "No docs yet",
-		pick: "Pick a doc",
+		noun: { one: "doc", other: "docs" },
 		failed: "the docs",
 		noneHint:
-			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too: New table in the sidebar.",
+			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too: New table in the sidebar. Start one with New doc.",
 		art: "docs",
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
 	},
@@ -53,10 +55,10 @@ const KINDS = {
 		heading: "Designs",
 		create: "New design",
 		none: "No designs yet",
-		pick: "Pick a design",
+		noun: { one: "design", other: "designs" },
 		failed: "the designs",
 		noneHint:
-			"Draw a screen on a canvas whose layers are real HTML and CSS. A design can sit on its own, in a project or on an issue.",
+			"Draw a screen on a canvas whose layers are real HTML and CSS. A design can sit on its own, in a project or on an issue. Start one with New design.",
 		art: "canvas",
 		route: (id: string) => AppRoute.Design({ params: { id } }),
 	},
@@ -64,14 +66,27 @@ const KINDS = {
 		heading: "Whiteboards",
 		create: "New whiteboard",
 		none: "No whiteboards yet",
-		pick: "Pick a whiteboard",
+		noun: { one: "whiteboard", other: "whiteboards" },
 		failed: "the whiteboards",
 		noneHint:
-			"Sketch an idea by hand: shapes, arrows, notes and a pen. A whiteboard can sit on its own, in a project or on an issue.",
+			"Sketch an idea by hand: shapes, arrows, notes and a pen. A whiteboard can sit on its own, in a project or on an issue. Start one with New whiteboard.",
 		art: "board",
 		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
 	},
 } as const
+
+/** What each row says beside its name. */
+const FIELDS: ReadonlyArray<Property> = [
+	{ key: "edited", label: "Edited", kind: "text", readOnly: "When it was last changed" },
+	{ key: "created", label: "Created", kind: "text", readOnly: "When it was made" },
+]
+
+const itemOf = (doc: DocListed, href: string, now: number | null): Item => ({
+	id: doc.id,
+	title: doc.title,
+	href,
+	values: { edited: ago(doc.updatedAt, now), created: ago(doc.createdAt, now) },
+})
 
 /** The kinds this screen lists. */
 const Listed = Schema.Literals(["doc", "design", "whiteboard"])
@@ -79,7 +94,7 @@ const Listed = Schema.Literals(["doc", "design", "whiteboard"])
 /** Docs (or design files) with none open: where to start. With none yet it says so, and starts the first. */
 export const DocsPage = Html.component({
 	name: "DocsPage",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ kind: Listed }),
 	// a doc on its way: a second press makes nothing
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making }),
@@ -112,52 +127,51 @@ export const DocsPage = Html.component({
 			Went: () => $.model,
 		}),
 	head: ({ props }) => [Head.title(KINDS[props.kind].heading)],
+	// SEEN in the bug bash: with some made, the page said "Pick a design" beside the sidebar, unlike
+	// every other app's own page, which lists its things. It lists them, newest edit first, and
+	// starts one from the header's right, as Issues and Automations do; the sidebar stays
 	view: (h, model) => {
 		const kind = KINDS[h.props.kind]
-		const docs = Option.getOrUndefined(AsyncResult.value(h.queries.docs))
-		// archived docs are not in the sidebar: with only those, there is still none to pick
-		const none = docs !== undefined && !docs.some((doc) => !doc.archived)
-		const words = EmptyState(h, {
-			title: none ? kind.none : kind.pick,
-			hint: none ? kind.noneHint : PICK_HINT,
-			art: kind.art,
-			density: "comfortable",
-			placement: "page",
-			// with some already, too: a page's own start, beside its words
-			actions: Button(h, { size: "sm" })
-				.on("click", DocsPageMessage.ClickedNew())
-				.children(kind.create),
-		})
+		const now = nowOf(h)
+		const failed = AsyncResult.isFailure(h.queries.docs)
+		// archived ones are not in the sidebar: not here either
+		const shown = (Option.getOrUndefined(AsyncResult.value(h.queries.docs)) ?? [])
+			.filter((doc) => !doc.archived)
+			.toSorted((a, b) => b.updatedAt - a.updatedAt)
 		return Page(
 			h,
-			{ trail: [{ label: kind.heading }] },
-			PageColumn(
-				h,
-				{ width: "reading" },
-				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-				failedRead(h, kind.failed, h.queries.docs),
-				// with none, the empty words and New are the page at every width. With some to pick, a wide
-				// page's sidebar is beside it and lists them; a phone's sidebar is put away, so the page
-				// draws that same list itself, with its New button, and the words naming the sidebar are a
-				// wide page's
-				docs !== undefined &&
-					(none
-						? words
-						: [
-								h.div
-									.key("phone")
-									.attrs(sx(styles.phoneOnly))
-									.children(
-										DocsSidebar(h, {
-											key: "docs-on-page",
-											props: { kind: h.props.kind, current: null, bare: true },
-										}),
-									),
-								h.div
-									.key("wide")
-									.attrs({ "data-testid": "docs-pick", ...sx(styles.wideOnly) })
-									.children(words),
-							]),
+			{
+				trail: [{ label: kind.heading }],
+				actions: Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
+					.on("click", DocsPageMessage.ClickedNew())
+					.children(FrameIcon(h, "plus"), kind.create),
+			},
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			h.div.attrs(sx(styles.list)).children(
+				RecordList(h, {
+					props: {
+						pageKeys: true,
+						rowHeight: LIST_ROW,
+						label: kind.heading,
+						heads: "Name",
+						records: shown.map((doc) => itemOf(doc, AppRoute.print(kind.route(doc.id)), now)),
+						loading: AsyncResult.isInitial(h.queries.docs),
+						fields: FIELDS,
+						columns: [{ key: "edited" }, { key: "created" }],
+						barFields: false,
+						noPeekButton: true,
+						selectable: false,
+						noun: kind.noun,
+						empty: failed
+							? { title: `Couldn't load ${kind.failed}`, hint: NOT_LOADED, art: kind.art }
+							: { title: kind.none, hint: kind.noneHint, art: kind.art },
+					},
+					slots: {
+						empty: failed
+							? NotLoaded(h, { key: "not-loaded", props: { what: kind.failed } })
+							: null,
+					},
+				}),
 			),
 		)
 	},
