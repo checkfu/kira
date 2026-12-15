@@ -421,6 +421,31 @@ export const makeConnections = (sql: Sql, records: Records) => {
 				)
 			}),
 
+		/**
+		 * What the server itself lists, asked with no key: held for a person to confirm as a check's
+		 * finding is. Only for a connection still being checked that has found nothing yet; a list
+		 * with a name Kira can't hold is none. Nothing is switched on by it.
+		 */
+		listed: (id: string, tools: ReadonlyArray<FoundTool>, at: number): void =>
+			sql.atomically(() => {
+				const stored = row(id)
+				if (
+					stored === undefined ||
+					stored.state !== "checking" ||
+					stored.checked !== null ||
+					tools.length === 0 ||
+					!tools.every((tool) => Schema.is(FoundTool)(tool))
+				) {
+					return
+				}
+				learn(
+					id,
+					{ checked: JSON.stringify(tools), checking_since: null },
+					system(at),
+					`connection:${id}:listed:${stored.attempt}`,
+				)
+			}),
+
 		/** Checks that ran past their time have failed. */
 		/** When the first connection still being checked runs out of time; null with none being checked. */
 		expiresAt: (): number | null => {

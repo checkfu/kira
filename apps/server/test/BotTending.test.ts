@@ -15,6 +15,7 @@ import { BOT_DOOR_PATH, CheckfuError, failureOf, botSystem, makeCheckfu } from "
 import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
 import { makeBotTending, UNKEPT } from "../src/BotTending.ts"
+import type { Listed } from "../src/McpTools.ts"
 import { Board as BoardService, Pulse } from "../src/Services.ts"
 
 const ADA = "ada@example.com"
@@ -86,7 +87,7 @@ const setUp = (
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
-		readonly lists?: (server: string) => Effect.Effect<ReadonlyArray<string> | undefined>
+		readonly lists?: (server: string) => Effect.Effect<ReadonlyArray<Listed> | undefined>
 	} = {},
 ) =>
 	Effect.gen(function* () {
@@ -960,7 +961,9 @@ describe("a bot's agent and its connections", () => {
 	)
 
 	describe("a server that needs no key", () => {
-		const both = ["search", "send"]
+		const named = (...names: ReadonlyArray<string>): ReadonlyArray<Listed> =>
+			names.map((name) => ({ name, description: `${name} words`, readOnly: name === "search" }))
+		const both = named("search", "send")
 
 		it.effect(
 			"is held once the server itself lists a confirmed tool, with no key on the host",
@@ -993,7 +996,7 @@ describe("a bot's agent and its connections", () => {
 				yield* wants.tend
 				yield* wants.land
 				assert.deepStrictEqual(wants.apps, [])
-				const other = yield* connectedWith({ lists: () => Effect.succeed(["something_else"]) })
+				const other = yield* connectedWith({ lists: () => Effect.succeed(named("something_else")) })
 				yield* other.tend
 				yield* other.land
 				assert.deepStrictEqual(other.apps, [])
@@ -1027,6 +1030,57 @@ describe("a bot's agent and its connections", () => {
 					])
 					assert.strictEqual(asked.length, 1)
 				}),
+		)
+
+		it.effect("lists its tools by itself when connected, for a person to confirm, none on", () =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				const made = yield* setUp({ lists: () => Effect.succeed(both) })
+				yield* made.tend
+				yield* made.land
+				made.board.connections.start(
+					{ id: "c9", owner: MAX, server: SERVER },
+					person(ADA, 10),
+					"k-start",
+				)
+				yield* made.tend
+				yield* made.land
+				const held = made.board.connections.get("c9")
+				assert.deepStrictEqual(
+					held?.found.map((tool) => [tool.name, tool.description, tool.readOnly]),
+					[
+						["search", "search words", true],
+						["send", "send words", false],
+					],
+				)
+				assert.deepStrictEqual(held?.tools, [])
+				assert.isDefined(board)
+			}),
+		)
+
+		it.effect("leaves a server that won't list to a typed name, and a key's to the same", () =>
+			Effect.gen(function* () {
+				const wont = yield* setUp({ lists: () => Effect.undefined })
+				yield* wont.tend
+				yield* wont.land
+				wont.board.connections.start({ id: "c9", owner: MAX, server: SERVER }, person(ADA, 10), "k")
+				yield* wont.tend
+				yield* wont.land
+				assert.isNull(wont.board.connections.get("c9")?.foundDigest)
+				// with a key on the host the agent service is the one to check, and Kira lists nothing
+				const keyed = yield* setUp({ lists: () => Effect.succeed(both) })
+				keyed.creds.push(KEY)
+				yield* keyed.tend
+				yield* keyed.land
+				keyed.board.connections.start(
+					{ id: "c9", owner: MAX, server: SERVER },
+					person(ADA, 10),
+					"k",
+				)
+				yield* keyed.tend
+				yield* keyed.land
+				assert.isNull(keyed.board.connections.get("c9")?.foundDigest)
+			}),
 		)
 
 		it.effect("is held on its key once one stands, and not asked of the server then", () =>

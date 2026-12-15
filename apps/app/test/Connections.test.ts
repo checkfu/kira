@@ -66,7 +66,7 @@ describe("the connections screen", () => {
 				.toExist()
 			// leave send out, and confirm search only
 			yield* page.click(HtmlLocator.role("switch", { name: "List send" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Confirm tools" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Use this tool" }))
 			const policy = HtmlLocator.label("search: each call")
 			yield* page.expect(policy).toHaveValue("ask")
 			assert.deepStrictEqual(
@@ -80,6 +80,38 @@ describe("the connections screen", () => {
 			// it leaves the list: a disconnected one has no key to give and nothing to do
 			yield* page.expect(HtmlLocator.role("list", { name: "Connections" })).toBeAbsent()
 			yield* page.expect(Locator.text("No servers are connected yet.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lists a long list of found tools narrowed by a filter, and uses all that are on in one press", async () => {
+		const tools = Array.from({ length: 12 }, (_, index) => ({
+			name: `tool_${index}`,
+			description: `Does thing ${index}.`,
+			readOnly: index % 2 === 0,
+		}))
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.connections.start(
+				{ id: "c1", owner: BOT, server: "https://tools.example.com/mcp" },
+				person(BEA, 3),
+				"k-c1",
+			)
+			made.connections.listed("c1", tools, 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			const filter = HtmlLocator.role("textbox", { name: "Filter tools" })
+			yield* page.expect(filter).toExist()
+			const listed = Locator.inside(
+				HtmlLocator.role("list", { name: "Found tools" }),
+				HtmlLocator.role("switch"),
+			)
+			yield* page.expect(listed).toHaveCount(12)
+			yield* page.type(filter, "thing 3")
+			yield* page.expect(listed).toHaveCount(1)
+			// narrowed, the press still takes everything that is on
+			yield* page.click(HtmlLocator.role("button", { name: "Use these 12 tools" }))
+			assert.strictEqual(board.connections.get("c1")?.tools.length, 12)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
