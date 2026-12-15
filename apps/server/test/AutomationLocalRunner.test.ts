@@ -397,4 +397,73 @@ describe("a flow Kira runs itself", () => {
 				assert.isNull(runner.nextDue(expires + 2000))
 			}),
 	)
+
+	it.effect(
+		"starts nothing that needs an agent service there is none of, and ends what waited",
+		() =>
+			Effect.gen(function* () {
+				const looping: Definition = {
+					...big,
+					trigger: { kind: "manual" },
+					start: "each",
+					steps: {
+						file: { kind: "act", command: "IssueFile", input: { title: "One" }, next: null },
+						each: {
+							kind: "loop",
+							items: "{{trigger.body.items}}",
+							max: 10,
+							each: "file",
+							next: null,
+						},
+					},
+				}
+				const why = "Step 1, For each, needs the agent service, and this workspace has none."
+				const sql = memory()
+				// queued while the workspace still had the service
+				const before = makeBoard(sql)
+				before.people.join(ADA, "Ada", person(ADA, 1))
+				before.bots.connect(BOT, "Claude", person(ADA, 2))
+				before.automations.create({ id: "a1", title: "Loop" }, person(ADA, 3), "a1")
+				const saved = before.automations.saveDraft("a1", 0, looping, person(ADA, 4), "d1")
+				assert.deepStrictEqual(saved.problems, [])
+				before.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
+				assert.strictEqual(
+					before.automations.runNow("a1", person(ADA, 6), "r1").outcome,
+					"admitted",
+				)
+
+				const board = makeBoard(sql, undefined, { agentService: false })
+				const runner = makeLocalRunner(board, () => 1000)
+				assert.strictEqual(runner.nextDue(1000), 1000)
+				yield* runner.pass
+				const ended = board.automations.run("a1.1")
+				assert.strictEqual(ended?.endedHow, "failed")
+				assert.strictEqual(ended?.why, `It can't run: ${why}`)
+				assert.isNull(runner.nextDue(1000))
+
+				// neither a run, nor a try, nor turning it on starts anything; saving a draft is allowed
+				const refused = (work: () => unknown) => {
+					try {
+						work()
+					} catch (thrown) {
+						return (thrown as { readonly message?: string }).message
+					}
+					return "not refused"
+				}
+				assert.strictEqual(
+					refused(() => board.automations.runNow("a1", person(ADA, 7), "r2")),
+					why,
+				)
+				assert.strictEqual(
+					refused(() => board.automations.runNow("a1", person(ADA, 7), "r3", { dry: true })),
+					why,
+				)
+				const next = board.automations.saveDraft("a1", 1, looping, person(ADA, 8), "d2")
+				assert.strictEqual(
+					refused(() => board.automations.turnOn("a1", 2, next.digest, {}, person(ADA, 9), "on2")),
+					why,
+				)
+				assert.isUndefined(board.automations.run("a1.2"))
+			}),
+	)
 })

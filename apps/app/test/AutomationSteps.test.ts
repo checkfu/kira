@@ -1,3 +1,4 @@
+import { stepsInOrder } from "@kira/board/AutomationOrder"
 import type { Definition } from "@kira/board/Automations"
 import { assert, describe, it } from "vitest"
 import {
@@ -7,7 +8,6 @@ import {
 	inWords,
 	stepCalled,
 	stepSentence,
-	stepsInOrder,
 	wayWords,
 } from "../src/AutomationSteps.ts"
 import { triggerWords } from "../src/AutomationPage.ts"

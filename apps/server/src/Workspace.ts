@@ -120,9 +120,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const say = Effect.runForkWith(yield* Effect.context<never>())
 				// what reads a file's bytes for the door runs where the bucket is
 				const runtime = yield* Effect.context<RuntimeContext>()
-				const board = makeBoard(sqlOf(state.raw.storage), (line) => {
-					say(Effect.logError(line))
-				})
+				const board = makeBoard(
+					sqlOf(state.raw.storage),
+					(line) => {
+						say(Effect.logError(line))
+					},
+					{ agentService: checkfu !== undefined },
+				)
 				const files = makeFileRoutes(board, {
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key) => bucket.get(key),

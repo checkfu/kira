@@ -181,7 +181,12 @@ const delegationPrompt = (issueKey: string, bot: string, instructions: string): 
 		.join("\n\n")
 		.slice(0, 100_000)
 
-export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => {
+export const makeBoard = (
+	sql: Sql,
+	said: (line: string) => void = () => {},
+	/** whether this workspace has an agent service: without one, what needs it is refused, not queued */
+	{ agentService = true }: { readonly agentService?: boolean } = {},
+) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
 	// automations hear each line once they are made: none listens while the board is put together
@@ -419,6 +424,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					? found.tools.find((each) => each.name === tool)?.policy
 					: undefined
 			},
+			agentService,
 			secretOf: (person, name) => secrets.held(person, name),
 			nameOf: nameOfPerson,
 			askWaiting: (approval, reader) =>

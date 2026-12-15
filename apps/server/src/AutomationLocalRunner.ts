@@ -317,6 +317,9 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 	 * another automation's run, a look each hour, since its end is a write that wakes it too.
 	 */
 	const nextDue = (at: number): number | null => {
+		if (board.automations.neverStart().length > 0) {
+			return at
+		}
 		const work = board.automations.work()
 		let soonest: number | null = null
 		const soon = (due: number) => {
@@ -347,6 +350,9 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 	}
 
 	const pass: Effect.Effect<void> = Effect.sync(() => {
+		for (const { run, why } of board.automations.neverStart()) {
+			board.automations.ended(run, "failed", 0, now(), undefined, undefined, `It can't run: ${why}`)
+		}
 		for (const entry of board.automations.work().local) {
 			advance(entry)
 		}

@@ -1,10 +1,11 @@
 import { hiddenOutput } from "@kira/board/AutomationGraph"
 import { NOTIFY_USUAL } from "@kira/board/AutomationTells"
+import { STEP_WORDS } from "@kira/board/AutomationOrder"
 import type { Definition } from "@kira/board/Automations"
 import { hiddenHeader, SECRET_SHOWN } from "@kira/board/WebHeaders"
 import { Schema } from "effect"
 import { atOnceWords, busyWords, waitingWords } from "./AutomationPaceFields.ts"
-import { STEP_WORDS, stepCalled } from "./AutomationSteps.ts"
+import { stepCalled } from "./AutomationSteps.ts"
 import { capitalized } from "./ScheduleWords.ts"
 import { isRecord } from "@kira/board/JsonValues"
 
