@@ -16,6 +16,9 @@ import { BoardMessage } from "./BoardMessages.ts"
 /** What an empty board says of pictures: one pastes, drops, or comes from the Image tool. */
 export const PICTURE_HINT = "Paste a picture, drop one here, or pick Image to choose one."
 
+/** What it says on a phone, where nothing is dropped: Image is among the tools under More. */
+export const PHONE_PICTURE_HINT = "Pick Image, under More, to choose a picture."
+
 // the notes beside the bars need room: a phone's board, and a short window, have the middle alone
 const ROOM = "@media (min-width: 900px) and (min-height: 560px)"
 
@@ -145,8 +148,9 @@ export const Welcome = (
 							Kbd(h, "A", { size: "sm" }),
 							" for an arrow. Double-click anywhere to write.",
 						),
-				// SEEN in a bug bash: nobody found that a picture pastes or drops onto the board
-				h.p.attrs(sx(styles.hint)).children(PICTURE_HINT),
+				// SEEN in a bug bash: nobody found that a picture pastes or drops onto the board; on a
+				// phone nothing is dropped, so it says only how a phone adds one
+				h.p.attrs(sx(styles.hint)).children(phone ? PHONE_PICTURE_HINT : PICTURE_HINT),
 				h.div
 					.attrs(sx(styles.actions))
 					.children(
