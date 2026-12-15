@@ -163,9 +163,26 @@ describe("a layer sized one way, then another", () => {
 		}
 	})
 
-	it("takes a percentage for a share of its frame, and all of it for filling", () => {
+	it("is read back as a share when it takes all of a frame that lays it out, as after filling it", () => {
+		for (const parent of [row, column]) {
+			for (const axis of ["width", "height"] as const) {
+				const filled = merged({}, sizedAs(layer({}), parent, axis, "fill", 100, 400))
+				const then = merged(filled, sizedAs(layer(filled), parent, axis, "relative", 400, 400))
+				assert.strictEqual(then[axis], "100%")
+				assert.strictEqual(sizingOf(layer(then), parent, axis), "relative")
+			}
+		}
+	})
+
+	it("takes a percentage for a share of its frame, and all of a freeform one for filling it", () => {
 		assert.strictEqual(sizingOf(layer({ width: "50%" }), row, "width"), "relative")
-		assert.strictEqual(sizingOf(layer({ width: "100%" }), row, "width"), "fill")
+		assert.strictEqual(sizingOf(layer({ width: "100%" }), row, "width"), "relative")
+		// there, filling is written so: the two are one
+		assert.strictEqual(sizingOf(layer({ width: "100%" }), layer({}, null), "width"), "fill")
+		assert.strictEqual(
+			sizingOf(layer({ position: "absolute", width: "100%" }), row, "width"),
+			"fill",
+		)
 		assert.strictEqual(sizingOf(layer({ width: "20rem" }), row, "width"), null)
 		// with no frame measured there is nothing to take a share of
 		assert.deepStrictEqual(sizedAs(layer({}), row, "width", "relative", 100, null), [])
