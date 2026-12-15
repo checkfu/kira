@@ -14,7 +14,11 @@ const memoryAlarm = () => {
 	let at: number | null = null
 	const alarm: Alarm = {
 		get: Effect.sync(() => at),
-		set: (to) => Effect.sync(() => void (at = to)),
+		// the platform refuses a time of 0 or less
+		set: (to) =>
+			to <= 0
+				? Effect.die(new Error("setAlarm() cannot be called with an alarm time <= 0"))
+				: Effect.sync(() => void (at = to)),
 		clear: Effect.sync(() => void (at = null)),
 	}
 	return { alarm, at: () => at }
@@ -36,6 +40,70 @@ const everyClock = (name: string, first: number | null, every: number, ran: Arra
 }
 
 describe("the scheduler", () => {
+	it.effect("rings at once for a clock due at 0, never setting the alarm for a time of 0", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			const ran: Array<string> = []
+			let at: number | null = null
+			// the platform refuses an alarm time of 0 or less
+			const alarm: Alarm = {
+				get: Effect.sync(() => at),
+				set: (to) =>
+					to <= 0
+						? Effect.die(new Error("setAlarm() cannot be called with an alarm time <= 0"))
+						: Effect.sync(() => void (at = to)),
+				clear: Effect.sync(() => void (at = null)),
+			}
+			// a queue never asked is due "at once": 0
+			const never = everyClock("queue", 0, 60_000, ran)
+			const scheduler = makeScheduler(alarm, [never.clock])
+			yield* scheduler.wake
+			assert.strictEqual(at, NOW)
+			yield* scheduler.ring
+			assert.deepStrictEqual(ran, [`queue@${NOW}`])
+		}),
+	)
+
+	it.effect("brings a clock due at 0 up to now before it meets the alarm already set", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			const store = memoryAlarm()
+			const late = everyClock("late", NOW + 600_000, 600_000, [])
+			const never = everyClock("queue", null, 60_000, [])
+			const scheduler = makeScheduler(store.alarm, [late.clock, never.clock])
+			yield* scheduler.wake
+			assert.strictEqual(store.at(), NOW + 600_000)
+			never.dueAt(0)
+			yield* scheduler.wake
+			assert.strictEqual(store.at(), NOW)
+			// a later wake does not push it out again
+			yield* scheduler.wake
+			assert.strictEqual(store.at(), NOW)
+		}),
+	)
+
+	it.effect("answers a wake whose alarm could not be set, and sets it on the next", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			let at: number | null = null
+			let refuse = true
+			const alarm: Alarm = {
+				get: Effect.sync(() => at),
+				set: (to) =>
+					refuse
+						? Effect.die(new Error("the platform refused"))
+						: Effect.sync(() => void (at = to)),
+				clear: Effect.sync(() => void (at = null)),
+			}
+			const scheduler = makeScheduler(alarm, [everyClock("a", NOW + 60_000, 60_000, []).clock])
+			yield* scheduler.wake
+			assert.isNull(at)
+			refuse = false
+			yield* scheduler.wake
+			assert.strictEqual(at, NOW + 60_000)
+		}),
+	)
+
 	it.effect("sets the alarm to the earliest due clock, and only ever earlier on a wake", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW)
