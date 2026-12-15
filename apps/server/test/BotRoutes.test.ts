@@ -4,13 +4,13 @@ import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, makeBotRoutes } from "../src/BotRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
 import { CheckfuError } from "../src/Checkfu.ts"
@@ -69,150 +69,135 @@ const setUp = () => {
 	/** the runs the host was asked to stop, and those it won't */
 	const stopped: Array<string> = []
 	const cantStop = new Set<string>()
-	const routes = makeBotRoutes(board, {
-		workspaceFolder: (run, path) =>
-			Effect.sync(() => {
-				savedAsked.push(`${run} folder ${path}`)
-				return path === "/"
-					? Option.some({
-							data: [
-								{ type: "file" as const, name: "notes.md", path: "/notes.md", size: 5 },
-								{ type: "file" as const, name: ".env", path: "/.env", size: 9 },
-							],
-							next_page: null,
-						})
-					: Option.none()
-			}),
-		workspaceFile: (run, path) =>
-			Effect.sync(() => {
-				savedAsked.push(`${run} file ${path}`)
-				return Option.some({ encoding: "utf8" as const, content: "hello" })
-			}),
-		workspaceSearch: (run, query) =>
-			Effect.suspend(() => {
-				savedAsked.push(`${run} search ${query}`)
-				return query === "down"
-					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
-					: Effect.succeed({
-							matches: [{ path: "/notes.md", line: 1, text: "hello" }],
-							truncated: false,
-						})
-			}),
-		used: () => Effect.succeed(0),
-		turnCosts: () => Effect.succeed([]),
-		outputs: () => Effect.succeed(left),
-		outputHistory: (run, page) =>
-			Effect.suspend(() => {
-				const saves = history.get(`${run}${page === null ? "" : `@${page}`}`)
-				return saves === undefined
-					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
-					: Effect.succeed(saves)
-			}),
-		fileBytes: (file) => Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
-		attach: (run, file, folder) =>
-			Effect.sync(() => {
-				attached.push({ run, name: file.name, type: file.type, size: file.bytes.length })
-				return {
-					file: `file_${attached.length}`,
-					mount: `${folder}/${file.name}`,
-					path: `/mnt/session/uploads/${folder}/${file.name}`,
-				}
-			}),
-		follow: () => Stream.empty,
-		message: (run, text, pictures = [], once, mode) =>
-			Effect.sync(() => {
-				sent.push({
-					run,
-					text,
-					pictures,
-					...(once === undefined ? {} : { once }),
-					...(mode === undefined ? {} : { mode }),
-				})
-				return "asked" as const
-			}),
-		interrupt: (run) =>
-			Effect.suspend(() => {
-				stopped.push(run)
-				return cantStop.has(run)
-					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
-					: Effect.void
-			}),
-		liveView: (run) =>
-			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
-		// the host holds the run for one yes: the bot's request to have its browser taken over
-		asks: () => Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" }))),
-		confirm: (run, ask, allow, why) =>
-			Effect.sync(() => {
-				confirmed.push({ run, ask, allow, why })
-				held.splice(
-					held.findIndex((each) => each.id === ask),
-					1,
-				)
-			}),
-	})
+	const routes = builtOf(
+		makeBotRoutes(board, {
+			workspaceFolder: (run, path) =>
+				Effect.sync(() => {
+					savedAsked.push(`${run} folder ${path}`)
+					return path === "/"
+						? Option.some({
+								data: [
+									{ type: "file" as const, name: "notes.md", path: "/notes.md", size: 5 },
+									{ type: "file" as const, name: ".env", path: "/.env", size: 9 },
+								],
+								next_page: null,
+							})
+						: Option.none()
+				}),
+			workspaceFile: (run, path) =>
+				Effect.sync(() => {
+					savedAsked.push(`${run} file ${path}`)
+					return Option.some({ encoding: "utf8" as const, content: "hello" })
+				}),
+			workspaceSearch: (run, query) =>
+				Effect.suspend(() => {
+					savedAsked.push(`${run} search ${query}`)
+					return query === "down"
+						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+						: Effect.succeed({
+								matches: [{ path: "/notes.md", line: 1, text: "hello" }],
+								truncated: false,
+							})
+				}),
+			used: () => Effect.succeed(0),
+			turnCosts: () => Effect.succeed([]),
+			outputs: () => Effect.succeed(left),
+			outputHistory: (run, page) =>
+				Effect.suspend(() => {
+					const saves = history.get(`${run}${page === null ? "" : `@${page}`}`)
+					return saves === undefined
+						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+						: Effect.succeed(saves)
+				}),
+			fileBytes: (file) =>
+				Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
+			attach: (run, file, folder) =>
+				Effect.sync(() => {
+					attached.push({ run, name: file.name, type: file.type, size: file.bytes.length })
+					return {
+						file: `file_${attached.length}`,
+						mount: `${folder}/${file.name}`,
+						path: `/mnt/session/uploads/${folder}/${file.name}`,
+					}
+				}),
+			follow: () => Stream.empty,
+			message: (run, text, pictures = [], once, mode) =>
+				Effect.sync(() => {
+					sent.push({
+						run,
+						text,
+						pictures,
+						...(once === undefined ? {} : { once }),
+						...(mode === undefined ? {} : { mode }),
+					})
+					return "asked" as const
+				}),
+			interrupt: (run) =>
+				Effect.suspend(() => {
+					stopped.push(run)
+					return cantStop.has(run)
+						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+						: Effect.void
+				}),
+			liveView: (run) =>
+				Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
+			// the host holds the run for one yes: the bot's request to have its browser taken over
+			asks: () => Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" }))),
+			confirm: (run, ask, allow, why) =>
+				Effect.sync(() => {
+					confirmed.push({ run, ask, allow, why })
+					held.splice(
+						held.findIndex((each) => each.id === ask),
+						1,
+					)
+				}),
+		}),
+	)
 	/** The status a route answers a caller with, and what it said. */
 	const answer = (who: string, path: string, body: unknown) =>
-		Option.match(routes(path, "POST"), {
-			onNone: () => Effect.succeed({ status: 0, body: "" }),
-			onSome: (answered) =>
-				Effect.flatMap(
-					Effect.provideService(
-						answered,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${path}`, {
-								method: "POST",
-								headers: { [ACTOR_HEADER]: who },
-								body: JSON.stringify(body),
-							}),
-						),
-					),
-					(response) =>
-						Effect.promise(async () => ({
-							status: response.status,
-							body: await HttpServerResponse.toWeb(response).text(),
-						})),
-				),
-		})
+		Effect.flatMap(
+			answeredBy(
+				routes,
+				new Request(`http://kira${path}`, {
+					method: "POST",
+					headers: { [ACTOR_HEADER]: who },
+					body: JSON.stringify(body),
+				}),
+			),
+			Option.match({
+				onNone: () => Effect.succeed({ status: 0, body: "" }),
+				onSome: (response) =>
+					Effect.promise(async () => ({
+						status: response.status,
+						body: await HttpServerResponse.toWeb(response).text(),
+					})),
+			}),
+		)
 	const ask = (who: string, body: unknown) =>
-		Option.match(routes(PATH, "POST"), {
-			onNone: () => Effect.succeed(0),
-			onSome: (answer) =>
-				Effect.map(
-					Effect.provideService(
-						answer,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${PATH}`, {
-								method: "POST",
-								headers: { [ACTOR_HEADER]: who },
-								body: JSON.stringify(body),
-							}),
-						),
-					),
-					(response) => response.status,
-				),
-		})
+		Effect.map(
+			answeredBy(
+				routes,
+				new Request(`http://kira${PATH}`, {
+					method: "POST",
+					headers: { [ACTOR_HEADER]: who },
+					body: JSON.stringify(body),
+				}),
+			),
+			Option.match({ onNone: () => Effect.succeed(0), onSome: (response) => response.status }),
+		)
 	/** What a GET of a chat's path answers a caller: its status, and its body as JSON. */
 	const read = (who: string, path: string) =>
-		Option.match(routes(path.split("?")[0] ?? "", "GET"), {
-			onNone: () => Effect.succeed({ status: 0, body: null }),
-			onSome: (answered) =>
-				Effect.flatMap(
-					Effect.provideService(
-						answered,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
-						),
+		Effect.flatMap(
+			answeredBy(routes, new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } })),
+			Option.match({
+				onNone: () => Effect.succeed({ status: 0, body: null }),
+				onSome: (response) =>
+					Effect.promise(() => HttpServerResponse.toWeb(response).text()).pipe(
+						Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Schema.Json))),
+						Effect.map((body) => ({ status: response.status, body })),
 					),
-					(response) =>
-						Effect.promise(() => HttpServerResponse.toWeb(response).text()).pipe(
-							Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Schema.Json))),
-							Effect.map((body) => ({ status: response.status, body })),
-						),
-				),
-		})
+			}),
+		)
 	return {
 		board,
 		sent,
@@ -376,20 +361,13 @@ describe("a bot's library", () => {
 			const none = yield* Schema.decodeUnknownEffect(BotLibrary)(theirs.body)
 			assert.deepStrictEqual(none.files, [])
 			const status = (who: string, path: string) =>
-				Option.match(routes(path, "GET"), {
-					onNone: () => Effect.succeed(0),
-					onSome: (answered) =>
-						Effect.map(
-							Effect.provideService(
-								answered,
-								HttpServerRequest.HttpServerRequest,
-								HttpServerRequest.fromWeb(
-									new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
-								),
-							),
-							(response) => response.status,
-						),
-				})
+				Effect.map(
+					answeredBy(
+						routes,
+						new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
+					),
+					Option.match({ onNone: () => Effect.succeed(0), onSome: (response) => response.status }),
+				)
 			const at = (chat: string) => `/api/bots/chats/${chat}/files/file_old`
 			assert.strictEqual(yield* status(ADA, at(CHAT)), 200)
 			assert.strictEqual(yield* status(BEN, at(CHAT)), 404)
@@ -466,32 +444,28 @@ describe("a chat's messages", () => {
 					type = "application/pdf",
 					chat = CHAT,
 				) =>
-					Option.match(routes(`/api/bots/chats/${chat}/files`, "POST"), {
-						onNone: () => Effect.succeed({ status: 0, body: "" }),
-						onSome: (answered) =>
-							Effect.flatMap(
-								Effect.provideService(
-									answered,
-									HttpServerRequest.HttpServerRequest,
-									HttpServerRequest.fromWeb(
-										new Request("http://kira/files", {
-											method: "POST",
-											headers: {
-												[ACTOR_HEADER]: who,
-												[FILE_NAME_HEADER]: encodeURIComponent(name),
-												"content-type": type,
-											},
-											body: new Blob([bytes.slice()]),
-										}),
-									),
-								),
-								(response) =>
-									Effect.promise(async () => ({
-										status: response.status,
-										body: await HttpServerResponse.toWeb(response).text(),
-									})),
-							),
-					})
+					Effect.flatMap(
+						answeredBy(
+							routes,
+							new Request(`http://kira${`/api/bots/chats/${chat}/files`}`, {
+								method: "POST",
+								headers: {
+									[ACTOR_HEADER]: who,
+									[FILE_NAME_HEADER]: encodeURIComponent(name),
+									"content-type": type,
+								},
+								body: new Blob([bytes.slice()]),
+							}),
+						),
+						Option.match({
+							onNone: () => Effect.succeed({ status: 0, body: "" }),
+							onSome: (response) =>
+								Effect.promise(async () => ({
+									status: response.status,
+									body: await HttpServerResponse.toWeb(response).text(),
+								})),
+						}),
+					)
 				const pdf = new TextEncoder().encode("%PDF-1.7 a report")
 				const placed = yield* send(ADA, "Q3 report.pdf", pdf)
 				assert.strictEqual(placed.status, 200)
@@ -533,24 +507,20 @@ describe("a chat's messages", () => {
 			Effect.gen(function* () {
 				const { routes } = setUp()
 				const get = (who: string, path: string) =>
-					Option.match(routes(path, "GET"), {
-						onNone: () => Effect.succeed({ status: 0, body: "", headers: new Headers() }),
-						onSome: (answered) =>
-							Effect.flatMap(
-								Effect.provideService(
-									answered,
-									HttpServerRequest.HttpServerRequest,
-									HttpServerRequest.fromWeb(
-										new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
-									),
-								),
-								(response) =>
-									Effect.promise(async () => {
-										const web = HttpServerResponse.toWeb(response)
-										return { status: web.status, body: await web.text(), headers: web.headers }
-									}),
-							),
-					})
+					Effect.flatMap(
+						answeredBy(
+							routes,
+							new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
+						),
+						Option.match({
+							onNone: () => Effect.succeed({ status: 0, body: "", headers: new Headers() }),
+							onSome: (response) =>
+								Effect.promise(async () => {
+									const web = HttpServerResponse.toWeb(response)
+									return { status: web.status, body: await web.text(), headers: web.headers }
+								}),
+						}),
+					)
 				const files = `/api/bots/chats/${CHAT}/files`
 				assert.deepStrictEqual(
 					yield* Effect.map(get(ADA, files), (listed) => listed.body),
@@ -600,24 +570,20 @@ describe("a chat's messages", () => {
 				const { board, answer, routes, confirmed } = setUp()
 				const asks = `/api/bots/chats/${CHAT}/asks`
 				const read = (who: string) =>
-					Option.match(routes(asks, "GET"), {
-						onNone: () => Effect.succeed({ status: 0, body: "" }),
-						onSome: (answered) =>
-							Effect.flatMap(
-								Effect.provideService(
-									answered,
-									HttpServerRequest.HttpServerRequest,
-									HttpServerRequest.fromWeb(
-										new Request(`http://kira${asks}`, { headers: { [ACTOR_HEADER]: who } }),
-									),
-								),
-								(response) =>
-									Effect.promise(async () => ({
-										status: response.status,
-										body: await HttpServerResponse.toWeb(response).text(),
-									})),
-							),
-					})
+					Effect.flatMap(
+						answeredBy(
+							routes,
+							new Request(`http://kira${asks}`, { headers: { [ACTOR_HEADER]: who } }),
+						),
+						Option.match({
+							onNone: () => Effect.succeed({ status: 0, body: "" }),
+							onSome: (response) =>
+								Effect.promise(async () => ({
+									status: response.status,
+									body: await HttpServerResponse.toWeb(response).text(),
+								})),
+						}),
+					)
 				const listed = yield* read(ADA)
 				assert.strictEqual(listed.status, 200)
 				assert.deepStrictEqual(JSON.parse(listed.body), {
@@ -702,24 +668,20 @@ describe("a message sent while the bot works", () => {
 		path: string,
 		method = "GET",
 	) =>
-		Option.match(routes(path, method), {
-			onNone: () => Effect.succeed({ status: 0, body: "" }),
-			onSome: (answered) =>
-				Effect.flatMap(
-					Effect.provideService(
-						answered,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${path}`, { method, headers: { [ACTOR_HEADER]: who } }),
-						),
-					),
-					(response) =>
-						Effect.promise(async () => ({
-							status: response.status,
-							body: await HttpServerResponse.toWeb(response).text(),
-						})),
-				),
-		})
+		Effect.flatMap(
+			answeredBy(
+				routes,
+				new Request(`http://kira${path}`, { method, headers: { [ACTOR_HEADER]: who } }),
+			),
+			Option.match({
+				onNone: () => Effect.succeed({ status: 0, body: "" }),
+				onSome: (response) =>
+					Effect.promise(async () => ({
+						status: response.status,
+						body: await HttpServerResponse.toWeb(response).text(),
+					})),
+			}),
+		)
 
 	it.effect(
 		"steers when asked to, and waits its turn when queued: kept here, its person's to read and take back",
