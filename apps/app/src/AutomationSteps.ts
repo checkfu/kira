@@ -13,6 +13,20 @@ export interface PlacedStep {
 	readonly depth: number
 	/** the path from the step before, in words: "If it fails", "Yes", "For each item"; null on the main path */
 	readonly via: string | null
+	/** every way out of it, in the order a person reads them, whether or not the step it goes to sits under it */
+	readonly ways: ReadonlyArray<Way>
+}
+
+/** One way out of a step. */
+export interface Way {
+	/** the path in words: "If it fails", "Yes"; null on the main path */
+	readonly via: string | null
+	/** the step it goes to; null where the path ends the run */
+	readonly to: string | null
+	/** that step's place in the reading (1 for the first); null where the path ends the run */
+	readonly number: number | null
+	/** the step it goes to is set in right under this one, so the page shows it there and needs no line */
+	readonly under: boolean
 }
 
 /** The main path on: no words, the same depth. */
@@ -21,7 +35,7 @@ const on = (to: string | null) => [{ to, via: null }]
 const failing = (failed: string | null | undefined) =>
 	failed === undefined ? [] : [{ to: failed, via: "If it fails" }]
 
-/** Where a step goes next, each way, in the order a person reads them: branches first, then on. */
+/** Where a step goes next, each way, in the order a person reads them: the main path first, then what branches off it. */
 const waysOut = (
 	step: Step,
 ): ReadonlyArray<{ readonly to: string | null; readonly via: string | null }> => {
@@ -34,7 +48,7 @@ const waysOut = (
 		case "tool":
 		case "web":
 		case "code":
-			return [...failing(step.failed), ...on(step.next)]
+			return [...on(step.next), ...failing(step.failed)]
 		case "if":
 			return [
 				...step.rules.map((rule) => ({ to: rule.next, via: `If ${rule.when}` })),
@@ -57,31 +71,121 @@ const waysOut = (
 }
 
 /**
- * The steps in the order a run takes them from its start: each once, where it is first reached.
- * A step nothing leads to comes last, said to be unreached.
+ * The steps in the order a run takes them from the start: each once, after the last step that leads
+ * to it, so a step several paths join at comes after all of them and never under the first alone.
+ * Paths are followed main path first, then what branches off it; a way that goes back to a step
+ * already on the path (a retry) does not move anything. A step nothing leads to comes last, said to
+ * be unreached. Every step says each way out of it, and which step that is.
  */
 export const stepsInOrder = (definition: Definition): ReadonlyArray<PlacedStep> => {
-	const placed: Array<PlacedStep> = []
+	const ways = (name: string) => {
+		const step = definition.steps[name]
+		return step === undefined ? [] : waysOut(step)
+	}
+	const known = (to: string | null): to is string =>
+		to !== null && definition.steps[to] !== undefined
+	// 1. walk from the start, main path first: the order found, the finishing order, and the ways
+	// that lead back to a step still being walked (a retry or a loop), which are left out of the order
+	const found: Array<string> = []
+	const finished: Array<string> = []
+	const walking = new Set<string>()
 	const seen = new Set<string>()
-	const visit = (name: string | null, depth: number, via: string | null) => {
-		const step = name === null ? undefined : definition.steps[name]
-		if (name === null || step === undefined || seen.has(name)) {
-			return
-		}
+	const back = new Set<string>()
+	const walk = (name: string) => {
 		seen.add(name)
-		placed.push({ name, step, depth, via })
-		for (const way of waysOut(step)) {
-			// the main path goes on at the same depth; every other way is set in
-			visit(way.to, way.via === null ? depth : depth + 1, way.via)
+		walking.add(name)
+		found.push(name)
+		ways(name).forEach((way, at) => {
+			if (!known(way.to)) {
+				return
+			}
+			if (walking.has(way.to)) {
+				back.add(`${name}\u0000${at}`)
+			} else if (!seen.has(way.to)) {
+				walk(way.to)
+			}
+		})
+		walking.delete(name)
+		finished.push(name)
+	}
+	if (known(definition.start)) {
+		walk(definition.start)
+	}
+	// 2. how far along each step is: the longest path to it from the start
+	const rank = new Map<string, number>(known(definition.start) ? [[definition.start, 0]] : [])
+	const into = new Map<string, Array<{ from: string; at: number }>>()
+	for (const name of finished.toReversed()) {
+		ways(name).forEach((way, at) => {
+			if (known(way.to) && !back.has(`${name}\u0000${at}`)) {
+				rank.set(way.to, Math.max(rank.get(way.to) ?? 0, (rank.get(name) ?? 0) + 1))
+				into.set(way.to, [...(into.get(way.to) ?? []), { from: name, at }])
+			}
+		})
+	}
+	// 3. each step goes after the last step that leads to it, under it; a tie goes to the one found first
+	const rankOf = (name: string) => rank.get(name) ?? 0
+	const order = found.toSorted(
+		(a, b) => rankOf(a) - rankOf(b) || found.indexOf(a) - found.indexOf(b),
+	)
+	const parent = new Map<string, { from: string; at: number }>()
+	for (const name of order) {
+		const best = (into.get(name) ?? []).reduce<{ from: string; at: number } | undefined>(
+			(chosen, each) =>
+				chosen === undefined || rankOf(each.from) > rankOf(chosen.from) ? each : chosen,
+			undefined,
+		)
+		if (best !== undefined) {
+			parent.set(name, best)
 		}
 	}
-	visit(definition.start, 0, null)
+	const depths = new Map<string, number>()
+	const numbers = new Map<string, number>(order.map((name, at) => [name, at + 1]))
+	const placedAs = (name: string) => {
+		const step = definition.steps[name]!
+		const from = parent.get(name)
+		const via = from === undefined ? null : (ways(from.from)[from.at]?.via ?? null)
+		const depth = from === undefined ? 0 : (depths.get(from.from) ?? 0) + (via === null ? 0 : 1)
+		depths.set(name, depth)
+		const own = ways(name).map((way, at) => ({
+			via: way.via,
+			to: known(way.to) ? way.to : null,
+			number: known(way.to) ? (numbers.get(way.to) ?? null) : null,
+			under: known(way.to) && parent.get(way.to)?.from === name && parent.get(way.to)?.at === at,
+		}))
+		return { name, step, depth, via, ways: own } satisfies PlacedStep
+	}
+	const placed = order.map(placedAs)
 	for (const [name, step] of Object.entries(definition.steps)) {
 		if (!seen.has(name)) {
-			placed.push({ name, step, depth: 0, via: "Not reached from the start" })
+			placed.push({
+				name,
+				step,
+				depth: 0,
+				via: "Not reached from the start",
+				ways: ways(name).map((way) => ({
+					via: way.via,
+					to: known(way.to) ? way.to : null,
+					number: null,
+					under: false,
+				})),
+			})
 		}
 	}
 	return placed
+}
+
+/**
+ * A way out that does not lead to the step set in right under it, as a line on the step: where the
+ * path goes, by the number a person reads, or that it ends the run. "If it fails, goes to step 6, Done".
+ */
+export const wayWords = (definition: Definition, way: Way): string => {
+	const where =
+		way.to === null || way.number === null
+			? "ends the run"
+			: `goes to step ${way.number}, ${nameWords(way.to)}`
+	return way.via === null
+		? `${where.charAt(0).toUpperCase()}${where.slice(1)}`
+		: `${inWords(definition, way.via)}, ${where}`
 }
 
 const FILLED = /\{\{\s*([^}]+?)\s*\}\}/gu
