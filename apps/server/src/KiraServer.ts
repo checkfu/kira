@@ -19,6 +19,7 @@ import {
 	TERMINAL_HEADER,
 } from "./Machine.ts"
 import type { Mail } from "./AutomationMail.ts"
+import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { jsonLogs } from "./Logs.ts"
 import { nameIn } from "./MachineRoutes.ts"
 import { KiraServer } from "./Server.ts"
@@ -48,7 +49,7 @@ export default KiraServer.make(
 	{
 		main: import.meta.url,
 		workersDev: false,
-		compatibility: { flags: ["global_fetch_strictly_public"] },
+		compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
 	},
 	Effect.gen(function* () {
 		const board = yield* workspace

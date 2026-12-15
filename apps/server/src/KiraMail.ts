@@ -5,6 +5,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { NO_SUCH_ADDRESS, TOO_LONG } from "./AutomationMail.ts"
 import type { MailAnswer } from "./AutomationMail.ts"
 import { mailOf } from "./MailRead.ts"
+import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { KiraServer } from "./Server.ts"
 
 /** A message's bytes, whole: as many as it says it weighs, which is checked before this is asked. */
@@ -34,6 +35,7 @@ export default class KiraMail extends Cloudflare.Worker<KiraMail>()(
 	{
 		main: import.meta.url,
 		workersDev: false,
+		compatibility: { date: COMPATIBILITY_DATE },
 	},
 	Effect.gen(function* () {
 		const server = yield* Cloudflare.Workers.bindWorker(KiraServer)

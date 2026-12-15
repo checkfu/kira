@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import { ACCESS_TEAM } from "@kira/board/AccessToken"
 import { MAIL_ADDRESS } from "@kira/board/HookSecret"
 import { FRAME_HEADERS_FILE, signInRules } from "@kira/board/ScreensDoor"
+import { COMPATIBILITY_DATE } from "@kira/server/CompatibilityDate"
 import KiraCollector from "@kira/server/KiraCollector"
 import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
@@ -83,6 +84,7 @@ export default Alchemy.Stack(
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
+			compatibility: { date: COMPATIBILITY_DATE },
 			env: {
 				KIRA: server,
 				OAUTH_KV: oauth,
@@ -112,7 +114,7 @@ export default Alchemy.Stack(
 				CALL_LIMIT: Cloudflare.RateLimit("CALL_LIMIT", LIMITS.CALL_LIMIT),
 				HOOK_LIMIT: Cloudflare.RateLimit("HOOK_LIMIT", LIMITS.HOOK_LIMIT),
 			},
-			compatibility: { flags: ["global_fetch_strictly_public"] },
+			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
 			// the door is outside Access: only the version deployed now answers, never an older one
 			// at its preview address
 			workersDev: { enabled: true, previewsEnabled: false },
