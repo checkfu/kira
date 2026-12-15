@@ -1,4 +1,5 @@
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
+import { MACHINE_PROTOCOL, protocolToken, tokenProtocol } from "@kira/wire/Machine"
 import { assert, describe, it } from "vitest"
 import door from "../src/Door.worker.ts"
 
@@ -86,6 +87,23 @@ describe("the agent door, to someone who has not signed in", () => {
 		assert.strictEqual(sent.length, 0)
 	})
 
+	it("answers a line whose token spells nothing as it answers one with no token", async () => {
+		const { sent, ask } = setUp()
+		const line = async (protocol: string) => {
+			const answer = await ask("/machine/line", {
+				headers: { "sec-websocket-protocol": protocol },
+			})
+			return { status: answer.status, says: answer.headers.get("www-authenticate") }
+		}
+		const none = await line(MACHINE_PROTOCOL)
+		assert.strictEqual(none.status, 401)
+		// "token.Cg" spells the end of a line, which no header can carry
+		for (const spelled of ["token.A", "token.AAAAA", "token.", "token.Cg", "nope"]) {
+			assert.deepStrictEqual(await line(`${MACHINE_PROTOCOL}, ${spelled}`), none, spelled)
+		}
+		assert.strictEqual(sent.length, 0)
+	})
+
 	it("says where its sign-in is, for an app and for a machine", async () => {
 		const { ask } = setUp()
 		const app = await ask("/.well-known/oauth-protected-resource/mcp")
@@ -111,6 +129,20 @@ describe("the agent door, to someone who has not signed in", () => {
 		// only a POST asks for it
 		assert.notStrictEqual((await ask("/seed")).status, 200)
 		assert.strictEqual(sent.length, 1)
+	})
+})
+
+describe("a machine's token, spelled as a subprotocol", () => {
+	it("is read back as it was", () => {
+		for (const token of ["ada@example.com:abc:DEF123", "zoë@example.com:a?b:c>d"]) {
+			assert.strictEqual(protocolToken(tokenProtocol(token)), token)
+		}
+	})
+
+	it("is none when the letters spell nothing a header could carry", () => {
+		for (const spelled of ["token.A", "token.AAAAA", "token.", "token.Cg", "nope"]) {
+			assert.isUndefined(protocolToken(spelled), spelled)
+		}
 	})
 })
 
