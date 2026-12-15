@@ -9,6 +9,7 @@ import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
 import { textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
+import { wholeOf } from "./Crop.ts"
 import { BOARD_FRAME, dashArray, inkOutline, inkSize, loopHatch, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
 
 // A scene as an SVG file: the shapes the canvas draws, written out as text, so an export looks like
@@ -242,6 +243,10 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			return `<g ${at}${opacity}><path d="${outlinesData(outlinesOf(s))}" fill="${paint === undefined ? "none" : toCss(paint.color, paint.opacity ?? 1)}"${s.fillRule === "evenodd" ? ` fill-rule="evenodd"` : ""}${stroke}/></g>`
 		}
 		case "image":
+			if (s.src !== undefined && s.crop !== undefined) {
+				const all = wholeOf(s)
+				return `<g ${at}${opacity}><svg width="${n(s.w)}" height="${n(s.h)}" overflow="hidden"><image href="${esc(s.src)}" x="${n(all.x - s.x)}" y="${n(all.y - s.y)}" width="${n(all.w)}" height="${n(all.h)}" preserveAspectRatio="xMidYMid slice"/></svg></g>`
+			}
 			return s.src === undefined ? "" : `<g ${at}${opacity}><image href="${esc(s.src)}" width="${n(s.w)}" height="${n(s.h)}" preserveAspectRatio="xMidYMid slice"/></g>`
 		default:
 			return kids

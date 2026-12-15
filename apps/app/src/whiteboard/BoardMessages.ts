@@ -132,6 +132,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	/** every hidden shape is shown again: a hidden one can't be picked to show it */
 	/** the line picked is opened for its points to be changed, from the panel or the menu */
 	ClickedEditLine: {},
+	/** the picture picked is opened to be cropped, from the panel */
+	ClickedCrop: {},
 	ClickedShowHidden: {},
 	/** a picture chosen for the image tool, where the browser holds it */
 	PickedPicture: HeldFile.fields,
