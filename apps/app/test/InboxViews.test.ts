@@ -1,20 +1,20 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { InboxPage } from "../src/InboxPage.ts"
+import { TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// SEEN in a look across the apps: the Inbox's Everything and Unread were filled chips, while
-// Issues, Projects and Errors pick their views from the small segmented row. The Inbox's views
-// are that row now: one group, one picked, Unread with its count.
+// The list's own tools stand in its heading as small icon buttons: unread only is one button, on or
+// off, and the lists (All, Mentions, Assigned, Approvals) are a filter menu whose picks are addresses.
 
 const ADA = "ada@example.com"
 
@@ -34,7 +34,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => InboxPage(h, { key: "inbox", props: { shows: "all", open: null } }),
+							view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
 						}),
 				}),
 		}),
@@ -59,23 +59,36 @@ const seeded = () =>
 		)
 	})
 
-const views = HtmlLocator.role("radiogroup", { name: "Inbox views" })
-const everything = Locator.inside(views, HtmlLocator.role("radio", { name: "Everything" }))
-const unread = Locator.inside(views, HtmlLocator.role("radio", { name: /^Unread\s*2$/u }))
+const unreadOnly = HtmlLocator.role("button", { name: "Unread only" })
+const row = (name: RegExp) => HtmlLocator.role("link", { name })
 
-describe("the inbox's views", () => {
-	it("are the small segmented row: Everything picked, Unread with its count, one picked at a time", async () => {
-		const { layer } = seeded()
+describe("the inbox's heading", () => {
+	it("shows the unread ones alone while its button is on, and every one again when it is off", async () => {
+		const { board, layer } = seeded()
+		const read = board.notices.inbox(BEA).entries.find((entry) => entry.subject === "c1")
+		board.notices.mark(read?.id ?? 0, "read", person(BEA, 5))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})
-			yield* page.expect(Locator.inside(views, HtmlLocator.role("radio"))).toHaveCount(2)
-			yield* page.expect(everything).toHaveAttribute("aria-checked", "true")
-			yield* page.expect(unread).toHaveAttribute("aria-checked", "false")
-			yield* page.click(unread)
-			yield* page.expect(unread).toHaveAttribute("aria-checked", "true")
-			yield* page.expect(everything).toHaveAttribute("aria-checked", "false")
-			// no chip of the old row is left
-			yield* page.expect(HtmlLocator.role("button", { name: "Everything" })).toBeAbsent()
+			yield* page.expect(unreadOnly).toHaveAttribute("aria-pressed", "false")
+			yield* page.expect(row(/general/u)).toExist()
+			yield* page.click(unreadOnly)
+			yield* page.expect(unreadOnly).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(row(/general/u)).toBeAbsent()
+			yield* page.expect(row(/launch/u)).toExist()
+			yield* page.click(unreadOnly)
+			yield* page.expect(row(/general/u)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("opens a list's own address when the filter menu picks it, with its count", async () => {
+		const { layer } = seeded()
+		const url = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Mentions (2)" }))
+			yield* TestHost.settle
+			return (yield* Effect.service(Router.Router)).location().url
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.strictEqual(url, "/inbox/mentions")
 	})
 })

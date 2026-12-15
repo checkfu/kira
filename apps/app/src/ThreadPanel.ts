@@ -129,7 +129,9 @@ const styles = stylex.create({
 		flexGrow: 1,
 		inlineSize: "100%",
 		marginInlineStart: 0,
-		paddingInline: 16,
+		// each side by name: the pane's own start padding, none on a phone, would win over both at once
+		paddingInlineStart: 16,
+		paddingInlineEnd: 16,
 		paddingBlockStart: 12,
 		borderInlineStartWidth: 0,
 	},

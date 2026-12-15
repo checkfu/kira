@@ -16,6 +16,8 @@ export const inboxLabels = {
 	"inbox.nothingSnoozed": "Nothing snoozed.",
 	"inbox.nothingUnread": "Nothing unread.",
 	"inbox.oldestFirst": "Oldest first",
+	"inbox.onlyUnread": "Unread only",
+	"inbox.options": "{label} options",
 	"inbox.ordering": "Order",
 	"inbox.recordNeedsYou": "{record}. Needs you",
 	"inbox.recordUnread": "{record}. Unread",

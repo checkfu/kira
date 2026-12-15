@@ -4,9 +4,10 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { Avatar, GlyphView } from "./Glyph.ts"
-import { buttonStyle } from "./Button.ts"
+import { Button, buttonStyle } from "./Button.ts"
+import { iconPaths } from "./icons/paths.ts"
 import { Popover, PopoverTrigger } from "./Popover.ts"
-import { inboxVars } from "./inbox.stylex.ts"
+import { inboxRow, inboxVars } from "./inbox.stylex.ts"
 import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
 import { slot } from "./Slot.ts"
@@ -216,8 +217,17 @@ const styles = stylex.create({
 		transitionTimingFunction: motion.ease,
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
+	// a side list's heading: on the line of the rail's first icon and the open page's title
+	sideHead: { display: "flex", alignItems: "center", gap: space.xxs, flexShrink: 0, height: 44, marginBlockEnd: space.sm, paddingInlineStart: space.md },
+	sideName: { margin: 0, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: font.sm, fontWeight: weight.medium },
+	sideTools: { display: "flex", alignItems: "center", gap: space.xxs, marginInlineStart: "auto", flexShrink: 0 },
+	// the icon button that is on: filled as an open row is
+	sideOn: { backgroundColor: color.selected, color: color.fg },
+	sideOff: { color: { default: color.muted, ":hover": color.fg } },
+	sideIcon: { width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 1.65, strokeLinecap: "round", strokeLinejoin: "round" },
 	headAction: { display: "flex", alignItems: "center", gap: space.xs, marginInlineStart: "auto" },
 	list: { margin: 0, padding: space.xs, listStyle: "none", overflowY: "auto", overscrollBehavior: "contain", minHeight: 0 },
+	listSide: { padding: 0 },
 	row: {
 		position: "relative",
 		display: "grid",
@@ -229,12 +239,14 @@ const styles = stylex.create({
 		borderRadius: corner.control,
 		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
 	},
+	rowSide: { gridTemplateColumns: { default: "28px minmax(0, 1fr)", "@media (pointer: coarse)": "28px minmax(0, 1fr)" }, columnGap: space.md, minHeight: 52, paddingInline: space.md },
 	rowCompact: { minHeight: `calc(${density.row} + 4px)` },
 	rowCurrent: { backgroundColor: { default: stylex.firstThatWorks(inboxVars.current, color.selected), ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": stylex.firstThatWorks(inboxVars.current, color.selected) } } },
 	// "needs you" is carried by the chip; the row itself stays calm
 	rowNeeds: {},
 	rowClosed: { opacity: 0.55 },
 	unread: { width: 6, height: 6, borderRadius: corner.pill, backgroundColor: stylex.firstThatWorks(inboxVars.unread, color.accent) },
+	unreadSide: { flexShrink: 0 },
 	who: { display: "grid", placeItems: "center", color: color.agent },
 	link: {
 		display: "flex",
@@ -293,6 +305,15 @@ const styles = stylex.create({
 		height: { default: null, "@media (pointer: coarse)": 28 },
 		boxSizing: "content-box",
 	},
+	// a side row's tools float over its end; the time stands in its second line
+	sideOver: {
+		position: { default: "absolute", "@media (pointer: coarse)": "relative" },
+		insetInlineEnd: { default: space.sm, "@media (pointer: coarse)": "auto" },
+		insetBlock: { default: 0, "@media (pointer: coarse)": "auto" },
+		gridColumn: { default: "auto", "@media (pointer: coarse)": "2" },
+		gridRow: { default: "auto", "@media (pointer: coarse)": "3" },
+	},
+	answersSide: { gridColumnStart: "2" },
 	answers: {
 		position: "relative",
 		zIndex: 1,
@@ -313,18 +334,20 @@ const styles = stylex.create({
 		// the row's tools take its place while they show
 		opacity: {
 			default: 1,
-			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 0 },
-			[stylex.when.ancestor(":focus-within")]: 0,
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": 0 },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: 0,
 			"@media (pointer: coarse)": 1,
 		},
 		// faded out, it is not there to press either: the tools in its place are
 		pointerEvents: {
 			default: "auto",
-			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": "none" },
-			[stylex.when.ancestor(":focus-within")]: "none",
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "none" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "none",
 			"@media (pointer: coarse)": "auto",
 		},
 	},
+	// at the end of a side row's second line
+	timeSide: { marginInlineStart: "auto", flexShrink: 0, paddingInline: 0 },
 	// over the time, not beside it: hidden tools would otherwise keep their width and squeeze the
 	// title to nothing on a narrow screen
 	tools: {
@@ -345,15 +368,15 @@ const styles = stylex.create({
 		opacity: {
 			default: 0,
 			":focus-within": 1,
-			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
-			[stylex.when.ancestor(":focus-within")]: 1,
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: 1,
 			"@media (pointer: coarse)": 1,
 		},
 		pointerEvents: {
 			default: "none",
 			":focus-within": "auto",
-			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": "auto" },
-			[stylex.when.ancestor(":focus-within")]: "auto",
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "auto" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "auto",
 			"@media (pointer: coarse)": "auto",
 		},
 	},
@@ -414,6 +437,8 @@ const styles = stylex.create({
 	},
 	// a finger needs 40px: tabs, row tools, answers and Undo grow on touch screens
 	touch: { minHeight: { default: null, "@media (pointer: coarse)": density.control } },
+	// the side column scrolls around the list, so the bar keeps to its foot
+	undoSide: { position: "sticky", insetBlockEnd: 0, backgroundColor: color.app },
 	empty: { padding: space.xxl, textAlign: "center", color: color.faint },
 	skeleton: { height: 40, margin: space.xs, borderRadius: corner.control, backgroundColor: color.hover },
 })
@@ -448,6 +473,8 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 					? $.run(HtmlCommand.focus(Row.at(model.focus), ({ found }) => InboxMessage.CompletedFocus({ found })))
 					: model
 			}
+			// `free` in the core: such a row stays where it is, and so does focus
+			if (rows.find((r) => r.id === model.focus)?.fixed === true) return model
 			if (key === "e") return canDone(props) ? $.run(handOn($.model)) : model
 			if (key === "s") {
 				// every row under Snoozed is snoozed, so s woke it; elsewhere it opened the choices
@@ -495,9 +522,10 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 		const props = h.props
 		const rows = shownRows(props, model)
 		const focusId = rows.some((r) => r.id === model.focus) ? model.focus : (rows[0]?.id ?? null)
-		const unread = inboxRows(props.items, "all", props.now).filter((i) => !i.read).length
+		const unread = inboxRows(props.items, "all", props.now).filter((i) => !i.read && i.fixed !== true).length
 		const snoozedCount = inboxRows(props.items, "snoozed", props.now).length
 		const compact = props.density === "compact"
+		const side = props.placement === "side"
 		const empty = props.loading !== true && rows.length === 0
 		// the views, as every list's small segmented row: Snoozed only where rows can be snoozed, or some already are
 		const views: ReadonlyArray<{ readonly view: InboxView; readonly label: string; readonly count: number }> = [
@@ -511,12 +539,26 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 		const rowView = (item: InboxItem) => {
 			const popoverId = h.id("snooze", item.id)
 			const isSnoozed = snoozed(item, props.now)
+			const dot = h.span.attrs({ "aria-hidden": "true", ...sx(!item.read && styles.unread, side && styles.unreadSide) })
+			// said once, shortly, as chat and an activity line say it; the whole date on hover
+			const time = h.time
+				.attrs({
+					datetime: item.at,
+					title: formatTime(item.at, { locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) }, { dateStyle: "medium", timeStyle: "short" }),
+					...sx(styles.time, side && styles.timeSide),
+				})
+				.children(
+					isSnoozed && item.snoozedUntil !== undefined
+						? t(h, "inbox.untilTimetext", { timeText: timeText(item.snoozedUntil, undefined, localeOf(h, props.locale), timeZoneOf(h, props.timeZone)) })
+						: relativeTime(item.at, props.now, { locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) }, "narrow"),
+				)
 			return h.li
 				.key(item.id)
 				.attrs(
 					sx(
-						stylex.defaultMarker(),
+						inboxRow,
 						styles.row,
+						side && styles.rowSide,
 						compact && styles.rowCompact,
 						props.current === item.id && styles.rowCurrent,
 						item.needsYou === true && item.closed === undefined && styles.rowNeeds,
@@ -524,14 +566,14 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 					),
 				)
 				.children(
-					h.span.attrs({ "aria-hidden": "true", ...sx(!item.read && styles.unread) }),
+					!side && dot,
 					h.span
 						.attrs({ "aria-hidden": "true", ...sx(styles.who) })
 						.children(
 							item.actor === undefined
 								? item.glyph !== undefined && GlyphView(h, item.glyph)
 								: item.actor.kind === "person"
-									? Avatar(h, { id: item.actor.id, name: item.actor.name }, 22)
+									? Avatar(h, { id: item.actor.id, name: item.actor.name }, side ? 28 : 22)
 									: MARKS[item.actor.kind],
 						),
 					h.a
@@ -554,6 +596,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 							h.span
 								.attrs(sx(styles.line))
 								.children(
+									side && !item.read && dot,
 									item.actor !== undefined && item.glyph !== undefined && GlyphView(h, item.glyph, 14),
 									item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
 									// word breaks between the parts; the flex lines drop them
@@ -568,18 +611,20 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 										item.closed === undefined &&
 										h.span.attrs(sx(styles.needs)).children(t(h, "inbox.needsYou2")),
 									" ",
-									h.span.attrs(sx(styles.summary, props.preview === "two-lines" && styles.summaryTwoLines)).children(
+									h.span.attrs(sx(styles.summary, props.preview === "two-lines" && !side && styles.summaryTwoLines)).children(
 										item.closed ?? item.summary,
 										// what was said, after who said it: "Ada mentioned you: can you check…"
 										item.closed === undefined && item.detail !== undefined && item.detail !== "" && h.span.attrs(sx(styles.said)).children(`: ${item.detail}`),
 									),
+									side && " ",
+									side && time,
 								),
 						),
 					// answers sit under the text, so a row that asks for a decision keeps its full title
 					item.closed === undefined &&
 						(item.actions ?? []).length > 0 &&
 						h.span
-							.attrs({ role: "group", "aria-label": t(h, "inbox.answerTitle", { title: item.title }), ...sx(styles.answers) })
+							.attrs({ role: "group", "aria-label": t(h, "inbox.answerTitle", { title: item.title }), ...sx(styles.answers, side && styles.answersSide) })
 							// the innermost handler takes the key: Enter and Space press the button, not the row
 							.on("keydown", () => undefined)
 							.children(
@@ -601,9 +646,10 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 										.children(a.label),
 								),
 							),
-					h.span.attrs(sx(styles.side)).children(
+					!(side && item.fixed === true) && h.span.attrs(sx(styles.side, side && styles.sideOver)).children(
 						h.span.attrs(sx(styles.tools)).children(
 							canRead(props) &&
+							item.fixed !== true &&
 							h.button
 								.attrs({
 									type: "button",
@@ -620,28 +666,18 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 										.attrs({ type: "button", title: t(h, "inbox.wakeNowS"), ...sx(styles.tool) })
 										.on("click", InboxMessage.ClickedUnsnooze({ item: item.id }))
 										.children(t(h, "inbox.wake"))
-								: (props.snoozeChoices ?? []).length > 0 &&
+								: item.fixed !== true && (props.snoozeChoices ?? []).length > 0 &&
 										PopoverTrigger(h, { target: popoverId, style: styles.tool })
 											.attrs({ tabindex: "-1", title: t(h, "inbox.snoozeS") })
 											.children(t(h, "inbox.snooze")),
 							canDone(props) &&
+							item.fixed !== true &&
 							h.button
 								.attrs({ type: "button", tabindex: "-1", "aria-label": t(h, "inbox.doneTitle", { title: item.title }), title: t(h, "inbox.doneE"), ...sx(styles.tool) })
 								.on("click", InboxMessage.ClickedDone({ item: item.id }))
 								.children(t(h, "inbox.done")),
 						),
-						// said once, shortly, as chat and an activity line say it; the whole date on hover
-						h.time
-							.attrs({
-								datetime: item.at,
-								title: formatTime(item.at, { locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) }, { dateStyle: "medium", timeStyle: "short" }),
-								...sx(styles.time),
-							})
-							.children(
-								isSnoozed && item.snoozedUntil !== undefined
-									? t(h, "inbox.untilTimetext", { timeText: timeText(item.snoozedUntil, undefined, localeOf(h, props.locale), timeZoneOf(h, props.timeZone)) })
-									: relativeTime(item.at, props.now, { locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) }, "narrow"),
-							),
+						!side && time,
 						!isSnoozed &&
 							(props.snoozeChoices ?? []).length > 0 &&
 							Popover(h, {
@@ -686,8 +722,56 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 				)
 		}
 
+		const display = props.arrange === true &&
+			Menu(h, {
+				key: "display",
+				props: {
+					label: t(h, "inbox.display"),
+					emphasis: "ghost",
+					size: "sm",
+					...(side ? { iconOnly: true, icon: "sliders", quiet: true, align: "end" as const } : {}),
+					entries: displayEntries(model, {
+						ordering: t(h, "inbox.ordering"),
+						newest: t(h, "inbox.newestFirst"),
+						oldest: t(h, "inbox.oldestFirst"),
+						unreadFirst: t(h, "inbox.unreadFirst"),
+					}),
+				},
+				onEmit: only({
+					RequestedPickRadio: ({ value }) => InboxMessage.PickedOrder({ order: value === "oldest" ? "oldest" : "newest" }),
+					RequestedToggle: ({ checked }) => InboxMessage.ToggledUnreadFirst({ on: checked }),
+				}),
+			})
+		const onlyUnread = model.view === "unread"
+		const sideHead = () =>
+			h.div.attrs(sx(styles.sideHead)).children(
+				h.h2.attrs(sx(styles.sideName)).children(props.heading ?? props.label),
+				canRead(props) &&
+					Menu(h, {
+						key: "options",
+						props: {
+							label: t(h, "inbox.options", { label: props.label }),
+							iconOnly: true,
+							emphasis: "ghost",
+							size: "sm",
+							quiet: true,
+							entries: [{ _tag: "Item", value: "read-all", label: t(h, "inbox.markAllRead"), disabled: unread === 0 }],
+						},
+						onEmit: only({ RequestedPick: () => InboxMessage.ClickedMarkAllRead() }),
+					}),
+				h.div.attrs(sx(styles.sideTools)).children(
+					canRead(props) &&
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: onlyUnread ? styles.sideOn : styles.sideOff })
+							.attrs({ "aria-label": t(h, "inbox.onlyUnread"), title: t(h, "inbox.onlyUnread"), "aria-pressed": onlyUnread ? "true" : "false" })
+							.on("click", InboxMessage.PickedView({ view: onlyUnread ? "all" : "unread" }))
+							.children(h.svg.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.sideIcon) }).children(h.path.attrs({ d: iconPaths.mail }))),
+					h.slots.trailing,
+					display,
+				),
+			)
+
 		return h.section.attrs({ "aria-label": props.label, ...sx(styles.root) }).children(
-			h.div.attrs(sx(styles.head)).children(
+			side ? sideHead() : h.div.attrs(sx(styles.head)).children(
 				SegmentedControl(h, {
 					key: "views",
 					label: t(h, "inbox.labelViews", { label: props.label }),
@@ -703,24 +787,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 							.attrs({ type: "button", ...sx(styles.tab) })
 							.on("click", InboxMessage.ClickedMarkAllRead())
 							.children(t(h, "inbox.markAllRead")),
-					props.arrange === true &&
-						Menu(h, {
-							props: {
-								label: t(h, "inbox.display"),
-								emphasis: "ghost",
-								size: "sm",
-								entries: displayEntries(model, {
-									ordering: t(h, "inbox.ordering"),
-									newest: t(h, "inbox.newestFirst"),
-									oldest: t(h, "inbox.oldestFirst"),
-									unreadFirst: t(h, "inbox.unreadFirst"),
-								}),
-							},
-							onEmit: only({
-								RequestedPickRadio: ({ value }) => InboxMessage.PickedOrder({ order: value === "oldest" ? "oldest" : "newest" }),
-								RequestedToggle: ({ checked }) => InboxMessage.ToggledUnreadFirst({ on: checked }),
-							}),
-						}),
+					display,
 				),
 			),
 			props.loading === true
@@ -728,7 +795,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 						.attrs({ "aria-busy": "true" })
 						.children(...[0, 1, 2, 3].map((i) => h.div.key(String(i)).attrs(sx(styles.skeleton))))
 				: rows.length > 0 && h.ul
-							.attrs({ "aria-label": props.label, ...sx(styles.list) })
+							.attrs({ "aria-label": props.label, ...sx(styles.list, side && styles.listSide) })
 							.on("keydown", onKey, { preventDefault: true })
 							.children(...rows.map(rowView)),
 			h.div
@@ -745,7 +812,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 					),
 				] : null),
 			h.div
-					.attrs({ role: "status", ...sx(liveRegion.quiet, styles.undo) })
+					.attrs({ role: "status", ...sx(liveRegion.quiet, styles.undo, side && props.undo != null && styles.undoSide) })
 					.children(
 						props.undo != null ? [h.span.attrs(sx(styles.undoText)).children(props.undo.text),
 						h.button

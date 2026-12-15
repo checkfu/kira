@@ -184,10 +184,10 @@ describe("the inbox's approval cards", () => {
 			assert.notMatch(style(APPROVAL, name), /\b(width|minWidth|inlineSize): (?!"auto")/u, name)
 			assert.notInclude(style(APPROVAL, name), "calc(100% +", name)
 		}
-		// the inbox draws its cards as rows
+		// several together are rows; a chat's, and one open alone beside the inbox, are cards
 		assert.match(
 			readFileSync(new URL("../src/ApprovalCards.ts", import.meta.url), "utf8"),
-			/look: chat === undefined \? "row" : "card"/u,
+			/look: chat === undefined && alone === undefined \? "row" : "card"/u,
 		)
 	})
 })

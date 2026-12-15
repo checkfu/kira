@@ -5,7 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { InboxPage } from "../src/InboxPage.ts"
+import { InboxNotices } from "../src/InboxNotices.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -207,7 +207,7 @@ const InboxWithSidebar = Html.component({
 							view: () =>
 								h.div.children(
 									h.nav.children(h.a.attrs({ href: "/inbox" }).children("Inbox")),
-									InboxPage(h, { key: "inbox", props: { shows: "all", open: null } }),
+									InboxNotices(h, { key: "inbox", props: { shows: "all", open: null } }),
 								),
 						}),
 				}),

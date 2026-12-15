@@ -5,7 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { InboxPage } from "../src/InboxPage.ts"
+import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -13,8 +13,8 @@ import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN by a tester on live: the Inbox said "Nothing needs you" right under two approval cards
-// waiting for a yes. Something does need them: the empty words show only when the tab lists
-// nothing at all, no row and no card.
+// waiting for a yes. Something does need them: a waiting command is a row of the list, and the empty
+// words show only when the list has no row.
 
 const TheInbox = Html.component({
 	name: "TheInbox",
@@ -34,7 +34,7 @@ const TheInbox = Html.component({
 						ToastProvider(h, {
 							props: {},
 							view: () =>
-								InboxPage(h, { key: "inbox", props: { shows: h.props.shows, open: null } }),
+								InboxNotices(h, { key: "inbox", props: { shows: h.props.shows, open: null } }),
 						}),
 				}),
 		}),
@@ -44,7 +44,7 @@ const MAX = `agent_${"d".repeat(32)}`
 const NOTHING = Locator.text("Nothing needs you")
 /** the list's own words for an empty inbox, said when the page passes none */
 const CAUGHT_UP = Locator.text("You're all caught up.")
-const CARDS = HtmlLocator.role("region", { name: "Waiting for approval" })
+const HELD = HtmlLocator.role("link", { name: /Max wants to archive the issue KIR-1/u })
 
 /** Bea's workspace with no notice; with `waiting`, a bot's command held for her yes. */
 const seeded = (waiting: boolean) =>
@@ -72,7 +72,7 @@ describe("the inbox's empty words", () => {
 		const { layer } = seeded(true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
-			yield* page.expect(CARDS).toExist()
+			yield* page.expect(HELD).toExist()
 			yield* page.expect(NOTHING).toBeAbsent()
 			yield* page.expect(CAUGHT_UP).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -86,11 +86,11 @@ describe("the inbox's empty words", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("show on Mentions with an approval waiting: that tab lists no cards", async () => {
+	it("show on Mentions with an approval waiting: that list holds no command", async () => {
 		const { layer } = seeded(true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, { shows: "mentions" })
-			yield* page.expect(CARDS).toBeAbsent()
+			yield* page.expect(HELD).toBeAbsent()
 			yield* page.expect(Locator.text("No mentions")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

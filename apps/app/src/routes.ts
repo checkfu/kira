@@ -38,6 +38,10 @@ export const AppRoute = Route.union(
 		InboxNotice: Route.make("/inbox/:filter/:notice", {
 			params: { filter: Schema.Literals(["all", "mentions", "assigned"]), notice: Schema.String },
 		}),
+		// a held command open beside the inbox, or beside its Approvals alone
+		InboxApproval: Route.make("/inbox/:filter/approval/:approval", {
+			params: { filter: Schema.Literals(["all", "approvals"]), approval: Schema.String },
+		}),
 		Triage: Route.make("/triage"),
 		Issue: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
 		IssueByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
@@ -356,6 +360,18 @@ export const inboxHref = (shows: InboxList) =>
 	AppRoute.print(
 		shows === "all" ? AppRoute.Inbox() : AppRoute.InboxFilter({ params: { filter: shows } }),
 	)
+
+/** What is open beside the inbox's list: nothing, a notice's record, or a held command to answer. */
+export const InboxOpen = Schema.Union([
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Notice", { id: Schema.String }),
+	Schema.TaggedStruct("Approval", { id: Schema.String }),
+])
+export type InboxOpen = typeof InboxOpen.Type
+
+/** A held command open beside the inbox, which keeps showing the same rows. */
+export const approvalHref = (shows: "all" | "approvals", approval: string) =>
+	AppRoute.print(AppRoute.InboxApproval({ params: { filter: shows, approval } }))
 
 /** A notice open beside the inbox, which keeps showing the same rows. */
 export const noticeHref = (shows: InboxShows, notice: string) =>

@@ -385,7 +385,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 					),
 				h.props.details !== undefined &&
 					h.div.attrs(sx(styles.details, row && styles.rowIndent)).children(
-						h.button
+						h.props.inFull !== true && h.button
 							.attrs({
 								type: "button",
 								"aria-expanded": detailsOpen ? "true" : "false",
@@ -394,7 +394,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 							})
 							.on("click", ApprovalMessage.ClickedDetails())
 							.children(t(h, "approval.details"), Chevron(h)),
-						detailsOpen && h.pre.attrs({ id: detailsId, dir: "auto", ...sx(styles.code, styles.detailsOpen) }).children(h.props.details),
+						(detailsOpen || h.props.inFull === true) && h.pre.attrs({ id: detailsId, dir: "auto", ...sx(styles.code, styles.detailsOpen) }).children(h.props.details),
 					),
 				h.div.attrs({ role: "status", ...sx(styles.footer, row && styles.rowFooter) }).children(
 					pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
