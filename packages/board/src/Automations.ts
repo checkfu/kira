@@ -1139,6 +1139,8 @@ export const AutomationRun = Schema.Struct({
 	createdAt: Schema.Int,
 	startedAt: Schema.NullOr(Schema.Int),
 	endedAt: Schema.NullOr(Schema.Int),
+	/** Kira ran its steps itself, without the agent service: `why` is in Kira's own plain words. */
+	inKira: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type AutomationRun = typeof AutomationRun.Type
 
@@ -1181,6 +1183,7 @@ const RunRow = Schema.Struct({
 	cause: Schema.fromJsonString(Cause),
 	outside: Flag,
 	dry: Flag,
+	inKira: Flag,
 	result: Schema.NullOr(Schema.fromJsonString(Schema.Array(DryStep))),
 })
 /** A run as the list reads it, with the keys it is ordered by: the next page starts after them. */
@@ -1196,10 +1199,13 @@ const runFrom = (row: typeof RunRow.Type): AutomationRun => ({
 	...row,
 	outside: row.outside === 1,
 	dry: row.dry === 1,
+	inKira: row.inKira === 1,
 })
+/** Whether Kira ran a run's steps itself: it started, and has no run on the host. */
+const IN_KIRA = "(started_at IS NOT NULL AND checkfu_run IS NULL) AS inKira"
 const RUN = `SELECT id, automation, number, version, cause, trigger_key AS triggerKey, for_person AS forPerson,
 	outside, dry, result, only_step AS only, budget, spent, depth, state, ended_how AS endedHow, why,
-	created_at AS createdAt, started_at AS startedAt, ended_at AS endedAt FROM automation_runs`
+	created_at AS createdAt, started_at AS startedAt, ended_at AS endedAt, ${IN_KIRA} FROM automation_runs`
 
 /**
  * What Checkfu holds of an automation, as one value: the live version's digest and the policies it
@@ -4531,7 +4537,7 @@ export const makeAutomations = (
 					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
 					run.depth, run.state,
 					run.ended_how AS endedHow, run.why, run.created_at AS createdAt, run.started_at AS startedAt,
-					run.ended_at AS endedAt, run.input, was.checkfu_run AS retrying,
+					run.ended_at AS endedAt, 0 AS inKira, run.input, was.checkfu_run AS retrying,
 					CASE run.dry WHEN 1 THEN automations.dry_checkfu_id ELSE automations.checkfu_id END AS checkfuId
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
@@ -4572,7 +4578,8 @@ export const makeAutomations = (
 			const localSelect = `SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
 					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
 					run.depth, run.state, run.ended_how AS endedHow, run.why, run.created_at AS createdAt,
-					run.started_at AS startedAt, run.ended_at AS endedAt, run.input, run.stop_by AS stopBy,
+					run.started_at AS startedAt, run.ended_at AS endedAt, run.started_at IS NOT NULL AS inKira,
+					run.input, run.stop_by AS stopBy,
 					version.definition, (automations.turned_on = 1 OR run.dry = 1) AS "on"
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation

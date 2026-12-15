@@ -185,33 +185,62 @@ export const RunFailed = Schema.Struct({
 export type RunFailed = typeof RunFailed.Type
 
 /**
+ * Why a run Kira ran itself failed: plain words already, so all of it is shown, with the step it
+ * opens with by its title. SEEN: "Failed at Set it." with "That isn't here" behind Details.
+ */
+const inKiraWords = (raw: string, steps: Definition["steps"] | undefined): string => {
+	const opening = STEP_OPENING.exec(raw)
+	const named = opening?.[1]
+	if (opening === null || named === undefined) {
+		return raw
+	}
+	const step = steps?.[named]
+	return steps !== undefined && step === undefined
+		? raw
+		: `Failed at ${stepTitle(named, step?.kind ?? null)}. ${raw.slice(opening[0].length)}`
+}
+
+/** A failed run's line, and whether Kira ran it itself. */
+type FailedLine = { readonly why: string; readonly inKira: boolean }
+
+/**
  * Why a run failed in a few plain words: Kira's own reason as it is, else what a person can do
  * about it; never the agent host's own line. The runs list says this after a failed run's title
  */
-export const runWhyWords = (raw: string): string =>
-	KIRA_SAYS.some((opening) => raw.startsWith(opening)) ? raw : runFailedWords(raw, undefined)
+export const runWhyWords = ({ why, inKira }: FailedLine): string =>
+	inKira
+		? inKiraWords(why, undefined)
+		: KIRA_SAYS.some((opening) => why.startsWith(opening))
+			? why
+			: runFailedWords(why, undefined)
 
 /**
  * What a failed run says from its own line: Kira's own reason as it is, or else plain words with
  * the agent host's line behind Details. `steps` are the version it ran's, to name the step it
  * failed at.
  */
-export const runFailed = (raw: string, steps: Definition["steps"] | undefined): RunFailed =>
-	KIRA_SAYS.some((opening) => raw.startsWith(opening))
-		? { words: raw, raw: [] }
-		: { words: runFailedWords(raw, steps), raw: [raw] }
+export const runFailed = (
+	{ why, inKira }: FailedLine,
+	steps: Definition["steps"] | undefined,
+): RunFailed =>
+	inKira
+		? { words: inKiraWords(why, steps), raw: [] }
+		: KIRA_SAYS.some((opening) => why.startsWith(opening))
+			? { words: why, raw: [] }
+			: { words: runFailedWords(why, steps), raw: [why] }
 
 /**
  * What a failed run says once its steps are read: the step they failed at, with that step's line
  * and the run's own behind one Details; else what its own line says. SEEN: a run whose line named
  * no step said "The run failed before a step finished." over its steps' "Failed at Ask a bot."
+ * Kira's own reason, which has no raw line, stands as it is.
  */
 export const runFailedWithSteps = (
 	failed: RunFailed | null,
 	steps: ReadonlyArray<TraceStep> | undefined,
 ): RunFailed | null => {
 	const at = steps === undefined ? undefined : failedAt(steps)
-	return at === undefined
+	return at === undefined || failed?.raw.length === 0
 		? failed
 		: { words: at.words, raw: [...new Set([at.raw, ...(failed?.raw ?? [])])] }
 }
@@ -265,11 +294,12 @@ export const stepCost = (micros: number): string =>
 /**
  * A run's steps as rows that open: each step it came to, then the
  * version's steps it never came to. `going` says the run has not ended, so a step not reached may
- * still be.
+ * still be. `inKira` says Kira ran them itself: a step's failure is then in plain words already.
  */
 export const stepRows = (
 	steps: ReadonlyArray<TraceStep>,
 	going: boolean,
+	inKira = false,
 ): ReadonlyArray<ToolCall> =>
 	steps.map((step, at): ToolCall => {
 		const kind = step.kind === null ? undefined : (KINDS.get(step.kind) ?? step.kind)
@@ -296,14 +326,15 @@ export const stepRows = (
 			// what it gave back, or else the raw line it failed with: plain words say why, below
 			...(step.output !== null
 				? { result: saidBy(step) ?? shownText(step.output), resultLabel: "It gave back" }
-				: step.failed === null
+				: step.failed === null || inKira
 					? {}
 					: { result: step.failed, resultLabel: "Details" }),
 			...(step.failed === null
 				? {}
 				: {
-						error:
-							step.output === null
+						error: inKira
+							? step.failed
+							: step.output === null
 								? (plainWhy(step.failed) ?? STEP_FAILED)
 								: `${plainWhy(step.failed) ?? STEP_FAILED} ${step.failed}`,
 					}),
@@ -322,6 +353,8 @@ export const RunSteps = Html.component({
 		began: Schema.Int,
 		/** what it failed with, by its own line: said here once, with the step its steps failed at */
 		failed: Schema.NullOr(RunFailed),
+		/** Kira ran it itself: its steps' failures are in plain words already */
+		inKira: Schema.Boolean,
 	}),
 	model: Schema.Struct({}),
 	message: RunStepsMessage,
@@ -396,7 +429,7 @@ export const RunSteps = Html.component({
 							h.ol
 								.attrs({ "aria-label": "Steps run", ...sx(styles.steps) })
 								.children(
-									stepRows(steps, h.props.going).map((row) =>
+									stepRows(steps, h.props.going, h.props.inKira).map((row) =>
 										h.li.key(row.id).children(ToolCallRow(h, row, { key: `run:${h.props.run}` })),
 									),
 								),
