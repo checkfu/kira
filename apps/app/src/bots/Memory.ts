@@ -96,6 +96,8 @@ const styles = stylex.create({
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
 	said: { marginBlock: 0, marginBlockEnd: 12 },
 	buttons: { display: "flex", alignItems: "center", gap: 4, flexShrink: 0 },
+	// the Add and History under the list of notes: room between them
+	addRow: { marginBlockStart: 8 },
 	proposed: {
 		fontSize: font.sm,
 		color: color.fg,
@@ -317,7 +319,7 @@ export const Memory = Html.component({
 									.children("Drop"),
 						),
 					),
-			h.div.attrs(sx(styles.buttons)).children(
+			h.div.attrs(sx(styles.buttons, styles.addRow)).children(
 				!making &&
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", MemoryMessage.ClickedAdd())

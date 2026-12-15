@@ -13,7 +13,8 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { part } from "./parts.ts"
+import { space } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // A member's own private conversation in their team's chat app, linked to a bot: what they write
 // there starts the bot under their own vault, never anyone else's. The app's token and its signing
@@ -144,7 +145,6 @@ export class UnlinkChatApp extends AppCommand.Service<UnlinkChatApp>()("kira/Unl
 const styles = stylex.create({
 	box: { display: "flex", flexDirection: "column", gap: space.sm },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
-	note: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
 	form: { display: "flex", flexDirection: "column", gap: space.sm, maxInlineSize: "28rem" },
 })
 
@@ -298,7 +298,7 @@ export const ChatApp = Html.component({
 			)
 		return h.div.attrs(sx(styles.box)).children(
 			h.p
-				.attrs({ role: "status", ...sx(styles.note) })
+				.attrs({ role: "status", ...sx(part.hint) })
 				.children(linkWords(state, h.props.name, h.props.kind)),
 			model.open
 				? h.form

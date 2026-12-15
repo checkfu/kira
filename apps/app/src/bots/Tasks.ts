@@ -384,6 +384,8 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	buttons: { display: "flex", alignItems: "center", flexShrink: 0 },
+	// the one Add, under the list: room between them
+	addRow: { marginBlockStart: 8 },
 	runs: { flexBasis: "100%" },
 	runList: {
 		display: "flex",
@@ -1023,7 +1025,7 @@ export const Tasks = Html.component({
 				// words let go of keep the form, so that Undo is there to bring them back
 				model.letGo._tag === "Discarded"
 					? form
-					: h.div.attrs(sx(styles.buttons)).children(
+					: h.div.attrs(sx(styles.buttons, styles.addRow)).children(
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-label": "Add a task", disabled: busy ? "" : undefined })
 								.on("click", TasksMessage.OpenedForm())
