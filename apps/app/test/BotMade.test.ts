@@ -58,9 +58,9 @@ const chatting = () => {
 		}
 		const text = JSON.stringify(door.act({ command, input }, call))
 		const used = event(events.length + 1, "agent.mcp_tool_use", { tool, text: command })
-		events.push(used)
 		events.push(
-			event(events.length + 1, "agent.mcp_tool_result", { tool: null, toolId: used.id, text }),
+			used,
+			event(events.length + 2, "agent.mcp_tool_result", { tool: null, toolId: used.id, text }),
 		)
 		return used.id
 	}

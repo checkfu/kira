@@ -32,6 +32,7 @@ const issue = {
 	assignee: null,
 	delegate: null,
 	project: null,
+	milestone: null,
 	parent: null,
 	original: null,
 	labels: [],

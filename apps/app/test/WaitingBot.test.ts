@@ -51,8 +51,14 @@ describe("what waits for a bot", () => {
 				}),
 			),
 			TakeBackWaiting.toLayer(
-				Effect.succeed(({ waiting, kind }: { readonly waiting: string; readonly kind?: string }) =>
-					Effect.sync(() => void taken.push(`${kind}:${waiting}`)),
+				Effect.succeed(
+					({
+						waiting,
+						kind,
+					}: {
+						readonly waiting: string
+						readonly kind?: "bot" | "code" | undefined
+					}) => Effect.sync(() => void taken.push(`${kind}:${waiting}`)),
 				),
 			),
 			SendWaitingNow.toLayer(Effect.succeed(() => Effect.void)),

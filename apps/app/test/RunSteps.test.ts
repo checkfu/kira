@@ -19,6 +19,7 @@ import {
 	tryingAgain,
 } from "../src/RunSteps.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -57,7 +58,10 @@ const TheRun = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => AutomationRunPage(h, { key: "page", props: { id: "a1", number: "1" } }),
+					view: () =>
+						Toaster(h, {
+							children: [AutomationRunPage(h, { key: "page", props: { id: "a1", number: "1" } })],
+						}),
 				}),
 		}),
 })

@@ -21,6 +21,7 @@ import {
 import type { Standing, StatusGroup } from "../src/CodeRows.ts"
 import { statusTone } from "../src/ui/uicontext/components/WorkspaceList.ts"
 import type { StatusTone, WorkspaceStatus } from "../src/ui/uicontext/components/WorkspaceList.ts"
+import { sessionRow } from "./codeSessionRow.ts"
 
 // How a session reads in a list, for each place it can be in its life.
 
@@ -166,28 +167,11 @@ const listed = (session: string | null, state: "passing" | "failing") => ({
 })
 
 /** A session on the host that ended and finished, as the list answers it. */
-const endedRow: CodeSessionListed = {
-	id: "code_1",
-	owner: "ada@example.com",
-	title: "Go",
-	project: null,
-	harness: "pi",
-	model: null,
-	machine: null,
+const endedRow = sessionRow({
 	life: { _tag: "Ended", run: "run_1" },
-	askedIn: null,
-	issue: null,
 	endedWhy: "finished",
-	endAskedAt: null,
-	doing: null,
-	place: null,
-	asks: "never",
 	reviewed: true,
-	waitsForSlot: false,
-	archived: false,
-	createdAt: 0,
-	updatedAt: 0,
-}
+})
 
 describe("how a session reads", () => {
 	it("gives every standing its own mark, tone and words", () => {
@@ -501,28 +485,8 @@ describe("how a session reads", () => {
 	})
 
 	it("a row of the reader's own names its tool or model; one of someone else's names them", () => {
-		const session = {
-			id: "code_1",
-			owner: "ada@example.com",
-			title: "",
-			project: null,
-			harness: "codex",
-			model: null,
-			machine: `machine_${"a".repeat(32)}`,
-			life: { _tag: "Starting" },
-			askedIn: null,
-			issue: null,
-			endedWhy: null,
-			endAskedAt: null,
-			doing: null,
-			place: null,
-			asks: "never",
-			reviewed: false,
-			waitsForSlot: false,
-			archived: false,
-			createdAt: 0,
-			updatedAt: 0,
-		} as const
+		const machine = `machine_${"a".repeat(32)}` as const
+		const session = sessionRow({ title: "", harness: "codex", machine })
 		const mine = rowOf(session, 120_000)
 		assert.deepStrictEqual(
 			[mine.title, mine.branch, mine.href, mine.age],
@@ -530,7 +494,7 @@ describe("how a session reads", () => {
 		)
 		// on a machine it names the machine too, once the machines are read
 		assert.strictEqual(
-			rowOf(session, null, undefined, [{ id: session.machine, name: "Studio" }]).branch,
+			rowOf(session, null, undefined, [{ id: machine, name: "Studio" }]).branch,
 			"Codex · Studio",
 		)
 		assert.strictEqual(rowOf(session, null, "Ada").branch, "Ada")
@@ -547,28 +511,7 @@ describe("how a session reads", () => {
 	})
 
 	it("says a session waiting for one of its person's runs to end is queued, not starting", () => {
-		const session = {
-			id: "code_1",
-			owner: "ada@example.com",
-			title: "Go",
-			project: null,
-			harness: "pi",
-			model: null,
-			machine: null,
-			life: { _tag: "Starting" },
-			askedIn: null,
-			issue: null,
-			endedWhy: null,
-			endAskedAt: null,
-			doing: null,
-			place: null,
-			asks: "never",
-			reviewed: false,
-			waitsForSlot: false,
-			archived: false,
-			createdAt: 0,
-			updatedAt: 0,
-		} as const
+		const session = sessionRow()
 		assert.deepStrictEqual(
 			[rowOf(session, 0).status, rowOf(session, 0).activity],
 			["setup", "Starting"],
@@ -586,27 +529,7 @@ describe("how a session reads", () => {
 
 describe("a session to look over", () => {
 	it("is marked unread in your list once it ended, until you looked it over; never someone else's", () => {
-		const base = {
-			id: "code_1",
-			owner: "ada@example.com",
-			title: "Go",
-			project: null,
-			harness: "pi",
-			model: null,
-			machine: null,
-			askedIn: null,
-			issue: null,
-			endedWhy: "finished",
-			endAskedAt: null,
-			doing: null,
-			place: null,
-			asks: "never",
-			reviewed: false,
-			waitsForSlot: false,
-			archived: false,
-			createdAt: 0,
-			updatedAt: 0,
-		} as const
+		const base = sessionRow({ endedWhy: "finished" })
 		const over = {
 			...base,
 			life: { _tag: "Ended", run: "r1" },

@@ -952,7 +952,7 @@ describe("which turns a bot asked for", () => {
 
 	it("shows its owner the agent's browser, and its request to take it over: take control, then give it back", async () => {
 		const { layer } = hosted(BEA, false, "running")
-		const stored = (seq: number, type: string, more: Record<string, unknown>) => ({
+		const stored = (seq: number, type: string, more: Readonly<Record<string, Schema.Json>>) => ({
 			seq,
 			id: `e${seq}`,
 			type,
@@ -1023,7 +1023,7 @@ describe("which turns a bot asked for", () => {
 
 	it("shows the agent's plan as Progress beside the conversation: its steps, and how many are done", async () => {
 		const { layer } = hosted(BEA, false, "running")
-		const stored = (seq: number, type: string, more: Record<string, unknown>) => ({
+		const stored = (seq: number, type: string, more: Readonly<Record<string, Schema.Json>>) => ({
 			seq,
 			id: `e${seq}`,
 			type,
@@ -3125,7 +3125,7 @@ describe("How a hosted session's work lands", () => {
 		checks: "passing",
 	}
 	/** The page with its reads and presses of Merge caught: the code host says `now`, or can't be read. */
-	const merging = (now: object | null, pressed = new Response(null, { status: 204 })) => {
+	const merging = (now: typeof NOW | null, pressed = new Response(null, { status: 204 })) => {
 		const { layer } = hosted(BEA, false, "running", opened("passed"))
 		const { client } = rested()
 		const bodies: Array<unknown> = []
@@ -3154,7 +3154,7 @@ describe("How a hosted session's work lands", () => {
 		)
 		return {
 			bodies,
-			layers: [layer, merges, Layer.succeed(HttpClient.HttpClient, client)] as const,
+			layers: Layer.mergeAll(layer, merges, Layer.succeed(HttpClient.HttpClient, client)),
 		}
 	}
 	const press = (name: string) => HtmlLocator.role("button", { name })

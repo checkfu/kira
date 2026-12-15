@@ -1,0 +1,30 @@
+import type { CodeSessionListed } from "@kira/board/CodeSessions"
+
+/** A session as the list answers it: Ada's, on the host, just asked for. A test says what differs. */
+export const sessionRow = (over: Partial<CodeSessionListed> = {}): CodeSessionListed => ({
+	id: "code_1",
+	owner: "ada@example.com",
+	title: "Go",
+	project: null,
+	harness: "pi",
+	model: null,
+	machine: null,
+	life: { _tag: "Starting" },
+	askedIn: null,
+	issue: null,
+	base: null,
+	pinned: false,
+	endedWhy: null,
+	endAskedAt: null,
+	planDone: null,
+	planAll: null,
+	doing: null,
+	place: null,
+	asks: "never",
+	reviewed: false,
+	waitsForSlot: false,
+	archived: false,
+	createdAt: 0,
+	updatedAt: 0,
+	...over,
+})
