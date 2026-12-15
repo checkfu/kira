@@ -50,6 +50,12 @@ const NOTHING = {
 	parent: [],
 	outside: [],
 	labels: [],
+	creator: [],
+	due: [],
+	created: [],
+	updated: [],
+	title: [],
+	not: [],
 }
 /** What still needs doing: a view of the todo issues. */
 const TODO: NewView = {

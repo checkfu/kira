@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Status } from "@kira/board/Issues"
+import { canBeNot, DUE_PRESETS, WHEN_PRESETS } from "@kira/board/IssueFilters"
 import { archivedChoice, archivedPicks, Chosen, FilterField } from "./FilterBar.ts"
 import { LABELS_ON_AN_ISSUE as LABELS_A_FILTER } from "@kira/board/Labels"
 import type { ListSearch } from "./routes.ts"
@@ -49,6 +50,12 @@ const valuesOf = (said: string | undefined): ReadonlyArray<string> => {
 	return [...seen]
 }
 
+/** Words typed, kept whole: one value, as long as a title word search takes. */
+const typedOf = (said: string | undefined): ReadonlyArray<string> => {
+	const words = said?.trim() ?? ""
+	return words === "" || words.length > LONGEST_VALUE ? [] : [words]
+}
+
 /** A one-value field's choice: the first that reads, "none" being the filter bar's none. */
 const oneOf = (said: string | undefined): ReadonlyArray<string> => {
 	const first = valuesOf(said)[0]
@@ -72,20 +79,43 @@ export const chosenOf = (search: ListSearch): Chosen =>
 			.filter((value) => value === "yes" || value === "no")
 			.slice(0, 1),
 		labels: valuesOf(search.labels).slice(0, LABELS_A_FILTER),
+		creator: oneOf(search.creator),
+		due: valuesOf(search.due)
+			.filter((value) => DUE_PRESETS.some((each) => each === value))
+			.slice(0, 1),
+		created: valuesOf(search.created)
+			.filter((value) => WHEN_PRESETS.some((each) => each === value))
+			.slice(0, 1),
+		updated: valuesOf(search.updated)
+			.filter((value) => WHEN_PRESETS.some((each) => each === value))
+			.slice(0, 1),
+		// words typed: one value, spaces and all
+		title: typedOf(search.title),
+		not: valuesOf(search.not).filter((value) => {
+			const field = Schema.decodeUnknownOption(FilterField)(value)
+			return field._tag === "Some" && canBeNot(field.value)
+		}),
 	})
 
 /** A list's address for what is chosen: each field that narrows the list, and nothing else. */
 export const searchOf = (chosen: Chosen): ListSearch => {
-	const search: { [K in FilterField]?: string } = {}
+	const search: { [K in FilterField | "not"]?: string } = {}
 	for (const field of FilterField.literals) {
 		const values = chosen[field]
 		if (values.length > 0) {
 			search[field] = values.map((value) => (value === NONE ? NONE_IN_ADDRESS : value)).join(",")
 		}
 	}
+	// "is not" says nothing of a field that keeps nothing
+	const turned = chosen.not.filter(
+		(field) => chosen[Schema.decodeSync(FilterField)(field)].length > 0,
+	)
+	if (turned.length > 0) {
+		search.not = turned.join(",")
+	}
 	return search
 }
 
 /** Whether anything is chosen: a list's address with no filter is not a view of anything. */
 export const narrows = (chosen: Chosen): boolean =>
-	Object.values(chosen).some((values) => values.length > 0)
+	FilterField.literals.some((field) => chosen[field].length > 0)

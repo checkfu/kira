@@ -1,3 +1,4 @@
+import { chosenText } from "../src/Views.ts"
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -40,6 +41,12 @@ const NOTHING = {
 	parent: [],
 	outside: [],
 	labels: [],
+	creator: [],
+	due: [],
+	created: [],
+	updated: [],
+	title: [],
+	not: [],
 }
 const view = (id: string, part: Partial<NewView> = {}): NewView => ({
 	id,
@@ -218,8 +225,8 @@ describe("saved views", () => {
 		made.views.change(
 			"v1",
 			"chosen",
-			JSON.stringify({ ...NOTHING, priority: ["urgent"] }),
-			JSON.stringify({ ...NOTHING, status: ["todo"] }),
+			chosenText({ ...NOTHING, priority: ["urgent"] }),
+			chosenText({ ...NOTHING, status: ["todo"] }),
 			person(BOB, 15),
 			"e3",
 		)
@@ -291,5 +298,26 @@ describe("saved views", () => {
 		assert.strictEqual(made.views.of(ADA).length, VIEWS_A_PERSON + 1)
 		made.views.remove("bobs", person(BOB, 100))
 		assert.ok(!JSON.stringify(made.backup().tables["changes"]).includes("Secret plan"))
+	})
+})
+
+describe("a view's chosen filters as text", () => {
+	it("is what a view saved before the newer fields holds, until one of them is used", () => {
+		const old = JSON.stringify({
+			status: ["todo"],
+			priority: [],
+			assignee: [],
+			delegate: [],
+			project: [],
+			archived: [],
+			parent: [],
+			outside: [],
+			labels: [],
+		})
+		assert.strictEqual(chosenText({ ...NOTHING, status: ["todo"] }), old)
+		assert.strictEqual(
+			chosenText({ ...NOTHING, status: ["todo"], title: ["login"], not: ["title"] }),
+			old.replace("}", ',"title":["login"],"not":["title"]}'),
+		)
 	})
 })

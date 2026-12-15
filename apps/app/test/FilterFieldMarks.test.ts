@@ -112,4 +112,55 @@ describe("the issue filter's menu", () => {
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// words typed in the field list are the title's: "Title contains “gone”"
+	it("keeps issues whose title holds the words typed", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Still open" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "issue_b", title: "Done and gone" }, person(BEA, 2), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Still open")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.type(HtmlLocator.label("Filter by…"), "gone")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Title contains “gone”" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Still open")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Change the title filter: contains “gone”" }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// any field may be turned round: "is not"
+	it("turns a field round, and the list keeps the rest", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Still open", status: "todo" },
+				person(BEA, 2),
+				"k1",
+			)
+			board.issues.file(
+				{ id: "issue_b", title: "Done and gone", status: "done" },
+				person(BEA, 2),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Done and gone")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.type(HtmlLocator.label("Filter by…"), "done")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Status › Done" }))
+			yield* TestHost.settle
+			// what it keeps is only the done one; reopened at its field, turned round
+			yield* page.expect(Locator.text("Still open")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Change the status filter: Done" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Is not" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
+			yield* page.expect(Locator.text("Still open")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

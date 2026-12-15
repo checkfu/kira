@@ -29,6 +29,7 @@ import {
 	filterOf,
 	keptBy,
 	nothingChosen,
+	withoutField,
 	picked,
 } from "./FilterBar.ts"
 import { BOARD_COLUMNS, IssueBoard } from "./IssueBoard.ts"
@@ -676,7 +677,7 @@ const IssuesPageShown = Html.component({
 					: moved.run(addressed($.props.layout, next.chosen))
 			},
 			RemovedFilter: ({ field }) => {
-				const chosen = { ...$.model.chosen, [field]: [] }
+				const chosen = withoutField($.model.chosen, field)
 				return $.evolve({ chosen }).run(addressed($.props.layout, chosen))
 			},
 			ClearedFilters: () =>
