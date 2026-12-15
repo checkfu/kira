@@ -94,12 +94,10 @@ export const ToMachine = Schema.Union([
 	 */
 	Schema.TaggedStruct("stop", { ask: Ask, session: Schema.String.check(Schema.isMaxLength(200)) }),
 	/**
-	 * A session's owner says something to its agent: typed into its terminal at once when it rests,
-	 * and when it next does while it works. A machine built before this answers nothing.
-	 *
-	 * With a `mode` the machine holds nothing. `steer` types it now, at work or at rest; `rest` types
-	 * it only to an agent at rest, and is answered `busy` otherwise. A machine built before modes
-	 * does not read it, and answers as without one.
+	 * A session's owner says something to its agent: typed into its terminal now, or turned away. The
+	 * machine holds nothing. `steer` types it at work or at rest; `rest`, and none, only to an agent
+	 * at rest, and is answered `busy` otherwise. A machine built before this answers nothing; one
+	 * built before modes does not read them, and holds what it can't type yet (`queued`, `full`).
 	 */
 	Schema.TaggedStruct("say", {
 		ask: Ask,
@@ -134,7 +132,7 @@ export type StopOutcome = typeof StopOutcome.Type
 /**
  * What saying something to an agent came to: it was typed in to one at rest; it was typed in to one
  * at work; it is held on the machine until the
- * agent comes to rest; the agent works, and nothing is held; the agent waits on an answer, which a message must not give by accident; too
+ * agent comes to rest, by one built before modes; the agent works, and nothing is held; the agent waits on an answer, which a message must not give by accident; too
  * many are held already; the session has no terminal there; or it could not be typed.
  */
 export const SayOutcome = Schema.Literals([

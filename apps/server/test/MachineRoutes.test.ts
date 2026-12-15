@@ -1050,10 +1050,10 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			assert.deepStrictEqual(heard, [])
 			const sent = yield* say(ADA, { text: " fix it " })
 			assert.deepStrictEqual([sent.status, sent.said], [200, '{"outcome":"sent"}'])
-			assert.deepStrictEqual(heard, [`say ${MINI} s1 fix it`])
+			assert.deepStrictEqual(heard, [`say ${MINI} s1 fix it rest`])
 			// a picture may go without a word
 			assert.strictEqual((yield* say(ADA, { text: "", pictures: [picture] })).status, 200)
-			assert.strictEqual(heard.at(-1), `say ${MINI} s1  jpg`)
+			assert.strictEqual(heard.at(-1), `say ${MINI} s1  jpg rest`)
 			// into its work, where it says so
 			assert.strictEqual((yield* say(ADA, { text: "now", mode: "steer" })).status, 200)
 			assert.strictEqual(heard.at(-1), `say ${MINI} s1 now steer`)
@@ -1089,7 +1089,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				const texts = () => board.codeWaiting.list("s1", person(ADA, 9)).map(({ text }) => text)
 				assert.deepStrictEqual(texts(), ["first", "second"])
 				assert.strictEqual((yield* waits("GET", BEN)).status, 403)
-				assert.include((yield* waits("GET", ADA)).said, '"text":"first"')
+				assert.include((yield* waits("GET", ADA)).said, '{"waiting":[{"id":"wait')
 				// one that asks is never typed to
 				yield* stands("waiting")
 				assert.deepStrictEqual(heard, [])
@@ -1127,8 +1127,11 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			yield* stands("idle")
 			assert.deepStrictEqual(heard, [])
 			const [before] = board.codeWaiting.list("s1", person(ADA, 9))
-			assert.strictEqual((yield* waits("POST", BEN, before?.id)).status, 403)
-			assert.strictEqual((yield* waits("POST", ADA, before?.id)).said, '{"outcome":"sent"}')
+			assert.strictEqual((yield* waits("POST", BEN, `${before?.id}/send`)).status, 403)
+			assert.strictEqual(
+				(yield* waits("POST", ADA, `${before?.id}/send`)).said,
+				'{"outcome":"sent"}',
+			)
 			assert.deepStrictEqual(heard, [`say ${MINI} s1 before rest`])
 			assert.deepStrictEqual(states(), [["while away", "Offline"]])
 			// one waiting when the line was lost and came back, with nobody looking meanwhile
@@ -1139,6 +1142,35 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			gate.returned(MINI)
 			assert.deepStrictEqual(states(), [["dropped", "Offline"]])
 		}),
+	)
+
+	it.effect(
+		"keeps a message its agent could not take just then, when nobody said how it goes",
+		() =>
+			Effect.gen(function* () {
+				const { board, heard, line, placed, route } = working(STOPPED, SAID, [
+					{ _tag: "Answered", outcome: "busy" },
+					{ _tag: "Offline" },
+					{ _tag: "Answered", outcome: "busy" },
+				])
+				placed()
+				const say = (body: object) => route("messages", ADA, "s1", body)
+				assert.include((yield* say({ text: "busy" })).said, '"outcome":"queued"')
+				assert.strictEqual(heard.at(-1), `say ${MINI} s1 busy rest`)
+				line.up = false
+				board.codeWaiting.remove(
+					board.codeWaiting.list("s1", person(ADA, 9))[0]?.id ?? "",
+					person(ADA, 9),
+				)
+				assert.include((yield* say({ text: "away" })).said, '"outcome":"queued"')
+				assert.deepStrictEqual(
+					board.codeWaiting.list("s1", person(ADA, 9)).map(({ text, state }) => [text, state]),
+					[["away", "Offline"]],
+				)
+				// a picture can't wait: its person has it back, with why
+				const pictures = [{ mediaType: "image/jpeg", data: "aGk=" }]
+				assert.strictEqual((yield* say({ text: "look", pictures })).status, 409)
+			}),
 	)
 
 	it.effect("never sends one again by itself when its end is not known", () =>
@@ -1154,14 +1186,14 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			assert.strictEqual(heard.length, 1)
 			const [one] = board.codeWaiting.list("s1", person(ADA, 9))
 			assert.strictEqual(one?.state, "Sending")
-			assert.strictEqual((yield* waits("POST", ADA, one?.id)).status, 409)
+			assert.strictEqual((yield* waits("POST", ADA, `${one?.id}/send`)).status, 409)
 			assert.strictEqual(heard.length, 1)
 			// a while on its owner sends it again: turned away, it is still not known to have arrived
 			yield* TestClock.adjust(UNSURE_AFTER)
-			assert.strictEqual((yield* waits("POST", ADA, one?.id)).status, 409)
+			assert.strictEqual((yield* waits("POST", ADA, `${one?.id}/send`)).status, 409)
 			yield* stands("idle")
 			assert.strictEqual(heard.length, 2)
-			assert.strictEqual((yield* waits("POST", ADA, one?.id)).said, '{"outcome":"sent"}')
+			assert.strictEqual((yield* waits("POST", ADA, `${one?.id}/send`)).said, '{"outcome":"sent"}')
 			assert.strictEqual(new Set(names).size, 1)
 			assert.deepStrictEqual(board.codeWaiting.list("s1", person(ADA, 9)), [])
 		}),
@@ -1328,7 +1360,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			] as const) {
 				const { placed, route } = working(STOPPED, answer)
 				placed()
-				const { status, said } = yield* route("messages", ADA, "s1", { text: "fix it" })
+				const { status, said } = yield* route("messages", ADA, "s1", { text: "fix it", mode: "steer" })
 				assert.strictEqual(status, 409)
 				assert.include(said, words)
 			}
