@@ -735,6 +735,33 @@ describe("starting a run", () => {
 		}),
 	)
 
+	// the service refuses a start whose agent has a browser and whose environment has none: a picked
+	// environment is the one used, and the cloud settings are not, so their browser is not asked for
+	it.effect("has no browser from its cloud settings while an environment is picked", () =>
+		Effect.gen(function* () {
+			const { board, session } = started()
+			board.projects.edit(
+				"p",
+				"cloud",
+				null,
+				yield* Schema.encodeEffect(CloudText)({
+					cloud: { ...NO_CLOUD, browser: true },
+					env: "env_cloud",
+				}),
+				ada,
+				"c1",
+			)
+			board.projects.edit("p", "environment", null, "env_picked", ada, "c2")
+			const made = checkfuAnswering(["cf_0"], {
+				environments: ["env_cloud", "env_picked"],
+				vaults: [],
+			})
+			yield* startRun(board, made.checkfu, session, ada)
+			assert.strictEqual(made.asked[0]?.environment, "env_picked")
+			assert.isUndefined(made.asked[0]?.browser)
+		}),
+	)
+
 	it.effect(
 		"never starts in another environment when the host lost the one made for its cloud settings",
 		() =>
