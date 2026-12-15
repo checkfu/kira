@@ -121,7 +121,22 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
 	picture: { display: "block", maxWidth: "100%", maxHeight: 78, objectFit: "contain" },
-	remove: { position: "absolute", insetBlockStart: 0, insetInlineEnd: 0, color: color.muted },
+	// over the drawing's corner, so it waits for the pointer or a key where there is one to point with
+	remove: {
+		position: "absolute",
+		insetBlockStart: 1,
+		insetInlineEnd: 1,
+		color: color.muted,
+		backgroundColor: { default: "light-dark(#ffffff, #121212)", ":hover": color.hover },
+		opacity: {
+			default: 1,
+			"@media (hover: hover) and (pointer: fine)": {
+				default: 0,
+				":focus-visible": 1,
+				[stylex.when.ancestor(":hover")]: 1,
+			},
+		},
+	},
 	words: { margin: 0, fontSize: font.sm, color: color.muted },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	removed: {
@@ -224,7 +239,7 @@ export const Library = Html.component({
 				items.map((item) =>
 					h.li
 						.key(item.id)
-						.attrs(sx(styles.item))
+						.attrs(sx(styles.item, stylex.defaultMarker()))
 						.children(
 							h.button
 								.attrs({
