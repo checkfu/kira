@@ -83,6 +83,8 @@ export const world = (
 	labelReads: Effect.Effect<void> | null = null,
 	/** What a new doc waits for before the board makes it, as `designEdits`: a test presses again meanwhile. */
 	docCreates: Effect.Effect<void> | null = null,
+	/** What a write of a table's cells waits for before the board takes it, as `designEdits`: a test writes again meanwhile. */
+	cellWrites: Effect.Effect<void> | null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -186,6 +188,10 @@ export const world = (
 								Effect.andThen(archives, answers.AutomationTurnOn(...args)),
 							AutomationTurnOff: (...args: Parameters<typeof answers.AutomationTurnOff>) =>
 								Effect.andThen(archives, answers.AutomationTurnOff(...args)),
+						}),
+						...(cellWrites !== null && {
+							RowCells: (...args: Parameters<typeof answers.RowCells>) =>
+								Effect.andThen(cellWrites, answers.RowCells(...args)),
 						}),
 						...(docCreates !== null && {
 							DocCreate: (...args: Parameters<typeof answers.DocCreate>) =>

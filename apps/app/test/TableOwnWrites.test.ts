@@ -1,0 +1,100 @@
+import { person } from "@kira/board/Values"
+import { Deferred, Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { TablePage } from "../src/TablePage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { StageMessage, BEA, world } from "./world.ts"
+
+// SEEN in a browser: a cell edited twice in a few seconds was refused the second time, "Someone
+// changed this cell just now", with nobody else there. The second write named the first's words
+// as what it saw, and reached the board while the first was still on its way: the board still held
+// the old words, so it said they had changed. A write waits for the one before it.
+
+const TheTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+						}),
+				}),
+		}),
+})
+
+describe("a cell written twice while the first write is on its way", () => {
+	it("keeps the second, and says nobody else changed it", async () => {
+		const gate = Effect.runSync(Deferred.make<void>())
+		let writes = 0
+		// the first write is held back; any later one is taken at once
+		const held = Effect.suspend(() => (writes++ === 0 ? Deferred.await(gate) : Effect.void))
+		const { board, layer } = world(
+			(b) => {
+				b.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+				b.tables.addField(
+					"t1",
+					{ id: "f_name", name: "Name", kind: "text" },
+					person(BEA, 3),
+					"k-f1",
+				)
+				b.tables.addField(
+					"t1",
+					{ id: "f_notes", name: "Notes", kind: "text" },
+					person(BEA, 4),
+					"k-f2",
+				)
+				b.tables.addRow(
+					{ id: "r1", table: "t1", cells: { f_name: "Write the post", f_notes: "Short" } },
+					person(BEA, 5),
+					"k-r1",
+				)
+			},
+			[],
+			{ environments: [], vaults: [] },
+			null,
+			[],
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			held,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const editor = HtmlLocator.role("textbox", { name: /Notes/u })
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^Short$/u }))
+			yield* page.press("Enter")
+			yield* page.type(editor, "One")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			// the first is still on its way: the cell shows it, and the board does not hold it yet
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^One$/u }))
+			yield* page.press("Enter")
+			yield* page.type(editor, "Two")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			yield* Deferred.succeed(gate, undefined)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_notes"], "Two")
+			yield* page.expect(Locator.text("Someone changed this cell just now")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

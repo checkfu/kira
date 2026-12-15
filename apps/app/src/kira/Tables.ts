@@ -2,7 +2,7 @@ import { Api } from "@kira/board/Api"
 import { Cells, DataRow, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
 import { Id, Title } from "@kira/board/Values"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Semaphore } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
@@ -250,6 +250,12 @@ export class AddRow extends Command.Service<AddRow>()("kira/AddRow", {
 	)
 }
 
+/**
+ * One write of cells at a time: a second write of a cell names the first's words as what it saw,
+ * so it must reach the board after the first has landed, or the board says someone else changed them.
+ */
+const oneAtATime = Semaphore.makeUnsafe(1)
+
 /** Writes some cells of a row, each as the writer saw it. */
 export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
 	args: { table: Id, id: Id, was: Cells, now: Cells },
@@ -261,7 +267,9 @@ export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
 		withClient(
 			(client, keyed) =>
 				({ id, was, now }) =>
-					Effect.asVoid(UiRpc.wrap(keyed((key) => client.RowCells({ id, was, now, key })))),
+					oneAtATime.withPermits(1)(
+						Effect.asVoid(UiRpc.wrap(keyed((key) => client.RowCells({ id, was, now, key })))),
+					),
 		),
 	)
 }
