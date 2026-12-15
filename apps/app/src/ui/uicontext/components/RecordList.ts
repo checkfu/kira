@@ -672,7 +672,8 @@ const styles = stylex.create({
 	w128: { width: { default: 128, [NARROW]: "auto" } },
 	chip: {
 		maxWidth: "100%",
-		height: `calc(${density.control} - 8px)`,
+		// one chip height for the row's chips: a label's, a project's, a date's (24px at the usual row)
+		height: `calc(${density.control} - 4px)`,
 		paddingInline: space.sm,
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
@@ -693,7 +694,7 @@ const styles = stylex.create({
 	// a short name over a column of glyphs, centred on them; it may reach a little past the glyph's width
 	headOverGlyph: { justifyContent: "center", overflow: "visible" },
 	// a chip that shows its border always, as wide as its own words
-	chipOwn: { borderColor: color.line },
+	chipOwn: { borderColor: color.lineStrong, color: color.fg },
 	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: 1, minWidth: 28 },
 	chipOpen: { borderColor: color.line, backgroundColor: color.panel },
 	chipLocked: { borderColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "transparent" } }, backgroundColor: "transparent" },

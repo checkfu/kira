@@ -1015,7 +1015,7 @@ const IssuesPageShown = Html.component({
 									// project's own list), the assignee, the dates
 									{ key: "subIssues" },
 									{ key: "delegate", iconOnly: true },
-									...(inProject === null ? [{ key: "project", own: true }] : []),
+									...(inProject === null ? [{ key: "project", own: true, glyph: "cube" }] : []),
 									{ key: "assignee", iconOnly: true },
 									// a calendar tells the due day from the day it was filed; on a phone both dates end
 									// the second line, just before the people
