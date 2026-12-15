@@ -82,6 +82,7 @@ import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import { groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
+import { TriageRules } from "./TriageRules.ts"
 import { AppRoute, issueHref, MINE_TABS, projectHref } from "./routes.ts"
 import type { ListSearch, MineTab } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
@@ -1002,6 +1003,7 @@ const IssuesPageShown = Html.component({
 			inProject === null &&
 				h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
 					h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
+					h.props.list === "triage" && TriageRules(h, { key: "triage-rules", props: {} }),
 					h.props.list !== "triage" &&
 						h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
 							// one Tab stop: the arrow keys move between the views and pick one

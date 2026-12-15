@@ -424,6 +424,7 @@ const readsOf = (
 		),
 		AutomationsPaused: [one("", api.AutomationsPaused(undefined, who))],
 		BuiltInRules: [one("", api.BuiltInRules(undefined, who))],
+		TriageRules: [one("", api.TriageRules(undefined, who))],
 		StaleRules: [one("", api.StaleRules(undefined, who))],
 		StaleRuleCount: [],
 		AutomationRunList: [
