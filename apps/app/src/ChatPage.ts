@@ -29,6 +29,7 @@ import {
 	nameOf,
 	People,
 	Projects,
+	Thread,
 	ThreadsMine,
 } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
@@ -476,6 +477,13 @@ export const ChatPage = Html.component({
 		channels: { query: Channels, args: () => ({ archived: true }) },
 		projects: { query: Projects, args: () => ({}) },
 		threads: { query: ThreadsMine, args: () => ({}) },
+		// the channel's messages, which its panel shows: asked for here too, so they are read with the
+		// channel (and as its link is pointed at), not once the channel has come
+		messages: {
+			query: Thread,
+			args: ({ props }) =>
+				props.id === null ? undefined : { homeType: "channel" as const, home: props.id },
+		},
 		// the bots connected now: any of them may listen
 		bots: { query: BotNames, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
