@@ -4,7 +4,14 @@ import { Schema } from "effect"
 import * as stylex from "@stylexjs/stylex"
 import { CopyText } from "../Clipboard.ts"
 import { DOOR_UNREAD, GetDoor } from "../settings/Door.ts"
-import { addressOf, connectCommand, DOOR_UNKNOWN } from "../settings/Mcp.ts"
+import {
+	addressOf,
+	connectCommand,
+	DOOR_LOCAL_COMMAND,
+	DOOR_LOCAL_PRINTED,
+	DOOR_LOCAL_SETS,
+	DOOR_UNKNOWN,
+} from "../settings/Mcp.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
@@ -63,15 +70,21 @@ export const ConnectAgent = Html.component({
 										copied("Copy for Claude Code", connectCommand(address.mcp), "Command copied"),
 									),
 							]
-						: h.p
-								.attrs({ role: "status", ...sx(styles.none) })
-								.children(
-									address._tag === "Reading"
-										? "Reading this workspace's address…"
-										: address._tag === "Unread"
-											? DOOR_UNREAD
-											: DOOR_UNKNOWN,
-								),
+						: address._tag === "Local"
+							? [
+									h.p.attrs({ role: "status", ...sx(styles.none) }).children(DOOR_LOCAL_PRINTED),
+									h.p.attrs(sx(styles.none, own.address)).children(DOOR_LOCAL_COMMAND),
+									h.p.attrs(sx(styles.none)).children(DOOR_LOCAL_SETS),
+								]
+							: h.p
+									.attrs({ role: "status", ...sx(styles.none) })
+									.children(
+										address._tag === "Reading"
+											? "Reading this workspace's address…"
+											: address._tag === "Unread"
+												? DOOR_UNREAD
+												: DOOR_UNKNOWN,
+									),
 				)
 		},
 	})

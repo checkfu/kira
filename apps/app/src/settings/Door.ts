@@ -10,6 +10,8 @@ const DoorTold = Schema.Struct({
 	url: Schema.NullOr(Schema.String),
 	/** absent when this workspace takes no email */
 	mail: Schema.optionalKey(Schema.String),
+	/** whether this Kira is a run on this machine (its worker is served from localhost): absent on an older worker */
+	local: Schema.optionalKey(Schema.Boolean),
 })
 
 /**

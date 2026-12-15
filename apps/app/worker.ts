@@ -74,6 +74,13 @@ const doorOf = (request: Request, env: Env) => {
 		: null
 }
 
+/** Whether this worker is served from the machine it runs on: a local run, whose door is not named by its own. */
+export const servedLocally = (hostname: string) =>
+	hostname === "localhost" ||
+	hostname === "127.0.0.1" ||
+	hostname === "[::1]" ||
+	hostname.endsWith(".localhost")
+
 /** The same answer, never to be shown inside another site's page. */
 const unframed = (response: Response) => {
 	// a socket's answer is not a page, and its headers cannot be rewritten
@@ -122,6 +129,7 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 	if (path === "/api/door") {
 		return Response.json({
 			url: doorOf(request, env),
+			local: servedLocally(new URL(request.url).hostname),
 			...(env.MAIL_ADDRESS === undefined ? {} : { mail: env.MAIL_ADDRESS }),
 		})
 	}
