@@ -121,10 +121,13 @@ const choicesFor = ({ name, kind, choices }: ColumnAsked): ReadonlyArray<Choice>
 		}
 		throw refusal("BadInput", `${name} is a ${kind} column: give its choices.`)
 	}
+	const colored = (choice: (typeof given)[number]) =>
+		"color" in choice && choice.color !== undefined ? { color: choice.color } : {}
 	return kind !== "status"
-		? given.map((choice) => ({ name: choice.name }))
+		? given.map((choice) => ({ name: choice.name, ...colored(choice) }))
 		: given.map((choice, at) => ({
 				name: choice.name,
+				...colored(choice),
 				group:
 					("group" in choice ? choice.group : undefined) ??
 					(at === 0 ? "todo" : at === given.length - 1 ? "done" : "doing"),

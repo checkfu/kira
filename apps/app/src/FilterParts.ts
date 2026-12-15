@@ -146,6 +146,8 @@ export interface FilterChip<K extends string, M = never, R = never> {
 	readonly icon: IconName
 	/** what it keeps: "Todo, In progress" */
 	readonly words: string
+	/** the same, drawn: the pills of the choices it keeps */
+	readonly drawn?: View.Input<M, R>
 	/** "is" between the field and its words; without it they are a sentence of their own */
 	readonly is: boolean
 	/** turned round: "is not" */
@@ -189,7 +191,7 @@ export const FilterChipRow = <M, K extends string, R = never>(
 	options.chips.length > 0 &&
 	h.div.attrs({ role: "group", "aria-label": "Filters", ...sx(styles.row) }).children(
 		h.div.attrs(sx(styles.chips)).children(
-			...options.chips.map(({ key, label, icon, words, is, not, asks }) =>
+			...options.chips.map(({ key, label, icon, words, drawn, is, not, asks }) =>
 				h.span
 					.key(key)
 					.attrs({
@@ -214,7 +216,7 @@ export const FilterChipRow = <M, K extends string, R = never>(
 									...sx(styles.part, styles.apart, styles.value),
 								})
 								.on("click", options.reopened(key))
-								.children(h.span.attrs(sx(styles.words)).children(words)),
+								.children(drawn ?? h.span.attrs(sx(styles.words)).children(words)),
 						h.button
 							.attrs({
 								type: "button",

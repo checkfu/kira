@@ -23,6 +23,8 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import type { IconName } from "../ui/uicontext/components/icons/paths.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
+import { choice } from "../ui/uicontext/components/tokens.stylex.ts"
+import { choiceOptions, choicePills, holdsChoices } from "./Choices.ts"
 
 // A table's filters, as pills over its rows: a column, how it is asked, and what with. What is kept
 // is kept on the table's view, for everyone (TableFilters.ts says what each kind of column can be
@@ -284,7 +286,11 @@ type People = ReadonlyArray<{ readonly email: string; readonly name: string }>
 const choicesOf = (field: TableField, people: People) =>
 	field.kind === "person"
 		? people.map(({ email, name }) => ({ value: email, label: name }))
-		: field.choices.map(({ name }) => ({ value: name, label: name }))
+		: choiceOptions(field.choices).map(({ value, label, tone }) => ({
+				value,
+				label,
+				glyph: { _tag: "Swatch" as const, color: choice[tone] },
+			}))
 
 /** The Filter button and its menu: the columns, or the choices of one filter. */
 export const filterButton = <M>(
@@ -467,13 +473,17 @@ export const filterPills = <M>(
 			return []
 		}
 		const choices = choicesOf(field, people)
+		const kept = choicesIn(filter)
 		return [
 			{
 				key: filter.id,
 				label: field.name,
 				icon: ICONS[field.kind],
+				...(holdsChoices(field.kind) && kept.length > 0
+					? { drawn: choicePills(h, field.choices, kept) }
+					: {}),
 				words:
-					choicesIn(filter)
+					kept
 						.map((value) => choices.find((each) => each.value === value)?.label ?? value)
 						.join(", ") || "Choose…",
 				is: false,
