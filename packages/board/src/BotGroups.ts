@@ -8,8 +8,8 @@ import { botsIn } from "./BotMentions.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { noteOf } from "./SentWith.ts"
-import type { KiraNote } from "./SentWith.ts"
+import { keepWith, noteOf } from "./SentWith.ts"
+import type { KnownNote } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -154,7 +154,7 @@ export type GroupSend =
 			readonly bot: string
 			readonly text: string
 			/** set when the words are Kira's, for a suggestion its person took */
-			readonly note: KiraNote | null
+			readonly note: KnownNote | null
 	  }
 
 /** The bot a message goes to: the first one it names that is in the group, else the lead. */
@@ -381,6 +381,11 @@ export const makeBotGroups = (
 		if (limit !== null) {
 			throw refusal("Unavailable", cantBeginWords(limit))
 		}
+		// set when the words are Kira's, for a suggestion its person took
+		const note =
+			turn.fromBot === null
+				? null
+				: noteOf("group-turn", `Asked to answer next, as ${hostedName(turn.fromBot)} suggested`)
 		let chat = member.chat
 		const existing = chat === null ? undefined : hosted.chat(chat)
 		if (
@@ -413,10 +418,15 @@ export const makeBotGroups = (
 				{
 					id: chat,
 					bot,
-					text: `${framing(group, hostedName(bot), names)}\n${text}`.slice(0, BOT_MESSAGE_MOST),
+					text,
 				},
 				actor,
 			)
+			// what Kira tells it of the group goes before the person's words, in a message of its own
+			keepWith(sql, chat, {
+				about: framing(group, hostedName(bot), names),
+				...(note === null ? {} : { kira: note }),
+			})
 			sql.run("UPDATE code_sessions SET grp = ? WHERE id = ?", group.id, chat)
 			sql.run(
 				"UPDATE bot_group_members SET chat = ? WHERE grp = ? AND bot = ?",
@@ -431,10 +441,7 @@ export const makeBotGroups = (
 			chat: existing.id,
 			bot,
 			text,
-			note:
-				turn.fromBot === null
-					? null
-					: noteOf("group-turn", `Asked to answer next, as ${hostedName(turn.fromBot)} suggested`),
+			note,
 		}
 	}
 

@@ -4,6 +4,7 @@ import type { HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/Hosted
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import { keptOpening } from "./HostMessages.ts"
 import { forgets } from "./Checkfu.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
@@ -374,6 +375,7 @@ const tending = (
 					vault: waiting.vault,
 					title: waiting.chat.title,
 					text: waiting.first,
+					...(waiting.sentWith === null ? {} : keptOpening(waiting.sentWith)),
 					files: waiting.files,
 					...(waiting.teammate && waiting.door !== null
 						? { teammate: { door: waiting.door } }

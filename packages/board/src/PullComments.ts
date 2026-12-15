@@ -8,7 +8,7 @@ import { onGitHub } from "./PullRequests.ts"
 import type { Checks } from "./PullRequests.ts"
 import { refusal } from "./Refused.ts"
 import { noteOf } from "./SentWith.ts"
-import type { KiraNote } from "./SentWith.ts"
+import type { KnownNote } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -113,10 +113,10 @@ export interface PullBatch {
 	readonly batch: string
 	readonly text: string
 	/** what goes with it: the message is Kira's, and a conversation shows this line for it */
-	readonly note: KiraNote
+	readonly note: KnownNote
 }
 
-const pullNote = (number: number, failed: boolean): KiraNote =>
+const pullNote = (number: number, failed: boolean): KnownNote =>
 	noteOf("pull", `${failed ? "Failed checks" : "Comments"} on pull request #${number}`)
 
 /** A message Kira sends by itself, and the run it goes to. */

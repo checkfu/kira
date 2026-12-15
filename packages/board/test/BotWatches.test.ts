@@ -72,6 +72,9 @@ describe("a bot's watches", () => {
 		const [waiting] = b.hosted.unstarted(5)
 		assert.strictEqual(waiting?.chat.person, ADA)
 		assert.strictEqual(waiting?.chat.title, "Look into it and tell me.")
+		assert.deepStrictEqual(waiting?.sentWith, {
+			kira: { kind: "watch", line: "Watch: Look into it and tell me." },
+		})
 		assert.match(waiting?.first ?? "", /^Look into it and tell me\.\n\nKira here, not your person/u)
 		// what it finds is for its person: it posts where everyone reads only if the watch says to
 		assert.match(

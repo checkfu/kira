@@ -1,4 +1,5 @@
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
+import type { Sql } from "./Sql.ts"
 
 // What goes to an agent with a message's words and is not among them: that Kira wrote it, not the
 // agent's person. The agent service keeps a message's content and nothing else, so this is a text
@@ -17,7 +18,8 @@ export type KiraNote = typeof KiraNote.Type
  * Every kind of message Kira writes by itself: what it tells an agent of its session as it begins; a
  * turn carried on after the service's cap; what came of work a bot handed on, or of a coding session
  * it started; a task's run and a watch's; what was written on a pull request; its owner's press on
- * Merge; and a turn taken in a group, on another bot's word.
+ * Merge; a turn taken in a group, on another bot's word; work another bot hands over; an issue given
+ * to it; and messages that name it.
  */
 export const KIRA_NOTES = [
 	"about",
@@ -29,14 +31,21 @@ export const KIRA_NOTES = [
 	"pull",
 	"merge",
 	"group-turn",
+	"handed",
+	"delegated",
+	"named",
 ] as const
 export type KiraNoteKind = (typeof KIRA_NOTES)[number]
+
+/** A note of a kind this code knows: what it writes, and all it reads of a message. */
+export const KnownNote = Schema.Struct({ ...KiraNote.fields, kind: Schema.Literals(KIRA_NOTES) })
+export type KnownNote = typeof KnownNote.Type
 
 /** The longest line a note shows: the words it stands for are read by opening it. */
 export const NOTE_LINE_MOST = 120
 
 /** A note, its line on one line and no longer than a line is. */
-export const noteOf = (kind: KiraNoteKind, line: string): KiraNote => {
+export const noteOf = (kind: KiraNoteKind, line: string): KnownNote => {
 	const one = line.replaceAll(/\s+/gu, " ").trim()
 	return {
 		kind,
@@ -45,8 +54,32 @@ export const noteOf = (kind: KiraNoteKind, line: string): KiraNote => {
 }
 
 /** What is sent with a message's words. */
-export const SentWith = Schema.Struct({ kira: KiraNote })
+export const SentWith = Schema.Struct({
+	/** set when Kira wrote them */
+	kira: Schema.optionalKey(KnownNote),
+})
 export type SentWith = typeof SentWith.Type
+
+/** What is kept for a message that is yet to be sent: the first of a chat or a session. */
+export const KeptWith = Schema.Struct({
+	...SentWith.fields,
+	/** what Kira tells the agent before it, in a message of its own: the group it speaks in */
+	about: Schema.optionalKey(Schema.String),
+})
+export type KeptWith = typeof KeptWith.Type
+
+/** The column that holds it, as JSON: null, or anything this code cannot read, is a person's plain words. */
+export const KeptWithColumn = Schema.NullOr(Schema.fromJsonString(KeptWith)).pipe(
+	Schema.catchDecoding(() => Effect.succeedSome(null)),
+)
+const keptJson = Schema.encodeSync(Schema.fromJsonString(KeptWith))
+/** The same read strictly, for a rehearsal: what the column takes for plain words throws here. */
+export const readKept = Schema.decodeUnknownSync(Schema.fromJsonString(KeptWith))
+
+/** Keeps it with the first message of a chat or a session just made. */
+export const keepWith = (sql: Sql, session: string, kept: KeptWith): void => {
+	sql.run("UPDATE code_sessions SET sent_with = ? WHERE id = ?", keptJson(kept), session)
+}
 
 const MARK = "[From Kira, with this message] "
 const AsJson = Schema.fromJsonString(SentWith)
@@ -58,15 +91,14 @@ export const sentWithBlock = (sent: SentWith): string => `${MARK}${write(sent)}\
 
 /**
  * A message's text blocks as what was sent with it and the words: nothing was when the first block is
- * not Kira's, or when nothing follows it.
+ * not Kira's, or when nothing follows it. One that is Kira's and cannot be read (a kind from a newer
+ * release) leaves the words plain, and is still not among them.
  */
 export const readSentWith = (
 	blocks: ReadonlyArray<string>,
 ): { readonly sent: SentWith | null; readonly words: ReadonlyArray<string> } => {
 	const [first = "", ...words] = blocks
-	const sent =
-		words.length > 0 && first.startsWith(MARK)
-			? Option.getOrNull(read(first.slice(MARK.length)))
-			: null
-	return sent === null ? { sent, words: blocks } : { sent, words }
+	return words.length > 0 && first.startsWith(MARK)
+		? { sent: Option.getOrNull(read(first.slice(MARK.length))), words }
+		: { sent: null, words: blocks }
 }

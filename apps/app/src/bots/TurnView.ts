@@ -7,7 +7,7 @@ import { footerState, turnKeeper } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
 import { costOfTurn, costWords } from "../CostWords.ts"
 import { withLinks } from "../KeyLinks.ts"
-import { KiraLine, openedBy, openedLabel } from "../KiraSaid.ts"
+import { ABOUT_LINE, KiraLine, openedBy, openedLabel } from "../KiraSaid.ts"
 import { turnNote } from "../TurnNotes.ts"
 import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
 import { Prose } from "../ui/uicontext/components/Prose.ts"
@@ -218,6 +218,10 @@ export const turnView = <M>(
 				: opened._tag === "Kira"
 					? KiraLine(h, opened)
 					: saidView(h, opened.words),
+			// on a group's page the group says it for itself
+			opening === undefined &&
+				turn.about !== undefined &&
+				KiraLine(h, { line: ABOUT_LINE, words: turn.about }),
 			// who answers, above its answer: thinking until it does anything, working while it does
 			answerer !== undefined &&
 				answererView(

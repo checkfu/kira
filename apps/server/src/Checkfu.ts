@@ -2033,6 +2033,8 @@ export const makeCheckfu = (
 			readonly title: string
 			/** what its person asks */
 			readonly text: string
+			/** what goes with `text` when it is not only a person's words (SentWith.ts) */
+			readonly sent?: SentWith
 			/** what Kira tells its agent before that: its project, its issue, how it is to work */
 			readonly about?: string | undefined
 			/** what it is given to work on, after that: the changes it is to review */
@@ -3418,6 +3420,10 @@ export const makeCheckfu = (
 			readonly vault: string
 			readonly title: string
 			readonly text: string
+			/** what Kira tells the bot before it, in a message of its own */
+			readonly about?: string | undefined
+			/** what goes with `text` when it is not only a person's words (SentWith.ts) */
+			readonly sent?: SentWith | undefined
 			/** files already on the host, each placed in the session's uploads at its path */
 			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }>
 			/**

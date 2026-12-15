@@ -1,4 +1,5 @@
 import { CARRY_ON, CARRY_ON_NOTE } from "@kira/board/CarryOn"
+import { sentWithBlock } from "@kira/board/SentWith"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -135,6 +136,23 @@ describe("a turn that ended at the service's cap", () => {
 				assert.deepStrictEqual(yield* (yield* client(capped.layer)).capRead("sesn_1"), {
 					capped: true,
 					carried: 2,
+				})
+				// as it is sent now, with its note and an account: still counted, or it would never stop
+				const noted = (seq: number) => ({
+					...said(seq, CARRY_ON),
+					content: [
+						{ type: "text", text: sentWithBlock({ kira: CARRY_ON_NOTE }) },
+						{ type: "text", text: `${LOST}\n\nWhat it was\n\n` },
+						{ type: "text", text: CARRY_ON },
+					],
+				})
+				const tagged = host(
+					[IDLE, LIMIT],
+					[noted(130), noted(120), said(110, CARRY_ON), said(100, "Go")],
+				)
+				assert.deepStrictEqual(yield* (yield* client(tagged.layer)).capRead("sesn_1"), {
+					capped: true,
+					carried: 3,
 				})
 				const failing = host([IDLE, FAILING], [])
 				assert.deepStrictEqual(yield* (yield* client(failing.layer)).capRead("sesn_1"), {

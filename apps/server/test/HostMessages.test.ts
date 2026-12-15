@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { ABOUT_SESSION, aboutSession, withOneOpening } from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { sentWithBlock } from "@kira/board/SentWith"
-import { MESSAGE_MOST, openingOf, piecesOf } from "../src/HostMessages.ts"
+import { noteOf, sentWithBlock } from "@kira/board/SentWith"
+import { keptOpening, MESSAGE_MOST, openingOf, piecesOf } from "../src/HostMessages.ts"
 import type { HostMessage } from "../src/HostMessages.ts"
 
 // The host refuses a message over its length, the same each time: nothing longer is ever sent.
@@ -75,6 +75,23 @@ describe("a message too long for the host", () => {
 		assert.deepStrictEqual(asked(openingOf({ text: prompt })), [prompt])
 		// a short one alone is sent as it is
 		assert.deepStrictEqual(openingOf({ text: "Build it" }), plain("Build it"))
+	})
+
+	it("sends what was kept for a first message: what comes before it, and whose words it is", () => {
+		const kira = noteOf("group-turn", "Asked to answer next")
+		const opening = openingOf({
+			text: "Your turn.",
+			...keptOpening({ about: "You are in a group.", kira }),
+		})
+		assert.deepStrictEqual(
+			opening.map(({ text, sent }) => [text, sent?.kira?.kind]),
+			[
+				["You are in a group.", "about"],
+				["Your turn.", "group-turn"],
+			],
+		)
+		// a person's own words, told only of where they are said, stay theirs
+		assert.deepStrictEqual(openingOf({ text: "Hi", ...keptOpening({}) }), plain("Hi"))
 	})
 
 	it("leaves the messages of an older session, and its person's own, as they were sent", () => {

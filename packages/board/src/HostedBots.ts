@@ -8,6 +8,8 @@ import type { People } from "./People.ts"
 import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { SpendLimit } from "./SpendLimits.ts"
+import { KeptWithColumn } from "./SentWith.ts"
+import type { KeptWith } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
@@ -348,6 +350,8 @@ export interface UnstartedChat {
 	/** what its person gave it before it started, to place in its session */
 	readonly files: ReadonlyArray<HeldFile>
 	readonly first: string
+	/** what goes with its first message: that Kira wrote it, or what Kira tells the bot before it */
+	readonly sentWith: KeptWith | null
 	readonly agent: string
 	readonly vault: string
 	readonly model: string | null
@@ -1399,6 +1403,7 @@ export const makeHostedBots = (
 				Schema.Struct({
 					...ChatRow.fields,
 					first: Schema.String,
+					sentWith: KeptWithColumn,
 					agent: Schema.String,
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
@@ -1407,7 +1412,7 @@ export const makeHostedBots = (
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					c.created_at AS createdAt,
-					c.updated_at AS updatedAt, c.prompt AS first, h.agent,
+					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model,
 					c.owner <> b.owner AS teammate, h.door AS door
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
@@ -1417,7 +1422,7 @@ export const makeHostedBots = (
 					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
-			).map(({ first, agent, vault, model, teammate, door, ...found }) => ({
+			).map(({ first, sentWith, agent, vault, model, teammate, door, ...found }) => ({
 				teammate: teammate === 1,
 				door,
 				chat: shownChat(found),
@@ -1429,6 +1434,7 @@ export const makeHostedBots = (
 					found.person,
 				),
 				first,
+				sentWith,
 				agent,
 				vault,
 				model,

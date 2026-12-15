@@ -68,6 +68,19 @@ describe("a message Kira wrote by itself", () => {
 		assert.strictEqual(turn?.about, "The project is Kira.")
 	})
 
+	it("opens a conversation Kira began, with what it told the agent first", () => {
+		const [turn] = turnsOf(
+			[
+				event(1, "user.message", "You are in a group.", { kira: noteOf("about", "About it") }),
+				event(2, "user.message", "Your turn.", { kira: noteOf("group-turn", "Asked to answer") }),
+				event(3, "agent.message", "On it."),
+			],
+			null,
+		)
+		assert.strictEqual(turn?.kira?.line, "Asked to answer")
+		assert.strictEqual(turn?.about, "You are in a group.")
+	})
+
 	it("is still known when it was sent before messages carried a note", () => {
 		assert.deepStrictEqual(openedBy({ prompt: CARRY_ON }), {
 			_tag: "Kira",
