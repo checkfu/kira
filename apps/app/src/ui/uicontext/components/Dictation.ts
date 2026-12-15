@@ -38,12 +38,15 @@ type RecognitionMaker = new () => Recognition
 
 const isMaker = (value: unknown): value is RecognitionMaker => typeof value === "function"
 
+/** The page, with what TypeScript's browser types leave out. */
+const speech: typeof globalThis & {
+	readonly SpeechRecognition?: unknown
+	readonly webkitSpeechRecognition?: unknown
+} = globalThis
+
 /** The browser's recognizer, under its own name or the prefixed one. */
 const maker = (): RecognitionMaker | undefined =>
-	[
-		Reflect.get(globalThis, "SpeechRecognition"),
-		Reflect.get(globalThis, "webkitSpeechRecognition"),
-	].find(isMaker)
+	[speech.SpeechRecognition, speech.webkitSpeechRecognition].find(isMaker)
 
 /** Whether this browser can take dictation. */
 export const canDictate = (): boolean => maker() !== undefined
@@ -94,59 +97,58 @@ export const withSaid = (before: string, said: string, after: string): string =>
  * change. When the browser stops (silence, an error, no leave to use the microphone) it says so
  * and the stream stays quiet until it is dropped.
  */
-export const hear = (): Stream.Stream<Heard> =>
-	Stream.callback<Heard>((queue) =>
-		Effect.acquireRelease(
+export const hear: Stream.Stream<Heard> = /* @__PURE__ */ Stream.callback<Heard>((queue) =>
+	Effect.acquireRelease(
+		Effect.sync(() => {
+			const Maker = maker()
+			if (Maker === undefined) {
+				Queue.offerUnsafe(queue, { _tag: "Ended", why: COULD_NOT_START })
+				return undefined
+			}
+			const recognition = new Maker()
+			recognition.continuous = true
+			recognition.interimResults = true
+			// the browser's own language: what the person most likely speaks to it
+			recognition.lang = globalThis.navigator?.language ?? "en-US"
+			recognition.onresult = (event) => {
+				let settled = ""
+				let passing = ""
+				for (let index = event.resultIndex; index < event.results.length; index++) {
+					const result = event.results[index]
+					const text = result?.[0]?.transcript ?? ""
+					if (result?.isFinal === true) {
+						settled += text
+					} else {
+						passing += text
+					}
+				}
+				if (settled.trim() !== "") {
+					Queue.offerUnsafe(queue, { _tag: "Words", text: settled, final: true })
+				}
+				// said even when empty: it takes down the passing words the settled ones replaced
+				Queue.offerUnsafe(queue, { _tag: "Words", text: passing, final: false })
+			}
+			recognition.onerror = (event) => {
+				Queue.offerUnsafe(queue, { _tag: "Ended", why: endedWhy(event.error) })
+			}
+			recognition.onend = () => {
+				Queue.offerUnsafe(queue, { _tag: "Ended", why: null })
+			}
+			try {
+				recognition.start()
+			} catch {
+				Queue.offerUnsafe(queue, { _tag: "Ended", why: COULD_NOT_START })
+			}
+			return recognition
+		}),
+		(recognition) =>
 			Effect.sync(() => {
-				const Maker = maker()
-				if (Maker === undefined) {
-					Queue.offerUnsafe(queue, { _tag: "Ended", why: COULD_NOT_START })
-					return undefined
+				if (recognition !== undefined) {
+					recognition.onresult = null
+					recognition.onerror = null
+					recognition.onend = null
+					recognition.abort()
 				}
-				const recognition = new Maker()
-				recognition.continuous = true
-				recognition.interimResults = true
-				// the browser's own language: what the person most likely speaks to it
-				recognition.lang = globalThis.navigator?.language ?? "en-US"
-				recognition.onresult = (event) => {
-					let settled = ""
-					let passing = ""
-					for (let index = event.resultIndex; index < event.results.length; index++) {
-						const result = event.results[index]
-						const text = result?.[0]?.transcript ?? ""
-						if (result?.isFinal === true) {
-							settled += text
-						} else {
-							passing += text
-						}
-					}
-					if (settled.trim() !== "") {
-						Queue.offerUnsafe(queue, { _tag: "Words", text: settled, final: true })
-					}
-					// said even when empty: it takes down the passing words the settled ones replaced
-					Queue.offerUnsafe(queue, { _tag: "Words", text: passing, final: false })
-				}
-				recognition.onerror = (event) => {
-					Queue.offerUnsafe(queue, { _tag: "Ended", why: endedWhy(event.error) })
-				}
-				recognition.onend = () => {
-					Queue.offerUnsafe(queue, { _tag: "Ended", why: null })
-				}
-				try {
-					recognition.start()
-				} catch {
-					Queue.offerUnsafe(queue, { _tag: "Ended", why: COULD_NOT_START })
-				}
-				return recognition
 			}),
-			(recognition) =>
-				Effect.sync(() => {
-					if (recognition !== undefined) {
-						recognition.onresult = null
-						recognition.onerror = null
-						recognition.onend = null
-						recognition.abort()
-					}
-				}),
-		),
-	)
+	),
+)

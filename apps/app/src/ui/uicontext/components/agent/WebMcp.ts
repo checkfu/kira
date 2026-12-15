@@ -62,8 +62,7 @@ export const register = (tools: ReadonlyArray<Tool>): Effect.Effect<void, never,
 		if (context === undefined) {
 			return
 		}
-		const controller = new AbortController()
-		yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()))
+		const signal = yield* Effect.abortSignal
 		yield* Effect.forEach(
 			tools,
 			(tool) =>
@@ -77,15 +76,15 @@ export const register = (tools: ReadonlyArray<Tool>): Effect.Effect<void, never,
 								inputSchema: tool.inputSchema,
 								outputSchema: tool.outputSchema,
 								annotations: { ...tool.annotations },
-								execute: async (input: ToolInput, { signal }: { signal: AbortSignal }) => {
+								execute: async (input: ToolInput, call: { signal: AbortSignal }) => {
 									try {
-										return await tool.execute(input, signal)
+										return await tool.execute(input, call.signal)
 									} catch {
 										return { error: "The tool failed unexpectedly." }
 									}
 								},
 							} as WebMCP.ModelContextToolFromSchema,
-							{ signal: controller.signal },
+							{ signal },
 						),
 					// a tool the browser refuses (a name clash) is left out; the others still register
 					catch: () => new RegisterFailed({ tool: tool.name }),

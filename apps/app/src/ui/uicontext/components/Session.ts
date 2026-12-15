@@ -420,20 +420,22 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()(
 						})
 					}
 					const options = yield* HttpClientResponse.schemaBodyJson(PasskeyOptions)(offered)
-					const credential = yield* Effect.tryPromise(() =>
-						navigator.credentials.get({
-							publicKey: {
-								challenge: fromBase64Url(options.challenge),
-								...(options.rpId === undefined ? {} : { rpId: options.rpId }),
-								...(options.timeout === undefined ? {} : { timeout: options.timeout }),
-								userVerification: "preferred",
-								allowCredentials: (options.allowCredentials ?? []).map((c) => ({
-									type: c.type,
-									id: fromBase64Url(c.id),
-								})),
-							},
-						}),
-					).pipe(Effect.mapError(() => "cancelled" as const))
+					const credential = yield* Effect.tryPromise({
+						try: () =>
+							navigator.credentials.get({
+								publicKey: {
+									challenge: fromBase64Url(options.challenge),
+									...(options.rpId === undefined ? {} : { rpId: options.rpId }),
+									...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+									userVerification: "preferred",
+									allowCredentials: (options.allowCredentials ?? []).map((c) => ({
+										type: c.type,
+										id: fromBase64Url(c.id),
+									})),
+								},
+							}),
+						catch: () => "cancelled" as const,
+					})
 					if (!(credential instanceof PublicKeyCredential)) {
 						return AuthMessage.FailedAuth({ reason: "No passkey was chosen." })
 					}

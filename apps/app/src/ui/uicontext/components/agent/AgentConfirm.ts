@@ -78,7 +78,7 @@ export interface AgentConfirmQueueShape {
 	/** the actions allowed for the session, as "Component.Action" */
 	readonly remembered: () => ReadonlyArray<string>
 	/** stop allowing them: every step asks again */
-	readonly forget: () => Effect.Effect<void>
+	readonly forget: Effect.Effect<void>
 }
 
 export const AgentConfirmQueue: Context.Reference<AgentConfirmQueueShape> =
@@ -87,7 +87,7 @@ export const AgentConfirmQueue: Context.Reference<AgentConfirmQueueShape> =
 			current: Stream.make(null),
 			answer: () => Effect.void,
 			remembered: () => [],
-			forget: () => Effect.void,
+			forget: Effect.void,
 		}),
 	})
 
@@ -171,10 +171,9 @@ export const make = (options: { readonly timeout?: Duration.Input } = {}) =>
 					return Deferred.succeed(found.answer, allow).pipe(Effect.asVoid)
 				}),
 			remembered: () => [...remembered],
-			forget: () =>
-				Effect.sync(() => {
-					remembered.clear()
-				}),
+			forget: Effect.sync(() => {
+				remembered.clear()
+			}),
 		}
 
 		const ask = (step: Step) =>
