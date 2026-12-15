@@ -75,4 +75,41 @@ describe("what a conversation is told of its bot's changed instructions", () => 
 		assert.isBelow(long.length, 3001)
 		assert.include(long, "the rest is left out")
 	})
+
+	it("tells the tools of its bot's connected apps with the next message that waited, once, by full name", () =>
+		Effect.gen(function* () {
+			const board = start()
+			board.hosted.toolsHeld(MAX, ["mcp__app_a__search", "mcp__app_a__send"])
+			board.codeWaiting.add({ id: "w1", session: CHAT, text: "Look it up" }, person(ADA, 22))
+			board.codeWaiting.add({ id: "w2", session: CHAT, text: "And then?" }, person(ADA, 23))
+			const sent: Array<string | null> = []
+			const host = {
+				message: (
+					_run: string,
+					_text: string,
+					_pictures: ReadonlyArray<unknown> = [],
+					_once?: string,
+					_mode?: unknown,
+					_withIt?: unknown,
+					notes?: ReadonlyArray<Told>,
+				) =>
+					Effect.sync(() => {
+						sent.push(toldWith(notes ?? [], 8000))
+						return "asked" as const
+					}),
+			}
+			assert.strictEqual(yield* sendNext(board, host, CHAT, "sesn_1", 30), "sent")
+			board.hosted.stood(CHAT, "idle", 31)
+			assert.strictEqual(yield* sendNext(board, host, CHAT, "sesn_1", 32), "sent")
+			assert.include(sent[0] ?? "", "tool search")
+			assert.include(sent[0] ?? "", "mcp__app_a__search")
+			assert.include(sent[0] ?? "", "mcp__app_a__send")
+			assert.strictEqual(sent[1], null)
+		}).pipe(Effect.runPromise))
+
+	it("says in words that the apps are gone, and what it can no longer use", () => {
+		const gone = toldWith([{ _tag: "ToolsChanged", tools: [] }], 8000) ?? ""
+		assert.include(gone, "no longer")
+		assert.notInclude(gone, "mcp__")
+	})
 })

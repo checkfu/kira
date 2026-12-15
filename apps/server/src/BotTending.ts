@@ -496,6 +496,11 @@ const tending = (
 				.updateBot(agent, onHost(work), { door, connections: wanted })
 				.pipe(Effect.timeout(ASK_FOR))
 			pushed.set(id, digest)
+			// its conversations hold what they began with: what the agent now holds is theirs to be told
+			board.hosted.toolsHeld(
+				id,
+				wanted.flatMap((app) => app.tools.map((tool) => `mcp__${app.name}__${tool.name}`)),
+			)
 			return true
 		}).pipe(
 			// a host that is down is asked again at the next change: its bot is not failed for it
