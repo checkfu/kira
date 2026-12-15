@@ -14,6 +14,7 @@
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:",
+		"cron-schedule": "6.0.0",
 		"vitest": "catalog:"
 	}
 }
