@@ -7,6 +7,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { filledColumns } from "./FilledColumns.ts"
 import { causeWords, money, runRing } from "./AutomationPage.ts"
 import { ago } from "./Dates.ts"
 import { LIST_ROW } from "./Density.ts"
@@ -194,6 +195,7 @@ export const AutomationRunsPage = Html.component({
 		const automations = [h.queries.automations, h.queries.archived].flatMap((each) =>
 			AsyncResult.getOrElse(each, () => []),
 		)
+		const records = runs.map((run) => itemOf(run, now))
 		return Page(
 			h,
 			{
@@ -226,11 +228,15 @@ export const AutomationRunsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: view.title,
 						heads: "Run",
-						records: runs.map((run) => itemOf(run, now)),
+						records,
 						more: loaded?.more._tag === "Available",
 						loading: AsyncResult.isInitial(h.queries.runs),
 						fields: fieldsFor(runs),
-						columns: [{ key: "state" }, { key: "cause" }, { key: "spent" }, { key: "when" }],
+						columns: filledColumns(
+							[{ key: "state" }, { key: "cause" }, { key: "spent" }, { key: "when" }],
+							["spent"],
+							records,
+						),
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,
