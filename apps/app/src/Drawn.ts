@@ -26,6 +26,8 @@ const styles = stylex.create({
 		marginInline: "auto",
 		width: "fit-content",
 		maxWidth: "min(92vw, 720px)",
+		paddingBlock: space.sm,
+		paddingInline: space.md,
 		zIndex: 10,
 		backgroundColor: color.overlay,
 		borderRadius: corner.card,
