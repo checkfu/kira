@@ -104,9 +104,16 @@ describe("a run's steps on its automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			const run = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
+			// closed, its row claims nothing of its steps: only that it failed
+			yield* page
+				.expect(Locator.inside(run, Locator.text(NO_STEP_FAILED, { exact: true })))
+				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
 			yield* page.expect(Locator.inside(run, Locator.text("Failed at File."))).toHaveCount(1)
 			yield* page.expect(Locator.inside(run, Locator.text(NO_STEP_FAILED))).toBeAbsent()
+			yield* page
+				.expect(Locator.inside(run, Locator.text("before a step finished", { exact: false })))
+				.toBeAbsent()
 			// one Details for the run, holding both lines (each step row keeps its own)
 			const steps = HtmlLocator.role("list", { name: "Steps run" })
 			yield* page
