@@ -257,27 +257,18 @@ export interface BotNamed {
 }
 
 /**
- * The sidebar's groups, in the order a person deals with them: the bots that wait on them, then
- * those at work, whoever's each is; then the rest of their own, and of those shared with them. A
- * bot is in one group, by the state its face shows. One's own at rest have no name over them while
- * no bot needs anyone or works.
+ * The sidebar's groups: one's own bots, with no name over them, then those shared with them. A bot
+ * keeps its place whatever it does: a row that moved as its bot started would move every row under
+ * it. Its state is said on the row, by its face and its second line.
  */
 export const botGroups = (
 	yours: ReadonlyArray<BotNamed>,
 	shared: ReadonlyArray<BotNamed>,
-): ReadonlyArray<{ readonly name: string | null; readonly bots: ReadonlyArray<BotNamed> }> => {
-	const is = (tag: BotDoing["_tag"]) => (each: BotNamed) => each.listed.doing._tag === tag
-	const rest = (each: BotNamed) => !is("NeedsYou")(each) && !is("Working")(each)
-	const all = [...yours, ...shared]
-	const needs = all.filter(is("NeedsYou"))
-	const working = all.filter(is("Working"))
-	return [
-		{ name: "Needs you", bots: needs },
-		{ name: "Working", bots: working },
-		{ name: needs.length + working.length === 0 ? null : "Idle", bots: yours.filter(rest) },
-		{ name: "Shared with you", bots: shared.filter(rest) },
+): ReadonlyArray<{ readonly name: string | null; readonly bots: ReadonlyArray<BotNamed> }> =>
+	[
+		{ name: null, bots: yours },
+		{ name: "Shared with you", bots: shared },
 	].filter((group) => group.bots.length > 0)
-}
 
 /** A session that waits on its person, other than the conversation the bot's row opens. */
 export const askingElsewhere = ({ sessions, doing }: BotListed): BotChat | undefined =>

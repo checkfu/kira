@@ -287,7 +287,7 @@ describe("a bot's watches on its page", () => {
 						// says what ends, in words about the watch and not about "it"
 						.expect(
 							Locator.text(
-								"It stops for good: a message with those words won't start a chat again. The chats it started stay.",
+								"It stops for good: a message with those words won't start Max again. What Max already answered stays.",
 							),
 						)
 						.toExist()
@@ -299,5 +299,28 @@ describe("a bot's watches on its page", () => {
 				}),
 			),
 		)
+	})
+
+	it("says what ends in the words of the kind of watch it is", () => {
+		for (const [kind, ends] of [
+			["event", "when this happens, Max won't start again."],
+			["hook", "what is sent to its address won't start Max again, and the address stops working."],
+		] as const) {
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+						s.loaded("me", SCENE_ME)
+							.loaded("door", { url: DOOR })
+							.loaded("watches", [{ ...watch, kind, phrase: "An issue is filed" }])
+							.expectMount(DialogFrame({}))
+							.click(
+								HtmlLocator.role("button", { name: 'Remove the watch for "An issue is filed"' }),
+							)
+							.expect(Locator.text(`It stops for good: ${ends} What Max already answered stays.`))
+							.toExist()
+					}),
+				),
+			)
+		}
 	})
 })

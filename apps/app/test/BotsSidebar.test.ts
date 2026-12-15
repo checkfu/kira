@@ -279,7 +279,7 @@ describe("the Bots sidebar's groups", () => {
 		made.hosted.attach(id, `run_${id}`, 9)
 		made.hosted.stood(id, standing, 10)
 	}
-	it("puts a bot that waits on its person on top, with the session that waits, and counts it on the rail", async () => {
+	it("says on a bot's row that it waits on its person, with the session that waits, and counts it on the rail", async () => {
 		const { board, layer } = world((made) => {
 			made.hosted.make(
 				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
@@ -301,22 +301,14 @@ describe("the Bots sidebar's groups", () => {
 		running(board, SECOND, "waiting")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
-			const needs = HtmlLocator.role("list", { name: "Needs you" })
+			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveText(/Needs you/u)
 			// the row still opens the conversation; what waits is under it
 			yield* page
-				.expect(Locator.inside(needs, HtmlLocator.role("link", { name: /^Max/u })))
+				.expect(HtmlLocator.role("link", { name: /^Max/u }))
 				.toHaveAttribute("href", `/bots/chats/${FIRST}`)
 			yield* page
-				.expect(Locator.inside(needs, HtmlLocator.role("link", { name: "Morning check" })))
+				.expect(HtmlLocator.role("link", { name: "Morning check" }))
 				.toHaveAttribute("href", `/bots/chats/${SECOND}`)
-			yield* page
-				.expect(
-					Locator.inside(
-						HtmlLocator.role("list", { name: "Idle" }),
-						HtmlLocator.role("link", { name: /^Owl/u }),
-					),
-				)
-				.toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const Rail = Html.component({
@@ -339,7 +331,7 @@ describe("the Bots sidebar's groups", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("names no group while every bot rests, and puts each bot in one", () => {
+	it("keeps every bot where it is when one starts or needs its person, yours first and then those shared", () => {
 		const named = (title: string, standing: BotChat["standing"]) => ({
 			title,
 			listed: botsListed([BOT], [chat(title, { standing })])[0] ?? assert.fail("no bot"),
@@ -355,10 +347,8 @@ describe("the Bots sidebar's groups", () => {
 				),
 			),
 			[
-				["Needs you", ["c", "d"]],
-				["Working", ["b"]],
-				["Idle", ["a"]],
-				["Shared with you", ["e"]],
+				[null, ["a", "b", "c"]],
+				["Shared with you", ["d", "e"]],
 			],
 		)
 	})
