@@ -153,7 +153,7 @@ const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 				...(name === null ? {} : { name }),
 			})
 			yield* Console.log(`Signed in. Kept in ${keptPath()}.`)
-			yield* hold(kept, going)
+			return yield* hold(kept, going)
 		}).pipe(saying),
 	run: (going) => Effect.flatMap(signedIn, (kept) => hold(kept, going)).pipe(saying),
 	folder: (name, path) =>

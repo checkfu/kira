@@ -35,8 +35,9 @@ const event = (
 	...more,
 })
 
+const asked = event(1, "user.message", "Sort the report")
 const said = [
-	event(1, "user.message", "Sort the report"),
+	asked,
 	event(2, "agent.tool_use", "cat keys.txt", { tool: "bash", toolId: "c1", kind: "execute" }),
 	event(3, "agent.tool_result", "sk-not-for-a-file", { toolId: "c1" }),
 	event(4, "agent.message", "Sorted **by region**."),
@@ -88,7 +89,7 @@ describe("a conversation as a file", () => {
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.expect(button)
 						.toBeAbsent()
-						.subscription(feed, { _tag: "GotEvent", event: said[0] as CodeEvent })
+						.subscription(feed, { _tag: "GotEvent", event: asked })
 						.expect(button)
 						.toExist()
 						.subscription(feed, { _tag: "LostFeed", reason: "Can't read it just now." })

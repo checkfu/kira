@@ -69,6 +69,7 @@ import type { Agreements } from "./Readying.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
 import { isKnown, replacedAs, startedAs } from "./Program.ts"
 import { standingOf } from "./Standing.ts"
+import { COMMANDS, SESSION_LABEL, startArgv } from "./Starting.ts"
 import { makeTurning } from "./Turning.ts"
 
 /**
@@ -86,9 +87,6 @@ import { makeTurning } from "./Turning.ts"
  * - A view opened without `steer` only watches: the core is told so, and
  *   keys for it are dropped here too.
  */
-
-/** The label a session's terminal carries: the session's id. */
-export const SESSION_LABEL = "kira.session"
 
 /** A session on this machine, as the board tells it. */
 export interface MachineSession {
@@ -217,24 +215,6 @@ export interface Line {
 	readonly incoming: Stream.Stream<string | Uint8Array>
 	readonly send: (message: string | Uint8Array) => Effect.Effect<void>
 }
-
-/**
- * The program a session's coding agent is. It runs as the person, on their own sign-in. Codex
- * is told to run without its shared server, or its commands run outside its terminal.
- */
-export const COMMANDS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
-	["claude-code", ["claude"]],
-	["codex", ["codex", "--no-daemon"]],
-]
-
-/**
- * What a session's coding tool is started with: its program, then the person's first words
- * after `--`, so words that begin with "-" are words to it and never one of its options.
- */
-export const startArgv = (
-	argv: ReadonlyArray<string>,
-	prompt: string | null | undefined,
-): ReadonlyArray<string> => (typeof prompt === "string" ? [...argv, "--", prompt] : argv)
 
 const isTool = Schema.is(MachineTool)
 
