@@ -223,6 +223,17 @@ export const alsoOf = (model: {
 	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
 }): ReadonlyArray<string> => (model.also.with === model.selected ? model.also.layers : [])
 
+/** The texts among the layers picked, the selected one first. */
+export const textsPicked = <
+	L extends { readonly id: string; readonly kind: string; readonly deleted: boolean },
+>(
+	model: Parameters<typeof alsoOf>[0],
+	layers: ReadonlyArray<L>,
+): ReadonlyArray<L> =>
+	[model.selected, ...alsoOf(model)].flatMap((id) =>
+		layers.filter((each) => each.id === id && each.kind === "text" && !each.deleted),
+	)
+
 /** Where this app is served: what a copy names a stored picture under, to be read from elsewhere. */
 export const siteOrigin = () => (typeof location === "undefined" ? "" : location.origin)
 
