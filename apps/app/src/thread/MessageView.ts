@@ -10,7 +10,8 @@ import { CodeChip, SessionPullChip } from "../CodeChips.ts"
 import { ago } from "../Dates.ts"
 import type { Actor } from "../Issue.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
-import { mentionedBotsOf, typedMentions } from "../Mentions.ts"
+import { NamedBotFace } from "../bots/NamedFace.ts"
+import { isBot, mentionedBotsOf, typedMentions } from "../Mentions.ts"
 import { OutsideMark } from "../Outside.ts"
 import { messageAnchor } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -444,7 +445,13 @@ export const messageView = (
 						.children(
 							h.span
 								.attrs(sx(styles.author))
-								.children(via === null ? author : `${author} via ${via}`),
+								.children(
+									via === null ? author : `${author} via `,
+									via !== null &&
+										isBot(message.by) &&
+										NamedBotFace(h, { key: `by:${message.id}`, props: { bot: message.by } }),
+									via,
+								),
 							h.span
 								.attrs(sx(styles.muted))
 								.children(

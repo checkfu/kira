@@ -15,7 +15,8 @@ import { mentionSegments } from "./ui/uicontext/components/Mention.ts"
 const EMAIL_MENTION =
 	/@(agent_[0-9a-f]{32}(?![0-9a-z_])|[^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]*[^\s@,;:!?)\].])/gu
 
-const isBot = (id: string) => id.startsWith("agent_")
+/** Whether a mention or a writer is a bot, by its id. */
+export const isBot = (id: string) => id.startsWith("agent_")
 
 /**
  * The connected bots, as a message can name them: "Claude · Ada's", since two people may

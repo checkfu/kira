@@ -2,8 +2,15 @@ import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import { withCodeChips } from "../CodeChips.ts"
 import { linkTo, messageLink, withLinks } from "../KeyLinks.ts"
-import { mentionRuns } from "../Mentions.ts"
-import type { Machines, TeamCodeSessions } from "../Kira.ts"
+import { isBot, mentionRuns } from "../Mentions.ts"
+import type {
+	BotChatsMine,
+	HostedBots,
+	HostedBotsShared,
+	Machines,
+	TeamCodeSessions,
+} from "../Kira.ts"
+import { NamedBotFace } from "../bots/NamedFace.ts"
 import { Prose, proseViews } from "../ui/uicontext/components/Prose.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -36,6 +43,9 @@ const styles = stylex.create({
 		fontWeight: 500,
 	},
 })
+
+/** What a message reads as it is drawn: the sessions, machines and bots it names. */
+type SaidReads = Machines | TeamCodeSessions | HostedBots | HostedBotsShared | BotChatsMine
 
 export interface Speaker {
 	readonly email: string
@@ -72,6 +82,7 @@ export const Said = <M>(
 ) => {
 	const { text, mentions } = setAside(body, options.people)
 	let piece = 0
+	let faces = 0
 	const words = (value: string) =>
 		value.split(MARK).flatMap((part, at) => {
 			if (at % 2 === 1) {
@@ -79,9 +90,14 @@ export const Said = <M>(
 				return mention === undefined
 					? []
 					: [
-							h.span
-								.attrs({ title: mention.email, ...sx(styles.mention) })
-								.children(`@${mention.name}`),
+							h.span.attrs({ title: mention.email, ...sx(styles.mention) }).children(
+								isBot(mention.email) &&
+									NamedBotFace(h, {
+										key: `${options.key}:face:${(faces += 1)}`,
+										props: { bot: mention.email },
+									}),
+								`@${mention.name}`,
+							),
 						]
 			}
 			if (part === "") {
@@ -103,8 +119,8 @@ export const Said = <M>(
 			const mention = mentions[Number(at)]
 			return mention === undefined ? "" : `@${mention.name}`
 		})
-	const own = proseViews<M, Machines | TeamCodeSessions>()
-	return Prose<M, Machines | TeamCodeSessions>(h, text, {
+	const own = proseViews<M, SaidReads>()
+	return Prose<M, SaidReads>(h, text, {
 		style: styles.said,
 		views: {
 			Paragraph: (_h, _paragraph, content) =>

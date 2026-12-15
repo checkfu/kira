@@ -72,6 +72,30 @@ describe("a message drawn as written", () => {
 		)
 	})
 
+	it("draws a bot's face beside its name, as it is doing, and none for an app", async () => {
+		const bot = `agent_${"d".repeat(32)}`
+		const app = `agent_${"a".repeat(32)}`
+		const chat = `chat_${"1".repeat(32)}`
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			board.hosted.make({ id: bot, name: "Max", emoji: "drop-blue", instructions: "" }, bea, null)
+			board.hosted.made(bot, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 3)
+			board.hosted.startChat({ id: chat, bot, text: "Go" }, person(BEA, 4))
+			board.hosted.attach(chat, "run_1", 5)
+			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			const body = `Ask @${bot} or @${app}`
+			board.messages.post({ id: "m1", homeType: "channel", home: "c1", body }, bea, "m1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
+			const message = HtmlLocator.role("article", { name: /message/ })
+			yield* page.expect(Locator.inside(message, Locator.attr("title", bot))).toHaveText(/@Max/u)
+			yield* page
+				.expect(Locator.inside(message, Locator.attr("data-state", "working")))
+				.toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("draws lists, bold, code, links and mentions, and keeps a line break", async () => {
 		const { layer } = world((board) => {
 			const bea = person(BEA, 2)
