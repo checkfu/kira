@@ -487,7 +487,7 @@ describe("a form through its text and back", () => {
 		const saved = written(form)
 		assert.ok(saved !== null)
 		const text = JSON.stringify(saved)
-		return formFor(Schema.decodeUnknownSync(Schema.fromJsonString(Definition))(text))
+		return formFor(Schema.decodeSync(Schema.fromJsonString(Definition))(text))
 	}
 	const asked = (form: Form) => ({
 		...form,
