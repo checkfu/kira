@@ -241,7 +241,7 @@ export const held = <Provides, Fails, Needs>(service: {
 
 /** A domain of any services: what `together` takes a list of. */
 interface AnyDomain {
-	readonly layer: Layer.Any & Layer.Layer<never, any, any>
+	readonly layer: Layer.Layer<never, unknown, unknown>
 	readonly refresh: Effect.Effect<void, never, Query.Cache>
 }
 
@@ -250,20 +250,20 @@ interface AnyDomain {
  * domain. One list, as long as it needs to be: a pipe takes twenty steps and then loses every
  * type in it, and near twenty its types take minutes to check.
  */
-export function together<const Each extends readonly [AnyDomain, ...ReadonlyArray<AnyDomain>]>(
+export const together = <const Each extends readonly [AnyDomain, ...ReadonlyArray<AnyDomain>]>(
 	...each: Each
 ): Domain<
 	Layer.Success<Each[number]["layer"]>,
 	Layer.Error<Each[number]["layer"]>,
 	Layer.Services<Each[number]["layer"]>
->
-export function together(
-	first: AnyDomain,
-	...rest: ReadonlyArray<AnyDomain>
-): Domain<never, any, any> {
+> => {
+	const [first, ...rest] = each
 	return {
-		layer: Layer.mergeAll(first.layer, ...rest.map((each) => each.layer)),
-		refresh: Effect.forEach([first, ...rest], (each) => each.refresh, { discard: true }),
+		layer: Layer.mergeAll<[Each[number]["layer"], ...Array<Each[number]["layer"]>]>(
+			first.layer,
+			...rest.map((one) => one.layer),
+		),
+		refresh: Effect.forEach(each, (one) => one.refresh, { discard: true }),
 	}
 }
 
