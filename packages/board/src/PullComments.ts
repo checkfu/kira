@@ -359,15 +359,27 @@ export const makePullComments = (
 				const id = `${change.id}/${given.id}`
 				const [held] = rows(
 					sql,
-					Schema.Struct({ batch: Schema.NullOr(Schema.String), body: Schema.String }),
-					"SELECT batch, body FROM code_change_comments WHERE id = ?",
+					Schema.Struct({
+						batch: Schema.NullOr(Schema.String),
+						sentAt: Schema.NullOr(Schema.Int),
+					}),
+					"SELECT batch, sent_at AS sentAt FROM code_change_comments WHERE id = ?",
 					id,
 				)
 				const body = given.body.slice(0, PULL_COMMENT_MOST)
 				if (given.did !== "written") {
-					// a comment on its way is left: what is sent under its name must stay what was sent
-					if (held === undefined || held.batch !== null) {
+					if (held === undefined || held.sentAt !== null) {
 						return false
+					}
+					// one on its way is left as it went: what is sent again under a name must be what was sent
+					// under it. What was done to it is kept beside it, for when the host turns it away
+					if (held.batch !== null) {
+						if (given.did === "taken_back") {
+							sql.run("UPDATE code_change_comments SET gone = 1 WHERE id = ?", id)
+						} else {
+							sql.run("UPDATE code_change_comments SET later = ? WHERE id = ?", body, id)
+						}
+						return true
 					}
 					if (given.did === "taken_back") {
 						sql.run("DELETE FROM code_change_comments WHERE id = ?", id)
@@ -592,11 +604,19 @@ export const makePullComments = (
 				board.beat()
 			}),
 
-		/** The host turned a message away, so nothing of it arrived: its comments wait again, and it isn't counted. */
+		/**
+		 * The host turned a message away, so nothing of it arrived: its comments wait again, as they are
+		 * now (without one taken back meanwhile), and it isn't counted.
+		 */
 		refused: (batch: string): void =>
 			sql.atomically(() => {
 				sql.run(
-					"UPDATE code_change_comments SET batch = NULL WHERE batch = ? AND sent_at IS NULL",
+					"DELETE FROM code_change_comments WHERE batch = ? AND sent_at IS NULL AND gone = 1",
+					batch,
+				)
+				sql.run(
+					`UPDATE code_change_comments SET batch = NULL, body = COALESCE(later, body), later = NULL
+					WHERE batch = ? AND sent_at IS NULL`,
 					batch,
 				)
 				sql.run("DELETE FROM code_change_tells WHERE batch = ? AND sent_at IS NULL", batch)

@@ -2351,4 +2351,16 @@ CREATE TABLE bot_watch_hits (
 ) STRICT;
 CREATE INDEX bot_watch_hits_watch ON bot_watch_hits (watch, at);
 `,
+	// what was done to a comment while its message was on its way (later: its new words; gone: taken
+	// back), read only if the host turns that message away; and the events each repository's webhook is
+	// known to send, "ping" with them once the host listed them (HookEvents.ts)
+	`
+ALTER TABLE code_change_comments ADD COLUMN later TEXT;
+ALTER TABLE code_change_comments ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE code_hook_events (
+	repo TEXT NOT NULL,
+	event TEXT NOT NULL,
+	PRIMARY KEY (repo, event)
+) STRICT;
+`,
 ]

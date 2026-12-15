@@ -26,6 +26,7 @@ import { makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
+import { makeHookEvents } from "./HookEvents.ts"
 import { makePullComments } from "./PullComments.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
@@ -931,6 +932,7 @@ export const makeBoard = (
 		happened: (it) => hear(() => happenedBoth(it)),
 		checked: (change, at) => pullComments.checked(change, at),
 	})
+	const hookEvents = makeHookEvents(sql)
 	const pullComments = makePullComments(sql, {
 		sessionOf: code.get,
 		projectOf: (id) => projects.get(id),
@@ -1122,6 +1124,7 @@ export const makeBoard = (
 		labels,
 		milestones,
 		codeComments,
+		hookEvents,
 		pullComments,
 		codeWaiting,
 		codeTerminals,

@@ -730,12 +730,13 @@ export const makePlaces = (run: Git = git) => {
 
 		/**
 		 * Where a session's branch is, to push it from: its worktree, or the repository itself once its
-		 * person removed the worktree. Nothing for a session with none, or whose empty one was removed.
+		 * person removed the worktree. Nothing for a session with none, whose empty one was removed, or
+		 * that is archived: it is restored first.
 		 */
 		landing: (session: string) =>
 			Effect.gen(function* () {
 				const record = isNameable(session) ? yield* read(session) : undefined
-				if (record === undefined || record.state === "cleared") {
+				if (record === undefined || record.state === "cleared" || record.state === "saved") {
 					return undefined
 				}
 				const path = (yield* isThere(record.path)) ? record.path : record.top

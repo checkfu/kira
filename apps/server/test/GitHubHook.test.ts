@@ -296,6 +296,34 @@ describe("the code host's webhook", () => {
 		}),
 	)
 
+	it.effect("knows which events its webhook sends: by its ping, and by what comes after", () =>
+		Effect.gen(function* () {
+			const { board, pullRequest } = setUp()
+			const heard = () => board.hookEvents.of("https://github.com/Acme/Web")
+			const ping = (events: ReadonlyArray<string>) =>
+				JSON.stringify({ hook: { events }, repository: { full_name: "acme/web" } })
+			assert.strictEqual(heard()._tag, "NotHeard")
+			yield* pullRequest(delivery(), "d1")
+			assert.notInclude(JSON.stringify(heard()), '"pull_request"')
+			const made = ping(["push", "pull_request", "check_run", "issue_comment"])
+			assert.strictEqual((yield* pullRequest(made, "p1", "ping")).status, 200)
+			const reviews = ["pull_request_review", "pull_request_review_comment"]
+			assert.deepStrictEqual<unknown>(heard(), { _tag: "Missing", events: reviews })
+			// ticked since: nobody says so, but one comes
+			const of = JSON.stringify({ repository: { full_name: "acme/web" } })
+			yield* pullRequest(of, "d2", "pull_request_review")
+			yield* pullRequest(of, "d3", "pull_request_review_comment")
+			assert.deepStrictEqual(heard(), { _tag: "All" })
+			// the first ping sent again tells of it as it was
+			yield* pullRequest(made, "p1", "ping")
+			assert.deepStrictEqual(heard(), { _tag: "All" })
+			yield* pullRequest(ping(["push"]), "p2", "ping")
+			assert.strictEqual(heard()._tag, "Missing")
+			yield* pullRequest(ping(["*"]), "p3", "ping")
+			assert.deepStrictEqual(heard(), { _tag: "All" })
+		}),
+	)
+
 	it.effect("moves nothing for a different repository", () =>
 		Effect.gen(function* () {
 			const { board, pullRequest, status } = setUp()
