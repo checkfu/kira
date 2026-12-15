@@ -1,3 +1,4 @@
+import { CODE_STARTS } from "./CodeStarts.ts"
 import { Effect, Result, Schema, SchemaAST } from "effect"
 import { NOTES_MOST, NOTE_TEXT_MOST, NotePath } from "./BotNotes.ts"
 import { DesignAnswer } from "./DesignReads.ts"
@@ -57,8 +58,6 @@ export const Key = Schema.String.annotate({
 export const ProjectName = Schema.String.annotate({
 	description: "A project's name, as search shows it",
 })
-/** How many coding sessions an agent may start in a day before each one waits for a yes. */
-export const CODE_STARTS = 10
 /** The most of a hosted session's latest reply that get gives, in characters. */
 export const SAID_MOST = 4000
 

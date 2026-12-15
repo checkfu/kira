@@ -94,6 +94,7 @@ import { CopyText } from "./Clipboard.ts"
 import { OpenTab } from "./OpenTab.ts"
 import { starredOf } from "./Stars.ts"
 import { rowMenu, rowPick } from "./issue/RowMenu.ts"
+import { arrivingInside, lazyPage } from "./LazyPage.ts"
 import { sameFilter, searchOf } from "./ListAddress.ts"
 import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
@@ -107,7 +108,6 @@ import {
 	shownOf,
 } from "./ListDisplay.ts"
 import { ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
-import { TriageRules } from "./TriageRules.ts"
 import { AppRoute, issueHref, MINE_TABS, projectHref } from "./routes.ts"
 import type { ListSearch, MineTab } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
@@ -274,6 +274,11 @@ export const bulkRefusal = (outcomes: ReadonlyArray<Outcome>): string | null => 
 		? `${count} ${first}`
 		: `${count} The first: ${first}`
 }
+
+// only Triage shows them: they bring an automation's whole form
+const TriageRules = lazyPage("TriageRules", () =>
+	import("./TriageRules.ts").then((module) => module.TriageRules),
+)
 
 /** How long the row of an issue just filed stays tinted before it fades back, in milliseconds. */
 const FRESH_FOR = 5000
@@ -1258,7 +1263,8 @@ const IssuesPageShown = Html.component({
 			inProject === null &&
 				h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
 					h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
-					h.props.list === "triage" && TriageRules(h, { key: "triage-rules", props: {} }),
+					h.props.list === "triage" &&
+						TriageRules(h, { key: "triage-rules", props: {}, fallback: arrivingInside(h) }),
 					h.props.list !== "triage" &&
 						h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
 							// one Tab stop: the arrow keys move between the views and pick one

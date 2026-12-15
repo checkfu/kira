@@ -1,20 +1,11 @@
-import {
-	BotGroup,
-	GROUP_MEMBERS_LEAST,
-	GROUP_MEMBERS_MOST,
-	GroupListed,
-	GroupView,
-} from "@kira/board/BotGroups"
-import type { GroupMemberView } from "@kira/board/BotGroups"
+import { BotGroup, GROUP_MEMBERS_LEAST, GROUP_MEMBERS_MOST } from "@kira/board/BotGroups"
+import type { GroupMemberView, GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Layer, Option, Schema } from "effect"
-import { SecureRandom } from "effect/crypto"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
-import { call } from "../CodeRun.ts"
 import { Bots, GetMe } from "../Kira.ts"
 import { botGroupHref, botsGroupsHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -27,155 +18,13 @@ import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BotChatPage } from "./ChatPage.ts"
+import { AnswerPass, GroupOf, GroupsOf, MakeGroup, PutAwayGroup, SayToGroup } from "./GroupCalls.ts"
 
 // A group conversation: two to six of a person's own bots, talked to from one page. What the person
 // writes goes to one bot, the one chosen or named, or the lead; each bot answers in a conversation of
 // its own, shown here under what was said (its feed and its cards, as in its own page), so what it
 // remembers and its limits are its own. One bot answers at a time: the box says who, and waits. A
 // bot may suggest another answers next: it is a card here, and only a press on it sends anything.
-
-const Listed = Schema.Struct({ groups: Schema.Array(GroupListed) })
-
-const ONE = (id: string) => `/api/bots/groups/${encodeURIComponent(id)}`
-
-/** The groups of this person's, newest used first. */
-export class GroupsOf extends Query.Service<GroupsOf>()("kira/GroupsOf", {
-	args: {},
-	success: Listed,
-	error: Schema.String,
-	staleTime: "5 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) => () => call(http, HttpClientRequest.get("/api/bots/groups"), Listed),
-		),
-	)
-}
-
-/** One group, read again as its bots work: faster while one answers. */
-export class GroupOf extends Query.Service<GroupOf>()("kira/GroupOf", {
-	args: { id: Schema.String },
-	success: GroupView,
-	error: Schema.String,
-	staleTime: 0,
-	refetchInterval: (result) =>
-		AsyncResult.isSuccess(result) && result.value.speaking !== null ? "2 seconds" : "8 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(http, HttpClientRequest.get(ONE(id)), GroupView),
-		),
-	)
-}
-
-/** Makes a group of the person's own bots. */
-export class MakeGroup extends Command.Service<MakeGroup>()("kira/MakeGroup", {
-	args: { title: Schema.String, bots: Schema.Array(Schema.String), lead: Schema.String },
-	success: Schema.String,
-	error: Schema.String,
-	invalidates: () => [GroupsOf],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const http = yield* HttpClient.HttpClient
-			const random = yield* SecureRandom.SecureRandom
-			return ({
-				title,
-				bots,
-				lead,
-			}: {
-				title: string
-				bots: ReadonlyArray<string>
-				lead: string
-			}) =>
-				Effect.gen(function* () {
-					const id = `group_${(yield* random.ulid).toLowerCase()}`
-					const key = yield* random.uuidV4()
-					yield* call(
-						http,
-						HttpClientRequest.post("/api/bots/groups").pipe(
-							HttpClientRequest.bodyJsonUnsafe({ id, title, bots, lead, key }),
-						),
-						Schema.Unknown,
-					)
-					return id
-				})
-		}),
-	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
-}
-
-/** Writes to the group: to the bot chosen, or the one the words name, or the lead. */
-export class SayToGroup extends Command.Service<SayToGroup>()("kira/SayToGroup", {
-	args: { id: Schema.String, text: Schema.String, to: Schema.NullOr(Schema.String) },
-	success: Schema.Void,
-	error: Schema.String,
-	invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, text, to }) =>
-					call(
-						http,
-						HttpClientRequest.post(`${ONE(id)}/messages`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ text, ...(to === null ? {} : { to }) }),
-						),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
-		),
-	)
-}
-
-/** Says yes or no to a bot's suggestion that another answers next. */
-export class AnswerPass extends Command.Service<AnswerPass>()("kira/AnswerPass", {
-	args: { id: Schema.String, seq: Schema.Int, yes: Schema.Boolean },
-	success: Schema.Void,
-	error: Schema.String,
-	invalidates: ({ id }) => [GroupOf.entry({ id })],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, seq, yes }) =>
-					call(
-						http,
-						HttpClientRequest.post(`${ONE(id)}/passes/${seq}/${yes ? "take" : "decline"}`),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
-		),
-	)
-}
-
-/** Puts a group away. */
-export class PutAwayGroup extends Command.Service<PutAwayGroup>()("kira/PutAwayGroup", {
-	args: { id: Schema.String },
-	success: Schema.Void,
-	error: Schema.String,
-	invalidates: ({ id }) => [GroupOf.entry({ id }), GroupsOf],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const http = yield* HttpClient.HttpClient
-			const random = yield* SecureRandom.SecureRandom
-			return ({ id }: { id: string }) =>
-				Effect.flatMap(random.uuidV4(), (key) =>
-					call(
-						http,
-						HttpClientRequest.put(ONE(id)).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ field: "archived", was: false, to: true, key }),
-						),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
-				)
-		}),
-	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
-}
 
 /** How a bot of a group stands, in a few words. */
 export const standingWords = (member: GroupMemberView): string =>

@@ -1,6 +1,18 @@
 import { Command, Subscription } from "effect/ui"
 import { Context, Effect, Queue, Stream } from "effect"
 
+/** The keys that open this sheet: bound by KeysSheet.ts, and listed with what works anywhere. */
+export const SHEET_KEYS = {
+	keys: ["?", "mod+/"],
+	does: "Show these keys",
+	// ⌘/ is ⌘? on most layouts once Shift is down
+	presses: [
+		{ key: "?" },
+		{ key: "/", mod: true, whileTyping: true },
+		{ key: "?", mod: true, whileTyping: true },
+	],
+} as const
+
 // The keys sheet opens from its keys, and from a button a page has for it. The sheet is the
 // shell's, so the page asks here and the sheet hears it, as Search asks for a new issue
 // (NewIssueAsked).

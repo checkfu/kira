@@ -38,7 +38,6 @@ import {
 	turned,
 	Writing,
 } from "./AutomationForm.ts"
-import { triggerFrom } from "./AutomateLink.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
@@ -120,18 +119,6 @@ const projectOf = (begun: Trigger | undefined, now: Trigger): { readonly project
 	now.project === begun.project
 		? { project: begun.project }
 		: {}
-
-/** What the page begins with, from its address: a trigger that can't be read is left out. */
-export const newAutomationProps = (search: {
-	readonly from?: string | undefined
-	readonly trigger?: string | undefined
-}) => ({
-	...(search.from === undefined ? {} : { from: search.from }),
-	...Option.match(triggerFrom(search.trigger), {
-		onNone: () => ({}),
-		onSome: (trigger) => ({ trigger }),
-	}),
-})
 
 /** A recipe picked, by its id, with its blanks as far as they are filled. */
 const PickedRecipe = Schema.Struct({
