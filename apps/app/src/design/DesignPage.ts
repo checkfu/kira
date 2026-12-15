@@ -4746,6 +4746,8 @@ const DesignPageMade = Html.component({
 			locked ||
 			typing !== null ||
 			model.box === null ||
+			// a tool's press is its own, at the edge of what is picked too
+			inHand(model.mode) ||
 			// a phone cannot change a layer: handles there invite a drag that would
 			onAPhone(model.view)
 				? null
