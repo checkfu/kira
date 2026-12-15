@@ -344,12 +344,17 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 	[
 		"a bot's task",
 		`/bots/yours/${BOT}`,
-		[fill("What to do", "Sum up the day", region("On its own")), press("Set task")],
+		[
+			press("Add a task"),
+			fill("What to do", "Sum up the day", region("On its own")),
+			press("Set task"),
+		],
 	],
 	[
 		"a bot's watch",
 		`/bots/yours/${BOT}`,
 		[
+			press("Add a watch"),
 			fill("When a message says", "deploy", region("When someone says")),
 			fill("What to do", "Say what shipped", region("When someone says")),
 			press("Set watch"),
