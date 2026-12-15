@@ -27,11 +27,13 @@ import type {
 	LibraryRead,
 	ReviewsRead,
 	PictureAsked,
+	RowsWanted,
 } from "./DoorSchemas.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { REVIEWS_READ, SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
+import type { DoorTables } from "./DoorTables.ts"
 import { shapesForDoor } from "./WhiteboardDoor.ts"
 import { itemBox } from "./WhiteboardPlace.ts"
 
@@ -66,7 +68,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set(["prompts", "setup_script", "co
 const isLong = (field: string): boolean => LONG_FIELDS.has(field)
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), code (a coding session's id), automation (an automation's id), mentions: true (the messages that name you), library: true (the whiteboard library) or reviews: true (the pull requests waiting on a review)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), mentions: true (the messages that name you), library: true (the whiteboard library) or reviews: true (the pull requests waiting on a review)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -82,7 +84,7 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 })
 
 /** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
-export const makeDoorRead = (board: Board, finders: DoorFinders) => {
+export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const {
 		keyOf,
 		keyOfIssue,
@@ -220,6 +222,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			moreMessages: all.length > THREAD_SHOWN,
 		}
 	}
+	/** The table a change is in, by its name. */
+	const tableOf = ({ type, record }: Change): string => {
+		const id = type === "table" ? record : board.tables.row(record)?.table
+		return (id === undefined ? undefined : board.tables.get(id)?.title) ?? type
+	}
 	/** Any change in words, with what it was on. */
 	const changeLine = (line: Change): ChangeLine => {
 		const who = actors()
@@ -229,7 +236,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				? (keyOfIssue(line.record) ?? "an issue")
 				: line.type === "project"
 					? (board.projects.get(line.record)?.title ?? "a project")
-					: line.type
+					: line.type === "table" || line.type === "row"
+						? tableOf(line)
+						: line.type
 		const did =
 			line.field === "created"
 				? kind === "issue"
@@ -544,13 +553,28 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
 			readonly doc?: string | undefined
+			readonly table?: string | undefined
 			readonly code?: string | undefined
 			readonly automation?: string | undefined
 			readonly picture?: PictureAsked | undefined
 			readonly read?: DesignAsked | undefined
-		},
+		} & RowsWanted,
 		call: DoorCall,
 	) => {
+		if (given.table !== undefined) {
+			return { table: tables.read(given.table, given, call) }
+		}
+		if (
+			given.filter !== undefined ||
+			given.sort !== undefined ||
+			given.limit !== undefined ||
+			given.after !== undefined
+		) {
+			throw refusal(
+				"BadInput",
+				"filter, sort, limit and after are for a table: send its id as table.",
+			)
+		}
 		if (given.read !== undefined) {
 			if (given.picture !== undefined) {
 				throw refusal("BadInput", "Send read or picture, one at a time.")

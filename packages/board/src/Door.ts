@@ -27,6 +27,7 @@ import type {
 	Done,
 	HostReading,
 	PictureAsked,
+	RowsWanted,
 	WhereItIs,
 } from "./DoorSchemas.ts"
 import {
@@ -46,6 +47,7 @@ import {
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
+import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 export * from "./DoorSchemas.ts"
 
@@ -56,7 +58,10 @@ const CHANNELS_FOUND = 50
 
 /** The answer to a key that ran before: nothing new runs. */
 const again = (where: WhereItIs): Done =>
-	where.issue === undefined && where.project === undefined && where.doc === undefined
+	where.issue === undefined &&
+	where.project === undefined &&
+	where.doc === undefined &&
+	where.table === undefined
 		? { done: "This key ran before, so nothing new ran. What it changed has since been erased." }
 		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
 
@@ -152,7 +157,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 
 		findDoc,
 	} = finders
-	const { run } = makeDoorRun(board, finders)
+	const tables = makeDoorTables(board, finders)
+	const { run } = makeDoorRun(board, finders, tables)
 	const {
 		summaryOf,
 		messagesWith,
@@ -164,7 +170,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		blocksOfDoc,
 		askedOf,
 		read,
-	} = makeDoorRead(board, finders)
+	} = makeDoorRead(board, finders, tables)
 	/**
 	 * Where a held command's yes is given, said to whoever asked. A bot that lives in Kira has its
 	 * person's chat, where the card shows under its answer; any other agent sends its person to the
@@ -768,19 +774,24 @@ export const makeDoor = (board: Board, hosted = false) => {
 					project: doc.project === null ? null : (board.projects.get(doc.project)?.title ?? null),
 					url: call.link(`/${doc.kind}/${doc.id}`),
 				})),
+				tables: onlyWords ? tables.found(words, given.archived === true, call) : [],
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
 			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
 			const outsideDoc = docs.find((doc) => shownOutside("doc", doc.id, "title"))
+			const outsideTable = answer.tables.find((table) => table.outside !== undefined)
 			return handing(
 				call,
 				outsideIssue === undefined
-					? (outsideMessage?.in ?? outsideDoc?.title ?? "a search")
+					? (outsideMessage?.in ?? outsideDoc?.title ?? outsideTable?.title ?? "a search")
 					: keyOf(outsideIssue.number),
 				answer,
 				() =>
-					outsideIssue !== undefined || outsideMessage !== undefined || outsideDoc !== undefined,
+					outsideIssue !== undefined ||
+					outsideMessage !== undefined ||
+					outsideDoc !== undefined ||
+					outsideTable !== undefined,
 			)
 		},
 
@@ -795,11 +806,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly project?: string | undefined
 				readonly channel?: string | undefined
 				readonly doc?: string | undefined
+				readonly table?: string | undefined
 				readonly code?: string | undefined
 				readonly automation?: string | undefined
 				readonly picture?: PictureAsked | undefined
 				readonly read?: DesignAsked | undefined
-			},
+			} & RowsWanted,
 			call: DoorCall,
 			/** For a hosted session: how the host said its turn stands, read by whoever holds the board. */
 			host?: HostReading,
@@ -817,6 +829,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					given_.key?.toUpperCase() ??
 					given_.project ??
 					given_.doc ??
+					found.table?.title ??
 					(given_.code === undefined ? undefined : `coding session ${given_.code}`) ??
 					(given_.automation === undefined ? undefined : `automation ${given_.automation}`) ??
 					(given_.channel === undefined ? "a record" : `# ${given_.channel.replace(/^#\s*/u, "")}`),
@@ -985,7 +998,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 						? {
 								done: `This key ran before, so nothing new ran. The session: ${call.link(`/code/${ran.record}`)}`,
 							}
-						: again(whereItIs(ran.type, ran.record))
+						: again(whereItIs(ran.type, ran.record, key))
+			if (result.table !== undefined) {
+				const change = board.records.lineUnder(key)?.seq
+				return {
+					done: result.done,
+					table: tables.summaryOf(result.table, call),
+					...(result.rows === undefined ? {} : { rows: result.rows }),
+					...(change === undefined ? {} : { change }),
+				}
+			}
 			if (result.project !== undefined) {
 				return { done: result.done, project: projectById(result.project, call) }
 			}
@@ -1014,7 +1036,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 	 * home, an update's project, a link's first issue end. What a retried key answers with;
 	 * nothing once the record is erased.
 	 */
-	const whereItIs = (type: string, id: string): WhereItIs => {
+	const whereItIs = (type: string, id: string, key = ""): WhereItIs => {
 		switch (type) {
 			case "issue": {
 				const issue = board.issues.get(id)
@@ -1024,6 +1046,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return board.projects.get(id) === undefined ? {} : { project: id }
 			case "doc":
 				return board.docs.get(id) === undefined ? {} : { doc: id }
+			case "table":
+				return board.tables.get(id) === undefined ? {} : { table: id }
+			case "row": {
+				// every row the command wrote: one, or all it added
+				const row = board.tables.row(id)
+				return row === undefined ? {} : { table: row.table, rows: board.records.rowsUnder(key) }
+			}
 			case "message": {
 				const message = board.messages.get(id)
 				return message === undefined ? {} : whereItIs(message.homeType, message.home)
@@ -1101,6 +1130,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.issue === undefined ? {} : { issue: result.success.issue.key }),
 					...(result.success.project === undefined ? {} : { project: result.success.project.name }),
 					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
+					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
+					...(result.success.rows === undefined ? {} : { rows: result.success.rows }),
+					...(result.success.change === undefined ? {} : { change: result.success.change }),
 					...(result.success.drawn === undefined ? {} : { drawn: result.success.drawn }),
 					...(result.success.copies === undefined ? {} : { copies: result.success.copies }),
 				}

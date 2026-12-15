@@ -1,0 +1,593 @@
+import { Schema } from "effect"
+import type { Board } from "./Board.ts"
+import { CELL_TEXT, CHECKED, choicesCell, choicesIn, Link, linkedCell } from "./DataTables.ts"
+import type { CellValue, Choice, DataRow, DataTable, TableField } from "./DataTables.ts"
+import type { DoorFinders } from "./DoorFinders.ts"
+import { isCalendarDay } from "./DoorSchemas.ts"
+import type {
+	Acts,
+	CellsGiven,
+	ColumnAsked,
+	Done,
+	DoorCall,
+	RowsWanted,
+	RowShown,
+	TableHit,
+	TableInFull,
+	TableSummary,
+} from "./DoorSchemas.ts"
+import { isRefused, refusal } from "./Refused.ts"
+import { passesFilters, rowOrder } from "./RowsAsked.ts"
+import type { RowAsked } from "./RowsAsked.ts"
+import { asksEmpty, FILTER_OPS, FILTER_TAKES, filterFits } from "./TableFilters.ts"
+import type { ViewFilter } from "./TableFilters.ts"
+import type { SortBy } from "./TableViews.ts"
+
+// Tables as an agent connected over MCP reads and writes them: a table and a row by its id, a column
+// by its name, and each cell as a plain value of its column's kind. What a value has to be is said
+// with the column's name when it isn't that.
+
+/** How many rows one read of a table answers, unless it asks for fewer or more. */
+const ROWS_READ = 50
+/** How many tables a search lists. */
+const TABLES_FOUND = 20
+
+/** The choices a status column starts with when none are given, as the page starts one. */
+const STATUS_CHOICES: ReadonlyArray<Choice> = [
+	{ name: "Not started", group: "todo" },
+	{ name: "In progress", group: "doing" },
+	{ name: "Done", group: "done" },
+]
+
+/**
+ * Where a page of rows ended: the last row it held, as it stood then. The next page is what comes
+ * after that row in the same order, so a row changed or archived in between moves no other.
+ */
+const Place = Schema.fromJsonString(
+	Schema.Struct({
+		id: Schema.String,
+		at: Schema.Int,
+		by: Schema.Array(Schema.Tuple([Schema.String, Schema.Literals(["asc", "desc"])])),
+		cells: Schema.Array(Schema.Union([Schema.String, Schema.Finite, Link, Schema.Null])),
+	}),
+)
+const readPlace = Schema.decodeUnknownOption(Place)
+const placeText = Schema.encodeSync(Place)
+const isLink = Schema.is(Link)
+const isWords = Schema.is(Schema.Array(Schema.String))
+
+/** Names as a sentence lists them. */
+const named = (names: ReadonlyArray<string>) => names.join(", ")
+
+/** Runs `work`, and says where in the call it was when it is refused: "Row 3: …". */
+const within = <A>(where: string, work: () => A): A => {
+	try {
+		return work()
+	} catch (error) {
+		throw isRefused(error) ? refusal(error.tag, `${where}${error.message}`) : error
+	}
+}
+
+/** What a column of this kind takes, for a refusal. */
+const takes = (field: TableField): string => {
+	const choices = named(field.choices.map((choice) => choice.name))
+	switch (field.kind) {
+		case "text":
+			return `words, ${CELL_TEXT.toLocaleString("en")} characters at most`
+		case "number":
+			return "a number"
+		case "date":
+			return "a day, like 2026-12-31"
+		case "checkbox":
+			return "true or false"
+		case "choice":
+		case "status":
+			return `one of its choices: ${choices}`
+		case "multi":
+			return `a list of its choices: ${choices}`
+		case "person":
+			return '"me", or the email or name of someone here'
+		case "link":
+			return 'an issue\'s key, like "KIR-12", or {"type": "issue", "project", "doc", "row" or "table", "id"} of something here'
+		case "url":
+			return "a web address, like https://example.com"
+		case "email":
+			return "an email address"
+		case "phone":
+			return "a phone number"
+	}
+}
+
+const live = (table: DataTable) => table.fields.filter((field) => !field.retired)
+
+/** A column's choices as it keeps them. A status's say where each stands in open work. */
+const choicesFor = ({ name, kind, choices }: ColumnAsked): ReadonlyArray<Choice> => {
+	const offers = kind === "choice" || kind === "status" || kind === "multi"
+	if (!offers) {
+		if (choices !== undefined && choices.length > 0) {
+			throw refusal(
+				"BadInput",
+				`${name} is a ${kind} column: only a choice, status or multi column takes choices.`,
+			)
+		}
+		return []
+	}
+	const given = (choices ?? []).map((choice) =>
+		typeof choice === "string" ? { name: choice.trim() } : { ...choice, name: choice.name.trim() },
+	)
+	if (given.length === 0) {
+		if (kind === "status") {
+			return STATUS_CHOICES
+		}
+		throw refusal("BadInput", `${name} is a ${kind} column: give its choices.`)
+	}
+	return kind !== "status"
+		? given.map((choice) => ({ name: choice.name }))
+		: given.map((choice, at) => ({
+				name: choice.name,
+				group:
+					("group" in choice ? choice.group : undefined) ??
+					(at === 0 ? "todo" : at === given.length - 1 ? "done" : "doing"),
+			}))
+}
+
+export const makeDoorTables = (board: Board, finders: DoorFinders) => {
+	const { findDoc, findIssue, findProject, keyOf, personNamed } = finders
+
+	const findTable = (id: string): DataTable => {
+		const table = board.tables.get(id.trim())
+		if (table === undefined) {
+			throw refusal(
+				"NotFound",
+				"That isn't here. A table is named by its id: search finds tables by their names.",
+			)
+		}
+		return table
+	}
+	const findRow = (id: string) => {
+		const row = board.tables.row(id.trim())
+		if (row === undefined) {
+			throw refusal(
+				"NotFound",
+				"That isn't here. A row is named by its id: get with its table lists the rows.",
+			)
+		}
+		return { row, table: findTable(row.table) }
+	}
+	/** A column by its name, in any case, or by its id. No two live ones share a name. */
+	const findColumn = (table: DataTable, name: string): TableField => {
+		const wanted = name.trim().toLowerCase()
+		const columns = live(table)
+		const found =
+			columns.find((field) => field.name.toLowerCase() === wanted) ??
+			columns.find((field) => field.id === name)
+		if (found === undefined) {
+			throw refusal(
+				"BadInput",
+				`${table.title} has no column "${name}". Its columns: ${named(columns.map((field) => field.name))}.`,
+			)
+		}
+		return found
+	}
+
+	/** A value an agent gave for a column, as its cell keeps it; refused with what the column takes. */
+	const cellOf = (field: TableField, value: unknown, call: DoorCall): CellValue => {
+		const wrong = () => refusal("BadInput", `${field.name} takes ${takes(field)}.`)
+		if (value === null) {
+			return null
+		}
+		const offers = (name: string) => field.choices.some((choice) => choice.name === name)
+		switch (field.kind) {
+			case "text": {
+				if (typeof value !== "string" || value.length > CELL_TEXT) {
+					throw wrong()
+				}
+				return value
+			}
+			case "number": {
+				if (typeof value !== "number" || !Number.isFinite(value)) {
+					throw wrong()
+				}
+				return value
+			}
+			case "date": {
+				if (
+					typeof value !== "string" ||
+					!/^\d{4}-\d{2}-\d{2}$/u.test(value) ||
+					!isCalendarDay(value)
+				) {
+					throw wrong()
+				}
+				return value
+			}
+			case "checkbox": {
+				if (typeof value !== "boolean") {
+					throw wrong()
+				}
+				return value ? CHECKED : null
+			}
+			case "choice":
+			case "status": {
+				if (typeof value !== "string" || !offers(value)) {
+					throw wrong()
+				}
+				return value
+			}
+			case "multi": {
+				if (!isWords(value) || !value.every(offers)) {
+					throw wrong()
+				}
+				return choicesCell(value)
+			}
+			case "url":
+			case "email":
+			case "phone": {
+				const kept = typeof value === "string" ? linkedCell(field.kind, value) : undefined
+				if (kept === undefined) {
+					throw wrong()
+				}
+				return kept
+			}
+			case "person": {
+				if (typeof value !== "string") {
+					throw wrong()
+				}
+				return within(`${field.name} takes ${takes(field)}. `, () => personNamed(value, call))
+			}
+			case "link": {
+				if (typeof value === "string") {
+					return within(`${field.name} takes ${takes(field)}. `, () => ({
+						type: "issue" as const,
+						id: findIssue(value).id,
+					}))
+				}
+				if (!isLink(value)) {
+					throw wrong()
+				}
+				return { type: value.type, id: value.id }
+			}
+		}
+	}
+	/** Cells by column name, as the board keeps them: by the column's id. */
+	const cellsOf = (
+		table: DataTable,
+		given: CellsGiven,
+		call: DoorCall,
+	): { readonly [field: string]: CellValue } => {
+		const cells = Object.entries(given).map(([name, value]) => {
+			const field = findColumn(table, name)
+			return [field.id, cellOf(field, value, call)] as const
+		})
+		// a column named twice, by its name and by its id or in two cases, is one that can't be both
+		if (new Set(cells.map(([id]) => id)).size !== cells.length) {
+			throw refusal("BadInput", "One column is named twice. Give each once.")
+		}
+		return Object.fromEntries(cells)
+	}
+
+	/** A cell as an agent reads it: what it would send to write the same. */
+	const shownCell = (field: TableField, row: DataRow): RowShown["cells"][string] => {
+		const value = row.cells[field.id]
+		if (field.kind === "checkbox") {
+			return value === CHECKED
+		}
+		if (value === undefined || value === null) {
+			return null
+		}
+		if (field.kind === "multi") {
+			return choicesIn(value)
+		}
+		if (typeof value === "object") {
+			const place = row.links.find((each) => each.type === value.type && each.id === value.id)
+			const number = place?.number ?? null
+			return {
+				type: value.type,
+				id: value.type === "issue" && number !== null ? keyOf(number) : value.id,
+				title: place?.title ?? null,
+			}
+		}
+		return value
+	}
+	const shownRow = (
+		columns: ReadonlyArray<TableField>,
+		row: DataRow,
+		outside: ReadonlySet<string>,
+		call: DoorCall,
+	): RowShown => ({
+		id: row.id,
+		url: call.link(`/row/${row.id}`),
+		cells: Object.fromEntries(
+			columns.flatMap((field) => {
+				const value = shownCell(field, row)
+				return value === null ||
+					(typeof value === "object" && "length" in value && value.length === 0)
+					? []
+					: [[field.name, value] as const]
+			}),
+		),
+		...(outside.has(row.id) ? { outside: true as const } : {}),
+	})
+
+	const outsideOf = (table: DataTable) => {
+		const fields = board.outside("table", table.id).filter((field) => field !== "archived")
+		return fields.length === 0 ? {} : { outside: fields }
+	}
+	const summaryOf = (table: DataTable, call: DoorCall): TableSummary => ({
+		id: table.id,
+		title: table.title,
+		project: table.project === null ? null : (board.projects.get(table.project)?.title ?? null),
+		doc: table.home?.startsWith("doc:") === true ? table.home.slice("doc:".length) : null,
+		archived: table.archived,
+		url: call.link(`/table/${table.id}`),
+		columns: live(table).map((field) => ({
+			id: field.id,
+			name: field.name,
+			kind: field.kind,
+			...(field.choices.length === 0
+				? {}
+				: { choices: field.choices.map((choice) => choice.name) }),
+			filters: FILTER_OPS[field.kind],
+		})),
+		...outsideOf(table),
+	})
+
+	/** One filter an agent asked, as a view would keep it; refused when its column can't be asked that. */
+	const filterOf = (
+		table: DataTable,
+		{ column, op, value }: NonNullable<RowsWanted["filter"]>[number],
+		at: number,
+		call: DoorCall,
+	): ViewFilter => {
+		const field = findColumn(table, column)
+		const ops = FILTER_OPS[field.kind]
+		if (!ops.includes(op)) {
+			throw refusal("BadInput", `${field.name} is asked one of: ${named(ops)}.`)
+		}
+		const compared = (): ViewFilter["value"] => {
+			if (asksEmpty(op) || FILTER_TAKES[field.kind] !== "choices") {
+				return value ?? null
+			}
+			// one choice or several: a row passes with any of them, unless the filter says all
+			const asked = typeof value === "string" ? [value] : value
+			if (!isWords(asked) || asked.length === 0) {
+				return null
+			}
+			if (field.kind === "person") {
+				return asked.map((who) => personNamed(who, call))
+			}
+			return asked.every((name) => field.choices.some((choice) => choice.name === name))
+				? asked
+				: null
+		}
+		const asked = { id: `asked${at}`, field: field.id, op, value: compared() }
+		const fits =
+			filterFits(field.kind, asked) &&
+			(field.kind !== "date" || asksEmpty(op) || isCalendarDay(String(asked.value)))
+		if (!fits) {
+			throw refusal(
+				"BadInput",
+				asksEmpty(op)
+					? `${field.name} ${op} takes no value.`
+					: FILTER_TAKES[field.kind] === "choices"
+						? `${field.name} ${op} takes ${field.kind === "person" ? takes(field) : `one or a list of its choices: ${named(field.choices.map((choice) => choice.name))}`}.`
+						: `${field.name} ${op} takes ${FILTER_TAKES[field.kind] === "words" ? "words, 200 characters at most" : takes(field)}.`,
+			)
+		}
+		return asked
+	}
+
+	/** Every live row of a table, in the order they were added. */
+	const allRows = (table: DataTable): ReadonlyArray<DataRow> => {
+		const all: Array<DataRow> = []
+		let after: string | null = null
+		do {
+			const page: ReturnType<typeof board.tables.rows> = board.tables.rows(table.id, {
+				take: 500,
+				...(after === null ? {} : { after }),
+			})
+			all.push(...page.rows)
+			after = page.next
+		} while (after !== null)
+		return all
+	}
+
+	/** A table with its rows: those that pass every filter, in the order asked, a page at a time. */
+	const read = (id: string, wanted: RowsWanted, call: DoorCall): TableInFull => {
+		const table = findTable(id)
+		const columns = live(table)
+		const filters = (wanted.filter ?? []).map((each, at) => filterOf(table, each, at, call))
+		const sort = (wanted.sort ?? []).map(({ column, direction }): SortBy => ({
+			field: findColumn(table, column).id,
+			direction: direction ?? "asc",
+		}))
+		const take = wanted.limit ?? ROWS_READ
+		const by = sort.map(({ field, direction }) => [field, direction] as const)
+		const placed = wanted.after === undefined ? undefined : readPlace(wanted.after)
+		if (
+			placed !== undefined &&
+			(placed._tag === "None" || JSON.stringify(placed.value.by) !== JSON.stringify(by))
+		) {
+			throw refusal(
+				"BadInput",
+				"after takes the cursor of the page before, with the same filter and sort. Leave it out for the first page.",
+			)
+		}
+		const people = new Map(board.people.list().map((person) => [person.email, person.name]))
+		const order = rowOrder(table.fields, sort, {
+			person: (email) => people.get(email) ?? email,
+			prefix: board.settings.prefix(),
+		})
+		const passes = passesFilters(table.fields, filters)
+		const matching = allRows(table)
+			.filter((row) => passes(row.cells))
+			.toSorted(order)
+		const from = ((): RowAsked | undefined => {
+			if (placed?._tag !== "Some") {
+				return undefined
+			}
+			const cells = Object.fromEntries(
+				by.map(([field], at) => [field, placed.value.cells[at] ?? null]),
+			)
+			return {
+				id: placed.value.id,
+				createdAt: placed.value.at,
+				cells,
+				links: board.tables.linksIn([cells]),
+			}
+		})()
+		const left = from === undefined ? matching : matching.filter((row) => order(from, row) < 0)
+		const shown = left.slice(0, take)
+		const last = shown.at(-1)
+		const outside = board.outsideAmong(
+			"row",
+			shown.map((row) => row.id),
+		)
+		return {
+			...summaryOf(table, call),
+			rows: shown.map((row) => shownRow(columns, row, outside, call)),
+			total: matching.length,
+			cursor:
+				left.length > shown.length && last !== undefined
+					? placeText({
+							id: last.id,
+							at: last.createdAt,
+							by,
+							cells: by.map(([field]) => last.cells[field] ?? null),
+						})
+					: null,
+		}
+	}
+
+	/** The tables whose names hold the words, newest first; every one with no words. */
+	const found = (words: string, archived: boolean, call: DoorCall): ReadonlyArray<TableHit> =>
+		board.tables
+			.list(undefined, archived, true)
+			.filter((table) => table.title.toLowerCase().includes(words.toLowerCase()))
+			.slice(0, TABLES_FOUND)
+			.map((table) => ({
+				id: table.id,
+				title: table.title,
+				project: table.project === null ? null : (board.projects.get(table.project)?.title ?? null),
+				rows: table.rows,
+				url: call.link(`/table/${table.id}`),
+				...outsideOf(table),
+			}))
+
+	const addColumn = (table: string, id: string, asked: ColumnAsked, call: DoorCall, key: string) =>
+		within(`Column ${asked.name}: `, () =>
+			board.tables.addField(
+				table,
+				{ id, name: asked.name.trim(), kind: asked.kind, choices: choicesFor(asked) },
+				call.actor,
+				key,
+			),
+		)
+
+	/** What a row is called, for an answer: its first text cell. */
+	const calledRow = (table: DataTable, row: DataRow): string => {
+		const name = live(table).find((field) => field.kind === "text")
+		const value = name === undefined ? undefined : row.cells[name.id]
+		return typeof value !== "string" || value.trim() === ""
+			? "a row"
+			: value.length > 80
+				? `${value.slice(0, 79)}…`
+				: value
+	}
+
+	type Given<C extends keyof typeof Acts> = (typeof Acts)[C]["input"]["Type"]
+	return {
+		read,
+		found,
+		summaryOf: (id: string, call: DoorCall) => summaryOf(findTable(id), call),
+
+		create: (given: Given<"TableCreate">, call: DoorCall, key: string): Done => {
+			if (given.project !== undefined && given.under !== undefined) {
+				throw refusal("BadInput", "A table goes in a project or in a doc: name one.")
+			}
+			const doc = given.under === undefined ? undefined : findDoc(given.under)
+			if (doc !== undefined && doc.kind !== "doc") {
+				throw refusal("NotAllowedHere", `A table goes in a doc of text, and this is a ${doc.kind}.`)
+			}
+			const made = board.tables.create(
+				{
+					id: call.newId("table"),
+					title: given.title,
+					...(doc === undefined ? {} : { doc: doc.id }),
+					...(given.project === undefined ? {} : { project: findProject(given.project).id }),
+				},
+				call.actor,
+				key,
+			)
+			const base = call.newId("column")
+			// a table starts with a column for what its rows are called, as on the page
+			const columns = given.columns ?? [{ name: "Name", kind: "text" as const }]
+			for (const [at, column] of columns.entries()) {
+				addColumn(made.id, `${base}_${at}`, column, call, `${key}:column:${at}`)
+			}
+			return {
+				done: `Made the table ${made.title}${
+					doc === undefined
+						? ""
+						: `. It shows in ${doc.title} once a line there links it: [${made.title}](${call.link(`/table/${made.id}`)})`
+				}`,
+				table: made.id,
+			}
+		},
+		addColumn: (given: Given<"TableAddColumn">, call: DoorCall, key: string): Done => {
+			const table = findTable(given.table)
+			addColumn(table.id, call.newId("column"), given, call, key)
+			return { done: `Added the column ${given.name.trim()} to ${table.title}`, table: table.id }
+		},
+		addRows: (given: Given<"RowAdd">, call: DoorCall, key: string): Done => {
+			const table = findTable(given.table)
+			const base = call.newId("row")
+			const many = given.rows.length > 1
+			const rows = given.rows.map((row, at) => ({
+				id: many ? `${base}_${at}` : base,
+				cells: within(many ? `Row ${at + 1}: ` : "", () => cellsOf(table, row, call)),
+			}))
+			board.tables.addRows(table.id, rows, call.actor, key)
+			return {
+				done: `Added ${many ? `${rows.length} rows` : "a row"} to ${table.title}`,
+				table: table.id,
+				rows: rows.map((row) => row.id),
+			}
+		},
+		setCells: (given: Given<"RowSet">, call: DoorCall, key: string): Done => {
+			const { row, table } = findRow(given.row)
+			const to = cellsOf(table, given.set, call)
+			// what its writer saw; a cell they didn't say is as it is now
+			const was = Object.fromEntries(
+				Object.entries(given.was ?? {}).map(([name, value]) => {
+					const field = findColumn(table, name)
+					if (!(field.id in to)) {
+						throw refusal("BadInput", `was names ${field.name}, which set doesn't change.`)
+					}
+					// as get shows it, which a value no longer offered still is
+					const asShown = JSON.stringify(shownCell(field, row)) === JSON.stringify(value)
+					return [field.id, asShown ? (row.cells[field.id] ?? null) : cellOf(field, value, call)]
+				}),
+			)
+			const before = Object.fromEntries(
+				Object.keys(to).map((id) => [id, id in was ? (was[id] ?? null) : (row.cells[id] ?? null)]),
+			)
+			const set = board.tables.setCells(row.id, before, to, call.actor, key)
+			const names = live(table).flatMap((field) => (field.id in to ? [field.name] : []))
+			return {
+				done: `Set ${named(names)} of ${calledRow(table, set)} in ${table.title}`,
+				table: table.id,
+				rows: [row.id],
+			}
+		},
+		archive: (id: string, archive: boolean, call: DoorCall, key: string): Done => {
+			const { row, table } = findRow(id)
+			board.tables.editRow(row.id, "archived", !archive, archive, call.actor, key)
+			return {
+				done: `${archive ? "Archived" : "Restored"} ${calledRow(table, row)} in ${table.title}`,
+				table: table.id,
+				rows: [row.id],
+			}
+		},
+	}
+}
+export type DoorTables = ReturnType<typeof makeDoorTables>
