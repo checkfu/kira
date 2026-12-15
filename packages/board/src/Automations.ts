@@ -1,4 +1,4 @@
-import { STEP_HELD } from "./Approvals.ts"
+import { STEP_HELD, stepAskPrefix } from "./Approvals.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy, strictest } from "./Outward.ts"
@@ -4784,7 +4784,7 @@ export const makeAutomations = (
 			}
 			const automation = existing(known.automation)
 			const live = version(known.automation, known.version)
-			const id = `approval_${run}_${wait.node}_${wait.visit}_${input}`
+			const id = `${stepAskPrefix(run)}${wait.node}_${wait.visit}_${input}`
 			const shown = [
 				`${automation.title}, run ${known.number}`,
 				`step: ${wait.node.replace(/__ask$/u, "")}`,

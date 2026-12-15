@@ -165,7 +165,10 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 		case "act_many":
 			return sentence(batchWords(shown))
 		case "automation_step":
-			return sentence(`${does}: ${head[0] ?? ""}`)
+			// what it asks, in the automation's own words, comes before which run asks it
+			return said.trim() === ""
+				? sentence(`${does}: ${head[0] ?? ""}`)
+				: `Answer an automation${askedQuote(said)}`
 	}
 }
 

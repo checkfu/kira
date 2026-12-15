@@ -11,6 +11,7 @@ import { AutomationRunPage } from "../src/AutomationRunPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { beganAt } from "../src/RunSteps.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -46,7 +47,12 @@ const TheRun = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => AutomationRunPage(h, { key: "page", props: { id: "a1", number: "1" } }),
+					view: () =>
+						ToastProvider(h, {
+							key: "toasts",
+							props: {},
+							view: () => AutomationRunPage(h, { key: "page", props: { id: "a1", number: "1" } }),
+						}),
 				}),
 		}),
 })
@@ -95,6 +101,27 @@ describe("a run's own page", () => {
 			yield* page.click(button("Stop"))
 			yield* page.expect(Locator.text("Stopping it.")).toExist()
 			assert.strictEqual(board.automations.work().follow[0]?.stopBy, BEA)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows its person the yes it waits for, its question first, and takes the answer there", async () => {
+		// a yes is waited for a day: asked now, or it has expired before the page reads it
+		const now = Date.now()
+		const { board, layer } = world((made) => {
+			started()(made)
+			made.automations.yesFor("a1.1", { node: "ask", visit: 1, message: "Post it?" }, now)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page
+				.expect(Locator.text("Answer an automation: \u201cPost it?\u201d", { exact: false }))
+				.toExist()
+			yield* page.click(button("Approve"))
+			yield* TestHost.settle
+			assert.strictEqual(
+				board.automations.yesFor("a1.1", { node: "ask", visit: 1, message: "Post it?" }, now + 1),
+				"approved",
+			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

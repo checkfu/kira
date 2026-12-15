@@ -401,12 +401,14 @@ export const filledParts = (
 export const stepSentenceParts = (
 	definition: Definition,
 	step: Step,
+	/** another automation's title, by its id */
+	titled: (automation: string) => string | undefined = () => undefined,
 ): ReadonlyArray<{ readonly words: string; readonly filled: boolean }> =>
 	step.kind === "agent"
 		? filledParts(definition, step.prompt)
 		: step.kind === "decide"
 			? filledParts(definition, step.question)
-			: [{ words: stepSentence(definition, step), filled: false }]
+			: [{ words: stepSentence(definition, step, titled), filled: false }]
 
 /** ", using what step 1, Work, wrote": what a step fills in that its sentence doesn't show. */
 /** What is said of a step's retries: nothing without any. */
@@ -449,7 +451,11 @@ const hostOf = (url: string): string | null => /^[a-z]+:\/\/([^/?#{}]+)/iu.exec(
  * What a step does, in one plain sentence for its automation's page: what it fills in at run time
  * in words, and no step's id.
  */
-export const stepSentence = (definition: Definition, step: Step): string => {
+export const stepSentence = (
+	definition: Definition,
+	step: Step,
+	titled: (automation: string) => string | undefined = () => undefined,
+): string => {
 	switch (step.kind) {
 		case "agent":
 			return inWords(definition, step.prompt)
@@ -475,7 +481,7 @@ export const stepSentence = (definition: Definition, step: Step): string => {
 			return `Asks a person: ${inWords(definition, step.message)}`
 		case "sub":
 			// Checkfu cannot hand a woken run a value yet: what the other automation answers stays there
-			return `Runs automation ${step.automation}; its result isn't passed on yet`
+			return `Runs ${titled(step.automation) ?? "another automation"}; its result isn't passed on yet`
 		case "parallel":
 			return `Runs ${listed(step.branches.map((branch) => stepCalled(definition, branch)))} at once`
 		case "end":
