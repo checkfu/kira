@@ -33,6 +33,7 @@ import { failedRead } from "./NotLoaded.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
+import { ChannelSearch } from "./ChannelSearch.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { isPhone, keepChannel, opening, readChannel } from "./LastChannel.ts"
@@ -903,153 +904,163 @@ export const ChatPage = Html.component({
 					beside: recordActions(
 						h,
 						channel.direct ? "Conversation" : "Channel",
-						channel.direct
-							? directActions(h, {
-									channel,
-									me,
-									people,
-									open: model.details,
-									onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
-									mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
-									archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
-								})
-							: [
-									// what the channel is for and its settings, a press away: the page is for what was said
-									detailsButton(h, "settings"),
-									Popover(h, {
-										id: "channel-details",
+						// what was said here, found: first among the icons
+						[
+							ChannelSearch(h, {
+								key: `search:${channel.id}`,
+								props: {
+									channel: channel.id,
+									title: channelLabel(channel, me, people),
+								},
+							}),
+							...(channel.direct
+								? directActions(h, {
+										channel,
+										me,
+										people,
 										open: model.details,
 										onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
-										placement: "bottom-end",
-										label: "Channel details",
-										style: styles.details,
-										children: [
-											h.div
-												.attrs({
-													role: "group",
-													"aria-label": "Channel settings",
-													...sx(styles.settings),
-												})
-												.children(
-													// its name and what it is for: each saved as its field is left
-													h.div.attrs(sx(styles.about)).children(
-														h.label
-															.attrs({ for: "channel-title", ...sx(styles.topic) })
-															.children("Name"),
-														Input(h, { size: "sm" })
-															.ref(NameField)
-															.attrs({
-																id: "channel-title",
-																autocomplete: "off",
-																disabled: channel.archived ? "" : undefined,
-															})
-															.value(model.typing.title?.words ?? channel.title)
-															.on("input", ({ value }) =>
-																ChatPageMessage.Typed({ field: "title", words: value }),
-															)
-															.on("change", ({ value }) =>
-																ChatPageMessage.Changed({ field: "title", words: value }),
-															),
-													),
-													h.div.attrs(sx(styles.about)).children(
-														h.label
-															.attrs({ for: "channel-description", ...sx(styles.topic) })
-															.children("Description"),
-														Textarea(h, { size: "sm" })
-															.attrs({
-																id: "channel-description",
-																rows: "2",
-																placeholder: "What it is for",
-																disabled: channel.archived ? "" : undefined,
-															})
-															.value(model.typing.description?.words ?? channel.description)
-															.on("input", ({ value }) =>
-																ChatPageMessage.Typed({ field: "description", words: value }),
-															)
-															.on("change", ({ value }) =>
-																ChatPageMessage.Changed({ field: "description", words: value }),
-															),
-													),
-													// the project it is about: it shows on that project's page
-													h.div.attrs(sx(styles.about)).children(
-														h.label
-															.attrs({ for: "channel-project", ...sx(styles.topic) })
-															.children("About"),
-														Select(h, { size: "sm" })
-															.attrs({
-																id: "channel-project",
-																disabled: channel.archived ? "" : undefined,
-															})
-															.on("change", ({ value }) =>
-																ChatPageMessage.PickedProject({ project: value }),
-															)
-															.children(
-																h.option
-																	.key("none")
-																	.attrs({
-																		value: "",
-																		selected: channel.project === null ? "" : undefined,
-																	})
-																	.children("No project"),
-																projects.map((project) =>
-																	h.option
-																		.key(project.id)
-																		.attrs({
-																			value: project.id,
-																			selected: project.id === channel.project ? "" : undefined,
-																		})
-																		.children(project.title),
-																),
-															),
-													),
-													// the bot that hears every top-level message a person posts here naming nobody: none
-													// in a mirrored channel, where only its bridge posts them
-													channel.bridged === null &&
+										mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
+										archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
+									})
+								: [
+										// what the channel is for and its settings, a press away: the page is for what was said
+										detailsButton(h, "settings"),
+										Popover(h, {
+											id: "channel-details",
+											open: model.details,
+											onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
+											placement: "bottom-end",
+											label: "Channel details",
+											style: styles.details,
+											children: [
+												h.div
+													.attrs({
+														role: "group",
+														"aria-label": "Channel settings",
+														...sx(styles.settings),
+													})
+													.children(
+														// its name and what it is for: each saved as its field is left
 														h.div.attrs(sx(styles.about)).children(
 															h.label
-																.attrs({ for: "channel-listener", ...sx(styles.topic) })
-																.children(ANSWERS_HERE),
+																.attrs({ for: "channel-title", ...sx(styles.topic) })
+																.children("Name"),
+															Input(h, { size: "sm" })
+																.ref(NameField)
+																.attrs({
+																	id: "channel-title",
+																	autocomplete: "off",
+																	disabled: channel.archived ? "" : undefined,
+																})
+																.value(model.typing.title?.words ?? channel.title)
+																.on("input", ({ value }) =>
+																	ChatPageMessage.Typed({ field: "title", words: value }),
+																)
+																.on("change", ({ value }) =>
+																	ChatPageMessage.Changed({ field: "title", words: value }),
+																),
+														),
+														h.div.attrs(sx(styles.about)).children(
+															h.label
+																.attrs({ for: "channel-description", ...sx(styles.topic) })
+																.children("Description"),
+															Textarea(h, { size: "sm" })
+																.attrs({
+																	id: "channel-description",
+																	rows: "2",
+																	placeholder: "What it is for",
+																	disabled: channel.archived ? "" : undefined,
+																})
+																.value(model.typing.description?.words ?? channel.description)
+																.on("input", ({ value }) =>
+																	ChatPageMessage.Typed({ field: "description", words: value }),
+																)
+																.on("change", ({ value }) =>
+																	ChatPageMessage.Changed({ field: "description", words: value }),
+																),
+														),
+														// the project it is about: it shows on that project's page
+														h.div.attrs(sx(styles.about)).children(
+															h.label
+																.attrs({ for: "channel-project", ...sx(styles.topic) })
+																.children("About"),
 															Select(h, { size: "sm" })
 																.attrs({
-																	id: "channel-listener",
-																	"aria-describedby": "channel-listener-hint",
+																	id: "channel-project",
 																	disabled: channel.archived ? "" : undefined,
 																})
 																.on("change", ({ value }) =>
-																	ChatPageMessage.PickedListener({ listener: value }),
+																	ChatPageMessage.PickedProject({ project: value }),
 																)
 																.children(
 																	h.option
 																		.key("none")
 																		.attrs({
 																			value: "",
-																			selected: channel.listener === null ? "" : undefined,
+																			selected: channel.project === null ? "" : undefined,
 																		})
-																		.children("None"),
-																	bots.map((bot) =>
+																		.children("No project"),
+																	projects.map((project) =>
 																		h.option
-																			.key(bot.id)
+																			.key(project.id)
 																			.attrs({
-																				value: bot.id,
-																				selected: bot.id === channel.listener ? "" : undefined,
+																				value: project.id,
+																				selected: project.id === channel.project ? "" : undefined,
 																			})
-																			.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+																			.children(project.title),
 																	),
 																),
-															h.p
-																.attrs({ id: "channel-listener-hint", ...sx(styles.note) })
-																.children(ANSWERS_HINT),
 														),
-												),
-										],
-									}),
-									moreMenu(h, {
-										channel,
-										rename: ChatPageMessage.ClickedRename(),
-										mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
-										archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
-									}),
-								],
+														// the bot that hears every top-level message a person posts here naming nobody: none
+														// in a mirrored channel, where only its bridge posts them
+														channel.bridged === null &&
+															h.div.attrs(sx(styles.about)).children(
+																h.label
+																	.attrs({ for: "channel-listener", ...sx(styles.topic) })
+																	.children(ANSWERS_HERE),
+																Select(h, { size: "sm" })
+																	.attrs({
+																		id: "channel-listener",
+																		"aria-describedby": "channel-listener-hint",
+																		disabled: channel.archived ? "" : undefined,
+																	})
+																	.on("change", ({ value }) =>
+																		ChatPageMessage.PickedListener({ listener: value }),
+																	)
+																	.children(
+																		h.option
+																			.key("none")
+																			.attrs({
+																				value: "",
+																				selected: channel.listener === null ? "" : undefined,
+																			})
+																			.children("None"),
+																		bots.map((bot) =>
+																			h.option
+																				.key(bot.id)
+																				.attrs({
+																					value: bot.id,
+																					selected: bot.id === channel.listener ? "" : undefined,
+																				})
+																				.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+																		),
+																	),
+																h.p
+																	.attrs({ id: "channel-listener-hint", ...sx(styles.note) })
+																	.children(ANSWERS_HINT),
+															),
+													),
+											],
+										}),
+										moreMenu(h, {
+											channel,
+											rename: ChatPageMessage.ClickedRename(),
+											mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
+											archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
+										}),
+									]),
+						],
 					),
 				},
 				// the conversation takes the height that is left, and scrolls itself above its composer
