@@ -28,6 +28,8 @@ export type DesignAction =
 	| "unlockAll"
 	| "toggleAbsolute"
 	| "toggleClip"
+	| "sizeToFit"
+	| "sizeToFill"
 	| "forward"
 	| "back"
 	| "toFront"
@@ -482,6 +484,18 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Hide or show the selected layer",
 		action: "toggleHidden",
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyH",
+	},
+	{
+		keys: "mod+alt+shift+r",
+		label: "Size the selected layers to fit what is in them",
+		action: "sizeToFit",
+		matches: (pressed) => held(true, true, true)(pressed) && pressed.code === "KeyR",
+	},
+	{
+		keys: "mod+alt+shift+f",
+		label: "Size the selected layers to fill their frame",
+		action: "sizeToFill",
+		matches: (pressed) => held(true, true, true)(pressed) && pressed.code === "KeyF",
 	},
 	{
 		keys: "alt+c",

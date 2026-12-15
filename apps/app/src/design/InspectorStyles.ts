@@ -66,8 +66,6 @@ export const styles = stylex.create({
 		fontVariantNumeric: "tabular-nums",
 	},
 	// an axis's sizing: its letter at the start, the segments filling the rest of the row
-	sizingRow: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
-	sizingCaption: { width: 12, flexShrink: 0, fontSize: font.base, color: color.muted },
 	// a caption dragged to scrub, on its value's line inside the frame
 	inFrame: { alignSelf: "center" },
 	// a field's frame: its caption, its value and its unit in one line at the panel's one size
