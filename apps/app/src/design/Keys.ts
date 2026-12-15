@@ -654,7 +654,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	// the same, for a hand already on the keys; + is = with shift, or the number pad's own
 	{
 		keys: "=",
-		label: "Zoom in, as + does",
+		label: "Zoom in",
 		action: "zoomIn",
 		matches: (pressed) =>
 			!pressed.mod && !pressed.alt && (pressed.key === "=" || pressed.key === "+"),
@@ -772,7 +772,12 @@ export const DESIGN_PARTS: ReadonlyArray<{
 	{ heading: "The canvas", test: isViewing },
 ].map(({ heading, test }) => ({
 	heading,
-	entries: BINDINGS.flatMap((binding) =>
-		test(binding) ? [{ keys: [binding.keys], does: binding.label }] : [],
+	// two keys for one thing are one row: the sheet tells its rows apart by what they do
+	entries: BINDINGS.filter(test).reduce<ReadonlyArray<KeymapEntry>>(
+		(rows, { keys, label }) =>
+			rows.some((row) => row.does === label)
+				? rows.map((row) => (row.does === label ? { ...row, keys: [...row.keys, keys] } : row))
+				: [...rows, { keys: [keys], does: label }],
+		[],
 	),
 }))
