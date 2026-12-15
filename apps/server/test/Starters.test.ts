@@ -5,6 +5,7 @@ import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import type * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import { recipeDefinition, RECIPES } from "../../app/src/AutomationRecipes.ts"
@@ -83,14 +84,15 @@ const failing = (board: Board, at: number) =>
 const said = (on: "issue" | "project" | "channel", id: string) => (board: Board) =>
 	board.messages.thread(on, id).map((message) => message.body)
 
+interface Happens {
+	readonly comes: (board: Board) => void
+	/** what is there after, and what it should be */
+	readonly leaves?: (board: Board) => Schema.Json | undefined
+	readonly as?: Schema.Json
+}
+
 /** What each starter waits for, done as it really comes about; and what it then leaves behind. */
-const HAPPENS: {
-	readonly [id: string]: {
-		readonly comes: (board: Board) => void
-		readonly leaves?: (board: Board) => unknown
-		readonly as?: unknown
-	}
-} = {
+const HAPPENS = {
 	"assigned-in-progress": {
 		comes: (board) => void board.issues.edit("i2", "assignee", null, BEA, ada(20), "give"),
 		leaves: (board) => board.issues.get("i2")?.status,
@@ -120,7 +122,10 @@ const HAPPENS: {
 	"label-assigns": {
 		comes: (board) =>
 			void board.issues.file({ id: "i3", title: "Bug", labels: ["lbl_bug"] }, ada(20), "i3"),
-		leaves: (board) => [board.issues.get("i3")?.assignee, board.issues.get("i3")?.priority],
+		leaves: (board) => [
+			board.issues.get("i3")?.assignee ?? null,
+			board.issues.get("i3")?.priority ?? null,
+		],
 		as: [BEA, "high"],
 	},
 	"urgent-in-channel": {
@@ -156,7 +161,7 @@ const HAPPENS: {
 			board.code.stood("h1", "working", START + 20)
 			board.code.finished("h1", START + 40, "finished")
 		},
-		leaves: (board) => [board.issues.get("i1")?.status, ...said("issue", "i1")(board)],
+		leaves: (board) => [board.issues.get("i1")?.status ?? null, ...said("issue", "i1")(board)],
 		as: ["in_review", "Its coding session ended: [Fix it](/code/h1)"],
 	},
 	"check-failed": {
@@ -218,18 +223,19 @@ const HAPPENS: {
 				START + 20,
 			),
 	},
-}
+} satisfies { readonly [id: string]: Happens }
 
 describe("the starters a new automation can begin from", () => {
 	it("are each one of these", () => {
 		assert.deepStrictEqual(Object.keys(HAPPENS).toSorted(), RECIPES.map(({ id }) => id).toSorted())
 	})
 
+	const happens = new Map<string, Happens>(Object.entries(HAPPENS))
 	for (const recipe of RECIPES) {
 		it.effect(`${recipe.name}: saves, turns on, and does what it says`, () =>
 			Effect.gen(function* () {
 				const { board, definition } = turnedOn(recipe)
-				const { comes, leaves, as } = HAPPENS[recipe.id] ?? assert.fail(recipe.id)
+				const { comes, leaves, as } = happens.get(recipe.id) ?? assert.fail(recipe.id)
 				comes(board)
 				const [run, ...more] = board.automations.runs("a1")
 				assert.deepStrictEqual(more, [])
