@@ -1,5 +1,5 @@
-import { changedViews, NewView, TableView, TableViews, VIEWS_A_TABLE } from "@kira/board/TableViews"
-import type { ViewChange, ViewLayout } from "@kira/board/TableViews"
+import { changedViews, TableView, TableViews, VIEWS_A_TABLE } from "@kira/board/TableViews"
+import type { NewView, ViewChange, ViewLayout } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, Router, UiSchema } from "effect/ui"

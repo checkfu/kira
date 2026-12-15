@@ -30,9 +30,13 @@ import { Menu } from "../ui/uicontext/components/Menu.ts"
 // is kept on the table's view, for everyone (TableFilters.ts says what each kind of column can be
 // asked). One with nothing to compare with yet is a draft, this page's alone, and holds no row back.
 
-/** The Filter menu: closed, choosing a column, or ticking the choices of one filter. */
+/**
+ * The Filter menu: closed, choosing a column, or ticking the choices of one filter; or closed on a
+ * column whose words or number are typed in its new pill, which has the caret (the button does not).
+ */
 export const TableFilterMenu = UiSchema.TaggedEnum({
 	Closed: {},
+	Typing: {},
 	Fields: { query: Schema.String },
 	Values: { filter: Schema.String, query: Schema.String },
 })
@@ -175,16 +179,20 @@ const choicesIn = ({ value }: ViewFilter): ReadonlyArray<string> =>
 export const picked = (of: Filtered, filtering: Filtering, value: string): FilterStep =>
 	TableFilterMenu.match(filtering.menu, {
 		Closed: (): FilterStep => ({ filtering, changes: [] }),
+		Typing: (): FilterStep => ({ filtering, changes: [] }),
 		Fields: () => {
 			const field = of.fields.find((each) => each.id === value)
 			if (field === undefined) {
 				return { filtering, changes: [] }
 			}
 			const filter = newFilter(of, filtering, field)
+			const takes = FILTER_TAKES[field.kind]
 			const menu =
-				FILTER_TAKES[field.kind] === "choices"
+				takes === "choices"
 					? TableFilterMenu.Values({ filter: filter.id, query: "" })
-					: TableFilterMenu.Closed()
+					: takes === "words" || takes === "number"
+						? TableFilterMenu.Typing()
+						: TableFilterMenu.Closed()
 			return edited(of, { ...filtering, menu }, filter)
 		},
 		Values: ({ filter: id }) => {
@@ -301,28 +309,29 @@ export const filterButton = <M>(
 ) => {
 	const { of, filtering, people, messages } = options
 	const { menu } = filtering
+	const open = menu._tag === "Fields" || menu._tag === "Values"
 	const pills = pillsOf(of, filtering)
 	const filter = menu._tag === "Values" ? pills.find((each) => each.id === menu.filter) : undefined
 	const field = of.fields.find((each) => each.id === filter?.field)
-	const items: ReadonlyArray<ChoicePickerItem> =
-		menu._tag === "Closed"
-			? []
-			: menu._tag === "Fields"
-				? of.fields.map(({ id, name }) => ({
-						value: id,
-						label: name,
-						checked: pills.some((each) => each.field === id),
+	const items: ReadonlyArray<ChoicePickerItem> = !open
+		? []
+		: menu._tag === "Fields"
+			? of.fields.map(({ id, name }) => ({
+					value: id,
+					label: name,
+					checked: pills.some((each) => each.field === id),
+				}))
+			: field === undefined || filter === undefined
+				? []
+				: choicesOf(field, people).map((choice) => ({
+						...choice,
+						checked: choicesIn(filter).includes(choice.value),
 					}))
-				: field === undefined || filter === undefined
-					? []
-					: choicesOf(field, people).map((choice) => ({
-							...choice,
-							checked: choicesIn(filter).includes(choice.value),
-						}))
 	return FilterButton(h, {
-		open: menu._tag !== "Closed",
+		open,
+		caretLeft: menu._tag === "Typing",
 		lit: pills.length > 0,
-		query: menu._tag === "Closed" ? "" : menu.query,
+		query: open ? menu.query : "",
 		items,
 		none: ":none",
 		field: field?.name,
@@ -330,6 +339,11 @@ export const filterButton = <M>(
 		shortcut: "F",
 		messages,
 	})
+}
+
+/** What a pill shows after how it is asked: null for nothing, left out for its choices. */
+interface FilterValueShown<M> {
+	readonly value?: View.Input<M, never> | null
 }
 
 /** The filters, a pill each: its column, how it is asked, what with, and its remove. */
@@ -418,10 +432,7 @@ export const filterPills = <M>(
 			},
 		})
 	}
-	const valueOf = (
-		filter: ViewFilter,
-		field: TableField,
-	): { readonly value?: View.Input<M, never> | null } => {
+	const valueOf = (filter: ViewFilter, field: TableField): FilterValueShown<M> => {
 		if (asksEmpty(filter.op)) {
 			return { value: null }
 		}

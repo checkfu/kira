@@ -305,8 +305,8 @@ export const HandoffCard = Html.component({
 									"aria-label": "Why you can't",
 									placeholder: "What stopped you, for it to read (optional)",
 									rows: "2",
-									value: model.why,
 								})
+								.value(model.why)
 								.on("input", ({ value }) => CardMessage.TypedWhy({ why: value })),
 							h.div.attrs(sx(styles.actions)).children(
 								Button(h, { size: "sm" })

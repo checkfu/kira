@@ -17,6 +17,7 @@ export const tableLabels = {
 	"table.fileUrlsSeparatedBy": "File URLs, separated by spaces",
 	"table.filter": "Filter",
 	"table.filterLabel": "Filter {label}",
+	"table.countOfTotal": "{count} of {total}",
 	"table.formatFilteredOut": "· {format} filtered out",
 	"table.freezeUpToHere": "Freeze up to here",
 	"table.group": "Group",
