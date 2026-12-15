@@ -243,6 +243,7 @@ import {
 	sizeWords,
 } from "./FramePresets.ts"
 import type { FrameSize } from "./FramePresets.ts"
+import { covering, cropChanges, cropOf, cutShown, recropped, scaledWith } from "./Crop.ts"
 import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
 import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
@@ -851,6 +852,7 @@ const DesignPageMade = Html.component({
 		const minted = `${$.model.mint ?? canvas?.seq ?? 0}-${made}`
 		const layers = canvas?.layers ?? []
 		const selected = layers.find((layer) => layer.id === $.model.selected)
+		const parentOf = (layer: Layer | undefined) => layers.find((each) => each.id === layer?.parent)
 		/**
 		 * Tells the others where this page points and what it is dragging a layer to. Off the stage
 		 * and dragging nothing, it points nowhere. A gesture too long for the room goes unsaid; the
@@ -2261,7 +2263,7 @@ const DesignPageMade = Html.component({
 					.evolve({ drag: released })
 					.run(...untold())
 			},
-			DraggedHandle: ({ edge, phase, dx, dy, keep, centre, found }) => {
+			DraggedHandle: ({ edge, phase, dx, dy, keep, centre, crop, found }) => {
 				const zoom = $.model.camera.zoom
 				const going = $.model.resizing?.began ?? []
 				const began =
@@ -2269,13 +2271,24 @@ const DesignPageMade = Html.component({
 				if (selected === undefined || began.length === 0) {
 					return $.model
 				}
-				const sized = resized(layers, began, {
-					edge,
-					dx: dx / zoom,
-					dy: dy / zoom,
-					keep: keep === true,
-					centre: centre === true,
-				})
+				const pull = { edge, dx: dx / zoom, dy: dy / zoom, centre: centre === true }
+				const [one] = began
+				const alone = began.length === 1 ? one : undefined
+				const held = cropOf(layers, selected)
+				// with ⌘ a picture is cut, and shown cut until it is let go: then it is put in a frame.
+				// One in a crop already is sized: the crop is its frame's to change
+				const cuts =
+					crop === true &&
+					alone !== undefined &&
+					selected.kind === "image" &&
+					cropOf(layers, parentOf(selected)) === undefined
+				const sized = cuts
+					? cutShown(selected, alone, pull)
+					: crop === true && alone !== undefined && held !== undefined
+						? recropped(held, alone, pull)
+						: alone !== undefined && held !== undefined
+							? scaledWith(held, alone, resized(layers, began, { ...pull, keep: keep === true }))
+							: resized(layers, began, { ...pull, keep: keep === true })
 				const resizing = { began, sized }
 				if (phase !== "end") {
 					// the others are told of the selected one; those sized with it they see once kept
@@ -2285,12 +2298,13 @@ const DesignPageMade = Html.component({
 						drag: dragging($.model.drag, Drag.Sizing({ said: gesture })),
 					}).run(tell(gesture, $.model.aim))
 				}
-				const changes = changesOf(sized)
+				const frame = `crop-${minted}`
+				const changes = cuts ? cropChanges(selected, alone, pull, frame) : changesOf(sized)
 				// a press that moved nothing changes nothing
 				return (
 					changes.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
 						? $.evolve({ resizing: null })
-						: edit(changes).evolve({ resizing })
+						: edit(changes).evolve({ resizing, ...(cuts ? { selected: frame, made } : {}) })
 				)
 					.evolve({ drag: released })
 					.run(...untold())
@@ -3419,10 +3433,13 @@ const DesignPageMade = Html.component({
 					...anchors([...layers, { id: own.id, parent: frame, styles: {} }], [own.id]),
 				])
 			},
-			MovedLayer: ({ layer, phase, dx, dy, from, copy, into }) => {
+			MovedLayer: ({ layer, phase, dx, dy, from, copy, into: entered }) => {
 				const zoom = $.model.camera.zoom
-				const left = Math.round(from.x + dx / zoom)
-				const top = Math.round(from.y + dy / zoom)
+				const crop = cropOf(layers, parentOf(layers.find((each) => each.id === layer)))
+				// a picture carried in its crop is put right under it: it stays in it, and covers it
+				const into = crop === undefined ? entered : null
+				const to = { left: Math.round(from.x + dx / zoom), top: Math.round(from.y + dy / zoom) }
+				const { left, top } = crop === undefined ? to : covering(crop, to)
 				// the layers picked with it, placed by offsets in pixels and not locked, go as far
 				const along = nudged(
 					$.model.selected === layer
