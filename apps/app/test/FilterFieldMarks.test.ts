@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Chosen } from "../src/FilterBar.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
@@ -84,4 +84,32 @@ describe("the issue filter's menu", () => {
 			yield* page.expect(todo.locator).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	}, 30_000)
+	// typing in the field list finds a value of any field at once: "Status › Todo"
+	it("finds a value by typing and applies it in its own field", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Still open", status: "todo" },
+				person(BEA, 2),
+				"k1",
+			)
+			board.issues.file(
+				{ id: "issue_b", title: "Done and gone", status: "done" },
+				person(BEA, 2),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Done and gone")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.type(HtmlLocator.label("Filter by…"), "todo")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Status › Todo" }))
+			yield* TestHost.settle
+			// the filter holds, the list is narrowed, and the menu has closed
+			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Change the status filter: Todo" }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
