@@ -154,9 +154,16 @@ export type InboxEvents = typeof InboxEvents.Type
 export const snoozed = (item: InboxItem, now: string | undefined) =>
 	item.snoozedUntil !== undefined && (now === undefined || item.snoozedUntil > now)
 
-/** The rows a view shows: snoozed ones only under Snoozed, until they wake. */
-export const inboxRows = (items: ReadonlyArray<InboxItem>, view: InboxView, now: string | undefined) =>
-	items.filter((i) => (view === "snoozed" ? snoozed(i, now) : !snoozed(i, now) && (view === "all" || !i.read)))
+/**
+ * The rows a view shows: snoozed ones only under Snoozed, until they wake. Unread keeps the open row
+ * (`current`) though opening it read it: its page stands beside the list, and the list says which.
+ */
+export const inboxRows = (
+	items: ReadonlyArray<InboxItem>,
+	view: InboxView,
+	now: string | undefined,
+	current: string | null = null,
+) => items.filter((i) => (view === "snoozed" ? snoozed(i, now) : !snoozed(i, now) && (view === "all" || !i.read || i.id === current)))
 
 /** Rows in the order the person picked: oldest first reverses them; unread first keeps each half's order. */
 export const arrangeRows = (
@@ -187,7 +194,8 @@ export const displayEntries = (
 ]
 
 /** The rows the list shows now: its view, in its order. */
-export const shownRows = (props: InboxProps, model: InboxModel) => arrangeRows(inboxRows(props.items, model.view, props.now), model)
+export const shownRows = (props: InboxProps, model: InboxModel) =>
+	arrangeRows(inboxRows(props.items, model.view, props.now, props.current ?? null), model)
 
 /** A row's answer, while the row is open. */
 export const actionOf = (props: InboxProps, item: string, action: string) => {
