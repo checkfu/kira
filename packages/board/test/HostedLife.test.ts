@@ -474,6 +474,24 @@ describe("the life of a bot that lives here", () => {
 		assert.isNull(board.channels.get("c1")?.listener)
 	})
 
+	it("let go before bots could be retired, can be deleted, and what it held on the host is then queued", () => {
+		const board = withBot()
+		board.hosted.made(MAX, HOST, 20)
+		// as it was then: only its access ended, nothing recorded of its agent and its vault
+		board.bots.disconnect(MAX, ada(30))
+		assert.strictEqual(stateOf(board), "Gone")
+		assert.deepStrictEqual(board.hosted.agentsGone(5), [])
+		// nobody else's to delete
+		board.people.invite("bob@example.com", ada(31))
+		board.people.join("bob@example.com", "Bob", person("bob@example.com", 32))
+		assert.throws(() => board.deleteBot(MAX, person("bob@example.com", 33)))
+		board.deleteBot(MAX, ada(34))
+		assert.deepStrictEqual(board.hosted.agentsGone(5), [HOST.agent])
+		assert.deepStrictEqual(board.hosted.vaultsGone(5), [HOST.vault])
+		// deleted, it is gone for good: nothing left to delete
+		assert.throws(() => board.deleteBot(MAX, ada(35)))
+	})
+
 	it("deleted for good, leaves its name and what was said, and nothing of it on the host", () => {
 		const board = withBot()
 		board.hosted.made(MAX, HOST, 20)
