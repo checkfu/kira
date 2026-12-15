@@ -54,6 +54,8 @@ export const Mode = UiSchema.TaggedEnum({
 		layer: Schema.String,
 		words: Schema.optional(Schema.String),
 		shows: Schema.optional(Schema.String),
+		/** where it was double-clicked, on the screen: its caret goes there, not round all its words */
+		at: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
 	},
 	/**
 	 * a text just added whose words were ended (Escape) before the board had made it: once made it
@@ -101,7 +103,7 @@ export const typed = (mode: Mode, layer: string): Mode =>
 /** The mode once the text `layer` being typed holds `words`; unchanged when it is not typed. */
 export const wordsTyped = (mode: Mode, layer: string, words: string): Mode =>
 	mode._tag === "Typing" && mode.layer === layer
-		? Mode.Typing({ layer, words, shows: mode.shows })
+		? Mode.Typing({ layer, words, shows: mode.shows, at: mode.at })
 		: mode
 
 /**
@@ -110,7 +112,7 @@ export const wordsTyped = (mode: Mode, layer: string, words: string): Mode =>
  */
 export const wordsKept = (mode: Mode, layer: string, shows: string | undefined): Mode =>
 	mode._tag === "Typing" && mode.layer === layer
-		? Mode.Typing({ layer, shows: mode.shows ?? shows })
+		? Mode.Typing({ layer, shows: mode.shows ?? shows, at: mode.at })
 		: mode
 
 /** The shape whose tool is in hand, being dragged out or not; null when none is. */
