@@ -175,14 +175,25 @@ const styles = stylex.create({
 	// made the row wider than a 390 screen and pushed Retry off it
 	why: { margin: 0, fontSize: font.sm, color: color.danger, overflowWrap: "anywhere" },
 	kind: { flexShrink: 0, color: color.muted },
+	// the step's words on top, its policy select under them: the side column is too narrow for both
+	// on a line (SEEN at 1440: the words wrapped one to a line beside the select)
 	outward: {
 		display: "grid",
-		gridTemplateColumns: "minmax(0, 1fr) auto",
-		alignItems: "center",
-		gap: space.sm,
-		paddingBlock: space.xs,
+		gridTemplateColumns: "minmax(0, 1fr)",
+		justifyItems: "start",
+		gap: space.xs,
+		paddingBlock: space.sm,
 	},
-	stepWords: { display: "flex", flexDirection: "column", gap: 2, fontSize: font.sm },
+	stepWords: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		minWidth: 0,
+		maxWidth: "100%",
+		fontSize: font.sm,
+	},
+	// a long step name gives way to an ellipsis; its title says it whole
+	stepName: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	/** what a step does, in words, under its line */
 	sentence: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
 	/** a row's own action, at its end */
@@ -2449,20 +2460,23 @@ export const AutomationPage = Html.component({
 										.key(each.step)
 										.attrs(sx(styles.outward))
 										.children(
-											h.span
-												.attrs(sx(styles.stepWords))
-												.children(
-													h.span.children(
+											h.span.attrs(sx(styles.stepWords)).children(
+												h.span
+													.attrs({
+														title: `${capitalized(stepCalled(latest.definition, each.step))} · ${each.kind}`,
+														...sx(styles.stepName),
+													})
+													.children(
 														`${capitalized(stepCalled(latest.definition, each.step))} · ${each.kind}`,
 													),
-													h.span
-														.attrs(sx(styles.note))
-														.children(
-															each.fixed
-																? "Nothing is filled in at run time"
-																: "Some inputs are filled in at run time",
-														),
-												),
+												h.span
+													.attrs(sx(styles.note))
+													.children(
+														each.fixed
+															? "Nothing is filled in at run time"
+															: "Some inputs are filled in at run time",
+													),
+											),
 											Select(h, { size: "sm" })
 												.attrs({ "aria-label": `${nameWords(each.step)}: each run` })
 												.value(policyOf(each.step, each.fixed))
