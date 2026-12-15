@@ -847,10 +847,20 @@ describe("a design file's page", () => {
 
 	it("nudges what is placed by offsets, a pixel or ten, and leaves the rest", () => {
 		const layers = [
-			{ id: "a", locked: false, styles: { position: "absolute", left: "10px", top: "4px" } },
-			{ id: "b", locked: false, styles: {} },
-			{ id: "c", locked: true, styles: { position: "absolute", left: "0px", top: "0px" } },
-			{ id: "d", locked: false, styles: { position: "absolute", left: "50%" } },
+			{
+				id: "a",
+				locked: false,
+				parent: null,
+				styles: { position: "absolute", left: "10px", top: "4px" },
+			},
+			{ id: "b", locked: false, parent: null, styles: {} },
+			{
+				id: "c",
+				locked: true,
+				parent: null,
+				styles: { position: "absolute", left: "0px", top: "0px" },
+			},
+			{ id: "d", locked: false, parent: null, styles: { position: "absolute", left: "50%" } },
 		]
 		assert.deepStrictEqual(nudged(layers, { x: -10, y: 0 }), [
 			{ _tag: "SetStyle", layer: "a", prop: "left", value: "0px" },

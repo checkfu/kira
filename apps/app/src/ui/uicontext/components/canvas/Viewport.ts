@@ -798,7 +798,8 @@ const deepen = (tone: string) => `color-mix(in oklab, ${tone} 72%, black)`
 
 const dyn = stylex.create({
 	transform: (transform: string) => ({ transform }),
-	zoomed: (zoom: string) => ({ "--canvas-zoom": zoom }),
+	// the plane carries its zoom too, for what keeps its size on screen (`perScreen`)
+	plane: (transform: string, zoom: string) => ({ transform, "--canvas-zoom": zoom }),
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates
 	place: (left: string, top: string, width: string, height: string) => ({ left, top, width, height }),
 	turn: (rotate: string) => ({ rotate }),
@@ -1388,7 +1389,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			...(props.uploads === true && { "data-uploads": "" }),
 			...sx(styles.root, props.sketch === true && styles.sheet, model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
 		}).onMount(Track()).children(
-			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && props.follow.w === undefined && styles.following, dyn.zoomed(String(camera.zoom)), dyn.transform(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`))).children(
+			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && props.follow.w === undefined && styles.following, dyn.plane(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`, String(camera.zoom)))).children(
 				top.filter((s) => intersects(boundsOf(live, s), { x: view.x - 200 / camera.zoom, y: view.y - 200 / camera.zoom, w: view.w + 400 / camera.zoom, h: view.h + 400 / camera.zoom }) || preview.has(s.id))
 					.map((s) => ShapeView(h, index, s, 0, 0, preview, model.editing, props.sketch)),
 				// a new stroke draws as the pointer moves
@@ -1397,7 +1398,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						? h.path.attrs({ d: inkOutline(gesture.points, inkSize(props.drawStyle?.strokeWidth ?? 2)), fill: boardCss(props.drawStyle?.stroke ?? defaultInk), stroke: "none" })
 						: h.path.attrs({
 							d: inkPath(gesture.points), fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
-							stroke: (props.sketch === undefined ? toCss : boardCss)(...(props.tool === "highlighter" ? ["#FFD43B", 0.5] as const : [props.drawStyle?.stroke ?? defaultInk] as const)),
+							stroke: (props.sketch === undefined ? toCss : boardCss)(props.tool === "highlighter" ? "#FFD43B" : props.drawStyle?.stroke ?? defaultInk, props.tool === "highlighter" ? 0.5 : 1),
 							"stroke-width": String((props.drawStyle?.strokeWidth ?? 2) * (props.tool === "highlighter" ? 6 : 1)),
 						}),
 				),

@@ -94,7 +94,7 @@ export const PalettePicker = /* @__PURE__ */ Html.component({
 				onToggle: (open) => PalettePickerMessage.Toggled({ open }),
 				placement: "right-start",
 				label: `${label} colors`,
-				children: m.open && h.div.attrs(sx(styles.body)).children(
+				children: [m.open && h.div.attrs(sx(styles.body)).children(
 					part("Colors", gridFor(slot), true),
 					shades.length > 0 && part("Shades", shades),
 					h.div.key("hex").attrs(sx(styles.part)).children(
@@ -106,7 +106,7 @@ export const PalettePicker = /* @__PURE__ */ Html.component({
 						}),
 					),
 					custom.length > 0 && part("Most used custom colors", custom.map((color) => ({ name: color, color }))),
-				),
+				)],
 			}),
 		)
 	},

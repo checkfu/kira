@@ -1,5 +1,5 @@
 import { Effect, Queue, Stream } from "effect"
-import { Mount } from "effect/ui"
+import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { readGradient } from "./Gradient.ts"
@@ -194,7 +194,7 @@ export const GradientBar = <M>(
 			"data-gradient": options.css,
 			...sx(styles.bar, styles.painted(options.drawn)),
 		})
-		.onMount(GradientBarTrack().pipe(Mount.map(options.to)))
+		.onMount(GradientBarTrack().pipe(Mount.map((said) => options.to(said) ?? Component.noop)))
 		.children(
 			options.gradient.stops.map((stop, index) =>
 				h.button

@@ -158,7 +158,7 @@ const asRead = Schema.decodeUnknownOption(LayerTold)
 /** What these changes set a layer they add to, beside what it is added with. */
 const setOn = (changes: ReadonlyArray<Change>, layer: string) =>
 	Object.fromEntries(
-		changes.flatMap((change) =>
+		changes.flatMap((change): ReadonlyArray<readonly [string, boolean | string | null]> =>
 			change._tag !== "SetLayer" || change.layer !== layer
 				? []
 				: change.slot === "hidden"

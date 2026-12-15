@@ -68,15 +68,13 @@ export const actFieldsOf = (command: string): ReadonlyArray<ActField> => {
 		: []
 }
 
-const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+const readInput = Schema.decodeUnknownOption(
+	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)),
+)
 
 /** A step's input as the object it is, when it is one. */
 const objectOf = (text: string): Readonly<Record<string, typeof Schema.Json.Type>> | undefined =>
-	Option.match(readInput(text === "" ? "{}" : text), {
-		onNone: () => undefined,
-		onSome: (value) =>
-			typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined,
-	})
+	Option.getOrUndefined(readInput(text === "" ? "{}" : text))
 
 /** What a field holds, as its control shows it: a list as words with commas between. */
 export const fieldText = (input: string, field: ActField): string | undefined => {

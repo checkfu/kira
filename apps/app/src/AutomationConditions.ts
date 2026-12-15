@@ -116,7 +116,7 @@ const valuePart = <M>(
 	called: string,
 	names: Names,
 	set: (value: string) => M,
-): View.Content<M> => {
+): View.Input<M, never> => {
 	if (!takesValue(condition.op)) {
 		// "is empty" compares with nothing: no value to pick
 		return false
