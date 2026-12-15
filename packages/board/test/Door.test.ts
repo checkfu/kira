@@ -1492,9 +1492,9 @@ describe("the door", () => {
 			},
 			call,
 		)
-		// (a drawn <p> is named p, and a layer's name is what the app quotes too)
+		// (a drawn <p> is listed by its words, and a layer's name is what the app quotes too)
 		assert.deepStrictEqual(board.messages.thread("doc", id)[0]?.spot, {
-			quote: "p",
+			quote: "One",
 			at: 0,
 			item: named("One"),
 		})
