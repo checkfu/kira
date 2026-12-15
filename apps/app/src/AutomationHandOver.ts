@@ -8,6 +8,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { FormField, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -80,6 +81,7 @@ export const AutomationHandOver = Html.component({
 	message: HandOverMessage,
 	restore: false,
 	queries: { people: { query: People, args: () => ({}) } },
+	reads: { locale: localeSource },
 }).make({
 	init: () => ({ handing: { _tag: "Closed" as const }, asked: IDLE }),
 	update: ($, message) =>

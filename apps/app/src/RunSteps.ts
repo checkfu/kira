@@ -8,6 +8,7 @@ import { Refused } from "@kira/board/Refused"
 import { stepTitle } from "./AutomationSteps.ts"
 import { AutomationRunStepsOf, readFailed, RefreshRunSteps } from "./Kira.ts"
 import { formatElapsed } from "./ui/uicontext/components/domain/Time.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallRow } from "./ui/uicontext/components/ToolCall.ts"
 import type { ToolCall } from "./ui/uicontext/components/ToolCall.ts"
@@ -368,6 +369,7 @@ export const RunSteps = Html.component({
 	queries: {
 		trace: { query: AutomationRunStepsOf, args: ({ props }) => ({ run: props.run }) },
 	},
+	reads: { locale: localeSource },
 }).make({
 	init: () => ({}),
 	// a run that ended is read once more when the workspace says it moved, and then left alone

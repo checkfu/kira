@@ -12,6 +12,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { FormField, Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -128,6 +129,7 @@ export const AutomationSecretsSection = Html.component({
 	// what is being typed is the form's alone, and a form that was open starts again closed
 	restore: false,
 	queries: { secrets: { query: AutomationSecretsOf, args: () => ({}) } },
+	reads: { locale: localeSource },
 }).make({
 	init: () => ({ open: CLOSED, asked: IDLE }),
 	update: ($, message) =>
