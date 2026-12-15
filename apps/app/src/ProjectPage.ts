@@ -1126,7 +1126,12 @@ const projectView = (
 			// what each of its sessions' machines has, and how it reaches out: its lead's to set
 			ProjectCloud(h, {
 				key: `cloud:${project.id}`,
-				props: { id: project.id, archived: project.archived, stored: project.cloud ?? null },
+				props: {
+					id: project.id,
+					archived: project.archived,
+					stored: project.cloud ?? null,
+					picked: (project.environment ?? null) !== null,
+				},
 			}),
 			// the token its sessions use for the repository, and the secrets they may use: the lead's to set
 			host !== undefined &&

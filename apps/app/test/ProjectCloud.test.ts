@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ProjectCloud, SaveCloud } from "../src/ProjectCloud.ts"
+import { PICKED_NOTE, ProjectCloud, SaveCloud } from "../src/ProjectCloud.ts"
 import { HostHookOf } from "../src/settings/HostHook.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -19,7 +19,7 @@ const STORED = JSON.stringify({
 	env: "env_1",
 })
 
-const Stage = (stored: string | null) =>
+const Stage = (stored: string | null, picked = false) =>
 	Html.component({
 		name: "CloudStage",
 		model: Schema.Struct({}),
@@ -30,7 +30,8 @@ const Stage = (stored: string | null) =>
 		view: (h) =>
 			LocaleProvider(h, {
 				props: { locale: "en", labels: KIRA_WORDS },
-				view: () => ProjectCloud(h, { key: "cloud", props: { id: "p1", archived: false, stored } }),
+				view: () =>
+					ProjectCloud(h, { key: "cloud", props: { id: "p1", archived: false, stored, picked } }),
 			}),
 	})
 
@@ -50,6 +51,19 @@ const saving = (
 const open = HtmlLocator.role("button", { name: /^Cloud environment/u })
 
 describe("a project's cloud environment, in its page", () => {
+	it("says that what is set is not used while an environment is picked, and nothing when none is", async () => {
+		await Effect.gen(function* () {
+			const picked = yield* HtmlPlay.make(Stage(STORED, true), {})
+			yield* picked.click(open)
+			yield* picked.expect(Locator.text(PICKED_NOTE)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const none = yield* HtmlPlay.make(Stage(STORED), {})
+			yield* none.click(open)
+			yield* none.expect(Locator.text(PICKED_NOTE)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+
 	it("is a row that says what it holds, and the form opens on it", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(STORED), {})

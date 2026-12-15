@@ -115,6 +115,10 @@ const Draft = Schema.Struct({
 	browser: Schema.Boolean,
 })
 
+/** Said while an environment is picked: the sessions start in that one, whatever is set here. */
+export const PICKED_NOTE =
+	"An environment picked from the agent service is in use for this project's sessions. What is set here is not used while one is picked, and the browser is not given."
+
 /** The project's cloud environment: a row in its side panel, and the sheet that sets it. */
 export const ProjectCloud = Html.component({
 	name: "ProjectCloud",
@@ -123,6 +127,8 @@ export const ProjectCloud = Html.component({
 		archived: Schema.Boolean,
 		/** the field as stored: JSON text, readable or not, or none */
 		stored: Schema.NullOr(Schema.String),
+		/** an environment picked from the agent service is in use: it is the one sessions start in */
+		picked: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
@@ -234,6 +240,8 @@ export const ProjectCloud = Html.component({
 				onOpenChange: (open) => CloudMessage.ChangedOpen({ open }),
 				children: [
 					h.div.attrs(sx(styles.form)).children(
+						h.props.picked === true &&
+							h.p.attrs({ role: "status", ...sx(styles.warn) }).children(PICKED_NOTE),
 						read._tag === "Unreadable" &&
 							h.p
 								.attrs({ role: "alert", ...sx(styles.warn) })

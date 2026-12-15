@@ -559,8 +559,13 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(environment === null ? {} : { environment }),
 				...(vaults.length === 0 ? {} : { vaults }),
 				...(session.asks === "never" ? {} : { asks: session.asks }),
-				// a browser only where the project turned it on in its cloud settings
-				...(cloud._tag === "Set" && cloud.stored.cloud.browser ? { browser: true } : {}),
+				// a browser only where the project turned it on in its cloud settings, and its cloud environment
+				// is the one used: a picked environment has none, and the service refuses an agent with one there
+				...(cloud._tag === "Set" &&
+				cloud.stored.cloud.browser &&
+				(project?.environment ?? null) === null
+					? { browser: true }
+					: {}),
 				// what its person gave it before it began, theirs alone, placed in its uploads
 				...(held.length === 0 ? {} : { files: held }),
 				// plan first, on every start of it (a retry too) until its person approves the plan
