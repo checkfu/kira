@@ -46,8 +46,8 @@ export const putBackOutside = (
 	now: string,
 	parts: boolean,
 ): boolean => {
-	// whether a record is archived is nobody's words
-	if (field === "archived") {
+	// whether a record is archived is nobody's words, and a field put back to empty holds none
+	if (field === "archived" || now === '""' || now === "null") {
 		return false
 	}
 	const lineBefore = (end: number) =>
