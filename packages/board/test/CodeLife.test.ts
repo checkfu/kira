@@ -111,7 +111,7 @@ const NOT_MOVES = {
 	filesPutBack: "a line of history that its files were put back: its life is not touched",
 	sent: "what was said is taken off the list to send: the session is not touched",
 	dropped: "what was said is dropped, with a line of history: the session's life is not touched",
-	askedInThread: "a read",
+	askedIn: "a read",
 	edit: "its title, project and archived: never its life",
 	get: "a read",
 	holdFile: "keeps a file for a session that hasn't begun: no session is there to move",

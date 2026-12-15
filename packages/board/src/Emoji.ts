@@ -1,4 +1,3 @@
-import type { HomeType } from "./Messages.ts"
 import { Schema } from "effect"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -87,16 +86,15 @@ export const makeEmoji = (sql: Sql, told: (home: string) => void = () => {}) => 
 		},
 
 		/** The emoji on the messages of an issue's or project's thread, in one read. */
-		inThread: (homeType: HomeType, home: string): ReadonlyArray<EmojiOn> => {
+		on: (messages: ReadonlyArray<string>): ReadonlyArray<EmojiOn> => {
 			const found = new Map<string, { message: string; emoji: string; members: Array<string> }>()
 			for (const row of rows(
 				sql,
 				Row,
 				`SELECT message, emoji, member FROM emoji
-			WHERE message IN (SELECT id FROM messages WHERE home_type = ? AND home = ?)
+			WHERE message IN (SELECT value FROM json_each(?))
 			ORDER BY at, rowid`,
-				homeType,
-				home,
+				JSON.stringify(messages),
 			)) {
 				const key = `${row.message}\n${row.emoji}`
 				const entry = found.get(key) ?? { message: row.message, emoji: row.emoji, members: [] }

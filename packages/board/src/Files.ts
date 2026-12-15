@@ -282,6 +282,17 @@ export const makeFiles = (sql: Sql, records: Records) => {
 				home,
 			).map(shown),
 
+		/** The files on these messages, oldest first, in one read; archived ones left out. */
+		onMessages: (messages: ReadonlyArray<string>): ReadonlyArray<File> =>
+			rows(
+				sql,
+				FileRow,
+				`SELECT ${COLUMNS} FROM files WHERE home_type = 'message' AND archived = 0
+					AND home IN (SELECT value FROM json_each(?))
+					ORDER BY uploaded_at, id`,
+				JSON.stringify(messages),
+			).map(shown),
+
 		/** The files on the messages of an issue's or project's thread, in one read; archived ones left out. */
 		inThread: (homeType: HomeType, home: string): ReadonlyArray<File> =>
 			rows(

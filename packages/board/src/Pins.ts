@@ -35,6 +35,7 @@ export const PinnedMessage = Schema.Struct({
 export type PinnedMessage = typeof PinnedMessage.Type
 
 const Row = Schema.Struct({ ...Pin.fields, archived: Schema.Literals([0, 1]) })
+const PinnedRow = Schema.Struct({ message: Schema.String })
 const COLUMNS = "id, channel, message, by, archived, updated_at AS at"
 
 /** A message's pin, by its own id: one for each message, however often it is pinned and taken off. */
@@ -87,6 +88,18 @@ export const makePins = (
 				channel,
 			).map(({ archived: _, ...pin }) => pin)
 		},
+
+		/** Which of these messages are pinned now. */
+		pinnedAmong: (messages: ReadonlyArray<string>): ReadonlySet<string> =>
+			new Set(
+				rows(
+					sql,
+					PinnedRow,
+					`SELECT message FROM channel_pins
+					WHERE message IN (SELECT value FROM json_each(?)) AND archived = 0`,
+					JSON.stringify(messages),
+				).map((row) => row.message),
+			),
 
 		/** Whether a message is pinned now. */
 		pinned: (message: string): boolean =>

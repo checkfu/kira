@@ -162,6 +162,14 @@ const ROWS = {
 		ask: (api, as) => api.Thread({ homeType: "channel", home: "dm1" }, as),
 		bobSees: true,
 	},
+	ChannelPage: {
+		ask: (api, as) => api.ChannelPage({ id: "dm1", from: { _tag: "Newest" }, way: "older" }, as),
+		bobSees: true,
+	},
+	ChannelThread: {
+		ask: (api, as) => api.ChannelThread({ id: "dm1", message: "said1" }, as),
+		bobSees: true,
+	},
 	Attachments: { ask: (api, as) => api.Attachments({ homeType: "issue", home: "dm1" }, as) },
 	Contacts: { none: "contacts" },
 	Files: { ask: (api, as) => api.Files({ homeType: "message", home: "said1" }, as), bobSees: true },

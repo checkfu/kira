@@ -86,6 +86,8 @@ export const REACH = {
 	InboxRead: "read",
 	Following: "read",
 	Thread: "read",
+	ChannelPage: "read",
+	ChannelThread: "read",
 	ChannelFiles: "read",
 	ChannelPins: "read",
 	ChannelUnseen: { person: "Follow" },

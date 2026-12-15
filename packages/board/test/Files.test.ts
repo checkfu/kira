@@ -277,13 +277,13 @@ describe("emoji", () => {
 		emoji.set("m", "🎉", true, at(ADA, 7))
 		emoji.set("m", "🎉", true, at(BEN, 8))
 		emoji.set("m", "👀", true, at(BEN, 9))
-		assert.deepStrictEqual(emoji.inThread("issue", "t"), [
+		assert.deepStrictEqual(emoji.on(["m"]), [
 			{ message: "m", emoji: "🎉", members: [ADA, BEN] },
 			{ message: "m", emoji: "👀", members: [BEN] },
 		])
 		// Ben's off is Ben's alone: Ada's stays, and the message's words never moved
 		emoji.set("m", "🎉", false, at(BEN, 10))
-		assert.deepStrictEqual(emoji.inThread("issue", "t")[0]?.members, [ADA])
+		assert.deepStrictEqual(emoji.on(["m"])[0]?.members, [ADA])
 		assert.strictEqual(messages.get("m")?.body, "Shipped.")
 		issues.edit("t", "archived", false, true, at(ADA, 11), "x")
 		issues.purge("t", at(ADA, 12), "p")

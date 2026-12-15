@@ -2658,4 +2658,10 @@ CREATE TABLE bot_budgets (
 	look_at INTEGER
 ) STRICT;
 `,
+	// a channel is read a page at a time (Messages.page): its own messages, replies left out, in time
+	// order; and the sessions asked for in a page's messages
+	`
+CREATE INDEX messages_firsts ON messages (home_type, home, created_at, id) WHERE parent IS NULL;
+CREATE INDEX code_sessions_asked_in ON code_sessions (asked_in) WHERE asked_in IS NOT NULL;
+`,
 ]
