@@ -9,7 +9,8 @@ import type {
 	CanvasViewportModel,
 } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import { Board } from "../src/whiteboard/Board.ts"
-import { menuMessage } from "../src/whiteboard/BoardMenu.ts"
+import { mainParts } from "../src/whiteboard/MainMenu.ts"
+import { messageOf } from "../src/whiteboard/MenuParts.ts"
 import { FIRST, ReadChoices } from "../src/whiteboard/Choices.ts"
 import { world } from "./world.ts"
 
@@ -109,10 +110,11 @@ describe("the line under the tools", () => {
 	})
 
 	it("is turned off and on in the board's menu", () => {
-		const on = { shapes: [box], selection: [], locked: false, look: false, choices: FIRST }
-		const picked = { _tag: "RequestedPick", value: "Show hints" } as const
-		assert.deepInclude(menuMessage(picked, on), { _tag: "Chose", more: { hints: false } })
-		const off = { ...on, choices: { ...FIRST, hints: false } }
-		assert.deepInclude(menuMessage(picked, off), { _tag: "Chose", more: { hints: true } })
+		const on = { toolLocked: false, locked: false, empty: false, picked: false, phone: false }
+		const picked = { _tag: "RequestedToggle", value: "Show hints", checked: true } as const
+		const sent = (hints: boolean) =>
+			messageOf(mainParts({ ...on, choices: { ...FIRST, hints } }), picked)
+		assert.deepInclude(sent(true), { _tag: "Chose", more: { hints: false } })
+		assert.deepInclude(sent(false), { _tag: "Chose", more: { hints: true } })
 	})
 })

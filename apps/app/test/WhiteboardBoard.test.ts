@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Board, MeasureWidth } from "../src/whiteboard/Board.ts"
 import { FIRST, ReadChoices } from "../src/whiteboard/Choices.ts"
@@ -248,10 +248,18 @@ describe("a whiteboard's canvas", () => {
 	// a board is a plain sheet by default; the grid is a choice its person makes once, for every board
 	it("is a plain sheet until its person asks for the grid, and keeps the grid for those who did", async () => {
 		const { layer } = world(() => {})
-		const zoom = Locator.inside(
-			HtmlLocator.role("group", { name: "Zoom" }),
-			HtmlLocator.role("button", { name: "100%" }),
-		)
+		const opened = <Model, Msg, Events, Props>(
+			page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+		) =>
+			Effect.gen(function* () {
+				yield* page.click(HtmlLocator.role("button", { name: "Board menu" }))
+				yield* page.fire(HtmlLocator.role("menuitem", { name: "Preferences" }), "keydown", {
+					key: "ArrowRight",
+				})
+				yield* TestHost.settle
+			})
+		const grid = HtmlLocator.role("menuitemcheckbox", { name: "Show grid" })
+		const shown = grid.pipe(Locator.and(Locator.attr("aria-checked", "true")))
 		// this browser's storage, as a page has it
 		const kept = new Map<string, string>()
 		Object.assign(globalThis, {
@@ -264,19 +272,18 @@ describe("a whiteboard's canvas", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
 			yield* page.mounted(ReadChoices, { ...FIRST, grid: false, marquee: "enclosed" })
-			yield* page.click(zoom)
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Show grid" }))
+			yield* opened(page)
+			yield* page.click(grid)
 			// the grid is drawn now, and this browser keeps the choice for the next board
-			yield* page.click(zoom)
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Hide grid" })).toExist()
+			yield* page.expect(shown).toExist()
 			assert.strictEqual(kept.get("whiteboard-grid"), "shown")
 			// someone who chose the grid before finds it on the next board they open
 			const next = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
 			yield* next.mounted(ReadChoices, { ...FIRST, grid: true, marquee: "enclosed" })
-			yield* next.click(zoom)
-			yield* next.expect(HtmlLocator.role("menuitem", { name: "Hide grid" })).toExist()
+			yield* opened(next)
+			yield* next.expect(shown).toExist()
 			// and taking it away is kept too
-			yield* next.click(HtmlLocator.role("menuitem", { name: "Hide grid" }))
+			yield* next.click(grid)
 			assert.isFalse(kept.has("whiteboard-grid"))
 		}).pipe(
 			Effect.scoped,

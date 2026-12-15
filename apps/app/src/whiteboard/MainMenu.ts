@@ -1,0 +1,104 @@
+import type { Html } from "effect/ui/html"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
+import { BoardMessage } from "./BoardMessages.ts"
+import type { Choices } from "./Choices.ts"
+import { entriesOf, type Message, messageOf, type Part } from "./MenuParts.ts"
+
+// The board's main menu, at its top left: what is done with the whole board, and how its person
+// likes every board. The right-click menu (BoardMenu.ts) is for what is picked.
+
+export interface OnMainMenu {
+	readonly choices: Choices
+	/** a tool stays picked after drawing with it */
+	readonly toolLocked: boolean
+	/** the board can be looked at and not changed: it has no tools */
+	readonly locked: boolean
+	/** nothing is on the board */
+	readonly empty: boolean
+	/** something is picked, to bring into view */
+	readonly picked: boolean
+	/** a phone's board: it has no keys to show, and no line of hints */
+	readonly phone: boolean
+}
+
+export const mainParts = (on: OnMainMenu): ReadonlyArray<Part> => [
+	{
+		label: "Zoom to fit",
+		shortcut: "shift+1",
+		off: on.empty,
+		sends: BoardMessage.ClickedZoom({ value: "fit" }),
+	},
+	{
+		label: "Zoom to selection",
+		shortcut: "shift+2",
+		off: !on.picked,
+		sends: BoardMessage.ClickedZoom({ value: "selection" }),
+	},
+	...(on.phone
+		? []
+		: [{ label: "Keyboard shortcuts", shortcut: "?", sends: BoardMessage.ClickedHelp() }]),
+	"line",
+	{
+		label: "Preferences",
+		parts: [
+			...(on.locked
+				? []
+				: [
+						{
+							label: "Keep the tool picked",
+							shortcut: "q",
+							checked: on.toolLocked,
+							sends: BoardMessage.ToggledToolLock(),
+						},
+					]),
+			{
+				label: "Show grid",
+				shortcut: "mod+'",
+				checked: on.choices.grid,
+				sends: BoardMessage.Chose({ more: { grid: !on.choices.grid } }),
+			},
+			...(on.phone
+				? []
+				: [
+						{
+							label: "Show hints",
+							checked: on.choices.hints,
+							sends: BoardMessage.Chose({ more: { hints: !on.choices.hints } }),
+						},
+					]),
+			"line",
+			{
+				label: "Select on",
+				oneOf: [
+					{
+						label: "Wrap",
+						checked: on.choices.marquee === "enclosed",
+						sends: BoardMessage.Chose({ more: { marquee: "enclosed" } }),
+					},
+					{
+						label: "Overlap",
+						checked: on.choices.marquee === "touched",
+						sends: BoardMessage.Chose({ more: { marquee: "touched" } }),
+					},
+				],
+			},
+		],
+	},
+]
+
+/** The button and its menu. */
+export const MainMenu = (h: Html.H<Message>, on: OnMainMenu) => {
+	const parts = mainParts(on)
+	return Menu(h, {
+		key: "main",
+		props: {
+			label: "Board menu",
+			iconOnly: true,
+			icon: "menu",
+			emphasis: "ghost",
+			align: "start",
+			entries: entriesOf(parts),
+		},
+		onEmit: (event) => messageOf(parts, event),
+	})
+}

@@ -110,6 +110,10 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	ToggledLook: {},
 	/** the board itself was touched */
 	TouchedBoard: {},
+	/** a zoom picked in the main menu */
+	ClickedZoom: { value: Schema.Literals(["fit", "selection"]) },
+	/** the keys asked for, from the main menu or the button in the corner */
+	ClickedHelp: {},
 	/** a setting picked in the menu: what this person likes from now on */
 	Chose: { more: SomeChoices },
 	/** S or G: the stroke's colors, or the background's, open or close */
