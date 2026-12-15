@@ -13,7 +13,46 @@ describe("a design's theme as CSS", () => {
 			themeCss(tokens.slice(0, 2)),
 			"@theme {\n  --color-brand: #0a7; /* Buttons and links */\n  --spacing-4: 16px;\n}",
 		)
-		assert.deepStrictEqual(readTheme(themeCss(tokens)), { tokens, skipped: 0 })
+		assert.deepStrictEqual(readTheme(themeCss(tokens)), { tokens, styles: [], skipped: 0 })
+	})
+
+	it("holds each text style as a class, and reads it back", () => {
+		const styles = [
+			{
+				name: "title",
+				fontFamily: '"Brand One", sans-serif',
+				fontSize: "var(--text-big)",
+				fontWeight: "600",
+				lineHeight: "1.2",
+				letterSpacing: "-0.01em",
+			},
+		]
+		const css = themeCss([{ name: "text-big", value: "28px" }], styles)
+		assert.strictEqual(
+			css,
+			`@theme {
+  --text-big: 28px;
+}
+
+@utility type-title {
+  font-family: "Brand One", sans-serif;
+  font-size: var(--text-big);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}`,
+		)
+		assert.deepStrictEqual(readTheme(css), {
+			tokens: [{ name: "text-big", value: "28px" }],
+			styles,
+			skipped: 0,
+		})
+		// one that says only some of it is no text style, and is counted
+		assert.deepStrictEqual(readTheme("@utility type-small { font-size: 12px }"), {
+			tokens: [],
+			styles: [],
+			skipped: 1,
+		})
 	})
 
 	it("is read out of a whole style sheet, and what no token can be is counted", () => {
@@ -37,6 +76,7 @@ describe("a design's theme as CSS", () => {
 				{ name: "animate-spin", value: "spin 1s linear infinite" },
 				{ name: "radius-card", value: "12px" },
 			],
+			styles: [],
 			skipped: 1,
 		})
 	})
@@ -46,7 +86,11 @@ describe("a design's theme as CSS", () => {
 			{ name: "a", value: "1px" },
 			{ name: "b", value: "2px" },
 		])
-		assert.deepStrictEqual(readTheme(".card { color: red }"), { tokens: [], skipped: 0 })
+		assert.deepStrictEqual(readTheme(".card { color: red }"), {
+			tokens: [],
+			styles: [],
+			skipped: 0,
+		})
 	})
 
 	it("keeps what a token is for on one line, and within its comment", () => {

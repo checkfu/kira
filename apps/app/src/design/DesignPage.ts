@@ -224,7 +224,13 @@ import { PageList } from "./PageList.ts"
 import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
 import { layerOfMenuRow, SIDE_TABS, SidePanel } from "./SidePanel.ts"
 import { Theme, ThemeSearchRef, ThemeWordsRef } from "./Theme.ts"
-import { themePasted, tokenAdded, tokenCopied, tokenRenamed } from "./ThemeEdits.ts"
+import {
+	textStylesPasted,
+	themePasted,
+	tokenAdded,
+	tokenCopied,
+	tokenRenamed,
+} from "./ThemeEdits.ts"
 import { describedAs, readTheme, themeCss } from "@kira/board/ThemeCss"
 import { personColor } from "../PersonColor.ts"
 import { TOKEN_NAME } from "@kira/board/Canvas"
@@ -578,6 +584,8 @@ const DesignPageMade = Html.component({
 		versionsOpen: Schema.optional(Schema.Boolean),
 		/** what is shown beside the canvas: the pages and layers, until the theme is asked for */
 		sideTab: Schema.optional(Schema.Literals(SIDE_TABS)),
+		/** the names given to tokens and text styles here, which the canvas may not have answered with yet */
+		given: Schema.optional(Schema.Array(Schema.String)),
 		/** what is looked for in the theme */
 		themeQuery: Schema.optional(Schema.String),
 		/** the token whose description is being written, though it has none yet */
@@ -1368,6 +1376,22 @@ const DesignPageMade = Html.component({
 						})
 						.run(DrawText.make({ layer: typing.layer.id, ...rich, part: typing.part }))
 		}
+		/** The names given here a moment ago, so that a button pressed twice gives two. */
+		const given = () => ($.model.given ?? []).map((name) => ({ name }))
+		const taken = () => [...tokensOf(canvas), ...given()]
+		const naming = (changes: ReadonlyArray<Change>, sent = edit) =>
+			sent(changes).evolve({
+				given: [
+					...($.model.given ?? []),
+					...changes.flatMap((change) =>
+						change._tag === "SetToken"
+							? [change.token]
+							: change._tag === "SetTextStyle"
+								? [change.style]
+								: [],
+					),
+				],
+			})
 		/** ⌘B, ⌘I and ⌘U on the words picked, or on the whole text while only the caret is in it. */
 		const mark = (how: TextMark) => {
 			const typing = typedNow()
@@ -3513,11 +3537,11 @@ const DesignPageMade = Html.component({
 					: edit([{ _tag: "SetToken", token: name, value }]),
 			// named after those of its kind, to be changed in place
 			AddedToken: ({ kind }) =>
-				readFile($.queries)?.archived === true ? $.model : edit(tokenAdded(tokensOf(canvas), kind)),
+				readFile($.queries)?.archived === true ? $.model : naming(tokenAdded(taken(), kind)),
 			CopiedToken: ({ name }) =>
 				readFile($.queries)?.archived === true
 					? $.model
-					: edit(tokenCopied(tokensOf(canvas), name)),
+					: naming(tokenCopied(tokensOf(canvas), name, taken())),
 			DescribingToken: ({ name }) =>
 				name === null
 					? $.evolve({ describing: null })
@@ -3537,7 +3561,10 @@ const DesignPageMade = Html.component({
 			},
 			CopiedTheme: () =>
 				$.run(
-					CopyText.make({ text: themeCss(tokensOf(canvas)), title: "Copied the theme as CSS" }),
+					CopyText.make({
+						text: themeCss(tokensOf(canvas), textStylesOf(canvas)),
+						title: "Copied the theme as CSS",
+					}),
 				),
 			PressedPasteTheme: () =>
 				$.run(ReadWords.make().pipe(Command.map((css) => DesignPageMessage.PastedTheme({ css })))),
@@ -3548,22 +3575,30 @@ const DesignPageMade = Html.component({
 				if (readFile($.queries)?.archived === true) {
 					return $.model
 				}
-				const { tokens, skipped } = readTheme(css)
-				if (tokens.length === 0) {
+				const { tokens, styles, skipped } = readTheme(css)
+				if (tokens.length + styles.length === 0) {
 					return said("The clipboard holds no theme: copy CSS with an @theme block, or its lines.")
 				}
-				const changes = themePasted(tokensOf(canvas), tokens)
+				const named = themePasted(tokensOf(canvas), tokens)
+				const typed = textStylesPasted(textStylesOf(canvas), styles)
+				const changes = [...named, ...typed]
+				const counted = [
+					...(named.length === 0
+						? []
+						: [`${named.length} ${named.length === 1 ? "token" : "tokens"}`]),
+					...(typed.length === 0
+						? []
+						: [`${typed.length} text ${typed.length === 1 ? "style" : "styles"}`]),
+				].join(" and ")
 				const left =
 					skipped === 0
 						? ""
-						: ` ${skipped} left out: ${skipped === 1 ? "it isn't" : "they aren't"} a value a token can be.`
+						: ` ${skipped} left out: the theme can't hold ${skipped === 1 ? "it" : "them"}.`
 				const title = `${
-					changes.length === 0
-						? "Those tokens are here already."
-						: `Pasted ${changes.length} ${changes.length === 1 ? "token" : "tokens"}.`
+					changes.length === 0 ? "That theme is here already." : `Pasted ${counted}.`
 				}${left}`
 				if (changes.length > CANVAS_OPS) {
-					return said("That is too many tokens to paste at once.")
+					return said("That is too much to paste at once.")
 				}
 				return (changes.length === 0 ? $.evolve({}) : edit(changes)).send(
 					ToastProvider,
@@ -3579,15 +3614,38 @@ const DesignPageMade = Html.component({
 				if (from === undefined) {
 					return $.model
 				}
-				const token = nextToken(tokens, "color")
-				return atOnce([
-					{ _tag: "SetToken", token, value: color },
-					...recolorChanges(
-						pickedWithin(layers, [selected.id, ...alsoOf($.model)]),
-						{ from, to: `var(--${token})` },
-						tokens,
-					),
-				])
+				const token = nextToken(taken(), "color")
+				const typing = typedNow()
+				// with words picked inside a text, those words alone name it
+				if (typing !== null && typing.part !== null && typing.layer.id === selected.id) {
+					const on = Object.entries(shownAs(typing.layer, typing).layer.styles).flatMap(
+						([prop, value]) =>
+							RUN_PROPS.has(prop) && keyOf(value, tokens) === from
+								? [
+										{
+											_tag: "SetStyle" as const,
+											layer: selected.id,
+											prop,
+											value: `var(--${token})`,
+										},
+									]
+								: [],
+					)
+					if (on.length > 0) {
+						return naming([{ _tag: "SetToken", token, value: color }, ...on])
+					}
+				}
+				return naming(
+					[
+						{ _tag: "SetToken", token, value: color },
+						...recolorChanges(
+							pickedWithin(layers, [selected.id, ...alsoOf($.model)]),
+							{ from, to: `var(--${token})` },
+							tokens,
+						),
+					],
+					atOnce,
+				)
 			},
 			RenamedToken: ({ from, to: written }) => {
 				// as it may be copied from a style sheet
@@ -3620,10 +3678,10 @@ const DesignPageMade = Html.component({
 			AddedTextStyle: () =>
 				readFile($.queries)?.archived === true
 					? $.model
-					: edit([
+					: naming([
 							{
 								_tag: "SetTextStyle",
-								style: nextToken(textStylesOf(canvas), "text"),
+								style: nextToken([...textStylesOf(canvas), ...given()], "text"),
 								value: PLAIN_TYPE,
 							},
 						]),
@@ -3632,8 +3690,8 @@ const DesignPageMade = Html.component({
 				if (selected === undefined || selected.kind !== "text") {
 					return $.model
 				}
-				const style = nextToken(textStylesOf(canvas), "text")
-				return edit([
+				const style = nextToken([...textStylesOf(canvas), ...given()], "text")
+				return naming([
 					{ _tag: "SetTextStyle", style, value: typeOf(selected.styles) },
 					{ _tag: "SetLayer", layer: selected.id, slot: "textStyle", value: style },
 				])

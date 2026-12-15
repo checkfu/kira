@@ -10,6 +10,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { ChoicePicker, choicePickerStyle } from "../ui/uicontext/components/ChoicePicker.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
+import { menuPopupStyle } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { choiceOf, fontChoices, fontName } from "./FontChoices.ts"
@@ -47,7 +48,6 @@ const styles = stylex.create({
 	trigger: { width: "100%", justifyContent: "flex-start", fontWeight: 400 },
 	// nothing is kept: what it is drawn in, as quiet as any other field's
 	drawn: { color: color.muted },
-	positioner: { zIndex: 50 },
 	words: { margin: 0, lineHeight: 1.5 },
 })
 
@@ -170,7 +170,7 @@ export const FontField = Html.component({
 							.children(name === "" ? "—" : name),
 						menu
 							.positioner(h.div)
-							.attrs(sx(styles.positioner))
+							.attrs(sx(menuPopupStyle.positioner))
 							.children(
 								menu
 									.popup(h.div)
