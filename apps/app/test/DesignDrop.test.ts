@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { stays } from "../src/design/Layers.ts"
 import { iconOf } from "../src/design/SidePanel.ts"
-import { aimedWhere, onNothing, pinched } from "../src/design/Stage.ts"
+import { aimedWhere, onNothing, pinched, unscrolled } from "../src/design/Stage.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
 // What a layer carried on the canvas and let go over another asks.
@@ -108,5 +108,16 @@ describe("a layer's icon in the list", () => {
 		assert.strictEqual(iconOf(styled({ width: "120px" }), true), "panel")
 		assert.strictEqual(iconOf({ kind: "text", styles: {} }, false), "type")
 		assert.strictEqual(iconOf({ kind: "vector", styles: {} }, false), "pencil")
+	})
+})
+
+describe("a box the browser scrolled", () => {
+	it("goes back where it was the way it hides what runs over, and stays the way it does not", () => {
+		const at = { left: 428, top: 30 }
+		const still = (overflowX: string, overflowY: string) => unscrolled({ overflowX, overflowY }, at)
+		assert.deepStrictEqual(still("hidden", "hidden"), { left: 0, top: 0 })
+		assert.deepStrictEqual(still("hidden", "auto"), { left: 0, top: 30 })
+		// one that is set to scroll is a person's to scroll
+		assert.deepStrictEqual(still("auto", "scroll"), at)
 	})
 })
