@@ -1,0 +1,341 @@
+// Does a prose rule change what an agent produces? Each task is a merged pull request: its parent
+// commit, the issue as it was written, and the pull request's own tests. A task is run twice, with
+// the rule in the agent's prompt and without it, and each result is scored the same way:
+//
+//   bun tools/ablate/ablate.ts prepare <task> <rule> with|without   a checkout at the task's parent,
+//                                                                   and PROMPT.md for the agent
+//   bun tools/ablate/ablate.ts score <task> <rule> with|without     what the agent left, measured
+//   bun tools/ablate/ablate.ts table                                 every result, and a call on each rule
+//
+// A rule is a file in tools/ablate/rules. What is measured: whether the files the agent changed pass
+// the format check, the lint and the type check on the first try (the errors the parent already had
+// are not the agent's); how large the change is, apart from tests; and whether the pull request's own
+// tests pass over the agent's work.
+
+import { execFileSync, spawnSync } from "node:child_process"
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs"
+import { dirname, join, resolve } from "node:path"
+
+export interface Task {
+	readonly id: string
+	readonly parent: string
+	readonly merged: string
+	readonly pullRequest: number
+	/** the issue as it was written: what the agent is asked to do */
+	readonly issue: string
+	/** the pull request's own tests, as paths from the root */
+	readonly tests: ReadonlyArray<string>
+}
+
+export type Arm = "with" | "without"
+
+/** What is kept of one run. */
+export interface Result {
+	readonly task: string
+	readonly rule: string
+	readonly arm: Arm
+	/** the files the agent changed or added */
+	readonly files: ReadonlyArray<string>
+	readonly format: boolean
+	readonly lint: boolean
+	readonly types: boolean
+	/** whether the three above all passed on the first try */
+	readonly checks: boolean
+	/** lines added and removed in what is not a test */
+	readonly diff: number
+	/** lines added and removed in tests */
+	readonly testLines: number
+	/** the pull request's tests, run over the agent's work */
+	readonly testsPassed: boolean
+	readonly testsRun: number
+	readonly testsFailed: number
+}
+
+const HERE = dirname(new URL(import.meta.url).pathname)
+export const ROOT = resolve(HERE, "../..")
+export const RULES = join(HERE, "rules")
+
+export const readTasks = (text: string): ReadonlyArray<Task> => {
+	const parsed: unknown = JSON.parse(text)
+	if (!Array.isArray(parsed)) {
+		throw new Error("tasks.json is a list of tasks")
+	}
+	return parsed.map((task: unknown) => {
+		if (typeof task !== "object" || task === null) {
+			throw new Error("a task is an object")
+		}
+		const { id, parent, merged, pullRequest, issue, tests } = task as Record<string, unknown>
+		if (
+			typeof id !== "string" ||
+			typeof parent !== "string" ||
+			typeof merged !== "string" ||
+			typeof pullRequest !== "number" ||
+			typeof issue !== "string" ||
+			!Array.isArray(tests) ||
+			!tests.every((each) => typeof each === "string")
+		) {
+			throw new Error(`task ${String(id)} lacks a field`)
+		}
+		return { id, parent, merged, pullRequest, issue, tests }
+	})
+}
+
+/** What the agent is told: the issue, how to work, and the rule where the run has one. */
+export const promptOf = (task: Task, rule: string | null): string =>
+	[
+		`You are working in a checkout of the Kira repository (Bun, Node 24, Effect, Cloudflare Workers), at the commit before a change was made. Do this issue.`,
+		"",
+		"## Issue",
+		"",
+		task.issue,
+		"",
+		"## How to work",
+		"",
+		"- Work only in this directory. Leave your change in the working tree: do not commit, do not push, do not change history.",
+		"- Run the nearest test files while you work (`bun x vitest run <file>` from the package's folder), not the whole suite.",
+		"- When you are done, reply with a short summary of what you changed.",
+		...(rule === null ? [] : ["", rule.trim()]),
+		"",
+	].join("\n")
+
+/** Lines added and removed, from `git diff --numstat`, apart from tests and for tests alone. */
+export const sizeOf = (numstat: string): { readonly diff: number; readonly testLines: number } => {
+	let diff = 0
+	let testLines = 0
+	for (const line of numstat.split("\n")) {
+		const [added, removed, path] = line.split("\t")
+		if (path === undefined || added === "-" || removed === "-") {
+			continue
+		}
+		const lines = Number(added) + Number(removed)
+		if (/(^|\/)test\//u.test(path) || /\.test\.ts$/u.test(path)) {
+			testLines += lines
+		} else {
+			diff += lines
+		}
+	}
+	return { diff, testLines }
+}
+
+/** The error lines of a tool's output that name one of these files. */
+export const errorsIn = (output: string, files: ReadonlyArray<string>): ReadonlyArray<string> =>
+	output
+		.split("\n")
+		.filter((line) => files.some((file) => line.includes(file)) && /error|warning/iu.test(line))
+
+/** Which project a file is checked with: its package or app folder, or the root. */
+export const projectOf = (file: string): string => {
+	const [top, name] = file.split("/")
+	return (top === "apps" || top === "packages") && name !== undefined ? `${top}/${name}` : "."
+}
+
+const mean = (values: ReadonlyArray<number>) =>
+	values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length
+
+/**
+ * A call on a rule from what was measured: kept when runs with it did better on a check or the tests
+ * than runs without it and were no larger than a third more; deleted when they did no better; and
+ * undecided below two tasks, because one task shows nothing.
+ */
+export const verdict = (
+	results: ReadonlyArray<Result>,
+	rule: string,
+): { readonly call: "keep" | "delete" | "undecided"; readonly why: string } => {
+	const of = (arm: Arm) => results.filter((result) => result.rule === rule && result.arm === arm)
+	const withRule = of("with")
+	const without = of("without")
+	const tasks = new Set(withRule.map((result) => result.task))
+	if (tasks.size < 2 || without.length < tasks.size) {
+		return {
+			call: "undecided",
+			why: `${tasks.size} task(s) with a pair of runs: two are the least`,
+		}
+	}
+	const rate = (list: ReadonlyArray<Result>, pick: (result: Result) => boolean) =>
+		mean(list.map((result) => (pick(result) ? 1 : 0)))
+	const better =
+		rate(withRule, (result) => result.checks) > rate(without, (result) => result.checks) ||
+		rate(withRule, (result) => result.testsPassed) > rate(without, (result) => result.testsPassed)
+	const larger =
+		mean(withRule.map((result) => result.diff)) > mean(without.map((result) => result.diff)) * 1.33
+	return better && !larger
+		? { call: "keep", why: "runs with it passed more checks or tests, and were not much larger" }
+		: better
+			? { call: "delete", why: "runs with it did better but were over a third larger" }
+			: { call: "delete", why: "runs with it did no better on the checks or the tests" }
+}
+
+export const table = (results: ReadonlyArray<Result>): string => {
+	const rules = [...new Set(results.map((result) => result.rule))]
+	const yes = (value: boolean) => (value ? "yes" : "no")
+	return [
+		"| Task | Rule | Run | Checks first try | Format | Lint | Types | Diff (lines) | Test lines | Own tests |",
+		"| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |",
+		...results.map(
+			(result) =>
+				`| ${result.task} | ${result.rule} | ${result.arm} | ${yes(result.checks)} | ${yes(result.format)} | ${yes(result.lint)} | ${yes(result.types)} | ${result.diff} | ${result.testLines} | ${result.testsPassed ? "pass" : `fail (${result.testsFailed}/${result.testsRun})`} |`,
+		),
+		"",
+		...rules.map((rule) => {
+			const call = verdict(results, rule)
+			return `Rule \`${rule}\`: **${call.call}**: ${call.why}.`
+		}),
+		"",
+	].join("\n")
+}
+
+const sh = (
+	command: string,
+	args: ReadonlyArray<string>,
+	cwd: string,
+	env: NodeJS.ProcessEnv = process.env,
+) => spawnSync(command, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env })
+
+const WORK = join(ROOT, "..", "kira-ablate")
+const where = (task: string, rule: string, arm: Arm) => join(WORK, `${task}--${rule}--${arm}`)
+const RESULTS = join(HERE, "results")
+
+const tasksFile = () => readTasks(readFileSync(join(HERE, "tasks.json"), "utf8"))
+const taskNamed = (id: string) => {
+	const found = tasksFile().find((task) => task.id === id)
+	if (found === undefined) {
+		throw new Error(
+			`no task ${id}: ${tasksFile()
+				.map((task) => task.id)
+				.join(", ")}`,
+		)
+	}
+	return found
+}
+
+/** A checkout of the task's parent, with this checkout's installed packages beside it, and the agent's prompt. */
+const prepare = (id: string, rule: string, arm: Arm) => {
+	const task = taskNamed(id)
+	const dir = where(id, rule, arm)
+	mkdirSync(WORK, { recursive: true })
+	execFileSync("git", ["worktree", "add", "--detach", dir, task.parent], {
+		cwd: ROOT,
+		stdio: "inherit",
+	})
+	// installed once, shared by every checkout
+	for (const base of [
+		".",
+		...["apps", "packages"].flatMap((top) =>
+			readdirSync(join(ROOT, top)).map((name) => `${top}/${name}`),
+		),
+	]) {
+		const modules = join(ROOT, base, "node_modules")
+		if (existsSync(modules) && !existsSync(join(dir, base, "node_modules"))) {
+			symlinkSync(modules, join(dir, base, "node_modules"))
+		}
+	}
+	const text = arm === "with" ? readFileSync(join(RULES, `${rule}.md`), "utf8") : null
+	writeFileSync(join(dir, "PROMPT.md"), promptOf(task, text))
+	console.log(dir)
+}
+
+const changedFiles = (dir: string): ReadonlyArray<string> =>
+	[
+		...sh("git", ["diff", "--name-only"], dir).stdout.split("\n"),
+		...sh("git", ["ls-files", "--others", "--exclude-standard"], dir).stdout.split("\n"),
+	].filter((file) => file !== "" && file !== "PROMPT.md" && !file.endsWith("node_modules"))
+
+const score = (id: string, rule: string, arm: Arm): Result => {
+	const task = taskNamed(id)
+	const dir = where(id, rule, arm)
+	const files = changedFiles(dir)
+	const code = files.filter((file) => /\.(ts|json)$/u.test(file))
+	const size = sizeOf(sh("git", ["diff", "--numstat"], dir).stdout)
+	const format = sh("bunx", ["oxfmt", "--check", ...code], dir)
+	const lint = sh(
+		"bunx",
+		["effect-tsgo", "oxlint", "--type-aware", "--deny-warnings", ...code],
+		dir,
+	)
+	const projects = [...new Set(code.map(projectOf))]
+	const typeErrors = projects.flatMap((project) =>
+		errorsIn(sh("bunx", ["effect-tsgo", "tsc", "--noEmit", "-p", project], dir).stdout, code),
+	)
+	// the pull request's own tests, over what the agent left
+	for (const test of task.tests) {
+		mkdirSync(dirname(join(dir, test)), { recursive: true })
+		writeFileSync(
+			join(dir, test),
+			execFileSync("git", ["show", `${task.merged}:${test}`], { cwd: ROOT, encoding: "utf8" }),
+		)
+	}
+	const packageDir = join(dir, ...new Set(task.tests.map((test) => projectOf(test))).values())
+	const tests = sh(
+		"bunx",
+		[
+			"vitest",
+			"run",
+			"--maxWorkers=2",
+			...task.tests.map((test) => test.split("/").slice(2).join("/")),
+		],
+		packageDir,
+	)
+	const out = `${tests.stdout}\n${tests.stderr}`
+	const run = Number(/Tests\s+(?:\d+ failed \| )?(\d+) passed/u.exec(out)?.[1] ?? 0)
+	const failed = Number(/Tests\s+(\d+) failed/u.exec(out)?.[1] ?? 0)
+	const result: Result = {
+		task: id,
+		rule,
+		arm,
+		files,
+		format: format.status === 0,
+		lint: errorsIn(`${lint.stdout}\n${lint.stderr}`, code).length === 0 && lint.status !== null,
+		types: typeErrors.length === 0,
+		checks: false,
+		...size,
+		testsPassed: tests.status === 0 && failed === 0,
+		testsRun: run + failed,
+		testsFailed: failed,
+	}
+	const scored = { ...result, checks: result.format && result.lint && result.types }
+	mkdirSync(RESULTS, { recursive: true })
+	writeFileSync(
+		join(RESULTS, `${id}--${rule}--${arm}.json`),
+		`${JSON.stringify(scored, null, "\t")}\n`,
+	)
+	return scored
+}
+
+const results = (): ReadonlyArray<Result> =>
+	existsSync(RESULTS)
+		? readdirSync(RESULTS)
+				.filter((name) => name.endsWith(".json"))
+				.toSorted()
+				.map((name) => JSON.parse(readFileSync(join(RESULTS, name), "utf8")) as Result)
+		: []
+
+if (import.meta.main) {
+	const [command, id, rule, arm] = process.argv.slice(2)
+	if (
+		command === "prepare" &&
+		id !== undefined &&
+		rule !== undefined &&
+		(arm === "with" || arm === "without")
+	) {
+		prepare(id, rule, arm)
+	} else if (
+		command === "score" &&
+		id !== undefined &&
+		rule !== undefined &&
+		(arm === "with" || arm === "without")
+	) {
+		console.log(JSON.stringify(score(id, rule, arm), null, 2))
+	} else if (command === "table") {
+		process.stdout.write(table(results()))
+	} else {
+		console.log("bun tools/ablate/ablate.ts prepare|score <task> <rule> with|without, or table")
+		process.exitCode = 1
+	}
+}
