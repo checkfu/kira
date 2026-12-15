@@ -1387,6 +1387,14 @@ export const makeBoard = (
 						codeWaiting.letGo(whose.bot, monthOf(at).from)
 					}
 					const stands = botBudgets.standing(whose.bot, at)
+					const keyOf = (limit: number, tag: "Near" | "Reached") =>
+						`bot_budget:${whose.bot}:${monthOf(at).from}:${limit}:${tag}`
+					// raised, or a new month: that it stopped, or was near stopping, is no longer so
+					if (stands._tag === "Within") {
+						notices.botLimitPast(whose.bot, null)
+					} else if (stands._tag === "Near") {
+						notices.botLimitPast(whose.bot, keyOf(stands.limit, stands._tag))
+					}
 					const owner = botBudgets.ownerOf(whose.bot)
 					if ((stands._tag === "Near" || stands._tag === "Reached") && owner !== undefined) {
 						notices.fromBotLimit(
@@ -1394,7 +1402,7 @@ export const makeBoard = (
 								person: owner,
 								bot: whose.bot,
 								said: budgetNotice(stands),
-								key: `bot_budget:${whose.bot}:${monthOf(at).from}:${stands.limit}:${stands._tag}`,
+								key: keyOf(stands.limit, stands._tag),
 							},
 							at,
 						)
@@ -1404,6 +1412,7 @@ export const makeBoard = (
 			dropped: (whose: { readonly bot: string; readonly agent: string }, at: number): void =>
 				sql.atomically(() => {
 					botBudgets.dropped(whose.agent)
+					notices.botLimitPast(whose.bot, null)
 					codeWaiting.letGo(whose.bot, monthOf(at).from)
 				}),
 			/** The bot at its limit, for the words someone who writes to it reads; null when it is not. */
@@ -1469,7 +1478,7 @@ export const makeBoard = (
 						const person = botBudgets.ownerOf(bot)
 						if (person !== undefined) {
 							const said = leftWords({ written: 0, named: count })
-							notices.fromBotLimit({ person, bot, said, key: `bot_left:${bot}:${month}` }, now)
+							notices.fromBotLeft({ person, bot, said, key: `bot_left:${bot}:${month}` }, now)
 						}
 					}
 				}),

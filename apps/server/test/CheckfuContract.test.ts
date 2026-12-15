@@ -530,6 +530,7 @@ const calls = (host: Checkfu) =>
 		dropFile: [host.dropFile("file_1")],
 		liveView: [host.liveView(SESSION)],
 		end: [host.end(SESSION)],
+		syncSession: [host.syncSession(SESSION, "agent_1")],
 		follow: [Stream.runDrain(host.follow(SESSION, 0))],
 	}) satisfies Readonly<Record<keyof Checkfu, ReadonlyArray<object>>>
 

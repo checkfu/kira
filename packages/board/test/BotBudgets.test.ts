@@ -135,6 +135,27 @@ describe("a bot's monthly limit", () => {
 		assert.isFalse(b.botBudgets.stopped(MAX, NINE + 31 * DAY))
 	})
 
+	it("says no more that it stopped once the limit is raised, taken away, or a month begins", () => {
+		const { b, limited, told } = setUp()
+		limited(FIVE, FIVE, NINE)
+		assert.strictEqual(told().length, 1)
+		limited(4 * FIVE, FIVE, NINE + 1)
+		assert.deepStrictEqual(told(), [])
+		// near the new one: only that is said, and it stays said at the next reading
+		limited(4 * FIVE, nearAt(4 * FIVE), NINE + 2)
+		limited(4 * FIVE, nearAt(4 * FIVE) + 1, NINE + 3)
+		assert.deepStrictEqual(
+			told().map(({ excerpt }) => excerpt),
+			["It has spent $16.00 of its monthly limit of $20.00. It stops when it gets there."],
+		)
+		limited(4 * FIVE, 0, monthOf(NINE).to + 1)
+		assert.deepStrictEqual(told(), [])
+		limited(4 * FIVE, 4 * FIVE, monthOf(NINE).to + 2)
+		assert.strictEqual(told().length, 1)
+		b.botBudgets.dropped({ bot: MAX, agent: AGENT }, monthOf(NINE).to + 3)
+		assert.deepStrictEqual(told(), [])
+	})
+
 	it("is forgotten with the agent it was on: one made again there is told it anew", () => {
 		const { b, limited } = setUp()
 		limited(FIVE, FIVE, NINE)
