@@ -69,19 +69,21 @@ describe("what a session's turns cost", () => {
 		}),
 	)
 
-	it.effect("counts one with no end yet among those with no price: the turn came to at least this", () =>
-		Effect.gen(function* () {
-			const { made } = serving([
-				receipt(2, null, null),
-				receipt(1, null, null),
-				receipt(1, 40, T),
-			])
-			const checkfu = yield* made
-			assert.deepStrictEqual(yield* checkfu.turnCosts("s", null), [
-				{ turn: 1, micros: 40, unpriced: 1, at },
-				{ turn: 2, micros: null, unpriced: 1, at },
-			])
-		}),
+	it.effect(
+		"counts one with no end yet among those with no price: the turn came to at least this",
+		() =>
+			Effect.gen(function* () {
+				const { made } = serving([
+					receipt(2, null, null),
+					receipt(1, null, null),
+					receipt(1, 40, T),
+				])
+				const checkfu = yield* made
+				assert.deepStrictEqual(yield* checkfu.turnCosts("s", null), [
+					{ turn: 1, micros: 40, unpriced: 1, at },
+					{ turn: 2, micros: null, unpriced: 1, at },
+				])
+			}),
 	)
 
 	it.effect("reads back only as far as the last turn kept, and that turn whole", () =>
