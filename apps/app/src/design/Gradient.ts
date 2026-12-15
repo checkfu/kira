@@ -1,16 +1,44 @@
 /**
- * A linear gradient as the inspector edits it: an angle and its color stops. Read from and
+ * A gradient as the inspector edits it: how its colors run and its color stops. Read from and
  * written back to the CSS a layer keeps, so what an agent or a paste wrote stays the truth.
  */
 export interface Gradient {
-	/** in degrees: 0 runs up, 90 to the right, 180 down */
-	readonly angle: number
-	readonly stops: ReadonlyArray<{ readonly color: string; readonly at: number }>
+	readonly shape: GradientShape
+	/** the color space its colors are mixed in, as CSS names it ("oklab"); null as CSS mixes them */
+	readonly space: string | null
+	readonly stops: ReadonlyArray<GradientStop>
 }
+
+export interface GradientStop {
+	readonly color: string
+	/** along the gradient, in percent */
+	readonly at: number
+}
+
+/** A place or a size in the layer, in percent of its width and of its height. */
+export interface Percents {
+	readonly x: number
+	readonly y: number
+}
+
+/** How a gradient's colors run; an angle is in degrees. */
+export type GradientShape =
+	/** along a line: 0 runs up, 90 to the right, 180 down */
+	| { readonly _tag: "Linear"; readonly angle: number }
+	/** out from a center, to an ellipse this far from it */
+	| { readonly _tag: "Radial"; readonly center: Percents; readonly radius: Percents }
+	/** around a center, starting at an angle */
+	| { readonly _tag: "Conic"; readonly angle: number; readonly center: Percents }
+
+export const GRADIENT_KINDS = ["Linear", "Radial", "Conic"] as const
+export type GradientKind = (typeof GRADIENT_KINDS)[number]
+
+const MIDDLE: Percents = { x: 50, y: 50 }
 
 /** What a new gradient starts as: white above, the app's own blue below. */
 export const FIRST_GRADIENT: Gradient = {
-	angle: 180,
+	shape: { _tag: "Linear", angle: 180 },
+	space: null,
 	stops: [
 		{ color: "#ffffff", at: 0 },
 		{ color: "#3b82f6", at: 100 },
@@ -45,45 +73,180 @@ export const partsOf = (inner: string): ReadonlyArray<string> => {
 	return parts
 }
 
-const ANGLE = /^(-?\d+(?:\.\d+)?)deg$/u
-const STOP = /^(.+?)(?:\s+(-?\d+(?:\.\d+)?)%)?$/u
+const GRADIENT = /^(linear|radial|conic)-gradient\((.*)\)$/su
+/** What a gradient says before its first stop: its direction, its size and place, its color space. */
+const PRELUDE =
+	/^(?:in\s|to\s|from\s|at\s|circle\b|ellipse\b|closest-|farthest-|-?\d*\.?\d+(?:deg|turn|rad|grad|px|%))/u
+const SPACE =
+	/(?:^|\s)in\s+([a-z][a-z0-9-]*(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?)(?=\s|$)/u
+const ANGLE = /^(-?\d*\.?\d+)(deg|turn)$/u
+const RADIUS = /^(?:ellipse\s+)?(\d*\.?\d+)%\s+(\d*\.?\d+)%(?:\s+ellipse)?$/u
+const PLACE = /^(-?\d*\.?\d+)%\s+(-?\d*\.?\d+)%$/u
+/** A stop: a color, which may be a function with spaces in it, and where it is. */
+const STOP = /^([a-z-]+\(.*\)|[^\s()]+)(?:\s+(-?\d*\.?\d+)(%|deg))?$/iu
+/** A number alone between two stops is a hint of where they meet, and not a color. */
+const HINT = /^-?[\d.]/u
+
+const tidied = (value: number) => Math.round(value * 100) / 100
+
+const angleOf = (words: string): number | undefined => {
+	const read = ANGLE.exec(words)
+	return read === null ? undefined : tidied(Number(read[1]) * (read[2] === "turn" ? 360 : 1))
+}
+
+const placeOf = (words: string): Percents | undefined => {
+	if (words === "" || words === "center" || words === "center center") {
+		return MIDDLE
+	}
+	const read = PLACE.exec(words)
+	return read === null ? undefined : { x: Number(read[1]), y: Number(read[2]) }
+}
+
+/** The words before "at" and those after it. */
+const aroundAt = (prelude: string): readonly [string, string] => {
+	const read = /^(.*?)(?:^|\s+)at\s+(.+)$/u.exec(prelude)
+	return read === null ? [prelude, ""] : [(read[1] ?? "").trim(), (read[2] ?? "").trim()]
+}
+
+/** The shape a gradient's first words say; undefined for one the inspector does not show. */
+const shapeOf = (kind: string, prelude: string): GradientShape | undefined => {
+	if (kind === "linear") {
+		const angle = prelude === "" ? 180 : (SIDES.get(prelude) ?? angleOf(prelude))
+		return angle === undefined ? undefined : { _tag: "Linear", angle }
+	}
+	const [before, after] = aroundAt(prelude)
+	const center = placeOf(after)
+	if (center === undefined) {
+		return undefined
+	}
+	if (kind === "conic") {
+		const angle = before === "" ? 0 : angleOf(before.replace(/^from\s+/u, ""))
+		return angle === undefined ? undefined : { _tag: "Conic", angle, center }
+	}
+	if (before === "" || before === "ellipse") {
+		// with no size an ellipse reaches the farthest corner: √2 times the farthest sides
+		const reach = (at: number) => tidied(Math.SQRT2 * Math.max(Math.abs(at), Math.abs(100 - at)))
+		return { _tag: "Radial", center, radius: { x: reach(center.x), y: reach(center.y) } }
+	}
+	const radius = RADIUS.exec(before)
+	return radius === null
+		? undefined
+		: { _tag: "Radial", center, radius: { x: Number(radius[1]), y: Number(radius[2]) } }
+}
+
+/** The stops, each placed: one written without a place is spread evenly between those beside it. */
+const stopsOf = (
+	listed: ReadonlyArray<string>,
+	turns: boolean,
+): ReadonlyArray<GradientStop> | undefined => {
+	const read = listed.map((part) => {
+		const stop = HINT.test(part) ? null : STOP.exec(part)
+		return stop === null || (stop[3] === "deg" && !turns)
+			? undefined
+			: {
+					color: stop[1] ?? part,
+					at:
+						stop[2] === undefined ? null : tidied(Number(stop[2]) / (stop[3] === "deg" ? 3.6 : 1)),
+				}
+	})
+	if (read.length < 2) {
+		return undefined
+	}
+	const last = read.length - 1
+	const placed = read.map((stop, index) =>
+		stop === undefined ? undefined : (stop.at ?? (index === 0 ? 0 : index === last ? 100 : null)),
+	)
+	const stops = read.flatMap((stop, index) => {
+		const at = placed[index]
+		if (stop === undefined || at === undefined) {
+			return []
+		}
+		if (at !== null) {
+			return [{ color: stop.color, at }]
+		}
+		const from = placed.findLastIndex((each, where) => where < index && typeof each === "number")
+		const to = placed.findIndex((each, where) => where > index && typeof each === "number")
+		const start = placed[from] ?? 0
+		const end = placed[to] ?? 100
+		return [
+			{ color: stop.color, at: tidied(start + ((end - start) * (index - from)) / (to - from)) },
+		]
+	})
+	return stops.length === read.length ? stops : undefined
+}
 
 /**
- * The gradient a background is, when it is one linear gradient of two or more stops; anything
- * else (a picture, several layers, a radial one) is left to the field that writes CSS.
+ * The gradient one layer of a background is, when the inspector can show it whole; anything else
+ * (a picture, a gradient that repeats, one sized in pixels) is left to the field that writes CSS.
  */
 export const readGradient = (css: string): Gradient | undefined => {
-	const found = /^linear-gradient\((.*)\)$/su.exec(css.trim())
+	const found = GRADIENT.exec(css.trim())
 	if (found === null) {
 		return undefined
 	}
-	const parts = partsOf(found[1] ?? "")
+	const kind = found[1] ?? ""
+	const parts = partsOf(found[2] ?? "")
 	const first = parts[0] ?? ""
-	const turned = ANGLE.exec(first)
-	const side = SIDES.get(first)
-	const angle = turned !== null ? Number(turned[1]) : (side ?? 180)
-	const listed = turned !== null || side !== undefined ? parts.slice(1) : parts
-	const stops = listed.map((part, index) => {
-		const stop = STOP.exec(part)
-		const given = stop?.[2]
-		return {
-			color: (stop?.[1] ?? part).trim(),
-			// a stop without a place sits evenly along the line, as CSS puts it
-			at:
-				given === undefined
-					? Math.round((index / Math.max(1, listed.length - 1)) * 100)
-					: Number(given),
-		}
-	})
-	return stops.length < 2 || stops.some((stop) => stop.color === "") ? undefined : { angle, stops }
+	const said = PRELUDE.test(first)
+	const prelude = said ? first : ""
+	const space = SPACE.exec(prelude)
+	const shape = shapeOf(kind, prelude.replace(SPACE, "").trim())
+	const stops = stopsOf(said ? parts.slice(1) : parts, kind === "conic")
+	return shape === undefined || stops === undefined
+		? undefined
+		: { shape, space: space?.[1] ?? null, stops }
+}
+
+const percents = (at: Percents) => `${at.x}% ${at.y}%`
+
+const FUNCTIONS = {
+	Linear: "linear-gradient",
+	Radial: "radial-gradient",
+	Conic: "conic-gradient",
+} as const satisfies Record<GradientKind, string>
+
+const preludeOf = (shape: GradientShape): string => {
+	switch (shape._tag) {
+		case "Linear":
+			return `${shape.angle}deg`
+		case "Radial":
+			return `${percents(shape.radius)} at ${percents(shape.center)}`
+		case "Conic":
+			return `from ${shape.angle}deg at ${percents(shape.center)}`
+	}
 }
 
 /** The CSS of a gradient, every stop placed. */
-export const writeGradient = (gradient: Gradient): string =>
-	`linear-gradient(${gradient.angle}deg, ${gradient.stops.map((stop) => `${stop.color} ${stop.at}%`).join(", ")})`
+export const writeGradient = ({ shape, space, stops }: Gradient): string =>
+	`${FUNCTIONS[shape._tag]}(${preludeOf(shape)}${space === null ? "" : ` in ${space}`}, ${stops
+		.map((stop) => `${stop.color} ${stop.at}%`)
+		.join(", ")})`
 
 /** The gradient with one stop's color changed. */
 export const recolored = (gradient: Gradient, index: number, color: string): Gradient => ({
 	...gradient,
 	stops: gradient.stops.map((stop, at) => (at === index ? { ...stop, color } : stop)),
 })
+
+/** The same colors run another way, keeping the angle and the center where both have one. */
+export const runAs = (gradient: Gradient, kind: GradientKind): Gradient => {
+	const { shape } = gradient
+	if (shape._tag === kind) {
+		return gradient
+	}
+	const center = shape._tag === "Linear" ? MIDDLE : shape.center
+	switch (kind) {
+		case "Linear":
+			return {
+				...gradient,
+				shape: { _tag: "Linear", angle: shape._tag === "Conic" ? shape.angle : 180 },
+			}
+		case "Radial":
+			return { ...gradient, shape: { _tag: "Radial", center, radius: MIDDLE } }
+		case "Conic":
+			return {
+				...gradient,
+				shape: { _tag: "Conic", angle: shape._tag === "Linear" ? shape.angle : 0, center },
+			}
+	}
+}
