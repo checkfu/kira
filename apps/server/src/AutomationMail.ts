@@ -42,6 +42,22 @@ export type MailAnswer =
 export const NO_SUCH_ADDRESS: MailAnswer = { _tag: "Returned", why: "There is no such address." }
 export const TOO_LONG: MailAnswer = { _tag: "Returned", why: "That email is too long." }
 
+/**
+ * Whether an address is an automation's, asked before a message is read: the address's secret is
+ * its own, on, and its automation started by email. Records nothing.
+ */
+export const makeAutomationKnows =
+	(board: Board) =>
+	(to: string): Effect.Effect<boolean> =>
+		Effect.gen(function* () {
+			const secret = mailSecretIn(to)
+			if (secret === undefined) {
+				return false
+			}
+			const at = yield* Clock.currentTimeMillis
+			return board.automations.mailedTo(yield* digestOf(secret), at) !== undefined
+		})
+
 /** Starts the run an email is for, once, or says why it is sent back. */
 export const makeAutomationMail =
 	(board: Board) =>

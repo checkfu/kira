@@ -39,22 +39,25 @@ export default class KiraMail extends Cloudflare.Worker<KiraMail>()(
 		const server = yield* Cloudflare.Workers.bindWorker(KiraServer)
 		yield* Cloudflare.email().subscribe((message) =>
 			Effect.gen(function* () {
-				const answer: MailAnswer =
-					mailSecretIn(message.to) === undefined
-						? NO_SUCH_ADDRESS
-						: message.bodySize > AUTOMATION_MAIL_MOST
-							? TOO_LONG
-							: yield* Effect.promise(() => bytesOf(message)).pipe(
-									Effect.flatMap((raw) => mailOf(message.to, raw)),
-									Effect.matchEffect({
-										onFailure: () =>
-											Effect.succeed<MailAnswer>({
-												_tag: "Returned",
-												why: "That email could not be read.",
-											}),
-										onSuccess: (mail) => server.mailed(mail),
-									}),
-								)
+				// an address that is no automation's is sent back before its message is read or weighed:
+				// the public door does nothing for a stranger's megabytes, and says the same of every one
+				const known =
+					mailSecretIn(message.to) === undefined ? false : yield* server.knows(message.to)
+				const answer: MailAnswer = !known
+					? NO_SUCH_ADDRESS
+					: message.bodySize > AUTOMATION_MAIL_MOST
+						? TOO_LONG
+						: yield* Effect.promise(() => bytesOf(message)).pipe(
+								Effect.flatMap((raw) => mailOf(message.to, raw)),
+								Effect.matchEffect({
+									onFailure: () =>
+										Effect.succeed<MailAnswer>({
+											_tag: "Returned",
+											why: "That email could not be read.",
+										}),
+									onSuccess: (mail) => server.mailed(mail),
+								}),
+							)
 				if (answer._tag === "Returned") {
 					yield* message.setReject(answer.why)
 				}

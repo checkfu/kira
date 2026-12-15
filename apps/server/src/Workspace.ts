@@ -49,7 +49,7 @@ import type { Seat, Sitter } from "./Room.ts"
 import { ACT_PATH, actKeyOf, makeAutomationAct } from "./AutomationAct.ts"
 import { notFound } from "./SignedDoor.ts"
 import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
-import { makeAutomationMail } from "./AutomationMail.ts"
+import { makeAutomationKnows, makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
 import { makeLocalRunner } from "./AutomationLocalRunner.ts"
@@ -173,6 +173,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const automationHook = makeAutomationHook(board)
 				// an automation's email address: the same, by way of the mail worker
 				const automationMail = makeAutomationMail(board)
+				const automationKnows = makeAutomationKnows(board)
 				// an automation's act steps reach the door here, proved by a key made from the host's
 				const actKey = Option.isSome(host)
 					? yield* actKeyOf(Redacted.value(host.value.key))
@@ -701,6 +702,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}).pipe(Effect.andThen((moved) => (moved > 0 ? tell : Effect.void))),
 					/** An email the mail worker read: taken by the automation whose address it is, or sent back. */
 					mailed: (mail: Mail) => Effect.ensuring(automationMail(mail), settled),
+					knows: (to: string) => automationKnows(to),
 					/** The one alarm rang: each clock that is due runs. */
 					alarm: () => scheduler.ring,
 					/** The server's gates, asked before it hands a line to a machine's object. */
