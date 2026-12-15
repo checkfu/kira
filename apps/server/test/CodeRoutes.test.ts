@@ -3,7 +3,8 @@ import { cloudOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { runIn, standingIn } from "@kira/board/CodeSessions"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
+import type { PullNow } from "@kira/board/PullMerge"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -19,6 +20,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { ASK_INPUT_SHOWN, askInput, CheckfuError, feedBody } from "../src/Checkfu.ts"
 import type { HostAsk, Picture } from "../src/Checkfu.ts"
 import { TURN_GOING } from "../src/HostWork.ts"
+import { SourceError } from "../src/ImportJob.ts"
 import type { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "../src/HostWork.ts"
 import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
 import { keepingEnd, makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
@@ -85,109 +87,139 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 	let cloudFails = false
 	/** each run whose plan-tool calls were answered */
 	const plansAnswered: Array<string> = []
-	const routes = makeCodeRoutes(board, {
-		models: () => Effect.succeed(["m"]),
-		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
-		vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
-		follow,
-		liveView: (run) =>
-			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
-		cloudEnvironment: (project, config) =>
-			cloudFails
-				? Effect.fail(new CheckfuError({ status: 500, message: "boom" }))
-				: Effect.sync(() => {
-						const id = `env_${hostEnvironments.length + 1}`
-						hostEnvironments.push({ project, config: JSON.stringify(config), id })
-						return id
-					}),
-		answerPlans: (run) =>
-			Effect.sync(() => {
-				plansAnswered.push(run)
-				return { answered: 1, plan: null }
-			}),
-		// as the host does: no message while the turn waits on a yes
-		message: (run, text, pictures = [], once, whileRunning) =>
-			run === "cf_gone"
-				? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
-				: messageFails.length > 0
-					? Effect.suspend(() => {
-							const { landed, status } = messageFails.shift() ?? { landed: false, status: 500 }
-							if (landed) {
-								takenOnce(run, text, once)
-							}
-							return Effect.fail(new CheckfuError({ status, message: "down" }))
-						})
-					: waiting.length > 0
-						? Effect.fail(
-								new CheckfuError({
-									status: 409,
-									// the host's envelope, as its API schema gives every error
-									message: JSON.stringify({
-										type: "error",
-										error: {
-											type: "conflict_error",
-											message: "The session is awaiting an action.",
-											code: "session_awaiting_action",
-										},
-										request_id: "req_1",
-									}),
-								}),
-							)
-						: Effect.sync(() => {
-								takenOnce(run, text, once)
-								pictured.push(pictures)
-								modes.push(whileRunning ?? null)
-								// a host of an older release, which does not know the field
-								return text === "old release" ? ("without" as const) : ("asked" as const)
-							}),
-		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
-		end: (run) =>
-			run === "cf_gone"
-				? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
-				: run === "cf_down"
-					? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
-					: Effect.sync(() => void sent.push(`${run}: end`)),
-		asks: () => Effect.sync(() => [...waiting]),
-		runs: () => Effect.sync(() => [...hostRuns]),
-		runDiff: (_run, id) =>
-			Effect.succeed(
-				hostDiffs.get(id) ?? { files: [], file_count: 0, patch: "", patch_truncated: false },
-			),
-		workspaceFile: (_run, path) => {
-			const file = hostFiles.get(path)
-			return file === "large"
-				? Effect.fail(new CheckfuError({ status: 400, message: "too large" }))
-				: Effect.succeed(Option.fromUndefinedOr(file))
+	/** the code host, as a merge reads it: how the pull request stands now, or that it can't be read */
+	const host: { now: PullNow; fails: boolean } = {
+		now: {
+			repo: "acme/web",
+			number: 7,
+			stands: "open",
+			into: "main",
+			head: "b".repeat(40),
+			checks: "passing",
 		},
-		workspaceFolder: (_run, path, page) =>
-			Effect.sync(() => {
-				hostAsked.push(`folder ${path} ${page ?? ""}`)
-				return Option.fromUndefinedOr(hostFolders.get(`${path}${page === null ? "" : `@${page}`}`))
-			}),
-		workspaceSearch: (_run, query, path, limit) =>
-			Effect.sync(() => {
-				hostAsked.push(`search ${query} ${path} ${limit}`)
-				return hostSearch
-			}),
-		answerQuestion: (run, ask, text) =>
-			Effect.sync(() => {
-				sent.push(`${run}: answer ${ask} (${text})`)
-				waiting.splice(
-					waiting.findIndex((each) => each.id === ask),
-					1,
-				)
-			}),
-		confirm: (run, ask, allow, why) =>
-			Effect.sync(() => {
-				sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
-				waiting.splice(
-					waiting.findIndex((each) => each.id === ask),
-					1,
-				)
-			}),
-	})
+		fails: false,
+	}
+	const routes = makeCodeRoutes(
+		board,
+		{
+			models: () => Effect.succeed(["m"]),
+			environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
+			vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
+			follow,
+			liveView: (run) =>
+				Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
+			cloudEnvironment: (project, config) =>
+				cloudFails
+					? Effect.fail(new CheckfuError({ status: 500, message: "boom" }))
+					: Effect.sync(() => {
+							const id = `env_${hostEnvironments.length + 1}`
+							hostEnvironments.push({ project, config: JSON.stringify(config), id })
+							return id
+						}),
+			answerPlans: (run) =>
+				Effect.sync(() => {
+					plansAnswered.push(run)
+					return { answered: 1, plan: null }
+				}),
+			// as the host does: no message while the turn waits on a yes
+			message: (run, text, pictures = [], once, whileRunning) =>
+				run === "cf_gone"
+					? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
+					: messageFails.length > 0
+						? Effect.suspend(() => {
+								const { landed, status } = messageFails.shift() ?? { landed: false, status: 500 }
+								if (landed) {
+									takenOnce(run, text, once)
+								}
+								return Effect.fail(new CheckfuError({ status, message: "down" }))
+							})
+						: waiting.length > 0
+							? Effect.fail(
+									new CheckfuError({
+										status: 409,
+										// the host's envelope, as its API schema gives every error
+										message: JSON.stringify({
+											type: "error",
+											error: {
+												type: "conflict_error",
+												message: "The session is awaiting an action.",
+												code: "session_awaiting_action",
+											},
+											request_id: "req_1",
+										}),
+									}),
+								)
+							: Effect.sync(() => {
+									takenOnce(run, text, once)
+									pictured.push(pictures)
+									modes.push(whileRunning ?? null)
+									// a host of an older release, which does not know the field
+									return text === "old release" ? ("without" as const) : ("asked" as const)
+								}),
+			interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
+			end: (run) =>
+				run === "cf_gone"
+					? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
+					: run === "cf_down"
+						? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
+						: Effect.sync(() => void sent.push(`${run}: end`)),
+			asks: () => Effect.sync(() => [...waiting]),
+			runs: () => Effect.sync(() => [...hostRuns]),
+			runDiff: (_run, id) =>
+				Effect.succeed(
+					hostDiffs.get(id) ?? { files: [], file_count: 0, patch: "", patch_truncated: false },
+				),
+			workspaceFile: (_run, path) => {
+				const file = hostFiles.get(path)
+				return file === "large"
+					? Effect.fail(new CheckfuError({ status: 400, message: "too large" }))
+					: Effect.succeed(Option.fromUndefinedOr(file))
+			},
+			workspaceFolder: (_run, path, page) =>
+				Effect.sync(() => {
+					hostAsked.push(`folder ${path} ${page ?? ""}`)
+					return Option.fromUndefinedOr(
+						hostFolders.get(`${path}${page === null ? "" : `@${page}`}`),
+					)
+				}),
+			workspaceSearch: (_run, query, path, limit) =>
+				Effect.sync(() => {
+					hostAsked.push(`search ${query} ${path} ${limit}`)
+					return hostSearch
+				}),
+			answerQuestion: (run, ask, text) =>
+				Effect.sync(() => {
+					sent.push(`${run}: answer ${ask} (${text})`)
+					waiting.splice(
+						waiting.findIndex((each) => each.id === ask),
+						1,
+					)
+				}),
+			confirm: (run, ask, allow, why) =>
+				Effect.sync(() => {
+					sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
+					waiting.splice(
+						waiting.findIndex((each) => each.id === ask),
+						1,
+					)
+				}),
+		},
+		Effect.void,
+		() =>
+			Effect.suspend(() =>
+				host.fails
+					? Effect.fail(new SourceError({ why: "GitHub couldn't be read." }))
+					: Effect.succeed(host.now),
+			),
+	)
 	/** The status a route answers a caller with. */
-	const ask = (who: string | null, method: string, path: string, body?: unknown) =>
+	const ask = (
+		who: string | null,
+		method: string,
+		path: string,
+		body?: unknown,
+		more: Readonly<Record<string, string>> = {},
+	) =>
 		Option.match(routes(path.split("?")[0] ?? "", method), {
 			onNone: () => Effect.succeed(0),
 			onSome: (answer) =>
@@ -198,7 +230,7 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 						HttpServerRequest.fromWeb(
 							new Request(`http://kira${path}`, {
 								method,
-								headers: who === null ? {} : { [ACTOR_HEADER]: who },
+								headers: who === null ? {} : { [ACTOR_HEADER]: who, ...more },
 								...(body === undefined ? {} : { body: JSON.stringify(body) }),
 							}),
 						),
@@ -249,6 +281,7 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 		})
 	return {
 		board,
+		host,
 		sent,
 		messageFails,
 		pictured,
@@ -414,6 +447,110 @@ describe("Code's routes", () => {
 			assert.include(sent[0] ?? "", "mallory wrote:\n> Rename this")
 			assert.strictEqual(modes.at(-1), "queue")
 		}),
+	)
+
+	/** A session with its pull request, and a code host that says it stands as `host` does. */
+	const toMerge = () => {
+		const made = setUp()
+		const { board } = made
+		board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+		board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
+		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
+		board.code.edit(SESSION, "project", null, "p1", person(ADA, 3), "p1s")
+		board.pullRequests.seen(
+			{
+				repo: "acme/web",
+				number: 7,
+				title: "Go",
+				url: "https://github.com/acme/web/pull/7",
+				state: "open",
+				body: "",
+				branch: `kira/${SESSION}`,
+				head: OLD,
+			},
+			4,
+		)
+		// what Kira heard last: its checks passed, on a commit that may be old
+		board.pullRequests.checked(
+			{
+				repo: "acme/web",
+				sha: OLD,
+				name: "test",
+				status: "completed",
+				conclusion: "success",
+				url: null,
+			},
+			5,
+		)
+		return { ...made, path: `/api/code/sessions/${SESSION}/merge` }
+	}
+	const OLD = "a".repeat(40)
+	const HEAD = "b".repeat(40)
+	const PULL = "acme/web#7"
+
+	it.effect("tell its agent to merge at its owner's press, at the commit they were shown", () =>
+		Effect.gen(function* () {
+			const { ask, board, host, modes, path, sent } = toMerge()
+			assert.strictEqual(yield* ask(ADA, "GET", `${path}?pull=acme%2Fweb%237`), 200)
+			// only its owner, and only a pull request of this session
+			assert.strictEqual(yield* ask(BEN, "GET", `${path}?pull=acme%2Fweb%237`), 404)
+			assert.strictEqual(yield* ask(BEN, "POST", path, { pull: PULL, head: HEAD }), 404)
+			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: "acme/web#8", head: HEAD }), 404)
+			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL }), 400)
+			assert.deepStrictEqual(sent, [])
+			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: HEAD }), 204)
+			assert.include(
+				sent[0] ?? "",
+				`\`gh pr merge 7 --repo acme/web --squash --match-head-commit ${HEAD}\``,
+			)
+			assert.strictEqual(modes.at(-1), "queue")
+			board.projects.edit("p1", "merge_method", null, "rebase", person(ADA, 8), "p1m")
+			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: HEAD }), 204)
+			assert.include(sent[1] ?? "", "--rebase")
+			host.now = { ...host.now, stands: "merged" }
+			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: HEAD }), 409)
+			assert.strictEqual(sent.length, 2)
+		}),
+	)
+
+	it.effect("merge nothing when somebody pushed since its owner looked", () =>
+		Effect.gen(function* () {
+			const { ask, host, path, sent } = toMerge()
+			host.now = { ...host.now, head: "c".repeat(40) }
+			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: HEAD }), 409)
+			// nor at the commit Kira remembers
+			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: OLD }), 409)
+			assert.deepStrictEqual(sent, [])
+		}),
+	)
+
+	it.effect("merge nothing for an app, though it has its owner's sign-in", () =>
+		Effect.gen(function* () {
+			const { ask, path, sent } = toMerge()
+			const agent = { [AGENT_HEADER]: "agent_1" }
+			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: HEAD }, agent), 403)
+			assert.deepStrictEqual(sent, [])
+		}),
+	)
+
+	it.effect(
+		"merge nothing the code host can't be asked about, nor past checks nobody said yes to",
+		() =>
+			Effect.gen(function* () {
+				const { ask, host, path, sent } = toMerge()
+				const press = (anyway?: "failing" | "running") =>
+					ask(ADA, "POST", path, { pull: PULL, head: HEAD, ...(anyway ? { anyway } : {}) })
+				host.now = { ...host.now, checks: "failing" }
+				assert.strictEqual(yield* press(), 409)
+				// they said yes to checks still running, and those have failed since
+				assert.strictEqual(yield* press("running"), 409)
+				host.fails = true
+				assert.strictEqual(yield* press("failing"), 502)
+				assert.deepStrictEqual(sent, [])
+				host.fails = false
+				assert.strictEqual(yield* press("failing"), 204)
+				assert.strictEqual(sent.length, 1)
+			}),
 	)
 
 	it.effect("leave comments unsent while the session's turn waits on a yes", () =>

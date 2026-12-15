@@ -3,12 +3,14 @@ import { assert, describe, it } from "vitest"
 import {
 	askForPull,
 	compareHref,
-	landingAsk,
 	landingOf,
 	landingWords,
 	machineCommands,
+	mergeQuestion,
+	mergeWords,
+	nextStep,
 } from "../src/CodeLanding.ts"
-import type { Landing, LandingFacts } from "../src/CodeLanding.ts"
+import type { Landing, LandingFacts, NextStep } from "../src/CodeLanding.ts"
 
 // How a session's work lands is one state, worked out from what the page already holds. Each
 // way of landing has a row here: what makes it, what the page says of it, and what its person
@@ -16,7 +18,11 @@ import type { Landing, LandingFacts } from "../src/CodeLanding.ts"
 
 const REPO = "https://github.com/acme/web"
 
-const pull = (state: PullRequest["state"], failing: ReadonlyArray<string> = []): PullRequest => ({
+const pull = (
+	state: PullRequest["state"],
+	failing: ReadonlyArray<string> = [],
+	checks: PullRequest["checks"] = null,
+): PullRequest => ({
 	id: "pr_1",
 	repo: "acme/web",
 	number: 7,
@@ -26,7 +32,7 @@ const pull = (state: PullRequest["state"], failing: ReadonlyArray<string> = []):
 	session: "code_one",
 	checks:
 		failing.length === 0
-			? null
+			? checks
 			: {
 					state: "failing",
 					runs: [
@@ -51,12 +57,12 @@ const WORKTREE = {
 } as const
 const withVault = { repo: REPO, vaults: "vault_1" }
 
-/** Each way of landing: the facts that make it, what the page says, what its owner may ask at rest. */
+/** Each way of landing: the facts that make it, what the page says, its owner's next step with its agent at rest. */
 interface Row {
 	readonly facts: LandingFacts
 	readonly tag: Landing["_tag"]
 	readonly words: RegExp | null
-	readonly ask: "None" | "Pull" | "Checks"
+	readonly ask: NextStep["_tag"]
 }
 
 const ROWS = {
@@ -96,7 +102,23 @@ const ROWS = {
 		facts: { session: hosted, project: withVault, changed: 2, pulls: [pull("open")] },
 		tag: "Open",
 		words: /^Pull request #7 is open\.$/u,
-		ask: "None",
+		ask: "Merge",
+	},
+	"a pull request open, checks still running": {
+		facts: {
+			session: hosted,
+			project: withVault,
+			changed: 2,
+			pulls: [
+				pull("open", [], {
+					state: "running",
+					runs: [{ name: "build", state: "running", url: null }],
+				}),
+			],
+		},
+		tag: "Open",
+		words: /^Pull request #7 is open, checks running\.$/u,
+		ask: "Merge",
 	},
 	"a pull request open, checks failing": {
 		facts: {
@@ -114,7 +136,7 @@ const ROWS = {
 		facts: { session: hosted, project: null, changed: 0, pulls: [pull("merged")] },
 		tag: "Merged",
 		words: /^Pull request #7 was merged\.$/u,
-		ask: "None",
+		ask: "End",
 	},
 	"a pull request closed": {
 		facts: { session: hosted, project: withVault, changed: 2, pulls: [pull("closed")] },
@@ -203,27 +225,54 @@ describe("How a session's work lands", () => {
 		)
 	})
 
-	it("lets only its owner ask, only of an agent on the host that is there and at rest", () => {
+	const AT_REST = {
+		id: "code_one",
+		owner: true,
+		listening: true,
+		over: false,
+		reviewed: false,
+		archived: false,
+	}
+
+	it("has one next step for its owner, and what its agent does only while it is there at rest", () => {
 		for (const [name, row] of Object.entries<Row>(ROWS)) {
 			const landing = landingOf(row.facts)
-			const listening = row.facts.session.machine === null
+			const here = { ...AT_REST, listening: row.facts.session.machine === null }
+			assert.strictEqual(nextStep(landing, here, null)._tag, row.ask, name)
+			// someone else's, or one put away: nothing to press
+			assert.strictEqual(nextStep(landing, { ...here, owner: false }, null)._tag, "None", name)
+			assert.strictEqual(nextStep(landing, { ...here, archived: true }, null)._tag, "None", name)
+			// its agent at work, or away: only what needs no agent
 			assert.strictEqual(
-				landingAsk(landing, { owner: true, listening, id: "code_one" }, null)._tag,
-				row.ask,
-				name,
-			)
-			// someone else's, or one at work or over: nothing to press
-			assert.strictEqual(
-				landingAsk(landing, { owner: false, listening, id: "code_one" }, null)._tag,
-				"None",
-				name,
-			)
-			assert.strictEqual(
-				landingAsk(landing, { owner: true, listening: false, id: "code_one" }, null)._tag,
-				"None",
+				nextStep(landing, { ...here, listening: false }, null)._tag,
+				row.ask === "End" ? "End" : "None",
 				name,
 			)
 		}
+	})
+
+	it("once merged and over, is looked over and then put away", () => {
+		const merged: Landing = { _tag: "Merged", pull: pull("merged") }
+		const over = { ...AT_REST, listening: false, over: true }
+		assert.strictEqual(nextStep(merged, over, null)._tag, "LookedOver")
+		assert.strictEqual(nextStep(merged, { ...over, reviewed: true }, null)._tag, "Archive")
+	})
+
+	it("says the branch, the commit and how the checks stand before merging, as the host said", () => {
+		const now = {
+			repo: "acme/web",
+			number: 7,
+			stands: "open",
+			into: "main",
+			head: "d".repeat(40),
+			checks: "passing",
+		} as const
+		assert.strictEqual(mergeQuestion(now), "Merge pull request #7 into main?")
+		assert.strictEqual(
+			mergeWords(now, "squash"),
+			"acme/web at commit dddddddddd. Its checks pass. Its agent merges it as one commit, if GitHub's rules for the branch allow it. Kira can't undo a merge.",
+		)
+		assert.match(mergeWords({ ...now, checks: "none" }, "rebase"), /It has no checks\./u)
 	})
 
 	it("asks for the pull request in words its agent can act on, naming the issue it fixes", () => {

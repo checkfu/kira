@@ -15,6 +15,7 @@ import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
+import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
 import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
 import { picturesOf } from "./bots/Pictures.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
@@ -275,6 +276,81 @@ export class SendPullComments extends Command.Service<SendPullComments>()("kira/
 						)
 						.pipe(
 							Effect.mapError(() => "Couldn't reach the server. Sending it again is safe."),
+							Effect.flatMap((response) =>
+								response.status < 300
+									? Effect.void
+									: Effect.flatMap(problemOf(response), (said) =>
+											Effect.fail(said ?? `The server answered ${response.status}.`),
+										),
+							),
+						),
+		),
+	)
+}
+
+/** A session's pull request as the code host says it stands now, read for the question before merging. */
+export class LookAtPull extends Command.Service<LookAtPull>()("kira/LookAtPull", {
+	args: { id: Schema.String, pull: Schema.String },
+	success: PullNow,
+	/** the server's words for why not */
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, pull }) =>
+					http
+						.execute(
+							HttpClientRequest.get(
+								`/api/code/sessions/${id}/merge?pull=${encodeURIComponent(pull)}`,
+							),
+						)
+						.pipe(
+							Effect.mapError(() => "Couldn't reach the server."),
+							Effect.flatMap((response) =>
+								response.status < 300
+									? Effect.mapError(
+											HttpClientResponse.schemaBodyJson(PullNow)(response),
+											() => "The server's answer could not be read.",
+										)
+									: Effect.flatMap(problemOf(response), (said) =>
+											Effect.fail(said ?? `The server answered ${response.status}.`),
+										),
+							),
+						),
+		),
+	)
+}
+
+/** Tell a session's agent to merge its pull request, at the commit its owner was shown. */
+export class MergePull extends Command.Service<MergePull>()("kira/MergePull", {
+	args: {
+		id: Schema.String,
+		pull: Schema.String,
+		head: Commit,
+		/** how its checks stood when its owner said to merge it all the same */
+		anyway: Schema.NullOr(Doubt),
+	},
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, ...merge }) =>
+					http
+						.execute(
+							HttpClientRequest.post(`/api/code/sessions/${id}/merge`).pipe(
+								HttpClientRequest.bodyJsonUnsafe(merge),
+							),
+						)
+						.pipe(
+							Effect.mapError(
+								() => "Couldn't reach the server. Look at the pull request before you press again.",
+							),
 							Effect.flatMap((response) =>
 								response.status < 300
 									? Effect.void
@@ -661,6 +737,8 @@ export const CodeCommands = Layer.mergeAll(
 	SendCode.layer,
 	SendComments.layer,
 	SendPullComments.layer,
+	LookAtPull.layer,
+	MergePull.layer,
 	SayOnMachine.layer,
 	EndCode.layer,
 	OpenTerminal.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),

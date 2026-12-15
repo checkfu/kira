@@ -139,6 +139,7 @@ export const PROJECT_FIELDS = [
 	"session_hours",
 	"review_tells",
 	"review_bots",
+	"merge_method",
 	"lead",
 ] as const
 

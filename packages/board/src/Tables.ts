@@ -2277,4 +2277,9 @@ WHERE d.memory_of IS NOT NULL AND trim(d.text) <> '' AND length(d.text) <= 10000
 INSERT INTO bot_note_history (bot, person, path, was, now, by, kind, at)
 SELECT bot, person, path, NULL, text, bot, 'moved', created_at FROM bot_notes;
 `,
+	// how a project merges its sessions' pull requests (PullMerge.ts): squash, merge or rebase, null
+	// for squash
+	`
+ALTER TABLE projects ADD COLUMN merge_method TEXT;
+`,
 ]
