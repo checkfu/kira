@@ -26,8 +26,13 @@ export const makeMachineWaiting = (
 	behind: (work: Effect.Effect<void>) => void,
 ) => {
 	/**
-	 * Sends one message, under its own name. One turned away waits again as it did. One whose end is
-	 * not known stays claimed, for its person to look and decide.
+	 * Sends one message, under its own name. One turned away, or not handed over because the line is
+	 * down, waits again as it did: a short drop, or a deploy, changes nothing. One for an agent its
+	 * machine no longer runs is its owner's to send. One whose end is not known stays claimed, for
+	 * its person to look and decide.
+	 *
+	 * The machine types only into the terminal it started for this session, while the program in it
+	 * still runs, and it starts one once. So one that goes in reaches the agent it was written for.
 	 */
 	const send = (machine: string, waiting: WaitingMessage): Effect.Effect<WaitingSent> =>
 		Effect.gen(function* () {
@@ -44,7 +49,6 @@ export const makeMachineWaiting = (
 			})
 			if (asked._tag === "Offline") {
 				board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
-				board.codeWaiting.holdAll(claimed.session, "offline")
 			} else if (asked._tag === "Answered") {
 				switch (asked.outcome) {
 					case "sent":
@@ -56,9 +60,13 @@ export const makeMachineWaiting = (
 					}
 					case "busy":
 					case "asks":
-					case "full":
+					case "full": {
+						board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
+						break
+					}
 					case "no_terminal": {
 						board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
+						board.codeWaiting.holdAll(claimed.session, "offline")
 						break
 					}
 					case "failed": {
@@ -95,11 +103,6 @@ export const makeMachineWaiting = (
 			if (next !== undefined) {
 				behind(Effect.asVoid(send(session.machine, next)))
 			}
-		},
-
-		/** A machine's line came up, so it was down: what waited for it meanwhile is for its owner to send. */
-		returned: (machine: string): void => {
-			board.codeWaiting.holdOn(machine, "offline")
 		},
 	}
 }

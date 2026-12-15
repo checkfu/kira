@@ -202,6 +202,7 @@ export const MachineTerminals = Html.component({
 							quiet: true,
 							disabled: terminals.length >= TERMINALS_A_SESSION,
 							entries: [
+								{ _tag: "Label", label: "Your team can watch this terminal." },
 								{ _tag: "Item", value: "shell", label: "Terminal" },
 								{ _tag: "Separator" },
 								{ _tag: "Label", label: "Another agent" },

@@ -243,7 +243,9 @@ export const WaitingMessages = Html.component({
 									!h.props.ended &&
 									h.p
 										.attrs(sx(styles.said))
-										.children(`Not sent: ${machine ?? "its machine"} was offline.`),
+										.children(
+											`Not sent: the agent on ${machine ?? "its machine"} couldn't be reached.`,
+										),
 								behind &&
 									!h.props.ended &&
 									h.p.attrs(sx(styles.said)).children("Goes after the one above."),

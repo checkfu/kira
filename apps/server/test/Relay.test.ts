@@ -248,6 +248,15 @@ describe("a changed file asked of a machine", () => {
 		assert.deepStrictEqual(heard, [{ _tag: "Answered", outcome: "queued" }, { _tag: "Offline" }])
 	})
 
+	it("does not say a message was not sent when the line goes with the message on it", () => {
+		const { relay, setOnline } = setUp()
+		const heard: Array<SayAnswer> = []
+		relay.askSay("s1", { text: "fix it" }, (answer) => void heard.push(answer))
+		setOnline(false)
+		relay.machineLeft()
+		assert.deepStrictEqual(heard, [{ _tag: "Unanswered" }])
+	})
+
 	it("says at once that the line is not up, and tells whoever waits when it goes", () => {
 		const { relay, words, setOnline } = setUp({ online: false })
 		const heard: Array<PatchAnswer> = []

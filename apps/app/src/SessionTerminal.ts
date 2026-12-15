@@ -173,8 +173,8 @@ const sizeWords = (bytes: number) =>
  */
 export const shownWords = (shown: Shown, machine: string): string =>
 	shown === null
-		? `Its terminal closed with it on ${machine}. Nothing it showed was kept.`
-		: `Its terminal closed with it on ${machine}. This is the end of what it showed, as text (${sizeWords(shown.size)}), kept until this session is archived.`
+		? `Its terminals on ${machine} are closed. Nothing they showed was kept.`
+		: `Its terminals on ${machine} are closed. This is the end of what its agent's showed, as text (${sizeWords(shown.size)}), kept until this session is archived.`
 
 type Place = CodeSession["place"]
 

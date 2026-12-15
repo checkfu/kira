@@ -342,7 +342,9 @@ describe("A session on a machine, on the session page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("Not sent: Studio was offline.")).toExist()
+			yield* page
+				.expect(Locator.text("Not sent: the agent on Studio couldn't be reached."))
+				.toExist()
 			yield* page.expect(Locator.text("Goes after the one above.")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Take back: while away" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Send: behind it" })).toBeAbsent()
@@ -1013,7 +1015,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"Its terminal closed with it on Studio. This is the end of what it showed, as text (3 KB), kept until this session is archived.",
+						"Its terminals on Studio are closed. This is the end of what its agent's showed, as text (3 KB), kept until this session is archived.",
 					),
 				)
 				.toExist()
@@ -1032,7 +1034,7 @@ describe("A session on a machine, on the session page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
-				.expect(Locator.text("Its terminal closed with it on Studio. Nothing it showed was kept."))
+				.expect(Locator.text("Its terminals on Studio are closed. Nothing they showed was kept."))
 				.toExist()
 			yield* page.expect(Locator.tag("kira-terminal")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(none.layer), Effect.runPromise)
@@ -1041,7 +1043,7 @@ describe("A session on a machine, on the session page", () => {
 	it("says how much of what a terminal showed is kept, in words a person reads", () => {
 		assert.strictEqual(
 			shownWords(null, "Studio"),
-			"Its terminal closed with it on Studio. Nothing it showed was kept.",
+			"Its terminals on Studio are closed. Nothing they showed was kept.",
 		)
 		assert.include(said(1), "as text (under 1 KB)")
 		assert.include(said(1023), "as text (under 1 KB)")
@@ -1129,6 +1131,7 @@ describe("A session's other terminals, on the session page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			for (const name of ["Terminal", "Claude Code"]) {
 				yield* page.click(add)
+				yield* page.expect(Locator.text("Your team can watch this terminal.")).toExist()
 				yield* page.click(HtmlLocator.role("menuitem", { name }))
 			}
 		}).pipe(Effect.scoped, Effect.provide([layer, opening]), Effect.runPromise)
