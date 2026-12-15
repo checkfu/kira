@@ -886,7 +886,7 @@ export const stillTrue = (
 }
 
 /** A step dragged to another place in its list: the same edit the keys make. */
-const StepDrag = stepDrag("AutomationPage.StepDrag", (edit) =>
+const StepDrag = stepDrag<typeof AutomationPageMessage.Type>("AutomationPage.StepDrag", (edit) =>
 	AutomationPageMessage.EditedForm({ edit }),
 )
 

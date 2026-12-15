@@ -179,7 +179,7 @@ const DefinitionField = Html.ref("AutomationNewPage.definition", "textarea")
 const focusDefinition = HtmlCommand.Focus.make({ ref: DefinitionField }).pipe(Command.asNoop)
 
 /** A step dragged to another place in its list: the same edit the keys make. */
-const StepDrag = stepDrag("AutomationNewPage.StepDrag", (edit) =>
+const StepDrag = stepDrag<typeof NewAutomationMessage.Type>("AutomationNewPage.StepDrag", (edit) =>
 	NewAutomationMessage.EditedForm({ edit }),
 )
 

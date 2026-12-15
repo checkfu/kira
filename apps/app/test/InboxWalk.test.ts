@@ -113,9 +113,37 @@ describe("j and k with a notice open", () => {
 })
 
 describe("done with the open notice", () => {
-	it("closes it as its row leaves: its address gives way to the list's", async () => {
+	// asked for by the owner: done is how an inbox is worked through, one after the other
+	it("opens the next one that needs something in its place, and reads it; Undo opens the first again", async () => {
+		const { board, layer } = seeded()
+		const id = (channel: string) =>
+			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === channel)?.id)
+		const [launch, general] = [id("c2"), id("c1")]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox(launch), {})
+			const url = Effect.map(Effect.service(Router.Router), at)
+			yield* page.click(HtmlLocator.role("button", { name: "Done: launch" }))
+			yield* TestHost.settle
+			assert.include(yield* url, `/inbox/all/${general}`)
+			assert.strictEqual(
+				board.notices.inbox(BEA).entries.find((entry) => entry.subject === "c1")?.state,
+				"read",
+			)
+			yield* page.keydown(HtmlLocator.role("list", { name: "Inbox" }), "z")
+			yield* TestHost.settle
+			assert.include(yield* url, `/inbox/all/${launch}`)
+			assert.isTrue(board.notices.inbox(BEA).entries.some((entry) => entry.subject === "c2"))
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("goes to the list's own page when it was the last one", async () => {
 		const { board, layer } = seeded()
 		const open = board.notices.inbox(BEA).entries.find((entry) => entry.subject === "c2")
+		for (const { id, subject } of board.notices.inbox(BEA).entries) {
+			if (subject !== "c2") {
+				board.notices.mark(id, "done", person(BEA, 9), `done-${id}`)
+			}
+		}
 		const url = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(String(open?.id)), {})
 			yield* page.click(HtmlLocator.role("button", { name: "Done: launch" }))

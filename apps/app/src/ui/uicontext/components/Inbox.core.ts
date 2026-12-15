@@ -156,8 +156,12 @@ export const InboxEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedFollow: { item: Schema.String },
 	/** the person marked rows read, or unread */
 	RequestedRead: { items: Schema.Array(Schema.String), read: Schema.Boolean },
-	/** done: out of the inbox */
-	RequestedDone: { item: Schema.String },
+	/**
+	 * done: out of the inbox. `onward` is where to go from it when it is the open one: the rows left, as
+	 * they are shown, the ones that still need something first, each half from the row after it down and
+	 * then from the top
+	 */
+	RequestedDone: { item: Schema.String, onward: Schema.Array(Schema.String) },
 	/** until: an ISO timestamp, or null to wake it now */
 	RequestedSnooze: { item: Schema.String, until: Schema.NullOr(Schema.String) },
 	/** one of a row's answers */
@@ -180,6 +184,16 @@ export const inboxRows = (
 	now: string | undefined,
 	current: string | null = null,
 ) => items.filter((i) => (view === "snoozed" ? snoozed(i, now) : !snoozed(i, now) && (view === "all" || !i.read || i.id === current)))
+
+/** Whether a row still asks something of its person: an answer, or to be read. */
+const needsThem = (item: InboxItem) => item.needsYou === true || !item.read
+
+/** The rows to go on to from one that leaves, best first: see `RequestedDone`. */
+export const onwardFrom = (rows: ReadonlyArray<InboxItem>, id: string): ReadonlyArray<string> => {
+	const at = rows.findIndex((row) => row.id === id)
+	const around = [...rows.slice(at + 1), ...rows.slice(0, Math.max(0, at))]
+	return [...around.filter(needsThem), ...around.filter((row) => !needsThem(row))].map((row) => row.id)
+}
 
 /** Rows in the order the person picked: oldest first reverses them; unread first keeps each half's order. */
 export const arrangeRows = (
@@ -335,6 +349,13 @@ export const InboxLogic = InboxDefinition.logic({
 				? $.evolve({ focus: null, snoozing: null })
 				: $.evolve({ focus: next.id, snoozing: null })
 		}
+		/** done with a row: out of the inbox, focus on the row the host goes on to when it was open */
+		const done = (id: string) => {
+			const onward = onwardFrom(rows, id)
+			return (props.current === id ? $.evolve({ focus: onward[0] ?? null, snoozing: null }) : moveOn(id)).emit(
+				InboxEvents.RequestedDone({ item: id, onward }),
+			)
+		}
 		return InboxCoreMessage.match(message, {
 			PickedView: ({ view }) => $.evolve({ view, focus: null }),
 			PickedOrder: ({ order }) => $.evolve({ order }),
@@ -363,7 +384,7 @@ export const InboxLogic = InboxDefinition.logic({
 					case "Enter":
 						return $.evolve({ focus: row.id }).emit(InboxEvents.RequestedOpen({ item: row.id }))
 					case "e":
-						return canDone(props) ? moveOn(row.id).emit(InboxEvents.RequestedDone({ item: row.id })) : $.model
+						return canDone(props) ? done(row.id) : $.model
 					case "u":
 						return !canRead(props) ? $.model : $.emit(InboxEvents.RequestedRead({ items: [row.id], read: !row.read }))
 					case "s":
@@ -380,7 +401,7 @@ export const InboxLogic = InboxDefinition.logic({
 			ClickedRead: ({ item, read }) =>
 				free(item) && canRead(props) ? $.emit(InboxEvents.RequestedRead({ items: [item], read })) : $.model,
 			ClickedDone: ({ item }) =>
-				free(item) && canDone(props) ? moveOn(item).emit(InboxEvents.RequestedDone({ item })) : $.model,
+				free(item) && canDone(props) ? done(item) : $.model,
 			ClickedItemAction: ({ item, action }) =>
 				actionOf(props, item, action) === undefined ? $.model : $.emit(InboxEvents.RequestedAction({ item, action })),
 			ClickedSnooze: ({ item, until }) =>
