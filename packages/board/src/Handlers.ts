@@ -784,6 +784,11 @@ export const handlers = (
 			change("AutomationsPause", headers, (actor) => ({
 				paused: board.automations.pause(paused, actor, key),
 			})),
+		BuiltInRules: (_, { headers }) => read("BuiltInRules", headers, () => board.rules.shown()),
+		BuiltInRuleSet: ({ rule, project, does, key }, { headers }) =>
+			change("BuiltInRuleSet", headers, (actor) =>
+				board.rules.set(rule, project, does, actor, key),
+			),
 		AutomationHookMake: ({ id, key }, { headers }) =>
 			Effect.flatMap(newHookSecret, ({ secret, digest }) =>
 				change("AutomationHookMake", headers, (actor) => ({

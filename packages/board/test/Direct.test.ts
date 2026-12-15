@@ -339,6 +339,8 @@ const ROWS = {
 	AutomationTurnOn: { none: "automations" },
 	AutomationHookMake: { none: "automations" },
 	AutomationsPause: { none: "automations" },
+	BuiltInRules: { none: "automations" },
+	BuiltInRuleSet: { none: "automations" },
 	AutomationRunRetry: { none: "runs: none starts from a direct conversation (below)" },
 	AutomationRunStop: { none: "runs" },
 	AutomationRunGet: { none: "runs" },

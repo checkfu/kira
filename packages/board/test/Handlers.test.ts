@@ -594,6 +594,12 @@ describe("the server's answers", () => {
 				RetryRun: refusedTag(api.AutomationRunRetry({ was: "a1.1", key: "rr" }, CLAUDE)),
 				StopRun: refusedTag(api.AutomationRunStop({ run: "a1.1", key: "sr" }, CLAUDE)),
 				PauseAutomations: refusedTag(api.AutomationsPause({ paused: true, key: "pa" }, CLAUDE)),
+				SetBuiltInRule: refusedTag(
+					api.BuiltInRuleSet(
+						{ rule: "pr_opened", project: null, does: { _tag: "Off" }, key: "br" },
+						CLAUDE,
+					),
+				),
 				MakeAutomationHook: refusedTag(api.AutomationHookMake({ id: "auto_x", key: "mh" }, CLAUDE)),
 				MakeBot: refusedTag(
 					api.HostedBotMake(

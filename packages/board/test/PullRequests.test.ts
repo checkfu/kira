@@ -4,6 +4,7 @@ import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { fixedIn, GITHUB } from "../src/PullRequests.ts"
 import type { CheckSeen, PullRequestSeen } from "../src/PullRequests.ts"
+import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -136,6 +137,69 @@ describe("pull requests from the code host", () => {
 		made.issues.edit("i1", "status", "in_progress", "todo", ada(150), "back")
 		assert.deepStrictEqual(made.pullRequests.seen(pull({ state: "merged" }), 200), [])
 		assert.strictEqual(statusOf(made, "i1"), "todo")
+	})
+
+	it("does as a person set the rules: for everywhere, and for one project in its place", () => {
+		const made = board()
+		const move = (to: "in_review" | "todo") => ({ _tag: "Move" as const, to })
+		made.rules.set("pr_opened", null, { _tag: "Off" }, ada(10), "r1")
+		made.pullRequests.seen(pull(), 100)
+		assert.strictEqual(statusOf(made, "i1"), "todo")
+		made.rules.set("pr_opened", "p1", move("in_review"), ada(110), "r2")
+		made.pullRequests.seen(pull(), 120)
+		assert.strictEqual(statusOf(made, "i1"), "in_review")
+		// back to what everywhere says, then everywhere back to the usual
+		made.rules.set("pr_opened", "p1", null, ada(130), "r3")
+		assert.deepStrictEqual(made.rules.does("pr_opened", "p1"), { _tag: "Off" })
+		made.rules.set("pr_opened", null, null, ada(140), "r4")
+		assert.deepStrictEqual(made.rules.does("pr_opened", "p1"), { _tag: "Move", to: "in_progress" })
+	})
+
+	it("moves an issue on when a draft asks for a review, only once that rule is set", () => {
+		const made = board()
+		made.pullRequests.seen(pull(), 100)
+		made.pullRequests.seen(pull({ ready: true }), 110)
+		assert.strictEqual(statusOf(made, "i1"), "in_progress")
+		made.rules.set("pr_ready", null, { _tag: "Move", to: "in_review" }, person(ADA, 115), "r1")
+		made.pullRequests.seen(pull({ ready: true }), 120)
+		assert.strictEqual(statusOf(made, "i1"), "in_review")
+	})
+
+	it("takes an issue back when its pull request closes unmerged, once set, and on again when it reopens", () => {
+		const made = board()
+		made.rules.set("pr_closed", null, { _tag: "Move", to: "todo" }, ada(10), "r1")
+		made.pullRequests.seen(pull(), 100)
+		// another open one still fixes it: closing the first stops nothing
+		made.pullRequests.seen(pull({ number: 8 }), 105)
+		made.pullRequests.seen(pull({ state: "closed" }), 110)
+		assert.strictEqual(statusOf(made, "i1"), "in_progress")
+		made.pullRequests.seen(pull({ number: 8, state: "closed" }), 120)
+		assert.strictEqual(statusOf(made, "i1"), "todo")
+		// told again that it is closed, it moves nothing; opened again, it starts again
+		made.pullRequests.seen(pull({ number: 8, state: "closed" }), 125)
+		made.pullRequests.seen(pull({ number: 8 }), 130)
+		assert.strictEqual(statusOf(made, "i1"), "in_progress")
+		assert.strictEqual(made.history("issue", "i1").at(-1)?.by, GITHUB)
+	})
+
+	it("refuses a status a rule can't move to, and a project that isn't here", () => {
+		const made = board()
+		const tag = (work: () => void) => {
+			try {
+				work()
+			} catch (error) {
+				return isRefused(error) ? error.tag : String(error)
+			}
+			return "ran"
+		}
+		assert.strictEqual(
+			tag(() => made.rules.set("pr_opened", null, { _tag: "Move", to: "canceled" }, ada(1), "a")),
+			"BadInput",
+		)
+		assert.strictEqual(
+			tag(() => made.rules.set("pr_opened", "gone", { _tag: "Off" }, ada(1), "b")),
+			"NotFound",
+		)
 	})
 
 	it("moves nothing twice when the same news comes again", () => {
