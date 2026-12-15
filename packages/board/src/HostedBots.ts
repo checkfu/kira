@@ -1085,7 +1085,7 @@ export const makeHostedBots = (
 				sql,
 				ChatRow,
 				// a teammate's chats with a bot no longer shared are not listed, as `chatsOf` has it
-				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0
+				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0 AND grp IS NULL
 				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE h.bot = ?1 AND (b.owner = ?2 OR h.shared = 1))
 				ORDER BY updated_at DESC, id LIMIT 200`,
@@ -1103,7 +1103,7 @@ export const makeHostedBots = (
 				ChatRow,
 				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE b.connected = 1 AND (b.owner = ?1 OR h.shared = 1))
-				AND owner = ?1 AND archived = 0 ORDER BY updated_at DESC, id LIMIT ?2`,
+				AND owner = ?1 AND archived = 0 AND grp IS NULL ORDER BY updated_at DESC, id LIMIT ?2`,
 				emailOf(person),
 				CHATS_LISTED,
 			).map(shownChat),

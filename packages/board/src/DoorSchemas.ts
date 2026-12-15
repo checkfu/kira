@@ -1651,12 +1651,17 @@ export const Acts = {
 		}),
 	},
 	Handoff: {
-		does: "Only for a bot that lives in Kira: hand work to another of the bots of the person you act for, which does it in a chat of its own. When it stops you are told in your chat what came of it, and tell them. `bot` is its name or id (whoami's bots lists them). Words from outside, or a bot of theirs they don't trust, make it wait for their yes. At most three bots deep, and ten hand-offs a day.",
+		does: "Only for a bot that lives in Kira: hand work to another of the bots of the person you act for, which does it in a chat of its own. When it stops you are told in your chat what came of it, and tell them. `bot` is its name or id (whoami's bots lists them). Words from outside, or a bot of theirs they don't trust, make it wait for their yes. At most three bots deep, and ten hand-offs a day. In a group conversation (the words you were first sent there name its id), give `group`: that is only a suggestion, and nothing is sent to the other bot until your person says yes in the group, trusted or not; the other bot must be one of the group's.",
 		input: Schema.Struct({
 			bot: Schema.String.annotate({ description: "The other bot's name, or its id from whoami" }),
 			what: Schema.String.annotate({
 				description: "The work, written to it: what to do and what to tell back",
 			}),
+			group: Schema.optional(
+				Schema.String.annotate({
+					description: "In a group conversation: its id, from the first words you were sent in it",
+				}),
+			),
 		}),
 	},
 	TaskAdd: {

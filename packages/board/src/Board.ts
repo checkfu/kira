@@ -22,6 +22,7 @@ import type { Happening } from "./AutomationEvents.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
+import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -339,6 +340,7 @@ export const makeBoard = (
 			labelType(sql),
 			milestoneType(sql),
 			hostedBotType(sql),
+			botGroupType(sql),
 			pinType(sql),
 			connectionType(sql),
 			toolType(sql),
@@ -435,6 +437,7 @@ export const makeBoard = (
 	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
 	const milestones = makeMilestones(sql, records)
+	const botGroups = makeBotGroups(sql, records, hosted)
 	const pins = makePins(sql, records, channels, (id) => messages.get(id))
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
@@ -1219,6 +1222,7 @@ export const makeBoard = (
 		watches,
 		botNotes,
 		handoffs,
+		botGroups,
 		conversationRuns,
 
 		/**

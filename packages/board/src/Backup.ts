@@ -88,6 +88,9 @@ export const TABLES = [
 	"hosted_bots",
 	"hosted_bot_keys",
 	"bot_notes",
+	"bot_groups",
+	"bot_group_members",
+	"bot_group_turns",
 	"bot_note_history",
 	"bot_tasks",
 	"bot_watches",
@@ -227,6 +230,10 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	bot_note_history: "person = ?1",
+	// a group of bots, and what was said in it, are its person's alone
+	bot_groups: "person = ?1",
+	bot_group_members: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
+	bot_group_turns: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
 	docs: OTHERS_MEMORY.replaceAll("{id}", "docs.id"),
 	doc_versions: OTHERS_MEMORY.replaceAll("{id}", "doc_versions.doc"),
 	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${OTHERS_MEMORY.replaceAll("{id}", "changes.record")} IS NOT TRUE)`,
