@@ -266,6 +266,7 @@ const ROWS = {
 	BackupRestore: { none: "fills an empty workspace" },
 	SessionUndoPlan: { none: "a bot's lines" },
 	SessionReview: { none: "a bot's day" },
+	PersonRename: { none: "the caller's own name" },
 	PersonInvite: { none: "people" },
 	PersonWithdraw: { none: "people" },
 	PersonRemove: { none: "people" },
