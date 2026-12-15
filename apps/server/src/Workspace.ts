@@ -262,7 +262,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = makeConnectionKeyRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
-				const projectSecretRoutes = makeProjectSecretRoutes(board, checkfu)
+				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
 				const hostHookScreen = makeHostHookScreen(board, checkfu)
 				const hostCall = makeHostCall(board, checkfu)
@@ -646,9 +646,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(heardOf)) {
 							return yield* heardOf.value
 						}
-						const projectKept = projectSecretRoutes(path, request.method)
+						const projectKept = yield* projectSecretRoutes
 						if (Option.isSome(projectKept)) {
-							return yield* projectKept.value
+							return projectKept.value
 						}
 						const coded = code === undefined ? Option.none() : yield* code
 						if (Option.isSome(coded)) {

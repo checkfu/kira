@@ -10,12 +10,14 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Option from "effect/Option"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { covers } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
  * Where a person gives a project its repository's access and its secrets, the one time Kira sees a
@@ -45,10 +47,11 @@ type Checkfu = Pick<
 	| "replaceSecret"
 >
 
-const PROJECT = "[0-9A-Za-z_-]{1,100}"
-const REPO_ROUTE = new RegExp(`^/api/projects/(${PROJECT})/repo-access$`, "u")
-const SECRETS_ROUTE = new RegExp(`^/api/projects/(${PROJECT})/secrets$`, "u")
-const SECRET_ROUTE = new RegExp(`^/api/projects/(${PROJECT})/secrets/([A-Za-z0-9_]{1,64})$`, "u")
+/** What the parts of a route's path must look like: one that does not is not this file's. */
+const ProjectName = Schema.String.check(Schema.isPattern(/^[0-9A-Za-z_-]{1,100}$/u))
+const SecretPart = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_]{1,64}$/u))
+const OfProject = Schema.Struct({ project: ProjectName })
+const OfSecret = Schema.Struct({ project: ProjectName, name: SecretPart })
 
 const UNREAD =
 	"That can't be saved. A value is 8 characters or more with no spaces; a secret is named as a variable is (capitals, digits and underscores) and has at least one exact host to be sent to."
@@ -345,42 +348,31 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			return shown({ secrets: yield* secretsState(project) })
 		})
 
-	const route = (path: string, method: string): Answer | undefined => {
-		const [, repo] = REPO_ROUTE.exec(path) ?? []
-		if (repo !== undefined) {
-			return method === "GET"
-				? readRepo(repo)
-				: method === "PUT"
-					? giveRepo(repo)
-					: method === "DELETE"
-						? removeRepo(repo)
-						: undefined
-		}
-		const [, listed] = SECRETS_ROUTE.exec(path) ?? []
-		if (listed !== undefined) {
-			return method === "GET" ? readSecrets(listed) : undefined
-		}
-		const [, project, name] = SECRET_ROUTE.exec(path) ?? []
-		if (project !== undefined && name !== undefined) {
-			return method === "PUT"
-				? giveSecret(project, name)
-				: method === "DELETE"
-					? removeSecret(project, name)
-					: undefined
-		}
-		return undefined
-	}
-
-	/** Answers a project secret's route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTag("Answered", (refused) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-					),
+	/** What a route answers with: a refusal in its words, any other fault plainly. */
+	const answering = (answer: Answer) =>
+		answer.pipe(
+			Effect.catchTag("Answered", (refused) =>
+				Effect.succeed(
+					HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 				),
-				answeringFault("projects: keeping a secret failed", "Kira couldn't keep that."),
 			),
+			answeringFault("projects: keeping a secret failed", "Kira couldn't keep that."),
 		)
+	const ofProject = (answer: (project: string) => Answer) =>
+		partsOf(OfProject).pipe(Effect.flatMap(({ project }) => answering(answer(project))))
+	const ofSecret = (answer: (project: string, name: string) => Answer) =>
+		partsOf(OfSecret).pipe(Effect.flatMap(({ project, name }) => answering(answer(project, name))))
+
+	const ROOT = "/api/projects/:project"
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", `${ROOT}/repo-access`, ofProject(readRepo)),
+		HttpRouter.add("PUT", `${ROOT}/repo-access`, ofProject(giveRepo)),
+		HttpRouter.add("DELETE", `${ROOT}/repo-access`, ofProject(removeRepo)),
+		HttpRouter.add("GET", `${ROOT}/secrets`, ofProject(readSecrets)),
+		HttpRouter.add("PUT", `${ROOT}/secrets/:name`, ofSecret(giveSecret)),
+		HttpRouter.add("DELETE", `${ROOT}/secrets/:name`, ofSecret(removeSecret)),
+	)
+
+	/** Answers a project secret's call, or None when it is not one. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
