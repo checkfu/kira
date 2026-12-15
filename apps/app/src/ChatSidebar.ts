@@ -209,8 +209,8 @@ const foundView = <M>(
 	return hits.length === 0
 		? h.p.attrs({ role: "status", ...sx(styles.note) }).children("No messages with those words")
 		: h.nav.attrs({ "aria-label": "Messages found", ...sx(styles.root) }).children(
-				hits.map(({ message, href, where }) =>
-					h.a
+				hits.map(({ message, href, where }, at) =>
+					(at === 0 ? h.a.ref(FirstFound) : h.a)
 						.key(message.id)
 						.attrs({ href, ...sx(styles.hit) })
 						.children(
@@ -237,6 +237,8 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	 * focus, sends only this (no input), so it alone empties the search
 	 */
 	ChangedQuery: { query: Schema.String },
+	/** Enter or Down in the search field: on to the first message found, which Enter then opens */
+	PressedFoundKey: {},
 	/** the row that starts a direct conversation, opened as a field */
 	ClickedWrite: {},
 	TypedWho: { who: Schema.String },
@@ -256,6 +258,8 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
  */
 const NameField = Html.ref("ChatSidebar.name", "input")
 const SearchField = Html.ref("ChatSidebar.search", "input")
+/** The first message found: Enter or Down in the search field takes the caret there. */
+const FirstFound = Html.ref("ChatSidebar.firstFound", "a")
 const WhoField = Html.ref("ChatSidebar.who", "input")
 
 const directGroup = <M>(
@@ -562,6 +566,9 @@ export const ChatSidebar = Html.component({
 				Navigated: () => $.model,
 				Focused: () => $.model,
 				TypedQuery: ({ query }) => $.evolve({ query }),
+				// nothing found yet, the caret stays: focusing a link not drawn finds nothing
+				PressedFoundKey: () =>
+					$.evolve({}).run(HtmlCommand.focus(FirstFound, () => ChatSidebarMessage.Focused())),
 				// emptied by its clear button: the list comes back at once, and the caret stays in the
 				// field for the next words
 				ChangedQuery: ({ query }) =>
@@ -663,8 +670,17 @@ export const ChatSidebar = Html.component({
 				.value(model.query)
 				.on("input", ({ value }) => ChatSidebarMessage.TypedQuery({ query: value }))
 				.on("change", ({ value }) => ChatSidebarMessage.ChangedQuery({ query: value }))
-				.on("keydown", ({ key }) =>
-					key === "Escape" ? ChatSidebarMessage.TypedQuery({ query: "" }) : undefined,
+				.on(
+					"keydown",
+					({ key, composing }) =>
+						composing
+							? undefined
+							: key === "Escape"
+								? ChatSidebarMessage.TypedQuery({ query: "" })
+								: key === "Enter" || key === "ArrowDown"
+									? ChatSidebarMessage.PressedFoundKey()
+									: undefined,
+					{ preventDefault: true },
 				)
 			const search = h.div.key("search").attrs(sx(styles.search)).children(field)
 			if (finding) {
