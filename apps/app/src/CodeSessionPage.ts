@@ -4,7 +4,13 @@ import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { factLook } from "./HeaderFacts.ts"
-import { HOSTED_SLOTS, isLive, standingIn, startFailedWords } from "@kira/board/CodeSessions"
+import {
+	HOSTED_SLOTS,
+	isAsleep,
+	isLive,
+	standingIn,
+	startFailedWords,
+} from "@kira/board/CodeSessions"
 import { cloneRoot } from "@kira/board/Projects"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
@@ -217,6 +223,8 @@ export const stateWord = (
 	theirs: boolean,
 	busy: boolean,
 	unread: boolean,
+	/** it has rested an hour: asleep, kept with its files until a message wakes it */
+	asleep = false,
 ): string => {
 	const standing = standingOf(session, theirs)
 	const rests: Standing = theirs ? "at_rest" : "ready_for_you"
@@ -241,7 +249,17 @@ export const stateWord = (
 		case "Working":
 		case "Waiting":
 		case "Idle": {
-			return wordsOf(busy ? "working" : unread ? standing : rests)
+			return wordsOf(
+				busy
+					? "working"
+					: asleep
+						? theirs
+							? "asleep_theirs"
+							: "asleep"
+						: unread
+							? standing
+							: rests,
+			)
 		}
 	}
 }
@@ -956,6 +974,8 @@ export const CodeSessionPage = Html.component({
 								card.owner !== me?.email,
 								working,
 								turns.length === 0,
+								card.life._tag === "Idle" &&
+									isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
 							)
 			// where its work goes: the repository and its own branch, on the host
 			const where = card === undefined ? null : worksIn(card, project?.repo)

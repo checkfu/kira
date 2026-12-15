@@ -14,6 +14,8 @@ import {
 	shownAs,
 	STANDINGS,
 	standingOf,
+	waitsOnReader,
+	wordsOf,
 } from "../src/CodeRows.ts"
 import type { Standing } from "../src/CodeRows.ts"
 import { statusTone } from "../src/ui/uicontext/components/WorkspaceList.ts"
@@ -44,6 +46,8 @@ const MARKS: Readonly<Record<Standing, readonly [WorkspaceStatus, StatusTone, st
 	runs: ["idle", "plain", "Running"],
 	ready_for_you: ["rested", "news", "Ready for you"],
 	at_rest: ["idle", "plain", "Idle"],
+	asleep: ["rested", "news", "Asleep"],
+	asleep_theirs: ["idle", "plain", "Asleep"],
 	terminal_open: ["idle", "plain", "Terminal open"],
 	finished: ["done", "plain", "Finished"],
 	failed: ["failed", "bad", "Failed"],
@@ -174,6 +178,39 @@ describe("how a session reads", () => {
 			assert.strictEqual(lifeWords(life), words)
 			assert.strictEqual(mayMove(life), moves)
 		}
+	})
+
+	// CODE-03: idle for an hour, a hosted session is asleep, and a message wakes it. It sits in the list
+	// and its counts as an idle one does: nothing but the word changes
+	it("says a hosted session idle for an hour is asleep, as idle does for the list's groups and counts", () => {
+		const HOUR = 60 * 60 * 1000
+		const idle = (updatedAt: number): CodeSessionListed => ({
+			...endedRow,
+			life: { _tag: "Idle", run: "run_1" },
+			endedWhy: null,
+			updatedAt,
+		})
+		const now = 10 * HOUR
+		assert.strictEqual(standingOf(idle(now - HOUR + 1), false, undefined, now), "ready_for_you")
+		assert.strictEqual(standingOf(idle(now - HOUR), false, undefined, now), "asleep")
+		assert.strictEqual(standingOf(idle(now - HOUR), true, undefined, now), "asleep_theirs")
+		// no time known: as before
+		assert.strictEqual(standingOf(idle(0), false), "ready_for_you")
+		assert.strictEqual(standingOf(idle(0), false, undefined, null), "ready_for_you")
+		// one that is at work is not asleep, whatever its time
+		assert.strictEqual(
+			standingOf({ ...idle(0), life: { _tag: "Working", run: "run_1" } }, false, undefined, now),
+			"working",
+		)
+		// it waits on its reader as an idle one does, and says so in the same mark
+		assert.isTrue(waitsOnReader("asleep"))
+		assert.isFalse(waitsOnReader("asleep_theirs"))
+		assert.strictEqual(wordsOf("asleep"), "asleep")
+		// an open pull request still says how that stands, as it does of a session at rest
+		assert.strictEqual(
+			standingOf(idle(0), false, { checks: { state: "passing" } }, now),
+			"checks_passed",
+		)
 	})
 
 	it("says how a machine's agent stands as it says the host's, and an open terminal before any word", () => {

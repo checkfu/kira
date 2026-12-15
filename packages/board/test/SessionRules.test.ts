@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { DEADLINES, HOSTED_SLOTS } from "../src/CodeSessions.ts"
+import { ASLEEP_AFTER, DEADLINES, HOSTED_SLOTS, isAsleep } from "../src/CodeSessions.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -156,5 +156,51 @@ describe("a session's rules", () => {
 			code.unstarted(5).map((each) => each.id),
 			["next"],
 		)
+	})
+
+	// CODE-03: an idle hosted run is kept (its files too), asleep after an hour, until a message
+	// wakes it, and ended after 14 days
+	it("IdleSleeps: an idle run is kept for 14 days, and is not due before", () => {
+		const { code } = board()
+		const day = 24 * ASLEEP_AFTER
+		assert.strictEqual(DEADLINES.idle.after, 14 * day)
+		running(code, "i", 100)
+		code.stood("i", "idle", 100)
+		assert.strictEqual(code.nextDeadline(), 100 + 14 * day)
+		assert.deepStrictEqual(code.overdue(100 + ASLEEP_AFTER + 1, 10), [])
+		assert.deepStrictEqual(code.overdue(100 + 14 * day - 1, 10), [])
+		assert.deepStrictEqual(
+			code.overdue(100 + 14 * day, 10).map((each) => each.id),
+			["i"],
+		)
+		// a message wakes it: working again, its deadline counts from then
+		code.stood("i", "working", 100 + 3 * day)
+		assert.strictEqual(code.nextDeadline(), 100 + 3 * day + DEADLINES.working.after)
+	})
+
+	it("AsleepTakesNoSlot: a run idle for an hour gives its slot to a new session; one just idle keeps it", () => {
+		const { code } = board()
+		for (let n = 0; n < HOSTED_SLOTS; n++) {
+			running(code, `r${n}`, n + 1)
+		}
+		code.stood("r0", "idle", 10)
+		code.host({ id: "next", title: "next", prompt: "Go" }, ada(20), "hn")
+		assert.isFalse(isAsleep("idle", 10, 10 + ASLEEP_AFTER - 1))
+		assert.isTrue(isAsleep("idle", 10, 10 + ASLEEP_AFTER))
+		assert.isFalse(isAsleep("working", 10, 10 + 5 * ASLEEP_AFTER))
+		// just idle: the slot is held
+		assert.deepStrictEqual(code.unstarted(5, 10 + ASLEEP_AFTER - 1), [])
+		assert.strictEqual(code.slotsTaken(ADA, 10 + ASLEEP_AFTER - 1), HOSTED_SLOTS)
+		assert.isTrue(code.waitsForSlot("next", 10 + ASLEEP_AFTER - 1))
+		// asleep: it is not
+		assert.strictEqual(code.slotsTaken(ADA, 10 + ASLEEP_AFTER), HOSTED_SLOTS - 1)
+		assert.isFalse(code.waitsForSlot("next", 10 + ASLEEP_AFTER))
+		assert.deepStrictEqual(
+			code.unstarted(5, 10 + ASLEEP_AFTER).map((each) => each.id),
+			["next"],
+		)
+		// woken by a message, it takes its slot back: a wake is never queued
+		code.stood("r0", "working", 10 + 2 * ASLEEP_AFTER)
+		assert.strictEqual(code.slotsTaken(ADA, 10 + 2 * ASLEEP_AFTER), HOSTED_SLOTS)
 	})
 })

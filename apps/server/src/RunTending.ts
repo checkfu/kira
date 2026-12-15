@@ -88,7 +88,7 @@ export const makeRunTending = (
 			return
 		}
 		const waiting = board.code
-			.unstarted(STARTS_A_TEND + flying.size)
+			.unstarted(STARTS_A_TEND + flying.size, now)
 			.filter((session) => !flying.has(session.id))
 			.slice(0, room)
 		const at = yield* Clock.currentTimeMillis
