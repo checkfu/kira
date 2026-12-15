@@ -2,6 +2,7 @@ import type { BotWatch } from "@kira/board/BotWatches"
 import { Refused } from "@kira/board/Refused"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
+import { HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -45,6 +46,8 @@ const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed"
 const addressed = Command.match({ onSuccess: () => "made", onFailure: () => "failed" })
 
 const set = HtmlLocator.role("button", { name: "Set watch" })
+// the one form, for each kind, opens in place at one Add button and closes once a watch is set
+const add = HtmlLocator.role("button", { name: "Add a watch" })
 
 describe("a bot's watches on its page", () => {
 	// SEEN: "Nothing yet" stood for seconds beside a bot that had some, while they were being read
@@ -98,6 +101,8 @@ describe("a bot's watches on its page", () => {
 						.loaded("door", { url: DOOR })
 						.loaded("watches", [])
 						.expectMount(DialogFrame({}))
+						.click(add)
+						.resolve(HtmlCommand.Focus, { found: true })
 						.expect(set)
 						.toBeDisabled()
 						.type(HtmlLocator.label("When a message says"), "outage")
@@ -167,6 +172,8 @@ describe("a bot's watches on its page", () => {
 						.loaded("door", { url: DOOR })
 						.loaded("watches", [])
 						.expectMount(DialogFrame({}))
+						.click(add)
+						.resolve(HtmlCommand.Focus, { found: true })
 						.change(HtmlLocator.label("Starts when"), "event")
 						.expect(HtmlLocator.label("When a message says"))
 						.toBeAbsent()
@@ -201,6 +208,8 @@ describe("a bot's watches on its page", () => {
 						.loaded("door", { url: DOOR })
 						.loaded("watches", [])
 						.expectMount(DialogFrame({}))
+						.click(add)
+						.resolve(HtmlCommand.Focus, { found: true })
 						.change(HtmlLocator.label("Starts when"), "webhook")
 						.type(HtmlLocator.label("What to do"), "Read it.")
 						.click(set)
@@ -236,6 +245,12 @@ describe("a bot's watches on its page", () => {
 						.loaded("door", { url: DOOR })
 						.loaded("watches", [])
 						.expectMount(DialogFrame({}))
+						// the same form as the others: a page is one more thing a watch starts on
+						.click(add)
+						.resolve(HtmlCommand.Focus, { found: true })
+						.change(HtmlLocator.label("Starts when"), "page")
+						.expect(HtmlLocator.label("What to do"))
+						.toBeAbsent()
 						.type(HtmlLocator.label("Page address"), "https://example.com/pricing")
 						.type(HtmlLocator.label("What to look for"), "the prices")
 						.click(HtmlLocator.role("button", { name: "Watch this page" }))

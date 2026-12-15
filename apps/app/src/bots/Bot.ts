@@ -168,6 +168,14 @@ const styles = stylex.create({
 	// a form's row under what it holds: as far below as a row of actions
 	below: { marginBlockStart: 8 },
 	composer: { marginBlockStart: 8 },
+	// the words, then the button, with room between: the button is as wide as its words
+	opening: {
+		marginBlockStart: 8,
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "flex-start",
+		gap: 8,
+	},
 	starters: { display: "flex", flexWrap: "wrap", gap: 8, marginBlockEnd: 8 },
 	// the same room above as below: not pressed against the line of what was used
 	find: { marginBlockStart: 8, marginBlockEnd: 8 },
@@ -641,7 +649,7 @@ const BotHomeShown = Html.component({
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				// the person's conversation with this bot goes on where it is; a first message makes it
 				conversation !== undefined
-					? h.div.attrs(sx(styles.composer)).children(
+					? h.div.attrs(sx(styles.opening)).children(
 							h.p
 								.attrs(sx(part.hint))
 								.children(
@@ -725,82 +733,6 @@ const BotHomeShown = Html.component({
 								h.p
 									.attrs(sx(part.hint))
 									.children("It's still being made: a chat started now begins once it's ready."),
-						),
-				h.section.attrs({ "aria-label": "Earlier conversations", ...sx(styles.section) }).children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("Earlier conversations"),
-					// what it has used in all of them, as its host counts it when a turn ends
-					usedIn(chats) > 0 &&
-						h.p
-							.attrs({ role: "note", "aria-label": `What ${bot.name} has used`, ...sx(part.hint) })
-							.children(usedWords(chats)),
-					// more than the sidebar lists: a field to find one by its title
-					earlier.length > SESSIONS_SHOWN &&
-						h.div.attrs(sx(styles.find)).children(
-							Input(h, { size: "sm" })
-								.attrs({
-									type: "search",
-									"aria-label": `Find a chat with ${bot.name}`,
-									placeholder: "Find a chat by its title…",
-									autocomplete: "off",
-								})
-								.value(model.find)
-								.on("input", ({ value }) => BotMessage.TypedFind({ value }))
-								.on("keydown", ({ key }) =>
-									key === "Escape" ? BotMessage.TypedFind({ value: "" }) : undefined,
-								),
-						),
-					// "No chats yet" only once the read says so: while it is being read, that is not known
-					notRead(h, h.queries.chats) ??
-						(earlier.length === 0
-							? h.p.attrs(sx(part.empty)).children(`No earlier conversations with ${bot.name}.`)
-							: found.length === 0
-								? h.p
-										.attrs(sx(part.empty))
-										.children(
-											`None of ${bot.name}'s earlier conversations has "${model.find.trim()}" in its title.`,
-										)
-								: h.ul.attrs(sx(part.list)).children(
-										found.map((chat) =>
-											h.li.key(chat.id).children(
-												h.a
-													.attrs({
-														href: botChatHref(chat.id),
-														// what it used is said on the chat's own page; here, on hover
-														title:
-															chat.tokens > 0
-																? `${formatTokenCount(chat.tokens)} tokens`
-																: undefined,
-														...sx(part.row, chatRow.row),
-													})
-													.children(
-														h.span.attrs(sx(part.label, chatRow.title)).children(chat.title),
-														// how it stands and when it last moved: the newest is first
-														h.span
-															.attrs(sx(part.hint, chatRow.end))
-															.children(
-																[chatState(chat), ago(chat.updatedAt, nowOf(h))]
-																	.filter((each) => each !== null && each !== "")
-																	.join(" · "),
-															),
-													),
-											),
-										),
-									)),
-				),
-				!teammate &&
-					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-						Tasks(h, {
-							key: `tasks:${bot.id}`,
-							props: { bot: bot.id, name: bot.name, botPaused: bot.paused },
-						}),
-					),
-				!teammate &&
-					h.section
-						.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
-						.children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
-							Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						),
 				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it should do"),
@@ -889,6 +821,82 @@ const BotHomeShown = Html.component({
 						.children(
 							h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 							BotChoices(h, { key: `choices:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+						),
+				h.section.attrs({ "aria-label": "Earlier conversations", ...sx(styles.section) }).children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("Earlier conversations"),
+					// what it has used in all of them, as its host counts it when a turn ends
+					usedIn(chats) > 0 &&
+						h.p
+							.attrs({ role: "note", "aria-label": `What ${bot.name} has used`, ...sx(part.hint) })
+							.children(usedWords(chats)),
+					// more than the sidebar lists: a field to find one by its title
+					earlier.length > SESSIONS_SHOWN &&
+						h.div.attrs(sx(styles.find)).children(
+							Input(h, { size: "sm" })
+								.attrs({
+									type: "search",
+									"aria-label": `Find a chat with ${bot.name}`,
+									placeholder: "Find a chat by its title…",
+									autocomplete: "off",
+								})
+								.value(model.find)
+								.on("input", ({ value }) => BotMessage.TypedFind({ value }))
+								.on("keydown", ({ key }) =>
+									key === "Escape" ? BotMessage.TypedFind({ value: "" }) : undefined,
+								),
+						),
+					// "No chats yet" only once the read says so: while it is being read, that is not known
+					notRead(h, h.queries.chats) ??
+						(earlier.length === 0
+							? h.p.attrs(sx(part.empty)).children(`No earlier conversations with ${bot.name}.`)
+							: found.length === 0
+								? h.p
+										.attrs(sx(part.empty))
+										.children(
+											`None of ${bot.name}'s earlier conversations has "${model.find.trim()}" in its title.`,
+										)
+								: h.ul.attrs(sx(part.list)).children(
+										found.map((chat) =>
+											h.li.key(chat.id).children(
+												h.a
+													.attrs({
+														href: botChatHref(chat.id),
+														// what it used is said on the chat's own page; here, on hover
+														title:
+															chat.tokens > 0
+																? `${formatTokenCount(chat.tokens)} tokens`
+																: undefined,
+														...sx(part.row, chatRow.row),
+													})
+													.children(
+														h.span.attrs(sx(part.label, chatRow.title)).children(chat.title),
+														// how it stands and when it last moved: the newest is first
+														h.span
+															.attrs(sx(part.hint, chatRow.end))
+															.children(
+																[chatState(chat), ago(chat.updatedAt, nowOf(h))]
+																	.filter((each) => each !== null && each !== "")
+																	.join(" · "),
+															),
+													),
+											),
+										),
+									)),
+				),
+				!teammate &&
+					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+						Tasks(h, {
+							key: `tasks:${bot.id}`,
+							props: { bot: bot.id, name: bot.name, botPaused: bot.paused },
+						}),
+					),
+				!teammate &&
+					h.section
+						.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
+						.children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
+							Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						),
 				!teammate &&
 					h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
