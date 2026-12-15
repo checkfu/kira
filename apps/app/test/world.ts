@@ -218,7 +218,9 @@ export const world = (
 			),
 		),
 	)
-	const layer = KiraData.pipe(
+	// in two parts: a chain's types are followed for twenty steps, and past that every test built on
+	// this one loses its own
+	const answered = KiraData.pipe(
 		Layer.provideMerge(client),
 		Layer.provideMerge(pulses),
 		Layer.provideMerge(PointAt.layer.pipe(Layer.provide(presence))),
@@ -262,6 +264,8 @@ export const world = (
 			),
 		),
 		Layer.provideMerge(AnswerSetup.toLayer(Effect.succeed(() => Effect.void))),
+	)
+	const layer = answered.pipe(
 		// sending to a session, ending it, starting it again, as the app wires them
 		Layer.provideMerge(CodeCommands.pipe(Layer.provide(client))),
 		// what a bot's run waits on a yes for: nothing, unless a test says
