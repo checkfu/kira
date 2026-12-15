@@ -25,7 +25,7 @@ const Stage = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => FilesPanel(h, { key: "panel", props: { session: SESSION } }),
+			view: () => FilesPanel(h, { key: "panel", props: { kind: "code", session: SESSION } }),
 		}),
 })
 

@@ -11,6 +11,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, makeBotRoutes } from "../src/BotRoutes.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
+import { CheckfuError } from "../src/Checkfu.ts"
 import type { Picture } from "../src/Checkfu.ts"
 
 const ADA = "ada@example.com"
@@ -56,7 +57,37 @@ const setUp = () => {
 		readonly allow: boolean
 		readonly why: string | null
 	}> = []
+	/** what the host was asked of its saved files: the run, and what of it */
+	const savedAsked: Array<string> = []
 	const routes = makeBotRoutes(board, {
+		workspaceFolder: (run, path) =>
+			Effect.sync(() => {
+				savedAsked.push(`${run} folder ${path}`)
+				return path === "/"
+					? Option.some({
+							data: [
+								{ type: "file" as const, name: "notes.md", path: "/notes.md", size: 5 },
+								{ type: "file" as const, name: ".env", path: "/.env", size: 9 },
+							],
+							next_page: null,
+						})
+					: Option.none()
+			}),
+		workspaceFile: (run, path) =>
+			Effect.sync(() => {
+				savedAsked.push(`${run} file ${path}`)
+				return Option.some({ encoding: "utf8" as const, content: "hello" })
+			}),
+		workspaceSearch: (run, query) =>
+			Effect.suspend(() => {
+				savedAsked.push(`${run} search ${query}`)
+				return query === "down"
+					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+					: Effect.succeed({
+							matches: [{ path: "/notes.md", line: 1, text: "hello" }],
+							truncated: false,
+						})
+			}),
 		used: () => Effect.succeed(0),
 		outputs: () => Effect.succeed(left),
 		fileBytes: (file) => Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
@@ -138,8 +169,87 @@ const setUp = () => {
 					(response) => response.status,
 				),
 		})
-	return { board, sent, attached, routes, ask, answer, confirmed, held }
+	/** What a GET of a chat's path answers a caller: its status, and its body as JSON. */
+	const read = (who: string, path: string) =>
+		Option.match(routes(path.split("?")[0] ?? "", "GET"), {
+			onNone: () => Effect.succeed({ status: 0, body: null as unknown }),
+			onSome: (answered) =>
+				Effect.flatMap(
+					Effect.provideService(
+						answered,
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
+						),
+					),
+					(response) =>
+						Effect.promise(async () => ({
+							status: response.status,
+							body: (await HttpServerResponse.toWeb(response).json()) as unknown,
+						})),
+				),
+		})
+	return { board, sent, attached, routes, ask, answer, confirmed, held, read, savedAsked }
 }
+
+describe("what a chat's computer saved", () => {
+	const saved = (chat: string) => `/api/bots/chats/${chat}/saved`
+
+	it.effect("is its person's to list, read and search, and never a secret by its name", () =>
+		Effect.gen(function* () {
+			const { read, savedAsked } = setUp()
+			assert.deepStrictEqual(yield* read(ADA, saved(CHAT)), {
+				status: 200,
+				body: {
+					entries: [{ kind: "file", name: "notes.md", path: "/notes.md", size: 5 }],
+					next: null,
+					hidden: 1,
+					saved: true,
+				},
+			})
+			assert.deepStrictEqual(yield* read(ADA, `${saved(CHAT)}/content?path=/notes.md`), {
+				status: 200,
+				body: { _tag: "Text", path: "/notes.md", size: 5, text: "hello" },
+			})
+			assert.deepStrictEqual(yield* read(ADA, `${saved(CHAT)}/content?path=/.env`), {
+				status: 200,
+				body: { _tag: "Hidden", path: "/.env" },
+			})
+			assert.deepStrictEqual(yield* read(ADA, `${saved(CHAT)}/search?query=hel`), {
+				status: 200,
+				body: { matches: [{ path: "/notes.md", line: 1, text: "hello" }], truncated: false },
+			})
+			assert.deepStrictEqual(savedAsked, [
+				"sesn_1 folder /",
+				"sesn_1 file /notes.md",
+				"sesn_1 search hel",
+			])
+			// one the host can't give is a failure, not a search that found nothing
+			assert.deepStrictEqual(yield* read(ADA, `${saved(CHAT)}/search?query=down`), {
+				status: 502,
+				body: { error: "The agent service answered 503: starting up" },
+			})
+		}),
+	)
+
+	it.effect("is nobody else's, a shared bot's included: each person reads their own chat's", () =>
+		Effect.gen(function* () {
+			const { board, read, savedAsked } = setUp()
+			board.hosted.edit(MAX, { shared: true }, person(ADA, 6))
+			const THEIRS = "chat_00000002"
+			board.hosted.startChat({ id: THEIRS, bot: MAX, text: "Hi" }, person(BEN, 7))
+			board.hosted.attach(THEIRS, "sesn_2", 8)
+			for (const path of ["", "/content?path=/notes.md", "/search?query=hel"]) {
+				assert.strictEqual((yield* read(BEN, `${saved(CHAT)}${path}`)).status, 404, path)
+				// nor does the bot's own person read a teammate's
+				assert.strictEqual((yield* read(ADA, `${saved(THEIRS)}${path}`)).status, 404, path)
+			}
+			assert.deepStrictEqual(savedAsked, [])
+			assert.strictEqual((yield* read(BEN, saved(THEIRS))).status, 200)
+			assert.deepStrictEqual(savedAsked, ["sesn_2 folder /"])
+		}),
+	)
+})
 
 describe("a chat's messages", () => {
 	it.effect("go to the bot's run with their pictures, its person's alone", () =>
