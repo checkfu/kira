@@ -7,11 +7,18 @@ import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
+import { trustOf } from "@kira/board/SessionBase"
 import type { SessionBase } from "@kira/board/SessionBase"
 import { SetupAnswer } from "@kira/board/SetupWords"
 import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
-import type { MergeOutcome, MergeWords, NotLanded, PushOutcome } from "@kira/wire/Machine"
+import type {
+	MergeOutcome,
+	MergeWords,
+	NotLanded,
+	PullPushOutcome,
+	PushOutcome,
+} from "@kira/wire/Machine"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER, SAID_MOST } from "@kira/wire/Machine"
 import {
 	Admitted,
@@ -101,6 +108,9 @@ import { answeringFault, recovering } from "./Recover.ts"
  *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
  *                                           { url, left }: where it is, and how many changed files
  *                                           were not committed, so are only on that machine
+ *   POST /api/code/sessions/:id/push-to-pull    its machine pushes its work onto the branch of the pull
+ *                                           request it started from (its repository's own, never a
+ *                                           fork's, never forced) → { left }
  *   GET /api/code/sessions/:id/merge?pull=…      that pull request as the code host says it stands now
  *   POST /api/code/sessions/:id/merge       { pull, head, anyway? } its machine merges it at that commit
  *   POST /api/code/sessions/:id/end         ends its terminal, now or when its machine is back;
@@ -203,6 +213,13 @@ export interface MachineHand {
 		session: string,
 		fixes: string | null,
 	) => Effect.Effect<LandAnswer<PushOutcome>>
+	/** Pushes a session's work onto the branch of the pull request it started from, which is its own repository's. */
+	readonly pushTo: (
+		machine: string,
+		session: string,
+		number: number,
+		branch: string,
+	) => Effect.Effect<LandAnswer<PullPushOutcome>>
 	/** Merges a session's pull request, at that commit alone. */
 	readonly merge: (
 		machine: string,
@@ -224,7 +241,7 @@ const WAITING_ROUTE =
 const SETUP_UNREAD =
 	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
-const LAND_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(push|merge)$/u
+const LAND_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(push|push-to-pull|merge)$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
@@ -379,12 +396,25 @@ const notLanded = (why: NotLanded, said: string): string => {
 	}
 }
 
+/** What a machine refused when asked to push onto a pull request's branch: its words, not the merge's. */
+const pushToWords = (why: NotLanded, said: string): string =>
+	why === "not_its_pull"
+		? "That machine doesn't find this session to have started from that pull request, so nothing was pushed."
+		: why === "push_failed"
+			? andSaid(
+					"git didn't push to that pull request's branch. It never forces: pull what is new there into the session's branch first.",
+					said,
+				)
+			: notLanded(why, said)
+
 const not = (message: string) => Effect.fail(new Answered({ status: 409, message }))
 /** What a machine was asked to land came to, or why it did not, as an answer. */
 const landed = <Done extends { readonly _tag: string }>(
 	asked: LandAnswer<
 		Done | { readonly _tag: "Refused"; readonly why: NotLanded; readonly said: string }
 	>,
+	/** the words for a refusal: those of a push, unless said */
+	words: (why: NotLanded, said: string) => string = notLanded,
 ): Effect.Effect<Done, Answered> => {
 	switch (asked._tag) {
 		case "Offline": {
@@ -400,7 +430,7 @@ const landed = <Done extends { readonly _tag: string }>(
 		}
 		case "Answered": {
 			const { outcome } = asked
-			return "why" in outcome ? not(notLanded(outcome.why, outcome.said)) : Effect.succeed(outcome)
+			return "why" in outcome ? not(words(outcome.why, outcome.said)) : Effect.succeed(outcome)
 		}
 	}
 }
@@ -457,6 +487,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		online: () => Effect.succeed(false),
 		outdated: () => Effect.succeed(false),
 		push: () => Effect.succeed({ _tag: "Offline" }),
+		pushTo: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
 		arrange: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
@@ -1117,6 +1148,34 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.jsonUnsafe({ url: onGitHub(url), left })
 		})
 
+	/**
+	 * Its owner has its machine push its work onto the branch of the pull request it started from:
+	 * one press, one push, never to a branch of Kira's choosing. Only a pull request of the
+	 * repository itself: one from a fork, or one the host never said was not, is someone else's code.
+	 */
+	const pushToPull = (id: string) =>
+		Effect.gen(function* () {
+			yield* personsPress("Only a person pushes from Kira.")
+			const { machine } = yield* landing(id)
+			const session = yield* askBoard(() => board.code.get(id))
+			const base = session?.base ?? null
+			if (base === null || base.kind !== "pull") {
+				return yield* not(
+					"This session did not start from a pull request, so there is none to push to.",
+				)
+			}
+			if (trustOf(base) === "foreign") {
+				return yield* not(
+					"That pull request is from a fork, or Kira can't tell: it is someone else's code, so nothing is pushed to it from here.",
+				)
+			}
+			const { left } = yield* Effect.flatMap(
+				hand.pushTo(machine, id, base.number, base.branch),
+				(asked) => landed(asked, pushToWords),
+			)
+			return HttpServerResponse.jsonUnsafe({ left })
+		})
+
 	const mergeLook = (id: string) =>
 		Effect.map(merging.look(landing(id)), (now) =>
 			HttpServerResponse.jsonUnsafe(now, { headers: { "cache-control": "no-store" } }),
@@ -1192,7 +1251,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							: method === "POST"
 								? land === "push"
 									? push(landOf)
-									: merge(landOf)
+									: land === "push-to-pull"
+										? pushToPull(landOf)
+										: merge(landOf)
 								: method === "GET" && land === "merge"
 									? mergeLook(landOf)
 									: undefined,

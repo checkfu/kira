@@ -2,12 +2,13 @@ import {
 	ARRANGES,
 	CHECKS_PROGRAM,
 	LANDS,
+	LANDS_PULL,
 	packView,
 	readToMachine,
 	readToPage,
 	unpackView,
 } from "@kira/wire/Machine"
-import type { PushOutcome, Size } from "@kira/wire/Machine"
+import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
 import type {
@@ -297,6 +298,26 @@ describe("a changed file asked of a machine", () => {
 		const arranged = { _tag: "Refused", why: "missing" } as const
 		relay.machineSaid(JSON.stringify({ _tag: "arranged", ask: 1, arranged }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", arranged }])
+	})
+
+	it("has it push onto a pull request's branch only when its connector says it can", () => {
+		const heard: Array<LandAnswer<PullPushOutcome>> = []
+		// one that lands, but built before this, is never asked
+		const before = setUp({ online: true, can: [LANDS] })
+		before.relay.askPushTo("s1", 7, "fix/login", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [LANDS, LANDS_PULL] })
+		relay.askPushTo("s1", 7, "fix/login", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [
+			{ _tag: "pushTo", ask: 1, session: "s1", number: 7, branch: "fix/login" },
+		])
+		relay.machineSaid(
+			JSON.stringify({ _tag: "pushedTo", ask: 1, outcome: { _tag: "Pushed", left: 0 } }),
+		)
+		assert.deepStrictEqual(heard, [
+			{ _tag: "Outdated" },
+			{ _tag: "Answered", outcome: { _tag: "Pushed", left: 0 } },
+		])
 	})
 
 	it("has it say something to an agent the same way", () => {
