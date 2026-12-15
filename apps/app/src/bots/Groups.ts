@@ -192,7 +192,7 @@ export const standingWords = (member: GroupMemberView): string =>
 						: "starting"
 
 /** Why the box to write in is shut, or null: one bot answers at a time. */
-export const shutWords = (group: typeof GroupView.Type): string | null => {
+export const shutWords = (group: GroupView): string | null => {
 	const speaking = group.members.find((member) => member.bot === group.speaking)
 	return speaking === undefined
 		? null

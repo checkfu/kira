@@ -53,23 +53,33 @@ const viewOf = (change: Partial<GroupView> = {}): GroupView => ({
 	...change,
 })
 
-const Stage = (shows: "page" | "list") =>
-	Html.component({
-		name: "GroupStage",
-		model: Schema.Struct({}),
-		message: StageMessage,
-	}).make({
-		init: () => ({}),
-		update: ($) => $.model,
-		view: (h) =>
-			LocaleProvider(h, {
-				props: { locale: "en", labels: KIRA_WORDS },
-				view: () =>
-					shows === "page"
-						? BotGroupPage(h, { key: "group", props: { id: GROUP } })
-						: BotGroups(h, { key: "groups" }),
-			}),
-	})
+const PageStage = Html.component({
+	name: "GroupPageStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () => BotGroupPage(h, { key: "group", props: { id: GROUP } }),
+		}),
+})
+
+const ListStage = Html.component({
+	name: "GroupListStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () => BotGroups(h, { key: "groups" }),
+		}),
+})
 
 interface Done {
 	readonly said: Array<{ id: string; text: string; to: string | null }>
@@ -141,7 +151,7 @@ describe("a group's page", () => {
 			],
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage("page"), {})
+			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Max", { exact: false })).toExist()
 			yield* page.expect(Locator.text("ready", { exact: false })).toExist()
@@ -162,7 +172,7 @@ describe("a group's page", () => {
 		const { layer } = world()
 		const done = none()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage("page"), {})
+			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Write to the group"), "Plan the week")
 			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
@@ -182,7 +192,7 @@ describe("a group's page", () => {
 		const { layer } = world()
 		const done = none()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage("page"), {})
+			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
 			yield* page.type(HtmlLocator.label("Write to the group"), "hello")
@@ -206,7 +216,7 @@ describe("a group's page", () => {
 			turns: [{ _tag: "PassOffered", seq: 1, from: SAM, to: MAX, note: "over to you", at: 1 }],
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage("page"), {})
+			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Max is answering. Write again when it has finished."))
@@ -224,7 +234,7 @@ describe("a group's page", () => {
 			],
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage("page"), {})
+			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* TestHost.settle
 			assert.deepStrictEqual(done.passes, [])
 			yield* page.click(HtmlLocator.role("button", { name: "No" }))
@@ -247,7 +257,7 @@ describe("the list of groups", () => {
 		})
 		const done = none()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage("list"), {})
+			const page = yield* HtmlPlay.make(ListStage, {})
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Planning")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "New group" }))
