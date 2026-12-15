@@ -1,7 +1,8 @@
 import { acted } from "@kira/board/ActRun"
 import { bodyOf } from "@kira/board/AutomationFill"
-import { turnOf } from "@kira/board/AutomationLocal"
+import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
 import type { Scope } from "@kira/board/AutomationLocal"
+import { FILTERED } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
@@ -192,6 +193,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 					now(),
 					undefined,
 					run.dry ? wouldOf(board, run.id) : undefined,
+					filtersOut(definition, here, scope) ? `${FILTERED}${here}` : undefined,
 				)
 				return
 			}

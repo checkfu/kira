@@ -92,6 +92,35 @@ const setUp = (definition: Definition = big, manual = false) => {
 }
 
 describe("a flow Kira runs itself", () => {
+	it.effect("says which filter stopped it, and not when the filter let it on", () =>
+		Effect.gen(function* () {
+			const { runner, deliver, run } = setUp({
+				...big,
+				start: "only_big",
+				steps: {
+					only_big: {
+						kind: "if",
+						filter: true,
+						rules: [
+							{
+								when: "{{trigger.body.amount}} is more than 100",
+								next: null,
+								test: { all: [{ value: "{{trigger.body.amount}}", op: "gt", to: 100 }] },
+							},
+						],
+						otherwise: null,
+					},
+				},
+			})
+			const small = deliver({ amount: 5 })
+			yield* runner.pass
+			assert.deepStrictEqual([run(small)?.endedHow, run(small)?.why], ["done", "filtered:only_big"])
+			const large = deliver({ amount: 500 })
+			yield* runner.pass
+			assert.deepStrictEqual([run(large)?.endedHow, run(large)?.why], ["done", null])
+		}),
+	)
+
 	it.effect("takes the path its rule picks, acts through the door, and ends done", () =>
 		Effect.gen(function* () {
 			const { board, runner, deliver, run, steps } = setUp()
