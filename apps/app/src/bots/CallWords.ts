@@ -104,6 +104,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	WatchAdd: ["Adding a watch", "Added a watch"],
 	WatchRemove: ["Removing a watch", "Removed a watch"],
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
+	Handoff: ["Handing work to another bot", "Handed work to another bot"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
 	Recall: ["Reading a note", "Read a note"],
