@@ -1,4 +1,5 @@
 import { keptDrawn } from "./Drawn.ts"
+import { filledColumns } from "./FilledColumns.ts"
 import { ENDED, ringOf, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
@@ -53,7 +54,11 @@ const styles = stylex.create({
 		gap: 6,
 	},
 	/** over the list, whose rows start in from the edge too */
-	notice: { paddingInline: space.md, paddingBlock: space.sm },
+	// its mark under the page's title, as far in as the header sets that
+	notice: {
+		paddingInline: { default: space.xl, "@media (max-width: 639px)": space.lg },
+		paddingBlock: space.sm,
+	},
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	/** none yet: what one is, then the rules to start from, in one column */
 	recipes: {
@@ -270,8 +275,11 @@ const itemOf = (automation: Automation, values: Readonly<Record<string, string |
 			automation.latest === 0
 				? "No draft yet"
 				: automation.latestProblems > 0
-					? `Version ${automation.latest} · ${automation.latestProblems} to fix`
-					: `Version ${automation.latest}`,
+					? `${automation.latestProblems} to fix`
+					: // the one that is on is said by its state
+						automation.live === automation.latest && automation.on
+						? ""
+						: `Version ${automation.latest}`,
 	},
 })
 
@@ -363,6 +371,12 @@ export const AutomationsPage = Html.component({
 					].filter((item) => !on || item.values["state"] === "On")
 		// SEEN: "No automations yet" while Archived held one
 		const onlyArchived = !failed && !on && all.length === 0 && away > 0
+		const records = [
+			...failingFirst(on ? all.filter(isOn) : all).map((automation) =>
+				itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
+			),
+			...builtIn,
+		]
 		const noneYet =
 			!failed &&
 			!archived &&
@@ -391,39 +405,51 @@ export const AutomationsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: "Automations",
 						heads: "Automation",
-						records: [
-							...failingFirst(on ? all.filter(isOn) : all).map((automation) =>
-								itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
-							),
-							...builtIn,
-						],
+						records,
 						loading: AsyncResult.isInitial(h.queries.automations),
 						fields: fieldsFor(all, shownBots),
-						columns: [
-							// what starts it, by its mark, before its name
-							{ key: "starts", at: "start", iconOnly: true },
-							// as wide as its longest words and the mark before them: it was cut to "O.."
-							{
-								key: "state",
-								width:
-									Math.min(220, Math.max(3, ...all.map((each) => standingWords(each).length)) * 7) +
-									32,
-							},
-							// as wide as its longest words and the face before them: a crowded row gave way here
-							// first, and cut "Ben via Rex" to "Ben via"
-							{
-								key: "bot",
-								width: Math.min(
-									280,
-									Math.max(3, ...shownBots.map(([words]) => words.length)) * 7 + 56,
-								),
-							},
-							{ key: "last" },
-							{ key: "next" },
-							{ key: "spent" },
-							{ key: "month" },
-							{ key: "draft" },
-						],
+						columns: filledColumns(
+							[
+								// what starts it, by its mark, before its name
+								{ key: "starts", at: "start", iconOnly: true },
+								// as wide as its longest words and the mark before them: it was cut to "O.."
+								{
+									key: "state",
+									width:
+										Math.min(
+											220,
+											Math.max(3, ...all.map((each) => standingWords(each).length)) * 7,
+										) + 32,
+								},
+								// as wide as its longest words and the face before them: a crowded row gave way here
+								// first, and cut "Ben via Rex" to "Ben via"
+								{
+									key: "bot",
+									width: Math.min(
+										280,
+										Math.max(3, ...shownBots.map(([words]) => words.length)) * 7 + 56,
+									),
+								},
+								// "Failed · 7h ago" whole: as any words it would give way first
+								{
+									key: "last",
+									width:
+										Math.min(
+											260,
+											Math.max(
+												8,
+												...all.map((each) => lastWords(glances.get(each.id), now).length),
+											) * 7,
+										) + 16,
+								},
+								{ key: "next" },
+								{ key: "spent" },
+								{ key: "month" },
+								{ key: "draft" },
+							],
+							["next", "spent", "month", "draft"],
+							records,
+						),
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,
