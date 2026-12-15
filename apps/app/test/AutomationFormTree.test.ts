@@ -378,3 +378,90 @@ describe("filter, format and at-once steps in the builder", () => {
 		)
 	})
 })
+
+// KIR-332: the issue's own sample, built with the builder's edits alone: decide, then draft, then an
+// approval, then a web request, with a failure path. It writes, reads and writes again unchanged,
+// and an old straight draft opens as it was.
+describe("the issue's sample, built by edits", () => {
+	const bug = { owner: "decide", branch: 0 } as const
+	const yes = { owner: "approve", branch: 0 } as const
+	const failed = { owner: "web", branch: 0 } as const
+	const built = after(
+		{ ...formFor(STARTER("bot_1")), steps: [], branches: undefined },
+		{ _tag: "AddStep", kind: "decide" },
+		{ _tag: "SetStep", index: 0, field: "question", value: "Is it a bug?" },
+		{ _tag: "SetBranch", owner: "decide", branch: 0, label: "Bug" },
+		{ _tag: "SetBranch", owner: "decide", branch: 1, label: "Other" },
+		{ _tag: "AddStep", kind: "agent", within: bug },
+		{ _tag: "SetStep", index: 0, within: bug, field: "prompt", value: "Draft a reply" },
+		{ _tag: "AddStep", kind: "approve", within: bug },
+		{ _tag: "SetStep", index: 1, within: bug, field: "message", value: "Send it?" },
+		{ _tag: "AddStep", kind: "web", within: yes },
+		{ _tag: "SetStep", index: 0, within: yes, field: "method", value: "POST" },
+		{
+			_tag: "SetStep",
+			index: 0,
+			within: yes,
+			field: "url",
+			value: "https://hooks.example.com/reply",
+		},
+		{ _tag: "AddBranch", owner: "web" },
+		{ _tag: "AddStep", kind: "wait", within: failed },
+		{ _tag: "SetStep", index: 0, within: failed, field: "seconds", value: "60" },
+	)
+
+	it("is written as the flow it is, with its failure path", () => {
+		const saved = written(built)
+		assert.strictEqual(saved?.start, "decide")
+		assert.deepStrictEqual(saved?.steps["decide"], {
+			kind: "decide",
+			question: "Is it a bug?",
+			paths: { Bug: "ask_a_bot", Other: null },
+		})
+		assert.deepStrictEqual(saved?.steps["ask_a_bot"], {
+			kind: "agent",
+			prompt: "Draft a reply",
+			next: "approve",
+		})
+		assert.deepStrictEqual(saved?.steps["approve"], {
+			kind: "approve",
+			message: "Send it?",
+			yes: "web",
+			no: null,
+		})
+		assert.deepStrictEqual(saved?.steps["web"], {
+			kind: "web",
+			method: "POST",
+			url: "https://hooks.example.com/reply",
+			next: null,
+			failed: "wait",
+		})
+		assert.deepStrictEqual(saved?.steps["wait"], { kind: "wait", seconds: 60, next: null })
+	})
+
+	it("reads back and writes again to the same definition", () => {
+		const first = written(built)
+		assert.isNotNull(first)
+		if (first === null) {
+			return
+		}
+		assert.deepStrictEqual(written(formFor(first)), first)
+		// and once more: nothing drifts
+		assert.deepStrictEqual(written(formFor(written(formFor(first)) ?? first)), first)
+	})
+
+	it("opens an old straight draft exactly as it was", () => {
+		const straight = decoded(
+			{
+				one: { kind: "agent", prompt: "First", next: "two" },
+				two: { kind: "web", method: "GET", url: "https://example.com/x", next: "three" },
+				three: { kind: "wait", seconds: 30, next: "four" },
+				four: { kind: "end", result: "done" },
+			},
+			"one",
+		)
+		const form = formFor(straight)
+		assert.strictEqual(form.branches, undefined)
+		assert.deepStrictEqual(written(form), straight)
+	})
+})
