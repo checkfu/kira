@@ -41,7 +41,17 @@ describe("the styles no control shows", () => {
 		const grid = { ...gap, display: "grid", position: "absolute" }
 		assert.deepStrictEqual(names(made("frame", grid), made("frame", { display: "grid" })), [])
 		assert.deepStrictEqual(names(made("frame", grid)), ["grid-column-end"])
-		assert.deepStrictEqual(names(made("frame", { position: "relative" })), ["position"])
+	})
+
+	it("leave out what the canvas sets by itself, until it does something of its own", () => {
+		assert.deepStrictEqual(names(made("frame", { position: "relative" })), [])
+		const moved = { position: "relative", top: "4px" }
+		assert.deepStrictEqual(names(made("frame", moved)), ["position", "top"])
+		const row = made("frame", { display: "flex" })
+		const fixed = { width: "80px", "flex-shrink": "0" }
+		assert.deepStrictEqual(names(made("frame", fixed), row), [])
+		assert.deepStrictEqual(names(made("frame", fixed)), ["flex-shrink"])
+		assert.deepStrictEqual(names(made("frame", { "flex-shrink": "0" }), row), ["flex-shrink"])
 	})
 
 	it("leave out what keeps a layer to its frame, while the panel shows it", () => {

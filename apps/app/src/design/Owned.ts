@@ -3,15 +3,17 @@ import { linesOf } from "./Clamp.ts"
 import { constraintOf, onlyCenters } from "./Constraints.ts"
 import type { Axis } from "./Constraints.ts"
 import { FILL_PROPS } from "./Fills.ts"
+import { inFlex, mainAxisOf } from "./FixedSize.ts"
 import { isAbsolute } from "./Flow.ts"
 import { axesOf, featuresOf } from "./Fonts.ts"
 import type { Carried } from "./Fonts.ts"
+import { sizingOf } from "./Layers.ts"
 import type { Layer } from "./Stage.ts"
 
 // Which of a layer's styles a control of the inspector shows, and when: a gap is shown while the
 // frame stacks its layers, an offset while the layer is placed by one. What no control shows is
-// listed under Other styles, so every style a layer has is somewhere, and in one place. A control
-// added to the inspector adds its properties here.
+// listed under Other styles, so every style a layer was given is somewhere, and in one place; what
+// the canvas sets by itself is in neither. A control added to the inspector adds its properties here.
 
 const SIDES = ["top", "right", "bottom", "left"] as const
 
@@ -45,6 +47,9 @@ const isCut = (layer: Layer) => isText(layer) && linesOf(layer.styles) !== null
 const keepsFar = (layer: Layer, axis: Axis) =>
 	!["start", "center"].includes(constraintOf(layer.styles, axis))
 
+const movedBy = (layer: Layer) =>
+	["left", "top", "right", "bottom", "z-index"].some((prop) => (layer.styles[prop] ?? "") !== "")
+
 interface Owner {
 	readonly props: ReadonlyArray<string>
 	/** when its control is shown; always, when not said */
@@ -58,10 +63,22 @@ interface Owner {
 
 export const OWNERS: ReadonlyArray<Owner> = [
 	{ props: ["width", "height", ...LIMIT_PROPS, "rotate", "align-self", "flex-grow"] },
-	// the switch is for absolute or not: another position, such as relative, is a style of its own
+	// the switch is for absolute or not. A frame is made relative for the layers placed in it, which
+	// is the canvas's own doing; one moved by it, or placed another way, has it as a style of its own
 	{
 		props: ["position"],
-		when: (layer) => isAbsolute(layer.styles) || layer.styles["position"] === "static",
+		when: (layer) =>
+			isAbsolute(layer.styles) ||
+			layer.styles["position"] === "static" ||
+			(layer.styles["position"] === "relative" && !movedBy(layer)),
+	},
+	// a size fixed in a flex frame keeps it from shrinking: the sizing says so
+	{
+		props: ["flex-shrink"],
+		when: (layer, parent) =>
+			inFlex(parent) &&
+			layer.styles["flex-shrink"] === "0" &&
+			sizingOf(layer, parent, mainAxisOf(parent)) === "fixed",
 	},
 	{ props: ["left", "top"], when: (layer) => isAbsolute(layer.styles) },
 	// the far edge is shown while the layer keeps to it
