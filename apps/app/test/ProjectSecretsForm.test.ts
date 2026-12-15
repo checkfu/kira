@@ -18,6 +18,13 @@ describe("a token or a value", () => {
 	})
 })
 
+/** What is wrong with the good secret once some of it is changed. */
+const why = (change: Partial<typeof GOOD>) => {
+	const made = secretFrom({ ...GOOD, ...change })
+	assert.strictEqual(made._tag, "Invalid")
+	return made._tag === "Invalid" ? made.why : ""
+}
+
 describe("a secret", () => {
 	it("is a name, a value and its exact hosts", () => {
 		assert.deepStrictEqual(secretFrom(GOOD), {
@@ -33,11 +40,6 @@ describe("a secret", () => {
 	})
 
 	it("says the first thing wrong, in its own terms, and never repeats the value", () => {
-		const why = (change: Partial<typeof GOOD>) => {
-			const made = secretFrom({ ...GOOD, ...change })
-			assert.strictEqual(made._tag, "Invalid")
-			return made._tag === "Invalid" ? made.why : ""
-		}
 		assert.match(why({ name: "npm token" }), /^Name: capitals, digits and underscores/u)
 		assert.match(why({ name: "1TOKEN" }), /^Name:/u)
 		assert.match(why({ name: "PATH" }), /is set by the machine itself/u)
