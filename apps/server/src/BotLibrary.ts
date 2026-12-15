@@ -71,8 +71,8 @@ const libraryOf = (checkfu: Checkfu, chat: BotChat) => {
 				: [],
 		})),
 		// one conversation that can't be read leaves the others' files listed, and is said by name
-		Effect.catch((failed) =>
-			Effect.succeed({ files: [], skipped: [], unread: [{ ...from, why: hostWords(failed) }] }),
+		Effect.catch((error) =>
+			Effect.succeed({ files: [], skipped: [], unread: [{ ...from, why: hostWords(error) }] }),
 		),
 	)
 }

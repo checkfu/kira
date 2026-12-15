@@ -35,7 +35,7 @@ export const PDF = "application/pdf"
 export const pdfViewOf = (id: string): string => `/api/files/${id}/pdf`
 /** Whether bytes begin as a PDF does, at the very first: what a file is called proves nothing. */
 export const beginsAsPdf = (bytes: Uint8Array): boolean =>
-	[..."%PDF-"].every((letter, at) => bytes[at] === letter.charCodeAt(0))
+	Array.from("%PDF-").every((letter, at) => bytes[at] === letter.charCodeAt(0))
 
 /** Every image, for its size limit: the shown ones, and a drawing that may hold script. */
 const IMAGES = new Set([...SHOWN_PICTURES, "image/svg+xml"])
