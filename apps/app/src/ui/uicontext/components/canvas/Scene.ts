@@ -188,6 +188,8 @@ const shapeFields = {
 	textBox: Schema.optional(TextBox),
 	/** a freehand stroke's points, or those a line or arrow passes between its ends, relative to x and y */
 	points: Schema.optional(Schema.Array(Schema.Tuple([Schema.Number, Schema.Number]))),
+	/** how hard a stylus pressed at each of a freehand stroke's points, 0 to 1; without it the width follows the speed */
+	pressures: Schema.optional(Schema.Array(Schema.Number)),
 	/** a `path` layer's nodes and curves */
 	path: Schema.optional(VectorPath),
 	/** a compound `path` layer's other outlines, in the same units: a letter's counter, a ring's hole */
