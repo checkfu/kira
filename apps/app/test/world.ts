@@ -23,6 +23,7 @@ import {
 	KeepConnectionKey,
 	RemoveConnectionKey,
 } from "../src/bots/ConnectionKey.ts"
+import { BotAsksOf } from "../src/bots/Asks.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { TraceStep } from "@kira/board/Automations"
@@ -250,6 +251,8 @@ export const world = (
 		),
 		// sending to a session, ending it, starting it again, as the app wires them
 		Layer.provideMerge(CodeCommands.pipe(Layer.provide(client))),
+		// what a bot's run waits on a yes for: nothing, unless a test says
+		Layer.provideMerge(BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] })))),
 		// a connection's key is read of the server, which a test has none of: as where no host is set up
 		Layer.provideMerge(
 			ConnectionKeyOf.toLayer(Effect.succeed(() => Effect.fail("No host is set up."))),

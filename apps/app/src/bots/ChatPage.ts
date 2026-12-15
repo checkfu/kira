@@ -27,6 +27,7 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { ApprovalCards } from "../ApprovalCards.ts"
+import { BotAsks } from "./Asks.ts"
 import { SecretAskCards } from "./SecretAsks.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { NotLoaded } from "../NotLoaded.ts"
@@ -716,6 +717,9 @@ export const BotChatPage = Html.component({
 								),
 							),
 						),
+					// what the host holds its run for a yes on: read while the turn rests on one
+					turns.at(-1)?.state === "asked" &&
+						BotAsks(h, { key: `host-asks:${chat.id}`, props: { id: chat.id, bot: chat.bot } }),
 					// what it holds for its person's yes, answered here, where it asked
 					ApprovalCards(h, {
 						key: `asks:${chat.id}`,

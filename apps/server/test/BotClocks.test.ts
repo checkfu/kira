@@ -13,6 +13,7 @@ import {
 	GIVE_UP_AFTER,
 	makeBotClocks,
 } from "../src/BotClocks.ts"
+import { ASK_WAIT } from "@kira/board/BotTasks"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { makeDoor } from "@kira/board/Door"
 import { actorOf } from "@kira/board/Bots"
@@ -72,6 +73,14 @@ const setUp = (
 	const stopped: Array<string> = []
 	/** what the host's events say of a turn that ended `retries_exhausted`; and what it was sent */
 	const cap = { read: { capped: false, carried: 0 } }
+	/** the calls the host holds the run for a yes on, and the answers it was given */
+	const held: Array<{ id: string; tool: string; input: string }> = []
+	const answered: Array<{
+		readonly run: string
+		readonly ask: string
+		readonly allow: boolean
+		readonly why: string | null
+	}> = []
 	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
 	const [tasks, heard, code, named, said, rest, delegated] = makeBotClocks(
 		board,
@@ -91,6 +100,9 @@ const setUp = (
 					}
 				}),
 			wanted: () => Effect.succeed("send_channel_message"),
+			asks: () => Effect.succeed(held.map((each) => ({ ...each }))),
+			confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
+				Effect.sync(() => void answered.push({ run, ask, allow, why })),
 			interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
 			message: (run: string, text: string) =>
 				Effect.andThen(
@@ -125,6 +137,8 @@ const setUp = (
 		stopped,
 		cap,
 		carriedOn,
+		held,
+		answered,
 		starts: () => starts,
 	}
 }
@@ -317,26 +331,81 @@ describe("the clocks of bots that live in Kira", () => {
 	)
 
 	it.effect(
-		"stops a turn that stopped to ask for a yes, and tells its person so: not that it finished",
+		"tells its person once that a run waits for their yes, however many calls it holds, and waits for them",
 		() =>
 			Effect.gen(function* () {
-				// the host says the turn is at rest, and that it rests on a yes: nobody in a chat Kira
-				// started can give one, so it is no answer
-				const { board, tasks, heard, stopped } = setUp(() =>
-					Effect.succeed({ turn: "ready", said: null, asks: true }),
+				// the host says the turn is at rest on a yes: nobody there answers, but its person can, in its chat
+				const { board, tasks, heard, stopped, held, answered } = setUp(() =>
+					Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+				)
+				held.push(
+					{ id: "ask_1", tool: "bash", input: "ls" },
+					{ id: "ask_2", tool: "write", input: "{}" },
 				)
 				yield* tasks.tend(NINE)
 				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
 				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
 				yield* heard.tend(NINE + 5 * ASK_EVERY)
-				assert.deepStrictEqual(stopped, ["sesn_1"])
-				assert.deepStrictEqual(toldOf(board), [
-					"Stopped before it finished: it asked for a yes nobody here can give (to use send_channel_message). Open the chat to tell it another way.",
-				])
-				// told once, and no longer waited on
-				assert.strictEqual(yield* heard.nextDue(NINE), null)
 				yield* heard.tend(NINE + 6 * ASK_EVERY)
+				yield* heard.tend(NINE + 7 * ASK_EVERY)
+				// one notice for the run: the first call named, and how many more
+				assert.strictEqual(toldOf(board).length, 1)
+				assert.include(toldOf(board)[0] ?? "", "waiting for your yes to use bash, and 1 more")
+				// nothing is stopped or refused while its person may answer, and it is still waited on
+				assert.deepStrictEqual([stopped, answered], [[], []])
+				assert.isNotNull(yield* heard.nextDue(NINE + 8 * ASK_EVERY))
+			}),
+	)
+
+	it.effect(
+		"refuses the calls a run waits on after half an hour, for want of an answer, and says what was not done",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, heard, held, answered } = setUp(() =>
+					Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+				)
+				held.push(
+					{ id: "ask_1", tool: "bash", input: "ls" },
+					{ id: "ask_2", tool: "write", input: "{}" },
+				)
+				yield* tasks.tend(NINE)
+				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+				yield* heard.tend(NINE + 1000 + ASK_WAIT)
+				assert.deepStrictEqual(
+					answered.map(({ ask, allow, why }) => [ask, allow, why]),
+					[
+						["ask_1", false, "Nobody answered"],
+						["ask_2", false, "Nobody answered"],
+					],
+				)
+				// what it was not allowed to do is said, with how to go on; the run is no longer waited on
+				const told = toldOf(board)
+				// the bot's one line in their inbox now says it
+				assert.strictEqual(told.length, 1)
+				assert.include(
+					told.join(" "),
+					"nobody answered in 30 minutes, so it did not use bash (nor 1 other call)",
+				)
+				assert.isNull(yield* heard.nextDue(NINE))
+			}),
+	)
+
+	it.effect(
+		"stops a run that waits on a yes the service does not list once the half hour is up",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, heard, stopped } = setUp(() =>
+					Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+				)
+				yield* tasks.tend(NINE)
+				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+				yield* heard.tend(NINE + 5 * ASK_EVERY)
+				assert.deepStrictEqual(stopped, [])
+				yield* heard.tend(NINE + 1000 + ASK_WAIT)
 				assert.deepStrictEqual(stopped, ["sesn_1"])
+				assert.include(toldOf(board).join(" "), "asked for a yes nobody here can give")
 			}),
 	)
 

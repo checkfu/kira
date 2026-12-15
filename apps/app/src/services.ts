@@ -2,6 +2,7 @@ import { SecureRandom } from "effect/crypto"
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BotChatFiles, HoldForNewChat, SendToBot } from "./bots/Chat.ts"
+import { BotAsksOf } from "./bots/Asks.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
@@ -44,6 +45,8 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		AnswerBotAsk.layer,
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
+		// what a bot's run waits on a yes for, read while its card is up
+		BotAsksOf.layer,
 		// a connection's key, from its card to the bot's own vault on the agent service
 		ConnectionKeyOf.layer,
 		KeepConnectionKey.layer,

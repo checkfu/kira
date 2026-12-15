@@ -1,3 +1,4 @@
+import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import type { Board } from "@kira/board/Board"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
@@ -174,6 +175,24 @@ export const makeBotRoutes = (
 			const refused = refusedMessage(text, pictures)
 			if (refused !== undefined) {
 				return yield* refused
+			}
+			// "yes" or "no", alone, from the chat's own person, while exactly one call waits for a yes
+			// (the browser's take-over has its card): it answers that call, and is no message
+			const word = pictures.length === 0 ? text.toLowerCase().replace(/[.!]+$/u, "") : ""
+			if (word === "yes" || word === "no") {
+				const waiting = (yield* Effect.orElseSucceed(checkfu.asks(run), () => [])).filter(
+					(each) => each.tool !== HANDOFF_TOOL,
+				)
+				const [only] = waiting
+				if (only !== undefined && waiting.length === 1) {
+					yield* checkfu.confirm(run, only.id, word === "yes", null)
+					const at = yield* Clock.currentTimeMillis
+					yield* askBoard(() => {
+						board.hosted.stood(id, "working", at)
+					})
+					yield* told
+					return HttpServerResponse.empty({ status: 204 })
+				}
 			}
 			yield* checkfu.message(run, text, pictures)
 			const at = yield* Clock.currentTimeMillis

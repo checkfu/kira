@@ -40,7 +40,9 @@ const setUp = () => {
 	/** What the host says the chat's bot left for its person, and those files' bytes. */
 	const left = [{ id: "file_out1", name: "sorted report.csv", size: 12 }]
 	/** the calls the host holds the run on, by id; and the answers it was given */
-	const held: Array<string> = ["evt_handoff"]
+	const held: Array<{ id: string; tool: string }> = [
+		{ id: "evt_handoff", tool: "request_browser_handoff" },
+	]
 	const confirmed: Array<{
 		readonly run: string
 		readonly ask: string
@@ -67,12 +69,14 @@ const setUp = () => {
 		liveView: (run) =>
 			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
 		// the host holds the run for one yes: the bot's request to have its browser taken over
-		asks: () =>
-			Effect.succeed(held.map((id) => ({ id, tool: "request_browser_handoff", input: "{}" }))),
+		asks: () => Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" }))),
 		confirm: (run, ask, allow, why) =>
 			Effect.sync(() => {
 				confirmed.push({ run, ask, allow, why })
-				held.splice(held.indexOf(ask), 1)
+				held.splice(
+					held.findIndex((each) => each.id === ask),
+					1,
+				)
 			}),
 	})
 	/** The status a route answers a caller with, and what it said. */
@@ -118,7 +122,7 @@ const setUp = () => {
 					(response) => response.status,
 				),
 		})
-	return { board, sent, attached, routes, ask, answer, confirmed }
+	return { board, sent, attached, routes, ask, answer, confirmed, held }
 }
 
 describe("a chat's messages", () => {
@@ -364,5 +368,45 @@ describe("a chat's messages", () => {
 				assert.strictEqual((yield* answer(ADA, one, { allow: true })).status, 409)
 				assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
 			}),
+	)
+})
+
+describe("a plain yes or no in a chat", () => {
+	it.effect("answers the one call that waits, and is an ordinary message otherwise", () =>
+		Effect.gen(function* () {
+			const { ask, sent, confirmed, held } = setUp()
+			// only the browser's take-over is held, which has a card of its own: an ordinary message
+			assert.strictEqual(yield* ask(ADA, { text: "yes" }), 204)
+			assert.deepStrictEqual([sent.map((each) => each.text), confirmed], [["yes"], []])
+			// exactly one call waits: "yes" answers it, "No." too, in any case
+			held.push({ id: "ask_1", tool: "bash" })
+			assert.strictEqual(yield* ask(ADA, { text: " Yes " }), 204)
+			assert.deepStrictEqual(
+				[sent.length, confirmed.map(({ ask: id, allow, why }) => [id, allow, why])],
+				[1, [["ask_1", true, null]]],
+			)
+			held.push({ id: "ask_2", tool: "bash" })
+			assert.strictEqual(yield* ask(ADA, { text: "No." }), 204)
+			assert.deepStrictEqual(confirmed.at(-1)?.allow, false)
+			// two wait, or the words are more than the one word: an ordinary message, nothing answered
+			held.push({ id: "ask_3", tool: "bash" }, { id: "ask_4", tool: "write" })
+			const answered = confirmed.length
+			assert.strictEqual(yield* ask(ADA, { text: "yes" }), 204)
+			assert.strictEqual(yield* ask(ADA, { text: "yes, but only the first" }), 204)
+			assert.strictEqual(confirmed.length, answered)
+			assert.deepStrictEqual(
+				sent.slice(-2).map((each) => each.text),
+				["yes", "yes, but only the first"],
+			)
+		}),
+	)
+
+	it.effect("is only ever the chat's own person's: another member's message is refused", () =>
+		Effect.gen(function* () {
+			const { ask, confirmed, held } = setUp()
+			held.push({ id: "ask_1", tool: "bash" })
+			assert.strictEqual(yield* ask(BEN, { text: "yes" }), 404)
+			assert.deepStrictEqual(confirmed, [])
+		}),
 	)
 })
