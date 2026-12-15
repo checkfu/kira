@@ -1,34 +1,23 @@
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { assert, describe, it } from "vitest"
 import { steerableOf } from "../src/thread/Steer.ts"
+import { sessionRow } from "./codeSessionRow.ts"
 
 // Which session a reply may also tell: the reader's own, started from the message, still running
 // on Kira's host; the newest when there are several.
 
 const BEA = "bea@example.com"
-const session = (id: string, over: Partial<CodeSessionListed> = {}): CodeSessionListed => ({
-	id,
-	owner: BEA,
-	title: id,
-	project: null,
-	harness: "pi",
-	machine: null,
-	model: null,
-	life: { _tag: "Working", run: "run" },
-	askedIn: "m1",
-	issue: null,
-	endedWhy: null,
-	endAskedAt: null,
-	doing: null,
-	place: null,
-	asks: "never",
-	reviewed: false,
-	waitsForSlot: false,
-	archived: false,
-	createdAt: 1,
-	updatedAt: 1,
-	...over,
-})
+const session = (id: string, over: Partial<CodeSessionListed> = {}): CodeSessionListed =>
+	sessionRow({
+		id,
+		owner: BEA,
+		title: id,
+		life: { _tag: "Working", run: "run" },
+		askedIn: "m1",
+		createdAt: 1,
+		updatedAt: 1,
+		...over,
+	})
 
 describe("a reply that can steer", () => {
 	it("tells the newest of the reader's own sessions started there that still runs on the host", () => {

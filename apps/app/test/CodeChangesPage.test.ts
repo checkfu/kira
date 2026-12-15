@@ -1,6 +1,6 @@
 import { person } from "@kira/board/Values"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
-import { Effect, Schema } from "effect"
+import { Clock, Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -86,7 +86,7 @@ const page = (
 		},
 		["sonnet"],
 	)
-	const layers = [
+	const layers = Layer.mergeAll(
 		layer,
 		// its agent takes whatever it is sent, unless it is not heard to
 		SendComments.toLayer(
@@ -98,18 +98,18 @@ const page = (
 					readonly comments: ReadonlyArray<string>
 					readonly settle?: "arrived" | "not_arrived" | undefined
 				}) =>
-					Effect.suspend(() => {
+					Effect.gen(function* () {
+						const now = yield* Clock.currentTimeMillis
 						if (settle !== undefined) {
-							board.codeComments.settle("code_one", settle === "arrived", Date.now())
-							return Effect.void
+							board.codeComments.settle("code_one", settle === "arrived", now)
+							return
 						}
 						sent.push(comments)
 						board.codeComments.claim("code_one", comments, `batch_${sent.length}`)
 						if (!answers) {
-							return Effect.fail("Its machine did not answer.")
+							return yield* Effect.fail("Its machine did not answer.")
 						}
-						board.codeComments.sent(`batch_${sent.length}`, Date.now())
-						return Effect.void
+						board.codeComments.sent(`batch_${sent.length}`, now)
 					}),
 			),
 		),
@@ -122,7 +122,7 @@ const page = (
 				}),
 			),
 		),
-	] as const
+	)
 	return { asked, board, layers, sent }
 }
 

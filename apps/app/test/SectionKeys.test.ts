@@ -17,11 +17,10 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+import type { Seeded } from "./world.ts"
 
 // The keys of Code's pages and of Bots', each pressed on a real board in memory, and the same acts
 // and what they open found in Search.
-
-type Board = Parameters<Parameters<typeof world>[0]>[0]
 
 /** What each stop was sent to: the one edge replaced. */
 const stops = () => {
@@ -31,6 +30,7 @@ const stops = () => {
 			if (text === null) {
 				sent.push(id)
 			}
+			return null
 		})
 	return {
 		sent,
@@ -88,7 +88,7 @@ const opened = (at: At) =>
 const option = (name: string) => HtmlLocator.role("option", { name: new RegExp(`^${name}`, "u") })
 
 /** Four of Bea's sessions: two in no project, the second asking; one in a project; one that ended. */
-const sessions = (board: Board) => {
+const sessions = (board: Seeded) => {
 	const bea = person(BEA, 2)
 	board.projects.create({ id: "p1", title: "Launch" }, bea, "p1")
 	board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "r1")
@@ -206,17 +206,17 @@ describe("Code's keys", () => {
 			const { page } = yield* opened(ended.at)
 			yield* page.press("r")
 			yield* TestHost.settle
-			assert.isTrue(ended.board.code.get("ended").reviewed)
+			assert.isTrue(ended.board.code.get("ended")?.reviewed)
 			yield* page.press("A", { shift: true })
 			yield* TestHost.settle
-			assert.isTrue(ended.board.code.get("ended").archived)
+			assert.isTrue(ended.board.code.get("ended")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(ended.layer), Effect.runPromise)
 		const working = codeAt("working")
 		await Effect.gen(function* () {
 			const { page } = yield* opened(working.at)
 			yield* page.press("r")
 			yield* TestHost.settle
-			assert.isFalse(working.board.code.get("working").reviewed)
+			assert.isFalse(working.board.code.get("working")?.reviewed)
 			yield* page.expect(Locator.text("A session is reviewed once it has ended.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(working.layer), Effect.runPromise)
 	})

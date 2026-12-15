@@ -12,6 +12,7 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { SessionsMark, tabIcon } from "../src/SessionsMark.ts"
 import { Notifications } from "../src/settings/Notifications.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+import type { Seeded } from "./world.ts"
 
 // The browser's tab says how the reader's own sessions stand, on every page: one mark while any
 // needs them, another while any works. The sound is off until a person turns it on.
@@ -44,10 +45,8 @@ const Frame = Html.component({
 		),
 })
 
-type Board = Parameters<Parameters<typeof world>[0]>[0]
-
 /** A session of `owner`'s on the agents' host, its run started. */
-const started = (board: Board, id: string, owner = BEA) => {
+const started = (board: Seeded, id: string, owner = BEA) => {
 	const by = person(owner, 2)
 	board.code.host({ id, title: id, project: null, prompt: id }, by, `k${id}`, null)
 	board.code.attach(id, `run_${id}`, by, `a${id}`)
@@ -68,7 +67,7 @@ const counted = () => {
 	}
 }
 
-const playing = (seed: (board: Board) => void) => {
+const playing = (seed: (board: Seeded) => void) => {
 	const { layer, board, pulse } = world(seed, ["sonnet"])
 	const sound = counted()
 	return {
@@ -80,7 +79,7 @@ const playing = (seed: (board: Board) => void) => {
 }
 
 describe("the tab's mark", () => {
-	const tabOf = (seed: (board: Board) => void) => {
+	const tabOf = (seed: (board: Seeded) => void) => {
 		const { layer } = playing(seed)
 		return Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Frame, {})
@@ -143,7 +142,7 @@ describe("the session sound", () => {
 			made.code.stood("h2", "waiting", 3)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Frame, {})
+			yield* HtmlPlay.make(Frame, {})
 			yield* TestHost.settle
 			expect(plays.count).toBe(0)
 			board.code.stood("h1", "waiting", 4)
@@ -165,7 +164,7 @@ describe("the session sound", () => {
 			made.code.stood("h1", "working", 3)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Frame, {})
+			yield* HtmlPlay.make(Frame, {})
 			yield* TestHost.settle
 			board.code.stood("h1", "waiting", 4)
 			yield* rereadBy(pulse)

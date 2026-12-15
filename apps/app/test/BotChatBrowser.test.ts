@@ -171,8 +171,8 @@ describe("the browser a chat's bot drives", () => {
 })
 
 describe("the files and commands beside a chat", () => {
-	const files = HtmlLocator.role("button", { name: "Files", exact: true })
-	const commands = HtmlLocator.role("button", { name: "Commands", exact: true })
+	const files = HtmlLocator.role("button", { name: "Files" })
+	const commands = HtmlLocator.role("button", { name: "Commands" })
 	const panel = (name: string) => HtmlLocator.role("complementary", { name })
 
 	it("open one at a time, and close again", () => {

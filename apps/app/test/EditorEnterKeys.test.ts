@@ -32,7 +32,7 @@ const typed = (text: string): Edit => {
 		new Set(DOC_BLOCKS),
 	)
 	assert.isNotNull(edit, text)
-	return edit!
+	return edit
 }
 
 describe("Enter at the end of a toggle", () => {

@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
+import type { Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
@@ -29,7 +30,7 @@ const card: Block = {
 }
 
 /** The doc's text after the card of a file on its way up is put in it, and what the page says. */
-const dropped = (answer: ReturnType<typeof AttachFiles.toLayer>) => {
+const dropped = (answer: Layer.Layer<AttachFiles>) => {
 	const { board, layer } = world((made) => {
 		made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
 	})
