@@ -80,6 +80,16 @@ describe("the rules for stale issues", () => {
 		assert.strictEqual(made.stale.count("close_stale", null, CLOSES, NOW), 0)
 	})
 
+	it("leaves one that is due today or later, until its day has gone", () => {
+		const made = board()
+		made.issues.edit("old", "due", null, 20261214, ada(THEN), "today")
+		made.issues.edit("in_p1", "due", null, 20261201, ada(THEN), "gone")
+		assert.strictEqual(made.stale.count("close_stale", null, CLOSES, NOW), 1)
+		made.stale.set("close_stale", null, CLOSES, ada(NOW), "on")
+		assert.deepStrictEqual(made.stale.tend(NOW), ["in_p1"])
+		assert.deepStrictEqual(made.stale.tend(NOW + 2 * STALE_EVERY), ["old"])
+	})
+
 	it("does in a project what was set for it, in the place of everywhere", () => {
 		const made = board()
 		made.stale.set("close_stale", null, CLOSES, ada(NOW), "on")
