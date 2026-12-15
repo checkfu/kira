@@ -1024,7 +1024,7 @@ describe("A session on a machine, on the session page", () => {
 				.expect(keptTerminal("code_one"))
 				.toHaveAttribute("aria-label", "What the terminal of Fix the login bug showed")
 			yield* page.expect(Locator.tag("kira-terminal")).toHaveCount(1)
-			yield* page.expect(Locator.text("Nothing it showed was kept.")).toBeAbsent()
+			yield* page.expect(Locator.text("Nothing they showed was kept.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(kept.layer), Effect.runPromise)
 		// one whose machine sent nothing (a connector from before, or a terminal that showed nothing) says so
 		const none = onStudio(BEA, (board) => {
