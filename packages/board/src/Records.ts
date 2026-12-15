@@ -668,7 +668,7 @@ export const makeRecords = (
 		 * of its rows counts too, their making and archiving with it, but not the first column it
 		 * was given: a table is made with one, by a call of its own.
 		 */
-		lastOwn: (by: string, since: number, inside?: Inside | undefined): Change | undefined =>
+		lastOwn: (by: string, since: number, inside?: Inside): Change | undefined =>
 			rows(
 				sql,
 				ChangeRow,
