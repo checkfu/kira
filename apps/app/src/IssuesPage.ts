@@ -74,7 +74,7 @@ import {
 } from "./ActionsPalette.ts"
 import { CopyText } from "./Clipboard.ts"
 import { searchOf } from "./ListAddress.ts"
-import { DisplayPanel, DisplayPanelEvents, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
+import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import { groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
@@ -112,6 +112,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
+import type { RecordListColumn } from "./ui/uicontext/components/RecordList.core.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { KeepWalk, walkFrom } from "./issue/Walk.ts"
@@ -938,7 +939,7 @@ const IssuesPageShown = Html.component({
 									h.props.list === "triage"
 										? { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] }
 										: shownOf(model.grouping, model.ordering),
-								columns: [
+								columns: columnsShown(model.hidden, [
 									{ key: "priority", at: "start", iconOnly: true },
 									{ key: "status", at: "start", iconOnly: true },
 									// each label a dot and its name, as wide as they are; on a phone, as many as fit
@@ -956,7 +957,7 @@ const IssuesPageShown = Html.component({
 									// the day it was filed ends the row, beside the assignee; on a phone only where
 									// there is no due day
 									{ key: "created", trail: true, narrowYieldsTo: "due" },
-								].filter((column) => !model.hidden.includes(column.key)),
+								]),
 								shortcuts: ISSUE_KEYS,
 								actions: [{ id: "actions", label: "Actions" }],
 								barFields: false,
@@ -1021,6 +1022,12 @@ const IssuesPageShown = Html.component({
 		)
 	},
 })
+
+/** The columns a list draws: those whose property is not pressed off in Display. */
+const columnsShown = <C extends RecordListColumn>(
+	hidden: ReadonlyArray<string>,
+	columns: ReadonlyArray<C>,
+): ReadonlyArray<C> => columns.filter((column) => !hidden.includes(column.key))
 
 /** The list, with the clipboard its copy commands use and what keeps the rows an issue was opened among. */
 export const IssuesPage = IssuesPageShown.pipe(
