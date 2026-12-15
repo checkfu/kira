@@ -1,0 +1,42 @@
+import { Schema } from "effect"
+
+// Which of a record's threads are shown: those still open, those settled, or all of them, and of
+// those the ones that say what is looked for.
+
+export const Showing = Schema.Literals(["open", "resolved", "all"])
+export type Showing = typeof Showing.Type
+
+export const SHOWINGS: ReadonlyArray<{ readonly value: Showing; readonly label: string }> = [
+	{ value: "open", label: "Open" },
+	{ value: "resolved", label: "Resolved" },
+	{ value: "all", label: "All" },
+]
+
+interface Said {
+	readonly id: string
+	readonly parent: string | null
+	readonly body: string
+	readonly archived: boolean
+	readonly resolved: boolean
+	readonly spot: { readonly quote: string } | null
+}
+
+/** The first message of each thread to show. A thread is found by any message in it, or its quote. */
+export const threadsShown = <M extends Said>(
+	messages: ReadonlyArray<M>,
+	showing: Showing,
+	words: string,
+): ReadonlyArray<M> => {
+	const sought = words.trim().toLowerCase()
+	const says = (message: M) =>
+		(!message.archived && message.body.toLowerCase().includes(sought)) ||
+		(message.spot?.quote.toLowerCase().includes(sought) ?? false)
+	return messages.filter(
+		(first) =>
+			first.parent === null &&
+			(showing === "all" || first.resolved === (showing === "resolved")) &&
+			(sought === "" ||
+				says(first) ||
+				messages.some((reply) => reply.parent === first.id && says(reply))),
+	)
+}

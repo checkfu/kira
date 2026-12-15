@@ -206,6 +206,8 @@ import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
 import { aligned, HELD_BY_FRAME, heldByFrame, spread } from "./Align.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { ToolStrip } from "./ToolStrip.ts"
+import { CommentBox } from "./CommentBox.ts"
+import { boxPlace, commentAt, commentingAt, placeLeft, spotAt } from "./CommentTool.ts"
 import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
 import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
@@ -539,6 +541,8 @@ const DesignPageMade = Html.component({
 		atWork: Schema.optional(Schema.Array(AtWork)),
 		/** whether they are shown without motion, as this person chose */
 		calm: Schema.optional(Schema.Boolean),
+		/** the comments' pins are put out of the way, as this person asked: shown when left out */
+		pinsHidden: Schema.optional(Schema.Boolean),
 		/** a digit alone zooms and does not set opacity, as this person chose */
 		digits: Schema.optional(Schema.Boolean),
 		/** how each layer is saved, for those changed from the first: kept while the page is open */
@@ -618,6 +622,7 @@ const DesignPageMade = Html.component({
 			{ key: "i", message: DesignPageMessage.PressedEyedropper() },
 			{ key: "v", message: DesignPageMessage.PickedSelect() },
 			{ key: "h", message: DesignPageMessage.ToggledPan() },
+			{ key: "c", shift: false, message: DesignPageMessage.ToggledComment() },
 			// the page's own undo and redo, in place of the workspace's undo key: a field keeps them
 			// rows match in order and a row without shift takes it too: redo's goes first
 			{ key: "z", mod: true, shift: true, message: DesignPageMessage.PressedRedo() },
@@ -2411,9 +2416,12 @@ const DesignPageMade = Html.component({
 					? $.model
 					: take(kind),
 			PressedStageKey: (pressed) => {
-				// Escape puts a shape's tool or the hand down
+				// Escape puts the tool in hand down
 				if (pressed.key === "Escape" && disarmed($.model.mode) !== $.model.mode) {
-					return $.evolve({ mode: disarmed, marquee: null })
+					// a place picked to comment on is let go first, then the tool
+					return commentingAt($.model.mode) === null
+						? $.evolve({ mode: disarmed, marquee: null })
+						: $.evolve({ mode: placeLeft })
 				}
 				// while a drawing's points are open their sheet answers the keys: Backspace there
 				// takes a point away, and must not take the layer with it; while a text is open for
@@ -2555,6 +2563,8 @@ const DesignPageMade = Html.component({
 								: changesOf(resizedBy(layers, pickedSizes(), axis, by))
 						return changes.length === 0 ? $.model : edit(changes).evolve({ resizing: null })
 					}
+					case "togglePins":
+						return $.evolve({ pinsHidden: $.model.pinsHidden !== true })
 					case "zoomIn":
 						return zoom(1)
 					case "zoomOut":
@@ -2972,6 +2982,32 @@ const DesignPageMade = Html.component({
 				$.model.mode._tag === "Drawing"
 					? $.evolve({ mode: penAway })
 					: $.evolve({ mode: disarmed, marquee: null }),
+			// what was said already shows beside the canvas, and its pins on it, while the tool is in hand
+			ToggledComment: () =>
+				$.model.mode._tag === "Commenting"
+					? $.evolve({ mode: disarmed })
+					: $.model.mode._tag === "Typing" || readFile($.queries)?.archived === true
+						? $.model
+						: enter(Mode.Commenting({ at: null })).evolve({
+								side: shown,
+								marquee: null,
+								pinsHidden: false,
+							}),
+			CommentedAt: ({ x, y, layer }) => {
+				const page = shownPage()
+				return page === undefined || $.model.mode._tag !== "Commenting"
+					? $.model
+					: $.evolve({
+							mode: Mode.Commenting({
+								at: commentAt(
+									{ x, y, layer: layers.find((each) => each.id === layer) },
+									page,
+									$.model.camera,
+								),
+							}),
+						})
+			},
+			LeftPlace: () => $.evolve({ mode: placeLeft }),
 			// the hand moves nothing but the view, so an archived design has it too
 			ToggledPan: () =>
 				$.model.mode._tag === "Panning"
@@ -3430,20 +3466,25 @@ const DesignPageMade = Html.component({
 				{
 					id: message.id,
 					layer,
+					// about a layer once, and that layer is no more: not so a comment on a point
+					gone:
+						layer === undefined &&
+						(message.spot.item !== undefined || message.spot.place === undefined),
 					place: layer === undefined ? Infinity : layers.indexOf(layer),
 					quote: message.spot.quote,
 					pinned: message.spot.place,
 				},
 			]
 		})
-		// the comments whose layer is gone, each still pinned where it was put on the page shown
-		const strays = commented.flatMap((each) =>
+		// the comments on a point, and those whose layer is gone, each where it was put on the page shown
+		const strays = (model.pinsHidden === true ? [] : commented).flatMap((each) =>
 			each.layer !== undefined || each.pinned === undefined || each.pinned.page !== page?.id
 				? []
 				: [
 						{
 							comment: each.id,
 							label: each.quote,
+							gone: each.gone,
 							x: (each.pinned.x - model.camera.x) * model.camera.zoom,
 							y: (each.pinned.y - model.camera.y) * model.camera.zoom,
 						},
@@ -3460,6 +3501,29 @@ const DesignPageMade = Html.component({
 				? []
 				: [{ layer: layer.id, comment: said[0].id, count: said.length, label: labelOf(layer) }]
 		})
+		// the place picked with the comment tool, with the box to write in beside it
+		const picked = commentingAt(model.mode)
+		const boxAt = picked === null ? null : boxPlace(picked, model.camera, model.view)
+		const commentBox =
+			picked === null || boxAt === null || picked.page !== page?.id
+				? []
+				: [
+						h.span
+							.key("comment-dot")
+							.attrs({ "aria-hidden": "true", ...sx(styles.commentDot) })
+							.style({ left: `${boxAt.pin.x}px`, top: `${boxAt.pin.y}px` }),
+						h.div
+							.key("comment-box")
+							.attrs(sx(styles.commentBox))
+							.style({ left: `${boxAt.left}px`, top: `${boxAt.top}px` })
+							.children(
+								CommentBox(h, {
+									key: `comment-box:${h.props.id}`,
+									props: { home: h.props.id, spot: spotAt(picked, layers) },
+									onEmit: () => DesignPageMessage.LeftPlace(),
+								}),
+							),
+					]
 		// the tools, beside the canvas: the one in hand is the mode's
 		const strip =
 			!locked &&
@@ -3468,9 +3532,11 @@ const DesignPageMade = Html.component({
 				inHand:
 					model.mode._tag === "Panning"
 						? "pan"
-						: pen === null
-							? (armedOf(model.mode) ?? "move")
-							: "pen",
+						: model.mode._tag === "Commenting"
+							? "comment"
+							: pen === null
+								? (armedOf(model.mode) ?? "move")
+								: "pen",
 				// a picture goes in the frame picked, or on empty canvas in a frame of its own
 				picture: h.label
 					.key("image")
@@ -3500,6 +3566,7 @@ const DesignPageMade = Html.component({
 				to: {
 					move: () => DesignPageMessage.PickedSelect(),
 					pan: () => DesignPageMessage.ToggledPan(),
+					comment: () => DesignPageMessage.ToggledComment(),
 					pen: () => DesignPageMessage.ToggledPen(),
 					shape: (kind) => DesignPageMessage.ClickedAdd({ kind }),
 				},
@@ -3688,7 +3755,11 @@ const DesignPageMade = Html.component({
 									: DesignPageMessage.PickedLayer({ layer, shift: false })
 							},
 							// a field typed in keeps the browser's own menu, for its spelling and its paste
-							disabled: locked || typing !== null || model.renaming !== null,
+							disabled:
+								locked ||
+								typing !== null ||
+								model.renaming !== null ||
+								commentingAt(model.mode) !== null,
 							view: (area) =>
 								h.div.attrs(sx(styles.both)).children(
 									SidePanel(h, {
@@ -3746,6 +3817,7 @@ const DesignPageMade = Html.component({
 												hovered: locked ? null : (model.hovered ?? null),
 												deep: model.deep === true,
 												panning: model.mode._tag === "Panning",
+												commenting: model.mode._tag === "Commenting",
 												typing,
 												held: model.held,
 												shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
@@ -3791,7 +3863,7 @@ const DesignPageMade = Html.component({
 													selected === undefined || locked || typing !== null || model.box === null
 														? null
 														: sizeSaid(pickedBoxes, model.lie, model.camera.zoom),
-												talked,
+												talked: model.pinsHidden === true ? [] : talked,
 												strays,
 												pins: model.pins,
 												tokens: tokensOf(canvas),
@@ -3822,6 +3894,13 @@ const DesignPageMade = Html.component({
 															? "Click to start a path."
 															: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
 													),
+											model.mode._tag === "Commenting" &&
+												model.mode.at === null &&
+												h.p
+													.attrs({ role: "status", ...sx(styles.hint) })
+													.children(
+														"Click a layer to comment on it, or any other point of the page.",
+													),
 											armedOf(model.mode) !== null &&
 												h.p
 													.attrs({ role: "status", ...sx(styles.hint) })
@@ -3832,6 +3911,7 @@ const DesignPageMade = Html.component({
 													),
 											pen === null &&
 												armedOf(model.mode) === null &&
+												model.mode._tag !== "Commenting" &&
 												model.stacking === "saying" &&
 												h.p
 													.attrs({ role: "status", ...sx(styles.hint) })
@@ -3902,6 +3982,8 @@ const DesignPageMade = Html.component({
 												}),
 											),
 										),
+										// beside the stage, not in it: what is typed in the box is not the canvas's keys
+										...commentBox,
 									),
 								),
 						}),
@@ -3914,8 +3996,9 @@ const DesignPageMade = Html.component({
 											home: h.props.id,
 											archived: locked,
 											heading: "Comments",
+											// with the comment tool a new one is written where it is put, on the canvas
 											spot:
-												selected === undefined
+												selected === undefined || model.mode._tag === "Commenting"
 													? null
 													: {
 															quote: labelOf(selected).slice(0, 500),
@@ -3938,7 +4021,8 @@ const DesignPageMade = Html.component({
 																		},
 																	}),
 														},
-											gone: commented.flatMap(({ id, layer }) => (layer === undefined ? [id] : [])),
+											gone: commented.flatMap(({ id, gone }) => (gone ? [id] : [])),
+											finds: true,
 											order: commented.toSorted((a, b) => a.place - b.place).map((each) => each.id),
 											open: model.side.open,
 										},

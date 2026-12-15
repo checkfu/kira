@@ -42,6 +42,17 @@ export const Points = Schema.Struct({
 })
 export type Points = typeof Points.Type
 
+/** A place picked to comment on: a layer, or with none a point of a page, in the page's pixels. */
+export const CommentAt = Schema.Struct({
+	layer: Schema.NullOr(Schema.String),
+	/** what is there, in words: the layer's, the frame's, or the page's name */
+	quote: Schema.String,
+	page: Schema.String,
+	x: Schema.Finite,
+	y: Schema.Finite,
+})
+export type CommentAt = typeof CommentAt.Type
+
 export const Mode = UiSchema.TaggedEnum({
 	Idle: {},
 	/**
@@ -65,6 +76,8 @@ export const Mode = UiSchema.TaggedEnum({
 	Drawing: { pen: Pen },
 	/** the hand is picked: a drag on the canvas carries the view, until another tool is */
 	Panning: {},
+	/** the comment tool is in hand; `at`: the place picked, whose comment is being written */
+	Commenting: { at: Schema.NullOr(CommentAt) },
 	/** a shape's tool is in hand: the next drag on the canvas draws it, the next click adds it */
 	Armed: { shape: Shape },
 	/** that drag, under way: the box it spans so far, in the stage's pixels */
@@ -121,9 +134,11 @@ export const wordsKept = (mode: Mode, layer: string, shows: string | undefined):
 export const armedOf = (mode: Mode): Shape | null =>
 	mode._tag === "Armed" || mode._tag === "Shaping" ? mode.shape : null
 
-/** The mode once a shape's tool or the hand is put down: Idle, unless neither was in hand. */
+/** The mode once a shape's, the hand's or the comment's tool is put down: Idle, unless none was in hand. */
 export const disarmed = (mode: Mode): Mode =>
-	armedOf(mode) === null && mode._tag !== "Panning" ? mode : Mode.Idle()
+	armedOf(mode) === null && mode._tag !== "Panning" && mode._tag !== "Commenting"
+		? mode
+		: Mode.Idle()
 
 /** The mode once the pen is put away: Idle, unless it was not the pen's. */
 export const penAway = (mode: Mode): Mode => (mode._tag === "Drawing" ? Mode.Idle() : mode)
