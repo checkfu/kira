@@ -257,11 +257,12 @@ export const world = (
 		// every other service is the app's own, so one the app gains is here too. What they ask of the
 		// server fails if asked: there is none here
 		Layer.provideMerge(askedOver(client)),
-		Layer.provideMerge(TestHost.layer()),
 		// a record drawn as a link opens by following it, as in the browser
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
+		// beneath all of the above: what a layer beside the host runs, settle does not wait for
+		Layer.provideMerge(TestHost.layer()),
 		Layer.provideMerge(
 			Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 		),
